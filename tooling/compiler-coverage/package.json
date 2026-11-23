@@ -1,9 +1,0 @@
-{
-  "name": "@sigla/compiler-coverage",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "node --test *.test.mjs",
-    "lint": "node ../../scripts/workspace-lint.mjs"
-  }
-}

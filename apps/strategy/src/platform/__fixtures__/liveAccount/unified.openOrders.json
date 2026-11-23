@@ -1,8 +1,0 @@
-{
-  "_source": "HL testnet /info type=openOrders, unifiedAccount 账户, 2026-11-06 取样, 地址已脱敏",
-  "request": {
-    "type": "openOrders",
-    "user": "0x0000000000000000000000000000000000000001"
-  },
-  "response": []
-}

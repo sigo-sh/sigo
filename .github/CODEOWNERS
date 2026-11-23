@@ -1,4 +1,0 @@
-# 代码所有者（GitHub 按最后一条命中的规则要求所有者审阅）。
-
-# 最低客户端版本线（ADR-0319 §6）：抬线 = 强制一批用户升级，改动走 PR、由大佬审；git 历史即留痕。
-/packages/client-version/policy.json @zio-314

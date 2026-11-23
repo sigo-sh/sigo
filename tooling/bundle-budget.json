@@ -1,4 +1,0 @@
-{
-  "$comment": "web 交易首屏 gzip JS 预算（ADR-0331 §6）：超出 3% 红；有意变更用 pnpm arch:bundle-budget --update 并在 PR 写理由。",
-  "tradeFirstScreenGzipBytes": 1534777
-}

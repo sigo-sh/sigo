@@ -1,8 +1,0 @@
-{
-  "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "../../tooling/typescript-config/library.json",
-  "compilerOptions": {
-    // React-free 横向包：只要 console（DOM lib 带），不要 JSX。
-    "lib": ["ES2023", "DOM"]
-  }
-}

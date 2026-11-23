@@ -1,2 +1,0 @@
-11-14 11:05:10.992   694  1553 D CoreBackPreview: startBackNavigation currentTask=Task{e494485 #41 type=standard A=10212:pro.sigla.mobile}, topRunningActivity=ActivityRecord{232418478 u0 pro.sigla.mobile/.MainActivity t41}, callbackInfo=OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@b6973e0, mPriority=0, mIsAnimationCallback=false, mOverrideBehavior=0}, currentFocus=Window{b863212 u0 pro.sigla.mobile/pro.sigla.mobile.MainActivity}
-11-14 11:05:11.725  8853  8853 D drawer-edge: exclusion band=[0,1178][53,1703] windowX=0

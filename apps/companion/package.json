@@ -1,0 +1,22 @@
+{
+  "name": "@herdbeat/companion",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "types:check": "tsc --noEmit",
+    "start": "node dist/main.js",
+    "invite": "node dist/main.js invite"
+  },
+  "dependencies": {
+    "@herdbeat/access": "workspace:*",
+    "@herdbeat/environment": "workspace:*",
+    "@herdbeat/terminals": "workspace:*",
+    "@herdbeat/web": "workspace:*",
+    "sirv": "^3.0.2"
+  },
+  "devDependencies": {
+    "@herdbeat/typescript-config": "workspace:*"
+  }
+}

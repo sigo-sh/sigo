@@ -1,7 +1,0 @@
-#!/usr/bin/env sh
-. "$(dirname -- "$0")/_/husky.sh"
-. "$(dirname -- "$0")/use-repo-node.sh"
-
-# 只管切分支（$3=1）；检出单个文件不触发。$1=旧 HEAD，$2=新 HEAD。
-[ "$3" = "1" ] || exit 0
-. "$(dirname -- "$0")/sync-deps.sh" "$1" "$2"

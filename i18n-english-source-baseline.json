@@ -1,6 +1,0 @@
-{
-  "version": 1,
-  "note": "en-US 源 catalog 里的中文 msgid（非英文源串）存量冻结；只减不增。清一条改一处源码 + 重跑 update。",
-  "total": 0,
-  "offenders": {}
-}

@@ -1,0 +1,17 @@
+{
+  "name": "@herdbeat/hc-rpc",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "types:check": "tsc --noEmit"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@herdbeat/typescript-config": "workspace:*"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  }
+}

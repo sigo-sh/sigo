@@ -1,0 +1,150 @@
+import { createHash } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+  pairingSchema,
+  proofSchema,
+  purposeSchema,
+} from "@herdbeat/access/contract";
+import { SESSION_LIFETIME_SECONDS, type Access } from "@herdbeat/access/server";
+import { listTerminals } from "@herdbeat/terminals/server";
+
+const MAX_BODY_BYTES = 4096;
+
+function send(response: ServerResponse, status: number, payload: object): void {
+  response.writeHead(status, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+  });
+  response.end(JSON.stringify(payload));
+}
+
+function reject(response: ServerResponse, status: number, error: string): void {
+  send(response, status, { error });
+}
+
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  if (request.headers["content-type"]?.split(";")[0] !== "application/json")
+    return undefined;
+  let body = "";
+  for await (const chunk of request
+    .setEncoding("utf8")
+    .iterator({ destroyOnReturn: false })) {
+    body += chunk;
+    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
+      request.resume();
+      return undefined;
+    }
+  }
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+}
+
+export interface ApiOptions {
+  access: Access;
+  socketPath: string;
+  environmentId: string;
+  origin: URL;
+}
+
+export async function handleApi(
+  request: IncomingMessage,
+  response: ServerResponse,
+  { access, socketPath, environmentId, origin }: ApiOptions,
+): Promise<void> {
+  if (request.method !== "POST") {
+    response.setHeader("Allow", "POST");
+    return reject(response, 405, "method_not_allowed");
+  }
+  if (request.headers.origin !== origin.origin)
+    return reject(response, 403, "wrong_origin");
+
+  const secure = origin.protocol === "https:";
+  // Cookie 作用域不含端口。同一主机上的不同环境使用不同名称。
+  const originId = createHash("sha256")
+    .update(origin.origin)
+    .digest("hex")
+    .slice(0, 24);
+  const prefix = secure ? "__Host-" : "";
+  const cookieName = `${prefix}herdbeat_session_${originId}`;
+  const session = (request.headers.cookie ?? "")
+    .split(";")
+    .map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith(cookieName + "="))
+    ?.slice(cookieName.length + 1);
+
+  function setSession(token: string, maxAge: number): void {
+    const flags = secure ? "; Secure" : "";
+    response.setHeader(
+      "Set-Cookie",
+      `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${flags}`,
+    );
+  }
+
+  switch (request.url) {
+    case "/api/challenge": {
+      const body = await readJson(request);
+      const purpose = purposeSchema.safeParse(
+        typeof body === "object" && body && "purpose" in body
+          ? body.purpose
+          : undefined,
+      );
+      if (!purpose.success) return reject(response, 400, "invalid_request");
+      if (
+        purpose.data === "directory" &&
+        (!session || !access.hasSession(session))
+      ) {
+        return reject(response, 401, "session_required");
+      }
+      const challenge = access.issueChallenge(
+        purpose.data,
+        purpose.data === "directory" ? session : undefined,
+      );
+      if (!challenge) return reject(response, 429, "try_again");
+      return send(response, 200, { challenge });
+    }
+    case "/api/pair": {
+      const pairing = pairingSchema.safeParse(await readJson(request));
+      if (!pairing.success) return reject(response, 400, "invalid_request");
+      const token = access.pair(pairing.data.invitation, pairing.data);
+      if (!token) return reject(response, 403, "invalid_invitation");
+      if (session) access.disconnect(session);
+      setSession(token, SESSION_LIFETIME_SECONDS);
+      return send(response, 200, { paired: true });
+    }
+    case "/api/connect": {
+      const proof = proofSchema.safeParse(await readJson(request));
+      if (!proof.success) return reject(response, 400, "invalid_request");
+      const token = access.connect(proof.data);
+      if (!token) return reject(response, 401, "unpaired_device");
+      if (session) access.disconnect(session);
+      setSession(token, SESSION_LIFETIME_SECONDS);
+      return send(response, 200, { connected: true });
+    }
+    case "/api/terminals": {
+      if (!session || !access.hasSession(session))
+        return reject(response, 401, "session_required");
+      const proof = proofSchema.safeParse(await readJson(request));
+      if (!proof.success || !access.canReadDirectory(session, proof.data)) {
+        return reject(response, 403, "invalid_proof");
+      }
+      try {
+        const directory = await listTerminals(socketPath, environmentId);
+        if (!access.hasSession(session))
+          return reject(response, 401, "session_required");
+        return send(response, 200, directory);
+      } catch {
+        return reject(response, 503, "core_unavailable");
+      }
+    }
+    case "/api/logout": {
+      if (session) access.disconnect(session);
+      setSession("", 0);
+      return send(response, 200, { disconnected: true });
+    }
+    default:
+      return reject(response, 404, "not_found");
+  }
+}

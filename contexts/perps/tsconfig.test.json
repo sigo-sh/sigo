@@ -1,6 +1,0 @@
-{
-  "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": ["./tsconfig.json", "@sigla/typescript-config/test.json"],
-  "compilerOptions": { "rootDir": "." },
-  "include": ["src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.ts", "vitest.config.ts"]
-}

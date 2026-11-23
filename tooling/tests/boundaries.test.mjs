@@ -1,0 +1,19 @@
+import assert from "node:assert/strict";
+import { cwd } from "node:process";
+import { resolve } from "node:path";
+import { test } from "node:test";
+import { checkBoundary } from "../boundaries.mjs";
+
+const root = cwd();
+const domain = resolve(root, "contexts/access/src/domain/device.ts");
+const web = resolve(root, "apps/web/src/main.tsx");
+
+test("包边界拦截私有路径、反向依赖和领域层 React", () => {
+  assert.ok(checkBoundary(root, domain, "../../../terminals/src/contract.js"));
+  assert.ok(checkBoundary(root, domain, "@herdbeat/terminals/src/contract"));
+  assert.ok(checkBoundary(root, domain, "@herdbeat/web/assets"));
+  assert.ok(checkBoundary(root, domain, "react/jsx-runtime"));
+  assert.ok(checkBoundary(root, domain, "../headless/use-device.js"));
+  assert.ok(checkBoundary(root, web, "@herdbeat/access/server"));
+  assert.equal(checkBoundary(root, web, "@herdbeat/access/contract"), null);
+});

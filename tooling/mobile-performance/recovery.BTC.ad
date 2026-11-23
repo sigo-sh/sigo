@@ -1,6 +1,0 @@
-# 最后一个 tick 的独有卖一价；初始快照不包含，避免只凭服务端发送数冒充 UI 恢复。
-context platform=ios device="iPhone 17" kind=simulator theme=unknown
-open "pro.sigla.mobile.testnet"
-wait "id=\"trade-order-book-price-ask-58650\"" 10000
-screenshot "${EVIDENCE}-recovered-final-book.png"
-close

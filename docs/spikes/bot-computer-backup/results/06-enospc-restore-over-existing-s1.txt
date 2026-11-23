@@ -1,7 +1,0 @@
-== restore 5g over existing 5g (s1, 7.5G disk) 2026-11-09T12:03:35Z
-{"exitCode":0,"ms":17,"stdout":"/dev/vdb       8000000000 5452767232 2458214400  69% /\n.\n..\nbin\nboot\ndev\netc\nhome\nlib\nlib64\nmedia\nmnt\nopt\nproc\nroot\nrun\nsbin\nsrv\nsys\ntmp\nusr\nvar\nworkspace\n"}
--- restore
-{"id":"97fde8db","op":"restore","startedAt":1794225815991,"error":{"name":"SandboxFileError","code":"ENOSPC","message":"restore '/workspace': restore stopped with 109404160 bytes free, below the 268435456 byte floor","isBackupError":false},"endedAt":1794225865187,"ms":49196}
--- after
-{"exitCode":0,"ms":17,"stdout":"/dev/vdb       8000000000 5556363264 2357551104  71% /\nworkspace\n"}
-{"exitCode":0,"ms":41500,"stdout":"content 9e0fdba2f3b8962915c6401a42ca325514546c87f362bf601f1b9d5058562b8c\nmeta 4e2bb41a40f90d685b477f50d4c7a80903f80d569f4dc2b530e07b692a4ff991\nentries 2331 bytes 5376901162\n/dev/vdb       8000000000 5454946304 2458214400  69% /\n"}

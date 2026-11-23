@@ -1,0 +1,16 @@
+{
+  "name": "@herdbeat/environment",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./server": "./dist/server.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "types:check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@herdbeat/typescript-config": "workspace:*"
+  }
+}

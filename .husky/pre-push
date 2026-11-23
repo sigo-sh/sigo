@@ -1,9 +1,0 @@
-#!/usr/bin/env sh
-. "$(dirname -- "$0")/_/husky.sh"
-. "$(dirname -- "$0")/use-repo-node.sh"
-
-# ADR-0308 §2：pre-push 只做不可逆检查（< 10s）。质量门在 CI（ci.yml，判官 ci-ok）；推前想自查跑 `pnpm check`。
-# Node 版本：跑错版本时防泄密脚本会以无关的方式崩，先拦。
-node scripts/check-node-version.mjs || exit 1
-# 防泄密：被跟踪的 *.har 一律拒绝（推上去就收不回）。
-node scripts/tracked-secrets-guard.mjs --tracked || exit 1

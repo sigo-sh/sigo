@@ -1,4 +1,0 @@
-{
-  "$comment": "运营台 mainnet 构建期公开变量（ADR-0318 / ADR-0334 §2，SIG-263）：与 testnet 共用同一个 Turnstile widget（域名绑了两个 ops 主机），sitekey 相同。",
-  "VITE_TURNSTILE_SITE_KEY": "0x4AAAAAAGMr4sgrQee_xFDL"
-}

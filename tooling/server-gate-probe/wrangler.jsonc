@@ -1,7 +1,0 @@
-{
-  // 只供 `cloudflare:test` 起 workerd 用的最小 Worker 配置；本包不部署（SIGLA-1651）。
-  "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "sigla-server-gate-probe",
-  "compatibility_date": "2025-06-01",
-  "main": "./src/index.ts",
-}

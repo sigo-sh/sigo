@@ -1,8 +1,0 @@
-{
-  "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "../../tooling/typescript-config/library.json",
-  "compilerOptions": {
-    // 只跑在 Worker（DO）里：要 `console` 与 `crypto.randomUUID`，不要 DOM 也不要 node 类型。
-    "lib": ["ES2023", "WebWorker"]
-  }
-}

@@ -1,6 +1,0 @@
-[{"plan_key": "pro", "source": "subscription", "access_until": "2026-12-16T21:13:39.190Z", "version": 1}]
-[{"subscription_id": "01M7K3B29ZZEBAYAHGCRZ4HMGG", "plan_key": "pro", "status": "active", "current_period_start": "2026-11-16T21:13:39.190Z", "current_period_end": "2026-12-16T21:13:39.190Z"}]
-[{"kind": "purchase", "amount": "3.5", "currency": "USDC", "provider_txn_ref": "0xa3a36218492125a3a51d042e506b9701070079fde4244475476c0d6b0824ff8e"}]
-[{"event_type": "unknown_payer", "outcome": "ignored", "event_id": "0x7c026488f5efee757d7c042e5069940102007c6e90e30d471fcb0fdbb4e3c860"}, {"event_type": "transfer.credited", "outcome": "applied", "event_id": "0xa3a36218492125a3a51d042e506b9701070079fde4244475476c0d6b0824ff8e"}]
-[{"source": "hl-ledger:testnet:0x31c6aca55fc75a5f8f366c8a2b3236b782d38576", "cursor": "1794863619190"}]
-[{"status": "credited", "paid_amount": "3.5", "paid_at": "2026-11-16T21:13:39.190Z", "paid_tx_hash": "0xa3a36218492125a3a51d042e506b9701070079fde4244475476c0d6b0824ff8e"}]

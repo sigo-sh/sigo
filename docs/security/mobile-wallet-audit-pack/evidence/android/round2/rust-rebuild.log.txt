@@ -1,7 +1,0 @@
-> Task :sigla-key-vault:buildRustCore
-   Compiling base64 v0.23.1
-> Task :sigla-key-vault:buildRustCore
-   Compiling argon2 v0.6.0
-   Compiling chacha20poly1305 v0.11.0
-> Task :sigla-key-vault:buildRustCore
-BUILD SUCCESSFUL in 2m 55s

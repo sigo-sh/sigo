@@ -1,7 +1,0 @@
-{
-  "$comment": "web mainnet 构建期公开变量（ADR-0318 Consequences / ADR-0334 §2，SIG-85）：release.yml mainnet 的 bundle 用。只放公开值；键须被 turbo.json build task env 放行（scripts/build-env-allowlist.mjs 守）。与 testnet 的差别：NETWORK、API origin、不设 PRERENDER_PAGES（mainnet 预渲染全开，deploy-cloudflare skill）。Sentry DSN 与 testnet 同一个 sigla-web 项目，环境按 NETWORK 区分（ADR-0317 §1）。",
-  "ASSET_BASE": "/",
-  "NETWORK": "mainnet",
-  "SIGLA_PUBLIC_API_BASE_URL": "https://api.sigla.pro",
-  "SIGLA_PUBLIC_SENTRY_DSN": "https://3de933dfe40e6e1c5e980befc2256801@o225557.ingest.us.sentry.io/4512447949897728"
-}

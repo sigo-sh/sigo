@@ -1,6 +1,0 @@
-#!/usr/bin/env sh
-. "$(dirname -- "$0")/_/husky.sh"
-. "$(dirname -- "$0")/use-repo-node.sh"
-
-# merge / pull 之后：ORIG_HEAD 是合并前的 HEAD。
-. "$(dirname -- "$0")/sync-deps.sh" ORIG_HEAD HEAD

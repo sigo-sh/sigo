@@ -1,17 +1,8 @@
 packages:
-  - "apps/*"
-  - "contexts/*"
-  - "packages/*"
-  - "tooling/*"
+  - apps/*
+  - contexts/*
+  - packages/*
+  - tooling/*
 
-# node_modules 布局 = hoisted（扁平），非 pnpm 默认的 isolated（symlink）。
-# 依据：Expo 官方对 pnpm monorepo 的推荐布局（create-expo-app 默认即 hoisted）——
-# RN/Metro autolinking + Hermes 打包对 pnpm 默认 .pnpm/ symlink 嵌套不友好，
-# EAS 云构建尤甚。本仓有原生壳 apps/mobile，全仓统一走 hoisted 最稳。
-node-linker: hoisted
-
-catalog:
-  # Workers 工具链全仓单版本（scripts/toolchain-single-version.mjs 闸）：dev 起的 workerd、部署 CLI、测试池各包只写 `catalog:`。
-  # 混版本 = hoisted 根 bin 与包声明对不上 + 多个 workerd 混写本地 state（SIGLA-2509）。
-  wrangler: 4.148.0
-  "@cloudflare/vitest-pool-workers": ^0.18.8
+onlyBuiltDependencies:
+  - esbuild

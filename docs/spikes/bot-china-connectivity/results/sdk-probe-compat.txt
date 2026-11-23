@@ -1,5 +1,0 @@
-kimi-k3.1-pro api.moonshot.cn openai-compatible OK finish= length text= "" outTokens= 4
-glm-5.3 api.z.ai openai-compatible OK finish= length text= "" outTokens= 1
-glm-5.3-flash api.z.ai openai-compatible OK finish= length text= "" outTokens= 1
-glm-5.3 open.bigmodel.cn openai-compatible OK finish= length text= "" outTokens= 1
-glm-5.3-flash open.bigmodel.cn openai-compatible OK finish= length text= "" outTokens= 1

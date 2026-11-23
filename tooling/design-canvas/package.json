@@ -1,9 +1,0 @@
-{
-  "name": "@sigla/design-canvas",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "kit": "python3 -I src/gen_kit.py",
-    "showcase": "python3 -I src/gen_showcase.py"
-  }
-}

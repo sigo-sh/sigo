@@ -1,5 +1,0 @@
-# 本机、EAS 云端同一个工具链版本（可复现构建）；升级改这里，rust-version（MSRV）是另一回事。
-[toolchain]
-channel = "1.99.1"
-profile = "minimal"
-components = ["clippy", "rustfmt"]

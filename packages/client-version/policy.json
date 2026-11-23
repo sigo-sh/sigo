@@ -1,4 +1,0 @@
-{
-  "testnet": { "ios": "1.0.0", "android": "1.0.0", "desktop": "1.0.0" },
-  "mainnet": { "ios": "0.0.0", "android": "0.0.0", "desktop": "0.0.0" }
-}

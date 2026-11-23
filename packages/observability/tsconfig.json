@@ -1,8 +1,0 @@
-{
-  "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "../../tooling/typescript-config/library.json",
-  "compilerOptions": {
-    // `.` 门纯 TS；`/browser` 跑浏览器（DOM），`/cloudflare` 跑 workerd（只用 Web 标准 API，Worker 运行时类型由 SDK 自带）。
-    "lib": ["ES2023", "DOM", "DOM.Iterable"]
-  }
-}

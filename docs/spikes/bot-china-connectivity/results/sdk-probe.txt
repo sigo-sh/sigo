@@ -1,4 +1,0 @@
-openai-compatible not resolvable
-kimi-k3 openai.chat OK finish= length text= "" outTokens= 1
-kimi-k3.1-pro openai.chat OK finish= length text= "" outTokens= 4
-glm-5.3-flash openai.chat OK finish= length text= "" outTokens= 1

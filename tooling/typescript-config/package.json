@@ -1,14 +1,8 @@
 {
-  "name": "@sigla/typescript-config",
+  "name": "@herdbeat/typescript-config",
   "private": true,
-  "version": "0.1.0",
-  "files": [
-    "*.json"
-  ],
+  "version": "0.0.0",
   "exports": {
-    "./base.json": "./base.json",
-    "./library.json": "./library.json",
-    "./app.json": "./app.json",
-    "./test.json": "./test.json"
+    "./base.json": "./base.json"
   }
 }

@@ -1,9 +1,0 @@
-{
-  "platforms": ["apple", "android"],
-  "apple": {
-    "modules": ["SiglaApprovalKeyModule"]
-  },
-  "android": {
-    "modules": ["pro.sigla.approvalkey.SiglaApprovalKeyModule"]
-  }
-}

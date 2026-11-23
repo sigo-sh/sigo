@@ -1,7 +1,0 @@
-{
-  "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": ["./tsconfig.json", "@sigla/typescript-config/test.json"],
-  "compilerOptions": { "types": ["node", "vitest/globals"] },
-  // 测试之外再收 scripts/（资产生成脚本，tsx 跑、不进产物），保证全仓 tsconfig 覆盖审计
-  "include": ["src/**/*.test.ts", "vitest.config.ts", "scripts/**/*.ts"]
-}

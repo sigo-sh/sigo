@@ -1,7 +1,0 @@
-2026-11-10T13:43:28.407Z confirm_input_rejected {"panel":"action","reason":"not_hardware"}
-2026-11-10T13:43:29.230Z confirm_input_rejected {"panel":"action","reason":"not_hardware"}
-2026-11-10T13:43:30.057Z confirm_input_rejected {"panel":"action","reason":"not_hardware"}
-2026-11-10T13:43:50.192Z confirm_input_rejected {"panel":"trust","reason":"not_hardware"}
-2026-11-10T13:43:53.805Z confirm_input_rejected {"panel":"add_approver","reason":"not_hardware"}
-2026-11-10T13:43:31.708Z action debug-1 → denied
-2026-11-10T13:43:54.734Z add_approver debug-2 → denied

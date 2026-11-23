@@ -1,8 +1,0 @@
-{"event":"UIKeyboardWillHideNotification","time":44904159.131000005}
-{"event":"UIKeyboardDidHideNotification","time":44904173.126875006}
-{"event":"UIKeyboardWillShowNotification","time":44904515.327958345}
-{"event":"UIKeyboardDidShowNotification","time":44904948.274000011}
-{"event":"sheetWillDismiss","time":44914517.95766668}
-{"event":"UIKeyboardWillHideNotification","time":44914831.434708342}
-{"event":"sheetDidDismiss","time":44914887.130541675}
-{"event":"UIKeyboardDidHideNotification","time":44915121.799916677}

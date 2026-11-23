@@ -1,7 +1,0 @@
-{"ok":true,"workerMs":649,"colo":"NRT","r":{"image":"browser","instance":"standard-1","tSt
-{"ok":true,"workerMs":65,"colo":"NRT","r":{"exitCode":0,"ms":57,"out":"ok\n"}}
-{"ok":true,"workerMs":3981,"colo":"NRT","r":{"ms":3960,"snapshot":{"id":"e671297a-9bf7-42b0-ae55-2ebac33b47f3","size":35556,"name":"e1"}}}
-{"ok":true,"workerMs":3402,"colo":"NRT","r":{"ms":3374,"snapshot":{"id":"f26a913e-4b2c-4770-96d3-5f5ce72eec8f","size":35556,"name":"e2"}}}
-{"ok":true,"workerMs":3686,"colo":"NRT","r":{"ms":3647,"snapshot":{"id":"5b2d9959-de7b-4a73-91a8-a60be6c8fb1c","size":35556,"name":"e3"}}}
-{"ok":true,"workerMs":773,"colo":"NRT","r":{"tStartMs":0,"tReadyMs":687,"tCheckMs":11,"check":{"exitCode":0,"ms":11,"out":"hi\n"}}}
-{"ok":true,"workerMs":235,"colo":"NRT","r":{"running":false}}

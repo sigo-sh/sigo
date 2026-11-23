@@ -1,8 +1,0 @@
-{
-  "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "../../tooling/typescript-config/library.json",
-  "compilerOptions": {
-    // `.` 门纯 TS（两壳 + Worker + Node 脚本共用）；`/hono` 跑 workerd——都只碰 Web 标准 API。
-    "lib": ["ES2023", "DOM", "DOM.Iterable"]
-  }
-}

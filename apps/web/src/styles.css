@@ -1,0 +1,105 @@
+:root {
+  color-scheme: dark;
+  --background: oklch(16% 0.01 255);
+  --surface: oklch(21% 0.012 255);
+  --border: oklch(32% 0.012 255);
+  --text: oklch(96% 0.007 255);
+  --muted: oklch(76% 0.015 255);
+  --focus: oklch(80% 0.1 212);
+  --error: oklch(82% 0.1 28);
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  background: var(--background);
+  color: var(--text);
+}
+
+body {
+  margin: 0;
+}
+header {
+  min-height: 56px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  font-weight: 650;
+}
+main {
+  max-width: 760px;
+  padding: 48px 24px;
+  margin: auto;
+}
+h1 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  margin: 0 0 16px;
+}
+p {
+  color: var(--muted);
+}
+form {
+  display: grid;
+  gap: 10px;
+  max-width: 360px;
+  margin-top: 24px;
+}
+input,
+button {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 12px;
+  font: inherit;
+}
+input {
+  background: var(--surface);
+  color: var(--text);
+  min-width: 0;
+}
+button {
+  width: fit-content;
+  background: var(--text);
+  color: var(--background);
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary {
+  background: var(--surface);
+  color: var(--text);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+[role="alert"] {
+  color: var(--error);
+}
+table {
+  table-layout: fixed;
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  margin: 20px 0;
+}
+th,
+td {
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+thead th {
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+thead th:first-child {
+  width: 50%;
+}
+.core {
+  overflow-wrap: anywhere;
+}
