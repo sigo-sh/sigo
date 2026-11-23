@@ -1,5 +1,6 @@
 import {
   readTerminalLink,
+  terminalHref,
   type TerminalReference,
 } from "@herdbeat/terminals/contract";
 
@@ -32,7 +33,7 @@ export function openTerminalLink(input: string): TerminalLink | undefined {
       return {
         origin: url.origin,
         reference: target.reference,
-        href: url.href,
+        href: url.origin + terminalHref(target.reference),
       };
   } catch {
     return;

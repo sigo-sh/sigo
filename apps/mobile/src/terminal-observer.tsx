@@ -1,15 +1,14 @@
 import { requireNativeView } from "expo";
 import { useEffect, useEffectEvent, useRef, useState, type Ref } from "react";
 import {
+  BackHandler,
   Button,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
   View,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import type { TerminalGrid } from "@herdbeat/terminals/contract";
 import { EnvironmentError, observeTerminal } from "./environment-api";
 import type { TerminalLink } from "./terminal-link";
@@ -27,6 +26,7 @@ interface TerminalSurface {
 
 const NativeTerminal = requireNativeView<{
   readOnly: true;
+  fontSize: number;
   style: ViewStyle;
   theme: { background: string; foreground: string };
   ref: Ref<TerminalSurface>;
@@ -83,6 +83,16 @@ export function TerminalObserver({
   const failed = status !== "connecting" && status !== "observing";
   const [screenText, setScreenText] = useState<string>();
   const pairingRequired = useEffectEvent(onPairingRequired);
+  const readingText = !failed && screenText !== undefined;
+
+  useEffect(() => {
+    if (!readingText) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setScreenText(undefined);
+      return true;
+    });
+    return () => back.remove();
+  }, [readingText]);
 
   useEffect(() => {
     if (!ready) return;
@@ -169,59 +179,67 @@ export function TerminalObserver({
 
   return (
     <View style={styles.observer}>
-      <View style={styles.toolbar}>
-        <Text accessibilityRole="text" accessibilityLiveRegion="polite">
-          {statusLabels[status]}
-        </Text>
-        {failed && <Button title="重新连接" onPress={onRetry} />}
-        <Button
-          title="读取屏幕文字"
-          disabled={status !== "observing"}
-          onPress={() => void readScreen()}
-        />
-        {status === "observing" && (
+      <View
+        style={styles.observer}
+        accessibilityElementsHidden={readingText}
+        importantForAccessibility={readingText ? "no-hide-descendants" : "auto"}
+      >
+        <View style={styles.toolbar}>
+          <Text accessibilityRole="text" accessibilityLiveRegion="polite">
+            {statusLabels[status]}
+          </Text>
+          {failed && <Button title="重新连接" onPress={onRetry} />}
           <Button
-            title={scrollHistory ? "平移当前画面" : "滚动终端历史"}
-            onPress={() => setScrollHistory((current) => !current)}
+            title="读取屏幕文字"
+            disabled={status !== "observing"}
+            onPress={() => void readScreen()}
           />
+          {status === "observing" && (
+            <Button
+              title={scrollHistory ? "平移当前画面" : "滚动终端历史"}
+              onPress={() => setScrollHistory((current) => !current)}
+            />
+          )}
+        </View>
+        {!failed && (
+          <ScrollView style={styles.viewport} horizontal nestedScrollEnabled>
+            <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
+              <NativeTerminal
+                readOnly
+                fontSize={12}
+                theme={theme}
+                style={viewport}
+                ref={terminal}
+                onResize={({ nativeEvent }) => {
+                  if (!(
+                    nativeEvent.cellWidth > 0 &&
+                    nativeEvent.cellHeight > 0 &&
+                    nativeEvent.pixel > 0
+                  ))
+                    return;
+                  metrics.current = nativeEvent;
+                  waiting.current?.(nativeEvent);
+                  setReady(true);
+                }}
+                onTextSelection={({ nativeEvent }) =>
+                  setScreenText(nativeEvent.text)
+                }
+              />
+            </ScrollView>
+          </ScrollView>
         )}
       </View>
-      {!failed && (
-        <ScrollView style={styles.viewport} horizontal nestedScrollEnabled>
-          <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
-            <NativeTerminal
-              readOnly
-              theme={theme}
-              style={viewport}
-              ref={terminal}
-              onResize={({ nativeEvent }) => {
-                if (!(
-                  nativeEvent.cellWidth > 0 &&
-                  nativeEvent.cellHeight > 0 &&
-                  nativeEvent.pixel > 0
-                ))
-                  return;
-                metrics.current = nativeEvent;
-                waiting.current?.(nativeEvent);
-                setReady(true);
-              }}
-              onTextSelection={({ nativeEvent }) => setScreenText(nativeEvent.text)}
-            />
-          </ScrollView>
-        </ScrollView>
-      )}
-      <Modal
-        visible={!failed && screenText !== undefined}
-        supportedOrientations={["portrait", "landscape"]}
-        onRequestClose={() => setScreenText(undefined)}
-      >
-        <SafeAreaView style={styles.observer}>
+      {readingText && (
+        <View
+          style={[StyleSheet.absoluteFill, styles.textPanel]}
+          accessibilityViewIsModal
+        >
           <Button title="返回终端" onPress={() => setScreenText(undefined)} />
           <ScrollView contentContainerStyle={styles.textContent}>
             <Text selectable>{screenText || "屏幕没有文字。"}</Text>
           </ScrollView>
-        </SafeAreaView>
-      </Modal>
+        </View>
+      )}
     </View>
   );
 }
@@ -235,5 +253,6 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   viewport: { backgroundColor: theme.background },
+  textPanel: { backgroundColor: "#f5f7fa" },
   textContent: { padding: 16 },
 });

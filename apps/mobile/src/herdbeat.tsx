@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 import {
   AppState,
   Button,
@@ -96,6 +97,8 @@ function TerminalScreen({
   );
 }
 
+const LAST_TERMINAL_LINK = "herdbeat.last-terminal-link";
+
 function MobileScreen() {
   const [address, setAddress] = useState("");
   const [link, setLink] = useState<TerminalLink>();
@@ -105,24 +108,47 @@ function MobileScreen() {
       AppState.currentState !== "inactive",
   );
 
+  const selected = useRef(false);
+  const savingLink = useRef(Promise.resolve());
+
+  function selectLink(next: TerminalLink | undefined) {
+    selected.current = true;
+    setLink(next);
+    // 顺序写入，避免快速打开另一个链接时还原到旧引用。
+    savingLink.current = savingLink.current
+      .then(() =>
+        next
+          ? setItemAsync(LAST_TERMINAL_LINK, next.href)
+          : deleteItemAsync(LAST_TERMINAL_LINK),
+      )
+      .catch(() => undefined);
+  }
+
   function open(input: string) {
     const parsed = openTerminalLink(input);
     setInvalid(!parsed);
-    setLink(parsed);
+    selectLink(parsed);
   }
+
+  const openIncoming = useEffectEvent(open);
 
   useEffect(() => {
     let current = true;
-    let opened = false;
-    const urls = Linking.addEventListener("url", ({ url }) => {
-      opened = true;
-      open(url);
-    });
-    void Linking.getInitialURL()
-      .then((url) => {
-        if (url && current && !opened) open(url);
-      })
-      .catch(() => undefined);
+    const urls = Linking.addEventListener("url", ({ url }) =>
+      openIncoming(url),
+    );
+    async function restoreLink() {
+      const url = await Linking.getInitialURL();
+      if (!current || selected.current) return;
+      if (url) {
+        openIncoming(url);
+        return;
+      }
+      const stored = await getItemAsync(LAST_TERMINAL_LINK);
+      if (current && !selected.current && stored)
+        setLink(openTerminalLink(stored));
+    }
+    void restoreLink().catch(() => undefined);
     const appState = AppState.addEventListener("change", (state) =>
       setActive(state === "active"),
     );
@@ -140,7 +166,7 @@ function MobileScreen() {
           {link ? link.reference.address : "Herdbeat"}
         </Text>
         {link && (
-          <Button title="打开其他链接" onPress={() => setLink(undefined)} />
+          <Button title="打开其他链接" onPress={() => selectLink(undefined)} />
         )}
       </View>
       {link ? (
