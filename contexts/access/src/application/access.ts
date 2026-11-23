@@ -1,4 +1,4 @@
-import type { DeviceProof, ProofPurpose } from "../contract.js";
+import type { DeviceProof, ProofPurpose, TrustedDevices } from "../contract.js";
 import { identifyDevice } from "../domain/device-proof.js";
 import { AccessStore, newToken } from "../infrastructure/access-store.js";
 
@@ -11,18 +11,27 @@ interface Challenge {
   session: string | undefined;
 }
 
-type SessionPurpose = "directory" | "observe";
+type SessionPurpose = "directory" | "observe" | "devices" | "revoke";
 
 export function isSessionPurpose(
   purpose: ProofPurpose,
 ): purpose is SessionPurpose {
-  return purpose === "directory" || purpose === "observe";
+  return (
+    purpose === "directory" ||
+    purpose === "observe" ||
+    purpose === "devices" ||
+    purpose === "revoke"
+  );
 }
 
 export class Access {
   readonly #store: AccessStore;
   readonly #pairingChallenges = new Map<string, Challenge>();
   readonly #sessionChallenges = new Map<string, Challenge>();
+  readonly #activeConnections = new Map<
+    AbortController,
+    { session: string; deviceId: string }
+  >();
 
   constructor(directory: string) {
     this.#store = new AccessStore(directory);
@@ -58,7 +67,7 @@ export class Access {
 
   connect(proof: DeviceProof): string | undefined {
     const device = this.#verify("connect", proof);
-    return device && this.#store.connect(device);
+    return device && this.#store.createSession(device);
   }
 
   hasSession(session: string): boolean {
@@ -66,22 +75,65 @@ export class Access {
   }
 
   authorizeRead(
-    purpose: SessionPurpose,
+    purpose: "directory" | "observe",
     session: string,
     proof: DeviceProof,
   ): boolean {
-    const device = this.#store.sessionDevice(session);
-    return (
-      device !== undefined && this.#verify(purpose, proof, session) === device
-    );
+    return this.#authorizeSession(purpose, session, proof) !== undefined;
+  }
+
+  trustedDevices(
+    session: string,
+    proof: DeviceProof,
+  ): TrustedDevices | undefined {
+    const currentDeviceId = this.#authorizeSession("devices", session, proof);
+    if (!currentDeviceId) return undefined;
+    return { currentDeviceId, deviceIds: this.#store.trustedDeviceIds() };
+  }
+
+  revokeDevice(
+    session: string,
+    proof: DeviceProof,
+    deviceId: string,
+  ): "revoked" | "invalid_proof" | "current_device" {
+    const currentDeviceId = this.#authorizeSession("revoke", session, proof);
+    if (!currentDeviceId) return "invalid_proof";
+    if (currentDeviceId === deviceId) return "current_device";
+    this.#store.revokeDevice(deviceId);
+    for (const [connection, active] of this.#activeConnections) {
+      if (active.deviceId === deviceId) connection.abort();
+    }
+    return "revoked";
+  }
+
+  watchAccessSession(session: string, connection: AbortController): () => void {
+    const deviceId = this.#store.sessionDevice(session);
+    if (deviceId)
+      this.#activeConnections.set(connection, { session, deviceId });
+    else connection.abort();
+    return () => this.#activeConnections.delete(connection);
   }
 
   disconnect(session: string): void {
     this.#store.disconnect(session);
+    for (const [connection, active] of this.#activeConnections) {
+      if (active.session === session) connection.abort();
+    }
   }
 
   close(): void {
     this.#store.close();
+  }
+
+  #authorizeSession(
+    purpose: SessionPurpose,
+    session: string,
+    proof: DeviceProof,
+  ): string | undefined {
+    const deviceId = this.#store.sessionDevice(session);
+    if (deviceId && this.#verify(purpose, proof, session) === deviceId)
+      return deviceId;
+    return undefined;
   }
 
   #challengePool(purpose: ProofPurpose): Map<string, Challenge> {

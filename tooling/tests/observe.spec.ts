@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { runCompanion } from "./companion-fixture.js";
 
@@ -185,6 +185,154 @@ async function readProbe(path: string) {
   };
 }
 
+async function captureScreen(page: Page) {
+  await page.addInitScript(() => {
+    const paints = new WeakMap<HTMLCanvasElement, Map<string, string>>();
+    const queued = new WeakSet<HTMLCanvasElement>();
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (
+      text,
+      x,
+      y,
+      maxWidth,
+    ) {
+      if (maxWidth === undefined) fillText.call(this, text, x, y);
+      else fillText.call(this, text, x, y, maxWidth);
+      const canvas = this.canvas;
+      let cells = paints.get(canvas);
+      if (!cells) {
+        cells = new Map();
+        paints.set(canvas, cells);
+      }
+      cells.set(`${y},${x}`, text);
+      if (!queued.has(canvas)) {
+        queued.add(canvas);
+        queueMicrotask(() => {
+          queued.delete(canvas);
+          canvas.dataset.painted = JSON.stringify([...cells.entries()]);
+        });
+      }
+    };
+  });
+  return () =>
+    page
+      .locator("canvas")
+      .evaluate(
+        (canvas) => {
+          const cells: [string, string][] = JSON.parse(
+            canvas.dataset.painted ?? "[]",
+          );
+          return cells
+            .sort(([a], [b]) =>
+              a.localeCompare(b, undefined, { numeric: true }),
+            )
+            .map(([, text]) => text)
+            .join("");
+        },
+        undefined,
+        { timeout: 1000 },
+      )
+      .catch(() => "");
+}
+
+test("撤销设备关闭已打开的终端流，其他设备和 core 继续工作", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const root = mkdtempSync("/tmp/hb-rv-");
+  const other = await browser.newContext();
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let companion: ReturnType<typeof runCompanion> | undefined;
+  try {
+    core = await startCore(join(root, "core"), "revocation-probe");
+    companion = runCompanion({
+      ...process.env,
+      HERDBEAT_STATE_DIR: join(root, "state"),
+      HERDBEAT_PORT: "0",
+      HERDBEAT_ORIGIN: "",
+      HC_SOCKET: core.socketPath,
+      HERDBEAT_CORE_SOCKETS: "[]",
+    });
+    const origin = await companion.origin;
+    const revoked = await other.newPage();
+    const revokedScreen = await captureScreen(revoked);
+    for (const device of [page, revoked]) {
+      await device.goto(origin);
+      await device.getByLabel("Invitation code").fill(companion.invite());
+      await device.getByRole("button", { name: "Pair browser" }).click();
+    }
+    const link = revoked.getByRole("link", { name: "revocation-probe" });
+    await link.click();
+    await expect.poll(revokedScreen).toContain("KEYS[]");
+    const terminalUrl = revoked.url();
+    const retained = await page.context().newPage();
+    const retainedScreen = await captureScreen(retained);
+    await retained.goto(terminalUrl);
+    await expect.poll(retainedScreen).toContain("KEYS[]");
+    const cookie = (await other.cookies(origin))
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
+    const before = core.monitor && (await readProbe(core.monitor));
+
+    await page.getByRole("link", { name: "Trusted devices" }).click();
+    await expect(page.getByText("This browser", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Revoke access" }).click();
+    await expect(
+      page.getByRole("button", { name: "Revoke access" }),
+    ).toHaveCount(0);
+    await expect(
+      revoked.getByRole("heading", { name: "Pair this browser" }),
+    ).toBeVisible();
+    await expect(revoked.locator("canvas")).toHaveCount(0);
+    expect(
+      (
+        await request.post(origin + "/api/observe", {
+          headers: { origin, cookie },
+          data: {},
+        })
+      ).status(),
+    ).toBe(401);
+    await revoked.reload();
+    await revoked
+      .getByRole("button", { name: "Reconnect this browser" })
+      .click();
+    await expect(revoked.getByRole("alert")).toContainText(
+      "This browser is not paired.",
+    );
+
+    await page.getByRole("link", { name: "All terminals" }).click();
+    await expect(
+      page.getByRole("link", { name: "revocation-probe" }),
+    ).toBeVisible();
+    core.update("r");
+    await expect.poll(retainedScreen).toContain("KEYS[72]");
+    if (core.monitor && before) {
+      const monitor = core.monitor;
+      await expect
+        .poll(() => readProbe(monitor))
+        .toEqual({
+          ...before,
+          keys: "72",
+        });
+    }
+    await expect(retained.getByRole("status")).toHaveText("Read only");
+    await expect(retained.getByRole("alert")).toHaveCount(0);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(
+      retained.getByRole("heading", { name: "Pair this browser" }),
+    ).toBeVisible();
+  } finally {
+    await other.close();
+    await companion?.stop();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序", async ({
   page,
   browser,
@@ -225,53 +373,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     companion = runCompanion(env);
     const origin = await companion.origin;
     const invitation = companion.invite();
-    await page.addInitScript(() => {
-      const paints = new WeakMap<HTMLCanvasElement, Map<string, string>>();
-      const queued = new WeakSet<HTMLCanvasElement>();
-      const fillText = CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText = function (
-        text,
-        x,
-        y,
-        maxWidth,
-      ) {
-        if (maxWidth === undefined) fillText.call(this, text, x, y);
-        else fillText.call(this, text, x, y, maxWidth);
-        const canvas = this.canvas;
-        let cells = paints.get(canvas);
-        if (!cells) {
-          cells = new Map();
-          paints.set(canvas, cells);
-        }
-        cells.set(`${y},${x}`, text);
-        if (!queued.has(canvas)) {
-          queued.add(canvas);
-          queueMicrotask(() => {
-            queued.delete(canvas);
-            canvas.dataset.painted = JSON.stringify([...cells.entries()]);
-          });
-        }
-      };
-    });
-    const screen = () =>
-      page
-        .locator("canvas")
-        .evaluate(
-          (canvas) => {
-            const cells: [string, string][] = JSON.parse(
-              canvas.dataset.painted ?? "[]",
-            );
-            return cells
-              .sort(([a], [b]) =>
-                a.localeCompare(b, undefined, { numeric: true }),
-              )
-              .map(([, text]) => text)
-              .join("");
-          },
-          undefined,
-          { timeout: 1000 },
-        )
-        .catch(() => "");
+    const screen = await captureScreen(page);
     await page.goto(origin);
     await page.getByLabel("Invitation code").fill(invitation);
     await page.getByRole("button", { name: "Pair browser" }).click();

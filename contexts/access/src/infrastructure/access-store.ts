@@ -57,7 +57,7 @@ export class AccessStore {
         this.#db
           .prepare("INSERT OR IGNORE INTO devices VALUES (?)")
           .run(deviceId);
-        session = this.#createSession(deviceId);
+        session = this.createSession(deviceId);
       }
       this.#db.exec("COMMIT");
       return session;
@@ -67,11 +67,25 @@ export class AccessStore {
     }
   }
 
-  connect(deviceId: string): string | undefined {
-    if (this.#db.prepare("SELECT id FROM devices WHERE id = ?").get(deviceId)) {
-      return this.#createSession(deviceId);
+  trustedDeviceIds(): string[] {
+    return this.#db
+      .prepare("SELECT id FROM devices ORDER BY id")
+      .all()
+      .flatMap(({ id }) => (typeof id === "string" ? [id] : []));
+  }
+
+  revokeDevice(deviceId: string): void {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      this.#db
+        .prepare("DELETE FROM sessions WHERE device_id = ?")
+        .run(deviceId);
+      this.#db.prepare("DELETE FROM devices WHERE id = ?").run(deviceId);
+      this.#db.exec("COMMIT");
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
     }
-    return undefined;
   }
 
   sessionDevice(session: string): string | undefined {
@@ -93,13 +107,13 @@ export class AccessStore {
     this.#db.close();
   }
 
-  #createSession(deviceId: string): string {
+  createSession(deviceId: string): string | undefined {
     const session = newToken();
     const now = Date.now();
     this.#db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now);
-    this.#db
-      .prepare("INSERT INTO sessions VALUES (?, ?, ?)")
-      .run(digest(session), deviceId, now + SESSION_LIFETIME_SECONDS * 1000);
-    return session;
+    const inserted = this.#db
+      .prepare("INSERT INTO sessions SELECT ?, id, ? FROM devices WHERE id = ?")
+      .run(digest(session), now + SESSION_LIFETIME_SECONDS * 1000, deviceId);
+    return inserted.changes === 1 ? session : undefined;
   }
 }

@@ -27,9 +27,11 @@ type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 export function TerminalObserver({
   reference,
   title,
+  onConnectionEnd,
 }: {
   reference: TerminalReference;
   title: string;
+  onConnectionEnd: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
@@ -92,16 +94,19 @@ export function TerminalObserver({
           }
         }
       }
-      if (!signal.aborted) setStatus("closed");
+      if (!signal.aborted) {
+        setStatus("closed");
+        onConnectionEnd();
+      }
     }
 
     void observe(element).catch((error: unknown) => {
-      if (!signal.aborted) {
-        setStatus(
-          error instanceof HTTPError && error.response.status === 404
-            ? "unavailable"
-            : "error",
-        );
+      if (signal.aborted) return;
+      if (error instanceof HTTPError && error.response.status === 404) {
+        setStatus("unavailable");
+      } else {
+        setStatus("error");
+        onConnectionEnd();
       }
     });
     return () => {
@@ -109,7 +114,7 @@ export function TerminalObserver({
       terminal?.dispose();
       element.replaceChildren();
     };
-  }, [reference, attempt]);
+  }, [reference, attempt, onConnectionEnd]);
 
   function retry() {
     setStatus("connecting");

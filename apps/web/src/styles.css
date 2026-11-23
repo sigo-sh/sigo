@@ -26,6 +26,11 @@ header {
   border-bottom: 1px solid var(--border);
   font-weight: 650;
 }
+header nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 main {
   max-width: 760px;
   padding: 48px 24px;

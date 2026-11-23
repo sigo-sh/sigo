@@ -1,21 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { trustedDevicesSchema } from "@herdbeat/access/contract";
 import { terminalDirectorySchema } from "@herdbeat/terminals/contract";
 import { HTTPError } from "ky";
 import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.js";
 import { api, proveDevice } from "./environment-api.js";
 
-const directoryKey = ["directory"];
-export function useEnvironment() {
+export function useEnvironment(view: "terminals" | "devices") {
   const client = useQueryClient();
-  const directory = useQuery({
-    queryKey: directoryKey,
+  const queryKey = ["environment", view];
+  const environment = useQuery({
+    queryKey,
     retry: false,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const key = await loadDeviceKey();
       if (!key) return { kind: "unpaired" } as const;
       try {
-        const proof = await proveDevice("directory", key);
-        const reply = await api.post("/api/terminals", { json: proof }).json();
+        if (view === "devices") {
+          const proof = await proveDevice("devices", key, signal);
+          const reply = await api
+            .post("/api/devices", { json: proof, signal })
+            .json();
+          return {
+            kind: "devices",
+            devices: trustedDevicesSchema.parse(reply),
+          } as const;
+        }
+        const proof = await proveDevice("directory", key, signal);
+        const reply = await api
+          .post("/api/terminals", { json: proof, signal })
+          .json();
         return {
           kind: "directory",
           directory: terminalDirectorySchema.parse(reply),
@@ -40,17 +53,27 @@ export function useEnvironment() {
         await api.post("/api/pair", { json: { ...proof, invitation } });
       }
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: directoryKey }),
+    onSuccess: () => client.invalidateQueries({ queryKey }),
   });
   const logout = useMutation({
     mutationFn: async () => {
       await api.post("/api/logout");
     },
     onSuccess: async () => {
-      await client.cancelQueries({ queryKey: directoryKey });
-      client.setQueryData(directoryKey, { kind: "disconnected" });
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, { kind: "disconnected" });
       authorize.reset();
     },
   });
-  return { directory, authorize, logout };
+  const revoke = useMutation({
+    mutationFn: async (deviceId: string) => {
+      const key = await loadDeviceKey();
+      if (!key) throw new Error("Missing device key.");
+      await api.post("/api/devices/revoke", {
+        json: { ...(await proveDevice("revoke", key)), deviceId },
+      });
+    },
+    onSettled: () => client.invalidateQueries({ queryKey }),
+  });
+  return { environment, authorize, logout, revoke };
 }

@@ -5,6 +5,7 @@ import {
   pairingSchema,
   proofSchema,
   purposeSchema,
+  revokeDeviceSchema,
 } from "@herdbeat/access/contract";
 import {
   isSessionPurpose,
@@ -166,6 +167,29 @@ export async function handleApi(
         return reject(response, 403, "invalid_proof");
       return streamTerminal(response, options, session, parsed.data.reference);
     }
+    case "/api/devices": {
+      if (!session || !access.hasSession(session))
+        return reject(response, 401, "session_required");
+      const proof = proofSchema.safeParse(await readJson(request));
+      if (!proof.success) return reject(response, 400, "invalid_request");
+      const devices = access.trustedDevices(session, proof.data);
+      if (!devices) return reject(response, 403, "invalid_proof");
+      return send(response, 200, devices);
+    }
+    case "/api/devices/revoke": {
+      if (!session || !access.hasSession(session))
+        return reject(response, 401, "session_required");
+      const proof = revokeDeviceSchema.safeParse(await readJson(request));
+      if (!proof.success) return reject(response, 400, "invalid_request");
+      const result = access.revokeDevice(
+        session,
+        proof.data,
+        proof.data.deviceId,
+      );
+      if (result === "invalid_proof") return reject(response, 403, result);
+      if (result === "current_device") return reject(response, 409, result);
+      return send(response, 200, { revoked: true });
+    }
     case "/api/logout": {
       if (session) access.disconnect(session);
       setSession("", 0);
@@ -186,6 +210,7 @@ async function streamTerminal(
   const { signal } = controller;
   const onClose = () => controller.abort();
   response.once("close", onClose);
+  const unwatch = access.watchAccessSession(session, controller);
   const checkSession = setInterval(() => {
     if (!access.hasSession(session)) controller.abort();
   }, 1000);
@@ -218,7 +243,9 @@ async function streamTerminal(
     if (!response.headersSent && !response.destroyed)
       reject(response, 401, "session_required");
   } catch (error) {
-    if (!response.headersSent && !response.destroyed) {
+    if (signal.aborted && response.writableNeedDrain) {
+      response.destroy();
+    } else if (!response.headersSent && !response.destroyed) {
       if (signal.aborted || !access.hasSession(session))
         reject(response, 401, "session_required");
       else if (error instanceof TerminalUnavailable)
@@ -227,6 +254,7 @@ async function streamTerminal(
     }
   } finally {
     clearInterval(checkSession);
+    unwatch();
     response.off("close", onClose);
     response.end();
   }

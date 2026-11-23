@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { TrustedDevices } from "@herdbeat/access/contract";
 import type {
   TerminalDirectory,
   TerminalReference,
@@ -12,6 +13,61 @@ import { readTerminalLink, terminalHref } from "./terminal-link.js";
 import "./styles.css";
 
 const target = readTerminalLink(window.location.search);
+const view =
+  new URLSearchParams(window.location.search).get("view") === "devices"
+    ? "devices"
+    : "terminals";
+
+function DeviceList({
+  devices,
+  pending,
+  failed,
+  onRevoke,
+}: {
+  devices: TrustedDevices;
+  pending: boolean;
+  failed: boolean;
+  onRevoke: (deviceId: string) => void;
+}) {
+  return (
+    <section aria-labelledby="devices-heading">
+      <h1 id="devices-heading">Trusted devices</h1>
+      {failed && <p role="alert">Could not revoke access. Try again.</p>}
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Device fingerprint</th>
+            <th scope="col">Access</th>
+          </tr>
+        </thead>
+        <tbody>
+          {devices.deviceIds.map((deviceId) => (
+            <tr key={deviceId}>
+              <td>
+                <code id={`device-${deviceId}`}>{deviceId}</code>
+              </td>
+              <td>
+                {deviceId === devices.currentDeviceId ? (
+                  "This browser"
+                ) : (
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-describedby={`device-${deviceId}`}
+                    disabled={pending}
+                    onClick={() => onRevoke(deviceId)}
+                  >
+                    Revoke access
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
 
 function TerminalList({ directory }: { directory: TerminalDirectory }) {
   return (
@@ -69,9 +125,11 @@ function TerminalList({ directory }: { directory: TerminalDirectory }) {
 function OpenTerminal({
   directory,
   reference,
+  onConnectionEnd,
 }: {
   directory: TerminalDirectory;
   reference: TerminalReference;
+  onConnectionEnd: () => void;
 }) {
   const terminal =
     directory.environmentId === reference.environmentId
@@ -83,14 +141,15 @@ function OpenTerminal({
     <TerminalObserver
       reference={reference}
       title={terminal?.name || terminal?.title || reference.address}
+      onConnectionEnd={onConnectionEnd}
     />
   );
 }
 
 function App() {
-  const { directory, authorize, logout } = useEnvironment();
-  const result = directory.data;
-  const isPaired = result?.kind === "directory";
+  const { environment, authorize, logout, revoke } = useEnvironment(view);
+  const result = environment.isError ? undefined : environment.data;
+  const isPaired = result?.kind === "directory" || result?.kind === "devices";
   const canReconnect = result?.kind === "disconnected";
   const canPair = result?.kind === "unpaired" || canReconnect;
   const authorizationStatus =
@@ -118,62 +177,80 @@ function App() {
     <>
       <header>
         <span>Herdbeat</span>
-        {(isPaired || directory.isError) && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={logout.isPending}
-            onClick={() => logout.mutate()}
-          >
-            Sign out
-          </button>
+        {(isPaired || environment.isError) && (
+          <nav aria-label="Environment">
+            {view === "devices" ? (
+              <a href="/">All terminals</a>
+            ) : (
+              <a href="/?view=devices">Trusted devices</a>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+            >
+              Sign out
+            </button>
+          </nav>
         )}
       </header>
       <main>
-        {directory.isPending && <p role="status">Checking this browser…</p>}
+        {environment.isPending && <p role="status">Checking this browser…</p>}
         {errorText && <p role="alert">{errorText}</p>}
-        {directory.isError && (
+        {environment.isError && (
           <section aria-labelledby="unavailable-heading">
             <h1 id="unavailable-heading">Environment unavailable</h1>
             <p role="alert">
-              Check that the Companion and core are running, then retry.
+              {view === "devices"
+                ? "Check that the Companion is running, then retry."
+                : "Check that the Companion and core are running, then retry."}
             </p>
             <button
               type="button"
-              disabled={directory.isFetching}
-              onClick={() => void directory.refetch()}
+              disabled={environment.isFetching}
+              onClick={() => void environment.refetch()}
             >
               Retry
             </button>
           </section>
         )}
-        {isPaired && !directory.isError && target.kind === "invalid" && (
+        {result?.kind === "devices" && (
+          <DeviceList
+            devices={result.devices}
+            pending={revoke.isPending}
+            failed={revoke.isError}
+            onRevoke={revoke.mutate}
+          />
+        )}
+        {result?.kind === "directory" && target.kind === "invalid" && (
           <section>
             <a href="/">All terminals</a>
             <h1>Terminal unavailable</h1>
             <p role="alert">This terminal link is unavailable.</p>
           </section>
         )}
-        {isPaired && !directory.isError && target.kind === "terminal" && (
+        {result?.kind === "directory" && target.kind === "terminal" && (
           <OpenTerminal
             directory={result.directory}
             reference={target.reference}
+            onConnectionEnd={environment.refetch}
           />
         )}
-        {isPaired && !directory.isError && target.kind === "directory" && (
+        {result?.kind === "directory" && target.kind === "directory" && (
           <>
             <TerminalList directory={result.directory} />
             <button
               type="button"
               className="secondary"
-              disabled={directory.isFetching}
-              onClick={() => void directory.refetch()}
+              disabled={environment.isFetching}
+              onClick={() => void environment.refetch()}
             >
               Refresh terminals
             </button>
           </>
         )}
-        {canPair && !directory.isError && (
+        {canPair && (
           <section aria-labelledby="pair-heading">
             <h1 id="pair-heading">Pair this browser</h1>
             <p>

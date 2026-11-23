@@ -9,6 +9,8 @@ export const purposeSchema = z.enum([
   "connect",
   "directory",
   "observe",
+  "devices",
+  "revoke",
 ]);
 export type ProofPurpose = z.infer<typeof purposeSchema>;
 
@@ -24,6 +26,15 @@ export const proofSchema = z.object({
 });
 export type DeviceProof = z.infer<typeof proofSchema>;
 export const pairingSchema = proofSchema.extend({ invitation: z.string() });
+const deviceIdSchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const trustedDevicesSchema = z.object({
+  currentDeviceId: deviceIdSchema,
+  deviceIds: z.array(deviceIdSchema),
+});
+export type TrustedDevices = z.infer<typeof trustedDevicesSchema>;
+export const revokeDeviceSchema = proofSchema.extend({
+  deviceId: deviceIdSchema,
+});
 
 export function proofMessage(purpose: ProofPurpose, challenge: string): string {
   return `Herdbeat device proof v1\n${purpose}\n${challenge}`;
