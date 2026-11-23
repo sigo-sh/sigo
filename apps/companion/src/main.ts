@@ -3,18 +3,53 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Access } from "@herdbeat/access/server";
-import { CoreSessions, loadEnvironmentId } from "@herdbeat/environment/server";
+import {
+  CoreSessions,
+  loadEnvironmentId,
+  loadRelayIdentity,
+  runRelayConnector,
+} from "@herdbeat/environment/server";
+import { isAccountKey, readRelayOrigin } from "@herdbeat/relay/contract";
 import { TerminalControl } from "@herdbeat/terminals/server";
 import sirv from "sirv";
 import { handleApi } from "./http.js";
 
 const stateDirectory =
   process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
+function relaySettings() {
+  const relay = readRelayOrigin(process.env.HERDBEAT_RELAY_ORIGIN);
+  const web = readRelayOrigin(process.env.HERDBEAT_WEB_ORIGIN);
+  const connectorKey = process.env.HERDBEAT_RELAY_CONNECTOR_KEY;
+  if (
+    !relay ||
+    !web ||
+    relay.origin === web.origin ||
+    !isAccountKey(connectorKey)
+  )
+    throw new Error(
+      "Set distinct HERDBEAT_RELAY_ORIGIN and HERDBEAT_WEB_ORIGIN origins, and HERDBEAT_RELAY_CONNECTOR_KEY.",
+    );
+  return { relay, web, connectorKey };
+}
+
 const command = process.argv[2];
 if (command === "invite") {
   const access = new Access(stateDirectory);
   try {
     console.log(access.createInvitation());
+  } finally {
+    access.close();
+  }
+} else if (command === "relay-link") {
+  const { relay, web } = relaySettings();
+  const access = new Access(stateDirectory);
+  try {
+    const id = loadEnvironmentId(stateDirectory);
+    const identity = await loadRelayIdentity(stateDirectory);
+    web.searchParams.set("relay", relay.origin);
+    web.searchParams.set("remote", id);
+    web.hash = "pin=" + identity.publicKey;
+    console.log(web.href);
   } finally {
     access.close();
   }
@@ -65,6 +100,7 @@ if (command === "invite") {
   const access = new Access(stateDirectory);
   const environmentId = loadEnvironmentId(stateDirectory);
   const terminalControl = new TerminalControl(coreSessions, environmentId);
+  const pendingApi = new Set<Promise<void>>();
   const server = createServer(
     { requestTimeout: 10_000, headersTimeout: 5_000 },
     (request, response) => {
@@ -79,7 +115,7 @@ if (command === "invite") {
         return;
       }
       if (request.url?.startsWith("/api/")) {
-        void handleApi(request, response, {
+        const handled = handleApi(request, response, {
           access,
           coreSessions,
           terminalControl,
@@ -90,6 +126,8 @@ if (command === "invite") {
           if (!response.headersSent) response.writeHead(500);
           response.end();
         });
+        pendingApi.add(handled);
+        void handled.then(() => pendingApi.delete(handled));
         return;
       }
       if (request.method === "GET" || request.method === "HEAD") {
@@ -101,20 +139,44 @@ if (command === "invite") {
       response.writeHead(405, { Allow: "GET, HEAD" }).end();
     },
   );
+  const shutdown = new AbortController();
   server.listen(port, "127.0.0.1", () => {
     const address = server.address();
     if (!address || typeof address === "string")
       throw new Error("Missing TCP listener.");
     if (!configuredOrigin) origin = new URL(`http://127.0.0.1:${address.port}`);
     console.log(`Listening at ${origin.origin}`);
+    if (process.env.HERDBEAT_RELAY_ORIGIN) {
+      void startRelay(address.port).catch((error: unknown) =>
+        console.error(error),
+      );
+    }
   });
-  server.once("close", () => access.close());
+  async function startRelay(localPort: number) {
+    const { relay, connectorKey } = relaySettings();
+    const identity = await loadRelayIdentity(stateDirectory);
+    await runRelayConnector(
+      {
+        relay,
+        connectorKey,
+        environmentId,
+        identity,
+        local: { port: localPort, origin },
+      },
+      shutdown.signal,
+    );
+  }
+  server.once("close", () => {
+    // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
+    void Promise.allSettled(pendingApi).then(() => access.close());
+  });
   function stop() {
+    shutdown.abort();
     server.close();
     server.closeAllConnections();
   }
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 } else {
-  throw new Error("Usage: herdbeat [invite]");
+  throw new Error("Usage: herdbeat [invite|relay-link]");
 }

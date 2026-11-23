@@ -17,3 +17,15 @@ test("包边界拦截私有路径、反向依赖和领域层 React", () => {
   assert.ok(checkBoundary(root, web, "@herdbeat/access/server"));
   assert.equal(checkBoundary(root, web, "@herdbeat/access/contract"), null);
 });
+
+test("包边界按包名区分同名部署目录和 context 目录", () => {
+  const connector = resolve(
+    root,
+    "contexts/environment/src/infrastructure/relay-connector.ts",
+  );
+  assert.equal(
+    checkBoundary(root, connector, "@herdbeat/relay/contract"),
+    null,
+  );
+  assert.ok(checkBoundary(root, connector, "@herdbeat/relay/src/contract.js"));
+});

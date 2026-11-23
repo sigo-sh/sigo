@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
@@ -8,6 +7,7 @@ import {
   revokeDeviceSchema,
 } from "@herdbeat/access/contract";
 import {
+  accessSessionCookie,
   isSessionPurpose,
   SESSION_LIFETIME_SECONDS,
   type Access,
@@ -87,26 +87,11 @@ export async function handleApi(
   if (request.headers.origin !== origin.origin)
     return reject(response, 403, "wrong_origin");
 
-  const secure = origin.protocol === "https:";
-  // Cookie 作用域不含端口。同一主机上的不同环境使用不同名称。
-  const originId = createHash("sha256")
-    .update(origin.origin)
-    .digest("hex")
-    .slice(0, 24);
-  const prefix = secure ? "__Host-" : "";
-  const cookieName = `${prefix}herdbeat_session_${originId}`;
-  const session = (request.headers.cookie ?? "")
-    .split(";")
-    .map((cookie) => cookie.trim())
-    .find((cookie) => cookie.startsWith(cookieName + "="))
-    ?.slice(cookieName.length + 1);
+  const cookie = accessSessionCookie(origin);
+  const session = cookie.read(request.headers.cookie);
 
   function setSession(token: string, maxAge: number): void {
-    const flags = secure ? "; Secure" : "";
-    response.setHeader(
-      "Set-Cookie",
-      `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${flags}`,
-    );
+    response.setHeader("Set-Cookie", cookie.set(token, maxAge));
   }
 
   switch (request.url) {
@@ -302,6 +287,7 @@ async function streamTerminal(
   session: string,
   reference: TerminalReference,
 ): Promise<void> {
+  if (response.destroyed) return;
   const controller = new AbortController();
   const { signal } = controller;
   const onClose = () => controller.abort();

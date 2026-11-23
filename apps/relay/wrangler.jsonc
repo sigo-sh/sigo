@@ -1,0 +1,10 @@
+{
+  "name": "herdbeat-relay",
+  "send_metrics": false,
+  "main": "src/index.ts",
+  "compatibility_date": "2026-02-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ACCOUNT_RELAY", "class_name": "AccountRelay" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountRelay"] }],
+}

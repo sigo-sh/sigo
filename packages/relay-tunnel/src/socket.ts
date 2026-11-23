@@ -1,0 +1,111 @@
+import { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "./limits.js";
+
+const MAX_PENDING_BYTES = 8 * 1024 * 1024;
+
+export class TunnelSocket {
+  private readonly frames: ArrayBuffer[] = [];
+  private pendingBytes = 0;
+  private wake: (() => void) | undefined;
+  private closed = false;
+
+  constructor(
+    private readonly socket: WebSocket,
+    signal: AbortSignal,
+  ) {
+    socket.binaryType = "arraybuffer";
+    const close = () => this.close();
+    signal.addEventListener("abort", close, { once: true });
+    socket.addEventListener("error", close, { once: true });
+    socket.addEventListener(
+      "close",
+      () => {
+        signal.removeEventListener("abort", close);
+        this.closed = true;
+        this.wake?.();
+      },
+      { once: true },
+    );
+    socket.addEventListener("message", ({ data }) => {
+      if (
+        !(data instanceof ArrayBuffer) ||
+        data.byteLength === 0 ||
+        data.byteLength > MAX_TUNNEL_FRAME ||
+        this.pendingBytes + data.byteLength > MAX_PENDING_BYTES
+      ) {
+        this.close();
+        return;
+      }
+      this.frames.push(data);
+      this.pendingBytes += data.byteLength;
+      this.wake?.();
+    });
+    if (signal.aborted) this.close();
+  }
+
+  async read(signal?: AbortSignal) {
+    while (!this.frames.length && !this.closed && !signal?.aborted) {
+      let resume: (() => void) | undefined;
+      await new Promise<void>((resolve) => {
+        resume = () => resolve();
+        this.wake = resume;
+        signal?.addEventListener("abort", resume, { once: true });
+      });
+      if (resume) signal?.removeEventListener("abort", resume);
+      this.wake = undefined;
+    }
+    signal?.throwIfAborted();
+    const frame = this.frames.shift();
+    if (!frame) throw new Error("The relay connection closed.");
+    this.pendingBytes -= frame.byteLength;
+    return new Uint8Array(frame);
+  }
+
+  async send(frame: Uint8Array<ArrayBuffer>, signal: AbortSignal) {
+    const timeout = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(TUNNEL_TIMEOUT_MS),
+    ]);
+    while (this.socket.bufferedAmount > MAX_TUNNEL_FRAME && !this.closed) {
+      timeout.throwIfAborted();
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    }
+    timeout.throwIfAborted();
+    if (this.socket.readyState !== WebSocket.OPEN)
+      throw new Error("The relay connection closed.");
+    this.socket.send(frame);
+  }
+
+  close() {
+    this.closed = true;
+    if (this.socket.readyState < WebSocket.CLOSING) this.socket.close();
+    this.wake?.();
+  }
+}
+
+export function waitForTunnel(socket: WebSocket, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const listening = new AbortController();
+    function cleanup() {
+      listening.abort();
+      signal.removeEventListener("abort", fail);
+    }
+    function fail() {
+      cleanup();
+      reject(
+        signal.reason ?? new Error("Could not open the relay connection."),
+      );
+    }
+    if (signal.aborted) return fail();
+    signal.addEventListener("abort", fail, { once: true });
+    socket.addEventListener("close", fail, { signal: listening.signal });
+    socket.addEventListener("error", fail, { signal: listening.signal });
+    socket.addEventListener(
+      "open",
+      () => {
+        cleanup();
+        resolve();
+      },
+      { signal: listening.signal },
+    );
+  });
+}

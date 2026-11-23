@@ -4,6 +4,8 @@ import {
   type ProofPurpose,
 } from "@herdbeat/access/contract";
 
+import { deviceKeyScope } from "./relay-route.js";
+
 function openDeviceDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("herdbeat-device", 1);
@@ -20,7 +22,7 @@ function readDeviceKey(
     const request = database
       .transaction("keys")
       .objectStore("keys")
-      .get("device");
+      .get(deviceKeyScope());
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -50,11 +52,11 @@ export async function getOrCreateDeviceKey(): Promise<CryptoKeyPair> {
       // 生成密钥期间另一标签页也可能完成创建。在读写事务中选定同一把密钥。
       const transaction = database.transaction("keys", "readwrite");
       const store = transaction.objectStore("keys");
-      const request = store.get("device");
+      const request = store.get(deviceKeyScope());
       let key = generated;
       request.onsuccess = () => {
         if (request.result) key = request.result;
-        else store.add(generated, "device");
+        else store.add(generated, deviceKeyScope());
       };
       transaction.oncomplete = () => resolve(key);
       transaction.onabort = () => reject(transaction.error);

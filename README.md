@@ -40,6 +40,33 @@ pnpm build
 
 Companion 绑定回环地址。如果需要从另一台设备直连，在回环监听前配置受信任的 HTTPS 反向代理，保留客户端的 `Host` 和 `Origin` 请求头，并将 `HERDBEAT_ORIGIN` 设为该 HTTPS origin。浏览器将设备密钥绑定到该 origin，访问需要浏览器可用的 Web Crypto 和 IndexedDB。反向代理需持续转发 `POST /api/observe` 的流式响应。
 
+## 浏览器跨网连接
+
+Companion 出站连接 Cloudflare Worker。浏览器通过独立托管的 Herdbeat Web 工作台连接中继，用环境公钥验证 Companion，再将环境 API 请求和终端流端到端加密。云账号密钥用于列出环境和建立隧道，环境继续校验一次性邀请、设备签名和访问会话。
+
+1. 运行 `pnpm build`。将 `apps/web/dist` 部署到你信任的 HTTPS 静态站点。这个站点的来源必须独立于中继，且由你控制发布权限。设置响应头 `Referrer-Policy: no-referrer`；如配置 CSP，将中继的 HTTPS 和 WSS 地址加入 `connect-src`。
+2. 用 Wrangler 发布 `apps/relay` 中的 Worker 和 Durable Object。将 `HERDBEAT_WEB_ORIGIN` 配置为静态站点的 origin，将以下格式的账号配置设为 Worker secret `HERDBEAT_ACCOUNTS`。`discovery` 和 `connector` 各是一把独立的 32 字节随机密钥，使用无填充 base64url 编码。可用 `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` 生成。
+
+   ```json
+   {
+     "owner": { "discovery": "<浏览器使用>", "connector": "<Companion 使用>" }
+   }
+   ```
+
+   在工作区之外创建 secrets 文件，将上述 JSON 压缩为一行并写为 `HERDBEAT_ACCOUNTS='…'`。从仓库根目录部署。
+
+   ```sh
+   pnpm --filter @herdbeat/relay-worker exec wrangler deploy \
+     --var HERDBEAT_WEB_ORIGIN:https://workbench.example.com \
+     --secrets-file /absolute/path/to/relay-secrets.env
+   ```
+
+3. 在 Companion 启动环境中设置 `HERDBEAT_RELAY_ORIGIN` 为 Worker 的 HTTPS origin，`HERDBEAT_WEB_ORIGIN` 为静态站点的 HTTPS origin，`HERDBEAT_RELAY_CONNECTOR_KEY` 为该账号的 `connector` 密钥。按上文的 `HC_SOCKET` 步骤启动 Companion。
+4. 在同一配置和状态目录下运行 `pnpm --silent relay-link`。通过你信任的渠道把链接交给浏览器用户。链接片段带有环境公钥，浏览器保存后会删除 URL 中的片段。输入账号的 `discovery` 密钥，选择 **Open environment**。首次在该 Web origin 上连接时，用 `pnpm --silent invite` 生成邀请码并完成配对。
+5. 中继重启后，Companion 会重新接入；浏览器可用 **Reconnect viewer** 恢复只读画面，未发送的草稿保留在当前页面。需要输入时再次选择 **Take control**。本地工作台仍可通过 Companion 的原有地址直连，并可撤销跨网设备。
+
+浏览器的本地直连与跨网站点各自保管设备密钥。中继可见环境 ID、在线状态、流量大小和时序。环境继续持有信任与撤销记录。
+
 ## 手机只读查看
 
 iOS 构建需要 Xcode 和 CocoaPods。Android 构建需要 JDK 17、Android SDK 36、NDK 和 CMake，支持 arm64-v8a 和 x86_64。开发构建使用 Expo CLI 生成原生工程，并下载校验和固定的 Ghostty 库。

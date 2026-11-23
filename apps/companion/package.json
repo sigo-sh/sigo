@@ -7,7 +7,8 @@
     "build": "tsc",
     "types:check": "tsc --noEmit",
     "start": "node dist/main.js",
-    "invite": "node dist/main.js invite"
+    "invite": "node dist/main.js invite",
+    "relay-link": "node dist/main.js relay-link"
   },
   "dependencies": {
     "@herdbeat/access": "workspace:*",
@@ -15,7 +16,8 @@
     "@herdbeat/layout": "workspace:*",
     "@herdbeat/terminals": "workspace:*",
     "@herdbeat/web": "workspace:*",
-    "sirv": "^3.0.2"
+    "sirv": "^3.0.2",
+    "@herdbeat/relay": "workspace:*"
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*"

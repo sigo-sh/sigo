@@ -19,9 +19,13 @@ function memberOf(root, file) {
 }
 
 function findPackage(root, name) {
-  return [...tiers].find((tier) =>
-    existsSync(resolve(root, tier, name, "package.json")),
-  );
+  for (const tier of tiers) {
+    const path = resolve(root, tier, name, "package.json");
+    if (!existsSync(path)) continue;
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    if (manifest.name === `@herdbeat/${name}`) return { tier, manifest };
+  }
+  return null;
 }
 
 export function checkBoundary(root, file, specifier) {
@@ -57,14 +61,16 @@ export function checkBoundary(root, file, specifier) {
   const match = /^@herdbeat\/([^/]+)(\/.*)?$/.exec(specifier);
   if (!match) return null;
   const [, name, entry] = match;
-  const tier = findPackage(root, name);
-  if (!tier || !allowedTiers[source.tier].has(tier)) {
+  const destination = findPackage(root, name);
+  if (!destination || !allowedTiers[source.tier].has(destination.tier)) {
     return "This dependency crosses a forbidden workspace boundary.";
   }
-  const manifest = JSON.parse(
-    readFileSync(resolve(root, tier, name, "package.json"), "utf8"),
-  );
-  if (!Object.hasOwn(manifest.exports ?? {}, entry ? `.${entry}` : ".")) {
+  if (
+    !Object.hasOwn(
+      destination.manifest.exports ?? {},
+      entry ? `.${entry}` : ".",
+    )
+  ) {
     return "Use a declared package export.";
   }
   if (

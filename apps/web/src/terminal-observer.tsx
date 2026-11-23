@@ -17,6 +17,7 @@ import { HTTPError } from "ky";
 import { takeTerminalControl, terminalEvents } from "./environment-api.js";
 import { TerminalReply } from "./terminal-reply.js";
 import { terminalHref } from "@herdbeat/terminals/contract";
+import { environmentHref, remoteEnvironment } from "./relay-route.js";
 import {
   readViewportPreference,
   saveViewportPreference,
@@ -395,17 +396,19 @@ export function TerminalObserver({
     <section aria-labelledby={headingId}>
       {viewportKey ? (
         <h3 id={headingId}>
-          <a href={terminalHref(reference)}>{title}</a>
+          <a href={environmentHref(terminalHref(reference))}>{title}</a>
         </h3>
       ) : (
         <>
-          <a href="/">All terminals</a>
+          <a href={environmentHref("/")}>All terminals</a>
           <h1 id={headingId}>{title}</h1>
-          <a
-            href={`herdbeat://observe?link=${encodeURIComponent(new URL(terminalHref(reference), window.location.origin).href)}`}
-          >
-            Open in Herdbeat mobile
-          </a>
+          {!remoteEnvironment && (
+            <a
+              href={`herdbeat://observe?link=${encodeURIComponent(new URL(terminalHref(reference), window.location.origin).href)}`}
+            >
+              Open in Herdbeat mobile
+            </a>
+          )}
           <p className="core">
             <code>{address}</code> · Core <code>{coreId}</code>
           </p>

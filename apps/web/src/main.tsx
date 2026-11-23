@@ -16,6 +16,17 @@ import { useEnvironment } from "./use-environment.js";
 import { WorkspaceLayout } from "./workspace-layout.js";
 import { TerminalObserver } from "./terminal-observer.js";
 import { readTerminalLink, terminalHref } from "@herdbeat/terminals/contract";
+import { ConfirmEnvironmentKey, RelayDirectory } from "./relay-directory.js";
+import {
+  accountKey,
+  environmentHref,
+  isRelayPage,
+  offeredKey,
+  environmentKey,
+  relayHref,
+  relayOrigin,
+  remoteEnvironment,
+} from "./relay-route.js";
 import "./styles.css";
 
 const target = readTerminalLink(window.location.search);
@@ -102,11 +113,13 @@ function TerminalList({ directory }: { directory: TerminalDirectory }) {
                   <th scope="row">
                     {terminal.state === "live" ? (
                       <a
-                        href={terminalHref({
-                          environmentId: directory.environmentId,
-                          coreId,
-                          address: terminal.address,
-                        })}
+                        href={environmentHref(
+                          terminalHref({
+                            environmentId: directory.environmentId,
+                            coreId,
+                            address: terminal.address,
+                          }),
+                        )}
                       >
                         {title}
                       </a>
@@ -193,12 +206,15 @@ function App() {
     <>
       <header>
         <span>Herdbeat</span>
+        {relayOrigin && (
+          <a href={relayHref(relayOrigin)}>Remote environments</a>
+        )}
         {(isPaired || environment.isError) && (
           <nav aria-label="Environment">
             {view === "devices" ? (
-              <a href="/">All terminals</a>
+              <a href={environmentHref("/")}>All terminals</a>
             ) : (
-              <a href="/?view=devices">Trusted devices</a>
+              <a href={environmentHref("/?view=devices")}>Trusted devices</a>
             )}
             <button
               type="button"
@@ -249,7 +265,7 @@ function App() {
         )}
         {result?.kind === "directory" && target.kind === "invalid" && (
           <section>
-            <a href="/">All terminals</a>
+            <a href={environmentHref("/")}>All terminals</a>
             <h1>Terminal unavailable</h1>
             <p role="alert">This terminal link is unavailable.</p>
           </section>
@@ -322,6 +338,16 @@ if (!root) throw new Error("Missing application root.");
 
 createRoot(root).render(
   <QueryClientProvider client={new QueryClient()}>
-    <App />
+    {offeredKey ? (
+      <ConfirmEnvironmentKey />
+    ) : !isRelayPage ||
+      (relayOrigin &&
+        remoteEnvironment &&
+        accountKey(relayOrigin) &&
+        environmentKey) ? (
+      <App />
+    ) : (
+      <RelayDirectory relay={relayOrigin} />
+    )}
   </QueryClientProvider>,
 );

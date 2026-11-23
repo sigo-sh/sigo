@@ -1,0 +1,20 @@
+{
+  "name": "@herdbeat/relay",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./contract": "./dist/contract.js",
+    "./server": "./dist/server.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "types:check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@herdbeat/relay-tunnel": "workspace:*"
+  },
+  "devDependencies": {
+    "@herdbeat/typescript-config": "workspace:*"
+  }
+}

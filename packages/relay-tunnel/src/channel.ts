@@ -1,0 +1,141 @@
+import {
+  Aes128Gcm,
+  CipherSuite,
+  DhkemP256HkdfSha256,
+  HkdfSha256,
+} from "@hpke/core";
+import { MAX_TUNNEL_FRAME } from "./limits.js";
+
+const suite = new CipherSuite({
+  kem: new DhkemP256HkdfSha256(),
+  kdf: new HkdfSha256(),
+  aead: new Aes128Gcm(),
+});
+
+const encoder = new TextEncoder();
+const signatureAlgorithm = { name: "ECDSA", hash: "SHA-256" };
+const pointLength = 65;
+const signatureLength = 64;
+const tagLength = 16;
+const responseContext = encoder.encode("Herdbeat relay v1 response");
+export const MAX_RESPONSE_CHUNK = MAX_TUNNEL_FRAME - tagLength - 1;
+
+export function joinBytes(first: Uint8Array, second: Uint8Array) {
+  const result = new Uint8Array(first.length + second.length);
+  result.set(first);
+  result.set(second, first.length);
+  return result;
+}
+
+function tunnelInfo(environmentId: string, ephemeral: Uint8Array) {
+  return joinBytes(
+    encoder.encode(`Herdbeat relay v1 environment ${environmentId}\0`),
+    ephemeral,
+  );
+}
+
+export function encodeEnvironmentKey(key: ArrayBuffer) {
+  return btoa(String.fromCharCode(...new Uint8Array(key)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
+export async function openBrowserChannel(
+  environmentId: string,
+  encodedKey: string,
+  greeting: Uint8Array<ArrayBuffer>,
+  request: Uint8Array<ArrayBuffer>,
+) {
+  if (greeting.length !== pointLength + signatureLength)
+    throw new Error("Invalid environment greeting.");
+  const pinned = await crypto.subtle.importKey(
+    "raw",
+    Uint8Array.from(
+      atob(encodedKey.replaceAll("-", "+").replaceAll("_", "/")),
+      (char) => char.charCodeAt(0),
+    ),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["verify"],
+  );
+  const ephemeral = greeting.slice(0, pointLength);
+  const info = tunnelInfo(environmentId, ephemeral);
+  if (
+    !(await crypto.subtle.verify(
+      signatureAlgorithm,
+      pinned,
+      greeting.slice(pointLength),
+      info,
+    ))
+  )
+    throw new Error("Could not verify the environment identity.");
+  const context = await suite.createSenderContext({
+    recipientPublicKey: await suite.kem.deserializePublicKey(ephemeral),
+    info,
+  });
+  return {
+    encrypted: joinBytes(
+      new Uint8Array(context.enc),
+      new Uint8Array(await context.seal(request)),
+    ),
+    decrypt: await responseCipher(
+      "decrypt",
+      await context.export(responseContext, 16),
+    ),
+  };
+}
+
+export async function openCompanionChannel(
+  environmentId: string,
+  signingKey: CryptoKey,
+) {
+  const ephemeral = await suite.kem.generateKeyPair();
+  const point = new Uint8Array(
+    await suite.kem.serializePublicKey(ephemeral.publicKey),
+  );
+  const info = tunnelInfo(environmentId, point);
+  const signature = new Uint8Array(
+    await crypto.subtle.sign(signatureAlgorithm, signingKey, info),
+  );
+  return {
+    greeting: joinBytes(point, signature),
+    async accept(encrypted: Uint8Array<ArrayBuffer>) {
+      if (encrypted.length < pointLength + tagLength)
+        throw new Error("Invalid tunnel request.");
+      const context = await suite.createRecipientContext({
+        recipientKey: ephemeral,
+        enc: encrypted.slice(0, pointLength),
+        info,
+      });
+      return {
+        request: new Uint8Array(
+          await context.open(encrypted.slice(pointLength)),
+        ),
+        encrypt: await responseCipher(
+          "encrypt",
+          await context.export(responseContext, 16),
+        ),
+      };
+    },
+  };
+}
+
+// 每个请求从 HPKE exporter 派生独立的响应密钥。顺序计数器也验证帧顺序。
+async function responseCipher(
+  operation: "encrypt" | "decrypt",
+  material: ArrayBuffer,
+) {
+  const key = await crypto.subtle.importKey("raw", material, "AES-GCM", false, [
+    operation,
+  ]);
+  let sequence = 0n;
+  return async (data: Uint8Array<ArrayBuffer>) => {
+    if (sequence === 2n ** 64n) throw new Error("Tunnel sequence exhausted.");
+    const iv = new Uint8Array(12);
+    new DataView(iv.buffer).setBigUint64(4, sequence++);
+    return new Uint8Array(
+      await crypto.subtle[operation]({ name: "AES-GCM", iv }, key, data),
+    );
+  };
+}

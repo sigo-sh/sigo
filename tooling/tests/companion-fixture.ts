@@ -30,6 +30,11 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
         env,
         encoding: "utf8",
       }).trim(),
+    relayLink: () =>
+      execFileSync(process.execPath, [companion, "relay-link"], {
+        env,
+        encoding: "utf8",
+      }).trim(),
     async stop() {
       if (
         child.exitCode !== null ||

@@ -1,9 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Miniflare } from "miniflare";
 import { expect, test, type Page } from "@playwright/test";
 
 import { runCompanion } from "./companion-fixture.js";
@@ -1264,5 +1266,243 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  }
+});
+
+test("跨网浏览器经独立中继观察、恢复并失去被撤销的访问", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const root = mkdtempSync(
+    join(process.env.TMPDIR ?? "/tmp", "herdbeat-relay-"),
+  );
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let companion: ReturnType<typeof runCompanion> | undefined;
+  let webHost: Miniflare | undefined;
+  let relay: Miniflare | undefined;
+  const accountKey = randomBytes(32).toString("base64url");
+  const connectorKey = randomBytes(32).toString("base64url");
+  const other = await browser.newContext();
+  const unpaired = await browser.newContext();
+
+  try {
+    core = await startCore(join(root, "core"), "relay-probe");
+    webHost = new Miniflare({
+      modules: true,
+      script:
+        "export default { fetch(request, env) { return env.ASSETS.fetch(request); } };",
+      assets: {
+        directory: fileURLToPath(
+          new URL("../../apps/web/dist", import.meta.url),
+        ),
+        binding: "ASSETS",
+      },
+      host: "127.0.0.1",
+    });
+    const webOrigin = (await webHost.ready).origin;
+    function runRelay(port: number) {
+      return new Miniflare({
+        modules: true,
+        scriptPath: fileURLToPath(
+          new URL("../../apps/relay/dist/index.js", import.meta.url),
+        ),
+        compatibilityDate: "2026-02-01",
+        durableObjects: {
+          ACCOUNT_RELAY: { className: "AccountRelay", useSQLite: true },
+        },
+        durableObjectsPersist: join(root, "relay-storage"),
+        bindings: {
+          HERDBEAT_WEB_ORIGIN: webOrigin,
+          HERDBEAT_ACCOUNTS: JSON.stringify({
+            owner: { discovery: accountKey, connector: connectorKey },
+          }),
+        },
+        host: "127.0.0.1",
+        port,
+      });
+    }
+    relay = runRelay(0);
+    const relayOrigin = await relay.ready;
+    companion = runCompanion({
+      ...process.env,
+      HC_SOCKET: core.socketPath,
+      HERDBEAT_PORT: "0",
+      HERDBEAT_STATE_DIR: join(root, "companion"),
+      HERDBEAT_RELAY_ORIGIN: relayOrigin.origin,
+      HERDBEAT_RELAY_CONNECTOR_KEY: connectorKey,
+      HERDBEAT_WEB_ORIGIN: webOrigin,
+    });
+    const directOrigin = await companion.origin;
+    const remoteLink = companion.relayLink();
+    const remoteId = new URL(remoteLink).searchParams.get("remote");
+    async function discover() {
+      const response = await fetch(new URL("/v1/environments", relayOrigin), {
+        headers: { Authorization: `Bearer ${accountKey}`, Origin: webOrigin },
+      });
+      return response.json() as Promise<unknown>;
+    }
+    await expect.poll(discover).toEqual([{ id: remoteId, online: true }]);
+    const direct = await other.newPage();
+    const untrusted = await unpaired.newPage();
+    const directScreen = await captureScreen(direct);
+    const remoteScreen = await captureScreen(page);
+
+    const relayFrames: Buffer[] = [];
+    const relayRequests: Buffer[] = [];
+    const relaySocketOrigin = relayOrigin.origin.replace("http:", "ws:");
+    page.on("websocket", (socket) => {
+      if (!socket.url().startsWith(relaySocketOrigin + "/")) return;
+      socket.on("framereceived", ({ payload }) =>
+        relayFrames.push(Buffer.from(payload)),
+      );
+      socket.on("framesent", ({ payload }) =>
+        relayRequests.push(Buffer.from(payload)),
+      );
+    });
+    // 检查远程工作台没有回退到本地 HTTP API。
+    await page.route(`${directOrigin}/**`, (request) => request.abort());
+
+    await direct.goto(directOrigin);
+    await direct.getByLabel("Invitation code").fill(companion.invite());
+    await direct.getByRole("button", { name: "Pair browser" }).click();
+    await direct.getByRole("link", { name: "relay-probe" }).click();
+    await expect.poll(directScreen).toContain("KEYS[]");
+
+    await page.goto(remoteLink);
+    await page.getByLabel("Cloud account key").fill(accountKey);
+    await page.getByRole("button", { name: "Find environments" }).click();
+    await page.getByRole("link", { name: "Open environment" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Pair this browser" }),
+    ).toBeVisible();
+    const wrongLink = new URL(remoteLink);
+    const pin = new URLSearchParams(wrongLink.hash.slice(1)).get("pin");
+    if (!pin) throw new Error("Missing environment pin.");
+    wrongLink.hash = "pin=" + (pin[0] === "A" ? "B" : "A") + pin.slice(1);
+    await untrusted.goto(wrongLink.href);
+    await untrusted.goto(remoteLink);
+    await expect(
+      untrusted.getByRole("heading", { name: "Environment key changed" }),
+    ).toBeVisible();
+    await untrusted
+      .getByRole("button", { name: "Use new environment key" })
+      .click();
+    await untrusted.getByLabel("Cloud account key").fill(accountKey);
+    await untrusted.getByRole("button", { name: "Find environments" }).click();
+    await untrusted.getByRole("link", { name: "Open environment" }).click();
+    await expect(
+      untrusted.getByRole("heading", { name: "Pair this browser" }),
+    ).toBeVisible();
+    await expect(untrusted.locator("canvas")).toHaveCount(0);
+
+    const invitation = companion.invite();
+    await untrusted.routeWebSocket(`${relaySocketOrigin}/**`, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        const forged = Buffer.from(message);
+        const last = forged.length - 1;
+        forged[last] = (forged[last] ?? 0) ^ 1;
+        socket.send(forged);
+      });
+    });
+    await untrusted.getByLabel("Invitation code").fill(invitation);
+    await untrusted.getByRole("button", { name: "Pair browser" }).click();
+    await expect(untrusted.getByRole("alert")).toContainText(
+      "Could not connect",
+    );
+
+    await page.getByLabel("Invitation code").fill(invitation);
+    await page.getByRole("button", { name: "Pair browser" }).click();
+    await page.getByRole("link", { name: "relay-probe" }).click();
+    await expect.poll(remoteScreen).toContain("KEYS[]");
+    await page.getByRole("button", { name: "Take control" }).click();
+    await expect(
+      page.getByRole("button", { name: "Send reply" }),
+    ).toBeDisabled();
+    await page.getByRole("textbox", { name: "Reply draft" }).fill("a");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect.poll(remoteScreen).toContain("KEYS[610d]");
+    await expect.poll(directScreen).toContain("KEYS[610d]");
+    const running = core.monitor && (await readProbe(core.monitor));
+    const draft = page.getByRole("textbox", { name: "Reply draft" });
+    await draft.fill("保留跨网草稿");
+    await relay.dispose();
+    relay = undefined;
+    await expect(
+      page.getByRole("button", { name: "Reconnect viewer" }),
+    ).toBeVisible();
+    core.update("z");
+    await expect.poll(directScreen).toContain("KEYS[610d7a]");
+    const offline = core.monitor && (await readProbe(core.monitor));
+    if (running && offline) {
+      expect(offline.pid).toBe(running.pid);
+      expect(offline.keys).toBe("610d7a");
+    }
+    relay = runRelay(Number(relayOrigin.port));
+    await relay.ready;
+    await expect.poll(discover).toEqual([{ id: remoteId, online: true }]);
+    await page.getByRole("button", { name: "Reconnect viewer" }).click();
+    await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
+    await expect(draft).toHaveValue("保留跨网草稿");
+    await expect(
+      page.getByRole("button", { name: "Take control" }),
+    ).toBeVisible();
+    if (core.monitor && offline) {
+      expect(await readProbe(core.monitor)).toEqual(offline);
+      console.log("跨网恢复探针", offline);
+    }
+    expect(relayFrames.length).toBeGreaterThan(0);
+    expect(relayRequests.length).toBeGreaterThan(0);
+    expect(Buffer.concat(relayFrames).includes("KEYS[")).toBe(false);
+    expect(Buffer.concat(relayFrames).includes("S0VZU1s")).toBe(false);
+    expect(Buffer.concat(relayRequests).includes(invitation)).toBe(false);
+
+    // 在新握手上重放旧请求密文，环境应拒绝。
+    const oldRequest = relayRequests[0];
+    if (!oldRequest) throw new Error("Missing relay request capture.");
+    const replayed = await browser.newContext();
+    try {
+      const device = await replayed.newPage();
+      await device.goto(remoteLink);
+      await device.getByLabel("Cloud account key").fill(accountKey);
+      await device.getByRole("button", { name: "Find environments" }).click();
+      await device.getByRole("link", { name: "Open environment" }).click();
+      await device.routeWebSocket(`${relaySocketOrigin}/**`, (socket) => {
+        const server = socket.connectToServer();
+        socket.onMessage(() => server.send(oldRequest));
+      });
+      await device.getByLabel("Invitation code").fill(companion.invite());
+      await device.getByRole("button", { name: "Pair browser" }).click();
+      await expect(device.getByRole("alert")).toContainText(
+        "Could not connect",
+      );
+    } finally {
+      await replayed.close();
+    }
+
+    await direct.getByRole("link", { name: "Trusted devices" }).click();
+    await direct.getByRole("button", { name: "Revoke access" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Pair this browser" }),
+    ).toBeVisible();
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await page.getByRole("button", { name: "Reconnect this browser" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "This browser is not paired",
+    );
+    await direct.getByRole("link", { name: "All terminals" }).click();
+    await direct.getByRole("link", { name: "relay-probe" }).click();
+    await expect.poll(directScreen).toContain("KEYS[610d7a]");
+  } finally {
+    await Promise.all([
+      other.close(),
+      unpaired.close(),
+      companion?.stop(),
+      relay?.dispose(),
+      webHost?.dispose(),
+      core?.stop(),
+    ]);
+    rmSync(root, { recursive: true, force: true });
   }
 });

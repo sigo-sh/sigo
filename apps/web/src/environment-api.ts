@@ -13,8 +13,31 @@ import {
 } from "@herdbeat/terminals/contract";
 import ky from "ky";
 import { loadDeviceKey, signChallenge } from "./device-key.js";
+import {
+  environmentKey,
+  relayOrigin,
+  remoteEnvironment,
+} from "./relay-route.js";
 
-export const api = ky.create({ retry: 0 });
+function remoteFetch(
+  relay: URL,
+  environment: string,
+  pin: string,
+): typeof fetch {
+  const transport = import("./relay-api.js").then(({ createRelayFetch }) =>
+    createRelayFetch(relay, environment, pin),
+  );
+  return async (input, init) => (await transport)(input, init);
+}
+
+export const api = ky.create({
+  retry: 0,
+  ...(relayOrigin &&
+    remoteEnvironment &&
+    environmentKey && {
+      fetch: remoteFetch(relayOrigin, remoteEnvironment, environmentKey),
+    }),
+});
 
 export async function proveDevice(
   purpose: ProofPurpose,
