@@ -1,3 +1,4 @@
+import { desktopWorkbench } from "./desktop-workbench.js";
 import {
   useEffect,
   useEffectEvent,
@@ -48,8 +49,9 @@ function terminalEmulator() {
   return ghostty;
 }
 
-export const terminalControlScope =
-  "Control applies to browsers connected through this Companion. Direct CLI clients can still send input and resize the terminal.";
+export const terminalControlScope = desktopWorkbench
+  ? "Control applies within this Herdbeat desktop window. Other direct clients and Companion connections can still send input and resize the terminal."
+  : "Control applies to browsers connected through this Companion. Direct CLI clients can still send input and resize the terminal.";
 
 type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 interface ViewerConnection extends ViewerCommands {
@@ -402,7 +404,7 @@ export function TerminalObserver({
         <>
           <a href={environmentHref("/")}>All terminals</a>
           <h1 id={headingId}>{title}</h1>
-          {!remoteEnvironment && (
+          {!desktopWorkbench && !remoteEnvironment && (
             <a
               href={`herdbeat://observe?link=${encodeURIComponent(new URL(terminalHref(reference), window.location.origin).href)}`}
             >
@@ -420,7 +422,9 @@ export function TerminalObserver({
           : writable
             ? "You have control"
             : owner === "other"
-              ? "Another browser has control"
+              ? desktopWorkbench
+                ? "Another pane has control"
+                : "Another browser has control"
               : "Read only"}
       </p>
       {status === "unavailable" && (

@@ -6,15 +6,19 @@ import {
 } from "@herdbeat/hc-rpc";
 
 export class CoreSessions {
-  readonly #paths: readonly string[];
+  readonly #paths: () => readonly string[] | Promise<readonly string[]>;
 
-  constructor(paths: readonly string[]) {
-    this.#paths = [...new Set(paths)];
+  constructor(paths: readonly string[] | (() => Promise<readonly string[]>)) {
+    if (typeof paths === "function") this.#paths = paths;
+    else {
+      const configured = [...paths];
+      this.#paths = () => configured;
+    }
   }
 
   async list(signal?: AbortSignal) {
     const results = await Promise.allSettled(
-      this.#paths.map(async (path) => {
+      [...new Set(await this.#paths())].map(async (path) => {
         const { coreId, directory } = await readCoreDirectory(path, signal);
         return {
           coreId,

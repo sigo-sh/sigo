@@ -12,6 +12,7 @@ import {
   type TerminalReference,
 } from "@herdbeat/terminals/contract";
 import ky from "ky";
+import { desktopWorkbench } from "./desktop-workbench.js";
 import { loadDeviceKey, signChallenge } from "./device-key.js";
 import {
   environmentKey,
@@ -54,13 +55,21 @@ export async function proveDevice(
   return signChallenge(key, purpose, challenge);
 }
 
+export async function workbenchProof(
+  purpose: "layout-read" | "layout-edit" | "observe",
+  signal?: AbortSignal,
+) {
+  if (desktopWorkbench) return {};
+  const key = await loadDeviceKey();
+  if (!key) throw new Error("Missing device key.");
+  return proveDevice(purpose, key, signal);
+}
+
 export async function* terminalEvents(
   reference: TerminalReference,
   signal: AbortSignal,
 ) {
-  const key = await loadDeviceKey();
-  if (!key) throw new Error("Missing device key.");
-  const proof = await proveDevice("observe", key, signal);
+  const proof = await workbenchProof("observe", signal);
   const response = await api.post("/api/observe", {
     json: { ...proof, reference },
     signal,

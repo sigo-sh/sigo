@@ -3,6 +3,7 @@ import { trustedDevicesSchema } from "@herdbeat/access/contract";
 import { terminalDirectorySchema } from "@herdbeat/terminals/contract";
 import { HTTPError } from "ky";
 import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.js";
+import { desktopWorkbench } from "./desktop-workbench.js";
 import { api, proveDevice } from "./environment-api.js";
 
 export function useEnvironment(view: "terminals" | "devices") {
@@ -12,6 +13,13 @@ export function useEnvironment(view: "terminals" | "devices") {
     queryKey,
     retry: false,
     queryFn: async ({ signal }) => {
+      if (desktopWorkbench)
+        return {
+          kind: "directory",
+          directory: terminalDirectorySchema.parse(
+            await desktopWorkbench.discover(),
+          ),
+        } as const;
       const key = await loadDeviceKey();
       if (!key) return { kind: "unpaired" } as const;
       try {

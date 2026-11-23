@@ -1,8 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 export function loadEnvironmentId(directory: string): string {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  if ((statSync(directory).mode & 0o077) !== 0)
+    throw new Error(
+      "The Herdbeat state directory must be private (mode 0700).",
+    );
   const database = new DatabaseSync(join(directory, "environment.sqlite"));
   try {
     database.exec(`

@@ -27,10 +27,12 @@ import {
   relayOrigin,
   remoteEnvironment,
 } from "./relay-route.js";
+import { desktopWorkbench } from "./desktop-workbench.js";
 import "./styles.css";
 
 const target = readTerminalLink(window.location.search);
 const view =
+  !desktopWorkbench &&
   new URLSearchParams(window.location.search).get("view") === "devices"
     ? "devices"
     : "terminals";
@@ -209,7 +211,8 @@ function App() {
         {relayOrigin && (
           <a href={relayHref(relayOrigin)}>Remote environments</a>
         )}
-        {(isPaired || environment.isError) && (
+        {desktopWorkbench && <span>Local core</span>}
+        {!desktopWorkbench && (isPaired || environment.isError) && (
           <nav aria-label="Environment">
             {view === "devices" ? (
               <a href={environmentHref("/")}>All terminals</a>
@@ -236,15 +239,29 @@ function App() {
             : undefined
         }
       >
-        {environment.isPending && <p role="status">Checking this browser…</p>}
+        {desktopWorkbench && (
+          <p>
+            Closing this window keeps terminals running. Reopen Herdbeat to find
+            them.
+          </p>
+        )}
+        {environment.isPending && (
+          <p role="status">
+            {desktopWorkbench
+              ? "Discovering local cores…"
+              : "Checking this browser…"}
+          </p>
+        )}
         {errorText && <p role="alert">{errorText}</p>}
         {environment.isError && !result && (
           <section aria-labelledby="unavailable-heading">
             <h1 id="unavailable-heading">Environment unavailable</h1>
             <p role="alert">
-              {view === "devices"
-                ? "Check that the Companion is running, then retry."
-                : "Check that the Companion and core are running, then retry."}
+              {desktopWorkbench
+                ? "Start a local core and retry. For a custom socket, set HC_SOCKET and relaunch Herdbeat."
+                : view === "devices"
+                  ? "Check that the Companion is running, then retry."
+                  : "Check that the Companion and core are running, then retry."}
             </p>
             <button
               type="button"

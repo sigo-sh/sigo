@@ -4,11 +4,16 @@ import {
   readRelayOrigin,
 } from "@herdbeat/relay/contract";
 
+import { desktopWorkbench } from "./desktop-workbench.js";
+
 const location = new URL(window.location.href);
-export const relayOrigin = readRelayOrigin(location.searchParams.get("relay"));
+export const relayOrigin = desktopWorkbench
+  ? undefined
+  : readRelayOrigin(location.searchParams.get("relay"));
 const id = location.searchParams.get("remote");
 export const remoteEnvironment = relayOrigin && isRelayId(id) ? id : undefined;
-export const isRelayPage = location.searchParams.has("relay");
+export const isRelayPage =
+  !desktopWorkbench && location.searchParams.has("relay");
 
 function pinStorageKey(relay: URL, environment: string) {
   return `herdbeat-pin:${relay.origin}:${environment}`;

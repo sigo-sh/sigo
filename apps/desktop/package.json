@@ -1,0 +1,24 @@
+{
+  "name": "@herdbeat/desktop",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "productName": "Herdbeat",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "types:check": "tsc --noEmit",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "@herdbeat/companion": "workspace:*",
+    "@herdbeat/environment": "workspace:*",
+    "@herdbeat/terminals": "workspace:*",
+    "@herdbeat/web": "workspace:*",
+    "sirv": "^3.0.2"
+  },
+  "devDependencies": {
+    "@herdbeat/typescript-config": "workspace:*",
+    "electron": "45.4.1"
+  }
+}

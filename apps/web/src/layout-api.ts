@@ -6,8 +6,7 @@ import {
   type LayoutSnapshot,
 } from "@herdbeat/layout/contract";
 import { HTTPError } from "ky";
-import { loadDeviceKey } from "./device-key.js";
-import { api, proveDevice } from "./environment-api.js";
+import { api, workbenchProof } from "./environment-api.js";
 
 export function useLayout(environmentId: string, coreId: string) {
   const client = useQueryClient();
@@ -18,9 +17,7 @@ export function useLayout(environmentId: string, coreId: string) {
     retry: false,
     refetchInterval: 3000,
     queryFn: async ({ signal }) => {
-      const key = await loadDeviceKey();
-      if (!key) throw new Error("Missing device key.");
-      const proof = await proveDevice("layout-read", key, signal);
+      const proof = await workbenchProof("layout-read", signal);
       const reply = await api
         .post("/api/layout", {
           json: { ...proof, coreId },
@@ -45,11 +42,9 @@ export function useLayout(environmentId: string, coreId: string) {
       intent: LayoutIntent;
       version: number;
     }) => {
-      const key = await loadDeviceKey();
-      if (!key) throw new Error("Missing device key.");
       let expected = version;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const proof = await proveDevice("layout-edit", key);
+        const proof = await workbenchProof("layout-edit");
         try {
           const reply = await api
             .post("/api/layout/edit", {

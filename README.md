@@ -67,6 +67,28 @@ Companion 出站连接 Cloudflare Worker。浏览器通过独立托管的 Herdbe
 
 浏览器的本地直连与跨网站点各自保管设备密钥。中继可见环境 ID、在线状态、流量大小和时序。环境继续持有信任与撤销记录。
 
+## 桌面本机工作台
+
+在运行 herdr-core 的 macOS 或 Linux 桌面上，构建后启动 Electron。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter @herdbeat/desktop start
+```
+
+首次准备 Electron 时需要下载运行时。启动后，桌面从系统运行目录和 herdr-core 的本机状态目录发现 core，即使云端离线也能使用。用绝对路径设置 `HC_SOCKET` 可直连自定义 socket。新启动的 core 可用 **Refresh terminals** 或 **Retry** 重新发现。
+
+桌面和浏览器使用同一份 core 布局。选择终端后可新建标签、向右或向下分屏，使用 Tab 和 Enter 操作工作台。接管后，按 Enter 可从终端输出进入键盘输入，按 Shift+Escape 返回输出。使用拼音输入时，可在 **Reply draft** 用回车确认候选，再按一次回车提交草稿。直连时，接管约束当前桌面窗口内的输入。其他直连客户端和 Companion 仍可发送输入或调整 PTY 尺寸。
+
+关闭窗格、关闭窗口和退出 Herdbeat 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Herdbeat 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
+
+在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
+
+```sh
+HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+```
+
 ## 手机只读查看
 
 iOS 构建需要 Xcode 和 CocoaPods。Android 构建需要 JDK 17、Android SDK 36、NDK 和 CMake，支持 arm64-v8a 和 x86_64。开发构建使用 Expo CLI 生成原生工程，并下载校验和固定的 Ghostty 库。

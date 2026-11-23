@@ -31,7 +31,7 @@ import {
   TerminalUnavailable,
 } from "@herdbeat/terminals/server";
 
-const MAX_BODY_BYTES = 4096;
+export const MAX_WORKBENCH_BODY_BYTES = 4096;
 
 function send(response: ServerResponse, status: number, payload: object): void {
   response.writeHead(status, {
@@ -53,7 +53,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
     .setEncoding("utf8")
     .iterator({ destroyOnReturn: false })) {
     body += chunk;
-    if (Buffer.byteLength(body) > MAX_BODY_BYTES) {
+    if (Buffer.byteLength(body) > MAX_WORKBENCH_BODY_BYTES) {
       request.resume();
       return undefined;
     }
@@ -65,11 +65,8 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   }
 }
 
-export interface ApiOptions {
+interface ApiOptions extends WorkbenchOptions {
   access: Access;
-  coreSessions: CoreSessions;
-  terminalControl: TerminalControl;
-  environmentId: string;
   origin: URL;
 }
 
@@ -78,8 +75,7 @@ export async function handleApi(
   response: ServerResponse,
   options: ApiOptions,
 ): Promise<void> {
-  const { access, coreSessions, terminalControl, environmentId, origin } =
-    options;
+  const { access, origin } = options;
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST");
     return reject(response, 405, "method_not_allowed");
@@ -132,122 +128,6 @@ export async function handleApi(
       setSession(token, SESSION_LIFETIME_SECONDS);
       return send(response, 200, { connected: true });
     }
-    case "/api/terminals": {
-      if (!session || !access.hasSession(session))
-        return reject(response, 401, "session_required");
-      const proof = proofSchema.safeParse(await readJson(request));
-      if (
-        !proof.success ||
-        !access.authorizeSession("directory", session, proof.data)
-      ) {
-        return reject(response, 403, "invalid_proof");
-      }
-      try {
-        const directory = await listTerminals(coreSessions, environmentId);
-        if (!access.hasSession(session))
-          return reject(response, 401, "session_required");
-        return send(response, 200, directory);
-      } catch {
-        return reject(response, 503, "core_unavailable");
-      }
-    }
-    case "/api/layout":
-    case "/api/layout/edit": {
-      if (!session || !access.hasSession(session))
-        return reject(response, 401, "session_required");
-      const body = await readJson(request);
-      const proof = proofSchema.safeParse(body);
-      const editing = request.url === "/api/layout/edit";
-      const purpose = editing ? "layout-edit" : "layout-read";
-      if (
-        !proof.success ||
-        !access.authorizeSession(purpose, session, proof.data)
-      )
-        return reject(response, 403, "invalid_proof");
-      const edit = editing ? layoutEditSchema.safeParse(body) : undefined;
-      const target = edit ?? layoutTargetSchema.safeParse(body);
-      if (!target.success) return reject(response, 400, "invalid_request");
-
-      const controller = new AbortController();
-      const unwatch = access.watchAccessSession(session, controller);
-      try {
-        const core = await coreSessions.find(
-          target.data.coreId,
-          controller.signal,
-        );
-        if (!core) return reject(response, 404, "core_unavailable");
-        const documents = core.documents(controller.signal);
-        if (!edit?.success) {
-          const snapshot = await readLayout(documents);
-          if (!access.hasSession(session))
-            return reject(response, 401, "session_required");
-          return send(response, 200, snapshot);
-        }
-        const result = await editLayout(documents, edit.data);
-        if (!access.hasSession(session))
-          return reject(response, 401, "session_required");
-        if (result.kind === "conflict")
-          return send(response, 409, result.snapshot);
-        return send(response, 200, {
-          snapshot: result.snapshot,
-          obsolete: result.obsolete,
-        });
-      } catch {
-        if (!access.hasSession(session))
-          return reject(response, 401, "session_required");
-        return reject(response, 503, "layout_unavailable");
-      } finally {
-        unwatch();
-      }
-    }
-    case "/api/observe": {
-      if (!session || !access.hasSession(session))
-        return reject(response, 401, "session_required");
-      const parsed = proofSchema
-        .extend({ reference: terminalReferenceSchema })
-        .safeParse(await readJson(request));
-      if (!parsed.success) return reject(response, 400, "invalid_request");
-      if (!access.authorizeSession("observe", session, parsed.data))
-        return reject(response, 403, "invalid_proof");
-      return streamTerminal(response, options, session, parsed.data.reference);
-    }
-    case "/api/terminal/control":
-    case "/api/terminal/input": {
-      if (!session || !access.hasSession(session))
-        return reject(response, 401, "session_required");
-      const body = await readJson(request);
-      if (!access.hasSession(session))
-        return reject(response, 401, "session_required");
-      // 流 ID 在设备证明通过后签发，并绑定到当前访问会话。
-      if (request.url === "/api/terminal/control") {
-        const control = takeControlSchema.safeParse(body);
-        if (!control.success) return reject(response, 400, "invalid_request");
-        const result = await terminalControl.take(
-          session,
-          control.data,
-          control.data.grid,
-        );
-        if (result === "conflict")
-          return reject(response, 409, "control_changed");
-        if (result === "unavailable")
-          return reject(response, 503, "core_unavailable");
-        if (!access.hasSession(session))
-          return reject(response, 401, "session_required");
-        return send(response, 200, result);
-      }
-      const input = terminalInputSchema.safeParse(body);
-      if (!input.success) return reject(response, 400, "invalid_request");
-      const result = terminalControl.write(
-        session,
-        input.data,
-        input.data.command,
-      );
-      if (result === "conflict")
-        return reject(response, 409, "control_changed");
-      if (result === "unavailable")
-        return reject(response, 503, "core_unavailable");
-      return send(response, 200, { accepted: true });
-    }
     case "/api/devices": {
       if (!session || !access.hasSession(session))
         return reject(response, 401, "session_required");
@@ -277,14 +157,164 @@ export async function handleApi(
       return send(response, 200, { disconnected: true });
     }
     default:
+      return handleWorkbenchApi(request, response, options, {
+        controlScopeId: session ?? "",
+        active: () => !!session && access.hasSession(session),
+        authorize: (purpose, body) => {
+          const proof = proofSchema.safeParse(body);
+          if (!proof.success)
+            return purpose === "observe" ? "invalid_request" : "invalid_proof";
+          return session &&
+            access.authorizeSession(purpose, session, proof.data)
+            ? undefined
+            : "invalid_proof";
+        },
+        watch: (controller) =>
+          session ? access.watchAccessSession(session, controller) : () => {},
+      });
+  }
+}
+
+interface WorkbenchOptions {
+  coreSessions: CoreSessions;
+  terminalControl: TerminalControl;
+  environmentId: string;
+}
+
+interface WorkbenchAccess {
+  controlScopeId: string;
+  active: () => boolean;
+  authorize: (
+    purpose: "directory" | "layout-edit" | "layout-read" | "observe",
+    body: unknown,
+  ) => "invalid_request" | "invalid_proof" | undefined;
+  watch: (controller: AbortController) => () => void;
+}
+
+export async function handleWorkbenchApi(
+  request: IncomingMessage,
+  response: ServerResponse,
+  options: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<void> {
+  const { coreSessions, environmentId, terminalControl } = options;
+  const { controlScopeId } = access;
+  if (request.method !== "POST") {
+    response.setHeader("Allow", "POST");
+    return reject(response, 405, "method_not_allowed");
+  }
+
+  switch (request.url) {
+    case "/api/terminals": {
+      if (!access.active()) return reject(response, 401, "session_required");
+      if (access.authorize("directory", await readJson(request))) {
+        return reject(response, 403, "invalid_proof");
+      }
+      try {
+        const directory = await listTerminals(coreSessions, environmentId);
+        if (!access.active()) return reject(response, 401, "session_required");
+        return send(response, 200, directory);
+      } catch {
+        return reject(response, 503, "core_unavailable");
+      }
+    }
+    case "/api/layout":
+    case "/api/layout/edit": {
+      if (!access.active()) return reject(response, 401, "session_required");
+      const body = await readJson(request);
+      const editing = request.url === "/api/layout/edit";
+      const purpose = editing ? "layout-edit" : "layout-read";
+      if (access.authorize(purpose, body))
+        return reject(response, 403, "invalid_proof");
+      const edit = editing ? layoutEditSchema.safeParse(body) : undefined;
+      const target = edit ?? layoutTargetSchema.safeParse(body);
+      if (!target.success) return reject(response, 400, "invalid_request");
+
+      const controller = new AbortController();
+      const unwatch = access.watch(controller);
+      try {
+        const core = await coreSessions.find(
+          target.data.coreId,
+          controller.signal,
+        );
+        if (!core) return reject(response, 404, "core_unavailable");
+        const documents = core.documents(controller.signal);
+        if (!edit?.success) {
+          const snapshot = await readLayout(documents);
+          if (!access.active())
+            return reject(response, 401, "session_required");
+          return send(response, 200, snapshot);
+        }
+        const result = await editLayout(documents, edit.data);
+        if (!access.active()) return reject(response, 401, "session_required");
+        if (result.kind === "conflict")
+          return send(response, 409, result.snapshot);
+        return send(response, 200, {
+          snapshot: result.snapshot,
+          obsolete: result.obsolete,
+        });
+      } catch {
+        if (!access.active()) return reject(response, 401, "session_required");
+        return reject(response, 503, "layout_unavailable");
+      } finally {
+        unwatch();
+      }
+    }
+    case "/api/observe": {
+      if (!access.active()) return reject(response, 401, "session_required");
+      const body = await readJson(request);
+      if (typeof body !== "object" || !body || !("reference" in body))
+        return reject(response, 400, "invalid_request");
+      const reference = terminalReferenceSchema.safeParse(body.reference);
+      if (!reference.success) return reject(response, 400, "invalid_request");
+      const error = access.authorize("observe", body);
+      if (error)
+        return reject(response, error === "invalid_request" ? 400 : 403, error);
+      return streamTerminal(response, options, access, reference.data);
+    }
+    case "/api/terminal/control":
+    case "/api/terminal/input": {
+      if (!access.active()) return reject(response, 401, "session_required");
+      const body = await readJson(request);
+      if (!access.active()) return reject(response, 401, "session_required");
+      // 浏览器的流绑定访问会话，桌面的流绑定本机窗口。
+      if (request.url === "/api/terminal/control") {
+        const control = takeControlSchema.safeParse(body);
+        if (!control.success) return reject(response, 400, "invalid_request");
+        const result = await terminalControl.take(
+          controlScopeId,
+          control.data,
+          control.data.grid,
+        );
+        if (result === "conflict")
+          return reject(response, 409, "control_changed");
+        if (result === "unavailable")
+          return reject(response, 503, "core_unavailable");
+        if (!access.active()) return reject(response, 401, "session_required");
+        return send(response, 200, result);
+      }
+      const input = terminalInputSchema.safeParse(body);
+      if (!input.success) return reject(response, 400, "invalid_request");
+      const result = terminalControl.write(
+        controlScopeId,
+        input.data,
+        input.data.command,
+      );
+      if (result === "conflict")
+        return reject(response, 409, "control_changed");
+      if (result === "unavailable")
+        return reject(response, 503, "core_unavailable");
+      return send(response, 200, { accepted: true });
+    }
+    default:
       return reject(response, 404, "not_found");
   }
 }
 
 async function streamTerminal(
   response: ServerResponse,
-  { access, coreSessions, terminalControl, environmentId }: ApiOptions,
-  session: string,
+  { coreSessions, terminalControl, environmentId }: WorkbenchOptions,
+  access: WorkbenchAccess,
   reference: TerminalReference,
 ): Promise<void> {
   if (response.destroyed) return;
@@ -292,7 +322,7 @@ async function streamTerminal(
   const { signal } = controller;
   const onClose = () => controller.abort();
   response.once("close", onClose);
-  const unwatch = access.watchAccessSession(session, controller);
+  const unwatch = access.watch(controller);
   let unwatchControl: (() => void) | undefined;
   function stopWatchingControl() {
     unwatchControl?.();
@@ -300,7 +330,7 @@ async function streamTerminal(
   }
   signal.addEventListener("abort", stopWatchingControl, { once: true });
   const checkSession = setInterval(() => {
-    if (!access.hasSession(session)) controller.abort();
+    if (!access.active()) controller.abort();
   }, 1000);
   try {
     for await (const event of observeTerminal(
@@ -309,18 +339,22 @@ async function streamTerminal(
       reference,
       signal,
     )) {
-      if (signal.aborted || !access.hasSession(session)) break;
+      if (signal.aborted || !access.active()) break;
       if (!response.headersSent) {
         response.writeHead(200, {
           "Content-Type": "application/x-ndjson",
           "Cache-Control": "no-store, no-transform",
           "X-Accel-Buffering": "no",
         });
-        unwatchControl = terminalControl.watch(reference, session, (event) => {
-          if (response.destroyed) return;
-          if (response.writableLength > 6 * 1024 * 1024) response.destroy();
-          else response.write(JSON.stringify(event) + "\n");
-        });
+        unwatchControl = terminalControl.watch(
+          reference,
+          access.controlScopeId,
+          (event) => {
+            if (response.destroyed) return;
+            if (response.writableLength > 6 * 1024 * 1024) response.destroy();
+            else response.write(JSON.stringify(event) + "\n");
+          },
+        );
       }
       const payload =
         event.kind === "data"
@@ -339,7 +373,7 @@ async function streamTerminal(
     if (signal.aborted && response.writableNeedDrain) {
       response.destroy();
     } else if (!response.headersSent && !response.destroyed) {
-      if (signal.aborted || !access.hasSession(session))
+      if (signal.aborted || !access.active())
         reject(response, 401, "session_required");
       else if (error instanceof TerminalUnavailable)
         reject(response, 404, "terminal_unavailable");
