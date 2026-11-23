@@ -16,7 +16,7 @@ import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
 import { takeTerminalControl, terminalEvents } from "./environment-api.js";
 import { TerminalReply } from "./terminal-reply.js";
-import { terminalHref } from "./terminal-link.js";
+import { terminalHref } from "@herdbeat/terminals/contract";
 import {
   readViewportPreference,
   saveViewportPreference,
@@ -401,6 +401,11 @@ export function TerminalObserver({
         <>
           <a href="/">All terminals</a>
           <h1 id={headingId}>{title}</h1>
+          <a
+            href={`herdbeat://observe?link=${encodeURIComponent(new URL(terminalHref(reference), window.location.origin).href)}`}
+          >
+            Open in Herdbeat mobile
+          </a>
           <p className="core">
             <code>{address}</code> · Core <code>{coreId}</code>
           </p>

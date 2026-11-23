@@ -77,3 +77,56 @@ export const terminalObserveEventSchema = z.discriminatedUnion("kind", [
   terminalControlEventSchema,
   z.object({ kind: z.literal("data"), data: z.base64() }),
 ]);
+
+export function terminalHref(reference: TerminalReference): string {
+  const query = new URLSearchParams({
+    environment: reference.environmentId,
+    core: reference.coreId,
+    terminal: reference.address,
+  });
+  return `/?${query}`;
+}
+
+export function readTerminalLink(search: string) {
+  const query = new URLSearchParams(search);
+  const environment = query.getAll("environment");
+  const core = query.getAll("core");
+  const terminal = query.getAll("terminal");
+  if (!environment.length && !core.length && !terminal.length)
+    return { kind: "directory" } as const;
+
+  const parsed = terminalReferenceSchema.safeParse({
+    environmentId: environment.length === 1 ? environment[0] : undefined,
+    coreId: core.length === 1 ? core[0] : undefined,
+    address: terminal.length === 1 ? terminal[0] : undefined,
+  });
+  return parsed.success
+    ? ({ kind: "terminal", reference: parsed.data } as const)
+    : ({ kind: "invalid" } as const);
+}
+
+const MAX_EVENT_LENGTH = 6 * 1024 * 1024;
+
+export async function* readTerminalEvents(chunks: AsyncIterable<string>) {
+  let pending = "";
+  for await (const chunk of chunks) {
+    pending += chunk;
+    let start = 0;
+    for (
+      let end = pending.indexOf("\n");
+      end !== -1;
+      end = pending.indexOf("\n", start)
+    ) {
+      if (end - start > MAX_EVENT_LENGTH)
+        throw new Error("Terminal event exceeds limit.");
+      yield terminalObserveEventSchema.parse(
+        JSON.parse(pending.slice(start, end)),
+      );
+      start = end + 1;
+    }
+    pending = pending.slice(start);
+    if (pending.length > MAX_EVENT_LENGTH)
+      throw new Error("Terminal event exceeds limit.");
+  }
+  if (pending) throw new Error("Incomplete terminal event.");
+}

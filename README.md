@@ -1,6 +1,6 @@
 # Herdbeat
 
-在普通浏览器配对 Herdbeat 环境，查看 herdr-core 中正在运行的终端并接管回复。
+在浏览器配对 Herdbeat 环境并接管终端，也可以用 iOS 和 Android 客户端只读查看。
 
 ## 安装
 
@@ -39,6 +39,23 @@ pnpm build
 单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `HERDBEAT_CORE_SOCKETS`，例如 `HERDBEAT_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。
 
 Companion 绑定回环地址。如果需要从另一台设备直连，在回环监听前配置受信任的 HTTPS 反向代理，保留客户端的 `Host` 和 `Origin` 请求头，并将 `HERDBEAT_ORIGIN` 设为该 HTTPS origin。浏览器将设备密钥绑定到该 origin，访问需要浏览器可用的 Web Crypto 和 IndexedDB。反向代理需持续转发 `POST /api/observe` 的流式响应。
+
+## 手机只读查看
+
+iOS 构建需要 Xcode 和 CocoaPods。Android 构建需要 JDK 17、Android SDK 36、NDK 和 CMake，支持 arm64-v8a 和 x86_64。开发构建使用 Expo CLI 生成原生工程，并下载校验和固定的 Ghostty 库。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter @herdbeat/mobile ios --device
+pnpm --filter @herdbeat/mobile android --device
+```
+
+连接真机时，使用手机信任的 HTTPS 反向代理和上文的 `HERDBEAT_ORIGIN` 设置。在手机浏览器打开终端页面并选择 **Open in Herdbeat mobile**，或将浏览器的终端链接粘贴到 App。首次连接该环境需在 App 中输入一次性邀请码。App 使用本设备保存的配对密钥恢复访问。
+
+终端默认只读，可横向或纵向平移当前画面。选择「滚动终端历史」后，纵向手势滚动 Ghostty 的历史。长按可选择文字，也可用「读取屏幕文字」打开供 VoiceOver 或 TalkBack 朗读的可选文本。锁屏后解锁会重新读取同一终端的最新画面。
+
+真机验收在两个平台分别打开隔离 core 中的探针。输出含中文宽字符的多屏内容，检查滚动、选区、复制和读屏。旋转手机并锁屏，在另一端更新探针画面，然后解锁。核对恢复画面与探针记录的 PID、PTY 行列及输入字节。
 
 ## 验证
 

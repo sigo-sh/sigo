@@ -1,0 +1,30 @@
+{
+  "name": "@herdbeat/mobile",
+  "private": true,
+  "version": "0.0.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "ios": "node scripts/prepare-ghostty.mjs ios && expo run:ios",
+    "android": "node scripts/prepare-ghostty.mjs android && expo run:android",
+    "types:check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@herdbeat/access": "workspace:*",
+    "@herdbeat/terminals": "workspace:*",
+    "@noble/curves": "2.4.0",
+    "expo": "~57.0.33",
+    "expo-build-properties": "~57.0.23",
+    "expo-crypto": "~57.0.4",
+    "expo-libghostty": "0.8.1",
+    "expo-secure-store": "~57.0.4",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "^5.11.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.0",
+    "babel-plugin-react-compiler": "^1.0.0"
+  }
+}

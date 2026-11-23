@@ -67,7 +67,11 @@ export function checkBoundary(root, file, specifier) {
   if (!Object.hasOwn(manifest.exports ?? {}, entry ? `.${entry}` : ".")) {
     return "Use a declared package export.";
   }
-  if (source.tier === "apps" && source.name === "web" && entry === "/server") {
+  if (
+    source.tier === "apps" &&
+    ["web", "mobile"].includes(source.name) &&
+    entry === "/server"
+  ) {
     return "Client code may import the contract entry, not the server entry.";
   }
   return null;

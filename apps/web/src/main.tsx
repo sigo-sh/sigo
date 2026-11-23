@@ -15,7 +15,7 @@ import { HTTPError } from "ky";
 import { useEnvironment } from "./use-environment.js";
 import { WorkspaceLayout } from "./workspace-layout.js";
 import { TerminalObserver } from "./terminal-observer.js";
-import { readTerminalLink, terminalHref } from "./terminal-link.js";
+import { readTerminalLink, terminalHref } from "@herdbeat/terminals/contract";
 import "./styles.css";
 
 const target = readTerminalLink(window.location.search);

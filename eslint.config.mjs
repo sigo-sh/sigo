@@ -21,7 +21,7 @@ export default tseslint.config(
     rules: { "herdbeat/boundaries": "error" },
   },
   {
-    files: ["apps/web/src/**/*.{ts,tsx}"],
+    files: ["apps/{web,mobile}/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
   },
 );

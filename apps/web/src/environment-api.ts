@@ -4,7 +4,7 @@ import {
 } from "@herdbeat/access/contract";
 import {
   controlReceiptSchema,
-  terminalObserveEventSchema,
+  readTerminalEvents,
   type ControlReceipt,
   type ControlVersion,
   type TerminalCommand,
@@ -31,8 +31,6 @@ export async function proveDevice(
   return signChallenge(key, purpose, challenge);
 }
 
-const MAX_EVENT_LENGTH = 6 * 1024 * 1024;
-
 export async function* terminalEvents(
   reference: TerminalReference,
   signal: AbortSignal,
@@ -46,30 +44,19 @@ export async function* terminalEvents(
   });
   if (!response.body) throw new Error("Missing terminal stream.");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  try {
-    let pending = "";
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      pending += value;
-      let newline = pending.indexOf("\n");
-      while (newline !== -1) {
-        if (newline > MAX_EVENT_LENGTH)
-          throw new Error("Terminal event exceeds limit.");
-        yield terminalObserveEventSchema.parse(
-          JSON.parse(pending.slice(0, newline)),
-        );
-        pending = pending.slice(newline + 1);
-        newline = pending.indexOf("\n");
+  async function* chunks() {
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        yield value;
       }
-      if (pending.length > MAX_EVENT_LENGTH)
-        throw new Error("Terminal event exceeds limit.");
+    } finally {
+      await reader.cancel().catch(() => undefined);
+      reader.releaseLock();
     }
-    if (pending) throw new Error("Incomplete terminal event.");
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
   }
+  yield* readTerminalEvents(chunks());
 }
 
 export async function takeTerminalControl(

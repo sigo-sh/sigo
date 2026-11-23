@@ -1,0 +1,2 @@
+# 统一 diff 的空白上下文行需要保留前导空格。
+patches/*.patch -whitespace

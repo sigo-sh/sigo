@@ -7,3 +7,7 @@ test-results/
 .env*
 *.sqlite*
 __pycache__/
+
+apps/mobile/.expo/
+apps/mobile/android/
+apps/mobile/ios/
