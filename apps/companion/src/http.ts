@@ -14,12 +14,15 @@ import {
 } from "@herdbeat/access/server";
 import type { CoreSessions } from "@herdbeat/environment/server";
 import {
+  takeControlSchema,
+  terminalInputSchema,
   terminalReferenceSchema,
   type TerminalReference,
 } from "@herdbeat/terminals/contract";
 import {
   listTerminals,
   observeTerminal,
+  type TerminalControl,
   TerminalUnavailable,
 } from "@herdbeat/terminals/server";
 
@@ -60,6 +63,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 export interface ApiOptions {
   access: Access;
   coreSessions: CoreSessions;
+  terminalControl: TerminalControl;
   environmentId: string;
   origin: URL;
 }
@@ -69,7 +73,8 @@ export async function handleApi(
   response: ServerResponse,
   options: ApiOptions,
 ): Promise<void> {
-  const { access, coreSessions, environmentId, origin } = options;
+  const { access, coreSessions, terminalControl, environmentId, origin } =
+    options;
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST");
     return reject(response, 405, "method_not_allowed");
@@ -167,6 +172,43 @@ export async function handleApi(
         return reject(response, 403, "invalid_proof");
       return streamTerminal(response, options, session, parsed.data.reference);
     }
+    case "/api/terminal/control":
+    case "/api/terminal/input": {
+      if (!session || !access.hasSession(session))
+        return reject(response, 401, "session_required");
+      const body = await readJson(request);
+      if (!access.hasSession(session))
+        return reject(response, 401, "session_required");
+      // 流 ID 在设备证明通过后签发，并绑定到当前访问会话。
+      if (request.url === "/api/terminal/control") {
+        const control = takeControlSchema.safeParse(body);
+        if (!control.success) return reject(response, 400, "invalid_request");
+        const result = await terminalControl.take(
+          session,
+          control.data,
+          control.data.grid,
+        );
+        if (result === "conflict")
+          return reject(response, 409, "control_changed");
+        if (result === "unavailable")
+          return reject(response, 503, "core_unavailable");
+        if (!access.hasSession(session))
+          return reject(response, 401, "session_required");
+        return send(response, 200, result);
+      }
+      const input = terminalInputSchema.safeParse(body);
+      if (!input.success) return reject(response, 400, "invalid_request");
+      const result = terminalControl.write(
+        session,
+        input.data,
+        input.data.command,
+      );
+      if (result === "conflict")
+        return reject(response, 409, "control_changed");
+      if (result === "unavailable")
+        return reject(response, 503, "core_unavailable");
+      return send(response, 200, { accepted: true });
+    }
     case "/api/devices": {
       if (!session || !access.hasSession(session))
         return reject(response, 401, "session_required");
@@ -202,7 +244,7 @@ export async function handleApi(
 
 async function streamTerminal(
   response: ServerResponse,
-  { access, coreSessions, environmentId }: ApiOptions,
+  { access, coreSessions, terminalControl, environmentId }: ApiOptions,
   session: string,
   reference: TerminalReference,
 ): Promise<void> {
@@ -211,6 +253,12 @@ async function streamTerminal(
   const onClose = () => controller.abort();
   response.once("close", onClose);
   const unwatch = access.watchAccessSession(session, controller);
+  let unwatchControl: (() => void) | undefined;
+  function stopWatchingControl() {
+    unwatchControl?.();
+    unwatchControl = undefined;
+  }
+  signal.addEventListener("abort", stopWatchingControl, { once: true });
   const checkSession = setInterval(() => {
     if (!access.hasSession(session)) controller.abort();
   }, 1000);
@@ -227,6 +275,11 @@ async function streamTerminal(
           "Content-Type": "application/x-ndjson",
           "Cache-Control": "no-store, no-transform",
           "X-Accel-Buffering": "no",
+        });
+        unwatchControl = terminalControl.watch(reference, session, (event) => {
+          if (response.destroyed) return;
+          if (response.writableLength > 6 * 1024 * 1024) response.destroy();
+          else response.write(JSON.stringify(event) + "\n");
         });
       }
       const payload =
@@ -254,6 +307,8 @@ async function streamTerminal(
     }
   } finally {
     clearInterval(checkSession);
+    stopWatchingControl();
+    signal.removeEventListener("abort", stopWatchingControl);
     unwatch();
     response.off("close", onClose);
     response.end();

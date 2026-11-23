@@ -28,7 +28,7 @@ export async function listTerminals(
   };
 }
 
-export async function* observeTerminal(
+export async function findLiveTerminal(
   coreSessions: CoreSessions,
   environmentId: string,
   reference: TerminalReference,
@@ -46,6 +46,21 @@ export async function* observeTerminal(
   )
     throw new TerminalUnavailable();
 
+  return core;
+}
+
+export async function* observeTerminal(
+  coreSessions: CoreSessions,
+  environmentId: string,
+  reference: TerminalReference,
+  signal: AbortSignal,
+) {
+  const core = await findLiveTerminal(
+    coreSessions,
+    environmentId,
+    reference,
+    signal,
+  );
   let attached = false;
   for await (const event of core.observe(reference.address, signal)) {
     attached = true;

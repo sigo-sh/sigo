@@ -1,4 +1,8 @@
-import { observeCore, readCoreDirectory } from "@herdbeat/hc-rpc";
+import {
+  observeCore,
+  openActiveCore,
+  readCoreDirectory,
+} from "@herdbeat/hc-rpc";
 
 export class CoreSessions {
   readonly #paths: readonly string[];
@@ -16,6 +20,11 @@ export class CoreSessions {
           directory,
           observe: (address: string, signal: AbortSignal) =>
             observeCore(path, coreId, address, signal),
+          openActive: (
+            address: string,
+            grid: { cols: number; rows: number },
+            signal: AbortSignal,
+          ) => openActiveCore(path, coreId, address, grid, signal),
         };
       }),
     );

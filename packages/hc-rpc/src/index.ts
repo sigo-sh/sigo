@@ -161,11 +161,56 @@ export type CoreObserveEvent =
   | { kind: "resize"; cols: number; rows: number }
   | { kind: "data"; data: Uint8Array };
 
-export async function* observeCore(
+type Grid = { cols: number; rows: number };
+type ViewerCommand =
+  { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
+type SendViewerCommand = (command: ViewerCommand) => boolean;
+
+export function observeCore(
   path: string,
   coreId: string,
   address: string,
   signal: AbortSignal,
+) {
+  return readViewer(path, coreId, address, signal);
+}
+
+export async function openActiveCore(
+  path: string,
+  coreId: string,
+  address: string,
+  grid: Grid,
+  signal: AbortSignal,
+) {
+  let send: SendViewerCommand | undefined;
+  const viewer = readViewer(path, coreId, address, signal, {
+    grid,
+    onReady: (write) => {
+      send = write;
+    },
+  });
+  const first = await viewer.next();
+  if (first.done || !send)
+    throw new Error("Active viewer closed before attach.");
+
+  // 画面仍由查看流转发。读取 active 流以归还 credit 并检测关闭。
+  const closed = (async () => {
+    while (!(await viewer.next()).done) {
+      if (signal.aborted) {
+        await viewer.return(undefined);
+        break;
+      }
+    }
+  })().catch(() => undefined);
+  return { send, closed };
+}
+
+async function* readViewer(
+  path: string,
+  coreId: string,
+  address: string,
+  signal: AbortSignal,
+  active?: { grid: Grid; onReady: (send: SendViewerCommand) => void },
 ): AsyncGenerator<CoreObserveEvent> {
   const socket = createConnection({ path, signal });
   const reader = new CoreReader(socket);
@@ -183,10 +228,9 @@ export async function* observeCore(
         Buffer.from(
           request(2, "terminal.attach", {
             terminal: address,
-            cols: 80,
-            rows: 24,
-            observe: true,
-            resize_notifications: true,
+            ...(active?.grid ?? { cols: 80, rows: 24 }),
+            observe: !active,
+            resize_notifications: !active,
           }),
         ),
       ),
@@ -216,8 +260,9 @@ export async function* observeCore(
       !Number.isInteger(result.channel) ||
       result.channel < 1 ||
       result.channel > 0xffffffff ||
-      !("resize_notifications" in result) ||
-      result.resize_notifications !== true ||
+      (!active &&
+        (!("resize_notifications" in result) ||
+          result.resize_notifications !== true)) ||
       !("terminal" in result) ||
       typeof result.terminal !== "object" ||
       result.terminal === null ||
@@ -228,6 +273,19 @@ export async function* observeCore(
 
     if (result.terminal.address !== address) return;
     const channel = result.channel;
+    active?.onReady((command) => {
+      if (signal.aborted || !socket.writable || socket.writableLength > 65536)
+        return false;
+      if (command.kind === "data") {
+        socket.write(frame(channel, DATA, Buffer.from(command.data)));
+      } else {
+        const size = Buffer.allocUnsafe(4);
+        size.writeUInt16LE(command.cols);
+        size.writeUInt16LE(command.rows, 2);
+        socket.write(frame(channel, RESIZE, size));
+      }
+      return true;
+    });
     let hasGrid = false;
     for (
       let message = await reader.frame();
@@ -244,7 +302,8 @@ export async function* observeCore(
         clearTimeout(timeout);
         hasGrid = true;
         yield { kind: "resize", cols, rows };
-      } else if (message.kind === DATA && hasGrid) {
+      } else if (message.kind === DATA && (active || hasGrid)) {
+        clearTimeout(timeout);
         yield { kind: "data", data: message.data };
         // 下游接收这一帧后才归还 credit，限制慢连接的缓存。
         if (message.data.length && !socket.destroyed) {

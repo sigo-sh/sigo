@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Access } from "@herdbeat/access/server";
 import { CoreSessions, loadEnvironmentId } from "@herdbeat/environment/server";
+import { TerminalControl } from "@herdbeat/terminals/server";
 import sirv from "sirv";
 import { handleApi } from "./http.js";
 
@@ -63,6 +64,7 @@ if (command === "invite") {
   const serveAssets = sirv(assets, { etag: true });
   const access = new Access(stateDirectory);
   const environmentId = loadEnvironmentId(stateDirectory);
+  const terminalControl = new TerminalControl(coreSessions, environmentId);
   const server = createServer(
     { requestTimeout: 10_000, headersTimeout: 5_000 },
     (request, response) => {
@@ -80,6 +82,7 @@ if (command === "invite") {
         void handleApi(request, response, {
           access,
           coreSessions,
+          terminalControl,
           environmentId,
           origin,
         }).catch((error: unknown) => {

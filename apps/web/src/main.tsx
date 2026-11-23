@@ -1,4 +1,9 @@
-import type { FormEvent } from "react";
+import {
+  useState,
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TrustedDevices } from "@herdbeat/access/contract";
@@ -126,10 +131,14 @@ function OpenTerminal({
   directory,
   reference,
   onConnectionEnd,
+  draft,
+  setDraft,
 }: {
   directory: TerminalDirectory;
   reference: TerminalReference;
   onConnectionEnd: () => void;
+  draft: string;
+  setDraft: Dispatch<SetStateAction<string>>;
 }) {
   const terminal =
     directory.environmentId === reference.environmentId
@@ -142,13 +151,19 @@ function OpenTerminal({
       reference={reference}
       title={terminal?.name || terminal?.title || reference.address}
       onConnectionEnd={onConnectionEnd}
+      draft={draft}
+      setDraft={setDraft}
     />
   );
 }
 
 function App() {
   const { environment, authorize, logout, revoke } = useEnvironment(view);
-  const result = environment.isError ? undefined : environment.data;
+  const [draft, setDraft] = useState("");
+  // 终端断线时保留已打开的视图，访问会话恢复期间草稿留在当前页面。
+  const terminalPage = view === "terminals" && target.kind === "terminal";
+  const result =
+    !environment.isError || terminalPage ? environment.data : undefined;
   const isPaired = result?.kind === "directory" || result?.kind === "devices";
   const canReconnect = result?.kind === "disconnected";
   const canPair = result?.kind === "unpaired" || canReconnect;
@@ -188,7 +203,9 @@ function App() {
               type="button"
               className="secondary"
               disabled={logout.isPending}
-              onClick={() => logout.mutate()}
+              onClick={() =>
+                logout.mutate(undefined, { onSuccess: () => setDraft("") })
+              }
             >
               Sign out
             </button>
@@ -198,7 +215,7 @@ function App() {
       <main>
         {environment.isPending && <p role="status">Checking this browser…</p>}
         {errorText && <p role="alert">{errorText}</p>}
-        {environment.isError && (
+        {environment.isError && !result && (
           <section aria-labelledby="unavailable-heading">
             <h1 id="unavailable-heading">Environment unavailable</h1>
             <p role="alert">
@@ -235,6 +252,8 @@ function App() {
             directory={result.directory}
             reference={target.reference}
             onConnectionEnd={environment.refetch}
+            draft={draft}
+            setDraft={setDraft}
           />
         )}
         {result?.kind === "directory" && target.kind === "directory" && (

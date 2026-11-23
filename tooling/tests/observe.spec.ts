@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
@@ -12,6 +12,9 @@ const probe = fileURLToPath(
   new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url),
 );
 const hc = process.env.HERDBEAT_TEST_HC;
+const directViewer = fileURLToPath(
+  new URL("./direct-viewer.py", import.meta.url),
+);
 
 function fixtureFrame(channel: number, kind: number, data: Buffer) {
   const header = Buffer.alloc(9);
@@ -68,6 +71,12 @@ async function startCore(root: string, name: string) {
         socketPath,
         monitor,
         update: (value: string) => run("keys", "t7", value),
+        direct: (cols: number, rows: number) =>
+          spawn(
+            "python3",
+            [directViewer, hc, "t7", String(cols), String(rows)],
+            { env, cwd: root, stdio: ["pipe", "pipe", "inherit"] },
+          ),
         stop: async () => {
           run("server", "stop");
         },
@@ -79,7 +88,18 @@ async function startCore(root: string, name: string) {
   }
 
   let keys = "";
+  let size = { cols: 80, rows: 24 };
   const viewers = new Set<Socket>();
+  function resizeViewers(grid: typeof size) {
+    size = grid;
+    const payload = Buffer.alloc(4);
+    payload.writeUInt16LE(grid.cols);
+    payload.writeUInt16LE(grid.rows, 2);
+    for (const viewer of viewers) {
+      viewer.write(fixtureFrame(1, 3, payload));
+      paint(viewer);
+    }
+  }
   const sockets = new Set<Socket>();
   function paint(socket: Socket) {
     socket.write(
@@ -99,6 +119,7 @@ async function startCore(root: string, name: string) {
       viewers.delete(socket);
     });
     let framed = false;
+    let observing = true;
     let pending = Buffer.alloc(0);
     socket.on("data", (chunk) => {
       pending = Buffer.concat([pending, chunk]);
@@ -115,7 +136,17 @@ async function startCore(root: string, name: string) {
         const kind = framed ? pending[4] : 0;
         pending = pending.subarray(length + (framed ? 9 : 1));
         if (channel !== 0) {
-          expect(kind).toBe(1);
+          if (!observing && kind === 0) {
+            keys += payload.toString();
+            viewers.forEach(paint);
+          } else if (!observing && kind === 3) {
+            resizeViewers({
+              cols: payload.readUInt16LE(),
+              rows: payload.readUInt16LE(2),
+            });
+          } else {
+            expect(kind).toBe(1);
+          }
           continue;
         }
         const { id, method, params } = JSON.parse(payload.toString());
@@ -138,18 +169,20 @@ async function startCore(root: string, name: string) {
           expect(method).toBe("terminal.attach");
           expect(params).toMatchObject({
             terminal: "t7",
-            observe: true,
-            resize_notifications: true,
+            resize_notifications: params.observe,
           });
           reply({
             channel: 1,
-            resize_notifications: true,
+            resize_notifications: params.observe,
             terminal: { address: "t7" },
           });
           const grid = Buffer.alloc(4);
-          grid.writeUInt16LE(80);
-          grid.writeUInt16LE(24, 2);
-          socket.write(fixtureFrame(1, 3, grid));
+          observing = params.observe;
+          if (!observing)
+            resizeViewers({ cols: params.cols, rows: params.rows });
+          grid.writeUInt16LE(size.cols);
+          grid.writeUInt16LE(size.rows, 2);
+          if (observing) socket.write(fixtureFrame(1, 3, grid));
           viewers.add(socket);
           paint(socket);
         }
@@ -161,6 +194,7 @@ async function startCore(root: string, name: string) {
   return {
     socketPath,
     monitor: undefined,
+    direct: undefined,
     update(value: string) {
       keys += value;
       viewers.forEach(paint);
@@ -495,6 +529,356 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await companion?.stop();
     try {
       await Promise.all(cores.map((core) => core.stop()));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+interface CapturedInput {
+  streamId: string;
+  generation: string;
+  receipt: string;
+  command:
+    | { kind: "data"; data: string }
+    | { kind: "resize"; cols: number; rows: number };
+}
+
+async function captureInput(page: Page, loseFirstReply = false) {
+  await page.addInitScript((loseReply) => {
+    const originalFetch = window.fetch.bind(window);
+    const observed: CapturedInput[] = [];
+    Object.defineProperty(window, "terminalInputs", { value: observed });
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).pathname !== "/api/terminal/input")
+        return originalFetch(request);
+      const sent: CapturedInput = await request.clone().json();
+      observed.push(sent);
+      const response = await originalFetch(request);
+      if (loseReply && sent.command.kind === "data") {
+        loseReply = false;
+        if (response.ok) throw new TypeError("模拟丢失输入回执");
+      }
+      return response;
+    };
+  }, loseFirstReply);
+  return () =>
+    page.evaluate(
+      () =>
+        (window as Window & { terminalInputs?: CapturedInput[] })
+          .terminalInputs ?? [],
+    );
+}
+
+test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸", async ({
+  page,
+  browser,
+}) => {
+  const root = mkdtempSync("/tmp/hb-tc-");
+  const other = await browser.newPage({
+    viewport: { width: 420, height: 700 },
+  });
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let companion: ReturnType<typeof runCompanion> | undefined;
+  try {
+    core = await startCore(join(root, "core"), "control-probe");
+    companion = runCompanion({
+      ...process.env,
+      HERDBEAT_STATE_DIR: join(root, "state"),
+      HERDBEAT_PORT: "0",
+      HERDBEAT_ORIGIN: "",
+      HC_SOCKET: core.socketPath,
+      HERDBEAT_CORE_SOCKETS: "[]",
+    });
+    const origin = await companion.origin;
+    const [firstScreen, secondScreen, firstInput, secondInput] =
+      await Promise.all([
+        captureScreen(page),
+        captureScreen(other),
+        captureInput(page),
+        captureInput(other),
+      ]);
+    for (const device of [page, other]) {
+      await device.goto(origin);
+      await device.getByLabel("Invitation code").fill(companion.invite());
+      await device.getByRole("button", { name: "Pair browser" }).click();
+      await device.getByRole("link", { name: "control-probe" }).click();
+      await expect(device.getByRole("status")).toHaveText("Read only");
+    }
+    const original = core.monitor ? await readProbe(core.monitor) : undefined;
+    const controlPath = "**/api/terminal/control";
+    const take = (device: Page) =>
+      device.getByRole("button", { name: "Take control" });
+    const draft = (device: Page) =>
+      device.getByRole("textbox", { name: "Reply draft" });
+    let arrived = 0;
+    let release!: () => void;
+    const bothArrived = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    for (const device of [page, other]) {
+      await device.route(controlPath, async (route) => {
+        if (++arrived === 2) release();
+        await bothArrived;
+        await route.continue();
+      });
+    }
+    const results = Promise.all(
+      [page, other].map((device) =>
+        device.waitForResponse((response) =>
+          response.url().endsWith("/api/terminal/control"),
+        ),
+      ),
+    );
+    await Promise.all([take(page).click(), take(other).click()]);
+    const responses = await results;
+    expect(responses.map((response) => response.status()).sort()).toEqual([
+      200, 409,
+    ]);
+    const firstWon = responses[0]?.ok() === true;
+    const winner = firstWon ? page : other;
+    const loser = firstWon ? other : page;
+    await expect(winner.getByRole("status")).toHaveText("You have control");
+    await expect(loser.getByRole("status")).toHaveText(
+      "Another browser has control",
+    );
+    for (const device of [page, other]) {
+      await device.unroute(controlPath);
+      await expect(
+        device.getByText(/Direct CLI clients can still send input and resize/),
+      ).toBeVisible();
+    }
+
+    const winnerInputs = firstWon ? firstInput : secondInput;
+    const loserInputs = firstWon ? secondInput : firstInput;
+    await draft(winner).fill("A");
+    await draft(winner).press("Enter");
+    await expect.poll(firstScreen).toContain("KEYS[410d]");
+    const oldInput = (await winnerInputs()).find(
+      ({ command }) => command.kind === "data",
+    );
+    if (!oldInput) throw new Error("未捕获终端输入。");
+    const beforeHandoff = core.monitor
+      ? await readProbe(core.monitor)
+      : undefined;
+    if (beforeHandoff && original) {
+      expect(beforeHandoff.pid).toBe(original.pid);
+      expect(beforeHandoff.grid).not.toEqual(original.grid);
+    }
+
+    await take(loser).click();
+    await expect(loser.getByRole("status")).toHaveText("You have control");
+    await expect(winner.getByRole("status")).toHaveText(
+      "Another browser has control",
+    );
+    const stale = await winner.evaluate(async (body) => {
+      return Promise.all(
+        [body.command, { kind: "resize", cols: 17, rows: 9 }].map(
+          async (command) => {
+            const reply = await fetch("/api/terminal/input", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ...body, command }),
+            });
+            return reply.status;
+          },
+        ),
+      );
+    }, oldInput);
+    expect(stale).toEqual([409, 409]);
+    await draft(loser).fill("B");
+    await draft(loser).press("Enter");
+    await expect.poll(firstScreen).toContain("KEYS[410d420d]");
+    if (core.monitor && beforeHandoff && core.direct) {
+      const monitor = core.monitor;
+      const after = await readProbe(monitor);
+      expect(after.pid).toBe(beforeHandoff.pid);
+      expect(after.grid[0]).not.toBe(beforeHandoff.grid[0]);
+      expect(after.grid).not.toEqual([17, 9]);
+      expect(after.keys).toBe("410d420d");
+
+      await loser.setViewportSize({ width: 600, height: 540 });
+      const lastResize = async () =>
+        (await loserInputs()).findLast(
+          ({ command }) => command.kind === "resize",
+        )?.command;
+      await expect.poll(lastResize).toBeDefined();
+      const resize = await lastResize();
+      if (resize?.kind !== "resize") throw new Error("未捕获终端尺寸。");
+      const { cols, rows } = resize;
+      await expect
+        .poll(() => readProbe(monitor))
+        .toEqual({
+          ...after,
+          grid: [cols, rows],
+        });
+
+      const cli = core.direct(57, 19);
+      const closed = once(cli, "exit");
+      try {
+        const [message] = await Promise.race([
+          once(cli.stdout, "data"),
+          closed.then(() => {
+            throw new Error("直连 CLI 提前关闭。");
+          }),
+        ]);
+        expect(message.toString().trim()).toBe("ready");
+        await expect.poll(secondScreen).toContain("KEYS[410d420d43]");
+        const direct = await readProbe(monitor);
+        expect(direct).toEqual({
+          ...after,
+          grid: [57, 19],
+          keys: "410d420d43",
+        });
+        await expect(loser.getByRole("status")).toHaveText("You have control");
+        console.log(
+          "真实接管探针",
+          original,
+          beforeHandoff,
+          after,
+          [cols, rows],
+          direct,
+        );
+      } finally {
+        cli.stdin.end();
+        expect((await closed)[0]).toBe(0);
+      }
+    } else {
+      core.update("C");
+      await expect.poll(secondScreen).toContain("KEYS[410d420d43]");
+    }
+  } finally {
+    await other.close();
+    await companion?.stop();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("中文候选回车不提交，断线保留草稿并以只读恢复", async ({ page }) => {
+  const root = mkdtempSync("/tmp/hb-rr-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let companion: ReturnType<typeof runCompanion> | undefined;
+  try {
+    core = await startCore(join(root, "core"), "reconnect-probe");
+    const env = {
+      ...process.env,
+      HERDBEAT_STATE_DIR: join(root, "state"),
+      HERDBEAT_PORT: "0",
+      HERDBEAT_ORIGIN: "",
+      HC_SOCKET: core.socketPath,
+      HERDBEAT_CORE_SOCKETS: "[]",
+    };
+    companion = runCompanion(env);
+    const origin = await companion.origin;
+    const [screen, inputs] = await Promise.all([
+      captureScreen(page),
+      captureInput(page, true),
+    ]);
+    const typed = async () =>
+      (await inputs()).flatMap(({ command }) =>
+        command.kind === "data"
+          ? [Buffer.from(command.data, "base64").toString()]
+          : [],
+      );
+    await page.goto(origin);
+    await page.getByLabel("Invitation code").fill(companion.invite());
+    await page.getByRole("button", { name: "Pair browser" }).click();
+    await page.getByRole("link", { name: "reconnect-probe" }).click();
+    await expect.poll(screen).toContain("KEYS[]");
+    const take = page.getByRole("button", { name: "Take control" });
+    const draft = page.getByRole("textbox", { name: "Reply draft" });
+    const send = page.getByRole("button", { name: "Send reply" });
+    await take.click();
+    await expect(page.getByRole("status")).toHaveText("You have control");
+    await draft.focus();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", {
+      text: "nihao",
+      selectionStart: 5,
+      selectionEnd: 5,
+    });
+    const candidateEnter = {
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 229,
+    };
+    await cdp.send("Input.dispatchKeyEvent", {
+      ...candidateEnter,
+      type: "rawKeyDown",
+    });
+    await cdp.send("Input.insertText", { text: "你好" });
+    await cdp.send("Input.dispatchKeyEvent", {
+      ...candidateEnter,
+      type: "keyUp",
+    });
+    await expect(draft).toHaveValue("你好");
+    expect(await typed()).toEqual([]);
+    await expect.poll(screen).toContain("KEYS[]");
+
+    await draft.press("Enter");
+    await expect(page.getByText(/Input delivery is unknown/)).toBeVisible();
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
+    await draft.fill("保留草稿");
+    await companion.stop();
+    await expect(
+      page.getByRole("button", { name: "Reconnect viewer" }),
+    ).toBeVisible();
+    await expect(draft).toHaveValue("保留草稿");
+    await expect(send).toBeDisabled();
+
+    companion = runCompanion({ ...env, HERDBEAT_PORT: new URL(origin).port });
+    expect(await companion.origin).toBe(origin);
+    core.update("d");
+    await page.getByRole("button", { name: "Reconnect viewer" }).click();
+    await expect(page.getByRole("status")).toHaveText("Read only");
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64]");
+    await expect(draft).toHaveValue("保留草稿");
+    await expect(send).toBeDisabled();
+    expect(await typed()).toEqual(["你好\r"]);
+    if (core.monitor) {
+      const after = await readProbe(core.monitor);
+      expect(after.keys).toBe("e4bda0e5a5bd0d64");
+      console.log("真实断线探针", after);
+    }
+
+    await take.click();
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(draft).toHaveValue("");
+    await expect
+      .poll(screen)
+      .toContain("KEYS[e4bda0e5a5bd0d64e4bf9de79599e88d89e7a8bf0d]");
+    const output = page.getByRole("region", { name: "Terminal output" });
+    await output.press("Enter");
+    await page.keyboard.press("Control+c");
+    await expect
+      .poll(screen)
+      .toContain("KEYS[e4bda0e5a5bd0d64e4bf9de79599e88d89e7a8bf0d03]");
+    await page.keyboard.press("Shift+Escape");
+    await expect(output).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(draft).toBeFocused();
+
+    await draft.fill("会话恢复草稿");
+    // 从页面之外结束访问会话，触发浏览器重新认证。
+    expect(
+      (
+        await page.request.post(origin + "/api/logout", { headers: { origin } })
+      ).ok(),
+    ).toBe(true);
+    await page.getByRole("button", { name: "Reconnect this browser" }).click();
+    await expect(page.getByRole("status")).toHaveText("Read only");
+    await expect(draft).toHaveValue("会话恢复草稿");
+    await expect(send).toBeDisabled();
+  } finally {
+    await companion?.stop();
+    try {
+      await core?.stop();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

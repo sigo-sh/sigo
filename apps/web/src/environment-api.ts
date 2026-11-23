@@ -3,7 +3,12 @@ import {
   type ProofPurpose,
 } from "@herdbeat/access/contract";
 import {
+  controlReceiptSchema,
   terminalObserveEventSchema,
+  type ControlReceipt,
+  type ControlVersion,
+  type TerminalCommand,
+  type TerminalGrid,
   type TerminalReference,
 } from "@herdbeat/terminals/contract";
 import ky from "ky";
@@ -65,4 +70,38 @@ export async function* terminalEvents(
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
+}
+
+export async function takeTerminalControl(
+  version: ControlVersion,
+  grid: TerminalGrid,
+  signal: AbortSignal,
+) {
+  const reply = await api
+    .post("/api/terminal/control", {
+      json: {
+        streamId: version.streamId,
+        generation: version.generation,
+        grid,
+      },
+      signal,
+    })
+    .json();
+  return controlReceiptSchema.parse(reply);
+}
+
+export function sendTerminalCommand(
+  version: ControlVersion & ControlReceipt,
+  command: TerminalCommand,
+  signal: AbortSignal,
+) {
+  return api.post("/api/terminal/input", {
+    json: {
+      streamId: version.streamId,
+      generation: version.generation,
+      receipt: version.receipt,
+      command,
+    },
+    signal,
+  });
 }
