@@ -157,6 +157,41 @@ export async function readCoreDirectory(
   }
 }
 
+export async function callCoreDocument(
+  path: string,
+  coreId: string,
+  method: "doc.get" | "doc.set",
+  params: { name: string } | { name: string; version: number; value: object },
+  signal: AbortSignal,
+) {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId)
+      throw new Error("Core identity changed.");
+    socket.write(request(2, method, params) + "\n");
+    try {
+      return {
+        kind: "result",
+        value: readReply(await reader.line(), 2),
+      } as const;
+    } catch (error) {
+      if (
+        method === "doc.set" &&
+        error instanceof CoreRpcError &&
+        error.kind === "conflict"
+      )
+        return { kind: "conflict" } as const;
+      throw error;
+    }
+  } finally {
+    socket.destroy();
+  }
+}
+
 export type CoreObserveEvent =
   | { kind: "resize"; cols: number; rows: number }
   | { kind: "data"; data: Uint8Array };

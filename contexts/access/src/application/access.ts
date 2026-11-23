@@ -11,17 +11,12 @@ interface Challenge {
   session: string | undefined;
 }
 
-type SessionPurpose = "directory" | "observe" | "devices" | "revoke";
+type SessionPurpose = Exclude<ProofPurpose, "pair" | "connect">;
 
 export function isSessionPurpose(
   purpose: ProofPurpose,
 ): purpose is SessionPurpose {
-  return (
-    purpose === "directory" ||
-    purpose === "observe" ||
-    purpose === "devices" ||
-    purpose === "revoke"
-  );
+  return purpose !== "pair" && purpose !== "connect";
 }
 
 export class Access {
@@ -74,8 +69,8 @@ export class Access {
     return this.#store.sessionDevice(session) !== undefined;
   }
 
-  authorizeRead(
-    purpose: "directory" | "observe",
+  authorizeSession(
+    purpose: Exclude<SessionPurpose, "devices" | "revoke">,
     session: string,
     proof: DeviceProof,
   ): boolean {

@@ -32,6 +32,8 @@ pnpm build
 7. 使用 **Refresh terminals** 重新读取目录。使用 **Sign out** 结束当前会话。已配对的浏览器可用本地设备密钥重新连接。
 8. 在 **Trusted devices** 按公钥指纹识别设备，选择 **Revoke access** 收回另一设备的访问。该设备的会话和活动终端流会关闭，再次访问需要新的邀请。
 
+在 **Workspace** 选择终端并命名，可创建空间或在当前空间新建标签。用 **Split right** 或 **Split down** 将所选终端加入当前标签。多 core 环境可用 **Layout core** 切换布局。每个 core 的布局更新会同步给其他已配对浏览器。窄屏可以展开一个窗格，字号和滚动位置保存在当前浏览器。关闭窗格后，仍可在 **Terminals** 找回程序。
+
 `HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`。如果自定义，启动和签发邀请时使用同一目录，且目录仅允许当前用户访问。监听端口可用 `HERDBEAT_PORT` 修改。
 
 单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `HERDBEAT_CORE_SOCKETS`，例如 `HERDBEAT_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。

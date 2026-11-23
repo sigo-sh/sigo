@@ -1,4 +1,5 @@
 import {
+  callCoreDocument,
   observeCore,
   openActiveCore,
   readCoreDirectory,
@@ -18,6 +19,28 @@ export class CoreSessions {
         return {
           coreId,
           directory,
+          documents: (signal: AbortSignal) => ({
+            async read(name: string) {
+              const reply = await callCoreDocument(
+                path,
+                coreId,
+                "doc.get",
+                { name },
+                signal,
+              );
+              if (reply.kind !== "result")
+                throw new Error("Invalid document read reply.");
+              return reply.value;
+            },
+            write: (name: string, version: number, value: object) =>
+              callCoreDocument(
+                path,
+                coreId,
+                "doc.set",
+                { name, version, value },
+                signal,
+              ),
+          }),
           observe: (address: string, signal: AbortSignal) =>
             observeCore(path, coreId, address, signal),
           openActive: (

@@ -1,0 +1,166 @@
+import {
+  layoutIds,
+  layoutSnapshotSchema,
+  layoutVersionSchema,
+  type LayoutDocument,
+  type LayoutEdit,
+  type LayoutIntent,
+  type LayoutNode,
+  type LayoutSnapshot,
+} from "./contract.js";
+
+const DOCUMENT = "herdr-app";
+
+export interface CoreDocuments {
+  read(name: string): Promise<unknown>;
+  write(
+    name: string,
+    version: number,
+    value: LayoutDocument,
+  ): Promise<{ kind: "result"; value: unknown } | { kind: "conflict" }>;
+}
+
+type EditResult =
+  | { kind: "conflict"; snapshot: LayoutSnapshot }
+  | { kind: "settled"; snapshot: LayoutSnapshot; obsolete: boolean };
+
+export async function readLayout(
+  documents: CoreDocuments,
+): Promise<LayoutSnapshot> {
+  return layoutSnapshotSchema.parse(await documents.read(DOCUMENT));
+}
+
+export async function editLayout(
+  documents: CoreDocuments,
+  { version, intent }: LayoutEdit,
+): Promise<EditResult> {
+  const snapshot = await readLayout(documents);
+  if (snapshot.version !== version) return { kind: "conflict", snapshot };
+
+  const value = applyIntent(snapshot.value ?? { spaces: [] }, intent);
+  if (!value || value === snapshot.value)
+    return { kind: "settled", snapshot, obsolete: !value };
+  const result = await documents.write(DOCUMENT, version, value);
+  if (result.kind === "conflict")
+    return { kind: "conflict", snapshot: await readLayout(documents) };
+  return {
+    kind: "settled",
+    snapshot: { ...layoutVersionSchema.parse(result.value), value },
+    obsolete: false,
+  };
+}
+
+function pane(id: string, terminal: string): LayoutNode {
+  return { id, type: "block", content: { terminal } };
+}
+
+function hasPane(node: LayoutNode, id: string): boolean {
+  return (
+    (node.type === "block" && node.id === id) ||
+    ((node.type === "row" || node.type === "column") &&
+      (node.children?.some((child) => hasPane(child, id)) ?? false))
+  );
+}
+
+type PaneEdit = Extract<LayoutIntent, { kind: "split-pane" | "close-pane" }>;
+
+function editPane(
+  node: LayoutNode,
+  intent: PaneEdit,
+): LayoutNode | null | undefined {
+  if (node.type === "block" && node.id === intent.paneId) {
+    if (intent.kind === "close-pane") return null;
+    const { paneId, groupId } = layoutIds(intent);
+    const weight = node.size?.weight;
+    return {
+      id: groupId,
+      type: intent.direction === "right" ? "row" : "column",
+      ...(weight !== undefined && { size: { weight } }),
+      children: [
+        node,
+        {
+          ...pane(paneId, intent.terminal),
+          ...(weight !== undefined && { size: { weight } }),
+        },
+      ],
+    };
+  }
+  if ((node.type !== "row" && node.type !== "column") || !node.children)
+    return undefined;
+  for (const [index, child] of node.children.entries()) {
+    const updated = editPane(child, intent);
+    if (updated === undefined) continue;
+    const children = node.children.toSpliced(
+      index,
+      1,
+      ...(updated ? [updated] : []),
+    );
+    return children.length ? { ...node, children } : null;
+  }
+  return undefined;
+}
+
+function newTab(
+  tabId: string,
+  paneId: string,
+  terminal: string,
+  name?: string,
+) {
+  return {
+    id: tabId,
+    ...(name && { name }),
+    root: { id: tabId, type: "row", children: [pane(paneId, terminal)] },
+  };
+}
+
+function applyIntent(
+  document: LayoutDocument,
+  intent: LayoutIntent,
+): LayoutDocument | undefined {
+  const ids = "id" in intent ? layoutIds(intent) : undefined;
+  if (intent.kind === "create-space") {
+    const { spaceId, tabId, paneId } = layoutIds(intent);
+    if (document.spaces.some(({ id }) => id === spaceId)) return document;
+    return {
+      ...document,
+      spaces: [
+        ...document.spaces,
+        {
+          id: spaceId,
+          name: intent.name,
+          folder: "",
+          tabs: [newTab(tabId, paneId, intent.terminal)],
+        },
+      ],
+    };
+  }
+
+  const space = document.spaces.find(({ id }) => id === intent.spaceId);
+  if (!space) return undefined;
+  if (intent.kind === "create-tab") {
+    const { tabId, paneId } = layoutIds(intent);
+    if (space.tabs.some(({ id }) => id === tabId)) return document;
+    const tab = newTab(tabId, paneId, intent.terminal, intent.name);
+    return {
+      ...document,
+      spaces: document.spaces.map((item) =>
+        item === space ? { ...space, tabs: [...space.tabs, tab] } : item,
+      ),
+    };
+  }
+
+  const tab = space.tabs.find(({ id }) => id === intent.tabId);
+  if (!tab) return undefined;
+  if (ids && hasPane(tab.root, ids.paneId)) return document;
+  const root = editPane(tab.root, intent);
+  if (root === undefined) return undefined;
+  const tabs = space.tabs.flatMap((item) =>
+    item === tab ? (root ? [{ ...tab, root }] : []) : [item],
+  );
+  return {
+    ...document,
+    spaces: document.spaces.flatMap((item) =>
+      item === space ? (tabs.length ? [{ ...space, tabs }] : []) : [item],
+    ),
+  };
+}

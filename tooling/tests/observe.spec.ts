@@ -70,6 +70,7 @@ async function startCore(root: string, name: string) {
       return {
         socketPath,
         monitor,
+        writeOutput: undefined,
         update: (value: string) => run("keys", "t7", value),
         direct: (cols: number, rows: number) =>
           spawn(
@@ -88,6 +89,7 @@ async function startCore(root: string, name: string) {
   }
 
   let keys = "";
+  let document = { version: 0, value: null as unknown };
   let size = { cols: 80, rows: 24 };
   const viewers = new Set<Socket>();
   function resizeViewers(grid: typeof size) {
@@ -165,6 +167,23 @@ async function startCore(root: string, name: string) {
           framed = params.framed === true;
         } else if (method === "terminal.list") {
           reply({ terminals: [{ address: "t7", name, state: "live" }] });
+        } else if (method === "doc.get") {
+          expect(params.name).toBe("herdr-app");
+          reply(document);
+        } else if (method === "doc.set") {
+          expect(params.name).toBe("herdr-app");
+          if (params.version !== document.version) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "conflict" } },
+              }) + "\n",
+            );
+          } else {
+            document = { version: document.version + 1, value: params.value };
+            reply({ version: document.version });
+          }
         } else {
           expect(method).toBe("terminal.attach");
           expect(params).toMatchObject({
@@ -195,6 +214,10 @@ async function startCore(root: string, name: string) {
     socketPath,
     monitor: undefined,
     direct: undefined,
+    writeOutput(value: string) {
+      for (const viewer of viewers)
+        viewer.write(fixtureFrame(1, 0, Buffer.from(value)));
+    },
     update(value: string) {
       keys += value;
       viewers.forEach(paint);
@@ -248,9 +271,8 @@ async function captureScreen(page: Page) {
       }
     };
   });
-  return () =>
-    page
-      .locator("canvas")
+  return (canvas = page.locator("canvas")) =>
+    canvas
       .evaluate(
         (canvas) => {
           const cells: [string, string][] = JSON.parse(
@@ -876,6 +898,366 @@ test("中文候选回车不提交，断线保留草稿并以只读恢复", async
     await expect(draft).toHaveValue("会话恢复草稿");
     await expect(send).toBeDisabled();
   } finally {
+    await companion?.stop();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("两个浏览器共享空间，关闭窗格后可从目录找回同一程序", async ({
+  page,
+  browser,
+}) => {
+  const root = mkdtempSync("/tmp/hb-layout-");
+  const phone = await browser.newPage({
+    viewport: { width: 360, height: 800 },
+  });
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let companion: ReturnType<typeof runCompanion> | undefined;
+  try {
+    core = await startCore(join(root, basename(root)), "layout-probe");
+    companion = runCompanion({
+      ...process.env,
+      HERDBEAT_STATE_DIR: join(root, "state"),
+      HERDBEAT_PORT: "0",
+      HERDBEAT_ORIGIN: "",
+      HC_SOCKET: core.socketPath,
+      HERDBEAT_CORE_SOCKETS: "[]",
+    });
+    const origin = await companion.origin;
+    for (const client of [page, phone]) {
+      await client.goto(origin);
+      await client.getByLabel("Invitation code").fill(companion.invite());
+      await client.getByRole("button", { name: "Pair browser" }).click();
+    }
+
+    await page.getByLabel("Layout name").fill("Engineering");
+    await page.getByRole("button", { name: "New space" }).click();
+    await expect(
+      phone.getByRole("button", { name: "Engineering", exact: true }),
+    ).toBeVisible({ timeout: 10_000 });
+    await expect(
+      page.getByRole("region", { name: "Terminal output" }),
+    ).toBeVisible();
+    const before = core.monitor ? await readProbe(core.monitor) : undefined;
+
+    await phone.getByRole("button", { name: "Close pane" }).click();
+    await expect(
+      page.getByRole("button", { name: "Engineering", exact: true }),
+    ).toHaveCount(0, { timeout: 10_000 });
+    await page.getByRole("link", { name: "layout-probe" }).click();
+    await expect(
+      page.getByRole("region", { name: "Terminal output" }),
+    ).toBeVisible();
+    if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
+  } finally {
+    await phone.close();
+    await companion?.stop();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+async function layoutRpc(
+  socketPath: string,
+  method: "doc.get" | "doc.set",
+  params: object = {},
+) {
+  const socket = createConnection(socketPath).setEncoding("utf8");
+  try {
+    socket.write(
+      [
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "hello",
+          params: { generation: 1 },
+        }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method,
+          params: { name: "herdr-app", ...params },
+        }),
+        "",
+      ].join("\n"),
+    );
+    let pending = "";
+    for await (const chunk of socket) {
+      pending += chunk;
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        const reply = JSON.parse(line);
+        if (reply.id === 2) return reply;
+      }
+    }
+    throw new Error("Core did not reply.");
+  } finally {
+    socket.destroy();
+  }
+}
+
+test("布局冲突重放有效修改，手机独立展开并记住字号和滚动", async ({
+  page,
+  browser,
+}) => {
+  const root = mkdtempSync("/tmp/hb-layout-");
+  const phone = await browser.newPage({
+    viewport: { width: 360, height: 800 },
+  });
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let companion: ReturnType<typeof runCompanion> | undefined;
+  try {
+    core = await startCore(join(root, basename(root)), "layout-probe");
+    const existingPane = {
+      id: "p-first",
+      type: "block",
+      content: { terminal: "t7", futureContent: ["keep"] },
+      size: { weight: 2, futureSize: true },
+      futurePane: 42,
+    };
+    const stalePane = {
+      id: "p-stale",
+      type: "block",
+      content: { terminal: "t99999" },
+    };
+    const futurePane = {
+      id: "p-future",
+      type: "future-pane",
+      content: ["keep"],
+    };
+    const existingTab = {
+      id: "tb-first",
+      name: "Review",
+      futureTab: ["keep"],
+      root: {
+        type: "row",
+        id: "tb-first",
+        children: [existingPane, stalePane, futurePane],
+        futureRoot: true,
+      },
+    };
+    const existingSpace = {
+      id: "sp-first",
+      name: "Engineering",
+      folder: "",
+      tabs: [existingTab],
+      futureSpace: true,
+    };
+    const value = {
+      spaces: [existingSpace],
+      futureLayout: { version: 2 },
+      ["__proto__"]: { keep: true },
+    };
+    expect(
+      (await layoutRpc(core.socketPath, "doc.set", { version: 0, value }))
+        .result,
+    ).toEqual({ version: 1 });
+
+    companion = runCompanion({
+      ...process.env,
+      HERDBEAT_STATE_DIR: join(root, "state"),
+      HERDBEAT_PORT: "0",
+      HERDBEAT_ORIGIN: "",
+      HC_SOCKET: core.socketPath,
+      HERDBEAT_CORE_SOCKETS: "[]",
+    });
+    const origin = await companion.origin;
+    const desktopScreen = await captureScreen(page);
+    const phoneScreen = await captureScreen(phone);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const client of [page, phone]) {
+      await client.goto(origin);
+      await client.getByLabel("Invitation code").fill(companion.invite());
+      await client.getByRole("button", { name: "Pair browser" }).click();
+      await expect(
+        client.getByText("Terminal unavailable (t99999)"),
+      ).toBeVisible();
+    }
+    const before = core.monitor ? await readProbe(core.monitor) : undefined;
+
+    await page
+      .getByRole("textbox", { name: "Reply draft" })
+      .fill("Keep this draft");
+
+    // 固定两个设备提交同一版本的顺序，避免依赖请求碰巧重叠。
+    const editPath = "**/api/layout/edit";
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await phone.route(
+      editPath,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await phone.getByLabel("Layout name").fill("Follow-up");
+    const received = phone.waitForRequest(editPath);
+    const conflictResponse = phone.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/layout/edit") &&
+        response.status() === 409,
+    );
+    await phone.getByRole("button", { name: "New tab" }).click();
+    try {
+      expect((await received).postDataJSON().version).toBe(1);
+      await page.getByRole("button", { name: "Split right" }).first().click();
+      await expect(
+        page.getByRole("region", { name: "Terminal output" }),
+      ).toHaveCount(2);
+    } finally {
+      release();
+    }
+    const conflict = await conflictResponse;
+    expect(await conflict.json()).toMatchObject({ version: 2 });
+    await expect(
+      phone.getByRole("button", { name: "Follow-up" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Follow-up" })).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(
+      page.getByRole("textbox", { name: "Reply draft" }).first(),
+    ).toHaveValue("Keep this draft");
+    const afterConflict = (await layoutRpc(core.socketPath, "doc.get")).result;
+    expect(Object.hasOwn(afterConflict.value, "__proto__")).toBe(true);
+    expect(afterConflict.value["__proto__"]).toEqual({ keep: true });
+    expect(afterConflict).toMatchObject({
+      version: 3,
+      value: {
+        futureLayout: value.futureLayout,
+        spaces: [
+          {
+            ...existingSpace,
+            tabs: [
+              {
+                ...existingTab,
+                root: {
+                  ...existingTab.root,
+                  children: [
+                    {
+                      type: "row",
+                      children: [existingPane, { content: { terminal: "t7" } }],
+                    },
+                    stalePane,
+                    futurePane,
+                  ],
+                },
+              },
+              { name: "Follow-up" },
+            ],
+          },
+        ],
+      },
+    });
+
+    const desktopPanes = page.getByRole("region", { name: "Terminal output" });
+    const left = await desktopPanes.first().boundingBox();
+    const right = await desktopPanes.last().boundingBox();
+    if (!left || !right)
+      throw new Error("Both desktop panes should be visible.");
+    expect(right.x).toBeGreaterThan(left.x);
+
+    await phone.getByRole("button", { name: "Review" }).click();
+    await expect(
+      phone.getByRole("region", { name: "Terminal output" }),
+    ).toHaveCount(2);
+    await phone.getByRole("button", { name: "Expand pane" }).first().click();
+    const phoneOutput = phone.getByRole("region", { name: "Terminal output" });
+    await expect(phoneOutput).toHaveCount(1);
+    if (core.writeOutput) {
+      const readPhone = () => phoneScreen(phoneOutput.locator("canvas"));
+      const readDesktop = () =>
+        desktopScreen(desktopPanes.first().locator("canvas"));
+      const lines = Array.from(
+        { length: 60 },
+        (_, index) => `HISTORY-${index.toString().padStart(2, "0")}`,
+      );
+      core.writeOutput("\x1b[2J\x1b[H" + lines.join("\r\n"));
+      await expect.poll(readPhone).toContain("HISTORY-59");
+      await phoneOutput
+        .locator("canvas")
+        .dispatchEvent("wheel", { deltaY: -2000 });
+      await expect.poll(readPhone).toContain("HISTORY-00");
+      core.writeOutput("\r\nNEW-OUTPUT");
+      await expect.poll(readDesktop).toContain("NEW-OUTPUT");
+      expect(await readPhone()).toContain("HISTORY-00");
+    }
+    await phone
+      .getByRole("combobox", { name: /^Font size/ })
+      .selectOption("22");
+    await phoneOutput.evaluate((element) => element.scrollTo(120, 80));
+    await expect
+      .poll(() => phoneOutput.evaluate((output) => output.scrollLeft))
+      .toBe(120);
+    await phone.getByRole("button", { name: "Show all panes" }).click();
+    await expect(phone.getByLabel("Font size").last()).toHaveValue("14");
+    await expect(phone.getByLabel("Font size").first()).toHaveValue("22");
+    await expect(page.getByLabel("Font size").first()).toHaveValue("14");
+    expect(await desktopPanes.first().boundingBox()).toEqual(left);
+    expect(await desktopPanes.last().boundingBox()).toEqual(right);
+    expect(
+      await desktopPanes.first().evaluate((output) => output.scrollLeft),
+    ).toBe(0);
+
+    await phone.reload();
+    await expect(phone.getByLabel("Font size").first()).toHaveValue("22");
+    await expect
+      .poll(() =>
+        phone
+          .getByRole("region", { name: "Terminal output" })
+          .first()
+          .evaluate((output) => output.scrollLeft),
+      )
+      .toBe(120);
+    expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(
+      3,
+    );
+    let releaseObsolete!: () => void;
+    const heldObsolete = new Promise<void>((resolve) => {
+      releaseObsolete = resolve;
+    });
+    await phone.route(
+      editPath,
+      async (route) => {
+        await heldObsolete;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const obsoleteRequest = phone.waitForRequest(editPath);
+    await phone.getByRole("button", { name: "Split down" }).last().click();
+    try {
+      expect((await obsoleteRequest).postDataJSON().version).toBe(3);
+      await page.getByRole("button", { name: "Close pane" }).last().click();
+      await expect(page.getByText("Terminal unavailable (t99999)")).toHaveCount(
+        0,
+      );
+    } finally {
+      releaseObsolete();
+    }
+    await expect(
+      phone.getByText("The item changed on another device.", { exact: false }),
+    ).toBeVisible();
+    await expect(
+      phone.getByRole("region", { name: "Terminal output" }),
+    ).toHaveCount(2);
+    expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(
+      4,
+    );
+    if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
+  } finally {
+    await phone.close();
     await companion?.stop();
     try {
       await core?.stop();

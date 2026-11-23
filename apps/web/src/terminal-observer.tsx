@@ -1,6 +1,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
   type Dispatch,
@@ -15,6 +16,11 @@ import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
 import { takeTerminalControl, terminalEvents } from "./environment-api.js";
 import { TerminalReply } from "./terminal-reply.js";
+import { terminalHref } from "./terminal-link.js";
+import {
+  readViewportPreference,
+  saveViewportPreference,
+} from "./viewport-preferences.js";
 import {
   canWrite,
   dataCommand,
@@ -41,6 +47,9 @@ function terminalEmulator() {
   return ghostty;
 }
 
+export const terminalControlScope =
+  "Control applies to browsers connected through this Companion. Direct CLI clients can still send input and resize the terminal.";
+
 type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 interface ViewerConnection extends ViewerCommands {
   terminal?: Terminal;
@@ -55,11 +64,14 @@ function preferredGrid(
   const metrics = terminal.renderer?.getMetrics();
   if (!metrics?.width || !metrics.height)
     return { cols: terminal.cols, rows: terminal.rows };
+  const maxHeight = Number.parseFloat(getComputedStyle(viewport).maxHeight);
   return {
     cols: Math.max(2, Math.floor((viewport.clientWidth - 16) / metrics.width)),
     rows: Math.max(
       2,
-      Math.floor(Math.min(window.innerHeight * 0.7, 760) / metrics.height),
+      Math.floor(
+        (maxHeight || Math.min(window.innerHeight * 0.7, 760)) / metrics.height,
+      ),
     ),
   };
 }
@@ -70,13 +82,24 @@ export function TerminalObserver({
   onConnectionEnd,
   draft,
   setDraft,
+  viewportKey,
 }: {
   reference: TerminalReference;
   title: string;
   onConnectionEnd: () => void;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
+  viewportKey?: string;
 }) {
+  const { environmentId, coreId, address } = reference;
+  const headingId = useId();
+  const keyboardHelpId = useId();
+  const fontKey = viewportKey && `${viewportKey}:font`;
+  const scrollKey = viewportKey && `${viewportKey}:scroll`;
+  const historyKey = viewportKey && `${viewportKey}:history`;
+  const [fontSize, setFontSize] = useState(() =>
+    Math.min(24, Math.max(10, readViewportPreference(fontKey, 14))),
+  );
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const connection = useRef<ViewerConnection>(null);
@@ -99,7 +122,7 @@ export function TerminalObserver({
   }
 
   function resizeViewer(viewer: ViewerConnection, element: HTMLElement) {
-    if (!viewer.terminal || !canWrite(viewer)) return;
+    if (!viewer.terminal || !canWrite(viewer) || !element.clientWidth) return;
     const grid = preferredGrid(element, viewer.terminal);
     if (
       grid.cols === viewer.targetGrid?.cols &&
@@ -162,6 +185,7 @@ export function TerminalObserver({
 
   const updateControl = useEffectEvent(syncControl);
   const updateSize = useEffectEvent(resizeViewer);
+  const currentFontSize = useEffectEvent(() => fontSize);
   const sendRawInput = useEffectEvent(
     (viewer: ViewerConnection, value: string) => {
       if (!canWrite(viewer) || viewer.painting) return;
@@ -199,7 +223,20 @@ export function TerminalObserver({
     };
     connection.current = viewer;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    let restoreViewport = !!scrollKey;
+    const scrollLeft = readViewportPreference(scrollKey && `${scrollKey}:x`, 0);
+    const scrollTop = readViewportPreference(scrollKey && `${scrollKey}:y`, 0);
+    let restoreHistory = readViewportPreference(historyKey, 0);
+
+    function restoreScroll() {
+      if (!restoreViewport || !viewer.terminal || !container?.clientWidth)
+        return;
+      restoreViewport = false;
+      container.scrollTo(scrollLeft, scrollTop);
+    }
+
     function scheduleResize() {
+      restoreScroll();
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (container) updateSize(viewer, container);
@@ -221,7 +258,10 @@ export function TerminalObserver({
       const emulator = await terminalEmulator();
       if (signal.aborted) return;
       let painted = false;
-      for await (const event of terminalEvents(reference, signal)) {
+      for await (const event of terminalEvents(
+        { environmentId, coreId, address },
+        signal,
+      )) {
         if (signal.aborted) break;
         const terminal = viewer.terminal;
         if (event.kind === "control") {
@@ -237,13 +277,20 @@ export function TerminalObserver({
               cols: event.cols,
               rows: event.rows,
               disableStdin: true,
-              fontSize: 14,
+              fontSize: currentFontSize(),
               theme: { background: "#101317", foreground: "#eaedf0" },
             });
             const focused = document.activeElement;
             opened.open(element);
             viewer.terminal = opened;
             opened.onData((value) => sendRawInput(viewer, value));
+            if (historyKey) {
+              opened.onScroll(() => {
+                if (viewer.painting) return;
+                restoreHistory = 0;
+                saveViewportPreference(historyKey, opened.getViewportY());
+              });
+            }
             // 查看模式保留选区和复制所需的焦点能力。
             element.contentEditable = "false";
             element.tabIndex = -1;
@@ -263,17 +310,35 @@ export function TerminalObserver({
         } else {
           if (!terminal) throw new Error("Missing initial terminal size.");
           // Ghostty 也经 onData 发出终端查询的回复，观察视图只转发用户输入。
+          const previousOffset = historyKey ? terminal.getViewportY() : 0;
+          const previousLength = historyKey
+            ? terminal.getScrollbackLength()
+            : 0;
           viewer.painting = true;
           try {
             terminal.write(
               Uint8Array.from(atob(event.data), (byte) => byte.charCodeAt(0)),
             );
+            if (restoreHistory || previousOffset) {
+              const offset =
+                restoreHistory ||
+                previousOffset +
+                  Math.max(0, terminal.getScrollbackLength() - previousLength);
+              terminal.scrollLines(-offset);
+              const offsetAfterPaint = terminal.getViewportY();
+              if (offsetAfterPaint >= restoreHistory) {
+                restoreHistory = 0;
+                if (offsetAfterPaint !== previousOffset)
+                  saveViewportPreference(historyKey, offsetAfterPaint);
+              }
+            }
           } finally {
             viewer.painting = false;
           }
           if (!painted) {
             painted = true;
             setStatus("viewing");
+            restoreScroll();
           }
         }
       }
@@ -301,20 +366,46 @@ export function TerminalObserver({
       viewer.terminal?.dispose();
       element.replaceChildren();
     };
-  }, [reference, attempt, onConnectionEnd]);
+  }, [
+    environmentId,
+    coreId,
+    address,
+    attempt,
+    onConnectionEnd,
+    scrollKey,
+    historyKey,
+  ]);
 
   function retry() {
     setStatus("connecting");
     setAttempt((value) => value + 1);
   }
 
+  function changeFontSize(size: number) {
+    setFontSize(size);
+    saveViewportPreference(fontKey, size);
+    const viewer = connection.current;
+    if (viewer?.terminal && viewport.current) {
+      viewer.terminal.options.fontSize = size;
+      resizeViewer(viewer, viewport.current);
+    }
+  }
+
   return (
-    <section aria-labelledby="terminal-heading">
-      <a href="/">All terminals</a>
-      <h1 id="terminal-heading">{title}</h1>
-      <p className="core">
-        <code>{reference.address}</code> · Core <code>{reference.coreId}</code>
-      </p>
+    <section aria-labelledby={headingId}>
+      {viewportKey ? (
+        <h3 id={headingId}>
+          <a href={terminalHref(reference)}>{title}</a>
+        </h3>
+      ) : (
+        <>
+          <a href="/">All terminals</a>
+          <h1 id={headingId}>{title}</h1>
+          <p className="core">
+            <code>{address}</code> · Core <code>{coreId}</code>
+          </p>
+        </>
+      )}
       <p role="status">
         {status === "connecting"
           ? "Opening read-only view…"
@@ -347,12 +438,9 @@ export function TerminalObserver({
           >
             {taking ? "Taking control…" : "Take control"}
           </button>
-          <p>
-            Control applies to browsers connected through this Companion. Direct
-            CLI clients can still send input and resize the terminal.
-          </p>
+          {!viewportKey && <p>{terminalControlScope}</p>}
           {writable && (
-            <p id="terminal-keyboard-help">
+            <p id={keyboardHelpId}>
               Press Enter from the output to focus terminal input. Press
               Shift+Escape to return to the output.
             </p>
@@ -360,13 +448,39 @@ export function TerminalObserver({
         </div>
       )}
       {operationError && <p role="alert">{operationError}</p>}
+      {fontKey && status === "viewing" && (
+        <label className="pane-font">
+          Font size
+          <select
+            value={fontSize}
+            onChange={(event) => changeFontSize(Number(event.target.value))}
+          >
+            {[10, 12, 14, 16, 18, 20, 22, 24].map((size) => (
+              <option key={size} value={size}>
+                {size} px
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div
         ref={viewport}
         className="terminal-viewport"
         role="region"
         aria-label="Terminal output"
-        aria-describedby={writable ? "terminal-keyboard-help" : undefined}
+        aria-describedby={writable ? keyboardHelpId : undefined}
         tabIndex={0}
+        onScroll={(event) => {
+          if (!scrollKey || !event.currentTarget.clientWidth) return;
+          saveViewportPreference(
+            `${scrollKey}:x`,
+            event.currentTarget.scrollLeft,
+          );
+          saveViewportPreference(
+            `${scrollKey}:y`,
+            event.currentTarget.scrollTop,
+          );
+        }}
         onKeyDownCapture={(event) => {
           if (
             event.target !== event.currentTarget &&
@@ -391,9 +505,14 @@ export function TerminalObserver({
         }}
         onWheelCapture={(event) => {
           const element = event.currentTarget;
+          const verticalRoom =
+            event.deltaY < 0
+              ? element.scrollTop > 0
+              : element.scrollTop < element.scrollHeight - element.clientHeight;
           if (
-            element.scrollHeight > element.clientHeight ||
-            element.scrollWidth > element.clientWidth
+            event.shiftKey ||
+            Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
+            verticalRoom
           )
             event.stopPropagation();
         }}

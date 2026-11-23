@@ -9,6 +9,8 @@ export const purposeSchema = z.enum([
   "connect",
   "directory",
   "observe",
+  "layout-read",
+  "layout-edit",
   "devices",
   "revoke",
 ]);

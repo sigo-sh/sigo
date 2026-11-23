@@ -147,3 +147,94 @@ a + h1 {
 .terminal-reply textarea {
   resize: vertical;
 }
+
+.workbench {
+  max-width: 1440px;
+  padding-block: 28px;
+}
+.workspace {
+  margin-bottom: 36px;
+}
+.workspace-heading,
+.layout-form,
+.layout-picker,
+.pane-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workspace-heading h1 {
+  margin: 0;
+}
+.layout-form {
+  align-items: end;
+  max-width: none;
+  margin: 16px 0;
+}
+.workspace label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.workspace select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+.layout-picker {
+  margin: 12px 0;
+}
+.layout-picker [aria-pressed="true"] {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+.layout-branch {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.layout-branch[hidden] {
+  display: none;
+}
+.layout-column {
+  flex-direction: column;
+}
+.layout-branch,
+.layout-leaf {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.layout-pane {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.pane-actions button {
+  padding: 5px 8px;
+  font-size: 0.85rem;
+}
+.workspace .pane-font {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.layout-pane .terminal-viewport {
+  max-height: min(48vh, 520px);
+}
+
+@media (max-width: 680px) {
+  .workbench {
+    padding-inline: 12px;
+  }
+  .layout-row {
+    flex-direction: column;
+  }
+}

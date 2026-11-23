@@ -13,6 +13,7 @@ import type {
 } from "@herdbeat/terminals/contract";
 import { HTTPError } from "ky";
 import { useEnvironment } from "./use-environment.js";
+import { WorkspaceLayout } from "./workspace-layout.js";
 import { TerminalObserver } from "./terminal-observer.js";
 import { readTerminalLink, terminalHref } from "./terminal-link.js";
 import "./styles.css";
@@ -212,7 +213,13 @@ function App() {
           </nav>
         )}
       </header>
-      <main>
+      <main
+        className={
+          result?.kind === "directory" && target.kind === "directory"
+            ? "workbench"
+            : undefined
+        }
+      >
         {environment.isPending && <p role="status">Checking this browser…</p>}
         {errorText && <p role="alert">{errorText}</p>}
         {environment.isError && !result && (
@@ -258,6 +265,11 @@ function App() {
         )}
         {result?.kind === "directory" && target.kind === "directory" && (
           <>
+            <WorkspaceLayout
+              key={result.directory.environmentId}
+              directory={result.directory}
+              refreshTerminals={environment.refetch}
+            />
             <TerminalList directory={result.directory} />
             <button
               type="button"

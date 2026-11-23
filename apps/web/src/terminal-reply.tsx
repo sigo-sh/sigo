@@ -1,4 +1,10 @@
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { MAX_TERMINAL_INPUT_BYTES } from "@herdbeat/terminals/contract";
 import type { CommandResult } from "./viewer-commands.js";
 
@@ -18,6 +24,7 @@ export function TerminalReply({
   writable: boolean;
   onSend: (input: string) => Promise<CommandResult>;
 }) {
+  const draftId = useId();
   const composing = useRef(false);
   const [sending, setSending] = useState(false);
 
@@ -39,9 +46,9 @@ export function TerminalReply({
         if (!composing.current) void send();
       }}
     >
-      <label htmlFor="terminal-draft">Reply draft</label>
+      <label htmlFor={draftId}>Reply draft</label>
       <textarea
-        id="terminal-draft"
+        id={draftId}
         rows={3}
         maxLength={MAX_DRAFT_LENGTH}
         value={draft}

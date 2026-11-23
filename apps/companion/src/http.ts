@@ -12,6 +12,11 @@ import {
   SESSION_LIFETIME_SECONDS,
   type Access,
 } from "@herdbeat/access/server";
+import {
+  layoutEditSchema,
+  layoutTargetSchema,
+} from "@herdbeat/layout/contract";
+import { editLayout, readLayout } from "@herdbeat/layout/server";
 import type { CoreSessions } from "@herdbeat/environment/server";
 import {
   takeControlSchema,
@@ -148,7 +153,7 @@ export async function handleApi(
       const proof = proofSchema.safeParse(await readJson(request));
       if (
         !proof.success ||
-        !access.authorizeRead("directory", session, proof.data)
+        !access.authorizeSession("directory", session, proof.data)
       ) {
         return reject(response, 403, "invalid_proof");
       }
@@ -161,6 +166,55 @@ export async function handleApi(
         return reject(response, 503, "core_unavailable");
       }
     }
+    case "/api/layout":
+    case "/api/layout/edit": {
+      if (!session || !access.hasSession(session))
+        return reject(response, 401, "session_required");
+      const body = await readJson(request);
+      const proof = proofSchema.safeParse(body);
+      const editing = request.url === "/api/layout/edit";
+      const purpose = editing ? "layout-edit" : "layout-read";
+      if (
+        !proof.success ||
+        !access.authorizeSession(purpose, session, proof.data)
+      )
+        return reject(response, 403, "invalid_proof");
+      const edit = editing ? layoutEditSchema.safeParse(body) : undefined;
+      const target = edit ?? layoutTargetSchema.safeParse(body);
+      if (!target.success) return reject(response, 400, "invalid_request");
+
+      const controller = new AbortController();
+      const unwatch = access.watchAccessSession(session, controller);
+      try {
+        const core = await coreSessions.find(
+          target.data.coreId,
+          controller.signal,
+        );
+        if (!core) return reject(response, 404, "core_unavailable");
+        const documents = core.documents(controller.signal);
+        if (!edit?.success) {
+          const snapshot = await readLayout(documents);
+          if (!access.hasSession(session))
+            return reject(response, 401, "session_required");
+          return send(response, 200, snapshot);
+        }
+        const result = await editLayout(documents, edit.data);
+        if (!access.hasSession(session))
+          return reject(response, 401, "session_required");
+        if (result.kind === "conflict")
+          return send(response, 409, result.snapshot);
+        return send(response, 200, {
+          snapshot: result.snapshot,
+          obsolete: result.obsolete,
+        });
+      } catch {
+        if (!access.hasSession(session))
+          return reject(response, 401, "session_required");
+        return reject(response, 503, "layout_unavailable");
+      } finally {
+        unwatch();
+      }
+    }
     case "/api/observe": {
       if (!session || !access.hasSession(session))
         return reject(response, 401, "session_required");
@@ -168,7 +222,7 @@ export async function handleApi(
         .extend({ reference: terminalReferenceSchema })
         .safeParse(await readJson(request));
       if (!parsed.success) return reject(response, 400, "invalid_request");
-      if (!access.authorizeRead("observe", session, parsed.data))
+      if (!access.authorizeSession("observe", session, parsed.data))
         return reject(response, 403, "invalid_proof");
       return streamTerminal(response, options, session, parsed.data.reference);
     }

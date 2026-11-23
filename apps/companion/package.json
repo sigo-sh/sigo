@@ -12,6 +12,7 @@
   "dependencies": {
     "@herdbeat/access": "workspace:*",
     "@herdbeat/environment": "workspace:*",
+    "@herdbeat/layout": "workspace:*",
     "@herdbeat/terminals": "workspace:*",
     "@herdbeat/web": "workspace:*",
     "sirv": "^3.0.2"
