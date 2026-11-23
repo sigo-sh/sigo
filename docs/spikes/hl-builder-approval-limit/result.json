@@ -1,0 +1,552 @@
+{
+  "freshAddress": "0x68B480B36a56D2A7264A63Ca0981439b5282B7BA",
+  "log": [
+    {
+      "at": "2026-10-15T23:33:34.584Z",
+      "step": "wallets",
+      "funder": "0x7FEA6971Eb1663623690Edbb779a05DD9440d824",
+      "fresh": "0x68B480B36a56D2A7264A63Ca0981439b5282B7BA"
+    },
+    {
+      "at": "2026-10-15T23:33:36.983Z",
+      "step": "fund:sendAsset",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:33:40.760Z",
+      "step": "fresh:state",
+      "perps": {
+        "accountValue": "0.0",
+        "totalNtlPos": "0.0",
+        "totalRawUsd": "0.0",
+        "totalMarginUsed": "0.0"
+      },
+      "spot": [
+        {
+          "coin": "USDC",
+          "token": 0,
+          "total": "20.0",
+          "hold": "0.0",
+          "entryNtl": "0.0"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-15T23:33:42.604Z",
+      "step": "fund:builder#1",
+      "builder": "0xC022fEefEA6B47444DfFb48C2a767103465D4B08",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:44.601Z",
+      "step": "fund:builder#2",
+      "builder": "0x677BF73B5577d9edA3DDd04Fbce0AB222c524A21",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:46.551Z",
+      "step": "fund:builder#3",
+      "builder": "0xF27d65e99DEb3c8eeF85ac63146E160258147060",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:48.437Z",
+      "step": "fund:builder#4",
+      "builder": "0x31edE15a1F0130A957C6ACa1DdF73B2F7c86dE99",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:50.380Z",
+      "step": "fund:builder#5",
+      "builder": "0xde62e54bf07afA285c246d313E4026d17F0a7e77",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:52.236Z",
+      "step": "fund:builder#6",
+      "builder": "0x0bd1a40E9aE5d636AA30FA092cCfd2eb31D7e595",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:54.145Z",
+      "step": "fund:builder#7",
+      "builder": "0xa2D7baF76D7081F7C5fD993480adDED8eB1c4895",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:55.963Z",
+      "step": "fund:builder#8",
+      "builder": "0x99804c6D2d6FDe4038269D52bb660F4c358089F7",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:57.867Z",
+      "step": "fund:builder#9",
+      "builder": "0xe2f86AD3a3DB75fbFa39E3177f3824680CBA9ADB",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:33:59.695Z",
+      "step": "fund:builder#10",
+      "builder": "0x91086908C2be2A1113aa3CA2baF309a142ebD928",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:02.010Z",
+      "step": "fund:builder#11",
+      "builder": "0xB63cb144094612fcc51A0e1a56306ae1395230eA",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:03.850Z",
+      "step": "fund:builder#12",
+      "builder": "0x2c6E75cb92f60c93D0349427CB172D3B0D583c61",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:07.813Z",
+      "step": "approve#1",
+      "builder": "0xC022fEefEA6B47444DfFb48C2a767103465D4B08",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:08.063Z",
+      "step": "approve#1:approvedBuilders",
+      "count": 1
+    },
+    {
+      "at": "2026-10-15T23:34:08.948Z",
+      "step": "approve#2",
+      "builder": "0x677BF73B5577d9edA3DDd04Fbce0AB222c524A21",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:09.198Z",
+      "step": "approve#2:approvedBuilders",
+      "count": 2
+    },
+    {
+      "at": "2026-10-15T23:34:10.116Z",
+      "step": "approve#3",
+      "builder": "0xF27d65e99DEb3c8eeF85ac63146E160258147060",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:10.366Z",
+      "step": "approve#3:approvedBuilders",
+      "count": 3
+    },
+    {
+      "at": "2026-10-15T23:34:11.290Z",
+      "step": "approve#4",
+      "builder": "0x31edE15a1F0130A957C6ACa1DdF73B2F7c86dE99",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:11.541Z",
+      "step": "approve#4:approvedBuilders",
+      "count": 4
+    },
+    {
+      "at": "2026-10-15T23:34:12.584Z",
+      "step": "approve#5",
+      "builder": "0xde62e54bf07afA285c246d313E4026d17F0a7e77",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:12.833Z",
+      "step": "approve#5:approvedBuilders",
+      "count": 5
+    },
+    {
+      "at": "2026-10-15T23:34:13.698Z",
+      "step": "approve#6",
+      "builder": "0x0bd1a40E9aE5d636AA30FA092cCfd2eb31D7e595",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:13.950Z",
+      "step": "approve#6:approvedBuilders",
+      "count": 6
+    },
+    {
+      "at": "2026-10-15T23:34:14.834Z",
+      "step": "approve#7",
+      "builder": "0xa2D7baF76D7081F7C5fD993480adDED8eB1c4895",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:15.082Z",
+      "step": "approve#7:approvedBuilders",
+      "count": 7
+    },
+    {
+      "at": "2026-10-15T23:34:16.018Z",
+      "step": "approve#8",
+      "builder": "0x99804c6D2d6FDe4038269D52bb660F4c358089F7",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:16.269Z",
+      "step": "approve#8:approvedBuilders",
+      "count": 8
+    },
+    {
+      "at": "2026-10-15T23:34:17.139Z",
+      "step": "approve#9",
+      "builder": "0xe2f86AD3a3DB75fbFa39E3177f3824680CBA9ADB",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:17.388Z",
+      "step": "approve#9:approvedBuilders",
+      "count": 9
+    },
+    {
+      "at": "2026-10-15T23:34:18.267Z",
+      "step": "approve#10",
+      "builder": "0x91086908C2be2A1113aa3CA2baF309a142ebD928",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:18.519Z",
+      "step": "approve#10:approvedBuilders",
+      "count": 10
+    },
+    {
+      "at": "2026-10-15T23:34:19.405Z",
+      "step": "approve#11",
+      "builder": "0xB63cb144094612fcc51A0e1a56306ae1395230eA",
+      "maxFeeRate": "0.001%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:19.661Z",
+      "step": "approve#11:approvedBuilders",
+      "count": 11
+    },
+    {
+      "at": "2026-10-15T23:34:21.010Z",
+      "step": "approve#12",
+      "builder": "0x2c6E75cb92f60c93D0349427CB172D3B0D583c61",
+      "maxFeeRate": "0.001%",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Too many builders approved. Remove a builder by calling approve with max fee of 0.",
+        "response": {
+          "status": "err",
+          "response": "Too many builders approved. Remove a builder by calling approve with max fee of 0."
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:21.375Z",
+      "step": "approve#12:approvedBuilders",
+      "count": 11
+    },
+    {
+      "at": "2026-10-15T23:34:22.324Z",
+      "step": "approve#13:sigla",
+      "builder": "0x1924b8561eef20e70ede628a296175d358be80e5",
+      "maxFeeRate": "0.05%",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Too many builders approved. Remove a builder by calling approve with max fee of 0.",
+        "response": {
+          "status": "err",
+          "response": "Too many builders approved. Remove a builder by calling approve with max fee of 0."
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:22.576Z",
+      "step": "approve#13:sigla:approvedBuilders",
+      "count": 11
+    },
+    {
+      "at": "2026-10-15T23:34:22.791Z",
+      "step": "approvedBuilders",
+      "list": [
+        "0x0bd1a40e9ae5d636aa30fa092ccfd2eb31d7e595",
+        "0x31ede15a1f0130a957c6aca1ddf73b2f7c86de99",
+        "0x677bf73b5577d9eda3ddd04fbce0ab222c524a21",
+        "0x91086908c2be2a1113aa3ca2baf309a142ebd928",
+        "0x99804c6d2d6fde4038269d52bb660f4c358089f7",
+        "0xa2d7baf76d7081f7c5fd993480added8eb1c4895",
+        "0xb63cb144094612fcc51a0e1a56306ae1395230ea",
+        "0xc022feefea6b47444dffb48c2a767103465d4b08",
+        "0xde62e54bf07afa285c246d313e4026d17f0a7e77",
+        "0xe2f86ad3a3db75fbfa39e3177f3824680cba9adb",
+        "0xf27d65e99deb3c8eef85ac63146e160258147060"
+      ]
+    },
+    {
+      "at": "2026-10-15T23:34:24.694Z",
+      "step": "order:builder#1",
+      "builder": "0xC022fEefEA6B47444DfFb48C2a767103465D4B08",
+      "f": 1,
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "resting": {
+                  "oid": 62829676863
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:26.428Z",
+      "step": "order:builder#12",
+      "builder": "0x2c6E75cb92f60c93D0349427CB172D3B0D583c61",
+      "f": 1,
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "order 0: Builder fee has not been approved.",
+        "response": {
+          "status": "ok",
+          "response": {
+            "type": "order",
+            "data": {
+              "statuses": [
+                {
+                  "error": "Builder fee has not been approved."
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:27.225Z",
+      "step": "order:sigla(last approved)",
+      "builder": "0x1924b8561eef20e70ede628a296175d358be80e5",
+      "f": 50,
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "order 0: Builder fee has not been approved.",
+        "response": {
+          "status": "ok",
+          "response": {
+            "type": "order",
+            "data": {
+              "statuses": [
+                {
+                  "error": "Builder fee has not been approved."
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:28.158Z",
+      "step": "revoke#1(0%)",
+      "builder": "0xC022fEefEA6B47444DfFb48C2a767103465D4B08",
+      "maxFeeRate": "0%",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:28.371Z",
+      "step": "revoke#1(0%):approvedBuilders",
+      "count": 10
+    },
+    {
+      "at": "2026-10-15T23:34:28.989Z",
+      "step": "order:builder#1-after-revoke",
+      "builder": "0xC022fEefEA6B47444DfFb48C2a767103465D4B08",
+      "f": 1,
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "order 0: Builder fee has not been approved.",
+        "response": {
+          "status": "ok",
+          "response": {
+            "type": "order",
+            "data": {
+              "statuses": [
+                {
+                  "error": "Builder fee has not been approved."
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "at": "2026-10-15T23:34:31.630Z",
+      "step": "refund:builder#1",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:34.111Z",
+      "step": "refund:builder#2",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:36.547Z",
+      "step": "refund:builder#3",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:38.912Z",
+      "step": "refund:builder#4",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:41.329Z",
+      "step": "refund:builder#5",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:43.585Z",
+      "step": "refund:builder#6",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:45.930Z",
+      "step": "refund:builder#7",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:48.344Z",
+      "step": "refund:builder#8",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:50.895Z",
+      "step": "refund:builder#9",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:53.359Z",
+      "step": "refund:builder#10",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:55.660Z",
+      "step": "refund:builder#11",
+      "amount": "101.0",
+      "ok": true
+    },
+    {
+      "at": "2026-10-15T23:34:58.062Z",
+      "step": "refund:builder#12",
+      "amount": "101.0",
+      "ok": true
+    }
+  ]
+}

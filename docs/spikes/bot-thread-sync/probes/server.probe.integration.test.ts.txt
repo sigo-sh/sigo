@@ -1,0 +1,325 @@
+// SPIKE SIGLA-1895：Think 连接推送 / 线程增量同步可行性探针。只打印实测，不入库。
+import { runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { fakeApiKey } from "@sigla/bot/testing";
+
+import type { BotOwner } from "./owner/BotOwner";
+
+const ORIGIN = "https://bot.testnet.sigla.pro";
+const ALICE = { token: "a".repeat(43), userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+const LOCAL_KEK = `1:${btoa(String.fromCharCode(...new Uint8Array(32).fill(42)))}`;
+
+type Frame = Record<string, unknown>;
+
+function call(path: string, init: { method?: string; token?: string; body?: unknown } = {}) {
+  return exports.default.fetch(
+    new Request(ORIGIN + path, {
+      method: init.method ?? "GET",
+      headers: {
+        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    }),
+  );
+}
+
+function ownerStub() {
+  return env.BOT_OWNER.getByName(ALICE.userId) as unknown as DurableObjectStub<BotOwner>;
+}
+
+async function connectModel() {
+  await call("/credential", {
+    method: "PUT",
+    token: ALICE.token,
+    body: { provider: "deepseek", apiKey: fakeApiKey("deepseek", "ok"), chatModel: "deepseek-v4-pro" },
+  });
+}
+
+async function createBot(name: string): Promise<string> {
+  const response = await call("/bots", { method: "POST", token: ALICE.token, body: { name } });
+  return (await response.json<{ bot: { botId: string } }>()).bot.botId;
+}
+
+class Client {
+  readonly frames: { at: number; raw: string; frame: Frame }[] = [];
+  readonly ws: WebSocket;
+  closed: number | null = null;
+  constructor(ws: WebSocket) {
+    this.ws = ws;
+    ws.addEventListener("message", (event) => {
+      const raw = String(event.data);
+      this.frames.push({ at: Date.now(), raw, frame: JSON.parse(raw) as Frame });
+    });
+    ws.addEventListener("close", (event) => {
+      this.closed = event.code;
+    });
+    ws.accept();
+  }
+  static async open(bot: string, extra = ""): Promise<Client> {
+    const ticket = await call("/ws-ticket", { method: "POST", token: ALICE.token, body: { bot } });
+    const { ticket: value } = await ticket.json<{ ticket: string }>();
+    const response = await exports.default.fetch(
+      new Request(`${ORIGIN}/ws?bot=${bot}&ticket=${value}${extra}`, {
+        headers: { Upgrade: "websocket" },
+      }),
+    );
+    expect(response.status).toBe(101);
+    return new Client(response.webSocket!);
+  }
+  send(requestId: string, text: string): void {
+    this.ws.send(
+      JSON.stringify({
+        type: "cf_agent_use_chat_request",
+        id: requestId,
+        init: {
+          method: "POST",
+          body: JSON.stringify({
+            trigger: "submit-message",
+            messages: [{ id: `m-${requestId}`, role: "user", parts: [{ type: "text", text }] }],
+            sessionToken: ALICE.token,
+          }),
+        },
+      }),
+    );
+  }
+  async until<T>(probe: () => T | null | undefined | false, timeoutMs = 10_000): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const value = probe();
+      if (value !== undefined && value !== null && value !== false) return value;
+      if (Date.now() > deadline) throw new Error("timed out");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+  done(requestId: string) {
+    return this.until(() =>
+      this.frames.find(
+        ({ frame }) =>
+          frame["type"] === "cf_agent_use_chat_response" &&
+          frame["id"] === requestId &&
+          frame["done"] === true,
+      ),
+    );
+  }
+  /** 帧摘要：类型 + 关键字段 + 字节数。 */
+  summary(): string[] {
+    return this.frames.map(({ raw, frame }) => {
+      const type = String(frame["type"]);
+      if (type === "cf_agent_chat_messages")
+        return `${type}${frame["connect"] ? "(connect)" : ""} n=${(frame["messages"] as unknown[]).length} bytes=${raw.length}`;
+      if (type === "cf_agent_use_chat_response")
+        return `${type} id=${String(frame["id"])}${frame["done"] ? " done" : ""}${frame["replay"] ? " replay" : ""}`;
+      return `${type} bytes=${raw.length}`;
+    });
+  }
+}
+
+const clients: Client[] = [];
+async function open(bot: string, extra = "") {
+  const client = await Client.open(bot, extra);
+  clients.push(client);
+  return client;
+}
+
+beforeAll(async () => {
+  const binding = env.CREDENTIAL_KEK as unknown as Record<
+    string,
+    () => Promise<{ create(value: string): Promise<string> }>
+  >;
+  const admin = await binding["SecretsStoreSecret::admin_api"]!();
+  await admin.create(LOCAL_KEK).catch(() => undefined);
+});
+
+beforeEach(async () => {
+  await env.BOT_CONFIG.put("paused", JSON.stringify({ v: 1, paused: false }));
+});
+
+afterEach(async () => {
+  for (const client of clients.splice(0)) client.ws.close(1000);
+  const { bots } = await (await call("/bots", { token: ALICE.token })).json<{
+    bots: { botId: string }[];
+  }>();
+  for (const bot of bots) await call(`/bots/${bot.botId}`, { method: "DELETE", token: ALICE.token });
+  await call("/credential", { method: "DELETE", token: ALICE.token });
+});
+
+async function sessionNameOf(botId: string): Promise<string> {
+  return runInDurableObject(ownerStub(), (instance) => {
+    const db = (instance as unknown as { db: { bots: { get(id: string): { sessionName: string } } } })
+      .db;
+    return db.bots.get(botId).sessionName;
+  });
+}
+
+describe("SPIKE 线程同步", () => {
+  it("P1 连上即推全量 + P2 每轮推几次全量（两条连接）", async () => {
+    await connectModel();
+    const bot = await createBot("Scout");
+    const a = await open(bot);
+    await a.until(() => a.frames.length > 0);
+    for (const turn of [1, 2, 3]) {
+      a.send(`r${turn}`, `turn ${turn} ${"x".repeat(200)}`);
+      await a.done(`r${turn}`);
+    }
+    const b = await open(bot);
+    await b.until(() => b.frames.some(({ frame }) => frame["type"] === "cf_agent_chat_messages"));
+    const aBefore = a.frames.length;
+    const bBefore = b.frames.length;
+    console.log("P1 新连接收到的帧:", b.summary());
+    a.send("r4", "turn 4");
+    await a.done("r4");
+    await b.done("r4");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    console.log("P2 发起方 A 这一轮:", a.summary().slice(aBefore).filter((s) => !s.includes("use_chat_response id=r4") || s.includes("done")));
+    console.log("P2 旁观方 B 这一轮:", b.summary().slice(bBefore).filter((s) => !s.includes("use_chat_response id=r4") || s.includes("done")));
+  });
+
+  it("P3 同一条 assistant 消息原地更新（多步 tool 轮）+ harness.observe 事件 + P4 存储行", async () => {
+    await connectModel();
+    const bot = await createBot("Scout");
+    const session = await sessionNameOf(bot);
+    await runInDurableObject(ownerStub(), (instance) => {
+      const runtime = (instance as unknown as { runtime: { harness: { observe(l: (s: string, e: Frame) => void): () => void } } }).runtime;
+      const log: string[] = [];
+      (globalThis as Record<string, unknown>)["__spikeEvents"] = log;
+      runtime.harness.observe((s, event) => {
+        if (s !== session) return;
+        if (event["type"] === "chunk") return;
+        const message = event["message"] as Frame | undefined;
+        log.push(
+          `${String(event["type"])}${message ? ` id=${String(message["id"])} role=${String(message["role"])} parts=${(message["parts"] as unknown[]).length}` : ""}${event["operationId"] ? ` op=${String(event["operationId"])}` : ""}`,
+        );
+      });
+    });
+    const a = await open(bot);
+    const b = await open(bot);
+    await b.until(() => b.frames.length > 0);
+    a.send("r1", "positions? [tool:hl__get_account]");
+    await a.done("r1");
+    await b.done("r1");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const events = await runInDurableObject(ownerStub(), () =>
+      (globalThis as Record<string, unknown>)["__spikeEvents"],
+    );
+    console.log("P3 harness.observe 事件:", events);
+    console.log(
+      "P3 B 收到的全量快照（末条消息 id / parts 数）:",
+      b.frames
+        .filter(({ frame }) => frame["type"] === "cf_agent_chat_messages")
+        .map(({ frame }) => {
+          const messages = frame["messages"] as Frame[];
+          return messages.map((m) => `${String(m["role"])}:${String(m["id"]).slice(0, 8)}:parts=${(m["parts"] as unknown[]).length}`).join(" | ");
+        }),
+    );
+    const rows = await runInDurableObject(ownerStub(), (_i, state) =>
+      state.storage.sql
+        .exec("SELECT id, seq, parent_id, role, created_at, content_hash FROM cf_agents_session_messages WHERE session_id = ? ORDER BY seq", session)
+        .toArray(),
+    );
+    console.log("P4 cf_agents_session_messages:", rows);
+    const columns = await runInDurableObject(ownerStub(), (_i, state) =>
+      state.storage.sql.exec("SELECT name FROM pragma_table_info('cf_agents_session_messages')").toArray(),
+    );
+    console.log("P4 列:", columns.map((c) => c["name"]));
+  });
+
+  it("P5 Session 句柄分页：newestFirst + leafId，1000 条线程对比全量读", async () => {
+    const bot = await createBot("Scout");
+    const session = await sessionNameOf(bot);
+    const result = await runInDurableObject(ownerStub(), async (instance) => {
+      const runtime = (instance as unknown as {
+        runtime: {
+          harness: { session(id: string): { messages(): Promise<Frame[]> } };
+          spikeSessions: Map<string, unknown>;
+        };
+      }).runtime;
+      // 触发 configureSession
+      await runtime.harness.session(session).messages();
+      const handle = runtime.spikeSessions.get(session) as {
+        appendMessage(m: Frame): Promise<unknown>;
+        history(o?: Frame): AsyncGenerator<Frame>;
+        getMessage(id: string): Promise<Frame | null>;
+        updateMessage(m: Frame): Promise<Frame | null>;
+      };
+      const N = 1000;
+      for (let i = 0; i < N; i++) {
+        await handle.appendMessage({
+          id: `msg-${String(i).padStart(4, "0")}`,
+          role: i % 2 === 0 ? "user" : "assistant",
+          parts: [{ type: "text", text: `message ${i} ${"y".repeat(300)}` }],
+        });
+      }
+      async function take(options: Frame, n: number): Promise<string[]> {
+        const ids: string[] = [];
+        for await (const message of handle.history(options)) {
+          ids.push(String(message["id"]));
+          if (ids.length >= n) break;
+        }
+        return ids;
+      }
+      let t = performance.now();
+      const full = await runtime.harness.session(session).messages();
+      const fullMs = performance.now() - t;
+      t = Date.now();
+      const t0 = performance.now();
+      const newest = await take({ newestFirst: true }, 51);
+      const newestMs = performance.now() - t0;
+      const t1 = performance.now();
+      const older = await take({ newestFirst: true, leafId: "msg-0500" }, 52);
+      const olderMs = performance.now() - t1;
+      const tail = await take({ newestFirst: true, leafId: "msg-0002" }, 52);
+      // 原地更新：seq 不变、无 updated_at
+      const before = instance.ctx.storage.sql
+        .exec("SELECT seq, created_at, content_hash FROM cf_agents_session_messages WHERE session_id = ? AND id = 'msg-0999'", session)
+        .one();
+      await handle.updateMessage({
+        id: "msg-0999",
+        role: "assistant",
+        parts: [{ type: "text", text: "edited" }],
+        metadata: { runSummary: { status: "succeeded" } },
+      });
+      const after = instance.ctx.storage.sql
+        .exec("SELECT seq, created_at, content_hash FROM cf_agents_session_messages WHERE session_id = ? AND id = 'msg-0999'", session)
+        .one();
+      return {
+        fullCount: full.length,
+        fullBytes: JSON.stringify(full).length,
+        fullMs,
+        newestFirstIds: [newest[0], newest.at(-1), newest.length],
+        newestMs,
+        olderIds: [older[0], older[1], older.at(-1), older.length],
+        olderMs,
+        tailIds: tail,
+        before,
+        after,
+      };
+    });
+    console.log("P5", JSON.stringify(result, null, 1));
+  });
+
+  it("P6 中途加入：快照帧与续流帧的先后", async () => {
+    await connectModel();
+    const bot = await createBot("Scout");
+    const a = await open(bot);
+    await a.until(() => a.frames.length > 0);
+    a.send("r1", `[slow] ${"word ".repeat(40)}`);
+    await a.until(() => a.frames.some(({ frame }) => frame["type"] === "cf_agent_use_chat_response"));
+    const b = await open(bot, "&since=probe");
+    await b.until(() => b.frames.some(({ frame }) => frame["type"] === "cf_agent_stream_resuming"));
+    console.log("P6 中途加入 B 的前几帧:", b.summary().slice(0, 4));
+    await a.done("r1");
+  });
+
+  it("P7 rpc 帧今天无人应答、连接不断", async () => {
+    const bot = await createBot("Scout");
+    const a = await open(bot);
+    await a.until(() => a.frames.length > 0);
+    const before = a.frames.length;
+    a.ws.send(JSON.stringify({ type: "rpc", id: "c1", method: "loadOlder", args: ["x", 50] }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    console.log("P7 rpc 之后收到的帧:", a.summary().slice(before), "closed=", a.closed);
+  });
+});

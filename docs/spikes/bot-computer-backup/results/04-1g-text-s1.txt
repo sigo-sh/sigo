@@ -1,0 +1,14 @@
+== 1g-text (s1) 2026-11-09T11:56:32Z
+-- before
+{"exitCode":0,"ms":1735,"stdout":"content 6d6c8b7156fcec317dfdc4a0727cd37f25c4a5dfd6f08d29eff9c1e5352939a2\nmeta 7eb912d7cbb6ea7f3e469de7d8bc9e96b0367bd07c4084dd173ac222a059fe02\nentries 2075 bytes 1081933866\n/dev/vdb       8000000000 312274944 7590678528   4% /\n"}
+-- backup
+{"id":"ec5ebc0b","op":"backup","startedAt":1794225395698,"result":{"id":"920c9dc5-803c-4fdd-a086-8512aebe879a","dir":"/workspace","size":293156493,"sha256":"80857da4d4b41b46327662627262de8308cb29f541d9c29fccc43b8feca6cd7e","format":"tar+zstd/1","name":"1g-text"},"endedAt":1794225407342,"ms":11644}
+-- destroy
+{"ms":215,"running":false}
+-- start
+{"readyMs":113,"totalMs":119}
+{"exitCode":0,"ms":46,"stdout":"0\n/dev/vdb       8000000000 61579264 7835115520   1% /\n"}
+-- restore
+{"id":"dcdb841f","op":"restore","startedAt":1794225412073,"result":{"restored":"920c9dc5-803c-4fdd-a086-8512aebe879a"},"endedAt":1794225419795,"ms":7722}
+-- after
+{"exitCode":0,"ms":1789,"stdout":"content 6d6c8b7156fcec317dfdc4a0727cd37f25c4a5dfd6f08d29eff9c1e5352939a2\nmeta 7eb912d7cbb6ea7f3e469de7d8bc9e96b0367bd07c4084dd173ac222a059fe02\nentries 2075 bytes 1081933866\n/dev/vdb       8000000000 1147510784 6753312768  15% /\n"}

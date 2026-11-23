@@ -1,0 +1,42 @@
+# 原生 TouchProbe 同步测量：首个触摸打开 sheet；随后覆盖 backdrop、拖动与重复开关。
+appId: pro.sigla.mobile.testnet
+name: SIGLA-580 native sheet sample
+---
+- openLink: sigla-testnet://market/BTC
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-trigger
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: trade-settings-trigger
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    point: 50%,10%
+- tapOn:
+    id: trade-settings-trigger
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- swipe:
+    from:
+      id: trade-settings-title
+    direction: DOWN
+    duration: 250
+- tapOn:
+    id: trade-settings-trigger
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    id: close-sheet-x
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- takeScreenshot: sigla-580-sheet-native

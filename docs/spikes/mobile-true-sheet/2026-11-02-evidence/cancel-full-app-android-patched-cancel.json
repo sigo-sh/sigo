@@ -1,0 +1,32 @@
+{
+  "context": "full-app-android-patched-cancel",
+  "pass": true,
+  "cancellation": [
+    {
+      "event": "willPresent",
+      "time": 1264762.072227
+    },
+    {
+      "event": "didPresent",
+      "time": 1265092.190394
+    }
+  ],
+  "afterDimTap": [
+    {
+      "event": "willPresent",
+      "time": 1264762.072227
+    },
+    {
+      "event": "didPresent",
+      "time": 1265092.190394
+    },
+    {
+      "event": "willDismiss",
+      "time": 1267443.760353
+    },
+    {
+      "event": "didDismiss",
+      "time": 1267659.798728
+    }
+  ]
+}

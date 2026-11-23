@@ -1,0 +1,51 @@
+# dev-client 专用 Markets 只读导航 flow（不含 launchApp）
+# 前提：app 已通过 deeplink 连上 metro 并停在前台（见 README「dev-client 跑法」）
+#   原因：expo-dev-client 冷启动总回到「选 dev server」launcher，launchApp 不可用
+#   preview/release build（内嵌 bundle）可另写含 launchApp 的 flow（暂无，待 preview build 就绪）
+#
+# SIGLA-2085：从 All markets 深链进入；Perps/Spot 模式切换已退役，改走一级 tab
+# （`all-markets-tab-<tab>`，永续 = crypto）。二级子类是持久化偏好，显式点 `all-markets-subtab-crypto-all`（停在 DeFi 等时无 BTC 行）。
+# BTC 行用稳定 testID `all-markets-row-BTC`，证明真实行情列表已渲染；
+# 切到 Spot 后断 BTC 行不可见，证明换页生效（SwipePager 非选中页对 a11y 隐藏）。
+# 列表行币种文字走 <Coin sym> 组件，文本节点 visible=false，故行一律按 testID 断言。
+name: Markets 行情列表可见
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.market-data.observe
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: observe-live-market
+  SIGLA_PLATFORM: mobile
+---
+# 首次安装 dev client 会展示一次性引导；后续运行此步骤自动跳过。
+- tapOn:
+    text: "Continue"
+    optional: true
+
+# Maestro 在 iOS 27 无法稳定收起原生搜索键盘；直接深链 All markets。
+# Search → Browse all 的真实导航由 mobile-performance/*.ad 覆盖。
+- openLink: "sigla-testnet://all-markets"
+
+# 1) 一级 tab 行渲染，切到 Crypto（永续）页，BTC 行可见
+- assertVisible: "Crypto"
+- assertVisible: "Spot"
+- tapOn:
+    id: "all-markets-tab-crypto"
+- tapOn:
+    id: "all-markets-subtab-crypto-all"
+- assertVisible:
+    id: "all-markets-row-BTC"
+- takeScreenshot: 01-markets-perp
+
+# 2) 切 Spot 页，BTC 行随换页离场
+- tapOn:
+    id: "all-markets-tab-spot"
+- assertNotVisible:
+    id: "all-markets-row-BTC"
+- takeScreenshot: 02-markets-spot
+
+# 3) 切回 Crypto，BTC 行回来
+- tapOn:
+    id: "all-markets-tab-crypto"
+- assertVisible:
+    id: "all-markets-row-BTC"
+- takeScreenshot: 03-back-to-perp

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  hardened runtime 下 Electron 能跑起来的最小集（notarize 强制开 hardened runtime）：V8 的 JIT 需要这两项。
+  不开 disable-library-validation：唯一的原生模块是自编的加固确认窗 addon（ADR-0275），与所有 dylib 同由一个 Developer ID 签名。
+  safeStorage（Keychain）不需要额外 entitlement。
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+  </dict>
+</plist>

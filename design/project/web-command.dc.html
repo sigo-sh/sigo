@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Command palette</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}input::placeholder{color:var(--muted-foreground)}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position:relative;height:100vh;overflow:hidden;color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <div aria-hidden="true" style="position:absolute;inset:0;z-index:0;isolation:isolate;pointer-events:none"><dc-import name="web-trade" theme="{{ theme }}" chrome="{{ chrome }}" logged-in="{{ yes }}" trading-enabled="{{ yes }}" quick-order="{{ false }}" hint-size="100%,100%"></dc-import></div>
+  <div aria-hidden="true" style="position:absolute;inset:0;z-index:59;background:rgba(0,0,0,.45)"></div>
+  <a href="web-trade.dc.html" data-cmd-close="true" aria-label="Close command palette" style="position:absolute;inset:0;z-index:60;display:block"></a>
+  <div class="type-body-lg" role="dialog" aria-modal="true" aria-label="Command palette" data-level="elevated" onKeyDown="{{ onKey }}" style="position:absolute;z-index:61;top:96px;left:50%;transform:translateX(-50%);width:min(640px, calc(100% - 48px));max-height:calc(100vh - 192px);display:flex;flex-direction:column;overflow:hidden;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)">
+    <label style="height:56px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 16px 0 18px;box-shadow:0 1px 0 0 var(--overlay-border)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+      <input class="type-title" type="text" value="{{ query }}" onChange="{{ onType }}" autoFocus="{{ yes }}" aria-label="Search markets, traders, pages and actions" placeholder="Search markets, traders, pages and actions" style="flex:1;min-width:0;height:100%;border:none;outline:none;background:transparent;color:var(--foreground);font:inherit">
+      <a class="type-caption" href="web-trade.dc.html" aria-label="Close" style="padding:0 5px;border-radius:var(--radius-control);background:var(--fill-2);color:var(--muted-foreground)" style-hover="color:var(--foreground)">Esc</a>
+    </label>
+
+    <div data-thin-scroll role="listbox" aria-label="Results" style="flex:1;min-height:0;overflow-y:auto;padding:6px 8px 8px">
+      <sc-for list="{{ groups }}" as="g" hint-placeholder-count="4">
+        <div role="group" aria-label="{{ g.label }}" style="display:flex;flex-direction:column;gap:1px;padding-bottom:6px">
+          <span class="type-label" style="padding:8px 10px 4px;color:var(--muted-foreground)">{{ g.label }}</span>
+          <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
+            <a href="{{ it.href }}" role="option" aria-selected="{{ it.on }}" data-cmd-active="{{ it.on }}" onClick="{{ it.run }}" onMouseEnter="{{ it.hover }}" style="height:40px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);background:{{ it.bg }}">
+              <sc-if value="{{ it.isCoin }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="width:22px;height:22px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-full);background:{{ it.badgeBg }};color:var(--on-fill);font-weight:600">{{ it.badge }}</span></sc-if>
+              <sc-if value="{{ it.isBot }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileBotAvatar" shape="{{ it.shape }}" color="{{ it.color }}" size="{{ 22 }}" hint-size="22px,22px"></dc-import></sc-if>
+              <sc-if value="{{ it.isTrader }}" hint-placeholder-val="{{ false }}"><span style="position:relative;width:22px;height:22px;flex-shrink:0;border-radius:var(--radius-full);background:{{ it.avatarBg }}"><sc-if value="{{ it.watched }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-label="Watched trader" style="position:absolute;right:-3px;bottom:-3px;color:var(--warning)"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg></sc-if></span></sc-if>
+              <sc-if value="{{ it.isGroup }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position:relative;width:22px;height:22px;flex-shrink:0"><sc-if value="{{ it.groupCoin }}" hint-placeholder-val="{{ true }}"><span class="type-caption" style="width:22px;height:22px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ it.badgeBg }};color:var(--on-fill);font-weight:600">{{ it.badge }}</span></sc-if><sc-if value="{{ it.groupPeople }}" hint-placeholder-val="{{ false }}"><span style="width:22px;height:22px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path></svg></span></sc-if><sc-if value="{{ it.official }}" hint-placeholder-val="{{ true }}"><span style="position:absolute;right:-4px;bottom:-4px;width:11px;height:11px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 1.5px var(--modal);display:flex;align-items:center;justify-content:center;color:var(--on-fill)"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span></sc-if></span></sc-if>
+              <sc-if value="{{ it.isIcon }}" hint-placeholder-val="{{ true }}"><span style="width:22px;height:22px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:var(--muted-foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><sc-for list="{{ it.paths }}" as="d" hint-placeholder-count="2"><path d="{{ d }}"></path></sc-for></svg></span></sc-if>
+              <span style="flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;overflow:hidden;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis">{{ it.label }}</span><sc-if value="{{ it.officialChip }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="flex-shrink:0;padding:0 5px;border-radius:var(--radius-control);background:var(--fill-2);color:var(--info);font-weight:500">Official</span></sc-if><sc-if value="{{ it.joinedChip }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="flex-shrink:0;padding:0 5px;border-radius:var(--radius-control);background:var(--fill-2);color:var(--muted-foreground)">Joined</span></sc-if><span class="type-label" style="color:var(--muted-foreground)">{{ it.hint }}</span></span>
+              <sc-if value="{{ it.hasPrice }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="display:flex;gap:10px"><span>{{ it.price }}</span><span style="min-width:52px;text-align:right;color:{{ it.changeColor }}">{{ it.change }}</span></span></sc-if>
+              <sc-if value="{{ it.hasStat }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="display:flex;align-items:baseline;gap:6px"><span style="color:{{ it.statColor }}">{{ it.stat }}</span><span class="type-caption" style="min-width:52px;text-align:right;color:var(--muted-foreground)">{{ it.statSub }}</span></span></sc-if>
+              <sc-if value="{{ it.hasKey }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="padding:0 5px;border-radius:var(--radius-control);background:var(--fill-2);color:var(--muted-foreground)">{{ it.key }}</span></sc-if>
+              <sc-if value="{{ it.on }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M9 10 4 15l5 5"></path><path d="M20 4v7a4 4 0 0 1-4 4H4"></path></svg></sc-if>
+            </a>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+
+    <footer class="type-label" style="height:40px;flex-shrink:0;display:flex;align-items:center;gap:16px;padding:0 16px;box-shadow:0 -1px 0 0 var(--overlay-border);color:var(--muted-foreground)">
+      <span style="display:flex;align-items:center;gap:6px"><span style="padding:0 5px;border-radius:var(--radius-control);background:var(--fill-2)">↑</span><span style="padding:0 5px;border-radius:var(--radius-control);background:var(--fill-2)">↓</span>Move</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="padding:0 5px;border-radius:var(--radius-control);background:var(--fill-2)">↵</span>Open</span>
+      <span style="flex:1"></span>
+      <span>{{ footHint }}</span>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"query":{"editor":"enum","options":["","eth","hy","@hy","0x5117c0a3b4e9d2f1a7c6b5e4d3c2b1a09f8eec09","risk"],"default":""},"chrome":{"editor":"enum","options":["desktop","browser"],"default":"desktop"},"groupResults":{"editor":"boolean","default":false}}'>
+// ⌘K 全局命令面板（ADR-0199）：搜币直达交易页 · 页面跳转 · Bot · 动作；输入问句时首项是「问 bot」
+// 画布里不挂全局 keydown（Design 类型规则），从左栏 Search ⌘K 点进来；↑↓ / ↵ / Esc 只在面板内生效
+// 行情数字与 web-markets 同一套示例值；币种徽标按序轮转 --chart-1…5（同 web-markets）
+const MARKETS = [
+  ["BTC", "B", "", "Perp · 40x", "80,886.5", -0.12],
+  ["ETH", "E", "", "Perp · 25x", "2,365.1", -0.78],
+  ["HYPE", "HY", "", "Perp · 10x", "76.404", -0.97],
+  ["SOL", "S", "", "Perp · 10x", "102.18", 0.14],
+  ["ZEC", "Z", "", "Perp · 10x", "41.82", 4.86],
+  ["NVDA", "NV", "", "xyz · 10x", "182.41", 0.92],
+  ["HYPE/USDC", "HY", "", "Spot", "76.398", -0.95],
+  ["PURR/USDC", "P", "", "Spot", "0.1824", 2.07],
+];
+const RECENT = ["BTC", "ETH", "HYPE"];
+// 找人（ADR-0251，与 mobile-search 同一套示例数据）：交易员 = 一个 HL 地址，Berth 身份是可选的一层皮。
+// Berth 用户只在公开交易表现时带地址与 30D PnL，否则右侧只给粉丝数；匿名地址恒显示「Not on Berth」。
+// href：Berth 用户进个人主页，匿名地址进交易员页（/traders/<address>）
+const TRADERS = [
+  { name: "Hyena", handle: "@hyena", addr: "0x3b58…a1d9", pnl: 84210, c: 4 },
+  { name: "hyperdegen", handle: "", addr: "0x5117…ec09", pnl: 4200000, c: 2 },
+  { name: "Hyun", handle: "@hyun", addr: "", followers: "312", c: 3 },
+  { name: "Hyacinth", handle: "@hyacinth", addr: "0x9a02…77f1", pnl: -1204, c: 1 },
+  { name: "Hydra Capital", handle: "@hydracap", addr: "", followers: "18", c: 5 },
+];
+// 空态：关注 / 收藏交易员在前（★ = 收藏交易员），最近看过在后（本机 localStorage、最多 10 个、不同步）；Top traders 取推荐 Top 10 前 3
+const PEOPLE = [
+  { name: "Leo", handle: "@leo", addr: "0x3b58…a1d9", note: "Following", c: 4 },
+  { name: "Whale Fund", handle: "", addr: "0x5117…ec09", note: "Watching", watched: true, c: 2 },
+  { name: "Mia", handle: "@mia", addr: "", note: "Viewed today", c: 3 },
+  { name: "0xe853…5b7e", handle: "", addr: "0xe853…5b7e", note: "Viewed yesterday", c: 1 },
+];
+const TOP = [
+  { name: "Whale Fund", handle: "", addr: "0x5117…ec09", pnl: 4200000, roi: "+12.4%", c: 2 },
+  { name: "Leo", handle: "@leo", addr: "0x3b58…a1d9", pnl: 218402, roi: "+31.8%", c: 4 },
+  { name: "0xefb6…c0c9", handle: "", addr: "0xefb6…c0c9", pnl: 1390000, roi: "+6.1%", c: 1 },
+];
+// 群（ADR-0284 §4，BERTH-2316）：只有已落地、公开、活着、无 scam / impersonation 标识的群（ETH Pro Signals 被挂诈骗标识，不出现）；虚群不进搜索。
+// 匹配群名与自动群绑定符号的词前缀（≥ 2 字符）；排序 = 名称 / 符号完全相等 → 官方（自动群都算）→ 近 24h 消息数 → 成员数；近 24h 没消息时右侧给最后活跃时间。
+// 头像：自动群 = 币徽标 + 官方角标；运营官方群 = 人群图标 + 角标 + Official 字样；自建群 = 人群图标。groupResults 默认关 = 现状画面（没有 Groups 段），薄包装 web-command-groups 打开
+const GROUPS = [
+  { name: "HYPE", sym: "HYPE", badge: "H", c: 3, auto: true, members: "12,480 members", act: "8,902 messages · 24h", m: 8902, joined: true, href: "web-group.dc.html" },
+  { name: "HYPER", sym: "HYPER", badge: "H", c: 4, auto: true, members: "1,102 members", act: "140 messages · 24h", m: 140, href: "web-group-guest.dc.html" },
+  { name: "HYPE Stakers Club", members: "214 members", act: "820 messages · 24h", m: 820, href: "web-group-guest.dc.html" },
+  { name: "HyperEVM Devs", members: "9 members", act: "Active 3d ago", m: 0, href: "web-group-guest.dc.html" },
+  { name: "ETH", sym: "ETH", badge: "E", c: 2, auto: true, members: "3,912 members", act: "3,120 messages · 24h", m: 3120, joined: true, href: "web-group.dc.html" },
+  { name: "ETH Maxis", members: "128 members", act: "64 messages · 24h", m: 64, href: "web-group-guest.dc.html" },
+];
+const usdShort = v => (v < 0 ? "-" : "+") + "$" + (Math.abs(v) >= 1e6 ? (Math.abs(v) / 1e6).toFixed(2) + "M" : Math.abs(v).toLocaleString("en-US"));
+const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
+const ICONS = {
+  bot: ["M12 8V4H8", "M4 8h16v12H4z", "M2 14h2", "M20 14h2", "M15 13v2", "M9 13v2"],
+  markets: ["M3 3v16a2 2 0 0 0 2 2h16", "M18 17V9", "M13 17V5", "M8 17v-3"],
+  trade: ["M2 12h4l3-9 6 18 3-9h4"],
+  portfolio: ["M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z", "M21.21 15.89A10 10 0 1 1 8 2.83"],
+  earn: ["M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17", "m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9", "m2 16 6 6", "M16 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6"],
+  leaderboard: ["M6 9H4.5a2.5 2.5 0 0 1 0-5H6", "M18 9h1.5a2.5 2.5 0 0 0 0-5H18", "M4 22h16", "M18 2H6v7a6 6 0 0 0 12 0V2Z"],
+  devices: ["M5 2h14v20H5z", "M12 18h.01"],
+  settings: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"],
+  deposit: ["M12 3v12", "m7 10 5 5 5-5", "M5 21h14"],
+  withdraw: ["M12 21V9", "m7 14 5-5 5 5", "M5 3h14"],
+  transfer: ["M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4"],
+  dock: ["M3 3h18v18H3z", "M15 3v18"],
+  referrals: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
+  fees: ["M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z", "M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8", "M12 17.5v-11"],
+  faucet: ["M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"],
+  theme: ["M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"],
+  ask: ["M7.9 20A9 9 0 1 0 4 16.1L2 22Z"],
+};
+const PAGES = [
+  ["Bot", "bot", "web-bot.dc.html"], ["Markets", "markets", "web-markets.dc.html"], ["Trade", "trade", "web-trade.dc.html"],
+  ["Portfolio", "portfolio", "web-portfolio.dc.html"], ["Earn", "earn", "web-earn.dc.html"], ["Leaderboard", "leaderboard", "web-leaderboard.dc.html"],
+  ["Vaults", "earn", "web-earn.dc.html", "Earn"], ["Staking", "earn", "web-earn.dc.html", "Earn"], ["Lend", "earn", "web-earn.dc.html", "Earn"],
+  ["Outcomes", "markets", "web-markets.dc.html", "Markets"], ["Funding rates", "markets", "web-markets.dc.html", "Markets"],
+  ["Referrals", "referrals", "web-command.dc.html", "Account"], ["Fees & Volume", "fees", "web-command.dc.html", "Account"], ["Testnet faucet", "faucet", "web-command.dc.html", "Testnet"],
+  ["Devices", "devices", "web-devices.dc.html", "Account"], ["Settings", "settings", "web-command.dc.html", "Account"], ["Bot settings", "settings", "web-bot-settings.dc.html"],
+];
+const BOTS = [["Morning Brief", "bell", "amber"], ["Risk Watch", "shield", "indigo"], ["HYPE Desk", "whale", "blue"], ["Trade Review", "pie", "violet"]];
+const ACTIONS = [
+  ["Deposit", "deposit", "web-portfolio.dc.html", ""], ["Withdraw", "withdraw", "web-portfolio.dc.html", ""],
+  ["Transfer Perps ⇄ Spot", "transfer", "web-portfolio.dc.html", ""], ["Open Bot panel", "dock", "web-trade-dock.dc.html", "⌘J"],
+];
+const pct = c => (c > 0 ? "+" : "") + c.toFixed(2) + "%";
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};class Component extends DCLogic {
+  state = { query: null, sel: 0 };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const s = this.state;
+    const query = s.query ?? this.props.query ?? "";
+    const q = query.trim().toLowerCase();
+    const hit = (...xs) => !q || xs.some(x => x.toLowerCase().includes(q));
+    const coin = ([name, badge, , hint, price, ch], i) => ({ label: name.includes("/") ? name : name + "-USDC", hint, href: "web-trade.dc.html", isCoin: true, badge, badgeBg: "var(--chart-" + ((i % 5) + 1) + ")", hasPrice: true, price, change: pct(ch), changeColor: ch >= 0 ? "var(--long)" : "var(--short)" });
+    const icon = (label, key, href, hint, k) => ({ label, hint: hint ?? "", href, isIcon: true, paths: ICONS[key], hasKey: !!k, key: k ?? "" });
+    const light = berthWebTheme(this) === "web-light";
+    // 意图：「@」只搜人；完整 0x + 40 位十六进制 = 地址直达；地址片段按普通文本
+    const usersOnly = q.startsWith("@");
+    const isAddr = ADDRESS_RE.test(q);
+    const tq = usersOnly ? q.slice(1).trim() : q;
+    const trader = (t, extra) => ({
+      label: t.name, hint: t.handle ? (t.addr ? `${t.handle} · ${t.addr}` : t.handle) : `${t.addr === t.name ? "" : t.addr + " · "}Not on Berth`,
+      href: t.handle ? "web-profile-other.dc.html" : "web-profile-trader.dc.html", isTrader: true, watched: !!t.watched,
+      avatarBg: `linear-gradient(135deg, var(--chart-${t.c}), var(--chart-${(t.c % 5) + 1}))`, ...extra,
+    });
+    const traderRow = t => trader(t, t.pnl != null ? { hasStat: true, stat: usdShort(t.pnl), statSub: "30D PnL", statColor: t.pnl >= 0 ? "var(--long)" : "var(--short)" } : { hasStat: true, stat: t.followers, statSub: "followers", statColor: "var(--foreground)" });
+    const matched = tq.length >= 2 ? TRADERS.filter(t => [t.name, t.handle].some(x => x.toLowerCase().replace("@", "").startsWith(tq))) : [];
+    const gm = tq.length >= 2 ? GROUPS.filter(g => [g.name, g.sym ?? ""].some(x => x.toLowerCase().split(/\s+/).some(w => w.startsWith(tq))))
+      .sort((a, b) => (b.name.toLowerCase() === tq) - (a.name.toLowerCase() === tq) || !!b.auto - !!a.auto || b.m - a.m) : [];
+    const groupRow = g => ({ label: g.name, hint: g.members, href: g.href, isGroup: true, groupCoin: !!g.auto, groupPeople: !g.auto, badge: g.badge ?? "", badgeBg: g.auto ? "var(--chart-" + g.c + ")" : "transparent", official: !!g.auto, joinedChip: !!g.joined, hasStat: true, stat: "", statSub: g.act, statColor: "var(--foreground)" });
+    const markets = q ? MARKETS.filter(m => hit(m[0], m[3])) : MARKETS.filter(m => RECENT.includes(m[0]));
+    if (usersOnly || isAddr) {
+      // 只搜人 / 地址直达：不出市场、页面、动作；末行仍是「问 bot」
+      const people = isAddr
+        ? { label: "Hyperliquid address", items: [trader({ name: "Whale Fund", handle: "", addr: "0x5117…ec09", c: 2 }, { hasStat: true, stat: "$999.98M", statSub: "value", statColor: "var(--foreground)" })] }
+        : { label: "Traders", items: matched.map(traderRow) };
+      const ask = { label: "Ask a bot", items: [icon(isAddr ? "Ask Risk Watch about this trader" : `Ask Risk Watch “Find traders like ${query.trim()}”`, "ask", "web-bot-chat.dc.html")] };
+      const g2 = [people, ask].filter(g => g.items.length);
+      const flat2 = g2.flatMap(g => g.items);
+      const sel2 = Math.min(s.sel, Math.max(0, flat2.length - 1));
+      let j = 0;
+      return this.vals(query, flat2, sel2, g2.map(g => ({ label: g.label, items: g.items.map(it => this.item(it, j++, sel2)) })),
+        isAddr ? "Any address opens — Berth account or not. A Berth name shows only if its owner made their trading public." : "@ searches people only. Paste a full 0x address to open any Hyperliquid trader.");
+    }
+    const groups = [
+      // 输入像问句（不命中任何市场 / 页面）时，「问 bot」排第一；默认问 Risk Watch，与停靠面板默认 bot 一致
+      q ? { label: "Ask a bot", items: [{ ...icon(`Ask Risk Watch “${query.trim()}”`, "ask", "web-bot-chat.dc.html") }] } : null,
+      { label: q ? "Markets" : "Recent markets", items: markets.slice(0, 6).map(coin) },
+      // 普通文本：市场在前，Traders 最多 3 条 + See all（原地展开到 server 上限 20）
+      q ? { label: "Traders", items: matched.slice(0, 3).map(traderRow).concat(matched.length > 3 ? [{ ...icon(`See all ${matched.length} traders`, "referrals", "web-command.dc.html"), run: e => { e.preventDefault(); this.setState({ query: "@" + tq, sel: 0 }); } }] : []) } : null,
+      q && this.props.groupResults && gm.length ? { label: "Groups", items: gm.slice(0, 3).map(groupRow).concat(gm.length > 3 ? [icon("See all groups", "referrals", "web-group-directory-query.dc.html")] : []) } : null,
+      q ? null : { label: "Traders", items: PEOPLE.map(t => trader(t, { hasStat: true, stat: "", statSub: t.note, statColor: "var(--foreground)" })) },
+      q ? null : { label: "Top traders · 30D", items: TOP.map(t => trader(t, { hasStat: true, stat: usdShort(t.pnl), statSub: "ROI " + t.roi, statColor: "var(--long)" })).concat([icon("Leaderboard", "leaderboard", "web-leaderboard.dc.html")]) },
+      { label: "Go to", items: PAGES.filter(([l, , , where]) => hit(l, where ?? "")).slice(0, q ? 8 : 6).map(([l, k, h, where]) => icon(l, k, h, where)) },
+      { label: "Bots", items: BOTS.filter(([n]) => hit(n, "bot")).map(([name, shape, color]) => ({ label: name, hint: "Open conversation", href: "web-bot-chat.dc.html", isBot: true, shape, color })) },
+      { label: "Actions", items: ACTIONS.filter(([l]) => hit(l)).map(([l, k, h, key]) => icon(l, k, h, "", key || undefined)).concat(hit("theme", light ? "dark" : "light") ? [{ ...icon(light ? "Switch to dark theme" : "Switch to light theme", "theme", "web-command.dc.html"), run: e => { e.preventDefault(); try { localStorage.setItem(BERTH_THEME_KEY, light ? "mobile-dark" : "mobile-light"); } catch (x) {} try { window.dispatchEvent(new Event("storage")); } catch (x) {} } }] : []) },
+    ].filter(g => g && g.items.length);
+    // 「问 bot」只在别的都不命中时排第一；否则挪到末尾，选中项留给更确定的结果
+    if (q && groups.length > 1) groups.push(groups.shift());
+    const flat = groups.flatMap(g => g.items);
+    const sel = Math.min(s.sel, Math.max(0, flat.length - 1));
+    let i = 0;
+    return this.vals(query, flat, sel, groups.map(g => ({ label: g.label, items: g.items.map(it => this.item(it, i++, sel)) })), "Type a question to ask a bot");
+  }
+  item(it, n, sel) {
+    const on = n === sel;
+    return { isCoin: false, isBot: false, isIcon: false, isTrader: false, isGroup: false, groupCoin: false, groupPeople: false, official: false, officialChip: false, joinedChip: false, watched: false, hasPrice: false, hasStat: false, hasKey: false, run: () => {}, ...it, on, bg: on ? "var(--fill)" : "transparent", hover: () => { if (n !== sel) this.setState({ sel: n }); } };
+  }
+  vals(query, flat, sel, groups, footHint) {
+    return {
+      theme: berthWebTheme(this), chrome: this.props.chrome ?? "desktop", yes: true, query, footHint, groups,
+      onType: e => this.setState({ query: e.target.value, sel: 0 }),
+      onKey: e => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); this.setState({ sel: (sel + (e.key === "ArrowDown" ? 1 : -1) + flat.length) % flat.length }); return; }
+        const root = e.currentTarget.parentElement;
+        if (e.key === "Enter") { e.preventDefault(); root.querySelector('a[data-cmd-active="true"]')?.click(); }
+        if (e.key === "Escape") { e.preventDefault(); root.querySelector("a[data-cmd-close]")?.click(); }
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

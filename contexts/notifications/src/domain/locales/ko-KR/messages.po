@@ -1,0 +1,437 @@
+msgid ""
+msgstr ""
+"Language: ko-KR\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:227
+#~ msgid "Your model API key is out of credit. Routines are paused."
+#~ msgstr "모델 API 키의 크레딧이 부족합니다. Routine이 일시 중지되었습니다."
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:220
+#~ msgid "Your model API key stopped working. Routines are paused."
+#~ msgstr "모델 API 키가 더 이상 작동하지 않습니다. Routine이 일시 중지되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:550
+msgid "{connector} needs to be reconnected. A routine couldn’t use it."
+msgstr "{connector}을(를) 다시 연결해야 해요. Routine이 사용하지 못했어요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:142
+msgid "{count} new messages"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:149
+msgid "{count} new messages: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:461
+msgid "{event} · {coin}"
+msgstr "{event} · {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:187
+msgid "{sender} mentioned you"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:194
+msgid "{sender} mentioned you: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:172
+msgid "{sender} replied to you"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:179
+msgid "{sender} replied: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:595
+msgid "A command on your computer finished. Your bot is reporting back."
+msgstr "컴퓨터에서 명령이 끝났어요. 봇이 결과를 알려 드려요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:601
+msgid "A command on your computer was stopped. Your bot is reporting back."
+msgstr "컴퓨터에서 명령이 중지됐어요. 봇이 상황을 알려 드려요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:404
+msgid "A computer logged out. Confirm to remove its access."
+msgstr "컴퓨터가 로그아웃했습니다. 확인하여 액세스 권한을 제거하세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:559
+msgid "A custom MCP server you added changed its tools. Review the changes before your bots can use them."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:656
+msgid "A routine on a custom endpoint wants to place an order. Every order on it needs your confirmation."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:585
+msgid "A routine stopped running because a skill it uses is off, deleted or unavailable. Open the routine to fix it."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:671
+msgid "A routine suggests a change to a paper deployment. Confirm it before it expires."
+msgstr "Routine이 모의 배포 변경을 제안했어요. 만료되기 전에 확인해 주세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:649
+msgid "A routine used up its auto-trading budget. Confirm its next order."
+msgstr "Routine의 자동 주문 예산이 소진되었어요. 다음 주문을 확인해 주세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:664
+msgid "A routine wants to place an order. Confirm it before it expires."
+msgstr "Routine이 주문을 넣으려고 해요. 만료되기 전에 확인해 주세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:679
+msgid "A routine wants to write to one of your connected services. Confirm it before it expires."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:569
+msgid "A skill was turned off because a safety check flagged its content. Review it in your skill library."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:249
+msgid "A strategy rule triggered for {coin}."
+msgstr "{coin}의 전략 규칙이 발동했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:612
+msgid "A webhook routine hit today’s limit and is turning signals away. If you didn’t expect this, regenerate its address."
+msgstr "웹훅 Routine이 오늘 한도에 도달해 신호를 거부하고 있습니다. 예상하지 못했다면 주소를 다시 생성하세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:697
+msgid "A webhook signal came in and your routine traded on it."
+msgstr "웹훅 신호가 들어와 Routine이 거래했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:719
+msgid "A webhook signal came in, but your routine couldn’t finish. Open to see why."
+msgstr "웹훅 신호가 들어왔지만 Routine을 끝내지 못했습니다. 열어서 이유를 확인하세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:712
+msgid "A webhook signal came in. Your routine handled it without trading."
+msgstr "웹훅 신호가 들어왔습니다. Routine이 거래 없이 처리했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:704
+msgid "A webhook signal came in. Your routine tried to trade, but nothing went through."
+msgstr "웹훅 신호가 들어왔습니다. Routine이 거래를 시도했지만 체결된 것이 없습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:576
+msgid "An imported skill was turned off. Add a catalog description in your skill library to turn it back on."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:500
+msgid "Bot data will be deleted in 7 days. Open the app to keep it."
+msgstr "Bot 데이터가 7일 후 삭제됩니다. 유지하려면 앱을 여세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:486
+msgid "Bot is asleep. Open the app to resume."
+msgstr "Bot이 휴면 상태입니다. 앱을 열면 재개됩니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:507
+msgid "Bot storage is full. New messages and routines are paused until you free up space."
+msgstr "Bot 저장 공간이 가득 찼습니다. 공간을 확보할 때까지 새 메시지와 루틴이 일시 중지됩니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:523
+msgid "Bot trading ends within 7 days. Renew it, or your {count, plural, one {# live strategy deployment} other {# live strategy deployments}} will pause."
+msgstr "봇 거래 권한이 7일 이내에 종료됩니다. 갱신하지 않으면 실거래 배포 {count}개가 일시 중지돼요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:517
+msgid "Bot trading ends within 7 days. Renew to keep your bots trading."
+msgstr "봇 거래 권한이 7일 이내에 종료됩니다. 갱신하면 봇이 계속 거래할 수 있어요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:445
+msgid "Chat and all routines are paused."
+msgstr "채팅과 모든 루틴이 일시 중지되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:431
+msgid "Chat and its routines are paused."
+msgstr "채팅과 해당 루틴이 일시 중지되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:325
+msgid "Closed a paper position in {coin}."
+msgstr "{coin} 모의 포지션을 청산했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:116
+msgid "Confirm on your phone"
+msgstr "휴대폰에서 확인"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:493
+msgid "Daily notification limit reached. New alerts stay in the thread."
+msgstr "오늘의 알림 한도에 도달했습니다. 새 알림은 스레드에만 남습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:736
+msgid "Funding alert"
+msgstr "펀딩비 알림"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:732
+msgid "Liquidation risk"
+msgstr "청산 위험"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:265
+msgid "Live: 3 orders in a row in {coin} were rejected. Paused."
+msgstr "실거래: {coin} 주문이 3회 연속 거부되어 일시 중지되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:223
+msgid "Live: an order in {coin} was partially filled."
+msgstr "실거래: {coin} 주문이 일부 체결되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:231
+msgid "Live: an order in {coin} was rejected. This signal was skipped."
+msgstr "실거래: {coin} 주문이 거부되어 이번 신호를 건너뛰었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:215
+msgid "Live: closed a position in {coin}."
+msgstr "실거래: {coin} 포지션을 청산했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:207
+msgid "Live: opened a position in {coin}."
+msgstr "실거래: {coin} 포지션을 열었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:281
+msgid "Live: paused in {coin} because bot trading ends within 24 hours. Renew it to resume."
+msgstr "실거래: Bot 거래 권한이 24시간 안에 만료되어 {coin}을(를) 일시 중지했습니다. 갱신하면 재개할 수 있습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:290
+msgid "Live: paused in {coin} because bot trading was turned off. Cancel open entry orders on the exchange yourself."
+msgstr "실거래: Bot 거래 권한이 해제되어 {coin}을(를) 일시 중지했습니다. 거래소에 남은 진입 주문은 직접 취소하세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:300
+msgid "Live: paused in {coin} because you stopped bot trading. The position and exit orders stay; turn bot trading back on, then resume on your phone."
+msgstr "실거래: Bot 거래를 중지해 {coin}을(를) 일시 중지했습니다. 포지션과 청산 주문은 그대로 유지됩니다. Bot 거래를 다시 켠 뒤 휴대폰에서 재개하세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:257
+msgid "Live: the {coin} position was changed outside this strategy. Paused."
+msgstr "실거래: {coin} 포지션이 이 전략 밖에서 변경되어 일시 중지되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:273
+msgid "Live: the outcome of an order in {coin} is unknown. Paused."
+msgstr "실거래: {coin} 주문 결과를 알 수 없어 일시 중지되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:240
+msgid "Live: too many bot actions this minute. The {coin} entry is queued and will be placed shortly."
+msgstr "실거래: 이번 1분 동안 Bot 작업이 너무 많습니다. {coin} 진입 주문은 대기 중이며 곧 넣습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:734
+msgid "Margin ratio alert"
+msgstr "증거금 비율 알림"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:742
+msgid "New email"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:108
+msgid "New fill"
+msgstr "새 체결"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:110
+msgid "New fill in {coin}"
+msgstr "{coin} 새 체결"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:130
+msgid "New message"
+msgstr "새 메시지"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:317
+msgid "Opened a paper position in {coin}."
+msgstr "{coin} 모의 포지션을 열었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:341
+msgid "Paused after 3 failed runs in a row. Fix the script to resume."
+msgstr "3회 연속 실패하여 일시 중지되었습니다. 스크립트를 수정하면 재개할 수 있습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:348
+msgid "Paused because the app wasn't opened for 30 days. Resume it in the app."
+msgstr "30일 동안 앱을 열지 않아 일시 중지되었습니다. 앱에서 재개할 수 있습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:738
+msgid "Position changed"
+msgstr "포지션 변동"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:730
+msgid "Price alert"
+msgstr "가격 알림"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:639
+msgid "Replied, but the reply couldn’t reach you on Telegram. Open to read it."
+msgstr "답장했지만 Telegram으로 전달하지 못했습니다. 열어서 확인하세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:438
+msgid "Routines on the watch model are paused."
+msgstr "감시 모델의 루틴이 일시 중지되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:533
+msgid "Routines used their share of today’s usage and are paused. They resume on their own when usage resets. You can still chat."
+msgstr "루틴이 오늘 사용량 한도에 도달해 일시 중지되었습니다. 사용량이 초기화되면 자동으로 재개됩니다. 채팅은 계속 이용할 수 있습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:125
+msgid "Sent you a message request"
+msgstr "메시지 요청을 보냈습니다"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:355
+msgid "Stopped: the drawdown limit was reached."
+msgstr "중지됨: 최대 손실폭 한도에 도달했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:309
+msgid "Stopped: the live position in {coin} was liquidated."
+msgstr "중지됨: {coin} 실거래 포지션이 강제 청산되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:362
+msgid "Stopped: the paper position in {coin} was liquidated."
+msgstr "중지됨: {coin} 모의 포지션이 강제 청산되었습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:630
+msgid "Telegram started chatting with your bots. If this wasn’t you, disconnect Telegram now."
+msgstr "Telegram에서 봇과의 대화가 시작되었습니다. 본인이 아니라면 지금 Telegram 연결을 해제하세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:333
+msgid "The script failed on the latest {coin} candle."
+msgstr "최신 {coin} 캔들에서 스크립트 실행에 실패했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:740
+msgid "Upcoming event"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:478
+msgid "Your {provider} account is out of credit."
+msgstr "{provider} 계정 잔액이 부족합니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:470
+msgid "Your {provider} key stopped working."
+msgstr "{provider} API 키가 작동을 멈췄습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:621
+msgid "Your bot needs your confirmation for a request you made on Telegram. Confirm it before it expires."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:542
+msgid "Your bot wants to do something on your computer. Open to allow or decline."
+msgstr "봇이 컴퓨터에서 작업을 하려고 합니다. 열어서 허용하거나 거절하세요."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:418
+msgid "Your computer is asking to change bot trading."
+msgstr "컴퓨터에서 봇 거래 변경을 요청했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:376
+msgid "Your computer is asking to enable trading."
+msgstr "컴퓨터에서 거래 활성화를 요청했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:411
+msgid "Your computer is asking to remove an API wallet."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:397
+msgid "Your computer is asking to stay logged in."
+msgstr "컴퓨터에서 로그인 유지를 요청했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:390
+msgid "Your computer is asking to transfer funds."
+msgstr "컴퓨터에서 자금 이체를 요청했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:383
+msgid "Your computer is asking to withdraw."
+msgstr "컴퓨터에서 출금을 요청했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:350
+msgid "Added to a paper position in {coin}."
+msgstr "{coin} 모의 포지션을 추가했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:224
+msgid "Live: added to a position in {coin}."
+msgstr "실거래: {coin} 포지션을 추가했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:232
+msgid "Live: reduced a position in {coin}."
+msgstr "실거래: {coin} 포지션을 일부 청산했습니다."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:358
+msgid "Reduced a paper position in {coin}."
+msgstr "{coin} 모의 포지션을 일부 청산했습니다."

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Trade · Market chat panel</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="box-sizing:border-box;width:100%;height:{{ rootH }};display:flex;flex-direction:column;min-height:0;background:var(--card);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+
+  <!-- 虚群（ADR-0284 §7）：一行邀请 + 简短说明，不挂空消息框 -->
+  <sc-if value="{{ isVirtual }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:8px;padding:12px">
+      <div style="display:flex;align-items:flex-start;gap:10px">
+        <span aria-hidden="true" style="position:relative;width:24px;height:24px;flex-shrink:0;margin-top:2px"><sc-if value="{{ isAssetAv }}" hint-placeholder-val="{{ true }}"><span class="type-caption" style="width:24px;height:24px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ coinBg }};color:var(--on-fill);font-weight:600">{{ coinLabel }}</span></sc-if><sc-if value="{{ isOutcomeAv }}" hint-placeholder-val="{{ false }}"><span style="width:24px;height:24px;border-radius:var(--radius-control);display:flex;align-items:center;justify-content:center;background:var(--fill);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-8h3v8zM10.5 20V5h3v15zM16 20V9h3v11z"></path></svg></span></sc-if><span style="position:absolute;right:-3px;bottom:-3px;width:11px;height:11px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 1.5px var(--card);display:flex;align-items:center;justify-content:center;color:var(--on-fill)"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span></span>
+        <span class="type-label" style="flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere"><span style="font-weight:500;color:var(--foreground)">{{ groupLabel }}</span><span style="color:var(--muted-foreground)"> group · No one yet</span></span>
+        <a href="web-group-first.dc.html" style="flex-shrink:0"><x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" hint-size="56px,28px">{{ joinLabel }}</x-import></a>
+      </div>
+      <p class="type-caption" style="margin:0;padding-left:34px;color:var(--muted-foreground);text-wrap:pretty">Be the first to join. {{ shortName }} traders on Berth will talk here.</p>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isLanded }}" hint-placeholder-val="{{ true }}">
+    <!-- 群头：点开进群页（访客只读）；在线数 / 成员数，不下发成员列表（ADR-0279 §7） -->
+    <a href="{{ openHref }}" aria-label="Open {{ groupLabel }} group" style="display:flex;align-items:center;gap:10px;padding:12px 12px 8px;color:var(--foreground)" style-hover="background:var(--fill)">
+      <span aria-hidden="true" style="position:relative;width:28px;height:28px;flex-shrink:0"><sc-if value="{{ isAssetAv }}" hint-placeholder-val="{{ true }}"><span class="type-label" style="width:28px;height:28px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ coinBg }};color:var(--on-fill);font-weight:600">{{ coinLabel }}</span></sc-if><sc-if value="{{ isOutcomeAv }}" hint-placeholder-val="{{ false }}"><span style="width:28px;height:28px;border-radius:var(--radius-control);display:flex;align-items:center;justify-content:center;background:var(--fill);color:var(--foreground)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-8h3v8zM10.5 20V5h3v15zM16 20V9h3v11z"></path></svg></span></sc-if><span style="position:absolute;right:-3px;bottom:-3px;width:12px;height:12px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 1.5px var(--card);display:flex;align-items:center;justify-content:center;color:var(--on-fill)"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span></span>
+      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+        <span style="display:flex;align-items:center;gap:6px;min-width:0">
+          <span class="type-label" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ groupLabel }}</span>
+          <sc-if value="{{ isArchived }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="flex-shrink:0;padding:0 6px;border-radius:var(--radius-full);background:var(--fill-2);color:var(--muted-foreground);font-weight:500">Archived</span></sc-if>
+        </span>
+        <span class="type-caption" style="display:flex;align-items:center;gap:6px;color:var(--muted-foreground);white-space:nowrap">
+          <span>{{ members }}</span>
+          <sc-if value="{{ showOnline }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><span style="display:inline-flex;align-items:center;gap:4px"><span style="width:6px;height:6px;border-radius:var(--radius-full);background:var(--long)"></span>{{ online }}</span></sc-if>
+        </span>
+      </span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="m9 18 6-6-6-6"></path></svg>
+    </a>
+
+    <!-- 默认频道最新 3 条（旧 → 新）：发送者 + 角色徽章 + 相对时间 + 正文前 120 字（2 行截断）；图片只给占位；沉寂群照常显示、不折叠（§7） -->
+    <div data-thin-scroll="" style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:0 12px 8px">
+      <sc-for list="{{ messages }}" as="m" hint-placeholder-count="3">
+        <sc-if value="{{ m.blocked }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;align-items:center;gap:8px;margin:4px 0;padding:2px 2px 2px 10px;border-radius:var(--radius-control);background:var(--fill-2)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><circle cx="12" cy="12" r="10"></circle><path d="m4.9 4.9 14.2 14.2"></path></svg>
+            <span class="type-caption" style="flex:1;color:var(--muted-foreground)">Blocked user</span>
+            <x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" hint-size="104px,28px">Show message</x-import>
+          </div>
+        </sc-if>
+        <sc-if value="{{ m.shown }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;flex-direction:column;gap:2px;padding:6px 0">
+            <div style="display:flex;align-items:center;gap:6px;min-width:0">
+              <span class="type-label" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ m.name }}</span>
+              <sc-if value="{{ m.role }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="flex-shrink:0;padding:0 6px;border-radius:var(--radius-full);background:var(--fill-2);color:var(--muted-foreground);font-weight:500">{{ m.role }}</span></sc-if>
+              <span class="type-caption" style="margin-left:auto;flex-shrink:0;color:var(--muted-foreground)">{{ m.time }}</span>
+            </div>
+            <sc-if value="{{ m.photo }}" hint-placeholder-val="{{ false }}"><span class="type-body" style="display:inline-flex;align-items:center;gap:6px;color:var(--muted-foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="m21 16-5-5-9 9"></path></svg>Photo</span></sc-if>
+            <sc-if value="{{ m.text }}" hint-placeholder-val="{{ true }}"><p class="type-body" style="margin:0;color:var(--foreground);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">{{ m.body }}</p></sc-if>
+          </div>
+        </sc-if>
+      </sc-for>
+    </div>
+
+    <!-- 底部操作：未加入 = Join（未登录 = Log in to join）；已加入 = Open + @ 数（成员态由客户端用收件箱条目合成，§1）；归档 = 只读，可打开不可加入 -->
+    <div style="flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 12px 12px;box-shadow:0 -1px 0 0 var(--border)">
+      <sc-if value="{{ isArchived }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="flex:1;min-width:0;color:var(--muted-foreground)">This group is archived and read-only.</span></sc-if>
+      <sc-if value="{{ showJoin }}" hint-placeholder-val="{{ true }}"><a href="web-group.dc.html" style="flex:1;display:flex"><span style="flex:1;display:flex"><x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" class-name="w-full" hint-size="100%,28px">{{ joinLabel }}</x-import></span></a></sc-if>
+      <sc-if value="{{ showOpen }}" hint-placeholder-val="{{ false }}"><a href="{{ openHref }}" style="flex:{{ openFlex }};display:flex"><span style="flex:1;display:flex"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" class-name="w-full" hint-size="100%,28px">Open<sc-if value="{{ hasMentions }}" hint-placeholder-val="{{ false }}"><span class="type-caption" aria-label="{{ mentionsAria }}" style="margin-left:6px;padding:0 6px;border-radius:var(--radius-full);background:var(--info);color:var(--on-fill);font-weight:600">{{ mentionsLabel }}</span></sc-if></x-import></span></a></sc-if>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":320,"height":640},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"group":{"editor":"enum","options":["active","quiet","virtual","archived"],"default":"active"},"joined":{"editor":"boolean","default":false},"mentions":{"editor":"int","default":0,"min":0,"max":99},"blocked":{"editor":"boolean","default":false},"loggedIn":{"editor":"boolean","default":true},"market":{"editor":"enum","options":["perp","spot","outcome"],"default":"perp"},"groupName":{"editor":"text","default":"ETH"},"fill":{"editor":"boolean","default":false}}'>
+// 交易页市场区 Chat 页签的面板内容（ADR-0284 §1 §3 §7，BERTH-2316）。被 web-trade（盘口 tab 版式的第三个页签）与 web-trade-compact-chat 引用。
+// 群名 = 市场绑定的群名（自动群：perp / spot = 资产符号，outcome = question）；头像按 BERTH-2315 第 1 批裁决 = 币种徽标 + 官方角标。
+// 宿主传 fill=true 时随槽位铺满高度；单独看板时按 $preview 高。
+const BERTH_THEME_KEY = "berth-design-theme";
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// 币种徽标数据色（同 web-sidebar / web-command 的 --chart-* 口径）
+const COIN_TONE = { BTC: 1, ETH: 2, HYPE: 3, PURR: 4, SOL: 5 };
+// 三条示例消息：kai 是本群 Moderator；mia 发的是纯图片（卡片只给占位，不展开）；blocked=true 时 mia 是我屏蔽的人，折叠为 Blocked user（ADR-0281 §7）
+const MSGS = {
+  perp: [
+    { name: "kai", role: "Moderator", body: "Funding flipped negative on {S} again. Shorts are paying now, careful chasing here." },
+    { name: "mia", photo: true },
+    { name: "whale_watch", body: "Bid wall at the round number just got pulled. Anyone still adding?" },
+  ],
+  outcome: [
+    { name: "kai", role: "Moderator", body: "Dot plot pricing has moved a lot this week. Rules say the announced target range decides it." },
+    { name: "mia", photo: true },
+    { name: "rates_nerd", body: "77% feels rich with two CPI prints still to come. Fading a little on No." },
+  ],
+};
+const TIMES = { active: ["8m", "3m", "now"], quiet: ["4d ago", "3d ago", "3d ago"], archived: ["Oct 28", "Oct 28", "Oct 29"] };
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props;
+    const group = p.group ?? "active";
+    const market = p.market ?? "perp";
+    const name = p.groupName || "ETH";
+    const isVirtual = group === "virtual";
+    const isArchived = group === "archived";
+    const joined = !!p.joined && !isVirtual;
+    const mentions = joined ? Math.max(0, Number(p.mentions ?? 0) || 0) : 0;
+    const sym = market === "outcome" ? "" : name;
+    const short = market === "outcome" ? "This market’s" : name;
+    const times = TIMES[group] ?? TIMES.active;
+    const msgs = (MSGS[market === "outcome" ? "outcome" : "perp"]).map((m, i) => {
+      const blocked = !!p.blocked && m.name === "mia";
+      return { name: m.name, role: m.role ?? "", time: times[i], blocked, shown: !blocked, photo: !!m.photo, text: !m.photo, body: (m.body ?? "").replace("{S}", sym) };
+    });
+    const loggedIn = p.loggedIn ?? true;
+    return {
+      theme: berthWebTheme(this), rootH: p.fill ? "100%" : "640px",
+      isVirtual, isLanded: !isVirtual, isArchived,
+      groupLabel: name, shortName: short,
+      isAssetAv: market !== "outcome", isOutcomeAv: market === "outcome",
+      // outcome 群头像 = 图表方块 + 官方角标（第 1 批裁决 B，与 MobileMarketGroupCard 一致）
+      coinLabel: name.slice(0, 1).toUpperCase(),
+      coinBg: "var(--chart-" + (market === "outcome" ? 5 : (COIN_TONE[name] ?? 3)) + ")",
+      members: isArchived ? "842 members" : group === "quiet" ? "57 members" : "3,912 members",
+      showOnline: !isArchived, online: group === "quiet" ? "2 online" : "214 online",
+      messages: msgs,
+      joinLabel: loggedIn ? "Join" : "Log in to join",
+      openHref: joined ? "web-group.dc.html" : "web-group-guest.dc.html", showJoin: !joined && !isArchived, showOpen: joined || isArchived, openFlex: isArchived ? "0 0 auto" : "1",
+      hasMentions: mentions > 0, mentionsLabel: "@" + mentions, mentionsAria: mentions + " mentions",
+    };
+  }
+}
+</script>
+</body>
+</html>

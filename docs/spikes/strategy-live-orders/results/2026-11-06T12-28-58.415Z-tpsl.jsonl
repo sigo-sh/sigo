@@ -1,0 +1,5 @@
+{"time":"2026-11-06T12:29:03.327Z","label":"meta","value":[{"szDecimals":5,"name":"BTC","maxLeverage":40,"marginTableId":54},{"szDecimals":4,"name":"ETH","maxLeverage":25,"marginTableId":53}]}
+{"time":"2026-11-06T12:29:04.067Z","label":"market","value":{"asset":3,"szDecimals":5,"mark":"76697.3"}}
+{"time":"2026-11-06T12:29:04.551Z","label":"agent.role","value":{"role":"user"}}
+{"time":"2026-11-06T12:29:04.668Z","label":"account.abstraction","value":"unifiedAccount"}
+{"time":"2026-11-06T12:29:04.785Z","label":"fatal","value":{"message":"Unknown HTTP request error: fetch failed"}}

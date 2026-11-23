@@ -1,0 +1,110 @@
+ RUN  v4.1.9 /Users/ziyi/repos/siglalab/sigla/apps/bot
+Using secrets defined in .env.local
+P1 新连接收到的帧: [
+  'cf_agent_identity bytes=94',
+  'cf_agent_chat_messages(connect) n=6 bytes=1927'
+]
+P2 发起方 A 这一轮: [
+  'cf_agent_chat_messages n=8 bytes=2132',
+  'cf_agent_use_chat_response id=r4 done'
+]
+P2 旁观方 B 这一轮: [
+  'cf_agent_chat_messages n=7 bytes=1982',
+  'cf_agent_chat_messages n=8 bytes=2132',
+  'cf_agent_use_chat_response id=r4 done'
+]
+ ✓ |integration| src/threadSync.spike.integration.test.ts > SPIKE 线程同步 > P1 连上即推全量 + P2 每轮推几次全量（两条连接） 445ms
+P3 harness.observe 事件: [
+  'operation',
+  'message id=m-r1 role=user parts=1 op=r1',
+  'operation',
+  'run-start op=r1',
+  'message id=3b21ca40-c9ed-4d0b-9985-32f29ee464ec role=assistant parts=2 op=r1',
+  'message id=3b21ca40-c9ed-4d0b-9985-32f29ee464ec role=assistant parts=2 op=r1',
+  'message id=3b21ca40-c9ed-4d0b-9985-32f29ee464ec role=assistant parts=4 op=r1',
+  'operation',
+  'run-end op=r1'
+]
+P3 B 收到的全量快照（末条消息 id / parts 数）: [
+  '',
+  'user:m-r1:parts=1',
+  'user:m-r1:parts=1 | assistant:3b21ca40:parts=4'
+]
+P4 cf_agents_session_messages: [
+  {
+    id: 'm-r1',
+    seq: 1,
+    parent_id: null,
+    role: 'user',
+    created_at: 1793498951869,
+    content_hash: '1919722d45f545f360369ee4276c7c59447c20588e2efe421283d3cb4f159713'
+  },
+  {
+    id: '3b21ca40-c9ed-4d0b-9985-32f29ee464ec',
+    seq: 2,
+    parent_id: 'm-r1',
+    role: 'assistant',
+    created_at: 1793498951881,
+    content_hash: '9762d8de1fce2f01c5c9ed51acc4bbc754b272a34c126be9a2b5ba5ff4650955'
+  }
+]
+P4 列: [
+  'session_id',
+  'id',
+  'seq',
+  'parent_id',
+  'type',
+  'role',
+  'content',
+  'content_chunks',
+  'token_estimate',
+  'created_at',
+  'content_hash'
+]
+P5 {
+ "fullCount": 1000,
+ "fullBytes": 382391,
+ "fullMs": 7,
+ "newestFirstIds": [
+  "msg-0999",
+  "msg-0949",
+  51
+ ],
+ "newestMs": 1,
+ "olderIds": [
+  "msg-0500",
+  "msg-0499",
+  "msg-0449",
+  52
+ ],
+ "olderMs": 0,
+ "tailIds": [
+  "msg-0002",
+  "msg-0001",
+  "msg-0000"
+ ],
+ "before": {
+  "seq": 1000,
+  "created_at": 1793498952210,
+  "content_hash": "95c52a6c9cc43b35cda7b7f82be9460d8d1a5c1f438b022534aa4ece91899b4a"
+ },
+ "after": {
+  "seq": 1000,
+  "created_at": 1793498952210,
+  "content_hash": "0c75ac33825e11fcf2c68d2b16435b198acdcf1e9fbee06b614822cb81023f53"
+ }
+}
+ ✓ |integration| src/threadSync.spike.integration.test.ts > SPIKE 线程同步 > P3 同一条 assistant 消息原地更新（多步 tool 轮）+ harness.observe 事件 + P4 存储行 364ms
+ ✓ |integration| src/threadSync.spike.integration.test.ts > SPIKE 线程同步 > P5 Session 句柄分页：newestFirst + leafId，1000 条线程对比全量读 57ms
+P6 中途加入 B 的前几帧: [
+  'cf_agent_identity bytes=94',
+  'cf_agent_chat_messages(connect) n=1 bytes=332',
+  'cf_agent_stream_resuming bytes=45'
+]
+ ✓ |integration| src/threadSync.spike.integration.test.ts > SPIKE 线程同步 > P6 中途加入：快照帧与续流帧的先后 6320ms
+P7 rpc 之后收到的帧: [] closed= null
+ ✓ |integration| src/threadSync.spike.integration.test.ts > SPIKE 线程同步 > P7 rpc 帧今天无人应答、连接不断 572ms
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  10:09:06
+   Duration  13.09s (transform 2.82s, setup 0ms, import 4.99s, tests 7.76s, environment 0ms)

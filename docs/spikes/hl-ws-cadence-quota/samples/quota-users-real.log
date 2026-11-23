@@ -1,0 +1,5 @@
+real 模式：拿到 50 个真实 testnet 地址
++4.88s === users @ testnet wss://api.hyperliquid-testnet.xyz/ws 起 2026-11-17T20:37:13.977Z ===
++11.76s A 结论：接受 25 个 unique user；第 26 个 → 未触发
++24.02s A 之后 12s 内逐 user clearinghouseState 帧数（按订阅顺序）=[4,2,4,4,6,2,6,3,2,2,5,4,5,2,2,4,2,2,2,2,3,2,2,2,2]
++24.05s A 不推帧的 user 序号=[]

@@ -1,0 +1,165 @@
+# dev-client 专用：下单面消费共享 `orderEntryMode`（SIGLA-485）。
+# single-submit = 方向切换器 + 一颗 Place Order；dual-submit = 同一草稿方向切换器 + 两颗直接提交按钮。
+# 🔒 全程只读写本地偏好与**未提交草稿**：只点方向切换器与设置行，绝不点 Place Order /
+#    Buy / Long / Sell / Short，因此不触发确认、不签名、不下单（每段都断言确认 sheet 不出现）。
+name: Trade 下单入口模式（single / dual）
+appId: pro.sigla.mobile.testnet
+---
+# sheet 是覆盖全屏的 modal，上一轮若留开会挡住本轮入口，故冷启动起手。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- extendedWaitUntil:
+    visible:
+      id: "tab-bot"
+    timeout: 60000
+
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-trigger"
+    timeout: 60000
+
+# 归零到默认 single-submit：偏好跨重启保留，上一轮跑到哪里都不能决定本轮起点。
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- tapOn:
+    id: "order-entry-mode-single-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-entry-mode-checked-single-submit"
+    timeout: 3000
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+
+# single-submit 形态：方向切换器 + 唯一一颗提交按钮，两颗逐侧按钮不存在。
+- extendedWaitUntil:
+    visible:
+      id: "order-side-selector"
+    timeout: 15000
+- assertVisible:
+    id: "order-submit"
+- assertNotVisible:
+    id: "order-submit-buy"
+- assertNotVisible:
+    id: "order-submit-sell"
+- takeScreenshot: 01-single-submit-selector-and-one-button
+
+# 切方向 = 只改草稿：选中态翻面，Available 等逐侧读数跟着换，且**不弹确认 sheet**。
+- tapOn:
+    id: "order-side-sell"
+- extendedWaitUntil:
+    visible:
+      id: "order-submit"
+    timeout: 5000
+- assertNotVisible:
+    id: "order-confirm-sheet"
+# Available 与 Maximum / Margin 同一套逐侧口径：single 下是单值，出现「 / 」即说明它没跟着模式分叉。
+- assertVisible:
+    id: "order-available"
+- assertNotVisible:
+    id: "order-available"
+    text: ".* / .*"
+- takeScreenshot: 02-single-submit-sell-side-selected
+
+- tapOn:
+    id: "order-side-buy"
+- assertNotVisible:
+    id: "order-confirm-sheet"
+- takeScreenshot: 03-single-submit-buy-side-selected
+
+# 切到 dual-submit：两颗逐侧按钮回来，草稿方向切换器仍常驻；切模式本身不产生写动作。
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- tapOn:
+    id: "order-entry-mode-dual-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-entry-mode-checked-dual-submit"
+    timeout: 3000
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: "order-submit-buy"
+    timeout: 10000
+- assertVisible:
+    id: "order-submit-sell"
+- assertNotVisible:
+    id: "order-submit"
+- assertVisible:
+    id: "order-side-selector"
+- assertNotVisible:
+    id: "order-confirm-sheet"
+- assertVisible:
+    id: "order-available"
+    text: ".* / .*"
+- takeScreenshot: 04-dual-submit-two-buttons
+
+# 冷启动重来：偏好落 AsyncStorage，重启后下单面**稳定态**是 dual 形态。
+# （hydration 前有没有闪一帧 single 本 flow 判不了——那需要帧级采样，不在这条 flow 的能力内。）
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- extendedWaitUntil:
+    visible:
+      id: "tab-bot"
+    timeout: 60000
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "order-submit-buy"
+    timeout: 60000
+- assertVisible:
+    id: "order-side-selector"
+- assertNotVisible:
+    id: "order-confirm-sheet"
+- takeScreenshot: 05-dual-submit-survives-cold-start
+
+# 复位回默认 single-submit，留干净现场给下一轮。
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- tapOn:
+    id: "order-entry-mode-single-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-entry-mode-checked-single-submit"
+    timeout: 3000
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: "order-side-selector"
+    timeout: 10000
+- takeScreenshot: 06-restored-to-single-submit-default

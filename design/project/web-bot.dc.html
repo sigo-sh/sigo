@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Bot</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-sidebar" theme="{{ theme }}" chrome="{{ chrome }}" active="bot" no-bots="{{ noBots }}" connected="{{ signedIn }}" hint-size="248px,100%"></dc-import>
+  <main data-thin-scroll style="flex:1;min-width:0;margin:6px 6px 6px 0;border-radius:var(--radius-surface);background:var(--card);overflow-y:auto;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div data-screen-label="Page header" style="position:sticky;top:0;z-index:5;background:var(--card)"><x-import component-from-global-scope="Berth.PageHeader" title="Bot" actions="{{ headerActions }}" hint-size="100%,48px"></x-import></div>
+
+    <sc-if value="{{ home }}" hint-placeholder-val="{{ true }}">
+    <div style="align-self:center;width:100%;max-width:720px;box-sizing:border-box;padding:96px 24px 48px;display:flex;flex-direction:column;gap:28px">
+      <h1 style="margin:0;font-weight:600;letter-spacing:-.01em;text-align:center" class="type-display-sm">What should your bots look into?</h1>
+
+      <div style="display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--radius-surface);background:var(--fill-2);box-shadow:0 0 0 1px var(--input-well-edge)">
+        <span style="min-height:48px;color:var(--muted-foreground)" class="type-body-lg">Ask a bot, or describe a new one…</span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button type="button" aria-label="Add context" style="all:unset;cursor:pointer;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></button>
+          <button type="button" style="all:unset;cursor:pointer;height:30px;display:flex;align-items:center;gap:6px;padding:0 8px 0 6px;border-radius:var(--radius-control);background:var(--fill-2)" style-hover="background:var(--fill)" class="type-label">
+            <dc-import name="MobileBotAvatar" shape="bell" color="amber" size="{{ 18 }}" hint-size="18px,18px"></dc-import>Morning Brief
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted-foreground)"><path d="m6 9 6 6 6-6"></path></svg>
+          </button>
+          <span style="flex:1"></span>
+          <button type="button" aria-label="Send" style="all:unset;cursor:pointer;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-full);background:var(--primary);color:var(--primary-foreground)" style-hover="opacity:.9"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg></button>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:-14px">
+        <button type="button" style="all:unset;cursor:pointer;height:30px;padding:0 12px;display:flex;align-items:center;border-radius:var(--radius-full);box-shadow:0 0 0 1px var(--border);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)" class="type-label">How are my positions doing?</button>
+        <button type="button" style="all:unset;cursor:pointer;height:30px;padding:0 12px;display:flex;align-items:center;border-radius:var(--radius-full);box-shadow:0 0 0 1px var(--border);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)" class="type-label">What moved overnight?</button>
+        <button type="button" style="all:unset;cursor:pointer;height:30px;padding:0 12px;display:flex;align-items:center;border-radius:var(--radius-full);box-shadow:0 0 0 1px var(--border);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)" class="type-label">Warn me when margin gets tight</button>
+      </div>
+
+      <section style="display:flex;flex-direction:column;gap:6px;margin-top:20px">
+        <div style="display:flex;align-items:center;padding:0 4px 4px">
+          <h2 style="flex:1;margin:0;font-weight:500" class="type-body-lg">Latest from your bots</h2>
+          <span style="color:var(--muted-foreground)" class="type-label">2 unread</span>
+        </div>
+        <a href="web-bot-chat.dc.html" style="display:flex;gap:12px;padding:12px;border-radius:var(--radius-container);color:var(--foreground)" style-hover="background:var(--fill-2)">
+          <dc-import name="MobileBotAvatar" shape="bell" color="amber" size="{{ 32 }}" hint-size="32px,32px"></dc-import>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+            <span style="display:flex;align-items:center;gap:8px"><span style="font-weight:500" class="type-body-lg">Morning Brief</span><span style="width:6px;height:6px;border-radius:var(--radius-full);background:var(--info)"></span><span style="flex:1"></span><span style="color:var(--muted-foreground)" class="type-label">08:00</span></span>
+            <span style="color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="type-body-lg">Overnight markets: BTC 80,886.5 (-0.12%) · ETH 2,365.1 (-0.78%) · HYPE 76.404 (-0.97%). Funding stayed at 0.0013%/h.</span>
+          </span>
+        </a>
+        <a href="web-bot-settings.dc.html" style="display:flex;gap:12px;padding:12px;border-radius:var(--radius-container);color:var(--foreground)" style-hover="background:var(--fill-2)">
+          <dc-import name="MobileBotAvatar" shape="shield" color="indigo" size="{{ 32 }}" hint-size="32px,32px"></dc-import>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+            <span style="display:flex;align-items:center;gap:8px"><span style="font-weight:500" class="type-body-lg">Risk Watch</span><span style="padding:0 6px;border-radius:var(--radius-control);background:color-mix(in oklch, var(--warning) 14%, transparent);color:var(--warning)" class="type-caption">Paused</span><span style="flex:1"></span><span style="color:var(--muted-foreground)" class="type-label">10:42</span></span>
+            <span style="color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="type-body-lg">Your DeepSeek key stopped working. Fix it in Bot settings to resume checks.</span>
+          </span>
+        </a>
+        <a href="web-bot-chat.dc.html" style="display:flex;gap:12px;padding:12px;border-radius:var(--radius-container);color:var(--foreground)" style-hover="background:var(--fill-2)">
+          <dc-import name="MobileBotAvatar" shape="pie" color="violet" size="{{ 32 }}" hint-size="32px,32px"></dc-import>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+            <span style="display:flex;align-items:center;gap:8px"><span style="font-weight:500" class="type-body-lg">Trade Review</span><span style="width:6px;height:6px;border-radius:var(--radius-full);background:var(--info)"></span><span style="flex:1"></span><span style="color:var(--muted-foreground)" class="type-label">Sun</span></span>
+            <span style="color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="type-body-lg">Your week: 14 fills, realized PnL +12.40 USD, fees 1.86 USD. Three things to look at next week.</span>
+          </span>
+        </a>
+        <a href="web-bot-chat.dc.html" style="display:flex;gap:12px;padding:12px;border-radius:var(--radius-container);color:var(--foreground)" style-hover="background:var(--fill-2)">
+          <dc-import name="MobileBotAvatar" shape="whale" color="blue" size="{{ 32 }}" hint-size="32px,32px"></dc-import>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+            <span style="display:flex;align-items:center;gap:8px"><span style="font-weight:500" class="type-body-lg">HYPE Desk</span><span style="flex:1"></span><span style="color:var(--muted-foreground)" class="type-label">Yesterday</span></span>
+            <span style="color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" class="type-body-lg">HYPE has no liquidation price right now — cross margin covers it with your spot USDC.</span>
+          </span>
+        </a>
+      </section>
+    </div>
+    </sc-if>
+
+    <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+    <div style="align-self:center;width:100%;max-width:880px;box-sizing:border-box;padding:96px 24px 48px;display:flex;flex-direction:column;gap:32px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
+        <h1 style="margin:0;font-weight:600;letter-spacing:-.01em" class="type-display-sm">Put a bot on watch</h1>
+        <p style="margin:0;max-width:520px;color:var(--muted-foreground)" class="type-body-lg">Bots research the market, watch your account and report back on a schedule. They only read — anything that moves funds needs your approval on your phone.</p>
+      </div>
+      <sc-if value="{{ signedOut }}" hint-placeholder-val="{{ false }}">
+      <div style="align-self:center;width:100%;max-width:720px;display:flex;flex-direction:column;gap:10px;padding:14px;box-sizing:border-box;border-radius:var(--radius-surface);background:var(--fill-2);box-shadow:0 0 0 1px var(--input-well-edge)">
+        <span style="min-height:48px" class="type-body-lg">How close is my HYPE position to liquidation?</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="flex:1;color:var(--text-3)" class="type-caption">You’ll log in first. Your message is sent right after.</span>
+          <a href="web-login.dc.html" aria-label="Send" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-full);background:var(--primary);color:var(--primary-foreground)" style-hover="opacity:.9"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg></a>
+        </div>
+      </div>
+      </sc-if>
+      <div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:12px">
+        <sc-for list="{{ templates }}" as="t" hint-placeholder-count="3">
+          <div style="display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:var(--radius-surface);background:var(--fill-2)">
+            <dc-import name="MobileBotAvatar" shape="{{ t.shape }}" color="{{ t.color }}" size="{{ 40 }}" hint-size="40px,40px"></dc-import>
+            <div style="display:flex;flex-direction:column;gap:2px">
+              <span style="font-weight:500" class="type-body-lg">{{ t.name }}</span>
+              <span style="color:var(--muted-foreground)" class="type-label">{{ t.when }}</span>
+            </div>
+            <p style="margin:0;flex:1;color:var(--muted-foreground)" class="type-body-lg">{{ t.desc }}</p>
+            <span style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:8px"><a href="web-bot-example.dc.html" style="height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);box-shadow:0 0 0 1px var(--border);color:var(--foreground);font-weight:500" style-hover="background:var(--fill)" class="type-label">See example</a><a href="{{ useHref }}" style="height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:500" style-hover="opacity:.9" class="type-label">Use template</a></span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:16px">
+        <a href="{{ scratchHref }}" style="height:32px;padding:0 14px;display:flex;align-items:center;gap:6px;border-radius:var(--radius-control);box-shadow:0 0 0 1px var(--border);color:var(--foreground);font-weight:500" style-hover="background:var(--fill)" class="type-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Start from scratch</a>
+        <span style="color:var(--muted-foreground)" class="type-label">Each template comes with a routine you can change or turn off any time.</span>
+      </div>
+      <span style="align-self:center;color:var(--muted-foreground);text-align:center" class="type-label">No setup needed — bots work right away, with a daily usage limit. Want no limit? Use your own API key in <a href="web-bot-settings.dc.html" style="color:var(--info)">Bot settings</a>.</span>
+    </div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"variant":{"editor":"enum","options":["home","empty","signedOut"],"default":"home"},"chrome":{"editor":"enum","options":["desktop","browser"],"default":"desktop"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    // signedOut（ADR-0239 §9）：未登录也能看模板与示例对话，发送 / 用模板时才去登录
+    const signedOut = this.props.variant === "signedOut";
+    const empty = this.props.variant === "empty" || signedOut;
+    return {
+      // 同 web-bot-chat 页头：ghost 图标钮 + aria-label / title，asChild 保留板间跳转
+      headerActions: React.createElement(Berth.Button, { asChild: true, variant: "ghost", size: "icon" },
+        React.createElement("a", { href: "web-bot-settings.dc.html", "aria-label": "Bot settings", title: "Bot settings" },
+          React.createElement("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+            React.createElement("path", { d: "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" }),
+            React.createElement("circle", { cx: 12, cy: 12, r: 3 })))),
+      theme: berthWebTheme(this), chrome: this.props.chrome ?? "desktop",
+      home: !empty, empty, signedOut, signedIn: !signedOut, noBots: empty,
+      useHref: signedOut ? "web-login.dc.html" : "web-bot-chat.dc.html",
+      scratchHref: signedOut ? "web-login.dc.html" : "web-bot-new.dc.html",
+      templates: [
+        { name: "Morning Brief", shape: "bell", color: "amber", when: "Every day 08:00", desc: "Prices, funding, your liquidation distances and headlines." },
+        { name: "Risk Watch", shape: "shield", color: "indigo", when: "Every 5 minutes", desc: "Speaks up only when your account needs attention." },
+        { name: "Trade Review", shape: "pie", color: "violet", when: "Sundays 20:00", desc: "Your week’s fills, PnL, fees and what to look at next." },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

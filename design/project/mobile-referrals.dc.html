@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Referrals · 入口：/join 深链</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Referrals" hint-size="402px,108px"></dc-import><a href="mobile-portfolio.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 24px">
+<div style="height: 108px"></div><div style="padding: 4px 16px 0; display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; color: var(--muted-foreground)">Refer users to earn rewards.</span><div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px"><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="regular" full="{{ yes }}" label="Enter Code" hint-size="100%,34.33px"></dc-import><a href="mobile-referrals-sheet-enter-code.dc.html" aria-label="Enter Code" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="regular" full="{{ yes }}" label="Create Code" hint-size="100%,34.33px"></dc-import><a href="mobile-referrals-sheet-create-code.dc.html" aria-label="Create Code" style="position: absolute; inset: 0"></a></div></div><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Claim Rewards" hint-size="100%,50.33px"></dc-import><dc-import name="MobileStat" label="Traders Referred" value="3" size="xl" mono="{{ yes }}" variant="card" hint-size="100%,41px"></dc-import><dc-import name="MobileStat" label="Rewards Earned" value="$41.20" size="xl" mono="{{ yes }}" variant="card" hint-size="100%,41px"></dc-import><dc-import name="MobileStat" label="Claimable Rewards" value="$12.08" size="xl" mono="{{ yes }}" variant="card" hint-size="100%,41px"></dc-import><dc-import name="MobileLineTabs" items="Referrals,Legacy Reward History" selected="Referrals" hint-size="100%,30px"></dc-import><div style="padding: 14px; border-radius: var(--rad-card); background: var(--card); display: flex; flex-direction: column; gap: 0px"><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 14px; font-weight: 700; color: var(--foreground)">0x31ca…ec7a</span><dc-import name="MobileRow" label="Date Joined" value="2026-09-12" tone="default" hint-size="100%,36px"></dc-import><dc-import name="MobileRow" label="Total Volume" value="$214,330" tone="default" hint-size="100%,36px"></dc-import><dc-import name="MobileRow" label="Fees Paid" value="$96.45" tone="default" hint-size="100%,36px"></dc-import><dc-import name="MobileRow" label="Your Rewards" value="$9.64" tone="default" hint-size="100%,36px"></dc-import></div></div>
+</div>
+
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthTheme(this), yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

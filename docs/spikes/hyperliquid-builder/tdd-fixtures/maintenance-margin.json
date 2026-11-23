@@ -1,0 +1,65 @@
+{
+  "formula": {
+    "MMR": "0.5 / maxLeverageAtTier",
+    "MM": "MMR * notionalPositionValue"
+  },
+  "doc_source": "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margining + https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margin-tiers",
+  "note": "HL 文档：maintenance margin = half of initial margin at max leverage. 例 max leverage 50x → MMR = 0.5/50 = 1.25%. 范围 1.25%（40x）~ 16.7%（3x）",
+  "cases": [
+    {
+      "label": "BTC tier 1, max lev 50 → MMR 1.25%",
+      "inputs": {
+        "maxLeverageAtTier": 50,
+        "notionalPositionValue": "5000"
+      },
+      "expected": {
+        "maintenanceMarginRate": "0.0125",
+        "maintenanceMargin": "62.5"
+      }
+    },
+    {
+      "label": "ETH tier 1, max lev 50 → MMR 1.25%",
+      "inputs": {
+        "maxLeverageAtTier": 50,
+        "notionalPositionValue": "10000"
+      },
+      "expected": {
+        "maintenanceMarginRate": "0.0125",
+        "maintenanceMargin": "125"
+      }
+    },
+    {
+      "label": "Mid-cap altcoin max lev 20 → MMR 2.5%",
+      "inputs": {
+        "maxLeverageAtTier": 20,
+        "notionalPositionValue": "1000"
+      },
+      "expected": {
+        "maintenanceMarginRate": "0.025",
+        "maintenanceMargin": "25"
+      }
+    },
+    {
+      "label": "Long-tail asset max lev 5 → MMR 10%",
+      "inputs": {
+        "maxLeverageAtTier": 5,
+        "notionalPositionValue": "1000"
+      },
+      "expected": {
+        "maintenanceMarginRate": "0.1",
+        "maintenanceMargin": "100"
+      }
+    },
+    {
+      "label": "Edge: max lev 3 → MMR 16.6666%（HL 文档明示边界）",
+      "inputs": {
+        "maxLeverageAtTier": 3,
+        "notionalPositionValue": "1000"
+      },
+      "expected": {
+        "maintenanceMarginRate": "0.16666666666666666",
+        "maintenanceMargin": "166.66666666666666"
+      }
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+{
+  "formula": "liq_price = price - side * margin_available / position_size / (1 - l * side)",
+  "definitions": {
+    "side": "1 for long, -1 for short",
+    "l": "1 / MAINTENANCE_LEVERAGE where MAINTENANCE_LEVERAGE = 1 / MMR",
+    "margin_available_cross": "account_value - maintenance_margin_required",
+    "margin_available_isolated": "isolated_margin - maintenance_margin_required"
+  },
+  "doc_source": "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/liquidations#computing-liquidation-price",
+  "warning": "expected 数字由手工应用公式生成；Phase 2 实施时用 HL testnet 实际开仓 + 查询 liqPrice 复验至少 2 个 case",
+  "cases": [
+    {
+      "label": "BTC long 0.1 @ 50000, 10x isolated, max lev 50",
+      "inputs": {
+        "side": "long",
+        "entryPrice": "50000",
+        "positionSize": "0.1",
+        "leverage": 10,
+        "isMargined": "isolated",
+        "isolatedMargin": "500",
+        "maxLeverageAtTier": 50
+      },
+      "expected": {
+        "notional": "5000",
+        "maintenanceMarginRate": "0.0125",
+        "maintenanceMargin": "62.5",
+        "marginAvailable": "437.5",
+        "l": "0.0125",
+        "liqPrice": "45569.6202531646"
+      }
+    },
+    {
+      "label": "ETH short 1 @ 3000, 5x isolated, max lev 50",
+      "inputs": {
+        "side": "short",
+        "entryPrice": "3000",
+        "positionSize": "1",
+        "leverage": 5,
+        "isMargined": "isolated",
+        "isolatedMargin": "600",
+        "maxLeverageAtTier": 50
+      },
+      "expected": {
+        "notional": "3000",
+        "maintenanceMarginRate": "0.0125",
+        "maintenanceMargin": "37.5",
+        "marginAvailable": "562.5",
+        "l": "0.0125",
+        "liqPrice": "3555.5555555556"
+      }
+    },
+    {
+      "label": "SOL long 50 @ 200, 5x isolated, max lev 20 (mid-cap)",
+      "inputs": {
+        "side": "long",
+        "entryPrice": "200",
+        "positionSize": "50",
+        "leverage": 5,
+        "isMargined": "isolated",
+        "isolatedMargin": "2000",
+        "maxLeverageAtTier": 20
+      },
+      "expected": {
+        "notional": "10000",
+        "maintenanceMarginRate": "0.025",
+        "maintenanceMargin": "250",
+        "marginAvailable": "1750",
+        "l": "0.025",
+        "liqPrice": "164.1025641026"
+      }
+    },
+    {
+      "label": "BTC long 0.5 @ 60000, 10x cross, account value 6000",
+      "inputs": {
+        "side": "long",
+        "entryPrice": "60000",
+        "positionSize": "0.5",
+        "leverage": 10,
+        "isMargined": "cross",
+        "accountValue": "6000",
+        "maxLeverageAtTier": 50
+      },
+      "expected": {
+        "notional": "30000",
+        "maintenanceMarginRate": "0.0125",
+        "maintenanceMargin": "375",
+        "marginAvailable": "5625",
+        "l": "0.0125",
+        "liqPrice": "48607.5949367089"
+      }
+    },
+    {
+      "label": "BTC long 0.1 @ 50000, 50x isolated (max lev edge)",
+      "inputs": {
+        "side": "long",
+        "entryPrice": "50000",
+        "positionSize": "0.1",
+        "leverage": 50,
+        "isMargined": "isolated",
+        "isolatedMargin": "100",
+        "maxLeverageAtTier": 50
+      },
+      "expected": {
+        "notional": "5000",
+        "maintenanceMarginRate": "0.0125",
+        "maintenanceMargin": "62.5",
+        "marginAvailable": "37.5",
+        "l": "0.0125",
+        "liqPrice": "49620.2531645570"
+      }
+    },
+    {
+      "label": "Low-leverage asset long 100 @ 10, 2x isolated, max lev 3",
+      "inputs": {
+        "side": "long",
+        "entryPrice": "10",
+        "positionSize": "100",
+        "leverage": 2,
+        "isMargined": "isolated",
+        "isolatedMargin": "500",
+        "maxLeverageAtTier": 3
+      },
+      "expected": {
+        "notional": "1000",
+        "maintenanceMarginRate": "0.16666666666666666",
+        "maintenanceMargin": "166.66666666666666",
+        "marginAvailable": "333.3333333333333",
+        "l": "0.16666666666666666",
+        "liqPrice": "6"
+      }
+    },
+    {
+      "label": "ETH short 2 @ 3500, 10x cross, account value 1000",
+      "inputs": {
+        "side": "short",
+        "entryPrice": "3500",
+        "positionSize": "2",
+        "leverage": 10,
+        "isMargined": "cross",
+        "accountValue": "1000",
+        "maxLeverageAtTier": 50
+      },
+      "expected": {
+        "notional": "7000",
+        "maintenanceMarginRate": "0.0125",
+        "maintenanceMargin": "87.5",
+        "marginAvailable": "912.5",
+        "l": "0.0125",
+        "liqPrice": "3950.6172839506"
+      }
+    },
+    {
+      "label": "Edge: very high margin → far liq price (long)",
+      "inputs": {
+        "side": "long",
+        "entryPrice": "50000",
+        "positionSize": "0.1",
+        "leverage": 2,
+        "isMargined": "isolated",
+        "isolatedMargin": "2500",
+        "maxLeverageAtTier": 50
+      },
+      "expected": {
+        "notional": "5000",
+        "maintenanceMarginRate": "0.0125",
+        "maintenanceMargin": "62.5",
+        "marginAvailable": "2437.5",
+        "l": "0.0125",
+        "liqPrice": "25316.4556962025"
+      }
+    }
+  ]
+}

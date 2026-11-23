@@ -1,0 +1,75 @@
+# dev-client 专用：testnet Recent Trades 外链与返回后的只读现场保持。
+# 前提：App 已连接本任务 Metro 且 NetworkConfig 为 testnet；全程不触发交易、签名或钱包动作。
+name: Recent Trade testnet Explorer 往返
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.market-data.observe
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: open-recent-trade-explorer
+  SIGLA_PLATFORM: mobile
+---
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible:
+      id: "trade-active-market"
+      text: ".*ETH-USDC.*"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "chart-active-market"
+      text: ".*ETH-USDC.*"
+    timeout: 30000
+
+# 将 Chart 外层 ScrollView 滚到语言无关的成交 tab，再滚到有效成交入口。
+- scrollUntilVisible:
+    element:
+      id: "chart-tab-trades"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "chart-tab-trades"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: "chart-panel-trades"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "recent-trade-explorer-.*"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "recent-trade-explorer-.*"
+    timeout: 30000
+- takeScreenshot: SIGLA-474-recent-trade-before-explorer
+
+# 激活只读 link 后应打开 testnet Explorer，随后从 Safari 系统 breadcrumb 返回既有 App 进程。
+- tapOn:
+    id: "recent-trade-explorer-.*"
+    index: 0
+- extendedWaitUntil:
+    visible: ".*hyperliquid-testnet[.]xyz.*"
+    timeout: 30000
+- assertNotVisible:
+    id: "chart-active-market"
+- tapOn:
+    id: "breadcrumb"
+- extendedWaitUntil:
+    visible:
+      id: "chart-active-market"
+      text: ".*ETH-USDC.*"
+    timeout: 30000
+
+# 同一成交入口仍在视口中，证明 market/tab/scroll 未丢；等待后仍有 link 证明 feed 持续可用。
+- assertVisible:
+    id: "recent-trade-explorer-.*"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "recent-trade-explorer-.*"
+    timeout: 10000
+- assertNotVisible:
+    id: "order-confirm-sheet"
+- takeScreenshot: SIGLA-474-recent-trade-after-return

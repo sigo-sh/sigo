@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Accounts</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Accounts" hint-size="402px,108px"></dc-import><a href="mobile-portfolio.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a><!-- 搜索框挂 Header sub 槽常驻（AccountsScreen.tsx sub）：不随列表滚动 --><div style="padding: 0 16px 12px; background: var(--background)"><dc-import name="MobileSearchField" placeholder="Search name or address" hint-size="100%,44px"></dc-import></div></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 96px">
+<div style="height: 164px"></div><div style="padding: 4px 16px 0; display: flex; flex-direction: column; gap: 10px"><div style="position: relative; "><div style="display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: var(--card)"><svg viewBox="0 0 6 6" width="36" height="36" style="flex-shrink: 0; border-radius: 999px; background: #2c2240" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="1" height="1" fill="#e98bd0"></rect><rect x="4" y="0" width="1" height="1" fill="#e98bd0"></rect><rect x="0" y="1" width="1" height="1" fill="#e98bd0"></rect><rect x="5" y="1" width="1" height="1" fill="#e98bd0"></rect><rect x="1" y="1" width="1" height="1" fill="#e98bd0"></rect><rect x="4" y="1" width="1" height="1" fill="#e98bd0"></rect><rect x="2" y="1" width="1" height="1" fill="#e98bd0"></rect><rect x="3" y="1" width="1" height="1" fill="#e98bd0"></rect><rect x="1" y="3" width="1" height="1" fill="#e98bd0"></rect><rect x="4" y="3" width="1" height="1" fill="#e98bd0"></rect><rect x="2" y="3" width="1" height="1" fill="#e98bd0"></rect><rect x="3" y="3" width="1" height="1" fill="#e98bd0"></rect><rect x="2" y="4" width="1" height="1" fill="#e98bd0"></rect><rect x="3" y="4" width="1" height="1" fill="#e98bd0"></rect><rect x="0" y="5" width="1" height="1" fill="#e98bd0"></rect><rect x="5" y="5" width="1" height="1" fill="#e98bd0"></rect><rect x="2" y="5" width="1" height="1" fill="#e98bd0"></rect><rect x="3" y="5" width="1" height="1" fill="#e98bd0"></rect></svg><span style="flex: 1; display: flex; flex-direction: column"><span style="display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700">Account 1</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 11px; font-weight: 400; color: var(--text-3)">0x072b…99a1</span></span><div style="position: relative; "><dc-import name="MobileIconButton" icon="ellipsis-vertical" size="32" tone="muted" label="More" hint-size="32px,32px"></dc-import><a href="mobile-account.dc.html" aria-label="Account details" style="position: absolute; inset: 0"></a></div></div><a href="mobile-portfolio.dc.html" aria-label="Switch to Account 1" style="position: absolute; inset: 0"></a></div><div style="display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: var(--fill)"><svg viewBox="0 0 6 6" width="36" height="36" style="flex-shrink: 0; border-radius: 999px; background: #ef7f7a" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="1" height="1" fill="#2b1a1a"></rect><rect x="4" y="0" width="1" height="1" fill="#2b1a1a"></rect><rect x="2" y="0" width="1" height="1" fill="#2b1a1a"></rect><rect x="3" y="0" width="1" height="1" fill="#2b1a1a"></rect><rect x="0" y="1" width="1" height="1" fill="#2b1a1a"></rect><rect x="5" y="1" width="1" height="1" fill="#2b1a1a"></rect><rect x="0" y="2" width="1" height="1" fill="#2b1a1a"></rect><rect x="5" y="2" width="1" height="1" fill="#2b1a1a"></rect><rect x="1" y="2" width="1" height="1" fill="#2b1a1a"></rect><rect x="4" y="2" width="1" height="1" fill="#2b1a1a"></rect><rect x="2" y="3" width="1" height="1" fill="#2b1a1a"></rect><rect x="3" y="3" width="1" height="1" fill="#2b1a1a"></rect><rect x="0" y="4" width="1" height="1" fill="#2b1a1a"></rect><rect x="5" y="4" width="1" height="1" fill="#2b1a1a"></rect><rect x="1" y="5" width="1" height="1" fill="#2b1a1a"></rect><rect x="4" y="5" width="1" height="1" fill="#2b1a1a"></rect><rect x="2" y="5" width="1" height="1" fill="#2b1a1a"></rect><rect x="3" y="5" width="1" height="1" fill="#2b1a1a"></rect></svg><span style="flex: 1; display: flex; flex-direction: column"><span style="display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700">Imported Account 1<dc-import name="MobileTag" label="Private key" hint-size="64px,18px"></dc-import><dc-import name="MobileIcon" icon-name="checkmark" size="14" color="var(--foreground)" hint-size="14px,14px"></dc-import></span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 11px; font-weight: 400; color: var(--text-3)">0x7fea…d824</span></span><div style="position: relative; "><dc-import name="MobileIconButton" icon="ellipsis-vertical" size="32" tone="muted" label="More" hint-size="32px,32px"></dc-import><a href="mobile-account.dc.html" aria-label="Account details" style="position: absolute; inset: 0"></a></div></div></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 16px 34px; border-top: 1px solid var(--hair); background: var(--background)"><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Add account" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-add.dc.html" aria-label="Add account" style="position: absolute; inset: 0"></a></div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthTheme(this), yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

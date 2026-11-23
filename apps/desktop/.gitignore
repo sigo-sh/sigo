@@ -1,0 +1,5 @@
+/test-results/
+/playwright-report/
+/native/build/
+/extension/dist/
+/extension/test-results/

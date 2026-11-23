@@ -1,0 +1,37 @@
+# dev-client 简中 Markets 只读导航 flow；App 需已切换并持久化为 zh-CN。锚点说明见 markets-nav.devclient.yaml。
+name: 简中 Markets 行情列表可见
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.market-data.observe
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: observe-live-market-zh-cn
+  SIGLA_PLATFORM: mobile
+---
+# Maestro 在 iOS 27 无法稳定收起原生搜索键盘；直接深链 All markets。
+# Search → Browse all 的真实导航由 mobile-performance/*.ad 覆盖。
+- openLink: "sigla-testnet://all-markets"
+
+# 1) 一级 tab 行渲染，切到 Crypto（永续）页，BTC 行可见
+- assertVisible: "加密货币"
+- assertVisible: "现货"
+- tapOn:
+    id: "all-markets-tab-crypto"
+- tapOn:
+    id: "all-markets-subtab-crypto-all"
+- assertVisible:
+    id: "all-markets-row-BTC"
+- takeScreenshot: 01-markets-zh-cn-perp
+
+# 2) 切 Spot 页，BTC 行随换页离场
+- tapOn:
+    id: "all-markets-tab-spot"
+- assertNotVisible:
+    id: "all-markets-row-BTC"
+- takeScreenshot: 02-markets-zh-cn-spot
+
+# 3) 切回 Crypto，BTC 行回来
+- tapOn:
+    id: "all-markets-tab-crypto"
+- assertVisible:
+    id: "all-markets-row-BTC"
+- takeScreenshot: 03-markets-zh-cn-back-to-perp

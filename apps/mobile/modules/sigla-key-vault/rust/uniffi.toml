@@ -1,0 +1,8 @@
+[bindings.swift]
+# 生成的 swift 文件直接作为 pod source_files 编进 SiglaKeyVault pod；FFI C 模块名独立
+ffi_module_name = "SiglaKeyVaultFFI"
+module_name = "SiglaKeyVaultCore"
+
+[bindings.kotlin]
+package_name = "pro.sigla.keyvault.core"
+cdylib_name = "sigla_key_vault"

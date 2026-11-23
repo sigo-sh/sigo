@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Switch version</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-deployment" theme="{{ theme }}" mode="{{ mode }}" status="running" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-deployment.dc.html" aria-label="Close" style="position: absolute; inset: 0; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" aria-label="Switch version" style="box-shadow: var(--elevation-modal); position: absolute; left: 0; right: 0; bottom: 0; max-height: 820px; overflow-y: auto; scrollbar-width: none; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative; "><dc-import name="MobileSheetHeader" title="Switch version" hint-size="100%,52px"></dc-import><a href="mobile-deployment.dc.html" aria-label="Close Switch version" style="position: absolute; inset: 0"></a></div>
+<div style="padding: 0 16px 0; display: flex; flex-direction: column; gap: 14px">
+<span style="display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 18px; color: var(--muted-foreground)"><span style="flex: 1; min-width: 0">Same run configuration, new script version.</span><button type="button" aria-label="About what happens when you switch" onClick="{{ infoWhat }}" style="flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 0; padding: 0; border: none; background: transparent; color: inherit"><dc-import name="MobileIcon" icon-name="information-circle-outline" size="15" color="var(--text-3)" hint-size="15px,15px"></dc-import></button></span>
+<div role="radiogroup" aria-label="Versions" style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><sc-for list="{{ versions }}" as="v" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{ v.selected }}" aria-disabled="{{ v.current }}" onClick="{{ v.pick }}" style="{{ v.rowStyle }}"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="display: flex; align-items: center; gap: 6px"><span style="font-size: 16px; line-height: 21px; font-weight: 700; color: {{ v.labelColor }}">{{ v.label }}</span><sc-if value="{{ v.current }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileTag" label="Current" hint-size="52px,18px"></dc-import></sc-if></span><span style="font-size: 12px; line-height: 16px; color: var(--text-3)">{{ v.sub }}</span></span><sc-if value="{{ v.selected }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIcon" icon-name="checkmark" size="18" color="var(--primary)" hint-size="18px,18px"></dc-import></sc-if></button></sc-for></div>
+<div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="{{ cta }}" hint-size="100%,50.33px"></dc-import><a href="mobile-deployment.dc.html" aria-label="{{ cta }}" style="position: absolute; inset: 0"></a></div>
+</div>
+</div>
+<sc-if value="{{ infoOpen }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; inset: 0; z-index: 60"><dc-import name="MobileInfoSheet" title="{{ infoTitle }}" description="{{ infoText }}" hint-size="402px,874px"></dc-import><button type="button" aria-label="Close {{ infoTitle }}" onClick="{{ closeInfo }}" style="position: absolute; inset: 0; border: none; background: transparent"></button></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "mode": {"editor": "enum", "options": ["paper", "live"], "default": "live"}, "info": {"editor": "enum", "options": ["none", "what"], "default": "none"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 换版本（spec §5「换版本」、§11.6；BERTH-1879 / BERTH-2038）：只能换同一个脚本的版本，运行配置不变；沿用账户与持仓、脚本 state 清零、重新预热，
+    // 下一根收盘起生效；撤未成交开仓单、保留待成交平仓单；旧离场单继续保护当前仓位，直到新版本同 id 替换、取消或该仓位平掉。
+    // 实盘换版本只在手机上（§11.7），本屏即手机。行可点选（当前版本不可选），勾 = primary（同 ChoiceSheet）。
+    const live = (this.props.mode ?? 'live') === 'live';
+    const list = live ? [
+      { label: 'Version 5', sub: 'Saved Nov 7 · Backtest on BTC 1h: +14.2%' },
+      { label: 'Version 4', sub: 'Saved Nov 6 · Backtest on BTC 1h: +9.8%' },
+      { label: 'Version 3', sub: 'Saved Nov 5 · Running now', current: true },
+      { label: 'Version 2', sub: 'Saved Nov 1 · Backtest on BTC 1h: +6.1%' },
+    ] : [
+      { label: 'Version 4', sub: 'Saved Nov 7 · Backtest on ETH 15m: +11.3%' },
+      { label: 'Version 3', sub: 'Saved Oct 28 · Not backtested yet' },
+      { label: 'Version 2', sub: 'Saved Oct 4 · Running now', current: true },
+      { label: 'Version 1', sub: 'Saved Oct 2 · Backtest on ETH 15m: +3.4%' },
+    ];
+    const sel = this.state.sel ?? 0;
+    const versions = list.map((v, i) => {
+      const current = !!v.current;
+      const selected = i === sel && !current;
+      return { ...v, current, selected, pick: () => { if (!current) this.setState({ sel: i }); }, labelColor: current ? 'var(--text-3)' : selected ? 'var(--primary)' : 'var(--foreground)', rowStyle: 'width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: none; border-bottom: ' + (i === list.length - 1 ? 'none' : '1px solid var(--hair)') + '; background: transparent; text-align: left; font-family: inherit; color: inherit' };
+    });
+    const target = versions.find((v) => v.selected) ?? versions[0];
+    const notes = live ? [
+      'Unfilled entry orders are cancelled. Pending closes are kept.',
+      'Old exit orders keep protecting your position until the new version replaces them, cancels them, or the position closes.',
+      'The new version warms up on recent candles, then trades from the next 1h close.',
+    ] : [
+      'Your simulated balance and position carry over.',
+      'Unfilled entry orders are cancelled. Pending closes are kept.',
+      'Exit orders keep protecting the position until the new version replaces them, cancels them, or the position closes.',
+      'The script’s state resets. It warms up on recent candles, then trades from the next 15m close.',
+    ];
+    const INFO = { what: ['What happens when you switch', notes.join(' ')] };
+    const propInfo = this.props.info ?? 'none';
+    const infoKey = this.state && this.state.info !== undefined && this.state.infoFrom === propInfo ? this.state.info : propInfo;
+    const openInfo = (k) => () => this.setState({ info: k, infoFrom: propInfo });
+    const infoNow = INFO[infoKey] ?? null;
+    return {
+      theme: berthTheme(this), yes: true, no: false,
+      infoOpen: !!infoNow, infoTitle: infoNow ? infoNow[0] : '', infoText: infoNow ? infoNow[1] : '', closeInfo: () => this.setState({ info: 'none', infoFrom: propInfo }), infoWhat: openInfo('what'),
+      mode: live ? 'live' : 'paper', name: live ? 'BTC Trend Rider' : 'ETH Mean Revert',
+      versions,
+      cta: 'Switch to ' + target.label.toLowerCase(),
+    };
+  }
+}
+</script>
+</body>
+</html>

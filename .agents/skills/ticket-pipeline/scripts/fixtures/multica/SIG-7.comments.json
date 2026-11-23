@@ -1,0 +1,12 @@
+[
+  {
+    "id": "01a1e4a5-1af8-77d2-8d6b-8444af91f2df",
+    "issue_id": "01a1e491-c683-70a4-8cfc-50f87b6bf2b7",
+    "parent_id": null,
+    "author_type": "member",
+    "type": "comment",
+    "content": "## 证据（SIG-7）\n\n提交：`8fc5ee8e6` feat(tooling): tracker 翻译层改写为 Multica + Multica 建票 hook (SIG-7)，已合入集成分支 `feat/sig-6-multica-tracker`（未 push）。\n\n- 手册 `docs/agents/issue-tracker.md` 整篇重写：安装 / `setup self-host` / 登录 / 验证；建票契约；读票、评论、状态、标签、父子、stage、分页；frontier jq；publish / fetch 两节；冻结存档表加 Linear `SIGLA-<n>`；保留「手写别跑 setup」警告；在途 Linear 流水线一节。\n- 已知 CLI 坑：`create --output json` 非法 JSON → `issue get`；`--project` 不认名字 Sigla；`--*-file` 出 cwd 须 `--allow-external-file`。\n- `docs/agents/triage-labels.md` 按 D4 重写，`bug` → `Bug`，状态按 key。\n- hook `.claude/hooks/pre-bash-multica-create.sh` + `pnpm tracker:multica-hook:fixtures`：10 红 13 绿，23/23 过（hook 不存在时全部 exit 127 红）。\n- settings 加 `Bash(multica:*)` 并注册 hook；Linear hook 与 `Bash(linear:*)` 保留（删除归 SIG-15）。\n- 偏差：hook 额外认 `--assignee-picker`（CLI 自带快捷负责人参数）；引号内 `; & |` 只会误拦不会漏拦。\n- 本票收尾即按手册命令执行：`issue update --description-file`（勾 AC）→ `issue comment add --content-file` → `issue status done`。",
+    "created_at": "2026-11-16T13:56:28Z",
+    "resolved_at": null
+  }
+]

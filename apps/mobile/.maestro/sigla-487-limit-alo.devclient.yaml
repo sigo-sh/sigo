@@ -1,0 +1,139 @@
+# SIGLA-487：Limit 输入精度拒绝与 ALO crossing 逐侧反馈。
+# 合法 Sell 只打开 confirmation，不点击最终 Confirm。
+name: SIGLA-487 Limit ALO 与输入拒绝
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.estimate
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: review-order-estimate
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/sigla-487-dual-english-setup.yaml
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "order-submit-buy"
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-reduce-only"
+    direction: DOWN
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "order-reduce-only"
+        text: ".*checkbox, checked.*"
+    commands:
+      - tapOn:
+          id: "order-reduce-only"
+          point: "5%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "order-reduce-only"
+      text: ".*unchecked.*"
+    timeout: 5000
+
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "99999.1"
+- assertVisible:
+    id: "order-input-feedback"
+    text: ".*Price precision exceeds this market's tick size.*"
+- eraseText: 20
+- inputText: "99999"
+- assertNotVisible:
+    id: "order-input-feedback"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.001"
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+
+- scrollUntilVisible:
+    element:
+      id: "order-time-in-force"
+    direction: DOWN
+    timeout: 10000
+# 选档走 sheet（稿 L1558 → L2673）：已在该档时 sheet 不会关（ticket 判为「未改变」），
+# 故先读标签，仅在需要换档时才开 sheet。
+- runFlow:
+    when:
+      notVisible:
+        id: "order-time-in-force"
+        text: ".*ALO.*"
+    commands:
+      - tapOn:
+          id: "order-time-in-force"
+      - extendedWaitUntil:
+          visible:
+            id: "order-time-in-force-sheet"
+          timeout: 5000
+      - tapOn:
+          id: "order-time-in-force-alo"
+      - extendedWaitUntil:
+          notVisible:
+            id: "order-time-in-force-sheet"
+          timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "order-time-in-force"
+      text: ".*ALO.*"
+    timeout: 5000
+# ALO crossing 不静默：按钮保持可点、文案不变，点了之后内核统一走 toast 主原因 + 聚焦价格框
+# （SIGLA-962 后行为，SIGLA-1270 对齐官方 toast 长句）。
+- assertVisible:
+    id: "order-submit-buy"
+    text: ".*Buy / Long.*"
+    enabled: true
+- tapOn:
+    id: "order-submit-buy"
+- extendedWaitUntil:
+    visible: ".*Post-only order price must be lower than the best ask price to avoid immediately matching.*"
+    timeout: 5000
+- assertNotVisible:
+    id: "order-confirm-sheet"
+- assertVisible:
+    id: "order-submit-sell"
+    text: ".*Sell / Short.*"
+    enabled: true
+- tapOn:
+    id: "order-submit-sell"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: sigla-487-05-alo-crossing-and-legal-sell-confirm
+# 止于 confirmation，不点击 Confirm。

@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""sigla connectors list | sigla connectors call <tool> [--json '<args>'] (ADR-0300 §2)."""
+
+import argparse
+import json
+import sys
+
+import sigla
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(
+        prog="sigla",
+        description="Read the user's connected services from the Sigla cloud computer.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    connectors = commands.add_parser("connectors", help="Call read tools of connected services.")
+    actions = connectors.add_subparsers(dest="action", required=True)
+    listing = actions.add_parser("list", help="List the read tools this bot may call.")
+    listing.add_argument("--json", action="store_true", help="Print the full list as JSON.")
+    calling = actions.add_parser("call", help="Call a read tool and print its result as JSON.")
+    calling.add_argument("tool", help="Tool name, e.g. notion__search_pages.")
+    calling.add_argument("--json", dest="args", default="{}", help="Tool arguments as a JSON object.")
+    options = parser.parse_args(argv)
+
+    try:
+        if options.action == "list":
+            tools = sigla.list_tools()
+            if options.json:
+                print(json.dumps(tools, indent=2, ensure_ascii=False))
+            elif not tools:
+                print("No connected services are available to this bot.")
+            else:
+                for tool in tools:
+                    summary = tool["description"].split(". ")[0].rstrip(".")
+                    connections = tool.get("connections") or []
+                    suffix = f"  [connection: {', '.join(connections)}]" if len(connections) > 1 else ""
+                    print(f"{tool['tool']}  {summary}{suffix}")
+            return 0
+        try:
+            args = json.loads(options.args)
+        except ValueError:
+            print("sigla: --json must be a JSON object", file=sys.stderr)
+            return 2
+        if not isinstance(args, dict):
+            print("sigla: --json must be a JSON object", file=sys.stderr)
+            return 2
+        print(json.dumps(sigla.call(options.tool, args), indent=2, ensure_ascii=False))
+        return 0
+    except sigla.SiglaError as error:
+        print(json.dumps({"error": error.code, "message": error.message}), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,32 @@
+.idea
+.vscode
+dist
+*node_modules
+/yarn.lock
+.DS_Store
+coverage
+.cursor
+.augment
+.webpack-cache
+.history/
+.turbo
+.tanstack
+perf-reports/
+# 包体预算闸的 chunk→模块清单（构建分析产物，不发布；apps/web/scripts/bundle-stats-plugin.mjs）
+.bundle-stats/
+
+# Lingui 编译产物（@lingui/vite-plugin 运行时编译 .po，无需提交 compile 输出）
+src/locales/lingui/**/messages.js
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/e2e/.auth/
+
+# Cloudflare wrangler 本地缓存（deploy 期产物）
+.wrangler/
+
+# 存量本地密钥文件：服务端已搬去 apps/server（ADR-0083 D1/D2），本壳不再读它；
+# 保留 ignore 只为兜住各人机器上的旧 .dev.vars，别让它某天被误提交。
+.dev.vars

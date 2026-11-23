@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Chats · Signed out</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 110px">
+<!-- 顶栏（ADR-0286 §2 §7，BERTH-2349）：左访客头像触发件（开抽屉）· 中 Chats；未登录不给 ＋（同现行 BotTopBar：＋ 只在会话列表态出现，五项都要先登录） --><div style="position: relative"><dc-import name="MobileHeader" title="Chats" back="{{ no }}" hint-size="402px,108px"></dc-import><div style="position: absolute; left: 16px; top: 59px"><span style="position: relative; display: flex"><dc-import name="MobileAvatarTrigger" state="guest" hint-size="44px,44px"></dc-import><a href="mobile-drawer.dc.html" aria-label="Open menu, not logged in" style="position: absolute; inset: 0; border-radius: 999px"></a></span></div></div><div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 20px 0; text-align: center"><span style="width: 49px; height: 49px; border-radius: 14px; background: var(--fill-3); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="chatbubbles-outline" size="24" color="var(--text-3)" hint-size="24px,24px"></dc-import></span><span style="margin-top: 4px; font-size: 16px; font-weight: 700">Meet your Berth Bot</span><span style="font-size: 14px; line-height: 19px; color: var(--muted-foreground)">A teammate that watches markets, checks your risk and reports back. No setup needed.</span></div>
+<div style="padding: 20px 16px 0; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Try asking</span><div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px"><button type="button" style="border: none; padding: 10px 14px; border-radius: 999px; background: var(--card); color: var(--foreground); font-family: inherit; font-size: 14px; line-height: 18px; font-weight: 500">How are my positions doing?</button><button type="button" style="border: none; padding: 10px 14px; border-radius: 999px; background: var(--card); color: var(--foreground); font-family: inherit; font-size: 14px; line-height: 18px; font-weight: 500">What moved overnight?</button></div></div>
+<div style="padding: 20px 0 0"><span style="display: block; padding: 0 16px 6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Templates</span><div style="position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--hair)"><dc-import name="MobileBotAvatar" shape="bell" color="amber" size="44" hint-size="44px,44px"></dc-import><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; line-height: 21px; font-weight: 700">Morning Brief</span><span style="font-size: 13px; line-height: 17px; color: var(--muted-foreground)">Daily 08:00 · prices, funding, your risk</span></span><span style="font-size: 14px; font-weight: 600; color: var(--primary)">See example</span><a href="mobile-bot-example.dc.html" aria-label="See Morning Brief example" style="position: absolute; inset: 0"></a></div><div style="position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--hair)"><dc-import name="MobileBotAvatar" shape="shield" color="indigo" size="44" hint-size="44px,44px"></dc-import><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; line-height: 21px; font-weight: 700">Risk Watch</span><span style="font-size: 13px; line-height: 17px; color: var(--muted-foreground)">Every 5 min · speaks up when needed</span></span><span style="font-size: 14px; font-weight: 600; color: var(--primary)">See example</span><a href="mobile-bot-example.dc.html" aria-label="See Risk Watch example" style="position: absolute; inset: 0"></a></div><div style="position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--hair)"><dc-import name="MobileBotAvatar" shape="pie" color="violet" size="44" hint-size="44px,44px"></dc-import><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; line-height: 21px; font-weight: 700">Trade Review</span><span style="font-size: 13px; line-height: 17px; color: var(--muted-foreground)">Sundays · your week in review</span></span><span style="font-size: 14px; font-weight: 600; color: var(--primary)">See example</span><a href="mobile-bot-example.dc.html" aria-label="See Trade Review example" style="position: absolute; inset: 0"></a></div></div></div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 86px"><div style="position: relative; "><dc-import name="MobileChatComposer" placeholder="Ask a bot anything" send-label="Send" stop-label="Stop" busy="{{ no }}" hint-size="100%,102px"></dc-import><a href="mobile-bot-sign-in.dc.html" aria-label="Send — log in first" style="position: absolute; right: 12px; top: 8px; width: 48px; height: 48px"></a></div><span style="display: block; padding: 0 16px; margin-top: -26px; font-size: 12px; line-height: 16px; color: var(--text-3); text-align: center">You’ll log in first. Your message is sent right after.</span></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 24px"><dc-import name="MobileTabBar" active="Bot" hint-size="100%,62px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthTheme(this), yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

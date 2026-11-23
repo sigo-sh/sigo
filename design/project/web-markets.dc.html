@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Markets</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-sidebar" theme="{{ theme }}" chrome="{{ chrome }}" active="markets" hint-size="248px,100%"></dc-import>
+  <main data-template="index" data-thin-scroll style="flex:1;min-width:0;margin:var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;border-radius:var(--radius-surface);background:var(--card);overflow-y:auto;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:sticky;top:0;z-index:5;background:var(--card)"><x-import component-from-global-scope="Berth.PageHeader" title="Markets" actions="{{ headerActions }}" toolbar="{{ headerToolbar }}" hint-size="100%,96px"></x-import></div>
+    <div style="box-sizing:border-box;width:100%;padding:16px var(--page-x) 48px;display:flex;flex-direction:column;gap:16px">
+
+      <section aria-label="Movers" style="display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:12px">
+        <sc-for list="{{ movers }}" as="m" hint-placeholder-count="4">
+          <a href="web-trade.dc.html" style="display:flex;flex-direction:column;gap:8px;padding:var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--border)" style-hover="background:var(--fill-3)">
+            <span class="type-label" style="color:var(--muted-foreground)">{{ m.kind }}</span>
+            <span style="display:flex;align-items:flex-end;gap:12px">
+              <span style="flex:1;display:flex;flex-direction:column">
+                <span style="font-weight:600">{{ m.coin }}</span>
+                <span class="type-title" style="font-weight:500;color:{{ m.color }}">{{ m.value }}</span>
+              </span>
+              <svg width="88" height="32" viewBox="0 0 88 32" aria-hidden="true"><path d="{{ m.spark }}" fill="none" stroke="{{ m.color }}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"></path></svg>
+            </span>
+          </a>
+        </sc-for>
+      </section>
+
+      <sc-if value="{{ isPerpish }}" hint-placeholder-val="{{ true }}">
+      <div style="margin:0 calc(var(--page-x) * -1)"><x-import component-from-global-scope="Berth.DataTable" aria-label="Markets" inset="page" columns="{{ overviewColumns }}" data="{{ rows }}" get-row-key="{{ rowKey }}" hint-size="100%,400px"></x-import></div>
+      </sc-if>
+
+      <sc-if value="{{ isFunding }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="type-label" style="display:flex;align-items:center;gap:16px;color:var(--muted-foreground)">
+          <span style="flex:1">Funding rates across exchanges, shown as 8h rates. Arb = the other exchange minus Hyperliquid. — = not listed there.</span>
+          <span style="display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:var(--radius-full);background:var(--short)"></span>Below 0%</span>
+          <span style="display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:var(--radius-full);background:var(--text-3)"></span>0–0.01%</span>
+          <span style="display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:var(--radius-full);background:var(--long)"></span>Above 0.01%</span>
+        </div>
+        <div style="margin:0 calc(var(--page-x) * -1)"><x-import component-from-global-scope="Berth.DataTable" aria-label="Funding comparison" inset="page" columns="{{ fundingColumns }}" data="{{ funding }}" get-row-key="{{ rowKey }}" hint-size="100%,400px"></x-import></div>
+      </div>
+      </sc-if>
+
+      <sc-if value="{{ isOutcomes }}" hint-placeholder-val="{{ false }}">
+      <div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:12px">
+        <sc-for list="{{ outcomes }}" as="o" hint-placeholder-count="3">
+          <a href="web-trade.dc.html" style="display:flex;flex-direction:column;gap:12px;padding:var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--border)" style-hover="background:var(--fill-3)">
+            <span style="font-weight:500">{{ o.q }}</span>
+            <span style="display:flex;align-items:baseline;gap:8px"><span class="type-display-sm" style="font-weight:600">{{ o.chance }}</span><span style="color:var(--muted-foreground)">chance</span><span style="flex:1"></span><span style="color:{{ o.color }}">{{ o.change }}</span></span>
+            <span style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:8px">
+              <span class="type-label" style="height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:color-mix(in oklch, var(--outcome-yes) 16%, transparent);color:var(--outcome-yes);font-weight:500">Yes {{ o.yes }}</span>
+              <span class="type-label" style="height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:color-mix(in oklch, var(--outcome-no) 16%, transparent);color:var(--outcome-no);font-weight:500">No {{ o.no }}</span>
+            </span>
+            <span class="type-label" style="color:var(--muted-foreground)">{{ o.vol }} volume · ends {{ o.ends }}</span>
+          </a>
+        </sc-for>
+      </div>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"tab":{"editor":"enum","options":["favorites","all","crypto","tradfi","spot","outcomes"],"default":"all"},"view":{"editor":"enum","options":["overview","funding"],"default":"overview"},"chrome":{"editor":"enum","options":["desktop","browser"],"default":"desktop"}}'>
+// 行情数字取 mobile Markets 稿与桌面 Bot 稿同一套 testnet 示例值；币种色是数据色
+const PERPS = [
+  ["BTC", "B", "", "40x", "80,886.5", -0.12, "$5.14M", "$12.62M", "0.0013%", "crypto"],
+  ["ETH", "E", "", "25x", "2,365.1", -0.78, "$3.48M", "$8.10M", "0.0013%", "crypto"],
+  ["HYPE", "HY", "", "10x", "76.404", -0.97, "$2.85M", "$4.32M", "0.0013%", "crypto"],
+  ["SOL", "S", "", "10x", "102.18", 0.14, "$335.9K", "$1.08M", "0.0011%", "crypto"],
+  ["DYDX", "X", "", "20x", "0.10957", -2.51, "$243.9K", "$611.2K", "-0.0004%", "crypto"],
+  ["BNB", "BN", "", "10x", "749.76", 1.23, "$179.9K", "$540.3K", "0.0010%", "crypto"],
+  ["XYZ:NVDA", "NV", "", "10x", "182.41", 0.92, "$121.4K", "$388.0K", "0.0008%", "tradfi"],
+  ["DOGE", "D", "", "10x", "0.077386", -0.89, "$49.3K", "$212.7K", "0.0012%", "crypto"],
+  ["ZEC", "Z", "", "10x", "41.82", 4.86, "$41.2K", "$96.5K", "0.0019%", "crypto"],
+  ["XYZ:GOLD", "AU", "", "20x", "2,411.6", 0.31, "$33.8K", "$140.2K", "0.0005%", "tradfi"],
+  ["NEAR", "N", "", "10x", "2.138", -3.12, "$27.5K", "$81.9K", "0.0009%", "crypto"],
+];
+const SPOT = [
+  ["HYPE", "HY", "", "Spot", "76.398", -0.95, "$1.12M", "—", "—", "spot"],
+  ["PURR", "P", "", "Spot", "0.1824", 2.07, "$84.3K", "—", "—", "spot"],
+  ["UBTC", "B", "", "Spot", "80,871.0", -0.13, "$61.0K", "—", "—", "spot"],
+];
+const OUTCOMES = [
+  ["BTC above 81,000 on Oct 31?", "27%", "27¢", "73¢", 0.24, "$18.4K", "Oct 31"],
+  ["ETH above 2,400 on Oct 31?", "48%", "48¢", "52¢", -0.03, "$9.2K", "Oct 31"],
+  ["SOL above 100 on Oct 31?", "55%", "55¢", "45¢", 0.05, "$4.1K", "Oct 31"],
+];
+// 资金费率对比（原 More › Funding Comparison）：Funding 视图换列不换行，跟随分类筛选；8h 费率，null = 该所无此合约
+const FUNDING = [
+  ["BTC", "B", "", "$12.62M", 0.0104, 0.0100, 0.0087, "crypto"],
+  ["ETH", "E", "", "$8.10M", 0.0104, 0.0061, 0.0100, "crypto"],
+  ["HYPE", "HY", "", "$4.32M", 0.0104, 0.0152, 0.0213, "crypto"],
+  ["SOL", "S", "", "$1.08M", 0.0088, -0.0042, 0.0050, "crypto"],
+  ["DYDX", "X", "", "$611.2K", -0.0032, 0.0071, 0.0100, "crypto"],
+  ["BNB", "BN", "", "$540.3K", 0.0080, 0.0045, 0.0062, "crypto"],
+  ["NVDA", "NV", "", "$388.0K", 0.0064, null, null, "tradfi"],
+  ["DOGE", "D", "", "$212.7K", 0.0096, 0.0100, 0.0082, "crypto"],
+  ["GOLD", "AU", "", "$140.2K", 0.0040, null, null, "tradfi"],
+  ["ZEC", "Z", "", "$96.5K", 0.0152, 0.0310, null, "crypto"],
+  ["NEAR", "N", "", "$81.9K", 0.0072, -0.0118, 0.0029, "crypto"],
+];
+const rate = v => v == null ? "—" : v.toFixed(4) + "%";
+const rateColor = v => v == null ? "var(--text-3)" : v < 0 ? "var(--short)" : v > 0.01 ? "var(--long)" : "var(--muted-foreground)";
+const arb = (v, hl) => v == null ? "—" : ((v - hl) > 0 ? "+" : "") + (v - hl).toFixed(4) + "%";
+const arbColor = (v, hl) => v == null ? "var(--text-3)" : v - hl > 0 ? "var(--long)" : v - hl < 0 ? "var(--short)" : "var(--muted-foreground)";
+const spark = (seed, up) => {
+  let v = 16, x = seed * 7 + 3; const pts = [];
+  for (let i = 0; i < 24; i++) { x = (x * 9301 + 49297) % 233280; v += (x / 233280 - 0.5) * 6 + (up ? -0.35 : 0.35); v = Math.max(3, Math.min(29, v)); pts.push((i * 88 / 23).toFixed(1) + " " + v.toFixed(1)); }
+  return "M" + pts.join(" L");
+};
+const pct = c => (c > 0 ? "+" : "") + c.toFixed(2) + "%";
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  state = { tab: null, view: null, favs: ["BTC", "ETH", "HYPE", "SOL"] };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const h = (...a) => React.createElement(...a);
+    const tab = s.tab ?? p.tab ?? "all";
+    const all = PERPS.concat(SPOT);
+    const pick = { favorites: all.filter(r => s.favs.includes(r[0]) && r[9] !== "spot"), all: PERPS, crypto: PERPS.filter(r => r[9] === "crypto"), tradfi: PERPS.filter(r => r[9] === "tradfi"), spot: SPOT }[tab] ?? PERPS;
+    const counts = { favorites: s.favs.length, all: PERPS.length, crypto: PERPS.filter(r => r[9] === "crypto").length, tradfi: PERPS.filter(r => r[9] === "tradfi").length, spot: SPOT.length, outcomes: OUTCOMES.length };
+    // Spot / Outcomes 没有资金费率：Funding 视图置灰，回落 Overview
+    const fundable = tab !== "spot" && tab !== "outcomes";
+    const view = fundable ? (s.view ?? p.view ?? "overview") : "overview";
+    const fundRows = FUNDING.filter(r => tab === "favorites" ? s.favs.includes(r[0]) : tab === "crypto" || tab === "tradfi" ? r[7] === tab : true);
+    const muted = { color: "var(--muted-foreground)" };
+    // 币种色在设计稿里统一取分类序列色（图标是数据资源，稿里只占位）
+    const badge = (text, i, size) => h("span", { className: "type-caption", style: { width: size, height: size, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "var(--radius-full)", background: "var(--chart-" + ((i % 5) + 1) + ")", color: "var(--on-fill)", fontWeight: 600 } }, text);
+    const chip = text => h("span", { className: "type-caption", style: { padding: "0 6px", borderRadius: "var(--radius-control)", background: "var(--fill-2)", color: "var(--muted-foreground)" } }, text);
+    const sparkSvg = (d, color) => h("svg", { width: 72, height: 24, viewBox: "0 0 88 32", "aria-hidden": true, style: { display: "block", marginLeft: "auto" } }, h("path", { d, fill: "none", stroke: color, strokeWidth: 1.5, strokeLinejoin: "round", strokeLinecap: "round" }));
+    const star = r => h("button", { type: "button", "aria-label": r.starLabel, onClick: r.star, style: { all: "unset", cursor: "pointer", width: 24, height: 24, display: "flex", alignItems: "center", justifyContent: "center", color: r.starColor } },
+      h("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: r.starFill, stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" }, h("path", { d: "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" })));
+    const link = (children, extra) => h("a", { href: "web-trade.dc.html", style: Object.assign({ display: "flex", alignItems: "center", gap: 10, color: "inherit", textDecoration: "none" }, extra) }, children);
+    const overviewColumns = [
+      { id: "star", header: "", className: "w-8", cell: r => star(r) },
+      { id: "market", header: "Market", cell: r => link([badge(r.badge, r.i, 24), h("span", { key: "n", style: { fontWeight: 500 } }, r.name), h("span", { key: "q", style: muted }, r.quote), chip(r.tag)]) },
+      { id: "price", header: "Last price", numeric: true, cell: r => r.price },
+      { id: "change", header: "24h change", numeric: true, cell: r => h("span", { style: { color: r.color } }, r.change) },
+      { id: "vol", header: h("span", { style: { color: "var(--foreground)" } }, "24h volume ↓"), numeric: true, cell: r => r.vol },
+      { id: "oi", header: "Open interest", numeric: true, cell: r => h("span", { style: muted }, r.oi) },
+      { id: "fund", header: "Funding / 1h", numeric: true, cell: r => h("span", { style: { color: r.fundColor } }, r.fund) },
+      { id: "spark", header: "7d", numeric: true, className: "w-24", cell: r => sparkSvg(r.spark, r.color) },
+    ];
+    const fundingColumns = [
+      { id: "market", header: "Market", cell: f => link([badge(f.badge, f.i, 24), h("span", { key: "n", style: { fontWeight: 500 } }, f.name)]) },
+      { id: "oi", header: h("span", { style: { color: "var(--foreground)" } }, "Hyperliquid OI ↓"), numeric: true, cell: f => h("span", { style: muted }, f.oi) },
+      { id: "hl", header: "Hyperliquid", numeric: true, cell: f => h("span", { style: { color: f.hlColor } }, f.hl) },
+      { id: "bn", header: "Binance", numeric: true, cell: f => h("span", { style: { color: f.bnColor } }, f.bn) },
+      { id: "bnArb", header: "Binance − HL", numeric: true, cell: f => h("span", { style: { color: f.bnArbColor } }, f.bnArb) },
+      { id: "by", header: "Bybit", numeric: true, cell: f => h("span", { style: { color: f.byColor } }, f.by) },
+      { id: "byArb", header: "Bybit − HL", numeric: true, cell: f => h("span", { style: { color: f.byArbColor } }, f.byArb) },
+    ];
+    const tabs = [["favorites", "Favorites"], ["all", "All"], ["crypto", "Crypto"], ["tradfi", "TradFi"], ["spot", "Spot"], ["outcomes", "Outcomes"]];
+    const headerActions = h(React.Fragment, null,
+      h("a", { href: "web-bot-chat.dc.html", className: "type-label", style: { height: 26, display: "flex", alignItems: "center", gap: 6, padding: "0 10px", borderRadius: "var(--radius-control)", boxShadow: "0 0 0 1px var(--border)", color: "inherit", textDecoration: "none" } }, "Ask a bot about the market", chip("⌘J")),
+      h("a", { href: "web-command.dc.html", "aria-label": "Search markets · ⌘K", className: "type-label", style: { width: 240, height: 26, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 8, padding: "0 10px", borderRadius: "var(--radius-control)", background: "var(--fill-2)", color: "var(--muted-foreground)", textDecoration: "none" } }, h("span", { style: { flex: 1 } }, "Search markets"), chip("⌘K")));
+    const viewBar = h(Berth.FilterBar, { "aria-label": "Columns", value: view, onValueChange: v => { if (v === "overview" || fundable) this.setState({ view: v }); } },
+      h(Berth.FilterBarItem, { value: "overview" }, "Overview"),
+      h(Berth.FilterBarItem, { value: "funding", disabled: !fundable, title: fundable ? undefined : "Spot and outcomes have no funding" }, "Funding"));
+    const headerToolbar = h(Berth.FilterBar, { "aria-label": "Market category", value: tab, onValueChange: v => this.setState({ tab: v }), end: viewBar },
+      tabs.map(([k, label]) => h(Berth.FilterBarItem, { key: k, value: k }, label, h("span", { style: { marginLeft: 6, color: "var(--text-3)" } }, counts[k]))));
+    return {
+      theme: berthWebTheme(this), chrome: p.chrome ?? "desktop",
+      headerActions, headerToolbar, overviewColumns, fundingColumns, rowKey: r => r.name,
+      isPerpish: tab !== "outcomes" && view === "overview", isOutcomes: tab === "outcomes", isFunding: view === "funding",
+      funding: fundRows.map(([name, badge, badgeBg, oi, hl, bn, by], i) => ({ i, name, badge, oi, hl: rate(hl), hlColor: rateColor(hl), bn: rate(bn), bnColor: rateColor(bn), bnArb: arb(bn, hl), bnArbColor: arbColor(bn, hl), by: rate(by), byColor: rateColor(by), byArb: arb(by, hl), byArbColor: arbColor(by, hl) })),
+      movers: [["Most traded", "BTC", "$5.14M", 1, true], ["Top gainer", "ZEC", "+4.86%", 9, true], ["Top loser", "NEAR", "-3.12%", 11, false], ["Highest open interest", "BTC", "$12.62M", 4, true]].map(([kind, coin, value, seed, up]) => ({ kind, coin, value, spark: spark(seed, up), color: up ? "var(--long)" : "var(--short)" })),
+      rows: pick.map((r, i) => {
+        const [name, badge, badgeBg, tag, price, ch, vol, oi, fund, kind] = r, fav = s.favs.includes(name), up = ch >= 0;
+        const coin = name.includes(":") ? name.split(":")[1] : name;
+        return { i, name: coin, quote: kind === "spot" ? "/USDC" : "-USDC", tag: kind === "tradfi" ? "xyz · " + tag : tag, badge, price, change: pct(ch), color: up ? "var(--long)" : "var(--short)", vol, oi, fund, fundColor: fund.startsWith("-") ? "var(--short)" : "var(--muted-foreground)", spark: spark(i + 2, up),
+          starFill: fav ? "currentColor" : "none", starColor: fav ? "var(--warning)" : "var(--text-3)", starLabel: fav ? "Remove from favorites" : "Add to favorites",
+          star: () => this.setState({ favs: fav ? s.favs.filter(f => f !== name) : [...s.favs, name] }) };
+      }),
+      outcomes: OUTCOMES.map(([q, chance, yes, no, ch, vol, ends]) => ({ q, chance, yes, no, change: (ch > 0 ? "+" : "") + ch.toFixed(2), color: ch >= 0 ? "var(--long)" : "var(--short)", vol, ends })),
+    };
+  }
+}
+</script>
+</body>
+</html>

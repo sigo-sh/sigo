@@ -1,0 +1,437 @@
+msgid ""
+msgstr ""
+"Language: ms-MY\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:227
+#~ msgid "Your model API key is out of credit. Routines are paused."
+#~ msgstr "Kunci API model anda kehabisan kredit. Rutin dijeda."
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:220
+#~ msgid "Your model API key stopped working. Routines are paused."
+#~ msgstr "Kunci API model anda tidak lagi berfungsi. Rutin dijeda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:550
+msgid "{connector} needs to be reconnected. A routine couldn’t use it."
+msgstr "{connector} perlu disambung semula. Satu rutin tidak dapat menggunakannya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:142
+msgid "{count} new messages"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:149
+msgid "{count} new messages: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:461
+msgid "{event} · {coin}"
+msgstr "{event} · {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:187
+msgid "{sender} mentioned you"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:194
+msgid "{sender} mentioned you: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:172
+msgid "{sender} replied to you"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:179
+msgid "{sender} replied: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:595
+msgid "A command on your computer finished. Your bot is reporting back."
+msgstr "Satu arahan pada komputer anda telah selesai. Bot anda sedang melaporkan hasilnya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:601
+msgid "A command on your computer was stopped. Your bot is reporting back."
+msgstr "Satu arahan pada komputer anda telah dihentikan. Bot anda sedang melaporkan."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:404
+msgid "A computer logged out. Confirm to remove its access."
+msgstr "Sebuah komputer telah log keluar. Sahkan untuk membuang aksesnya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:559
+msgid "A custom MCP server you added changed its tools. Review the changes before your bots can use them."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:656
+msgid "A routine on a custom endpoint wants to place an order. Every order on it needs your confirmation."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:585
+msgid "A routine stopped running because a skill it uses is off, deleted or unavailable. Open the routine to fix it."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:671
+msgid "A routine suggests a change to a paper deployment. Confirm it before it expires."
+msgstr "Satu rutin mencadangkan perubahan pada deployment simulasi. Sahkannya sebelum tamat tempoh."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:649
+msgid "A routine used up its auto-trading budget. Confirm its next order."
+msgstr "Satu rutin telah menghabiskan bajet dagangan automatiknya. Sahkan pesanan seterusnya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:664
+msgid "A routine wants to place an order. Confirm it before it expires."
+msgstr "Satu rutin mahu membuat pesanan. Sahkannya sebelum tamat tempoh."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:679
+msgid "A routine wants to write to one of your connected services. Confirm it before it expires."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:569
+msgid "A skill was turned off because a safety check flagged its content. Review it in your skill library."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:249
+msgid "A strategy rule triggered for {coin}."
+msgstr "Satu peraturan strategi tercetus untuk {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:612
+msgid "A webhook routine hit today’s limit and is turning signals away. If you didn’t expect this, regenerate its address."
+msgstr "Satu rutin webhook mencapai had hari ini dan menolak isyarat. Jika anda tidak menjangkanya, jana semula alamatnya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:697
+msgid "A webhook signal came in and your routine traded on it."
+msgstr "Isyarat webhook diterima dan rutin anda telah berdagang berdasarkannya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:719
+msgid "A webhook signal came in, but your routine couldn’t finish. Open to see why."
+msgstr "Isyarat webhook diterima, tetapi rutin anda tidak dapat selesai. Buka untuk melihat sebabnya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:712
+msgid "A webhook signal came in. Your routine handled it without trading."
+msgstr "Isyarat webhook diterima. Rutin anda mengendalikannya tanpa berdagang."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:704
+msgid "A webhook signal came in. Your routine tried to trade, but nothing went through."
+msgstr "Isyarat webhook diterima. Rutin anda cuba berdagang, tetapi tiada yang berjaya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:576
+msgid "An imported skill was turned off. Add a catalog description in your skill library to turn it back on."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:500
+msgid "Bot data will be deleted in 7 days. Open the app to keep it."
+msgstr "Data bot akan dipadam dalam 7 hari. Buka aplikasi untuk menyimpannya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:486
+msgid "Bot is asleep. Open the app to resume."
+msgstr "Bot sedang tidur. Buka aplikasi untuk menyambung semula."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:507
+msgid "Bot storage is full. New messages and routines are paused until you free up space."
+msgstr "Storan Bot penuh. Mesej baharu dan rutin dijeda sehingga anda mengosongkan ruang."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:523
+msgid "Bot trading ends within 7 days. Renew it, or your {count, plural, one {# live strategy deployment} other {# live strategy deployments}} will pause."
+msgstr "Dagangan bot tamat dalam tempoh 7 hari. Perbaharui, atau {count} penggunaan langsung anda akan dijeda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:517
+msgid "Bot trading ends within 7 days. Renew to keep your bots trading."
+msgstr "Dagangan bot tamat dalam tempoh 7 hari. Perbaharui supaya bot anda terus berdagang."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:445
+msgid "Chat and all routines are paused."
+msgstr "Sembang dan semua routine dijeda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:431
+msgid "Chat and its routines are paused."
+msgstr "Sembang dan routine-nya dijeda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:325
+msgid "Closed a paper position in {coin}."
+msgstr "Kedudukan simulasi ditutup untuk {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:116
+msgid "Confirm on your phone"
+msgstr "Sahkan pada telefon anda"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:493
+msgid "Daily notification limit reached. New alerts stay in the thread."
+msgstr "Had pemberitahuan harian telah dicapai. Amaran baharu kekal dalam bebenang."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:736
+msgid "Funding alert"
+msgstr "Amaran pembiayaan"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:732
+msgid "Liquidation risk"
+msgstr "Risiko pembubaran"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:265
+msgid "Live: 3 orders in a row in {coin} were rejected. Paused."
+msgstr "Langsung: 3 pesanan {coin} berturut-turut ditolak. Dijeda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:223
+msgid "Live: an order in {coin} was partially filled."
+msgstr "Langsung: pesanan {coin} dilaksanakan sebahagiannya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:231
+msgid "Live: an order in {coin} was rejected. This signal was skipped."
+msgstr "Langsung: pesanan {coin} ditolak. Isyarat ini dilangkau."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:215
+msgid "Live: closed a position in {coin}."
+msgstr "Langsung: menutup posisi dalam {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:207
+msgid "Live: opened a position in {coin}."
+msgstr "Langsung: membuka posisi dalam {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:281
+msgid "Live: paused in {coin} because bot trading ends within 24 hours. Renew it to resume."
+msgstr "Langsung: {coin} dijeda kerana dagangan bot tamat dalam 24 jam. Perbaharui untuk menyambung."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:290
+msgid "Live: paused in {coin} because bot trading was turned off. Cancel open entry orders on the exchange yourself."
+msgstr "Langsung: {coin} dijeda kerana dagangan bot dimatikan. Batalkan sendiri pesanan masuk yang masih terbuka di bursa."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:300
+msgid "Live: paused in {coin} because you stopped bot trading. The position and exit orders stay; turn bot trading back on, then resume on your phone."
+msgstr "Langsung: {coin} dijeda kerana anda menghentikan dagangan bot. Posisi dan pesanan keluar kekal; hidupkan semula dagangan bot, kemudian sambung di telefon anda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:257
+msgid "Live: the {coin} position was changed outside this strategy. Paused."
+msgstr "Langsung: kedudukan {coin} diubah di luar strategi ini. Dijeda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:273
+msgid "Live: the outcome of an order in {coin} is unknown. Paused."
+msgstr "Langsung: keputusan satu pesanan {coin} tidak diketahui. Dijeda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:240
+msgid "Live: too many bot actions this minute. The {coin} entry is queued and will be placed shortly."
+msgstr "Langsung: terlalu banyak tindakan bot dalam minit ini. Kemasukan {coin} sedang beratur dan akan dibuat sebentar lagi."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:734
+msgid "Margin ratio alert"
+msgstr "Amaran nisbah margin"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:742
+msgid "New email"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:108
+msgid "New fill"
+msgstr "Pesanan dipenuhi"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:110
+msgid "New fill in {coin}"
+msgstr "Pesanan baharu dipenuhi untuk {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:130
+msgid "New message"
+msgstr "Mesej baharu"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:317
+msgid "Opened a paper position in {coin}."
+msgstr "Kedudukan simulasi dibuka untuk {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:341
+msgid "Paused after 3 failed runs in a row. Fix the script to resume."
+msgstr "Dijeda selepas 3 larian gagal berturut-turut. Betulkan skrip untuk menyambung."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:348
+msgid "Paused because the app wasn't opened for 30 days. Resume it in the app."
+msgstr "Dijeda kerana aplikasi tidak dibuka selama 30 hari. Sambung semula dalam aplikasi."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:738
+msgid "Position changed"
+msgstr "Kedudukan berubah"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:730
+msgid "Price alert"
+msgstr "Amaran harga"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:639
+msgid "Replied, but the reply couldn’t reach you on Telegram. Open to read it."
+msgstr "Sudah membalas, tetapi balasan tidak dapat sampai kepada anda di Telegram. Buka untuk membacanya."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:438
+msgid "Routines on the watch model are paused."
+msgstr "Routine pada watch model dijeda."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:533
+msgid "Routines used their share of today’s usage and are paused. They resume on their own when usage resets. You can still chat."
+msgstr "Rutin telah menggunakan bahagian penggunaan hari ini dan dijeda. Ia akan bersambung sendiri apabila penggunaan ditetapkan semula. Anda masih boleh bersembang."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:125
+msgid "Sent you a message request"
+msgstr "Menghantar permintaan mesej kepada anda"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:355
+msgid "Stopped: the drawdown limit was reached."
+msgstr "Dihentikan: had drawdown telah dicapai."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:309
+msgid "Stopped: the live position in {coin} was liquidated."
+msgstr "Dihentikan: kedudukan langsung {coin} telah dilikuidasikan."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:362
+msgid "Stopped: the paper position in {coin} was liquidated."
+msgstr "Dihentikan: kedudukan simulasi {coin} telah dilikuidasikan."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:630
+msgid "Telegram started chatting with your bots. If this wasn’t you, disconnect Telegram now."
+msgstr "Telegram mula berbual dengan bot anda. Jika ini bukan anda, putuskan sambungan Telegram sekarang."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:333
+msgid "The script failed on the latest {coin} candle."
+msgstr "Skrip gagal pada lilin {coin} terkini."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:740
+msgid "Upcoming event"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:478
+msgid "Your {provider} account is out of credit."
+msgstr "Baki akaun {provider} anda habis."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:470
+msgid "Your {provider} key stopped working."
+msgstr "API key {provider} anda berhenti berfungsi."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:621
+msgid "Your bot needs your confirmation for a request you made on Telegram. Confirm it before it expires."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:542
+msgid "Your bot wants to do something on your computer. Open to allow or decline."
+msgstr "Bot anda mahu melakukan sesuatu pada komputer anda. Buka untuk membenarkan atau menolak."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:418
+msgid "Your computer is asking to change bot trading."
+msgstr "Komputer anda meminta untuk mengubah dagangan bot."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:376
+msgid "Your computer is asking to enable trading."
+msgstr "Komputer anda meminta untuk mendayakan dagangan."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:411
+msgid "Your computer is asking to remove an API wallet."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:397
+msgid "Your computer is asking to stay logged in."
+msgstr "Komputer anda meminta untuk kekal log masuk."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:390
+msgid "Your computer is asking to transfer funds."
+msgstr "Komputer anda meminta untuk memindahkan dana."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:383
+msgid "Your computer is asking to withdraw."
+msgstr "Komputer anda meminta untuk mengeluarkan dana."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:350
+msgid "Added to a paper position in {coin}."
+msgstr "Kedudukan simulasi ditambah untuk {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:224
+msgid "Live: added to a position in {coin}."
+msgstr "Langsung: menambah posisi dalam {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:232
+msgid "Live: reduced a position in {coin}."
+msgstr "Langsung: mengurangkan posisi dalam {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:358
+msgid "Reduced a paper position in {coin}."
+msgstr "Kedudukan simulasi dikurangkan untuk {coin}."

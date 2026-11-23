@@ -1,0 +1,372 @@
+{
+  "issue": "SIGLA-581",
+  "parent": "SIGLA-570",
+  "productSourceCommit": "6d0a360b5",
+  "releaseCandidate": {
+    "platform": "Release-iphonesimulator",
+    "device": "iPhone 17 simulator / iOS 26.5",
+    "bundleIdentifier": "pro.sigla.mobile",
+    "version": "1.0.0 (1)",
+    "reactCompiler": "enabled",
+    "mainBundleSha256": "60eb4df5a276f54781eb9298b602f3f2bf78b45f06152592c62510fae6db7fc4",
+    "executableSha256": "016f52d75f9263a94b1be73c2c068d359d1f410f67f8add52b94547df01ff686",
+    "installAndSmoke": "passed",
+    "limitations": "unsigned simulator 产物，不是可安装到物理 iPhone 的签名 iphoneos Release"
+  },
+  "classification": {
+    "real": "同一候选版本的真实壳、真实网络或真实设备证据完整覆盖该 story",
+    "synthetic": "只由确定性测试、固定回放或测试替身覆盖",
+    "partial": "已有真实或 synthetic 证据，但缺少 story 要求的设备、市场、动作或时长范围",
+    "omitted": "候选版本尚无可接受的执行证据"
+  },
+  "stories": [
+    {
+      "id": 1,
+      "level": "partial",
+      "summary": "两市场交互与运行时回归已覆盖，但没有 iPhone 17 真机长时证据。",
+      "sources": ["SIGLA-571", "SIGLA-575", "SIGLA-576", "SIGLA-572:blocker"]
+    },
+    {
+      "id": 2,
+      "level": "partial",
+      "summary": "BTC 永续与 HYPE/USDC 现货使用同一固定回放标准，仍限 simulator。",
+      "sources": ["tooling/mobile-performance/run.mjs", "SIGLA-575", "SIGLA-576"]
+    },
+    {
+      "id": 3,
+      "level": "omitted",
+      "summary": "没有可用的 iPhone 17 物理设备和可签名 iphoneos Release。",
+      "sources": ["SIGLA-572:blocker", "SIGLA-579:blocker"]
+    },
+    {
+      "id": 4,
+      "level": "partial",
+      "summary": "真实 simulator 输入与确定性回放覆盖价格回显，未取得真机时延。",
+      "sources": [
+        "tooling/mobile-performance/journey.yaml",
+        "tooling/mobile-performance/sigla-580-journey.yaml"
+      ]
+    },
+    {
+      "id": 5,
+      "level": "partial",
+      "summary": "真实 simulator 输入覆盖数量，金额入口由壳测试覆盖，未取得真机时延。",
+      "sources": [
+        "tooling/mobile-performance/sigla-580-journey.yaml",
+        "apps/mobile/src/screens/trade"
+      ]
+    },
+    {
+      "id": 6,
+      "level": "partial",
+      "summary": "UI-thread 滑杆与 simulator 拖动已验，缺少目标真机动画证据。",
+      "sources": ["SIGLA-580", "tooling/mobile-performance/sigla-580-journey.yaml"]
+    },
+    {
+      "id": 7,
+      "level": "partial",
+      "summary": "真实 simulator 可打开交易设置 sheet，缺少目标真机触摸时延。",
+      "sources": ["SIGLA-580", "tooling/mobile-performance/sigla-580-journey.yaml"]
+    },
+    {
+      "id": 8,
+      "level": "real",
+      "summary": "同一候选的 Debug 与 unsigned Release simulator 均实际完成 sheet 关闭后立即重开。",
+      "sources": [
+        "SIGLA-580",
+        "apps/mobile/.maestro/sigla-580-release-smoke.yaml",
+        "tooling/mobile-performance/SIGLA-581.md"
+      ]
+    },
+    {
+      "id": 9,
+      "level": "partial",
+      "summary": "密集、突发、重复和断线输入下交互已在固定回放覆盖，不能代表真实网络真机。",
+      "sources": ["SIGLA-571", "tooling/mobile-performance/run.mjs"]
+    },
+    {
+      "id": 10,
+      "level": "partial",
+      "summary": "盘口切片在真实壳与 fixed input 下及时更新，未取得真机端到端延迟。",
+      "sources": ["SIGLA-575", "SIGLA-576", "tooling/mobile-performance/journey.yaml"]
+    },
+    {
+      "id": 11,
+      "level": "synthetic",
+      "summary": "展示 publisher 的首次截止和不无限延期由可注入时钟测试覆盖。",
+      "sources": ["SIGLA-575", "SIGLA-576"]
+    },
+    {
+      "id": 12,
+      "level": "partial",
+      "summary": "同一候选的真实 Mobile simulator 在 Perps 实时盘口点击所见档位并回填价格；Spot 只保留 synthetic 证据。",
+      "sources": [
+        "apps/mobile/.maestro/sigla-473-order-book-fill.devclient.yaml",
+        "docs/adr/0103-order-size-single-source-and-book-level-fill.md",
+        "tooling/mobile-performance/SIGLA-581.md"
+      ]
+    },
+    {
+      "id": 13,
+      "level": "partial",
+      "summary": "同一候选的真实 Mobile simulator 验证 Perps Price/Size/Total、quote/base 单位和累计量回填；Spot 只保留 synthetic 证据。",
+      "sources": [
+        "apps/mobile/.maestro/sigla-473-order-book-fill.devclient.yaml",
+        "docs/adr/0103-order-size-single-source-and-book-level-fill.md",
+        "tooling/mobile-performance/SIGLA-581.md"
+      ]
+    },
+    {
+      "id": 14,
+      "level": "synthetic",
+      "summary": "行情更新不覆盖编辑限价由公开 controller 集成测试覆盖。",
+      "sources": [
+        "contexts/perps/src/headless/actions/placeOrderReplay.integration.test.tsx",
+        "contexts/spot/src/headless/actions/placeOrderReplay.integration.test.tsx"
+      ]
+    },
+    {
+      "id": 15,
+      "level": "synthetic",
+      "summary": "两市场价格步长及非法输入由各 context 的 controller/input 测试覆盖。",
+      "sources": ["SIGLA-575", "SIGLA-576"]
+    },
+    {
+      "id": 16,
+      "level": "partial",
+      "summary": "同一候选的真实 Mobile simulator 在 Perps/Spot 深链、tab 往返后保留当前市场输入；切币字段、持仓摘要和账户列表范围只由回归测试守护。",
+      "sources": [
+        "SIGLA-578",
+        "apps/mobile/.maestro/sigla-578-display-lifecycle.devclient.yaml",
+        "apps/mobile/src/screens/trade",
+        "tooling/mobile-performance/SIGLA-581.md"
+      ]
+    },
+    {
+      "id": 17,
+      "level": "synthetic",
+      "summary": "账户变化后的动作裁决与实例身份由公开写流程集成测试覆盖。",
+      "sources": ["SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 18,
+      "level": "synthetic",
+      "summary": "A→B→A 与旧实例迟到通过确定性 runtime/controller 测试。",
+      "sources": ["SIGLA-573", "SIGLA-574", "SIGLA-575", "SIGLA-576"]
+    },
+    {
+      "id": 19,
+      "level": "synthetic",
+      "summary": "确认快照绑定账户、市场、方向和订单意图由公开 run() 测试覆盖。",
+      "sources": ["SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 20,
+      "level": "synthetic",
+      "summary": "确认期间行情或容量正常变化会重裁决同一意图。",
+      "sources": ["SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 21,
+      "level": "synthetic",
+      "summary": "草稿含义、账户或市场变化使原确认失效。",
+      "sources": ["SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 22,
+      "level": "synthetic",
+      "summary": "确认期间失去交易就绪不会在授权恢复后自动重放。",
+      "sources": ["SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 23,
+      "level": "synthetic",
+      "summary": "动作在首个 await 前取得 pending 所有权，连续点击只执行一次。",
+      "sources": ["SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 24,
+      "level": "synthetic",
+      "summary": "展示暂停时命令读取 runtime 最新输入而非展示版本。",
+      "sources": [
+        "SIGLA-573",
+        "SIGLA-574",
+        "docs/adr/0115-trading-runtime-independent-of-display-scheduling.md"
+      ]
+    },
+    {
+      "id": 25,
+      "level": "synthetic",
+      "summary": "缺失动作输入通过公共可用性 reason 对外说明。",
+      "sources": ["SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 26,
+      "level": "synthetic",
+      "summary": "不可提交时编辑命令保持可用。",
+      "sources": ["SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 27,
+      "level": "synthetic",
+      "summary": "撤单仅依赖自身输入和统一交易门，不被下单行情缺失阻断。",
+      "sources": [
+        "SIGLA-573",
+        "SIGLA-574",
+        "docs/adr/0108-trading-write-action-as-the-single-write-interface.md"
+      ]
+    },
+    {
+      "id": 28,
+      "level": "synthetic",
+      "summary": "安静行情不触发全局报价 TTL 或虚构不可交易状态。",
+      "sources": [
+        "SIGLA-573",
+        "SIGLA-574",
+        "docs/adr/0115-trading-runtime-independent-of-display-scheduling.md"
+      ]
+    },
+    {
+      "id": 29,
+      "level": "partial",
+      "summary": "统一账户交易门由两 context 测试和既有 testnet 限价写覆盖，动作矩阵未全在 mobile 实签。",
+      "sources": ["SIGLA-573", "SIGLA-574", "contexts/account/CONTEXT.md"]
+    },
+    {
+      "id": 30,
+      "level": "partial",
+      "summary": "提交中、受理、拒绝和 unknown 的领域分支有测试，真实壳只覆盖部分回执。",
+      "sources": [
+        "SIGLA-573",
+        "SIGLA-574",
+        "docs/adr/0032-order-submit-feedback-toast-http-bound.md"
+      ]
+    },
+    {
+      "id": 31,
+      "level": "synthetic",
+      "summary": "丢失响应后按原 cloid 查询且不重发由公开流程测试覆盖。",
+      "sources": [
+        "contexts/perps/src/headless/actions/placeOrderReplay.integration.test.tsx",
+        "contexts/spot/src/headless/actions/placeOrderReplay.integration.test.tsx"
+      ]
+    },
+    {
+      "id": 32,
+      "level": "synthetic",
+      "summary": "TWAP 等无 cloid 动作保留 unknown/reconcile 分支，不套用订单 cloid。",
+      "sources": ["SIGLA-573", "SIGLA-574", "Hyperliquid exchange endpoint"]
+    },
+    {
+      "id": 33,
+      "level": "synthetic",
+      "summary": "页面隐藏后在途请求仍由原 session/身份跟踪。",
+      "sources": ["SIGLA-573", "SIGLA-574", "SIGLA-578"]
+    },
+    {
+      "id": 34,
+      "level": "synthetic",
+      "summary": "订单和成交事件不进入展示合帧并通过事件回放。",
+      "sources": ["SIGLA-575", "SIGLA-576", "Hyperliquid WebSocket subscriptions"]
+    },
+    {
+      "id": 35,
+      "level": "synthetic",
+      "summary": "断线、快照、重复和迟到消息恢复由 transport/runtime 固定回放覆盖。",
+      "sources": ["SIGLA-571", "SIGLA-575", "SIGLA-576"]
+    },
+    {
+      "id": 36,
+      "level": "partial",
+      "summary": "真实 simulator 导航配 synthetic demand 探针验证隐藏页停止展示工作。",
+      "sources": ["SIGLA-577", "SIGLA-578"]
+    },
+    {
+      "id": 37,
+      "level": "synthetic",
+      "summary": "公共行情按协议键 refcount，共享与最后退订由集成测试覆盖。",
+      "sources": ["SIGLA-577", "contexts/perps", "contexts/spot"]
+    },
+    {
+      "id": 38,
+      "level": "partial",
+      "summary": "tab/sheet 普通导航与 Chase 生命周期由 simulator 和确定性测试覆盖，未实签追价。",
+      "sources": ["SIGLA-578", "docs/adr/0103-chase-order-client-resident-trading-process.md"]
+    },
+    {
+      "id": 39,
+      "level": "synthetic",
+      "summary": "inactive/background/foreground 的 Chase 停机与不自启由生命周期测试覆盖。",
+      "sources": ["SIGLA-578", "docs/adr/0103-chase-order-client-resident-trading-process.md"]
+    },
+    {
+      "id": 40,
+      "level": "partial",
+      "summary": "Perps/Spot 各自 runtime 与领域测试独立，真实写证据仍未覆盖 mobile 全动作矩阵。",
+      "sources": ["SIGLA-573", "SIGLA-574", "contexts/perps/CONTEXT.md", "contexts/spot/CONTEXT.md"]
+    },
+    {
+      "id": 41,
+      "level": "partial",
+      "summary": "Web 真实接线与 testnet E2E 有覆盖，最终候选复验结果记录于 SIGLA-581 报告。",
+      "sources": ["apps/web/e2e", "tooling/mobile-performance/SIGLA-581.md"]
+    },
+    {
+      "id": 42,
+      "level": "omitted",
+      "summary": "没有 iPhone 17 真机 30 分钟热状态记录。",
+      "sources": ["SIGLA-572:blocker", "SIGLA-582:future"]
+    },
+    {
+      "id": 43,
+      "level": "partial",
+      "summary": "simulator 固定回放有工作量与内存诊断，不能替代真机 30 分钟趋势。",
+      "sources": ["SIGLA-571", "SIGLA-579", "SIGLA-572:blocker"]
+    },
+    {
+      "id": 44,
+      "level": "partial",
+      "summary": "simulator 有原生帧与动画诊断，缺少目标真机系统刷新率和热状态。",
+      "sources": ["SIGLA-571", "SIGLA-580", "SIGLA-572:blocker"]
+    },
+    {
+      "id": 45,
+      "level": "omitted",
+      "summary": "没有同一物理 iPhone 17 的基线与候选前后对照。",
+      "sources": ["SIGLA-572:blocker", "SIGLA-582:future"]
+    },
+    {
+      "id": 46,
+      "level": "omitted",
+      "summary": "没有目标真机冷启动、稳态和第 30 分钟三段交互记录。",
+      "sources": ["SIGLA-572:blocker", "SIGLA-582:future"]
+    },
+    {
+      "id": 47,
+      "level": "partial",
+      "summary": "两 context 与 Web 有 testnet 写证据；Mobile 候选缺少可自动化的全动作实签。",
+      "sources": ["SIGLA-573", "SIGLA-574", "tooling/mobile-performance/SIGLA-581.md"]
+    },
+    {
+      "id": 48,
+      "level": "synthetic",
+      "summary": "公开 controller/TradingWriteAction 与固定输入覆盖竞态、恢复和交互阻塞。",
+      "sources": ["SIGLA-571", "SIGLA-573", "SIGLA-574"]
+    },
+    {
+      "id": 49,
+      "level": "synthetic",
+      "summary": "固定回放按 domain、通知、React 与原生提交分项归因，仅属 simulator 诊断。",
+      "sources": ["SIGLA-579", "tooling/mobile-performance/analyze-workload.mjs"]
+    },
+    {
+      "id": 50,
+      "level": "real",
+      "summary": "本账本明确区分真实、synthetic、partial、omitted，并保留物理真机和 mobile 实签缺口。",
+      "sources": [
+        "tooling/mobile-performance/SIGLA-581.md",
+        "tooling/mobile-performance/candidate-evidence.test.mjs"
+      ]
+    }
+  ]
+}

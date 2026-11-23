@@ -1,0 +1,6012 @@
+{
+  "capturedAt": "2026-09-28T04:00:52.190Z",
+  "source": "api.hyperliquid.xyz/info metaAndAssetCtxs(all perpDexs) + spotMetaAndAssetCtxs",
+  "rows": [
+    {
+      "key": "perp:BTC",
+      "markPx": "83225.0",
+      "prevDayPx": "84383.0",
+      "dayNtlVlm": "1663226707.8745794296",
+      "openInterest": "37576.27706"
+    },
+    {
+      "key": "perp:ETH",
+      "markPx": "2649.0",
+      "prevDayPx": "2697.2",
+      "dayNtlVlm": "704768180.3635396957",
+      "openInterest": "1090378.2882000005"
+    },
+    {
+      "key": "perp:ATOM",
+      "markPx": "1.8129",
+      "prevDayPx": "1.8308",
+      "dayNtlVlm": "586266.981092",
+      "openInterest": "1552929.2"
+    },
+    {
+      "key": "perp:MATIC",
+      "markPx": "0.37621",
+      "prevDayPx": "0.37621",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:DYDX",
+      "markPx": "0.13617",
+      "prevDayPx": "0.14321",
+      "dayNtlVlm": "379006.489322",
+      "openInterest": "18140807.1999999993"
+    },
+    {
+      "key": "perp:SOL",
+      "markPx": "119.56",
+      "prevDayPx": "120.58",
+      "dayNtlVlm": "279516089.3226001859",
+      "openInterest": "5738941.6200000001"
+    },
+    {
+      "key": "perp:AVAX",
+      "markPx": "10.691",
+      "prevDayPx": "10.733",
+      "dayNtlVlm": "11383027.979770001",
+      "openInterest": "2970508.9800000004"
+    },
+    {
+      "key": "perp:BNB",
+      "markPx": "769.59",
+      "prevDayPx": "771.43",
+      "dayNtlVlm": "7540783.4252999974",
+      "openInterest": "63567.584"
+    },
+    {
+      "key": "perp:APE",
+      "markPx": "0.15663",
+      "prevDayPx": "0.15425",
+      "dayNtlVlm": "844394.9301119999",
+      "openInterest": "11210326.2000000011"
+    },
+    {
+      "key": "perp:OP",
+      "markPx": "0.1422",
+      "prevDayPx": "0.14293",
+      "dayNtlVlm": "1456508.6289009999",
+      "openInterest": "28128028.1999999993"
+    },
+    {
+      "key": "perp:LTC",
+      "markPx": "70.734",
+      "prevDayPx": "71.461",
+      "dayNtlVlm": "21525871.1644200087",
+      "openInterest": "784616.16"
+    },
+    {
+      "key": "perp:ARB",
+      "markPx": "0.21342",
+      "prevDayPx": "0.22391",
+      "dayNtlVlm": "26937699.6359840035",
+      "openInterest": "153446596.4000000358"
+    },
+    {
+      "key": "perp:DOGE",
+      "markPx": "0.093852",
+      "prevDayPx": "0.096162",
+      "dayNtlVlm": "21761188.6657879986",
+      "openInterest": "1276941232.0"
+    },
+    {
+      "key": "perp:INJ",
+      "markPx": "7.6561",
+      "prevDayPx": "7.7789",
+      "dayNtlVlm": "5606771.0505700018",
+      "openInterest": "1663916.4000000001"
+    },
+    {
+      "key": "perp:SUI",
+      "markPx": "1.2325",
+      "prevDayPx": "1.1709",
+      "dayNtlVlm": "60206431.8212300241",
+      "openInterest": "81646205.9999999851"
+    },
+    {
+      "key": "perp:kPEPE",
+      "markPx": "0.004164",
+      "prevDayPx": "0.004333",
+      "dayNtlVlm": "16810731.1708850153",
+      "openInterest": "8721793026.0"
+    },
+    {
+      "key": "perp:CRV",
+      "markPx": "0.33365",
+      "prevDayPx": "0.34513",
+      "dayNtlVlm": "6265754.4010329982",
+      "openInterest": "58199040.799999997"
+    },
+    {
+      "key": "perp:LDO",
+      "markPx": "0.4782",
+      "prevDayPx": "0.4822",
+      "dayNtlVlm": "4646227.0559939984",
+      "openInterest": "34421696.0000000075"
+    },
+    {
+      "key": "perp:LINK",
+      "markPx": "13.838",
+      "prevDayPx": "14.108",
+      "dayNtlVlm": "24355951.0512999929",
+      "openInterest": "7183940.0"
+    },
+    {
+      "key": "perp:STX",
+      "markPx": "0.32623",
+      "prevDayPx": "0.35033",
+      "dayNtlVlm": "853988.8160340003",
+      "openInterest": "3680483.0"
+    },
+    {
+      "key": "perp:RNDR",
+      "markPx": "6.8952",
+      "prevDayPx": "6.8946",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:CFX",
+      "markPx": "0.054141",
+      "prevDayPx": "0.055928",
+      "dayNtlVlm": "586752.9805470001",
+      "openInterest": "67248380.0"
+    },
+    {
+      "key": "perp:FTM",
+      "markPx": "0.71688",
+      "prevDayPx": "0.73",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:GMX",
+      "markPx": "8.0961",
+      "prevDayPx": "8.1564",
+      "dayNtlVlm": "122199.281874",
+      "openInterest": "114001.2"
+    },
+    {
+      "key": "perp:SNX",
+      "markPx": "0.25198",
+      "prevDayPx": "0.25815",
+      "dayNtlVlm": "182807.406716",
+      "openInterest": "1720097.0"
+    },
+    {
+      "key": "perp:XRP",
+      "markPx": "1.4888",
+      "prevDayPx": "1.5159",
+      "dayNtlVlm": "220328611.8127999604",
+      "openInterest": "202674346.0"
+    },
+    {
+      "key": "perp:BCH",
+      "markPx": "315.86",
+      "prevDayPx": "331.75",
+      "dayNtlVlm": "6393438.4770599995",
+      "openInterest": "31603.01"
+    },
+    {
+      "key": "perp:APT",
+      "markPx": "0.8421",
+      "prevDayPx": "0.8399",
+      "dayNtlVlm": "3830884.0321679991",
+      "openInterest": "6599844.1400000006"
+    },
+    {
+      "key": "perp:AAVE",
+      "markPx": "149.92",
+      "prevDayPx": "155.01",
+      "dayNtlVlm": "13537940.4352999981",
+      "openInterest": "522800.54"
+    },
+    {
+      "key": "perp:COMP",
+      "markPx": "23.304",
+      "prevDayPx": "24.932",
+      "dayNtlVlm": "228666.3781500001",
+      "openInterest": "48103.62"
+    },
+    {
+      "key": "perp:MKR",
+      "markPx": "1831.5",
+      "prevDayPx": "1843.8",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:WLD",
+      "markPx": "0.52512",
+      "prevDayPx": "0.52546",
+      "dayNtlVlm": "83288397.9555279613",
+      "openInterest": "171523923.7999999821"
+    },
+    {
+      "key": "perp:FXS",
+      "markPx": "0.65538",
+      "prevDayPx": "0.65598",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:HPOS",
+      "markPx": "0.041873",
+      "prevDayPx": "0.041845",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:RLB",
+      "markPx": "0.071",
+      "prevDayPx": "0.071",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:UNIBOT",
+      "markPx": "7.636",
+      "prevDayPx": "7.636",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:YGG",
+      "markPx": "0.026576",
+      "prevDayPx": "0.027641",
+      "dayNtlVlm": "101073.754497",
+      "openInterest": "6781622.0"
+    },
+    {
+      "key": "perp:TRX",
+      "markPx": "0.33361",
+      "prevDayPx": "0.33253",
+      "dayNtlVlm": "2439970.95884",
+      "openInterest": "40452064.0"
+    },
+    {
+      "key": "perp:kSHIB",
+      "markPx": "0.005705",
+      "prevDayPx": "0.005883",
+      "dayNtlVlm": "475435.8461309999",
+      "openInterest": "607298380.0"
+    },
+    {
+      "key": "perp:UNI",
+      "markPx": "9.2966",
+      "prevDayPx": "9.7232",
+      "dayNtlVlm": "35654721.8805899993",
+      "openInterest": "11193976.7999999989"
+    },
+    {
+      "key": "perp:SEI",
+      "markPx": "0.081049",
+      "prevDayPx": "0.07203",
+      "dayNtlVlm": "6192703.2147429986",
+      "openInterest": "73076674.0"
+    },
+    {
+      "key": "perp:RUNE",
+      "markPx": "0.73931",
+      "prevDayPx": "0.81228",
+      "dayNtlVlm": "4417900.1200470002",
+      "openInterest": "3246150.2000000002"
+    },
+    {
+      "key": "perp:OX",
+      "markPx": "0.007459",
+      "prevDayPx": "0.007459",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:FRIEND",
+      "markPx": "4.72",
+      "prevDayPx": "4.72",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:SHIA",
+      "markPx": "0.000621",
+      "prevDayPx": "0.000604",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:CYBER",
+      "markPx": "1.0415",
+      "prevDayPx": "1.0454",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:ZRO",
+      "markPx": "1.6247",
+      "prevDayPx": "1.6053",
+      "dayNtlVlm": "13528693.1996099949",
+      "openInterest": "36928651.3999999985"
+    },
+    {
+      "key": "perp:BLZ",
+      "markPx": "0.070043",
+      "prevDayPx": "0.070239",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:DOT",
+      "markPx": "1.2249",
+      "prevDayPx": "1.2349",
+      "dayNtlVlm": "3543679.3504999997",
+      "openInterest": "4928322.2000000002"
+    },
+    {
+      "key": "perp:BANANA",
+      "markPx": "4.0523",
+      "prevDayPx": "4.3096",
+      "dayNtlVlm": "118610.08734",
+      "openInterest": "40121.6"
+    },
+    {
+      "key": "perp:TRB",
+      "markPx": "19.029",
+      "prevDayPx": "19.863",
+      "dayNtlVlm": "117526.54324",
+      "openInterest": "25404.38"
+    },
+    {
+      "key": "perp:FTT",
+      "markPx": "0.32243",
+      "prevDayPx": "0.32249",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:LOOM",
+      "markPx": "0.071161",
+      "prevDayPx": "0.07116",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:OGN",
+      "markPx": "0.055683",
+      "prevDayPx": "0.0558",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:RDNT",
+      "markPx": "0.018328",
+      "prevDayPx": "0.018338",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:ARK",
+      "markPx": "0.10667",
+      "prevDayPx": "0.10665",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:BNT",
+      "markPx": "0.38287",
+      "prevDayPx": "0.38457",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:CANTO",
+      "markPx": "0.066",
+      "prevDayPx": "0.066",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:REQ",
+      "markPx": "0.15473",
+      "prevDayPx": "0.15473",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:BIGTIME",
+      "markPx": "0.009315",
+      "prevDayPx": "0.009323",
+      "dayNtlVlm": "305299.828929",
+      "openInterest": "14474632.0"
+    },
+    {
+      "key": "perp:KAS",
+      "markPx": "0.046266",
+      "prevDayPx": "0.047174",
+      "dayNtlVlm": "826424.9157960005",
+      "openInterest": "53610384.0"
+    },
+    {
+      "key": "perp:ORBS",
+      "markPx": "0.01939",
+      "prevDayPx": "0.01939",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:BLUR",
+      "markPx": "0.020321",
+      "prevDayPx": "0.021203",
+      "dayNtlVlm": "90115.362194",
+      "openInterest": "69730646.0"
+    },
+    {
+      "key": "perp:TIA",
+      "markPx": "0.47383",
+      "prevDayPx": "0.49072",
+      "dayNtlVlm": "1065951.4032970006",
+      "openInterest": "12656015.8000000007"
+    },
+    {
+      "key": "perp:BSV",
+      "markPx": "20.45",
+      "prevDayPx": "21.253",
+      "dayNtlVlm": "188525.54896",
+      "openInterest": "58881.34"
+    },
+    {
+      "key": "perp:ADA",
+      "markPx": "0.24926",
+      "prevDayPx": "0.25148",
+      "dayNtlVlm": "6681692.339540001",
+      "openInterest": "180717800.0"
+    },
+    {
+      "key": "perp:TON",
+      "markPx": "1.8014",
+      "prevDayPx": "1.8073",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:MINA",
+      "markPx": "0.14012",
+      "prevDayPx": "0.14565",
+      "dayNtlVlm": "373133.8492000001",
+      "openInterest": "24689844.0"
+    },
+    {
+      "key": "perp:POLYX",
+      "markPx": "0.04351",
+      "prevDayPx": "0.04561",
+      "dayNtlVlm": "78899.044971",
+      "openInterest": "1250480.0"
+    },
+    {
+      "key": "perp:GAS",
+      "markPx": "1.4369",
+      "prevDayPx": "1.4988",
+      "dayNtlVlm": "51763.25342",
+      "openInterest": "64352.6"
+    },
+    {
+      "key": "perp:PENDLE",
+      "markPx": "2.5001",
+      "prevDayPx": "2.5783",
+      "dayNtlVlm": "4306673.4981000014",
+      "openInterest": "5926076.0"
+    },
+    {
+      "key": "perp:STG",
+      "markPx": "0.15387",
+      "prevDayPx": "0.1537",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:FET",
+      "markPx": "0.23928",
+      "prevDayPx": "0.24053",
+      "dayNtlVlm": "2779647.3423199989",
+      "openInterest": "52061824.0"
+    },
+    {
+      "key": "perp:STRAX",
+      "markPx": "1.5829",
+      "prevDayPx": "1.5848",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:NEAR",
+      "markPx": "5.21172",
+      "prevDayPx": "5.041",
+      "dayNtlVlm": "301756601.0178499818",
+      "openInterest": "76500416.3999999911"
+    },
+    {
+      "key": "perp:MEME",
+      "markPx": "0.00061",
+      "prevDayPx": "0.000628",
+      "dayNtlVlm": "69437.850206",
+      "openInterest": "857554788.0"
+    },
+    {
+      "key": "perp:ORDI",
+      "markPx": "4.6151",
+      "prevDayPx": "4.7899",
+      "dayNtlVlm": "148537.3443340001",
+      "openInterest": "161026.82"
+    },
+    {
+      "key": "perp:BADGER",
+      "markPx": "0.88823",
+      "prevDayPx": "0.89235",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:NEO",
+      "markPx": "2.5713",
+      "prevDayPx": "2.6564",
+      "dayNtlVlm": "104161.429554",
+      "openInterest": "193429.04"
+    },
+    {
+      "key": "perp:ZEN",
+      "markPx": "7.4439",
+      "prevDayPx": "7.8696",
+      "dayNtlVlm": "361514.0980429998",
+      "openInterest": "251605.86"
+    },
+    {
+      "key": "perp:FIL",
+      "markPx": "1.0868",
+      "prevDayPx": "1.1386",
+      "dayNtlVlm": "1673955.8863600004",
+      "openInterest": "9015698.1999999993"
+    },
+    {
+      "key": "perp:PYTH",
+      "markPx": "0.081696",
+      "prevDayPx": "0.081006",
+      "dayNtlVlm": "2741355.8477709992",
+      "openInterest": "33601690.0"
+    },
+    {
+      "key": "perp:SUSHI",
+      "markPx": "0.25802",
+      "prevDayPx": "0.26601",
+      "dayNtlVlm": "168173.3994860001",
+      "openInterest": "1717435.8"
+    },
+    {
+      "key": "perp:ILV",
+      "markPx": "12.118",
+      "prevDayPx": "12.128",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:IMX",
+      "markPx": "0.1822",
+      "prevDayPx": "0.16844",
+      "dayNtlVlm": "628412.63764",
+      "openInterest": "29306077.4000000022"
+    },
+    {
+      "key": "perp:kBONK",
+      "markPx": "0.003538",
+      "prevDayPx": "0.003616",
+      "dayNtlVlm": "6085301.3851119988",
+      "openInterest": "3829193314.0"
+    },
+    {
+      "key": "perp:GMT",
+      "markPx": "0.008527",
+      "prevDayPx": "0.008798",
+      "dayNtlVlm": "56215.321433",
+      "openInterest": "13733296.0"
+    },
+    {
+      "key": "perp:SUPER",
+      "markPx": "0.19534",
+      "prevDayPx": "0.20046",
+      "dayNtlVlm": "751266.4244100001",
+      "openInterest": "3789100.0"
+    },
+    {
+      "key": "perp:USTC",
+      "markPx": "0.007534",
+      "prevDayPx": "0.007656",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:NFTI",
+      "markPx": "6.5609",
+      "prevDayPx": "6.6683",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:JUP",
+      "markPx": "0.35227",
+      "prevDayPx": "0.34324",
+      "dayNtlVlm": "14368806.9588899985",
+      "openInterest": "73724086.0"
+    },
+    {
+      "key": "perp:kLUNC",
+      "markPx": "0.054163",
+      "prevDayPx": "0.055953",
+      "dayNtlVlm": "118809.44709",
+      "openInterest": "5362052.0"
+    },
+    {
+      "key": "perp:RSR",
+      "markPx": "0.001697",
+      "prevDayPx": "0.001768",
+      "dayNtlVlm": "69252.573862",
+      "openInterest": "86835874.0"
+    },
+    {
+      "key": "perp:GALA",
+      "markPx": "0.002215",
+      "prevDayPx": "0.002259",
+      "dayNtlVlm": "166445.11914",
+      "openInterest": "162316778.0"
+    },
+    {
+      "key": "perp:JTO",
+      "markPx": "0.57693",
+      "prevDayPx": "0.63327",
+      "dayNtlVlm": "5829002.1836099988",
+      "openInterest": "14223302.0"
+    },
+    {
+      "key": "perp:NTRN",
+      "markPx": "0.1238",
+      "prevDayPx": "0.12371",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:ACE",
+      "markPx": "0.1965",
+      "prevDayPx": "0.2046",
+      "dayNtlVlm": "240870.317281",
+      "openInterest": "1614067.8799999999"
+    },
+    {
+      "key": "perp:MAV",
+      "markPx": "0.015456",
+      "prevDayPx": "0.015418",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:WIF",
+      "markPx": "0.23682",
+      "prevDayPx": "0.24193",
+      "dayNtlVlm": "1274802.2655400001",
+      "openInterest": "34016442.0"
+    },
+    {
+      "key": "perp:CAKE",
+      "markPx": "2.7487",
+      "prevDayPx": "2.7496",
+      "dayNtlVlm": "1257089.9457299998",
+      "openInterest": "1751950.8000000003"
+    },
+    {
+      "key": "perp:PEOPLE",
+      "markPx": "0.008931",
+      "prevDayPx": "0.009296",
+      "dayNtlVlm": "68329.014096",
+      "openInterest": "37346584.0"
+    },
+    {
+      "key": "perp:ENS",
+      "markPx": "6.7654",
+      "prevDayPx": "6.9797",
+      "dayNtlVlm": "118657.091235",
+      "openInterest": "473817.6"
+    },
+    {
+      "key": "perp:ETC",
+      "markPx": "9.2823",
+      "prevDayPx": "9.4098",
+      "dayNtlVlm": "1375701.4115510003",
+      "openInterest": "674439.96"
+    },
+    {
+      "key": "perp:XAI",
+      "markPx": "0.00922",
+      "prevDayPx": "0.00914",
+      "dayNtlVlm": "220071.7035509999",
+      "openInterest": "48849471.6000000015"
+    },
+    {
+      "key": "perp:MANTA",
+      "markPx": "0.06893",
+      "prevDayPx": "0.0707",
+      "dayNtlVlm": "46039.362287",
+      "openInterest": "5945387.5999999996"
+    },
+    {
+      "key": "perp:UMA",
+      "markPx": "0.41533",
+      "prevDayPx": "0.42437",
+      "dayNtlVlm": "52274.288212",
+      "openInterest": "555266.8"
+    },
+    {
+      "key": "perp:ONDO",
+      "markPx": "0.56682",
+      "prevDayPx": "0.53198",
+      "dayNtlVlm": "36273909.6237600073",
+      "openInterest": "156786046.0"
+    },
+    {
+      "key": "perp:ALT",
+      "markPx": "0.007618",
+      "prevDayPx": "0.008061",
+      "dayNtlVlm": "109097.466963",
+      "openInterest": "118981154.0"
+    },
+    {
+      "key": "perp:ZETA",
+      "markPx": "0.05172",
+      "prevDayPx": "0.05441",
+      "dayNtlVlm": "163489.9789659999",
+      "openInterest": "20954913.6000000015"
+    },
+    {
+      "key": "perp:DYM",
+      "markPx": "0.02059",
+      "prevDayPx": "0.02071",
+      "dayNtlVlm": "185575.4585249999",
+      "openInterest": "19895379.6000000015"
+    },
+    {
+      "key": "perp:MAVIA",
+      "markPx": "0.03725",
+      "prevDayPx": "0.03721",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:W",
+      "markPx": "0.01462",
+      "prevDayPx": "0.01414",
+      "dayNtlVlm": "7047314.6359229991",
+      "openInterest": "334524345.6000000238"
+    },
+    {
+      "key": "perp:PANDORA",
+      "markPx": "3026.3",
+      "prevDayPx": "3012.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:STRK",
+      "markPx": "0.03944",
+      "prevDayPx": "0.04017",
+      "dayNtlVlm": "1736042.2079359998",
+      "openInterest": "193693528.8000000119"
+    },
+    {
+      "key": "perp:PIXEL",
+      "markPx": "0.024027",
+      "prevDayPx": "0.024008",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:AI",
+      "markPx": "0.12555",
+      "prevDayPx": "0.12565",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:TAO",
+      "markPx": "306.95",
+      "prevDayPx": "320.93",
+      "dayNtlVlm": "38750517.3711199984",
+      "openInterest": "297325.584"
+    },
+    {
+      "key": "perp:AR",
+      "markPx": "4.3759",
+      "prevDayPx": "4.6778",
+      "dayNtlVlm": "4983115.183207999",
+      "openInterest": "1151985.1000000001"
+    },
+    {
+      "key": "perp:MYRO",
+      "markPx": "0.015813",
+      "prevDayPx": "0.015813",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:kFLOKI",
+      "markPx": "0.027635",
+      "prevDayPx": "0.028663",
+      "dayNtlVlm": "88402.797092",
+      "openInterest": "12944906.0"
+    },
+    {
+      "key": "perp:BOME",
+      "markPx": "0.00099",
+      "prevDayPx": "0.00102",
+      "dayNtlVlm": "329389.253616",
+      "openInterest": "4179610692.0"
+    },
+    {
+      "key": "perp:ETHFI",
+      "markPx": "0.68628",
+      "prevDayPx": "0.72199",
+      "dayNtlVlm": "2929293.3228459992",
+      "openInterest": "26370704.799999997"
+    },
+    {
+      "key": "perp:ENA",
+      "markPx": "0.27107",
+      "prevDayPx": "0.26757",
+      "dayNtlVlm": "94640717.2702599317",
+      "openInterest": "625974846.0"
+    },
+    {
+      "key": "perp:MNT",
+      "markPx": "0.67412",
+      "prevDayPx": "0.68509",
+      "dayNtlVlm": "328415.750265",
+      "openInterest": "10952606.5999999996"
+    },
+    {
+      "key": "perp:TNSR",
+      "markPx": "0.03941",
+      "prevDayPx": "0.04078",
+      "dayNtlVlm": "145167.92326",
+      "openInterest": "5900467.2000000002"
+    },
+    {
+      "key": "perp:SAGA",
+      "markPx": "0.02571",
+      "prevDayPx": "0.0309",
+      "dayNtlVlm": "2584258.0977309984",
+      "openInterest": "44256356.2000000104"
+    },
+    {
+      "key": "perp:MERL",
+      "markPx": "0.029281",
+      "prevDayPx": "0.02966",
+      "dayNtlVlm": "145061.757098",
+      "openInterest": "16440524.0"
+    },
+    {
+      "key": "perp:HBAR",
+      "markPx": "0.094745",
+      "prevDayPx": "0.093308",
+      "dayNtlVlm": "2779763.7163539999",
+      "openInterest": "105204594.0"
+    },
+    {
+      "key": "perp:POPCAT",
+      "markPx": "0.05377",
+      "prevDayPx": "0.056081",
+      "dayNtlVlm": "474469.6941960001",
+      "openInterest": "50768694.0"
+    },
+    {
+      "key": "perp:OMNI",
+      "markPx": "4.1915",
+      "prevDayPx": "4.1915",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:EIGEN",
+      "markPx": "0.2601",
+      "prevDayPx": "0.2687",
+      "dayNtlVlm": "2740915.277999999",
+      "openInterest": "20954494.4799999967"
+    },
+    {
+      "key": "perp:REZ",
+      "markPx": "0.00414",
+      "prevDayPx": "0.004382",
+      "dayNtlVlm": "408175.4104219999",
+      "openInterest": "401197250.0"
+    },
+    {
+      "key": "perp:NOT",
+      "markPx": "0.0005",
+      "prevDayPx": "0.000509",
+      "dayNtlVlm": "175332.167446",
+      "openInterest": "249613124.0"
+    },
+    {
+      "key": "perp:TURBO",
+      "markPx": "0.001025",
+      "prevDayPx": "0.001048",
+      "dayNtlVlm": "114480.074942",
+      "openInterest": "295397292.0"
+    },
+    {
+      "key": "perp:BRETT",
+      "markPx": "0.005827",
+      "prevDayPx": "0.005954",
+      "dayNtlVlm": "298493.172612",
+      "openInterest": "52745024.0"
+    },
+    {
+      "key": "perp:IO",
+      "markPx": "0.16216",
+      "prevDayPx": "0.1675",
+      "dayNtlVlm": "471453.9549620001",
+      "openInterest": "6076874.4000000004"
+    },
+    {
+      "key": "perp:ZK",
+      "markPx": "0.012531",
+      "prevDayPx": "0.01285",
+      "dayNtlVlm": "333395.9431779999",
+      "openInterest": "61759600.0"
+    },
+    {
+      "key": "perp:BLAST",
+      "markPx": "0.000456",
+      "prevDayPx": "0.000456",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:LISTA",
+      "markPx": "0.12466",
+      "prevDayPx": "0.12493",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:MEW",
+      "markPx": "0.00064",
+      "prevDayPx": "0.000585",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:RENDER",
+      "markPx": "1.9872",
+      "prevDayPx": "2.0022",
+      "dayNtlVlm": "1644083.9871099996",
+      "openInterest": "2023050.0"
+    },
+    {
+      "key": "perp:kDOGS",
+      "markPx": "0.13659",
+      "prevDayPx": "0.1367",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:POL",
+      "markPx": "0.1156",
+      "prevDayPx": "0.12035",
+      "dayNtlVlm": "1419294.87255",
+      "openInterest": "64054630.0"
+    },
+    {
+      "key": "perp:CATI",
+      "markPx": "0.082821",
+      "prevDayPx": "0.083021",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:CELO",
+      "markPx": "0.09228",
+      "prevDayPx": "0.096591",
+      "dayNtlVlm": "200041.9309240001",
+      "openInterest": "3497930.0"
+    },
+    {
+      "key": "perp:HMSTR",
+      "markPx": "0.000175",
+      "prevDayPx": "0.000179",
+      "dayNtlVlm": "34198.152316",
+      "openInterest": "8741314984.0"
+    },
+    {
+      "key": "perp:SCR",
+      "markPx": "0.04737",
+      "prevDayPx": "0.04765",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:NEIROETH",
+      "markPx": "0.01808",
+      "prevDayPx": "0.018168",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:kNEIRO",
+      "markPx": "0.08793",
+      "prevDayPx": "0.09147",
+      "dayNtlVlm": "98014.160368",
+      "openInterest": "1587587.7999999998"
+    },
+    {
+      "key": "perp:GOAT",
+      "markPx": "0.018679",
+      "prevDayPx": "0.019783",
+      "dayNtlVlm": "253174.818667",
+      "openInterest": "83973552.0"
+    },
+    {
+      "key": "perp:MOODENG",
+      "markPx": "0.046648",
+      "prevDayPx": "0.048384",
+      "dayNtlVlm": "134051.938148",
+      "openInterest": "9306686.0"
+    },
+    {
+      "key": "perp:GRASS",
+      "markPx": "0.6574",
+      "prevDayPx": "0.5794",
+      "dayNtlVlm": "11651814.4674029984",
+      "openInterest": "50271457.3999999985"
+    },
+    {
+      "key": "perp:PURR",
+      "markPx": "0.14716",
+      "prevDayPx": "0.13063",
+      "dayNtlVlm": "6212598.0212400006",
+      "openInterest": "121873910.0"
+    },
+    {
+      "key": "perp:PNUT",
+      "markPx": "0.0535",
+      "prevDayPx": "0.05516",
+      "dayNtlVlm": "136602.9763790001",
+      "openInterest": "28700702.5999999978"
+    },
+    {
+      "key": "perp:XLM",
+      "markPx": "0.21004",
+      "prevDayPx": "0.21441",
+      "dayNtlVlm": "5982776.3055700008",
+      "openInterest": "85615126.0"
+    },
+    {
+      "key": "perp:CHILLGUY",
+      "markPx": "0.012699",
+      "prevDayPx": "0.01265",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:SAND",
+      "markPx": "0.044626",
+      "prevDayPx": "0.044411",
+      "dayNtlVlm": "209321.2112289999",
+      "openInterest": "14409222.0"
+    },
+    {
+      "key": "perp:IOTA",
+      "markPx": "0.050129",
+      "prevDayPx": "0.050501",
+      "dayNtlVlm": "440038.1570229998",
+      "openInterest": "23012314.0"
+    },
+    {
+      "key": "perp:ALGO",
+      "markPx": "0.11549",
+      "prevDayPx": "0.11474",
+      "dayNtlVlm": "1458544.2477800001",
+      "openInterest": "30113544.0"
+    },
+    {
+      "key": "perp:HYPE",
+      "markPx": "89.357",
+      "prevDayPx": "93.315",
+      "dayNtlVlm": "350002203.2220199704",
+      "openInterest": "20605463.6999999993"
+    },
+    {
+      "key": "perp:ME",
+      "markPx": "0.07639",
+      "prevDayPx": "0.07859",
+      "dayNtlVlm": "96883.356881",
+      "openInterest": "3909519.2000000002"
+    },
+    {
+      "key": "perp:MOVE",
+      "markPx": "0.009116",
+      "prevDayPx": "0.009564",
+      "dayNtlVlm": "55529.986366",
+      "openInterest": "21053182.0"
+    },
+    {
+      "key": "perp:VIRTUAL",
+      "markPx": "0.79743",
+      "prevDayPx": "0.78418",
+      "dayNtlVlm": "4969833.6863280013",
+      "openInterest": "14993960.4000000041"
+    },
+    {
+      "key": "perp:PENGU",
+      "markPx": "0.009751",
+      "prevDayPx": "0.009783",
+      "dayNtlVlm": "11263106.7452509999",
+      "openInterest": "2092591170.0"
+    },
+    {
+      "key": "perp:USUAL",
+      "markPx": "0.0147",
+      "prevDayPx": "0.01467",
+      "dayNtlVlm": "145707.139428",
+      "openInterest": "32584800.6000000015"
+    },
+    {
+      "key": "perp:FARTCOIN",
+      "markPx": "0.18283",
+      "prevDayPx": "0.19071",
+      "dayNtlVlm": "11606891.744884003",
+      "openInterest": "194607315.0"
+    },
+    {
+      "key": "perp:AI16Z",
+      "markPx": "0.06157",
+      "prevDayPx": "0.06206",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:AIXBT",
+      "markPx": "0.023816",
+      "prevDayPx": "0.023935",
+      "dayNtlVlm": "259606.739438",
+      "openInterest": "18165108.0"
+    },
+    {
+      "key": "perp:ZEREBRO",
+      "markPx": "0.032083",
+      "prevDayPx": "0.033661",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:BIO",
+      "markPx": "0.030475",
+      "prevDayPx": "0.031705",
+      "dayNtlVlm": "331225.5741199999",
+      "openInterest": "47789852.0"
+    },
+    {
+      "key": "perp:GRIFFAIN",
+      "markPx": "0.016935",
+      "prevDayPx": "0.017036",
+      "dayNtlVlm": "52042.460851",
+      "openInterest": "76262504.0"
+    },
+    {
+      "key": "perp:SPX",
+      "markPx": "0.42335",
+      "prevDayPx": "0.44668",
+      "dayNtlVlm": "1820052.4637559992",
+      "openInterest": "19064482.0"
+    },
+    {
+      "key": "perp:S",
+      "markPx": "0.03849",
+      "prevDayPx": "0.039328",
+      "dayNtlVlm": "289040.8013850001",
+      "openInterest": "21966348.0"
+    },
+    {
+      "key": "perp:MORPHO",
+      "markPx": "2.6199",
+      "prevDayPx": "2.767",
+      "dayNtlVlm": "2894505.2686299994",
+      "openInterest": "3153315.5999999996"
+    },
+    {
+      "key": "perp:TRUMP",
+      "markPx": "2.032",
+      "prevDayPx": "2.0928",
+      "dayNtlVlm": "2150215.8055700003",
+      "openInterest": "5952731.1999999993"
+    },
+    {
+      "key": "perp:MELANIA",
+      "markPx": "0.1026",
+      "prevDayPx": "0.10698",
+      "dayNtlVlm": "261332.4867489999",
+      "openInterest": "16919460.0"
+    },
+    {
+      "key": "perp:ANIME",
+      "markPx": "0.003328",
+      "prevDayPx": "0.003468",
+      "dayNtlVlm": "74658.7826",
+      "openInterest": "83936730.0"
+    },
+    {
+      "key": "perp:VINE",
+      "markPx": "0.007518",
+      "prevDayPx": "0.00757",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:VVV",
+      "markPx": "28.079",
+      "prevDayPx": "29.532",
+      "dayNtlVlm": "15073616.8682099991",
+      "openInterest": "2141065.7799999998"
+    },
+    {
+      "key": "perp:JELLY",
+      "markPx": "0.037555",
+      "prevDayPx": "0.037555",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:BERA",
+      "markPx": "0.22706",
+      "prevDayPx": "0.23385",
+      "dayNtlVlm": "213377.0768649999",
+      "openInterest": "8754773.7999999989"
+    },
+    {
+      "key": "perp:TST",
+      "markPx": "0.017491",
+      "prevDayPx": "0.017351",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:LAYER",
+      "markPx": "0.080752",
+      "prevDayPx": "0.082614",
+      "dayNtlVlm": "91961.158194",
+      "openInterest": "8028522.0"
+    },
+    {
+      "key": "perp:IP",
+      "markPx": "0.31703",
+      "prevDayPx": "0.31262",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:OM",
+      "markPx": "0.06527",
+      "prevDayPx": "0.06551",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:KAITO",
+      "markPx": "0.343351",
+      "prevDayPx": "0.35436",
+      "dayNtlVlm": "559475.6060600003",
+      "openInterest": "5835172.0"
+    },
+    {
+      "key": "perp:NIL",
+      "markPx": "0.086854",
+      "prevDayPx": "0.098485",
+      "dayNtlVlm": "7055052.954508001",
+      "openInterest": "84116402.0"
+    },
+    {
+      "key": "perp:PAXG",
+      "markPx": "4200.555",
+      "prevDayPx": "4280.3",
+      "dayNtlVlm": "2787720.5952000003",
+      "openInterest": "5257.544"
+    },
+    {
+      "key": "perp:PROMPT",
+      "markPx": "0.03661",
+      "prevDayPx": "0.03689",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:BABY",
+      "markPx": "0.013503",
+      "prevDayPx": "0.01401",
+      "dayNtlVlm": "269713.7690490001",
+      "openInterest": "11811426.0"
+    },
+    {
+      "key": "perp:WCT",
+      "markPx": "0.042133",
+      "prevDayPx": "0.043447",
+      "dayNtlVlm": "107841.243427",
+      "openInterest": "1878392.0"
+    },
+    {
+      "key": "perp:HYPER",
+      "markPx": "0.07444",
+      "prevDayPx": "0.075427",
+      "dayNtlVlm": "67865.901828",
+      "openInterest": "979550.0"
+    },
+    {
+      "key": "perp:ZORA",
+      "markPx": "0.008278",
+      "prevDayPx": "0.008705",
+      "dayNtlVlm": "156465.550948",
+      "openInterest": "185302384.0"
+    },
+    {
+      "key": "perp:INIT",
+      "markPx": "0.08837",
+      "prevDayPx": "0.093529",
+      "dayNtlVlm": "86419.990419",
+      "openInterest": "2889746.0"
+    },
+    {
+      "key": "perp:DOOD",
+      "markPx": "0.001412",
+      "prevDayPx": "0.001408",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:LAUNCHCOIN",
+      "markPx": "0.060367",
+      "prevDayPx": "0.060054",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:NXPC",
+      "markPx": "0.239461",
+      "prevDayPx": "0.25096",
+      "dayNtlVlm": "56468.73916",
+      "openInterest": "1429268.0"
+    },
+    {
+      "key": "perp:SOPH",
+      "markPx": "0.003639",
+      "prevDayPx": "0.003821",
+      "dayNtlVlm": "133102.856719",
+      "openInterest": "84113996.0"
+    },
+    {
+      "key": "perp:RESOLV",
+      "markPx": "0.019165",
+      "prevDayPx": "0.019819",
+      "dayNtlVlm": "213797.813345",
+      "openInterest": "79384322.0"
+    },
+    {
+      "key": "perp:SYRUP",
+      "markPx": "0.21081",
+      "prevDayPx": "0.2209",
+      "dayNtlVlm": "830205.2250799999",
+      "openInterest": "36887744.0"
+    },
+    {
+      "key": "perp:PUMP",
+      "markPx": "0.005055",
+      "prevDayPx": "0.004366",
+      "dayNtlVlm": "127796873.6438380033",
+      "openInterest": "41301965450.0"
+    },
+    {
+      "key": "perp:PROVE",
+      "markPx": "0.226402",
+      "prevDayPx": "0.23885",
+      "dayNtlVlm": "161653.9463500001",
+      "openInterest": "711116.0"
+    },
+    {
+      "key": "perp:YZY",
+      "markPx": "0.31107",
+      "prevDayPx": "0.30404",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:XPL",
+      "markPx": "0.10382",
+      "prevDayPx": "0.10995",
+      "dayNtlVlm": "70798049.8943000585",
+      "openInterest": "973844438.0"
+    },
+    {
+      "key": "perp:WLFI",
+      "markPx": "0.057443",
+      "prevDayPx": "0.05837",
+      "dayNtlVlm": "546474.4740909997",
+      "openInterest": "179995632.0"
+    },
+    {
+      "key": "perp:LINEA",
+      "markPx": "0.002913",
+      "prevDayPx": "0.002909",
+      "dayNtlVlm": "227932.377975",
+      "openInterest": "995831202.0"
+    },
+    {
+      "key": "perp:SKY",
+      "markPx": "0.085545",
+      "prevDayPx": "0.077157",
+      "dayNtlVlm": "7715742.8225590019",
+      "openInterest": "106876414.0"
+    },
+    {
+      "key": "perp:ASTER",
+      "markPx": "0.71019",
+      "prevDayPx": "0.73026",
+      "dayNtlVlm": "2414471.7405999983",
+      "openInterest": "34499840.0"
+    },
+    {
+      "key": "perp:AVNT",
+      "markPx": "0.12879",
+      "prevDayPx": "0.12757",
+      "dayNtlVlm": "888642.2579500001",
+      "openInterest": "8962832.0"
+    },
+    {
+      "key": "perp:STBL",
+      "markPx": "0.026517",
+      "prevDayPx": "0.027633",
+      "dayNtlVlm": "397380.0983470001",
+      "openInterest": "76578052.0"
+    },
+    {
+      "key": "perp:0G",
+      "markPx": "0.254039",
+      "prevDayPx": "0.25765",
+      "dayNtlVlm": "1277204.9932900004",
+      "openInterest": "14730972.0"
+    },
+    {
+      "key": "perp:HEMI",
+      "markPx": "0.006139",
+      "prevDayPx": "0.006605",
+      "dayNtlVlm": "192481.5574690001",
+      "openInterest": "145882122.0"
+    },
+    {
+      "key": "perp:APEX",
+      "markPx": "0.25732",
+      "prevDayPx": "0.26933",
+      "dayNtlVlm": "203933.29681",
+      "openInterest": "11593716.0"
+    },
+    {
+      "key": "perp:2Z",
+      "markPx": "0.063743",
+      "prevDayPx": "0.06821",
+      "dayNtlVlm": "3836933.433298998",
+      "openInterest": "74527462.0"
+    },
+    {
+      "key": "perp:ZEC",
+      "markPx": "1555.0",
+      "prevDayPx": "1638.9",
+      "dayNtlVlm": "403533128.8010002375",
+      "openInterest": "534362.2400000003"
+    },
+    {
+      "key": "perp:MON",
+      "markPx": "0.027299",
+      "prevDayPx": "0.026326",
+      "dayNtlVlm": "14376498.5095559936",
+      "openInterest": "1678626132.0"
+    },
+    {
+      "key": "perp:MET",
+      "markPx": "0.35018",
+      "prevDayPx": "0.34371",
+      "dayNtlVlm": "1550730.4804599998",
+      "openInterest": "14792284.0"
+    },
+    {
+      "key": "perp:MEGA",
+      "markPx": "0.04221",
+      "prevDayPx": "0.044678",
+      "dayNtlVlm": "253605.1106199999",
+      "openInterest": "156395140.0"
+    },
+    {
+      "key": "perp:CC",
+      "markPx": "0.140322",
+      "prevDayPx": "0.13585",
+      "dayNtlVlm": "3544939.8422199986",
+      "openInterest": "45595230.0"
+    },
+    {
+      "key": "perp:ICP",
+      "markPx": "3.0398",
+      "prevDayPx": "3.1822",
+      "dayNtlVlm": "3653640.8826699997",
+      "openInterest": "1419496.8"
+    },
+    {
+      "key": "perp:AERO",
+      "markPx": "0.80305",
+      "prevDayPx": "0.86546",
+      "dayNtlVlm": "7492756.1910200035",
+      "openInterest": "42497776.0"
+    },
+    {
+      "key": "perp:STABLE",
+      "markPx": "0.027893",
+      "prevDayPx": "0.027528",
+      "dayNtlVlm": "157913.6546690001",
+      "openInterest": "26016220.0"
+    },
+    {
+      "key": "perp:FOGO",
+      "markPx": "0.005633",
+      "prevDayPx": "0.005983",
+      "dayNtlVlm": "419142.6076320001",
+      "openInterest": "156449834.0"
+    },
+    {
+      "key": "perp:LIT",
+      "markPx": "4.4254",
+      "prevDayPx": "4.743",
+      "dayNtlVlm": "27985070.8123000003",
+      "openInterest": "45527184.0"
+    },
+    {
+      "key": "perp:XMR",
+      "markPx": "539.82",
+      "prevDayPx": "560.33",
+      "dayNtlVlm": "12075535.4775399975",
+      "openInterest": "135418.3340000001"
+    },
+    {
+      "key": "perp:AXS",
+      "markPx": "1.1201",
+      "prevDayPx": "1.1617",
+      "dayNtlVlm": "157446.15298",
+      "openInterest": "400043.0"
+    },
+    {
+      "key": "perp:DASH",
+      "markPx": "66.555",
+      "prevDayPx": "71.0",
+      "dayNtlVlm": "2738565.5767200012",
+      "openInterest": "71913.16"
+    },
+    {
+      "key": "perp:SKR",
+      "markPx": "0.018264",
+      "prevDayPx": "0.019494",
+      "dayNtlVlm": "928577.7045229997",
+      "openInterest": "80178568.0"
+    },
+    {
+      "key": "perp:AZTEC",
+      "markPx": "0.017196",
+      "prevDayPx": "0.017086",
+      "dayNtlVlm": "1981827.7670839988",
+      "openInterest": "83391290.0"
+    },
+    {
+      "key": "perp:CHIP",
+      "markPx": "0.044864",
+      "prevDayPx": "0.048719",
+      "dayNtlVlm": "2464767.8882029969",
+      "openInterest": "271335416.0"
+    },
+    {
+      "key": "perp:GRAM",
+      "markPx": "1.607551",
+      "prevDayPx": "1.5524",
+      "dayNtlVlm": "23187428.250500001",
+      "openInterest": "38325736.0"
+    },
+    {
+      "key": "perp:CASHCAT",
+      "markPx": "0.16027",
+      "prevDayPx": "0.17686",
+      "dayNtlVlm": "10949559.0287299994",
+      "openInterest": "246853226.0"
+    },
+    {
+      "key": "perp:PONS",
+      "markPx": "0.52674",
+      "prevDayPx": "0.62669",
+      "dayNtlVlm": "28385471.3859300017",
+      "openInterest": "102715318.0"
+    },
+    {
+      "key": "perp:USELESS",
+      "markPx": "0.26056",
+      "prevDayPx": "0.2846",
+      "dayNtlVlm": "9016598.6817300003",
+      "openInterest": "44776828.0"
+    },
+    {
+      "key": "perp:xyz:XYZ100",
+      "markPx": "30364.0",
+      "prevDayPx": "30611.0",
+      "dayNtlVlm": "114835357.0208000243",
+      "openInterest": "6060.1542"
+    },
+    {
+      "key": "perp:xyz:TSLA",
+      "markPx": "370.01",
+      "prevDayPx": "372.36",
+      "dayNtlVlm": "6696604.7050499991",
+      "openInterest": "123822.218"
+    },
+    {
+      "key": "perp:xyz:NVDA",
+      "markPx": "223.77",
+      "prevDayPx": "224.49",
+      "dayNtlVlm": "16297323.0465799998",
+      "openInterest": "618394.97"
+    },
+    {
+      "key": "perp:xyz:GOLD",
+      "markPx": "4196.8",
+      "prevDayPx": "4280.3",
+      "dayNtlVlm": "39017102.7877900079",
+      "openInterest": "65169.088"
+    },
+    {
+      "key": "perp:xyz:HOOD",
+      "markPx": "116.97",
+      "prevDayPx": "119.21",
+      "dayNtlVlm": "5523066.5967700006",
+      "openInterest": "325138.42"
+    },
+    {
+      "key": "perp:xyz:INTC",
+      "markPx": "119.11",
+      "prevDayPx": "123.75",
+      "dayNtlVlm": "30013944.3868999891",
+      "openInterest": "1164885.5800000001"
+    },
+    {
+      "key": "perp:xyz:PLTR",
+      "markPx": "188.2",
+      "prevDayPx": "189.96",
+      "dayNtlVlm": "7438309.1653999984",
+      "openInterest": "69352.472"
+    },
+    {
+      "key": "perp:xyz:COIN",
+      "markPx": "192.14",
+      "prevDayPx": "197.08",
+      "dayNtlVlm": "2776264.1615600004",
+      "openInterest": "65264.306"
+    },
+    {
+      "key": "perp:xyz:META",
+      "markPx": "732.61",
+      "prevDayPx": "747.39",
+      "dayNtlVlm": "42127006.8851200193",
+      "openInterest": "113336.53"
+    },
+    {
+      "key": "perp:xyz:AAPL",
+      "markPx": "340.18",
+      "prevDayPx": "340.21",
+      "dayNtlVlm": "6788051.1360799996",
+      "openInterest": "104483.252"
+    },
+    {
+      "key": "perp:xyz:MSFT",
+      "markPx": "516.39",
+      "prevDayPx": "517.22",
+      "dayNtlVlm": "7415338.0086999992",
+      "openInterest": "45995.942"
+    },
+    {
+      "key": "perp:xyz:ORCL",
+      "markPx": "135.63",
+      "prevDayPx": "137.67",
+      "dayNtlVlm": "2371466.6351299998",
+      "openInterest": "170884.256"
+    },
+    {
+      "key": "perp:xyz:GOOGL",
+      "markPx": "341.91",
+      "prevDayPx": "343.2",
+      "dayNtlVlm": "9197721.1560299937",
+      "openInterest": "317928.6040000002"
+    },
+    {
+      "key": "perp:xyz:AMZN",
+      "markPx": "248.6",
+      "prevDayPx": "249.53",
+      "dayNtlVlm": "5950809.0665700007",
+      "openInterest": "117702.13"
+    },
+    {
+      "key": "perp:xyz:AMD",
+      "markPx": "616.48",
+      "prevDayPx": "628.72",
+      "dayNtlVlm": "23164938.3776400015",
+      "openInterest": "29510.006"
+    },
+    {
+      "key": "perp:xyz:MU",
+      "markPx": "1063.8",
+      "prevDayPx": "1090.2",
+      "dayNtlVlm": "35729185.2650999799",
+      "openInterest": "142456.25"
+    },
+    {
+      "key": "perp:xyz:SNDK",
+      "markPx": "1728.0",
+      "prevDayPx": "1770.5",
+      "dayNtlVlm": "22765668.0386000052",
+      "openInterest": "71455.3"
+    },
+    {
+      "key": "perp:xyz:MSTR",
+      "markPx": "156.82",
+      "prevDayPx": "160.18",
+      "dayNtlVlm": "4372751.3967400007",
+      "openInterest": "356059.362"
+    },
+    {
+      "key": "perp:xyz:CRCL",
+      "markPx": "86.458",
+      "prevDayPx": "89.579",
+      "dayNtlVlm": "11992297.8825360015",
+      "openInterest": "1232438.9780000001"
+    },
+    {
+      "key": "perp:xyz:NFLX",
+      "markPx": "71.156",
+      "prevDayPx": "71.164",
+      "dayNtlVlm": "813326.7629",
+      "openInterest": "87099.694"
+    },
+    {
+      "key": "perp:xyz:COST",
+      "markPx": "924.35",
+      "prevDayPx": "921.0",
+      "dayNtlVlm": "142612.410837",
+      "openInterest": "1029.129"
+    },
+    {
+      "key": "perp:xyz:LLY",
+      "markPx": "1184.5",
+      "prevDayPx": "1182.3",
+      "dayNtlVlm": "162672.96525",
+      "openInterest": "9520.7976"
+    },
+    {
+      "key": "perp:xyz:SKHX",
+      "markPx": "1309.4",
+      "prevDayPx": "1366.4",
+      "dayNtlVlm": "92561783.0767999738",
+      "openInterest": "257456.014"
+    },
+    {
+      "key": "perp:xyz:TSM",
+      "markPx": "445.76",
+      "prevDayPx": "451.5",
+      "dayNtlVlm": "476088.99997",
+      "openInterest": "20240.48"
+    },
+    {
+      "key": "perp:xyz:JPY",
+      "markPx": "157.74",
+      "prevDayPx": "157.33",
+      "dayNtlVlm": "954738.2206999998",
+      "openInterest": "183462.06"
+    },
+    {
+      "key": "perp:xyz:EUR",
+      "markPx": "1.1392",
+      "prevDayPx": "1.14",
+      "dayNtlVlm": "1042537.7220499999",
+      "openInterest": "19284289.3999999985"
+    },
+    {
+      "key": "perp:xyz:SILVER",
+      "markPx": "62.101",
+      "prevDayPx": "64.173",
+      "dayNtlVlm": "84001816.7588799745",
+      "openInterest": "4679184.1000000006"
+    },
+    {
+      "key": "perp:xyz:RIVN",
+      "markPx": "15.367",
+      "prevDayPx": "15.411",
+      "dayNtlVlm": "11234.50202",
+      "openInterest": "32160.84"
+    },
+    {
+      "key": "perp:xyz:BABA",
+      "markPx": "109.24",
+      "prevDayPx": "110.06",
+      "dayNtlVlm": "1134451.3831699998",
+      "openInterest": "117005.094"
+    },
+    {
+      "key": "perp:xyz:CL",
+      "markPx": "94.021",
+      "prevDayPx": "94.278",
+      "dayNtlVlm": "77996982.5459129959",
+      "openInterest": "1291372.3959999999"
+    },
+    {
+      "key": "perp:xyz:COPPER",
+      "markPx": "6.6702",
+      "prevDayPx": "6.7931",
+      "dayNtlVlm": "3259246.9445009995",
+      "openInterest": "1693953.1600000001"
+    },
+    {
+      "key": "perp:xyz:NATGAS",
+      "markPx": "3.1191",
+      "prevDayPx": "3.2244",
+      "dayNtlVlm": "6667093.6184499981",
+      "openInterest": "2305561.3999999999"
+    },
+    {
+      "key": "perp:xyz:URANIUM",
+      "markPx": "85.0",
+      "prevDayPx": "85.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:ALUMINIUM",
+      "markPx": "3080.0",
+      "prevDayPx": "3080.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:SMSN",
+      "markPx": "198.92",
+      "prevDayPx": "208.51",
+      "dayNtlVlm": "51954407.8946399167",
+      "openInterest": "380609.0839999999"
+    },
+    {
+      "key": "perp:xyz:PLATINUM",
+      "markPx": "1735.4",
+      "prevDayPx": "1779.5",
+      "dayNtlVlm": "3826493.1131599988",
+      "openInterest": "2267.5104"
+    },
+    {
+      "key": "perp:xyz:USAR",
+      "markPx": "15.011",
+      "prevDayPx": "15.155",
+      "dayNtlVlm": "152194.69463",
+      "openInterest": "235363.34"
+    },
+    {
+      "key": "perp:xyz:CRWV",
+      "markPx": "85.592",
+      "prevDayPx": "86.728",
+      "dayNtlVlm": "1579926.3334299996",
+      "openInterest": "87527.98"
+    },
+    {
+      "key": "perp:xyz:URNM",
+      "markPx": "49.033",
+      "prevDayPx": "49.483",
+      "dayNtlVlm": "47932.07271",
+      "openInterest": "29503.36"
+    },
+    {
+      "key": "perp:xyz:PALLADIUM",
+      "markPx": "1235.6",
+      "prevDayPx": "1270.4",
+      "dayNtlVlm": "79252.55801",
+      "openInterest": "2000.1916"
+    },
+    {
+      "key": "perp:xyz:DXY",
+      "markPx": "97.15",
+      "prevDayPx": "97.15",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:GME",
+      "markPx": "23.277",
+      "prevDayPx": "23.708",
+      "dayNtlVlm": "380096.35029",
+      "openInterest": "137156.18"
+    },
+    {
+      "key": "perp:xyz:KR200",
+      "markPx": "1095.6",
+      "prevDayPx": "1112.7",
+      "dayNtlVlm": "416673.1945699999",
+      "openInterest": "744.1292"
+    },
+    {
+      "key": "perp:xyz:SOFTBANK",
+      "markPx": "39.453",
+      "prevDayPx": "39.198",
+      "dayNtlVlm": "550166.4260059999",
+      "openInterest": "59437.204"
+    },
+    {
+      "key": "perp:xyz:JP225",
+      "markPx": "66206.0",
+      "prevDayPx": "66644.0",
+      "dayNtlVlm": "724838.7448",
+      "openInterest": "45.7033"
+    },
+    {
+      "key": "perp:xyz:HYUNDAI",
+      "markPx": "262.83",
+      "prevDayPx": "261.52",
+      "dayNtlVlm": "826898.19722",
+      "openInterest": "4883.06"
+    },
+    {
+      "key": "perp:xyz:KIOXIA",
+      "markPx": "344.78",
+      "prevDayPx": "360.64",
+      "dayNtlVlm": "5934384.4939899994",
+      "openInterest": "26371.132"
+    },
+    {
+      "key": "perp:xyz:EWY",
+      "markPx": "185.0",
+      "prevDayPx": "187.52",
+      "dayNtlVlm": "21644526.0385500044",
+      "openInterest": "35274.848"
+    },
+    {
+      "key": "perp:xyz:EWJ",
+      "markPx": "97.121",
+      "prevDayPx": "97.971",
+      "dayNtlVlm": "516877.3038369999",
+      "openInterest": "9503.732"
+    },
+    {
+      "key": "perp:xyz:BRENTOIL",
+      "markPx": "98.92",
+      "prevDayPx": "99.428",
+      "dayNtlVlm": "61784976.3325200006",
+      "openInterest": "1527023.04"
+    },
+    {
+      "key": "perp:xyz:VIX",
+      "markPx": "20.0",
+      "prevDayPx": "20.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:HIMS",
+      "markPx": "29.145",
+      "prevDayPx": "29.077",
+      "dayNtlVlm": "117839.10408",
+      "openInterest": "105661.62"
+    },
+    {
+      "key": "perp:xyz:SP500",
+      "markPx": "7709.3",
+      "prevDayPx": "7727.0",
+      "dayNtlVlm": "110749080.5510000288",
+      "openInterest": "45401.69"
+    },
+    {
+      "key": "perp:xyz:DKNG",
+      "markPx": "21.921",
+      "prevDayPx": "22.106",
+      "dayNtlVlm": "49679.57341",
+      "openInterest": "43324.28"
+    },
+    {
+      "key": "perp:xyz:LITE",
+      "markPx": "920.12",
+      "prevDayPx": "943.37",
+      "dayNtlVlm": "596171.0582",
+      "openInterest": "12524.64"
+    },
+    {
+      "key": "perp:xyz:CORN",
+      "markPx": "4.61",
+      "prevDayPx": "4.61",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:XLE",
+      "markPx": "62.38",
+      "prevDayPx": "62.149",
+      "dayNtlVlm": "105123.74344",
+      "openInterest": "26631.48"
+    },
+    {
+      "key": "perp:xyz:WHEAT",
+      "markPx": "6.3",
+      "prevDayPx": "6.3",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:TTF",
+      "markPx": "57.0",
+      "prevDayPx": "57.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:BX",
+      "markPx": "117.48",
+      "prevDayPx": "118.17",
+      "dayNtlVlm": "17432.3004",
+      "openInterest": "5119.04"
+    },
+    {
+      "key": "perp:xyz:PURRDAT",
+      "markPx": "12.604",
+      "prevDayPx": "13.006",
+      "dayNtlVlm": "1435270.1399999999",
+      "openInterest": "1274234.0"
+    },
+    {
+      "key": "perp:xyz:MRVL",
+      "markPx": "255.13",
+      "prevDayPx": "263.09",
+      "dayNtlVlm": "4906731.6334000006",
+      "openInterest": "47453.7"
+    },
+    {
+      "key": "perp:xyz:RKLB",
+      "markPx": "72.727",
+      "prevDayPx": "74.09",
+      "dayNtlVlm": "2804934.1919499994",
+      "openInterest": "146665.42"
+    },
+    {
+      "key": "perp:xyz:BIRD",
+      "markPx": "2.3294",
+      "prevDayPx": "2.3363",
+      "dayNtlVlm": "78127.54168",
+      "openInterest": "34787.2"
+    },
+    {
+      "key": "perp:xyz:VOL",
+      "markPx": "15.0",
+      "prevDayPx": "15.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:DRAM",
+      "markPx": "60.4",
+      "prevDayPx": "62.897",
+      "dayNtlVlm": "73265211.7831000537",
+      "openInterest": "2121546.6000000001"
+    },
+    {
+      "key": "perp:xyz:CBRS",
+      "markPx": "203.31",
+      "prevDayPx": "206.9",
+      "dayNtlVlm": "1561954.9687000003",
+      "openInterest": "207059.24"
+    },
+    {
+      "key": "perp:xyz:EWZ",
+      "markPx": "36.616",
+      "prevDayPx": "36.569",
+      "dayNtlVlm": "35051.85909",
+      "openInterest": "79808.82"
+    },
+    {
+      "key": "perp:xyz:KRW",
+      "markPx": "1357.1",
+      "prevDayPx": "1357.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:ZM",
+      "markPx": "89.295",
+      "prevDayPx": "90.462",
+      "dayNtlVlm": "33065.219151",
+      "openInterest": "6438.126"
+    },
+    {
+      "key": "perp:xyz:EBAY",
+      "markPx": "108.34",
+      "prevDayPx": "108.53",
+      "dayNtlVlm": "9352.1492",
+      "openInterest": "2512.6"
+    },
+    {
+      "key": "perp:xyz:H100",
+      "markPx": "2.6",
+      "prevDayPx": "2.6",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:NIFTY",
+      "markPx": "24250.0",
+      "prevDayPx": "24250.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:ARM",
+      "markPx": "300.61",
+      "prevDayPx": "312.08",
+      "dayNtlVlm": "1593391.184499999",
+      "openInterest": "17951.7"
+    },
+    {
+      "key": "perp:xyz:EWT",
+      "markPx": "114.01",
+      "prevDayPx": "115.38",
+      "dayNtlVlm": "44705.706",
+      "openInterest": "5530.0"
+    },
+    {
+      "key": "perp:xyz:GBP",
+      "markPx": "1.3242",
+      "prevDayPx": "1.3237",
+      "dayNtlVlm": "130494.0139",
+      "openInterest": "549422.0"
+    },
+    {
+      "key": "perp:xyz:SPCX",
+      "markPx": "148.71",
+      "prevDayPx": "148.58",
+      "dayNtlVlm": "9220562.2482000012",
+      "openInterest": "796335.64"
+    },
+    {
+      "key": "perp:xyz:IBOV",
+      "markPx": "175000.0",
+      "prevDayPx": "175000.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:ASML",
+      "markPx": "1721.4",
+      "prevDayPx": "1741.2",
+      "dayNtlVlm": "225270.5428000001",
+      "openInterest": "1394.588"
+    },
+    {
+      "key": "perp:xyz:MINIMAX",
+      "markPx": "32.013",
+      "prevDayPx": "35.073",
+      "dayNtlVlm": "2064548.9906600004",
+      "openInterest": "143611.46"
+    },
+    {
+      "key": "perp:xyz:BB",
+      "markPx": "8.0754",
+      "prevDayPx": "8.1273",
+      "dayNtlVlm": "18673472.4006000087",
+      "openInterest": "1663464.0"
+    },
+    {
+      "key": "perp:xyz:QNT",
+      "markPx": "48.86",
+      "prevDayPx": "48.764",
+      "dayNtlVlm": "806825.6432300002",
+      "openInterest": "32359.06"
+    },
+    {
+      "key": "perp:xyz:DELL",
+      "markPx": "552.7",
+      "prevDayPx": "567.22",
+      "dayNtlVlm": "1000671.8913000003",
+      "openInterest": "12054.78"
+    },
+    {
+      "key": "perp:xyz:IBM",
+      "markPx": "225.2",
+      "prevDayPx": "225.95",
+      "dayNtlVlm": "186365.8348",
+      "openInterest": "7583.58"
+    },
+    {
+      "key": "perp:xyz:AVGO",
+      "markPx": "350.19",
+      "prevDayPx": "354.36",
+      "dayNtlVlm": "2616397.8173000002",
+      "openInterest": "40630.62"
+    },
+    {
+      "key": "perp:xyz:NOW",
+      "markPx": "136.36",
+      "prevDayPx": "136.02",
+      "dayNtlVlm": "14143.0166",
+      "openInterest": "15077.38"
+    },
+    {
+      "key": "perp:xyz:NBIS",
+      "markPx": "232.61",
+      "prevDayPx": "239.51",
+      "dayNtlVlm": "3154298.0933000003",
+      "openInterest": "138905.12"
+    },
+    {
+      "key": "perp:xyz:WDC",
+      "markPx": "447.43",
+      "prevDayPx": "461.94",
+      "dayNtlVlm": "2052535.2208199997",
+      "openInterest": "5774.542"
+    },
+    {
+      "key": "perp:xyz:NOK",
+      "markPx": "10.205",
+      "prevDayPx": "10.39",
+      "dayNtlVlm": "228841.05812",
+      "openInterest": "216068.46"
+    },
+    {
+      "key": "perp:xyz:SMH",
+      "markPx": "598.06",
+      "prevDayPx": "609.8",
+      "dayNtlVlm": "205639.9312200001",
+      "openInterest": "5261.968"
+    },
+    {
+      "key": "perp:xyz:BE",
+      "markPx": "280.15",
+      "prevDayPx": "285.5",
+      "dayNtlVlm": "738769.9551",
+      "openInterest": "20405.92"
+    },
+    {
+      "key": "perp:xyz:ZHIPU",
+      "markPx": "79.092",
+      "prevDayPx": "81.275",
+      "dayNtlVlm": "2300978.0801250003",
+      "openInterest": "284933.24"
+    },
+    {
+      "key": "perp:xyz:QCOM",
+      "markPx": "198.89",
+      "prevDayPx": "203.76",
+      "dayNtlVlm": "877660.3775000001",
+      "openInterest": "33901.94"
+    },
+    {
+      "key": "perp:xyz:STRC",
+      "markPx": "98.727",
+      "prevDayPx": "98.72",
+      "dayNtlVlm": "83439.4163",
+      "openInterest": "100474.0"
+    },
+    {
+      "key": "perp:xyz:BOT",
+      "markPx": "29.081",
+      "prevDayPx": "29.24",
+      "dayNtlVlm": "55151.17459",
+      "openInterest": "102333.84"
+    },
+    {
+      "key": "perp:xyz:AMAT",
+      "markPx": "473.98",
+      "prevDayPx": "485.97",
+      "dayNtlVlm": "594975.27958",
+      "openInterest": "4355.066"
+    },
+    {
+      "key": "perp:xyz:IBIDEN",
+      "markPx": "140.66",
+      "prevDayPx": "140.81",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:GIGADEV",
+      "markPx": "53.565",
+      "prevDayPx": "56.583",
+      "dayNtlVlm": "2359055.2268000008",
+      "openInterest": "16255.38"
+    },
+    {
+      "key": "perp:xyz:SHAZ",
+      "markPx": "53.804",
+      "prevDayPx": "55.198",
+      "dayNtlVlm": "24191.76349",
+      "openInterest": "10144.98"
+    },
+    {
+      "key": "perp:xyz:SKHY",
+      "markPx": "185.11",
+      "prevDayPx": "191.73",
+      "dayNtlVlm": "25854656.7243000045",
+      "openInterest": "1048784.2199999997"
+    },
+    {
+      "key": "perp:xyz:KSTR",
+      "markPx": "22.7",
+      "prevDayPx": "23.78",
+      "dayNtlVlm": "10665.96014",
+      "openInterest": "692.5"
+    },
+    {
+      "key": "perp:xyz:CXMT",
+      "markPx": "8.1272",
+      "prevDayPx": "8.7822",
+      "dayNtlVlm": "24027069.7764000185",
+      "openInterest": "4783701.1999999993"
+    },
+    {
+      "key": "perp:xyz:GEV",
+      "markPx": "944.31",
+      "prevDayPx": "954.93",
+      "dayNtlVlm": "21497.08061",
+      "openInterest": "449.798"
+    },
+    {
+      "key": "perp:xyz:KORU",
+      "markPx": "20.848",
+      "prevDayPx": "21.602",
+      "dayNtlVlm": "6620144.7947999993",
+      "openInterest": "153199.2"
+    },
+    {
+      "key": "perp:xyz:UNITREE",
+      "markPx": "68.851",
+      "prevDayPx": "73.43",
+      "dayNtlVlm": "6944073.972240001",
+      "openInterest": "304736.6200000002"
+    },
+    {
+      "key": "perp:xyz:LYTE",
+      "markPx": "24.305",
+      "prevDayPx": "25.471",
+      "dayNtlVlm": "26843.56656",
+      "openInterest": "17424.58"
+    },
+    {
+      "key": "perp:xyz:NCLD",
+      "markPx": "24.364",
+      "prevDayPx": "25.018",
+      "dayNtlVlm": "375700.7941000001",
+      "openInterest": "27609.94"
+    },
+    {
+      "key": "perp:xyz:SOXL",
+      "markPx": "142.92",
+      "prevDayPx": "151.53",
+      "dayNtlVlm": "23379536.7915000096",
+      "openInterest": "200046.16"
+    },
+    {
+      "key": "perp:xyz:MAGS",
+      "markPx": "72.323",
+      "prevDayPx": "72.666",
+      "dayNtlVlm": "85728.49436",
+      "openInterest": "12348.28"
+    },
+    {
+      "key": "perp:xyz:IREN",
+      "markPx": "43.409",
+      "prevDayPx": "44.18",
+      "dayNtlVlm": "206599.5494",
+      "openInterest": "100952.8"
+    },
+    {
+      "key": "perp:xyz:NET",
+      "markPx": "346.48",
+      "prevDayPx": "349.94",
+      "dayNtlVlm": "154100.0614",
+      "openInterest": "1869.54"
+    },
+    {
+      "key": "perp:xyz:CRWD",
+      "markPx": "253.12",
+      "prevDayPx": "254.09",
+      "dayNtlVlm": "190060.0087",
+      "openInterest": "5106.44"
+    },
+    {
+      "key": "perp:xyz:RDDT",
+      "markPx": "149.62",
+      "prevDayPx": "150.76",
+      "dayNtlVlm": "35950.3731",
+      "openInterest": "1793.12"
+    },
+    {
+      "key": "perp:xyz:AAOI",
+      "markPx": "98.514",
+      "prevDayPx": "101.87",
+      "dayNtlVlm": "489764.94933",
+      "openInterest": "18294.66"
+    },
+    {
+      "key": "perp:xyz:MRNA",
+      "markPx": "195.32",
+      "prevDayPx": "201.54",
+      "dayNtlVlm": "933513.2218000002",
+      "openInterest": "12201.28"
+    },
+    {
+      "key": "perp:xyz:XBI",
+      "markPx": "154.76",
+      "prevDayPx": "155.8",
+      "dayNtlVlm": "4653.8781",
+      "openInterest": "920.14"
+    },
+    {
+      "key": "perp:xyz:SHEIN",
+      "markPx": "4.505",
+      "prevDayPx": "4.5561",
+      "dayNtlVlm": "478345.17638",
+      "openInterest": "159336.8"
+    },
+    {
+      "key": "perp:xyz:YMTC",
+      "markPx": "10.0",
+      "prevDayPx": "10.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:BMNR",
+      "markPx": "26.91",
+      "prevDayPx": "27.579",
+      "dayNtlVlm": "124711.71123",
+      "openInterest": "120283.5"
+    },
+    {
+      "key": "perp:xyz:SNXX",
+      "markPx": "16.597",
+      "prevDayPx": "17.399",
+      "dayNtlVlm": "110491.5521",
+      "openInterest": "10851.0"
+    },
+    {
+      "key": "perp:xyz:CVX",
+      "markPx": "206.09",
+      "prevDayPx": "207.18",
+      "dayNtlVlm": "41756.7353",
+      "openInterest": "323.98"
+    },
+    {
+      "key": "perp:xyz:TLT",
+      "markPx": "79.08",
+      "prevDayPx": "79.468",
+      "dayNtlVlm": "85085.52828",
+      "openInterest": "11394.78"
+    },
+    {
+      "key": "perp:xyz:HO",
+      "markPx": "4.88",
+      "prevDayPx": "4.88",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:OURA",
+      "markPx": "49.698",
+      "prevDayPx": "49.966",
+      "dayNtlVlm": "61230.6341",
+      "openInterest": "7622.4"
+    },
+    {
+      "key": "perp:xyz:LRCX",
+      "markPx": "300.13",
+      "prevDayPx": "300.13",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:xyz:UMC",
+      "markPx": "24.31",
+      "prevDayPx": "24.31",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:TSLA",
+      "markPx": "395.5",
+      "prevDayPx": "395.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:NVDA",
+      "markPx": "208.99",
+      "prevDayPx": "208.99",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:CRCL",
+      "markPx": "80.037",
+      "prevDayPx": "80.782",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:COIN",
+      "markPx": "164.78",
+      "prevDayPx": "164.78",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:XMR",
+      "markPx": "317.99",
+      "prevDayPx": "317.99",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:GOLD",
+      "markPx": "4153.2",
+      "prevDayPx": "4153.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:SILVER",
+      "markPx": "65.65",
+      "prevDayPx": "66.839",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:OIL",
+      "markPx": "76.4",
+      "prevDayPx": "76.4",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:GAS",
+      "markPx": "3.2429",
+      "prevDayPx": "3.2429",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:BTC",
+      "markPx": "91470.2",
+      "prevDayPx": "91470.2",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:COPPER",
+      "markPx": "6.33",
+      "prevDayPx": "6.33",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:PALLADIUM",
+      "markPx": "1264.1",
+      "prevDayPx": "1264.1",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:PLATINUM",
+      "markPx": "1658.2",
+      "prevDayPx": "1658.2",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:USDE",
+      "markPx": "0.9984",
+      "prevDayPx": "0.99861",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:USA500",
+      "markPx": "7435.0",
+      "prevDayPx": "7630.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:flx:USA100",
+      "markPx": "29530.0",
+      "prevDayPx": "29517.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:SPACEX",
+      "markPx": "2109.5",
+      "prevDayPx": "2109.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:OPENAI",
+      "markPx": "1336.2",
+      "prevDayPx": "1344.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:ANTHROPIC",
+      "markPx": "1619.3",
+      "prevDayPx": "1619.3",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:MAG7",
+      "markPx": "63.661",
+      "prevDayPx": "64.339",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:SEMIS",
+      "markPx": "661.1",
+      "prevDayPx": "661.1",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:ROBOT",
+      "markPx": "38.317",
+      "prevDayPx": "38.317",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:INFOTECH",
+      "markPx": "191.3",
+      "prevDayPx": "191.31",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:NUCLEAR",
+      "markPx": "128.05",
+      "prevDayPx": "128.05",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:DEFENSE",
+      "markPx": "62.011",
+      "prevDayPx": "62.011",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:ENERGY",
+      "markPx": "54.599",
+      "prevDayPx": "54.599",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:BIOTECH",
+      "markPx": "140.88",
+      "prevDayPx": "140.88",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:GOLDJM",
+      "markPx": "124.0",
+      "prevDayPx": "124.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:SILVERJM",
+      "markPx": "31.5",
+      "prevDayPx": "31.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:WHEAT",
+      "markPx": "611.42",
+      "prevDayPx": "611.42",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:vntl:SOY",
+      "markPx": "1142.3",
+      "prevDayPx": "1142.3",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:BTC",
+      "markPx": "76888.0",
+      "prevDayPx": "77066.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:ETH",
+      "markPx": "2400.9",
+      "prevDayPx": "2414.8",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:HYPE",
+      "markPx": "81.5",
+      "prevDayPx": "81.945",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:SOL",
+      "markPx": "98.311",
+      "prevDayPx": "98.311",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:LIT",
+      "markPx": "3.37",
+      "prevDayPx": "3.37",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:ZEC",
+      "markPx": "856.99",
+      "prevDayPx": "854.45",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:XRP",
+      "markPx": "1.3608",
+      "prevDayPx": "1.3608",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:LIGHTER",
+      "markPx": "2.5774",
+      "prevDayPx": "2.5774",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:BNB",
+      "markPx": "685.89",
+      "prevDayPx": "685.89",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:DOGE",
+      "markPx": "0.082257",
+      "prevDayPx": "0.082257",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:SUI",
+      "markPx": "0.72033",
+      "prevDayPx": "0.72109",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:PUMP",
+      "markPx": "0.004217",
+      "prevDayPx": "0.004216",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:FARTCOIN",
+      "markPx": "0.17364",
+      "prevDayPx": "0.17364",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:ENA",
+      "markPx": "0.1549",
+      "prevDayPx": "0.1549",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:XMR",
+      "markPx": "331.4",
+      "prevDayPx": "332.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:LTC",
+      "markPx": "48.665",
+      "prevDayPx": "48.665",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:LINK",
+      "markPx": "11.323",
+      "prevDayPx": "11.321",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:XPL",
+      "markPx": "0.088667",
+      "prevDayPx": "0.088518",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:IP",
+      "markPx": "0.2947",
+      "prevDayPx": "0.2947",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:BCH",
+      "markPx": "236.67",
+      "prevDayPx": "236.67",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:ADA",
+      "markPx": "0.1969",
+      "prevDayPx": "0.1963",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:1000PEPE",
+      "markPx": "0.003494",
+      "prevDayPx": "0.003494",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:SILVER",
+      "markPx": "85.97",
+      "prevDayPx": "85.97",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:GOLD",
+      "markPx": "4993.2",
+      "prevDayPx": "4993.2",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:hyna:BASED",
+      "markPx": "0.069301",
+      "prevDayPx": "0.069301",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:US500",
+      "markPx": "750.97",
+      "prevDayPx": "751.2",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:BABA",
+      "markPx": "116.54",
+      "prevDayPx": "116.54",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:EUR",
+      "markPx": "1.1612",
+      "prevDayPx": "1.1612",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:USBOND",
+      "markPx": "86.038",
+      "prevDayPx": "86.038",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:SMALL2000",
+      "markPx": "292.75",
+      "prevDayPx": "292.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:USTECH",
+      "markPx": "733.79",
+      "prevDayPx": "733.75",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:USENERGY",
+      "markPx": "58.247",
+      "prevDayPx": "58.318",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:USOIL",
+      "markPx": "114.1",
+      "prevDayPx": "114.48",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:TSLA",
+      "markPx": "386.5",
+      "prevDayPx": "386.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:SILVER",
+      "markPx": "70.451",
+      "prevDayPx": "70.461",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:GOLD",
+      "markPx": "4348.8",
+      "prevDayPx": "4348.8",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:AAPL",
+      "markPx": "292.11",
+      "prevDayPx": "292.11",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:GOOGL",
+      "markPx": "358.55",
+      "prevDayPx": "358.56",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:SEMI",
+      "markPx": "543.11",
+      "prevDayPx": "543.11",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:GLDMINE",
+      "markPx": "73.889",
+      "prevDayPx": "73.889",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:NVDA",
+      "markPx": "211.07",
+      "prevDayPx": "210.93",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:TENCENT",
+      "markPx": "465.0",
+      "prevDayPx": "465.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:JPN225",
+      "markPx": "56942.0",
+      "prevDayPx": "56942.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:MU",
+      "markPx": "1080.7",
+      "prevDayPx": "1090.6",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:PLTR",
+      "markPx": "130.51",
+      "prevDayPx": "130.51",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:XIAOMI",
+      "markPx": "26.311",
+      "prevDayPx": "26.311",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:BMNR",
+      "markPx": "15.749",
+      "prevDayPx": "15.749",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:km:RTX",
+      "markPx": "181.52",
+      "prevDayPx": "181.52",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:abcd:USA500",
+      "markPx": "6980.0",
+      "prevDayPx": "6980.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:USA500",
+      "markPx": "7457.8",
+      "prevDayPx": "7457.8",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:TSLA",
+      "markPx": "400.21",
+      "prevDayPx": "400.21",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:NVDA",
+      "markPx": "197.49",
+      "prevDayPx": "197.49",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:HOOD",
+      "markPx": "113.27",
+      "prevDayPx": "113.27",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:GOOGL",
+      "markPx": "359.53",
+      "prevDayPx": "359.53",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:INTC",
+      "markPx": "141.02",
+      "prevDayPx": "141.02",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:AMZN",
+      "markPx": "241.75",
+      "prevDayPx": "241.8",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:MSFT",
+      "markPx": "371.48",
+      "prevDayPx": "371.69",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:META",
+      "markPx": "622.67",
+      "prevDayPx": "624.55",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:GOLD",
+      "markPx": "4035.0",
+      "prevDayPx": "4035.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:SILVER",
+      "markPx": "59.831",
+      "prevDayPx": "59.831",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:EWY",
+      "markPx": "199.56",
+      "prevDayPx": "199.56",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:WTI",
+      "markPx": "69.373",
+      "prevDayPx": "69.7",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:BTC",
+      "markPx": "70000.0",
+      "prevDayPx": "70000.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:KWEB",
+      "markPx": "24.422",
+      "prevDayPx": "24.422",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:ETH",
+      "markPx": "2184.0",
+      "prevDayPx": "2184.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:cash:CAR",
+      "markPx": "150.83",
+      "prevDayPx": "150.83",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:para:TOTAL2",
+      "markPx": "1160.015",
+      "prevDayPx": "1169.0",
+      "dayNtlVlm": "1064375.5971000001",
+      "openInterest": "1711.186"
+    },
+    {
+      "key": "perp:para:OTHERS",
+      "markPx": "229.99",
+      "prevDayPx": "229.61",
+      "dayNtlVlm": "1598688.3820999998",
+      "openInterest": "3055.52"
+    },
+    {
+      "key": "perp:para:BTCD",
+      "markPx": "58.9953",
+      "prevDayPx": "59.12",
+      "dayNtlVlm": "825816.0578000002",
+      "openInterest": "18039.6"
+    },
+    {
+      "key": "perp:para:H100",
+      "markPx": "2.56",
+      "prevDayPx": "2.56",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:para:AVGO",
+      "markPx": "350.21",
+      "prevDayPx": "353.84",
+      "dayNtlVlm": "16692.2673",
+      "openInterest": "1656.1"
+    },
+    {
+      "key": "perp:para:COHR",
+      "markPx": "288.4534",
+      "prevDayPx": "299.77",
+      "dayNtlVlm": "10340.9618",
+      "openInterest": "1714.48"
+    },
+    {
+      "key": "perp:para:GLW",
+      "markPx": "153.27",
+      "prevDayPx": "157.18",
+      "dayNtlVlm": "27235.7072",
+      "openInterest": "2005.88"
+    },
+    {
+      "key": "perp:para:CRDO",
+      "markPx": "203.3533",
+      "prevDayPx": "210.49",
+      "dayNtlVlm": "266376.5549",
+      "openInterest": "4634.08"
+    },
+    {
+      "key": "perp:para:LRCX",
+      "markPx": "307.67",
+      "prevDayPx": "316.09",
+      "dayNtlVlm": "83985.6951",
+      "openInterest": "707.1"
+    },
+    {
+      "key": "perp:para:NET",
+      "markPx": "346.81",
+      "prevDayPx": "350.35",
+      "dayNtlVlm": "74433.2811",
+      "openInterest": "649.14"
+    },
+    {
+      "key": "perp:para:STX",
+      "markPx": "897.03",
+      "prevDayPx": "917.05",
+      "dayNtlVlm": "312667.7185",
+      "openInterest": "473.548"
+    },
+    {
+      "key": "perp:para:IREN",
+      "markPx": "43.3877",
+      "prevDayPx": "44.235",
+      "dayNtlVlm": "2088.51339",
+      "openInterest": "12110.72"
+    },
+    {
+      "key": "perp:para:VST",
+      "markPx": "137.92",
+      "prevDayPx": "138.92",
+      "dayNtlVlm": "133883.0974",
+      "openInterest": "13276.78"
+    },
+    {
+      "key": "perp:para:TER",
+      "markPx": "389.52",
+      "prevDayPx": "397.0",
+      "dayNtlVlm": "15491.9377",
+      "openInterest": "298.32"
+    },
+    {
+      "key": "perp:para:AAOI",
+      "markPx": "98.434",
+      "prevDayPx": "101.13",
+      "dayNtlVlm": "2041.73317",
+      "openInterest": "1500.5"
+    },
+    {
+      "key": "perp:para:10Y",
+      "markPx": "5.1988",
+      "prevDayPx": "5.165",
+      "dayNtlVlm": "167943.66055",
+      "openInterest": "298100.8"
+    },
+    {
+      "key": "perp:para:CIEN",
+      "markPx": "349.78",
+      "prevDayPx": "356.4",
+      "dayNtlVlm": "4719.3682",
+      "openInterest": "206.5"
+    },
+    {
+      "key": "perp:para:NAVER",
+      "markPx": "146.0",
+      "prevDayPx": "146.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:para:RDDT",
+      "markPx": "149.72",
+      "prevDayPx": "150.7",
+      "dayNtlVlm": "987.3912",
+      "openInterest": "568.08"
+    },
+    {
+      "key": "perp:para:UNITREE",
+      "markPx": "68.6785",
+      "prevDayPx": "73.028",
+      "dayNtlVlm": "306702.4125900001",
+      "openInterest": "25958.16"
+    },
+    {
+      "key": "perp:para:CRWD",
+      "markPx": "252.94",
+      "prevDayPx": "254.21",
+      "dayNtlVlm": "3875.703",
+      "openInterest": "253.46"
+    },
+    {
+      "key": "perp:para:TENCENT",
+      "markPx": "61.0",
+      "prevDayPx": "61.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:para:CAMBRICON",
+      "markPx": "178.0",
+      "prevDayPx": "178.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:para:MELI",
+      "markPx": "1749.49",
+      "prevDayPx": "1751.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "47.026"
+    },
+    {
+      "key": "perp:para:SMCI",
+      "markPx": "42.94",
+      "prevDayPx": "43.857",
+      "dayNtlVlm": "14433.7043",
+      "openInterest": "6598.54"
+    },
+    {
+      "key": "perp:para:ANSEM",
+      "markPx": "0.169962",
+      "prevDayPx": "0.17214",
+      "dayNtlVlm": "552017.7516499999",
+      "openInterest": "10805826.0"
+    },
+    {
+      "key": "perp:para:INNOLIGHT",
+      "markPx": "157.0",
+      "prevDayPx": "157.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:para:30Y",
+      "markPx": "5.515",
+      "prevDayPx": "5.4975",
+      "dayNtlVlm": "43036.82916",
+      "openInterest": "32959.8"
+    },
+    {
+      "key": "perp:para:2Y",
+      "markPx": "4.815",
+      "prevDayPx": "4.8303",
+      "dayNtlVlm": "27030.71642",
+      "openInterest": "224490.8"
+    },
+    {
+      "key": "perp:para:IGV",
+      "markPx": "105.87",
+      "prevDayPx": "105.87",
+      "dayNtlVlm": "77836.2596",
+      "openInterest": "1470.08"
+    },
+    {
+      "key": "perp:para:SOFI",
+      "markPx": "16.4868",
+      "prevDayPx": "16.619",
+      "dayNtlVlm": "89094.24896",
+      "openInterest": "16283.88"
+    },
+    {
+      "key": "perp:para:ANTH",
+      "markPx": "2000.0",
+      "prevDayPx": "2000.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:para:TTWO",
+      "markPx": "202.0438",
+      "prevDayPx": "202.33",
+      "dayNtlVlm": "40100.2645",
+      "openInterest": "5597.48"
+    },
+    {
+      "key": "perp:para:CIFR",
+      "markPx": "17.3921",
+      "prevDayPx": "17.719",
+      "dayNtlVlm": "72951.90378",
+      "openInterest": "7809.08"
+    },
+    {
+      "key": "perp:para:TREAD",
+      "markPx": "1.3477",
+      "prevDayPx": "0.95008",
+      "dayNtlVlm": "3595333.646269999",
+      "openInterest": "696716.0"
+    },
+    {
+      "key": "perp:para:DRV",
+      "markPx": "0.38",
+      "prevDayPx": "0.38",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:US500",
+      "markPx": "768.55",
+      "prevDayPx": "770.11",
+      "dayNtlVlm": "10317947.7917799987",
+      "openInterest": "3036.348"
+    },
+    {
+      "key": "perp:mkts:BABA",
+      "markPx": "116.54",
+      "prevDayPx": "116.54",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:EUR",
+      "markPx": "1.1612",
+      "prevDayPx": "1.1612",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:USBOND",
+      "markPx": "79.047",
+      "prevDayPx": "79.288",
+      "dayNtlVlm": "419809.1086970001",
+      "openInterest": "13180.348"
+    },
+    {
+      "key": "perp:mkts:SMALL2000",
+      "markPx": "280.64",
+      "prevDayPx": "281.9",
+      "dayNtlVlm": "653960.7236800002",
+      "openInterest": "2087.608"
+    },
+    {
+      "key": "perp:mkts:USTECH",
+      "markPx": "738.56",
+      "prevDayPx": "743.65",
+      "dayNtlVlm": "2959174.8835299993",
+      "openInterest": "5458.63"
+    },
+    {
+      "key": "perp:mkts:USENERGY",
+      "markPx": "58.247",
+      "prevDayPx": "58.247",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:USOIL",
+      "markPx": "114.1",
+      "prevDayPx": "114.1",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:TSLA",
+      "markPx": "386.5",
+      "prevDayPx": "386.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:SILVER",
+      "markPx": "70.451",
+      "prevDayPx": "70.451",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:GOLD",
+      "markPx": "4348.8",
+      "prevDayPx": "4348.8",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:AAPL",
+      "markPx": "292.11",
+      "prevDayPx": "292.11",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:GOOGL",
+      "markPx": "358.55",
+      "prevDayPx": "358.55",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:SEMI",
+      "markPx": "543.11",
+      "prevDayPx": "543.11",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:GLDMINE",
+      "markPx": "73.889",
+      "prevDayPx": "73.889",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:NVDA",
+      "markPx": "211.07",
+      "prevDayPx": "211.07",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:TENCENT",
+      "markPx": "465.0",
+      "prevDayPx": "465.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:JPN225",
+      "markPx": "56942.0",
+      "prevDayPx": "56942.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:MU",
+      "markPx": "1080.7",
+      "prevDayPx": "1080.7",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:PLTR",
+      "markPx": "130.51",
+      "prevDayPx": "130.51",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:XIAOMI",
+      "markPx": "26.311",
+      "prevDayPx": "26.311",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:BMNR",
+      "markPx": "15.749",
+      "prevDayPx": "15.749",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:RTX",
+      "markPx": "181.52",
+      "prevDayPx": "181.52",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:mkts:BVIV",
+      "markPx": "37.178",
+      "prevDayPx": "40.724",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:io:OAI",
+      "markPx": "1647.8",
+      "prevDayPx": "1636.7",
+      "dayNtlVlm": "657868.9848000001",
+      "openInterest": "4101.594"
+    },
+    {
+      "key": "perp:io:ANTH",
+      "markPx": "2120.1",
+      "prevDayPx": "2065.2",
+      "dayNtlVlm": "3977932.5004999987",
+      "openInterest": "17781.986"
+    },
+    {
+      "key": "perp:io:SNDK",
+      "markPx": "1729.1",
+      "prevDayPx": "1770.0",
+      "dayNtlVlm": "20172686.0620300062",
+      "openInterest": "2905.3092"
+    },
+    {
+      "key": "perp:io:IONQ",
+      "markPx": "44.233",
+      "prevDayPx": "45.589",
+      "dayNtlVlm": "378838.85891",
+      "openInterest": "1603.04"
+    },
+    {
+      "key": "perp:io:NBIS",
+      "markPx": "232.84",
+      "prevDayPx": "239.49",
+      "dayNtlVlm": "1711533.4779999997",
+      "openInterest": "38569.2"
+    },
+    {
+      "key": "perp:io:EWY",
+      "markPx": "185.15",
+      "prevDayPx": "187.39",
+      "dayNtlVlm": "198714.4269",
+      "openInterest": "783.48"
+    },
+    {
+      "key": "perp:io:GPRO",
+      "markPx": "1.2699",
+      "prevDayPx": "1.2797",
+      "dayNtlVlm": "148815.14022",
+      "openInterest": "310988.2"
+    },
+    {
+      "key": "perp:io:SBE",
+      "markPx": "50.0",
+      "prevDayPx": "50.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:io:TCNT",
+      "markPx": "55.92",
+      "prevDayPx": "55.92",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "perp:io:DRAM",
+      "markPx": "60.408",
+      "prevDayPx": "62.851",
+      "dayNtlVlm": "441013.37593",
+      "openInterest": "4800.52"
+    },
+    {
+      "key": "perp:io:PRL",
+      "markPx": "1.44",
+      "prevDayPx": "1.44",
+      "dayNtlVlm": "0.0",
+      "openInterest": "0.0"
+    },
+    {
+      "key": "spot:PURR/USDC",
+      "markPx": "0.14728",
+      "prevDayPx": "0.13078",
+      "dayNtlVlm": "5551514.8734199964",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@1",
+      "markPx": "14.145",
+      "prevDayPx": "14.355",
+      "dayNtlVlm": "18732.92929",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@2",
+      "markPx": "0.00006342",
+      "prevDayPx": "0.00006342",
+      "dayNtlVlm": "40.5859461",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@3",
+      "markPx": "0.0010009",
+      "prevDayPx": "0.0010006",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@4",
+      "markPx": "3.2123",
+      "prevDayPx": "2.9184",
+      "dayNtlVlm": "11428.856",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@5",
+      "markPx": "0.67873",
+      "prevDayPx": "0.67873",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@6",
+      "markPx": "0.000113",
+      "prevDayPx": "0.000113",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@7",
+      "markPx": "0.00000702",
+      "prevDayPx": "0.0000175",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@8",
+      "markPx": "0.0055231",
+      "prevDayPx": "0.0047998",
+      "dayNtlVlm": "5210.3344329",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@9",
+      "markPx": "0.001721",
+      "prevDayPx": "0.001721",
+      "dayNtlVlm": "10.99999523",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@10",
+      "markPx": "0.00002791",
+      "prevDayPx": "0.000027",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@11",
+      "markPx": "0.0007",
+      "prevDayPx": "0.000822",
+      "dayNtlVlm": "42.60123504",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@12",
+      "markPx": "0.00005439",
+      "prevDayPx": "0.00005707",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@13",
+      "markPx": "0.00041734",
+      "prevDayPx": "0.00046487",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@14",
+      "markPx": "0.00011095",
+      "prevDayPx": "0.00011262",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@15",
+      "markPx": "0.0002",
+      "prevDayPx": "0.000211",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@16",
+      "markPx": "0.058532",
+      "prevDayPx": "0.058532",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@17",
+      "markPx": "0.00001555",
+      "prevDayPx": "0.00001555",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@18",
+      "markPx": "0.01006",
+      "prevDayPx": "0.01009",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@19",
+      "markPx": "0.01122",
+      "prevDayPx": "0.01122",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@20",
+      "markPx": "0.00009511",
+      "prevDayPx": "0.00009511",
+      "dayNtlVlm": "29.20904188",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@21",
+      "markPx": "0.00000903",
+      "prevDayPx": "0.00000903",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@22",
+      "markPx": "0.091074",
+      "prevDayPx": "0.091074",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@23",
+      "markPx": "0.18722",
+      "prevDayPx": "0.18946",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@24",
+      "markPx": "0.00004",
+      "prevDayPx": "0.00004",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@25",
+      "markPx": "0.000073",
+      "prevDayPx": "0.000073",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@26",
+      "markPx": "0.000608",
+      "prevDayPx": "0.000608",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@27",
+      "markPx": "0.00000631",
+      "prevDayPx": "0.00000556",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@28",
+      "markPx": "0.00014261",
+      "prevDayPx": "0.00014283",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@29",
+      "markPx": "0.022143",
+      "prevDayPx": "0.022207",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@30",
+      "markPx": "0.000314",
+      "prevDayPx": "0.000309",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@31",
+      "markPx": "0.000037",
+      "prevDayPx": "0.000022",
+      "dayNtlVlm": "215.22353817",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@32",
+      "markPx": "0.00006803",
+      "prevDayPx": "0.00006927",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@33",
+      "markPx": "0.00000032",
+      "prevDayPx": "0.00000033",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@34",
+      "markPx": "0.002287",
+      "prevDayPx": "0.002301",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@35",
+      "markPx": "0.00689",
+      "prevDayPx": "0.00689",
+      "dayNtlVlm": "10.9999539",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@36",
+      "markPx": "0.000191",
+      "prevDayPx": "0.000191",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@37",
+      "markPx": "0.000085",
+      "prevDayPx": "0.000085",
+      "dayNtlVlm": "11.28001",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@38",
+      "markPx": "0.00018501",
+      "prevDayPx": "0.00018446",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@39",
+      "markPx": "0.000051",
+      "prevDayPx": "0.00017",
+      "dayNtlVlm": "74.4298165",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@40",
+      "markPx": "0.0004026",
+      "prevDayPx": "0.0004026",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@41",
+      "markPx": "0.0067977",
+      "prevDayPx": "0.00689",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@42",
+      "markPx": "0.001385",
+      "prevDayPx": "0.001385",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@43",
+      "markPx": "0.000018",
+      "prevDayPx": "0.000019",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@44",
+      "markPx": "0.0015551",
+      "prevDayPx": "0.0015551",
+      "dayNtlVlm": "23.3265",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@45",
+      "markPx": "0.00008136",
+      "prevDayPx": "0.00008136",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@46",
+      "markPx": "0.000102",
+      "prevDayPx": "0.000101",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@47",
+      "markPx": "0.003508",
+      "prevDayPx": "0.003508",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@48",
+      "markPx": "0.00014567",
+      "prevDayPx": "0.000161",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@49",
+      "markPx": "0.000081",
+      "prevDayPx": "0.000079",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@50",
+      "markPx": "0.02422",
+      "prevDayPx": "0.024292",
+      "dayNtlVlm": "30.9091408",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@51",
+      "markPx": "1.2645",
+      "prevDayPx": "1.2133",
+      "dayNtlVlm": "5773.332303",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@52",
+      "markPx": "0.025652",
+      "prevDayPx": "0.025729",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@53",
+      "markPx": "0.000155",
+      "prevDayPx": "0.000155",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@54",
+      "markPx": "0.026614",
+      "prevDayPx": "0.026854",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@55",
+      "markPx": "0.021205",
+      "prevDayPx": "0.024267",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@56",
+      "markPx": "0.02305",
+      "prevDayPx": "0.022707",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@57",
+      "markPx": "0.091931",
+      "prevDayPx": "0.093879",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@58",
+      "markPx": "0.06087",
+      "prevDayPx": "0.081152",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@59",
+      "markPx": "0.80159",
+      "prevDayPx": "0.79443",
+      "dayNtlVlm": "1817.4808442",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@60",
+      "markPx": "0.041485",
+      "prevDayPx": "0.044178",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@61",
+      "markPx": "0.000505",
+      "prevDayPx": "0.000503",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@62",
+      "markPx": "0.045522",
+      "prevDayPx": "0.044311",
+      "dayNtlVlm": "50.15030358",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@63",
+      "markPx": "0.04498",
+      "prevDayPx": "0.044577",
+      "dayNtlVlm": "20.05965",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@64",
+      "markPx": "0.064628",
+      "prevDayPx": "0.064628",
+      "dayNtlVlm": "1.1180644",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@65",
+      "markPx": "0.049357",
+      "prevDayPx": "0.049654",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@66",
+      "markPx": "0.000122",
+      "prevDayPx": "0.000122",
+      "dayNtlVlm": "8.60845664",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@67",
+      "markPx": "0.043521",
+      "prevDayPx": "0.043783",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@68",
+      "markPx": "0.11197",
+      "prevDayPx": "0.1123",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@69",
+      "markPx": "0.35677",
+      "prevDayPx": "0.35998",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@70",
+      "markPx": "0.019268",
+      "prevDayPx": "0.019973",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@72",
+      "markPx": "1.0181",
+      "prevDayPx": "1.0241",
+      "dayNtlVlm": "376.721119",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@73",
+      "markPx": "0.060145",
+      "prevDayPx": "0.060688",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@74",
+      "markPx": "0.0000053",
+      "prevDayPx": "0.0000053",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@75",
+      "markPx": "0.156",
+      "prevDayPx": "0.15646",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@76",
+      "markPx": "0.004347",
+      "prevDayPx": "0.004338",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@77",
+      "markPx": "0.004833",
+      "prevDayPx": "0.004922",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@78",
+      "markPx": "0.095399",
+      "prevDayPx": "0.095399",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@79",
+      "markPx": "0.059487",
+      "prevDayPx": "0.059777",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@80",
+      "markPx": "0.00018",
+      "prevDayPx": "0.0001897",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@81",
+      "markPx": "0.00000453",
+      "prevDayPx": "0.00000293",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@82",
+      "markPx": "0.038238",
+      "prevDayPx": "0.038885",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@83",
+      "markPx": "0.1055",
+      "prevDayPx": "0.047675",
+      "dayNtlVlm": "708.04352075",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@84",
+      "markPx": "0.16729",
+      "prevDayPx": "0.16929",
+      "dayNtlVlm": "21.8096307",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@85",
+      "markPx": "3.1845",
+      "prevDayPx": "3.0544",
+      "dayNtlVlm": "15932.952361",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@86",
+      "markPx": "0.083122",
+      "prevDayPx": "0.084376",
+      "dayNtlVlm": "39.62965698",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@87",
+      "markPx": "0.053633",
+      "prevDayPx": "0.053794",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@88",
+      "markPx": "0.00008179",
+      "prevDayPx": "0.00008192",
+      "dayNtlVlm": "21.19999488",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@89",
+      "markPx": "0.071233",
+      "prevDayPx": "0.071233",
+      "dayNtlVlm": "0.43737062",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@90",
+      "markPx": "0.0045",
+      "prevDayPx": "0.0045",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@91",
+      "markPx": "0.013465",
+      "prevDayPx": "0.013465",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@92",
+      "markPx": "0.12668",
+      "prevDayPx": "0.12706",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@93",
+      "markPx": "0.00000297",
+      "prevDayPx": "0.00000224",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@94",
+      "markPx": "0.13123",
+      "prevDayPx": "0.11487",
+      "dayNtlVlm": "204.801553",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@95",
+      "markPx": "0.000126",
+      "prevDayPx": "0.000103",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@96",
+      "markPx": "0.034166",
+      "prevDayPx": "0.034166",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@97",
+      "markPx": "0.056953",
+      "prevDayPx": "0.054289",
+      "dayNtlVlm": "73.91568758",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@99",
+      "markPx": "0.005202",
+      "prevDayPx": "0.005114",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@100",
+      "markPx": "0.003683",
+      "prevDayPx": "0.003487",
+      "dayNtlVlm": "150.13372291",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@101",
+      "markPx": "0.31832",
+      "prevDayPx": "0.32214",
+      "dayNtlVlm": "303.1228437",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@102",
+      "markPx": "0.003334",
+      "prevDayPx": "0.003308",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@103",
+      "markPx": "0.00004982",
+      "prevDayPx": "0.00004982",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@104",
+      "markPx": "0.033511",
+      "prevDayPx": "0.029905",
+      "dayNtlVlm": "47.4640198",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@105",
+      "markPx": "0.08176",
+      "prevDayPx": "0.08176",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@106",
+      "markPx": "0.003715",
+      "prevDayPx": "0.003715",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@107",
+      "markPx": "89.373",
+      "prevDayPx": "93.26",
+      "dayNtlVlm": "46926262.3786299899",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@108",
+      "markPx": "0.039",
+      "prevDayPx": "0.039888",
+      "dayNtlVlm": "18.99307008",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@109",
+      "markPx": "0.00013211",
+      "prevDayPx": "0.00012801",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@110",
+      "markPx": "0.013",
+      "prevDayPx": "0.013",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@111",
+      "markPx": "0.031577",
+      "prevDayPx": "0.032246",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@112",
+      "markPx": "0.0006619",
+      "prevDayPx": "0.0006559",
+      "dayNtlVlm": "61.85358697",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@113",
+      "markPx": "0.0001515",
+      "prevDayPx": "0.0001515",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@114",
+      "markPx": "0.0002003",
+      "prevDayPx": "0.0002003",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@115",
+      "markPx": "0.044183",
+      "prevDayPx": "0.047762",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@116",
+      "markPx": "0.00001288",
+      "prevDayPx": "0.00001288",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@117",
+      "markPx": "0.000581",
+      "prevDayPx": "0.000581",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@118",
+      "markPx": "0.017636",
+      "prevDayPx": "0.017636",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@119",
+      "markPx": "0.008",
+      "prevDayPx": "0.009",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@120",
+      "markPx": "0.002906",
+      "prevDayPx": "0.0018",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@121",
+      "markPx": "0.00319",
+      "prevDayPx": "0.003031",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@122",
+      "markPx": "0.003782",
+      "prevDayPx": "0.003793",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@123",
+      "markPx": "0.034746",
+      "prevDayPx": "0.034746",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@124",
+      "markPx": "0.011444",
+      "prevDayPx": "0.011791",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@125",
+      "markPx": "0.002028",
+      "prevDayPx": "0.002028",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@126",
+      "markPx": "0.175",
+      "prevDayPx": "0.175",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@127",
+      "markPx": "0.0145",
+      "prevDayPx": "0.019341",
+      "dayNtlVlm": "9.7304571",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@128",
+      "markPx": "0.00008",
+      "prevDayPx": "0.00008",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@129",
+      "markPx": "0.000543",
+      "prevDayPx": "0.0014",
+      "dayNtlVlm": "71.0303165",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@130",
+      "markPx": "0.000039",
+      "prevDayPx": "0.000039",
+      "dayNtlVlm": "10.99999992",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@131",
+      "markPx": "0.025005",
+      "prevDayPx": "0.025005",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@132",
+      "markPx": "0.001636",
+      "prevDayPx": "0.001676",
+      "dayNtlVlm": "2740.67651454",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@133",
+      "markPx": "0.000119",
+      "prevDayPx": "0.000115",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@134",
+      "markPx": "0.000249",
+      "prevDayPx": "0.000248",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@135",
+      "markPx": "0.000018",
+      "prevDayPx": "0.000015",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@136",
+      "markPx": "0.004285",
+      "prevDayPx": "0.00445",
+      "dayNtlVlm": "93.25228438",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@137",
+      "markPx": "0.000012",
+      "prevDayPx": "0.000012",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@138",
+      "markPx": "0.0002966",
+      "prevDayPx": "0.0002965",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@139",
+      "markPx": "0.003437",
+      "prevDayPx": "0.003447",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@140",
+      "markPx": "0.000048",
+      "prevDayPx": "0.000048",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@141",
+      "markPx": "0.012857",
+      "prevDayPx": "0.012857",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@142",
+      "markPx": "83249.0",
+      "prevDayPx": "84374.0",
+      "dayNtlVlm": "37122180.3180399835",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@143",
+      "markPx": "0.002108",
+      "prevDayPx": "0.002231",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@144",
+      "markPx": "0.000105",
+      "prevDayPx": "0.000105",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@145",
+      "markPx": "0.000009",
+      "prevDayPx": "0.000007",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@146",
+      "markPx": "0.000012",
+      "prevDayPx": "0.000013",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@147",
+      "markPx": "0.000044",
+      "prevDayPx": "0.000043",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@148",
+      "markPx": "0.000166",
+      "prevDayPx": "0.000166",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@150",
+      "markPx": "0.9997",
+      "prevDayPx": "0.99964",
+      "dayNtlVlm": "120970.3240354",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@151",
+      "markPx": "2649.0",
+      "prevDayPx": "2696.5",
+      "dayNtlVlm": "9470984.1249300055",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@152",
+      "markPx": "1.0",
+      "prevDayPx": "1.0174",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@153",
+      "markPx": "0.999",
+      "prevDayPx": "1.0001",
+      "dayNtlVlm": "91073.0427472",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@155",
+      "markPx": "0.000573",
+      "prevDayPx": "0.000636",
+      "dayNtlVlm": "75.91323348",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@156",
+      "markPx": "119.54",
+      "prevDayPx": "120.56",
+      "dayNtlVlm": "13882542.536700001",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@157",
+      "markPx": "0.003413",
+      "prevDayPx": "0.003503",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@158",
+      "markPx": "0.000007",
+      "prevDayPx": "0.000007",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@159",
+      "markPx": "0.75672",
+      "prevDayPx": "0.73223",
+      "dayNtlVlm": "4620.9616289",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@160",
+      "markPx": "0.001035",
+      "prevDayPx": "0.001058",
+      "dayNtlVlm": "214.38973252",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@161",
+      "markPx": "0.002035",
+      "prevDayPx": "0.002037",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@162",
+      "markPx": "0.18263",
+      "prevDayPx": "0.19026",
+      "dayNtlVlm": "253044.587654",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@163",
+      "markPx": "0.082468",
+      "prevDayPx": "0.084468",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@164",
+      "markPx": "0.001314",
+      "prevDayPx": "0.001314",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@165",
+      "markPx": "0.060872",
+      "prevDayPx": "0.061238",
+      "dayNtlVlm": "22.27654726",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@166",
+      "markPx": "0.99982",
+      "prevDayPx": "0.99992",
+      "dayNtlVlm": "1870916.5954891001",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@170",
+      "markPx": "0.0024313",
+      "prevDayPx": "0.0024313",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@171",
+      "markPx": "2.34",
+      "prevDayPx": "1.8",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@172",
+      "markPx": "0.015448",
+      "prevDayPx": "0.029799",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@173",
+      "markPx": "33000.0",
+      "prevDayPx": "33000.0",
+      "dayNtlVlm": "24.75",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@174",
+      "markPx": "0.36015",
+      "prevDayPx": "0.36236",
+      "dayNtlVlm": "200.0010928",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@175",
+      "markPx": "0.0001901",
+      "prevDayPx": "0.0002311",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@176",
+      "markPx": "0.000165",
+      "prevDayPx": "0.000166",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@177",
+      "markPx": "0.02",
+      "prevDayPx": "0.02",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@178",
+      "markPx": "0.286",
+      "prevDayPx": "0.3114",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@179",
+      "markPx": "0.099629",
+      "prevDayPx": "0.10082",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@180",
+      "markPx": "0.99999",
+      "prevDayPx": "0.99999",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@182",
+      "markPx": "4203.4",
+      "prevDayPx": "4276.7",
+      "dayNtlVlm": "91849.046",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@183",
+      "markPx": "0.015833",
+      "prevDayPx": "0.016661",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@184",
+      "markPx": "0.009754",
+      "prevDayPx": "0.009785",
+      "dayNtlVlm": "489820.6013555201",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@185",
+      "markPx": "0.0003",
+      "prevDayPx": "0.000351",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@187",
+      "markPx": "0.000017",
+      "prevDayPx": "0.000017",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@188",
+      "markPx": "0.0050432",
+      "prevDayPx": "0.0043598",
+      "dayNtlVlm": "5847084.5473421011",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@189",
+      "markPx": "620.0",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@190",
+      "markPx": "0.0024",
+      "prevDayPx": "0.0024",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@191",
+      "markPx": "0.00019",
+      "prevDayPx": "0.000243",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@192",
+      "markPx": "0.000285",
+      "prevDayPx": "0.000501",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@193",
+      "markPx": "0.42278",
+      "prevDayPx": "0.44981",
+      "dayNtlVlm": "39619.724247",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@194",
+      "markPx": "0.00000354",
+      "prevDayPx": "0.0000036",
+      "dayNtlVlm": "4128.43634459",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@195",
+      "markPx": "0.000184",
+      "prevDayPx": "0.000109",
+      "dayNtlVlm": "0.39700852",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@196",
+      "markPx": "0.000015",
+      "prevDayPx": "0.000015",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@198",
+      "markPx": "0.03233",
+      "prevDayPx": "0.03756",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@199",
+      "markPx": "0.01017",
+      "prevDayPx": "0.01017",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@200",
+      "markPx": "1.715",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@201",
+      "markPx": "0.0000001",
+      "prevDayPx": "0.0000001",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@202",
+      "markPx": "0.000639",
+      "prevDayPx": "0.000639",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@203",
+      "markPx": "1.0",
+      "prevDayPx": "1.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@204",
+      "markPx": "0.03329",
+      "prevDayPx": "0.03329",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@205",
+      "markPx": "1.0086",
+      "prevDayPx": "1.0086",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@206",
+      "markPx": "0.27117",
+      "prevDayPx": "0.26761",
+      "dayNtlVlm": "1087860.0209219998",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@207",
+      "markPx": "89.575",
+      "prevDayPx": "93.298",
+      "dayNtlVlm": "53733.24539",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@208",
+      "markPx": "0.002011",
+      "prevDayPx": "0.002011",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@209",
+      "markPx": "4214.0",
+      "prevDayPx": "4232.0",
+      "dayNtlVlm": "423.2",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@210",
+      "markPx": "0.10379",
+      "prevDayPx": "0.10968",
+      "dayNtlVlm": "1604606.5034829997",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@211",
+      "markPx": "0.0003",
+      "prevDayPx": "0.0003",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@212",
+      "markPx": "6.1113",
+      "prevDayPx": "6.054",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@213",
+      "markPx": "13.852",
+      "prevDayPx": "14.089",
+      "dayNtlVlm": "61692.09938",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@214",
+      "markPx": "0.67388",
+      "prevDayPx": "0.67655",
+      "dayNtlVlm": "2002.46008",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@215",
+      "markPx": "0.001",
+      "prevDayPx": "0.001",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@216",
+      "markPx": "0.0623",
+      "prevDayPx": "0.0615",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@217",
+      "markPx": "0.69001",
+      "prevDayPx": "0.69001",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@218",
+      "markPx": "2.95",
+      "prevDayPx": "2.97",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@219",
+      "markPx": "0.0395",
+      "prevDayPx": "0.0324",
+      "dayNtlVlm": "338.45750329",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@223",
+      "markPx": "0.000574",
+      "prevDayPx": "0.000529",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@224",
+      "markPx": "1.75",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@225",
+      "markPx": "0.007043",
+      "prevDayPx": "0.007335",
+      "dayNtlVlm": "9710.44703653",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@226",
+      "markPx": "10.709",
+      "prevDayPx": "11.081",
+      "dayNtlVlm": "545.38041",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@227",
+      "markPx": "150.33",
+      "prevDayPx": "156.48",
+      "dayNtlVlm": "14892.199",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@228",
+      "markPx": "0.063846",
+      "prevDayPx": "0.068739",
+      "dayNtlVlm": "5376.56146872",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@230",
+      "markPx": "0.99428",
+      "prevDayPx": "0.9944",
+      "dayNtlVlm": "10580.0636691",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@231",
+      "markPx": "0.000017",
+      "prevDayPx": "0.000019",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@232",
+      "markPx": "63.129",
+      "prevDayPx": "62.984",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@233",
+      "markPx": "0.082112",
+      "prevDayPx": "0.082112",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@234",
+      "markPx": "76644.0",
+      "prevDayPx": "76644.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@235",
+      "markPx": "2110.1",
+      "prevDayPx": "2109.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@236",
+      "markPx": "0.97792",
+      "prevDayPx": "0.97792",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@237",
+      "markPx": "0.000033",
+      "prevDayPx": "0.00004",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@238",
+      "markPx": "0.08888",
+      "prevDayPx": "0.08888",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@240",
+      "markPx": "0.001504",
+      "prevDayPx": "0.001534",
+      "dayNtlVlm": "218.75353272",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@241",
+      "markPx": "0.003478",
+      "prevDayPx": "0.003487",
+      "dayNtlVlm": "432.10539576",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@242",
+      "markPx": "0.032226",
+      "prevDayPx": "0.032443",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@243",
+      "markPx": "0.027257",
+      "prevDayPx": "0.026294",
+      "dayNtlVlm": "221076.4827262999",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@244",
+      "markPx": "1.1",
+      "prevDayPx": "1.1",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@245",
+      "markPx": "0.001",
+      "prevDayPx": "0.001",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@246",
+      "markPx": "0.002741",
+      "prevDayPx": "0.002749",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@247",
+      "markPx": "0.0196",
+      "prevDayPx": "0.01955",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@248",
+      "markPx": "41.001",
+      "prevDayPx": "20.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@249",
+      "markPx": "0.008776",
+      "prevDayPx": "0.010001",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@250",
+      "markPx": "65.6",
+      "prevDayPx": "64.645",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@251",
+      "markPx": "0.009161",
+      "prevDayPx": "0.009807",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@252",
+      "markPx": "0.057843",
+      "prevDayPx": "0.057843",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@253",
+      "markPx": "0.45",
+      "prevDayPx": "0.50556",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@254",
+      "markPx": "0.20712",
+      "prevDayPx": "0.21184",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@255",
+      "markPx": "89.374",
+      "prevDayPx": "93.11",
+      "dayNtlVlm": "55095.67455",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@256",
+      "markPx": "0.020968",
+      "prevDayPx": "0.020352",
+      "dayNtlVlm": "222449.6632423299",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@257",
+      "markPx": "0.1",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@258",
+      "markPx": "0.027789",
+      "prevDayPx": "0.027501",
+      "dayNtlVlm": "412.39562424",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@259",
+      "markPx": "1.0",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@260",
+      "markPx": "539.38",
+      "prevDayPx": "561.32",
+      "dayNtlVlm": "2309407.5967999995",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@261",
+      "markPx": "0.005135",
+      "prevDayPx": "0.005316",
+      "dayNtlVlm": "2543.62912388",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@263",
+      "markPx": "77.827",
+      "prevDayPx": "77.827",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@264",
+      "markPx": "300.0",
+      "prevDayPx": "300.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@265",
+      "markPx": "59.0",
+      "prevDayPx": "57.443",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@266",
+      "markPx": "320.18",
+      "prevDayPx": "325.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@267",
+      "markPx": "1.4891",
+      "prevDayPx": "1.5401",
+      "dayNtlVlm": "1622.95885",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@268",
+      "markPx": "300.0",
+      "prevDayPx": "300.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@269",
+      "markPx": "775.63",
+      "prevDayPx": "775.63",
+      "dayNtlVlm": "15.590163",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@270",
+      "markPx": "0.31909",
+      "prevDayPx": "0.3",
+      "dayNtlVlm": "933.1316144",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@271",
+      "markPx": "118.0",
+      "prevDayPx": "118.0",
+      "dayNtlVlm": "19.4346",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@272",
+      "markPx": "1552.7",
+      "prevDayPx": "1638.4",
+      "dayNtlVlm": "17498782.093270015",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@273",
+      "markPx": "78.0",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@274",
+      "markPx": "0.00000013",
+      "prevDayPx": "0.00000015",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@275",
+      "markPx": "1.3338",
+      "prevDayPx": "1.3338",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@276",
+      "markPx": "384.39",
+      "prevDayPx": "390.53",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@277",
+      "markPx": "774.15",
+      "prevDayPx": "780.58",
+      "dayNtlVlm": "23.4174",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@278",
+      "markPx": "0.00071",
+      "prevDayPx": "0.000711",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@279",
+      "markPx": "759.96",
+      "prevDayPx": "759.96",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@280",
+      "markPx": "202.2",
+      "prevDayPx": "220.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@281",
+      "markPx": "0.000748",
+      "prevDayPx": "0.000748",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@282",
+      "markPx": "0.00035",
+      "prevDayPx": "0.00025",
+      "dayNtlVlm": "166.810388",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@283",
+      "markPx": "0.055753",
+      "prevDayPx": "0.055753",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@284",
+      "markPx": "0.004691",
+      "prevDayPx": "0.004584",
+      "dayNtlVlm": "15083.3104864",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@285",
+      "markPx": "0.017469",
+      "prevDayPx": "0.016628",
+      "dayNtlVlm": "3295.989155",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@286",
+      "markPx": "0.08135",
+      "prevDayPx": "0.071995",
+      "dayNtlVlm": "59577.89645365",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@287",
+      "markPx": "715.53",
+      "prevDayPx": "715.53",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@288",
+      "markPx": "680.7",
+      "prevDayPx": "689.29",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@289",
+      "markPx": "487.17",
+      "prevDayPx": "495.44",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@290",
+      "markPx": "0.7958",
+      "prevDayPx": "0.7792",
+      "dayNtlVlm": "31808.432269",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@292",
+      "markPx": "0.081876",
+      "prevDayPx": "0.088536",
+      "dayNtlVlm": "190651.64148519",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@293",
+      "markPx": "0.21775",
+      "prevDayPx": "0.21775",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@294",
+      "markPx": "0.010355",
+      "prevDayPx": "0.011458",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@295",
+      "markPx": "0.013337",
+      "prevDayPx": "0.014001",
+      "dayNtlVlm": "37.21990194",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@296",
+      "markPx": "0.042583",
+      "prevDayPx": "0.044021",
+      "dayNtlVlm": "69.7682989",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@297",
+      "markPx": "35.95",
+      "prevDayPx": "35.95",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@298",
+      "markPx": "0.003598",
+      "prevDayPx": "0.003763",
+      "dayNtlVlm": "794.56241334",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@299",
+      "markPx": "0.00969",
+      "prevDayPx": "0.00969",
+      "dayNtlVlm": "61.3688049",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@300",
+      "markPx": "0.0401",
+      "prevDayPx": "0.0401",
+      "dayNtlVlm": "34.7667",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@301",
+      "markPx": "2.5",
+      "prevDayPx": "2.5001",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@302",
+      "markPx": "0.0030812",
+      "prevDayPx": "0.0031316",
+      "dayNtlVlm": "988.84685604",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@303",
+      "markPx": "0.56",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@304",
+      "markPx": "0.000461",
+      "prevDayPx": "0.000459",
+      "dayNtlVlm": "12.82533669",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@305",
+      "markPx": "0.06933",
+      "prevDayPx": "0.070907",
+      "dayNtlVlm": "69871.5970432",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@306",
+      "markPx": "10.713",
+      "prevDayPx": "10.656",
+      "dayNtlVlm": "45738.791909",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@307",
+      "markPx": "308.16",
+      "prevDayPx": "307.58",
+      "dayNtlVlm": "17537.8809",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@308",
+      "markPx": "1000.0",
+      "prevDayPx": "1001.7",
+      "dayNtlVlm": "120.204",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@309",
+      "markPx": "1.0",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@310",
+      "markPx": "0.1449",
+      "prevDayPx": "0.15494",
+      "dayNtlVlm": "4319.040299",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@331",
+      "markPx": "77.001",
+      "prevDayPx": "75.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@332",
+      "markPx": "301.11",
+      "prevDayPx": "161.5",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@333",
+      "markPx": "1056.8",
+      "prevDayPx": "1078.3",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@334",
+      "markPx": "0.33398",
+      "prevDayPx": "0.3209",
+      "dayNtlVlm": "1236996.5008785001",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@335",
+      "markPx": "0.013507",
+      "prevDayPx": "0.012978",
+      "dayNtlVlm": "59218.9450743",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@336",
+      "markPx": "91.735",
+      "prevDayPx": "95.69",
+      "dayNtlVlm": "8836.81011",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@367",
+      "markPx": "0.000622",
+      "prevDayPx": "0.000622",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@370",
+      "markPx": "0.054162",
+      "prevDayPx": "0.056698",
+      "dayNtlVlm": "2777.554197",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@465",
+      "markPx": "148.82",
+      "prevDayPx": "148.71",
+      "dayNtlVlm": "203753.3935000001",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@496",
+      "markPx": "5.2132",
+      "prevDayPx": "5.0433",
+      "dayNtlVlm": "7339228.8577410011",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@497",
+      "markPx": "0.01",
+      "prevDayPx": "0.0099098",
+      "dayNtlVlm": "1051.10373683",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@590",
+      "markPx": "99.08",
+      "prevDayPx": "99.08",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@591",
+      "markPx": "0.0000002",
+      "prevDayPx": "0.0000002",
+      "dayNtlVlm": "71.89412754",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@698",
+      "markPx": "0.086948",
+      "prevDayPx": "0.16",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@699",
+      "markPx": "0.16979",
+      "prevDayPx": "0.17012",
+      "dayNtlVlm": "100852.17467",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@700",
+      "markPx": "0.40583",
+      "prevDayPx": "0.42985",
+      "dayNtlVlm": "2124771.5789692001",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@701",
+      "markPx": "0.19216",
+      "prevDayPx": "0.19274",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@702",
+      "markPx": "224.11",
+      "prevDayPx": "224.8",
+      "dayNtlVlm": "27670.5396",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@703",
+      "markPx": "772.73",
+      "prevDayPx": "774.92",
+      "dayNtlVlm": "2371.0236",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@704",
+      "markPx": "741.55",
+      "prevDayPx": "747.15",
+      "dayNtlVlm": "17676.7331",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@705",
+      "markPx": "185.01",
+      "prevDayPx": "192.34",
+      "dayNtlVlm": "3423.5455",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@706",
+      "markPx": "1064.3",
+      "prevDayPx": "1093.9",
+      "dayNtlVlm": "3916.498",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@707",
+      "markPx": "0.067064",
+      "prevDayPx": "0.073066",
+      "dayNtlVlm": "151579.11403071",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@708",
+      "markPx": "54.513",
+      "prevDayPx": "56.812",
+      "dayNtlVlm": "17108.10035",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@709",
+      "markPx": "1.0",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@710",
+      "markPx": "1.0",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@711",
+      "markPx": "0.03198",
+      "prevDayPx": "0.018251",
+      "dayNtlVlm": "71.01095837",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@712",
+      "markPx": "128.5",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@713",
+      "markPx": "5.5",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@714",
+      "markPx": "1.0",
+      "prevDayPx": "0.0",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@715",
+      "markPx": "4199.1",
+      "prevDayPx": "4223.0",
+      "dayNtlVlm": "50.5067",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@716",
+      "markPx": "0.0129785",
+      "prevDayPx": "0.015956",
+      "dayNtlVlm": "0.0",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@719",
+      "markPx": "1.3323",
+      "prevDayPx": "0.94613",
+      "dayNtlVlm": "2588062.7414342985",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@720",
+      "markPx": "0.17429",
+      "prevDayPx": "0.18952",
+      "dayNtlVlm": "10506.0175265",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@867",
+      "markPx": "1571.6",
+      "prevDayPx": "1632.8",
+      "dayNtlVlm": "702.77068",
+      "openInterest": null
+    },
+    {
+      "key": "spot:@868",
+      "markPx": "0.045879",
+      "prevDayPx": "0.047401",
+      "dayNtlVlm": "1247.4570334",
+      "openInterest": null
+    }
+  ]
+}

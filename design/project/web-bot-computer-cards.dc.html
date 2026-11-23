@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Bot · 云电脑线程卡</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 云电脑 ① 线程内联卡（docs/bot/computer.md §9.1，BERTH-2212）。web Bot 独立页（web-bot-chat）与交易页侧栏 Bot tab（web-bot-dock variant=tab）共用这一份；
+     narrow = 侧栏单列窄宽。scene=flow：一次正常的云电脑对话（终端卡状态由 terminal 调节项切）；scene=errors：对外错误；card / unavailable：只出卡（状态总览板用）。
+     执行端（BERTH-2262 第 2 批）：每张卡头一行「On <名字>」（云电脑也标）；scene=desktop：在你的电脑上的一次对话（confirm 切确认状态、background 切后台命令、side 切终端放行来源）；
+     desktopErrors：出卡错误；target / page / desktopFiles / confirm / desktopTerminal / background / desktopError / desktopRun：只出卡（web-bot-desktop-states 用），desktopError 的码由 code 切。 -->
+<div data-theme="{{ theme }}" style="box-sizing:border-box;min-height:{{ shellMinH }};padding:{{ shellPad }};background:{{ shellBg }};display:flex;flex-direction:column;gap:{{ gap }};color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1" class="type-body-lg">
+<sc-for list="{{ items }}" as="it" hint-placeholder-count="5">
+
+<sc-if value="{{ it.isTime }}" hint-placeholder-val="{{ false }}"><div style="text-align:center;color:var(--muted-foreground)" class="type-label">{{ it.text }}</div></sc-if>
+
+<sc-if value="{{ it.isUser }}" hint-placeholder-val="{{ false }}"><div style="display:flex;justify-content:flex-end"><div style="max-width:{{ it.bubbleMax }};padding:8px 14px;border-radius:var(--radius-surface) var(--radius-surface) var(--radius-control) var(--radius-surface);background:var(--fill-2)">{{ it.text }}</div></div></sc-if>
+
+<sc-if value="{{ it.isBot }}" hint-placeholder-val="{{ false }}"><p style="margin:0">{{ it.text }}</p></sc-if>
+
+<sc-if value="{{ it.isRunMeta }}" hint-placeholder-val="{{ false }}"><span style="color:var(--text-3)" class="type-label">{{ it.text }}</span></sc-if>
+
+<!-- 终端卡（computer__exec）：头部一行 = 状态图标 + `$ <command>`（过长省略）+ 状态 / 耗时 + Stop（运行中）或展开箭头（结束后）；
+     运行中尾部输出固定 8 行、贴底自动滚动；结束后默认折叠成一行摘要，点开看截断后的输出；超时 / 非零退出码默认展开带出错尾部 -->
+<sc-if value="{{ it.isTerminal }}" hint-placeholder-val="{{ true }}"><div data-screen-label="Terminal card" style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:0 0 0 1px var(--border);overflow:hidden">
+  <div style="display:flex;align-items:center;gap:8px;min-height:36px;padding:0 6px 0 12px">
+    <sc-if value="{{ it.term.isRunning }}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="flex-shrink:0;color:var(--muted-foreground)" aria-label="Running"><path d="M21 12a9 9 0 1 1-6.2-8.56"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"></animateTransform></path></svg></sc-if>
+    <sc-if value="{{ it.term.isOk }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--success)" aria-label="Exited 0"><path d="M20 6 9 17l-5-5"></path></svg></sc-if>
+    <sc-if value="{{ it.term.isFail }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--short)" aria-label="Failed"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></sc-if>
+    <sc-if value="{{ it.term.isTimeout }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--warning)" aria-label="Timed out"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></sc-if>
+    <sc-if value="{{ it.term.isStopped }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;color:var(--muted-foreground)" aria-label="Stopped"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg></sc-if>
+    <span title="{{ it.term.cmd }}" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-code)" class="type-label"><span style="color:var(--text-3)">$ </span>{{ it.term.cmd }}</span>
+    <span style="flex-shrink:0;color:{{ it.term.statusFg }};white-space:nowrap" class="type-label">{{ it.term.status }}</span>
+    <sc-if value="{{ it.term.isRunning }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ it.term.stop }}" aria-label="Stop this run" title="Stops the whole reply and the command" style="all:unset;cursor:pointer;flex-shrink:0;height:24px;display:flex;align-items:center;gap:5px;padding:0 8px;border-radius:var(--radius-control);background:var(--fill-2);font-weight:500" style-hover="background:var(--fill)" class="type-label"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>Stop</button></sc-if>
+    <sc-if value="{{ it.term.canToggle }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ it.term.toggle }}" aria-label="{{ it.term.toggleLabel }}" aria-expanded="{{ it.term.open }}" style="all:unset;cursor:pointer;flex-shrink:0;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform:{{ it.term.chevron }}"><path d="m6 9 6 6 6-6"></path></svg></button></sc-if>
+  </div>
+  <sc-if value="{{ it.term.open }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:6px;padding:8px 12px 10px;background:var(--fill-3);box-shadow:inset 0 1px 0 0 var(--border)">
+    <sc-if value="{{ it.term.hasTrunc }}" hint-placeholder-val="{{ false }}"><span style="color:var(--text-3)" class="type-caption">{{ it.term.trunc }}</span></sc-if>
+    <!-- 等宽尾部输出：运行中固定 8 行高、内容贴底（新行从下往上顶，等同自动滚到底） -->
+    <div style="height:{{ it.term.bodyH }};display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;font-family:var(--font-code);line-height:18px" class="type-caption">
+      <sc-for list="{{ it.term.lines }}" as="l" hint-placeholder-count="8"><div style="white-space:pre;overflow:hidden;text-overflow:ellipsis;color:{{ l.fg }}">{{ l.text }}</div></sc-for>
+    </div>
+    <sc-if value="{{ it.term.hasNote }}" hint-placeholder-val="{{ false }}"><span style="color:{{ it.term.noteFg }}" class="type-caption">{{ it.term.note }}</span></sc-if>
+  </div></sc-if>
+</div></sc-if>
+
+<!-- 对外错误：Computer unavailable（熔断 / 容量 / 封禁 / 起机失败合并成一种）；computer_busy 也归这里，加「Try again later」标。不给用户可操作项，bot 接着用文字回答 -->
+<sc-if value="{{ it.isUnavailable }}" hint-placeholder-val="{{ false }}"><div role="status" data-screen-label="Computer unavailable" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);background:var(--fill-2)">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px;color:var(--muted-foreground)"><path d="m2 2 20 20"></path><path d="M5.78 7.24A7 7 0 0 0 9 20h8.5a4.5 4.5 0 0 0 2.6-.83"></path><path d="M21.93 15.6A4.5 4.5 0 0 0 17.5 11h-1.79a7 7 0 0 0-5.46-6.83"></path></svg>
+  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+    <span style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span style="font-weight:500" class="type-body">Computer unavailable</span><sc-if value="{{ it.busy }}" hint-placeholder-val="{{ false }}"><span style="padding:0 6px;border-radius:var(--radius-control);background:var(--fill);color:var(--muted-foreground)" class="type-caption">Try again later</span></sc-if></span>
+    <span style="color:var(--muted-foreground)" class="type-label">{{ it.text }}</span>
+  </span>
+</div></sc-if>
+
+<!-- 状态行：待机（一行灰字，不按错误处理）/ 启动中（冷启动 > ~2 s 才出现，待机恢复 < 1 s 不闪）/ 环境已重建（environment.rebuilt） -->
+<sc-if value="{{ it.isStatus }}" hint-placeholder-val="{{ false }}"><div role="status" style="display:flex;align-items:center;gap:6px;color:var(--text-3)" class="type-label"><sc-if value="{{ it.spin }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" style="flex-shrink:0"><path d="M21 12a9 9 0 1 1-6.2-8.56"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"></animateTransform></path></svg></sc-if><sc-if value="{{ it.dot }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="width:6px;height:6px;flex-shrink:0;border-radius:var(--radius-full);background:var(--text-3)"></span></sc-if><span>{{ it.text }}</span></div></sc-if>
+
+<!-- 文件卡 · read_file：只显示路径与行范围，一行 -->
+<sc-if value="{{ it.isRead }}" hint-placeholder-val="{{ false }}"><div data-screen-label="read_file" style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border-radius:var(--radius-container);background:var(--fill-2)" class="type-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 13h6"></path><path d="M10 17h6"></path></svg><span style="flex-shrink:0;color:var(--muted-foreground)">Read</span><span title="{{ it.path }}" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-code)">{{ it.path }}</span><span style="flex-shrink:0;color:var(--text-3)">{{ it.range }}</span></div></sc-if>
+
+<!-- 文件卡 · write_file / edit_file：路径 + diff（结构化入参，ADR-0257 §1）。头部 = 动作 + 路径 + 增删行数 + 展开；新建文件只出前 8 行，余下折叠成一行 -->
+<sc-if value="{{ it.isDiff }}" hint-placeholder-val="{{ false }}"><div data-screen-label="{{ it.tool }}" style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:0 0 0 1px var(--border);overflow:hidden">
+  <div style="display:flex;align-items:center;gap:8px;min-height:36px;padding:0 6px 0 12px" class="type-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M12 20h9"></path><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"></path></svg><span style="flex-shrink:0;color:var(--muted-foreground)">{{ it.verb }}</span><span title="{{ it.path }}" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-code)">{{ it.path }}</span><span style="flex-shrink:0;color:var(--long)">{{ it.adds }}</span><sc-if value="{{ it.hasDels }}" hint-placeholder-val="{{ true }}"><span style="flex-shrink:0;color:var(--short)">{{ it.dels }}</span></sc-if><button type="button" onClick="{{ it.toggle }}" aria-label="{{ it.toggleLabel }}" aria-expanded="{{ it.open }}" style="all:unset;cursor:pointer;flex-shrink:0;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform:{{ it.chevron }}"><path d="m6 9 6 6 6-6"></path></svg></button></div>
+  <sc-if value="{{ it.open }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;padding:6px 0;background:var(--fill-3);box-shadow:inset 0 1px 0 0 var(--border);font-family:var(--font-code);line-height:18px" class="type-caption">
+    <sc-for list="{{ it.diff }}" as="d" hint-placeholder-count="6"><div style="display:flex;padding-right:12px;background:{{ d.bg }}"><span aria-hidden="true" style="width:28px;flex-shrink:0;text-align:center;color:{{ d.signFg }}">{{ d.sign }}</span><span style="min-width:0;white-space:pre;overflow:hidden;text-overflow:ellipsis;color:{{ d.fg }}">{{ d.text }}</span></div></sc-for>
+    <sc-if value="{{ it.hasMore }}" hint-placeholder-val="{{ false }}"><span style="padding:4px 12px 0 28px;color:var(--text-3);font-family:var(--font-sans)">{{ it.more }}</span></sc-if>
+  </div></sc-if>
+</div></sc-if>
+
+<!-- 产物卡 · 图片（png / jpg / webp / gif，svg 栅格化为 png）：内联预览 + 文件名 / 大小 / 下载 -->
+<sc-if value="{{ it.isImage }}" hint-placeholder-val="{{ false }}"><figure data-screen-label="Artifact image" style="margin:0;max-width:{{ it.imgMax }};display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:0 0 0 1px var(--border);overflow:hidden">
+  <div style="display:flex;flex-direction:column;gap:8px;padding:14px 14px 10px;background:var(--fill-3)">
+    <svg viewBox="0 0 480 180" width="100%" role="img" aria-label="funding.png: hourly funding, last 30 days, BTC ETH HYPE" style="display:block"><path d="M0 45H480M0 90H480M0 135H480" stroke="var(--border)" stroke-width="1"></path><polyline fill="none" stroke="var(--chart-1)" stroke-width="2" stroke-linejoin="round" points="0,128 32,124 64,126 96,120 128,122 160,118 192,121 224,116 256,119 288,112 320,117 352,114 384,118 416,113 448,116 480,112"></polyline><polyline fill="none" stroke="var(--chart-2)" stroke-width="2" stroke-linejoin="round" points="0,134 32,132 64,135 96,130 128,133 160,129 192,131 224,127 256,130 288,126 320,129 352,128 384,131 416,127 448,129 480,126"></polyline><polyline fill="none" stroke="var(--chart-3)" stroke-width="2" stroke-linejoin="round" points="0,96 32,88 64,92 96,80 128,84 160,72 192,78 224,64 256,58 288,22 320,40 352,56 384,60 416,66 448,62 480,58"></polyline></svg>
+    <div style="display:flex;gap:14px;color:var(--muted-foreground)" class="type-caption"><span style="display:flex;align-items:center;gap:5px"><span aria-hidden="true" style="width:8px;height:2px;background:var(--chart-1)"></span>BTC</span><span style="display:flex;align-items:center;gap:5px"><span aria-hidden="true" style="width:8px;height:2px;background:var(--chart-2)"></span>ETH</span><span style="display:flex;align-items:center;gap:5px"><span aria-hidden="true" style="width:8px;height:2px;background:var(--chart-3)"></span>HYPE</span></div>
+  </div>
+  <figcaption style="display:flex;align-items:center;gap:8px;min-height:36px;padding:0 6px 0 12px;box-shadow:inset 0 1px 0 0 var(--border)" class="type-label"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500">{{ it.name }}</span><span style="flex-shrink:0;color:var(--text-3)">{{ it.size }}</span><button type="button" aria-label="Download {{ it.name }}" title="Download" style="all:unset;cursor:pointer;flex-shrink:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"></path><path d="m7 10 5 5 5-5"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path></svg></button></figcaption>
+</figure></sc-if>
+
+<!-- 产物卡 · 其他类型（csv / json / md / txt / pdf / xlsx）：文件名 + 大小 + 下载；html 同形，只能下载、永不在 App 内渲染，多一行说明 -->
+<sc-if value="{{ it.isFile }}" hint-placeholder-val="{{ false }}"><div data-screen-label="Artifact file" style="display:flex;flex-direction:column;gap:6px">
+  <div style="display:flex;align-items:center;gap:10px;padding:8px 8px 8px 8px;border-radius:var(--radius-container);background:var(--fill-2)">
+    <span aria-hidden="true" style="width:36px;height:36px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:calc(var(--radius-container) - 3px);background:var(--fill);color:var(--muted-foreground);font-family:var(--font-code);font-weight:600" class="type-caption">{{ it.ext }}</span>
+    <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500" class="type-body">{{ it.name }}</span><span style="color:var(--muted-foreground)" class="type-caption">{{ it.meta }}</span></span>
+    <button type="button" aria-label="Download {{ it.name }}" style="all:unset;cursor:pointer;flex-shrink:0;height:28px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill);font-weight:500" style-hover="opacity:.8" class="type-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"></path><path d="m7 10 5 5 5-5"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path></svg>Download</button>
+  </div>
+  <sc-if value="{{ it.hasNote }}" hint-placeholder-val="{{ false }}"><span style="padding-left:2px;color:var(--text-3)" class="type-caption">{{ it.note }}</span></sc-if>
+</div></sc-if>
+
+<!-- 对外错误 · 意外停机（computer_interrupted）：说明已回到上次待机现场，不给操作项 -->
+<sc-if value="{{ it.isCrash }}" hint-placeholder-val="{{ false }}"><div role="status" data-screen-label="Computer stopped" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);background:var(--fill-2)">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:var(--warning)"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>
+  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-weight:500" class="type-body">Computer stopped unexpectedly</span><span style="color:var(--muted-foreground)" class="type-label">{{ it.text }}</span></span>
+</div></sc-if>
+
+<!-- ===== 执行端（BERTH-2262 第 2 批；docs/bot/desktop-node.md §4.3 / §7 / §10.6；现行 apps/web/src/platform/bot/thread/cards/BotDesktopCards.tsx） ===== -->
+<!-- 卡头执行端标签：「On <电脑名>」/ 云电脑「On the cloud computer」。一次工具调用一行标签，紧贴下面那张卡（4px） -->
+<sc-if value="{{ it.isTarget }}" hint-placeholder-val="{{ false }}"><span data-screen-label="Execution target" style="margin-bottom:{{ pull }};color:var(--text-3)" class="type-label">{{ it.text }}</span></sc-if>
+
+<!-- 网页卡：bot 读了哪一页（标题 + 站点），不带正文（正文恒为污染、只进模型上下文） -->
+<sc-if value="{{ it.isPage }}" hint-placeholder-val="{{ false }}"><div data-screen-label="Web page card" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);box-shadow:0 0 0 1px var(--border)">
+  <sc-if value="{{ it.icGlobe }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg></sc-if>
+  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span title="{{ it.title }}" style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" class="type-body">{{ it.title }}</span><span title="{{ it.url }}" style="color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" class="type-caption">{{ it.site }}</span></span>
+  <span style="flex-shrink:0;color:var(--text-3)" class="type-caption">{{ it.verb }}</span>
+</div></sc-if>
+
+<!-- 文件卡（电脑上的文件）：文件名 + 完整路径 + 一行摘要（条数 / 行范围 / 大小与新建或覆盖 / 复制到云电脑），不显示内容 -->
+<sc-if value="{{ it.isDfile }}" hint-placeholder-val="{{ false }}"><div data-screen-label="Desktop file card" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);box-shadow:0 0 0 1px var(--border)">
+  <sc-if value="{{ it.icFolder }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"></path></svg></sc-if><sc-if value="{{ it.icFile }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 13h6"></path><path d="M10 17h6"></path></svg></sc-if><sc-if value="{{ it.icEdit }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="M12 20h9"></path><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"></path></svg></sc-if><sc-if value="{{ it.icCloud }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg></sc-if>
+  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" class="type-body">{{ it.name }}</span><span title="{{ it.path }}" style="color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-code)" class="type-caption">{{ it.path }}</span><sc-if value="{{ it.hasTo }}" hint-placeholder-val="{{ false }}"><span style="color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-code)" class="type-caption">{{ it.to }}</span></sc-if><span style="color:var(--muted-foreground)" class="type-label">{{ it.summary }}</span></span>
+  <span style="flex-shrink:0;color:var(--text-3)" class="type-caption">{{ it.verb }}</span>
+</div></sc-if>
+
+<!-- 动作确认状态卡（6 态）：等待确认 / 已允许（由哪端）/ 已拒绝 / 超时 / 你不在电脑前 / 已信任自动执行。卡上不放批准按钮：
+     电脑上的入口是加固确认窗，手机的入口是推送 + 批准卡（第 3 批）。 -->
+<sc-if value="{{ it.isConfirm }}" hint-placeholder-val="{{ false }}"><div role="status" data-screen-label="Confirmation status" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);background:var(--fill-2)">
+  <sc-if value="{{ it.icSpin }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="Waiting" style="flex-shrink:0;margin-top:2px;color:var(--muted-foreground)"><path d="M21 12a9 9 0 1 1-6.2-8.56"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"></animateTransform></path></svg></sc-if><sc-if value="{{ it.icCheck }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="M20 6 9 17l-5-5"></path></svg></sc-if><sc-if value="{{ it.icBan }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><circle cx="12" cy="12" r="10"></circle><path d="m4.9 4.9 14.2 14.2"></path></svg></sc-if><sc-if value="{{ it.icTimer }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="M10 2h4"></path><path d="M4.6 11a8 8 0 0 0 1.7 8.7 8 8 0 0 0 8.7 1.7"></path><path d="M7.4 7.4a8 8 0 0 1 10.3 1 8 8 0 0 1 .9 10.2"></path><path d="m2 2 20 20"></path><path d="M12 12v-2"></path></svg></sc-if><sc-if value="{{ it.icLock }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></sc-if><sc-if value="{{ it.icShieldCheck }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg></sc-if>
+  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-weight:500" class="type-body">{{ it.title }}</span><span style="color:var(--muted-foreground)" class="type-label">{{ it.detail }}</span></span>
+</div></sc-if>
+
+<!-- 终端卡（电脑上的前台命令）下沿一行：放行来源（电脑 / 手机 / 已信任）· 残留进程（> 0 才出） -->
+<sc-if value="{{ it.isFoot }}" hint-placeholder-val="{{ false }}"><div data-screen-label="Command footer" style="margin-top:{{ footPull }};display:flex;flex-wrap:wrap;gap:0 8px;color:var(--text-3)" class="type-caption"><span>{{ it.side }}</span><sc-if value="{{ it.hasLeft }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><span>{{ it.left }}</span></sc-if></div></sc-if>
+
+<!-- 后台命令卡：命令 + 状态行（运行中 / 已结束 / 已停止，时长 · 退出码 / 原因）；只在运行中给「Stop」（收紧，不二次确认） -->
+<sc-if value="{{ it.isBg }}" hint-placeholder-val="{{ false }}"><div data-screen-label="Background command" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);box-shadow:0 0 0 1px var(--border)">
+  <sc-if value="{{ it.icTerminal }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="m4 17 6-6-6-6"></path><path d="M12 19h8"></path></svg></sc-if>
+  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="color:var(--text-3)" class="type-caption">Background command</span><span title="{{ bg.cmd }}" style="font-family:var(--font-code);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" class="type-body">{{ bg.cmd }}</span><span style="display:flex;align-items:center;gap:4px;color:{{ bg.fg }}" class="type-label"><sc-if value="{{ bg.running }}" hint-placeholder-val="{{ true }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" style="flex-shrink:0"><path d="M21 12a9 9 0 1 1-6.2-8.56"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"></animateTransform></path></svg></sc-if>{{ bg.status }}</span></span>
+  <sc-if value="{{ bg.running }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ bg.stop }}" style="all:unset;cursor:pointer;flex-shrink:0;height:28px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:var(--radius-control);box-shadow:inset 0 0 0 1px var(--border);font-weight:500" style-hover="background:var(--fill)" class="type-label"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"></rect></svg>Stop</button></sc-if>
+</div></sc-if>
+
+<!-- 出卡错误：固定文案（按错误码）；卡上只给导航，不给任何放宽按钮。导航目标：Bot 独立页 = Bot 设置「Where bots run」区；
+     侧栏窄列 = 就地压栈「Where bots run」（与第 1 批 web-bot-dock-execution 同一入口）。硬拦 / 上限 / 运维暂停没有能改的设置，不出导航。 -->
+<sc-if value="{{ it.isDerr }}" hint-placeholder-val="{{ false }}"><div role="status" data-screen-label="Desktop error" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);background:var(--fill-2)">
+  <sc-if value="{{ it.icShield }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg></sc-if><sc-if value="{{ it.icWifiOff }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><path d="M12 20h.01"></path><path d="M8.5 16.43a5 5 0 0 1 7 0"></path><path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path><path d="M5 13a10 10 0 0 1 5.24-2.76"></path><path d="m2 2 20 20"></path></svg></sc-if><sc-if value="{{ it.icInbox }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg></sc-if><sc-if value="{{ it.icAlert }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ it.iconFg }}"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg></sc-if>
+  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-weight:500" class="type-body">{{ it.title }}</span><span style="color:var(--muted-foreground)" class="type-label">{{ it.detail }}</span><sc-if value="{{ it.hasNav }}" hint-placeholder-val="{{ true }}"><a href="{{ navHref }}" style="align-self:flex-start;margin-top:2px;font-weight:500" style-hover="opacity:.8" class="type-label">Open your computers</a></sc-if></span>
+</div></sc-if>
+
+<!-- desktop_command 来源的 Run：后台命令结束唤起的输入消息不是用户发言，左侧灰气泡 +「Your computer」来源标签（同 Routine 输入的位置），给模型看的英文提示不显示 -->
+<sc-if value="{{ it.isRun }}" hint-placeholder-val="{{ false }}"><div data-screen-label="desktop_command input" style="display:flex"><div style="max-width:80%;display:flex;flex-direction:column;gap:6px;padding:10px 14px;border-radius:var(--radius-surface);background:color-mix(in oklch, var(--fill-2) 60%, transparent)"><span style="align-self:flex-start;padding:0 6px;border-radius:var(--radius-control);background:var(--fill-2);color:var(--muted-foreground)" class="type-caption">Your computer</span><span style="color:var(--muted-foreground)" class="type-body-lg">{{ it.text }}</span><span style="color:var(--muted-foreground);font-family:var(--font-code);overflow-wrap:anywhere" class="type-label">{{ it.summary }}</span></div></div></sc-if>
+
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":768,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"scene":{"editor":"enum","options":["flow","errors","card","unavailable","files","artifacts","status","crash","desktop","desktopErrors","target","page","desktopFiles","confirm","desktopTerminal","background","desktopError","desktopRun"],"default":"flow"},"confirm":{"editor":"enum","options":["pending","allowed","allowedPhone","denied","timeout","away","trusted"],"default":"allowed"},"background":{"editor":"enum","options":["running","exited","failed","stopped"],"default":"running"},"side":{"editor":"enum","options":["desktop","phone","trusted"],"default":"phone"},"code":{"editor":"enum","options":["desktop_offline","desktop_unavailable","capability_unavailable","desktop_stopped","desktop_busy","blocked_finance_site","blocked_protected_path","browser_unavailable","file_too_large","command_timeout","computer_unavailable","computer_allowance_exhausted"],"default":"desktop_offline"},"terminal":{"editor":"enum","options":["running","done","expanded","timeout","interrupted","exit"],"default":"running"},"narrow":{"editor":"boolean","default":false},"bare":{"editor":"boolean","default":false}}'>
+// 命令与输出都是演示数据。文案英文字面量，中文对照见行尾注释
+const CMD = "python3 funding.py --coins BTC,ETH,HYPE --days 30 --out funding.csv --chart funding.png";
+const OUT = [
+  "Fetching fundingHistory BTC  2026-10-10 → 2026-11-09",
+  "  720 rows",
+  "Fetching fundingHistory ETH  2026-10-10 → 2026-11-09",
+  "  720 rows",
+  "Fetching fundingHistory HYPE 2026-10-10 → 2026-11-09",
+  "  720 rows",
+  "Merging 2,160 rows by hour",
+  "Annualizing: BTC 11.4%  ETH 9.8%  HYPE 31.2%",
+  "Wrote /workspace/funding.csv (84 KB)",
+  "Wrote /workspace/funding.png (142 KB)",
+  "Done in 6.8s",
+];
+const TRACE = [
+  "Fetching fundingHistory BTC  2026-10-10 → 2026-11-09",
+  "  720 rows",
+  "Traceback (most recent call last):",
+  "  File \"/workspace/funding.py\", line 41, in <module>",
+  "    df = pd.DataFrame(rows)",
+  "NameError: name 'pd' is not defined",
+];
+const ROWS = 8; // 运行中固定行数
+// diff 行：sign = + / − / 空（上下文）
+const D = (sign, text) => ({ sign, text });
+const WRITE_DIFF = [D("+", "import json, sys, urllib.request"), D("+", "import pandas as pd"), D("+", ""), D("+", "INFO = \"https://api.hyperliquid.xyz/info\""), D("+", ""), D("+", "def funding(coin, start_ms):"), D("+", "    body = {\"type\": \"fundingHistory\", \"coin\": coin, \"startTime\": start_ms}"), D("+", "    req = urllib.request.Request(INFO, json.dumps(body).encode(), {\"Content-Type\": \"application/json\"})")];
+const EDIT_DIFF = [D("", "    p = argparse.ArgumentParser()"), D("−", "    p.add_argument(\"--coins\", default=\"BTC,ETH\")"), D("+", "    p.add_argument(\"--coins\", default=\"BTC,ETH,HYPE\")"), D("+", "    p.add_argument(\"--chart\", help=\"write a PNG chart\")"), D("", "    p.add_argument(\"--days\", type=int, default=30)")];
+const FILES = {
+  read: { k: "read", path: "/workspace/notes/funding.md", range: "Lines 1–40" }, // 读：路径 + 行范围
+  write: { k: "diff", id: "write", tool: "write_file", verb: "Created", path: "/workspace/funding.py", adds: "+48", dels: "", diff: WRITE_DIFF, more: "40 more lines", open: true }, // 新建：前 8 行 + 余下折叠
+  edit: { k: "diff", id: "edit", tool: "edit_file", verb: "Edited", path: "/workspace/funding.py", adds: "+2", dels: "−1", diff: EDIT_DIFF, open: true },
+};
+const ARTIFACTS = [
+  { k: "image", name: "funding.png", size: "142 KB" },
+  { k: "file", name: "funding.csv", ext: "CSV", meta: "84 KB" },
+  // html 只能下载：Berth 里不打开，下载后用浏览器看
+  { k: "file", name: "funding-report.html", ext: "HTML", meta: "212 KB", note: "HTML files download only. Berth won’t open them." },
+];
+// 状态行（中文：云电脑已待机，文件都在 / 正在启动云电脑… / 环境已重建，文件仍在）
+const STATUS = {
+  idle: { k: "status", dot: true, text: "Computer is idle. Your files are kept." },
+  starting: { k: "status", spin: true, text: "Starting computer…" },
+  rebuilt: { k: "status", dot: true, text: "Environment rebuilt. Your files are still there." },
+};
+// 意外停机：已回到上次待机时的样子，之后的改动没保存
+const CRASH = { k: "crash", text: "It’s back to how it was when it last went idle. Changes after that weren’t saved." };
+const TERMINAL = {
+  // 运行中：状态 = 耗时，右侧 Stop（= 取消整次回复并杀进程，ADR-0254 §5）
+  running: { kind: "running" },
+  // 完成：折叠成一行摘要「exit 0 · 6.8s」，可展开
+  done: { kind: "ok", status: "exit 0 · 6.8s", open: false },
+  expanded: { kind: "ok", status: "exit 0 · 6.8s", open: true },
+  // 超时：附已产生的输出（command_timeout）。文案：已在 120 秒上限处停止，上面是停止前的输出
+  timeout: { kind: "timeout", status: "Timed out · 120s", open: true, lines: OUT.slice(0, 5), note: "Stopped at the 120 s limit. Above is what it printed before that." },
+  // 中断：用户点了 Stop。文案：你停止了这次回复
+  interrupted: { kind: "stopped", status: "Stopped · 3.1s", open: true, lines: OUT.slice(0, 3), note: "You stopped this reply." },
+  // 非零退出码：默认展开带出错尾部
+  exit: { kind: "fail", status: "exit 1 · 2.3s", open: true, lines: TRACE },
+};
+
+// ===== 执行端（BERTH-2262 第 2 批）演示数据：电脑名与第 1 批 web-bot-execution 同一组（Studio Mac 已信任 · MacBook Air 需确认）=====
+const ON_CLOUD = { k: "target", text: "On the cloud computer" }; // 在云电脑上
+const ON = name => ({ k: "target", text: `On ${name}` }); // 在 <名字> 上
+const ICON_KEYS = ["icSpin", "icGlobe", "icFolder", "icFile", "icEdit", "icCloud", "icCheck", "icBan", "icTimer", "icLock", "icShieldCheck", "icShield", "icWifiOff", "icInbox", "icAlert", "icTerminal"];
+// 确认状态卡 6 态（allowed 拆成电脑 / 手机两种来源）。文案：等待确认（在 <电脑名> 或审批手机上）/ 已允许（由哪端）/ 已拒绝（bot 会问你怎么继续）/ 5 分钟没人答 / 电脑锁屏且没有审批手机 / 已信任，不用确认
+const CONFIRM = {
+  pending: { icon: "icSpin", title: "Waiting for your OK", detail: n => `Confirm it on ${n}, or on your approval phone.` },
+  allowed: { icon: "icCheck", fg: "var(--success)", title: "Allowed", detail: n => `You allowed it on ${n}.` },
+  allowedPhone: { icon: "icCheck", fg: "var(--success)", title: "Allowed", detail: "You allowed it on iPhone 17 Pro." },
+  denied: { icon: "icBan", fg: "var(--short)", title: "Declined", detail: n => `You declined it on ${n}. Your bot will ask how to continue.` },
+  timeout: { icon: "icTimer", fg: "var(--warning)", title: "No answer", detail: "Nobody answered within five minutes, so this step didn’t run." },
+  away: { icon: "icLock", title: "You weren’t at the computer", detail: "The computer was locked and no approval phone is set up, so this step didn’t run." },
+  trusted: { icon: "icShieldCheck", title: "Started without asking", detail: n => `${n} is trusted, so this step didn’t need confirmation.` },
+};
+const confirmItem = (key, name) => { const c = CONFIRM[key] ?? CONFIRM.allowed; return { k: "confirm", fg: "var(--muted-foreground)", ...c, detail: typeof c.detail === "function" ? c.detail(name) : c.detail }; };
+const PAGE_HL = { k: "page", title: "Hyperliquid", site: "app.hyperliquid.xyz", url: "https://app.hyperliquid.xyz/trade", verb: "Read" };
+const PAGE = { k: "page", title: "HYPE token unlock schedule", site: "token.unlocks.app", url: "https://token.unlocks.app/hyperliquid", verb: "Read" };
+// 电脑上的文件卡：列 / 读 / 写 / 复制到云电脑（中文：12 项 · 第 1–40 行，共 212 行 · 1.2 KB · 覆盖了原文件 · 已复制到云电脑）
+const DFILES = {
+  list: { k: "dfile", icon: "icFolder", name: "hl-bt", path: "/Users/alex/code/hl-bt", summary: "12 items", verb: "Listed" },
+  read: { k: "dfile", icon: "icFile", name: "hype.md", path: "/Users/alex/Notes/hype.md", summary: "Lines 1–40 of 212", verb: "Read" },
+  write: { k: "dfile", icon: "icEdit", name: "hype.md", path: "/Users/alex/Notes/hype.md", summary: "1.2 KB · replaced the existing file", verb: "Wrote" },
+  copy: { k: "dfile", icon: "icCloud", name: "fills.csv", path: "/Users/alex/Downloads/fills.csv", to: "/workspace/fills.csv", summary: "84 KB · copied to the cloud computer", verb: "Copied" },
+};
+// 终端卡下沿：放行来源（电脑 / 手机 / 已信任）· 残留进程
+// 放行来源点名（拍板：电脑名 / 手机名；desktop.command 需带 byName）
+const SIDE = { desktop: n => `Allowed on ${n}`, phone: () => "Allowed on iPhone 17 Pro", trusted: n => `Ran without asking (${n} is trusted)` };
+const sideComputer = side => (side === "trusted" ? "Studio Mac" : "MacBook Air");
+const FOOT = side => ({ k: "foot", side: (SIDE[side] ?? SIDE.phone)(sideComputer(side)), left: "2 leftover processes were stopped" });
+// 后台命令卡：运行中 / 已结束（0 或非零退出码）/ 已停止（原因）
+const BG_CMD = "python3 backtest.py --coins BTC,ETH,HYPE --from 2025-01-01 --grid 64";
+const BG = {
+  running: { status: "Running since 10:06" },
+  exited: { status: "Finished after 42 min · exit code 0" },
+  failed: { status: "Finished after 3 min · exit code 1", fg: "var(--warning)" },
+  stopped: { status: "Stopped after 1 h 4 min · computer turned off for Bot" },
+  stoppedByYou: { status: "Stopped after 18 min" }, // 点了 Stop：不再缀「· stopped」（拍板，见票面偏差）
+};
+// 出卡错误码（§7「出卡」一列）：标题 / 说明 沿用现行 msgid；nav = 有没有能改的设置
+const DERR = {
+  desktop_offline: { icon: "icWifiOff", title: "MacBook Air is offline", detail: "Last seen Nov 11, 2026. This step didn’t run; open Berth on that computer and try again.", nav: true },
+  desktop_unavailable: { icon: "icAlert", title: "Your computers are paused", detail: "This feature is temporarily unavailable. Your bot answered without it." },
+  capability_unavailable: { icon: "icAlert", title: "That capability is paused", detail: "It’s temporarily disabled on your computer. Your bot answered without it.", nav: true },
+  desktop_stopped: { icon: "icAlert", title: "Stopped", detail: "You stopped the bot on your computer, so this step didn’t run." },
+  desktop_busy: { icon: "icInbox", title: "Your computer is busy", detail: "It’s already doing as much as it can. This step didn’t run; ask again in a moment.", nav: true },
+  blocked_finance_site: { icon: "icShield", fg: "var(--warning)", title: "Exchange and wallet pages are read-only", detail: "Your bot can read them but never act on them. Nothing else will be tried." },
+  blocked_protected_path: { icon: "icShield", fg: "var(--warning)", title: "That location is protected", detail: "Your bot can’t read or change it, and won’t try another way." },
+  browser_unavailable: { icon: "icAlert", title: "Chrome isn’t available", detail: "Open Chrome on that computer, then ask again." },
+  file_too_large: { icon: "icAlert", title: "That file is too large", detail: "Your bot answered without it." },
+  command_timeout: { icon: "icAlert", title: "The command hit its time limit", detail: "It was stopped; your bot saw what it printed before that." },
+  computer_unavailable: { icon: "icAlert", title: "The cloud computer isn’t available", detail: "The file wasn’t copied. Ask again once the cloud computer is back." },
+  computer_allowance_exhausted: { icon: "icAlert", title: "Today’s cloud computer allowance is used up", detail: "The file wasn’t copied. The cloud computer is paused until the allowance resets." },
+};
+const derrItem = code => ({ k: "derr", fg: "var(--muted-foreground)", ...(DERR[code] ?? DERR.desktop_offline) });
+// desktop_command 来源 Run 的输入（中文：你的电脑上的一条后台命令已结束，退出码 0 / 被停止）
+const RUN = {
+  exited: { k: "run", text: "A background command on your computer finished with exit code 0.", summary: BG_CMD },
+  failed: { k: "run", text: "A background command on your computer finished with exit code 1.", summary: BG_CMD },
+  stopped: { k: "run", text: "A background command on your computer was stopped.", summary: BG_CMD },
+};
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  state = { tick: 3, stopped: false, open: null, files: {}, bgStopped: false };
+  componentDidMount() {
+    this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {}
+    // 运行中演示：每 0.7 s 吐一行，跑完回到第 4 行再来（任一帧至少 4 行，截图不会只剩 1 行）
+    this.timer = setInterval(() => { if ((this.props.terminal ?? "running") === "running" && !this.state.stopped) this.setState({ tick: this.state.tick >= OUT.length + 2 ? 3 : this.state.tick + 1 }); }, 700);
+  }
+  componentWillUnmount() { clearInterval(this.timer); try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  terminal() {
+    const s = this.state;
+    const key = (this.props.terminal ?? "running");
+    const t = s.stopped ? TERMINAL.interrupted : (TERMINAL[key] ?? TERMINAL.running);
+    const running = t.kind === "running";
+    const shown = Math.min(s.tick + 1, OUT.length);
+    const lines = running ? OUT.slice(0, shown) : (t.lines ?? OUT);
+    const open = running ? true : (s.open ?? t.open);
+    // 展开后的截断输出：只留最后 N 行，头上写明（实现按 §3.2 截断规则给数）
+    const full = t.kind === "ok";
+    return {
+      cmd: CMD,
+      isRunning: running, isOk: t.kind === "ok", isFail: t.kind === "fail", isTimeout: t.kind === "timeout", isStopped: t.kind === "stopped",
+      status: running ? `${(1 + s.tick * 0.7).toFixed(0)}s` : t.status,
+      statusFg: t.kind === "fail" ? "var(--short)" : t.kind === "timeout" ? "var(--warning)" : "var(--muted-foreground)",
+      stop: () => this.setState({ stopped: true }),
+      canToggle: !running, open, chevron: open ? "rotate(180deg)" : "none",
+      toggleLabel: open ? "Hide output" : "Show output",
+      toggle: () => this.setState({ open: !open }),
+      // 文案：输出已截断，只显示最后 40 行（共 1,284 行）——演示数，实际按返回的截断信息
+      hasTrunc: full, trunc: "Output trimmed · last 40 of 1,284 lines",
+      bodyH: running ? `${ROWS * 18}px` : "auto",
+      lines: (running ? lines.slice(-ROWS) : lines).map(text => ({ text, fg: /Error|Traceback/.test(text) ? "var(--short)" : "var(--foreground)" })),
+      hasNote: !!t.note, note: t.note ?? "", noteFg: "var(--muted-foreground)",
+      done: !running && !s.stopped && t.kind === "ok",
+    };
+  }
+  renderVals() {
+    const p = this.props;
+    const narrow = !!p.narrow;
+    const term = this.terminal();
+    const scene = p.scene ?? "flow";
+    const s = this.state;
+    const flow = [
+      { k: "time", text: "Today 14:20" },
+      { k: "user", text: "Pull the last 30 days of funding for BTC, ETH and HYPE and chart it." }, // 拉 BTC / ETH / HYPE 近 30 天 funding 并画图
+      { k: "bot", text: "I’ll pull it from Hyperliquid on my computer and chart it." }, // 我在云电脑上从 Hyperliquid 拉数据并画图
+      ON_CLOUD, FILES.read,
+      ON_CLOUD, FILES.write,
+      ON_CLOUD, FILES.edit,
+      ON_CLOUD, { k: "terminal" },
+      ...(term.done ? [
+        ...ARTIFACTS,
+        { k: "bot", text: "HYPE paid by far the most: about 31% a year on longs, against 11% for BTC and 10% for ETH. Funding spiked on Oct 28 when HYPE ran 14% in a day." },
+        { k: "runMeta", text: "Run details · 5 tools · 14.2s" },
+      ] : []),
+    ];
+    const errors = [
+      STATUS.idle,
+      { k: "time", text: "Today 15:02" },
+      { k: "user", text: "Rerun the funding chart with SOL added." }, // 加上 SOL 重跑
+      // 熔断 / 容量 / 封禁 / 起机失败合并成一种对外说法：这一步没跑，bot 不靠云电脑接着答
+      { k: "unavailable", busy: false, text: "This step didn’t run. Your bot will answer without it." },
+      { k: "bot", text: "My computer isn’t available right now, so I couldn’t rerun the script. From the last run, HYPE funding was the highest of the three." },
+      { k: "time", text: "15:06" },
+      { k: "user", text: "Try again." },
+      // computer_busy：所有者并发已满（总 4 / Routine 2），暂时性
+      { k: "unavailable", busy: true, text: "Your other bots are using all of your computer right now." },
+      { k: "time", text: "16:30" },
+      { k: "user", text: "Rerun it now." },
+      STATUS.rebuilt,
+      { k: "bot", text: "Done. Same result as before: HYPE funding is still the highest." },
+      { k: "time", text: "17:12" },
+      CRASH,
+      { k: "bot", text: "My computer restarted while the script was running, so I’ll run it again from the start." },
+    ];
+
+    // ===== 执行端线程（BERTH-2262 第 2 批）=====
+    const cKey = p.confirm ?? "allowed";
+    const okRun = ["allowed", "allowedPhone", "trusted"].includes(cKey);
+    // 第一段用哪台：已信任 = Studio Mac，其余 = 需确认的 MacBook Air
+    const pc = cKey === "trusted" ? "Studio Mac" : "MacBook Air";
+    const bgKey = s.bgStopped ? "stoppedByYou" : (p.background ?? "running");
+    const after = {
+      pending: [],
+      denied: [{ k: "bot", text: "Okay, I didn’t open it. Want me to look it up on the cloud computer instead? It isn’t signed in to anything." }],
+      timeout: [{ k: "bot", text: "Nobody answered in time, so I didn’t open the page. Ask me again when you’re at your Mac." }],
+      away: [{ k: "bot", text: "Your Mac is locked and has no approval phone, so I couldn’t ask you. Add a phone in Where bots run to approve from anywhere." }],
+    }[cKey];
+    const desktop = [
+      { k: "time", text: "Today 09:12" },
+      { k: "user", text: "Check the next HYPE unlock on token.unlocks.app and add it to the top of ~/Notes/hype.md." }, // 查下一次 HYPE 解锁，写进笔记
+      { k: "bot", text: `I’ll look it up in Chrome on ${pc}.` },
+      ON(pc), confirmItem(cKey, pc),
+      ...(okRun ? [
+        PAGE,
+        ON(pc), confirmItem(cKey, pc), DFILES.write,
+        { k: "bot", text: "The next HYPE unlock is Nov 29: 9.92M HYPE, about 2.9% of supply in circulation. I added it to the top of hype.md." },
+        { k: "runMeta", text: "Run details · 3 tools · 41.6s" },
+        { k: "time", text: "10:05" },
+        { k: "user", text: "On Studio Mac, run the backtest in ~/code/hl-bt in the background and tell me when it’s done." }, // 在 Studio Mac 后台跑回测，跑完告诉我
+        ON("Studio Mac"), confirmItem("trusted", "Studio Mac"), { k: "bg" },
+        { k: "bot", text: "It’s running in the background. It can run for up to 6 hours, and I’ll report back when it ends." },
+        ...(bgKey === "running" ? [] : [
+          { k: "time", text: "10:48" },
+          RUN[bgKey === "exited" ? "exited" : bgKey === "failed" ? "failed" : "stopped"],
+          { k: "bot", text: bgKey === "exited" ? "The backtest finished. Best grid: 0.8% spacing on HYPE, +14.2% over the period with a 6.1% max drawdown. Results are in ~/code/hl-bt/out/." : bgKey === "failed" ? "The backtest stopped with an error: it couldn’t find ~/code/hl-bt/data/hype.parquet. Want me to fetch the data first?" : "The backtest was stopped before it finished, so there are no results yet." },
+        ]),
+        { k: "time", text: "11:20" },
+        { k: "user", text: "What’s using port 8787 on Studio Mac?" }, // 前台命令：终端卡 + 放行来源 / 残留进程
+        ON(sideComputer(p.side ?? "trusted")), { k: "terminal" }, FOOT(p.side ?? "trusted"),
+        ...(term.done ? [{ k: "bot", text: "It’s wrangler dev from ~/code/berth (PID 48121). The command left 2 helper processes behind, and Berth stopped them." }] : []),
+      ] : after),
+    ];
+    const desktopErrors = [
+      { k: "time", text: "Today 14:02" },
+      { k: "user", text: "Read my notes in ~/Notes/hype.md on MacBook Air." },
+      derrItem("desktop_offline"),
+      { k: "bot", text: "MacBook Air is offline, so I can’t read the file. If you paste the notes here, I can work from them." },
+      { k: "time", text: "14:10" },
+      { k: "user", text: "Open app.hyperliquid.xyz on Studio Mac and close my HYPE long." },
+      ON("Studio Mac"), PAGE_HL,
+      derrItem("blocked_finance_site"),
+      { k: "bot", text: "I can read exchange pages on your computer but can’t click or type on them. I can close the HYPE long here in chat instead, with your approval." },
+      { k: "time", text: "14:16" },
+      { k: "user", text: "Run my cleanup script on Studio Mac." },
+      derrItem("capability_unavailable"),
+      { k: "bot", text: "Running commands is paused on your computers for now, so I didn’t run it. Reading pages and files still works." },
+    ];
+    const bubbleMax = narrow ? "300px" : "440px";
+    // card / unavailable：只出卡本身，给 web-bot-computer-states 并排对照用
+    const only = { target: [ON_CLOUD, { k: "terminal" }, ON("Studio Mac"), PAGE], page: [ON("Studio Mac"), PAGE], desktopFiles: [ON("MacBook Air"), DFILES.list, ON("MacBook Air"), DFILES.read, ON("MacBook Air"), DFILES.write, ON("MacBook Air"), DFILES.copy], confirm: [ON(pc), confirmItem(cKey, pc)], desktopTerminal: [ON((p.side ?? "phone") === "trusted" ? "Studio Mac" : "MacBook Air"), { k: "terminal" }, FOOT(p.side ?? "phone")], background: [ON("Studio Mac"), { k: "bg" }], desktopError: [derrItem(p.code ?? "desktop_offline")], desktopRun: [RUN[["failed", "stopped"].includes(p.background) ? p.background : "exited"]], card: [{ k: "terminal" }], unavailable: errors.filter(e => e.k === "unavailable"), files: [FILES.read, FILES.write, FILES.edit], artifacts: ARTIFACTS, status: [STATUS.starting, STATUS.idle, STATUS.rebuilt], crash: [CRASH] }[scene];
+    const items = (only ?? (scene === "errors" ? errors : scene === "desktop" ? desktop : scene === "desktopErrors" ? desktopErrors : flow)).map((it, i) => {
+      const iconFg = it.fg ?? "var(--muted-foreground)";
+      const open = it.k === "diff" ? (s.files[it.id] ?? it.open) : false;
+      const diff = (it.diff ?? []).map(d => ({ ...d, signFg: d.sign === "+" ? "var(--long)" : d.sign === "−" ? "var(--short)" : "var(--text-3)",
+        bg: d.sign === "+" ? "color-mix(in oklch, var(--long) 10%, transparent)" : d.sign === "−" ? "color-mix(in oklch, var(--short) 10%, transparent)" : "transparent",
+        fg: d.sign ? "var(--foreground)" : "var(--muted-foreground)" }));
+      const icon = Object.fromEntries(ICON_KEYS.map(key => [key, it.icon === key]));
+      return { ...icon, fg: "var(--muted-foreground)", iconFg: it.fg ?? "var(--muted-foreground)", title: "", detail: "", site: "", url: "", summary: "", to: "", side: "", left: "", busy: false, text: "", spin: false, dot: false, path: "", range: "", tool: "", verb: "", adds: "", dels: "", name: "", size: "", ext: "", meta: "", note: "", ...it, key: i, term, bubbleMax,
+        isTime: it.k === "time", isUser: it.k === "user", isBot: it.k === "bot", isRunMeta: it.k === "runMeta", isTerminal: it.k === "terminal", isUnavailable: it.k === "unavailable",
+        isStatus: it.k === "status", isRead: it.k === "read", isDiff: it.k === "diff", isImage: it.k === "image", isFile: it.k === "file", isCrash: it.k === "crash",
+        isTarget: it.k === "target", isPage: it.k === "page", isDfile: it.k === "dfile", isConfirm: it.k === "confirm", isFoot: it.k === "foot", isBg: it.k === "bg", isDerr: it.k === "derr", isRun: it.k === "run",
+        hasTo: !!it.to, hasLeft: !!it.left, hasNav: !!it.nav,
+        hasDels: !!it.dels, diff, open, chevron: open ? "rotate(180deg)" : "none", toggleLabel: open ? "Hide changes" : "Show changes",
+        toggle: () => this.setState({ files: { ...s.files, [it.id]: !open } }),
+        hasMore: !!it.more, more: it.more ?? "", hasNote: !!it.note, imgMax: narrow ? "100%" : "480px", iconFg };
+    });
+    // bare：宿主内嵌（透明、无边距）；缺省 = 画布上单独看这块组件板，补页面底色
+    const bare = p.bare === true || p.bare === "true";
+    const bgView = { cmd: BG_CMD, fg: "var(--muted-foreground)", ...BG[bgKey], running: bgKey === "running", stop: () => this.setState({ bgStopped: true }) };
+    return { shellBg: bare ? "transparent" : "var(--background)", shellPad: bare ? "0" : "24px", shellMinH: bare ? "0" : "100vh", theme: berthWebTheme(this), items, gap: narrow ? "16px" : "20px",
+      // 标签贴卡：抵掉列间距只留 4px；终端卡下沿一行留 6px
+      pull: narrow ? "-12px" : "-16px", footPull: narrow ? "-10px" : "-14px", bg: bgView,
+      // 错误卡导航：侧栏窄列就地压栈 Where bots run；Bot 独立页去 Bot 设置的执行端区
+      navHref: narrow ? "web-bot-dock-execution.dc.html" : "web-bot-settings-execution.dc.html" };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Shell states</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="min-height:100vh;box-sizing:border-box;padding:24px;display:flex;flex-direction:column;gap:20px;background:var(--card);color:var(--foreground);font-family:var(--font-sans)">
+  <div style="display:flex;flex-direction:column;gap:4px">
+    <span class="type-title-lg" style="font-weight:600">Sidebar states</span>
+    <span class="type-body-lg" style="color:var(--muted-foreground)">Expanded 248px, rail 64px. Trade opens as a rail; hovering an icon shows a tooltip with its name or status, the rail never expands on hover. Only the toggle or ⌘\ switches it, and the choice is one global setting for every page. Until the user switches it, windows narrower than 1440px start as a rail.</span>
+  </div>
+  <div style="display:flex;gap:24px;align-items:flex-start">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">Expanded · Bot</span>
+      <div style="position:relative;width:320px;height:760px;display:flex;border-radius:var(--radius-container);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="expanded" active="bot" active-bot="Risk Watch" hint-size="248px,760px"></dc-import>
+        <div style="flex:1;margin:3px;border-radius:var(--radius-container);background:var(--card)"></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">Rail · Trade</span>
+      <div style="position:relative;width:140px;height:760px;display:flex;border-radius:var(--radius-container);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="rail" active="trade" hint-size="64px,760px"></dc-import>
+        <div style="flex:1;margin:3px;border-radius:var(--radius-container);background:var(--card)"></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">Rail hover · tooltip</span>
+      <div style="position:relative;width:320px;height:760px;display:flex;border-radius:var(--radius-container);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="rail" active="trade" tip-demo="Risk Watch" hint-size="64px,760px"></dc-import>
+        <div style="flex:1;margin:3px;border-radius:var(--radius-container);background:var(--card)"></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">Account menu</span>
+      <div style="position:relative;width:320px;height:760px;display:flex;border-radius:var(--radius-container);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="expanded" active="portfolio" menu-open="{{ true }}" hint-size="248px,760px"></dc-import>
+        <div style="flex:1;margin:3px;border-radius:var(--radius-container);background:var(--card)"></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">Logged out · browser</span>
+      <div style="position:relative;width:320px;height:760px;display:flex;border-radius:var(--radius-container);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="expanded" active="markets" chrome="browser" connected="{{ false }}" hint-size="248px,760px"></dc-import>
+        <div style="flex:1;margin:3px;border-radius:var(--radius-container);background:var(--card)"></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthWebTheme(this) }; }
+}
+</script>
+</body>
+</html>

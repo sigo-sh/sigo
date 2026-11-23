@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tooling/typescript-config/library.json",
+  "compilerOptions": {
+    // Worker（与日后的桌面主进程）消费的运行循环机制：不要 DOM 也不要 node 类型。
+    "lib": ["ES2023", "WebWorker"]
+  }
+}

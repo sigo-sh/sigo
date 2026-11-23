@@ -1,0 +1,13 @@
+{
+  "_source": "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint",
+  "response": [
+    {
+      "coin": "BTC",
+      "limitPx": "29792.0",
+      "oid": 91490942,
+      "side": "A",
+      "sz": "0.0",
+      "timestamp": 1681247412573
+    }
+  ]
+}

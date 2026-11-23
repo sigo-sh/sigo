@@ -1,0 +1,37 @@
+<!-- @generated:web-kit sha256=8907f7adf7cb0ec42d7add213521a50f9d9fab06d12d216d8675d5f8518d58d4 由 tooling/design-system 从 *.card.tsx 生成（ADR-0228），不要在 canvas 上手改 -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Web kit · Patterns · Light</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/berth/tokens.css" />
+    <link rel="stylesheet" href="ds/berth/components/bundle.css" />
+    <script src="ds/berth/components/bundle.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <style>
+          html,
+          body {
+            margin: 0;
+            padding: 0;
+          }
+          body {
+            font-family: var(--font-sans);
+            -webkit-font-smoothing: antialiased;
+          }
+        </style>
+      </helmet>
+      <x-import component-from-global-scope="Berth.KitGroup" group="Patterns" theme="web-light" hint-size="1440px,2880px"></x-import>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2880}}'>
+      class Component extends DCLogic {
+        renderVals() {
+          return {};
+        }
+      }
+    </script>
+  </body>
+</html>

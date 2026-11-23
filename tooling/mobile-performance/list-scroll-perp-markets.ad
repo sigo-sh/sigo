@@ -1,0 +1,58 @@
+# SIGLA-661 列表虚拟化 before/after —— Markets → Crypto 页（永续列表；行内 WS，每行独立高频重渲）
+#
+# 手势设计（三个场景逐字同形，变体之间唯一的差异必须只来自列表实现）：
+#   6 次上滑 + 6 次下滑，每次之间固定 800ms 静置。
+#   一次 swipe = 一次原生触摸 ⇒ TouchProbe 按触摸起点切 1 秒逐帧窗口（SIGLA-609 协议第 2 条），
+#   离散重复而不是一条长手势，才能拿到多个独立样本而非一个被平均掉的长窗口。
+#   上下往返而不是一路到底：三个场景用同一套手势才可比；208 行一路上滑会在末几次前后撞底，
+#   往返让每一次手势都落在真的在滚的状态上。
+#
+# 三条 SIGLA-633 约束照旧：不用 --settle（回放每 100ms 推行情，UI 永不静止，settle 预算必然耗满）；
+# 一个脚本只能有一个 open；必须 close 收尾，否则回放守护进程攥着设备锁。
+context platform=ios device="iPhone 17" kind=simulator theme=unknown
+
+open "pro.sigla.mobile.testnet" "sigla-testnet://search"
+wait "id=\"market-search-screen\"" 30000
+swipe 200 440 200 130
+swipe 200 440 200 130
+wait "absent" "role=keyboard" 5000
+wait 800
+click "id=\"market-search-browse-all\""
+wait "id=\"all-markets-screen\"" 30000
+# SIGLA-947 订正：Perps/Spot 模式切换已退役，永续列表改走一级 tab `crypto`。
+# 一级 tab 与二级子类都是持久化偏好，两层都显式点一次，保证每次落在同一页（子类停在 DeFi 等时没有 BTC 行）。
+wait "id=\"all-markets-tab-crypto\"" 30000
+click "id=\"all-markets-tab-crypto\""
+wait "id=\"all-markets-tab-indicator-crypto\"" 15000
+click "id=\"all-markets-subtab-crypto-all\""
+# 数据门：等第一行真渲染出来，不能只等容器——容器先在、行后到时滑的是空列表。
+wait "id=\"all-markets-row-BTC\"" 60000
+screenshot "${EVIDENCE}-settled.png"
+swipe 200 780 200 300
+wait 800
+swipe 200 780 200 300
+wait 800
+swipe 200 780 200 300
+wait 800
+swipe 200 780 200 300
+wait 800
+swipe 200 780 200 300
+wait 800
+swipe 200 780 200 300
+wait 800
+# 折返点：证明这 6 次上滑真的把列表推走了（首尾截图都在顶部，单看首尾看不出有没有滚）。
+screenshot "${EVIDENCE}-deep.png"
+swipe 200 300 200 780
+wait 800
+swipe 200 300 200 780
+wait 800
+swipe 200 300 200 780
+wait 800
+swipe 200 300 200 780
+wait 800
+swipe 200 300 200 780
+wait 800
+swipe 200 300 200 780
+wait 800
+screenshot "${EVIDENCE}-scrolled.png"
+close

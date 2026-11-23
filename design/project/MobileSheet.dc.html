@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Sheet</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="{{ root }}"><sc-if value="{{ scrimLink }}" hint-placeholder-val="{{ false }}"><a href="{{ dismissHref }}" aria-label="Close" style="{{ scrim }}"></a></sc-if><sc-if value="{{ scrimPlain }}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="{{ scrim }}"></div></sc-if><sc-if value="{{ grouped }}" hint-placeholder-val="{{ false }}"><div data-surface="grouped" style="display: contents"><div role="dialog" data-level="elevated" aria-label="{{ title }}" style="{{ panel }}"><dc-import name="MobileSheetHeader" title="{{ title }}" back="{{ back }}" close="{{ close }}" cancel="{{ cancel }}" done="{{ done }}" done-disabled="{{ doneDisabled }}" right="{{ headerRight }}" hint-size="100%,52px"></dc-import><div style="{{ bodyStyle }}"><sc-for list="{{ blocks }}" as="b" hint-placeholder-count="3"><sc-if value="{{ b.isText }}" hint-placeholder-val="{{ false }}"><span style="{{ b.textStyle }}">{{ b.text }}</span></sc-if><sc-if value="{{ b.isRow }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileRow" label="{{ b.label }}" value="{{ b.value }}" sub="{{ b.sub }}" tone="{{ b.tone }}" size="{{ b.size }}" mono="{{ b.mono }}" divider="{{ b.divider }}" chevron="{{ b.chevron }}" info="{{ b.info }}" hint-size="100%,36px"></dc-import></sc-if><sc-if value="{{ b.isField }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileField" label="{{ b.label }}" value="{{ b.value }}" unit="{{ b.unit }}" size="{{ b.size }}" mono="{{ b.mono }}" hint-size="100%,52px"></dc-import></sc-if><sc-if value="{{ b.isSlider }}" hint-placeholder-val="{{ false }}"><dc-import name="MobilePercentSlider" value="{{ b.value }}" tone="{{ b.tone }}" hint-size="100%,47px"></dc-import></sc-if><sc-if value="{{ b.isButton }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileButton" label="{{ b.label }}" variant="{{ b.variant }}" size="{{ b.size }}" full="{{ b.full }}" disabled="{{ b.disabled }}" sub="{{ b.sub }}" hint-size="100%,50.33px"></dc-import></sc-if><sc-if value="{{ b.isCallout }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileCallout" tone="{{ b.tone }}" title="{{ b.title }}" body="{{ b.body }}" hint-size="100%,52px"></dc-import></sc-if><sc-if value="{{ b.isChoice }}" hint-placeholder-val="{{ false }}"><button type="button" role="{{ b.role }}" aria-checked="{{ b.selected }}" style="{{ b.choiceStyle }}"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.75px"><span style="{{ b.choiceLabelStyle }}">{{ b.label }}</span><sc-if value="{{ b.hasDescription }}" hint-placeholder-val="{{ false }}"><span style="color: var(--text-3); font-size: 12px; line-height: 19.5px">{{ b.description }}</span></sc-if></span><sc-if value="{{ b.selected }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIcon" icon-name="checkmark" size="18" color="var(--primary)" hint-size="18px,18px"></dc-import></sc-if></button></sc-if></sc-for></div></div></div></sc-if><sc-if value="{{ plainSurface }}" hint-placeholder-val="{{ true }}"><div role="dialog" data-level="elevated" aria-label="{{ title }}" style="{{ panel }}"><dc-import name="MobileSheetHeader" title="{{ title }}" back="{{ back }}" close="{{ close }}" cancel="{{ cancel }}" done="{{ done }}" done-disabled="{{ doneDisabled }}" right="{{ headerRight }}" hint-size="100%,52px"></dc-import><div style="{{ bodyStyle }}"><sc-for list="{{ blocks }}" as="b" hint-placeholder-count="3"><sc-if value="{{ b.isText }}" hint-placeholder-val="{{ false }}"><span style="{{ b.textStyle }}">{{ b.text }}</span></sc-if><sc-if value="{{ b.isRow }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileRow" label="{{ b.label }}" value="{{ b.value }}" sub="{{ b.sub }}" tone="{{ b.tone }}" size="{{ b.size }}" mono="{{ b.mono }}" divider="{{ b.divider }}" chevron="{{ b.chevron }}" info="{{ b.info }}" hint-size="100%,36px"></dc-import></sc-if><sc-if value="{{ b.isField }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileField" label="{{ b.label }}" value="{{ b.value }}" unit="{{ b.unit }}" size="{{ b.size }}" mono="{{ b.mono }}" hint-size="100%,52px"></dc-import></sc-if><sc-if value="{{ b.isSlider }}" hint-placeholder-val="{{ false }}"><dc-import name="MobilePercentSlider" value="{{ b.value }}" tone="{{ b.tone }}" hint-size="100%,47px"></dc-import></sc-if><sc-if value="{{ b.isButton }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileButton" label="{{ b.label }}" variant="{{ b.variant }}" size="{{ b.size }}" full="{{ b.full }}" disabled="{{ b.disabled }}" sub="{{ b.sub }}" hint-size="100%,50.33px"></dc-import></sc-if><sc-if value="{{ b.isCallout }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileCallout" tone="{{ b.tone }}" title="{{ b.title }}" body="{{ b.body }}" hint-size="100%,52px"></dc-import></sc-if><sc-if value="{{ b.isChoice }}" hint-placeholder-val="{{ false }}"><button type="button" role="{{ b.role }}" aria-checked="{{ b.selected }}" style="{{ b.choiceStyle }}"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.75px"><span style="{{ b.choiceLabelStyle }}">{{ b.label }}</span><sc-if value="{{ b.hasDescription }}" hint-placeholder-val="{{ false }}"><span style="color: var(--text-3); font-size: 12px; line-height: 19.5px">{{ b.description }}</span></sc-if></span><sc-if value="{{ b.selected }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIcon" icon-name="checkmark" size="18" color="var(--primary)" hint-size="18px,18px"></dc-import></sc-if></button></sc-if></sc-for></div></div></sc-if></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "Sheet", "props": {"back": "boolean", "backdrop": "boolean", "close": "boolean", "detent": ["medium", "large"], "doneDisabled": "boolean", "material": ["glass", "solid"], "surface": ["plain", "grouped"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"detent": {"editor": "enum", "options": ["medium", "large"], "default": "medium"}, "material": {"editor": "enum", "options": ["glass", "solid"], "default": "glass"}, "surface": {"editor": "enum", "options": ["plain", "grouped"], "default": "plain"}, "backdrop": {"editor": "boolean", "default": true}, "dismissHref": {"editor": null, "tsType": "string"}, "title": {"editor": "text", "default": "Close position"}, "back": {"editor": "boolean", "default": false}, "close": {"editor": "boolean", "default": false}, "cancel": {"editor": "text", "default": ""}, "done": {"editor": "text", "default": ""}, "doneDisabled": {"editor": "boolean", "default": false}, "headerRight": {"editor": "text", "default": ""}, "gap": {"editor": "int", "default": 12, "min": 0, "max": 24}, "padBottom": {"editor": "float", "default": 0}, "blocks": {"editor": null, "tsType": "Array<{ type: \"text\" | \"row\" | \"field\" | \"slider\" | \"button\" | \"callout\" | \"choice\"; [prop: string]: unknown }>"}, "$preview": {"width": 402, "height": 874}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/infra/sheet-host/sheetHost.tsx（gorhom 宿主 + sheetChrome 外形）+ patterns/sheet-header/SheetHeader.tsx 开头；
+    // 整块 402×874 覆盖层：宿主屏把背景屏 dc-import 进来，再把本件叠在 inset 0（dismissHref 给了 = 点 scrim 回背景屏）。
+    // 内容走 blocks（dc-import 不传子内容），body 左右 17.5（px-5，与 SheetHeader 标题对齐）；超出块类型的 sheet 用示例板标记样板手搭
+    const BLOCK_TEXT = { body: ['14px', '20px'], label: ['12px', '18px'], title: ['16px', '21px'] };
+const BLOCK_TONE = { default: 'var(--foreground)', muted: 'var(--muted-foreground)', subtle: 'var(--text-3)', short: 'var(--short)' };
+// 每块补齐全部字段：dc-import 收到 undefined 会落回组件自己的样例默认值（Row 会冒出 Liq. Price）
+const block = (b, i) => {
+  const t = b.type ?? 'text';
+  const selected = !!b.selected;
+  return {
+    key: i, isText: t === 'text', isRow: t === 'row', isField: t === 'field', isSlider: t === 'slider', isButton: t === 'button', isCallout: t === 'callout', isChoice: t === 'choice',
+    text: b.text ?? '', label: b.label ?? '', value: b.value ?? '', sub: b.sub ?? '', unit: b.unit ?? '', title: b.title ?? '', body: b.body ?? '',
+    tone: b.tone ?? (t === 'callout' ? 'warning' : t === 'slider' ? 'neutral' : 'default'), size: b.size ?? (t === 'button' ? 'large' : 'md'), variant: b.variant ?? 'accent',
+    mono: b.mono ?? true, divider: !!b.divider, chevron: !!b.chevron, info: !!b.info, disabled: !!b.disabled, full: b.full ?? true,
+    description: b.description ?? '', hasDescription: !!b.description, selected, role: b.role ?? 'radio',
+    textStyle: css({ color: BLOCK_TONE[b.tone ?? 'muted'] ?? BLOCK_TONE.muted, 'font-size': (BLOCK_TEXT[b.size] ?? BLOCK_TEXT.body)[0], 'line-height': (BLOCK_TEXT[b.size] ?? BLOCK_TEXT.body)[1], 'font-weight': b.size === 'title' ? 700 : 400, 'text-align': b.align ?? 'left', 'padding-top': b.padTop ? b.padTop + 'px' : undefined }),
+    // choice 行（ChoiceSheet）：py-3.5 · gap-3；选中 = 标签与勾 primary（照 ChoiceSheet.tsx）
+    choiceStyle: css({ width: '100%', display: 'flex', 'align-items': b.description ? 'flex-start' : 'center', 'justify-content': 'space-between', gap: '10.5px', padding: '12.25px 0', border: 'none', background: 'transparent', 'text-align': 'left', 'font-family': SANS }),
+    choiceLabelStyle: css({ color: selected ? 'var(--primary)' : b.tone === 'short' ? 'var(--short)' : 'var(--foreground)', 'font-size': '16px', 'line-height': '21px', 'font-weight': 700 }),
+  };
+};
+    const sheetFrame = (p) => {
+  const large = (p.detent ?? 'medium') === 'large';
+  const glass = !large && (p.material ?? 'glass') === 'glass';
+  const href = p.dismissHref ?? '';
+  return {
+    backdrop: p.backdrop ?? true, dismissHref: href, grouped: p.surface === 'grouped', plainSurface: p.surface !== 'grouped', scrimLink: !!href && (p.backdrop ?? true), scrimPlain: !href && (p.backdrop ?? true),
+    root: css({ position: 'relative', width: '402px', height: '874px', overflow: 'hidden', 'font-family': SANS, color: 'var(--foreground)' }),
+    scrim: css({ position: 'absolute', inset: 0, background: 'var(--scrim)', display: 'block' }),
+    panel: css(Object.assign(large
+      ? { left: 0, right: 0, top: 'var(--ios-sheet-large-top)', bottom: 0, 'border-radius': 'var(--ios-sheet-radius) var(--ios-sheet-radius) 0 0', 'padding-bottom': '42px' }
+      : { left: 'var(--ios-sheet-inset)', right: 'var(--ios-sheet-inset)', bottom: 'var(--ios-sheet-inset)', 'max-height': '804px', 'border-radius': 'var(--ios-sheet-radius) var(--ios-sheet-radius) var(--ios-sheet-radius-bottom) var(--ios-sheet-radius-bottom)', 'padding-bottom': '42px' },
+      // 不画把手（照 Sheet.tsx grabber={false}：全仓 sheet 单档，把手暗示不存在的拖高操作）；原把手位留 10px 顶距
+      { position: 'absolute', overflow: 'hidden', 'box-sizing': 'border-box', display: 'flex', 'flex-direction': 'column', 'padding-top': '10px' },
+      glass ? { background: 'color-mix(in oklch, var(--background) 72%, transparent)', 'backdrop-filter': 'blur(30px) saturate(1.8)' } : { background: 'var(--background)', 'box-shadow': 'var(--elevation-modal)' })),
+  };
+};
+    const blocks = this.props.blocks ?? [{ type: 'field', label: 'Close Size', value: '0.412', unit: 'BTC' }, { type: 'slider', value: 100 }, { type: 'row', label: 'Est. PnL', value: '+$1,367.22', tone: 'long' }, { type: 'button', label: 'Market Close' }];
+    return Object.assign(sheetFrame(this.props), {
+      title: this.props.title ?? 'Close position', back: !!this.props.back, close: !!this.props.close, cancel: this.props.cancel ?? '', done: this.props.done ?? '', doneDisabled: !!this.props.doneDisabled, headerRight: this.props.headerRight ?? '',
+      blocks: blocks.map(block),
+      bodyStyle: css({ padding: '0 17.5px ' + (this.props.padBottom ?? 0) + 'px', display: 'flex', 'flex-direction': 'column', gap: (this.props.gap ?? 12) + 'px', 'overflow-y': 'auto', 'min-height': 0 }),
+    });
+  }
+}
+</script>
+</body>
+</html>

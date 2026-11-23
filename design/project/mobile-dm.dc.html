@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Direct message</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="chat" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30; background: var(--background)"><dc-import name="MobileHeader" title="{{ peer }}" back="{{ yes }}" right-icon="{{ menuIcon }}" hint-size="402px,108px"></dc-import><a href="mobile-bot.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a><!-- 头部 ⋯ 会话菜单（BERTH-2148）：注销只读时不出现 --><sc-if value="{{ menuIcon }}" hint-placeholder-val="{{ true }}"><a href="mobile-dm-sheet-menu.dc.html" aria-label="Conversation actions" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; right: 16px"></a></sc-if>
+<!-- 陌生人安全条：我未关注对方时常驻，不可关闭 -->
+<sc-if value="{{ stranger }}" hint-placeholder-val="{{ false }}"><div role="note" style="background: var(--fill-2); border-bottom: 1px solid var(--hair)"><div style="margin: 0 16px; padding: 8px 0; display: flex; align-items: flex-start; gap: 8px"><dc-import name="MobileIcon" icon-name="shield-checkmark-outline" size="16" color="var(--warning)" hint-size="16px,16px"></dc-import><span style="flex: 1; font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Berth will never ask for your private keys or recovery phrase, or ask you to sign anything here.</span></div></div></sc-if></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column-reverse"><div style="padding: {{ padTop }}px 16px {{ padBottom }}px; display: flex; flex-direction: column; gap: 14px">
+<sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}"><span style="display: block; padding-top: 220px; text-align: center; font-size: 15px; color: var(--muted-foreground)">Say hi to Leo.</span></sc-if>
+<sc-for list="{{ items }}" as="m" hint-placeholder-count="8">
+<sc-if value="{{ m.isTime }}" hint-placeholder-val="{{ false }}"><span style="display: block; text-align: center; font-size: 12px; color: var(--text-3)">{{ m.text }}</span></sc-if>
+<sc-if value="{{ m.isUnread }}" hint-placeholder-val="{{ false }}"><div role="separator" style="display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; color: var(--info)"><span style="flex: 1; height: 1px; background: color-mix(in oklch, var(--info) 40%, transparent)"></span>Unread<span style="flex: 1; height: 1px; background: color-mix(in oklch, var(--info) 40%, transparent)"></span></div></sc-if>
+<sc-if value="{{ m.isMsg }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; align-items: {{ m.align }}; gap: 6px; opacity: {{ m.opacity }}">
+<sc-if value="{{ m.quote }}" hint-placeholder-val="{{ false }}"><span style="max-width: 80%; padding: 2px 0 2px 8px; border-left: 2px solid var(--hair); font-size: 12px; line-height: 16px; color: var(--text-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ m.quote }}</span></sc-if>
+<!-- 分享卡片（快照）：两侧同色 fill-2；View live 去实时页 -->
+<sc-if value="{{ m.card }}" hint-placeholder-val="{{ false }}"><div style="width: min(100%, 320px); box-sizing: border-box; padding: 12px; border-radius: var(--rad-card); border: 1px solid var(--hair); background: var(--fill-2); display: flex; flex-direction: column; gap: 8px"><span style="font-size: 13px; font-weight: 600; color: var(--muted-foreground)">Position</span><sc-for list="{{ cardRows }}" as="r" hint-placeholder-count="6"><span style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px"><span style="color: var(--muted-foreground)">{{ r.label }}</span><span style="font-size: 15px; font-variant-numeric: tabular-nums; color: {{ r.color }}">{{ r.value }}</span></span></sc-for><div style="padding-top: 8px; border-top: 1px solid var(--hair); display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--muted-foreground)"><span style="flex: 1">Snapshot · Nov 9, 10:41</span><span style="position: relative; display: flex; align-items: center; gap: 2px; color: var(--primary); font-weight: 500">View live<dc-import name="MobileIcon" icon-name="chevron-forward" size="11" color="var(--text-3)" hint-size="11px,11px"></dc-import><a href="mobile-trade-perp.dc.html" aria-label="View live position" style="position: absolute; inset: -8px"></a></span></div><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Snapshot, not live data.</span></div></sc-if>
+<!-- 图片 144 方块；请求态（对方发来）模糊 + 眼睛，点一下全部揭开，再点开查看器 -->
+<sc-if value="{{ m.images }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-wrap: wrap; gap: 6px; max-width: 80%; justify-content: {{ m.align }}"><sc-for list="{{ m.images }}" as="im" hint-placeholder-count="2"><span style="position: relative; display: block; width: 144px; height: 144px; overflow: hidden; border-radius: var(--rad-card); background: var(--fill-2)"><a href="{{ im.href }}" aria-label="{{ im.aria }}" style="position: absolute; inset: 0; z-index: 1"></a><svg width="144" height="144" viewBox="0 0 144 144" aria-hidden="true" style="display: block; filter: {{ im.filter }}"><rect width="144" height="144" fill="var(--fill-2)"></rect><path d="M8 110 L36 84 L58 96 L84 54 L108 70 L136 30" fill="none" stroke="{{ im.stroke }}" stroke-width="3"></path></svg><sc-if value="{{ im.blurred }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: color-mix(in oklch, var(--background) 25%, transparent)"><dc-import name="MobileIcon" icon-name="eye-outline" size="22" color="var(--foreground)" hint-size="22px,22px"></dc-import></span></sc-if></span></sc-for></div></sc-if>
+<sc-if value="{{ m.unsent }}" hint-placeholder-val="{{ false }}"><span style="max-width: 80%; padding: 8px 12px; border-radius: var(--rad-card); border: 1px dashed var(--hair); font-size: 15px; font-style: italic; color: var(--text-3)">Message unsent</span></sc-if>
+<sc-if value="{{ m.mineBubble }}" hint-placeholder-val="{{ false }}"><div style="width: 100%"><dc-import name="MobileChatBubble" role="user" text="{{ m.text }}" hint-size="100%,43px"></dc-import></div></sc-if>
+<sc-if value="{{ m.theirBubble }}" hint-placeholder-val="{{ true }}"><div style="width: 100%"><dc-import name="MobileChatBubble" role="bot" text="{{ m.text }}" hint-size="100%,48px"></dc-import></div></sc-if>
+<sc-if value="{{ m.reactionsOn }}" hint-placeholder-val="{{ false }}"><div style="display: flex; gap: 4px"><sc-for list="{{ m.reactions }}" as="r" hint-placeholder-count="1"><span style="padding: 2px 8px; border-radius: 999px; border: 1px solid {{ r.ring }}; background: {{ r.bg }}; font-size: 12px; line-height: 16px">{{ r.emoji }} {{ r.count }}</span></sc-for></div></sc-if>
+<sc-if value="{{ m.meta }}" hint-placeholder-val="{{ false }}"><div style="display: flex; gap: 8px; flex-direction: {{ m.rowDir }}; font-size: 12px; line-height: 16px; color: var(--text-3)"><sc-for list="{{ m.meta }}" as="t" hint-placeholder-count="1"><span style="color: {{ t.color }}">{{ t.text }}</span></sc-for></div></sc-if>
+</div></sc-if>
+</sc-for>
+<sc-if value="{{ typing }}" hint-placeholder-val="{{ false }}"><span style="padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--text-3)">typing…</span></sc-if>
+</div></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; background: var(--background); display: flex; flex-direction: column">
+<!-- 收件方请求横幅：信誉 + 垃圾信号；Delete / Block and report / Accept（BERTH-2148 定稿补「Block and report」） -->
+<sc-if value="{{ incoming }}" hint-placeholder-val="{{ false }}"><div role="region" aria-label="Message request" style="margin: 8px 16px 8px; padding: 12px 16px; border-radius: var(--rad-card); background: var(--fill); display: flex; flex-direction: column; gap: 12px"><span style="font-size: 15px; font-weight: 600">Nova wants to message you</span><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); margin-top: -8px">You don’t follow them. They won’t see that you’ve read this until you accept. Replying also accepts.</span><div style="padding: 8px 12px; border-radius: var(--rad-sm); background: var(--fill-2); display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 16px"><span style="display: flex; justify-content: space-between"><span style="color: var(--muted-foreground)">Account</span><span style="font-variant-numeric: tabular-nums">Joined Oct 2026</span></span><span style="display: flex; justify-content: space-between"><span style="color: var(--muted-foreground)">30D volume</span><span style="font-variant-numeric: tabular-nums">$184.2K</span></span><span style="display: flex; justify-content: space-between"><span style="color: var(--muted-foreground)">Account value</span><span style="font-variant-numeric: tabular-nums">$10K – $100K</span></span></div><span style="font-size: 12px; line-height: 16px; color: var(--warning)">Possible spam · This request contains a link.</span><div style="display: flex; gap: 8px"><div style="flex: 1"><dc-import name="MobileButton" variant="surface" size="regular" full="{{ yes }}" label="Delete" hint-size="100%,34.33px"></dc-import></div><div style="flex: 1"><dc-import name="MobileButton" variant="accent" size="regular" full="{{ yes }}" label="Accept" hint-size="100%,34.33px"></dc-import></div></div><div style="position: relative; align-self: center"><dc-import name="MobileButton" variant="link" size="small" label="Block and report" hint-size="140px,28px"></dc-import><a href="mobile-dm-sheet-report.dc.html" aria-label="Block and report" style="position: absolute; inset: 0"></a></div></div></sc-if>
+<sc-if value="{{ lockedNote }}" hint-placeholder-val="{{ false }}"><div style="margin: 8px 16px 34px; padding: 12px 16px; border-radius: var(--rad-card); background: var(--fill); text-align: center; font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ lockedNote }}</div></sc-if>
+<sc-if value="{{ canType }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 8px; padding-top: 8px">
+<!-- 回复 / 编辑上下文条 -->
+<sc-if value="{{ context }}" hint-placeholder-val="{{ false }}"><div style="margin: 0 16px; padding: 8px 12px; border-left: 2px solid var(--hair); border-radius: var(--rad-lg); background: var(--fill-2); display: flex; align-items: center; gap: 12px"><span style="flex: 1; min-width: 0; font-size: 12px; line-height: 16px; color: var(--muted-foreground); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ context }}</span><span style="font-size: 13px; color: var(--info)">Cancel</span></div></sc-if>
+<!-- 附图（≤ 4 张，编辑时隐藏） -->
+<sc-if value="{{ showAttach }}" hint-placeholder-val="{{ true }}"><div style="margin: 0 16px; display: flex; align-items: center; gap: 8px"><button type="button" aria-label="Add photos" style="border: none; padding: 0; width: 36px; height: 36px; border-radius: 999px; background: var(--fill-2); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="add-circle-outline" size="20" color="var(--info)" hint-size="20px,20px"></dc-import></button><sc-if value="{{ photos }}" hint-placeholder-val="{{ false }}"><sc-for list="{{ photos }}" as="ph" hint-placeholder-count="2"><span style="position: relative; width: 40px; height: 40px; border-radius: var(--rad-md); background: {{ ph }}"><span aria-label="Remove photo" style="position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 999px; background: var(--fill-2); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="close" size="12" color="var(--foreground)" hint-size="12px,12px"></dc-import></span></span></sc-for></sc-if></div></sc-if>
+<!-- 密钥拦截卡：block = BIP39 校验和通过的 12 / 24 词或 0x+64 hex，发送被拒；hint = 相似模式只提示 -->
+<sc-if value="{{ secret }}" hint-placeholder-val="{{ false }}"><div role="alert" style="margin: 0 16px; padding: 8px 12px; border-radius: var(--rad-card); background: var(--fill-2); font-size: 13px; line-height: 18px; color: {{ secretColor }}">{{ secret }}</div></sc-if>
+<dc-import name="MobileChatComposer" placeholder="{{ placeholder }}" send-label="Send" stop-label="Stop" busy="{{ no }}" hint-size="100%,102px"></dc-import>
+</div></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "scene": {"editor": "enum", "options": ["thread", "incoming-request", "outgoing-request", "read-only", "empty"], "default": "thread"}, "context": {"editor": "enum", "options": ["none", "reply", "edit"], "default": "none"}, "secret": {"editor": "enum", "options": ["none", "block", "hint"], "default": "none"}, "photos": {"editor": "boolean", "default": false}, "typing": {"editor": "boolean", "default": true}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props;
+    const scene = p.scene ?? 'thread';
+    const incoming = scene === 'incoming-request', outgoing = scene === 'outgoing-request', readOnly = scene === 'read-only';
+    const peer = incoming ? 'Nova' : outgoing ? 'Sam Ortiz' : readOnly ? 'Deactivated user' : 'Leo';
+    const T = (text) => ({ isTime: true, text });
+    const U = () => ({ isUnread: true });
+    const M = (o) => {
+      const mine = !!o.mine;
+      const meta = (o.meta ?? []).map(t => typeof t === 'string' ? { text: t, color: 'var(--text-3)' } : t);
+      const hasText = !o.unsent && (o.text ?? '') !== '';
+      return { isMsg: true, quote: o.quote ?? '', card: !!o.card, unsent: !!o.unsent, text: o.text ?? '',
+        mineBubble: hasText && mine, theirBubble: hasText && !mine, opacity: 1,
+        align: mine ? 'flex-end' : 'flex-start', rowDir: mine ? 'row-reverse' : 'row',
+        images: o.images ? Array.from({ length: o.images }, (_, i) => ({ blurred: !!o.blurred, filter: o.blurred ? 'blur(14px)' : 'none', stroke: i % 2 ? 'var(--short)' : 'var(--long)', aria: o.blurred ? 'Tap to reveal photo' : 'Open photo', href: o.blurred ? 'mobile-dm-request.dc.html' : 'mobile-dm-photo.dc.html' })) : false,
+        reactionsOn: !!(o.reactions && o.reactions.length), reactions: (o.reactions ?? []).map(([emoji, count, minev]) => ({ emoji, count, bg: minev ? 'color-mix(in oklch, var(--info) 10%, transparent)' : 'var(--fill-2)', ring: minev ? 'color-mix(in oklch, var(--info) 40%, transparent)' : 'var(--hair)' })),
+        meta: meta.length ? meta : false };
+    };
+    // 时间分隔：跨天 Today / Yesterday / 日期 + 时间；同日间隔 ≥ 1 小时只写时间（threadTimeMarks）
+    const LEO = [
+      T('Today 09:12'),
+      M({ text: 'Funding just flipped on HYPE. You still long?' }),
+      M({ mine: true, text: 'Still long, cut size by half this morning.', reactions: [['👍', 1, false]] }),
+      M({ mine: true, card: true }),
+      M({ quote: 'Still long, cut size by half this morning.', text: 'Smart. Here’s where I’m watching:', images: 2 }),
+      T('10:41'),
+      M({ mine: true, text: 'Nice, I’ll set an alert at 72.', meta: ['Edited'] }),
+      M({ mine: true, unsent: true }),
+      M({ mine: true, text: 'What’s your stop?', meta: [{ text: 'Not sent. Tap to retry', color: 'var(--short)' }] }),
+      M({ mine: true, text: 'Also watching ETH/BTC.', meta: ['Seen'] }),
+      U(),
+      M({ text: 'Below 70 I’m out. Good read on it: hyperliquid.xyz/blog/funding', reactions: [['❤️', 1, true]] }),
+      M({ text: 'Want me to share my order?' }),
+    ];
+    const NOVA = [T('Today 11:20'), M({ text: 'Saw your HYPE call on the leaderboard. How do you size into funding flips? Notes here: notion.so/nova/hype', images: 1, blurred: true })];
+    const SAM = [T('Today 11:32'), M({ mine: true, text: 'Hey Sam, your ETH swing last week was clean. Mind if I ask how you set your stops?', meta: ['Sent as a request'] })];
+    const DEAD = [T('Oct 28 18:04'), M({ text: 'Closing my BTC long here, good luck.' }), M({ mine: true, text: 'Thanks, same to you.' })];
+    const items = scene === 'empty' ? [] : incoming ? NOVA : outgoing ? SAM : readOnly ? DEAD : LEO;
+    const secretMode = p.secret ?? 'none';
+    const ctx = p.context ?? 'none';
+    const stranger = incoming || outgoing;
+    return {
+      theme: berthTheme(this), yes: true, no: false, peer, stranger, menuIcon: readOnly ? '' : 'ellipsis-horizontal',
+      padTop: stranger ? 172 : 124, padBottom: incoming ? 470 : readOnly || outgoing ? 110 : 170,
+      isEmpty: scene === 'empty', items, typing: (p.typing ?? true) && scene === 'thread',
+      incoming, canType: !readOnly && !outgoing,
+      lockedNote: readOnly ? 'This conversation is read-only.' : outgoing ? 'You can send more messages once Sam Ortiz accepts your request.' : '',
+      context: ctx === 'reply' ? 'Funding just flipped on HYPE. You still long?' : ctx === 'edit' ? 'Editing message' : '',
+      showAttach: ctx !== 'edit', photos: p.photos ? ['linear-gradient(135deg, var(--chart-1), var(--chart-3))', 'linear-gradient(135deg, var(--chart-2), var(--chart-4))'] : false,
+      secret: secretMode === 'block' ? 'This looks like a recovery phrase. Berth won’t send it — never share it with anyone.' : secretMode === 'hint' ? 'This looks like a wallet secret. Berth will never ask for it.' : '',
+      secretColor: secretMode === 'block' ? 'var(--short)' : 'var(--warning)',
+      placeholder: 'Message ' + peer,
+      cardRows: [['Market', 'HYPE-USD', 'var(--foreground)'], ['Side', 'Long', 'var(--long)'], ['Leverage', '9×', 'var(--foreground)'], ['ROE', '−12.4%', 'var(--short)'], ['Entry', '89.363', 'var(--foreground)'], ['Mark', '76.404', 'var(--foreground)']].map(([label, value, color]) => ({ label, value, color })),
+    };
+  }
+}
+</script>
+</body>
+</html>

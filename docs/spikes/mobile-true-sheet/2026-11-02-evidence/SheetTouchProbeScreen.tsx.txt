@@ -1,0 +1,12 @@
+import { Stack } from "expo-router";
+
+import { TrueSheetTouchProbe } from "../../ui";
+
+export function SheetTouchProbeScreen() {
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <TrueSheetTouchProbe />
+    </>
+  );
+}

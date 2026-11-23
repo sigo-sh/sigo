@@ -1,0 +1,32 @@
+{
+  "name": "@sigla/eslint-rules",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./package-by-feature": "./package-by-feature.mjs",
+    "./wallet-custody": "./wallet-custody.mjs",
+    "./wallet-error-shape": "./wallet-error-shape.mjs",
+    "./headless-render-derivation": "./headless-render-derivation.mjs",
+    "./quote-format-gate": "./quote-format-gate.mjs",
+    "./screen-identity-gate": "./screen-identity-gate.mjs",
+    "./mobile-type-ramp": "./mobile-type-ramp.mjs",
+    "./web-design-scale": "./web-design-scale.mjs",
+    "./mobile-gutter": "./mobile-gutter.mjs",
+    "./mobile-ui-entry": "./mobile-ui-entry.mjs",
+    "./mobile-color": "./mobile-color.mjs",
+    "./mobile-screen": "./mobile-screen.mjs",
+    "./no-direct-id-lib": "./no-direct-id-lib.mjs",
+    "./sentry-import-fence": "./sentry-import-fence.mjs",
+    "./lingui-ph-placeholder": "./lingui-ph-placeholder.mjs",
+    "./shell-context-root-mock": "./shell-context-root-mock.mjs",
+    "./platform-runtime-gates": "./platform-runtime-gates.mjs",
+    "./shell-no-server-gate": "./shell-no-server-gate.mjs",
+    "./shell-convergence": "./shell-convergence.mjs",
+    "./contract-boundary": "./contract-boundary.mjs",
+    "./vi-mock-path": "./vi-mock-path.mjs"
+  },
+  "scripts": {
+    "lint": "node ../../scripts/workspace-lint.mjs"
+  }
+}

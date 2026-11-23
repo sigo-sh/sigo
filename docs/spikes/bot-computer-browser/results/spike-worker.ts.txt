@@ -1,0 +1,304 @@
+// SIGLA-2174 spike：容器内 Chromium（headless / Xvfb headful）对照 Browser Run。一次性代码，不进主干。
+import { DurableObject } from "cloudflare:workers";
+
+type Env = {
+  OWNER: DurableObjectNamespace<SpikeBrowser>;
+  SPIKE_TOKEN: string;
+};
+
+const now = () => Date.now();
+const dec = (b: ArrayBuffer) => new TextDecoder().decode(b);
+
+// 容器内：可选 Xvfb，Chromium 只监听 127.0.0.1:9222，node 小代理把 0.0.0.0:9223 转过去
+function launchScript(mode: "headless" | "headful", profile: string) {
+  const common = [
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--remote-debugging-port=9222",
+    "--remote-allow-origins=*",
+    `--user-data-dir=${profile}`,
+    "--window-size=1280,800",
+    "--lang=en-US",
+  ];
+  const chrome =
+    mode === "headless"
+      ? `chromium --headless=new ${common.join(" ")} about:blank`
+      : `DISPLAY=:99 chromium ${common.join(" ")} about:blank`;
+  const proxy = `node -e 'const n=require("net");n.createServer(s=>{const u=n.connect(9222,"127.0.0.1");s.pipe(u);u.pipe(s);s.on("error",()=>u.destroy());u.on("error",()=>s.destroy())}).listen(9223,"0.0.0.0")'`;
+  return [
+    `mkdir -p ${profile}`,
+    mode === "headful"
+      ? "nohup Xvfb :99 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 & sleep 1"
+      : "true",
+    `nohup sh -c '${chrome.replace(/'/g, "'\\''")}' >/tmp/chrome.log 2>&1 &`,
+    `nohup ${proxy} >/tmp/proxy.log 2>&1 &`,
+    "for i in $(seq 1 100); do curl -sf http://127.0.0.1:9222/json/version >/dev/null && break; sleep 0.1; done",
+    "curl -s http://127.0.0.1:9222/json/version",
+  ].join("\n");
+}
+
+function bridge(response: Response) {
+  const upstream = (response as any).webSocket as WebSocket;
+  const [client, server] = Object.values(new WebSocketPair());
+  upstream.binaryType = "arraybuffer";
+  (server as any).binaryType = "arraybuffer";
+  upstream.accept();
+  server.accept();
+  const relay = (from: WebSocket, to: WebSocket) => {
+    from.addEventListener("message", (e) => {
+      try {
+        to.send(e.data as any);
+      } catch {
+        from.close(1011, "peer closed");
+      }
+    });
+    from.addEventListener("close", (e) => {
+      const code = e.code === 1005 || e.code === 1006 ? 1000 : e.code;
+      try {
+        to.close(code, e.reason);
+      } catch {}
+    });
+  };
+  relay(upstream, server);
+  relay(server, upstream);
+  const headers = new Headers();
+  const proto = response.headers.get("Sec-WebSocket-Protocol");
+  if (proto) headers.set("Sec-WebSocket-Protocol", proto);
+  return new Response(null, { status: 101, webSocket: client, headers });
+}
+
+export class SpikeBrowser extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)",
+    );
+  }
+  get c(): any {
+    return (this.ctx as any).container;
+  }
+  getk(k: string) {
+    const r = this.ctx.storage.sql
+      .exec("SELECT v FROM kv WHERE k=?", k)
+      .toArray();
+    return r.length ? (r[0].v as string) : null;
+  }
+  putk(k: string, v: string) {
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO kv (k,v) VALUES (?,?)",
+      k,
+      v,
+    );
+  }
+
+  async stop() {
+    if (this.c?.running) await this.c.destroy();
+    const t0 = now();
+    while (this.c?.running && now() - t0 < 30_000)
+      await new Promise((r) => setTimeout(r, 200));
+    return { running: this.c?.running };
+  }
+
+  async exec(argv: string[]) {
+    const t0 = now();
+    const p = await this.c.exec(argv, { stderr: "combined" });
+    const out = await p.output();
+    return {
+      exitCode: out.exitCode,
+      ms: now() - t0,
+      out: dec(out.stdout).slice(-6000),
+    };
+  }
+
+  // 起容器（或从 snapshot 恢复）+ 起 Chromium
+  async start(o: {
+    mode: "headless" | "headful";
+    instance?: string;
+    restore?: string;
+    profile?: string;
+  }) {
+    await this.stop();
+    const t0 = now();
+    const opts: any = {
+      instance: o.instance ?? "standard-2",
+      enableInternet: true,
+    };
+    if (o.restore)
+      opts.containerSnapshot = JSON.parse(this.getk(`snap:${o.restore}`)!);
+    else opts.image = this.c.images.desktop;
+    this.c.start(opts);
+    await this.c.setInactivityTimeout(30 * 60_000);
+    const r = await this.exec([
+      "sh",
+      "-c",
+      launchScript(o.mode, o.profile ?? "/root/profile"),
+    ]);
+    this.putk("mode", o.mode);
+    let vnc: unknown = null;
+    if ((o as any).vnc)
+      vnc = await this.exec([
+        "sh",
+        "-c",
+        "nohup x11vnc -display :99 -forever -shared -nopw -rfbport 5900 -quiet >/tmp/x11vnc.log 2>&1 & sleep 1; nohup websockify --web /usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900 >/tmp/ws.log 2>&1 & sleep 1; ls /usr/share/novnc | head -5",
+      ]);
+    return { ms: now() - t0, launch: r, vnc };
+  }
+
+  async snapshot(name: string) {
+    // 先关 Chromium 让 profile 落盘
+    await this.exec(["sh", "-c", "pkill -INT -x chromium; sleep 2; sync"]);
+    const t0 = now();
+    const s = await this.c.snapshotContainer({ name });
+    this.putk(`snap:${name}`, JSON.stringify(s));
+    return { ms: now() - t0, snapshot: s };
+  }
+
+  async fetch(req: Request) {
+    // 转发 CDP：/cdp/<rest> → 容器 9223
+    const url = new URL(req.url);
+    const isVnc = /^\/o\/[^/]+\/vnc/.test(url.pathname);
+    const rest = url.pathname.replace(/^\/o\/[^/]+\/(cdp|vnc)/, "") || "/";
+    if (!this.c?.running)
+      return new Response("container not running", { status: 503 });
+    const port = this.c.getTcpPort(isVnc ? 6080 : 9223);
+    const target = `http://localhost${rest}${url.search}`;
+    if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      const h = new Headers(req.headers);
+      h.delete("authorization");
+      h.delete("x-spike-token");
+      const res = await port.fetch(target, { headers: h });
+      if (!(res as any).webSocket)
+        return new Response(`no ws: ${res.status} ${await res.text()}`, {
+          status: 502,
+        });
+      return bridge(res);
+    }
+    return port.fetch(target, { method: req.method });
+  }
+}
+
+// —— 登录态机制测试站点（HttpOnly / 会话 cookie、localStorage、sessionStorage、IndexedDB）——
+const SITE_LOGIN = (
+  v: string,
+) => `<!doctype html><meta charset=utf-8><title>spike login</title>
+<pre id=out>writing…</pre><script>
+(async()=>{
+ localStorage.setItem("ls","${v}"); sessionStorage.setItem("ss","${v}");
+ await new Promise((ok,ko)=>{const r=indexedDB.open("spike",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");
+  r.onsuccess=()=>{const tx=r.result.transaction("kv","readwrite");tx.objectStore("kv").put({v:"${v}",at:Date.now()},"k");tx.oncomplete=ok;tx.onerror=ko};r.onerror=ko});
+ document.getElementById("out").textContent="LOGGED_IN ${v}";
+})();</script>`;
+
+const SITE_CHECK = (
+  server: string,
+) => `<!doctype html><meta charset=utf-8><title>spike check</title>
+<pre id=out>reading…</pre><script>
+(async()=>{
+ const idb = await new Promise(ok=>{const r=indexedDB.open("spike",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");
+  r.onsuccess=()=>{try{const g=r.result.transaction("kv").objectStore("kv").get("k");g.onsuccess=()=>ok(g.result??null);g.onerror=()=>ok("ERR")}catch(e){ok("NOSTORE")}};r.onerror=()=>ok("ERR")});
+ const out={server:${server},jsCookie:document.cookie,ls:localStorage.getItem("ls"),ss:sessionStorage.getItem("ss"),idb};
+ document.getElementById("out").textContent=JSON.stringify(out);
+})();</script>`;
+
+function site(req: Request, url: URL) {
+  const html = {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store",
+  };
+  if (url.pathname === "/site/login") {
+    const v = url.searchParams.get("v") ?? crypto.randomUUID().slice(0, 8);
+    const h = new Headers(html);
+    h.append(
+      "set-cookie",
+      `sid=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`,
+    );
+    h.append("set-cookie", `sess=${v}; Path=/; HttpOnly; Secure; SameSite=Lax`);
+    h.append(
+      "set-cookie",
+      `pref=${v}; Path=/; Secure; SameSite=Lax; Max-Age=2592000`,
+    );
+    return new Response(SITE_LOGIN(v), { headers: h });
+  }
+  if (url.pathname === "/site/check") {
+    const cookies = Object.fromEntries(
+      (req.headers.get("cookie") ?? "")
+        .split(/;\s*/)
+        .filter(Boolean)
+        .map((p) => p.split("=")),
+    );
+    const server = JSON.stringify({
+      cookies,
+      ip: req.headers.get("cf-connecting-ip"),
+      ua: req.headers.get("user-agent"),
+      colo: (req as any).cf?.colo,
+      asn: (req as any).cf?.asn,
+      botHeaders: {
+        brapi: req.headers.get("cf-brapi-devtools"),
+        biso: req.headers.get("cf-biso-devtools"),
+        sigAgent: req.headers.get("signature-agent"),
+      },
+    });
+    return new Response(SITE_CHECK(server), { headers: html });
+  }
+  return new Response("not found", { status: 404 });
+}
+
+export default {
+  async fetch(req: Request, env: Env) {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith("/site/")) return site(req, url);
+    // noVNC 接管页：?t= 换 cookie，之后静态资源与 websockify 都靠 cookie 鉴权
+    const vm = /^\/o\/([a-z0-9-]{1,63})\/vnc(\/.*)?$/.exec(url.pathname);
+    if (vm) {
+      if (url.searchParams.get("t") === env.SPIKE_TOKEN)
+        return new Response(null, {
+          status: 302,
+          headers: {
+            "set-cookie": `spike=${env.SPIKE_TOKEN}; Path=/; HttpOnly; Secure; SameSite=Strict`,
+            location: `/o/${vm[1]}/vnc/vnc.html?path=o/${vm[1]}/vnc/websockify&autoconnect=1&resize=scale`,
+          },
+        });
+      if (
+        !(req.headers.get("cookie") ?? "").includes(`spike=${env.SPIKE_TOKEN}`)
+      )
+        return new Response("no", { status: 401 });
+      return (env.OWNER.getByName(vm[1]) as any).fetch(req);
+    }
+    if (req.headers.get("x-spike-token") !== env.SPIKE_TOKEN)
+      return new Response("no", { status: 401 });
+    const m = /^\/o\/([a-z0-9-]{1,63})\/([a-z-]+)/.exec(url.pathname);
+    if (!m) return new Response("not found", { status: 404 });
+    const stub: any = env.OWNER.getByName(m[1]);
+    if (m[2] === "cdp") return stub.fetch(req);
+    const body: any =
+      req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const t0 = now();
+    try {
+      let r: unknown;
+      switch (m[2]) {
+        case "start":
+          r = await stub.start(body);
+          break;
+        case "stop":
+          r = await stub.stop();
+          break;
+        case "exec":
+          r = await stub.exec(body.argv);
+          break;
+        case "snapshot":
+          r = await stub.snapshot(body.name);
+          break;
+        default:
+          return new Response("not found", { status: 404 });
+      }
+      return Response.json({ ok: true, workerMs: now() - t0, r });
+    } catch (e: any) {
+      return Response.json(
+        { ok: false, workerMs: now() - t0, err: String(e?.stack ?? e) },
+        { status: 500 },
+      );
+    }
+  },
+};

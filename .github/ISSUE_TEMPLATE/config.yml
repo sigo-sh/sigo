@@ -1,0 +1,10 @@
+# 本仓库的 issue / PRD 住在 Linear，不在 GitHub。见 docs/adr/0100-issue-tracker-migrated-to-linear.md
+# GitHub issues 冻结只读：历史票（编号 #1~#149）仍可读、可引证，但不再新开。
+blank_issues_enabled: false
+contact_links:
+  - name: 开 issue / PRD 请去 Linear（team Sigla）
+    url: https://linear.app/forsigner/team/SIGLA/all
+    about: 本仓库的 tracker 是 Linear，票号形如 SIGLA-123。代码、PR、CI、code review 仍在 GitHub。
+  - name: 历史 issue（冻结只读）
+    url: https://github.com/berthlab/berth/issues?q=is%3Aissue
+    about: 2026-08-17 之前的 GitHub issues 保留可读，不再新增，也不再处理。

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop · 接入与安全提示状态总览</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 桌面首次接入 3 步（含没装 Chrome）+ safe_storage_tampered 安全提示的全部状态（BERTH-2263 第 2 批，薄包装，只 dc-import web-desktop-onboarding / web-desktop-approver-qr / web-desktop-security-notice）；渲染层弹窗，跟全画布主题开关；交互看单板 -->
+<div class="type-body" data-theme="{{ theme }}" style="box-sizing:border-box;min-height:100vh;padding:32px;background:var(--background);color:var(--foreground);font-family:var(--font-sans);display:grid;grid-template-columns:repeat(4,488px);gap:40px;align-items:start"><div data-state="接入 1/3 · 说明（能做什么 · 每步会问你 · 两条硬拦）" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">接入 1/3 · 说明（能做什么 · 每步会问你 · 两条硬拦）</span><dc-import name="web-desktop-onboarding" theme="{{ theme }}" step="intro" bare="{{ yes }}" hint-size="488px,740px"></dc-import></div><div data-state="接入 1/3 · Connect 中" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">接入 1/3 · Connect 中</span><dc-import name="web-desktop-onboarding" theme="{{ theme }}" step="intro" connect="connecting" bare="{{ yes }}" hint-size="488px,740px"></dc-import></div><div data-state="接入 2/3 · 没装 Chrome" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">接入 2/3 · 没装 Chrome（口径同错误卡 Chrome isn’t available）</span><dc-import name="web-desktop-onboarding" theme="{{ theme }}" step="extension" extension="noChrome" bare="{{ yes }}" hint-size="488px,420px"></dc-import></div><div data-state="接入 2/3 · 扩展未装" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">接入 2/3 · 扩展未装</span><dc-import name="web-desktop-onboarding" theme="{{ theme }}" step="extension" extension="missing" bare="{{ yes }}" hint-size="488px,420px"></dc-import></div><div data-state="接入 2/3 · 等 Chrome 装好" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">接入 2/3 · 等 Chrome 装好</span><dc-import name="web-desktop-onboarding" theme="{{ theme }}" step="extension" extension="waiting" bare="{{ yes }}" hint-size="488px,420px"></dc-import></div><div data-state="接入 2/3 · 扩展已连上" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">接入 2/3 · 扩展已连上</span><dc-import name="web-desktop-onboarding" theme="{{ theme }}" step="extension" extension="connected" bare="{{ yes }}" hint-size="488px,420px"></dc-import></div><div data-state="接入 3/3 · 扫码添加审批手机（可跳过，复用二维码弹窗）" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">接入 3/3 · 扫码添加审批手机（可跳过，复用二维码弹窗）</span><dc-import name="web-desktop-approver-qr" theme="{{ theme }}" context="onboarding" state="code" bare="{{ yes }}" hint-size="488px,560px"></dc-import></div><div data-state="安全提示 · 交易密钥已重置（agent_key_reset）" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">安全提示 · 交易密钥已重置（agent_key_reset）</span><dc-import name="web-desktop-security-notice" theme="{{ theme }}" variant="reset" bare="{{ yes }}" hint-size="488px,360px"></dc-import></div><div data-state="安全提示 · 交易密钥已锁住（restart_required）" style="width:488px;display:flex;flex-direction:column;gap:8px"><span class="type-label" style="font-weight:500;color:var(--muted-foreground)">安全提示 · 交易密钥已锁住（restart_required）</span><dc-import name="web-desktop-security-notice" theme="{{ theme }}" variant="locked" bare="{{ yes }}" hint-size="488px,360px"></dc-import></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 2136, "height": 1900}, "theme": {"editor": "enum", "options": ["auto", "web-dark", "web-light"], "default": "auto"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthWebTheme(this), yes: true, no: false }; }
+}
+</script>
+</body>
+</html>

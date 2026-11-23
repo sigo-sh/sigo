@@ -1,0 +1,19 @@
+{
+  "updatedAt": "2026-05-19T13:11:44.327Z",
+  "perpetuals": [
+    "AAPLUSDC",
+    "AMZNUSDC",
+    "BTCUSDC",
+    "CLUSDC",
+    "COPPERUSDC",
+    "ETHUSDC",
+    "MSTRUSDC",
+    "NATGASUSDC",
+    "QQQUSDC",
+    "SOLUSDC",
+    "SPYUSDC",
+    "XAGUSDC",
+    "XAUUSDC"
+  ],
+  "spot": ["EDGE/USDC", "ETH/USDC", "LIT/USDC", "MARU/USDC"]
+}

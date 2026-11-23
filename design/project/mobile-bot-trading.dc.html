@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Bot trading</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Trading" hint-size="402px,108px"></dc-import><a href="mobile-settings-bot.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 32px"><div style="height: 108px"></div><div style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 24px"><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); padding: 18px 16px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; align-items: center; gap: 12px"><div style="width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; background: var(--fill-2); color: {{ stColor }}"><dc-import name="MobileIcon" icon-name="{{ stIcon }}" hint-size="22px,22px"></dc-import></div><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; line-height: 22px; font-weight: 600">{{ stTitle }}</span><span style="font-size: 13px; line-height: 18px; color: var(--text-3)">{{ stSub }}</span></div></div><sc-if value="{{ showPrimary }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileButton" label="{{ stBtn }}" variant="{{ stVariant }}" size="regular" full="{{ yes }}" hint-size="100%,44px"></dc-import></sc-if></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Lets your bots place and manage orders on Hyperliquid for 0x7fea…d824. They can’t withdraw or transfer funds. Lasts up to 90 days.</span></div><sc-if value="{{ authorized }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 24px"><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Trading limits" sub="" value="{{ limitsValue }}" control="chevron" last="{{ yes }}" hint-size="100%,52px"></dc-import><a href="mobile-bot-trading-limits.dc.html" aria-label="Trading limits" style="position: absolute; inset: 0"></a></div></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Shared by all your bots. Within limits, orders go through right away; anything else waits for you.</span></div><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="Turn off bot trading" sub="" value="" control="none" last="{{ yes }}" destructive="{{ yes }}" hint-size="100%,52px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Removes your bots’ access on Hyperliquid. You’ll confirm on the next screen. To stop bots for a moment, pause them on the Bot page.</span></div></div></sc-if></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "state": {"editor": "enum", "options": ["off", "on", "expiring"], "default": "on"}, "mode": {"editor": "enum", "options": ["auto", "per_trade"], "default": "per_trade"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 设置重构 v2：Bot › Trading = 链上授权（开 / 续 / 撤）+ 限额。续期只在剩不到 14 天时出现，平时不打扰；暂停不在这里。
+    const s = this.props.state ?? 'on';
+    const M = {
+      off:      { icon: 'lock-closed-outline',      color: 'var(--text-3)',  title: 'Bot trading is off', sub: 'Bots can read and suggest, but not place orders.', btn: 'Allow bots to trade', variant: 'accent', show: true },
+      on:       { icon: 'shield-checkmark-outline', color: 'var(--long)',    title: 'Bot trading is on',  sub: 'Until Feb 4, 2027', btn: '', variant: 'surface', show: false },
+      expiring: { icon: 'time-outline',             color: 'var(--warning)', title: 'Expires in 6 days',  sub: 'Renew to keep your bots trading.', btn: 'Renew for 90 days', variant: 'accent', show: true },
+    }[s];
+    return {
+      theme: berthTheme(this), yes: true, no: false,
+      stIcon: M.icon, stColor: M.color, stTitle: M.title, stSub: M.sub, stBtn: M.btn, stVariant: M.variant, showPrimary: M.show,
+      authorized: s !== 'off',
+      limitsValue: (this.props.mode ?? 'per_trade') === 'auto' ? 'Auto within limits' : 'Confirm each',
+    };
+  }
+}
+</script>
+</body>
+</html>

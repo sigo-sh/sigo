@@ -1,0 +1,682 @@
+{
+  "$schema": "../../../scripts/schema-docs/annotations.schema.json",
+  "reviewedDigest": "sha256:3ebafdd2ee6821fa",
+  "store": {
+    "oneLiner": "每用户一个的会话列表投影：私信会话行 + 已加入的群条目（一个群一行），按用户的 rev 事件日志供列表 / 角标 / 多设备已读同步与续传。",
+    "notOwns": "消息、私信成员状态与私信已读游标归各会话的 SocialDirectConversation DO（权威）；群成员关系归 SocialGroup DO（本库存投影）；群消息与频道头归 SocialGroup DO（客户端拉取，不落本库）；用户资料归 USER_DB。",
+    "language": "contexts/social/CONTEXT.md",
+    "conventions": [
+      "DO 名 = user_id；只收会话 DO 经 outbox 投来的行快照，按 (conversation_id, version) 幂等（只收更大的 version）。",
+      "每次行变更同事务 last_rev + 1 并写一条 inbox_log；客户端带 rev 游标续传，早于 pruned_through_rev 即全量重建。",
+      "schema 迁移只追加；INBOX_SCHEMA_MIGRATIONS 与 DO class migrations 由 apps/server 的 doMigrations 快照闸守。",
+      "群条目（v6，ADR-0281 §3）：成员关系由群 DO 经 outbox 投来，按 (group_id, version) 幂等；加入时按当时各频道 head 初始化游标。已读 / 置顶 / 通知级别是本人私有事实，只写本库。",
+      "群事件与私信事件共用 inbox_meta.last_rev 一个 rev 空间，客户端只认一个游标；inbox_group_log 的 entry_json 为 NULL = 已退出 / 被移出。"
+    ]
+  },
+  "modules": [
+    {
+      "id": "core",
+      "name": "收件箱投影",
+      "color": "teal",
+      "question": "我的会话列表长什么样、变到哪了"
+    },
+    {
+      "id": "schema",
+      "name": "迁移账本",
+      "color": "gray",
+      "question": "库结构到了哪一版"
+    },
+    {
+      "id": "push",
+      "name": "推送同步",
+      "color": "amber",
+      "question": "读过之后要不要通知其他设备撤通知、校准角标"
+    }
+  ],
+  "tables": {
+    "daily_counters": {
+      "module": "core",
+      "zh": "日计数",
+      "purpose": "按 UTC 日的计数（请求额度、收发计数），归请求防垃圾票（SIGLA-2138）写入，当前无写入。",
+      "columns": {
+        "day": "UTC 日 YYYY-MM-DD。",
+        "counter": "计数名。",
+        "value": "计数值。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 30
+      }
+    },
+    "inbox_entries": {
+      "module": "core",
+      "zh": "会话行",
+      "purpose": "每会话一行投影：最后一条消息摘要、未读缓存（及其基于的已读位置）、分区与本人的列表操作。",
+      "columns": {
+        "conversation_id": "会话 ID（= SocialDirectConversation DO 名）。",
+        "kind": "dm / group。",
+        "peer_id": "私信对方 user_id；群为 NULL。",
+        "version": "产出这行的会话 head.version；幂等判据。",
+        "last_seq": "会话最后消息 seq。",
+        "last_message_id": "最后一条消息的 message_id；NULL = 还没人发言（列表不显示）。",
+        "last_sender_id": "最后一条消息发送者。",
+        "preview": "最多 120 字的单行预览；软删消息为 NULL。",
+        "last_message_at": "最后一条消息时刻（排序用）。",
+        "read_seq": "算 unread_count 时本人的 last_read_seq。",
+        "unread_count": "会话 DO 按本人已读 / 清空游标算好的未读数（缓存，权威在会话 DO）。",
+        "folder": "primary / requests / spam；本人对该会话是 request 状态时为 requests。",
+        "pinned_at": "本人置顶时刻；NULL = 未置顶。置顶行排在列表最前（SIGLA-2140）。",
+        "muted_until": "静音到期时刻（1h / 8h 为具体时刻，永久 = 哨兵 9999-12-31T23:59:59.999Z）；NULL = 未静音（SIGLA-2140）。推送与角标如何受静音影响见 SIGLA-2143。",
+        "hidden_at": "本人隐藏时刻（屏蔽时写入，解屏蔽时清空，SIGLA-2141）；非 NULL 的行不进列表。清空记录不走这列，走会话 DO 的清空游标（SIGLA-2140）。",
+        "rev": "最后一次变更这行的事件 rev。",
+        "request_signal": "待接受请求被判「可能是垃圾」的依据：reported（被多人举报）/ link（请求带外链）/ new_account（新账户）；NULL = 不是垃圾格，或已接受（SIGLA-2138）。",
+        "last_message_unsent": "最后一条消息是否已被发送者撤回（1 = 已撤回）；列表预览据此显示「消息已撤回」，preview 同时为 NULL（SIGLA-2139）。",
+        "last_message_has_image": "最后一条是图片（v5）：纯图片消息没有正文，列表预览为空时显示「图片」；0 / 缺省 = 否。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 30
+      }
+    },
+    "inbox_log": {
+      "module": "core",
+      "zh": "事件日志",
+      "purpose": "按用户有序的行变更事件，客户端带 rev 续传；保留 7 天或 1000 条。",
+      "columns": {
+        "rev": "事件序号 = 变更时的 inbox_meta.last_rev。",
+        "conversation_id": "被变更的会话。",
+        "entry_json": "变更后整行快照（InboxEntryView）。",
+        "at": "写入时刻（epoch ms），按龄裁剪。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 30
+      }
+    },
+    "inbox_meta": {
+      "module": "core",
+      "zh": "日志头",
+      "purpose": "单行：日志最新 rev 与保留下界。",
+      "columns": {
+        "id": "恒为 1。",
+        "last_rev": "最后一条事件的 rev；新事件 = last_rev + 1。",
+        "pruned_through_rev": "rev ≤ 它的事件已删；游标早于它的客户端拿全量快照。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 350
+      }
+    },
+    "schema_migrations": {
+      "module": "schema",
+      "zh": "迁移账本",
+      "purpose": "已应用的 schema 版本。",
+      "columns": {
+        "version": "迁移版本号。",
+        "applied_at": "应用时刻，ISO TEXT。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 350
+      }
+    },
+    "inbox_read_sync_pending": {
+      "module": "push",
+      "zh": "待同步已读",
+      "purpose": "自上次跨设备同步以来本人读过的私信会话（SIGLA-2143）。收件箱判到已读位置前进（readAdvanced）就记一行；Queue 里的 dm_read 消息到点时整批取走，用来给其他设备发静默推送撤通知。",
+      "columns": {
+        "conversation_id": "读过的会话 ID（dm_…）；每会话一行，重复读只刷新时刻。",
+        "read_at": "最后一次读的时刻（epoch 毫秒），取走时按它倒序、最多 30 个。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 560
+      }
+    },
+    "inbox_read_sync_meta": {
+      "module": "push",
+      "zh": "已读同步节流",
+      "purpose": "单行：每用户 30 秒最多排一条已读同步（尾部合并）。queued_at 非空 = 已有在途的同步消息（outbox 行或已投进 Queue），期间的已读只记行不再排；超过 5 分钟未被取走视为丢失，下一次已读重排。",
+      "columns": {
+        "id": "恒为 1。",
+        "queued_at": "在途同步的排队时刻（epoch 毫秒）；NULL = 没有在途的。与 `dm_read` 入 outbox 同一事务写（markInboxReadSyncQueued）。",
+        "sent_at": "上次被 Queue 消费取走的时刻；NULL = 从未同步过。下一条的延迟 = sent_at + 30 秒 − 现在。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 560
+      }
+    },
+    "inbox_group_entries": {
+      "module": "core",
+      "zh": "群条目",
+      "purpose": "每群一行（ADR-0281 §1：一个群一个列表条目，不是每频道一行）。成员关系与群资料由群 DO 投影；通知级别 / 置顶 / 最后已读是本人私有状态。",
+      "columns": {
+        "group_id": "群 ID（grp_ + ULID）= SocialGroup DO 名。",
+        "name": "群名快照（随成员关系投影更新）。",
+        "role": "我在群里的角色（owner / admin / moderator / member）；无行 = 未加入。",
+        "visibility": "public / private（决定可选通知级别）。",
+        "joined_at": "加入时刻；排序键 activityAt 的基准之一。",
+        "archived_at": "群归档时刻；非 NULL 时条目只读、不计新未读（ADR-0280 §5）。",
+        "notify": "通知级别：all / mentions / none（公开群只有 mentions / none；默认 mentions）。",
+        "pinned_at": "本人置顶时刻；与私信行共用 5 个上限。",
+        "last_read_at": "我最后一次标已读的时刻（ordering activityAt 的一项）。",
+        "version": "产出这行的群 DO 投影版本；幂等判据。",
+        "rev": "最后一次变更这行的事件 rev（与 inbox_entries 共用日志头）。",
+        "muted_until": "限时静音到期时刻（ISO；1 / 8 小时）；NULL = 没静音。到期前推送与角标按 none（ADR-0281 §6，SIGLA-2293）。",
+        "state": "active / invited（v8，SIGLA-2307）：invited = 别人邀请我进群、在 Requests 分区等接受；不计未读、不进角标、不推送。接受后由成员关系投影改回 active。",
+        "invited_at": "收到群邀请的时刻（排序键；只有 invited 行有）。",
+        "invited_by": "邀请人 user_id（展示名由壳现取公开资料）。",
+        "invite_expires_at": "群邀请过期时刻（ISO）；NULL = 不过期。",
+        "invitation_id": "这条群邀请的 ID（接受 / 拒绝时回传）。",
+        "invite_icon_url": "邀请行的群图标读路径快照（SIGLA-2329）；只有 state = invited 时有，接受后清 NULL。",
+        "invite_member_count": "邀请发出时的群成员数快照（SIGLA-2329）；只有 state = invited 时有。",
+        "invite_inviter_name": "邀请人展示名快照（公开昵称，没有则用户名；Worker 从公开资料取，SIGLA-2329）；只有 state = invited 时有。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 750
+      }
+    },
+    "inbox_group_reads": {
+      "module": "core",
+      "zh": "群已读游标",
+      "purpose": "按（群, 频道）的已读位置（ADR-0281 §3）：加入时从当时各频道 head 开始，之后只前进；加入后新建的频道缺省 0（内容都算新）。",
+      "columns": {
+        "group_id": "所属群（FK → inbox_group_entries，随条目删除）。",
+        "channel_id": "频道 ID（ch_ + ULID）。",
+        "read_seq": "读到该频道的哪个 seq；未读 = Σ(lastSeq − read_seq)，下限 0。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 750
+      }
+    },
+    "inbox_group_log": {
+      "module": "core",
+      "zh": "群事件日志",
+      "purpose": "群条目的变更事件，与 inbox_log 共用 rev 空间；保留 7 天或随日志头裁剪。entry_json = NULL 表示已退出 / 被移出。",
+      "columns": {
+        "rev": "事件序号 = 变更时的 inbox_meta.last_rev。",
+        "group_id": "被变更的群。",
+        "entry_json": "变更后整条快照（GroupInboxEntryView）；NULL = 删行。",
+        "at": "写入时刻（epoch ms），按龄裁剪。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 750
+      }
+    },
+    "inbox_group_mentions": {
+      "module": "core",
+      "zh": "群提及",
+      "purpose": "群 DO 经提及 outbox 送来的 @ 与回复（ADR-0281 §3，SIGLA-2293）：@ 数 = 频道游标之后的条数，「跳到下一条 @」按 seq 找，Queue 到点回查推送也读它。屏蔽了发送者的提及不落库。",
+      "columns": {
+        "group_id": "所属群（FK → inbox_group_entries，退群随条目删除）。",
+        "message_id": "引发提及的消息（clientMessageId）；与 group_id 一起做幂等键。",
+        "channel_id": "频道 ID。",
+        "seq": "该消息在频道里的序号；> 该频道 read_seq 才算未读。",
+        "sender_id": "发送者 user_id。",
+        "kind": "mention = 被 @；reply = 被回复（等同一次提及）。",
+        "preview": "正文前 120 字（推送预览 / 桌面通知；上不上锁屏看推送预览设置）。",
+        "at": "消息发送时刻（ISO），排序键 activityAt 的一项。",
+        "received_at": "收件箱落库时刻（epoch ms），按它清 30 天前的旧提及。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 750
+      }
+    },
+    "inbox_group_digests": {
+      "module": "core",
+      "zh": "群摘要",
+      "purpose": "私密群 `all` 的最新一条摘要（ADR-0281 §6，SIGLA-2307）：每群只留最新一条，供 Queue 到点回查与列表更新。已读游标前进后自然不再推。",
+      "columns": {
+        "group_id": "所属群（PK + FK → inbox_group_entries，退群随条目删除）。",
+        "message_id": "摘要里最后一条消息 clientMessageId（推送意图回查用）。",
+        "channel_id": "最后一条所在频道。",
+        "seq": "最后一条的频道序号；> read_seq 才算未读。",
+        "message_count": "这一窗合并的条数。",
+        "preview": "最后一条正文前 120 字；纯图片 / 已删为 NULL。",
+        "at": "最后一条发送时刻（ISO）。",
+        "received_at": "收件箱落库时刻（epoch ms），按它清 30 天前的旧摘要。"
+      },
+      "layout": {
+        "x": 1230,
+        "y": 750
+      }
+    },
+    "outbox": {
+      "module": "push",
+      "zh": "推送 outbox",
+      "purpose": "收件箱的推送意图与已读同步（topic `social_push`：私信 / 群 @ / 回复 / 摘要意图与 `dm_read`）。与收件箱变更同一 `transactionSync` 入表（更新没生效就不入），alarm 里 `drainOutbox` 按 `pushLaneOf` 投进 social 车道，投成功即删行（`@sigla/durable-work`，ADR-0330 §3，SIG-131）。",
+      "columns": {
+        "id": "行 id = 投出信封的 `id`（UUID），消费方按它或载荷的 `intentId` 去重",
+        "topic": "topic 名；本 DO 只有 `social_push`（sink 在 `apps/server/src/platform/outboxSinks.ts`）",
+        "coalesce_key": "合并键：只有声明了 `coalesceKey` 的 topic 才有值；推送 topic 不合并，恒 NULL",
+        "payload_json": "入表时已过 topic schema 校验的载荷 JSON：只有不透明 ID、seq 与种类，名字与预览在投递那一刻回查",
+        "trace_json": "入表时的 `TraceCarrier` JSON；SIG-55 / SIG-56 接线前恒 NULL",
+        "created_at": "首次入表时刻（ms）",
+        "due_at": "下次可投时刻（ms）：入表 = 当刻 + 延迟（私信 / 群推送 10 秒、已读同步 = 尾部合并窗口剩余），失败后 = 当刻 + 指数退避（含抖动，封顶 10 分钟）",
+        "attempts": "已失败次数；满 `maxAttempts`（默认 12）置 dead",
+        "last_error": "最近一次失败的异常类名（不记 message）；成功前为 NULL 或上次失败值",
+        "dead_at": "置 dead 的时刻；NULL = 还在投。dead 行不再被取、不算下次到期，保留 7 天后由 drain 顺带删"
+      },
+      "er": ["id", "topic", "due_at", "attempts", "dead_at"],
+      "layout": {
+        "x": 1230,
+        "y": 1050
+      }
+    }
+  },
+  "aggregates": [
+    {
+      "name": "InboxProjection",
+      "kind": "aggregate",
+      "root": "inbox_meta",
+      "tables": ["inbox_meta", "inbox_entries", "inbox_log", "daily_counters"],
+      "summary": "一个用户的会话列表投影；可从会话 DO 重建。",
+      "domainObjects": [
+        {
+          "name": "InboxEntryView",
+          "file": "contexts/social/src/domain/value-objects/dmProtocol.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "同一会话只收更大的 version（幂等 / 乱序丢弃）",
+          "enforcedBy": "sql",
+          "where": "applyInboxUpdate"
+        },
+        {
+          "rule": "日志头只前进，保留下界不超过日志头",
+          "enforcedBy": "db",
+          "where": "inbox_meta CHECK / inbox_meta_forward_only"
+        },
+        {
+          "rule": "行变更与事件日志同事务",
+          "enforcedBy": "sql",
+          "where": "applyInboxUpdate 的 transactionSync"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "SchemaMigration",
+      "kind": "supporting",
+      "root": "schema_migrations",
+      "tables": ["schema_migrations"],
+      "summary": "结构版本账本。",
+      "domainObjects": [],
+      "invariants": [],
+      "lifecycles": []
+    },
+    {
+      "name": "DmReadSync",
+      "kind": "supporting",
+      "root": "inbox_read_sync_meta",
+      "tables": ["inbox_read_sync_meta", "inbox_read_sync_pending"],
+      "summary": "已读后跨设备撤通知的合并队列；丢了只影响尽力而为的撤销，App 回前台会全量对账。",
+      "domainObjects": [
+        {
+          "name": "noteInboxRead / takeInboxReadSync",
+          "file": "contexts/social/src/application/inbox/inboxReadSync.ts"
+        },
+        {
+          "name": "readAdvanced",
+          "file": "contexts/social/src/domain/dm/dmPushPolicy.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "每用户 30 秒最多排一条同步（在途期间只记行）",
+          "enforcedBy": "domain",
+          "where": "noteInboxRead"
+        },
+        {
+          "rule": "取走与清空在途标记同事务",
+          "enforcedBy": "sql",
+          "where": "takeInboxReadSync 的 transactionSync"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "GroupInboxProjection",
+      "kind": "aggregate",
+      "root": "inbox_group_entries",
+      "tables": [
+        "inbox_group_entries",
+        "inbox_group_reads",
+        "inbox_group_log",
+        "inbox_group_mentions",
+        "inbox_group_digests"
+      ],
+      "summary": "我加入的群与按频道的已读位置；成员关系可从群 DO 重建，已读 / 置顶 / 通知级别是本人私有事实。",
+      "domainObjects": [
+        {
+          "name": "GroupInboxEntryView",
+          "file": "contexts/social/src/domain/value-objects/groupInboxProtocol.ts"
+        },
+        {
+          "name": "groupUnreadCount / groupActivityAt",
+          "file": "contexts/social/src/domain/calculators/groupInboxView.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "同一群只收更大的投影 version（幂等 / 乱序丢弃）",
+          "enforcedBy": "sql",
+          "where": "applyGroupMembership"
+        },
+        {
+          "rule": "已读游标只前进，同一 seq 重报不写事件",
+          "enforcedBy": "sql",
+          "where": "markGroupChannelRead"
+        },
+        {
+          "rule": "置顶上限 5 对私信行与群条目共用",
+          "enforcedBy": "sql",
+          "where": "setGroupPinned"
+        },
+        {
+          "rule": "公开群不能设 all（只有 mentions / none）",
+          "enforcedBy": "domain",
+          "where": "setGroupNotify"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "Outbox",
+      "kind": "supporting",
+      "root": "outbox",
+      "tables": ["outbox"],
+      "summary": "收件箱外发的事务 outbox：推送意图与收件箱变更同成同败，至少一次投递。不是业务实体，机制由 `@sigla/durable-work` 唯一实现。",
+      "domainObjects": [
+        {
+          "name": "enqueue / drainOutbox / nextOutboxDueAt",
+          "file": "packages/durable-work/src/outbox.ts",
+          "note": "入表、投递与退避、下次到期"
+        },
+        {
+          "name": "SocialInbox.enqueuePush / armOutbox / alarm",
+          "file": "apps/server/src/routes/social/SocialInbox.ts",
+          "note": "同事务入表、alarm 只往前拨、`runAlarm` 投递"
+        },
+        {
+          "name": "SOCIAL_PUSH_TOPIC / pushOutboxSinks",
+          "file": "apps/server/src/platform/outboxSinks.ts",
+          "note": "topic 声明与按车道选 Queue 的 sink"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "推送意图与收件箱变更同成同败；更新没生效（重复 / 乱序）不入队",
+          "enforcedBy": "sql",
+          "where": "`SocialInbox.applyConversationUpdate` / `applyGroupMention` / `applyGroupDigest` / `scheduleReadSync` 的 `transactionSync`"
+        },
+        {
+          "rule": "同 topic 同合并键的活行至多一条",
+          "enforcedBy": "db",
+          "where": "部分唯一索引 `outbox_coalesce`（`coalesce_key IS NOT NULL AND dead_at IS NULL`）"
+        },
+        {
+          "rule": "满 maxAttempts 次失败置 dead，onDead 只回调一次",
+          "enforcedBy": "sql",
+          "where": "`drainOutbox` 只取 `dead_at IS NULL` 的行"
+        },
+        {
+          "rule": "载荷入表前过 topic schema",
+          "enforcedBy": "domain",
+          "where": "`enqueue` 里 `topic.schema.parse`"
+        }
+      ],
+      "lifecycles": []
+    }
+  ],
+  "writePaths": [
+    {
+      "op": "migrateChannelSchema",
+      "file": "contexts/social/src/infrastructure/sqlite/migrate.ts",
+      "writes": ["schema_migrations", "inbox_meta"],
+      "atomic": "batch",
+      "note": "构造函数同步跑 INBOX_SCHEMA_MIGRATIONS；v1 初始化日志头。"
+    },
+    {
+      "op": "applyInboxUpdate",
+      "file": "contexts/social/src/application/inbox/inboxProjection.ts",
+      "writes": ["inbox_meta", "inbox_entries", "inbox_log"],
+      "atomic": "batch",
+      "note": "会话 DO 的投递入口（SocialInbox.applyConversationUpdate）；同事务 upsert 行、记事件、按保留裁剪。 待处理请求超过 500 条时把最旧的折进 spam（只改 folder / rev，不丢行）。"
+    },
+    {
+      "op": "setInboxHidden",
+      "file": "contexts/social/src/application/inbox/inboxActions.ts",
+      "writes": ["inbox_entries", "inbox_log"],
+      "atomic": "batch",
+      "note": "屏蔽联动的隐藏 / 恢复（SocialInbox.setHidden，SIGLA-2141）：只改 hidden_at 并记事件；行还不存在就什么都不做，等会话 DO 投递。"
+    },
+    {
+      "op": "consumeDailyQuota",
+      "file": "contexts/social/src/application/inbox/inboxDailyQuota.ts",
+      "writes": ["daily_counters"],
+      "atomic": "batch",
+      "note": "请求日额度：UTC 日 + 计数器取一格；未到上限才 +1（SIGLA-2138）。"
+    },
+    {
+      "op": "noteInboxRead",
+      "file": "contexts/social/src/application/inbox/inboxReadSync.ts",
+      "writes": ["inbox_read_sync_pending"],
+      "atomic": "single",
+      "note": "SocialInbox.scheduleReadSync 的 `transactionSync` 里调用（已读位置前进时）；返回要排的延迟秒数或 null。"
+    },
+    {
+      "op": "markInboxReadSyncQueued",
+      "file": "contexts/social/src/application/inbox/inboxReadSync.ts",
+      "writes": ["inbox_read_sync_meta"],
+      "atomic": "single",
+      "note": "与 `dm_read` 入 outbox 同一 `transactionSync` 记在途时刻（SIG-131）：同成同败，不留假的在途。"
+    },
+    {
+      "op": "takeInboxReadSync",
+      "file": "contexts/social/src/application/inbox/inboxReadSync.ts",
+      "writes": ["inbox_read_sync_pending", "inbox_read_sync_meta"],
+      "atomic": "batch",
+      "note": "Queue 消费 dm_read 时经 SocialInbox.takeReadSync 调用：取走全部待同步、清在途、记 sent_at。"
+    },
+    {
+      "op": "applyGroupMembership",
+      "file": "contexts/social/src/application/inbox/groupInbox.ts",
+      "writes": ["inbox_group_entries", "inbox_group_reads", "inbox_group_log", "inbox_meta"],
+      "atomic": "batch",
+      "note": "群 DO 经 outbox 投来的成员关系（SocialInbox.applyGroupMembership，SIGLA-2290）：加入时按各频道 head 初始化游标；role = null 删条目并记删行事件。"
+    },
+    {
+      "op": "markGroupChannelRead",
+      "file": "contexts/social/src/application/inbox/groupInbox.ts",
+      "writes": ["inbox_group_reads", "inbox_group_entries", "inbox_group_log", "inbox_meta"],
+      "atomic": "batch",
+      "note": "收件箱 WS 的 markGroupRead（约 1 秒节流由客户端做）：只前进，写 last_read_at 并广播给本人所有在线连接（多设备同步）。"
+    },
+    {
+      "op": "setGroupPinned / setGroupNotify",
+      "file": "contexts/social/src/application/inbox/groupInbox.ts",
+      "writes": ["inbox_group_entries", "inbox_group_log", "inbox_meta"],
+      "atomic": "batch",
+      "note": "群置顶（与私信共用 5 个上限）与通知级别（公开群 mentions / none）；改完广播群条目帧。"
+    },
+    {
+      "op": "applyGroupMention",
+      "file": "contexts/social/src/application/inbox/groupInbox.ts",
+      "writes": ["inbox_group_mentions", "inbox_meta", "inbox_group_entries", "inbox_group_log"],
+      "atomic": "batch",
+      "note": "按 (群, 消息) 幂等落库 + 顺带清 30 天前的旧提及 + 写群条目事件；推送判定（级别 / 静音 / 归档 / 游标）同一份条目快照。"
+    },
+    {
+      "op": "setGroupMuted",
+      "file": "contexts/social/src/application/inbox/groupInbox.ts",
+      "writes": ["inbox_group_entries", "inbox_meta", "inbox_group_log"],
+      "atomic": "batch",
+      "note": "限时静音 1h / 8h / 取消；同一到期时刻幂等。"
+    },
+    {
+      "op": "enqueue",
+      "file": "packages/durable-work/src/outbox.ts",
+      "writes": ["outbox"],
+      "atomic": "batch",
+      "note": "只在 SocialInbox 收件箱变更的 `transactionSync` 里调（`enqueuePush`）；首次到期 = 入表 + 延迟"
+    },
+    {
+      "op": "drainOutbox",
+      "file": "packages/durable-work/src/outbox.ts",
+      "writes": ["outbox"],
+      "atomic": "single",
+      "note": "SocialInbox.alarm 里：投成功按 id DELETE；失败 UPDATE attempts / due_at / last_error，满次置 dead_at"
+    }
+  ],
+  "relations": [],
+  "crossStore": [
+    {
+      "column": "inbox_entries.conversation_id",
+      "target": "SocialDirectConversation DO（DO 名）",
+      "note": "权威在会话 DO，经 outbox 最终一致。"
+    },
+    {
+      "column": "inbox_entries.peer_id",
+      "target": "USER_DB users.user_id",
+      "note": "展示名 / 头像由客户端经 users 公开资料取。"
+    },
+    {
+      "column": "inbox_group_entries.group_id",
+      "target": "SocialGroup DO（DO 名）",
+      "note": "群资料与成员关系的权威；经 outbox 最终一致。"
+    },
+    {
+      "column": "inbox_group_reads.channel_id",
+      "target": "SocialGroup DO group_channels.channel_id",
+      "note": "频道头的权威；客户端经 GET /inbox/group-heads 拉取，不落本库。"
+    },
+    {
+      "column": "outbox.payload_json",
+      "target": "`PUSH_SOCIAL_QUEUE`（social 车道）的 outbox 信封 `{ id, topic, payload, trace }` → apps/server 推送消费",
+      "note": "至少一次：alarm 投递，失败退避重试，满 12 次置 dead；server 按 `intentId` 去重（SIG-131）"
+    }
+  ],
+  "retention": [
+    {
+      "table": "inbox_group_digests",
+      "rule": "每群只留最新一条；收 30 天前的旧摘要时清理，退群随条目级联删除。"
+    },
+    {
+      "table": "inbox_entries",
+      "rule": "随会话永久保留（隐藏 / 清空归会话管理票）。"
+    },
+    {
+      "table": "inbox_log",
+      "rule": "保留 7 天或最近 1000 条，每次写入时裁剪（pruneInboxLog）。"
+    },
+    {
+      "table": "inbox_meta",
+      "rule": "单行永久。"
+    },
+    {
+      "table": "daily_counters",
+      "rule": "按 UTC 日一行的请求额度计数；30 天前的行由后续清理票处置，当前不裁。"
+    },
+    {
+      "table": "schema_migrations",
+      "rule": "永久保留已应用版本。"
+    },
+    {
+      "table": "inbox_read_sync_pending",
+      "rule": "每次同步整批删除；Queue 消息丢失时留到下一次已读的同步一起取走。"
+    },
+    {
+      "table": "inbox_read_sync_meta",
+      "rule": "单行永久。"
+    },
+    {
+      "table": "inbox_group_entries",
+      "rule": "随成员关系保留；退出 / 被移出即删行（同时删 inbox_group_reads 并记删行事件）。"
+    },
+    {
+      "table": "inbox_group_reads",
+      "rule": "随群条目级联删除。"
+    },
+    {
+      "table": "inbox_group_log",
+      "rule": "与 inbox_log 共用保留策略：7 天或最近 1000 条，每次写入时裁剪（pruneInboxLog）。"
+    },
+    {
+      "table": "inbox_group_mentions",
+      "rule": "保留 30 天（按 received_at，每次收提及时顺带清）；退群随条目删除。"
+    },
+    {
+      "table": "outbox",
+      "rule": "投成功即删；dead 行保留 7 天（OUTBOX_DEAD_RETENTION_MS）供运营查看，之后由 drain 顺带删"
+    }
+  ],
+  "sensitivity": [
+    {
+      "column": "inbox_entries.preview",
+      "level": "personal",
+      "note": "只推给本人的收件箱 WS。"
+    },
+    {
+      "column": "inbox_log.entry_json",
+      "level": "personal",
+      "note": "含预览。"
+    }
+  ],
+  "stories": [
+    {
+      "icon": "↓",
+      "title": "投递一行",
+      "steps": [
+        {
+          "text": "会话 DO alarm 调 applyConversationUpdate；version 不大于已存即丢弃。"
+        },
+        {
+          "text": "同事务 last_rev + 1、upsert inbox_entries、写 inbox_log，按保留裁剪。"
+        },
+        {
+          "text": "推增量帧给在线的收件箱 WS。"
+        }
+      ]
+    },
+    {
+      "icon": "↻",
+      "title": "客户端续传",
+      "steps": [
+        {
+          "text": "先接受 WS（订阅），再按 ?rev= 出同步帧：保留内给 delta（每会话最新一版），否则 reset 全量。"
+        },
+        {
+          "text": "之后的变更一律增量帧；客户端按 rev 去重合并。"
+        }
+      ]
+    },
+    {
+      "icon": "⚑",
+      "title": "请求额度与垃圾格（SIGLA-2138）",
+      "steps": [
+        {
+          "text": "发送者在 Worker 侧过门槛后向自己的 SocialInbox DO 取一格当日额度；到上限回 429。"
+        },
+        {
+          "text": "请求行带 request_signal 落到 requests / spam；超过 500 条待处理时最旧的折进 spam。"
+        },
+        {
+          "text": "发起者接受 / 回复后请求行回 primary。"
+        }
+      ]
+    }
+  ],
+  "designNotes": [
+    {
+      "title": "为什么是投影",
+      "body": "见 ADR-0252 §14：权威在会话 DO，收件箱只为列表 / 角标的实时与续传；丢了可重建。"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "@sigla/typescript-config/library.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "composite": true,
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "paths": {
+      "@sigla/uikit": ["./src/index.ts"],
+      "@sigla/uikit/lib/*": ["./src/lib/*"],
+      "@sigla/uikit/ui/*": ["./src/ui/*"],
+      "@sigla/uikit/chart": ["./src/chart/index.ts"],
+      "@sigla/uikit/chart/*": ["./src/chart/*"],
+      "@sigla/uikit/hooks/*": ["./src/hooks/*"]
+    }
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.test.tsx"]
+}

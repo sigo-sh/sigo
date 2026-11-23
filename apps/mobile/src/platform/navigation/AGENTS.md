@@ -1,0 +1,7 @@
+# platform/navigation — 路由形态与屏级 demand boundary
+
+- **路由**（ADR-0036）：**Expo Router**（`app/` 目录即路由；底栏 Bot / Trade / Account + 搜索 tab（SIGLA-2081 / ADR-0248：`role="search"` 的真 tab `/search`，系统摆成右侧独立圆钮，选中即弹出原生搜索栏与键盘、取消回上一个 tab；搜索框走 `Header` 的 `search` prop；Markets 并进搜索、Explore 改 push 页、SIG-159 起解散为 `/earn` + `/leaderboard`）+ store 驱动 active-market + overlay 挂 root Stack；**薄路由铁律见上**）
+- 🔒 **壳级 demand boundary：屏常驻不卸载，失焦只断数据**（ADR-0130）。这是 tab 屏的壳内不变量——tab 屏**常驻**（SIGLA-2081 起底栏 Bot / Trade / Account 三屏 + 搜索 tab（ADR-0248）；Earn / Leaderboard / All markets 是 push 页，同样包 `ScreenDemandBoundary`），失焦**不卸载子树**，只断数据（WS release + React Query `subscribed: false` + 派生跳过）。
+  - 三件事配套：① 统一闸 = `src/platform/navigation/` 的 `ScreenDemandBoundary`（focus × AppState × sheet **盖满**三信号 → `{ display, data }`；sheet 按实际覆盖判、半高不算，ADR-0148，ADR-0115 `TradeDisplayBoundary` 的泛化，覆盖全部 tab 屏）② 数据 hook 签名**收 demand**（必填无默认值，忘接闸 tsc 报错）③ markets 的 `isFocused ? … : null` 卸载门**已删**。数据派生侧由 ADR-0129（账户帧 / spot 帧下沉 feed store + 细粒度 selector）+ ADR-0131（headless 禁 render 期派生）配套。
+  - 实现落地随 [SIGLA-700](https://linear.app/forsigner/issue/SIGLA-700)（commit `fc30baabb`，**已合入 develop**）；设备档 render-block 冒烟见 `tooling/mobile-performance/render-block-smoke.ad`（非 SIGLA-582 口径）。
+- 设备档 render-block 冒烟（量「逛一圈 tab 后静置无单次 block > 250ms」；🔴 **非 SIGLA-582 口径**、不进 test-evidence 看板、不进 CI）：`tooling/mobile-performance/render-block-smoke.mjs`（`.ad` 同目录）+ ADR-0131 决策 3。

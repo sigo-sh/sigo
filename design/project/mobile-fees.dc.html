@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Fees & Volume</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Fees &amp; Volume" hint-size="402px,108px"></dc-import><a href="mobile-portfolio.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 24px">
+<div style="height: 108px"></div><div style="padding: 4px 16px 0; display: flex; flex-direction: column; gap: 16px"><div style="padding: 16px; border-radius: var(--rad-card); background: var(--card); display: flex; flex-direction: column; gap: 10px"><dc-import name="MobileSegmented" items="Perps,Spot" selected="Perps" hint-size="100%,38px"></dc-import><div style="display: flex; align-items: stretch"><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><dc-import name="MobileStat" label="Your taker fee" value="0.0450%" size="xl" mono="{{ yes }}" hint-size="100%,41px"></dc-import><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 11px; color: var(--text-3); text-decoration: line-through">0.0450%</span></div><div style="width: 1px; background: var(--hair); margin: 0 14px"></div><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><dc-import name="MobileStat" label="Your maker fee" value="0.0150%" size="xl" mono="{{ yes }}" tone="long" hint-size="100%,41px"></dc-import><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 11px; color: var(--text-3); text-decoration: line-through">0.0150%</span></div></div></div><div style="padding: 16px; border-radius: var(--rad-card); background: var(--card); display: flex; flex-direction: column; gap: 10px"><span style="font-size: 14px; font-weight: 700">14D Volume</span><div style="display: flex; justify-content: space-between; align-items: center"><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 24px; font-weight: 700; color: var(--foreground)">$1,284,330</span><dc-import name="MobileTag" label="Tier 1" tone="accent" hint-size="50px,18px"></dc-import></div><div style="height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden"><div style="width: 26%; height: 100%; background: var(--primary)"></div></div><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">$3,715,670 more volume to reach Tier 2</span></div><div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: var(--text-3)">Discounts applied</span><div style="padding: 14px; border-radius: var(--rad-card); background: var(--card); display: flex; flex-direction: column; gap: 0px"><dc-import name="MobileRow" label="Volume tier" value="Tier 1" tone="default" hint-size="100%,36px"></dc-import><dc-import name="MobileRow" label="HYPE staking" value="0%" tone="default" hint-size="100%,36px"></dc-import><dc-import name="MobileRow" label="Referral code" value="4%" tone="default" hint-size="100%,36px"></dc-import></div></div><div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: var(--text-3)">Perp fee schedule</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><div style="display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr; padding: 8px 12px; background: var(--fill-2)"><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Tier</span><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">14d Volume</span><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Taker</span><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Maker</span></div><div style="display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr; padding: 10px 12px; border-top: 1px solid var(--hair); font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px"><span>0</span><span>< $5M</span><span>0.045%</span><span>0.015%</span></div><div style="display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr; padding: 10px 12px; border-top: 1px solid var(--hair); font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px"><span>1 · You</span><span>> $5M</span><span>0.040%</span><span>0.012%</span></div><div style="display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr; padding: 10px 12px; border-top: 1px solid var(--hair); font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px"><span>2</span><span>> $25M</span><span>0.035%</span><span>0.008%</span></div><div style="display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr; padding: 10px 12px; border-top: 1px solid var(--hair); font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px"><span>3</span><span>> $100M</span><span>0.030%</span><span>0.004%</span></div></div></div><div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: var(--text-3)">Volume History</span><div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr"><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Date</span><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Exchange</span><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Maker</span><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Taker</span></div><div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px"><span>10/24</span><span>$812K</span><span>$0</span><span>$12.4K</span></div><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Dates are in UTC and exclude the current day. Perps and spot volume count together toward your fee tier; spot volume counts double.</span></div></div>
+</div>
+
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthTheme(this), yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "@sigla/i18n-locales",
+  "version": "0.0.0",
+  "description": "Single declarative source of truth for the locales the product supports (tag + endonym). Zero deps, framework-agnostic, consumed by both shells' runtimes and their build-time lingui configs.",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./manifest": "./src/manifest.mjs"
+  },
+  "scripts": {
+    "lint": "node ../../scripts/workspace-lint.mjs",
+    "test": "vitest run",
+    "check-types": "node ../../scripts/workspace-check-types.mjs"
+  },
+  "devDependencies": {
+    "@sigla/typescript-config": "workspace:*",
+    "@sigla/vitest-config": "workspace:*",
+    "vitest": "^4.1.9"
+  }
+}

@@ -1,0 +1,2242 @@
+{
+  "store": "user-db",
+  "title": "USER_DB",
+  "engine": "Cloudflare D1（SQLite）",
+  "migrationsDir": "apps/server/migrations/users",
+  "migrations": [
+    {
+      "id": "0001",
+      "file": "0001_baseline.sql"
+    },
+    {
+      "id": "0002",
+      "file": "0002_ops_auth.sql"
+    },
+    {
+      "id": "0003",
+      "file": "0003_ops_auth_throttle.sql"
+    }
+  ],
+  "digest": "sha256:e6ec84fb594781da",
+  "tables": [
+    {
+      "name": "login_challenges",
+      "introducedIn": "0001",
+      "primaryKey": ["challenge_id"],
+      "columns": [
+        {
+          "name": "challenge_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "wallet_address",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "length(wallet_address) = 42 AND substr(wallet_address, 1, 2) = '0x' AND substr(wallet_address, 3) NOT GLOB '*[^0-9a-f]*'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "message",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "login_order",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["expires_at > created_at"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "login_challenges_expiry",
+          "origin": "index",
+          "unique": false,
+          "columns": ["expires_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "operators",
+      "introducedIn": "0001",
+      "primaryKey": ["operator_id"],
+      "columns": [
+        {
+          "name": "operator_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "email",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": ["length(email) BETWEEN 3 AND 254 AND email = lower(email)"],
+          "sqlComment": "规范化邮箱（trim + 小写）：登录标识与目录查找键，一个邮箱对应一个运营人员（ADR-0369 §1）。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(display_name) BETWEEN 1 AND 60"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "role",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["role IN ('reviewer','lead','access_admin')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["status IN ('active','disabled')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "persona_user_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": {
+            "table": "users",
+            "column": "user_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": "绑定的运营账号（ADR-0283 §6，SIGLA-2312 接线）：一个运营账号至多绑一个运营人员。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_by",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "operators",
+            "column": "operator_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": "创建人：首个权限管理员由 runbook 直写，为 NULL。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["email"],
+          "where": null
+        },
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["persona_user_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "ops_access_log",
+      "introducedIn": "0001",
+      "primaryKey": ["access_id"],
+      "columns": [
+        {
+          "name": "access_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "operator_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "operators",
+            "column": "operator_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "resource_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["resource_kind IN ('report','appeal','dm_conversation')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "resource_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(resource_id) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "ops_access_log_by_operator",
+          "origin": "index",
+          "unique": false,
+          "columns": ["operator_id", "created_at DESC"],
+          "where": null
+        },
+        {
+          "name": "ops_access_log_by_resource",
+          "origin": "index",
+          "unique": false,
+          "columns": ["resource_id", "created_at DESC"],
+          "where": null
+        },
+        {
+          "name": "ops_access_log_by_time",
+          "origin": "index",
+          "unique": false,
+          "columns": ["created_at DESC"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "ops_audit",
+      "introducedIn": "0001",
+      "primaryKey": ["audit_id"],
+      "columns": [
+        {
+          "name": "audit_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "operator_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "operators",
+            "column": "operator_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "via",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["via IN ('console','persona')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "action",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(action) BETWEEN 1 AND 64"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "target_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(target_kind) BETWEEN 1 AND 32"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "target_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(target_id) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["reason IS NULL OR length(reason) BETWEEN 1 AND 500"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "detail_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'{}'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(detail_json)"],
+          "sqlComment": "动作专属的前后值（JSON 对象），不放个人数据正文。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "ops_audit_by_operator",
+          "origin": "index",
+          "unique": false,
+          "columns": ["operator_id", "created_at DESC"],
+          "where": null
+        },
+        {
+          "name": "ops_audit_by_target",
+          "origin": "index",
+          "unique": false,
+          "columns": ["target_id", "created_at DESC"],
+          "where": null
+        },
+        {
+          "name": "ops_audit_by_time",
+          "origin": "index",
+          "unique": false,
+          "columns": ["created_at DESC"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "ops_auth_throttle",
+      "introducedIn": "0003",
+      "primaryKey": ["bucket"],
+      "columns": [
+        {
+          "name": "bucket",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(bucket) = 64 AND bucket NOT GLOB '*[^0-9a-f]*'"],
+          "sqlComment": null,
+          "introducedIn": "0003"
+        },
+        {
+          "name": "window_start",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0003"
+        },
+        {
+          "name": "hits",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["hits >= 0"],
+          "sqlComment": null,
+          "introducedIn": "0003"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "ops_auth_throttle_by_window",
+          "origin": "index",
+          "unique": false,
+          "columns": ["window_start"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "ops_credentials",
+      "introducedIn": "0002",
+      "primaryKey": ["operator_id"],
+      "columns": [
+        {
+          "name": "operator_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "operators",
+            "column": "operator_id",
+            "onDelete": "CASCADE"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["kind IN ('totp')"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "secret_ciphertext",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(secret_ciphertext) BETWEEN 1 AND 1024"],
+          "sqlComment": "密文（base64，含 iv / tag）；明文 secret 永不出库。",
+          "introducedIn": "0002"
+        },
+        {
+          "name": "confirmed_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": "首次用 TOTP 码验证通过的确认时刻；NULL = 注册未完成，不能用于登录。",
+          "introducedIn": "0002"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "ops_login_challenges",
+      "introducedIn": "0002",
+      "primaryKey": ["challenge_id"],
+      "columns": [
+        {
+          "name": "challenge_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "operator_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "operators",
+            "column": "operator_id",
+            "onDelete": "CASCADE"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["kind IN ('totp')"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "challenge_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": ["length(challenge_hash) = 64 AND challenge_hash NOT GLOB '*[^0-9a-f]*'"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "attempts",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["attempts BETWEEN 0 AND 5"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["expires_at > created_at"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["challenge_hash"],
+          "where": null
+        },
+        {
+          "name": "ops_login_challenges_by_expiry",
+          "origin": "index",
+          "unique": false,
+          "columns": ["expires_at"],
+          "where": null
+        },
+        {
+          "name": "ops_login_challenges_by_operator",
+          "origin": "index",
+          "unique": false,
+          "columns": ["operator_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "ops_otp_codes",
+      "introducedIn": "0002",
+      "primaryKey": ["email"],
+      "columns": [
+        {
+          "name": "email",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(email) BETWEEN 3 AND 254 AND email = lower(email)"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "code_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(code_hash) = 64 AND code_hash NOT GLOB '*[^0-9a-f]*'"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "attempts",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["attempts BETWEEN 0 AND 5"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["expires_at > created_at"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "ops_otp_codes_by_expiry",
+          "origin": "index",
+          "unique": false,
+          "columns": ["expires_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "ops_recovery_codes",
+      "introducedIn": "0002",
+      "primaryKey": ["code_hash"],
+      "columns": [
+        {
+          "name": "code_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(code_hash) = 64 AND code_hash NOT GLOB '*[^0-9a-f]*'"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "operator_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "operators",
+            "column": "operator_id",
+            "onDelete": "CASCADE"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "used_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "ops_recovery_codes_unused",
+          "origin": "index",
+          "unique": false,
+          "columns": ["operator_id"],
+          "where": "used_at IS NULL"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "ops_sessions",
+      "introducedIn": "0002",
+      "primaryKey": ["token_hash"],
+      "columns": [
+        {
+          "name": "token_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(token_hash) = 64 AND token_hash NOT GLOB '*[^0-9a-f]*'"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "operator_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "operators",
+            "column": "operator_id",
+            "onDelete": "CASCADE"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["expires_at > created_at"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "user_agent",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["user_agent IS NULL OR length(user_agent) <= 512"],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        },
+        {
+          "name": "totp_verified_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0002"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "ops_sessions_by_expiry",
+          "origin": "index",
+          "unique": false,
+          "columns": ["expires_at"],
+          "where": null
+        },
+        {
+          "name": "ops_sessions_by_operator",
+          "origin": "index",
+          "unique": false,
+          "columns": ["operator_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "user_external_accounts",
+      "introducedIn": "0001",
+      "primaryKey": ["user_id", "provider"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "users",
+            "column": "user_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "provider",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["provider IN ('x','telegram','discord','website')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "handle",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(handle) BETWEEN 1 AND 100"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "verified_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "user_favorite_operations",
+      "introducedIn": "0001",
+      "primaryKey": ["user_id", "operation_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "users",
+            "column": "user_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "operation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "network",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "market_type",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "market_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "base_version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "requested_selected",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "selected",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "cas_applied",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "user_favorites",
+      "introducedIn": "0001",
+      "primaryKey": ["user_id", "network", "market_type", "market_key"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "users",
+            "column": "user_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "network",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["network IN ('mainnet','testnet')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "market_type",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["market_type IN ('perps','spot','outcome','trader')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "market_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(market_key) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "selected",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["selected IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["version > 0"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "last_operation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [
+        "market_type <> 'trader' OR ( length(market_key) = 42 AND substr(market_key, 1, 2) = '0x' AND substr(market_key, 3) NOT GLOB '*[^0-9a-f]*' )"
+      ],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "user_login_clock",
+      "introducedIn": "0001",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["id=1"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "ordinal",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "user_login_devices",
+      "introducedIn": "0001",
+      "primaryKey": ["device_id"],
+      "columns": [
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "users",
+            "column": "user_id",
+            "onDelete": "CASCADE"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "installation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "platform",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "system",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "generation",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "1",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "last_seen_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "notifications_revoked_generation",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "revoked_through_generation",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "login_order",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["user_id", "installation_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "user_session_retired_refresh_tokens",
+      "introducedIn": "0001",
+      "primaryKey": ["refresh_token_hash"],
+      "columns": [
+        {
+          "name": "refresh_token_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "length(refresh_token_hash) = 64 AND refresh_token_hash NOT GLOB '*[^0-9a-f]*'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "session_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "user_sessions",
+            "column": "session_id",
+            "onDelete": "CASCADE"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "retired_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "user_session_retired_refresh_tokens_session",
+          "origin": "index",
+          "unique": false,
+          "columns": ["session_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "user_sessions",
+      "introducedIn": "0001",
+      "primaryKey": ["session_id"],
+      "columns": [
+        {
+          "name": "session_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "access_token_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": ["length(access_token_hash) = 64 AND access_token_hash NOT GLOB '*[^0-9a-f]*'"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "access_expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "refresh_token_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [
+            "length(refresh_token_hash) = 64 AND refresh_token_hash NOT GLOB '*[^0-9a-f]*'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "previous_refresh_token_hash",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "previous_refresh_token_hash IS NULL OR (length(previous_refresh_token_hash) = 64 AND previous_refresh_token_hash NOT GLOB '*[^0-9a-f]*')"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "refresh_rotated_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "users",
+            "column": "user_id",
+            "onDelete": "RESTRICT"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "user_login_devices",
+            "column": "device_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "login_order",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "client",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'mobile'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["client IN ('mobile','web','desktop')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "device_label",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["device_label IS NULL OR length(device_label) BETWEEN 1 AND 80"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "ua",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["ua IS NULL OR length(ua) <= 512"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "ip_geo",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["ip_geo IS NULL OR length(ip_geo) <= 120"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "agent_address",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "agent_address IS NULL OR (length(agent_address) = 42 AND substr(agent_address, 1, 2) = '0x' AND substr(agent_address, 3) NOT GLOB '*[^0-9a-f]*')"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "agent_name",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["agent_name IS NULL OR length(agent_name) BETWEEN 1 AND 16"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["expires_at > created_at"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "last_seen_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "ended_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "agent_revoked_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": "这把 agent 已确认从链上撤掉（撤销中继轮到 userRole = missing），或已被新设备同名顶替。 未过期且为空 = 仍占 HL named agent 名额（含已登出、待撤销的设备）。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "end_reason",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["end_reason IS NULL OR end_reason IN ('signed_out','revoked','compromised')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["access_token_hash"],
+          "where": null
+        },
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["refresh_token_hash"],
+          "where": null
+        },
+        {
+          "name": "user_sessions_agent_slots",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id", "agent_name", "expires_at"],
+          "where": "agent_name IS NOT NULL AND agent_revoked_at IS NULL"
+        },
+        {
+          "name": "user_sessions_device",
+          "origin": "index",
+          "unique": false,
+          "columns": ["device_id"],
+          "where": null
+        },
+        {
+          "name": "user_sessions_expiry",
+          "origin": "index",
+          "unique": false,
+          "columns": ["expires_at"],
+          "where": null
+        },
+        {
+          "name": "user_sessions_owner",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id"],
+          "where": null
+        },
+        {
+          "name": "user_sessions_previous_refresh",
+          "origin": "index",
+          "unique": false,
+          "columns": ["previous_refresh_token_hash"],
+          "where": "previous_refresh_token_hash IS NOT NULL"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "user_settings",
+      "introducedIn": "0001",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "users",
+            "column": "user_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "show_trading_stats",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "1",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["show_trading_stats IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "discoverable",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "1",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["discoverable IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "username_registry",
+      "introducedIn": "0001",
+      "primaryKey": ["username"],
+      "columns": [
+        {
+          "name": "username",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(username) BETWEEN 3 AND 20 AND username NOT GLOB '*[^a-z0-9]*'"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "users",
+            "column": "user_id",
+            "onDelete": "RESTRICT"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "acquired_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "held_until",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["held_until IS NULL OR held_until > acquired_at"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "username_one_current_per_user",
+          "origin": "index",
+          "unique": true,
+          "columns": ["user_id"],
+          "where": "held_until IS NULL"
+        },
+        {
+          "name": "username_registry_expiry",
+          "origin": "index",
+          "unique": false,
+          "columns": ["held_until"],
+          "where": "held_until IS NOT NULL"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "users",
+      "introducedIn": "0001",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "wallet_address",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [
+            "length(wallet_address) = 42 AND substr(wallet_address, 1, 2) = '0x' AND substr(wallet_address, 3) NOT GLOB '*[^0-9a-f]*'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["display_name IS NULL OR length(display_name) BETWEEN 1 AND 40"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "bio",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["bio IS NULL OR length(bio) BETWEEN 1 AND 160"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "avatar_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'preset'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["avatar_kind IN ('preset','upload')"],
+          "sqlComment": "preset = 预设头像 id（集合归 domain，库不枚举）；upload = R2 object key。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "avatar_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'default'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(avatar_key) BETWEEN 1 AND 256"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "badge",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'none'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["badge IN ('none','verified','official')"],
+          "sqlComment": "徽章首版由运维脚本直写。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "deactivated_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": "注销墓碑（Apple 5.1.1(v)）：非空 = 资料隐藏、用户名进保留期、社交显示「已注销用户」。跨存储编排归 SIGLA-1925。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["wallet_address"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    }
+  ],
+  "seed": {
+    "user_login_clock": [
+      {
+        "id": 1,
+        "ordinal": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · 云电脑线程卡 · 全部状态</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 薄包装：只 dc-import 组件 web-bot-computer-cards。左 = Bot 独立页线程宽（720），右 = 交易页侧栏 Bot tab 窄列（368） -->
+<div data-theme="{{ theme }}" style="min-height:100vh;box-sizing:border-box;padding:32px;background:var(--background);color:var(--foreground);font-family:var(--font-sans)">
+<div style="display:grid;grid-template-columns:200px 720px 368px;gap:24px 40px;align-items:start">
+  <span></span><span style="font-weight:600" class="type-body">Bot page · 720</span><span style="font-weight:600" class="type-body">Trade sidebar Bot tab · 368</span>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Running · live tail, fixed 8 rows, Stop</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="running" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="running" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Done · collapsed to one line</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="done" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="done" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Done · expanded, trimmed output</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="expanded" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="expanded" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Timed out · output so far</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="timeout" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="timeout" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Stopped by you</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="interrupted" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="interrupted" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Non-zero exit code</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="exit" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="card" terminal="exit" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,220px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Computer unavailable · plain / computer_busy</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="unavailable" bare="{{ yes }}" hint-size="100%,160px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="unavailable" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,180px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Unexpected stop · back to last idle state</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="crash" bare="{{ yes }}" hint-size="100%,80px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="crash" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,80px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Status lines · starting / idle / rebuilt</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="status" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="status" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">File cards · read_file / write_file / edit_file</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="files" bare="{{ yes }}" hint-size="100%,420px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="files" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,420px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Artifact cards · image preview / file / html download only</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="artifacts" bare="{{ yes }}" hint-size="100%,420px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="artifacts" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,420px"></dc-import>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2700},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() { const p = this.props; return { theme: berthWebTheme(this), yes: true }; }
+}
+</script>
+</body>
+</html>

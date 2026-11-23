@@ -1,0 +1,191 @@
+# testnet 真写闭环：远价 Limit 挂单 → 卡内改 Price → 改 Size → 权威回读 → 撤单清场（SIGLA-514）。
+#
+# 与 511 / limit-submit-cancel 的分工：那两条证「挂得上 / 字段齐 / 撤得掉」，本条证**改单**——
+# 可改的两格各有入口、编辑面出现、规整后新值进摘要、提交后权威挂单回读成新值。
+# HL `modify` 是「撤旧单 + 挂新单」，故改完后卡上的 oid 是新的，断言一律走 `.*` 通配 id。
+#
+# ⚠️ 收尾走 `orders-cancel-all`，撤的是该 testnet 账户**全部**挂单——跑本 flow 期间账户须独占。
+name: Open order 改单（Price / Size）
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.modify
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: open-order-modify-price-and-size
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+# sheet 未卸载就点下一步 = 同 key 谢绝挂载，后续静默不出现（SIGLA-525）。
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "1000"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.02"
+# openSheet 收键盘后重选当前类型，避免 iOS numeric keyboard 覆盖提交按钮。
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- tapOn:
+    id: "order-confirm-submit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "panel-tab-orders"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "panel-tab-orders"
+- extendedWaitUntil:
+    visible:
+      id: "order-time-.*"
+    timeout: 15000
+# 卡片下半截默认在折线以下；`scrollUntilVisible` 在这里是 no-op（hierarchy 已算 visible），
+# 故显式 swipe 把卡片顶上来（SIGLA-511 同坑）。
+- swipe:
+    direction: UP
+    duration: 500
+- swipe:
+    direction: UP
+    duration: 500
+- waitForAnimationToEnd
+# 普通 Limit：Price / Size 两格都有入口。
+- assertVisible:
+    id: "order-modify-price-.*"
+- assertVisible:
+    id: "order-modify-size-.*"
+- assertVisible: "1,000"
+- assertVisible: "0.0200 ETH"
+- takeScreenshot: 514-01-open-order-with-modify-entries
+
+# ── 改 Price：1000 → 1100 ────────────────────────────────────────────────────
+- tapOn:
+    id: "order-modify-price-.*"
+- extendedWaitUntil:
+    visible:
+      id: "order-modify-confirm"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible: "Modify order"
+- tapOn:
+    id: "order-modify-input"
+- eraseText: 20
+- inputText: "1100"
+# 摘要里的新值取自将要提交的那份 body（tick 规整看得见）。
+- extendedWaitUntil:
+    visible:
+      id: "order-modify-next"
+    timeout: 5000
+- takeScreenshot: 514-02-modify-price-summary
+- tapOn:
+    id: "order-modify-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-modify-confirm"
+    timeout: 30000
+# 权威回读：改后的挂单以新 oid 回到列表，Price 已是 1,100。
+- extendedWaitUntil:
+    visible: "1,100"
+    timeout: 30000
+- assertNotVisible: "1,000"
+- takeScreenshot: 514-03-price-modified
+
+# ── 改 Size：0.02 → 0.03 ─────────────────────────────────────────────────────
+- swipe:
+    direction: UP
+    duration: 500
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-modify-size-.*"
+- extendedWaitUntil:
+    visible:
+      id: "order-modify-confirm"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-modify-input"
+- eraseText: 20
+- inputText: "0.03"
+- extendedWaitUntil:
+    visible:
+      id: "order-modify-next"
+    timeout: 5000
+- tapOn:
+    id: "order-modify-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-modify-confirm"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "0.0300 ETH"
+    timeout: 30000
+- assertVisible: "1,100"
+- takeScreenshot: 514-04-size-modified
+
+# ── 清场 ────────────────────────────────────────────────────────────────────
+- tapOn:
+    id: "orders-cancel-all"
+- extendedWaitUntil:
+    visible:
+      id: "orders-cancel-all-confirm"
+    timeout: 10000
+- tapOn:
+    id: "orders-cancel-all-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "orders-cancel-all-confirm"
+    timeout: 30000
+- assertNotVisible:
+    id: "orders-cancel-all"

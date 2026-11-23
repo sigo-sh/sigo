@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Discover groups</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position:relative;height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <!-- 群目录 /groups/discover（ADR-0284 §5）· 入口：左栏 Chats 的 Groups 筛选 → Discover groups；⌘K Groups 分组 See all（带查询词，state=query）；群页 not-found 的 Discover groups -->
+  <dc-import name="web-sidebar" theme="{{ theme }}" chrome="{{ chrome }}" active="bot" chat-filter="groups" groups="{{ signedIn }}" connected="{{ signedIn }}" discover-active="{{ signedIn }}" hint-size="248px,100%"></dc-import>
+  <div style="position:relative;flex:1;min-width:0;display:flex;margin:6px 6px 6px 0;overflow:hidden;border-radius:var(--radius-surface);background:var(--card);box-shadow:0 0 0 1px var(--card-edge)">
+    <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+      <div data-screen-label="Page header" style="flex-shrink:0;background:var(--card)"><x-import component-from-global-scope="Berth.PageHeader" title="{{ title }}" subtitle="{{ subtitle }}" hint-size="100%,48px"></x-import></div>
+
+      <!-- 整页空态：没有自选、没有持仓，官方 / 热门市场 / 社区也都空（新环境冷启动） -->
+      <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center">
+        <span aria-hidden="true" style="width:48px;height:48px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path></svg></span>
+        <span class="type-body" style="color:var(--foreground)">No groups to show yet.</span>
+        <span class="type-caption" style="max-width:360px;color:var(--muted-foreground)">Favorite or trade a market to see its group here.</span>
+        <a href="web-markets.dc.html"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" hint-size="120px,28px">Browse markets</x-import></a>
+      </div>
+      </sc-if>
+
+      <sc-if value="{{ hasList }}" hint-placeholder-val="{{ true }}">
+      <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto">
+        <div style="max-width:760px;display:flex;flex-direction:column;gap:24px;padding:16px 24px 32px">
+          <!-- 带查询词（统一搜索 See all 进来的同一页）：只有一段搜索结果，排序 = 名称 / 绑定符号完全相等 → 官方 → 近 24h 消息数 → 成员数（§4）；不受社区门槛限制 -->
+          <sc-if value="{{ isQuery }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="type-label" style="flex:1;color:var(--muted-foreground)">{{ resultCount }}</span>
+            <a class="type-label" href="web-group-directory.dc.html" style="color:var(--primary)">Browse all groups</a>
+          </div>
+          </sc-if>
+          <sc-for list="{{ sections }}" as="sec" hint-placeholder-count="3">
+          <section aria-label="{{ sec.title }}" style="display:flex;flex-direction:column;gap:4px">
+            <sc-if value="{{ sec.showTitle }}" hint-placeholder-val="{{ true }}"><h2 class="type-label" style="margin:0;padding:0 12px 4px;font-weight:400;color:var(--muted-foreground)">{{ sec.title }}</h2></sc-if>
+            <sc-for list="{{ sec.rows }}" as="r" hint-placeholder-count="3">
+            <a href="{{ r.href }}" aria-label="{{ r.aria }}" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--radius-control);color:var(--foreground)" style-hover="background:var(--fill)">
+              <span aria-hidden="true" style="position:relative;width:36px;height:36px;flex-shrink:0">
+                <sc-if value="{{ r.isCoin }}" hint-placeholder-val="{{ true }}"><span class="type-body" style="width:36px;height:36px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ r.coinBg }};color:var(--on-fill);font-weight:600">{{ r.coinLabel }}</span></sc-if>
+                <sc-if value="{{ r.isOutcome }}" hint-placeholder-val="{{ false }}"><span style="width:36px;height:36px;border-radius:var(--radius-control);display:flex;align-items:center;justify-content:center;background:var(--fill);color:var(--foreground)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path></svg></span></sc-if>
+                <sc-if value="{{ r.isPeople }}" hint-placeholder-val="{{ false }}"><span style="width:36px;height:36px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path></svg></span></sc-if>
+                <sc-if value="{{ r.badge }}" hint-placeholder-val="{{ true }}"><span style="position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 2px var(--card);display:flex;align-items:center;justify-content:center;color:var(--on-fill)"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span></sc-if>
+              </span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                  <span class="type-body" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">{{ r.name }}</span>
+                  <sc-if value="{{ r.officialChip }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="flex-shrink:0;padding:0 6px;border-radius:var(--radius-control);background:var(--fill-2);color:var(--info);font-weight:500">Official</span></sc-if>
+                  <sc-if value="{{ r.joined }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="flex-shrink:0;padding:0 6px;border-radius:var(--radius-control);background:var(--fill-2);color:var(--muted-foreground)">Joined</span></sc-if>
+                </span>
+                <span class="type-caption" style="display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;color:var(--muted-foreground)">
+                  <span style="overflow:hidden;text-overflow:ellipsis">{{ r.meta }}</span>
+                  <sc-if value="{{ r.hasOnline }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true">·</span><span aria-hidden="true" style="width:6px;height:6px;flex-shrink:0;border-radius:var(--radius-full);background:var(--long)"></span><span>{{ r.online }}</span></sc-if>
+                </span>
+              </span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="m9 18 6-6-6-6"></path></svg>
+            </a>
+            </sc-for>
+          </section>
+          </sc-for>
+          <sc-if value="{{ noResults }}" hint-placeholder-val="{{ false }}"><p class="type-body" style="margin:0;padding:8px 12px;color:var(--muted-foreground)">No groups found</p></sc-if>
+        </div>
+      </div>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"chrome":{"editor":"enum","options":["desktop","browser"],"default":"desktop"},"state":{"editor":"enum","options":["directory","query","no-results","empty","signed-out"],"default":"directory"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// 群目录四分区（ADR-0284 §5 · PRD 14–18）：
+//   我的市场 = 自选 + 持仓市场的自动群（含虚群），批量接口只到成员数 / 在线数，没有 24h 消息数 → 按在线数排、虚群垫底；
+//   官方 = 运营建的非自动群；热门市场 = 已落地自动群近 24h 消息数前 20（去掉已在「我的市场」里的）；社区 = 成员 ≥ 10、满 24 小时、无标识的自建群。
+//   空分区整段不出；已加入的群照常出现并标 Joined；带诈骗 / 冒充标识或已归档的群不进目录。
+// 头像（BERTH-2315 第 1 批裁决）：自动群 = 币徽标（outcome = 图表方块）+ 官方角标；运营官方群 = 人群图标 + 官方角标 + Official 字样；自建群 = 人群图标。
+const coin = (sym, letter, c) => ({ kind: "coin", sym, letter, c });
+const MY = [
+  { name: "HYPE", av: coin("HYPE", "H", 3), members: "12,480 members", online: "312 online", joined: true, href: "web-group.dc.html" },
+  { name: "BTC", av: coin("BTC", "B", 1), members: "8,214 members", online: "201 online", href: "web-group-guest.dc.html" },
+  { name: "Fed cuts rates in December?", av: { kind: "outcome" }, members: "2,140 members", online: "56 online", href: "web-group-guest.dc.html" },
+  { name: "SOL", av: coin("SOL", "S", 5), virtual: true, href: "web-group-first.dc.html" },
+];
+const OFFICIAL = [
+  { name: "Trading Competition S3", av: { kind: "people" }, ops: true, members: "6,402 members", m24: "2,310 messages · 24h", href: "web-group-guest.dc.html" },
+  { name: "Berth Announcements", av: { kind: "people" }, ops: true, members: "48,210 members", m24: "12 messages · 24h", joined: true, href: "web-group.dc.html" },
+];
+const HOT = [
+  { name: "ETH", av: coin("ETH", "E", 2), members: "3,912 members", m24: "3,120 messages · 24h", joined: true, href: "web-group.dc.html" },
+  { name: "FARTCOIN", av: coin("FARTCOIN", "F", 4), members: "2,860 members", m24: "1,884 messages · 24h", href: "web-group-guest.dc.html" },
+  { name: "PUMP", av: coin("PUMP", "P", 1), members: "1,905 members", m24: "1,120 messages · 24h", href: "web-group-guest.dc.html" },
+  { name: "Will BTC close 2026 above $100k?", av: { kind: "outcome" }, members: "1,388 members", m24: "640 messages · 24h", href: "web-group-guest.dc.html" },
+  { name: "XRP", av: coin("XRP", "X", 3), members: "1,240 members", m24: "512 messages · 24h", href: "web-group-guest.dc.html" },
+];
+const COMMUNITY = [
+  { name: "HYPE Stakers Club", av: { kind: "people" }, members: "214 members", m24: "820 messages · 24h", href: "web-group-guest.dc.html" },
+  { name: "Basis Trade Lab", av: { kind: "people" }, members: "46 members", m24: "312 messages · 24h", joined: true, href: "web-group-guest.dc.html" },
+  { name: "Night Owls Scalping", av: { kind: "people" }, members: "18 members", m24: "95 messages · 24h", href: "web-group-guest.dc.html" },
+];
+// 搜索结果（q = "hy"）：前缀匹配群名与自动群绑定符号；HyperEVM Devs 不够社区门槛（9 人），搜索照样搜得到；近 24h 没消息时给最后活跃时间
+const RESULTS = [
+  { name: "HYPE", av: coin("HYPE", "H", 3), origin: "Market", members: "12,480 members", m24: "8,902 messages · 24h", joined: true, href: "web-group.dc.html" },
+  { name: "HYPER", av: coin("HYPER", "H", 4), origin: "Market", members: "1,102 members", m24: "140 messages · 24h", href: "web-group-guest.dc.html" },
+  { name: "HYPE Stakers Club", av: { kind: "people" }, origin: "Community", members: "214 members", m24: "820 messages · 24h", href: "web-group-guest.dc.html" },
+  { name: "HyperEVM Devs", av: { kind: "people" }, origin: "Community", members: "9 members", m24: "Active 3d ago", href: "web-group-guest.dc.html" },
+];
+const row = (g, signedIn) => {
+  const joined = signedIn && !!g.joined;
+  const official = g.av.kind !== "people" || !!g.ops;
+  const meta = g.virtual ? "No one yet · Join first" : [g.origin, g.members, g.m24].filter(Boolean).join(" · ");
+  return {
+    href: g.href, name: g.name,
+    isCoin: g.av.kind === "coin", isOutcome: g.av.kind === "outcome", isPeople: g.av.kind === "people",
+    coinBg: g.av.kind === "coin" ? "var(--chart-" + g.av.c + ")" : "transparent", coinLabel: g.av.letter ?? "",
+    badge: official, officialChip: !!g.ops, joined,
+    meta, hasOnline: !!g.online, online: g.online ?? "",
+    aria: [g.name, official ? "Official" : "", joined ? "Joined" : "", meta, g.online ?? ""].filter(Boolean).join(" · "),
+  };
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const state = this.props.state ?? "directory";
+    const signedIn = state !== "signed-out";
+    const query = state === "query" || state === "no-results";
+    const empty = state === "empty";
+    // 未登录访客：我的市场只剩本机自选（没有持仓），不标 Joined；点行进访客只读群页，加入时再走登录门
+    const my = signedIn ? MY : MY.filter(g => g.name === "BTC" || g.name === "SOL");
+    const sections = empty ? [] : query
+      ? [{ title: "Groups", showTitle: false, rows: state === "no-results" ? [] : RESULTS.map(g => row(g, signedIn)) }]
+      : [
+          { title: "My markets", showTitle: true, rows: my.map(g => row(g, signedIn)) },
+          { title: "Official", showTitle: true, rows: OFFICIAL.map(g => row(g, signedIn)) },
+          { title: "Popular markets", showTitle: true, rows: HOT.map(g => row(g, signedIn)) },
+          { title: "Community", showTitle: true, rows: COMMUNITY.map(g => row(g, signedIn)) },
+        ];
+    return {
+      theme: berthWebTheme(this), chrome: this.props.chrome ?? "desktop", signedIn,
+      title: query ? "Groups" : "Discover groups",
+      subtitle: query ? (state === "no-results" ? "Results for “hyperliquid support”" : "Results for “hy”") : "",
+      isEmpty: empty, hasList: !empty, isQuery: query,
+      resultCount: state === "no-results" ? "" : RESULTS.length + " groups",
+      noResults: state === "no-results",
+      sections: sections.filter(s => s.rows.length > 0),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+{
+  "releases": [
+    {
+      "platform": "ios",
+      "version": "1.0.0",
+      "date": "2026-11-21",
+      "sha": "cc8c20bfb0e54fbab2e970cb786380cd6dc00a60",
+      "network": "testnet"
+    },
+    {
+      "platform": "ios",
+      "version": "1.0.1",
+      "date": "2026-11-21",
+      "sha": "d66a97f52c526808439277942e709f842fa82f4b",
+      "network": "testnet"
+    },
+    {
+      "platform": "ios",
+      "version": "1.0.2",
+      "date": "2026-11-21",
+      "sha": "407c62b8eb3e25dbfbbd1501f7dc357ec9ece011",
+      "network": "testnet"
+    },
+    {
+      "platform": "ios",
+      "version": "1.0.2",
+      "date": "2026-11-21",
+      "sha": "70078f6fd4c1b3d56cbd6bf95cfe6cc1c8e0f26a",
+      "network": "testnet"
+    },
+    {
+      "platform": "ios",
+      "version": "1.0.2",
+      "date": "2026-11-22",
+      "sha": "aa2e92aa8022bea1a923b37c85e43243e91dc1f6",
+      "network": "testnet"
+    }
+  ]
+}

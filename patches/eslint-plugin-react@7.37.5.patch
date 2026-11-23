@@ -1,0 +1,14 @@
+diff --git a/lib/rules/jsx-no-literals.js b/lib/rules/jsx-no-literals.js
+index 45c9a54c48214c1fc25b0155b5215f3d611abe65..91db8002c75b16239fcd2fd64d0c92578c6b146d 100644
+--- a/lib/rules/jsx-no-literals.js
++++ b/lib/rules/jsx-no-literals.js
+@@ -185,6 +185,9 @@ module.exports = {
+      * @returns {boolean}
+      */
+     function isRequireStatement(node) {
++      if (!node) {
++        return false;
++      }
+       if (node.type === 'CallExpression') {
+         if (node.callee.type === 'Identifier') {
+           return node.callee.name === 'require';

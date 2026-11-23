@@ -1,0 +1,39 @@
++0.00s === multiconn @ testnet wss://api.hyperliquid-testnet.xyz/ws 起 2026-11-17T20:39:03.552Z ===
++0.90s E1 连接 → open
++1.66s E2 连接 → open
++2.47s E3 连接 → open
++3.26s E4 连接 → open
++4.02s E5 连接 → open
++4.77s E6 连接 → open
++5.55s E7 连接 → open
++6.32s E8 连接 → open
++7.11s E9 连接 → open
++7.89s E10 连接 → open
++8.65s E11 连接 → open
++9.44s E12 连接 → open
++10.67s E1 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 5）
++11.81s E2 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 10）
++12.96s E3 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 15）
++14.16s E4 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 20）
++15.37s E5 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 25）
++16.45s E6 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 30）
++17.66s E7 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 35）
++18.84s E8 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 40）
++20.04s E9 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 45）
++21.22s E10 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 50）
++22.38s E11 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 55）
++23.57s E12 订 5 个新 user → ok,ok,ok,ok,ok（同 IP 累计 user ≈ 60）
++35.57s E 12s 内各连接 clearinghouseState 帧数 = {"E1":15,"E2":15,"E3":15,"E4":15,"E5":15,"E6":15,"E7":15,"E8":15,"E9":15,"E10":15,"E11":15,"E12":15}
++35.57s E 各连接 closed = [["E1",null],["E2",null],["E3",null],["E4",null],["E5",null],["E6",null],["E7",null],["E8",null],["E9",null],["E10",null],["E11",null],["E12",null]]
++35.79s [E6] CLOSE code=1006 reason=""
++35.80s [E1] CLOSE code=1006 reason=""
++35.80s [E10] CLOSE code=1006 reason=""
++35.80s [E11] CLOSE code=1006 reason=""
++35.80s [E8] CLOSE code=1006 reason=""
++35.80s [E3] CLOSE code=1006 reason=""
++35.80s [E2] CLOSE code=1006 reason=""
++35.80s [E5] CLOSE code=1006 reason=""
++35.80s [E7] CLOSE code=1006 reason=""
++35.80s [E9] CLOSE code=1006 reason=""
++35.80s [E12] CLOSE code=1006 reason=""
++35.81s [E4] CLOSE code=1006 reason=""

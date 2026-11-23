@@ -1,0 +1,2 @@
+{"ok":true,"workerMs":321,"colo":"NRT","r":{"seed":"pre-container-owner-a","hasContainer":false,"running":null,"images":null,"kv":[{"k":"seed","v":"pre-container-owner-a"}]}}
+{"ok":true,"workerMs":345,"colo":"NRT","r":{"seed":"pre-container-owner-b","hasContainer":false,"running":null,"images":null,"kv":[{"k":"seed","v":"pre-container-owner-b"}]}}

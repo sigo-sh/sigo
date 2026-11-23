@@ -1,0 +1,94 @@
+{
+  "at": "2026-11-05T12:05:21.620Z",
+  "egress": "local machine",
+  "glmCn/toolCall/glm-5.3": {
+    "status": 200,
+    "ms": 5565,
+    "finish": "tool_calls",
+    "called": "ping"
+  },
+  "glmCn/toolCall/glm-5.3-flash": {
+    "status": 200,
+    "ms": 8599,
+    "finish": "tool_calls",
+    "called": "ping"
+  },
+  "probe1/api.z.ai/glm-5.3": {
+    "status": 200,
+    "ms": 4476,
+    "finish": "length"
+  },
+  "probe1/open.bigmodel.cn/glm-5.3": {
+    "status": 200,
+    "ms": 3879,
+    "finish": "length"
+  },
+  "probe1/api.deepseek.com/deepseek-v4-pro": {
+    "status": 200,
+    "ms": 1485,
+    "finish": "length"
+  },
+  "probe1/openrouter.ai/anthropic/claude-sonnet-5.5": {
+    "status": 200,
+    "ms": 1682,
+    "finish": "length"
+  },
+  "probe1/openrouter.ai/anthropic/claude-haiku-5.5": {
+    "status": 200,
+    "ms": 949,
+    "finish": "length"
+  },
+  "probe1/openrouter.ai/openai/gpt-6.1-sol": {
+    "status": 200,
+    "ms": 2356,
+    "finish": "tool_calls",
+    "called": "ping"
+  },
+  "probe1/openrouter.ai/google/gemini-3.8-flash": {
+    "status": 200,
+    "ms": 2151,
+    "finish": "length"
+  },
+  "probe1/openrouter.ai/deepseek/deepseek-v4.1-flash": {
+    "status": 200,
+    "ms": 769,
+    "finish": "length"
+  },
+  "openrouterCatalog": [
+    {
+      "id": "anthropic/claude-sonnet-5.5",
+      "listed": true,
+      "tools": true,
+      "promptPerMTok": 2,
+      "completionPerMTok": 10
+    },
+    {
+      "id": "anthropic/claude-haiku-5.5",
+      "listed": true,
+      "tools": true,
+      "promptPerMTok": 0.09999999999999999,
+      "completionPerMTok": 0.5
+    },
+    {
+      "id": "openai/gpt-6.1-sol",
+      "listed": true,
+      "tools": true,
+      "promptPerMTok": 2,
+      "completionPerMTok": 10
+    },
+    {
+      "id": "google/gemini-3.8-flash",
+      "listed": true,
+      "tools": true,
+      "promptPerMTok": 0.8250000000000001,
+      "completionPerMTok": 4.125
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash",
+      "listed": true,
+      "tools": true,
+      "promptPerMTok": 0.045,
+      "completionPerMTok": 0.5
+    }
+  ]
+}

@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mobile · Profile</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/berth/tokens.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+        </style>
+      </helmet>
+      <div
+        data-theme="{{ theme }}"
+        style="
+          position: relative;
+          width: 402px;
+          height: 874px;
+          overflow: hidden;
+          background: var(--background);
+          color: var(--foreground);
+          font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
+        "
+      >
+        <!-- 顶栏：推入页（非 sheet）。本人：中间「账户名 ▾」= 切换账户入口；他人：分享 + 更多 -->
+        <div
+          style="
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 30;
+            padding: 54px 16px 0;
+            background: linear-gradient(var(--background) 70%, transparent);
+          "
+        >
+          <div
+            style="height: 52px; display: flex; align-items: center; gap: 8px"
+          >
+            <div style="position: relative">
+              <dc-import
+                name="MobileBackButton"
+                hint-size="44px,44px"
+              ></dc-import
+              ><a
+                href="mobile-portfolio.dc.html"
+                aria-label="Back"
+                style="
+                  position: absolute;
+                  inset: 0;
+                  border-radius: var(--rad-full);
+                "
+              ></a>
+            </div>
+            <div style="flex: 1; display: flex; justify-content: center">
+              <sc-if value="{{ isSelf }}" hint-placeholder-val="{{ true }}"
+                ><a
+                  href="mobile-accounts.dc.html"
+                  aria-label="Switch account · Imported Account 1"
+                  style="
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                    height: 36px;
+                    padding: 0 12px;
+                    border-radius: var(--rad-full);
+                    color: var(--foreground);
+                    text-decoration: none;
+                    font-size: 15px;
+                    font-weight: 700;
+                  "
+                  >Imported Account 1<dc-import
+                    name="MobileIcon"
+                    icon-name="chevron-down"
+                    size="14"
+                    color="var(--muted-foreground)"
+                    hint-size="14px,14px"
+                  ></dc-import></a
+              ></sc-if>
+            </div>
+            <dc-import
+              name="MobileGlassIconButton"
+              icon="share-outline"
+              label="Share profile"
+              hint-size="44px,44px"
+            ></dc-import>
+            <sc-if value="{{ isOther }}" hint-placeholder-val="{{ false }}"
+              ><button
+                type="button"
+                aria-label="More"
+                onClick="{{ toggleMenu }}"
+                style="
+                  all: unset;
+                  cursor: pointer;
+                  border-radius: var(--rad-full);
+                "
+              >
+                <dc-import
+                  name="MobileGlassIconButton"
+                  icon="ellipsis-horizontal"
+                  label="More"
+                  hint-size="44px,44px"
+                ></dc-import></button
+            ></sc-if>
+          </div>
+        </div>
+
+        <!-- 更多菜单（他人）：第一版只有复制链接 + 屏蔽；举报待治理流程 -->
+        <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick="{{ toggleMenu }}"
+            style="all: unset; position: absolute; inset: 0; z-index: 40"
+          ></button>
+          <div
+            role="menu"
+            data-level="elevated"
+            style="
+              position: absolute;
+              top: 108px;
+              right: 16px;
+              z-index: 41;
+              width: 220px;
+              padding: 6px;
+              border-radius: var(--rad-lg);
+              background: var(--card);
+              box-shadow: var(--elevation-modal);
+            "
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick="{{ toggleMenu }}"
+              style="
+                all: unset;
+                cursor: pointer;
+                box-sizing: border-box;
+                width: 100%;
+                height: 44px;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 0 12px;
+                border-radius: var(--rad-md);
+                font-size: 15px;
+              "
+            >
+              <dc-import
+                name="MobileIcon"
+                icon-name="copy-outline"
+                size="18"
+                color="var(--foreground)"
+                hint-size="18px,18px"
+              ></dc-import
+              >{{ copyLinkLabel }}
+            </button>
+            <sc-if value="{{ isUser }}" hint-placeholder-val="{{ false }}"><button
+              type="button"
+              role="menuitem"
+              onClick="{{ toggleMenu }}"
+              style="
+                all: unset;
+                cursor: pointer;
+                box-sizing: border-box;
+                width: 100%;
+                height: 44px;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 0 12px;
+                border-radius: var(--rad-md);
+                font-size: 15px;
+                color: var(--short);
+              "
+            >
+              <dc-import
+                name="MobileIcon"
+                icon-name="eye-off-outline"
+                size="18"
+                color="var(--short)"
+                hint-size="18px,18px"
+              ></dc-import
+              >Block @leo
+            </button></sc-if>
+          </div>
+        </sc-if>
+
+        <div
+          style="
+            position: absolute;
+            inset: 0;
+            overflow-y: auto;
+            padding-bottom: 40px;
+          "
+        >
+          <div style="height: 106px"></div>
+
+          <!-- 资料区 -->
+          <div
+            style="padding: 8px 16px 0; display: flex; flex-direction: column"
+          >
+            <div
+              style="
+                display: flex;
+                align-items: flex-end;
+                justify-content: space-between;
+              "
+            >
+              <div
+                aria-hidden="true"
+                style="width: 76px; height: 76px; border-radius: var(--rad-full); background: {{ avatarBg }}"
+              ></div>
+              <!-- 关系操作：本人 = 编辑资料；他人 = 关注 + 问 Bot（私信上线后插在问 Bot 左侧） -->
+              <div style="display: flex; gap: 8px">
+                <sc-if value="{{ isSelf }}" hint-placeholder-val="{{ true }}"
+                  ><div style="position: relative">
+                    <dc-import
+                      name="MobileButton"
+                      variant="surface"
+                      size="small"
+                      label="Edit profile"
+                      hint-size="104px,34px"
+                    ></dc-import
+                    ><a
+                      href="mobile-profile-edit.dc.html"
+                      aria-label="Edit profile"
+                      style="position: absolute; inset: 0"
+                    ></a></div
+                ></sc-if>
+                <sc-if value="{{ isOther }}" hint-placeholder-val="{{ false }}">
+                  <div style="position: relative">
+                    <dc-import
+                      name="MobileButton"
+                      variant="surface"
+                      size="small"
+                      left-icon="tab-bot"
+                      label="Ask Bot"
+                      hint-size="100px,34px"
+                    ></dc-import
+                    ><a
+                      href="mobile-bot-chat-new.dc.html"
+                      aria-label="Ask Bot about @leo"
+                      style="position: absolute; inset: 0"
+                    ></a>
+                  </div>
+                  <!-- Message（BERTH-2135）：availability ≠ denied 才出现；不可私信时隐藏、不说原因 -->
+                  <sc-if value="{{ showMessage }}" hint-placeholder-val="{{ false }}"><div style="position: relative">
+                    <dc-import name="MobileButton" variant="surface" size="small" label="Message" hint-size="88px,34px"></dc-import
+                    ><a href="mobile-dm.dc.html" aria-label="Message @leo" style="position: absolute; inset: 0"></a>
+                  </div></sc-if>
+                  <sc-if value="{{ isUser }}" hint-placeholder-val="{{ false }}"><sc-if
+                    value="{{ following }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><button
+                      type="button"
+                      onClick="{{ toggleFollow }}"
+                      style="all: unset; cursor: pointer"
+                    >
+                      <dc-import
+                        name="MobileButton"
+                        variant="surface"
+                        size="small"
+                        label="Following"
+                        hint-size="92px,34px"
+                      ></dc-import></button
+                  ></sc-if>
+                  <sc-if
+                    value="{{ notFollowing }}"
+                    hint-placeholder-val="{{ true }}"
+                    ><button
+                      type="button"
+                      onClick="{{ toggleFollow }}"
+                      style="all: unset; cursor: pointer"
+                    >
+                      <dc-import
+                        name="MobileButton"
+                        variant="accent"
+                        size="small"
+                        label="Follow"
+                        hint-size="76px,34px"
+                      ></dc-import></button
+                  ></sc-if></sc-if>
+                  <!-- 匿名地址没有 Berth 身份可关注：收藏交易员（逐项收藏，对方不可见，跨设备同步） -->
+                  <sc-if value="{{ isAnon }}" hint-placeholder-val="{{ false }}"
+                    ><button
+                      type="button"
+                      aria-label="{{ watchLabel }}"
+                      onClick="{{ toggleWatch }}"
+                      style="all: unset; cursor: pointer"
+                    ><dc-import
+                        name="MobileButton"
+                        variant="{{ watchVariant }}"
+                        size="small"
+                        left-icon="star"
+                        label="{{ watchText }}"
+                        hint-size="96px,34px"
+                      ></dc-import></button
+                  ></sc-if>
+                </sc-if>
+              </div>
+            </div>
+
+            <span
+              style="
+                margin-top: 12px;
+                font-size: 24px;
+                line-height: 30px;
+                font-weight: 800;
+                letter-spacing: -0.01em;
+              "
+              >{{ p.name }}</span
+            >
+            <div
+              style="
+                margin-top: 2px;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-size: 15px;
+                line-height: 20px;
+                color: var(--muted-foreground);
+              "
+            >
+              <sc-if value="{{ isAnon }}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--rad-full); border: 1px solid var(--hair); font-size: 12px; font-weight: 600; color: var(--muted-foreground)">Not on Berth</span></sc-if>
+              <sc-if value="{{ notAnon }}" hint-placeholder-val="{{ true }}"><span>{{ p.handle }}</span></sc-if>
+              <!-- 地址与交易表现同进同退：未公开时连地址一起不出 -->
+              <sc-if value="{{ addrShown }}" hint-placeholder-val="{{ true }}"
+                ><button
+                  type="button"
+                  aria-label="Copy address"
+                  style="
+                    all: unset;
+                    cursor: pointer;
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                    height: 22px;
+                    padding: 0 8px;
+                    border-radius: var(--rad-full);
+                    background: var(--fill-2);
+                    font-family:
+                      &quot;JetBrains Mono&quot;, ui-monospace, monospace;
+                    font-size: 12px;
+                    color: var(--muted-foreground);
+                  "
+                >
+                  {{ p.addr }}<dc-import
+                    name="MobileIcon"
+                    icon-name="copy-outline"
+                    size="12"
+                    color="var(--muted-foreground)"
+                    hint-size="12px,12px"
+                  ></dc-import></button
+              ></sc-if>
+            </div>
+            <sc-if value="{{ hasBio }}" hint-placeholder-val="{{ true }}"
+              ><span
+                style="margin-top: 10px; font-size: 15px; line-height: 21px"
+                >{{ p.bio }}</span
+              ></sc-if
+            >
+            <sc-if value="{{ addBio }}" hint-placeholder-val="{{ false }}"
+              ><a
+                href="mobile-profile-edit.dc.html"
+                style="
+                  margin-top: 10px;
+                  font-size: 15px;
+                  line-height: 21px;
+                  color: var(--primary);
+                  text-decoration: none;
+                "
+                >Add a bio</a
+              ></sc-if
+            >
+            <!-- 匿名地址：无关注关系，展示全网排名（上榜时）与链上首笔时间；点排名进 Leaderboard -->
+            <sc-if value="{{ isAnon }}" hint-placeholder-val="{{ false }}"
+              ><div style="margin-top: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 14px; line-height: 18px; color: var(--muted-foreground)"
+                ><a href="mobile-explore-leaderboard.dc.html" style="display: flex; align-items: center; gap: 6px; text-decoration: none; color: var(--muted-foreground)"
+                  ><span style="height: 20px; padding: 0 6px; border-radius: 6px; background: #d4af37; color: #0d0f14; display: flex; align-items: center; font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px; font-weight: 700">#1</span
+                  >Leaderboard · 30D PnL</a
+                ><span style="display: flex; align-items: center; gap: 4px"
+                  ><dc-import name="MobileIcon" icon-name="time-outline" size="14" color="var(--muted-foreground)" hint-size="14px,14px"></dc-import
+                  >First trade {{ p.joined }}</span
+                ></div
+            ></sc-if>
+            <sc-if value="{{ notAnon }}" hint-placeholder-val="{{ true }}"><div
+              style="
+                margin-top: 10px;
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 14px;
+                font-size: 14px;
+                line-height: 18px;
+                color: var(--muted-foreground);
+              "
+            >
+              <a
+                href="#"
+                style="color: var(--muted-foreground); text-decoration: none"
+                ><b style="color: var(--foreground)">{{ p.following }}</b>
+                Following</a
+              >
+              <a
+                href="#"
+                style="color: var(--muted-foreground); text-decoration: none"
+                ><b style="color: var(--foreground)">{{ p.followers }}</b>
+                Followers</a
+              >
+              <span style="display: flex; align-items: center; gap: 4px"
+                ><dc-import
+                  name="MobileIcon"
+                  icon-name="time-outline"
+                  size="14"
+                  color="var(--muted-foreground)"
+                  hint-size="14px,14px"
+                ></dc-import
+                >Joined {{ p.joined }}</span
+              >
+              <!-- X 徽标预留位：绑定 X 另票（OAuth + 外链账号） -->
+              <sc-if value="{{ isUser }}" hint-placeholder-val="{{ false }}"
+                ><span
+                  style="
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                    color: var(--foreground);
+                  "
+                  ><span style="font-weight: 800">𝕏</span>@leo_trades</span
+                ></sc-if
+              >
+            </div></sc-if>
+          </div>
+
+          <div
+            style="height: 1px; margin: 18px 0 0; background: var(--hair)"
+          ></div>
+
+          <!-- 交易表现：本人恒见；他人仅在公开时可见 -->
+          <sc-if value="{{ statsVisible }}" hint-placeholder-val="{{ true }}">
+            <div style="padding: 16px 16px 0">
+              <div style="display: flex; align-items: center; gap: 8px">
+                <span style="font-size: 14px; font-weight: 700"
+                  >Account Value</span
+                >
+                <sc-if value="{{ onlyYou }}" hint-placeholder-val="{{ false }}"
+                  ><span
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 4px;
+                      height: 20px;
+                      padding: 0 8px;
+                      border-radius: var(--rad-full);
+                      background: var(--fill-2);
+                      font-size: 11px;
+                      font-weight: 600;
+                      color: var(--muted-foreground);
+                    "
+                    ><dc-import
+                      name="MobileIcon"
+                      icon-name="lock-closed-outline"
+                      size="11"
+                      color="var(--muted-foreground)"
+                      hint-size="11px,11px"
+                    ></dc-import
+                    >Only you</span
+                  ></sc-if
+                >
+              </div>
+              <div
+                style="
+                  margin-top: 4px;
+                  font-family:
+                    &quot;JetBrains Mono&quot;, ui-monospace, monospace;
+                  font-size: 34px;
+                  line-height: 40px;
+                  font-weight: 700;
+                "
+              >
+                {{ d.value }}
+              </div>
+              <span
+                style='display: flex; gap: 6px; align-items: center; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13px; font-weight: 600; color: {{ d.changeColor }}'
+                >{{ d.change }}<span
+                  style="
+                    font-family:
+                      &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
+                    font-weight: 500;
+                    color: var(--text-3);
+                  "
+                  >24H</span
+                ></span
+              >
+            </div>
+
+            <sc-if value="{{ active }}" hint-placeholder-val="{{ true }}">
+              <!-- PnL 曲线（HL portfolio，按区间切） -->
+              <div
+                style="
+                  padding: 18px 16px 0;
+                  display: flex;
+                  justify-content: space-between;
+                  align-items: baseline;
+                "
+              >
+                <span style="font-size: 14px; color: var(--muted-foreground)"
+                  >PnL · {{ rangeLabel }}</span
+                >
+                <span
+                  style="
+                    font-family:
+                      &quot;JetBrains Mono&quot;, ui-monospace, monospace;
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: var(--long);
+                  "
+                  >{{ pnl }}</span
+                >
+              </div>
+              <svg
+                viewBox="0 0 402 120"
+                width="100%"
+                height="120"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                style="display: block; margin-top: 8px"
+              >
+                <defs>
+                  <linearGradient id="pp" x1="0" x2="0" y1="0" y2="1">
+                    <stop
+                      offset="0"
+                      stop-color="var(--long)"
+                      stop-opacity="0.22"
+                    ></stop>
+                    <stop
+                      offset="1"
+                      stop-color="var(--long)"
+                      stop-opacity="0"
+                    ></stop>
+                  </linearGradient>
+                </defs>
+                <path d="{{ area }}" fill="url(#pp)"></path>
+                <path
+                  d="{{ line }}"
+                  fill="none"
+                  stroke="var(--long)"
+                  stroke-width="2"
+                ></path>
+              </svg>
+              <div style="display: flex; gap: 6px; padding: 8px 16px 0">
+                <sc-for list="{{ ranges }}" as="r" hint-placeholder-count="4"
+                  ><button
+                    type="button"
+                    onClick="{{ r.pick }}"
+                    style='all: unset; cursor: pointer; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; padding: 5px 10px; border-radius: var(--rad-full); background: {{ r.bg }}; color: {{ r.fg }}; font-weight: {{ r.weight }}'
+                  >
+                    {{ r.label }}
+                  </button></sc-for
+                >
+              </div>
+
+              <!-- 表现：与 Account 页同一区块（同读模型） -->
+              <div
+                style="
+                  display: grid;
+                  grid-template-columns: repeat(3, minmax(0, 1fr));
+                  gap: 8px;
+                  padding: 16px 16px 0;
+                "
+              >
+                <dc-import
+                  name="MobileStat"
+                  variant="card"
+                  size="sm"
+                  mono="{{ yes }}"
+                  label="Volume 30D"
+                  value="$45.5K"
+                  hint-size="100%,58px"
+                ></dc-import>
+                <dc-import
+                  name="MobileStat"
+                  variant="card"
+                  size="sm"
+                  mono="{{ yes }}"
+                  label="Max Drawdown"
+                  value="10.37%"
+                  hint-size="100%,58px"
+                ></dc-import>
+                <dc-import
+                  name="MobileStat"
+                  variant="card"
+                  size="sm"
+                  mono="{{ yes }}"
+                  label="Trades 30D"
+                  value="86"
+                  hint-size="100%,58px"
+                ></dc-import>
+              </div>
+
+              <!-- 持仓：未平仓（永续 + 现货）/ 已平仓 -->
+              <div style="display: flex; gap: 8px; padding: 22px 16px 4px">
+                <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="2"
+                  ><button
+                    type="button"
+                    onClick="{{ t.pick }}"
+                    style="all: unset; cursor: pointer; height: 34px; padding: 0 14px; display: flex; align-items: center; border-radius: var(--rad-full); font-size: 14px; font-weight: 700; background: {{ t.bg }}; color: {{ t.fg }}"
+                  >
+                    {{ t.label }}
+                  </button></sc-for
+                >
+              </div>
+              <sc-for list="{{ rows }}" as="r" hint-placeholder-count="3">
+                <div
+                  style="
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 12px 16px;
+                    border-bottom: 1px solid var(--hair);
+                  "
+                >
+                  <dc-import
+                    name="MobileCoin"
+                    sym="{{ r.sym }}"
+                    size="36"
+                    hint-size="36px,36px"
+                  ></dc-import>
+                  <div
+                    style="
+                      flex: 1;
+                      min-width: 0;
+                      display: flex;
+                      flex-direction: column;
+                      gap: 2px;
+                    "
+                  >
+                    <span
+                      style="
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+                        font-size: 15px;
+                        font-weight: 700;
+                      "
+                      >{{ r.sym }}<span
+                        style="font-size: 12px; font-weight: 600; color: {{ r.sideColor }}"
+                        >{{ r.side }}</span
+                      ></span
+                    >
+                    <span
+                      style="
+                        font-family:
+                          &quot;JetBrains Mono&quot;, ui-monospace, monospace;
+                        font-size: 12px;
+                        color: var(--muted-foreground);
+                      "
+                      >{{ r.sub }}</span
+                    >
+                  </div>
+                  <div
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      align-items: flex-end;
+                      gap: 2px;
+                      font-family:
+                        &quot;JetBrains Mono&quot;, ui-monospace, monospace;
+                    "
+                  >
+                    <span style="font-size: 15px; font-weight: 600"
+                      >{{ r.value }}</span
+                    >
+                    <span
+                      style="font-size: 12px; font-weight: 600; color: {{ r.pnlColor }}"
+                      >{{ r.pnl }}</span
+                    >
+                  </div>
+                </div>
+              </sc-for>
+            </sc-if>
+
+            <!-- 空态：无交易历史。本人 → 和 Bot 聊开第一笔；他人 → 只陈述 -->
+            <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+              <div
+                style="
+                  margin: 24px 16px 0;
+                  padding: 28px 20px;
+                  border-radius: var(--rad-lg);
+                  background: var(--fill);
+                  display: flex;
+                  flex-direction: column;
+                  align-items: center;
+                  gap: 10px;
+                  text-align: center;
+                "
+              >
+                <dc-import
+                  name="MobileIcon"
+                  icon-name="tab-bot"
+                  size="32"
+                  color="var(--muted-foreground)"
+                  hint-size="32px,32px"
+                ></dc-import>
+                <span style="font-size: 17px; font-weight: 700"
+                  >No trades yet</span
+                >
+                <sc-if value="{{ isSelf }}" hint-placeholder-val="{{ true }}">
+                  <span
+                    style="
+                      font-size: 14px;
+                      line-height: 20px;
+                      color: var(--muted-foreground);
+                    "
+                    >Tell your Bot what you want to trade. It sets up the order
+                    and you confirm.</span
+                  >
+                  <div style="position: relative; margin-top: 6px">
+                    <dc-import
+                      name="MobileButton"
+                      variant="accent"
+                      size="regular"
+                      left-icon="tab-bot"
+                      label="Chat with Bot to start"
+                      hint-size="200px,42px"
+                    ></dc-import
+                    ><a
+                      href="mobile-bot-chat-new.dc.html"
+                      aria-label="Chat with Bot to start"
+                      style="position: absolute; inset: 0"
+                    ></a>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ isOther }}" hint-placeholder-val="{{ false }}"
+                  ><span
+                    style="
+                      font-size: 14px;
+                      line-height: 20px;
+                      color: var(--muted-foreground);
+                    "
+                    >{{ emptyOther }}</span
+                  ></sc-if
+                >
+              </div>
+            </sc-if>
+          </sc-if>
+
+          <!-- 他人未公开交易表现：地址与数据一起隐藏 -->
+          <sc-if value="{{ statsLocked }}" hint-placeholder-val="{{ false }}">
+            <div
+              style="
+                margin: 24px 16px 0;
+                padding: 28px 20px;
+                border-radius: var(--rad-lg);
+                background: var(--fill);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 10px;
+                text-align: center;
+              "
+            >
+              <dc-import
+                name="MobileIcon"
+                icon-name="lock-closed-outline"
+                size="28"
+                color="var(--muted-foreground)"
+                hint-size="28px,28px"
+              ></dc-import>
+              <span style="font-size: 17px; font-weight: 700"
+                >Trading stats are private</span
+              >
+              <span
+                style="
+                  font-size: 14px;
+                  line-height: 20px;
+                  color: var(--muted-foreground);
+                "
+                >@leo keeps their wallet and positions to themselves.</span
+              >
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"viewer":{"editor":"enum","options":["self","other","anonymous"],"default":"self"},"stats":{"editor":"enum","options":["public","private"],"default":"public"},"activity":{"editor":"enum","options":["active","empty"],"default":"active"},"canMessage":{"editor":"boolean","default":true},"$preview":{"width":402,"height":874}}'
+    >
+      const BERTH_THEME_KEY = 'berth-design-theme';
+      // theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+      const berthTheme = (c) => {
+        const p = c.props.theme ?? 'auto';
+        if (p !== 'auto') return p;
+        let v = null;
+        try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+        if (v === 'mobile-light' || v === 'mobile-dark') return v;
+        if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+        return 'mobile-dark';
+      };
+      // 个人主页（Public Profile，contexts/users/CONTEXT.md）。入口：Account 页左上头像（本人）/ 关注列表、分享链接（他人）。
+      // 交易数据客户端按地址直读 HL（clearinghouseState / spotClearinghouseState / portfolio / userFills），server 只在公开时返回地址。
+      const PROFILES = {
+        self: { name: 'Ziyi', handle: '@ziyi', addr: '0x7fea…d824', bio: 'Swing trading majors. Bot does the watching.', following: '24', followers: '128', joined: 'Oct 2026', bg: 'linear-gradient(135deg, #5b8def, #8e6bd8)' },
+        // 匿名地址（ADR-0251 交易员页）：不是 Berth 用户，或是 Berth 用户但未公开交易表现——两者对外不可区分。
+        // 有 Leaderboard displayName 用它当标题，否则标题即短地址；joined 位 = 链上首笔成交月份
+        anonymous: { name: 'Whale Fund', handle: '', addr: '0x5117…ec09', bio: '', following: '', followers: '', joined: 'Mar 2024', bg: 'conic-gradient(from 90deg, #3fb68b, #5b8def, #c86bd8, #3fb68b)' },
+        other: { name: 'Leo', handle: '@leo', addr: '0x3b58…a1d9', bio: 'HYPE maxi. Funding farmer. Not financial advice.', following: '310', followers: '2.4K', joined: 'Jan 2026', bg: 'linear-gradient(135deg, #ff9a5a, #ff5f6d)' },
+      };
+      const RANGES = { '1D': { pnl: '+$212.40', line: 'M0 92 L60 88 L120 96 L180 70 L240 74 L300 50 L360 44 L402 38' }, '1W': { pnl: '+$604.18', line: 'M0 100 L60 84 L120 90 L180 60 L240 66 L300 40 L360 48 L402 30' }, '1M': { pnl: '+$1,846.02', line: 'M0 108 L50 98 L100 102 L150 76 L200 82 L250 54 L300 60 L350 30 L402 18' }, 'All': { pnl: '+$3,120.77', line: 'M0 112 L40 110 L80 96 L120 104 L160 80 L200 70 L240 74 L280 46 L320 50 L360 26 L402 12' } };
+      const OPEN = [
+        { sym: 'BTC', side: '10x Long', long: true, sub: '0.12 BTC · Perp', value: '$13,642.80', pnl: '+$384.20 (+2.9%)', up: true },
+        { sym: 'ETH', side: '5x Short', long: false, sub: '2.5 ETH · Perp', value: '$10,965.50', pnl: '-$96.40 (-0.9%)', up: false },
+        { sym: 'HYPE', side: 'Spot', long: null, sub: '180 HYPE', value: '$7,536.60', pnl: '+$212.04 (+2.9%)', up: true },
+      ];
+      const CLOSED = [
+        { sym: 'SOL', side: 'Long · closed', long: true, sub: '35 SOL · 2d ago', value: '$8,452.50', pnl: '+$312.66', up: true },
+        { sym: 'BTC', side: 'Short · closed', long: false, sub: '0.05 BTC · 5d ago', value: '$5,684.10', pnl: '-$84.12', up: false },
+        { sym: 'HYPE', side: 'Long · closed', long: true, sub: '120 HYPE · 1w ago', value: '$5,024.40', pnl: '+$468.00', up: true },
+      ];
+      class Component extends DCLogic {
+        state = { range: '1M', tab: 'open', menu: false, follow: false, watch: false };
+        componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+        componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+        renderVals() {
+          const s = this.state;
+          const viewer = this.props.viewer ?? 'self';
+          const self = viewer === 'self';
+          const anon = viewer === 'anonymous';
+          // 匿名地址恒公开（链上数据本就公开）；身份层的公开开关只作用于 Berth 用户
+          const pub = anon || (this.props.stats ?? 'public') === 'public';
+          const active = (this.props.activity ?? 'active') === 'active';
+          const p = PROFILES[viewer] ?? PROFILES.self;
+          const statsVisible = self || pub;
+          const r = RANGES[s.range];
+          const list = s.tab === 'open' ? OPEN : CLOSED;
+          return {
+            theme: berthTheme(this), yes: true, no: false,
+            isSelf: self, isOther: !self, showMessage: (this.props.viewer ?? "self") === "other" && (this.props.canMessage ?? true), isUser: viewer === 'other', isAnon: anon, notAnon: !anon, p, avatarBg: p.bg,
+            copyLinkLabel: anon ? 'Copy trader link' : 'Copy profile link',
+            emptyOther: anon ? 'This address hasn’t traded on Hyperliquid yet.' : '@leo hasn’t traded on Hyperliquid yet.',
+            watchText: s.watch ? 'Watching' : 'Watch', watchVariant: s.watch ? 'surface' : 'accent',
+            watchLabel: s.watch ? 'Remove from watched traders' : 'Watch this trader',
+            toggleWatch: () => this.setState({ watch: !s.watch }),
+            hasBio: !anon && !(self && !active), addBio: self && !active,
+            addrShown: pub, statsVisible, statsLocked: !statsVisible, onlyYou: self && !pub,
+            active, empty: !active,
+            d: active ? { value: self ? '$32,144.90' : '$218,402.11', change: '+$212.40 (+0.66%)', changeColor: 'var(--long)' } : { value: '$0.00', change: '$0.00 (0.00%)', changeColor: 'var(--muted-foreground)' },
+            rangeLabel: s.range, pnl: r.pnl, line: r.line, area: r.line + ' L402 120 L0 120 Z',
+            ranges: Object.keys(RANGES).map(k => ({ label: k, bg: k === s.range ? 'var(--fill-2)' : 'transparent', fg: k === s.range ? 'var(--foreground)' : 'var(--text-3)', weight: k === s.range ? 700 : 500, pick: () => this.setState({ range: k }) })),
+            tabs: [['open', 'Open · 3'], ['closed', 'Closed']].map(([k, label]) => ({ label, bg: k === s.tab ? 'var(--foreground)' : 'var(--fill-2)', fg: k === s.tab ? 'var(--background)' : 'var(--muted-foreground)', pick: () => this.setState({ tab: k }) })),
+            rows: list.map(x => ({ ...x, sideColor: x.long === null ? 'var(--muted-foreground)' : x.long ? 'var(--long)' : 'var(--short)', pnlColor: x.up ? 'var(--long)' : 'var(--short)' })),
+            menuOpen: s.menu, toggleMenu: () => this.setState({ menu: !s.menu }),
+            following: s.follow, notFollowing: !s.follow, toggleFollow: () => this.setState({ follow: !s.follow }),
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+# `apps/server` 运行时密钥（ADR-0068 / ADR-0083）——本地 `wrangler dev` 读本文件（复制成 `.dev.vars`）。
+#
+# 🔴 这些是 Polymarket **Builder API key** 三元组（`{key, secret, passphrase}`），由我们的 builder
+#    signer 经 relayer `/auth/builder-api-key`（L2 auth）铸出。
+# 🔴 **绝不进 vite define / 客户端 bundle**：它们只经 Worker `env` 运行时绑定读取
+#    （`src/routes/builder/builderRoutes.ts`）。
+#    生产注入 = `wrangler secret put POLY_BUILDER_API_KEY -e mainnet`（每 env、每 key 各一次）。
+#
+# POLY_BUILDER_SECRET 是 **base64 编码**的 HMAC 密钥（签名前 base64decode，见
+# `src/routes/builder/builderSigning.ts`）。
+POLY_BUILDER_API_KEY=
+POLY_BUILDER_SECRET=
+POLY_BUILDER_PASSPHRASE=
+
+# Expo Push enhanced security token：在 Expo 控制台启用访问令牌校验；只注入 Worker。
+# 缺失时 notifications capabilities.enabled=false；不能进 EXPO_PUBLIC_*。
+EXPO_ACCESS_TOKEN=

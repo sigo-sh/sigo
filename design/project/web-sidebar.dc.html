@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Web · Sidebar</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/berth/tokens.css" />
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+        />
+        <style>
+          body {
+            margin: 0;
+          }
+        </style>
+      </helmet>
+      <div
+        data-theme="{{ theme }}"
+        style="position:relative;width:{{ slotW }};height:{{ rootH }};background:var(--background);flex-shrink:0;font-family:var(--font-sans);font-feature-settings:'tnum' 1;color:var(--foreground)"
+      >
+        <!-- 收起态：64px 图标栏（红绿灯 10–62px 刚好放下） -->
+        <sc-if value="{{ showRail }}" hint-placeholder-val="{{ false }}">
+          <nav
+            aria-label="Primary"
+            style="position:absolute;inset:0;width:64px;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;padding:0 0 10px;background:var(--background)"
+          >
+            <!-- chrome=titlebar（桌面壳）：红绿灯 / 切换钮归窗口级标题栏 web-titlebar，侧栏不画顶行 -->
+            <sc-if value="{{ ownTopRow }}" hint-placeholder-val="{{ true }}">
+            <div
+              style="height:44px;width:100%;display:flex;align-items:center;justify-content:center;flex-shrink:0"
+            >
+              <sc-if value="{{ isDesktop }}" hint-placeholder-val="{{ true }}">
+                <svg data-artwork width="52" height="12" viewBox="0 0 52 12" aria-hidden="true"><circle cx="6" cy="6" r="6" fill="#ff5f57"></circle><circle cx="26" cy="6" r="6" fill="#febc2e"></circle><circle cx="46" cy="6" r="6" fill="#28c840"></circle></svg>
+              </sc-if>
+              <sc-if value="{{ isBrowser }}" hint-placeholder-val="{{ false }}">
+                <svg data-artwork
+                  width="24"
+                  height="24"
+                  viewBox="0 0 34 26"
+                  fill="none"
+                  aria-label="Berth"
+                >
+                  <g transform="translate(2,0) skewX(-14)">
+                    <rect
+                      x="9"
+                      y="6.5"
+                      width="16"
+                      height="4.6"
+                      rx="2.3"
+                      fill="#19c7c7"
+                    ></rect>
+                    <rect
+                      x="6"
+                      y="13.2"
+                      width="19"
+                      height="4.6"
+                      rx="2.3"
+                      fill="#12a0a0"
+                    ></rect>
+                    <rect
+                      x="10"
+                      y="19.9"
+                      width="13"
+                      height="4.6"
+                      rx="2.3"
+                      fill="#0a6e6e"
+                    ></rect>
+                  </g>
+                </svg>
+              </sc-if>
+            </div>
+            <button
+              type="button"
+              aria-label="Expand sidebar"
+              aria-keyshortcuts="Meta+Backslash"
+              onClick="{{ toggle }}"
+              onMouseEnter="{{ tips.expand.tipOn }}" onMouseLeave="{{ tipOff }}" onFocus="{{ tips.expand.tipNow }}" onBlur="{{ tipOff }}"
+              style="all:unset;cursor:pointer;position:relative;width:40px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)"
+              style-hover="background:var(--fill);color:var(--foreground)"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+                <path d="M9 3v18"></path>
+              </svg>
+              <sc-if value="{{ tips.expand.show }}" hint-placeholder-val="{{ false }}"><span class="type-label" role="tooltip" style="position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-control);background:var(--tooltip);color:var(--tooltip-foreground);font-weight:500;white-space:nowrap;box-shadow:var(--elevation-overlay)">{{ tips.expand.label }}<sc-if value="{{ tips.expand.meta }}" hint-placeholder-val="{{ false }}"><span style="font-weight:400;opacity:.6">{{ tips.expand.meta }}</span></sc-if></span></sc-if>
+            </button>
+            </sc-if>
+            <a
+              href="web-command.dc.html"
+              aria-label="Search · ⌘K"
+              onMouseEnter="{{ tips.search.tipOn }}" onMouseLeave="{{ tipOff }}" onFocus="{{ tips.search.tipNow }}" onBlur="{{ tipOff }}"
+              style="all:unset;cursor:pointer;position:relative;width:40px;height:32px;margin-top:2px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)"
+              style-hover="background:var(--fill);color:var(--foreground)"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <sc-if value="{{ tips.search.show }}" hint-placeholder-val="{{ false }}"><span class="type-label" role="tooltip" style="position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-control);background:var(--tooltip);color:var(--tooltip-foreground);font-weight:500;white-space:nowrap;box-shadow:var(--elevation-overlay)">{{ tips.search.label }}<sc-if value="{{ tips.search.meta }}" hint-placeholder-val="{{ false }}"><span style="font-weight:400;opacity:.6">{{ tips.search.meta }}</span></sc-if></span></sc-if>
+            </a>
+            <div
+              style="width:24px;height:1px;margin:10px 0;background:var(--border)"
+            ></div>
+            <div
+              style="display:flex;flex-direction:column;align-items:center;gap:4px"
+            >
+              <sc-for list="{{ nav }}" as="n" hint-placeholder-count="7">
+                <a
+ href="{{ n.href }}"
+
+                  aria-label="{{ n.label }}"
+                  onMouseEnter="{{ n.tipOn }}" onMouseLeave="{{ tipOff }}" onFocus="{{ n.tipNow }}" onBlur="{{ tipOff }}"
+                  style="all:unset;cursor:pointer;position:relative;width:40px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-container);background:{{ n.bg }};color:{{ n.fg }}"
+                  style-hover="background:var(--fill);color:var(--foreground)"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="{{ n.d1 }}"></path>
+                    <path d="{{ n.d2 }}"></path>
+                    <path d="{{ n.d3 }}"></path>
+                    <path d="{{ n.d4 }}"></path>
+                    <path d="{{ n.d5 }}"></path>
+                    <path d="{{ n.d6 }}"></path>
+                  </svg>
+                  <sc-if value="{{ n.dot }}" hint-placeholder-val="{{ false }}"
+                    ><span
+                      style="position:absolute;top:7px;right:8px;width:6px;height:6px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 2px var(--background)"
+                    ></span
+                  ></sc-if>
+                  <sc-if value="{{ n.tipShow }}" hint-placeholder-val="{{ false }}"><span class="type-label" role="tooltip" style="position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-control);background:var(--tooltip);color:var(--tooltip-foreground);font-weight:500;white-space:nowrap;box-shadow:var(--elevation-overlay)">{{ n.label }}<sc-if value="{{ n.tipMeta }}" hint-placeholder-val="{{ false }}"><span style="font-weight:400;opacity:.6">{{ n.tipMeta }}</span></sc-if></span></sc-if>
+                </a>
+              </sc-for>
+            </div>
+            <div
+              style="width:24px;height:1px;margin:10px 0;background:var(--border)"
+            ></div>
+            <div
+              style="display:flex;flex-direction:column;align-items:center;gap:6px"
+            >
+              <sc-for list="{{ bots }}" as="b" hint-placeholder-count="4">
+                <a
+ href="{{ b.href }}"
+
+                  aria-label="{{ b.ariaLabel }}"
+                  onClick="{{ b.open }}"
+                  onMouseEnter="{{ b.tipOn }}" onMouseLeave="{{ tipOff }}" onFocus="{{ b.tipNow }}" onBlur="{{ tipOff }}"
+                  style="all:unset;cursor:pointer;position:relative;width:40px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-container);background:{{ b.bg }}"
+                  style-hover="background:var(--fill)"
+                >
+                  <dc-import
+                    name="MobileBotAvatar"
+                    shape="{{ b.shape }}"
+                    color="{{ b.color }}"
+                    size="{{ 26 }}"
+                    hint-size="26px,26px"
+                  ></dc-import>
+                  <sc-if
+                    value="{{ b.unread }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><span
+                      style="position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 2px var(--background)"
+                    ></span
+                  ></sc-if>
+                  <sc-if value="{{ b.warn }}" hint-placeholder-val="{{ false }}"
+                    ><span
+                      style="position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:var(--radius-full);background:var(--warning);box-shadow:0 0 0 2px var(--background)"
+                    ></span
+                  ></sc-if>
+                  <sc-if value="{{ b.tipShow }}" hint-placeholder-val="{{ false }}"><span class="type-label" role="tooltip" style="position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-control);background:var(--tooltip);color:var(--tooltip-foreground);font-weight:500;white-space:nowrap;box-shadow:var(--elevation-overlay)">{{ b.name }}<sc-if value="{{ b.tipMeta }}" hint-placeholder-val="{{ false }}"><span style="font-weight:400;opacity:.6">{{ b.tipMeta }}</span></sc-if></span></sc-if>
+                </a>
+              </sc-for>
+              <sc-for list="{{ dmsRail }}" as="d" hint-placeholder-count="3">
+                <a href="{{ d.href }}" aria-label="{{ d.aria }}" onMouseEnter="{{ d.tipOn }}" onMouseLeave="{{ tipOff }}" onFocus="{{ d.tipNow }}" onBlur="{{ tipOff }}" style="all:unset;cursor:pointer;position:relative;width:40px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-container);background:{{ d.bg }}" style-hover="background:var(--fill)">
+                  <sc-if value="{{ d.groupCoin }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position:relative;width:26px;height:26px;flex-shrink:0"><span class="type-caption" style="width:26px;height:26px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ d.coinBg }};color:var(--on-fill);font-weight:600">{{ d.coinLabel }}</span><span aria-hidden="true" style="position:absolute;right:-4px;bottom:-4px;width:11px;height:11px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 1.5px var(--background);display:flex;align-items:center;justify-content:center;color:var(--on-fill)"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span></span></sc-if><sc-if value="{{ d.groupPeople }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width:26px;height:26px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path></svg></span></sc-if><sc-if value="{{ d.person }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" class="type-caption" style="width:26px;height:26px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ d.avatar }};color:var(--foreground);font-weight:600">{{ d.initial }}</span></sc-if>
+                  <sc-if value="{{ d.unread }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 2px var(--background)"></span></sc-if>
+                  <sc-if value="{{ d.tipShow }}" hint-placeholder-val="{{ false }}"><span class="type-label" role="tooltip" style="position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-control);background:var(--tooltip);color:var(--tooltip-foreground);font-weight:500;white-space:nowrap;box-shadow:var(--elevation-overlay)">{{ d.name }}<sc-if value="{{ d.tipMeta }}" hint-placeholder-val="{{ false }}"><span style="font-weight:400;opacity:.6">{{ d.tipMeta }}</span></sc-if></span></sc-if>
+                </a>
+              </sc-for>
+              <div style="position:relative">
+              <button
+                type="button"
+                aria-label="New bot"
+                aria-haspopup="menu"
+                aria-expanded="{{ newOpen }}"
+                onClick="{{ toggleNew }}"
+                onMouseEnter="{{ tips.newBot.tipOn }}" onMouseLeave="{{ tipOff }}" onFocus="{{ tips.newBot.tipNow }}" onBlur="{{ tipOff }}"
+                style="all:unset;cursor:pointer;position:relative;width:40px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-container);color:var(--muted-foreground)"
+                style-hover="background:var(--fill);color:var(--foreground)"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12h14"></path>
+                  <path d="M12 5v14"></path>
+                </svg>
+                <sc-if value="{{ tips.newBot.show }}" hint-placeholder-val="{{ false }}"><span class="type-label" role="tooltip" style="position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-control);background:var(--tooltip);color:var(--tooltip-foreground);font-weight:500;white-space:nowrap;box-shadow:var(--elevation-overlay)">{{ tips.newBot.label }}<sc-if value="{{ tips.newBot.meta }}" hint-placeholder-val="{{ false }}"><span style="font-weight:400;opacity:.6">{{ tips.newBot.meta }}</span></sc-if></span></sc-if>
+              </button>
+              <sc-if value="{{ newOpen }}" hint-placeholder-val="{{ false }}"><div class="type-body-lg" role="menu" data-level="elevated" aria-label="New" style="position:absolute;left:calc(100% + 10px);top:0;z-index:60;width:220px;box-sizing:border-box;padding:6px;border-radius:var(--radius-surface);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring)"><a href="web-bot-new.dc.html" role="menuitem" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);color:var(--foreground)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg><span style="flex:1">New bot</span></a><a href="web-bot-templates.dc.html" role="menuitem" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);color:var(--foreground)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path></svg><span style="flex:1">Browse templates</span></a></div></sc-if>
+              </div>
+            </div>
+            <div style="flex:1"></div>
+            <sc-if value="{{ connected }}" hint-placeholder-val="{{ true }}">
+              <button
+                type="button"
+                aria-label="Account"
+                onClick="{{ toggleMenu }}"
+                onMouseEnter="{{ tips.account.tipOn }}" onMouseLeave="{{ tipOff }}" onFocus="{{ tips.account.tipNow }}" onBlur="{{ tipOff }}"
+                style="all:unset;cursor:pointer;position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-container)"
+                style-hover="background:var(--fill)"
+              >
+                <span class="type-caption"
+                  style="width:30px;height:30px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);font-weight:600;color:var(--foreground)"
+                  >{{ initials }}</span
+                >
+                <sc-if value="{{ tips.account.show }}" hint-placeholder-val="{{ false }}"><span class="type-label" role="tooltip" style="position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-control);background:var(--tooltip);color:var(--tooltip-foreground);font-weight:500;white-space:nowrap;box-shadow:var(--elevation-overlay)">{{ tips.account.label }}<sc-if value="{{ tips.account.meta }}" hint-placeholder-val="{{ false }}"><span style="font-weight:400;opacity:.6">{{ tips.account.meta }}</span></sc-if></span></sc-if>
+              </button>
+            </sc-if>
+            <sc-if
+              value="{{ disconnected }}"
+              hint-placeholder-val="{{ false }}"
+            >
+              <a
+ href="{{ connectHref }}"
+
+                aria-label="Log in"
+                onClick="{{ connect }}"
+                onMouseEnter="{{ tips.login.tipOn }}" onMouseLeave="{{ tipOff }}" onFocus="{{ tips.login.tipNow }}" onBlur="{{ tipOff }}"
+                style="all:unset;cursor:pointer;position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-container);background:var(--primary);color:var(--primary-foreground)"
+                style-hover="opacity:.9"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                  <path d="m10 17 5-5-5-5"></path>
+                  <path d="M15 12H3"></path>
+                </svg>
+                <sc-if value="{{ tips.login.show }}" hint-placeholder-val="{{ false }}"><span class="type-label" role="tooltip" style="position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:var(--radius-control);background:var(--tooltip);color:var(--tooltip-foreground);font-weight:500;white-space:nowrap;box-shadow:var(--elevation-overlay)">{{ tips.login.label }}<sc-if value="{{ tips.login.meta }}" hint-placeholder-val="{{ false }}"><span style="font-weight:400;opacity:.6">{{ tips.login.meta }}</span></sc-if></span></sc-if>
+              </a>
+            </sc-if>
+          </nav>
+        </sc-if>
+
+        <!-- 展开态 248px；收起 / 展开只走顶部按钮与 ⌘\（不做悬停浮出） -->
+        <sc-if value="{{ showFull }}" hint-placeholder-val="{{ true }}">
+          <nav
+            aria-label="Primary"
+            style="position:absolute;top:0;left:0;bottom:0;width:248px;z-index:40;display:flex;flex-direction:column;box-sizing:border-box;padding:0 8px 8px;background:var(--background)"
+          >
+            <sc-if value="{{ ownTopRow }}" hint-placeholder-val="{{ true }}">
+            <div
+              style="height:44px;display:flex;align-items:center;flex-shrink:0;padding:0 2px 0 6px"
+            >
+              <sc-if value="{{ isDesktop }}" hint-placeholder-val="{{ true }}">
+                <svg data-artwork width="52" height="12" viewBox="0 0 52 12" aria-hidden="true" style="margin-left:-4px"><circle cx="6" cy="6" r="6" fill="#ff5f57"></circle><circle cx="26" cy="6" r="6" fill="#febc2e"></circle><circle cx="46" cy="6" r="6" fill="#28c840"></circle></svg>
+              </sc-if>
+              <sc-if value="{{ isBrowser }}" hint-placeholder-val="{{ false }}">
+                <svg data-artwork
+                  width="80"
+                  height="22"
+                  viewBox="0 0 34 26"
+                  fill="none"
+                  aria-label="Berth"
+                  style="width:22px"
+                >
+                  <g transform="translate(2,0) skewX(-14)">
+                    <rect
+                      x="9"
+                      y="6.5"
+                      width="16"
+                      height="4.6"
+                      rx="2.3"
+                      fill="#19c7c7"
+                    ></rect>
+                    <rect
+                      x="6"
+                      y="13.2"
+                      width="19"
+                      height="4.6"
+                      rx="2.3"
+                      fill="#12a0a0"
+                    ></rect>
+                    <rect
+                      x="10"
+                      y="19.9"
+                      width="13"
+                      height="4.6"
+                      rx="2.3"
+                      fill="#0a6e6e"
+                    ></rect>
+                  </g>
+                </svg>
+                <span class="type-body-lg"
+                  style="margin-left:6px;font-weight:600;letter-spacing:-0.01em"
+                  >Berth</span
+                >
+              </sc-if>
+              <div style="flex:1"></div>
+              <button
+                type="button"
+                aria-label="{{ toggleLabel }}"
+                title="{{ toggleLabel }}"
+                onClick="{{ toggle }}"
+                style="all:unset;cursor:pointer;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)"
+                style-hover="background:var(--fill);color:var(--foreground)"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+                  <path d="M9 3v18"></path>
+                </svg>
+              </button>
+            </div>
+            </sc-if>
+
+            <a class="type-body-lg" href="web-command.dc.html"
+              style="all:unset;cursor:pointer;box-sizing:border-box;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill-2);color:var(--muted-foreground)"
+              style-hover="background:var(--fill)"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <span style="flex:1">Search</span>
+              <span class="type-caption"
+                style="padding:0 5px;border-radius:var(--radius-control);background:var(--background);color:var(--muted-foreground)"
+                >⌘K</span
+              >
+            </a>
+
+            <div
+              style="display:flex;flex-direction:column;gap:1px;margin-top:10px"
+            >
+              <sc-for list="{{ nav }}" as="n" hint-placeholder-count="7">
+                <a class="type-body-lg"
+ href="{{ n.href }}"
+
+
+                  style="all:unset;cursor:pointer;box-sizing:border-box;height:34px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-control);font-weight:{{ n.weight }};background:{{ n.bg }};color:{{ n.fg }}"
+                  style-hover="background:var(--fill);color:var(--foreground)"
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex-shrink:0"
+                  >
+                    <path d="{{ n.d1 }}"></path>
+                    <path d="{{ n.d2 }}"></path>
+                    <path d="{{ n.d3 }}"></path>
+                    <path d="{{ n.d4 }}"></path>
+                    <path d="{{ n.d5 }}"></path>
+                    <path d="{{ n.d6 }}"></path>
+                  </svg>
+                  <span style="flex:1">{{ n.label }}</span>
+                  <sc-if value="{{ n.dot }}" hint-placeholder-val="{{ false }}"
+                    ><span
+                      style="width:6px;height:6px;border-radius:var(--radius-full);background:var(--info)"
+                    ></span
+                  ></sc-if>
+                </a>
+              </sc-for>
+            </div>
+
+            <div style="position:relative;display:flex;align-items:center;height:28px;margin-top:16px;padding:0 4px 0 10px">
+              <span class="type-label" style="flex:1;color:var(--muted-foreground)">Chats</span>
+              <sc-if value="{{ connected }}" hint-placeholder-val="{{ true }}"><a href="web-dm-new.dc.html" aria-label="New message" title="New message" style="all:unset;cursor:pointer;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"></path><path d="M12 8v6"></path><path d="M9 11h6"></path></svg></a></sc-if>
+            </div>
+            <!-- 筛选五档（BERTH-2148 定稿，Groups 档 BERTH-2315）：All = Bots + 已接受私信 + 已加入的群；Groups = 只看群 + 发现群；Requests = 群邀请 + 请求 + 可能是垃圾三段，计数 = 三段合计 -->
+            <sc-if value="{{ connected }}" hint-placeholder-val="{{ true }}"><div role="radiogroup" aria-label="Show" style="display:flex;gap:2px;margin:4px 4px 6px;padding:2px;border-radius:var(--radius-control);background:var(--fill-2)">
+              <sc-for list="{{ chatFilters }}" as="f" hint-placeholder-count="5"><button type="button" role="radio" aria-checked="{{ f.on }}" onClick="{{ f.pick }}" style="all:unset;cursor:pointer;flex:1 1 auto;min-width:0;box-sizing:border-box;padding:0 4px;height:22px;display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;border-radius:calc(var(--radius-control) - 2px);background:{{ f.bg }};color:{{ f.fg }}" style-hover="color:var(--foreground)"><span class="type-caption" style="font-weight:500">{{ f.label }}</span><sc-if value="{{ f.count }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground)">{{ f.count }}</span></sc-if></button></sc-for>
+            </div></sc-if>
+            <!-- Chats 区整体滚动（Bots 段不单独限高）：筛选条以下的 Bots / 群邀请 / 会话 / 可能是垃圾各段一起滚；底沿渐隐，滚到底栏账户卡下面而不是硬截半行 -->
+            <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;margin:0 -8px;padding:0 8px 16px;-webkit-mask-image:linear-gradient(to bottom, black calc(100% - 28px), transparent);mask-image:linear-gradient(to bottom, black calc(100% - 28px), transparent)">
+            <sc-if value="{{ showBots }}" hint-placeholder-val="{{ true }}"><div
+              style="position:relative;display:flex;align-items:center;height:28px;margin-top:4px;padding:0 4px 0 10px"
+            >
+              <span class="type-label"
+                style="flex:1;color:var(--muted-foreground)"
+                >Bots</span
+              >
+              <button
+                type="button"
+                aria-label="New bot"
+                title="New bot"
+                aria-haspopup="menu"
+                aria-expanded="{{ newOpen }}"
+                onClick="{{ toggleNew }}"
+                style="all:unset;cursor:pointer;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)"
+                style-hover="background:var(--fill);color:var(--foreground)"
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12h14"></path>
+                  <path d="M12 5v14"></path>
+                </svg>
+              </button>
+              <sc-if value="{{ newOpen }}" hint-placeholder-val="{{ false }}"><div class="type-body-lg" role="menu" data-level="elevated" aria-label="New" style="position:absolute;right:4px;top:30px;z-index:60;width:220px;box-sizing:border-box;padding:6px;border-radius:var(--radius-surface);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring)"><a href="web-bot-new.dc.html" role="menuitem" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);color:var(--foreground)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg><span style="flex:1">New bot</span></a><a href="web-bot-templates.dc.html" role="menuitem" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);color:var(--foreground)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path></svg><span style="flex:1">Browse templates</span></a></div></sc-if>
+            </div>
+            <div
+              style="display:flex;flex-direction:column;gap:1px"
+            >
+              <sc-for list="{{ bots }}" as="b" hint-placeholder-count="4">
+                <a class="type-body-lg"
+ href="{{ b.href }}"
+
+                  onClick="{{ b.open }}"
+                  style="all:unset;cursor:pointer;box-sizing:border-box;height:34px;display:flex;align-items:center;gap:10px;padding:0 10px 0 8px;border-radius:var(--radius-control);background:{{ b.bg }};color:var(--foreground)"
+                  style-hover="background:var(--fill)"
+                >
+                  <dc-import
+                    name="MobileBotAvatar"
+                    shape="{{ b.shape }}"
+                    color="{{ b.color }}"
+                    size="{{ 20 }}"
+                    hint-size="20px,20px"
+                  ></dc-import>
+                  <span
+                    style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ b.weight }}"
+                    >{{ b.name }}</span
+                  >
+                  <sc-if
+                    value="{{ b.unread }}"
+                    hint-placeholder-val="{{ false }}"
+                    ><span
+                      style="width:6px;height:6px;border-radius:var(--radius-full);background:var(--info)"
+                    ></span
+                  ></sc-if>
+                  <sc-if value="{{ b.warn }}" hint-placeholder-val="{{ false }}"
+                    ><span
+                      title="Model key needs attention"
+                      style="width:6px;height:6px;border-radius:var(--radius-full);background:var(--warning)"
+                    ></span
+                  ></sc-if>
+                </a>
+              </sc-for>
+            </div></sc-if>
+            <sc-if value="{{ showInvites }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;height:28px;margin-top:8px;padding:0 4px 0 10px"><span class="type-label" style="flex:1;color:var(--muted-foreground)">Group invites</span></div>
+            <!-- 群邀请（ADR-0281 §2）：群资料 + 邀请人 + Accept / Decline；不计未读、不推送；点群名进群页访客态 -->
+            <div style="display:flex;flex-direction:column;gap:1px">
+              <sc-for list="{{ invites }}" as="g" hint-placeholder-count="1">
+                <div style="display:flex;flex-direction:column;gap:6px;padding:8px">
+                  <a href="web-chats-groups.dc.html" aria-label="{{ g.aria }}" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;min-width:0">
+                    <span aria-hidden="true" style="width:28px;height:28px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path></svg></span>
+                    <span style="flex:1;min-width:0;display:flex;flex-direction:column">
+                      <span style="display:flex;align-items:center;gap:4px;min-width:0"><span class="type-body" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">{{ g.name }}</span><span class="type-caption" style="flex-shrink:0;color:var(--muted-foreground)">{{ g.time }}</span></span>
+                      <span class="type-caption" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ g.meta }}</span>
+                      <span class="type-caption" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ g.invitedBy }}</span>
+                    </span>
+                  </a>
+                  <div style="display:flex;gap:6px;padding-left:38px">
+                    <button type="button" aria-label="{{ g.acceptAria }}" style="all:unset;cursor:pointer;box-sizing:border-box;height:28px;padding:0 10px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground)"><span class="type-label" style="font-weight:500">Accept</span></button>
+                    <button type="button" aria-label="{{ g.declineAria }}" style="all:unset;cursor:pointer;box-sizing:border-box;height:28px;padding:0 10px;display:flex;align-items:center;border-radius:var(--radius-control);color:var(--foreground)" style-hover="background:var(--fill)"><span class="type-label" style="font-weight:500">Decline</span></button>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+            </sc-if>
+            <sc-if value="{{ showDms }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;align-items:center;height:28px;margin-top:8px;padding:0 4px 0 10px"><span class="type-label" style="flex:1;color:var(--muted-foreground)">{{ dmTitle }}</span></div>
+            <div style="display:flex;flex-direction:column;gap:1px">
+              <sc-for list="{{ dms }}" as="d" hint-placeholder-count="3">
+                <div style="position:relative">
+                  <a href="{{ d.href }}" aria-label="{{ d.aria }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:6px 28px 6px 8px;border-radius:var(--radius-control);background:{{ d.bg }};color:var(--foreground)" style-hover="background:var(--fill)">
+                    <sc-if value="{{ d.groupCoin }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position:relative;width:20px;height:20px;flex-shrink:0"><span class="type-caption" style="width:20px;height:20px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ d.coinBg }};color:var(--on-fill);font-weight:600">{{ d.coinLabel }}</span><span aria-hidden="true" style="position:absolute;right:-4px;bottom:-4px;width:9px;height:9px;border-radius:var(--radius-full);background:var(--info);box-shadow:0 0 0 1.5px var(--background);display:flex;align-items:center;justify-content:center;color:var(--on-fill)"><svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span></span></sc-if><sc-if value="{{ d.groupPeople }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width:20px;height:20px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path></svg></span></sc-if><sc-if value="{{ d.person }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" class="type-caption" style="width:20px;height:20px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ d.avatar }};color:var(--foreground);font-weight:600">{{ d.initial }}</span></sc-if>
+                    <span style="flex:1;min-width:0;display:flex;flex-direction:column">
+                      <span style="display:flex;align-items:center;gap:4px;min-width:0">
+                        <sc-if value="{{ d.pinned }}" hint-placeholder-val="{{ false }}"><span title="Pinned" style="display:flex;color:var(--muted-foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg></span></sc-if>
+                        <span class="type-body" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ d.weight }}">{{ d.name }}</span>
+                        <sc-if value="{{ d.muted }}" hint-placeholder-val="{{ false }}"><span title="Muted" style="display:flex;color:var(--muted-foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg></span></sc-if>
+                        <sc-if value="{{ d.archived }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="flex-shrink:0;padding:0 5px;border-radius:var(--radius-full);background:var(--fill-2);color:var(--muted-foreground)">Archived</span></sc-if>
+                        <span style="flex:1"></span>
+                        <span class="type-caption" style="flex-shrink:0;color:var(--muted-foreground)">{{ d.time }}</span>
+                      </span>
+                      <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                        <span class="type-caption" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ d.preview }}</span>
+                        <sc-if value="{{ d.count }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="min-width:16px;box-sizing:border-box;padding:0 4px;border-radius:var(--radius-full);background:var(--primary);color:var(--primary-foreground);text-align:center;font-weight:600">{{ d.count }}</span></sc-if>
+                        <sc-if value="{{ d.dot }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width:7px;height:7px;flex-shrink:0;border-radius:var(--radius-full);background:var(--info)"></span></sc-if>
+                      </span>
+                    </span>
+                  </a>
+                  <sc-if value="{{ d.showMore }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Conversation actions" aria-haspopup="menu" aria-expanded="{{ d.menuOpen }}" onClick="{{ d.toggleMenu }}" style="all:unset;cursor:pointer;position:absolute;top:6px;right:4px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground);background:{{ d.moreBg }}" style-hover="background:var(--fill);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M5 12h.01"></path><path d="M12 12h.01"></path><path d="M19 12h.01"></path></svg></button></sc-if>
+                  <sc-if value="{{ d.menuOpen }}" hint-placeholder-val="{{ false }}"><div role="menu" data-level="elevated" aria-label="Conversation actions" class="type-body-lg" style="position:absolute;right:4px;top:32px;z-index:60;width:200px;box-sizing:border-box;padding:6px;border-radius:var(--radius-surface);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring)">
+                    <button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg><span style="flex:1">{{ d.pinLabel }}</span></button>
+                    <sc-if value="{{ d.notMuted }}" hint-placeholder-val="{{ true }}"><button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg><span style="flex:1">Mute for 1 hour</span></button><button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg><span style="flex:1">Mute for 8 hours</span></button><button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg><span style="flex:1">Mute forever</span></button></sc-if>
+                    <sc-if value="{{ d.muted }}" hint-placeholder-val="{{ false }}"><button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg><span style="flex:1">Unmute</span></button></sc-if>
+                    <div style="height:1px;margin:4px -6px;background:var(--overlay-border)"></div>
+                    <button type="button" onClick="{{ closeDmMenu }}" role="menuitem" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);color:var(--destructive)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:currentColor"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg><span style="flex:1">Clear history…</span></button>
+                  </div></sc-if>
+                </div>
+              </sc-for>
+              <sc-if value="{{ groupsEmpty }}" hint-placeholder-val="{{ false }}"><p class="type-label" style="margin:0;padding:12px 10px;color:var(--muted-foreground)">No groups yet.</p></sc-if>
+              <sc-if value="{{ showDiscover }}" hint-placeholder-val="{{ false }}"><a href="web-group-directory.dc.html" aria-current="{{ discoverCurrent }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;padding:6px 28px 6px 8px;border-radius:var(--radius-control);color:var(--foreground);background:{{ discoverBg }}" style-hover="background:var(--fill)"><span aria-hidden="true" style="width:20px;height:20px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path></svg></span><span class="type-body" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Discover groups</span></a></sc-if>
+            </div>
+            </sc-if>
+            <sc-if value="{{ showSpam }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;height:28px;margin-top:8px;padding:0 4px 0 10px"><span class="type-label" style="flex:1;color:var(--muted-foreground)">Possible spam</span></div>
+            <div style="display:flex;flex-direction:column;gap:1px">
+              <sc-for list="{{ spam }}" as="d" hint-placeholder-count="1">
+                <div style="position:relative">
+                  <a href="{{ d.href }}" aria-label="{{ d.aria }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:6px 28px 6px 8px;border-radius:var(--radius-control);background:{{ d.bg }};color:var(--foreground)" style-hover="background:var(--fill)">
+                    <span aria-hidden="true" class="type-caption" style="width:20px;height:20px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ d.avatar }};color:var(--foreground);font-weight:600">{{ d.initial }}</span>
+                    <span style="flex:1;min-width:0;display:flex;flex-direction:column">
+                      <span style="display:flex;align-items:center;gap:4px;min-width:0">
+                        <sc-if value="{{ d.pinned }}" hint-placeholder-val="{{ false }}"><span title="Pinned" style="display:flex;color:var(--muted-foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg></span></sc-if>
+                        <span class="type-body" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:{{ d.weight }}">{{ d.name }}</span>
+                        <sc-if value="{{ d.muted }}" hint-placeholder-val="{{ false }}"><span title="Muted" style="display:flex;color:var(--muted-foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg></span></sc-if>
+                        <span style="flex:1"></span>
+                        <span class="type-caption" style="flex-shrink:0;color:var(--muted-foreground)">{{ d.time }}</span>
+                      </span>
+                      <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                        <span class="type-caption" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ d.preview }}</span>
+                        <sc-if value="{{ d.count }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="min-width:16px;box-sizing:border-box;padding:0 4px;border-radius:var(--radius-full);background:var(--primary);color:var(--primary-foreground);text-align:center;font-weight:600">{{ d.count }}</span></sc-if>
+                      </span>
+                    </span>
+                  </a>
+                  <sc-if value="{{ d.showMore }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Conversation actions" aria-haspopup="menu" aria-expanded="{{ d.menuOpen }}" onClick="{{ d.toggleMenu }}" style="all:unset;cursor:pointer;position:absolute;top:6px;right:4px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground);background:{{ d.moreBg }}" style-hover="background:var(--fill);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0"><path d="M5 12h.01"></path><path d="M12 12h.01"></path><path d="M19 12h.01"></path></svg></button></sc-if>
+                  <sc-if value="{{ d.menuOpen }}" hint-placeholder-val="{{ false }}"><div role="menu" data-level="elevated" aria-label="Conversation actions" class="type-body-lg" style="position:absolute;right:4px;top:32px;z-index:60;width:200px;box-sizing:border-box;padding:6px;border-radius:var(--radius-surface);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring)">
+                    <button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg><span style="flex:1">{{ d.pinLabel }}</span></button>
+                    <sc-if value="{{ d.notMuted }}" hint-placeholder-val="{{ true }}"><button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg><span style="flex:1">Mute for 1 hour</span></button><button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg><span style="flex:1">Mute for 8 hours</span></button><button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg><span style="flex:1">Mute forever</span></button></sc-if>
+                    <sc-if value="{{ d.muted }}" hint-placeholder-val="{{ false }}"><button type="button" role="menuitem" onClick="{{ closeDmMenu }}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"></path><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path><path d="m2 2 20 20"></path></svg><span style="flex:1">Unmute</span></button></sc-if>
+                    <div style="height:1px;margin:4px -6px;background:var(--overlay-border)"></div>
+                    <button type="button" onClick="{{ closeDmMenu }}" role="menuitem" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);color:var(--destructive)" style-hover="background:var(--fill)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:currentColor"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg><span style="flex:1">Clear history…</span></button>
+                  </div></sc-if>
+                </div>
+              </sc-for>
+            </div>
+            </sc-if>
+
+            </div>
+
+            <sc-if value="{{ connected }}" hint-placeholder-val="{{ true }}">
+              <button
+                type="button"
+                onClick="{{ toggleMenu }}"
+                style="all:unset;cursor:pointer;box-sizing:border-box;height:48px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:var(--radius-container);background:{{ acctBg }}"
+                style-hover="background:var(--fill)"
+              >
+                <span class="type-caption"
+                  style="width:30px;height:30px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);font-weight:600"
+                  >{{ initials }}</span
+                >
+                <span
+                  style="flex:1;min-width:0;display:flex;flex-direction:column"
+                >
+                  <span class="type-body-lg"
+                    style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+                    >{{ shortAddr }}</span
+                  >
+                  <span class="type-label"
+                    style="color:var(--muted-foreground)"
+                    >{{ network }} · {{ equity }}</span
+                  >
+                </span>
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  style="flex-shrink:0;color:var(--muted-foreground)"
+                >
+                  <path d="m7 15 5 5 5-5"></path>
+                  <path d="m7 9 5-5 5 5"></path>
+                </svg>
+              </button>
+            </sc-if>
+            <sc-if
+              value="{{ disconnected }}"
+              hint-placeholder-val="{{ false }}"
+            >
+              <div
+                style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--radius-container);background:var(--card)"
+              >
+                <span class="type-body-lg"
+                  style="font-weight:500"
+                  >Log in to trade and use Bots</span
+                >
+                <span class="type-label"
+                  style="color:var(--muted-foreground)"
+                  >Scan with the Berth App on your phone.</span
+                >
+                <a class="type-body-lg"
+ href="{{ connectHref }}"
+
+                  onClick="{{ connect }}"
+                  style="all:unset;cursor:pointer;box-sizing:border-box;height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:500"
+                  style-hover="opacity:.9"
+                >
+                  Log in
+                </a>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;height:36px;padding:0 4px 0 8px">
+                <div style="flex:1;display:flex;padding:2px;border-radius:var(--radius-control);background:var(--fill-2)">
+                  <sc-for list="{{ themes }}" as="t" hint-placeholder-count="3">
+                    <button class="type-label"
+                      type="button"
+                      onClick="{{ t.pick }}"
+                      style="all:unset;cursor:pointer;flex:1;height:22px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:{{ t.bg }};color:{{ t.fg }}"
+                    >
+                      {{ t.label }}
+                    </button>
+                  </sc-for>
+                </div>
+                <a class="type-label"
+                  href="#"
+                  aria-label="Language · English"
+                  onClick="{{ noop }}"
+                  style="all:unset;cursor:pointer;height:26px;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:var(--radius-control);color:var(--muted-foreground)"
+                  style-hover="background:var(--fill);color:var(--foreground)"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"></path><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>EN
+                </a>
+              </div>
+            </sc-if>
+          </nav>
+        </sc-if>
+
+        <!-- 账户菜单：从账户条向上弹出 -->
+        <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+          <div class="type-body-lg"
+            role="menu"
+            data-level="elevated"
+            style="position:absolute;left:{{ menuLeft }};bottom:62px;z-index:60;width:248px;box-sizing:border-box;padding:6px;border-radius:var(--radius-surface);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring)"
+          >
+            <div
+              style="display:flex;flex-direction:column;gap:10px;padding:10px 10px 12px"
+            >
+              <div style="display:flex;flex-direction:column;gap:2px">
+                <span class="type-label"
+                  style="color:var(--muted-foreground)"
+                  >Account equity</span
+                >
+                <span class="type-headline"
+                  style="font-weight:500"
+                  >{{ equity }}</span
+                >
+              </div>
+              <div
+                style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:8px"
+              >
+                <a class="type-label"
+ href="{{ walletHref }}"
+
+                  onClick="{{ deposit }}"
+                  style="all:unset;cursor:pointer;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:500"
+                  style-hover="opacity:.9"
+                >
+                  Deposit
+                </a>
+                <a class="type-label"
+ href="{{ walletHref }}"
+
+                  onClick="{{ withdraw }}"
+                  style="all:unset;cursor:pointer;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:var(--fill-2);color:var(--foreground);font-weight:500"
+                  style-hover="opacity:.8"
+                >
+                  Withdraw
+                </a>
+              </div>
+            </div>
+            <div
+              style="height:1px;margin:0 4px 4px;background:var(--overlay-border)"
+            ></div>
+            <sc-for list="{{ menuRows }}" as="m" hint-placeholder-count="4">
+              <a
+ href="{{ m.href }}"
+
+                role="menuitem"
+                onClick="{{ m.go }}"
+                style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);color:var(--foreground)"
+                style-hover="background:var(--fill)"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  style="flex-shrink:0;color:var(--muted-foreground)"
+                >
+                  <path d="{{ m.d1 }}"></path>
+                  <path d="{{ m.d2 }}"></path>
+                  <path d="{{ m.d3 }}"></path>
+                  <path d="{{ m.d4 }}"></path>
+                </svg>
+                <span style="flex:1">{{ m.label }}</span>
+                <span class="type-label" style="color:var(--muted-foreground)"
+                  >{{ m.meta }}</span
+                >
+              </a>
+            </sc-for>
+            <div
+              style="height:1px;margin:4px;background:var(--overlay-border)"
+            ></div>
+            <button
+              type="button"
+              role="menuitem"
+              onClick="{{ logout }}"
+              style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--radius-overlay-item);color:var(--muted-foreground)"
+              style-hover="background:var(--fill);color:var(--short)"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex-shrink:0"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <path d="m16 17 5-5-5-5"></path>
+                <path d="M21 12H9"></path>
+              </svg>
+              <span>Log out</span>
+            </button>
+          </div>
+        </sc-if>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"$preview":{"width":248,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"mode":{"editor":"enum","options":["auto","expanded","rail"],"default":"auto"},"tipDemo":{"editor":"enum","options":["none","expand","search","bot","strategies","markets","trade","portfolio","earn","leaderboard","Morning Brief","Risk Watch","HYPE Desk","Trade Review","newBot","account"],"default":"none"},"chrome":{"editor":"enum","options":["desktop","browser","titlebar"],"default":"desktop"},"active":{"editor":"enum","options":["bot","strategies","markets","trade","portfolio","earn","leaderboard"],"default":"bot"},"activeBot":{"editor":"enum","options":["none","Morning Brief","Risk Watch","HYPE Desk","Trade Review"],"default":"none"},"connected":{"editor":"boolean","default":true},"menuOpen":{"editor":"boolean","default":false},"newMenuOpen":{"editor":"boolean","default":false},"onBot":{"editor":null},"onToggle":{"editor":null},"onConnect":{"editor":null},"onDeposit":{"editor":null},"onWithdraw":{"editor":null},"onSettings":{"editor":null},"onLogout":{"editor":null},"fill":{"editor":null},"noBots":{"editor":"boolean","default":false},"chatFilter":{"editor":"enum","options":["all","bot","people","groups","requests"],"default":"all"},"groups":{"editor":"boolean","default":false},"discoverActive":{"editor":"boolean","default":false},"activeGroup":{"editor":"enum","options":["none","HYPE","Funding Flippers","BTC","ETH","PURR"],"default":"none"},"activeDm":{"editor":"enum","options":["none","Leo","Mia Chen","Kai","Nova","berth_support"],"default":"none"},"dmMenu":{"editor":"boolean","default":false},"account":{"editor":null}}'
+    >
+      // lucide 线性图标（与 @berth/uikit 同源），每个图标最多 6 段 path
+      const ICON = {
+        bot: ["M12 6V2H8", "m8 18-4 4V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2Z", "M2 12h2", "M9 11v2", "M15 11v2", "M20 12h2"],
+        // lucide square-function：策略脚本（Bot 下方一项，入口 web-strategies）
+        strategies: ["M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3", "M9 11.2h5.7", "", "", ""],
+        markets: ["M3 3v16a2 2 0 0 0 2 2h16", "M18 17V9", "M13 17V5", "M8 17v-3", "", ""],
+        trade: ["M9 5v4", "M7 10a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1z", "M9 15v2", "M17 3v2", "M15 6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1z", "M17 13v3"],
+        portfolio: ["M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z", "M21.21 15.89A10 10 0 1 1 8 2.83", "", "", "", ""],
+        earn: ["M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12z", "M18.09 10.37A6 6 0 1 1 10.34 18", "M7 6h1v4", "m16.71 13.88.7.71-2.82 2.82", "", ""],
+        leaderboard: ["M6 9H4.5a2.5 2.5 0 0 1 0-5H6", "M18 9h1.5a2.5 2.5 0 0 0 0-5H18", "M4 22h16", "M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22", "M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22", "M18 2H6v7a6 6 0 0 0 12 0V2Z"],
+      };
+      const MENU_ICON = {
+        devices: ["M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8", "M10 19v-3.96 3.15", "M7 19h5", "M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"],
+        referrals: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
+        fees: ["M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z", "M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8", "M12 17.5v-11", ""],
+        settings: ["M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "", ""],
+        profile: ["M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "", ""],
+        copy: ["M8 8h12v12H8z", "M4 16V4h12", "", ""],
+        faucet: ["M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z", "", "", ""],
+      };
+      // 一级导航直连各页面板（ADR-0199 六项 + Bot 下方的 Strategies）；Play 里 <a href> 切板
+      const PAGE_OF = { bot: "web-bot.dc.html", strategies: "web-strategies.dc.html", markets: "web-markets.dc.html", trade: "web-trade.dc.html", portfolio: "web-portfolio.dc.html", earn: "web-earn.dc.html", leaderboard: "web-leaderboard.dc.html" };
+      const NAV = [["bot", "Bot"], ["strategies", "Strategies"], ["markets", "Markets"], ["trade", "Trade"], ["portfolio", "Portfolio"], ["earn", "Earn"], ["leaderboard", "Leaderboard"]];
+      const BOTS = [
+        { name: "Morning Brief", shape: "bell", color: "amber", unread: true },
+        { name: "Risk Watch", shape: "shield", color: "indigo", warn: true },
+        { name: "HYPE Desk", shape: "whale", color: "blue" },
+        { name: "Trade Review", shape: "pie", color: "violet", unread: true },
+      ];
+      // 私信行（BERTH-2148）：PEOPLE = 已接受（primary），REQUESTS = 请求箱「Requests」，SPAM = 请求箱「Possible spam」
+      // 头像为数据色（--chart-*），实现取用户头像；请求 / 垃圾行不计未读（inboxState）
+      const PEOPLE = [
+        { name: "Leo", handle: "@leo", initial: "L", avatar: "linear-gradient(135deg, var(--chart-4), var(--chart-5))", pinned: true, count: 2, time: "10:58", preview: "Funding just flipped on HYPE. You still long?" },
+        { name: "Mia Chen", handle: "@miachen", initial: "M", avatar: "linear-gradient(135deg, var(--chart-1), var(--chart-2))", muted: true, time: "Yesterday", preview: "Photo" },
+        { name: "Kai", handle: "@kai", initial: "K", avatar: "linear-gradient(135deg, var(--chart-3), var(--chart-1))", time: "Sun", preview: "Message unsent" },
+      ];
+      const REQUESTS = [
+        { name: "Nova", handle: "@nova_trades", initial: "N", avatar: "linear-gradient(135deg, var(--chart-2), var(--chart-5))", time: "11:20", preview: "Saw your HYPE call on the leaderboard. How do you size into funding flips?", request: true },
+      ];
+      const SPAM = [
+        { name: "berth_support", handle: "@berth_support", initial: "B", avatar: "var(--fill-2)", time: "09:14", preview: "Your account is flagged. Verify at berth-secure.io", request: true },
+      ];
+      // 群条目（ADR-0281 §1 / §6，BERTH-2315）：groups=true 才出现（默认 = 还没加入群的账号）。一个群一行，未读按生效通知级别：
+      // all = 数字（上限 99+）、mentions = 有 @ 显示 @ 数否则点、none = 不显示（@ 数照显）；预览 = 「发送者: 正文」；归档群只读、不计新未读
+      // 排序按 activityAt（mentions / none = 我最后读 / 被 @ / 加入），故 BTC 消息更新却排在 Mia Chen 之下
+      // 群头像（第 1 批裁决）：自动群（token / outcome）= 币种徽标（--chart-* 数据色 + 缩写，同 web-command）+ 官方角标；自建群 = 人群图标
+      const GROUPS = [
+        { name: "HYPE", coin: ["H", 3], group: true, mentions: 2, time: "11:02", preview: "kai: Funding just flipped negative on HYPE, who’s still long?", after: "Leo" },
+        { name: "Funding Flippers", group: true, unreadAll: 128, time: "10:51", preview: "mia: Anyone fading this pump into the hourly?", after: "Leo" },
+        { name: "BTC", coin: ["B", 1], group: true, dot: true, time: "10:12", preview: "whale_watch: Bid wall at 80k just got pulled", after: "Mia Chen" },
+        { name: "ETH", coin: ["E", 2], group: true, muted: true, time: "09:30", preview: "Photo", after: "Kai" },
+        { name: "PURR", coin: ["P", 4], group: true, archived: true, time: "Oct 28", preview: "leo: gg, see you all in the next one", after: "Kai" },
+      ];
+      const INVITES = [
+        { name: "Alpha Desk", time: "10:20", meta: "Private group · 24 members", invitedBy: "Invited by Leo" },
+      ];
+      const BERTH_THEME_KEY = "berth-design-theme";
+      const BERTH_SIDEBAR_KEY = "berth-design-sidebar";
+      // 左栏收起 / 展开是全局一个状态：手动切过按记住的走；没切过按窗口宽度，<1440 收起
+      const berthSidebarRail = () => {
+        let v = null;
+        try { v = localStorage.getItem(BERTH_SIDEBAR_KEY); } catch (e) {}
+        if (v === "rail") return true;
+        if (v === "expanded") return false;
+        try { return window.innerWidth < 1440; } catch (e) { return false; }
+      };
+      const berthSidebarSet = rail => { try { localStorage.setItem(BERTH_SIDEBAR_KEY, rail ? "rail" : "expanded"); } catch (e) {} try { window.dispatchEvent(new Event("storage")); } catch (e) {} };
+      // theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+      const berthWebTheme = c => {
+        const p = c.props.theme ?? "auto";
+        if (p === "web-dark" || p === "web-light") return p;
+        if (p === "dark" || p === "light") return "web-" + p;
+        let v = null;
+        try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+        if (v === "mobile-light") return "web-light";
+        if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+        return "web-dark";
+      };
+      class Component extends DCLogic {
+        state = { tip: null, menu: null, newMenu: null, chat: null, dmMenu: null };
+        // tooltip：首次悬停等 400ms；刚从别的图标移过来（300ms 内）立即切换；键盘聚焦立即出
+        tipOn(key) { clearTimeout(this.tipT); if (this.state.tip || Date.now() - (this.tipLeftAt || 0) < 300) this.setState({ tip: key }); else this.tipT = setTimeout(() => this.setState({ tip: key }), 400); }
+        tipNow(key) { clearTimeout(this.tipT); this.setState({ tip: key }); }
+        tipOff() { clearTimeout(this.tipT); if (this.state.tip) this.tipLeftAt = Date.now(); if (this.state.tip !== null) this.setState({ tip: null }); }
+        componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+        componentWillUnmount() { clearTimeout(this.tipT); try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+        call(fn, ...a) { const f = this.props[fn]; if (typeof f === "function") f(...a); }
+        renderVals() {
+          const p = this.props, s = this.state;
+          // auto = 读全局状态；expanded / rail 只给状态演示板钉死用
+          const mode = p.mode ?? "auto";
+          const rail = mode === "auto" ? berthSidebarRail() : mode === "rail";
+          const full = !rail;
+          const demo = p.tipDemo ?? "none";
+          const tipKey = rail ? (s.tip ?? (demo === "none" ? null : demo)) : null;
+          const tipFor = (key, label, meta) => ({ label, meta, show: tipKey === key, tipOn: () => this.tipOn(key), tipNow: () => this.tipNow(key) });
+          const active = p.active ?? "bot";
+          const activeBot = p.activeBot ?? "none";
+          const connected = p.connected ?? true;
+          const acct = p.account ?? {};
+          const menuOpen = s.menu ?? (p.menuOpen ?? false);
+          const newOpen = s.newMenu ?? (p.newMenuOpen ?? false);
+          let stored = null; try { stored = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+          const themeNow = stored === "system" ? "System" : berthWebTheme(this) === "web-light" ? "Light" : "Dark";
+          const anyUnread = !p.noBots && BOTS.some(b => b.unread);
+          // 会话筛选：All = Bots + 已接受私信；Bot；People；Requests = 请求 + 可能是垃圾（分两段）
+          const chat = s.chat ?? (p.chatFilter ?? "all");
+          const activeDm = p.activeDm ?? "none";
+          const dmMenuOn = s.dmMenu ?? (p.dmMenu ? (activeDm !== "none" ? activeDm : PEOPLE[0].name) : null);
+          const withGroups = !!p.groups;
+          const activeGroup = p.activeGroup ?? "none";
+          const invites = withGroups ? INVITES : [];
+          const reqCount = invites.length + REQUESTS.length + SPAM.length;
+          // 群行：Pin / Unpin 是唯一行菜单项（现行实现），稿里不演示群行菜单
+          const groupRow = g => {
+            const on = g.name === activeGroup;
+            const badge = on || g.archived ? "" : g.unreadAll ? (g.unreadAll > 99 ? "99+" : String(g.unreadAll)) : g.mentions ? "@" + g.mentions : "";
+            const dot = !on && !!g.dot;
+            return { ...g, initial: "", avatar: "var(--fill-2)", person: false, group: true, groupCoin: !!g.coin, groupPeople: !g.coin, coinLabel: g.coin ? g.coin[0] : "", coinBg: g.coin ? "var(--chart-" + g.coin[1] + ")" : "var(--fill-2)", pinned: false, muted: !!g.muted, notMuted: !g.muted, archived: !!g.archived, count: badge, dot,
+              weight: badge || dot ? 500 : 400, bg: on ? "var(--fill)" : "transparent",
+              aria: g.name + (g.coin ? " · Official" : "") + (badge || dot ? " · Unread" : "") + (g.muted ? " · Muted" : "") + (g.archived ? " · Archived" : ""),
+              href: "web-chats-groups.dc.html", showMore: false, menuOpen: false, moreBg: "transparent", pinLabel: "Pin", toggleMenu: () => {} };
+          };
+          const groupRows = withGroups ? GROUPS.map(groupRow) : [];
+          const peopleAndGroups = () => {
+            if (!withGroups) return PEOPLE.map(dmRow);
+            const out = [];
+            PEOPLE.forEach(d => { out.push(dmRow(d)); GROUPS.filter(g => g.after === d.name).forEach(g => out.push(groupRow(g))); });
+            return out;
+          };
+          const dmRow = d => {
+            const on = d.name === activeDm, open = dmMenuOn === d.name;
+            return { ...d, person: true, group: false, groupCoin: false, groupPeople: false, coinLabel: "", coinBg: "", archived: false, dot: false, pinned: !!d.pinned, muted: !!d.muted, notMuted: !d.muted, count: on ? 0 : (d.count ?? 0),
+              weight: d.count && !on ? 500 : 400, bg: on ? "var(--fill)" : "transparent",
+              aria: d.name + (d.count && !on ? " · " + d.count + " unread" : "") + (d.muted ? " · Muted" : ""),
+              href: d.request ? "web-dm-request.dc.html" : "web-dm.dc.html",
+              showMore: on || open, menuOpen: open, moreBg: open ? "var(--fill)" : "transparent", pinLabel: d.pinned ? "Unpin" : "Pin",
+              toggleMenu: () => this.setState({ dmMenu: open ? false : d.name }) };
+          };
+          return {
+            theme: berthWebTheme(this),
+            slotW: rail ? "64px" : "248px",
+      rootH: p.fill === "parent" ? "100%" : "100vh",
+            showRail: rail, showFull: full,
+            isDesktop: (p.chrome ?? "desktop") === "desktop", isBrowser: p.chrome === "browser",
+            // titlebar = 桌面壳窗口级标题栏方案（web-titlebar-states）：顶行交给 web-titlebar，侧栏从搜索开始
+            ownTopRow: p.chrome !== "titlebar",
+            toggleLabel: "Collapse sidebar · ⌘\\",
+            toggle: () => { this.tipOff(); if (typeof p.onToggle === "function") this.call("onToggle"); else if (mode === "auto") berthSidebarSet(!rail); },
+            tipOff: () => this.tipOff(),
+            tips: {
+              expand: tipFor("expand", "Expand sidebar", "⌘\\"),
+              search: tipFor("search", "Search", "⌘K"),
+              newBot: tipFor("newBot", "New bot", ""),
+              account: tipFor("account", acct.shortAddr ?? "0x7FEA…41c2", acct.network ?? "Testnet"),
+              login: tipFor("login", "Log in", ""),
+            },
+            nav: NAV.map(([key, label]) => {
+              const on = key === active, d = ICON[key];
+              const t = tipFor(key, label, "");
+              return { label, d1: d[0], d2: d[1], d3: d[2], d4: d[3], d5: d[4], d6: d[5], dot: key === "bot" && anyUnread && !on,
+                tipShow: t.show, tipMeta: key === "bot" && anyUnread && !on ? "Unread" : "", tipOn: t.tipOn, tipNow: t.tipNow,
+                bg: on ? "var(--fill)" : "transparent", fg: on ? "var(--foreground)" : "var(--muted-foreground)", weight: on ? 500 : 400,
+                href: PAGE_OF[key] };
+            }),
+            bots: (p.noBots ? [] : BOTS).map(b => {
+              const on = b.name === activeBot;
+              // 收起后只剩小圆点，状态靠 tooltip 说出来
+              const status = b.warn ? "Paused" : b.unread && !on ? "Unread" : "";
+              const t = tipFor(b.name, b.name, status);
+              return { ...b, tipShow: t.show, tipMeta: status, tipOn: t.tipOn, tipNow: t.tipNow, ariaLabel: status ? b.name + " · " + status : b.name, unread: !!b.unread && !on, warn: !!b.warn, bg: on ? "var(--fill)" : "transparent", weight: b.unread && !on ? 500 : 400, href: "web-bot-chat.dc.html", open: e => { if (typeof p.onBot === "function") { e.preventDefault(); this.call("onBot", b.name); } } };
+            }),
+            chatFilters: [["all", "All"], ["bot", "Bot"], ["people", "People"], ["groups", "Groups"], ["requests", "Requests"]].map(([k, label]) => ({ label, count: k === "requests" && reqCount ? String(reqCount) : "", on: chat === k, bg: chat === k ? "var(--fill)" : "transparent", fg: chat === k ? "var(--foreground)" : "var(--muted-foreground)", pick: () => this.setState({ chat: k, dmMenu: false }) })),
+            showBots: connected && (chat === "all" || chat === "bot"),
+            showDms: connected && chat !== "bot",
+            showInvites: connected && chat === "requests" && invites.length > 0,
+            invites: invites.map(g => ({ ...g, aria: g.name + " · Group invite", acceptAria: "Accept invite to " + g.name, declineAria: "Decline invite to " + g.name })),
+            dmTitle: chat === "requests" ? "Requests" : chat === "groups" ? "Groups" : "Messages",
+            dms: chat === "requests" ? REQUESTS.map(dmRow) : chat === "groups" ? groupRows : chat === "people" ? PEOPLE.map(dmRow) : peopleAndGroups(),
+            showDiscover: connected && chat === "groups",
+            // 群目录页（web-group-directory）在主区时高亮 Discover groups 行
+            discoverBg: p.discoverActive ? "var(--fill)" : "transparent", discoverCurrent: p.discoverActive ? "page" : "false",
+            groupsEmpty: connected && chat === "groups" && groupRows.length === 0,
+            showSpam: connected && chat === "requests" && SPAM.length > 0,
+            spam: SPAM.map(dmRow),
+            closeDmMenu: () => this.setState({ dmMenu: false }),
+            dmsRail: (connected ? peopleAndGroups() : []).map(d => {
+              const on = d.group ? d.name === activeGroup : d.name === activeDm, unread = d.group ? !!(d.count || d.dot) : !!d.count && !on;
+              const t = tipFor("dm:" + d.name, d.name, unread ? "Unread" : "");
+              return { name: d.name, initial: d.initial ?? "", avatar: d.avatar ?? "var(--fill-2)", group: !!d.group, groupCoin: !!d.groupCoin, groupPeople: !!d.groupPeople, coinLabel: d.coinLabel ?? "", coinBg: d.coinBg ?? "", person: !d.group, unread, tipShow: t.show, tipMeta: unread ? "Unread" : "", tipOn: t.tipOn, tipNow: t.tipNow, aria: unread ? d.name + " · Unread" : d.name, bg: on ? "var(--fill)" : "transparent", href: d.group ? "web-chats-groups.dc.html" : "web-dm.dc.html" };
+            }),
+            connected, disconnected: !connected,
+            connectHref: "web-login.dc.html", connect: e => { if (typeof p.onConnect === "function") { e.preventDefault(); this.call("onConnect"); } },
+            shortAddr: acct.shortAddr ?? "0x7FEA…41c2",
+            initials: acct.initials ?? "7F",
+            network: acct.network ?? "Testnet",
+            equity: acct.equity ?? "$12,480.22",
+            acctBg: menuOpen ? "var(--fill)" : "transparent",
+            menuOpen: connected && menuOpen,
+            menuLeft: rail ? "8px" : "8px",
+            toggleMenu: () => this.setState({ menu: !menuOpen }),
+            // 「+」= 新建菜单（新建低频，和模板入口收在一起）：New bot 开新建弹窗，Browse templates 去模板页。扫码登录是手机扫电脑，web 端不放
+            newOpen, toggleNew: () => { this.tipOff(); this.setState({ newMenu: !newOpen }); },
+            // 宿主页有存取款弹窗（交易 / Portfolio）就页内打开，否则去 Portfolio
+            walletHref: "web-portfolio.dc.html",
+            deposit: e => { this.setState({ menu: false }); if (typeof p.onDeposit === "function") { e.preventDefault(); this.call("onDeposit"); } },
+            withdraw: e => { this.setState({ menu: false }); if (typeof p.onWithdraw === "function") { e.preventDefault(); this.call("onWithdraw"); } },
+            // 原顶栏 Referrals / Faucet / 主题 / 语言收进账户菜单；Faucet 只在 testnet 出现（外链 HL drip）；切网络在 Settings › Network
+            menuRows: [["profile", "Profile", "@ziyi"], ["copy", "Copy address", acct.shortAddr ?? "0x7FEA…41c2"], ...((acct.network ?? "Testnet") === "Testnet" ? [["faucet", "Testnet faucet", "↗"]] : []), ["devices", "Devices", "2"], ["referrals", "Referrals", ""], ["fees", "Fees & Volume", ""], ["settings", "Settings", ""]].map(([k, label, meta]) => {
+              const d = MENU_ICON[k];
+              // Faucet 实现时新标签开 app.hyperliquid-testnet.xyz/drip；画布里不离板
+              const href = k === "profile" ? "web-profile.dc.html" : k === "devices" ? "web-devices.dc.html" : k === "settings" ? "web-settings.dc.html" : "#";
+              return { label, meta, d1: d[0], d2: d[1], d3: d[2], d4: d[3], href, go: e => { this.setState({ menu: false }); if (k === "settings" && typeof p.onSettings === "function") { e.preventDefault(); this.call("onSettings"); } else if (href === "#") e.preventDefault(); } };
+            }),
+            themes: ["Light", "Dark", "System"].map(label => ({ label, bg: label === themeNow ? "var(--chip)" : "transparent", fg: label === themeNow ? "var(--foreground)" : "var(--muted-foreground)",
+              pick: () => { try { localStorage.setItem(BERTH_THEME_KEY, { Light: "mobile-light", Dark: "mobile-dark", System: "system" }[label]); } catch (e) {} try { window.dispatchEvent(new Event("storage")); } catch (e) {} } })),
+            noop: e => e.preventDefault(),
+            logout: () => { this.setState({ menu: false }); this.call("onLogout"); },
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

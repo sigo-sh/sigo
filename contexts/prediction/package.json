@@ -1,0 +1,50 @@
+{
+  "name": "@sigla/prediction",
+  "version": "0.0.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract/index.ts",
+    "./server": "./src/server.ts",
+    "./shell": "./src/shell.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "lint": "node ../../scripts/workspace-lint.mjs",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check-types": "node ../../scripts/workspace-check-types.mjs"
+  },
+  "dependencies": {
+    "@sigla/account": "workspace:*",
+    "@sigla/runtime-registry": "workspace:*",
+    "@sigla/shared-kernel": "workspace:*",
+    "@sigla/i18n-locales": "workspace:*",
+    "@polymarket/client": "0.1.0-beta.17",
+    "@polymarket/clob-client-v2": "^1.1.0",
+    "@tanstack/react-query": "^5.17.10",
+    "bignumber.js": "^9.3.1",
+    "ky": "^2.0.2",
+    "viem": "2.51.3",
+    "tslib": "^2.8.1",
+    "zustand": "^5.0.8",
+    "@sigla/contract-kit": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@sigla/typescript-config": "workspace:*",
+    "@sigla/vitest-config": "workspace:*",
+    "@testing-library/react": "^16.3.2",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "jsdom": "^27.3.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "vitest": "^4.1.9"
+  }
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Group · Pinned messages</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; z-index: 0; pointer-events: none"><dc-import name="mobile-group" theme="{{ theme }}" group="{{ group }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-group.dc.html" aria-label="Close" style="position: absolute; inset: 0; z-index: 1; background: var(--scrim)"></a>
+<!-- 置顶列表：新→旧，存的是消息快照；点一行跳原消息（冷历史也能跳）。已归档的标 Archived，原消息已删的显示 Message deleted -->
+<div role="dialog" data-level="elevated" aria-label="Pinned messages" style="box-shadow: var(--elevation-modal); position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 600px; overflow-y: auto; scrollbar-width: none; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative"><dc-import name="MobileSheetHeader" title="{{ title }}" hint-size="100%,52px"></dc-import><a href="mobile-group.dc.html" aria-label="Close Pinned messages" style="position: absolute; right: 0; top: 0; width: 64px; height: 52px"></a></div>
+<div style="margin: 4px 16px 0; border-radius: var(--rad-card); background: var(--card); overflow: hidden"><sc-for list="{{ pins }}" as="pn" hint-placeholder-count="3"><div style="position: relative; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; box-shadow: {{ pn.divider }}"><span style="display: flex; align-items: center; gap: 6px"><span style="font-size: 14px; font-weight: 700">{{ pn.who }}</span><span style="flex: 1; font-size: 12px; color: var(--text-3)">{{ pn.time }}</span><sc-if value="{{ pn.archived }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileTag" label="Archived" tone="neutral" hint-size="62px,18px"></dc-import></sc-if></span><span style="font-size: 15px; line-height: 21px; color: {{ pn.color }}; font-style: {{ pn.italic }}; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden">{{ pn.text }}</span><a href="mobile-group.dc.html" aria-label="{{ pn.aria }}" style="position: absolute; inset: 0"></a></div></sc-for></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "group": {"editor": "enum", "options": ["ETH", "PURR"], "default": "ETH"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const group = this.props.group ?? 'ETH';
+    const PINS = {
+      ETH: [
+        { who: '@berth_lena', time: 'Today 09:00', text: 'ETH funding now settles hourly on the new schedule. Details: hyperliquid.xyz/blog/funding' },
+        { who: '@mia', time: 'Nov 2', text: 'Group rules: no paid signals, no referral links, no DMs asking for funds. Breaking these gets you removed.', archived: true },
+        { who: '@kai', time: 'Oct 30', deleted: true },
+      ],
+      PURR: [{ who: '@berth_lena', time: 'Oct 21', text: 'PURR-USD will be delisted on Oct 28. Close positions before 12:00 UTC.', archived: true }],
+    };
+    const list = PINS[group] ?? PINS.ETH;
+    return { theme: berthTheme(this), group, title: 'Pinned messages · ' + list.length,
+      pins: list.map((pn, i) => ({ who: pn.who, time: pn.time, archived: !!pn.archived, text: pn.deleted ? 'Message deleted' : pn.text, color: pn.deleted ? 'var(--text-3)' : 'var(--foreground)', italic: pn.deleted ? 'italic' : 'normal', aria: 'Jump to message from ' + pn.who, divider: i < list.length - 1 ? 'inset 0 -0.5px 0 var(--hair)' : 'none' })) };
+  }
+}
+</script>
+</body>
+</html>

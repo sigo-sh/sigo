@@ -1,0 +1,250 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-10 19:45+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: vi-VN\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:142
+msgid "{botName} wants to do this on your computer"
+msgstr "{botName} muốn làm việc này trên máy tính của bạn"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:67
+msgid "{count, plural, one {Running # background command} other {Running # background commands}}"
+msgstr "{count, plural, one {Đang chạy # lệnh nền} other {Đang chạy # lệnh nền}}"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:56
+msgid "{source} is using this computer"
+msgstr "{source} đang dùng máy tính này"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:102
+msgid "{summary} · {minutes} min"
+msgstr "{summary} · {minutes} phút"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:59
+msgid "Action type"
+msgstr "Loại hành động"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:217
+msgid "Add"
+msgstr "Thêm"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:195
+msgid "Add {deviceName} as an approval phone?"
+msgstr "Thêm {deviceName} làm điện thoại phê duyệt?"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:104
+msgid "After this, the bot won't ask you before doing anything on this computer, including deleting files, running commands, posting on web pages, and sending messages or clicking buttons in apps you allowed. Exchange and wallet websites stay view-only, and Sigla's trading keys stay out of its reach."
+msgstr "Sau bước này, bot sẽ không hỏi bạn trước khi làm bất cứ việc gì trên máy tính này, kể cả xóa tệp, chạy lệnh, đăng bài trên trang web, gửi tin nhắn hay bấm nút trong các ứng dụng bạn đã cho phép. Trang web sàn giao dịch và ví vẫn chỉ được xem, và bot vẫn không chạm được vào khóa giao dịch của Sigla."
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:78
+msgid "Allow Bot to use this computer"
+msgstr "Cho phép Bot dùng máy tính này"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:154
+msgid "Allow once"
+msgstr "Cho phép một lần"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:92
+msgid "Background commands"
+msgstr "Lệnh chạy nền"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:63
+msgid "Bot can’t use this computer"
+msgstr "Bot không thể dùng máy tính này"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:37
+msgid "Bot is not using this computer"
+msgstr "Bot không dùng máy tính này"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:45
+msgid "Bot is using this computer"
+msgstr "Bot đang dùng máy tính này"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:20
+msgid "Browser"
+msgstr "Trình duyệt"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:131
+msgid "Cancel"
+msgstr "Hủy"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:249
+msgid "Click directly with your mouse."
+msgstr "Hãy bấm trực tiếp bằng chuột."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:24
+msgid "Command"
+msgstr "Lệnh"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:41
+msgid "Command line"
+msgstr "Dòng lệnh"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:116
+msgid "Commands can still use API keys stored on this computer, including exchange API keys that can move funds."
+msgstr "Các lệnh vẫn có thể dùng khóa API lưu trên máy tính này, kể cả khóa API của sàn giao dịch có thể chuyển tiền."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:39
+msgid "Content"
+msgstr "Nội dung"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:130
+msgid "Deny"
+msgstr "Từ chối"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:33
+msgid "Element"
+msgstr "Phần tử"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:241
+msgid "Expires in {time}"
+msgstr "Hết hạn sau {time}"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:22
+msgid "Files"
+msgstr "Tệp"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:255
+msgid "If you use a screen reader or remote control, approve on your phone."
+msgstr "Nếu bạn dùng trình đọc màn hình hoặc điều khiển từ xa, hãy phê duyệt trên điện thoại."
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:95
+msgid "Keeping this computer awake"
+msgstr "Đang giữ máy tính này không ngủ"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:75
+msgid "Not connected to Sigla"
+msgstr "Chưa kết nối với Sigla"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:90
+msgid "Open Sigla"
+msgstr "Mở Sigla"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:37
+msgid "Path"
+msgstr "Đường dẫn"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:74
+msgid "Recent activity…"
+msgstr "Hoạt động gần đây…"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:49
+msgid "Routine “{routine}” is using this computer"
+msgstr "Routine “{routine}” đang dùng máy tính này"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:74
+msgid "Runs in the background for up to 6 hours."
+msgstr "Chạy nền tối đa 6 giờ."
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:76
+msgid "Stop"
+msgstr "Dừng"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:110
+msgid "Stop all background commands"
+msgstr "Dừng tất cả lệnh chạy nền"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:108
+msgid "Stop this command"
+msgstr "Dừng lệnh này"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:35
+msgid "Text to enter"
+msgstr "Văn bản cần nhập"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:167
+msgid "The current request will also be allowed."
+msgstr "Yêu cầu hiện tại cũng sẽ được cho phép."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:88
+msgid "This conversation has read outside content. This request may have been prompted by a web page or file."
+msgstr "Cuộc trò chuyện này đã đọc nội dung bên ngoài. Yêu cầu này có thể do một trang web hoặc tệp gợi ra."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:205
+msgid "This phone will be able to approve or deny what the bot does on this computer."
+msgstr "Điện thoại này sẽ có thể phê duyệt hoặc từ chối những gì bot làm trên máy tính này."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:178
+msgid "Trust and allow"
+msgstr "Tin cậy và cho phép"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:83
+#: src/main/hardened-confirm/confirmText.ts:133
+msgid "Trust this computer"
+msgstr "Tin cậy máy tính này"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:136
+msgid "Trust this computer?"
+msgstr "Tin cậy máy tính này?"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:85
+msgid "Trusted — actions run without asking"
+msgstr "Đã tin cậy — hành động chạy không hỏi"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:31
+msgid "URL"
+msgstr "URL"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:43
+msgid "Working directory"
+msgstr "Thư mục làm việc"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:53
+msgid "Your request"
+msgstr "Yêu cầu của bạn"

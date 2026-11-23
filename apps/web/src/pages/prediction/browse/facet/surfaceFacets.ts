@@ -1,0 +1,256 @@
+/**
+ * surfaceFacets — 纯浏览 facet 面侧栏的**壳侧 curated 策展清单**（每面 slug 顺序 + icon；ADR-0077 D2）。
+ *
+ * 分层（ADR-0010/0049）：facet 的**展示**（icons / 顺序 / URL-slug）是壳的 UI 策展，住这里；内核
+ * `@sigla/prediction`（`predictionSurfaceRegistry`）只认「slug → 谓词」分桶。label 在 `surfaceFacetCopy.ts`
+ * （Lingui）；顺序照官网侧栏原样镜像（非按计数；0 计数档显 0 不隐藏，ADR-0075 D5）。
+ *
+ * **`Record<SurfaceKey, …>` 强约束**：内核 registry 加一个 key，这里不补齐就编不过——展示与数据同步的护栏
+ * （加纯浏览 category = registry 1 条 + 这里 1 条 presentation）。**别名 label≠slug 处**（`tweets-markets`→
+ * `Tweet Markets` 等）由 `surfaceFacetCopy.ts` 承接，slug 仍是真 gamma tag。
+ */
+import {
+  Activity,
+  Apple,
+  AppWindow,
+  ArrowLeftRight,
+  AtSign,
+  Award,
+  Banknote,
+  BarChart3,
+  Bitcoin,
+  BrainCircuit,
+  Briefcase,
+  Building,
+  Building2,
+  Calendar,
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
+  Clapperboard,
+  Cpu,
+  Crosshair,
+  Crown,
+  DollarSign,
+  Dumbbell,
+  Feather,
+  FileText,
+  Flag,
+  Flame,
+  FlaskConical,
+  Fuel,
+  Gamepad2,
+  Gauge,
+  Gavel,
+  Gift,
+  Globe,
+  Home,
+  Landmark,
+  Lock,
+  Map,
+  Medal,
+  Merge,
+  MessagesSquare,
+  Mic2,
+  Music,
+  Palette,
+  Percent,
+  Pill,
+  PowerOff,
+  Radar,
+  Radiation,
+  Radio,
+  Receipt,
+  Rocket,
+  Shield,
+  ShieldCheck,
+  Ship,
+  ShoppingCart,
+  Smartphone,
+  Star,
+  Swords,
+  Target,
+  TrendingUp,
+  Trophy,
+  Tv,
+  User,
+  Users,
+  Vote,
+  Wheat,
+  Youtube,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { SurfaceKey } from "@sigla/prediction";
+import { LIVE_FACET_SLUG } from "@sigla/prediction/shell";
+
+export interface SurfaceFacetItem {
+  /** URL slug（= path 段 + BFF facet 参 + 计数键 + gamma tag，identity）。不翻译的 API 常量。 */
+  readonly slug: string;
+  readonly icon: LucideIcon;
+}
+
+/**
+ * 每个纯浏览面的侧栏子档（照官网侧栏顺序，扁平无嵌套）。slug === gamma tag（别名展示归 copy）。
+ * `Record<SurfaceKey, …>`：内核 registry 有几个 key，这里必须一一对应。
+ */
+export const SURFACE_FACETS: Record<SurfaceKey, readonly SurfaceFacetItem[]> = {
+  tech: [
+    { slug: "ai", icon: Cpu },
+    { slug: "elon-musk", icon: Zap },
+    { slug: "app-store", icon: AppWindow },
+    { slug: "spacex", icon: Rocket },
+    { slug: "apple", icon: Apple },
+    { slug: "science", icon: FlaskConical },
+    { slug: "openai", icon: BrainCircuit },
+    { slug: "fda", icon: Pill },
+    { slug: "microstrategy", icon: Bitcoin },
+    { slug: "big-tech", icon: Building2 },
+    { slug: "tiktok", icon: Music },
+    { slug: "prediction-markets", icon: TrendingUp },
+  ],
+  culture: [
+    { slug: "art", icon: Palette },
+    { slug: "music", icon: Music },
+    { slug: "celebrities", icon: Star },
+    { slug: "awards", icon: Award },
+    { slug: "mrbeast", icon: Gift },
+    { slug: "movies", icon: Clapperboard },
+    { slug: "taylor-swift", icon: Mic2 },
+    { slug: "gta-vi", icon: Gamepad2 },
+    { slug: "tweets-markets", icon: AtSign },
+    { slug: "youtube", icon: Youtube },
+    { slug: "reality-tv", icon: Tv },
+    { slug: "aliens", icon: Radar },
+    { slug: "courts", icon: Gavel },
+    { slug: "eurovision", icon: Radio },
+  ],
+  politics: [
+    { slug: "trump", icon: User },
+    { slug: "trump-daily", icon: CalendarClock },
+    { slug: "midterms", icon: Landmark },
+    { slug: "global-elections", icon: Globe },
+    { slug: "primaries", icon: Vote },
+    { slug: "congress", icon: Building2 },
+    { slug: "trump-cabinet", icon: Users },
+    { slug: "courts", icon: Gavel },
+    { slug: "epstein", icon: FileText },
+    { slug: "gov-shutdown", icon: PowerOff },
+    { slug: "la-mayor", icon: Building },
+    { slug: "uk-elections", icon: Flag },
+    { slug: "german-elections", icon: Flag },
+    { slug: "french-elections", icon: Flag },
+    { slug: "us-presidential-election", icon: Vote },
+    { slug: "mayoral-elections", icon: Building },
+    { slug: "south-korea", icon: Flag },
+    { slug: "japan", icon: Flag },
+    { slug: "china", icon: Flag },
+    { slug: "brazil", icon: Flag },
+    { slug: "canada", icon: Flag },
+    { slug: "venezuela", icon: Flag },
+    { slug: "turkey", icon: Flag },
+  ],
+  finance: [
+    { slug: "daily", icon: CalendarDays },
+    { slug: "weekly", icon: CalendarRange },
+    { slug: "monthly", icon: Calendar },
+    { slug: "stocks", icon: TrendingUp },
+    { slug: "earnings", icon: DollarSign },
+    { slug: "indicies", icon: BarChart3 },
+    { slug: "commodities", icon: Wheat },
+    { slug: "forex", icon: ArrowLeftRight },
+    { slug: "privates", icon: Lock },
+    { slug: "acquisitions", icon: Merge },
+    { slug: "ipo", icon: Rocket },
+    { slug: "fed-rates", icon: Landmark },
+    { slug: "prediction-markets", icon: Percent },
+    { slug: "treasuries", icon: Banknote },
+    { slug: "kpis", icon: Gauge },
+  ],
+  economics: [
+    { slug: "trade-war", icon: Swords },
+    { slug: "fed-rates", icon: Landmark },
+    { slug: "inflation", icon: Flame },
+    { slug: "macro-indicators", icon: Activity },
+    { slug: "gdp", icon: BarChart3 },
+    { slug: "global-rates", icon: Globe },
+    { slug: "taxes", icon: Receipt },
+    { slug: "treasuries", icon: Banknote },
+    { slug: "consumer", icon: ShoppingCart },
+    { slug: "housing", icon: Home },
+    { slug: "labor", icon: Briefcase },
+  ],
+  geopolitics: [
+    { slug: "iran", icon: Flag },
+    { slug: "lebanon", icon: Flag },
+    { slug: "oil", icon: Fuel },
+    { slug: "ukraine", icon: Flag },
+    { slug: "ukraine-map", icon: Map },
+    { slug: "cuba", icon: Flag },
+    { slug: "venezuela", icon: Flag },
+    { slug: "middle-east", icon: Globe },
+    { slug: "gaza", icon: Flag },
+    { slug: "israel", icon: Flag },
+    { slug: "syria", icon: Flag },
+    { slug: "yemen", icon: Flag },
+    { slug: "turkey", icon: Flag },
+    { slug: "sudan", icon: Flag },
+    { slug: "china", icon: Flag },
+    { slug: "india-pakistan", icon: Flag },
+  ],
+  iran: [
+    { slug: "diplomacy-ceasefire", icon: ShieldCheck },
+    { slug: "trump-iran", icon: Swords },
+    { slug: "strait-of-hormuz", icon: Ship },
+    { slug: "peace-deal", icon: Feather },
+    { slug: "negotiations", icon: MessagesSquare },
+    { slug: "oil", icon: Fuel },
+    { slug: "israel-x-iran", icon: Flame },
+    { slug: "lebanon", icon: Flag },
+    { slug: "iranian-leadership-regime", icon: Crown },
+    { slug: "nuclear", icon: Radiation },
+  ],
+  // 降维 union 面（ADR-0078）：Live 谓词档置顶（slug=LIVE_FACET_SLUG，非 gamma tag，计数来自 BFF Live 桶）
+  // + 10 游戏档（照官网侧栏序，主 tag；label≠slug 在 copy）。
+  esports: [
+    { slug: LIVE_FACET_SLUG, icon: Radio },
+    { slug: "counter-strike-2", icon: Crosshair },
+    { slug: "league-of-legends", icon: Swords },
+    { slug: "valorant", icon: Zap },
+    { slug: "dota-2", icon: Shield },
+    { slug: "mobile-legends-bang-bang", icon: Smartphone },
+    { slug: "overwatch", icon: ShieldCheck },
+    { slug: "honor-of-kings", icon: Crown },
+    { slug: "rainbow-six-siege", icon: Radar },
+    { slug: "call-of-duty", icon: Flame },
+    { slug: "starcraft-2", icon: Rocket },
+  ],
+  // 降维 union 面（ADR-0078）：Live 档置顶 + 具体联赛（照官网 /sports/live 侧栏，避 soccer 大类放 mls/ucl，
+  // 每 slug curl 实测 bounded；label≠slug 在 copy）。
+  sports: [
+    { slug: LIVE_FACET_SLUG, icon: Radio },
+    { slug: "world-cup", icon: Trophy },
+    { slug: "mlb", icon: Target },
+    { slug: "nba", icon: Dumbbell },
+    { slug: "nfl", icon: Shield },
+    { slug: "nhl", icon: Zap },
+    { slug: "mls", icon: Award },
+    { slug: "ucl", icon: Medal },
+    { slug: "tennis", icon: Activity },
+    { slug: "cricket", icon: Gauge },
+    { slug: "ufc", icon: Swords },
+    { slug: "boxing", icon: Flame },
+    { slug: "golf", icon: Flag },
+    { slug: "pickleball", icon: Radar },
+    { slug: "lacrosse", icon: Crown },
+  ],
+};
+
+/** 侧栏「All」哨兵（= 无 facet 选择，URL 无 facet 段；对应 BFF `facets.all` 计数）。 */
+export const SURFACE_FACET_ALL_SLUG = "all";
+
+/** URL path 段是否为该面合法 facet slug（非法 → 壳落「全部」，侧栏常驻可切走）。 */
+export function isSurfaceFacetSlug(category: SurfaceKey, slug: string | undefined): boolean {
+  return slug !== undefined && SURFACE_FACETS[category].some((f) => f.slug === slug);
+}

@@ -1,0 +1,107 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# Dependencies
+node_modules
+.pnpm-store
+.pnp
+.pnp.js
+.vscode
+.cursor
+.gitkeep
+.build
+
+# Local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Testing
+coverage
+/.test-evidence/
+
+# Turbo
+.turbo
+
+# Vercel
+.vercel
+
+# Build Outputs
+.next/
+out/
+build
+dist
+.cache/
+
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Misc
+.DS_Store
+
+.output
+
+tsconfig.tsbuildinfo
+# TS Project References build info
+*.tsbuildinfo
+
+.history/
+
+GEMINI.md
+.cursorrules
+.cursor/
+
+docs/plans/
+.local-mr-drafts/
+
+# UI 组件 bug 备忘（设计/QA 记录，不入库）
+bugs/
+
+# git worktrees（项目本地隔离工作区）
+.worktrees/
+.claude/worktrees/
+
+
+.eslintcache
+.playwright-cli
+.playwright-mcp/
+
+# /verify 等技能跑出的验证截图（throwaway，不入库）
+verify-*.png
+/.scratch/quick-order/
+/design-qa.md
+
+# Lingui package catalogs are compiled at runtime by consumers.
+/packages/trade-settings/src/locales/**/messages.js
+/packages/widgets/src/locales/**/messages.js
+/apps/mobile/src/platform/i18n/locales/**/messages.js
+
+# Playwright/agent 临时截图输出（throwaway，不入库）
+/output/
+/apps/web/output/
+/perp-account-fixed.png
+
+# CodeGraph 本地代码索引（可重建，不入库）
+.codegraph/
+
+# agent 个人记忆（canonical 在 ~/.claude/projects/，worktree 偶尔误写成 repo 相对路径）
+.claude/projects/
+
+# husky 生成目录（本地，勿提交；曾误被 git add -A 扫入，见条件单分支）
+/.husky/_
+
+.scratch/
+
+# HAR 抓包含 Bearer / cookie，禁止入库（SIGLA-1398 包 J）
+*.har
+
+# Desktop renderer bundle（apps/web build:desktop，ADR-0210）
+dist-desktop
+dist-desktop-build
+
+# 填充池生成脚本的花费账本（SIGLA-2004），本机一次性
+contexts/bot/scripts/.gen-filler-pool.ledger.json

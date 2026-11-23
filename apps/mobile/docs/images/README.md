@@ -1,0 +1,11 @@
+# 图片：只走 `expo-image`（ADR-0123）
+
+- 🔒 **图片只走 `expo-image`，全仓不留裸 RN `Image` / `ImageBackground`**（SIGLA-652，落 ADR-0123 决策 1/4/5/6）：`expo-image@~58.0.17` 判据⑥ 落 **①态**（与 SDK 58 矩阵逐字对齐，**无需登记**）。带 config plugin，**引入需重 prebuild + 重编 native**。
+  - 🔴 **每个渲染点都要显式写 `cachePolicy="memory-disk"`**：官方默认是 `'disk'`，**不给内存层**，而换 `expo-image` 的收益恰在内存层（iOS 的 RN `RCTImageCache` 每次进后台无条件清空解码图缓存，`expo-image` 底下的 `SDImageCache` 只在内存告警时清）。用默认值 = 白迁，这是本题最容易漏的坑。
+  - ⚠️ `resizeMode` → `contentFit` **不是 1:1**：RN 的 `stretch` 对应 `fill`，RN 的 `repeat` **无对应值**；`cache: "force-cache"` 这类 per-source 选项由组件 prop `cachePolicy` 取代。淡入用内置 `transition`（毫秒数）——⚠️ 语义是「切换 image source 时的过渡」，**没有「本会话已加载过就跳过」的概念**。
+  - ⚠️ **`disableLibdav1d: true` 的复核条件**（`app.json` 是严格 JSON，注释只能落在这里）：该 flag 关掉 iOS 的 AVIF 解码换体积，前提是本仓两个图源当前均非 AVIF（自有 R2 是 PNG、Polymarket 是 `.png`/`.jpg`）。**R2 流水线或 Polymarket 任一开始下发 AVIF ⇒ 立即回滚此 flag**。
+  - 🔒 **`Coin` 的远端 logo 带 `recyclingKey={sym}`**（SIGLA-663 补上，ADR-0123 决策 4 的「暂不加」由 ADR-0124 决策 6-2 转为必需）：列表层已是 FlashList v2、**始终回收**视图，缺 `recyclingKey` 时行被复用会让 `expo-image` 拿旧币位图当新币起始帧（串图）。无串图的设备实测（Perp/Spot 深滚 + tab 往返）见 [SIGLA-663](https://linear.app/forsigner/issue/SIGLA-663)。
+    - 🔒 **`recyclingKey` 是该子树唯一的重置口，调用点不准再挂 `key`**：显式 `key` 会让 `url` 一变就整件重挂，`recyclingKey` 沦为永不生效的死 prop，回收的性能收益也一并丢（SIGLA-663 已删历史遗留的 `<RemoteAssetLogo key={url}>`）。官方原话：「Scan your `renderItem` hierarchy for explicit `key` prop definitions and **remove them**」。
+  - 🔒 **`apps/web` 不受此约束**，web 走 `<img>`；两壳渲染层已分叉，web 侧的 `platform/asset-branding/loadedAssetLogos.ts` **不是漏删的孤儿**（见 `packages/asset-branding/CONTEXT.md`）。
+  - **这条是 ESLint 闸，不靠 review**（SIGLA-653 落，SIGLA-684 补齐罩面，ADR-0123 决策 7）：`eslint.config.mjs` 的 `BARE_RN_IMAGE_BAN` 常量，**error 级**，source `react-native` + `importNames: ["Image", "ImageBackground"]`，只拦这两个具名导出、类型不在此列。**罩面是整个 `apps/mobile`**（block `12m`），排在 12b/12b-door **之前**——顺序刚性，`pnpm arch:rule-fixtures` 断言此条。`Animated.Image` / `Animated.ImageBackground` 另由 `ANIMATED_IMAGE_SELECTORS` 的 `no-restricted-syntax` 堵上（SIGLA-684 缺口 1，只认 `Animated` 这个绑定名，几种改名/解构绕路本仓零处刻意不追）。要动画就 `Animated.createAnimatedComponent(Image)`（`Image` 来自 `expo-image`）。
+    - ⚠️ **`app/**` 至今没有 `@sigla/*/src/*` deep-import 禁列**（已知缺口，非豁免）；`apps/web` / `packages/**` 不受影响。红绿实测细节见 [SIGLA-653](https://linear.app/forsigner/issue/SIGLA-653) / [SIGLA-684](https://linear.app/forsigner/issue/SIGLA-684)。

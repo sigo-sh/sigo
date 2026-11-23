@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · SheetHeader</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<sc-if value="{{ actions }}" hint-placeholder-val="{{ false }}"><div style="{{ bar }}"><span style="{{ slot }}"><sc-if value="{{ hasCancel }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileGlassIconButton" icon="close" label="{{ cancel }}" hint-size="44px,44px"></dc-import></sc-if></span><span style="{{ centerTitle }}">{{ title }}</span><span style="{{ slot }}"><dc-import name="MobileGlassIconButton" icon="checkmark" variant="prominent" disabled="{{ doneDisabled }}" label="{{ done }}" hint-size="44px,44px"></dc-import></span></div></sc-if><sc-if value="{{ plain }}" hint-placeholder-val="{{ true }}"><div style="{{ row }}"><sc-if value="{{ back }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileBackButton" hint-size="44px,44px"></dc-import></sc-if><span style="{{ titleStyle }}">{{ title }}</span><sc-if value="{{ hasRight }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileButton" variant="ghost" size="regular" label="{{ right }}" hint-size="48px,34.33px"></dc-import></sc-if><sc-if value="{{ showClose }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileIconButton" icon="close" size="36" tone="muted" label="Close" hint-size="36px,36px"></dc-import></sc-if></div></sc-if>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "SheetHeader", "props": {"back": "boolean", "close": "boolean", "doneDisabled": "boolean"}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"title": {"editor": "text", "default": "Close position"}, "back": {"editor": "boolean", "default": false}, "close": {"editor": "boolean", "default": true}, "cancel": {"editor": "text", "default": ""}, "done": {"editor": "text", "default": ""}, "doneDisabled": {"editor": "boolean", "default": false}, "right": {"editor": "text", "default": ""}, "$preview": {"width": 402, "height": 52}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/patterns/sheet-header/SheetHeader.tsx
+    // 给了 done（可再给 cancel）= 表单 sheet 的 iOS 导航栏形态，按 HIG 用标准字形（BERTH-1696）：左取消 = xmark 玻璃圆、标题居中、
+    // 右确认 = checkmark prominent（中性 primary 填充）；cancel / done 文本只作读屏名；doneDisabled 时确认置灰（必填未满）。
+    // 两侧固定 44 宽槽，玻璃圆视觉 44 填满槽（iOS 27 像素量，BERTH-1724），标题不随单侧缺席偏移；
+    // 栏上内边距 2：抓手区 14 + 2 ⇒ 按钮上缘距 sheet 顶 16（系统 sheet 栏按钮实测）。iOS < 26 / Android App 退回文字形态（左 Cancel、右粗体 Done）
+    // right = 代码 right 槽（canvas 只画文字动作，如 ChoiceSheet 的 Reset），给了就不画 close
+    const done = this.props.done ?? '';
+    const cancel = this.props.cancel ?? '';
+    return {
+      actions: !!done, plain: !done, cancel, hasCancel: !!cancel, done, doneDisabled: !!this.props.doneDisabled,
+      bar: css({ display: 'flex', 'align-items': 'center', gap: '8px', padding: '2px 16px 4px', 'font-family': SANS }),
+      slot: css({ width: 'var(--ios-bar-button)', height: 'var(--ios-bar-button)', 'flex-shrink': 0, display: 'flex', 'align-items': 'center', 'justify-content': 'center' }),
+      centerTitle: css({ flex: 1, 'min-width': 0, 'text-align': 'center', color: 'var(--foreground)', 'font-size': '16px', 'line-height': '21px', 'font-weight': 700, 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis' }),
+      title: this.props.title ?? 'Close position', back: !!this.props.back, right: this.props.right ?? '', hasRight: !!this.props.right, showClose: (this.props.close ?? true) && !this.props.right,
+      row: css({ display: 'flex', 'align-items': 'center', gap: '10.5px', padding: '10.5px 17.5px 5.25px', 'font-family': SANS }),
+      titleStyle: css({ flex: 1, 'min-width': 0, color: 'var(--foreground)', 'font-size': '16px', 'line-height': '21px', 'font-weight': 700 }),
+    };
+  }
+}
+</script>
+</body>
+</html>

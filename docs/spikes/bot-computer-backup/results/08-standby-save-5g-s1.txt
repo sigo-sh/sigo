@@ -1,0 +1,17 @@
+== 5 GB 入待机保存序列 (s1) 2026-11-09T12:08:54Z
+-- 串行：snapshot → backup
+{"id":"33951344","op":"snapshotAndBackup","startedAt":1794226135310,"result":{"snapshot":{"id":"38dcdea7-0006-4474-b7cd-83a5b14ec656","size":5389061601,"name":"spike-seq"},"snapshotMs":46132,"record":{"id":"b737ba9f-c055-42e5-8a9d-1abcd6f82027","dir":"/workspace","size":5377563012,"sha256":"bfc8f96837d38c3cf64f62baf91d93052bce55b9749cd668b11dd9f6da0d3ff8","format":"tar+zstd/1"},"backupMs":56152,"totalMs":102284},"endedAt":1794226237594,"ms":102284}
+-- 并行：snapshot ‖ backup
+{"id":"c82083e4","op":"snapshotAndBackup","startedAt":1794226241261,"error":{"name":"Error","message":"internal error; reference = aq8jg6abgn38c0gdt2r69bcr","isBackupError":false},"endedAt":1794226241736,"ms":475}
+-- 并行重测（allSettled）2026-11-09T12:11:28Z
+{"id":"c4afc675","op":"snapshotAndBackup","startedAt":1794226288983,"error":{"name":"Error","message":"A snapshot is already in progress for this container. Wait for it to finish before starting another.","isBackupError":false},"endedAt":1794226288988,"ms":5}
+{"running":true}
+-- 反序：backup → snapshot
+{"id":"3c39126a","op":"backupThenSnapshot","startedAt":1794226290142,"error":{"name":"Error","message":"unknown op backupThenSnapshot","isBackupError":false},"endedAt":1794226290142,"ms":0}
+-- 30 s 后再测并行 2026-11-09T12:12:07Z
+{"id":"3a0007b2","op":"snapshotAndBackup","startedAt":1794226327839,"result":[{"s":{"id":"8d60a6d4-08cc-4a02-b320-4cf129d089e5","size":5389061601,"name":"spike-par"},"ms":37879},{"error":{"name":"Error","message":"internal error; reference = 2o2pn0bvfv1rq2rlvq6sbgf0","isBackupError":false},"ms":37879}],"endedAt":1794226365718,"ms":37879}
+-- snapshot 期间普通 exec 2026-11-09T12:12:55Z
+{"exitCode":0,"ms":16,"stdout":"alive\n"}
+{"id":"86295868","op":"snapshot","startedAt":1794226378755,"result":{"id":"bcd95d87-43a4-4b3b-8602-40522538c1b2","size":5389061601,"name":"probe"},"endedAt":1794226411113,"ms":32358}
+-- 反序：backup → snapshot
+{"id":"4cd3315b","op":"backupThenSnapshot","startedAt":1794226413361,"result":{"record":{"id":"7bf48228-93ee-48de-8f2b-1ab141aff412","dir":"/workspace","size":5377563012,"sha256":"bfc8f96837d38c3cf64f62baf91d93052bce55b9749cd668b11dd9f6da0d3ff8","format":"tar+zstd/1"},"backupMs":68086,"snapshot":{"id":"a6639798-304b-4903-93e1-0fafa8ba5403","size":5389061601,"name":"spike-bts"},"snapshotMs":33734,"totalMs":101820},"endedAt":1794226515181,"ms":101820}

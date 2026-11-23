@@ -1,0 +1,40 @@
+#6 49.37 Processing triggers for libc-bin (2.41-12+deb13u4) ...
+#6 49.50 Processing triggers for ca-certificates (20250419+deb13u1) ...
+#6 49.62 Updating certificates in /etc/ssl/certs...
+#6 72.02 0 added, 0 removed; done.
+#6 72.02 Running hooks in /etc/ca-certificates/update.d...
+#6 72.05 done.
+#6 DONE 72.2s
+#7 DONE 0.3s
+#8 exporting to image
+#8 exporting layers
+#8 exporting layers 0.4s done
+#8 naming to docker.io/library/sigla-spike-computer-adapter-spikecomputer-base:wrangler-mw95redk done
+#8 DONE 0.5s
+What's Next?
+  View a summary of image vulnerabilities and recommendations → docker scout quickview
+Login Succeeded
+Image does not exist remotely, pushing: registry.cloudflare.com/<account>/sigla-spike-computer-adapter-spikecomputer-base:wrangler-mw95redk
+Untagged: sigla-spike-computer-adapter-spikecomputer-base:wrangler-mw95redk
+The push refers to repository [registry.cloudflare.com/<account>/sigla-spike-computer-adapter-spikecomputer-base]
+4d1f9ba3b1fb: Preparing
+0cbdf3da84b2: Preparing
+dd57f90311a2: Preparing
+dd57f90311a2: Layer already exists
+4d1f9ba3b1fb: Pushed
+0cbdf3da84b2: Pushed
+├ Preparing base for Cloudflare Containers
+│
+├ base is ready to run
+│
+Total Upload: 9.34 KiB / gzip: 3.32 KiB
+Worker Startup Time: 1 ms
+Your Worker has access to the following bindings:
+Binding                        Resource            
+env.SPIKE (SpikeComputer)      Durable Object      
+The following containers are available:
+- SpikeComputer (durable_object)
+Uploaded sigla-spike-computer-adapter (57.65 sec)
+Deployed sigla-spike-computer-adapter triggers (0.94 sec)
+  https://sigla-spike-computer-adapter.<subdomain>.workers.dev
+Current Version ID: e6f8e32a-5b78-4590-b4d2-1d524375c34b

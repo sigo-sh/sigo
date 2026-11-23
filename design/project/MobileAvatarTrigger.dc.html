@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · AvatarTrigger</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<button type="button" aria-label="{{ aria }}" style="{{ hit }}"><sc-if value="{{ isPhoto }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="{{ photo }}"></span></sc-if><sc-if value="{{ isBlockie }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 6 6" width="36" height="36" aria-hidden="true" shape-rendering="crispEdges" style="{{ blockie }}"><rect x="1" y="0" width="4" height="1" fill="#2b1a1a"></rect><rect x="0" y="1" width="1" height="2" fill="#2b1a1a"></rect><rect x="5" y="1" width="1" height="2" fill="#2b1a1a"></rect><rect x="1" y="2" width="1" height="1" fill="#2b1a1a"></rect><rect x="4" y="2" width="1" height="1" fill="#2b1a1a"></rect><rect x="2" y="3" width="2" height="1" fill="#2b1a1a"></rect><rect x="0" y="4" width="1" height="1" fill="#2b1a1a"></rect><rect x="5" y="4" width="1" height="1" fill="#2b1a1a"></rect><rect x="1" y="5" width="4" height="1" fill="#2b1a1a"></rect></svg></sc-if><sc-if value="{{ isGuest }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{ guest }}"><dc-import name="MobileIcon" icon-name="person.crop.circle.fill" size="36" color="var(--text-3)" hint-size="36px,36px"></dc-import></span></sc-if><sc-if value="{{ isPending }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{ skeleton }}"></span></sc-if><sc-if value="{{ showDot }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{ dotStyle }}"></span></sc-if></button>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": null, "props": {"avatar": ["photo", "blockie"], "dot": "boolean", "state": ["authed", "pending", "guest"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"state": {"editor": "enum", "options": ["authed", "pending", "guest"], "default": "authed"}, "avatar": {"editor": "enum", "options": ["photo", "blockie"], "default": "photo"}, "dot": {"editor": "boolean", "default": false}, "account": {"editor": "text", "default": "Imported Account 1"}, "$preview": {"width": 44, "height": 44}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // 待实现（BERTH-2351）：抽屉头像触发件，四个 tab 根页（Chats / Trade / Account / Search）顶栏左槽共用，点按 = 打开全局抽屉（ADR-0286 §4 §6）。
+    // 读当前账户 / 未读通知 / 待签名请求，所以不进 apps/mobile/src/ui（NO_EXPORT），落 screens/ 下；原生栏里走 Header left + leftGlass=false（自带圆形外观，不套系统玻璃）。
+    // 几何：头像 36（同现行 AccountSwitchChip），命中框 = 栏按钮视觉 44，与右槽玻璃圆同高同距边。头像源同 AccountSwitchChip：有资料头像用资料头像，否则 Blockie。
+    // state：authed = 当前账户头像；pending = 身份读取中，与就绪态同尺寸的圆骨架（BERTH-643 不跳版），仍可点开抽屉；guest = 未登录，系统匿名头像（person.crop.circle.fill），
+    // 点按同样开抽屉（抽屉身份区换成登录 / 创建账户，ADR-0286 §7）——不再在栏里直接拉登录。
+    // dot：只代表未读通知或待签名请求（ADR-0286 §4），会话未读不算（只挂 Chats tab 角标与列表行）；guest 永不带点。
+    // 红点 = 状态色 --destructive 10px，外圈 2px --background 描边把它从头像上剥出来；位置贴头像右上（iOS 头像角标惯例）。
+    // 读屏名（PRD 故事 55）：Open menu, current account <名>；带点时追加 new activity；guest = Open menu, not logged in；pending = Open menu
+    const state = this.props.state ?? 'authed';
+    const authed = state === 'authed';
+    const photo = (this.props.avatar ?? 'photo') === 'photo';
+    const dot = authed && !!this.props.dot;
+    const account = this.props.account || 'Imported Account 1';
+    const A = 36;
+    const disc = { display: 'block', width: A + 'px', height: A + 'px', 'border-radius': capsule(A) + 'px' };
+    return {
+      aria: state === 'guest' ? 'Open menu, not logged in' : state === 'pending' ? 'Open menu' : 'Open menu, current account ' + account + (dot ? ', new activity' : ''),
+      isPhoto: authed && photo, isBlockie: authed && !photo, isGuest: state === 'guest', isPending: state === 'pending', showDot: dot,
+      hit: css({ position: 'relative', width: 'var(--ios-bar-button)', height: 'var(--ios-bar-button)', border: 'none', background: 'transparent', padding: 0, display: 'flex', 'align-items': 'center', 'justify-content': 'center', 'flex-shrink': 0, cursor: 'pointer' }),
+      photo: css(Object.assign({}, disc, { background: 'linear-gradient(135deg, #5b8def, #8e6bd8)' })),
+      blockie: css(Object.assign({}, disc, { background: '#ef7f7a' })),
+      guest: css({ display: 'flex', width: A + 'px', height: A + 'px' }),
+      skeleton: css(Object.assign({}, disc, { background: 'var(--fill-2)' })),
+      dotStyle: css({ position: 'absolute', top: '3px', right: '3px', width: '10px', height: '10px', 'border-radius': '999px', background: 'var(--destructive)', 'box-shadow': '0 0 0 2px var(--background)' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

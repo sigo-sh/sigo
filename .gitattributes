@@ -1,0 +1,5 @@
+# 设计稿只读镜像（canvas 单向拉取，ADR-0194）：GitHub 折叠 diff、不计语言统计
+design/** linguist-generated=true
+
+# Lingui catalog 按词条三方合并（按行合并几乎必冲突，union 会造重复 msgid）；驱动由 prepare 注册，见 scripts/git-merge-drivers.mjs
+*.po merge=lingui-po

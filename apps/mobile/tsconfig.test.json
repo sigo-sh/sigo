@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": ["./tsconfig.json", "../../tooling/typescript-config/test.json"],
+  "compilerOptions": { "types": ["node", "vitest/globals"] },
+  "include": ["appIdentity.test.ts", "vitest.config.ts", "vitest.setup.ts", "__mocks__/**/*.ts"]
+}

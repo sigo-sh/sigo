@@ -1,0 +1,74 @@
+{
+  "context": "ios26-system-dim-button",
+  "next": false,
+  "drag": false,
+  "negativeControl": false,
+  "calibration": [
+    {
+      "event": "rootTouch:195,276",
+      "time": 463337607.639041
+    },
+    {
+      "event": "targetPress",
+      "time": 463337703.149125
+    }
+  ],
+  "results": [
+    {
+      "gapMs": 100,
+      "pass": false,
+      "closeMs": 520.5897089838982,
+      "driver": "beginMs=463338384.92287505\ndownMs=463338433.6314584,x=195.0,y=652.0,globalX=1446.0,globalY=-350.0\nupMs=463338567.09125006\ndownMs=463338676.4229584,x=195.0,y=276.0,globalX=1446.0,globalY=-726.0\nupMs=463338749.0901667\nelapsedMs=364.2034166841768",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 463337746.959458
+        },
+        {
+          "event": "didPresent",
+          "time": 463338254.326666
+        },
+        {
+          "event": "dismissRequested",
+          "time": 463338587.981583
+        },
+        {
+          "event": "willDismiss",
+          "time": 463338604.166416
+        },
+        {
+          "event": "didDismiss",
+          "time": 463339124.756125
+        }
+      ]
+    },
+    {
+      "gapMs": 300,
+      "pass": false,
+      "closeMs": 513.2299169898033,
+      "driver": "beginMs=463340090.8134167\ndownMs=463340134.185625,x=195.0,y=652.0,globalX=1446.0,globalY=-350.0\nupMs=463340259.28245836\ndownMs=463340579.622375,x=195.0,y=276.0,globalX=1446.0,globalY=-726.0\nupMs=463340653.74875003\nelapsedMs=563.0253333365545",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 463339457.808583
+        },
+        {
+          "event": "didPresent",
+          "time": 463339970.604
+        },
+        {
+          "event": "dismissRequested",
+          "time": 463340270.196916
+        },
+        {
+          "event": "willDismiss",
+          "time": 463340293.043916
+        },
+        {
+          "event": "didDismiss",
+          "time": 463340806.273833
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · SignedText</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<span style="{{ style }}">{{ text }}</span>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "SignedText", "props": {"masked": "boolean", "mono": "boolean", "size": ["sm", "md", "lg", "xl"], "tone": ["long", "short", "neutral"], "weight": ["regular", "semibold", "bold"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"text": {"editor": "text", "default": "+$1,204.50"}, "tone": {"editor": "enum", "options": ["long", "short", "neutral"], "default": "long"}, "masked": {"editor": "boolean", "default": false}, "size": {"editor": "enum", "options": ["sm", "md", "lg", "xl"], "default": "md"}, "weight": {"editor": "enum", "options": ["regular", "semibold", "bold"], "default": "bold"}, "mono": {"editor": "boolean", "default": false}, "$preview": {"width": 100, "height": 18}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/trading/signed-text/SignedText.tsx — 带方向的数（盈亏 / 涨跌 / 资金费 / 收益）：正 long · 负 short · 零 / 无数据 neutral（text-3），色走 toneClass。
+    // 字号档 sm label · md body（默认）· lg title-lg · xl display-sm；字重 regular / semibold / bold（默认）；mono = 等宽，否则比例字 + tabular-nums。
+    // masked = Hide balances（ADR-0137）：印掩码字形并去掉方向色，落主文字色（「藏起来了」与「没数据」不同色）；占位 — 不传 masked
+    const TONE = { long: 'var(--long)', short: 'var(--short)', neutral: 'var(--text-3)' };
+    const RAMP = {"caption": [11, 14], "label": [12, 16], "body": [14, 18], "title": [16, 21], "title-lg": [18, 23], "headline": [20, 26], "display-sm": [24, 30], "display": [30, 36], "display-lg": [36, 44]};
+    const SIZE = { sm: 'label', md: 'body', lg: 'title-lg', xl: 'display-sm' };
+    const WEIGHT = { regular: 400, semibold: 600, bold: 700 };
+    const masked = !!this.props.masked;
+    const [fs, lh] = RAMP[SIZE[this.props.size] ?? 'body'];
+    return {
+      text: masked ? '••••••' : (this.props.text ?? '+$1,204.50'),
+      style: css({ color: masked ? 'var(--foreground)' : (TONE[this.props.tone ?? 'long'] ?? TONE.long), 'font-family': this.props.mono ? MONO : SANS, 'font-size': fs + 'px', 'line-height': lh + 'px', 'font-weight': WEIGHT[this.props.weight ?? 'bold'] ?? 700, 'font-variant-numeric': 'tabular-nums', 'white-space': 'nowrap' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

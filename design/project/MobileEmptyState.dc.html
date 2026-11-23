@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · EmptyState</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="{{ wrap }}"><dc-import name="MobileIcon" icon-name="{{ icon }}" size="52" weight="1.4" color="var(--muted-foreground)" hint-size="52px,52px"></dc-import><sc-if value="{{ hasTitle }}" hint-placeholder-val="{{ false }}"><span style="{{ titleStyle }}">{{ title }}</span></sc-if><span style="{{ textStyle }}">{{ text }}</span><sc-if value="{{ hasAction }}" hint-placeholder-val="{{ false }}"><span style="margin-top: 16px; display: flex"><dc-import name="MobileButton" variant="accent" size="regular" label="{{ action }}" hint-size="140px,34.33px"></dc-import></span></sc-if></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "EmptyState", "props": {"icon": "IconName"}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"text": {"editor": "text", "default": "No open positions"}, "icon": {"editor": "enum", "options": ["arrow-back", "close", "chevron-down", "chevron-expand", "chevron-forward", "search", "information-circle-outline", "alert-circle-outline", "warning-outline", "checkmark", "checkmark-circle", "ellipsis-horizontal", "notifications-outline", "notifications-off-outline", "swap-horizontal", "copy-outline", "add", "time-outline", "eye-outline", "share-outline", "wallet-outline", "settings-outline", "star", "people-outline", "person-circle-outline", "download-outline", "alarm-outline", "create-outline", "chatbubbles-outline", "reader-outline", "alert-circle", "ellipse-outline", "logo-bitcoin", "layers-outline", "hardware-chip-outline", "open-outline", "cloud-outline", "cloud-offline-outline", "document-text-outline", "shield-checkmark-outline", "key-outline", "arrow-down", "arrow-up", "swap-vertical", "eye-off-outline", "pencil", "trash-outline", "lock-closed-outline", "ellipsis-vertical", "scan-outline", "qr-code-outline", "tab-bot", "tab-trade", "stop", "file-tray-outline", "options-outline", "stats-chart-outline", "trending-up-outline", "sparkles", "chart.line.uptrend.xyaxis.circle.fill", "arrow.left.arrow.right.circle.fill", "safari.fill", "arrow-undo-outline", "pin", "pin-outline", "add-circle-outline", "remove-circle-outline", "laptop-outline", "phone-portrait-outline", "close-circle-outline", "globe-outline", "folder-open-outline", "ban-outline", "timer-outline", "terminal-outline", "checkmark-circle-outline", "person.crop.circle.fill"], "default": "file-tray-outline"}, "title": {"editor": "text", "default": ""}, "action": {"editor": "text", "default": ""}, "$preview": {"width": 360, "height": 227}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/patterns/empty-state/EmptyState.tsx — iOS 17+ = 系统 ContentUnavailableView（BERTH-1689）：
+    // 符号 + 粗体标题 + 次级说明，系统字体与排版；操作按钮系统视图无槽位，仍是 RN 胶囊按钮接在下方（mt 16）。
+    // 排版取 iOS 27 实测（FINDINGS §8.4，BERTH-1727）：标题 title3 bold、说明 title3 次级色，均 20/24；符号与说明同色，ink 高 33.33；
+    // 间距 = 实测 ink 距减图标框内留白 9.32（标题 14 · 说明 3.33，无标题时空串仍占位 31），上下内边距 = RN py-8 + Host 自身 10.33 / 45.67
+    // 版式近似，判官是模拟器（ADR-0203 决策 11）；Android / iOS 16 走 IconHero 方块版
+    const title = this.props.title ?? '';
+    const action = this.props.action ?? '';
+    const font = { 'font-size': '20px', 'line-height': '24px', 'text-align': 'center' };
+    return {
+      title, hasTitle: !!title, action, hasAction: !!action,
+      titleStyle: css({ ...font, 'margin-top': '14px', color: 'var(--foreground)', 'font-weight': 700 }),
+      text: this.props.text ?? 'No open positions', icon: this.props.icon ?? 'file-tray-outline',
+      wrap: css({ display: 'flex', 'flex-direction': 'column', 'align-items': 'center', padding: '42.33px 20px 32px', 'font-family': 'system-ui, -apple-system, sans-serif' }),
+      textStyle: css({ ...font, 'margin-top': title ? '3.33px' : '31px', 'margin-bottom': '45.67px', color: 'var(--muted-foreground)' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

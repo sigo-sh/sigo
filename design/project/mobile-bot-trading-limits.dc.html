@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Bot · Trading limits</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Trading limits" hint-size="402px,108px"></dc-import><a href="mobile-bot-trading.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 40px"><div style="height: 108px"></div><div style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 24px"><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="Auto-place within limits" sub="" value="" control="{{ autoControl }}" last="{{ yes }}" hint-size="100%,52px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">{{ autoFooter }}</span></div><sc-if value="{{ endpoint }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileCallout" tone="warning" title="Custom endpoints: every order needs your confirmation" body="Automatic orders don’t apply to models on a custom endpoint. Later orders in a chat where one replied wait for you too." size="sm" hint-size="100%,96px"></dc-import></sc-if><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Limits</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px"><dc-import name="MobileField" label="Per order" value="500" unit="USD" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Per day" value="2,000" unit="USD" hint-size="100%,52px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Above these, an order waits for your confirmation.</span></div><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Always on</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px"><dc-import name="MobileField" label="Daily loss limit" value="300" unit="USD" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Bot actions per day" value="200" unit="" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Bot actions per minute" value="10" unit="" hint-size="100%,52px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">These can be adjusted but never turned off. The loss limit counts your whole account over the last 24 hours, including your own trades; reduce-only orders are still allowed. Action budgets leave room for your own trading on Hyperliquid.</span></div><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Order checks</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px"><dc-import name="MobileField" label="Price protection" value="2" unit="%" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Max leverage" value="" unit="x" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Allowed markets" value="" unit="" mono="{{ no }}" hint-size="100%,52px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Price protection rejects limit prices this far worse than the mark price. Leave leverage empty to use Hyperliquid’s limit, and markets empty to allow all.</span></div><dc-import name="MobileButton" label="Save" variant="accent" size="large" full="{{ yes }}" hint-size="100%,51px"></dc-import></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "mode": {"editor": "enum", "options": ["auto", "per_trade"], "default": "auto"}, "endpoint": {"editor": "boolean", "default": true}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 交易限额（BERTH-1833 现行屏补稿 + BERTH-1997）：用户有自定义端点时，在档位组下方常驻告知「端点上的下单每笔确认，自动档不生效」（ADR-0241 §5，含跨 Run 规则）；没有端点不显示
+    const auto = (this.props.mode ?? 'auto') === 'auto';
+    return {
+      theme: berthTheme(this), yes: true, no: false,
+      endpoint: this.props.endpoint ?? true,
+      autoControl: auto ? 'toggle' : 'toggle-off',
+      autoFooter: auto ? 'Orders within the limits below are placed right away. Anything above a limit, from a routine without automatic orders, or after reading web content waits for you.' : 'Every bot order waits for you to confirm it.',
+    };
+  }
+}
+</script>
+</body>
+</html>

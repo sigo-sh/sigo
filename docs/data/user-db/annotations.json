@@ -1,0 +1,1534 @@
+{
+  "$schema": "../../../scripts/schema-docs/annotations.schema.json",
+  "reviewedDigest": "sha256:e6ec84fb594781da",
+  "store": {
+    "oneLiner": "Sigla 的身份、会话、设备、公开资料与偏好；旧关注实现待迁到 SOCIAL_DB 后删表。",
+    "notOwns": "不存钱：订单 / 仓位 / 资产 / 交易授权的权威都在 Hyperliquid 链上（ADR-0083）；私钥归 wallet，交易授权归 account。",
+    "language": "contexts/users/CONTEXT.md",
+    "conventions": [
+      "时间统一存服务端生成的 ISO 字符串 `YYYY-MM-DDTHH:mm:ss.sssZ`（TEXT），字符串比较即时间比较。",
+      "钱包 / agent 地址一律小写 hex，由 CHECK 强制；EIP-55 大小写只用于展示。",
+      "外键由 D1 强制执行（本地 SQLite 要显式 `PRAGMA foreign_keys = ON`）。",
+      "D1 没有交互式事务：多步写操作放进一个 `db.batch([...])` 保证原子，再用 `INSERT … SELECT … WHERE` 加条件防并发。",
+      "「结束」多用时间戳标记（`ended_at` / `revoked_at` / `held_until`），不立即删行；过期数据与超过保留期的已结束会话、退役 refresh 由 cron（每 5 分钟）`maintainUserData` 分批清理。",
+      "testnet 绑 `sigla-users-testnet`；mainnet 刻意未绑库（用户接口回 503）。"
+    ]
+  },
+  "modules": [
+    {
+      "id": "identity",
+      "name": "身份",
+      "color": "blue",
+      "question": "这个人是谁、叫什么"
+    },
+    {
+      "id": "auth",
+      "name": "登录与会话",
+      "color": "amber",
+      "question": "凭什么相信你"
+    },
+    {
+      "id": "device",
+      "name": "设备",
+      "color": "violet",
+      "question": "从哪儿登录的、能不能踢掉"
+    },
+    {
+      "id": "social",
+      "name": "社交与偏好",
+      "color": "green",
+      "question": "关注了谁、收藏了什么"
+    },
+    {
+      "id": "ops",
+      "name": "运营人员",
+      "color": "red",
+      "question": "哪位运营做了什么、看了什么"
+    }
+  ],
+  "tables": {
+    "users": {
+      "module": "identity",
+      "zh": "用户本体",
+      "purpose": "一个钱包对应一个 Sigla 用户，ID 永久不变，不换绑、不合并。用户名不在这张表里（见 `username_registry`），避免两个「当前用户名」权威源。",
+      "columns": {
+        "user_id": "稳定用户 ID（UUID），永不变；也是 Bot / Strategy 所有者 DO 的名字",
+        "wallet_address": "登录钱包（小写）；一钱包一用户",
+        "display_name": "公开昵称，可空、可重复；应用层另校验 NFC 与控制字符",
+        "created_at": "创建时间",
+        "updated_at": "资料最近更新时间",
+        "bio": "可选个人简介（trim 后 1–160 个 code point），NULL = 未填；空串 / 纯空白由 domain normalizeBio 归一为 NULL，经 updateProfile 写入，公开主页读接口返回。",
+        "avatar_kind": "preset = 默认头像；upload = R2 对象。对客户端不暴露这两列，由 userAvatarOf 派生 avatar 联合（preset 只有 default；upload 的 url 由 server 按 MEDIA_PUBLIC_ORIGIN 拼）。无 avatarId（SIGLA-1935）。",
+        "avatar_key": "preset 时恒为 default；upload 时为 R2 key avatars/<userId>/<随机>.<jpg|png|webp>。换头像先写新对象，再 UPDATE 本列，成功后删旧对象。",
+        "badge": "none / verified / official，首版运维直写。",
+        "deactivated_at": "注销墓碑，NULL 表示未注销；公开卡片屏蔽可识别资料。跨存储编排归 SIGLA-1925。"
+      },
+      "er": ["user_id", "wallet_address", "display_name", "avatar_kind", "avatar_key"],
+      "layout": {
+        "x": 430,
+        "y": 300
+      }
+    },
+    "username_registry": {
+      "module": "identity",
+      "zh": "用户名登记簿",
+      "purpose": "当前用户名和保留中的旧名共用一个命名空间：`held_until IS NULL` 是当前名，有值是改名后保留到该时刻的旧名。",
+      "columns": {
+        "username": "用户名（存小写）",
+        "user_id": "占用者",
+        "acquired_at": "取得时间；满 14 天才能再改名",
+        "held_until": "NULL = 当前名；有值 = 旧名保留到此时（改名时设为 +30 天）"
+      },
+      "er": ["username", "user_id", "held_until"],
+      "layout": {
+        "x": 800,
+        "y": 30
+      }
+    },
+    "login_challenges": {
+      "module": "auth",
+      "zh": "登录挑战（SIWE）",
+      "purpose": "服务端签发的待签文本，钱包签名后用来兑换会话。5 分钟有效，兑换即删，只能用一次。",
+      "columns": {
+        "challenge_id": "挑战 ID",
+        "wallet_address": "要登录的钱包",
+        "message": "服务端签发的完整原文；验签只认它，不接受客户端重建",
+        "created_at": "签发时间",
+        "expires_at": "过期时间（+5 分钟）",
+        "login_order": "从 `user_login_clock` 取的序号，用来判断登录先后"
+      },
+      "er": ["challenge_id", "wallet_address", "expires_at", "login_order"],
+      "layout": {
+        "x": 40,
+        "y": 150
+      }
+    },
+    "user_login_clock": {
+      "module": "auth",
+      "zh": "登录取号机（单行）",
+      "purpose": "全局单行计数器。每签发一个挑战 +1，给 `login_order` 提供单调序号。",
+      "columns": {
+        "id": "固定为 1",
+        "ordinal": "当前序号，初始 0"
+      },
+      "er": ["ordinal"],
+      "layout": {
+        "x": 40,
+        "y": 30
+      }
+    },
+    "user_sessions": {
+      "module": "auth",
+      "zh": "会话 / 设备会话",
+      "purpose": "一台设备一条会话（门禁卡）。手机经钱包签名登录；网页 / 桌面只能经手机扫码配对签发，并带一把自己的 HL named agent。会话结束只记 `ended_at`，行留着供「待撤销」展示。",
+      "columns": {
+        "access_token_hash": "当前 access token（32 字节随机数，寿命 1 小时）的 SHA-256；原文不落库。非空唯一，所有需要鉴权的接口与 Bot 会话 RPC 按它查（ADR-0249）",
+        "access_expires_at": "当前 access token 到期时刻；签发 / 刷新时为 +1 小时、不超过 `expires_at`。过渡形态（SIGLA-2067 收口）：电脑会话 = 会话到期，续期一并延长",
+        "refresh_token_hash": "当前 refresh token 的 SHA-256；非空唯一。只有 `/auth/refresh` 认它，每用一次换一个新的",
+        "previous_refresh_token_hash": "最近一次被换掉的 refresh token 的 SHA-256；NULL = 从未刷新过。它在换掉后 60 秒内再出现 = 网络重试（再签一对），之后再出现 = 判被盗（ADR-0249 §2）",
+        "refresh_rotated_at": "上一次刷新轮换的时刻（宽限窗口的起点；宽限内再签不改它）；NULL = 从未刷新过",
+        "user_id": "会话所属用户",
+        "created_at": "签发时间",
+        "expires_at": "会话到期时间（不是 access token 的）；mobile 闲置过期：登录与每次刷新（含宽限内再签）都设为现在 + 90 天，无绝对上限（SIGLA-2066）；电脑会话 = 设备 agent 有效期，刷新不动，只由续期延长",
+        "session_id": "主键；对外暴露的会话引用（token 不外露）。bot 建连 / 每条消息兜底复验、server 推 bot 断连都按它（ADR-0310）",
+        "device_id": "手机会话所在的登录设备；电脑会话为 NULL",
+        "login_order": "来自挑战的登录序号",
+        "client": "签发端，签发后不可改",
+        "device_label": "设备名（展示用）",
+        "ua": "User-Agent（只给本人设备页看）",
+        "ip_geo": "IP 粗略地理位置（只给本人设备页看）",
+        "agent_address": "电脑设备 agent 的地址；续期会换",
+        "agent_name": "HL named agent 名 `sigla-xxxxxx`；顶号时沿用旧名",
+        "last_seen_at": "最近活跃（按分钟节流写）",
+        "ended_at": "已登出 / 被结束的时刻；非空即失效",
+        "end_reason": "结束原因：`signed_out` 本人退出（当前 / 全部）、`revoked` 设备管理 / 电脑会话 / agent 撤销或顶替、`compromised` refresh 重用判被盗；与 `ended_at` 同时写，迁移 0003 之前结束的行为 NULL",
+        "agent_revoked_at": "agent 已确认从链上撤掉或被同名顶替；为空且已结束 = 待撤销"
+      },
+      "er": [
+        "session_id",
+        "access_token_hash",
+        "refresh_token_hash",
+        "user_id",
+        "device_id",
+        "client",
+        "agent_name",
+        "expires_at",
+        "ended_at",
+        "agent_revoked_at"
+      ],
+      "layout": {
+        "x": 40,
+        "y": 360
+      }
+    },
+    "user_session_retired_refresh_tokens": {
+      "module": "auth",
+      "zh": "退役的 refresh token",
+      "purpose": "比「上一个」更早被换掉的 refresh token，以及 60 秒宽限里被作废、客户端没收到的那一枚。任何一枚再出现都判被盗、整条会话结束（ADR-0249 §2）。只存摘要。",
+      "columns": {
+        "refresh_token_hash": "退役 refresh token 的 SHA-256；主键，按它查所属会话",
+        "session_id": "所属会话；外键 ON DELETE CASCADE，会话行被清理时一并删除",
+        "retired_at": "退役时刻"
+      },
+      "er": ["refresh_token_hash", "session_id", "retired_at"],
+      "layout": {
+        "x": 430,
+        "y": 1050
+      }
+    },
+    "user_login_devices": {
+      "module": "device",
+      "zh": "手机登录设备",
+      "purpose": "「某用户在某次 App 安装中的登录」，不是物理手机，也不是硬件身份。`generation` 是代际号，撤销只作用于指定那一代。",
+      "columns": {
+        "device_id": "设备记录 ID",
+        "user_id": "所属用户（用户删除时级联删）",
+        "installation_id": "App 安装 ID",
+        "name": "设备名",
+        "platform": "ios / android（只由应用层约束，库里无 CHECK）",
+        "system": "系统版本",
+        "generation": "代际号：同一安装每次新登录 +1",
+        "created_at": "首次登记",
+        "last_seen_at": "最近活跃（按分钟节流写）",
+        "revoked_at": "被远程撤销的时刻；同安装重新登录时置回 NULL",
+        "notifications_revoked_generation": "推送端已确认撤销到哪一代",
+        "revoked_through_generation": "这一代及更早的登录全部作废",
+        "login_order": "最近一次登记时的登录序号"
+      },
+      "er": ["device_id", "user_id", "installation_id", "generation", "revoked_at"],
+      "layout": {
+        "x": 430,
+        "y": 620
+      }
+    },
+    "user_favorites": {
+      "module": "social",
+      "zh": "收藏市场与交易员",
+      "purpose": "按网络 × 收藏类型 × 键逐项收藏（市场三类 + 收藏交易员），多设备同步。交易员收藏的键是小写完整 0x 地址，对方不可见。取消收藏只把 `selected` 置 0，行保留，旧设备上线才能识别已发生的更新。",
+      "columns": {
+        "user_id": "用户",
+        "network": "网络",
+        "market_type": "市场类型；`trader` = 收藏交易员（ADR-0251）",
+        "market_key": "市场标识（如 coin）；`trader` 时是小写完整 0x 地址",
+        "selected": "是否收藏；取消 = 0",
+        "version": "乐观锁版本，每次生效变更 +1",
+        "last_operation_id": "最后一次生效的操作 ID"
+      },
+      "er": ["user_id", "network", "market_type", "market_key", "selected", "version"],
+      "layout": {
+        "x": 800,
+        "y": 410
+      }
+    },
+    "user_favorite_operations": {
+      "module": "social",
+      "zh": "收藏操作回执",
+      "purpose": "每个客户端操作一条回执，保证幂等：同一 `operation_id` 重放直接返回第一次的结果。",
+      "columns": {
+        "user_id": "用户",
+        "operation_id": "客户端生成的操作 ID",
+        "network": "请求的网络",
+        "market_type": "请求的市场类型",
+        "market_key": "请求的市场",
+        "base_version": "客户端以为的当前版本",
+        "requested_selected": "客户端想要的状态",
+        "selected": "操作后的实际状态",
+        "version": "操作后的实际版本",
+        "cas_applied": "1 = applied；0 时按 selected 判 converged / conflict",
+        "created_at": "操作时间"
+      },
+      "er": ["user_id", "operation_id", "base_version", "version", "cas_applied"],
+      "layout": {
+        "x": 800,
+        "y": 640
+      }
+    },
+    "user_external_accounts": {
+      "module": "identity",
+      "zh": "外链账号",
+      "purpose": "每用户每 provider 一行，验证归属与写接口归后续用例。",
+      "columns": {
+        "user_id": "资料所属用户，挂 users 外键。",
+        "provider": "x / telegram / discord / website。",
+        "handle": "该服务上的账号或网站地址，不存密码。",
+        "verified_at": "归属验证时刻；NULL 表示未验证。",
+        "created_at": "创建时间，ISO TEXT。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 1300
+      }
+    },
+    "user_settings": {
+      "module": "identity",
+      "zh": "隐私偏好",
+      "purpose": "每用户一行；没行 = 所有默认值。私信策略 / 群邀请策略已迁到 SOCIAL_DB 的 social_settings（SIGLA-2133），这里只剩交易表现与可发现开关。",
+      "columns": {
+        "user_id": "偏好所属用户，挂 users 外键。",
+        "show_trading_stats": "「公开交易表现」开关（ADR-0247），默认 1，无行 = 默认。关闭时公开资料接口不返回钱包地址（server 把关）；只控制展示许可，不建立金融权威源。",
+        "discoverable": "「可被发现」开关（ADR-0251），默认 1，无行 = 默认。0 时搜索与推荐整行过滤；链接与关注列表进入不受影响。",
+        "updated_at": "最近修改时刻，ISO TEXT。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 1300
+      }
+    },
+    "operators": {
+      "module": "ops",
+      "zh": "运营人员目录",
+      "purpose": "Sigla 团队里有运营权限的人（ADR-0283 §4 / ADR-0369 §1）。身份锚是规范化邮箱：邮箱 OTP 第一因子与对账都按 `email` 查这里；行永不删除，停用 = status='disabled'，审计要一直能解析出是谁。",
+      "columns": {
+        "operator_id": "不透明 ID：运营台登记的人用 ULID（`newUlid()`）；runbook 直写的首个权限管理员用 uuidgen。审计与访问日志的外键、处置人（content_reports.resolved_by）的取值；登录邮箱换了也不变。",
+        "email": "规范化邮箱（trim + 小写，CHECK 强制小写，3–254 字符），UNIQUE；登录标识与目录查找键，一个邮箱对应一个运营人员。`addOperator` 写入前归一；换邮箱 = 换登录标识，走目录更新。",
+        "display_name": "运营台显示名，1–60 字符。",
+        "role": "三级运营角色 reviewer < lead < access_admin（包含关系，ADR-0283 §5）。",
+        "status": "active 才能过运营台目录门；disabled 当场 403。",
+        "persona_user_id": "绑定的运营账号 userId（ADR-0283 §6），NULL = 未绑；SIGLA-2312 接线前恒 NULL。UNIQUE 保证一个运营账号至多绑一个运营人员。",
+        "created_by": "登记人 operator_id；首个权限管理员由 runbook 直写，为 NULL。",
+        "created_at": "登记时刻，ISO TEXT。",
+        "updated_at": "最近一次角色 / 状态 / 显示名变更时刻，ISO TEXT。"
+      },
+      "layout": {
+        "x": 1250,
+        "y": 1400
+      }
+    },
+    "ops_access_log": {
+      "module": "ops",
+      "zh": "个人数据访问日志",
+      "purpose": "运营打开含个人数据的材料（举报详情 / 私信内容 / 申诉）各记一行（ADR-0283 §7）；只记谁、看了哪条、何时，不记内容。先留痕再返回数据。",
+      "columns": {
+        "access_id": "ULID。",
+        "operator_id": "访问者。",
+        "resource_kind": "report / appeal / dm_conversation。",
+        "resource_id": "被访问的举报 / 申诉 / 会话 ID。",
+        "request_id": "请求 ID（同 ops_audit）。",
+        "created_at": "访问时刻，ISO TEXT。"
+      },
+      "layout": {
+        "x": 800,
+        "y": 1400
+      }
+    },
+    "ops_audit": {
+      "module": "ops",
+      "zh": "运营审计",
+      "purpose": "运营写动作审计（ADR-0283 §7）：运营人员变更、举报处置、社交撤权等落 D1 的动作各一行。群内处置的审计归群 DO，不在这里。所有运营角色只读。",
+      "columns": {
+        "audit_id": "ULID，翻页时与 created_at 组成 keyset。",
+        "operator_id": "做动作的运营人员。",
+        "via": "console = 运营台（邮箱 OTP + TOTP 会话，ADR-0369）；persona = 运营账号（钱包会话，SIGLA-2312）。",
+        "action": "动作名，如 operator.create / operator.update / report.resolve / social.suspend / social.unsuspend。",
+        "target_kind": "目标类型：operator / report / user …",
+        "target_id": "目标 ID，按目标查审计的键。",
+        "reason": "处置原因（处置类必填，运营人员变更为 NULL）。",
+        "detail_json": "动作专属的前后值 JSON 对象（如 {\"role\":{\"from\":…,\"to\":…}}），不放个人数据正文。",
+        "request_id": "请求 ID（`cf-ray`，缺省 ULID），关联 Worker 日志。",
+        "created_at": "写入时刻，ISO TEXT；查询按 (created_at, audit_id) 倒序 keyset 翻页。"
+      },
+      "layout": {
+        "x": 1250,
+        "y": 900
+      }
+    },
+    "ops_credentials": {
+      "module": "ops",
+      "zh": "运营第二因子凭据",
+      "purpose": "运营人员的 TOTP 秘密（ADR-0369 §2 / §5）：一人一行，secret 用 AES-GCM 加密后落库，密钥在 Worker secret `OPS_CREDENTIAL_KEY`（未配置 = 认证接口 503，fail closed）。注册完成前 confirmed_at 为 NULL，不能用于登录；重注册覆盖同一行。",
+      "columns": {
+        "operator_id": "凭据所属运营人员（PK，一人最多一条）。",
+        "kind": "第二因子类型，当前只有 totp；加 passkey 等再扩枚举。",
+        "secret_ciphertext": "AES-GCM 密文（base64，含 iv / tag）；明文 secret 永不入库、不出服务端。",
+        "confirmed_at": "首次用 TOTP 码验证通过的确认时刻；NULL = 注册未完成（只发了 secret，没验过码）。",
+        "created_at": "注册发起时刻，ISO TEXT；重注册时整行替换。"
+      },
+      "layout": {
+        "x": 1250,
+        "y": 1900
+      }
+    },
+    "ops_login_challenges": {
+      "module": "ops",
+      "zh": "运营二因子 challenge",
+      "purpose": "第一因子（邮箱 OTP）通过后签发的一次性 challenge（ADR-0369 §2）：5 分钟、单次使用，只放响应体不进 cookie；凭它 + TOTP 码完成登录。只存 SHA-256，验证成功或超次即删行。",
+      "columns": {
+        "challenge_id": "ULID。",
+        "operator_id": "challenge 所属运营人员；登录成功时据它建 ops_sessions。",
+        "kind": "要完成的第二因子，当前只有 totp。",
+        "challenge_hash": "challenge token 的 SHA-256（64 位小写 hex），UNIQUE；凭它反查，DB 不存明文。",
+        "attempts": "已尝试次数（0–5）；到上限即作废并删行，防在线爆破。",
+        "expires_at": "过期时刻（签发 + 5 分钟），过期即作废。",
+        "created_at": "签发时刻，ISO TEXT。"
+      },
+      "layout": {
+        "x": 1700,
+        "y": 1900
+      }
+    },
+    "ops_otp_codes": {
+      "module": "ops",
+      "zh": "运营邮箱验证码",
+      "purpose": "第一因子 6 位邮箱验证码（ADR-0369 §2）：单邮箱同时只有一个有效码，重新发起即覆盖；10 分钟过期，最多 5 次尝试。只存码的 hash。不存邮箱在目录里是否存在——防枚举靠「响应恒定」而不是少写行。",
+      "columns": {
+        "email": "规范化邮箱（PK）；与 operators.email 是查找关系而非外键（目录里没有也要能落 challenge 的等价响应，见 ADR-0369 §2）。",
+        "code_hash": "6 位码的 SHA-256（64 位小写 hex）；DB 不存明文，比对只算 hash。",
+        "attempts": "已尝试次数（0–5）；到上限即删行，需重新发起。",
+        "expires_at": "过期时刻（签发 + 10 分钟）。",
+        "created_at": "签发时刻，ISO TEXT；重新发起覆盖同一邮箱的行。"
+      },
+      "layout": {
+        "x": 2150,
+        "y": 1400
+      }
+    },
+    "ops_recovery_codes": {
+      "module": "ops",
+      "zh": "运营恢复码",
+      "purpose": "注册 TOTP 时一次性下发的 8 个恢复码（ADR-0369 §6）：只存 hash、只展示一次，用一条少一条；唯一 access_admin 丢设备时用它进门。用掉置 used_at 不删行（审计 / 对账要能对上）。",
+      "columns": {
+        "code_hash": "恢复码的 SHA-256（64 位小写 hex），PK；DB 不存明文。",
+        "operator_id": "恢复码所属运营人员。",
+        "created_at": "下发时刻，ISO TEXT；一批 8 条同一时刻。",
+        "used_at": "使用时刻；NULL = 未用。部分索引只扫未用的。"
+      },
+      "layout": {
+        "x": 800,
+        "y": 1900
+      }
+    },
+    "ops_sessions": {
+      "module": "ops",
+      "zh": "运营台会话",
+      "purpose": "运营台登录后的会话（ADR-0369 §3）：43 位不透明 token 的 SHA-256，cookie `__Host-sigla_ops`；12 小时绝对过期、不滑动续期，登出即删行。origin 每请求按 token hash 查这里，再查运营人员目录。",
+      "columns": {
+        "token_hash": "会话 token 的 SHA-256（64 位小写 hex），PK；DB 不存明文 token。",
+        "operator_id": "会话属于谁；每请求据此查目录判 active。",
+        "created_at": "登录成功时刻，ISO TEXT。",
+        "expires_at": "绝对过期时刻（创建 + 12 小时）。",
+        "user_agent": "登录时的 UA（≤512），只做设备/异常排查，不参与鉴权。",
+        "totp_verified_at": "这段会话完成第二因子的时刻（TOTP 登录 / 恢复码 / TOTP 注册确认）；NULL = 单因子会话（未注册 TOTP 的首次登录），只能打 `/auth/*`，业务 API 由 opsAccess 403 `TOTP_ENROLLMENT_REQUIRED`。"
+      },
+      "layout": {
+        "x": 2150,
+        "y": 1900
+      }
+    },
+    "ops_auth_throttle": {
+      "module": "ops",
+      "zh": "运营登录发码限流计数",
+      "purpose": "`otp/start` 的单 IP 固定窗口计数（ADR-0369 §8，SIG-263）：每 10 分钟窗口 5 次，计数落 D1 保证跨请求 / 跨 isolate 一致。不配 Cloudflare 边缘 Rate Limiting Rules——Free plan 的 `http_ratelimit` 只有 1 条，已被 webhook 规则占用。",
+      "columns": {
+        "bucket": "IP 的 SHA-256（`sha256(\"ops-otp-start:ip:<IP>\")`，64 位小写 hex）；不存明文 IP，每 IP 一行。",
+        "window_start": "窗口起点（10 分钟对齐，ISO TEXT）；同一 bucket 换窗时 `hits` 归 1。",
+        "hits": "本窗口内累计次数（含被拒的那一发）；`> 5` 即拒绝。"
+      },
+      "layout": {
+        "x": 2600,
+        "y": 1400
+      }
+    }
+  },
+  "aggregates": [
+    {
+      "name": "User",
+      "kind": "aggregate",
+      "root": "users",
+      "tables": ["users", "username_registry", "user_external_accounts", "user_settings"],
+      "summary": "用户身份与公开资料。用户名是 User 的一部分，但单独成表以支持「保留旧名」。",
+      "domainObjects": [
+        {
+          "name": "UserProfile / PublicUser",
+          "file": "contexts/users/src/domain/user.types.ts",
+          "note": "读模型：users ⋈ 当前用户名 + 关注计数"
+        },
+        {
+          "name": "UsernameClaim",
+          "file": "contexts/users/src/domain/userRepository.ts",
+          "note": "一条当前名或保留名"
+        },
+        {
+          "name": "userRules",
+          "file": "contexts/users/src/domain/userRules.ts",
+          "note": "用户名 / 昵称 / 头像规则与期限常量"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "一个钱包只对应一个用户，不换绑",
+          "enforcedBy": "db",
+          "where": "`users.wallet_address` UNIQUE"
+        },
+        {
+          "rule": "钱包地址存小写 0x hex",
+          "enforcedBy": "db",
+          "where": "`users.wallet_address` CHECK"
+        },
+        {
+          "rule": "每人至多一个当前用户名",
+          "enforcedBy": "db",
+          "where": "部分唯一索引 `username_one_current_per_user`"
+        },
+        {
+          "rule": "当前名与保留旧名共用一个命名空间",
+          "enforcedBy": "db",
+          "where": "`username_registry.username` PK"
+        },
+        {
+          "rule": "改名冷却 14 天；旧名保留 30 天",
+          "enforcedBy": "sql",
+          "where": "`claimUsername` batch（userTransactions.ts）"
+        },
+        {
+          "rule": "保留词（admin / api / sigla / official / root / support / system）不可注册",
+          "enforcedBy": "domain",
+          "where": "`isReservedUsername`（userRules.ts）"
+        },
+        {
+          "rule": "昵称 1–40 个 code point、NFC、无首尾空白与控制字符",
+          "enforcedBy": "domain",
+          "where": "`displayNameViolation`（userRules.ts），库里只兜底长度"
+        },
+        {
+          "rule": "没有用户名的用户没有公开主页",
+          "enforcedBy": "domain",
+          "where": "`publicProfile()` 抛 USER_NOT_FOUND"
+        },
+        {
+          "rule": "用户永不删除（没有删除路径，外键多为 RESTRICT）",
+          "enforcedBy": "sql",
+          "where": "全仓无 `DELETE FROM users`"
+        },
+        {
+          "rule": "外链 provider 与用户组成唯一键；社交偏好封闭枚举有效",
+          "enforcedBy": "db",
+          "where": "user_external_accounts / user_settings PK、FK、CHECK"
+        },
+        {
+          "rule": "已注销用户公开卡片隐藏资料",
+          "enforcedBy": "domain",
+          "where": "publicUserCard"
+        },
+        {
+          "rule": "头像只经 replaceAvatar 改：上传写 avatar_kind=upload 与对象 key，移除写 avatar_kind=preset 与 avatar_key=default",
+          "enforcedBy": "sql",
+          "where": "d1UserRepository.replaceAvatar"
+        },
+        {
+          "rule": "既有资料读不返回墓碑用户；关注列表对端只换「已命名 + 未注销」的资料，关注前双方预检同规则",
+          "enforcedBy": "sql",
+          "where": "d1UserRepository.findUser / findNamedUsers；followParticipants.requireFollowParticipants"
+        }
+      ],
+      "lifecycles": [
+        {
+          "name": "用户名",
+          "states": ["当前", "保留中", "已释放"],
+          "transitions": [
+            {
+              "from": "当前",
+              "to": "保留中",
+              "on": "改名（`held_until` = 现在 + 30 天）"
+            },
+            {
+              "from": "保留中",
+              "to": "当前",
+              "on": "本人冷却期满后改回旧名"
+            },
+            {
+              "from": "保留中",
+              "to": "已释放",
+              "on": "cron 删除 `held_until` ≤ 现在的行"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Login",
+      "kind": "supporting",
+      "root": "login_challenges",
+      "tables": ["login_challenges", "user_login_clock"],
+      "summary": "钱包签名登录的一次性挑战与全局取号。不是业务实体，只服务于「兑换会话」这一步。",
+      "domainObjects": [
+        {
+          "name": "LoginChallenge",
+          "file": "contexts/users/src/domain/user.types.ts",
+          "note": "服务端视角的挑战"
+        },
+        {
+          "name": "siweWalletProof",
+          "file": "contexts/users/src/infrastructure/auth/siweWalletProof.ts",
+          "note": "SIWE 验签"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "挑战只能用一次（兑换即删）",
+          "enforcedBy": "sql",
+          "where": "`exchangeLogin` / `consumeChallenge` 里的条件 DELETE"
+        },
+        {
+          "rule": "挑战 5 分钟过期",
+          "enforcedBy": "domain",
+          "where": "`CHALLENGE_TTL_MS`（userRules.ts）+ CHECK `expires_at > created_at`"
+        },
+        {
+          "rule": "验签只认服务端保存的原文",
+          "enforcedBy": "domain",
+          "where": "`login_challenges.message`"
+        },
+        {
+          "rule": "取号机永远只有一行",
+          "enforcedBy": "db",
+          "where": "`user_login_clock.id` CHECK = 1"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "Session",
+      "kind": "aggregate",
+      "root": "user_sessions",
+      "tables": ["user_sessions", "user_session_retired_refresh_tokens"],
+      "summary": "设备会话（门禁卡）。会话失效与交易授权撤销是两条独立的生命周期；agent 是否仍有效以链上为准。",
+      "domainObjects": [
+        {
+          "name": "VerifiedSession",
+          "file": "contexts/users/src/domain/user.types.ts",
+          "note": "SessionRpc 验证后给 bot / strategy 的身份"
+        },
+        {
+          "name": "DeviceSession / ComputerSessionGrant",
+          "file": "contexts/users/src/domain/device-sessions/deviceSession.ts",
+          "note": "设备页一行 / 电脑会话签发参数"
+        },
+        {
+          "name": "computerAgentCapacity",
+          "file": "contexts/users/src/domain/device-sessions/agentCapacity.ts",
+          "note": "agent 名额预检（下限 3）与默认顶替对象"
+        },
+        {
+          "name": "UserSessionRecord",
+          "file": "contexts/users/src/domain/userSession.ts",
+          "note": "客户端安全存储里的会话记录（不在库里）：只有 refresh token + 元数据，access 只在 controller 内存"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "access / refresh token 原文都不落库，只存 64 位 hex SHA-256",
+          "enforcedBy": "db",
+          "where": "`access_token_hash` / `refresh_token_hash` CHECK + userCredentials.ts"
+        },
+        {
+          "rule": "access token 1 小时；refresh 每用一次换新，旧 access 立即失效、旧 refresh 不能再用；判定与替换同一条写入，并发刷新最多一次成功",
+          "enforcedBy": "sql",
+          "where": "`rotateRefreshToken`（d1UserRepository.ts，UPDATE … WHERE refresh_token_hash=? RETURNING）+ `ACCESS_TOKEN_TTL_MS`（userRules.ts）"
+        },
+        {
+          "rule": "有效会话 = `expires_at > now` 且 `ended_at IS NULL`",
+          "enforcedBy": "sql",
+          "where": "所有会话查询的 WHERE"
+        },
+        {
+          "rule": "`client` 签发后不可改；web / desktop 只能经扫码配对签发",
+          "enforcedBy": "sql",
+          "where": "只有 `issueComputer` 写非 mobile 会话"
+        },
+        {
+          "rule": "同名 agent 的新会话签发时，旧会话被结束并标记已顶替",
+          "enforcedBy": "sql",
+          "where": "`issueComputer` batch（deviceSessionRepository.ts）"
+        },
+        {
+          "rule": "agent 是否仍有效不存库，展示时查链上 `extraAgents`",
+          "enforcedBy": "external",
+          "where": "Hyperliquid（ADR-0083）"
+        }
+      ],
+      "lifecycles": [
+        {
+          "name": "会话",
+          "states": ["有效", "已结束", "待撤销", "agent 已撤销", "已过期"],
+          "transitions": [
+            {
+              "from": "有效",
+              "to": "已结束",
+              "on": "登出 / 设备被撤销 / 同安装重新登录"
+            },
+            {
+              "from": "已结束",
+              "to": "待撤销",
+              "on": "电脑会话：agent 还挂在链上"
+            },
+            {
+              "from": "待撤销",
+              "to": "agent 已撤销",
+              "on": "手机撤销后链上确认 missing（`endByAgent`）或被同名顶替"
+            },
+            {
+              "from": "有效",
+              "to": "有效",
+              "on": "电脑续期：换 agent，`expires_at` 延 30 天"
+            },
+            {
+              "from": "有效",
+              "to": "有效",
+              "on": "mobile 刷新：`expires_at` 顺延到现在 + 90 天（闲置过期）"
+            },
+            {
+              "from": "有效",
+              "to": "已过期",
+              "on": "到达 `expires_at`；cron 清理（agent 未撤销的电脑会话再留 180 天）；已结束的会话结束 30 天后由 cron 清理"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "LoginDevice",
+      "kind": "aggregate",
+      "root": "user_login_devices",
+      "tables": ["user_login_devices"],
+      "summary": "手机端「用户 × 安装」的登录记录。",
+      "domainObjects": [
+        {
+          "name": "LoginDevice / LoginInstallation / DeviceRevocation",
+          "file": "contexts/users/src/domain/devices/loginDevice.types.ts",
+          "note": "状态由 `revoked_at` 派生为 active / revoking"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "同一用户同一安装只有一条设备记录",
+          "enforcedBy": "db",
+          "where": "UNIQUE(`user_id`, `installation_id`)"
+        },
+        {
+          "rule": "同一安装新登录会结束该安装上的旧会话",
+          "enforcedBy": "sql",
+          "where": "`deviceEnrollmentStatements`（loginDeviceRepository.ts）"
+        },
+        {
+          "rule": "旧挑战（`login_order` 更小）不能覆盖较新的设备登记",
+          "enforcedBy": "sql",
+          "where": "`exchangeLogin` / 设备登记里的 NOT EXISTS 条件"
+        },
+        {
+          "rule": "撤销只作用于指定 generation",
+          "enforcedBy": "sql",
+          "where": "`revoke(userId, deviceId, generation)`"
+        },
+        {
+          "rule": "撤销的设备要等推送撤订确认到该代后才从列表消失（bot 连接改由 server 推送断开，不再看租约，ADR-0310）",
+          "enforcedBy": "sql",
+          "where": "设备列表 PROJECTION"
+        }
+      ],
+      "lifecycles": [
+        {
+          "name": "登录设备",
+          "states": ["active", "revoking", "不再显示"],
+          "transitions": [
+            {
+              "from": "active",
+              "to": "revoking",
+              "on": "远程撤销（同时结束该设备全部会话）"
+            },
+            {
+              "from": "revoking",
+              "to": "不再显示",
+              "on": "推送撤订确认到该代"
+            },
+            {
+              "from": "revoking",
+              "to": "active",
+              "on": "同一安装重新登录：`revoked_at` 置空、generation +1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Favorite",
+      "kind": "aggregate",
+      "root": "user_favorites",
+      "tables": ["user_favorites", "user_favorite_operations"],
+      "summary": "多设备同步的收藏：版本号做 CAS，操作回执做幂等。",
+      "domainObjects": [
+        {
+          "name": "UserFavorite / FavoriteChange / FavoriteResult",
+          "file": "contexts/users/src/domain/favorites/favorites.types.ts",
+          "note": "结果分 applied / converged / conflict"
+        },
+        {
+          "name": "favoriteSyncController",
+          "file": "contexts/users/src/application/favorites/favoriteSyncController.ts",
+          "note": "客户端离线队列与回放"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "只有 `base_version` 等于当前 `version` 时变更才生效（CAS）",
+          "enforcedBy": "sql",
+          "where": "`applyFavorite` batch（favoriteRepository.ts）"
+        },
+        {
+          "rule": "同一 `operation_id` 只执行一次，重放返回首次回执",
+          "enforcedBy": "sql",
+          "where": "`user_favorite_operations` PK + NOT EXISTS"
+        },
+        {
+          "rule": "重放请求与回执内容不一致时报 VALIDATION_ERROR",
+          "enforcedBy": "sql",
+          "where": "`applyFavorite` 读回执后比对"
+        },
+        {
+          "rule": "取消收藏不删行",
+          "enforcedBy": "sql",
+          "where": "`selected` 置 0"
+        },
+        {
+          "rule": "收藏交易员的键必须是小写完整 0x 地址（42 字符、仅 0-9a-f）",
+          "enforcedBy": "sql",
+          "where": "`user_favorites` 表级 CHECK + 路由 zod refine"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "Operator",
+      "kind": "aggregate",
+      "root": "operators",
+      "tables": ["operators"],
+      "summary": "运营人员目录（ADR-0283 §4）：团队成员身份，不是用户。",
+      "domainObjects": [
+        {
+          "name": "Operator / OperatorRole",
+          "file": "contexts/users/src/domain/operators/operator.ts",
+          "note": "三级角色梯子与目录不变量"
+        },
+        {
+          "name": "operatorDirectory 用例",
+          "file": "contexts/users/src/application/operators/operatorDirectory.ts",
+          "note": "解析调用方、增改运营人员、审计与访问日志"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "邮箱唯一且恒为小写（一个邮箱一个运营人员）",
+          "enforcedBy": "db",
+          "where": "`operators.email` UNIQUE + CHECK(email = lower(email))；写入前 `normalizeOperatorEmail`（operatorDirectory.ts）"
+        },
+        {
+          "rule": "一个运营账号至多绑一个运营人员",
+          "enforcedBy": "db",
+          "where": "`operators.persona_user_id` UNIQUE"
+        },
+        {
+          "rule": "任何时刻至少一个 active 的权限管理员",
+          "enforcedBy": "sql",
+          "where": "`update` 的条件 UPDATE（EXISTS 另一位 active access_admin），审计同批 `changes()=1` 才写（operatorRepository.ts）"
+        },
+        {
+          "rule": "不能改自己的角色或状态",
+          "enforcedBy": "domain",
+          "where": "`changeOperator`（operatorDirectory.ts）"
+        },
+        {
+          "rule": "只有权限管理员能看目录、增改运营人员",
+          "enforcedBy": "domain",
+          "where": "`requireOperatorRole(actor, 'access_admin')`"
+        },
+        {
+          "rule": "运营人员行永不删除",
+          "enforcedBy": "domain",
+          "where": "目录仓储无删除方法"
+        }
+      ],
+      "lifecycles": [
+        {
+          "name": "运营人员状态",
+          "states": ["active", "disabled"],
+          "transitions": [
+            {
+              "from": "active",
+              "to": "disabled",
+              "on": "权限管理员停用（离职：目录置 disabled；邮箱随之停发信）"
+            },
+            {
+              "from": "disabled",
+              "to": "active",
+              "on": "权限管理员重新启用"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "OpsAuth",
+      "kind": "supporting",
+      "root": "ops_credentials",
+      "tables": [
+        "ops_credentials",
+        "ops_recovery_codes",
+        "ops_login_challenges",
+        "ops_sessions",
+        "ops_otp_codes",
+        "ops_auth_throttle"
+      ],
+      "summary": "运营台自建登录的凭据与会话（ADR-0369 §2 / §3 / §5）：邮箱 OTP 第一因子、TOTP 第二因子、恢复码、会话。全部只存 hash 或密文，明文只在生成的那一次响应里出现。",
+      "domainObjects": [
+        {
+          "name": "Operator（身份锚 operatorId / email）",
+          "file": "contexts/users/src/domain/operators/operator.ts",
+          "note": "认证失败 / 停用一律 denied；本轮只建表，用例与仓储由 SIG-260 接线"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "单邮箱同时只有一个有效 OTP 码（重新发起覆盖）",
+          "enforcedBy": "db",
+          "where": "`ops_otp_codes.email` PK"
+        },
+        {
+          "rule": "验证码 / challenge / 恢复码 / 会话 token 只存 hash",
+          "enforcedBy": "db",
+          "where": "`code_hash` / `challenge_hash` / `token_hash` 64 位小写 hex CHECK；无明文列"
+        },
+        {
+          "rule": "TOTP secret 只存 AES-GCM 密文",
+          "enforcedBy": "domain",
+          "where": "`OPS_CREDENTIAL_KEY` 加解密（SIG-260 接线）；缺密钥 = 认证接口 503"
+        },
+        {
+          "rule": "最多 5 次尝试后作废",
+          "enforcedBy": "db",
+          "where": "`ops_otp_codes.attempts` / `ops_login_challenges.attempts` CHECK 0–5"
+        },
+        {
+          "rule": "challenge 单次使用、5 分钟过期；会话 12 小时绝对过期、不滑动",
+          "enforcedBy": "domain",
+          "where": "SIG-260 用例；DB 只约束 expires_at > created_at"
+        },
+        {
+          "rule": "一个运营人员最多一条 TOTP 凭据",
+          "enforcedBy": "db",
+          "where": "`ops_credentials.operator_id` PK"
+        },
+        {
+          "rule": "`otp/start` 单 IP 每 10 分钟最多 5 次，计数跨 isolate 一致",
+          "enforcedBy": "domain",
+          "where": "`consumeOpsOtpStartQuota`（contexts/users/src/application/operators/auth/otpLogin.ts）+ `recordOtpStart` 的 UPSERT…RETURNING"
+        }
+      ],
+      "lifecycles": [
+        {
+          "name": "运营台登录",
+          "states": ["anonymous", "otp_sent", "challenge", "session"],
+          "transitions": [
+            {
+              "from": "anonymous",
+              "to": "otp_sent",
+              "on": "email OTP start（目录无人 / 停用也发同样响应，只是不发信；行按邮箱落 ops_otp_codes）"
+            },
+            {
+              "from": "otp_sent",
+              "to": "challenge",
+              "on": "验证码正确 → 删 ops_otp_codes 行、签 ops_login_challenges（5 分钟、单次）"
+            },
+            {
+              "from": "challenge",
+              "to": "session",
+              "on": "TOTP 码正确（或恢复码）→ 删 challenge、插 ops_sessions"
+            },
+            {
+              "from": "session",
+              "to": "anonymous",
+              "on": "登出 / 到期 / 目录停用"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "OpsLog",
+      "kind": "supporting",
+      "tables": ["ops_audit", "ops_access_log"],
+      "summary": "运营审计与个人数据访问日志：只追加、只读查询。",
+      "root": "ops_audit",
+      "domainObjects": [
+        {
+          "name": "OpsAuditEntry / OpsAccessEntry",
+          "file": "contexts/users/src/domain/operators/operator.ts",
+          "note": "只追加的日志条目"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "只追加、不更新",
+          "enforcedBy": "domain",
+          "where": "仓储只有 appendAudit / appendAccess 与查询"
+        },
+        {
+          "rule": "读个人数据先写访问日志再返回",
+          "enforcedBy": "domain",
+          "where": "`/api/ops/v1/reports/:reportId`（opsModerationRoutes.ts）"
+        }
+      ],
+      "lifecycles": []
+    }
+  ],
+  "writePaths": [
+    {
+      "op": "saveChallenge",
+      "file": "contexts/users/src/infrastructure/d1/d1UserRepository.ts",
+      "writes": ["user_login_clock", "login_challenges"],
+      "atomic": "batch",
+      "note": "取号 +1 后插入挑战"
+    },
+    {
+      "op": "exchangeLogin",
+      "file": "contexts/users/src/infrastructure/d1/userTransactions.ts",
+      "writes": ["users", "user_sessions", "login_challenges", "user_login_devices"],
+      "atomic": "batch",
+      "note": "建 / 复用用户 → 发会话 → 删挑战 → 登记设备"
+    },
+    {
+      "op": "findSession / findSessionIdentity",
+      "file": "contexts/users/src/infrastructure/d1/d1UserRepository.ts",
+      "writes": ["user_sessions", "user_login_devices"],
+      "atomic": "batch",
+      "note": "顺带写 `last_seen_at`，1 分钟节流"
+    },
+    {
+      "op": "revokeSession / revokeSessions",
+      "file": "contexts/users/src/infrastructure/d1/d1UserRepository.ts",
+      "writes": ["user_sessions"],
+      "atomic": "single",
+      "note": "写 `ended_at` + `end_reason='signed_out'`"
+    },
+    {
+      "op": "rotateRefreshToken",
+      "file": "contexts/users/src/infrastructure/d1/refreshRotation.ts",
+      "writes": ["user_sessions", "user_session_retired_refresh_tokens"],
+      "atomic": "batch",
+      "note": "`/auth/refresh`：一个 batch 里按「被盗 → 宽限 → 轮换」判定。被盗 = 结束会话、`end_reason='compromised'`；宽限 = 把没送达的当前 refresh 退役、再签一对；轮换 = 原「上一个」退役、当前降为「上一个」、写 refresh_rotated_at / last_seen_at"
+    },
+    {
+      "op": "updateProfile",
+      "file": "contexts/users/src/infrastructure/d1/d1UserRepository.ts",
+      "writes": ["users", "user_settings"],
+      "atomic": "batch",
+      "note": "昵称 / 简介（users）；传 showTradingStats / discoverable 时同 batch upsert user_settings，只更新本次传了的列（首次写才落行，ADR-0247 / ADR-0251）。头像只经 replaceAvatar 改。"
+    },
+    {
+      "op": "replaceAvatar",
+      "file": "contexts/users/src/infrastructure/d1/d1UserRepository.ts",
+      "writes": ["users"],
+      "atomic": "single",
+      "note": "POST/DELETE /me/avatar。先读旧行，再 UPDATE avatar_kind / avatar_key / updated_at：uploadKey 为 null 时写成 preset/default。R2 对象的写入与删除不在本库；库写失败时调用方删掉刚写的新对象，避免库指向不存在的对象。"
+    },
+    {
+      "op": "claimUsername",
+      "file": "contexts/users/src/infrastructure/d1/userTransactions.ts",
+      "writes": ["username_registry"],
+      "atomic": "batch",
+      "note": "回收旧名 → 当前名转保留 → 插入新名"
+    },
+    {
+      "op": "enroll（登记设备）",
+      "file": "contexts/users/src/infrastructure/d1/devices/loginDeviceRepository.ts",
+      "writes": ["user_login_devices", "user_sessions"],
+      "atomic": "batch",
+      "note": "已有会话补登记设备"
+    },
+    {
+      "op": "revoke（撤销设备）",
+      "file": "contexts/users/src/infrastructure/d1/devices/loginDeviceRepository.ts",
+      "writes": ["user_login_devices", "user_sessions"],
+      "atomic": "batch",
+      "note": "标记撤销并结束该设备全部会话；RETURNING 被结束的 session_id，供 server 推 bot 断连（ADR-0310）"
+    },
+    {
+      "op": "acknowledgeNotifications",
+      "file": "contexts/users/src/infrastructure/d1/devices/loginDeviceRepository.ts",
+      "writes": ["user_login_devices"],
+      "atomic": "single",
+      "note": "推送端确认撤销到某一代"
+    },
+    {
+      "op": "issueComputer",
+      "file": "contexts/users/src/infrastructure/d1/sessions/deviceSessionRepository.ts",
+      "writes": ["user_sessions"],
+      "atomic": "batch",
+      "note": "插入电脑会话 + 顶掉同名旧会话"
+    },
+    {
+      "op": "renewComputer / end / endByAgent",
+      "file": "contexts/users/src/infrastructure/d1/sessions/deviceSessionRepository.ts",
+      "writes": ["user_sessions"],
+      "atomic": "single",
+      "note": "续期（过渡形态同步延 access_expires_at）/ 登出 / 链上确认撤销"
+    },
+    {
+      "op": "consumeChallenge",
+      "file": "contexts/users/src/infrastructure/d1/sessions/deviceSessionRepository.ts",
+      "writes": ["login_challenges"],
+      "atomic": "single",
+      "note": "扫码配对路径一次性消费挑战"
+    },
+    {
+      "op": "applyFavorite",
+      "file": "contexts/users/src/infrastructure/d1/favorites/favoriteRepository.ts",
+      "writes": ["user_favorites", "user_favorite_operations"],
+      "atomic": "batch",
+      "note": "插入或 CAS 更新 + 写回执"
+    },
+    {
+      "op": "maintainUserData（cron 每 5 分钟）",
+      "file": "contexts/users/src/infrastructure/d1/userMaintenance.ts",
+      "writes": [
+        "login_challenges",
+        "user_sessions",
+        "user_session_retired_refresh_tokens",
+        "username_registry"
+      ],
+      "atomic": "batch",
+      "note": "每类每批最多删 500 行"
+    },
+    {
+      "op": "create",
+      "file": "contexts/users/src/infrastructure/d1/operators/operatorRepository.ts",
+      "writes": ["operators", "ops_audit"],
+      "atomic": "batch",
+      "note": "登记运营人员 + 审计同批"
+    },
+    {
+      "op": "update",
+      "file": "contexts/users/src/infrastructure/d1/operators/operatorRepository.ts",
+      "writes": ["operators", "ops_audit"],
+      "atomic": "batch",
+      "note": "条件 UPDATE（守最后一位权限管理员）+ 审计 changes()=1 才写"
+    },
+    {
+      "op": "appendAudit",
+      "file": "contexts/users/src/infrastructure/d1/operators/operatorRepository.ts",
+      "writes": ["ops_audit"],
+      "atomic": "single",
+      "note": "举报处置、社交撤权等动作的审计"
+    },
+    {
+      "op": "appendAccess",
+      "file": "contexts/users/src/infrastructure/d1/operators/operatorRepository.ts",
+      "writes": ["ops_access_log"],
+      "atomic": "single",
+      "note": "打开举报详情时先写再返回数据"
+    },
+    {
+      "op": "saveOtp / consumeOtp / recordOtpFailure / deleteOtp",
+      "file": "contexts/users/src/infrastructure/d1/operators/opsAuthRepository.ts",
+      "writes": ["ops_otp_codes"],
+      "atomic": "batch",
+      "note": "发码覆盖同邮箱旧码；consume 用 DELETE…changes()=1 原子消费；失败到 5 次自动删行"
+    },
+    {
+      "op": "createChallenge / recordChallengeFailure / deleteChallenge",
+      "file": "contexts/users/src/infrastructure/d1/operators/opsAuthRepository.ts",
+      "writes": ["ops_login_challenges"],
+      "atomic": "batch",
+      "note": "只存 challenge hash；登录成功 / 过期即删，失败到 5 次自动删行"
+    },
+    {
+      "op": "createSession / deleteSession / markSessionTotpVerified",
+      "file": "contexts/users/src/infrastructure/d1/operators/opsAuthRepository.ts",
+      "writes": ["ops_sessions"],
+      "atomic": "single",
+      "note": "登录成功插会话（单因子 `totp_verified_at` 为 NULL）；登出删行；TOTP 注册确认补记第二因子时刻，不重签 cookie"
+    },
+    {
+      "op": "saveCredential / confirmCredential",
+      "file": "contexts/users/src/infrastructure/d1/operators/opsAuthRepository.ts",
+      "writes": ["ops_credentials"],
+      "atomic": "single",
+      "note": "注册发起整行替换（`confirmed_at` 回 NULL）；确认只在仍未确认时置位"
+    },
+    {
+      "op": "replaceRecoveryCodes / consumeRecoveryCode",
+      "file": "contexts/users/src/infrastructure/d1/operators/opsAuthRepository.ts",
+      "writes": ["ops_recovery_codes"],
+      "atomic": "batch",
+      "note": "确认注册时覆盖未用批次；登录用 UPDATE…changes()=1 原子消耗一条"
+    },
+    {
+      "op": "resetTotp（重置他人 TOTP）",
+      "file": "contexts/users/src/infrastructure/d1/operators/opsAuthRepository.ts",
+      "writes": ["ops_credentials", "ops_recovery_codes", "ops_sessions", "ops_audit"],
+      "atomic": "batch",
+      "note": "删凭据 + 作废未用恢复码 + 吊销该运营人员全部会话 + 写 ops_totp_reset，同一批"
+    },
+    {
+      "op": "recordOtpStart",
+      "file": "contexts/users/src/infrastructure/d1/operators/opsAuthRepository.ts",
+      "writes": ["ops_auth_throttle"],
+      "atomic": "batch",
+      "note": "UPSERT 累加本窗口计数并 RETURNING hits，同批删 24 小时前的旧窗口行；拿不到计数按超限处理（fail closed）"
+    }
+  ],
+  "relations": [
+    {
+      "from": "user_login_clock",
+      "to": "login_challenges",
+      "label": "取号 login_order",
+      "kind": "flow"
+    },
+    {
+      "from": "login_challenges",
+      "to": "users",
+      "label": "兑换 → 建用户",
+      "kind": "flow"
+    },
+    {
+      "from": "user_favorites",
+      "to": "user_favorite_operations",
+      "label": "同一键的操作回执",
+      "kind": "logical"
+    },
+    {
+      "from": "ops_audit",
+      "to": "operators",
+      "label": "谁做的",
+      "kind": "fk"
+    },
+    {
+      "from": "ops_access_log",
+      "to": "operators",
+      "label": "谁看的",
+      "kind": "fk"
+    }
+  ],
+  "crossStore": [
+    {
+      "column": "users.avatar_key",
+      "target": "USER_MEDIA R2 key `avatars/<userId>/<随机>.<jpg|png|webp>`",
+      "note": "仅 avatar_kind=upload 时指向对象；preset 的 default 不对应对象。公开 URL 由 server 拼，不入库（SIGLA-1935）。"
+    },
+    {
+      "column": "users.user_id",
+      "target": "NOTIFICATION_DB `push_subscriptions.user_id` / `push_deliveries.user_id`",
+      "note": "不同 D1 库，没有外键"
+    },
+    {
+      "column": "users.user_id",
+      "target": "apps/bot `BotOwner` DO 名（`getByName(userId)`）与 `owner.user_id`",
+      "note": "每用户一个 DO"
+    },
+    {
+      "column": "users.user_id",
+      "target": "apps/strategy `StrategyOwner` DO 名",
+      "note": "每用户一个 DO"
+    },
+    {
+      "column": "user_login_devices.device_id",
+      "target": "NOTIFICATION_DB `push_subscriptions.login_device_id`（+ `login_generation`）",
+      "note": "撤销设备时据此撤推送"
+    },
+    {
+      "column": "user_sessions.session_id",
+      "target": "apps/server `PhoneSignInbox` / `PairingSession` DO",
+      "note": "待签请求绑定发起会话；会话结束会作废它的待签请求"
+    },
+    {
+      "column": "users.wallet_address",
+      "target": "Hyperliquid Master Wallet",
+      "note": "链上公开地址"
+    },
+    {
+      "column": "user_sessions.agent_address",
+      "target": "Hyperliquid `extraAgents`",
+      "note": "agent 是否有效以链上为准"
+    },
+    {
+      "column": "ops_audit.target_id",
+      "target": "SOCIAL_DB `content_reports.report_id`（target_kind=report）或 users.user_id（target_kind=user）",
+      "note": "按 target_kind 解释，无外键。"
+    },
+    {
+      "column": "operators.operator_id",
+      "target": "SOCIAL_DB `content_reports.resolved_by`",
+      "note": "运营台处置举报时写入 operatorId（SIGLA-2310）。"
+    },
+    {
+      "column": "users.user_id",
+      "target": "SOCIAL_DB `user_follows.follower_id|followee_id` / `user_social_counters.user_id`",
+      "note": "关注图与关注计数在 SOCIAL_DB（SIGLA-1933），不同 D1 库，无外键；资料读面经 FollowCountSource 批量取计数。"
+    }
+  ],
+  "retention": [
+    {
+      "table": "users",
+      "rule": "永不删除"
+    },
+    {
+      "table": "username_registry",
+      "rule": "保留名到 `held_until` 后由 cron 删除；当前名不删"
+    },
+    {
+      "table": "login_challenges",
+      "rule": "兑换即删；过期的由 cron 删除"
+    },
+    {
+      "table": "user_login_clock",
+      "rule": "单行，永不删除"
+    },
+    {
+      "table": "user_sessions",
+      "rule": "结束后留 30 天（期间它的 refresh 再出现仍能回报结束原因，ADR-0249 §2）再由 cron 删除；过期后由 cron 删除；agent 未撤销的电脑会话都再留到会话到期后 180 天（HL `valid_until` 上限，期间仍可被顶替）"
+    },
+    {
+      "table": "user_session_retired_refresh_tokens",
+      "rule": "退役后留 30 天由 cron 删除（更早退役的再出现按 `SESSION_INVALID` 处理、不判被盗，ADR-0249 §2）；所属会话行被 cron 删除时外键级联删除"
+    },
+    {
+      "table": "user_login_devices",
+      "rule": "不删除；随用户级联（用户不删）"
+    },
+    {
+      "table": "user_favorites",
+      "rule": "不删除（取消 = `selected` 置 0）"
+    },
+    {
+      "table": "user_favorite_operations",
+      "rule": "不清理（当前无过期策略）"
+    },
+    {
+      "table": "user_external_accounts",
+      "rule": "随用户资料保留；注销跨存储清理归 SIGLA-1925，本票只建立 schema。"
+    },
+    {
+      "table": "user_settings",
+      "rule": "随用户资料保留；注销跨存储清理归 SIGLA-1925，本票只建立 schema。"
+    },
+    {
+      "table": "operators",
+      "rule": "永不删除（停用置 disabled）"
+    },
+    {
+      "table": "ops_audit",
+      "rule": "保留 1 年（ADR-0283 §7）；清理 cron 尚未接线"
+    },
+    {
+      "table": "ops_access_log",
+      "rule": "保留 1 年（ADR-0283 §7）；清理 cron 尚未接线"
+    },
+    {
+      "table": "ops_sessions",
+      "rule": "登出即删；过期行由 SIG-260 的维护任务清理（12 小时绝对过期）"
+    },
+    {
+      "table": "ops_login_challenges",
+      "rule": "登录成功或失败到上限即删；过期行随维护任务清理（5 分钟）"
+    },
+    {
+      "table": "ops_otp_codes",
+      "rule": "验证成功、超次或重新发起即覆盖 / 删除；过期行随维护任务清理（10 分钟）"
+    },
+    {
+      "table": "ops_credentials",
+      "rule": "随运营人员保留；重注册覆盖同一行，不删除（停用即不能登录）"
+    },
+    {
+      "table": "ops_recovery_codes",
+      "rule": "不删行；用掉置 used_at。重新注册 TOTP 时旧批次一并作废"
+    },
+    {
+      "table": "ops_auth_throttle",
+      "rule": "写路径同批删除窗口起点早于 24 小时的行；同一 IP 只有一行（换窗覆盖），不按历史累积"
+    }
+  ],
+  "sensitivity": [
+    {
+      "column": "user_sessions.access_token_hash",
+      "level": "secret",
+      "note": "凭证派生值，只在服务端比对，任何接口都不返回"
+    },
+    {
+      "column": "user_sessions.refresh_token_hash",
+      "level": "secret",
+      "note": "凭证派生值，只在服务端比对，任何接口都不返回"
+    },
+    {
+      "column": "user_sessions.previous_refresh_token_hash",
+      "level": "secret",
+      "note": "凭证派生值，只在服务端比对，任何接口都不返回"
+    },
+    {
+      "column": "user_session_retired_refresh_tokens.refresh_token_hash",
+      "level": "secret",
+      "note": "凭证派生值，只在服务端比对，任何接口都不返回"
+    },
+    {
+      "column": "user_sessions.ua",
+      "level": "personal",
+      "note": "只展示给本人设备页"
+    },
+    {
+      "column": "user_sessions.ip_geo",
+      "level": "personal",
+      "note": "只展示给本人设备页"
+    },
+    {
+      "column": "user_login_devices.installation_id",
+      "level": "personal",
+      "note": "设备标识，不公开"
+    },
+    {
+      "column": "users.wallet_address",
+      "level": "personal",
+      "note": "链上公开，但与 Sigla 身份关联；只在 `/me` 返回"
+    },
+    {
+      "column": "login_challenges.message",
+      "level": "internal",
+      "note": "含钱包地址与 nonce，5 分钟内有效"
+    },
+    {
+      "column": "user_sessions.agent_address",
+      "level": "public",
+      "note": "链上公开"
+    },
+    {
+      "column": "users.display_name",
+      "level": "public",
+      "note": "公开资料"
+    },
+    {
+      "column": "operators.email",
+      "level": "personal",
+      "note": "团队成员邮箱，只在运营台给权限管理员看；同时是登录标识"
+    },
+    {
+      "column": "ops_credentials.secret_ciphertext",
+      "level": "secret",
+      "note": "TOTP secret 的 AES-GCM 密文，任何接口都不返回；解密只在服务端验码时发生"
+    },
+    {
+      "column": "ops_otp_codes.code_hash",
+      "level": "secret",
+      "note": "邮箱验证码的 hash；明文只在发信那一刻存在"
+    },
+    {
+      "column": "ops_login_challenges.challenge_hash",
+      "level": "secret",
+      "note": "第二因子 challenge 的 hash；明文只在响应体里出现一次"
+    },
+    {
+      "column": "ops_sessions.token_hash",
+      "level": "secret",
+      "note": "运营台会话 token 的 hash；明文只在 Set-Cookie 里出现一次"
+    },
+    {
+      "column": "ops_recovery_codes.code_hash",
+      "level": "secret",
+      "note": "恢复码的 hash；明文只在注册响应里展示一次"
+    },
+    {
+      "column": "ops_access_log.resource_id",
+      "level": "internal",
+      "note": "只指向被访问材料，不含内容"
+    }
+  ],
+  "stories": [
+    {
+      "icon": "📱",
+      "title": "第一次用手机钱包登录",
+      "steps": [
+        {
+          "text": "App 请求登录 → 服务端在 `user_login_clock` 取号，写一条 `login_challenges`",
+          "note": "原文由服务端保存，验签不接受客户端自己拼的版本"
+        },
+        {
+          "text": "用户用钱包签名，App 把签名交回来"
+        },
+        {
+          "text": "一个 batch 里一次做完：**没有这个钱包就建 `users`**（有就复用）→ 发 `user_sessions` → 删挑战 → 登记 `user_login_devices`",
+          "note": "要么全成功，要么全不做；同一安装上的旧会话被结束"
+        },
+        {
+          "text": "App 拿到一对 token：1 小时的 access 只在内存，refresh 存 Keychain（库里都只有 SHA-256）；access 过期或 401 用 refresh 静默换一对新的，会话到期才需重新登录"
+        }
+      ]
+    },
+    {
+      "icon": "💻",
+      "title": "电脑扫码登录，agent 名额满了要顶掉一台",
+      "steps": [
+        {
+          "text": "电脑出二维码 → 已登录的手机扫码确认",
+          "note": "配对过程在 `PairingSession` DO，不进 USER_DB"
+        },
+        {
+          "text": "电脑在本机生成一把 HL agent，手机签 `approveAgent`"
+        },
+        {
+          "text": "HL 每账户 named agent 名额已知下限是 3；满了默认顶掉**最久没活跃的那台电脑**，沿用它的 agent 名，同名重批即注销旧 agent"
+        },
+        {
+          "text": "插入新的 `user_sessions`，同名旧会话写上 `ended_at` + `agent_revoked_at`，那台电脑被当场踢下线"
+        },
+        {
+          "text": "到期前 7 天起可续期：换新 agent、手机签一次，会话再延 30 天"
+        }
+      ]
+    },
+    {
+      "icon": "🏷️",
+      "title": "把用户名从 alice 改成 bob",
+      "steps": [
+        {
+          "text": "检查冷却：当前名用满 14 天了吗？没满 → `USERNAME_COOLDOWN`"
+        },
+        {
+          "text": "`alice` 的 `held_until` 设为「现在 + 30 天」，变成保留名"
+        },
+        {
+          "text": "插入 `bob`，`held_until = NULL` 即当前名",
+          "note": "bob 已被占用 → 整笔回滚，alice 不变（`USERNAME_UNAVAILABLE`）"
+        },
+        {
+          "text": "30 天后 cron 删掉 alice，别人才能注册这个名字"
+        }
+      ]
+    }
+  ],
+  "designNotes": [
+    {
+      "title": "🔐 token 只存哈希",
+      "body": "库泄露也拿不到能用的凭证。对外只暴露 `session_id`。"
+    },
+    {
+      "title": "🕰️ 不删行，用时间戳标状态",
+      "body": "`ended_at` / `revoked_at` / `held_until`：能展示「待撤销设备」，旧设备上线也能知道记录已被改过。"
+    },
+    {
+      "title": "⚛️ batch 代替事务",
+      "body": "D1 没有交互式事务；多步写放进一个 `db.batch`，配合 `INSERT … SELECT … WHERE` 条件写防并发。"
+    },
+    {
+      "title": "🔢 版本号 + 回执 = 多端同步",
+      "body": "收藏用 `version` 做 CAS、每次操作留回执，离线回放不会覆盖新状态。"
+    },
+    {
+      "title": "🎫 login_order 排先后",
+      "body": "同一安装并发登录或旧挑战晚到，都不能覆盖较新的设备登记。"
+    },
+    {
+      "title": "⛓️ 链上状态不复制",
+      "body": "agent 是否有效实时查 HL `extraAgents`；库里只记「我们已知它被撤掉了」。"
+    },
+    {
+      "title": "社交资料扩展",
+      "body": "外链账号 / 偏好暂无运行时写接口。PublicUserCard 只经 users /server 批量发布，注销时隐藏公开资料。社交图归 SOCIAL_DB（SIGLA-1933 迁出，迁移 0009 在源表清空后删表）；资料的 followerCount / followingCount 经装配方注入的 FollowCountSource 读 SOCIAL_DB `user_social_counters`。"
+    }
+  ]
+}

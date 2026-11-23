@@ -1,0 +1,12 @@
+{
+  "//": "WebView 浏览器代码（K 线 datafeed）的独立 tsconfig —— 与 RN app tsconfig 分离（浏览器 env，DOM lib）。esbuild 打包，此配置供 tsc/eslint 类型检查。",
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["."]
+}

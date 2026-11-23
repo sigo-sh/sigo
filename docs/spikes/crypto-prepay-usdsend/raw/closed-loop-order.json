@@ -1,0 +1,28 @@
+{
+  "login": 200,
+  "userId": "4a15f8a5-5ca1-433e-af1a-3eda227c69a7",
+  "order": {
+    "status": 201,
+    "body": {
+      "orderId": "01M7K3ANGPE6RJHAJ9MB29G61G",
+      "priceId": "qa-crypto-pro-month",
+      "network": "testnet",
+      "asset": "USDC",
+      "expectedAmount": "3.5",
+      "payToAddress": "0x31c6aca55fc75a5f8f366c8a2b3236b782d38576",
+      "status": "pending",
+      "createdAt": "2026-11-16T21:13:37.551Z",
+      "expiresAt": "2026-11-16T21:43:37.551Z"
+    }
+  },
+  "replay": {
+    "status": 200,
+    "sameOrder": true
+  },
+  "usdSend": {
+    "status": "ok",
+    "response": {
+      "type": "default"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@sigla/design-system",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsx build.mjs",
+    "tokens": "tsx src/generate-tokens.ts",
+    "tokens:check": "tsx src/check-tokens.ts",
+    "lint": "node ../../scripts/workspace-lint.mjs",
+    "test": "vitest run",
+    "check-types": "node ../../scripts/workspace-check-types.mjs"
+  },
+  "dependencies": {
+    "@sigla/design-tokens": "workspace:*",
+    "@sigla/trade-settings": "workspace:*",
+    "@sigla/uikit": "workspace:*",
+    "@tailwindcss/postcss": "^4.2.1",
+    "esbuild": "^0.28.1",
+    "postcss": "^8.4.32",
+    "tailwindcss": "^4.2.1",
+    "prettier": "^3.4.2"
+  },
+  "devDependencies": {
+    "@sigla/typescript-config": "workspace:*",
+    "@sigla/vitest-config": "workspace:*",
+    "@types/node": "^20.19.17",
+    "vitest": "^4.1.9"
+  }
+}

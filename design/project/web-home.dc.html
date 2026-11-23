@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Web · Home · 首页</title>
+    <script src="./support.js"></script>
+    <link rel="stylesheet" href="ds/berth/tokens.css" />
+    <link rel="stylesheet" href="ds/berth/components/bundle.css" />
+    <script src="ds/berth/components/bundle.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <style>
+          body {
+            margin: 0;
+          }
+        </style>
+      </helmet>
+      <div
+        data-theme="{{theme}}"
+        lang="{{htmlLang}}"
+        onPointerMove="{{onMove}}"
+        onPointerLeave="{{onLeave}}"
+        style="position:relative;width:{{rootWidth}};height:{{rootHeight}};min-height:640px;overflow:hidden;box-sizing:border-box;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1;line-height:1.55"
+      >
+        <canvas
+          ref="{{setCanvas}}"
+          aria-hidden="true"
+          style="
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+          "
+        ></canvas>
+        <div hidden="hidden" aria-hidden="true">
+          <img
+            ref="{{setIcon0}}"
+            onLoad="{{onIcon}}"
+            src="/_blob/aef0fa4f2aa9082d438ca64862ba9d76"
+            alt=""
+            width="32"
+            height="32"
+          />
+          <img
+            ref="{{setIcon1}}"
+            onLoad="{{onIcon}}"
+            src="/_blob/9f081a95335b1cc65f534fc87b987bf2"
+            alt=""
+            width="32"
+            height="32"
+          />
+          <img
+            ref="{{setIcon2}}"
+            onLoad="{{onIcon}}"
+            src="/_blob/1b6bc7a85811937e8ad0dd722abfd180"
+            alt=""
+            width="32"
+            height="32"
+          />
+          <img
+            ref="{{setIcon3}}"
+            onLoad="{{onIcon}}"
+            src="/_blob/77b2fce13fad981ab02d62842500d8d3"
+            alt=""
+            width="32"
+            height="32"
+          />
+        </div>
+
+        <header
+          style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px {{pad}}"
+        >
+          <a
+            href="#top"
+            class="type-title-lg"
+              style="
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              min-height: 44px;
+              color: var(--foreground);
+              text-decoration: none;
+              font-weight: 600;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="24"
+              height="24"
+              viewBox="0 0 32 32"
+              fill="none"
+            >
+              <g transform="translate(2,0) skewX(-14)">
+                <rect
+                  x="7.42"
+                  y="4.67"
+                  width="18.88"
+                  height="5.43"
+                  rx="2.71"
+                  fill="currentColor"
+                ></rect>
+                <rect
+                  x="3.88"
+                  y="12.58"
+                  width="22.42"
+                  height="5.43"
+                  rx="2.71"
+                  fill="currentColor"
+                  opacity="0.7"
+                ></rect>
+                <rect
+                  x="8.60"
+                  y="20.48"
+                  width="15.34"
+                  height="5.43"
+                  rx="2.71"
+                  fill="currentColor"
+                  opacity="0.45"
+                ></rect>
+              </g>
+            </svg>
+            <span>Berth</span>
+          </a>
+          <sc-if value="{{wide}}" hint-placeholder-val="{{true}}">
+            <nav
+              aria-label="Main"
+              class="type-body"
+              style="
+                position: absolute;
+                left: 50%;
+                transform: translateX(-50%);
+                display: flex;
+                gap: 28px;
+              "
+            >
+              <a
+                href="web-bot-signed-out.dc.html"
+                style="
+                  color: var(--muted-foreground);
+                  text-decoration: none;
+                  padding: 12px 0;
+                "
+                >{{t.navAgent}}</a
+              >
+              <a
+                href="web-trade.dc.html"
+                style="
+                  color: var(--muted-foreground);
+                  text-decoration: none;
+                  padding: 12px 0;
+                "
+                >{{t.navTrade}}</a
+              >
+              <a
+                href="https://berth.pro/en-US/pair"
+                style="
+                  color: var(--muted-foreground);
+                  text-decoration: none;
+                  padding: 12px 0;
+                "
+                >{{t.navApp}}</a
+              >
+            </nav>
+          </sc-if>
+          <div style="display: flex; align-items: center; gap: 8px">
+            <button
+              type="button"
+              onClick="{{toggleLocale}}"
+              aria-label="{{t.langLabel}}"
+              style="
+                width: 44px;
+                height: 44px;
+                display: grid;
+                place-items: center;
+                border: 1px solid var(--border);
+                border-radius: var(--radius-full);
+                background: transparent;
+                color: var(--foreground);
+                cursor: pointer;
+              "
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M3 12h18"></path>
+                <path
+                  d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.500 5.600 12 3Z"
+                ></path>
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick="{{toggleTheme}}"
+              aria-label="{{t.themeLabel}}"
+              style="
+                width: 44px;
+                height: 44px;
+                display: grid;
+                place-items: center;
+                border: 1px solid var(--border);
+                border-radius: var(--radius-full);
+                background: transparent;
+                color: var(--foreground);
+                cursor: pointer;
+              "
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              >
+                <circle cx="12" cy="12" r="4"></circle>
+                <path
+                  d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"
+                ></path>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <main
+          id="top"
+          ref="{{setMain}}"
+          style="position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:{{gap}};padding:{{mainTop}} {{pad}} 0;max-width:560px;box-sizing:content-box"
+        >
+          <p
+            class="type-label"
+              style="
+              margin: 0;
+              display: inline-flex;
+              align-items: center;
+              gap: 10px;
+              padding: 7px 14px;
+              border: 1px solid var(--border);
+              border-radius: var(--radius-full);
+              color: var(--muted-foreground);
+            "
+          >
+            <span
+              aria-hidden="true"
+              style="
+                width: 6px;
+                height: 6px;
+                border-radius: var(--radius-full);
+                background: var(--long);
+              "
+            ></span>
+            <span>{{t.pill}}</span>
+          </p>
+          <h1
+            style="margin:0;font-size:{{h1Size}};line-height:1.15;font-weight:500;letter-spacing:-0.02em"
+          >
+            <span style="display: block">{{t.h1a}}</span>
+            <span style="display: block; color: var(--muted-foreground)"
+              >{{t.h1b}}</span
+            >
+          </h1>
+          <p
+            class="type-title"
+              style="
+              margin: 0;
+              line-height: 1.6;
+              color: var(--muted-foreground);
+            "
+          >
+            {{t.sub}}
+          </p>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+            <a
+              href="web-bot-signed-out.dc.html"
+              class="type-body-lg"
+              style="
+                display: inline-flex;
+                align-items: center;
+                height: 44px;
+                padding: 0 22px;
+                border-radius: var(--radius-full);
+                background: var(--foreground);
+                color: var(--background);
+                font-weight: 500;
+                text-decoration: none;
+              "
+              >{{t.cta}}</a
+            >
+            <a
+              href="https://berth.pro/en-US/pair"
+              class="type-body-lg"
+              style="
+                display: inline-flex;
+                align-items: center;
+                height: 44px;
+                padding: 0 22px;
+                box-sizing: border-box;
+                border: 1px solid var(--border);
+                border-radius: var(--radius-full);
+                background: color-mix(in oklch, var(--background) 70%, transparent);
+                color: var(--foreground);
+                font-weight: 500;
+                text-decoration: none;
+              "
+              >{{t.cta2}}</a
+            >
+          </div>
+        </main>
+
+        <footer
+          class="type-caption"
+          style="position:absolute;left:{{pad}};right:{{pad}};bottom:16px;display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--muted-foreground)"
+        >
+          <span>{{t.risk}}</span>
+          <span
+            >© 2026 Berth ·
+            <a
+              href="https://berth.pro/privacy.html"
+              style="color: var(--muted-foreground)"
+              >{{t.privacy}}</a
+            ></span
+          >
+        </footer>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"locale":{"editor":"enum","options":["en","zh"],"default":"en"},"fixedWidth":{"editor":null,"default":null},"fixedHeight":{"editor":null,"default":null},"$preview":{"width":1440,"height":900}}'
+    >
+      const BERTH_THEME_KEY = "berth-design-theme";
+      // theme=auto：读全画布主题开关（Desktop 页 web-kit-theme 写同源 localStorage），未设时暗色
+      const berthWebTheme = (c) => {
+        const p = c.props.theme ?? "auto";
+        if (p === "web-dark" || p === "web-light") return p;
+        if (p === "dark" || p === "light") return "web-" + p;
+        let v = null;
+        try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+        if (v === "mobile-light") return "web-light";
+        if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+        return "web-dark";
+      };
+
+      const COPY = {
+        en: {
+          navAgent: 'Agent', navTrade: 'Trade', navApp: 'App', langLabel: 'Switch language', themeLabel: 'Toggle theme',
+          pill: 'Live on Hyperliquid',
+          h1a: 'Your personal', h1b: 'AI trading agent.',
+          sub: 'It researches, watches the market and trades within the limits you set.',
+          cta: 'Launch App', cta2: 'Download App',
+          risk: 'Trading perpetual futures involves substantial risk of loss.', privacy: 'Privacy'
+        },
+        zh: {
+          navAgent: 'Agent', navTrade: '交易', navApp: 'App', langLabel: '切换语言', themeLabel: '切换主题',
+          pill: '运行在 Hyperliquid 上',
+          h1a: '你的个人', h1b: 'AI 交易 Agent。',
+          sub: '替你研究、盯盘，并在你设定的限额内交易。',
+          cta: '打开 App', cta2: '下载 App',
+          risk: '永续合约交易存在重大亏损风险。', privacy: '隐私政策'
+        }
+      };
+
+      const NARROW = 720;
+      const STILL = 12;
+      const TWIST = 0.75;
+      const INTRO_MS = 2200;
+      const LENS_R = 170;
+      const LIGHT_R = 120;
+      const SENTRY_PERIOD = [28, 34, 31, 25];
+      const LEG = 9.5;
+      const TRAVEL = 7;
+
+      // 主体：一片带遮挡的山脊线地形（ridgeline），每座山 = Agent 盯的一个市场。
+      // 位置 x / 深度 d / 高度 a / 宽度 s 都是世界坐标；price 与 pct 是设计稿示意值（HYPE 涨、SOL 跌），实现时接现成 Board 实时岛。
+      const PEAKS = [
+        { coin: 'BTC', price: '80,450', pct: 4.51, x: 0.22, d: 0.52, a: 1.0, s: 0.2 },
+        { coin: 'ETH', price: '2,449.3', pct: 7.52, x: -0.48, d: 0.72, a: 0.62, s: 0.2, bare: true, phone: false },
+        { coin: 'SOL', price: '96.17', pct: -2.78, x: 0.78, d: 0.9, a: 0.6, s: 0.17, phone: false },
+        { coin: 'HYPE', price: '84.74', pct: 8.82, x: -0.12, d: 0.36, a: 0.36, s: 0.12, bare: true, disc: 'rgb(7, 39, 35)' /* HYPE 品牌底色，属币种 artwork */ }
+      ];
+
+      // 时空弯曲：没有噪声和折痕，整张面连续可导。
+      // warp 把坐标带弯（一层绕 BTC 的旋涡 + 几层正弦），线条像被引力拖拽的网格。
+      let qx = 0;
+      let qd = 0;
+      function warp(x, d, time) {
+        const t = time * 0.12;
+        const bx = x - PEAKS[0].x;
+        const bd = d - PEAKS[0].d;
+        const ang = TWIST * Math.exp(-(bx * bx + bd * bd) / 0.32);
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        const tx = PEAKS[0].x + bx * ca - bd * sa;
+        const td = PEAKS[0].d + bx * sa + bd * ca;
+        qx = tx + 0.11 * Math.sin(td * 5.3 + tx * 1.9 + 0.22 * Math.sin(t)) + 0.04 * Math.sin(td * 11.7 - tx * 3.3 - 0.22 * Math.sin(t * 0.7));
+        qd = td + 0.06 * Math.sin(tx * 4.1 - td * 2.3 + 0.22 * Math.cos(t * 0.8));
+      }
+
+      // 峰用长尾函数：远处的线也朝山体弯过去，而不是高斯那样很快归零
+      function heightAt(x, d, time) {
+        warp(x, d, time);
+        let y = 0;
+        for (let i = 0; i < PEAKS.length; i += 1) {
+          const p = PEAKS[i];
+          const dx = qx - p.x;
+          const dz = qd - p.d;
+          const q = 1 + (dx * dx + dz * dz * 1.6) / (p.s * p.s);
+          y += (p.a * (1 + 0.02 * Math.sin(time * 0.31 + i * 1.9))) / (q * Math.sqrt(q));
+        }
+        return y + 0.03 * Math.sin(qx * 3.1 + qd * 6.2 + time * 0.12);
+      }
+
+      // 反解 warp，得到峰心此刻所在的世界坐标；随时间连续变化，标签不会跳
+      function peakCenter(p, time) {
+        let x = p.x;
+        let d = p.d;
+        for (let k = 0; k < 8; k += 1) {
+          warp(x, d, time);
+          x += (p.x - qx) * 0.7;
+          d += (p.d - qd) * 0.7;
+        }
+        return { x, d };
+      }
+
+      // 峰顶跟踪：每帧从上一帧的位置就近爬到屏幕最高点，再低通一下。
+      // 限制在峰心附近，矮峰不会顺着坡爬到大山上；首帧全域找一次。
+      const PEAK_TOPS = new Map();
+      const TOP_RANGE = 0.14;
+      function trackPeaks(narrow, h, base, lift, sOf, time) {
+        const key = (narrow ? 'n' : 'w') + h;
+        const screenY = (x, d) => (base - heightAt(x, d, time) * lift) * sOf(d);
+        let tops = PEAK_TOPS.get(key);
+        const first = !tops;
+        if (first) {
+          tops = PEAKS.map(() => ({ x: 0, d: 0, tx: 0, td: 0 }));
+          PEAK_TOPS.set(key, tops);
+        }
+        PEAKS.forEach((p, i) => {
+          const c = peakCenter(p, time);
+          const st = tops[i];
+          const clampX = (x) => Math.max(c.x - TOP_RANGE, Math.min(c.x + TOP_RANGE, x));
+          const clampD = (d) => Math.max(c.d - TOP_RANGE, Math.min(c.d + TOP_RANGE, d));
+          if (first) {
+            let best = Infinity;
+            for (let od = -TOP_RANGE; od <= TOP_RANGE + 0.001; od += 0.02) {
+              for (let ox = -TOP_RANGE; ox <= TOP_RANGE + 0.001; ox += 0.02) {
+                const v = screenY(c.x + ox, c.d + od);
+                if (v < best) { best = v; st.tx = c.x + ox; st.td = c.d + od; }
+              }
+            }
+          }
+          let x = clampX(st.tx);
+          let d = clampD(st.td);
+          let v = screenY(x, d);
+          for (let step = 0.016; step > 0.0005; step /= 2) {
+            for (const [ax, ad] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+              const nx = clampX(x + ax);
+              const nd = clampD(d + ad);
+              const nv = screenY(nx, nd);
+              if (nv < v) { v = nv; x = nx; d = nd; }
+            }
+          }
+          st.tx = x;
+          st.td = d;
+          st.x = first ? x : st.x + (x - st.x) * 0.06;
+          st.d = first ? d : st.d + (d - st.d) * 0.06;
+        });
+        return tops;
+      }
+
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+      function withAlpha(color, a) {
+        const v = a.toFixed(3);
+        const m = /^rgba?\(([^)/]+)\)$/.exec(color);
+        if (m && m[1].indexOf(',') >= 0) return 'rgba(' + m[1].split(',').slice(0, 3).join(',') + ',' + v + ')';
+        return color.replace(/\s*\/[^)]*\)$/, ')').replace(/\)$/, ' / ' + v + ')');
+      }
+
+      // Agent 巡游：无状态，给定时刻算出它在两座山之间的世界坐标；到站后停留一会儿
+      function agentAt(tau, route, tops) {
+        const total = route.length * LEG;
+        const c = ((tau % total) + total) % total;
+        const i = Math.floor(c / LEG);
+        const into = c - i * LEG;
+        const from = tops[route[i]];
+        const to = tops[route[(i + 1) % route.length]];
+        if (into >= TRAVEL) return { x: to.x, d: to.d, peak: route[(i + 1) % route.length], dwell: (into - TRAVEL) / (LEG - TRAVEL) };
+        const f = into / TRAVEL;
+        const e = f * f * (3 - 2 * f);
+        return { x: from.x + (to.x - from.x) * e, d: from.d + (to.d - from.d) * e + 0.05 * Math.sin(Math.PI * e), peak: -1, dwell: 0 };
+      }
+
+      // th: { fg, bg, long, short, mono, icons?: HTMLImageElement[], shift?: number }
+      function drawTerrain(ctx, w, h, time, th) {
+        const narrow = w < 720;
+        const cx = (narrow ? w * 0.5 : w * 0.6) + (th.shift || 0);
+        const y0 = narrow ? Math.max(h * 0.5, (th.copyBottom || 0) + h * 0.2) : h * 0.27;
+        const xs = narrow ? w * 0.95 : w * 0.62;
+        const base = narrow ? h * 0.15 : h * 0.34;
+        const lift = narrow ? h * 0.17 : h * 0.4;
+        const rows = narrow ? 72 : 96;
+        const sFar = 0.42;
+        const sNear = 3.4;
+        const sOf = (d) => sFar * Math.pow(sNear / sFar, 1 - d);
+        // 开场：平面隆起成山；raw 是 0–1 的线性进度
+        const raw = th.intro === undefined ? 1 : clamp01(th.intro);
+        const rise = clamp01(raw / 0.72);
+        const intro = 1 - Math.pow(1 - rise, 3);
+        // 鼠标引力：光标是一个质量，把附近的线朝自己拉弯
+        const pt = th.pointer;
+        const lens = (sx, y) => {
+          if (!pt || pt.k < 0.01) return y;
+          const dx = sx - pt.x;
+          if (Math.abs(dx) > LENS_R * 2.6) return y;
+          const dy = pt.y - y;
+          return y + dy * 0.38 * pt.k * Math.exp(-(dx * dx + dy * dy) / (LENS_R * LENS_R));
+        };
+
+        const tops = trackPeaks(narrow, h, base, lift, sOf, time);
+        const shift = th.shift || 0;
+        const project = (x, d) => {
+          const ps = sOf(d);
+          const sx = cx + x * xs * ps;
+          return [sx, lens(sx, y0 + (base - heightAt(x, d, time) * intro * lift) * ps)];
+        };
+        // 被更近的山脊挡住时淡出，光点才像真的在曲面上走
+        const visibleAt = (d, sx, sy) => {
+          let vis = 1;
+          for (let dd = d - 0.03; dd > 0 && vis > 0; dd -= 0.05) {
+            const ps = sOf(dd);
+            const ry = lens(sx, y0 + (base - heightAt((sx - cx) / (xs * ps), dd, time) * intro * lift) * ps);
+            vis = Math.min(vis, clamp01((ry - sy + 8) / 8));
+          }
+          return vis;
+        };
+        // 往返而不是闭环：不用横穿整个画面
+        const route = narrow ? [3, 0] : [1, 3, 0, 2, 0, 3];
+        const agent = th.still ? null : agentAt(time, route, tops);
+        const agentFade = clamp01((raw - 0.9) / 0.1);
+        const head = agent ? project(agent.x, agent.d) : null;
+        const headVis = agent ? visibleAt(agent.d, head[0], head[1]) * agentFade : 0;
+
+        ctx.lineJoin = 'round';
+        const step = 3;
+        const ys = new Float32Array(Math.ceil((w + step * 2) / step) + 2);
+        const hs = new Float32Array(ys.length);
+        for (let r = 0; r < rows; r += 1) {
+          const d = 1 - r / (rows - 1);
+          const s = sOf(d);
+          let n = 0;
+          for (let sx = -step; sx <= w + step; sx += step) {
+            const hv = heightAt((sx - cx) / (xs * s), d, time) * intro;
+            hs[n] = hv;
+            ys[n] = lens(sx, y0 + (base - hv * lift) * s);
+            n += 1;
+          }
+          const trace = () => {
+            ctx.beginPath();
+            ctx.moveTo(-step, ys[0]);
+            // 采样点作控制点、相邻中点作端点，折线变连续曲线
+            for (let i = 1; i < n - 1; i += 1) {
+              ctx.quadraticCurveTo(-step + i * step, ys[i], -step + (i + 0.5) * step, (ys[i] + ys[i + 1]) / 2);
+            }
+            ctx.lineTo(-step + (n - 1) * step, ys[n - 1]);
+          };
+          // 先用背景色把这条山脊以下填实，挡住后面的线，再描山脊
+          trace();
+          ctx.lineTo(w + step, h + 10);
+          ctx.lineTo(-step, h + 10);
+          ctx.closePath();
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = th.bg;
+          ctx.fill();
+
+          const near = 1 - d;
+          ctx.globalAlpha = 0.7 * Math.min(1, near * 2.4 + 0.1);
+          ctx.lineWidth = 0.5 + 0.6 * near;
+          // 亮度随高度走（峰亮谷暗）；桌面再叠文案区留白：远处的线更靠右才显形，近处的线铺满全宽
+          const f0 = w * (0.4 - 0.56 * near);
+          const grad = ctx.createLinearGradient(0, 0, w, 0);
+          for (let k = 0; k <= 16; k += 1) {
+            const xk = (k / 16) * w;
+            const idx = Math.round((xk + step) / step);
+            const bright = 0.6 + 0.4 * Math.min(1, hs[idx] / 0.75);
+            const fade = narrow ? 1 : clamp01((xk - f0) / (w * 0.26));
+            let shine = 0;
+            if (headVis > 0) {
+              const hx = xk - head[0];
+              const hy = ys[idx] - head[1];
+              shine = 0.8 * headVis * Math.exp(-(hx * hx + hy * hy) / (LIGHT_R * LIGHT_R)) * (0.3 + 0.7 * fade);
+            }
+            grad.addColorStop(k / 16, withAlpha(th.fg, Math.min(1, bright * fade + shine)));
+          }
+          ctx.strokeStyle = grad;
+          trace();
+          ctx.stroke();
+        }
+
+        // 风险声明压在线上不好读：底部把线淡出
+        const footTop = h - (narrow ? 120 : 84);
+        const foot = ctx.createLinearGradient(0, footTop, 0, h - 8);
+        foot.addColorStop(0, clearOf(th.bg));
+        foot.addColorStop(1, th.bg);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = foot;
+        ctx.fillRect(0, footTop, w, h - footTop);
+
+        // 峰顶标签
+        const fs = narrow ? 10 : 11;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        if (agent && agentFade > 0) {
+          // 哨兵：每座带标签的山一个小光点，沿等高线绕峰慢转；比主光点小而淡，不照亮网格。
+          // 主光点到站时对应哨兵提亮，像一次交接。
+          PEAKS.forEach((p, i) => {
+            if (narrow && p.phone === false) return;
+            const orbit = (at) => {
+              const a = (at / SENTRY_PERIOD[i]) * Math.PI * 2 + i * 1.7;
+              return { x: tops[i].x + p.s * 0.5 * Math.cos(a), d: tops[i].d + p.s * 0.45 * Math.sin(a) };
+            };
+            const handoff = agent.peak === i ? Math.sin(Math.PI * agent.dwell) : 0;
+            const now = orbit(time);
+            const sPos = project(now.x, now.d);
+            // 靠近文案区时淡出，不从副标题上穿过
+            const clearOfCopy = narrow ? 1 : clamp01((sPos[0] - w * 0.38) / (w * 0.06));
+            const level = agentFade * clearOfCopy * (0.8 + 0.2 * handoff);
+            let last = sPos;
+            ctx.strokeStyle = th.fg;
+            ctx.lineWidth = 1;
+            for (let k = 1; k <= 14; k += 1) {
+              const q = orbit(time - k * 0.06);
+              const cur = project(q.x, q.d);
+              ctx.globalAlpha = level * 0.75 * Math.pow(1 - k / 14, 1.5) * visibleAt(q.d, cur[0], cur[1]);
+              ctx.beginPath();
+              ctx.moveTo(last[0], last[1]);
+              ctx.lineTo(cur[0], cur[1]);
+              ctx.stroke();
+              last = cur;
+            }
+            const sVis = visibleAt(now.d, sPos[0], sPos[1]);
+            ctx.fillStyle = th.fg;
+            ctx.globalAlpha = level * sVis * 0.22;
+            ctx.beginPath();
+            ctx.arc(sPos[0], sPos[1], 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = level * sVis;
+            ctx.beginPath();
+            ctx.arc(sPos[0], sPos[1], 1.7 + 0.4 * handoff, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          // 拖尾：往回取样同一条路径，越旧越淡越细
+          const N = 45;
+          let prev = head;
+          ctx.strokeStyle = th.fg;
+          ctx.lineCap = 'round';
+          for (let k = 1; k <= N; k += 1) {
+            const q = agentAt(time - k * 0.055, route, tops);
+            const cur = project(q.x, q.d);
+            const left = 1 - k / N;
+            ctx.globalAlpha = agentFade * 0.75 * Math.pow(left, 1.6) * visibleAt(q.d, cur[0], cur[1]);
+            ctx.lineWidth = 0.5 + 1.5 * Math.pow(left, 1.5);
+            ctx.beginPath();
+            ctx.moveTo(prev[0], prev[1]);
+            ctx.lineTo(cur[0], cur[1]);
+            ctx.stroke();
+            prev = cur;
+          }
+          ctx.lineCap = 'butt';
+          // 到站后停在峰顶呼吸
+          const breath = agent.peak < 0 ? 0 : Math.sin(Math.PI * agent.dwell);
+          const haloR = 14 + 4 * breath;
+          const halo = ctx.createRadialGradient(head[0], head[1], 0, head[0], head[1], haloR);
+          halo.addColorStop(0, withAlpha(th.fg, 0.42));
+          halo.addColorStop(0.35, withAlpha(th.fg, 0.14));
+          halo.addColorStop(1, withAlpha(th.fg, 0));
+          ctx.globalAlpha = headVis;
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(head[0], head[1], haloR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = th.fg;
+          ctx.beginPath();
+          ctx.arc(head[0], head[1], 2.2 + 0.6 * breath, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        PEAKS.forEach((p, i) => {
+          if (narrow && p.phone === false) return;
+          const la = clamp01((raw - 0.62 - i * 0.07) / 0.16);
+          if (la <= 0) return;
+          // Agent 到站：标签提亮，圆点荡开一圈
+          const dwell = agent && agent.peak === i ? agent.dwell : -1;
+          const glow = dwell < 0 ? 0 : Math.sin(Math.PI * dwell);
+          // 位置固定，只跟着山体一起缓慢起伏
+          const px = tops[i].x;
+          const pd = tops[i].d;
+          const ps = sOf(pd);
+          const top = {
+            sx: cx + px * xs * ps,
+            sy: lens(cx + px * xs * ps, y0 + (base - heightAt(px, pd, time) * intro * lift) * ps)
+          };
+          const up = p.pct >= 0;
+          const col = up ? th.long : th.short;
+          const icon = th.icons && th.icons[i];
+          const hasIcon = !!(icon && icon.complete && icon.naturalWidth);
+          const disc = narrow ? 14 : 16;
+          ctx.font = '500 ' + fs + 'px ' + th.mono;
+          const coinW = ctx.measureText(p.coin).width;
+          const priceW = ctx.measureText(p.price).width;
+          const bw = 8 + (hasIcon ? disc + 6 : 0) + coinW + 10 + priceW + 8;
+          const bh = narrow ? 36 : 40;
+          // 标签朝左还是朝右不看鼠标视差，否则移动鼠标时会翻边
+          const restX = top.sx - shift;
+          let tx = restX + 14;
+          if (tx + bw > w - 8) tx = restX - 14 - bw;
+          if (tx < 8) tx = Math.max(8, Math.min(w - bw - 8, restX + 14));
+          tx += shift;
+          const ty = Math.max(8, top.sy - bh - 14);
+
+          ctx.globalAlpha = 1 * la;
+          ctx.fillStyle = th.fg;
+          ctx.beginPath();
+          ctx.arc(top.sx, top.sy, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          if (dwell >= 0) {
+            ctx.globalAlpha = (1 - dwell) * 0.5 * la;
+            ctx.strokeStyle = th.fg;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(top.sx, top.sy, 3 + dwell * 16, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = (0.45 + 0.4 * glow) * la;
+          ctx.strokeStyle = th.fg;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(top.sx, top.sy);
+          ctx.lineTo(tx > top.sx ? tx : tx + bw, ty + bh);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.92 * la;
+          ctx.fillStyle = th.bg;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(tx, ty, bw, bh, 6);
+          else ctx.rect(tx, ty, bw, bh);
+          ctx.fill();
+          ctx.globalAlpha = (0.22 + 0.4 * glow) * la;
+          ctx.stroke();
+
+          let lx = tx + 8;
+          const row1 = ty + bh * 0.32;
+          if (hasIcon) {
+            const rr = disc / 2;
+            ctx.globalAlpha = 1 * la;
+            ctx.fillStyle = p.disc || 'white';
+            ctx.beginPath();
+            ctx.arc(lx + rr, row1, rr, 0, Math.PI * 2);
+            ctx.fill();
+            if (p.bare) {
+              // 亮色主题下白底会融进背景，描一圈细边
+              ctx.globalAlpha = 0.25 * la;
+              ctx.strokeStyle = th.fg;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              ctx.globalAlpha = 1 * la;
+            }
+            const inner = disc * (p.bare ? 0.66 : 1);
+            ctx.drawImage(icon, lx + rr - inner / 2, row1 - inner / 2, inner, inner);
+            lx += disc + 6;
+          }
+          ctx.globalAlpha = 1 * la;
+          ctx.fillStyle = th.fg;
+          ctx.fillText(p.coin, lx, row1);
+          ctx.globalAlpha = 0.72 * la;
+          ctx.fillText(p.price, lx + coinW + 10, row1);
+          ctx.globalAlpha = 1 * la;
+          ctx.fillStyle = col;
+          ctx.fillText((up ? '▲ +' : '▼ ') + p.pct.toFixed(2) + '%', lx, ty + bh * 0.72);
+        });
+        ctx.globalAlpha = 1;
+      }
+
+      // 把计算出的前景色变成同色全透明，给渐变做起点
+      function clearOf(color) {
+        const m = /^rgba?\(([^)]+)\)$/.exec(color);
+        if (m) {
+          const parts = m[1].split(',').slice(0, 3);
+          if (parts.length === 3) return 'rgba(' + parts.join(',') + ',0)';
+        }
+        if (/\)$/.test(color) && color.indexOf('/') < 0) return color.replace(/\)$/, ' / 0)');
+        return 'transparent';
+      }
+
+      class Component extends DCLogic {
+        constructor(props) {
+          super(props);
+          this.state = { w: 1440, h: 900, themeOverride: null, localeOverride: null };
+          this.frame = 0;
+          this.last = 0;
+          this.canvas = null;
+          this.main = null;
+          this.mx = 0;
+          this.px = 0;
+          this.pt = { x: 0, y: 0, k: 0 };
+          this.ptTarget = { x: 0, y: 0, k: 0 };
+          this.icons = [];
+          this.setCanvas = (node) => { this.canvas = node; };
+          this.setMain = (node) => { this.main = node; };
+          this.setIcon0 = (node) => { this.icons[0] = node; };
+          this.setIcon1 = (node) => { this.icons[1] = node; };
+          this.setIcon2 = (node) => { this.icons[2] = node; };
+          this.setIcon3 = (node) => { this.icons[3] = node; };
+          this.tick = this.tick.bind(this);
+        }
+
+        componentDidMount() {
+          this.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+          this.introStart = performance.now();
+          this.themeSync = () => this.forceUpdate();
+          try { window.addEventListener("storage", this.themeSync); } catch (e) {}
+          try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {}
+          if (!this.canvas) return;
+          this.observer = new ResizeObserver(() => this.measure());
+          this.observer.observe(this.canvas);
+          this.measure();
+          this.frame = requestAnimationFrame(this.tick);
+        }
+
+        componentWillUnmount() {
+          cancelAnimationFrame(this.frame);
+          try { window.removeEventListener("storage", this.themeSync); } catch (e) {}
+          try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {}
+          if (this.observer) this.observer.disconnect();
+        }
+
+        now() {
+          return this.reduced ? STILL : STILL + this.last / 1000;
+        }
+
+        measure() {
+          const c = this.canvas;
+          if (!c) return;
+          const w = c.clientWidth;
+          const h = c.clientHeight;
+          if (!w || !h) return;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          c.width = Math.round(w * dpr);
+          c.height = Math.round(h * dpr);
+          this.dpr = dpr;
+          this.setState({ w, h }, () => this.draw(this.now()));
+        }
+
+        tick(now) {
+          this.frame = requestAnimationFrame(this.tick);
+          if (this.reduced || now - this.last < 33) return;
+          this.last = now;
+          this.draw(this.now());
+        }
+
+        draw(time) {
+          const c = this.canvas;
+          if (!c || !this.dpr) return;
+          const ctx = c.getContext('2d');
+          const w = c.clientWidth;
+          const h = c.clientHeight;
+          const cs = getComputedStyle(c);
+          const rs = getComputedStyle(c.parentElement);
+          ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+          const pt = this.pt;
+          const to = this.ptTarget;
+          pt.x += (to.x - pt.x) * 0.1;
+          pt.y += (to.y - pt.y) * 0.1;
+          pt.k += (to.k - pt.k) * 0.05;
+          ctx.clearRect(0, 0, w, h);
+          this.px += (this.mx - this.px) * 0.06;
+          drawTerrain(ctx, w, h, time, {
+            fg: cs.color,
+            clear: clearOf(cs.color),
+            bg: rs.backgroundColor,
+            long: rs.getPropertyValue('--long').trim(),
+            short: rs.getPropertyValue('--short').trim(),
+            mono: "ui-monospace, 'SF Mono', Menlo, monospace",
+            icons: this.icons,
+            shift: this.px * 14,
+            intro: this.reduced ? 1 : (performance.now() - this.introStart) / INTRO_MS,
+            still: this.reduced,
+            pointer: pt,
+            copyBottom: this.main ? this.main.offsetTop + this.main.offsetHeight : 0
+          });
+        }
+
+        renderVals() {
+          const locale = this.state.localeOverride ?? (this.props.locale === 'zh' ? 'zh' : 'en');
+          const theme = this.state.themeOverride ?? berthWebTheme(this);
+          const wide = this.state.w >= NARROW;
+          return {
+            theme,
+            htmlLang: locale === 'zh' ? 'zh-CN' : 'en',
+            rootWidth: this.props.fixedWidth ? this.props.fixedWidth + 'px' : '100%',
+            rootHeight: this.props.fixedHeight ? this.props.fixedHeight + 'px' : '100vh',
+            t: COPY[locale],
+            wide,
+            pad: wide ? '44px' : '16px',
+            mainTop: wide ? '84px' : '8px',
+            gap: wide ? '22px' : '16px',
+            h1Size: wide ? '44px' : '34px',
+            setCanvas: this.setCanvas,
+            setMain: this.setMain,
+            setIcon0: this.setIcon0,
+            setIcon1: this.setIcon1,
+            setIcon2: this.setIcon2,
+            setIcon3: this.setIcon3,
+            onIcon: () => { if (this.reduced) this.draw(STILL); },
+            onMove: (e) => {
+              if (!wide || this.reduced || !this.canvas) return;
+              const r = this.canvas.getBoundingClientRect();
+              this.mx = ((e.clientX - r.left) / r.width) * 2 - 1;
+              const x = e.clientX - r.left;
+              const y = e.clientY - r.top;
+              // 刚进入时直接落到光标处，只淡入强度，避免线条被从旧位置扯过来
+              if (this.ptTarget.k === 0) { this.pt.x = x; this.pt.y = y; }
+              this.ptTarget = { x, y, k: 1 };
+            },
+            onLeave: () => {
+              this.mx = 0;
+              this.ptTarget = { ...this.ptTarget, k: 0 };
+            },
+            toggleLocale: () => {
+              this.setState({ localeOverride: locale === 'zh' ? 'en' : 'zh' });
+            },
+            toggleTheme: () => {
+              this.setState({ themeOverride: theme === 'web-dark' ? 'web-light' : 'web-dark' }, () => this.draw(this.now()));
+            }
+          };
+        }
+      }
+    </script>
+  </body>
+</html>

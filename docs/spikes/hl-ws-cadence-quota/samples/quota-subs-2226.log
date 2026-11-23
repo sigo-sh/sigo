@@ -1,0 +1,15 @@
++0.00s === subs @ testnet wss://api.hyperliquid-testnet.xyz/ws 起 2026-11-17T20:38:22.398Z ===
++2.01s D 可用 candle 组合 2226 个（159 coin × 14 interval）
++27.03s D 批量 2216 个 → ack 2216 / error 0 | closed=null
++27.26s D 第 2217 个订阅 {"type":"candle","coin":"XTEN","interval":"30m"} → ok (222ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"30m","coin":"XTEN"}}}
++27.50s D 第 2218 个订阅 {"type":"candle","coin":"XTEN","interval":"1h"} → ok (226ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"1h","coin":"XTEN"}}}
++27.75s D 第 2219 个订阅 {"type":"candle","coin":"XTEN","interval":"2h"} → ok (233ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"2h","coin":"XTEN"}}}
++28.07s D 第 2220 个订阅 {"type":"candle","coin":"XTEN","interval":"4h"} → ok (308ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"4h","coin":"XTEN"}}}
++28.30s D 第 2221 个订阅 {"type":"candle","coin":"XTEN","interval":"8h"} → ok (220ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"8h","coin":"XTEN"}}}
++28.54s D 第 2222 个订阅 {"type":"candle","coin":"XTEN","interval":"12h"} → ok (220ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"12h","coin":"XTEN"}}}
++28.76s D 第 2223 个订阅 {"type":"candle","coin":"XTEN","interval":"1d"} → ok (219ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"1d","coin":"XTEN"}}}
++29.00s D 第 2224 个订阅 {"type":"candle","coin":"XTEN","interval":"3d"} → ok (227ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"3d","coin":"XTEN"}}}
++29.25s D 第 2225 个订阅 {"type":"candle","coin":"XTEN","interval":"1w"} → ok (219ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"1w","coin":"XTEN"}}}
++29.49s D 第 2226 个订阅 {"type":"candle","coin":"XTEN","interval":"1M"} → ok (234ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"candle","interval":"1M","coin":"XTEN"}}}
++29.80s D 超限后订 user channel → ok (301ms) {"channel":"subscriptionResponse","data":{"method":"subscribe","subscription":{"type":"clearinghouseState","dex":"","user":"0x0000000000000000000000000000000000003000"}}} | closed=null
++30.02s [D] CLOSE code=1006 reason=""

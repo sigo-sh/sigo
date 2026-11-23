@@ -1,0 +1,63 @@
+--- a/ios/TrueSheetViewController.mm
++++ b/ios/TrueSheetViewController.mm
+@@ -75,6 +75,25 @@
+ 
+ @end
+ 
++// 临时设备探针：区分 Simulator 输入未投递、UIKit 命中蒙层与 RN 未收到触摸。
++@interface UIApplication (SiglaSheetTouchProbe)
++- (void)siglaSheetProbeSendEvent:(UIEvent *)event;
++@end
++
++@implementation UIApplication (SiglaSheetTouchProbe)
++- (void)siglaSheetProbeSendEvent:(UIEvent *)event {
++  if (event.type == UIEventTypeTouches) {
++    for (UITouch *touch in event.allTouches) {
++      if (touch.phase == UITouchPhaseBegan || touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled) {
++        CGPoint point = [touch locationInView:touch.window];
++        NSLog(@"[DEBUG-sheet-touch] t=%.3f phase=%ld x=%.1f y=%.1f view=%@", touch.timestamp * 1000, (long)touch.phase, point.x, point.y, NSStringFromClass(touch.view.class));
++      }
++    }
++  }
++  [self siglaSheetProbeSendEvent:event];
++}
++@end
++
+ @implementation TrueSheetViewController {
+   TrueSheetPositionState _lastEmittedPositionState;
+   CGSize _lastReportedSize;
+@@ -146,6 +165,12 @@
+ 
+ - (instancetype)init {
+   if (self = [super initWithNibName:nil bundle:nil]) {
++    static dispatch_once_t probeOnce;
++    dispatch_once(&probeOnce, ^{
++      method_exchangeImplementations(class_getInstanceMethod(UIApplication.class, @selector(sendEvent:)),
++                                     class_getInstanceMethod(UIApplication.class, @selector(siglaSheetProbeSendEvent:)));
++    });
++
+     _detents = @[ @0.5, @1 ];
+     _detentBackgrounds = @[];
+     _displayedBackgroundIndex = 0;
+@@ -635,6 +660,7 @@
+ 
+ - (void)viewWillAppear:(BOOL)animated {
+   [super viewWillAppear:animated];
++  self.presentationController.containerView.userInteractionEnabled = YES;
+ 
+   _blurView.alpha = 1;
+ 
+@@ -1019,6 +1045,13 @@
+ 
+ - (void)viewWillDisappear:(BOOL)animated {
+   [super viewWillDisappear:animated];
++  // 诊断候选：关闭开始后让容器退出交互，验证能否放行底层触摸。
++  self.presentationController.containerView.userInteractionEnabled = NO;
++  NSLog(@"[DEBUG-sheet-touch] willDisappear t=%.3f ignoring=%d presenterInteraction=%d containerInteraction=%d", NSProcessInfo.processInfo.systemUptime * 1000, UIApplication.sharedApplication.isIgnoringInteractionEvents, self.presentingViewController.view.userInteractionEnabled, self.presentationController.containerView.userInteractionEnabled);
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
++    NSLog(@"[DEBUG-sheet-touch] duringDismiss t=%.3f ignoring=%d presenterInteraction=%d containerInteraction=%d", NSProcessInfo.processInfo.systemUptime * 1000, UIApplication.sharedApplication.isIgnoringInteractionEvents, self.presentingViewController.view.userInteractionEnabled, self.presentationController.containerView.userInteractionEnabled);
++  });
++
+   [self restoreWindowAccessibilityElements];
+   [self setSheetAccessibilityElementsHidden:YES];
+ 

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · New bot</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position:relative;height:100vh;overflow:hidden;color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-bot" theme="{{ theme }}" hint-size="100%,100%"></dc-import>
+  <div style="position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)">
+    <div role="dialog" aria-modal="true" aria-labelledby="nb-title" data-level="elevated" style="width:440px;max-height:calc(100vh - 64px);display:flex;flex-direction:column;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)" class="type-body-lg">
+      <header style="height:56px;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:0 12px 0 20px">
+        <h2 id="nb-title" style="flex:1;margin:0;font-weight:600" class="type-title">New bot</h2>
+        <a href="web-bot.dc.html" aria-label="Close" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></a>
+      </header>
+      <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto;padding:4px 20px 20px;display:flex;flex-direction:column;gap:18px">
+        <div style="display:flex;justify-content:center;padding:4px 0"><dc-import name="MobileBotAvatar" shape="{{ shape }}" color="{{ color }}" size="{{ 96 }}" hint-size="96px,96px"></dc-import></div>
+        <label style="display:flex;flex-direction:column;gap:6px">
+          <span style="color:var(--muted-foreground)" class="type-label">Name</span>
+          <span style="height:36px;box-sizing:border-box;display:flex;align-items:center;padding:0 12px;border-radius:var(--radius-control);background:var(--fill-2);box-shadow:0 0 0 1px var(--input-well-edge-focus);color:var(--text-3)">Give your bot a name</span>
+          <span style="color:var(--muted-foreground)" class="type-label">Next, tell it what to do in its chat.</span>
+        </label>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <span style="color:var(--muted-foreground)" class="type-label">Look</span>
+          <div role="radiogroup" aria-label="Shape" style="display:grid;grid-template-columns:repeat(8, minmax(0, 1fr));gap:4px">
+            <sc-for list="{{ shapes }}" as="s" hint-placeholder-count="15">
+              <button type="button" role="radio" aria-checked="{{ s.on }}" aria-label="{{ s.shape }}" onClick="{{ s.pick }}" style="all:unset;cursor:pointer;height:44px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:{{ s.bg }};box-shadow:{{ s.ring }}" style-hover="background:var(--fill)"><dc-import name="MobileBotAvatar" shape="{{ s.shape }}" color="{{ color }}" size="{{ 30 }}" hint-size="30px,30px"></dc-import></button>
+            </sc-for>
+          </div>
+          <div role="radiogroup" aria-label="Color" style="display:grid;grid-template-columns:repeat(12, minmax(0, 1fr));justify-items:center;padding:8px 0 2px">
+            <sc-for list="{{ colors }}" as="c" hint-placeholder-count="12">
+              <button type="button" role="radio" aria-checked="{{ c.on }}" aria-label="{{ c.name }}" onClick="{{ c.pick }}" style="all:unset;cursor:pointer;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-full);box-shadow:{{ c.ring }}" style-hover="background:var(--fill)"><dc-import name="MobileBotAvatar" shape="{{ shape }}" color="{{ c.name }}" size="{{ 24 }}" hint-size="24px,24px"></dc-import></button>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+      <footer style="flex-shrink:0;display:flex;align-items:center;gap:8px;padding:14px 20px;box-shadow:0 -1px 0 0 var(--overlay-border)">
+        <span style="flex:1"></span>
+        <a href="web-bot.dc.html" style="height:34px;padding:0 16px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--fill-2);color:var(--foreground);font-weight:500" style-hover="opacity:.8" class="type-body-lg">Cancel</a>
+        <a href="web-bot-chat-new.dc.html" style="height:34px;padding:0 16px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:500" style-hover="opacity:.9" class="type-body-lg">Create</a>
+      </footer>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"}}'>
+// 头像：形状 / 颜色档与 MobileBotAvatar 同源（同 mobile-bot-sheet-form）
+const SHAPES = ['coin', 'candles', 'bull', 'bear', 'diamond', 'rocket', 'bolt', 'shield', 'bell', 'hourglass', 'pie', 'trend', 'whale', 'goldbar', 'coins'];
+// 颜色名即 MobileBotAvatar 的 color 档；色块直接用当前形状渲染（顺带预览），web 屏不写 hex
+const COLORS = ['red', 'orange', 'amber', 'green', 'teal', 'cyan', 'blue', 'indigo', 'violet', 'fuchsia', 'pink', 'slate'];
+const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  // 新建 bot（入口：侧栏 Bots 的「+」菜单 → New bot / 空态 Start from scratch）：只起名 + 选样子，任务描述去聊天里说；模板走独立的 Browse templates 页。
+  // 打开时随机给形状与颜色（列表里不撞脸）
+  constructor(props) { super(props); this.state = { shape: pick(SHAPES), color: pick(COLORS) }; }
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const { shape, color } = this.state;
+    return {
+      theme: berthWebTheme(this), shape, color,
+      shapes: SHAPES.map((s) => ({ shape: s, on: s === shape, pick: () => this.setState({ shape: s }), bg: s === shape ? 'var(--fill-2)' : 'transparent', ring: s === shape ? 'inset 0 0 0 2px var(--foreground)' : 'none' })),
+      colors: COLORS.map((c) => ({ name: c, on: c === color, pick: () => this.setState({ color: c }), ring: c === color ? 'inset 0 0 0 2px var(--foreground)' : 'none' })),
+    };
+  }
+}
+</script>
+</body>
+</html>

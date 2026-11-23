@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Discover groups</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<!-- 群目录 GroupDirectoryScreen（/groups，ADR-0284 §5）· 入口：Chats 的 Groups 档 → Discover groups；搜索 Groups 段 See all（带查询词，state=query）；群页 not-found 的 Discover groups -->
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="{{ title }}" hint-size="402px,108px"></dc-import><a href="{{ backHref }}" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 108px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 32px 108px; text-align: center">
+  <span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 999px; background: var(--fill-2); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="people-outline" size="26" color="var(--text-3)" hint-size="26px,26px"></dc-import></span>
+  <span style="font-size: 17px; line-height: 22px; font-weight: 600">No groups to show yet.</span>
+  <span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">Favorite or trade a market to see its group here.</span>
+  <div style="position: relative; margin-top: 4px"><dc-import name="MobileButton" label="Search markets" variant="surface" size="regular" hint-size="150px,34px"></dc-import><a href="mobile-search.dc.html" aria-label="Search markets" style="position: absolute; inset: 0"></a></div>
+</div>
+</sc-if>
+<sc-if value="{{ hasList }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 40px"><div style="height: 108px"></div>
+  <sc-if value="{{ isQuery }}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 0"><span style="font-size: 14px; color: var(--muted-foreground)">{{ resultCount }}</span><a href="mobile-group-directory.dc.html" style="font-size: 14px; color: var(--primary); text-decoration: none">Browse all groups</a></div></sc-if>
+  <sc-for list="{{ sections }}" as="sec" hint-placeholder-count="3">
+  <div role="group" aria-label="{{ sec.title }}">
+    <sc-if value="{{ sec.showTitle }}" hint-placeholder-val="{{ true }}"><div style="padding: 18px 16px 6px"><span role="heading" aria-level="2" style="font-size: 14px; font-weight: 600; color: var(--muted-foreground)">{{ sec.title }}</span></div></sc-if>
+    <sc-for list="{{ sec.rows }}" as="r" hint-placeholder-count="3">
+    <div style="position: relative; border-bottom: 1px solid var(--hair)"><div style="display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--background)">
+      <span aria-hidden="true" style="position: relative; width: 40px; height: 40px; flex-shrink: 0">
+        <sc-if value="{{ r.isCoin }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileCoin" sym="{{ r.sym }}" size="40" hint-size="40px,40px"></dc-import></sc-if>
+        <sc-if value="{{ r.isOutcome }}" hint-placeholder-val="{{ false }}"><span style="width: 40px; height: 40px; border-radius: var(--rad-sm); background: var(--fill); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="stats-chart-outline" size="20" color="var(--foreground)" hint-size="20px,20px"></dc-import></span></sc-if>
+        <sc-if value="{{ r.isPeople }}" hint-placeholder-val="{{ false }}"><span style="width: 40px; height: 40px; border-radius: 999px; background: var(--fill-2); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="people-outline" size="20" color="var(--text-3)" hint-size="20px,20px"></dc-import></span></sc-if>
+        <sc-if value="{{ r.badge }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 999px; background: var(--background); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="checkmark-circle" size="16" color="var(--info)" hint-size="16px,16px"></dc-import></span></sc-if>
+      </span>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+        <span style="display: flex; align-items: center; gap: 6px; min-width: 0"><span style="font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ r.name }}</span><sc-if value="{{ r.officialChip }}" hint-placeholder-val="{{ false }}"><span style="flex-shrink: 0; padding: 1px 5px; border-radius: var(--rad-xs); background: var(--fill-2); font-size: 11px; line-height: 16px; font-weight: 600; color: var(--info)">Official</span></sc-if><sc-if value="{{ r.joined }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileTag" label="Joined" hint-size="46px,18px"></dc-import></sc-if></span>
+        <span style="display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden"><span style="overflow: hidden; text-overflow: ellipsis">{{ r.meta }}</span><sc-if value="{{ r.hasOnline }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true">·</span><span aria-hidden="true" style="width: 6px; height: 6px; flex-shrink: 0; border-radius: 999px; background: var(--long)"></span><span>{{ r.online }}</span></sc-if></span>
+      </div>
+      <dc-import name="MobileIcon" icon-name="chevron-forward" size="16" color="var(--text-3)" hint-size="16px,16px"></dc-import>
+    </div><a href="{{ r.href }}" aria-label="{{ r.aria }}" style="position: absolute; inset: 0"></a></div>
+    </sc-for>
+  </div>
+  </sc-for>
+  <sc-if value="{{ noResults }}" hint-placeholder-val="{{ false }}"><div style="padding: 24px 16px; font-size: 15px; color: var(--muted-foreground)">No groups found</div></sc-if>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "state": {"editor": "enum", "options": ["directory", "query", "no-results", "empty", "signed-out"], "default": "directory"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+// 与 web-group-directory 同一套示例数据与规则（ADR-0284 §5 · PRD 14–18）：
+//   我的市场 = 自选 + 持仓市场的自动群（含虚群），批量接口只到成员数 / 在线数 → 按在线数排、虚群垫底；
+//   官方 = 运营建的非自动群；热门市场 = 已落地自动群近 24h 消息数前 20（去掉已在「我的市场」里的）；社区 = 成员 ≥ 10、满 24 小时、无标识的自建群。
+//   空分区整段不出；已加入的照常出现并标 Joined；带诈骗 / 冒充标识或已归档的群不进目录。
+// 头像（BERTH-2315 第 1 批裁决）：自动群 = 币图标（outcome = 图表方块）+ 官方角标；运营官方群 = 人群图标 + 角标 + Official 字样；自建群 = 人群图标。
+const MY = [
+  { name: 'HYPE', av: 'coin', members: '12,480 members', online: '312 online', joined: true, href: 'mobile-group.dc.html' },
+  { name: 'BTC', av: 'coin', members: '8,214 members', online: '201 online', href: 'mobile-group-guest.dc.html' },
+  { name: 'Fed cuts rates in December?', av: 'outcome', members: '2,140 members', online: '56 online', href: 'mobile-group-guest.dc.html' },
+  { name: 'SOL', av: 'coin', virtual: true, href: 'mobile-group-first.dc.html' },
+];
+const OFFICIAL = [
+  { name: 'Trading Competition S3', av: 'people', ops: true, members: '6,402 members', m24: '2,310 messages · 24h', href: 'mobile-group-guest.dc.html' },
+  { name: 'Berth Announcements', av: 'people', ops: true, members: '48,210 members', m24: '12 messages · 24h', joined: true, href: 'mobile-group.dc.html' },
+];
+const HOT = [
+  { name: 'ETH', av: 'coin', members: '3,912 members', m24: '3,120 messages · 24h', joined: true, href: 'mobile-group.dc.html' },
+  { name: 'FARTCOIN', av: 'coin', members: '2,860 members', m24: '1,884 messages · 24h', href: 'mobile-group-guest.dc.html' },
+  { name: 'PUMP', av: 'coin', members: '1,905 members', m24: '1,120 messages · 24h', href: 'mobile-group-guest.dc.html' },
+  { name: 'Will BTC close 2026 above $100k?', av: 'outcome', members: '1,388 members', m24: '640 messages · 24h', href: 'mobile-group-guest.dc.html' },
+  { name: 'XRP', av: 'coin', members: '1,240 members', m24: '512 messages · 24h', href: 'mobile-group-guest.dc.html' },
+];
+const COMMUNITY = [
+  { name: 'HYPE Stakers Club', av: 'people', members: '214 members', m24: '820 messages · 24h', href: 'mobile-group-guest.dc.html' },
+  { name: 'Basis Trade Lab', av: 'people', members: '46 members', m24: '312 messages · 24h', joined: true, href: 'mobile-group-guest.dc.html' },
+  { name: 'Night Owls Scalping', av: 'people', members: '18 members', m24: '95 messages · 24h', href: 'mobile-group-guest.dc.html' },
+];
+const RESULTS = [
+  { name: 'HYPE', av: 'coin', origin: 'Market', members: '12,480 members', m24: '8,902 messages · 24h', joined: true, href: 'mobile-group.dc.html' },
+  { name: 'HYPER', av: 'coin', origin: 'Market', members: '1,102 members', m24: '140 messages · 24h', href: 'mobile-group-guest.dc.html' },
+  { name: 'HYPE Stakers Club', av: 'people', origin: 'Community', members: '214 members', m24: '820 messages · 24h', href: 'mobile-group-guest.dc.html' },
+  { name: 'HyperEVM Devs', av: 'people', origin: 'Community', members: '9 members', m24: 'Active 3d ago', href: 'mobile-group-guest.dc.html' },
+];
+const row = (g, signedIn) => {
+  const joined = signedIn && !!g.joined;
+  const official = g.av !== 'people' || !!g.ops;
+  // mobile 一行放不下三段：目录行 = 成员数 · 近 24h 消息数（我的市场 = 成员数 · 在线数）；搜索结果行 = 来源 · 成员数（近 24h 消息数让位）
+  const meta = g.virtual ? 'No one yet · Join first' : g.origin ? g.origin + ' · ' + g.members : [g.members, g.m24].filter(Boolean).join(' · ');
+  return {
+    href: g.href, name: g.name, sym: g.name,
+    isCoin: g.av === 'coin', isOutcome: g.av === 'outcome', isPeople: g.av === 'people',
+    badge: official, officialChip: !!g.ops, joined,
+    meta, hasOnline: !!g.online, online: g.online ?? '',
+    aria: [g.name, official ? 'Official' : '', joined ? 'Joined' : '', meta, g.online ?? ''].filter(Boolean).join(' · '),
+  };
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const state = this.props.state ?? 'directory';
+    const signedIn = state !== 'signed-out';
+    const query = state === 'query' || state === 'no-results';
+    const empty = state === 'empty';
+    // 未登录访客：我的市场只剩本机自选（没有持仓），不标 Joined；点行进访客只读群页，加入时再走登录门
+    const my = signedIn ? MY : MY.filter(g => g.name === 'BTC' || g.name === 'SOL');
+    const sections = empty ? [] : query
+      ? [{ title: 'Groups', showTitle: false, rows: state === 'no-results' ? [] : RESULTS.map(g => row(g, signedIn)) }]
+      : [
+          { title: 'My markets', showTitle: true, rows: my.map(g => row(g, signedIn)) },
+          { title: 'Official', showTitle: true, rows: OFFICIAL.map(g => row(g, signedIn)) },
+          { title: 'Popular markets', showTitle: true, rows: HOT.map(g => row(g, signedIn)) },
+          { title: 'Community', showTitle: true, rows: COMMUNITY.map(g => row(g, signedIn)) },
+        ];
+    return {
+      theme: berthTheme(this),
+      title: query ? 'Groups' : 'Discover groups',
+      backHref: query ? 'mobile-search-groups.dc.html' : signedIn ? 'mobile-chats-groups-filter.dc.html' : 'mobile-search.dc.html',
+      isEmpty: empty, hasList: !empty, isQuery: query,
+      resultCount: state === 'no-results' ? 'Results for “hyperliquid support”' : RESULTS.length + ' groups for “hy”',
+      noResults: state === 'no-results',
+      sections: sections.filter(s => s.rows.length > 0),
+    };
+  }
+}
+</script>
+</body>
+</html>

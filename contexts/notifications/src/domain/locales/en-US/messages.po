@@ -1,0 +1,437 @@
+msgid ""
+msgstr ""
+"Language: en-US\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:227
+#~ msgid "Your model API key is out of credit. Routines are paused."
+#~ msgstr "Your model API key is out of credit. Routines are paused."
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:220
+#~ msgid "Your model API key stopped working. Routines are paused."
+#~ msgstr "Your model API key stopped working. Routines are paused."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:550
+msgid "{connector} needs to be reconnected. A routine couldn’t use it."
+msgstr "{connector} needs to be reconnected. A routine couldn’t use it."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:142
+msgid "{count} new messages"
+msgstr "{count} new messages"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:149
+msgid "{count} new messages: {preview}"
+msgstr "{count} new messages: {preview}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:461
+msgid "{event} · {coin}"
+msgstr "{event} · {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:187
+msgid "{sender} mentioned you"
+msgstr "{sender} mentioned you"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:194
+msgid "{sender} mentioned you: {preview}"
+msgstr "{sender} mentioned you: {preview}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:172
+msgid "{sender} replied to you"
+msgstr "{sender} replied to you"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:179
+msgid "{sender} replied: {preview}"
+msgstr "{sender} replied: {preview}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:595
+msgid "A command on your computer finished. Your bot is reporting back."
+msgstr "A command on your computer finished. Your bot is reporting back."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:601
+msgid "A command on your computer was stopped. Your bot is reporting back."
+msgstr "A command on your computer was stopped. Your bot is reporting back."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:404
+msgid "A computer logged out. Confirm to remove its access."
+msgstr "A computer logged out. Confirm to remove its access."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:559
+msgid "A custom MCP server you added changed its tools. Review the changes before your bots can use them."
+msgstr "A custom MCP server you added changed its tools. Review the changes before your bots can use them."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:656
+msgid "A routine on a custom endpoint wants to place an order. Every order on it needs your confirmation."
+msgstr "A routine on a custom endpoint wants to place an order. Every order on it needs your confirmation."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:585
+msgid "A routine stopped running because a skill it uses is off, deleted or unavailable. Open the routine to fix it."
+msgstr "A routine stopped running because a skill it uses is off, deleted or unavailable. Open the routine to fix it."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:671
+msgid "A routine suggests a change to a paper deployment. Confirm it before it expires."
+msgstr "A routine suggests a change to a paper deployment. Confirm it before it expires."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:649
+msgid "A routine used up its auto-trading budget. Confirm its next order."
+msgstr "A routine used up its auto-trading budget. Confirm its next order."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:664
+msgid "A routine wants to place an order. Confirm it before it expires."
+msgstr "A routine wants to place an order. Confirm it before it expires."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:679
+msgid "A routine wants to write to one of your connected services. Confirm it before it expires."
+msgstr "A routine wants to write to one of your connected services. Confirm it before it expires."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:569
+msgid "A skill was turned off because a safety check flagged its content. Review it in your skill library."
+msgstr "A skill was turned off because a safety check flagged its content. Review it in your skill library."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:249
+msgid "A strategy rule triggered for {coin}."
+msgstr "A strategy rule triggered for {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:612
+msgid "A webhook routine hit today’s limit and is turning signals away. If you didn’t expect this, regenerate its address."
+msgstr "A webhook routine hit today’s limit and is turning signals away. If you didn’t expect this, regenerate its address."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:697
+msgid "A webhook signal came in and your routine traded on it."
+msgstr "A webhook signal came in and your routine traded on it."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:719
+msgid "A webhook signal came in, but your routine couldn’t finish. Open to see why."
+msgstr "A webhook signal came in, but your routine couldn’t finish. Open to see why."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:712
+msgid "A webhook signal came in. Your routine handled it without trading."
+msgstr "A webhook signal came in. Your routine handled it without trading."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:704
+msgid "A webhook signal came in. Your routine tried to trade, but nothing went through."
+msgstr "A webhook signal came in. Your routine tried to trade, but nothing went through."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:576
+msgid "An imported skill was turned off. Add a catalog description in your skill library to turn it back on."
+msgstr "An imported skill was turned off. Add a catalog description in your skill library to turn it back on."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:500
+msgid "Bot data will be deleted in 7 days. Open the app to keep it."
+msgstr "Bot data will be deleted in 7 days. Open the app to keep it."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:486
+msgid "Bot is asleep. Open the app to resume."
+msgstr "Bot is asleep. Open the app to resume."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:507
+msgid "Bot storage is full. New messages and routines are paused until you free up space."
+msgstr "Bot storage is full. New messages and routines are paused until you free up space."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:523
+msgid "Bot trading ends within 7 days. Renew it, or your {count, plural, one {# live strategy deployment} other {# live strategy deployments}} will pause."
+msgstr "Bot trading ends within 7 days. Renew it, or your {count, plural, one {# live strategy deployment} other {# live strategy deployments}} will pause."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:517
+msgid "Bot trading ends within 7 days. Renew to keep your bots trading."
+msgstr "Bot trading ends within 7 days. Renew to keep your bots trading."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:445
+msgid "Chat and all routines are paused."
+msgstr "Chat and all routines are paused."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:431
+msgid "Chat and its routines are paused."
+msgstr "Chat and its routines are paused."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:325
+msgid "Closed a paper position in {coin}."
+msgstr "Closed a paper position in {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:116
+msgid "Confirm on your phone"
+msgstr "Confirm on your phone"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:493
+msgid "Daily notification limit reached. New alerts stay in the thread."
+msgstr "Daily notification limit reached. New alerts stay in the thread."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:736
+msgid "Funding alert"
+msgstr "Funding alert"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:732
+msgid "Liquidation risk"
+msgstr "Liquidation risk"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:265
+msgid "Live: 3 orders in a row in {coin} were rejected. Paused."
+msgstr "Live: 3 orders in a row in {coin} were rejected. Paused."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:223
+msgid "Live: an order in {coin} was partially filled."
+msgstr "Live: an order in {coin} was partially filled."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:231
+msgid "Live: an order in {coin} was rejected. This signal was skipped."
+msgstr "Live: an order in {coin} was rejected. This signal was skipped."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:215
+msgid "Live: closed a position in {coin}."
+msgstr "Live: closed a position in {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:207
+msgid "Live: opened a position in {coin}."
+msgstr "Live: opened a position in {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:281
+msgid "Live: paused in {coin} because bot trading ends within 24 hours. Renew it to resume."
+msgstr "Live: paused in {coin} because bot trading ends within 24 hours. Renew it to resume."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:290
+msgid "Live: paused in {coin} because bot trading was turned off. Cancel open entry orders on the exchange yourself."
+msgstr "Live: paused in {coin} because bot trading was turned off. Cancel open entry orders on the exchange yourself."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:300
+msgid "Live: paused in {coin} because you stopped bot trading. The position and exit orders stay; turn bot trading back on, then resume on your phone."
+msgstr "Live: paused in {coin} because you stopped bot trading. The position and exit orders stay; turn bot trading back on, then resume on your phone."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:257
+msgid "Live: the {coin} position was changed outside this strategy. Paused."
+msgstr "Live: the {coin} position was changed outside this strategy. Paused."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:273
+msgid "Live: the outcome of an order in {coin} is unknown. Paused."
+msgstr "Live: the outcome of an order in {coin} is unknown. Paused."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:240
+msgid "Live: too many bot actions this minute. The {coin} entry is queued and will be placed shortly."
+msgstr "Live: too many bot actions this minute. The {coin} entry is queued and will be placed shortly."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:734
+msgid "Margin ratio alert"
+msgstr "Margin ratio alert"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:742
+msgid "New email"
+msgstr "New email"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:108
+msgid "New fill"
+msgstr "New fill"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:110
+msgid "New fill in {coin}"
+msgstr "New fill in {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:130
+msgid "New message"
+msgstr "New message"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:317
+msgid "Opened a paper position in {coin}."
+msgstr "Opened a paper position in {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:341
+msgid "Paused after 3 failed runs in a row. Fix the script to resume."
+msgstr "Paused after 3 failed runs in a row. Fix the script to resume."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:348
+msgid "Paused because the app wasn't opened for 30 days. Resume it in the app."
+msgstr "Paused because the app wasn't opened for 30 days. Resume it in the app."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:738
+msgid "Position changed"
+msgstr "Position changed"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:730
+msgid "Price alert"
+msgstr "Price alert"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:639
+msgid "Replied, but the reply couldn’t reach you on Telegram. Open to read it."
+msgstr "Replied, but the reply couldn’t reach you on Telegram. Open to read it."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:438
+msgid "Routines on the watch model are paused."
+msgstr "Routines on the watch model are paused."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:533
+msgid "Routines used their share of today’s usage and are paused. They resume on their own when usage resets. You can still chat."
+msgstr "Routines used their share of today’s usage and are paused. They resume on their own when usage resets. You can still chat."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:125
+msgid "Sent you a message request"
+msgstr "Sent you a message request"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:355
+msgid "Stopped: the drawdown limit was reached."
+msgstr "Stopped: the drawdown limit was reached."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:309
+msgid "Stopped: the live position in {coin} was liquidated."
+msgstr "Stopped: the live position in {coin} was liquidated."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:362
+msgid "Stopped: the paper position in {coin} was liquidated."
+msgstr "Stopped: the paper position in {coin} was liquidated."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:630
+msgid "Telegram started chatting with your bots. If this wasn’t you, disconnect Telegram now."
+msgstr "Telegram started chatting with your bots. If this wasn’t you, disconnect Telegram now."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:333
+msgid "The script failed on the latest {coin} candle."
+msgstr "The script failed on the latest {coin} candle."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:740
+msgid "Upcoming event"
+msgstr "Upcoming event"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:478
+msgid "Your {provider} account is out of credit."
+msgstr "Your {provider} account is out of credit."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:470
+msgid "Your {provider} key stopped working."
+msgstr "Your {provider} key stopped working."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:621
+msgid "Your bot needs your confirmation for a request you made on Telegram. Confirm it before it expires."
+msgstr "Your bot needs your confirmation for a request you made on Telegram. Confirm it before it expires."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:542
+msgid "Your bot wants to do something on your computer. Open to allow or decline."
+msgstr "Your bot wants to do something on your computer. Open to allow or decline."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:418
+msgid "Your computer is asking to change bot trading."
+msgstr "Your computer is asking to change bot trading."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:376
+msgid "Your computer is asking to enable trading."
+msgstr "Your computer is asking to enable trading."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:411
+msgid "Your computer is asking to remove an API wallet."
+msgstr "Your computer is asking to remove an API wallet."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:397
+msgid "Your computer is asking to stay logged in."
+msgstr "Your computer is asking to stay logged in."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:390
+msgid "Your computer is asking to transfer funds."
+msgstr "Your computer is asking to transfer funds."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:383
+msgid "Your computer is asking to withdraw."
+msgstr "Your computer is asking to withdraw."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:350
+msgid "Added to a paper position in {coin}."
+msgstr "Added to a paper position in {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:224
+msgid "Live: added to a position in {coin}."
+msgstr "Live: added to a position in {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:232
+msgid "Live: reduced a position in {coin}."
+msgstr "Live: reduced a position in {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:358
+msgid "Reduced a paper position in {coin}."
+msgstr "Reduced a paper position in {coin}."

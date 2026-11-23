@@ -1,0 +1,77 @@
+{
+  "status": 200,
+  "limit": 50,
+  "how": "code",
+  "op": "spin",
+  "iters": 300000000,
+  "before": {
+    "iso": "025691fc-7615-470e-b840-2c5331d062a2",
+    "calls": 1
+  },
+  "wallMs": 1707,
+  "result": {
+    "iso": "025691fc-7615-470e-b840-2c5331d062a2",
+    "x": 349999988.1765532
+  },
+  "after": {
+    "iso": "025691fc-7615-470e-b840-2c5331d062a2",
+    "calls": 2
+  },
+  "afterFreshStub": {
+    "iso": "025691fc-7615-470e-b840-2c5331d062a2",
+    "calls": 3
+  },
+  "sameIsolateAfter": true,
+  "tails": [
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": [],
+      "fields": [
+        "wallTime",
+        "cpuTime",
+        "truncated",
+        "executionModel",
+        "outcome",
+        "durableObjectId",
+        "preview",
+        "tailAttributes",
+        "scriptTags",
+        "dispatchNamespace",
+        "scriptVersion",
+        "entrypoint",
+        "scriptName",
+        "diagnosticsChannelEvents",
+        "exceptions",
+        "logs",
+        "eventTimestamp",
+        "event"
+      ]
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "spin",
+      "exceptions": []
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": []
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": []
+    }
+  ],
+  "clientWallMs": 1816,
+  "at": "2026-11-01T00:01:37.171Z"
+}

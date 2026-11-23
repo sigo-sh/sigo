@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": ["./tsconfig.json", "@sigla/typescript-config/test.json"],
+  // 对比度闸（src/contrast.test.ts）读 uikit 源码校禁用填充透明度，要 node 类型
+  "compilerOptions": { "types": ["node", "vitest/globals"] }
+}

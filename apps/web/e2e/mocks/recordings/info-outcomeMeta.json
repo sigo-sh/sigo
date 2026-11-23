@@ -1,0 +1,2247 @@
+{
+  "outcomes": [
+    {
+      "outcome": 7002,
+      "name": "Other",
+      "description": "N/A",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDH"
+    },
+    {
+      "outcome": 7003,
+      "name": "Akami",
+      "description": "Lean tuna",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDH"
+    },
+    {
+      "outcome": 7004,
+      "name": "Canned Tuna",
+      "description": "Affordable tuna for bear markets",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDH"
+    },
+    {
+      "outcome": 7005,
+      "name": "Otoro",
+      "description": "Fatty tuna",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDH"
+    },
+    {
+      "outcome": 10217,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10218,
+      "name": "Below 4.3%",
+      "description": "This outcome resolves to Yes if the one-decimal BLS CPI year-over-year value for May 2026 is below 4.3%.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10219,
+      "name": "Exactly 4.3%",
+      "description": "This outcome resolves to Yes if the one-decimal BLS CPI year-over-year value for May 2026 is exactly 4.3%.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10220,
+      "name": "Above 4.3%",
+      "description": "This outcome resolves to Yes if the one-decimal BLS CPI year-over-year value for May 2026 is above 4.3%.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10225,
+      "name": "June Fed rate change",
+      "description": "The market resolves to Change if the upper bound of the target federal funds rate range in the Federal Open Market Committee (FOMC) statement for the meeting currently scheduled for June 16-17, 2026 differs from the upper bound of the target range set by the most recent prior FOMC statement. Otherwise, the market resolves to No Change. The market also resolves to No Change if the June 16-17, 2026 meeting is canceled, or if no FOMC statement containing a rate decision for that meeting is released by 23:59 ET on July 29, 2026. The target range stated in the FOMC statement for the June 16-17, 2026 meeting determines the result. If that statement is unavailable or does not clearly state the target range, the post-meeting target range upper bound shown on the Federal Reserve's open market operations page determines the result. Resolution uses the initially released decision; later revisions after resolution are not considered. Scheduled meeting dates and source references are provided for convenience and are not binding terms of resolution.",
+      "sideSpecs": [
+        {
+          "name": "Change"
+        },
+        {
+          "name": "No Change"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10231,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10232,
+      "name": "Algeria",
+      "description": "This outcome resolves to Yes if Algeria is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10233,
+      "name": "Argentina",
+      "description": "This outcome resolves to Yes if Argentina is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10234,
+      "name": "Australia",
+      "description": "This outcome resolves to Yes if Australia is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10235,
+      "name": "Austria",
+      "description": "This outcome resolves to Yes if Austria is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10236,
+      "name": "Belgium",
+      "description": "This outcome resolves to Yes if Belgium is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10237,
+      "name": "Bosnia and Herzegovina",
+      "description": "This outcome resolves to Yes if Bosnia and Herzegovina is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10238,
+      "name": "Brazil",
+      "description": "This outcome resolves to Yes if Brazil is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10239,
+      "name": "Canada",
+      "description": "This outcome resolves to Yes if Canada is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10241,
+      "name": "Colombia",
+      "description": "This outcome resolves to Yes if Colombia is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10243,
+      "name": "Croatia",
+      "description": "This outcome resolves to Yes if Croatia is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10244,
+      "name": "Curacao",
+      "description": "This outcome resolves to Yes if Curacao is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10245,
+      "name": "Czechia",
+      "description": "This outcome resolves to Yes if Czechia is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10246,
+      "name": "Ecuador",
+      "description": "This outcome resolves to Yes if Ecuador is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10247,
+      "name": "Egypt",
+      "description": "This outcome resolves to Yes if Egypt is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10248,
+      "name": "England",
+      "description": "This outcome resolves to Yes if England is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10249,
+      "name": "France",
+      "description": "This outcome resolves to Yes if France is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10250,
+      "name": "Germany",
+      "description": "This outcome resolves to Yes if Germany is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10251,
+      "name": "Ghana",
+      "description": "This outcome resolves to Yes if Ghana is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10252,
+      "name": "Haiti",
+      "description": "This outcome resolves to Yes if Haiti is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10253,
+      "name": "Iran",
+      "description": "This outcome resolves to Yes if Iran is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10254,
+      "name": "Iraq",
+      "description": "This outcome resolves to Yes if Iraq is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10255,
+      "name": "Ivory Coast",
+      "description": "This outcome resolves to Yes if Ivory Coast is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10256,
+      "name": "Japan",
+      "description": "This outcome resolves to Yes if Japan is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10257,
+      "name": "Jordan",
+      "description": "This outcome resolves to Yes if Jordan is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10258,
+      "name": "Mexico",
+      "description": "This outcome resolves to Yes if Mexico is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10259,
+      "name": "Morocco",
+      "description": "This outcome resolves to Yes if Morocco is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10260,
+      "name": "Netherlands",
+      "description": "This outcome resolves to Yes if Netherlands is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10261,
+      "name": "New Zealand",
+      "description": "This outcome resolves to Yes if New Zealand is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10262,
+      "name": "Norway",
+      "description": "This outcome resolves to Yes if Norway is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10263,
+      "name": "Panama",
+      "description": "This outcome resolves to Yes if Panama is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10264,
+      "name": "Paraguay",
+      "description": "This outcome resolves to Yes if Paraguay is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10265,
+      "name": "Portugal",
+      "description": "This outcome resolves to Yes if Portugal is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10266,
+      "name": "Qatar",
+      "description": "This outcome resolves to Yes if Qatar is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10267,
+      "name": "Saudi Arabia",
+      "description": "This outcome resolves to Yes if Saudi Arabia is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10268,
+      "name": "Scotland",
+      "description": "This outcome resolves to Yes if Scotland is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10269,
+      "name": "Senegal",
+      "description": "This outcome resolves to Yes if Senegal is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10270,
+      "name": "South Africa",
+      "description": "This outcome resolves to Yes if South Africa is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10271,
+      "name": "South Korea",
+      "description": "This outcome resolves to Yes if South Korea is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10272,
+      "name": "Spain",
+      "description": "This outcome resolves to Yes if Spain is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10273,
+      "name": "Sweden",
+      "description": "This outcome resolves to Yes if Sweden is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10274,
+      "name": "Switzerland",
+      "description": "This outcome resolves to Yes if Switzerland is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10275,
+      "name": "Tunisia",
+      "description": "This outcome resolves to Yes if Tunisia is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10276,
+      "name": "Turkey",
+      "description": "This outcome resolves to Yes if Turkey is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10277,
+      "name": "USA",
+      "description": "This outcome resolves to Yes if USA is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10278,
+      "name": "Uruguay",
+      "description": "This outcome resolves to Yes if Uruguay is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10280,
+      "name": "Hypurrnation",
+      "description": "This outcome resolves to Yes if Hypurrnation is officially declared the 2026 HYPURR World Cup champion.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10394,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10395,
+      "name": "Saudi Arabia",
+      "description": "This outcome resolves to Yes if Saudi Arabia wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10396,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10397,
+      "name": "Uruguay",
+      "description": "This outcome resolves to Yes if Uruguay wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10398,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10399,
+      "name": "Iran",
+      "description": "This outcome resolves to Yes if Iran wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10400,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10401,
+      "name": "New Zealand",
+      "description": "This outcome resolves to Yes if New Zealand wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10434,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10435,
+      "name": "Sweden",
+      "description": "This outcome resolves to Yes if Sweden wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10436,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10437,
+      "name": "Tunisia",
+      "description": "This outcome resolves to Yes if Tunisia wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10438,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10439,
+      "name": "Belgium",
+      "description": "This outcome resolves to Yes if Belgium wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10440,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10441,
+      "name": "Egypt",
+      "description": "This outcome resolves to Yes if Egypt wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10442,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10443,
+      "name": "Spain",
+      "description": "This outcome resolves to Yes if Spain wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10444,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10445,
+      "name": "Cape Verde",
+      "description": "This outcome resolves to Yes if Cape Verde wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10473,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10474,
+      "name": "France",
+      "description": "This outcome resolves to Yes if France wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10475,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10476,
+      "name": "Senegal",
+      "description": "This outcome resolves to Yes if Senegal wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10477,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10478,
+      "name": "Iraq",
+      "description": "This outcome resolves to Yes if Iraq wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10479,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10480,
+      "name": "Norway",
+      "description": "This outcome resolves to Yes if Norway wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10481,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10482,
+      "name": "Argentina",
+      "description": "This outcome resolves to Yes if Argentina wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10483,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10484,
+      "name": "Algeria",
+      "description": "This outcome resolves to Yes if Algeria wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10485,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10486,
+      "name": "Austria",
+      "description": "This outcome resolves to Yes if Austria wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10487,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10488,
+      "name": "Jordan",
+      "description": "This outcome resolves to Yes if Jordan wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10489,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10490,
+      "name": "Portugal",
+      "description": "This outcome resolves to Yes if Portugal wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10491,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10492,
+      "name": "Congo DR",
+      "description": "This outcome resolves to Yes if Congo DR wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10493,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10494,
+      "name": "England",
+      "description": "This outcome resolves to Yes if England wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10495,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10496,
+      "name": "Croatia",
+      "description": "This outcome resolves to Yes if Croatia wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10497,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10498,
+      "name": "Ghana",
+      "description": "This outcome resolves to Yes if Ghana wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10499,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10500,
+      "name": "Panama",
+      "description": "This outcome resolves to Yes if Panama wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10501,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10502,
+      "name": "Uzbekistan",
+      "description": "This outcome resolves to Yes if Uzbekistan wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10503,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10504,
+      "name": "Colombia",
+      "description": "This outcome resolves to Yes if Colombia wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10505,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10506,
+      "name": "Czechia",
+      "description": "This outcome resolves to Yes if Czechia wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10507,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10508,
+      "name": "South Africa",
+      "description": "This outcome resolves to Yes if South Africa wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10509,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10510,
+      "name": "Switzerland",
+      "description": "This outcome resolves to Yes if Switzerland wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10511,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10512,
+      "name": "Bosnia and Herzegovina",
+      "description": "This outcome resolves to Yes if Bosnia and Herzegovina wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10513,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10514,
+      "name": "Canada",
+      "description": "This outcome resolves to Yes if Canada wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10515,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10516,
+      "name": "Qatar",
+      "description": "This outcome resolves to Yes if Qatar wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10517,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10518,
+      "name": "Mexico",
+      "description": "This outcome resolves to Yes if Mexico wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10519,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10520,
+      "name": "Korea Republic",
+      "description": "This outcome resolves to Yes if Korea Republic wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10521,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10522,
+      "name": "USA",
+      "description": "This outcome resolves to Yes if USA wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10523,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10524,
+      "name": "Australia",
+      "description": "This outcome resolves to Yes if Australia wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10525,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10526,
+      "name": "Scotland",
+      "description": "This outcome resolves to Yes if Scotland wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10527,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10528,
+      "name": "Morocco",
+      "description": "This outcome resolves to Yes if Morocco wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10529,
+      "name": "Fallback",
+      "description": "",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10530,
+      "name": "Brazil",
+      "description": "This outcome resolves to Yes if Brazil wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10531,
+      "name": "Draw",
+      "description": "This outcome resolves to Yes if the Game ends in a draw, or if the Game is canceled or not completed by July 19, 2026 at 23:59 UTC without FIFA officially declaring a winner.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10532,
+      "name": "Haiti",
+      "description": "This outcome resolves to Yes if Haiti wins the Game.",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10651,
+      "name": "World Cup Round of 32: South Africa vs Canada",
+      "description": "The market resolves to South Africa if FIFA officially declares South Africa as the winner of the FIFA World Cup Round of 32 game between South Africa and Canada scheduled for June 28, 2026 (the \"Game\"). The market resolves to Canada if FIFA officially declares Canada the winner of the Game. Game results after regular time, extra time, and penalties, if applicable, are all valid for resolution purposes. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided FIFA officially declares a winner by July 26, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, the market resolves for that team accordingly. The market resolves to 0.5 if: (a) the Game is canceled entirely with no make-up Game, (b) FIFA declares no winner, (c) FIFA declares a team other than South Africa or Canada as the winner, or (d) FIFA has not officially declared a winner by July 26, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "sideSpecs": [
+        {
+          "name": "South Africa"
+        },
+        {
+          "name": "Canada"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10697,
+      "name": "Recurring",
+      "description": "class:priceBinary|underlying:BTC|expiry:20260704-0300|targetPrice:61581|period:1d",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10698,
+      "name": "Recurring",
+      "description": "class:priceBinary|underlying:ETH|expiry:20260704-0300|targetPrice:1715.7|period:1d",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10699,
+      "name": "Recurring",
+      "description": "class:priceBinary|underlying:SOL|expiry:20260704-0300|targetPrice:80.755|period:1d",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10700,
+      "name": "Recurring",
+      "description": "class:priceBinary|underlying:HYPE|expiry:20260704-0300|targetPrice:60|period:1d",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10701,
+      "name": "Recurring",
+      "description": "class:priceBinary|underlying:ZEC|expiry:20260704-0300|targetPrice:138.65|period:1d",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10702,
+      "name": "Recurring Fallback",
+      "description": "other",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10703,
+      "name": "Recurring Named Outcome",
+      "description": "index:0",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10704,
+      "name": "Recurring Named Outcome",
+      "description": "index:1",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    },
+    {
+      "outcome": 10705,
+      "name": "Recurring Named Outcome",
+      "description": "index:2",
+      "sideSpecs": [
+        {
+          "name": "Yes"
+        },
+        {
+          "name": "No"
+        }
+      ],
+      "quoteToken": "USDC"
+    }
+  ],
+  "questions": [
+    {
+      "question": 182,
+      "name": "What will Hypurr eat the most of in May 2026?",
+      "description": "Hypurr has committed to weighing and recording daily food intake in a food journal.",
+      "fallbackOutcome": 7002,
+      "namedOutcomes": [7003, 7004, 7005],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 820,
+      "name": "May CPI year-over-year",
+      "description": "The question resolves by assigning Yes to exactly one of Below 4.3%, Exactly 4.3%, or Above 4.3% based on the Bureau of Labor Statistics Consumer Price Index news release for May 2026, currently scheduled for June 10, 2026 at 8:30 AM ET. The relevant value is the non-seasonally adjusted all items Consumer Price Index for All Urban Consumers (CPI-U) percent change over the 12 months ending May 2026, as reported to one decimal place in the official monthly CPI news release. If BLS has not published the May 2026 all items CPI-U figure by July 15, 2026, or if BLS announces that it will not publish the May 2026 all items CPI-U figure, the question instead resolves to the most recently published month's non-seasonally adjusted all items CPI-U 12-month percent change available at that time. If the May 2026 release occurs on a date other than the scheduled date, the rescheduled release is still used for resolution, provided the figure is published by July 15, 2026. Resolution uses the initial published value, not subsequent revisions.",
+      "fallbackOutcome": 10217,
+      "namedOutcomes": [10218, 10219, 10220],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 823,
+      "name": "2026 World Cup champion",
+      "description": "The question resolves by assigning Yes to the listed outcome whose national team is officially declared the 2026 HYPURR testnet World Cup champion. The result includes the full final, including extra time and penalties, if played. If HYPURR officially declares a champion without a completed final, that official champion determines resolution. If the final is postponed or delayed, the rescheduled final is used, provided HYPURR declares a champion by October 13, 2026 at 11:59 PM ET. HYPURR is the primary resolution source; a consensus of credible reporting may be used if HYPURR information is unavailable or unclear. If no listed outcome is officially declared champion by that deadline, no outcome resolves to Yes under this spec. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10231,
+      "namedOutcomes": [
+        10232, 10233, 10234, 10235, 10236, 10237, 10238, 10239, 10241, 10243, 10244, 10245, 10246,
+        10247, 10248, 10249, 10250, 10251, 10252, 10253, 10254, 10255, 10256, 10257, 10258, 10259,
+        10260, 10261, 10262, 10263, 10264, 10265, 10266, 10267, 10268, 10269, 10270, 10271, 10272,
+        10273, 10274, 10275, 10276, 10277, 10278, 10280
+      ],
+      "settledNamedOutcomes": [10240, 10242, 10279]
+    },
+    {
+      "question": 844,
+      "name": "World Cup: Saudi Arabia vs Uruguay",
+      "description": "This market has three possible outcomes: Saudi Arabia, Draw, or Uruguay. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Saudi Arabia and Uruguay scheduled for June 15, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Saudi Arabia resolves to Yes if Saudi Arabia wins the Game. Uruguay resolves to Yes if Uruguay wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Saudi Arabia, Draw, or Uruguay has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10394,
+      "namedOutcomes": [10395, 10396, 10397],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 845,
+      "name": "World Cup: Iran vs New Zealand",
+      "description": "This market has three possible outcomes: Iran, Draw, or New Zealand. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Iran and New Zealand scheduled for June 15, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Iran resolves to Yes if Iran wins the Game. New Zealand resolves to Yes if New Zealand wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Iran, Draw, or New Zealand has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10398,
+      "namedOutcomes": [10399, 10400, 10401],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 854,
+      "name": "World Cup: Sweden vs Tunisia",
+      "description": "This market has three possible outcomes: Sweden, Draw, or Tunisia. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Sweden and Tunisia scheduled for June 14, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Sweden resolves to Yes if Sweden wins the Game. Tunisia resolves to Yes if Tunisia wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Sweden, Draw, or Tunisia has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10434,
+      "namedOutcomes": [10435, 10436, 10437],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 855,
+      "name": "World Cup: Belgium vs Egypt",
+      "description": "This market has three possible outcomes: Belgium, Draw, or Egypt. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Belgium and Egypt scheduled for June 15, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Belgium resolves to Yes if Belgium wins the Game. Egypt resolves to Yes if Egypt wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Belgium, Draw, or Egypt has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10438,
+      "namedOutcomes": [10439, 10440, 10441],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 856,
+      "name": "World Cup: Spain vs Cape Verde",
+      "description": "This market has three possible outcomes: Spain, Draw, or Cape Verde. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Spain and Cape Verde scheduled for June 15, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Spain resolves to Yes if Spain wins the Game. Cape Verde resolves to Yes if Cape Verde wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Spain, Draw, or Cape Verde has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10442,
+      "namedOutcomes": [10443, 10444, 10445],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 860,
+      "name": "World Cup: France vs Senegal",
+      "description": "This market has three possible outcomes: France, Draw, or Senegal. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between France and Senegal scheduled for June 16, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. France resolves to Yes if France wins the Game. Senegal resolves to Yes if Senegal wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of France, Draw, or Senegal has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10473,
+      "namedOutcomes": [10474, 10475, 10476],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 861,
+      "name": "World Cup: Iraq vs Norway",
+      "description": "This market has three possible outcomes: Iraq, Draw, or Norway. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Iraq and Norway scheduled for June 16, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Iraq resolves to Yes if Iraq wins the Game. Norway resolves to Yes if Norway wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Iraq, Draw, or Norway has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10477,
+      "namedOutcomes": [10478, 10479, 10480],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 862,
+      "name": "World Cup: Argentina vs Algeria",
+      "description": "This market has three possible outcomes: Argentina, Draw, or Algeria. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Argentina and Algeria scheduled for June 16, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Argentina resolves to Yes if Argentina wins the Game. Algeria resolves to Yes if Algeria wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Argentina, Draw, or Algeria has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10481,
+      "namedOutcomes": [10482, 10483, 10484],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 863,
+      "name": "World Cup: Austria vs Jordan",
+      "description": "This market has three possible outcomes: Austria, Draw, or Jordan. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Austria and Jordan scheduled for June 17, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Austria resolves to Yes if Austria wins the Game. Jordan resolves to Yes if Jordan wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Austria, Draw, or Jordan has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10485,
+      "namedOutcomes": [10486, 10487, 10488],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 864,
+      "name": "World Cup: Portugal vs Congo DR",
+      "description": "This market has three possible outcomes: Portugal, Draw, or Congo DR. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Portugal and Congo DR scheduled for June 17, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Portugal resolves to Yes if Portugal wins the Game. Congo DR resolves to Yes if Congo DR wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Portugal, Draw, or Congo DR has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10489,
+      "namedOutcomes": [10490, 10491, 10492],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 865,
+      "name": "World Cup: England vs Croatia",
+      "description": "This market has three possible outcomes: England, Draw, or Croatia. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between England and Croatia scheduled for June 17, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. England resolves to Yes if England wins the Game. Croatia resolves to Yes if Croatia wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of England, Draw, or Croatia has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10493,
+      "namedOutcomes": [10494, 10495, 10496],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 866,
+      "name": "World Cup: Ghana vs Panama",
+      "description": "This market has three possible outcomes: Ghana, Draw, or Panama. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Ghana and Panama scheduled for June 17, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Ghana resolves to Yes if Ghana wins the Game. Panama resolves to Yes if Panama wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Ghana, Draw, or Panama has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10497,
+      "namedOutcomes": [10498, 10499, 10500],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 867,
+      "name": "World Cup: Uzbekistan vs Colombia",
+      "description": "This market has three possible outcomes: Uzbekistan, Draw, or Colombia. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Uzbekistan and Colombia scheduled for June 17, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Uzbekistan resolves to Yes if Uzbekistan wins the Game. Colombia resolves to Yes if Colombia wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Uzbekistan, Draw, or Colombia has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10501,
+      "namedOutcomes": [10502, 10503, 10504],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 868,
+      "name": "World Cup: Czechia vs South Africa",
+      "description": "This market has three possible outcomes: Czechia, Draw, or South Africa. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Czechia and South Africa scheduled for June 18, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Czechia resolves to Yes if Czechia wins the Game. South Africa resolves to Yes if South Africa wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Czechia, Draw, or South Africa has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10505,
+      "namedOutcomes": [10506, 10507, 10508],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 869,
+      "name": "World Cup: Switzerland vs Bosnia and Herzegovina",
+      "description": "This market has three possible outcomes: Switzerland, Draw, or Bosnia and Herzegovina. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Switzerland and Bosnia and Herzegovina scheduled for June 18, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Switzerland resolves to Yes if Switzerland wins the Game. Bosnia and Herzegovina resolves to Yes if Bosnia and Herzegovina wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Switzerland, Draw, or Bosnia and Herzegovina has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10509,
+      "namedOutcomes": [10510, 10511, 10512],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 870,
+      "name": "World Cup: Canada vs Qatar",
+      "description": "This market has three possible outcomes: Canada, Draw, or Qatar. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Canada and Qatar scheduled for June 18, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Canada resolves to Yes if Canada wins the Game. Qatar resolves to Yes if Qatar wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Canada, Draw, or Qatar has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10513,
+      "namedOutcomes": [10514, 10515, 10516],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 871,
+      "name": "World Cup: Mexico vs Korea Republic",
+      "description": "This market has three possible outcomes: Mexico, Draw, or Korea Republic. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Mexico and Korea Republic scheduled for June 18, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Mexico resolves to Yes if Mexico wins the Game. Korea Republic resolves to Yes if Korea Republic wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Mexico, Draw, or Korea Republic has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10517,
+      "namedOutcomes": [10518, 10519, 10520],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 872,
+      "name": "World Cup: USA vs Australia",
+      "description": "This market has three possible outcomes: USA, Draw, or Australia. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between USA and Australia scheduled for June 19, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. USA resolves to Yes if USA wins the Game. Australia resolves to Yes if Australia wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of USA, Draw, or Australia has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10521,
+      "namedOutcomes": [10522, 10523, 10524],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 873,
+      "name": "World Cup: Scotland vs Morocco",
+      "description": "This market has three possible outcomes: Scotland, Draw, or Morocco. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Scotland and Morocco scheduled for June 19, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Scotland resolves to Yes if Scotland wins the Game. Morocco resolves to Yes if Morocco wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Scotland, Draw, or Morocco has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10525,
+      "namedOutcomes": [10526, 10527, 10528],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 874,
+      "name": "World Cup: Brazil vs Haiti",
+      "description": "This market has three possible outcomes: Brazil, Draw, or Haiti. Exactly one outcome will resolve to Yes; the other two will resolve to No. The market refers to the FIFA World Cup game between Brazil and Haiti scheduled for June 19, 2026 (the \"Game\"), with results determined only after the first 90 minutes of regular play plus stoppage time. Brazil resolves to Yes if Brazil wins the Game. Haiti resolves to Yes if Haiti wins the Game. Draw resolves to Yes if the Game ends in a draw. If the Game is postponed, delayed, or suspended and later completed, the completed Game as ultimately played will be used, provided the Game is completed by July 19, 2026 at 23:59 UTC. If FIFA officially declares either listed team as the winner of the Game without a completed Game, including but not limited to following abandonment, walkover, forfeit, disqualification, or administrative decision, that team's outcome resolves to Yes accordingly. If none of Brazil, Draw, or Haiti has otherwise resolved to Yes, Draw resolves to Yes if: (a) the Game is canceled entirely with no make-up Game, or (b) the Game has not been completed by July 19, 2026 at 23:59 UTC. FIFA is the primary resolution source, although independent reputable news sources may be used as fallback sources if FIFA has not published the relevant result. Once resolved, subsequent appeals, corrections, reversals, or result reassignments by FIFA or any other body will not affect the market resolution. This market has not been endorsed by FIFA. References to \"FIFA,\" the \"FIFA World Cup,\" and any other associated marks are descriptive only and do not indicate an endorsement of this market or any affiliation with FIFA. metadata=category:sports|subCategory:football",
+      "fallbackOutcome": 10529,
+      "namedOutcomes": [10530, 10531, 10532],
+      "settledNamedOutcomes": []
+    },
+    {
+      "question": 894,
+      "name": "Recurring",
+      "description": "class:priceBucket|underlying:BTC|expiry:20260704-0600|priceThresholds:60648,63123|period:1d",
+      "fallbackOutcome": 10702,
+      "namedOutcomes": [10703, 10704, 10705],
+      "settledNamedOutcomes": []
+    }
+  ]
+}

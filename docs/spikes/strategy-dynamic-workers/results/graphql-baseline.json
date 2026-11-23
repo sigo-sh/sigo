@@ -1,0 +1,21 @@
+{
+  "data": {
+    "viewer": {
+      "accounts": [
+        {
+          "workersInvocationsByOwnerAndScriptGroups": []
+        }
+      ]
+    }
+  },
+  "errors": null,
+  "_query": {
+    "filter": {
+      "date_geq": "2026-10-04",
+      "date_leq": "2026-11-01"
+    },
+    "queriedAt": "2026-10-31T23:56:07Z",
+    "note": "Free 计划账户；GraphQL 时间窗上限 4w4d（实测报错原文见 errorWiderRange）"
+  },
+  "errorWiderRange": "account \"3dfd…a55\" cannot request a time range wider than 4w4d, but your query time range spans 21w5d…"
+}

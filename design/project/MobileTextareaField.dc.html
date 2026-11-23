@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · TextareaField</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<label style="{{ wrap }}"><span style="{{ labelStyle }}">{{ label }}</span><span style="{{ box }}"><sc-if value="{{ empty }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="{{ ph }}">{{ placeholder }}</span></sc-if><textarea value="{{ value }}" aria-label="{{ label }}" maxLength="{{ max }}" onChange="{{ edit }}" style="{{ input }}"></textarea><sc-if value="{{ countInside }}" hint-placeholder-val="{{ false }}"><span style="{{ count }}">{{ countText }}</span></sc-if></span><sc-if value="{{ countOutside }}" hint-placeholder-val="{{ true }}"><span style="{{ count }}">{{ countText }}</span></sc-if><sc-if value="{{ hasFooter }}" hint-placeholder-val="{{ false }}"><span style="{{ footerStyle }}">{{ footer }}</span></sc-if></label>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "TextareaField", "props": {"variant": ["box", "grouped"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"label": {"editor": "text", "default": "What should this bot do?"}, "placeholder": {"editor": "text", "default": "For example: watch my BTC position and warn me when margin gets tight."}, "value": {"editor": "text", "default": ""}, "maxLength": {"editor": "int", "default": 4000, "min": 0, "max": 10000}, "variant": {"editor": "enum", "options": ["box", "grouped"], "default": "box"}, "footer": {"editor": "text", "default": ""}, "onValue": {"editor": null, "tsType": "(value: string) => void"}, "$preview": {"width": 360, "height": 150}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = {}; }
+  renderVals() {
+    // apps/mobile/src/ui/patterns/textarea-field/TextareaField.tsx — label 静态在框上方；给了上限就显示「已用 / 上限」
+    // 占位文字用叠层 span 画（::placeholder 无法写 inline style，叠层才能走 token 色）
+    // variant=grouped（BERTH-1684）：HIG 分组形态——label 作全大写页眉、框用 --card、字数计收进卡片右下、可带分组注释（footer），度量与 SettingsGroup 的页眉 / 注释同一套
+    const value = this.state.value ?? this.props.value ?? '';
+    const max = this.props.maxLength ?? 4000;
+    const grouped = this.props.variant === 'grouped';
+    const footer = this.props.footer ?? '';
+    const text = { 'font-family': SANS, 'font-size': '14px', 'line-height': '18px' };
+    const pad = grouped ? ['12px', '14px', '8px'] : ['12px', '14px', '12px'];
+    return {
+      label: this.props.label ?? 'What should this bot do?', placeholder: this.props.placeholder ?? '', value, empty: value === '', max, countText: value.length + ' / ' + max,
+      countInside: grouped && max > 0, countOutside: !grouped && max > 0, footer, hasFooter: grouped && !!footer,
+      edit: (e) => { const v = e.target.value; this.setState({ value: v }); if (this.props.onValue) this.props.onValue(v); },
+      wrap: css({ display: 'flex', 'flex-direction': 'column', gap: grouped ? '7px' : '5px', 'font-family': SANS }),
+      labelStyle: css(grouped ? { 'padding': '0 16px', 'font-size': '12px', 'line-height': '16px', 'font-weight': 600, 'text-transform': 'uppercase', 'letter-spacing': '0.025em', color: 'var(--text-3)' } : { 'font-size': '12px', color: 'var(--muted-foreground)' }),
+      box: css({ position: 'relative', display: 'block', 'min-height': grouped ? '0' : '98px', 'box-sizing': 'border-box', 'border-radius': 'var(--rad-card)', background: grouped ? 'var(--card)' : 'var(--fill-2)', padding: pad.join(' ') }),
+      ph: css(Object.assign({ position: 'absolute', left: '14px', right: '14px', top: '12px', color: 'var(--text-3)', 'pointer-events': 'none' }, text)),
+      input: css(Object.assign({ position: 'relative', display: 'block', width: '100%', 'min-height': grouped ? '110px' : '74px', 'max-height': '168px', border: 'none', outline: 'none', background: 'transparent', padding: 0, resize: 'none', color: 'var(--foreground)' }, text)),
+      count: css({ display: 'block', 'text-align': 'right', 'align-self': 'flex-end', 'font-size': '11px', color: grouped ? 'var(--text-3)' : 'var(--muted-foreground)' }),
+      footerStyle: css({ padding: '0 16px', 'font-size': '12px', 'line-height': '16px', color: 'var(--text-3)' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

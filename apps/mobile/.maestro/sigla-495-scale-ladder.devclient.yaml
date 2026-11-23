@@ -1,0 +1,264 @@
+# SIGLA-495：Scale 主表实时阶梯 + 确认页首末腿 / Order value 走同一份逐腿真值。
+#
+# 对拍口径与票面同构（票面用 BTC 0.0004 / 90k→91k，本 flow 用 dev-client 深链恒能到达的 ETH）：
+# 0.02 ETH / 2300→2500 / N=2 / skew=1 ⇒ 两腿各 0.0100 @ 2,300.0 / 2,500.0，逐腿总名义额 48.00 USDC。
+# 48.00 只可能来自阶梯（0.01×2300 + 0.01×2500）；按 mark 估的 0.02×mark 与它不可能相等，
+# 故这两条断言本身就是「mark 回退」的反例。保证金随账户当前杠杆浮动，只断言它是金额而非 —。
+#
+# 🔒 短数字框（子单数 / Skew）必须点 90% 让光标落到行尾：它们带默认值，点中间时退格删不干净，
+# 输入会拼成 "11" 这种脏值。每个数字框都是「tap → waitForAnimationToEnd → eraseText → waitForAnimationToEnd → inputText
+# → waitForAnimationToEnd → 立刻回读」：少了这些等待，iOS 数字键盘弹出期的输入会整串丢掉
+# （既有 scale-order-confirm / sigla-487-scale 两条 flow 就是缺等待而恒红）。
+# 键盘靠「重选当前订单类型」收（iOS 数字键盘没有 done 键），重选不清值由 SIGLA-487 保证。
+name: SIGLA-495 Scale ladder
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.estimate
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: review-scale-order
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+
+# 切到 Scale（先切类型再填量：切类型会清空数量）。
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-scale"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-scale"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Scale.*"
+
+# 分批总量
+- scrollUntilVisible:
+    element:
+      id: "order-size-input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-size-input"
+    point: "50%,50%"
+- waitForAnimationToEnd
+- eraseText: 20
+- waitForAnimationToEnd
+- inputText: "0.02"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-size-input"
+    text: "0.02"
+- runFlow: subflows/sigla-487-reselect-scale.yaml
+
+# 区间起价
+- scrollUntilVisible:
+    element:
+      id: "scale-start-price-input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "scale-start-price-input"
+    point: "50%,50%"
+- waitForAnimationToEnd
+- eraseText: 20
+- waitForAnimationToEnd
+- inputText: "2300"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "scale-start-price-input"
+    text: "2300"
+- runFlow: subflows/sigla-487-reselect-scale.yaml
+
+# 区间止价
+- scrollUntilVisible:
+    element:
+      id: "scale-end-price-input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "scale-end-price-input"
+    point: "50%,50%"
+- waitForAnimationToEnd
+- eraseText: 20
+- waitForAnimationToEnd
+- inputText: "2500"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "scale-end-price-input"
+    text: "2500"
+- runFlow: subflows/sigla-487-reselect-scale.yaml
+
+# 子单数
+- scrollUntilVisible:
+    element:
+      id: "scale-total-orders-input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "scale-total-orders-input"
+    point: "90%,50%"
+- waitForAnimationToEnd
+- eraseText: 20
+- waitForAnimationToEnd
+- inputText: "2"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "scale-total-orders-input"
+    text: "2"
+- runFlow: subflows/sigla-487-reselect-scale.yaml
+
+# Size Skew
+- scrollUntilVisible:
+    element:
+      id: "scale-size-skew-input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "scale-size-skew-input"
+    point: "90%,50%"
+- waitForAnimationToEnd
+- eraseText: 20
+- waitForAnimationToEnd
+- inputText: "1"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "scale-size-skew-input"
+    text: "1"
+- runFlow: subflows/sigla-487-reselect-scale.yaml
+
+# 主表 live ladder：逐腿真值，不是 size × mark。
+- scrollUntilVisible:
+    element:
+      id: "scale-ladder-total-value"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "scale-ladder-order-count"
+    text: "2"
+- assertVisible:
+    id: "scale-ladder-price-step"
+    text: "200.0 USDC"
+- assertVisible:
+    id: "scale-ladder-start"
+    text: "0.0100 ETH @ 2,300.0"
+- assertVisible:
+    id: "scale-ladder-end"
+    text: "0.0100 ETH @ 2,500.0"
+- assertVisible:
+    id: "scale-ladder-total-value"
+    text: "48.00 USDC"
+# 保证金随账户杠杆浮动，只钉「是金额」——阶梯非法时这一格是 —，正好把它挡住。
+- assertVisible:
+    id: "scale-ladder-margin"
+    text: "-?[0-9,]+\\.[0-9]{2} USDC"
+- takeScreenshot: 01-scale-live-ladder
+
+# 确认页：同一份阶梯的首末腿与 Order value，不落回 mark 估值。只到确认摘要，不点最终提交。
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "scale-confirm-order-count"
+    text: "2"
+- assertVisible:
+    id: "scale-confirm-start"
+    text: "0.0100 ETH @ 2,300.0"
+- assertVisible:
+    id: "scale-confirm-end"
+    text: "0.0100 ETH @ 2,500.0"
+- assertVisible:
+    id: "order-confirm-order-value"
+    text: "48.00 USDC"
+- assertVisible:
+    id: "order-confirm-margin"
+    text: "-?[0-9,]+\\.[0-9]{2}"
+- takeScreenshot: 02-scale-confirm-ladder
+
+# 下滑关掉确认页 = 取消（SIGLA-528），不提交。
+# 从 sheet 顶部标题带往下拖才会关掉它：从 sheet 主体起手只会滚它自己的内容。
+- swipe:
+    start: "50%,42%"
+    end: "50%,96%"
+    duration: 500
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+
+# 关掉 sheet 后先把界面收回稳定态（重选当前类型），否则紧接着的输入会打在还没接管焦点的框上。
+- runFlow: subflows/sigla-487-reselect-scale.yaml
+
+# 无效态：N=1 退化，主表阶梯必须整体塌成 —，不残留刚才那份。
+# 先确认那份有效阶梯此刻确实还在，"不残留" 才是有内容的断言。
+- scrollUntilVisible:
+    element:
+      id: "scale-ladder-total-value"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "scale-ladder-total-value"
+    text: "48.00 USDC"
+- scrollUntilVisible:
+    element:
+      id: "scale-total-orders-input"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "scale-total-orders-input"
+    point: "90%,50%"
+- waitForAnimationToEnd
+- eraseText: 20
+- waitForAnimationToEnd
+- inputText: "1"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "scale-total-orders-input"
+    text: "1"
+- runFlow: subflows/sigla-487-reselect-scale.yaml
+- scrollUntilVisible:
+    element:
+      id: "scale-ladder-total-value"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "scale-ladder-order-count"
+    text: "—"
+- assertVisible:
+    id: "scale-ladder-price-step"
+    text: "—"
+- assertVisible:
+    id: "scale-ladder-start"
+    text: "—"
+- assertVisible:
+    id: "scale-ladder-end"
+    text: "—"
+- assertVisible:
+    id: "scale-ladder-total-value"
+    text: "—"
+- assertVisible:
+    id: "scale-ladder-margin"
+    text: "—"
+- takeScreenshot: 03-scale-ladder-invalid

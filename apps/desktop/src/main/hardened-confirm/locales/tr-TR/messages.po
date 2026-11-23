@@ -1,0 +1,250 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-10 19:45+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: tr-TR\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:142
+msgid "{botName} wants to do this on your computer"
+msgstr "{botName} bilgisayarında bunu yapmak istiyor"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:67
+msgid "{count, plural, one {Running # background command} other {Running # background commands}}"
+msgstr "{count, plural, one {# arka plan komutu çalışıyor} other {# arka plan komutu çalışıyor}}"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:56
+msgid "{source} is using this computer"
+msgstr "{source} bu bilgisayarı kullanıyor"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:102
+msgid "{summary} · {minutes} min"
+msgstr "{summary} · {minutes} dk"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:59
+msgid "Action type"
+msgstr "Eylem türü"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:217
+msgid "Add"
+msgstr "Ekle"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:195
+msgid "Add {deviceName} as an approval phone?"
+msgstr "{deviceName} onay telefonu olarak eklensin mi?"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:104
+msgid "After this, the bot won't ask you before doing anything on this computer, including deleting files, running commands, posting on web pages, and sending messages or clicking buttons in apps you allowed. Exchange and wallet websites stay view-only, and Sigla's trading keys stay out of its reach."
+msgstr "Bundan sonra bot bu bilgisayarda bir şey yapmadan önce sana sormaz; dosya silmek, komut çalıştırmak, web sayfalarında paylaşım yapmak ve izin verdiğin uygulamalarda mesaj göndermek ya da düğmelere tıklamak da buna dahildir. Borsa ve cüzdan siteleri yine yalnızca görüntülenebilir, Sigla'ün işlem anahtarlarına yine erişemez."
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:78
+msgid "Allow Bot to use this computer"
+msgstr "Botun bu bilgisayarı kullanmasına izin ver"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:154
+msgid "Allow once"
+msgstr "Bir kez izin ver"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:92
+msgid "Background commands"
+msgstr "Arka plan komutları"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:63
+msgid "Bot can’t use this computer"
+msgstr "Bot bu bilgisayarı kullanamaz"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:37
+msgid "Bot is not using this computer"
+msgstr "Bot bu bilgisayarı kullanmıyor"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:45
+msgid "Bot is using this computer"
+msgstr "Bot bu bilgisayarı kullanıyor"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:20
+msgid "Browser"
+msgstr "Tarayıcı"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:131
+msgid "Cancel"
+msgstr "İptal"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:249
+msgid "Click directly with your mouse."
+msgstr "Doğrudan fareyle tıkla."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:24
+msgid "Command"
+msgstr "Komut"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:41
+msgid "Command line"
+msgstr "Komut satırı"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:116
+msgid "Commands can still use API keys stored on this computer, including exchange API keys that can move funds."
+msgstr "Komutlar, bu bilgisayarda saklanan ve para taşıyabilen borsa API anahtarları dahil olmak üzere API anahtarlarını kullanmaya devam edebilir."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:39
+msgid "Content"
+msgstr "İçerik"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:130
+msgid "Deny"
+msgstr "Reddet"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:33
+msgid "Element"
+msgstr "Öğe"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:241
+msgid "Expires in {time}"
+msgstr "{time} içinde sona erer"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:22
+msgid "Files"
+msgstr "Dosyalar"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:255
+msgid "If you use a screen reader or remote control, approve on your phone."
+msgstr "Ekran okuyucu veya uzaktan kontrol kullanıyorsan telefonundan onayla."
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:95
+msgid "Keeping this computer awake"
+msgstr "Bu bilgisayar uyanık tutuluyor"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:75
+msgid "Not connected to Sigla"
+msgstr "Sigla’e bağlı değil"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:90
+msgid "Open Sigla"
+msgstr "Sigla’i aç"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:37
+msgid "Path"
+msgstr "Yol"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:74
+msgid "Recent activity…"
+msgstr "Son etkinlik…"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:49
+msgid "Routine “{routine}” is using this computer"
+msgstr "“{routine}” Routine’i bu bilgisayarı kullanıyor"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:74
+msgid "Runs in the background for up to 6 hours."
+msgstr "Arka planda en fazla 6 saat çalışır."
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:76
+msgid "Stop"
+msgstr "Durdur"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:110
+msgid "Stop all background commands"
+msgstr "Tüm arka plan komutlarını durdur"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:108
+msgid "Stop this command"
+msgstr "Bu komutu durdur"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:35
+msgid "Text to enter"
+msgstr "Girilecek metin"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:167
+msgid "The current request will also be allowed."
+msgstr "Mevcut istek de onaylanacak."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:88
+msgid "This conversation has read outside content. This request may have been prompted by a web page or file."
+msgstr "Bu sohbet dış içerik okudu. Bu istek bir web sayfası veya dosya tarafından tetiklenmiş olabilir."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:205
+msgid "This phone will be able to approve or deny what the bot does on this computer."
+msgstr "Bu telefon, botun bu bilgisayarda yaptıklarını onaylayabilecek veya reddedebilecek."
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:178
+msgid "Trust and allow"
+msgstr "Güven ve izin ver"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:83
+#: src/main/hardened-confirm/confirmText.ts:133
+msgid "Trust this computer"
+msgstr "Bu bilgisayara güven"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:136
+msgid "Trust this computer?"
+msgstr "Bu bilgisayara güvenilsin mi?"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:85
+msgid "Trusted — actions run without asking"
+msgstr "Güvenildi — işlemler sorulmadan çalışır"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:31
+msgid "URL"
+msgstr "URL"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:43
+msgid "Working directory"
+msgstr "Çalışma dizini"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:53
+msgid "Your request"
+msgstr "İsteğin"

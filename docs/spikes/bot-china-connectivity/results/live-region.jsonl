@@ -1,0 +1,3 @@
+{"provider":"kimi","ok":true,"error":null,"visibleRegion":"cn","storedRegion":"cn","slot":"kimi-k3.1-pro","toolRound":"steps=2 tool=get_price reasoning=true finish=stop hasPrice=true out=119","rotateBadKey":"invalid_key"}
+{"provider":"glm","ok":true,"error":null,"visibleRegion":null,"storedRegion":"intl","slot":"glm-5.3","toolRound":"steps=2 tool=get_price reasoning=true finish=stop hasPrice=true out=50","rotateBadKey":"invalid_key"}
+{"provider":"deepseek","ok":true,"error":null,"visibleRegion":null,"storedRegion":null,"slot":"deepseek-v4-pro","toolRound":"steps=2 tool=get_price reasoning=true finish=stop hasPrice=true out=97","rotateBadKey":"invalid_key"}

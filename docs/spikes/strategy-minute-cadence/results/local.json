@@ -1,0 +1,222 @@
+{
+  "node": "v26.11.1",
+  "cpu": "Apple M3 Max",
+  "results": {
+    "structured-example": {
+      "warmup5000": {
+        "cpuMs": 28
+      },
+      "dayOf1440Steps": {
+        "engineCpuMs": {
+          "total": 879,
+          "p50": 0.46,
+          "p95": 1.74,
+          "max": 12.03
+        },
+        "jsonSerdeCpuMs": {
+          "total": 2851,
+          "p50": 1.81
+        },
+        "stepInputKB": {
+          "p50": 170,
+          "max": 171
+        },
+        "stepOutputKB": {
+          "p50": 170
+        }
+      },
+      "backtests": {
+        "8640": {
+          "cpuMs": 187,
+          "wallMs": 121,
+          "ok": true,
+          "payloadMB": 1.02,
+          "trades": 83
+        },
+        "35040": {
+          "cpuMs": 571,
+          "wallMs": 463,
+          "ok": true,
+          "payloadMB": 4.15,
+          "trades": 339
+        },
+        "43200": {
+          "cpuMs": 598,
+          "wallMs": 558,
+          "ok": true,
+          "payloadMB": 5.12,
+          "trades": 419
+        },
+        "100800": {
+          "cpuMs": 1355,
+          "wallMs": 1460,
+          "ok": true,
+          "payloadMB": 11.95,
+          "trades": 979
+        }
+      }
+    },
+    "rsi-reversion": {
+      "warmup5000": {
+        "cpuMs": 6
+      },
+      "dayOf1440Steps": {
+        "engineCpuMs": {
+          "total": 845,
+          "p50": 0.44,
+          "p95": 1.77,
+          "max": 32.92
+        },
+        "jsonSerdeCpuMs": {
+          "total": 2802,
+          "p50": 1.8
+        },
+        "stepInputKB": {
+          "p50": 170,
+          "max": 171
+        },
+        "stepOutputKB": {
+          "p50": 170
+        }
+      },
+      "backtests": {
+        "8640": {
+          "cpuMs": 103,
+          "wallMs": 79,
+          "ok": true,
+          "payloadMB": 1.02,
+          "trades": 42
+        },
+        "35040": {
+          "cpuMs": 359,
+          "wallMs": 313,
+          "ok": true,
+          "payloadMB": 4.15,
+          "trades": 171
+        },
+        "43200": {
+          "cpuMs": 395,
+          "wallMs": 402,
+          "ok": true,
+          "payloadMB": 5.12,
+          "trades": 210
+        },
+        "100800": {
+          "cpuMs": 906,
+          "wallMs": 986,
+          "ok": true,
+          "payloadMB": 11.95,
+          "trades": 490
+        }
+      }
+    },
+    "ema-trend": {
+      "warmup5000": {
+        "cpuMs": 6
+      },
+      "dayOf1440Steps": {
+        "engineCpuMs": {
+          "total": 843,
+          "p50": 0.47,
+          "p95": 1.75,
+          "max": 4.22
+        },
+        "jsonSerdeCpuMs": {
+          "total": 2849,
+          "p50": 1.8
+        },
+        "stepInputKB": {
+          "p50": 171,
+          "max": 171
+        },
+        "stepOutputKB": {
+          "p50": 170
+        }
+      },
+      "backtests": {
+        "8640": {
+          "cpuMs": 232,
+          "wallMs": 242,
+          "ok": true,
+          "payloadMB": 1.02,
+          "trades": 383
+        },
+        "35040": {
+          "cpuMs": 932,
+          "wallMs": 1271,
+          "ok": true,
+          "payloadMB": 4.15,
+          "trades": 1556
+        },
+        "43200": {
+          "cpuMs": 1091,
+          "wallMs": 1266,
+          "ok": true,
+          "payloadMB": 5.12,
+          "trades": 1919
+        },
+        "100800": {
+          "cpuMs": 2006,
+          "wallMs": 1999,
+          "ok": true,
+          "payloadMB": 11.95,
+          "trades": 3002
+        }
+      }
+    },
+    "channel-breakout": {
+      "warmup5000": {
+        "cpuMs": 8
+      },
+      "dayOf1440Steps": {
+        "engineCpuMs": {
+          "total": 872,
+          "p50": 0.45,
+          "p95": 1.78,
+          "max": 52.91
+        },
+        "jsonSerdeCpuMs": {
+          "total": 2766,
+          "p50": 1.78
+        },
+        "stepInputKB": {
+          "p50": 170,
+          "max": 171
+        },
+        "stepOutputKB": {
+          "p50": 170
+        }
+      },
+      "backtests": {
+        "8640": {
+          "cpuMs": 142,
+          "wallMs": 116,
+          "ok": true,
+          "payloadMB": 1.02,
+          "trades": 156
+        },
+        "35040": {
+          "cpuMs": 501,
+          "wallMs": 465,
+          "ok": true,
+          "payloadMB": 4.15,
+          "trades": 631
+        },
+        "43200": {
+          "cpuMs": 598,
+          "wallMs": 575,
+          "ok": true,
+          "payloadMB": 5.12,
+          "trades": 780
+        },
+        "100800": {
+          "cpuMs": 1383,
+          "wallMs": 1325,
+          "ok": true,
+          "payloadMB": 11.95,
+          "trades": 1820
+        }
+      }
+    }
+  }
+}

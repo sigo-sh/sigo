@@ -1,0 +1,194 @@
+diff --git a/ios/TrueSheetViewController.h b/ios/TrueSheetViewController.h
+--- a/ios/TrueSheetViewController.h
++++ b/ios/TrueSheetViewController.h
+@@ -46,7 +46,7 @@
+ @end
+ 
+ @interface TrueSheetViewController : UIViewController <UISheetPresentationControllerDelegate,
+-                                       TrueSheetDetentCalculatorDelegate
++                                       TrueSheetDetentCalculatorDelegate, UIViewControllerTransitioningDelegate
+ #if RNS_DISMISSIBLE_MODAL_PROTOCOL_AVAILABLE
+                                        ,
+                                        RNSDismissibleModalProtocol
+diff --git a/ios/TrueSheetViewController.mm b/ios/TrueSheetViewController.mm
+--- a/ios/TrueSheetViewController.mm
++++ b/ios/TrueSheetViewController.mm
+@@ -26,6 +26,83 @@
+ #import <react/renderer/components/TrueSheetSpec/Props.h>
+ 
+ using namespace facebook::react;
++
++// iOS 26 的非交互 dismissal 会暂停触摸分发；用公共转场协议驱动同一张原生 sheet。
++// 关闭中的 sheet 仍挡住自身可见区域；其余区域放行。按 presentation layer 实时换算，避免模型帧已在终点造成穿透。
++@interface SiglaSheetClosingHitRegion : UIView
++@property(nonatomic, weak) UIView *movingView;
++@property(nonatomic) CGRect initialFrame;
++@end
++@implementation SiglaSheetClosingHitRegion
++- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
++  CALayer *presentation = self.movingView.layer.presentationLayer;
++  if (!presentation) return CGRectContainsPoint(self.initialFrame, point);
++  CALayer *target = self.layer.presentationLayer ?: self.layer;
++  CGRect frame = [presentation convertRect:presentation.bounds toLayer:target];
++  return CGRectContainsPoint(frame, point);
++}
++@end
++
++@interface SiglaSheetDismissAnimator : NSObject <UIViewControllerAnimatedTransitioning>
++@property(nonatomic, strong) UIViewPropertyAnimator *animator;
++@end
++@implementation SiglaSheetDismissAnimator
++- (NSTimeInterval)transitionDuration:(id<UIViewControllerContextTransitioning>)context {
++  return UIAccessibilityIsReduceMotionEnabled() ? 0.15 : 0.5;
++}
++- (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
++  [[self interruptibleAnimatorForTransition:context] startAnimation];
++}
++- (id<UIViewImplicitlyAnimating>)interruptibleAnimatorForTransition:(id<UIViewControllerContextTransitioning>)context {
++  if (self.animator) return self.animator;
++  UIView *moving = [context viewForKey:UITransitionContextFromViewKey];
++  SiglaSheetClosingHitRegion *hitRegion = [[SiglaSheetClosingHitRegion alloc] initWithFrame:context.containerView.bounds];
++  hitRegion.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++  hitRegion.movingView = moving;
++  [context.containerView insertSubview:hitRegion belowSubview:moving];
++  hitRegion.initialFrame = [moving convertRect:moving.bounds toView:hitRegion];
++  CGAffineTransform original = moving.transform;
++  CGFloat distance = CGRectGetHeight(context.containerView.bounds) - CGRectGetMinY(moving.frame);
++  UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:[self transitionDuration:context]
++    curve:UIViewAnimationCurveEaseInOut animations:^{
++      moving.transform = CGAffineTransformTranslate(original, 0, distance);
++    }];
++  animator.userInteractionEnabled = YES;
++  [animator addCompletion:^(UIViewAnimatingPosition position) {
++    [hitRegion removeFromSuperview];
++    [context completeTransition:!context.transitionWasCancelled];
++    moving.transform = original;
++  }];
++  self.animator = animator;
++  return animator;
++}
++@end
++
++@interface SiglaSheetDismissInteraction : UIPercentDrivenInteractiveTransition
++@property(nonatomic, strong) CADisplayLink *link;
++@property(nonatomic) CFTimeInterval began;
++@property(nonatomic) NSTimeInterval driveDuration;
++@end
++@implementation SiglaSheetDismissInteraction
++- (void)startInteractiveTransition:(id<UIViewControllerContextTransitioning>)context {
++  [super startInteractiveTransition:context];
++  self.driveDuration = UIAccessibilityIsReduceMotionEnabled() ? 0.15 : 0.5;
++  self.began = CACurrentMediaTime();
++  self.link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
++  [self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
++}
++- (void)tick:(CADisplayLink *)link {
++  CGFloat progress = MIN(1, (CACurrentMediaTime() - self.began) / self.driveDuration);
++  [self updateInteractiveTransition:progress];
++  if (progress >= 1) {
++    [self.link invalidate];
++    self.link = nil;
++    [self finishInteractiveTransition];
++  }
++}
++@end
++
++
+ 
+ typedef struct {
+   CGFloat position;
+@@ -103,6 +180,7 @@
+   BOOL _pendingDetentsChange;
+   BOOL _isDragging;
+   BOOL _isWillDismissEmitted;
++  SiglaSheetDismissInteraction *_timedDismissInteraction;
+ 
+   // Last bottom safe area observed while presented — reused as the estimate
+   // for the next present (beats the float-threshold guess for re-presents).
+@@ -147,6 +225,7 @@
+ - (instancetype)init {
+   if (self = [super initWithNibName:nil bundle:nil]) {
+     _detents = @[ @0.5, @1 ];
++    if ([self useDismissInteractionWorkaround]) self.transitioningDelegate = self;
+     _detentBackgrounds = @[];
+     _displayedBackgroundIndex = 0;
+     _contentHeight = @(0);
+@@ -166,6 +245,7 @@
+     _lastEmittedPositionState = (TrueSheetPositionState){0, 0, 0};
+     _isDragging = NO;
+     _isPresented = NO;
++    _timedDismissInteraction = nil;
+     _isWillDismissEmitted = NO;
+     _isTransitioning = NO;
+     _pendingContentSizeChange = NO;
+@@ -577,7 +657,7 @@
+ // UISheetPresentationController has no API for the dim's color or opacity, so a custom
+ // color/opacity turns the native dim off and fades in our own view behind the sheet.
+ - (BOOL)useCustomDimming {
+-  return self.dimmed && (self.dimColor != nil || self.dimOpacity != nil);
++  return self.dimmed && ([self useDismissInteractionWorkaround] || self.dimColor != nil || self.dimOpacity != nil);
+ }
+ 
+ - (BOOL)isDimmedAtEveryDetent {
+@@ -647,6 +727,7 @@
+     }
+ 
+     [self setupDimView];
++    _dimView.userInteractionEnabled = YES;
+ 
+     // A new presentation records the posture it starts in
+     _hingeStateKnown = NO;
+@@ -980,6 +1061,7 @@
+ - (void)emitWillDismissEvents {
+   if (self.isBeingDismissed && !_isWillDismissEmitted) {
+     _isWillDismissEmitted = YES;
++    _dimView.userInteractionEnabled = NO;
+ 
+     [self.delegate viewControllerWillBlur];
+     [self.delegate viewControllerWillDismiss];
+@@ -998,6 +1080,7 @@
+   if (self.isBeingDismissed) {
+     [self restoreWindowAccessibilityElements];
+     _isPresented = NO;
++    _timedDismissInteraction = nil;
+     _isWillDismissEmitted = NO;
+     _hasObservedBottomInset = NO;
+ 
+@@ -1034,7 +1117,7 @@
+   // A swipe can still be cancelled, so emit once it commits on release. Any
+   // other dismiss (programmatic, outside tap, navigation) is already committed.
+   id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
+-  if (coordinator.isInteractive) {
++  if (coordinator.isInteractive && !_timedDismissInteraction) {
+     __weak __typeof(self) weakSelf = self;
+     [coordinator
+       notifyWhenInteractionChangesUsingBlock:^(id<UIViewControllerTransitionCoordinatorContext> _Nonnull context) {
+@@ -2268,6 +2351,28 @@
+   }
+ }
+ 
++#pragma mark - iOS 26 dismissal interaction
++
++- (BOOL)useDismissInteractionWorkaround {
++  if (@available(iOS 27.0, *)) return NO;
++  if (@available(iOS 26.0, *)) return YES;
++  return NO;
++}
++
++- (id<UIViewControllerAnimatedTransitioning>)animationControllerForDismissedController:(UIViewController *)dismissed {
++  // 下拉交给 UIKit 自己的交互驱动，保留原生取消、速度与回弹。
++  if (![self useDismissInteractionWorkaround] || [self hasActivePanInView:self.presentationController.containerView]) {
++    _timedDismissInteraction = nil;
++    return nil;
++  }
++  _timedDismissInteraction = [[SiglaSheetDismissInteraction alloc] init];
++  return [[SiglaSheetDismissAnimator alloc] init];
++}
++
++- (id<UIViewControllerInteractiveTransitioning>)interactionControllerForDismissal:(id<UIViewControllerAnimatedTransitioning>)animator {
++  return _timedDismissInteraction;
++}
++
+ #pragma mark - UISheetPresentationControllerDelegate
+ 
+ - (BOOL)presentationControllerShouldDismiss:(UIPresentationController *)presentationController {

@@ -1,0 +1,103 @@
+{
+  "status": 200,
+  "mode": "warm",
+  "n": 200,
+  "kb": 0,
+  "bars": 1000,
+  "stateKb": 0,
+  "cpuMs": 1000,
+  "warmAvgMs": 0,
+  "tailsReceived": 201,
+  "tailsExpected": 201,
+  "wall": {
+    "cold": {
+      "n": 200,
+      "p50": null,
+      "p95": null,
+      "min": null,
+      "max": null
+    },
+    "warm": {
+      "n": 200,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    }
+  },
+  "cpu": {
+    "cold": {
+      "n": 0,
+      "p50": null,
+      "p95": null,
+      "min": null,
+      "max": null
+    },
+    "warm": {
+      "n": 200,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 2
+    }
+  },
+  "tailWallCold": {
+    "n": 0,
+    "p50": null,
+    "p95": null,
+    "min": null,
+    "max": null
+  },
+  "sampleTail": [
+    {
+      "cpuTime": 1,
+      "wallTime": 2,
+      "outcome": "ok",
+      "rpcMethod": "evaluate",
+      "exceptions": [],
+      "fields": [
+        "wallTime",
+        "cpuTime",
+        "truncated",
+        "executionModel",
+        "outcome",
+        "durableObjectId",
+        "preview",
+        "tailAttributes",
+        "scriptTags",
+        "dispatchNamespace",
+        "scriptVersion",
+        "entrypoint",
+        "scriptName",
+        "diagnosticsChannelEvents",
+        "exceptions",
+        "logs",
+        "eventTimestamp",
+        "event"
+      ]
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "evaluate",
+      "exceptions": []
+    }
+  ],
+  "samples": [
+    {
+      "key": "warm-ebaf0449",
+      "warmWall": 0
+    },
+    {
+      "key": "warm-ebaf0449",
+      "warmWall": 0
+    },
+    {
+      "key": "warm-ebaf0449",
+      "warmWall": 0
+    }
+  ],
+  "clientWallMs": 351,
+  "at": "2026-11-01T05:13:02.155Z"
+}

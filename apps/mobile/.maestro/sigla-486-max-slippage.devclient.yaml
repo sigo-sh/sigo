@@ -1,0 +1,242 @@
+# dev-client 专用：Max slippage 的可见与可编辑入口（SIGLA-486）。
+# 交易页齿轮 → Trade settings sheet 的 Slippage 段读当前值、就地改值、跨重启保持；
+# 普通 Market 的预提交确认页同时出现 `Est. slippage`（盘口估算）与 `Max slippage`（用户上限）。
+# 🔒 只读写本地偏好 + 未提交草稿：走到确认摘要即止，绝不点最终确认，不签名、不下单。
+name: Trade 最大滑点查看与编辑
+appId: pro.sigla.mobile.testnet
+---
+# sheet 是覆盖全屏的 modal，上一轮若留开会挡住本轮入口，故冷启动起手。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- extendedWaitUntil:
+    visible:
+      id: "tab-bot"
+    timeout: 60000
+
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-trigger"
+    timeout: 60000
+
+# 查看：设置面里能看到当前值与「只作用于下单区市价单」的限定说明。
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- assertVisible: "Slippage"
+- assertVisible: "Max slippage"
+- assertVisible: "Market orders from the order form only"
+- assertVisible:
+    id: "max-slippage-input"
+- takeScreenshot: 01-trade-settings-max-slippage-visible
+
+# 归零到默认 8：偏好跨重启保留，上一轮跑到哪里都不能决定本轮起点。
+# 落库点是失焦 / 卸载，中间态只留本地 draft；`hideKeyboard` 在本 App 的 sheet 输入上不可用
+# （报 `Couldn't hide the keyboard`），故用「下滑关 sheet 触发卸载 flush」这条真实用户路径提交。
+- tapOn:
+    id: "max-slippage-input"
+- eraseText: 10
+- inputText: "8"
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "max-slippage-input"
+      text: "8.00"
+    timeout: 5000
+
+# 编辑：改成 3.5 —— 不弹二次确认、不离开 sheet。
+- tapOn:
+    id: "max-slippage-input"
+- eraseText: 10
+- inputText: "3.5"
+- assertVisible:
+    id: "max-slippage-input"
+    text: "3.5"
+- assertNotVisible:
+    id: "order-confirm-sheet"
+- takeScreenshot: 02-max-slippage-edited-to-3-50
+
+# 下滑关闭（卸载 flush 落库）再重开：读回的是共享 store 里已归一的两位小数值，不是编辑残留。
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "max-slippage-input"
+      text: "3.50"
+    timeout: 5000
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+
+# 下单面本身就能看到上限（不依赖确认页是否出现），点它直接开设置面。
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- assertVisible:
+    id: "order-type-sheet"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-market"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-market"
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Market.*"
+- scrollUntilVisible:
+    element:
+      id: "order-max-slippage"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "order-max-slippage"
+    text: "3.50%"
+- takeScreenshot: 03-order-form-shows-max-slippage
+- tapOn:
+    id: "order-max-slippage"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- assertVisible:
+    id: "max-slippage-input"
+    text: "3.50"
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+
+# 提交前确认摘要同屏两行——盘口估算与用户上限各自成行，取数互不冒充。
+# 数量走**百分比**而不是直接敲数字：Size 框的单位跟着 `orderSizeUnit` 偏好走（USDC / 币），
+# 直接敲字面量会在某一档单位下低于 $10 最小名义额、下单被裁决拦住而不进确认页。
+- tapOn:
+    id: "order-size-percent-input"
+- eraseText: 3
+- inputText: "25"
+- waitForAnimationToEnd
+# 重开当前类型 sheet：收键盘，让提交按钮脱离遮挡（沿用 basic-orders-confirm 的姿势）。
+- tapOn:
+    id: "order-type-trigger"
+- assertVisible:
+    id: "order-type-sheet"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-market"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-market"
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 15000
+- assertVisible: "Est. slippage"
+- assertVisible: "Max slippage"
+- assertVisible: "3.50%"
+- takeScreenshot: 04-market-confirm-shows-both-slippage-rows
+# 只到确认摘要为止：点顶部空白关掉，绝不点 Confirm。
+- tapOn:
+    point: "50%,10%"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 5000
+
+# 杀进程冷启动：AsyncStorage 里的值原样读回。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- extendedWaitUntil:
+    visible:
+      id: "tab-bot"
+    timeout: 60000
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-trigger"
+    timeout: 60000
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "max-slippage-input"
+      text: "3.50"
+    timeout: 10000
+- takeScreenshot: 05-max-slippage-survives-cold-start
+
+# 复位回默认 8，留干净现场给下一轮（下滑关 sheet 即触发卸载 flush 落库）。
+- tapOn:
+    id: "max-slippage-input"
+- eraseText: 10
+- inputText: "8"
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "max-slippage-input"
+      text: "8.00"
+    timeout: 5000
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000

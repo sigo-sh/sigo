@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Bot settings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Bot" hint-size="402px,108px"></dc-import><a href="mobile-settings.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 32px"><div style="height: 108px"></div><div style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 24px"><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); padding: 18px 16px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; align-items: center; gap: 12px"><div style="width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; background: var(--fill-2); color: {{ stColor }}"><dc-import name="MobileIcon" icon-name="{{ stIcon }}" hint-size="22px,22px"></dc-import></div><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; line-height: 22px; font-weight: 600">{{ stTitle }}</span><span style="font-size: 13px; line-height: 18px; color: var(--text-3)">{{ stSub }}</span></div></div><sc-if value="{{ yes }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileButton" label="{{ stBtn }}" variant="{{ stVariant }}" size="regular" full="{{ yes }}" hint-size="100%,44px"></dc-import></sc-if></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Pausing stops routines, alerts and new bot orders right away. Orders already on Hyperliquid stay open.</span></div><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Trading" sub="" value="{{ tradingValue }}" control="chevron" trailing-dot="{{ expiring }}" hint-size="100%,52px"></dc-import><a href="mobile-bot-trading.dc.html" aria-label="Trading" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Models & usage" sub="" value="28% today" control="chevron" hint-size="100%,52px"></dc-import><a href="mobile-bot-models.dc.html" aria-label="Models & usage" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileSettingsRow" label="About you" sub="" value="4/50" control="chevron" last="{{ yes }}" hint-size="100%,52px"></dc-import><a href="mobile-bot-profile.dc.html" aria-label="About you" style="position: absolute; inset: 0"></a></div></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Shared by all your bots. Each bot’s own settings are on its profile.</span></div><!-- 执行端入口（BERTH-2262，现行 /bot-computers）：云电脑与你的电脑列表 push 屏 --><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Where bots run" sub="" value="" control="chevron" last="{{ yes }}" hint-size="100%,52px"></dc-import><a href="mobile-bot-computers.dc.html" aria-label="Where bots run" style="position: absolute; inset: 0"></a></div></div></div><!-- 云电脑（BERTH-2212 §9.5）：所有者级、所有 bot 共用。状态 + 重置（二次确认 sheet，产物保留）；reset / banned 两条审计就地显示在组注释里（规格的「Bot 活动视图」现不存在） --><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Computer</span><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="Status" sub="" value="{{ cpLabel }}" control="none" trailing-dot="{{ cpBanned }}" last="{{ cpNoReset }}" hint-size="100%,52px"></dc-import><sc-if value="{{ cpCanReset }}" hint-placeholder-val="{{ true }}"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Reset computer" sub="" value="" control="none" last="{{ yes }}" destructive="{{ yes }}" hint-size="100%,52px"></dc-import><a href="mobile-settings-bot-sheet-reset-computer.dc.html" aria-label="Reset computer" style="position: absolute; inset: 0"></a></div></sc-if></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: {{ cpNoteFg }}">{{ cpNote }}</span></div><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="Delete all Bot data" sub="" value="" control="none" last="{{ yes }}" destructive="{{ yes }}" hint-size="100%,52px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Deletes bots, conversations, routines, what they know about you and any API keys you added. This can’t be undone.</span></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "state": {"editor": "enum", "options": ["running", "paused"], "default": "running"}, "trading": {"editor": "enum", "options": ["on", "expiring", "off"], "default": "on"}, "computer": {"editor": "enum", "options": ["idle", "running", "none", "banned"], "default": "idle"}, "$preview": {"width": 402, "height": 874}}'>
+// 云电脑组（中文：待机 / 运行中 / 还没用过 / 已停用）。注释 = 说明 + 最近一次重置；停用时给原因
+const M_COMPUTER = {
+  idle: { label: 'Idle', note: 'A private machine your bots share to run scripts and keep files. It sleeps when idle. Last reset Nov 2, 14:02 from web.' },
+  running: { label: 'Running', note: 'A private machine your bots share to run scripts and keep files. Morning Brief is using it now. Last reset Nov 2, 14:02 from web.' },
+  none: { label: 'Not set up', note: 'A private machine your bots share to run scripts and keep files. It starts the first time a bot needs it.' },
+  banned: { label: 'Turned off', note: 'We turned it off on Nov 8 after activity that broke our usage rules. Your bots can still chat and trade, and your files are kept. Contact support if you think this is a mistake.' },
+};
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 设置重构 v2：所有者级 Bot 设置的唯一一页，Bot tab 齿轮直达。暂停 / 恢复只在这张状态卡上（v1 根上的开关撤掉）。
+    const paused = (this.props.state ?? 'running') === 'paused';
+    const trading = this.props.trading ?? 'on';
+    const cpKey = this.props.computer ?? 'idle'; const cp = M_COMPUTER[cpKey] ?? M_COMPUTER.idle;
+    return {
+      cpLabel: cp.label, cpNote: cp.note, cpBanned: cpKey === 'banned', cpCanReset: cpKey !== 'banned' && cpKey !== 'none', cpNoReset: cpKey === 'banned' || cpKey === 'none', cpNoteFg: cpKey === 'banned' ? 'var(--warning)' : 'var(--text-3)',
+      theme: berthTheme(this), yes: true, no: false,
+      stIcon: paused ? 'stop' : 'sparkles',
+      stColor: paused ? 'var(--warning)' : 'var(--long)',
+      stTitle: paused ? 'Bots are paused' : '3 bots running',
+      stSub: paused ? 'No routines, alerts or new bot orders until you resume.' : '1 routine today · next at 08:00',
+      stBtn: paused ? 'Resume bots' : 'Pause bots',
+      stVariant: paused ? 'accent' : 'surface',
+      tradingValue: ({ on: 'On', expiring: '6 days left', off: 'Off' })[trading],
+      expiring: trading === 'expiring',
+    };
+  }
+}
+</script>
+</body>
+</html>

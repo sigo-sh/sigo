@@ -1,0 +1,5 @@
+# apps/mobile/.gitignore 的 `ios/` `android/` 是给 CNG 产物的（未锚定，会连本模块的源码目录一起吞）——这里把两目录重新纳入
+!/ios/
+!/android/
+android/build/
+android/.gradle/

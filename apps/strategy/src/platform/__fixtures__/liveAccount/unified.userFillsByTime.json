@@ -1,0 +1,26 @@
+{
+  "_source": "HL testnet /info type=userFillsByTime, unifiedAccount 账户, 2026-11-06 取样（docs/spikes/strategy-live-orders/results/2026-11-06T12-34-13.327Z-funding.jsonl 第 12 行原样），startTime = 实验开始时刻（约 12:34:17Z，未单独记录），地址与 hash 已脱敏；不带 builder fee 所以没有 builderFee 字段",
+  "request": {
+    "type": "userFillsByTime",
+    "user": "0x0000000000000000000000000000000000000001"
+  },
+  "response": [
+    {
+      "coin": "BTC",
+      "px": "76656.0",
+      "sz": "0.00016",
+      "side": "B",
+      "time": 1793968458805,
+      "startPosition": "0.0",
+      "dir": "Open Long",
+      "closedPnl": "0.0",
+      "hash": "<redacted-64-hex>",
+      "oid": 64674792846,
+      "crossed": true,
+      "fee": "0.005519",
+      "tid": 412034575978596,
+      "feeToken": "USDC",
+      "twapId": null
+    }
+  ]
+}

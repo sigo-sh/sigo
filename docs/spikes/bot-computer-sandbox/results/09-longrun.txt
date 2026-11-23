@@ -1,0 +1,2 @@
+{"ok":true,"workerMs":53,"colo":"NRT","r":{"running":false,"startedAt":1794144927184,"ticks":"0","lastAliveTick":null,"diedSeenAt":null,"ctorReapplied":null}}
+{"ok":true,"workerMs":218,"colo":"NRT","r":{"running":true,"startedAt":1794144925758,"ticks":"57","lastAliveTick":"1794148346800","diedSeenAt":null,"ctorReapplied":"1794148365091","hb":"230\n1794144925\n1794148361\n"}}

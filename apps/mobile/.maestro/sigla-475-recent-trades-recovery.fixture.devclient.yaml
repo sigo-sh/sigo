@@ -1,0 +1,49 @@
+# dev-client synthetic fixture：只验证 Recent Trades failed → Retry → loading → ready 呈现。
+# ready/realtime 与跨 market 由协调端在 testnet live 路径取证；本 flow 不触发交易、签名或钱包动作。
+name: Recent Trades 状态恢复 fixture
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.market-data.observe
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: recover-recent-trades-feed
+  SIGLA_PLATFORM: mobile
+---
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible:
+      id: "trade-active-market"
+      text: ".*ETH-USDC.*"
+    timeout: 30000
+- openLink: "sigla-testnet://chart?recentTradesFixture=failed-recovery"
+- extendedWaitUntil:
+    visible:
+      id: "chart-active-market"
+      text: ".*ETH-USDC.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "chart-tab-trades"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "chart-tab-trades"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: "recent-trades-failed"
+    timeout: 10000
+- assertVisible:
+    id: "recent-trades-failed-retry"
+- tapOn:
+    id: "recent-trades-failed-retry"
+    retryTapIfNoChange: false
+- assertVisible:
+    id: "recent-trades-loading"
+- extendedWaitUntil:
+    visible:
+      id: "recent-trade-row-recent-trades-fixture-ETH"
+    timeout: 10000
+- assertNotVisible:
+    id: "recent-trades-failed"
+- takeScreenshot: SIGLA-475-recent-trades-recovered-fixture

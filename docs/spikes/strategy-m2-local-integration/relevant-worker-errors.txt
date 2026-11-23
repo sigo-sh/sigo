@@ -1,0 +1,5 @@
+862:✘ [ERROR] Uncaught Error: hl_account_read_throttled Error
+870:[wrangler:info] POST /deployments/4791e0ed-2b5b-4afe-8ec1-97e34a363ae1/stop 500 Internal Server Error (8ms)
+878:✘ [ERROR] {"event":"strategy_live_sync_failed","deploymentId":"34e5146d-0f3f-4857-9c91-83a101cf1413","name":"Error"}
+881:✘ [ERROR] {"event":"strategy_live_sync_failed","deploymentId":"4791e0ed-2b5b-4afe-8ec1-97e34a363ae1","name":"Error"}
+899:✘ [ERROR] {"event":"strategy_live_sync_failed","deploymentId":"34e5146d-0f3f-4857-9c91-83a101cf1413","name":"Error"}

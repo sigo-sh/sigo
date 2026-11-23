@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Bot · Long-press menu</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-bot" theme="{{ theme }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-bot.dc.html" aria-label="Close" style="position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(14px)"></a>
+<div style="position: absolute; left: 16px; right: 16px; top: 170px; padding: 14px; border-radius: var(--rad-card); background: var(--card); box-shadow: var(--elevation-overlay); display: flex; gap: 12px"><dc-import name="MobileBotAvatar" shape="bell" color="amber" size="52" hint-size="52px,52px"></dc-import><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 16px; line-height: 21px; font-weight: 700">Morning Brief</span><span style="font-size: 14px; line-height: 19px; color: var(--muted-foreground)">Overnight markets: BTC 80,886.5 (-0.12%) · ETH 2,365.1 (-0.78%) · HYPE 76.404 (-0.97%). Moves were small; ZEC led gains and NEAR fell most. Funding on BTC/ETH/HYPE stayed at 0.0013%/h — longs still pay.</span></span></div><div role="menu" data-level="elevated" style="position: absolute; top: 352px; left: 16px; width: 250px; padding: 4px 0; box-sizing: border-box; border-radius: var(--rad-card); background: var(--card); box-shadow: var(--elevation-overlay)"><div style="position: relative; "><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; padding: 0 16px"><span style="font-size: 16px; color: var(--foreground)">Mute notifications</span><dc-import name="MobileIcon" icon-name="notifications-off-outline" size="18" color="var(--foreground)" hint-size="18px,18px"></dc-import></div><a href="mobile-bot.dc.html" aria-label="Mute notifications" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; padding: 0 16px"><span style="font-size: 16px; color: var(--foreground)">Edit bot</span><dc-import name="MobileIcon" icon-name="create-outline" size="18" color="var(--foreground)" hint-size="18px,18px"></dc-import></div><a href="mobile-bot-detail-sheet-edit.dc.html" aria-label="Edit bot" style="position: absolute; inset: 0"></a></div><div style="height: 8px; background: var(--fill-3)"></div><div style="position: relative; "><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; padding: 0 16px"><span style="font-size: 16px; color: var(--short)">Delete bot</span><dc-import name="MobileIcon" icon-name="trash-outline" size="18" color="var(--short)" hint-size="18px,18px"></dc-import></div><a href="mobile-bot-sheet-delete.dc.html" aria-label="Delete bot" style="position: absolute; inset: 0"></a></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthTheme(this), yes: true, no: false }; }
+}
+</script>
+</body>
+</html>

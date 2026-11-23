@@ -1,0 +1,215 @@
+# testnet 真写闭环：触发单的可改字段矩阵（SIGLA-514）。
+#
+# 两段各挂一张真单、断言完即清场（`.*` 通配 id 要求列表里只有一张卡）：
+#   A. Stop Limit —— Price（真实限价）与 Size 都有入口；改限价后 Trigger price 一字不动。
+#   B. Stop Market —— 协议滑点保护价不是用户可编辑限价 ⇒ Price 格零入口；只有 Size 可改。
+# 触发价在两段都只读（表内不提供改触发价的入口，那条路径归图表拖线）。
+#
+# ⚠️ 清场走 `orders-cancel-all`，撤的是该 testnet 账户**全部**挂单——跑本 flow 期间账户须独占。
+name: Trigger order 改单字段矩阵
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.modify
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: trigger-order-modify-field-matrix
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+
+# ── A. Stop Limit：Price / Size 均可改，Trigger price 只读 ─────────────────────
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopLimit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopLimit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-trigger-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "3000"
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "3100"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.01"
+# openSheet 收键盘后重选当前类型，避免 iOS numeric keyboard 覆盖提交按钮。
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopLimit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopLimit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- runFlow: subflows/sigla-514-submit-and-open-orders.yaml
+- assertVisible:
+    id: "order-modify-price-.*"
+- assertVisible:
+    id: "order-modify-size-.*"
+- assertVisible: "3,100"
+- assertVisible: "3,000"
+- takeScreenshot: 514-11-stop-limit-modify-entries
+- tapOn:
+    id: "order-modify-price-.*"
+- extendedWaitUntil:
+    visible:
+      id: "order-modify-confirm"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-modify-input"
+- eraseText: 20
+- inputText: "3200"
+- extendedWaitUntil:
+    visible:
+      id: "order-modify-next"
+    timeout: 5000
+- tapOn:
+    id: "order-modify-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-modify-confirm"
+    timeout: 30000
+# 只有真实限价变了；触发价原样回传（modify body 的 triggerPx 不动）。
+- extendedWaitUntil:
+    visible: "3,200"
+    timeout: 30000
+- assertVisible: "3,000"
+- assertNotVisible: "3,100"
+- takeScreenshot: 514-12-stop-limit-price-modified
+- runFlow: subflows/sigla-514-cancel-all-open-orders.yaml
+
+# ── B. Stop Market：Price 格零入口，只有 Size 可改 ─────────────────────────────
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopMarket"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopMarket"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+# 触发价沿用 A 段填的 3000：Stop Market 档下触发价框被 Size 框压住半截（hierarchy 判「部分可见」
+# ⇒ tapOn 找不到），既有 trigger-orders-confirm flow 同样是切到 Market 档后不再回填触发价。
+# 这是下单面的既有布局现象，与本票（挂单卡改单）无关，只在此绕开并如实记录
+# （连 `assertVisible: "3000"` 都判不到——它同样被压住）。草稿里的触发价仍在，故照常可提交。
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.01"
+# openSheet 收键盘后重选当前类型，避免 iOS numeric keyboard 覆盖提交按钮。
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopMarket"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopMarket"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- runFlow: subflows/sigla-514-submit-and-open-orders.yaml
+- assertVisible: "Market"
+- assertNotVisible:
+    id: "order-modify-price-.*"
+- assertVisible:
+    id: "order-modify-size-.*"
+- takeScreenshot: 514-13-stop-market-no-price-entry
+- tapOn:
+    id: "order-modify-size-.*"
+- extendedWaitUntil:
+    visible:
+      id: "order-modify-confirm"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-modify-input"
+- eraseText: 20
+- inputText: "0.02"
+- extendedWaitUntil:
+    visible:
+      id: "order-modify-next"
+    timeout: 5000
+- tapOn:
+    id: "order-modify-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-modify-confirm"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "0.0200 ETH"
+    timeout: 30000
+- assertNotVisible:
+    id: "order-modify-price-.*"
+- takeScreenshot: 514-14-stop-market-size-modified
+- runFlow: subflows/sigla-514-cancel-all-open-orders.yaml

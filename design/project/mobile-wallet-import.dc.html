@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Import recovery phrase</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="{{ headerTitle }}" hint-size="402px,108px"></dc-import><a href="mobile-wallet-add.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 96px">
+<div style="height: 108px"></div><div style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 12px"><dc-import name="MobileSegmented" items="Recovery phrase,Private key" selected="Recovery phrase" on-pick="{{ setKind }}" hint-size="100%,38px"></dc-import><sc-if value="{{ s_limit }}"><dc-import name="MobileCallout" tone="short" title="Account limit reached" body="Remove an account to add another." size="md" hint-size="100%,72px"></dc-import></sc-if><sc-if value="{{ s_failed }}"><dc-import name="MobileCallout" tone="short" title="Couldn’t import the wallet" body="Enter it again and retry." size="md" hint-size="100%,72px"></dc-import></sc-if><sc-if value="{{ s_unsafe }}"><dc-import name="MobileCallout" tone="warning" title="Set a screen lock first" body="Berth only creates wallets on devices with a passcode. Turn on a passcode in Settings, then come back and try again." size="md" hint-size="100%,72px"></dc-import></sc-if><sc-if value="{{ mnemonic }}" hint-placeholder-val="{{ true }}"><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground); text-align: left">Enter or paste your 12 or 24-word recovery phrase, with a space between words. It stays in this device’s secure storage and never leaves the device.</span></sc-if><sc-if value="{{ privateKey }}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground); text-align: left">Enter or paste the 64-character private key. It stays in this device’s secure storage and never leaves the device.</span></sc-if><div style="{{ secretBox }}"><sc-if value="{{ phMnemonic }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="position: absolute; left: 14px; top: 14px; font-size: 16px; line-height: 22px; color: var(--text-3); pointer-events: none">Recovery phrase</span></sc-if><sc-if value="{{ phKey }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position: absolute; left: 14px; top: 14px; font-size: 16px; line-height: 22px; color: var(--text-3); pointer-events: none">Private key</span></sc-if><textarea value="{{ secret }}" aria-label="{{ kind }}" spellCheck="false" autoComplete="off" onChange="{{ editSecret }}" style="{{ secretInput }}"></textarea><button type="button" aria-label="{{ revealLabel }}" onClick="{{ toggleReveal }}" style="position: absolute; right: 8px; top: 8px; border: none; background: transparent; padding: 4px; display: flex"><dc-import name="MobileIcon" icon-name="{{ eyeIcon }}" size="20" color="var(--muted-foreground)" hint-size="20px,20px"></dc-import></button></div><sc-if value="{{ showInvalid }}"><span style="font-size: 12px; line-height: 16px; color: var(--short); text-align: left">{{ invalidText }}</span></sc-if><sc-if value="{{ mnemonic }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileField" size="auth" label="Wallet name (optional)" value="" mono="{{ no }}" hint-size="100%,56px"></dc-import></sc-if></div>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 16px 34px; border-top: 1px solid var(--hair); background: var(--background)"><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Import" disabled="{{ cannotImport }}" hint-size="100%,50.33px"></dc-import></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"state":{"editor":"enum","options":["normal","invalid","limit","failed","unsafe"],"default":"normal"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  constructor(props) { super(props); this.state = {}; }
+  renderVals() {
+    const st = this.props.state ?? 'normal';
+    // ImportWalletScreen：两种密文共用一个框（App 为原生 SecretInputView），默认遮罩，眼睛切换；切换种类时清空
+    const kind = this.state.kind ?? 'Recovery phrase';
+    const mnemonic = kind === 'Recovery phrase';
+    const secret = this.state.secret ?? (st === 'invalid' ? 'abandon ability able' : '');
+    const words = secret.trim().split(/\s+/).filter(Boolean);
+    const valid = mnemonic ? (words.length === 12 || words.length === 24) : /^(0x)?[0-9a-fA-F]{64}$/.test(secret.trim());
+    const showInvalid = secret.trim() !== '' && !valid;
+    const revealed = !!this.state.revealed;
+    const empty = secret === '';
+    return {
+      theme: berthTheme(this), yes: true, no: false,
+      kind, mnemonic, privateKey: !mnemonic, secret, phMnemonic: empty && mnemonic, phKey: empty && !mnemonic, cannotImport: !valid || st === 'limit' || st === 'unsafe',
+      headerTitle: mnemonic ? 'Import recovery phrase' : 'Import private key', showInvalid,
+      invalidText: mnemonic ? 'Not a valid recovery phrase yet. Check the spelling and order of each word.' : 'Not a valid private key yet. It should be 64 hexadecimal characters.',
+      s_limit: st === 'limit', s_failed: st === 'failed', s_unsafe: st === 'unsafe',
+      setKind: (k) => this.setState({ kind: k, secret: '' }),
+      editSecret: (e) => this.setState({ secret: e.target.value }),
+      toggleReveal: () => this.setState({ revealed: !revealed }),
+      eyeIcon: revealed ? 'eye-outline' : 'eye-off-outline', revealLabel: revealed ? 'Hide what you typed' : 'Show what you typed',
+      secretBox: 'position: relative; box-sizing: border-box; height: ' + (mnemonic ? 148 : 104) + 'px; border-radius: var(--rad-card); background: var(--fill-2); padding: 14px 40px 14px 14px',
+      secretInput: 'display: block; width: 100%; height: 100%; border: none; outline: none; background: transparent; padding: 0; resize: none; color: var(--foreground); font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 16px; line-height: 22px; word-break: break-all; -webkit-text-security: ' + (revealed ? 'none' : 'disc'),
+    };
+  }
+}
+</script>
+</body>
+</html>

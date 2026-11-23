@@ -1,0 +1,42 @@
+{
+  "context": "full-app-ios27",
+  "next": false,
+  "drag": false,
+  "negativeControl": true,
+  "calibration": [
+    {
+      "event": "rootTouch:205,276",
+      "time": 462127857.963833
+    },
+    {
+      "event": "targetPress",
+      "time": 462127861.253875
+    }
+  ],
+  "results": [
+    {
+      "gapMs": 50,
+      "pass": false,
+      "closeMs": 516.2052500247955,
+      "driver": "elapsedMs=131.95504166651517",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462127986.026208
+        },
+        {
+          "event": "didPresent",
+          "time": 462128493.658
+        },
+        {
+          "event": "willDismiss",
+          "time": 462128774.414041
+        },
+        {
+          "event": "didDismiss",
+          "time": 462129290.619291
+        }
+      ]
+    }
+  ]
+}

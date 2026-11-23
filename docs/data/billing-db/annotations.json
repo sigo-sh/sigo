@@ -1,0 +1,1047 @@
+{
+  "$schema": "../../../scripts/schema-docs/annotations.schema.json",
+  "reviewedDigest": "sha256:8d9bb2f82c163c8c",
+  "store": {
+    "oneLiner": "Sigla 自己的营收账本：档位与权益目录、付费订阅、账本、加密预付订单、通道事件 inbox、运维授予与权益投影。",
+    "notOwns": "用户身份归 USER_DB；额度的计数与拦截归各执行方（bot / strategy / social DO）；用户在 HL 的金融状态归 HL L1（ADR-0083）。法币侧的订阅与扣款权威在 Stripe / Apple，本库是投影 + 对账。",
+    "language": "contexts/billing/CONTEXT.md",
+    "conventions": [
+      "时间为服务端 ISO TEXT；新业务 ID 用 kernel newUlid()；Apple appAccountToken 例外，须 UUID。",
+      "金额 TEXT 十进制 + currency，库里 CHECK 十进制形状，代码全程 BigNumber。地址小写 hex CHECK。",
+      "支付通道模式列叫 provider_mode（live / sandbox），与部署环境、HL network 三轴独立。",
+      "跨库 user_id 无外键。每条通道事件的处理 = 一个 db.batch：先写 provider_events，再改订阅 / 账本 / 权益。",
+      "本票只建 schema 与 domain 纯函数；下述处理流程是后续通道处理器必须遵守的契约（ADR-0236）。"
+    ]
+  },
+  "modules": [
+    {
+      "id": "catalog",
+      "name": "目录",
+      "color": "blue",
+      "question": "有哪些档位、每档给多少额度、标价多少"
+    },
+    {
+      "id": "subscription",
+      "name": "付费订阅",
+      "color": "green",
+      "question": "谁在哪条通道上付了什么、访问到何时"
+    },
+    {
+      "id": "ledger",
+      "name": "账本与加密收款",
+      "color": "amber",
+      "question": "收了多少钱、退了多少、哪笔链上转账对哪张单"
+    },
+    {
+      "id": "inbox",
+      "name": "通道事件",
+      "color": "violet",
+      "question": "通道发来了什么、处理了没有"
+    },
+    {
+      "id": "entitlement",
+      "name": "权益",
+      "color": "cyan",
+      "question": "这个用户现在是哪一档"
+    },
+    {
+      "id": "allowance",
+      "name": "模型额度发放",
+      "color": "red",
+      "question": "这个用户领过哪些起步额度、多少、何时到期"
+    }
+  ],
+  "tables": {
+    "billing_customers": {
+      "module": "subscription",
+      "zh": "计费客户",
+      "purpose": "用户在各通道上的客户身份；首次进入付费流程时建行。",
+      "columns": {
+        "user_id": "USER_DB users.user_id。",
+        "stripe_customer_id": "Stripe customer id；首次 Checkout 前为 NULL。",
+        "apple_app_account_token": "我方生成的小写 UUID，交给 StoreKit 作 appAccountToken；Apple 通知原样带回，用来把交易对到 user_id。",
+        "stripe_email": "Stripe Checkout 收集的收据邮箱；只做对账展示。",
+        "created_at": "建行时刻。",
+        "updated_at": "最后修改时刻。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 600
+      }
+    },
+    "crypto_orders": {
+      "module": "ledger",
+      "zh": "加密预付订单",
+      "purpose": "一次 HL L1 USDC 转账收款的待付单；按付款人命中链上转账，实收足额即入账 credited。",
+      "columns": {
+        "order_id": "ULID。",
+        "user_id": "下单用户。",
+        "operation_id": "客户端生成的 ULID 幂等键（约定 9，kernel IdempotentCommand）；同一用户同一键只建一张单，重放读首次那行作回执。0007 之前的存量行回填为 order_id。",
+        "price_id": "所买价格（crypto 通道）。",
+        "network": "HL 网络：staging 收 testnet，production 收 mainnet。",
+        "asset": "v1 只收 USDC。",
+        "pay_from_address": "付款地址 = 下单时 users.wallet_address（小写）。",
+        "pay_to_address": "我方收款地址（小写）。",
+        "expected_amount": "cryptoExpectedAmount(标价)：标价本身，≤ 6 位小数（HL usdSend 截断第 7 位起，SIGLA-1932 spike）；无随机尾数（ADR-0236 修订 4′）。",
+        "status": "pending →（实收 ≥ 应付）credited；实收不足 underpaid（终态）；过期 expired（晚到款仍可 expired → credited）；同用户同网络再下单时旧 pending → canceled。paid 只是值域保留，入账在同一 batch 直达 credited。",
+        "created_at": "下单时刻。",
+        "expires_at": "created_at + 30 分钟；转账晚于 expires_at + 10 分钟算晚到款（照样入账，事件记 transfer.credited_late）。",
+        "paid_tx_hash": "命中的链上转账 hash（小写 0x+64 hex）；全表唯一。",
+        "paid_amount": "实收 = 账本行金额 − 转账费（新收款地址首笔扣 1 USDC）。",
+        "paid_at": "链上转账时刻。",
+        "credited_subscription_id": "入账后新建（purchase / upgrade）或延长（renewal）的付费订阅。",
+        "credited_at": "入账时刻。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 600
+      }
+    },
+    "entitlement_grants": {
+      "module": "entitlement",
+      "zh": "运维授予",
+      "purpose": "不经通道的人工权益；永久保留，撤销只置 revoked_at。",
+      "columns": {
+        "grant_id": "ULID。",
+        "user_id": "受益用户。",
+        "plan_key": "授予档位。",
+        "starts_at": "生效时刻。",
+        "ends_at": "结束时刻；NULL = 不限期。",
+        "reason": "授予理由（≤ 200 字）。",
+        "granted_by": "执行人（运维标识）。",
+        "revoked_at": "撤销时刻；NULL = 未撤销。",
+        "created_at": "建行时刻。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 30
+      }
+    },
+    "entitlements": {
+      "module": "entitlement",
+      "zh": "权益",
+      "purpose": "每用户当前生效档位的投影，由 resolveEntitlement 重算；没行 = free。SessionRpc.verifySession 每次读它 + 该档位的 plan_features 装进 `VerifiedSession.entitlement`（`readSessionEntitlement`，SIGLA-1950）。",
+      "columns": {
+        "user_id": "用户（每人至多一行）。",
+        "plan_key": "生效档位。",
+        "source": "来自付费订阅还是授予。",
+        "source_id": "subscription_id 或 grant_id。",
+        "access_until": "生效截止；NULL = 不限期授予。",
+        "version": "每次重算 +1；随 SessionRpc 下发（没行时按 free、version 0），DO 据此失效缓存。",
+        "computed_at": "最后重算时刻。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 170
+      },
+      "er": ["user_id", "plan_key", "source_id", "version"]
+    },
+    "features": {
+      "module": "catalog",
+      "zh": "权益键",
+      "purpose": "可被限额或开关的功能清单；加一项 = 一条 INSERT + 每档一行 plan_features。",
+      "columns": {
+        "feature_key": "点分键，如 `bot.routines.max`；托管两项 `bot.platform_allowance_daily`（0004 从 `bot.model_allowance_daily` 改名，ADR-0255 §1）/ `bot.hosted_premium_model` 见 0003（ADR-0239 §6）。云电脑 flag `bot.computer` 见 0005（ADR-0257 §5）。自加 MCP server 数 limit `bot.custom_mcp_servers.max` 见 0006（ADR-0298 §5）。",
+        "kind": "limit = 数量上限；flag = 开关。",
+        "enforced_by": "谁计数、谁拦截（billing 只下发档位，不集中计量）。",
+        "description": "给运维与字典读的说明。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 30
+      }
+    },
+    "plan_features": {
+      "module": "catalog",
+      "zh": "档位额度",
+      "purpose": "每档每个权益键的取值。free 行等于现有代码常量；pro / max 是占位，定价票再改。",
+      "columns": {
+        "plan_key": "档位。",
+        "feature_key": "权益键。",
+        "value": "limit：数量，NULL = 不限；flag：0 / 1（触发器 plan_features_flag_value_* 守）。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 166
+      }
+    },
+    "plan_subscriptions": {
+      "module": "subscription",
+      "zh": "付费订阅",
+      "purpose": "一条通道上的一段可续期访问。法币侧是 Stripe / Apple 状态的投影，加密侧本库是权威。",
+      "columns": {
+        "subscription_id": "ULID。",
+        "user_id": "订阅者（USER_DB user_id）。",
+        "plan_key": "当前档位；Apple DID_CHANGE_RENEWAL_PREF 改它。",
+        "price_id": "当前价格；与 plan_key / channel / provider_mode 一致（复合外键）。",
+        "channel": "收款通道。",
+        "provider_ref": "Stripe subscription id / Apple originalTransactionId；crypto 恒 NULL。",
+        "provider_mode": "live / sandbox。",
+        "status": "mapStripeStatus / mapAppleNotification 的结果；active / past_due / grace 仍给访问。",
+        "auto_renew": "Stripe cancel_at_period_end / Apple DID_CHANGE_RENEWAL_STATUS；crypto 恒 0。",
+        "current_period_start": "当期开始。",
+        "current_period_end": "当期末；续订 / 加密续买向后推。",
+        "access_until": "访问截止 = accessUntil(当期末, grace_days)；权益判定只看它与 status。",
+        "canceled_at": "用户关闭自动续费的时刻；期内仍有访问。",
+        "ended_at": "订阅彻底结束的时刻（到期 / 撤销 / 注销编排置时）；NULL = 未结束。",
+        "revoked_at": "全额退款 / 拒付 / Apple REVOKE 的时刻；与 status = revoked 同生同死。",
+        "source_updated_at": "通道侧该状态的时间；新事件不比它新则记 ignored，防乱序回退。",
+        "created_at": "建行时刻。",
+        "updated_at": "最后修改时刻。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 330
+      },
+      "er": [
+        "subscription_id",
+        "plan_key",
+        "price_id",
+        "channel",
+        "provider_mode",
+        "status",
+        "access_until"
+      ]
+    },
+    "plans": {
+      "module": "catalog",
+      "zh": "档位",
+      "purpose": "会增长的档位参照表；rank 决定多来源并存时取哪档，grace_days 是法币扣款失败后保留访问的天数。种子 free / pro / max。",
+      "columns": {
+        "plan_key": "档位键，小写字母与下划线；`free` 必须存在（没有 entitlements 行的用户即 free）。",
+        "name": "展示名。",
+        "rank": "越大越高，全表唯一；resolveEntitlement 据此取最高档。",
+        "is_public": "1 = 出现在付费墙；0 = 只能运维授予。",
+        "grace_days": "法币通道扣款失败后 access_until 在当期末上加的天数；加密预付不用它（无宽限）。",
+        "created_at": "迁移 / 运维插入时刻。",
+        "retired_at": "下架时刻；NULL = 在售。下架不影响已有订阅。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 322
+      },
+      "er": ["plan_key", "rank", "grace_days"]
+    },
+    "prices": {
+      "module": "catalog",
+      "zh": "价格",
+      "purpose": "某档在某通道 / 模式下的一个标价；本票不种价格行。",
+      "columns": {
+        "price_id": "ULID。",
+        "plan_key": "所售档位。",
+        "channel": "收款通道。",
+        "provider_ref": "Stripe price id / Apple productId；crypto 恒 NULL。",
+        "interval": "计费周期单位。",
+        "interval_count": "周期数；加密预付 1 / 3 / 12 个月即 month × 1 / 3 / 12。",
+        "amount": "标价十进制 TEXT；加密订单应付额由 cryptoExpectedAmount 在此基础上加尾数。",
+        "currency": "法币 USD；加密 USDC（CHECK 绑定通道）。",
+        "active": "0 = 不再售卖，已有订阅不受影响。",
+        "provider_mode": "live / sandbox；Apple Sandbox 收据（TestFlight）落到 sandbox 价格。",
+        "created_at": "插入时刻。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 498
+      },
+      "er": [
+        "price_id",
+        "plan_key",
+        "channel",
+        "provider_ref",
+        "interval",
+        "amount",
+        "currency",
+        "provider_mode"
+      ]
+    },
+    "provider_events": {
+      "module": "inbox",
+      "zh": "通道事件",
+      "purpose": "所有通道事件的 inbox：先写这里再处理，PK 冲突即重放。保留 1 年。",
+      "columns": {
+        "channel": "stripe / apple / crypto，或 reconcile（对账差异）/ manual（运维授予、注销）。",
+        "event_id": "通道事件 id（Stripe event id / Apple notificationUUID / tx hash / 我方 ULID）。",
+        "event_type": "通道事件类型，如 invoice.paid、DID_RENEW、deactivate。",
+        "payload_json": "原始负载，只做审计，不查询。",
+        "received_at": "收到时刻。",
+        "processed_at": "处理完成时刻；NULL = 待处理。",
+        "outcome": "applied / ignored（不比现状新、或映射为 ignore）/ failed；与 processed_at 同生同死。",
+        "error": "failed 时的错误摘要。",
+        "subscription_id": "关联的付费订阅（不建外键：事件可能先于订阅到达）。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 30
+      }
+    },
+    "provider_sync_cursors": {
+      "module": "ledger",
+      "zh": "拉取断点",
+      "purpose": "拉取型数据源（收款地址账本、每日对账）的断点，每源一行。",
+      "columns": {
+        "source": "数据源键，如 `hl-ledger:testnet:<收款地址>`（具体键由加密处理器票定）。",
+        "cursor": "上次处理到的位置（时间戳 / 游标，格式由源定）。",
+        "updated_at": "最后推进时刻。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 740
+      }
+    },
+    "transactions": {
+      "module": "ledger",
+      "zh": "营收账本",
+      "purpose": "一笔入账或退款；永久保留，不改不删。",
+      "columns": {
+        "transaction_id": "ULID。",
+        "user_id": "付款人（USER_DB user_id）。",
+        "subscription_id": "归属订阅；comp 等无订阅的为 NULL。",
+        "channel": "stripe / apple / crypto，或运维手工 manual。",
+        "provider_txn_ref": "Stripe invoice / charge id、Apple transactionId、链上 tx hash；manual 可空。同通道唯一。",
+        "kind": "purchase 首购 · renewal 续订 · upgrade 升级 · refund 退款 · chargeback 拒付 · comp 补偿。",
+        "amount": "十进制 TEXT；退款 / 拒付为负，其余非负。部分退款只记账不撤销订阅。",
+        "currency": "结算币种；Apple 可能是本地币种。",
+        "period_start": "本笔覆盖的时段开始；退款等为 NULL。",
+        "period_end": "本笔覆盖的时段结束。",
+        "occurred_at": "通道侧发生时刻。",
+        "recorded_at": "本库写入时刻。",
+        "refunds_transaction_id": "退款 / 拒付指回的原交易。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 200
+      }
+    },
+    "allowance_grants": {
+      "module": "allowance",
+      "zh": "模型额度发放",
+      "purpose": "Bot 托管模型的**起步额度**发放账本（ADR-0239 §7，SIGLA-1947）：`starter` = 首次用托管时领；`starter_deposit_bonus` = 7 天窗口内 master 在 HL 有过入金时补发的等额加赠。只记发放，消耗（额度桶 / FEFO）在 BotOwner DO。放 BILLING_DB 而非 DO：硬删清空 DO 后不能重领。",
+      "columns": {
+        "grant_id": "ULID，= 领取请求的幂等键（BotOwner DO 生成，`allowance_claims.request_id`）；DO 据它建额度桶（`<kind>:<grant_id>`）。",
+        "user_id": "受益用户。",
+        "kind": "发放种类：`starter` / `starter_deposit_bonus`；运营活动可另发新 kind（只校形状）。",
+        "amount_usd": "金额（USD 十进制串）。`starter` = billing 常量 `STARTER_ALLOWANCE_USD`（$0.5），bot KV `hosted.starterAllowanceMicroUsd` 可覆盖、超 $1 上限回落；加赠 = 同一用户 `starter` 的金额。",
+        "currency": "恒 `USD`。",
+        "starts_at": "发放时刻（= 生效）。",
+        "expires_at": "到期：`starter` = 发放起 7 天；加赠 = 同一用户 `starter` 的到期。",
+        "created_at": "建行时刻。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 880
+      }
+    }
+  },
+  "aggregates": [
+    {
+      "name": "PlanCatalog",
+      "kind": "aggregate",
+      "root": "plans",
+      "tables": ["plans", "features", "plan_features", "prices"],
+      "summary": "档位、权益键、每档额度与标价；运维 / 定价票通过迁移维护。",
+      "domainObjects": [
+        {
+          "name": "PlanKey / FeatureKey / FREE_PLAN_KEY",
+          "file": "contexts/billing/src/domain/billing.types.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "rank 全表唯一",
+          "enforcedBy": "db",
+          "where": "plans.rank UNIQUE"
+        },
+        {
+          "rule": "free 存在且覆盖全部权益键",
+          "enforcedBy": "sql",
+          "where": "0001 种子；billingDb.integration.test.ts 守"
+        },
+        {
+          "rule": "flag 额度只能 0 / 1",
+          "enforcedBy": "db",
+          "where": "plan_features_flag_value_insert / _update"
+        },
+        {
+          "rule": "加密价格无外部引用且以 USDC 计价，法币价格反之",
+          "enforcedBy": "db",
+          "where": "prices CHECK"
+        },
+        {
+          "rule": "同一通道外部价格引用（同模式）只一行",
+          "enforcedBy": "db",
+          "where": "prices_provider_ref"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "PlanSubscription",
+      "kind": "aggregate",
+      "root": "plan_subscriptions",
+      "tables": ["plan_subscriptions", "billing_customers"],
+      "summary": "一条通道上的可续期访问及用户在各通道的客户身份。",
+      "domainObjects": [
+        {
+          "name": "mapStripeStatus / mapAppleNotification",
+          "file": "contexts/billing/src/domain/providerStatus.ts"
+        },
+        {
+          "name": "accessUntil / prorateCryptoUpgrade",
+          "file": "contexts/billing/src/domain/billingRules.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "Apple originalTransactionId / Stripe subscription id（同模式）只绑一个用户、一行",
+          "enforcedBy": "db",
+          "where": "plan_subscriptions_provider_ref"
+        },
+        {
+          "rule": "加密预付每用户每 provider_mode 至多一条有效订阅（过期 / 撤销 / 已结束的不占名额）",
+          "enforcedBy": "db",
+          "where": "plan_subscriptions_one_crypto"
+        },
+        {
+          "rule": "档位 / 通道 / 模式与所引价格一致",
+          "enforcedBy": "db",
+          "where": "plan_subscriptions 复合外键 → prices"
+        },
+        {
+          "rule": "当期末晚于期初；revoked 与 revoked_at 一致；加密不自动续费",
+          "enforcedBy": "db",
+          "where": "plan_subscriptions CHECK"
+        },
+        {
+          "rule": "乱序事件不回退状态",
+          "enforcedBy": "sql",
+          "where": "处理器按 source_updated_at 条件写（后续票）"
+        },
+        {
+          "rule": "appAccountToken 小写 UUID 且唯一",
+          "enforcedBy": "db",
+          "where": "billing_customers CHECK / UNIQUE"
+        }
+      ],
+      "lifecycles": [
+        {
+          "name": "付费订阅状态",
+          "states": ["active", "past_due", "grace", "expired", "revoked"],
+          "transitions": [
+            {
+              "from": "active",
+              "to": "past_due",
+              "on": "Stripe past_due / unpaid；Apple DID_FAIL_TO_RENEW（无宽限）"
+            },
+            {
+              "from": "active",
+              "to": "grace",
+              "on": "Apple DID_FAIL_TO_RENEW + GRACE_PERIOD"
+            },
+            {
+              "from": "past_due",
+              "to": "active",
+              "on": "Stripe invoice.paid；Apple DID_RENEW"
+            },
+            {
+              "from": "grace",
+              "to": "expired",
+              "on": "Apple GRACE_PERIOD_EXPIRED"
+            },
+            {
+              "from": "active",
+              "to": "expired",
+              "on": "Stripe canceled / incomplete_expired / paused；Apple EXPIRED；加密时段到期"
+            },
+            {
+              "from": "active",
+              "to": "revoked",
+              "on": "全额退款 / 拒付 / Apple REFUND · REVOKE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RevenueLedger",
+      "kind": "aggregate",
+      "root": "transactions",
+      "tables": ["transactions"],
+      "summary": "只追加的营收账本；退款为负并指回原交易。",
+      "domainObjects": [
+        {
+          "name": "TransactionKind",
+          "file": "contexts/billing/src/domain/billing.types.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "同一通道凭证只入账一次",
+          "enforcedBy": "db",
+          "where": "transactions_provider_txn_ref"
+        },
+        {
+          "rule": "退款 / 拒付为负、其余非负；金额为十进制",
+          "enforcedBy": "db",
+          "where": "transactions CHECK"
+        },
+        {
+          "rule": "非 manual 通道必须带凭证",
+          "enforcedBy": "db",
+          "where": "transactions CHECK"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "CryptoOrder",
+      "kind": "aggregate",
+      "root": "crypto_orders",
+      "tables": ["crypto_orders"],
+      "summary": "加密预付的待付单；链上转账是凭证。",
+      "domainObjects": [
+        {
+          "name": "cryptoExpectedAmount / CRYPTO_ORDER_TTL_MINUTES",
+          "file": "contexts/billing/src/domain/billingRules.ts"
+        },
+        {
+          "name": "judgeCryptoPayment / planCryptoCredit",
+          "file": "contexts/billing/src/domain/cryptoPrepay.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "每用户每网络至多一张 pending 单",
+          "enforcedBy": "db",
+          "where": "crypto_orders_one_pending"
+        },
+        {
+          "rule": "同一用户同一 operation_id 只建一张单（重放回首次回执）",
+          "enforcedBy": "db",
+          "where": "crypto_orders UNIQUE (user_id, operation_id)"
+        },
+        {
+          "rule": "同一笔链上转账只认一张单",
+          "enforcedBy": "db",
+          "where": "crypto_orders_paid_tx"
+        },
+        {
+          "rule": "到账三元组 / 入账两列跟随状态；过期晚于创建",
+          "enforcedBy": "db",
+          "where": "crypto_orders CHECK"
+        },
+        {
+          "rule": "付款人是用户的 users.wallet_address；先认 pending，没有再认 90 天内最近一张 expired",
+          "enforcedBy": "domain",
+          "where": "matchCryptoOrder（contexts/billing/src/domain/cryptoPrepay.ts）"
+        },
+        {
+          "rule": "实收 ≥ 应付才入权益，否则 underpaid 终态",
+          "enforcedBy": "domain",
+          "where": "judgeCryptoPayment"
+        },
+        {
+          "rule": "转账真实到账",
+          "enforcedBy": "external",
+          "where": "HL L1 账本 userNonFundingLedgerUpdates（internalTransfer / send，SIGLA-1932 spike）"
+        }
+      ],
+      "lifecycles": [
+        {
+          "name": "订单状态",
+          "states": ["pending", "paid", "credited", "underpaid", "expired", "canceled"],
+          "transitions": [
+            {
+              "from": "pending",
+              "to": "credited",
+              "on": "链上转账按付款人命中且实收 ≥ 应付（同 batch 写 transactions + plan_subscriptions + entitlements）"
+            },
+            {
+              "from": "pending",
+              "to": "underpaid",
+              "on": "命中但实收不足（终态）"
+            },
+            {
+              "from": "pending",
+              "to": "expired",
+              "on": "cron：expires_at 已过"
+            },
+            {
+              "from": "expired",
+              "to": "credited",
+              "on": "晚到款命中（90 天内最近一张 expired）"
+            },
+            {
+              "from": "expired",
+              "to": "underpaid",
+              "on": "晚到款命中但实收不足"
+            },
+            {
+              "from": "pending",
+              "to": "canceled",
+              "on": "同用户同网络再下单"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ProviderEventInbox",
+      "kind": "supporting",
+      "root": "provider_events",
+      "tables": ["provider_events", "provider_sync_cursors"],
+      "summary": "通道事件去重 inbox 与拉取断点。",
+      "domainObjects": [
+        {
+          "name": "ProviderEventChannel",
+          "file": "contexts/billing/src/domain/billing.types.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "同一通道事件只处理一次",
+          "enforcedBy": "db",
+          "where": "provider_events PRIMARY KEY (channel, event_id)"
+        },
+        {
+          "rule": "processed_at 与 outcome 同生同死；error 只在 failed",
+          "enforcedBy": "db",
+          "where": "provider_events CHECK"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "Entitlement",
+      "kind": "aggregate",
+      "root": "entitlements",
+      "tables": ["entitlements", "entitlement_grants"],
+      "summary": "当前生效档位的投影与人工授予。",
+      "domainObjects": [
+        {
+          "name": "resolveEntitlement",
+          "file": "contexts/billing/src/domain/entitlement.ts"
+        },
+        {
+          "name": "SessionEntitlement",
+          "file": "contexts/users/src/domain/user.types.ts",
+          "note": "经 SessionRpc 下发的契约"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "每用户至多一行权益",
+          "enforcedBy": "db",
+          "where": "entitlements PRIMARY KEY (user_id)"
+        },
+        {
+          "rule": "多来源并存取 rank 最高、同档取截止最晚",
+          "enforcedBy": "domain",
+          "where": "resolveEntitlement"
+        },
+        {
+          "rule": "version 为正且每次重算 +1",
+          "enforcedBy": "db",
+          "where": "entitlements CHECK；递增由处理器条件写（后续票）"
+        },
+        {
+          "rule": "授予结束晚于开始、理由 ≤ 200 字",
+          "enforcedBy": "db",
+          "where": "entitlement_grants CHECK"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "AllowanceGrant",
+      "kind": "aggregate",
+      "root": "allowance_grants",
+      "tables": ["allowance_grants"],
+      "summary": "起步额度与入金加赠的发放记录，每个 `(user_id, kind)` 终身一次。",
+      "domainObjects": [
+        {
+          "name": "allowanceGrant",
+          "file": "contexts/billing/src/domain/allowanceGrant.ts",
+          "note": "金额 / 到期规则、入金判据 `hasHlDeposit`"
+        },
+        {
+          "name": "claimStarterAllowance / claimStarterDepositBonus",
+          "file": "contexts/billing/src/application/claimStarterAllowance.ts",
+          "note": "幂等领取：已领回原记录"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "每用户至多一行 starter、一行 starter_deposit_bonus（终身一次）",
+          "enforcedBy": "db",
+          "where": "allowance_grants_one_starter / allowance_grants_one_starter_deposit_bonus 部分唯一索引"
+        },
+        {
+          "rule": "重复领取回原记录、不建新行，到期时刻不变；同一幂等键重试仍认作本次发放（created = true）",
+          "enforcedBy": "sql",
+          "where": "`insertIfAbsent`：ON CONFLICT DO NOTHING + 回读"
+        },
+        {
+          "rule": "金额为正的十进制串；到期晚于生效",
+          "enforcedBy": "db",
+          "where": "allowance_grants CHECK"
+        },
+        {
+          "rule": "金额 ≤ $1（每个刷号地址的成本），覆盖越界回落 $0.5",
+          "enforcedBy": "domain",
+          "where": "`starterAllowanceAmount`"
+        },
+        {
+          "rule": "加赠只在 starter 窗口内、master 有过 HL 入金时发；金额与到期跟 starter",
+          "enforcedBy": "domain",
+          "where": "`claimStarterDepositBonus` + `hasHlDeposit` + `newStarterDepositBonusGrant`"
+        }
+      ],
+      "lifecycles": []
+    }
+  ],
+  "writePaths": [
+    {
+      "op": "0001 schema 与目录种子",
+      "file": "apps/server/migrations/billing/0001_baseline.sql",
+      "writes": ["plans", "features", "plan_features"],
+      "atomic": "batch",
+      "note": "通道处理器、对账与注销编排（SIGLA-1925）后续实现，每条事件一个 db.batch。"
+    },
+    {
+      "op": "0003 托管模型权益与 free 种子",
+      "file": "apps/server/migrations/billing/0001_baseline.sql",
+      "writes": ["features", "plan_features"],
+      "atomic": "batch",
+      "note": "SIGLA-1950：`bot.model_allowance_daily`（limit，micro-USD 整数）+ `bot.hosted_premium_model`（flag）；只种 free（$0.10 / 不开高档），pro / max 随定价票。0004 把额度键改名为 `bot.platform_allowance_daily`（SIGLA-2195 / ADR-0255）。"
+    },
+    {
+      "op": "0004 平台额度更名",
+      "file": "apps/server/migrations/billing/0001_baseline.sql",
+      "writes": ["features", "plan_features"],
+      "atomic": "batch",
+      "note": "SIGLA-2195 / ADR-0255 §1：`bot.model_allowance_daily` → `bot.platform_allowance_daily`，值不变；平台额度口径扩到云电脑运行成本，`allowance_grants` 语义不变。"
+    },
+    {
+      "op": "0005 云电脑权益",
+      "file": "apps/server/migrations/billing/0001_baseline.sql",
+      "writes": ["features", "plan_features"],
+      "atomic": "batch",
+      "note": "SIGLA-2196 / ADR-0257 §5：flag `bot.computer`（bot 执行，决定 `computer` 工具包是否可见）；free / pro / max 三档都 = 1（高档不比 free 少，ADR-0255 §5 规格不作权益）。server 先于 bot 发版。"
+    },
+    {
+      "op": "0006 自加 MCP 权益",
+      "file": "apps/server/migrations/billing/0001_baseline.sql",
+      "writes": ["features", "plan_features"],
+      "atomic": "batch",
+      "note": "SIGLA-2405 / ADR-0298 §5：limit `bot.custom_mcp_servers.max`（bot 执行，按所有者 DO 的权益快照判档）；free = 1 / pro = 10 / max = 10，降档超额的 server 停用不删、升档自动恢复。server 先于 bot 发版。"
+    },
+    {
+      "op": "AllowanceGrantRepository.insertIfAbsent",
+      "file": "contexts/billing/src/infrastructure/d1/allowanceGrantRepository.ts",
+      "writes": ["allowance_grants"],
+      "atomic": "single",
+      "note": "BotOwner DO 经 `SessionRpc.claimStarterAllowance` / `claimStarterDepositBonus` 触发；判「没资格」不落行"
+    },
+    {
+      "op": "0007 加密订单匹配改按付款人",
+      "file": "apps/server/migrations/billing/0001_baseline.sql",
+      "writes": ["crypto_orders"],
+      "atomic": "batch",
+      "note": "SIGLA-1932 / ADR-0236 修订 4′ / 20：重建 crypto_orders，加 operation_id + UNIQUE (user_id, operation_id)，pending 唯一索引改 (user_id, network)；存量 operation_id 回填 order_id，同用户同网络多余 pending 置 canceled。"
+    },
+    {
+      "op": "CryptoPrepayStore.placeOrder",
+      "file": "contexts/billing/src/infrastructure/d1/cryptoPrepayStore.ts",
+      "writes": ["crypto_orders"],
+      "atomic": "batch",
+      "note": "下单：旧 pending → canceled + INSERT ON CONFLICT (user_id, operation_id) DO NOTHING；已有同键行时不取消任何单。"
+    },
+    {
+      "op": "CryptoPrepayStore.applyCredit",
+      "file": "contexts/billing/src/infrastructure/d1/cryptoPrepayStore.ts",
+      "writes": [
+        "provider_events",
+        "plan_subscriptions",
+        "transactions",
+        "crypto_orders",
+        "entitlements"
+      ],
+      "atomic": "batch",
+      "note": "到账入账：首条 INSERT provider_events，主键冲突 = 并发重放、整批回滚。"
+    },
+    {
+      "op": "CryptoPrepayStore.applyUnderpaid",
+      "file": "contexts/billing/src/infrastructure/d1/cryptoPrepayStore.ts",
+      "writes": ["provider_events", "transactions", "crypto_orders"],
+      "atomic": "batch",
+      "note": "少付：记实收、订单 underpaid 终态，不碰订阅与权益。"
+    },
+    {
+      "op": "CryptoPrepayStore.recordIgnored",
+      "file": "contexts/billing/src/infrastructure/d1/cryptoPrepayStore.ts",
+      "writes": ["provider_events"],
+      "atomic": "single",
+      "note": "无匹配 / 付款人不是用户：outcome = ignored，ON CONFLICT DO NOTHING。"
+    },
+    {
+      "op": "CryptoPrepayStore.writeCursor",
+      "file": "contexts/billing/src/infrastructure/d1/cryptoPrepayStore.ts",
+      "writes": ["provider_sync_cursors"],
+      "atomic": "single",
+      "note": "source = hl-ledger:<network>:<收款地址>，cursor = 已处理末条账本 time（ms）。"
+    },
+    {
+      "op": "CryptoPrepayStore.expirePending / purgeClosed",
+      "file": "contexts/billing/src/infrastructure/d1/cryptoPrepayStore.ts",
+      "writes": ["crypto_orders"],
+      "atomic": "single",
+      "note": "*/5 cron：pending 过期 → expired；expired / canceled 超 90 天删行。"
+    }
+  ],
+  "relations": [
+    {
+      "from": "provider_events",
+      "to": "plan_subscriptions",
+      "label": "subscription_id",
+      "kind": "logical"
+    },
+    {
+      "from": "entitlements",
+      "to": "plan_subscriptions",
+      "label": "source_id",
+      "kind": "logical"
+    },
+    {
+      "from": "entitlements",
+      "to": "entitlement_grants",
+      "label": "source_id",
+      "kind": "logical"
+    }
+  ],
+  "crossStore": [
+    {
+      "column": "billing_customers.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "跨库无外键；注销编排归 SIGLA-1925。"
+    },
+    {
+      "column": "plan_subscriptions.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "跨库无外键；注销编排归 SIGLA-1925。"
+    },
+    {
+      "column": "transactions.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "跨库无外键；注销编排归 SIGLA-1925。"
+    },
+    {
+      "column": "crypto_orders.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "跨库无外键；注销编排归 SIGLA-1925。"
+    },
+    {
+      "column": "entitlement_grants.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "跨库无外键；注销编排归 SIGLA-1925。"
+    },
+    {
+      "column": "entitlements.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "跨库无外键；注销编排归 SIGLA-1925。"
+    },
+    {
+      "column": "crypto_orders.pay_from_address",
+      "target": "USER_DB users.wallet_address（下单时快照）",
+      "note": "经 users /server 门读，不写 USER_DB SQL。"
+    },
+    {
+      "column": "crypto_orders.paid_tx_hash",
+      "target": "HL L1 USDC 转账",
+      "note": "链上凭证；action 名与账本 info type 待核（ADR-0236）。"
+    },
+    {
+      "column": "plan_subscriptions.provider_ref",
+      "target": "Stripe subscription / Apple originalTransactionId",
+      "note": "法币侧权威在通道，本库是投影。"
+    },
+    {
+      "column": "billing_customers.stripe_customer_id",
+      "target": "Stripe customer"
+    },
+    {
+      "column": "entitlements.version",
+      "target": "bot / strategy / social DO 的权益缓存",
+      "note": "经 SessionRpc 下发，DO 按它失效缓存。"
+    },
+    {
+      "column": "allowance_grants.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "跨库无外键；加赠判据经它取 `users.wallet_address` 查 HL 账本。"
+    },
+    {
+      "column": "allowance_grants.grant_id",
+      "target": "BotOwner DO `allowance_buckets.source_ref` / `allowance_claims.grant_id`",
+      "note": "DO 据回执建桶，消耗只在 DO。"
+    }
+  ],
+  "retention": [
+    {
+      "table": "plans",
+      "rule": "永久；下架只置 retired_at。"
+    },
+    {
+      "table": "features",
+      "rule": "永久。"
+    },
+    {
+      "table": "plan_features",
+      "rule": "永久，随定价迁移修改。"
+    },
+    {
+      "table": "prices",
+      "rule": "永久；停售置 active = 0。"
+    },
+    {
+      "table": "billing_customers",
+      "rule": "永久（对账需要）；注销处置归 SIGLA-1925。"
+    },
+    {
+      "table": "plan_subscriptions",
+      "rule": "永久；注销时 ended_at 置时。"
+    },
+    {
+      "table": "transactions",
+      "rule": "永久，不改不删。"
+    },
+    {
+      "table": "crypto_orders",
+      "rule": "expired / canceled 在 expires_at 后 90 天由 server */5 cron 删除（maintainCryptoOrders）；其余永久。"
+    },
+    {
+      "table": "provider_sync_cursors",
+      "rule": "常驻，随数据源增删。"
+    },
+    {
+      "table": "provider_events",
+      "rule": "received_at 起 1 年后删除。清理 cron 归后续票。"
+    },
+    {
+      "table": "entitlement_grants",
+      "rule": "永久；撤销只置 revoked_at。"
+    },
+    {
+      "table": "entitlements",
+      "rule": "随重算增删；注销时删行。"
+    },
+    {
+      "table": "allowance_grants",
+      "rule": "永久（发放账本，同 entitlement_grants）；只插不改不删。"
+    }
+  ],
+  "sensitivity": [
+    {
+      "column": "billing_customers.stripe_email",
+      "level": "personal"
+    },
+    {
+      "column": "billing_customers.apple_app_account_token",
+      "level": "internal",
+      "note": "只用于把 Apple 交易对到用户。"
+    },
+    {
+      "column": "crypto_orders.pay_from_address",
+      "level": "personal",
+      "note": "链上公开，但与 user_id 关联后是个人数据。"
+    },
+    {
+      "column": "provider_events.payload_json",
+      "level": "personal",
+      "note": "通道原始负载可能含邮箱 / 账单信息。"
+    },
+    {
+      "column": "transactions.amount",
+      "level": "personal"
+    }
+  ],
+  "stories": [
+    {
+      "icon": "💳",
+      "title": "Stripe 续订扣款成功",
+      "steps": [
+        {
+          "text": "webhook invoice.paid 到达，INSERT provider_events；PK 冲突即重放，直接 200。"
+        },
+        {
+          "text": "同 batch：INSERT transactions(renewal)，UPDATE plan_subscriptions 推 current_period_end 与 access_until。",
+          "note": "source_updated_at 不比现状新则 outcome = ignored。"
+        },
+        {
+          "text": "resolveEntitlement 重算，UPSERT entitlements 且 version + 1；UPDATE provider_events 置 processed_at / outcome。"
+        }
+      ]
+    },
+    {
+      "icon": "🍎",
+      "title": "Apple 退款",
+      "steps": [
+        {
+          "text": "REFUND 通知按 originalTransactionId 找到 plan_subscriptions。"
+        },
+        {
+          "text": "同 batch：status = revoked、revoked_at、ended_at；INSERT transactions(refund, 负额, refunds_transaction_id)。"
+        },
+        {
+          "text": "重算 entitlements；若无其他来源则删行回落 free。"
+        }
+      ]
+    },
+    {
+      "icon": "🪙",
+      "title": "加密预付 3 个月",
+      "steps": [
+        {
+          "text": "下单：POST /api/user/v1/me/billing/crypto-orders（operationId 幂等）；同 batch 把旧 pending 置 canceled + INSERT crypto_orders(pending)，应付额 = 标价，30 分钟有效。"
+        },
+        {
+          "text": "用户从 master 钱包 usdSend / sendAsset 到收款地址（v1 壳内不签）。"
+        },
+        {
+          "text": "*/5 cron 拉收款地址账本（provider_sync_cursors 断点），按付款人 users.wallet_address 命中 pending 单（没有则 90 天内最近一张 expired）。"
+        },
+        {
+          "text": "同 batch：INSERT provider_events(crypto, tx hash)、新建 / 延长 / 换档 plan_subscriptions(crypto)、INSERT transactions(tx hash)、crypto_orders → credited、重算 entitlements（version +1）。"
+        }
+      ]
+    },
+    {
+      "icon": "🎁",
+      "title": "新人首次用托管模型领起步额度",
+      "steps": [
+        {
+          "text": "BotOwner DO 首次需要托管额度 → `SessionRpc.claimStarterAllowance(userId, 覆盖金额)`。"
+        },
+        {
+          "text": "已有 starter 行 → 回原记录（created = false）；否则 INSERT … ON CONFLICT DO NOTHING，并发重复只落一行。",
+          "note": "server 不可达时 DO 先用每日额度、1 分钟后再领。"
+        },
+        {
+          "text": "7 天窗口内 DO 每 10 分钟至多问一次加赠：server 读 USER_DB 取 master → HL `userNonFundingLedgerUpdates` 判有过入金 → INSERT starter_deposit_bonus；判「否」只回 null 不落行。"
+        }
+      ]
+    }
+  ],
+  "designNotes": [
+    {
+      "title": "为什么单独一个库",
+      "body": "营收账本要永久保留、要按 user_id 跨用户对账，且与 USER_DB 的生命周期不同（注销后账本仍在）。分库后计费迁移不影响登录路径。"
+    },
+    {
+      "title": "为什么 status 与 revoked_at 并存",
+      "body": "status 是五态状态机；revoked_at 记撤销事实供审计。CHECK 把二者绑成同一事实，不会出现矛盾行（约定 7）。"
+    },
+    {
+      "title": "provider_mode 必须进列",
+      "body": "生产 App 也会收到 Apple Sandbox 收据（TestFlight），同一部署环境里 live 与 sandbox 数据并存。"
+    }
+  ]
+}

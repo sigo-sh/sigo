@@ -1,0 +1,18 @@
+== 1GB
+{"ok":true,"workerMs":621,"colo":"NRT","r":{"image":"browser","instance":"standard-4","tStartMs":0,"tFirstExecMs":231,"s
+{"ok":true,"workerMs":10230,"colo":"NRT","r":{"exitCode":0,"ms":10212,"out":"write_s=10 sum=e4d4a5f2b2d73598\n"}}
+{"ok":true,"workerMs":14307,"colo":"NRT","r":{"ms":14277,"snapshot":{"id":"d4760240-bd8d-4101-83a0-4b7a389289e9","size":1074050805,"name":"g1"}}}
+{"ok":true,"workerMs":4091,"colo":"NRT","r":{"tStartMs":0,"tReadyMs":526,"tCheckMs":3342,"check":{"exitCode":0,"ms":3342,"out":"read_ms=3299 ok=yes sum=e4d4a5f2b2d73598\n"}}}
+{"ok":true,"workerMs":766,"colo":"NRT","r":{"tStartMs":0,"tReadyMs":535,"tCheckMs":5,"check":{"exitCode":0,"ms":5,"out":""}}}
+== 5GB
+{"ok":true,"workerMs":14117,"colo":"NRT","r":{"image":"browser","instance":"standard-4","tStartMs":0,"tFirstExecMs":1370
+{"ok":true,"workerMs":37437,"colo":"NRT","r":{"exitCode":0,"ms":37416,"out":"write_s=37 sum=02a797b999fefaba\n"}}
+{"ok":true,"workerMs":31072,"colo":"NRT","r":{"ms":31049,"snapshot":{"id":"e62ebdae-6f42-4864-b6b4-8d0869b1d62c","size":5370230517,"name":"g5"}}}
+{"ok":true,"workerMs":9953,"colo":"NRT","r":{"tStartMs":0,"tReadyMs":662,"tCheckMs":8576,"check":{"exitCode":0,"ms":8576,"out":"read_ms=8536 ok=yes sum=02a797b999fefaba\n"}}}
+{"ok":true,"workerMs":1595,"colo":"NRT","r":{"tStartMs":0,"tReadyMs":859,"tCheckMs":6,"check":{"exitCode":0,"ms":6,"out":""}}}
+== 10GB
+{"ok":true,"workerMs":809,"colo":"NRT","r":{"image":"browser","instance":"standard-4","tStartMs":0,"tFirstExecMs":332,"s
+{"ok":true,"workerMs":71071,"colo":"NRT","r":{"exitCode":0,"ms":71051,"out":"write_s=71 sum=7f3656239da9150d\n"}}
+{"ok":true,"workerMs":52821,"colo":"NRT","r":{"ms":52781,"snapshot":{"id":"d05fcfd2-7e63-484b-8bc3-c3181af38048","size":10740455194,"name":"g10"}}}
+{"ok":true,"workerMs":21072,"colo":"NRT","r":{"tStartMs":0,"tReadyMs":689,"tCheckMs":18937,"check":{"exitCode":0,"ms":18937,"out":"read_ms=18875 ok=yes sum=7f3656239da9150d\n"}}}
+{"ok":true,"workerMs":2152,"colo":"NRT","r":{"tStartMs":0,"tReadyMs":724,"tCheckMs":8,"check":{"exitCode":0,"ms":8,"out":""}}}

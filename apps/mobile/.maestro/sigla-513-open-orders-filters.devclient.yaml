@@ -1,0 +1,232 @@
+# Trade 屏 Open orders 的筛选 / 排序 / 两类空态（SIGLA-513）—— testnet 真写正对照。
+#
+# 判据是「控件真的改变了这一屏」，不是「屏上有几个字」：
+#   ① 控件条给 Type / Side / Market / Sort 四个入口（挂单表没有 Role / Aggregate 轴）；
+#   ② 排序：新 key 从升序起、同 key 再选切降序，当前 key 与方向在 chip 上可见；
+#   ③ 筛到零命中出的是「筛完没了 + 清除入口」，且 Cancel All 一并消失
+#      （撤单范围 = 可见投影：看不见的单不许被撤）；清除后行与 Cancel All 一起回来。
+#
+# 🔴 两条本 flow 特有的确定性前提：
+#   - **偏好是持久化的**（AsyncStorage）。上一次跑挂在半路会把筛选留给下一次，
+#     故开头必须复位，不能假设起手是默认态。
+#   - 控件条是横向 ScrollView，清除 chip 起手可能在视口外；被裁掉的节点在 Maestro 层级里
+#     根本不存在（直接 assertVisible 假红、直接 assertNotVisible 假绿），断言它前先滑出来。
+#
+# ⚠️ 收尾走 `orders-cancel-all`，撤的是该 testnet 账户**全部可见**挂单，不只本 flow 挂的这张；
+# 跑本 flow 期间账户需独占——别与其他挂单 flow 或人工会话并行跑。
+name: Open orders 筛选 / 排序 / 两类空态
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.submit
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: open-orders-filter-sort-empty-states
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+
+# ── 造一张远价 Limit 挂单（成交不了，故整条 flow 里它一直在）。
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+# sheet 未卸载就点下一步 = 同 key 谢绝挂载，后续静默不出现（SIGLA-525）。
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "1000"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.02"
+# openSheet 收键盘后重选当前类型，避免 iOS numeric keyboard 覆盖提交按钮。
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- tapOn:
+    id: "order-confirm-submit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 30000
+
+- scrollUntilVisible:
+    element:
+      id: "panel-tab-orders"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "panel-tab-orders"
+- extendedWaitUntil:
+    visible:
+      id: "open-orders-filters"
+    timeout: 15000
+
+# ⓪ 复位：把上一次跑可能留下的筛选清掉。
+- swipe:
+    from:
+      id: "open-orders-filter-sort"
+    direction: LEFT
+- runFlow:
+    when:
+      visible:
+        id: "open-orders-clear-filters"
+    commands:
+      - tapOn:
+          id: "open-orders-clear-filters"
+- swipe:
+    from:
+      id: "open-orders-filter-side"
+    direction: RIGHT
+
+# ① 控件条四个轴在场；挂单表没有 Role / Aggregate。
+- assertVisible:
+    id: "open-orders-filter-type"
+- assertVisible:
+    id: "open-orders-filter-side"
+- assertVisible:
+    id: "open-orders-filter-market"
+- assertVisible:
+    id: "open-orders-filter-sort"
+- assertNotVisible:
+    id: "open-orders-filter-role"
+- assertNotVisible:
+    id: "open-orders-filter-aggregate"
+# 行在场用「委托价值」格断言：撤单按钮在卡片底部、默认落在折线以下，而把它滑进视口会同时把
+# 控件条推出去——后面每次点 chip 都要再滑回来。卡在不在是本 flow 的判据，按钮归 SIGLA-511。
+# 不用 `order-price-.*`：它会连下单区的 `order-price-input` 一起匹配，assertNotVisible 恒假红。
+- assertVisible:
+    id: "order-value-.*"
+- takeScreenshot: 51-open-orders-filter-bar
+
+# ② 排序：Original size 是 Web 同源八 key 里的一个，首选升序、再选降序，chip 上都读得到。
+- tapOn:
+    id: "open-orders-filter-sort"
+- extendedWaitUntil:
+    visible:
+      id: "open-orders-sort-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "open-orders-sort-sheet-option-time"
+- assertVisible:
+    id: "open-orders-sort-sheet-option-orderValue"
+- tapOn:
+    id: "open-orders-sort-sheet-option-originalSize"
+- extendedWaitUntil:
+    notVisible:
+      id: "open-orders-sort-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible: "Original size · Ascending"
+- tapOn:
+    id: "open-orders-filter-sort"
+- extendedWaitUntil:
+    visible:
+      id: "open-orders-sort-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "open-orders-sort-sheet-option-originalSize"
+- extendedWaitUntil:
+    notVisible:
+      id: "open-orders-sort-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible: "Original size · Descending"
+- takeScreenshot: 52-open-orders-sort-descending
+
+# ③ Type = Spot：这张永续挂单被筛掉 → 「筛完没了」+ 清除入口，且 Cancel All 一并消失。
+- tapOn:
+    id: "open-orders-filter-type"
+- extendedWaitUntil:
+    visible:
+      id: "open-orders-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "open-orders-type-sheet-option-spot"
+- extendedWaitUntil:
+    notVisible:
+      id: "open-orders-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "orders-filtered-empty"
+- assertNotVisible:
+    id: "order-value-.*"
+- assertNotVisible:
+    id: "orders-cancel-all"
+- takeScreenshot: 53-open-orders-filtered-empty
+
+# ④ 从空态入口清条件：行与 Cancel All 一起回来。
+- tapOn:
+    id: "orders-filtered-empty-clear"
+- extendedWaitUntil:
+    notVisible:
+      id: "orders-filtered-empty"
+    timeout: 15000
+- assertVisible:
+    id: "order-value-.*"
+- assertVisible:
+    id: "orders-cancel-all"
+- takeScreenshot: 54-open-orders-filters-cleared
+
+# ── 清场：撤掉本 flow 挂上的单。
+- tapOn:
+    id: "orders-cancel-all"
+- extendedWaitUntil:
+    visible:
+      id: "orders-cancel-all-confirm"
+    timeout: 10000
+- tapOn:
+    id: "orders-cancel-all-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "orders-cancel-all-confirm"
+    timeout: 30000
+- assertNotVisible:
+    id: "orders-cancel-all"

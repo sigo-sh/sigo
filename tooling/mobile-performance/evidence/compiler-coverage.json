@@ -1,0 +1,25 @@
+{
+  "method": "实际 mobile Babel 配置的四个热点转换；caller Compiler flag 与 app.json 缺省关闭保持一致",
+  "native": "Release",
+  "jsDev": false,
+  "compilerEnabled": false,
+  "componentTestPreset": "tooling/vitest-config/index.mjs 启用 reactCompilerPreset；不得把这些组件测试耗时当发布包性能",
+  "files": [
+    {
+      "file": "apps/mobile/src/screens/trade/order-form/OrderForm.tsx",
+      "hasCompilerMemoCache": false
+    },
+    {
+      "file": "apps/mobile/src/screens/trade/spot/SpotOrderForm.tsx",
+      "hasCompilerMemoCache": false
+    },
+    {
+      "file": "contexts/perps/src/headless/hooks/order/useOrderTicket.ts",
+      "hasCompilerMemoCache": false
+    },
+    {
+      "file": "contexts/spot/src/headless/hooks/order/useSpotOrderTicket.ts",
+      "hasCompilerMemoCache": false
+    }
+  ]
+}

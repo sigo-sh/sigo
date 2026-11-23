@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · BottomActionBar</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="{{ bar }}"><sc-for list="{{ actions }}" as="a" hint-placeholder-count="2"><div style="{{ slot }}"><dc-import name="MobileButton" label="{{ a.label }}" variant="{{ a.variant }}" size="large" full="{{ yes }}" disabled="{{ a.disabled }}" sub="{{ a.sub }}" hint-size="100%,50.33px"></dc-import></div></sc-for><sc-if value="{{ hasNote }}" hint-placeholder-val="{{ false }}"><span style="{{ noteStyle }}">{{ note }}</span></sc-if></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "BottomActionBar", "props": {"variant": ["split", "stack"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"variant": {"editor": "enum", "options": ["split", "stack"], "default": "split"}, "note": {"editor": "text", "default": ""}, "actions": {"editor": null, "tsType": "Array<{ label: string; variant?: string; disabled?: boolean; sub?: string }>"}, "$preview": {"width": 402, "height": 107}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/patterns/bottom-action-bar/BottomActionBar.tsx — 屏底吸附操作栏（排在 flex 列末尾，不悬浮）：
+    // hairline 顶边 · bg-background · px-4 14 / pt-3 10.5 / gap-2.5 8.75（inlineRem=14）· 底距 = home indicator 34 + 12。
+    // split = 子项横排等分；stack = 竖排（单主按钮 / 主次叠放 / 说明句）。内容层，不上玻璃（ADR-0203 决策 7）
+    const split = (this.props.variant ?? 'split') === 'split';
+    const actions = this.props.actions ?? (split ? [{ label: 'Buy / Long', variant: 'up' }, { label: 'Sell / Short', variant: 'down' }] : [{ label: 'Continue' }]);
+    const note = this.props.note ?? '';
+    return {
+      yes: true, note, hasNote: !!note,
+      actions: actions.map((a) => ({ label: a.label ?? '', variant: a.variant ?? 'accent', disabled: !!a.disabled, sub: a.sub ?? '' })),
+      bar: css({ 'box-sizing': 'border-box', width: '100%', display: 'flex', 'flex-direction': split ? 'row' : 'column', gap: '8.75px', padding: '10.5px 14px ' + (34 + 12) + 'px', 'border-top': '1px solid var(--hair)', background: 'var(--background)', 'font-family': SANS }),
+      slot: css({ flex: split ? 1 : undefined, 'min-width': 0 }),
+      noteStyle: css({ 'text-align': 'center', color: 'var(--text-3)', 'font-size': '12px', 'line-height': '16px' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

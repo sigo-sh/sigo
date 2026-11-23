@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Direct message · Photo viewer</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-dm" theme="{{ theme }}" typing="{{ no }}" hint-size="402px,874px"></dc-import></div>
+<!-- 全屏查看器（Modal fade）：黑 85% 底、原图 contain；右上 Save + Close（surface small 胶囊）。
+     撤回：发送者撤回后附件随消息卸载，查看器随之关闭，线程只剩「Message unsent」；原图已从私有 R2 删除，再取 404 → unavailable 态 -->
+<div role="dialog" data-level="elevated" aria-label="Photo" style="position: absolute; inset: 0; z-index: 50; background: color-mix(in oklch, black 85%, transparent); display: flex; align-items: center; justify-content: center; padding: 16px">
+<div style="position: absolute; top: 48px; right: 16px; display: flex; gap: 8px"><div style="position: relative"><dc-import name="MobileButton" variant="surface" size="small" left-icon="download-outline" label="Save" hint-size="72px,28px"></dc-import><a href="mobile-dm-photo.dc.html" aria-label="Save to Photos" style="position: absolute; inset: 0"></a></div><div style="position: relative"><dc-import name="MobileButton" variant="surface" size="small" left-icon="close" label="" hint-size="40px,28px"></dc-import><a href="mobile-dm.dc.html" aria-label="Close photo" style="position: absolute; inset: 0"></a></div></div>
+<sc-if value="{{ open }}" hint-placeholder-val="{{ true }}"><svg width="370" height="370" viewBox="0 0 144 144" role="img" aria-label="Photo"><rect width="144" height="144" fill="var(--card)"></rect><path d="M8 110 L36 84 L58 96 L84 54 L108 70 L136 30" fill="none" stroke="var(--long)" stroke-width="2"></path></svg></sc-if>
+<sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}"><div aria-busy="true" style="width: 370px; height: 370px; border-radius: var(--rad-card); background: var(--fill); display: flex; align-items: center; justify-content: center"><dc-import name="MobileSpinner" hint-size="20px,20px"></dc-import></div></sc-if>
+<sc-if value="{{ unavailable }}" hint-placeholder-val="{{ false }}"><div style="width: 370px; height: 370px; border-radius: var(--rad-card); background: var(--fill-2)"></div></sc-if>
+<sc-if value="{{ saved }}" hint-placeholder-val="{{ false }}"><div role="status" style="position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: var(--card); box-shadow: var(--elevation-overlay); display: flex; align-items: center; gap: 8px; font-size: 15px; white-space: nowrap"><dc-import name="MobileIcon" icon-name="checkmark-circle" size="18" color="var(--success)" hint-size="18px,18px"></dc-import>Saved to Photos</div></sc-if>
+<sc-if value="{{ denied }}" hint-placeholder-val="{{ false }}"><div role="alert" style="position: absolute; left: 16px; right: 16px; bottom: 60px; padding: 12px 16px; border-radius: var(--rad-card); background: var(--card); box-shadow: var(--elevation-overlay); font-size: 14px; line-height: 19px">Allow Berth to add photos in Settings to save this photo.</div></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "state": {"editor": "enum", "options": ["open", "saved", "denied", "loading", "unavailable"], "default": "open"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props;
+    // Save（BERTH-2148 定稿）：存相册走 expo-media-library 的 write-only 权限（Asset.create）；成功 toast「Saved to Photos」，拒绝权限给去设置的提示
+    const st = p.state ?? 'open';
+    return { theme: berthTheme(this), no: false, open: st === 'open' || st === 'saved' || st === 'denied', saved: st === 'saved', denied: st === 'denied', loading: st === 'loading', unavailable: st === 'unavailable' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+name: Polymarket Drift
+
+# 盯 Polymarket 那边有没有变，两个互不重叠的面（ADR-0308 §5 接回）：
+#   1. **常量**（`drift` job）——钱包推导常量 / pUSD 合约 / 链上 BEACON() / bridge 地址族
+#   2. **响应形状**（`contract-gates` job）——各端点的字段还在不在（`*.live.test.ts` 契约闸）
+#
+# **为什么是 schedule 而不是 PR 闸 / 不进 ci-ok**（裁决记于 scripts/polymarket-constant-drift.mjs 文件头）：
+#   1. 必须自动：失败模式是资金损失（算出错地址 → 用户打钱过去 → 静默丢钱）；
+#   2. 不该拦 PR：漂移不是任何 PR 引入的，是 Polymarket 那边改了东西；
+#   3. 要联网（npm + 公共 RPC + bridge），网络抖动 ≠ 漂移 ⇒ 探针脱网时优雅退出 0。
+# 只读公开接口，不引用任何 secret；跑在自建 runner（ADR-0308 §7）。
+on:
+  schedule:
+    # 每日 03:17 UTC（错开整点，避开 GitHub 定时任务高峰导致的排队）。
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  # 探针自身或它盯的常量 / 契约闸被改动时，PR 上也跑一次——这时它确实与本次改动有关。
+  pull_request:
+    paths:
+      - "scripts/polymarket-constant-drift.mjs"
+      - "scripts/polymarket-contract-gates.mjs"
+      - "contexts/prediction/src/domain/calculators/account/polymarketWallets.ts"
+      - "contexts/prediction/src/infrastructure/chain/PolygonChainReader.ts"
+      - "contexts/prediction/src/infrastructure/**/*.live.test.ts"
+      - ".github/workflows/polymarket-drift.yml"
+
+concurrency:
+  group: polymarket-drift-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Polymarket 常量漂移
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # 探针零依赖（只用 node 内建 fetch / DecompressionStream）⇒ 不必 pnpm install。
+      - name: Polymarket constant drift probe
+        run: node scripts/polymarket-constant-drift.mjs
+
+  contract-gates:
+    name: Polymarket 响应形状契约闸
+    # 托管 runner：live 契约测试直连 Polymarket 公共 API。自建 runner 在国内，首跑 13 条 live 测试
+    # 全因网络失败（data-api 1.6s 内 5/5 红），分不清是接口漂移还是出网受限。每日一次，耗托管分钟可忽略。
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # pnpm / Node / pnpm install（.github/actions/setup）
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # runner 自带可达性预检：任一 host 不可达 → 优雅退出 0，不产生假红。
+      - name: Contract gates
+        run: node scripts/polymarket-contract-gates.mjs

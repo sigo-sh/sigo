@@ -1,0 +1,504 @@
+name: CI
+
+# ADR-0308 §4：质量门由 CI 承担。一个 ci.yml，并行 job + `ci-ok` 汇总；部署推进只认 `ci-ok`（§6）。
+# 已接入：gates（SIGLA-2500）、typecheck / lint（SIGLA-2502）、build / react-doctor（SIGLA-2503）；其余 job
+# 由 SIGLA-2499 的后续子票接入，接一个就把它加进 `ci-ok.needs`。
+# test 与 e2e-smoke 不在这里（ADR-0339）：单 runner 并发 1，全量 test 冷跑 ~50 分钟、冒烟 e2e ~11 分钟，排队拖垮每次 push。
+# 两者只在 nightly.yml 每晚跑（test `--force` 全量；e2e 全量确定性套件，含全部 `@smoke` spec + public-users），
+# nightly 红只通知、不挡 testnet 发布（ADR-0340）。推前自查仍可本地 `pnpm check --only test` / `pnpm -F web e2e:smoke`。
+#
+# runner：自建 ephemeral runner（每个 job 一个全新容器，ADR-0308 §7），部署见 docs/agents/ci-runner.md。
+# 🔒 自建 runner 上的 job 不引用任何部署 / 发版 secret（ADR-0308 §6 / §7）。
+
+on:
+  pull_request:
+  push:
+    branches: ["develop", "main"]
+
+# 同一分支 / PR 连推只验最新提交。
+# PR / 其他分支：连推只验最新提交，取消在跑的旧 run。
+# develop：不取消在跑的 run——它的尾部是 release-testnet（迁移 + 逐个上线确认），中途取消会让发布
+# 在连推高峰里一直完不成。GitHub 的同组排队只保留最新一个 pending，所以 develop 是「跑完当前 → 跳到最新」。
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' }}
+
+permissions:
+  contents: read
+
+# turbo 远程缓存（ADR-0308 §3，SIGLA-2501；服务部署见 docs/agents/ci-runner.md「turbo 远程缓存」）。
+# 放在 workflow 级，所有 job 里的 turbo 自动读取。TURBO_TOKEN 只是缓存读写凭据，不是部署 / 发版 secret。
+# 缓存服务不可用时 turbo 只打 WARNING 并本地执行，不会让 job 失败。
+env:
+  # 服务地址 / team 只认 turbo.json 的 remoteCache（单一来源），这里只注入 token。
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+
+jobs:
+  gates:
+    name: gates（秒级闸）
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 30
+    steps:
+      # 证据：runner 名 / 标签 / 容器年龄，证明每个 job 拿到的是全新容器。
+      - name: Runner 身份
+        run: |
+          echo "runner=${RUNNER_NAME} os=${RUNNER_OS} arch=${RUNNER_ARCH}"
+          echo "hostname=$(hostname)"
+          echo "容器 PID 1 已运行 $(ps -o etimes= -p 1 | tr -d ' ') 秒"
+          echo "工作目录现存：$(ls -A "${RUNNER_WORKSPACE}/.." 2>/dev/null | tr '\n' ' ')"
+          nproc
+          cat /sys/fs/cgroup/memory.max 2>/dev/null || true
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 2 = 带上 PR merge commit 的第一亲本：ci-gates.sh 在 pull_request 下以 HEAD^1 作 ADR 两点比较基准。
+          fetch-depth: 2
+
+      # 金额舍位闸 baseline 要对照 origin/main 上那份清单（解析不了即 fail-closed）；
+      # 后续 affected / react-doctor 的基准是 origin/develop。浅取两支即可，不拉全历史。
+      - name: Fetch 对照分支（main / develop）
+        run: >-
+          git fetch --no-tags --depth=1 origin
+          +refs/heads/main:refs/remotes/origin/main
+          +refs/heads/develop:refs/remotes/origin/develop
+
+      # pnpm / Node / pnpm install（.github/actions/setup；自建 runner 不开 setup-node 缓存，pnpm store 在宿主卷）
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: 秒级闸（ci-gates.sh）
+        run: sh scripts/ci-gates.sh
+
+      - name: ci-ok 汇总闸红绿环
+        run: node scripts/ci-ok-fixtures.mjs
+
+      # typecheck / lint 按包跑之后，「有文件不归任何 task」= 漏检：每个 .ts 须被某个 tsconfig 覆盖，
+      # 每个 tsconfig / 可 lint 文件所在包的 check-types / lint 须走统一 runner（SIGLA-2502）。秒级。
+      - name: tsconfig 覆盖审计 + workspace task 一致性
+        run: node scripts/typecheck.mjs
+
+      # 缓存键漏输入 = 命中即假绿：inputs 须罩住包内全部跟踪文件、上游 workspace 包须经 ^transit 链入。
+      - name: turbo 缓存键审计
+        run: |
+          node scripts/turbo-cache-audit-fixtures.mjs
+          node scripts/turbo-cache-audit.mjs test
+          node scripts/turbo-cache-audit.mjs check-types
+          node scripts/turbo-cache-audit.mjs lint
+          node scripts/turbo-cache-audit.mjs i18n:check
+          node scripts/turbo-cache-audit.mjs export:ios
+
+      - name: CI 判定逻辑红绿环（affected 基准 / expo export / react-doctor 判红）
+        run: node scripts/ci-plan-fixtures.mjs
+
+  # ── typecheck / lint（SIGLA-2502，ADR-0308 §3 / §4）────────────────────
+  # 各 workspace 的 check-types / lint task（scripts/workspace-check-types.mjs / workspace-lint.mjs），turbo 调度 +
+  # 远程缓存。全量跑、不加 affected filter：两者的 inputs 含包外根文件（eslint.config.mjs / tsconfig.json /
+  # scripts/workspace-*.mjs 等），`--filter=...[base]` 按包归属判改动，只改这些根文件时选出 0 个 task（SIGLA-2505
+  # dry-run 实测）= 漏报；缓存键含这些文件，全量 + 缓存只重跑键变了的包，热跑 ~15s。
+  # 单 runner 5G：两者都 --concurrency=1（实测单包 anon 峰值 lint 3.7G / tsc 3.2G，再并发即超限）；
+  # 两个 runner 脚本都把 Node 堆上限压到 3584MB，超了以 heap OOM 报红而不是被 cgroup 静默杀掉。
+  # --continue：一个包红了其余照跑，一次 run 报全所有红。
+  typecheck:
+    name: typecheck
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout（全历史，无 blob）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: 内存采样
+        run: sh scripts/ci-runner/mem-peak.sh start
+
+      # pnpm / Node / pnpm install（.github/actions/setup；自建 runner 不开 setup-node 缓存，pnpm store 在宿主卷）
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: turbo run check-types
+        run: pnpm turbo run check-types --concurrency=1 --continue --summarize
+
+      # 每个 task 的缓存命中来源（远程缓存命中 = 回放日志，不执行）。
+      - name: 缓存命中
+        if: ${{ !cancelled() }}
+        # 红 run 里没跑到的 task 无 execution / 时间戳：守卫成「-」，列表照样完整。
+        # jq 出错不再静默吞掉（日志里看得到红步），但这是诊断步，不挡 job 结论。
+        continue-on-error: true
+        run: |
+          shopt -s nullglob
+          runs=(.turbo/runs/*.json)
+          if [ ${#runs[@]} -eq 0 ]; then echo "无 turbo run summary（test 步没跑到 --summarize）"; exit 0; fi
+          jq -r '.tasks[] | select(.command != "<NONEXISTENT>") | (.execution // {}) as $e | "\(.taskId) \(.cache.status // "-") source=\(.cache.source // "-") \(if ($e.startTime | type) == "number" and ($e.endTime | type) == "number" then "\($e.endTime - $e.startTime)ms" else "-" end)"' "${runs[@]}"
+
+      - name: 内存峰值
+        if: always()
+        run: sh scripts/ci-runner/mem-peak.sh report
+
+  lint:
+    name: lint
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout（全历史，无 blob）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: 内存采样
+        run: sh scripts/ci-runner/mem-peak.sh start
+
+      # pnpm / Node / pnpm install（.github/actions/setup；自建 runner 不开 setup-node 缓存，pnpm store 在宿主卷）
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # 只读：lint 不 --fix、不 prettier --write（gates 的 workspace task 一致性审计兜底）。
+      - name: turbo run lint
+        run: pnpm turbo run lint --concurrency=1 --continue --summarize
+
+      # 每个 task 的缓存命中来源（远程缓存命中 = 回放日志，不执行）。
+      - name: 缓存命中
+        if: ${{ !cancelled() }}
+        # 红 run 里没跑到的 task 无 execution / 时间戳：守卫成「-」，列表照样完整。
+        # jq 出错不再静默吞掉（日志里看得到红步），但这是诊断步，不挡 job 结论。
+        continue-on-error: true
+        run: |
+          shopt -s nullglob
+          runs=(.turbo/runs/*.json)
+          if [ ${#runs[@]} -eq 0 ]; then echo "无 turbo run summary（test 步没跑到 --summarize）"; exit 0; fi
+          jq -r '.tasks[] | select(.command != "<NONEXISTENT>") | (.execution // {}) as $e | "\(.taskId) \(.cache.status // "-") source=\(.cache.source // "-") \(if ($e.startTime | type) == "number" and ($e.endTime | type) == "number" then "\($e.endTime - $e.startTime)ms" else "-" end)"' "${runs[@]}"
+
+      - name: 内存峰值
+        if: always()
+        run: sh scripts/ci-runner/mem-peak.sh report
+
+  # ── build / react-doctor（SIGLA-2503）───────────────────
+  # affected 基准统一由 scripts/ci-plan.mjs 算：PR = 与目标分支的 merge-base；develop / main push =
+  # 上一个 ci-ok 绿的提交（读 workflow runs，故 react-doctor 额外给 `actions: read`）；找不到 = 全量。
+  # checkout 取全历史但不取 blob（`filter: blob:none`）：merge-base / 祖先判定 / turbo `[ref]` 只要提交与树；
+  # 整库 pack 1.7G，全量 blob 拉不起，用到旧版本文件内容时 git 按需补取。
+  # 单 runner 5G：每个 job 用 scripts/ci-runner/mem-peak.sh 记内存峰值，`--concurrency` 按它调。
+  # test（含按包分片 test-plan，SIG-100）已移到 nightly.yml，见文件头注。
+  build:
+    name: build（web 生产构建 + 按需 expo export）
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout（全历史，无 blob）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: 内存采样
+        run: sh scripts/ci-runner/mem-peak.sh start
+
+      # pnpm / Node / pnpm install（.github/actions/setup；自建 runner 不开 setup-node 缓存，pnpm store 在宿主卷）
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # 构建变量（公开值 + IPv4 优先）只在 scripts/build-web-ci.mjs 写一份，`pnpm check` 调同一条命令；
+      # 不引用任何部署 secret（ADR-0308 §7）。
+      - name: build:web
+        run: node scripts/build-web-ci.mjs
+
+      - name: build:prod-dev-strings（产物不得含 dev 后门串）
+        run: pnpm build:prod-dev-strings
+
+      # 交易首屏 gzip JS 预算 + bot 线程模块不进首屏（ADR-0331 §6）；读 build:web 产出的 manifest / bundle-stats
+      - name: arch:bundle-budget（交易首屏包体预算）
+        run: pnpm arch:bundle-budget
+
+      # 只验 JS bundle 能打出来（metro 解析 / 转译 / 内联 env），不做原生构建（ADR-0308 §7：原生仍走本地 skill）。
+      # 每轮都跑、交给 turbo 缓存判「要不要真打」：键 = mobile 包 + 上游 workspace 包（^transit）+ 根层依赖文件
+      # （lockfile / patches / catalog）+ EXPO_PUBLIC_*。旧的「对照上一个绿提交算 affected」漏根文件、且红 run
+      # 之后每轮都判受影响重打（~3 分钟）；缓存键没变就回放。
+      - name: expo export --platform ios（turbo 缓存）
+        env:
+          EXPO_PUBLIC_HL_NETWORK: testnet
+        run: pnpm turbo run export:ios --filter=mobile --summarize
+
+      - name: 内存峰值
+        if: always()
+        run: sh scripts/ci-runner/mem-peak.sh report
+
+  react-doctor:
+    name: react-doctor（增量）
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout（全历史，无 blob）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: 内存采样
+        run: sh scripts/ci-runner/mem-peak.sh start
+
+      # pnpm / Node / pnpm install（.github/actions/setup；自建 runner 不开 setup-node 缓存，pnpm store 在宿主卷）
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: affected 基准
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-plan.mjs base
+
+      # 离线（不调 score API、不做供应链联网扫描）；新增 error / warning 即红；无源码改动直接绿。
+      # 判据见 scripts/ci-react-doctor.mjs 头注释。
+      - name: react-doctor --scope changed
+        env:
+          BASE: ${{ steps.plan.outputs.doctor-base }}
+        run: node scripts/ci-react-doctor.mjs
+
+      - name: 内存峰值
+        if: always()
+        run: sh scripts/ci-runner/mem-peak.sh report
+
+  # 契约兼容（ADR-0319 §5，SIG-79）：本提交的 `/contract` 对线上还在跑的版本（目标网最近成功 Deployment 的 sha ∪ 支持窗口内的
+  # mobile / desktop 发布版本）做双向兼容；红了不许合。PR 到 main 比 mainnet，其余（PR 到 develop / push develop）比 testnet。
+  # 只读 GitHub Deployments，不碰任何部署 secret。
+  contract-compat:
+    name: contract-compat（契约兼容）
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      deployments: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          # 脚本按 sha 浅取线上版本时自带一次性认证头；checkout 再持久化一份会成双 Authorization，GitHub 回 400
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: 对线上版本跑契约兼容
+        run: >-
+          node scripts/release/contract-compat.mjs
+          --network ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && 'mainnet' || 'testnet' }}
+
+  # ADR-0308 §5：全部 fixtures / self-test 红绿环 + 只归 CI 的内容闸（清单与自动发现规则见脚本头注）。
+  # 单独成 job 而不是挂在 gates 尾部，免得拖慢秒级闸的红灯信号。每轮全跑：ESLint 规则红绿环走进程内、
+  # 关类型信息、样本不落盘的 linter（scripts/lib/eslint-fixture-linter.mjs），不再分 heavy 组按路径触发。
+  fixtures:
+    name: fixtures（闸的红绿环）
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # quote-gate 的 baseline self-test / fixtures 与 gates 同样对照 origin/main。
+      - name: Fetch 对照分支（main / develop）
+        run: >-
+          git fetch --no-tags --depth=1 origin
+          +refs/heads/main:refs/remotes/origin/main
+          +refs/heads/develop:refs/remotes/origin/develop
+
+      # pnpm / Node / pnpm install（.github/actions/setup；自建 runner 不开 setup-node 缓存，pnpm store 在宿主卷）
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: 闸的红绿环（fixtures / self-test / CI 专属内容闸）
+        run: node scripts/ci-fixtures.mjs
+
+  # 按路径触发的 job 由它判定要不要跑（ADR-0308 §5）。未触发 = skipped，ci-ok 按 CI_OK_PATH_GATED 放行。
+  changes:
+    name: changes（按路径分流）
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      key-vault: ${{ steps.filter.outputs.key-vault }}
+      workers: ${{ steps.filter.outputs.workers }}
+    steps:
+      # 全历史无 blob：push 时要对照「上一个 ci-ok 绿的提交」做 diff（只要提交与树）。
+      - name: Checkout（全历史，无 blob）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      # push 的对照基准与 test / build 同口径（scripts/ci-plan.mjs）：上一个 ci-ok 绿的提交，
+      # 被取消 / 红掉的提交的增量累积进来不漏。不给 base 时 paths-filter 在非默认分支（develop）上
+      # 对照的是与默认分支 main 的 merge-base，develop 领先 main 的全部改动都算进来，按路径 job 每次 push
+      # 都被判「有改动」（2026-11-17 实测：只改 .agents/ 的提交也触发了按路径 job）。
+      # base 为空（找不到绿提交）时退回 paths-filter 默认行为 = 宁可多跑。PR 走 API 对照目标分支，不看 base。
+      # ci-plan.mjs 只用 node 内置模块，不装依赖。
+      - name: Setup Node（不装依赖）
+        uses: ./.github/actions/setup
+        with:
+          install: "false"
+
+      - name: 对照基准
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-plan.mjs base
+
+      - name: Paths filter
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          base: ${{ steps.plan.outputs.base }}
+          filters: |
+            key-vault:
+              - "apps/mobile/modules/sigla-key-vault/rust/**"
+              # tests/native_strings.rs 对拍原生确认面文案目录
+              - "apps/mobile/modules/sigla-key-vault/i18n/**"
+              # 不含 ci.yml：别的 job 改 ci.yml 不该连带重跑 Rust（周定时兜底被调 workflow 本身）
+              - ".github/workflows/key-vault-rust.yml"
+            workers:
+              - "apps/bot/**"
+              - "apps/execution/**"
+              - "apps/strategy/**"
+              - "apps/server/**"
+              - "apps/turbo-cache/**"
+              # Worker 打包把 contexts / packages 打进产物，体积与禁用依赖闸要随之重跑
+              - "contexts/**"
+              - "packages/**"
+              - "pnpm-lock.yaml"
+              # 启动 CPU 预算闸本身（预算 / 测量口径改了要重跑）
+              - "scripts/check-worker-startup.mjs"
+              - ".github/workflows/ci.yml"
+
+  # mobile 密钥金库 Rust 核心：fmt / clippy / test / deny（托管 runner，权衡见被调 workflow 头注）。
+  key-vault-rust:
+    name: key-vault-rust
+    needs: [changes]
+    if: ${{ needs.changes.outputs.key-vault == 'true' }}
+    uses: ./.github/workflows/key-vault-rust.yml
+
+  # Worker 壳的产物闸（原 bot workflow，ADR-0188 §2.7）：agents 精确版本、wrangler types 漂移、打包体积 /
+  # 禁用依赖（testnet + mainnet）、DO 迁移只增不改；execution types 漂移与 DO 迁移只增不改（SIG-88）；strategy / turbo-cache types 漂移、
+  # server DO 迁移只增不改。
+  workers:
+    name: workers（bot / execution / strategy / server 产物闸）
+    needs: [changes]
+    if: ${{ needs.changes.outputs.workers == 'true' }}
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # pnpm / Node / pnpm install（.github/actions/setup；自建 runner 不开 setup-node 缓存，pnpm store 在宿主卷）
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: bot agents 精确版本
+        run: pnpm -F bot ci:agents-pin
+
+      - name: bot wrangler types 漂移
+        run: pnpm -F bot ci:types-drift
+
+      - name: bot 打包闸（wrangler deploy --dry-run，testnet + mainnet）
+        run: |
+          pnpm -F bot ci:bundle
+          pnpm -F bot ci:bundle --env mainnet
+
+      - name: Worker 启动 CPU 预算（bot / strategy / server，SIG-228）
+        # 产物在 Node 里同线程加载、量解析编译 + 顶层求值的 CPU，对合成基准取比值（换机器稳定）；超预算即红。
+        # Cloudflare 对启动 CPU 有硬上限，超了 versions upload 直接拒、release-testnet 整轮回退（脚本头注）。
+        run: pnpm workers:startup
+
+      - name: bot DO 迁移只增不改
+        # 直接调 vitest 要带 --configLoader runner（配置 import 工作区 TS，见 apps/bot/AGENTS.md「测试分层」）
+        run: pnpm -F bot exec vitest run --configLoader runner --project unit src/doMigrations.snapshot.test.ts
+
+      - name: execution wrangler types 漂移
+        run: pnpm -F execution ci:types-drift
+
+      - name: execution DO 迁移只增不改
+        run: pnpm -F execution exec vitest run --configLoader runner --project unit src/doMigrations.snapshot.test.ts
+
+      - name: strategy wrangler types 漂移
+        run: pnpm -F strategy ci:types-drift
+
+      - name: turbo-cache wrangler types 漂移
+        run: pnpm -F turbo-cache ci:types-drift
+
+      - name: server DO 迁移只增不改
+        run: pnpm -F server exec vitest run --project unit src/doMigrations.snapshot.test.ts
+
+  # 汇总：任一依赖非 success（failure / cancelled / skipped）即红；CI_OK_PATH_GATED 登记的按路径 job 例外，
+  # 它们 skipped 放行（`changes` 自身红时它们也会 skipped，但 changes 在 needs 里，照样拉红）。
+  # `!cancelled()` 而非 `always()`：整条 run 被 concurrency 取消时 ci-ok 跟着跳过（不是绿，部署不认），
+  # 不再占用唯一的 runner 去汇报一个注定的红。依赖单独超时 / 失败时 run 未被取消，ci-ok 照常跑并变红。
+  ci-ok:
+    name: ci-ok
+    needs:
+      [
+        gates,
+        typecheck,
+        lint,
+        build,
+        react-doctor,
+        contract-compat,
+        fixtures,
+        changes,
+        key-vault-rust,
+        workers,
+      ]
+    if: ${{ !cancelled() }}
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 5
+    steps:
+      - name: Checkout（只取汇总脚本）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts/ci-ok.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: 汇总
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          # 按路径触发的 job：改动没碰它们时 skipped 放行；真跑了 failure / cancelled 照样红。
+          CI_OK_PATH_GATED: key-vault-rust,workers
+        run: node scripts/ci-ok.mjs
+
+  # testnet 有序发布（ADR-0318 / ADR-0334，SIG-74）：develop push 且 ci-ok 绿 → 调 release.yml（自建 runner 打产物 → 托管 runner
+  # 按依赖序逐个上线确认、失败反序回退、记 GitHub Deployment）。发布不是质量门：ci-ok 不依赖它。Cloudflare token 只在被调用方的
+  # 托管 job 引用（scripts/release/secrets-gate.mjs 守），自建 runner 上的 job 一律不引用部署 secret（ADR-0308 §6 / §7）。
+  # 注意：它失败会让整条 run 红（调用 job 不支持 continue-on-error），ci-baseline 会据此报「基线红」——发布坏了本就该先修。
+  release-testnet:
+    name: release-testnet
+    needs: ci-ok
+    # 🔴 必须显式 `!cancelled()`：不写状态函数时 GitHub 默认补 `success()`，它看**传递**依赖——ci-ok 的上游里有按路径
+    # skipped 的 job（key-vault-rust / workers），整条链会跟着 skipped（旧 deploy-testnet 因此从没真跑过，SIG-74 实测）。
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' && needs.ci-ok.result == 'success' }}
+    permissions:
+      contents: read
+      actions: read
+      deployments: write
+    uses: ./.github/workflows/release.yml
+    with:
+      sha: ${{ github.sha }}
+    secrets: inherit

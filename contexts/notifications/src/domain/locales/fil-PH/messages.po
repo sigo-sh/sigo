@@ -1,0 +1,437 @@
+msgid ""
+msgstr ""
+"Language: fil-PH\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:227
+#~ msgid "Your model API key is out of credit. Routines are paused."
+#~ msgstr "Wala nang credit ang API key ng model mo. Naka-pause ang mga routine."
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:220
+#~ msgid "Your model API key stopped working. Routines are paused."
+#~ msgstr "Hindi na gumagana ang API key ng model mo. Naka-pause ang mga routine."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:550
+msgid "{connector} needs to be reconnected. A routine couldn’t use it."
+msgstr "Kailangang ikonekta ulit ang {connector}. Hindi ito nagamit ng isang routine."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:142
+msgid "{count} new messages"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:149
+msgid "{count} new messages: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:461
+msgid "{event} · {coin}"
+msgstr "{event} · {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:187
+msgid "{sender} mentioned you"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:194
+msgid "{sender} mentioned you: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:172
+msgid "{sender} replied to you"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:179
+msgid "{sender} replied: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:595
+msgid "A command on your computer finished. Your bot is reporting back."
+msgstr "Tapos na ang isang command sa computer mo. Iuulat ng bot mo ang resulta."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:601
+msgid "A command on your computer was stopped. Your bot is reporting back."
+msgstr "Itinigil ang isang command sa computer mo. Mag-uulat ang bot mo."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:404
+msgid "A computer logged out. Confirm to remove its access."
+msgstr "May computer na nag-log out. Kumpirmahin para alisin ang access nito."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:559
+msgid "A custom MCP server you added changed its tools. Review the changes before your bots can use them."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:656
+msgid "A routine on a custom endpoint wants to place an order. Every order on it needs your confirmation."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:585
+msgid "A routine stopped running because a skill it uses is off, deleted or unavailable. Open the routine to fix it."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:671
+msgid "A routine suggests a change to a paper deployment. Confirm it before it expires."
+msgstr "May routine na nagmumungkahi ng pagbabago sa isang paper deployment. Kumpirmahin ito bago mag-expire."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:649
+msgid "A routine used up its auto-trading budget. Confirm its next order."
+msgstr "Naubos na ng isang routine ang budget nito sa auto-trading. Kumpirmahin ang susunod nitong order."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:664
+msgid "A routine wants to place an order. Confirm it before it expires."
+msgstr "May routine na gustong maglagay ng order. Kumpirmahin ito bago mag-expire."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:679
+msgid "A routine wants to write to one of your connected services. Confirm it before it expires."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:569
+msgid "A skill was turned off because a safety check flagged its content. Review it in your skill library."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:249
+msgid "A strategy rule triggered for {coin}."
+msgstr "Na-trigger ang isang panuntunan ng diskarte para sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:612
+msgid "A webhook routine hit today’s limit and is turning signals away. If you didn’t expect this, regenerate its address."
+msgstr "Naabot ng isang webhook routine ang limit ngayong araw at tinatanggihan nito ang mga signal. Kung hindi mo ito inaasahan, gumawa ng bagong address nito."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:697
+msgid "A webhook signal came in and your routine traded on it."
+msgstr "May dumating na webhook signal at nag-trade ang routine mo batay rito."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:719
+msgid "A webhook signal came in, but your routine couldn’t finish. Open to see why."
+msgstr "May dumating na webhook signal, pero hindi natapos ng routine mo. Buksan para makita kung bakit."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:712
+msgid "A webhook signal came in. Your routine handled it without trading."
+msgstr "May dumating na webhook signal. Inasikaso ito ng routine mo nang hindi nagte-trade."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:704
+msgid "A webhook signal came in. Your routine tried to trade, but nothing went through."
+msgstr "May dumating na webhook signal. Sinubukang mag-trade ng routine mo, pero walang natuloy."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:576
+msgid "An imported skill was turned off. Add a catalog description in your skill library to turn it back on."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:500
+msgid "Bot data will be deleted in 7 days. Open the app to keep it."
+msgstr "Mabubura ang data ng bot sa loob ng 7 araw. Buksan ang app para panatilihin ito."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:486
+msgid "Bot is asleep. Open the app to resume."
+msgstr "Naka-sleep ang bot. Buksan ang app para ituloy."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:507
+msgid "Bot storage is full. New messages and routines are paused until you free up space."
+msgstr "Puno na ang storage ng Bot. Naka-pause ang mga bagong mensahe at routine hanggang magbakante ka ng espasyo."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:523
+msgid "Bot trading ends within 7 days. Renew it, or your {count, plural, one {# live strategy deployment} other {# live strategy deployments}} will pause."
+msgstr "Matatapos ang bot trading sa loob ng 7 araw. I-renew ito, kung hindi ay mapo-pause ang {count} live na deployment mo."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:517
+msgid "Bot trading ends within 7 days. Renew to keep your bots trading."
+msgstr "Matatapos ang bot trading sa loob ng 7 araw. I-renew para magpatuloy ang pag-trade ng mga bot mo."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:445
+msgid "Chat and all routines are paused."
+msgstr "Naka-pause ang chat at lahat ng routine."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:431
+msgid "Chat and its routines are paused."
+msgstr "Naka-pause ang chat at ang mga routine nito."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:325
+msgid "Closed a paper position in {coin}."
+msgstr "Nagsara ng paper position sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:116
+msgid "Confirm on your phone"
+msgstr "Kumpirmahin sa iyong phone"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:493
+msgid "Daily notification limit reached. New alerts stay in the thread."
+msgstr "Naabot na ang pang-araw-araw na limitasyon ng notification. Mananatili sa thread ang mga bagong alerto."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:736
+msgid "Funding alert"
+msgstr "Alerto sa funding"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:732
+msgid "Liquidation risk"
+msgstr "Panganib ng liquidation"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:265
+msgid "Live: 3 orders in a row in {coin} were rejected. Paused."
+msgstr "Live: 3 sunod-sunod na order sa {coin} ang na-reject. Naka-pause."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:223
+msgid "Live: an order in {coin} was partially filled."
+msgstr "Live: bahagyang natupad ang isang order sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:231
+msgid "Live: an order in {coin} was rejected. This signal was skipped."
+msgstr "Live: tinanggihan ang isang order sa {coin}. Nilaktawan ang signal na ito."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:215
+msgid "Live: closed a position in {coin}."
+msgstr "Live: nagsara ng posisyon sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:207
+msgid "Live: opened a position in {coin}."
+msgstr "Live: nagbukas ng posisyon sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:281
+msgid "Live: paused in {coin} because bot trading ends within 24 hours. Renew it to resume."
+msgstr "Live: naka-pause ang {coin} dahil matatapos ang bot trading sa loob ng 24 oras. I-renew ito para ituloy."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:290
+msgid "Live: paused in {coin} because bot trading was turned off. Cancel open entry orders on the exchange yourself."
+msgstr "Live: naka-pause ang {coin} dahil na-off ang bot trading. Ikaw na ang mag-cancel ng mga bukas na entry order sa exchange."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:300
+msgid "Live: paused in {coin} because you stopped bot trading. The position and exit orders stay; turn bot trading back on, then resume on your phone."
+msgstr "Live: naka-pause ang {coin} dahil itinigil mo ang bot trading. Mananatili ang position at mga exit order; i-on muli ang bot trading, saka ituloy sa phone mo."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:257
+msgid "Live: the {coin} position was changed outside this strategy. Paused."
+msgstr "Live: binago ang posisyon sa {coin} sa labas ng strategy na ito. Naka-pause."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:273
+msgid "Live: the outcome of an order in {coin} is unknown. Paused."
+msgstr "Live: hindi alam ang resulta ng isang order sa {coin}. Naka-pause."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:240
+msgid "Live: too many bot actions this minute. The {coin} entry is queued and will be placed shortly."
+msgstr "Live: masyadong maraming aksyon ng bot ngayong minuto. Nakapila ang pagpasok sa {coin} at ilalagay ito sa ilang sandali."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:734
+msgid "Margin ratio alert"
+msgstr "Alerto sa margin ratio"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:742
+msgid "New email"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:108
+msgid "New fill"
+msgstr "Bagong naisagawang trade"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:110
+msgid "New fill in {coin}"
+msgstr "Bagong naisagawang trade sa {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:130
+msgid "New message"
+msgstr "Bagong mensahe"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:317
+msgid "Opened a paper position in {coin}."
+msgstr "Nagbukas ng paper position sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:341
+msgid "Paused after 3 failed runs in a row. Fix the script to resume."
+msgstr "Naka-pause matapos pumalya nang 3 beses nang sunod-sunod. Ayusin ang script para ituloy."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:348
+msgid "Paused because the app wasn't opened for 30 days. Resume it in the app."
+msgstr "Naka-pause dahil hindi binuksan ang app nang 30 araw. Ituloy ito sa app."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:738
+msgid "Position changed"
+msgstr "Nagbago ang posisyon"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:730
+msgid "Price alert"
+msgstr "Alerto sa presyo"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:639
+msgid "Replied, but the reply couldn’t reach you on Telegram. Open to read it."
+msgstr "Sumagot na, pero hindi naipadala sa iyo ang sagot sa Telegram. Buksan para basahin."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:438
+msgid "Routines on the watch model are paused."
+msgstr "Naka-pause ang mga routine sa watch model."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:533
+msgid "Routines used their share of today’s usage and are paused. They resume on their own when usage resets. You can still chat."
+msgstr "Naubos na ng mga routine ang bahagi nila sa paggamit ngayong araw kaya naka-pause muna. Kusa silang magpapatuloy kapag na-reset ang paggamit. Puwede ka pa ring mag-chat."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:125
+msgid "Sent you a message request"
+msgstr "Nagpadala sa iyo ng message request"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:355
+msgid "Stopped: the drawdown limit was reached."
+msgstr "Itinigil: naabot ang limitasyon ng drawdown."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:309
+msgid "Stopped: the live position in {coin} was liquidated."
+msgstr "Itinigil: na-liquidate ang live na posisyon sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:362
+msgid "Stopped: the paper position in {coin} was liquidated."
+msgstr "Itinigil: na-liquidate ang paper position sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:630
+msgid "Telegram started chatting with your bots. If this wasn’t you, disconnect Telegram now."
+msgstr "Nagsimulang makipag-chat ang Telegram sa iyong mga bot. Kung hindi ikaw ito, idiskonekta ang Telegram ngayon."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:333
+msgid "The script failed on the latest {coin} candle."
+msgstr "Pumalya ang script sa pinakabagong {coin} candle."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:740
+msgid "Upcoming event"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:478
+msgid "Your {provider} account is out of credit."
+msgstr "Naubos ang credit ng {provider} account mo."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:470
+msgid "Your {provider} key stopped working."
+msgstr "Huminto sa paggana ang {provider} API key mo."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:621
+msgid "Your bot needs your confirmation for a request you made on Telegram. Confirm it before it expires."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:542
+msgid "Your bot wants to do something on your computer. Open to allow or decline."
+msgstr "May gustong gawin ang bot mo sa computer mo. Buksan para payagan o tanggihan."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:418
+msgid "Your computer is asking to change bot trading."
+msgstr "Humihiling ang iyong computer na baguhin ang bot trading."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:376
+msgid "Your computer is asking to enable trading."
+msgstr "Humihiling ang iyong computer na i-enable ang trading."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:411
+msgid "Your computer is asking to remove an API wallet."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:397
+msgid "Your computer is asking to stay logged in."
+msgstr "Humihiling ang iyong computer na manatiling naka-log in."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:390
+msgid "Your computer is asking to transfer funds."
+msgstr "Humihiling ang iyong computer na maglipat ng pondo."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:383
+msgid "Your computer is asking to withdraw."
+msgstr "Humihiling ang iyong computer na mag-withdraw."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:350
+msgid "Added to a paper position in {coin}."
+msgstr "Nagdagdag sa paper position sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:224
+msgid "Live: added to a position in {coin}."
+msgstr "Live: nagdagdag sa posisyon sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:232
+msgid "Live: reduced a position in {coin}."
+msgstr "Live: nagbawas ng posisyon sa {coin}."
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:358
+msgid "Reduced a paper position in {coin}."
+msgstr "Nagbawas ng paper position sa {coin}."

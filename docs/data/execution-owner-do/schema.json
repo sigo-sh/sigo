@@ -1,0 +1,1552 @@
+{
+  "store": "execution-owner-do",
+  "title": "ExecutionOwner DO",
+  "engine": "Cloudflare Durable Object SQLite（每所有者一实例）",
+  "migrationsDir": "contexts/trade-execution/src/infrastructure/sqlite/migrationSets.ts",
+  "migrations": [
+    {
+      "id": "runner",
+      "file": "runner"
+    },
+    {
+      "id": "trade_execution/1",
+      "file": "trade_execution/v1"
+    },
+    {
+      "id": "trade_execution/2",
+      "file": "trade_execution/v2"
+    },
+    {
+      "id": "trade_execution/3",
+      "file": "trade_execution/v3"
+    },
+    {
+      "id": "trade_execution/4",
+      "file": "trade_execution/v4"
+    }
+  ],
+  "digest": "sha256:1cd1a4dff404fe95",
+  "tables": [
+    {
+      "name": "schema_migrations",
+      "introducedIn": "runner",
+      "primaryKey": ["namespace", "version"],
+      "columns": [
+        {
+          "name": "namespace",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "runner"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "runner"
+        },
+        {
+          "name": "applied_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "runner"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "te_approvals",
+      "introducedIn": "trade_execution/2",
+      "primaryKey": ["approval_id"],
+      "columns": [
+        {
+          "name": "approval_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "bot_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "routine_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "source_deployment_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["kind IN ('venue_write', 'live_deployment')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "action",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "intent_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "intent_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(intent_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "preview_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["preview_json IS NULL OR json_valid(preview_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "source_run_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "source_tool_call_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "reason_codes_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(reason_codes_json) AND json_type(reason_codes_json) = 'array'"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "taint_sources_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'[]'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(taint_sources_json) AND json_type(taint_sources_json) = 'array'"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "skills_in_context_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'[]'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "json_valid(skills_in_context_json) AND json_type(skills_in_context_json) = 'array'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "deadline",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "status IN ('pending', 'approved', 'executed', 'failed', 'denied', 'expired')"
+          ],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "result_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["result_json IS NULL OR json_valid(result_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "decided_by",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["decided_by IN ('mobile', 'web', 'desktop', 'telegram', 'policy')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["version >= 0"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "resolved_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        }
+      ],
+      "checks": [
+        "(resolved_at IS NULL) = (status IN ('pending', 'approved'))",
+        "bot_id IS NOT NULL OR source_deployment_id IS NOT NULL"
+      ],
+      "indexes": [
+        {
+          "name": "te_approvals_one_pending_intent",
+          "origin": "index",
+          "unique": true,
+          "columns": ["bot_id", "intent_hash"],
+          "where": "status = 'pending' AND bot_id IS NOT NULL"
+        },
+        {
+          "name": "te_approvals_open",
+          "origin": "index",
+          "unique": false,
+          "columns": ["status", "deadline"],
+          "where": "status IN ('pending', 'approved')"
+        },
+        {
+          "name": "te_approvals_routine_policy",
+          "origin": "index",
+          "unique": false,
+          "columns": ["routine_id"],
+          "where": "decided_by = 'policy'"
+        },
+        {
+          "name": "te_approvals_strategy_write",
+          "origin": "index",
+          "unique": true,
+          "columns": ["source_deployment_id", "source_tool_call_id"],
+          "where": "source_deployment_id IS NOT NULL"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "te_audit_events",
+      "introducedIn": "trade_execution/2",
+      "primaryKey": ["seq"],
+      "columns": [
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "bot_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "approval_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "stage",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "detail_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(detail_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "te_audit_events_approval",
+          "origin": "index",
+          "unique": false,
+          "columns": ["approval_id", "seq"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "te_delegation_dek",
+      "introducedIn": "trade_execution/1",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["id = 1"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "dek_wrapped",
+          "type": "BLOB",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "kek_version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "te_delegation_removal_watch",
+      "introducedIn": "trade_execution/1",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["id = 1"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "network",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["network IN ('mainnet', 'testnet')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "address",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "since",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "te_delegations",
+      "introducedIn": "trade_execution/1",
+      "primaryKey": ["delegation_id"],
+      "columns": [
+        {
+          "name": "delegation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "venue",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "network",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["network IN ('mainnet', 'testnet')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "principal",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "delegate_address",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "scope",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "valid_until",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "status IN ('requested', 'submitted', 'active', 'revoking', 'revoked', 'expired')"
+          ],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "end_reason",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "end_reason IN ('request_expired', 'submit_rejected', 'validity_ended', 'rotated', 'revoked')"
+          ],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "key_ciphertext",
+          "type": "BLOB",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "key_nonce",
+          "type": "BLOB",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "request_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "request_attestation",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "request_expires_at",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "submission_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "submit_attempts",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["submit_attempts >= 0"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "submit_retry_at",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "expiry_notice_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "activated_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "submit_failure",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "submit_failure IS NULL OR submit_failure IN ('agent_limit_reached', 'rejected')"
+          ],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "submit_failure_at",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        }
+      ],
+      "checks": [
+        "(key_ciphertext IS NULL) = (key_nonce IS NULL)",
+        "(request_json IS NULL) = (request_expires_at IS NULL)",
+        "submission_json IS NULL OR submit_retry_at IS NOT NULL",
+        "submit_retry_at IS NULL OR request_json IS NOT NULL"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["delegate_address"],
+          "where": null
+        },
+        {
+          "name": "te_delegations_one_open_request",
+          "origin": "index",
+          "unique": true,
+          "columns": ["<expr>"],
+          "where": "request_json IS NOT NULL"
+        },
+        {
+          "name": "te_delegations_slot",
+          "origin": "index",
+          "unique": false,
+          "columns": ["venue", "network", "status"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "te_live_deployments",
+      "introducedIn": "trade_execution/3",
+      "primaryKey": ["grant_id"],
+      "columns": [
+        {
+          "name": "grant_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "deployment_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "network",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["network IN ('mainnet', 'testnet')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "script_version",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["status IN ('granted', 'live', 'retired')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "granted_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "expires_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "bound_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "retired_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        },
+        {
+          "name": "retire_reason",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["retire_reason IN ('expired', 'stopped', 'start_failed', 'revoked')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/3"
+        }
+      ],
+      "checks": [
+        "status != 'granted' OR (deployment_id IS NULL AND retired_at IS NULL)",
+        "status != 'live' OR (deployment_id IS NOT NULL AND bound_at IS NOT NULL AND retired_at IS NULL)",
+        "(status = 'retired') = (retired_at IS NOT NULL AND retire_reason IS NOT NULL)"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["deployment_id"],
+          "where": null
+        },
+        {
+          "name": "te_live_deployments_open",
+          "origin": "index",
+          "unique": false,
+          "columns": ["status"],
+          "where": "status != 'retired'"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "te_marks",
+      "introducedIn": "trade_execution/2",
+      "primaryKey": ["name"],
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "value_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(value_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": true
+    },
+    {
+      "name": "te_routine_trade_grants",
+      "introducedIn": "trade_execution/4",
+      "primaryKey": ["routine_id"],
+      "columns": [
+        {
+          "name": "routine_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/4"
+        },
+        {
+          "name": "budget_usd",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/4"
+        },
+        {
+          "name": "since",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/4"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/4"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": true
+    },
+    {
+      "name": "te_run_claims",
+      "introducedIn": "trade_execution/2",
+      "primaryKey": ["run_id"],
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "claims_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(claims_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/2"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": true
+    },
+    {
+      "name": "te_trading_policy",
+      "introducedIn": "trade_execution/1",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["id = 1"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "policy_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(policy_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "kill_switch_engaged",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["kill_switch_engaged IN (0, 1)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "kill_switch_changed_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "kill_switch_changed_by",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["kill_switch_changed_by IN ('mobile', 'web', 'desktop')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        }
+      ],
+      "checks": ["(kill_switch_changed_at IS NULL) = (kill_switch_changed_by IS NULL)"],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "te_venue_executions",
+      "introducedIn": "trade_execution/1",
+      "primaryKey": ["client_order_id"],
+      "columns": [
+        {
+          "name": "client_order_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "approval_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "leg",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["leg >= 0"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "bot_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": "提出它的 bot（不挂外键：bot 表不归本集；删 bot 时由组合根随 bot 行一起删）",
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "deployment_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "venue",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "network",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["network IN ('mainnet', 'testnet')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "account",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["status IN ('pending', 'submitted', 'settled', 'unresolved')"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "request_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["json_valid(request_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "outcome_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["outcome_json IS NULL OR json_valid(outcome_json)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "submitted_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/1"
+        },
+        {
+          "name": "routine_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/4"
+        },
+        {
+          "name": "auto",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["auto IN (0, 1)"],
+          "sqlComment": null,
+          "introducedIn": "trade_execution/4"
+        }
+      ],
+      "checks": [
+        "(outcome_json IS NULL) = (status IN ('pending', 'submitted'))",
+        "bot_id IS NOT NULL OR deployment_id IS NOT NULL"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["approval_id", "leg"],
+          "where": null
+        },
+        {
+          "name": "te_venue_executions_open",
+          "origin": "index",
+          "unique": false,
+          "columns": ["status"],
+          "where": "status IN ('pending', 'submitted')"
+        },
+        {
+          "name": "te_venue_executions_routine_auto",
+          "origin": "index",
+          "unique": false,
+          "columns": ["routine_id", "submitted_at"],
+          "where": "routine_id IS NOT NULL AND auto = 1"
+        },
+        {
+          "name": "te_venue_executions_submitted",
+          "origin": "index",
+          "unique": false,
+          "columns": ["network", "submitted_at"],
+          "where": "submitted_at IS NOT NULL"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    }
+  ],
+  "seed": {}
+}

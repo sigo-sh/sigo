@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · Appeal detail</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台申诉详情（BERTH-2317 第 1 批；PRD BERTH-2286 §H-3，ADR-0282 §5，ADR-0283 §5 / §7）：
+     左 = 申诉理由 + 原处置（谁 / 经哪个面 / 原因类别 / 期限 / 处置人备注）+ 治理审计里的被处置消息快照。右 = 时限 + 「接受后会发生什么」+ Accept & undo / Reject。
+     成立即撤销原处置并给样本打误判标（false positive）；按 ADR-0282 §5 消息被删 / 待审 → 恢复，禁言 / 封禁 / 社交撤权 → 解除。
+     移出本身没有可撤的状态（对方可自行再加入），接受 = 记误判。删消息成立照 ADR 画「恢复」（现行实现只能记误判，偏差见票面）。
+     原处置人打开（直链进来）= 409 APPEAL_REVIEWER_CONFLICT：只读，不给决定按钮。决定也要写备注（ADR-0283 §7 处置类原因必填）。打开即写 ops_access_log。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-ops-sidebar" theme="{{ theme }}" role="{{ role }}" active="appeals" hint-size="224px,100%"></dc-import>
+  <main style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:relative;flex-shrink:0">
+      <x-import component-from-global-scope="Berth.PageHeader" title="{{ pageTitle }}" subtitle="Appeal 01JCB2M8QW · submitted 5h ago" leading="{{ headerLeading }}" hint-size="100%,48px"></x-import>
+      <div style="position:absolute;top:0;right:var(--page-x);height:var(--page-header-h);display:flex;align-items:center"><dc-import name="web-ops-identity" theme="{{ theme }}" role="{{ role }}" hint-size="200px,32px"></dc-import></div>
+    </div>
+    <div role="note" class="type-label" style="flex-shrink:0;display:flex;align-items:center;gap:8px;margin:0 var(--page-x) 12px;padding:8px 12px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--info) 8%, transparent);box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--info) 24%, transparent)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--info)"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z"></path><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"></path></svg>
+      <span>Opening this appeal was recorded in the access log under your name.</span>
+    </div>
+
+    <div style="flex:1;min-height:0;display:flex;border-top:1px solid var(--hair)">
+      <div data-thin-scroll style="flex:1;min-width:0;overflow-y:auto;padding:20px var(--page-x) 32px;display:flex;flex-direction:column;gap:var(--section-gap)">
+        <section aria-labelledby="ap-why" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:baseline;gap:8px"><h2 id="ap-why" class="type-title" style="margin:0;font-weight:600">Why they’re appealing</h2><span class="type-label" style="color:var(--muted-foreground)">The only appeal allowed for this action</span></div>
+          <div style="display:flex;gap:10px;padding:var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+            <span aria-hidden="true" class="type-caption" style="width:32px;height:32px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--chart-3);color:var(--on-fill);font-weight:600">{{ who.initials }}</span>
+            <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><span class="type-label"><span style="font-weight:600">{{ who.name }}</span> <span style="color:var(--muted-foreground)">{{ who.handle }} · 5h ago</span></span><span class="type-body-lg">{{ appealText }}</span></span>
+          </div>
+        </section>
+
+        <section aria-labelledby="ap-orig" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:baseline;gap:8px"><h2 id="ap-orig" class="type-title" style="margin:0;font-weight:600">Original action</h2><span class="type-label" style="color:var(--muted-foreground)">From the governance audit</span></div>
+          <div style="display:flex;flex-direction:column;gap:14px;padding:var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+            <div style="display:grid;grid-template-columns:140px 1fr;row-gap:8px;column-gap:16px">
+              <sc-for list="{{ orig }}" as="f" hint-placeholder-count="6"><span class="type-label" style="color:var(--muted-foreground)">{{ f.label }}</span><span class="type-label" style="font-weight:{{ f.weight }}">{{ f.value }}</span></sc-for>
+            </div>
+            <sc-if value="{{ snapshot }}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:calc(var(--radius-container) - 3px);background:var(--fill-3)">
+                <span class="type-caption" style="color:var(--muted-foreground)">Message snapshot · ETH › #general · Nov 12, 14:01</span>
+                <span class="type-body" style="overflow-wrap:anywhere">{{ snapshot }}</span>
+              </div>
+            </sc-if>
+            <div style="display:flex;flex-direction:column;gap:2px;padding-left:12px;box-shadow:inset 2px 0 0 var(--border)"><span class="type-caption" style="color:var(--muted-foreground)">{{ actorNoteLabel }}</span><span class="type-body">{{ actorNote }}</span></div>
+            <sc-if value="{{ fromReport }}" hint-placeholder-val="{{ true }}"><a href="web-ops-report.dc.html" class="type-label" style="align-self:flex-start;display:inline-flex;align-items:center;gap:4px;color:var(--info)" style-hover="text-decoration:underline">Open the report it came from<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></a></sc-if>
+          </div>
+        </section>
+      </div>
+
+      <aside aria-label="Decision" data-thin-scroll style="width:340px;flex-shrink:0;overflow-y:auto;box-sizing:border-box;padding:20px var(--page-x) 32px 20px;border-left:1px solid var(--hair);display:flex;flex-direction:column;gap:16px">
+        <div style="display:grid;grid-template-columns:104px 1fr;row-gap:8px;column-gap:12px">
+          <sc-for list="{{ facts }}" as="f" hint-placeholder-count="3"><span class="type-label" style="color:var(--muted-foreground)">{{ f.label }}</span><span class="type-label" style="color:{{ f.fg }};font-weight:{{ f.weight }}">{{ f.value }}</span></sc-for>
+        </div>
+
+        <sc-if value="{{ conflict }}" hint-placeholder-val="{{ false }}">
+          <div role="note" style="display:flex;gap:8px;padding:10px 12px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--warning) 10%, transparent);box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--warning) 28%, transparent)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:var(--warning)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM12 8v4M12 16h.01"></path></svg><span style="display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">You made the original decision</span><span class="type-caption">Someone else has to review this appeal. You can read it, but not decide it.</span></span></div>
+        </sc-if>
+
+        <sc-if value="{{ decided }}" hint-placeholder-val="{{ false }}">
+          <div role="status" style="display:flex;gap:8px;padding:10px 12px;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:{{ decided.fg }}"><path d="{{ decided.icon }}"></path></svg><span style="display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">{{ decided.title }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ decided.body }}</span></span></div>
+        </sc-if>
+
+        <sc-if value="{{ canDecide }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:var(--radius-container);background:var(--fill-3)">
+            <span class="type-label" style="font-weight:600">If you accept</span>
+            <sc-for list="{{ effects }}" as="e" hint-placeholder-count="2"><span class="type-caption" style="display:flex;gap:6px"><span aria-hidden="true" style="color:var(--muted-foreground)">•</span><span>{{ e }}</span></span></sc-for>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ askReject }}" hint-size="100%,28px">Reject</x-import>
+            <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" onClick="{{ askAccept }}" hint-size="100%,28px">{{ acceptLabel }}</x-import>
+          </div>
+          <span class="type-caption" style="color:var(--muted-foreground)">Either way the appellant gets the result as a notice. This is final: they can’t appeal this action again.</span>
+        </sc-if>
+      </aside>
+    </div>
+
+    <sc-if value="{{ dlg }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--scrim)">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="ops-appeal-title" data-level="elevated" style="width:480px;max-height:calc(100% - 32px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <h3 id="ops-appeal-title" class="type-title" style="margin:0;font-weight:600">{{ dlg.title }}</h3>
+          <p class="type-body-lg" style="margin:0;color:var(--muted-foreground)">{{ dlg.body }}</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label for="ops-appeal-note" class="type-label" style="font-weight:500">Note</label>
+          <x-import component-from-global-scope="Berth.Textarea" id="ops-appeal-note" value="{{ note }}" on-change="{{ onNote }}" aria-invalid="{{ noteInvalid }}" placeholder="Why are you deciding this way? This goes into the audit log." rows="3" hint-size="100%,76px"></x-import>
+          <sc-if value="{{ noteError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">Add a note before you confirm.</span></sc-if>
+        </div>
+        <span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.foot }}</span>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ closeDlg }}" hint-size="72px,28px">Cancel</x-import>
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" onClick="{{ confirm }}" hint-size="140px,28px">{{ dlg.confirm }}</x-import>
+        </div>
+      </div>
+    </div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["reviewer","lead","access_admin"],"default":"reviewer"},"action":{"editor":"enum","options":["remove-message","hold","timeout","kick","ban","suspension"],"default":"remove-message"},"conflict":{"editor":"boolean","default":false},"decided":{"editor":"enum","options":["none","accepted","rejected"],"default":"none"},"dialog":{"editor":"enum","options":["none","accept","reject"],"default":"none"},"noteError":{"editor":"boolean","default":false}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+const SNAP = "Airdrop is live. @everyone send 0.1 ETH to claim-eth-drop.xyz and get 1 ETH back.";
+// 每种处置：[标题, 处置文字, 期限, 接受后效果[], 接受按钮, 接受后结果, 有消息快照]
+const A = {
+  "remove-message": ["Message removed", "Removed message", "—", ["The message is restored for everyone.", "The removal is marked as a false positive."], "Accept & undo", "Message restored and marked as a false positive.", true],
+  hold: ["Message held", "Held message for review", "—", ["The message shows normally again.", "The hold is marked as a false positive."], "Accept & undo", "Message restored and marked as a false positive.", true],
+  timeout: ["Timeout", "Timed out in ETH", "7 days · ends Nov 19", ["The timeout ends now and they can post again.", "It’s marked as a false positive."], "Accept & undo", "Timeout lifted and marked as a false positive.", false],
+  kick: ["Removed from group", "Removed from ETH", "—", ["Nothing to reverse: they can already join again.", "The removal is marked as a false positive."], "Accept", "Marked as a false positive. They can join again on their own.", false],
+  ban: ["Banned from group", "Banned from ETH", "Permanent", ["The ban is lifted and they can join again.", "It’s marked as a false positive."], "Accept & undo", "Ban lifted and marked as a false positive.", false],
+  suspension: ["Social access suspended", "Suspended social access", "30 days · ends Dec 12", ["They can post in DMs and groups again.", "It’s marked as a false positive."], "Accept & undo", "Social access restored and marked as a false positive.", false],
+};
+class Component extends DCLogic {
+  state = { dialog: null, note: null, noteError: null, decided: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const key = p.action ?? "remove-message";
+    const a = A[key] ?? A["remove-message"];
+    const conflict = !!(p.conflict ?? false);
+    const decidedKey = s.decided ?? (p.decided ?? "none");
+    const dialogKey = s.dialog ?? (p.dialog ?? "none");
+    const note = s.note ?? "";
+    const noteError = s.noteError ?? !!(p.noteError ?? false);
+    const fromReport = key === "remove-message" || key === "suspension";
+    const actor = conflict ? "Mia Chen (you)" : "Ana Ruiz";
+    const DEC = {
+      accepted: { title: "Accepted", body: `${a[5]} Decided by Mia Chen just now.`, icon: "M20 6 9 17l-5-5", fg: "var(--success)" },
+      rejected: { title: "Rejected", body: "The action stays. Decided by Mia Chen just now.", icon: "M18 6 6 18M6 6l12 12", fg: "var(--muted-foreground)" },
+    };
+    const D = {
+      accept: { title: `${a[4]}?`, body: a[3].join(" "), confirm: a[4], foot: "They see “Appeal accepted. This decision was reversed.”" },
+      reject: { title: "Reject this appeal?", body: "The action stays as it is.", confirm: "Reject", foot: "They see that the appeal was rejected. They can’t appeal this action again." },
+    };
+    const dl = D[dialogKey];
+    return {
+      theme: berthWebTheme(this), role: p.role ?? "reviewer",
+      pageTitle: `Appeal · ${a[0]}`,
+      headerLeading: React.createElement("a", { href: "web-ops-appeals.dc.html", "aria-label": "Back to appeals", title: "Back to appeals", style: { width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "var(--radius-control)", color: "var(--muted-foreground)" } },
+        React.createElement("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d: "m15 18-6-6 6-6" }))),
+      who: { initials: "PK", name: "Pump King", handle: "@pump_king" },
+      appealText: a[6] ? "This was a real partner airdrop, the link is their official site. I posted it to help people, not to scam anyone." : "I didn’t break any rule. I was arguing about a trade, that’s all.",
+      orig: [
+        { label: "Action", value: a[1], weight: 600 },
+        { label: "Duration", value: a[2], weight: 400 },
+        { label: "Reason category", value: "Scam", weight: 400 },
+        { label: "Decided by", value: actor, weight: 400 },
+        { label: "Through", value: "Ops console", weight: 400 },
+        { label: "When", value: "Nov 12, 14:20 UTC", weight: 400 },
+      ],
+      snapshot: a[6] ? SNAP : "",
+      actorNoteLabel: `${conflict ? "Your" : "Ana’s"} note`,
+      actorNote: "Phishing link to a fake claim page; 5 scam reports, matches the wallet-drainer pattern from last week.",
+      fromReport,
+      facts: [
+        { label: "Status", value: decidedKey === "none" ? "Open" : "Decided", fg: "var(--foreground)", weight: 600 },
+        { label: "Time left", value: decidedKey === "none" ? "66h 30m of 72h" : "—", fg: "var(--foreground)", weight: 400 },
+        { label: "Submitted", value: "5h ago · within 7 days", fg: "var(--foreground)", weight: 400 },
+      ],
+      conflict,
+      decided: DEC[decidedKey] ?? null,
+      canDecide: !conflict && decidedKey === "none",
+      effects: a[3], acceptLabel: a[4],
+      askAccept: () => this.setState({ dialog: "accept", note: null, noteError: null }),
+      askReject: () => this.setState({ dialog: "reject", note: null, noteError: null }),
+      dlg: dl ?? null,
+      note, onNote: e => this.setState({ note: e && e.target ? e.target.value : "", noteError: false }),
+      noteError, noteInvalid: noteError ? "true" : undefined,
+      closeDlg: () => this.setState({ dialog: "none", noteError: false }),
+      confirm: () => { if (!note.trim()) { this.setState({ noteError: true }); return; } this.setState({ dialog: "none", decided: dialogKey === "accept" ? "accepted" : "rejected" }); },
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# 沙箱模块的打包产物（scripts/build-sandbox.mjs 生成，不入库）
+src/sandbox/generated/
+
+# Cloudflare wrangler 本地状态（wrangler dev / 集成测试产物，不入库）
+.wrangler/

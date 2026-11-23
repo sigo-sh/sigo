@@ -1,0 +1,93 @@
+name: Security Audit
+
+# 依赖安全公告的定时探针（ADR-0333 §7，SIG-125）。
+#
+# 干什么：每周 / 每晚对 develop HEAD 跑 `pnpm audit --audit-level=high`，只报 high 与 critical。
+# 为什么单独一份、为什么不进 ci-ok / nightly-ok（ADR-0333 §7）：新公告是外部世界出的，与本仓改没改代码无关；
+#   它不是任何 PR 引入的，就不该拦 PR，也不该连带挡住修复版发布（ADR-0316 §6 里 nightly 红是挡部署的）。
+#   红的处置只有两条：Actions 失败通知 + job summary；开票走 docs/agents/issue-tracker.md 手动流程。
+# 忽略项：写在根 package.json 的 `pnpm.auditConfig.ignoreGhsas`，每条在 docs/agents/dependency-updates.md 登记理由与到期日。
+#
+# 只读公开的 npm 公告库，不引用任何 secret；跑在自建 runner（ADR-0308 §7）。
+# 定时与 nightly 同一时段（北京时间 02:23），但两者互不依赖：nightly 红了不影响这里，这里红了不影响发布。
+on:
+  schedule:
+    # 北京时间 02:23（UTC 18:23），与 nightly.yml 同时段：错开整点的 GitHub 定时排队高峰。
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 要审计的分支 / SHA（默认 develop）
+        required: false
+        default: develop
+
+# 同一时刻只留一条；手动补跑不打断在跑的那条。
+concurrency:
+  group: security-audit
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AUDIT_REF: ${{ inputs.ref || 'develop' }}
+
+jobs:
+  audit:
+    name: pnpm audit（high 以上）
+    runs-on: [self-hosted, linux, sigla]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.AUDIT_REF }}
+          fetch-depth: 1
+
+      # 只要 pnpm + Node：`pnpm audit` 读的是 pnpm-lock.yaml 与 npm 公告库，不装 node_modules。
+      - name: Setup（不装依赖）
+        uses: ./.github/actions/setup
+        with:
+          install: "false"
+
+      # --ignore-registry-errors：公告库抖动（5xx / 超时）不等于有漏洞，红只留给真公告。
+      # 退出码沿用 pnpm：0 = 无 high 以上，1 = 有；两种都写 summary，再把退出码原样交给 job 结论。
+      - name: pnpm audit
+        run: |
+          set +e
+          pnpm audit --audit-level=high --ignore-registry-errors --json >"$RUNNER_TEMP/audit.json"
+          code=$?
+          set -e
+          sha=$(git rev-parse HEAD)
+          {
+            echo "### security audit（\`${AUDIT_REF}\` @ \`${sha}\`）"
+            echo
+            if [ "$code" -eq 0 ]; then
+              echo "✅ 无 high / critical 公告（忽略项见 \`pnpm.auditConfig.ignoreGhsas\`）"
+            else
+              echo "❌ 有 high / critical 公告，逐条处置见 \`docs/agents/dependency-updates.md\`"
+              echo
+              echo "| 严重度 | 包 | 修复版本 | 引入路径（顶层） |"
+              echo "| --- | --- | --- | --- |"
+              jq -r '
+                .advisories // {}
+                | to_entries[]
+                | select(.value.severity == "high" or .value.severity == "critical")
+                | ((((.value.findings // [])[0].paths // [])[0]) // "") as $path
+                | "| \(.value.severity) | `\(.value.module_name)` | `\(.value.patched_versions // "")` | `\($path | split(">")[0:2] | join(">"))` |"
+              ' "$RUNNER_TEMP/audit.json" | sort -u
+              echo
+              echo '完整清单：本次 run 的 artifact「security-audit-json」（pnpm audit 的 JSON 输出）。'
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      # 完整 JSON 留给人工分诊：红绿都传（summary 表只列 high / critical 的首条路径）。
+      - name: 上传 audit JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-audit-json
+          path: ${{ runner.temp }}/audit.json
+          retention-days: 14
+          if-no-files-found: warn

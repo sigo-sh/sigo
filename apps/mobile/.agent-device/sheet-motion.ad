@@ -1,0 +1,48 @@
+# Sheet 开关回归：杠杆连续呈现 / 按钮取消 / 保证金模式 / 遮罩取消 / 下拉取消。
+# 前提：本 checkout 的 Metro 8081 已运行，iPhone 17 已装当前壳，语言 en-US。
+# 回放前用 dev-slot ios start 占用设备；本脚本只打开与取消，不提交任何交易或配置。
+# 动画平滑度另看原始录像；这些存在/离场断言不能证明没有掉帧。
+# 回放：pnpm exec agent-device replay apps/mobile/.agent-device/sheet-motion.ad --state-dir "$HOME/.agent-device"
+# 实时盘口会改变 AX 文档顺序；动作按稳定 testID 定位，不绑定录制时的节点序号。
+context platform=ios device="iPhone 17" kind=simulator theme=unknown
+open "pro.sigla.mobile.testnet" "sigla-testnet://market/ETH" --platform ios --metro-host 127.0.0.1 --metro-port 8081
+wait "label=\"Trade\"" 20000
+press "id=\"trade-leverage\" || role=\"button\" label=\"20×\" || label=\"20×\""
+wait "text" "Adjust Leverage" 5000
+press "id=\"sheet-header-close\" || role=\"button\" label=\"Close\" || label=\"Close\""
+wait "absent" "id=\"sheet-header-close\"" 5000
+press "id=\"trade-leverage\" || role=\"button\" label=\"20×\" || label=\"20×\""
+wait "text" "Adjust Leverage" 5000
+press "id=\"sheet-header-close\" || role=\"button\" label=\"Close\" || label=\"Close\""
+wait "absent" "id=\"sheet-header-close\"" 5000
+press "id=\"trade-margin-mode\" || role=\"button\" label=\"Cross\" || label=\"Cross\""
+wait "text" "ETH-USDC margin mode" 5000
+press "id=\"sheet-header-close\" || role=\"button\" label=\"Close\" || label=\"Close\""
+wait "absent" "id=\"sheet-header-close\"" 5000
+press "id=\"trade-leverage\" || role=\"button\" label=\"20×\" || label=\"20×\""
+wait "text" "Adjust Leverage" 5000
+press 30 200
+wait "absent" "id=\"sheet-header-close\"" 5000
+press "id=\"trade-leverage\" || role=\"button\" label=\"20×\" || label=\"20×\""
+wait "text" "Adjust Leverage" 5000
+gesture "pan" 201 476 0 340 350
+wait "absent" "id=\"sheet-header-close\"" 5000
+press "id=\"trade-leverage\" || role=\"button\" label=\"20×\" || label=\"20×\""
+wait "text" "Adjust Leverage" 5000
+press "id=\"sheet-header-close\" || role=\"button\" label=\"Close\" || label=\"Close\""
+wait "absent" "id=\"sheet-header-close\"" 5000
+# Reverse 确认必须开启：若用户关闭了确认，先失败，避免入口直接提交反手订单。
+press "label=\"Trade settings\""
+wait "id=\"reverse-confirmation-toggle-on\"" 5000
+press "id=\"sheet-header-close\""
+wait absent "id=\"sheet-header-close\"" 5000
+gesture pan 320 700 0 -300 350
+press "label=\"Reverse\""
+wait text "Confirm reverse" 5000
+press "id=\"sheet-header-close\""
+wait absent "id=\"sheet-header-close\"" 5000
+press "label=\"Reverse\""
+wait text "Confirm reverse" 5000
+press "id=\"sheet-header-close\""
+wait absent "id=\"sheet-header-close\"" 5000
+close

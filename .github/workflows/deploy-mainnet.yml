@@ -1,0 +1,94 @@
+name: Deploy mainnet
+
+# ADR-0308 §6 部署门（SIGLA-2508）：只能人工触发。大佬在 Actions 页面点 Run = 审批（Free 私有库没有 environment 审批人）。
+# 校验 main HEAD 的 `ci-ok` 为绿 → mainnet 全部 D1 迁移 → 快进 `deploy/mainnet`。
+# Workers Builds 的 mainnet 触发器只监听 `deploy/mainnet`；推 main 本身不触发任何部署。
+#
+# 🔒 跑在 GitHub 托管 runner；Cloudflare token 是仓库 secret，只在本 workflow 与 release.yml 的托管 job 引用（scripts/release/secrets-gate.mjs 守）。
+# dry_run=true：只做 ci-ok 校验、推进判定，列出将执行的迁移命令，不迁移、不推进。
+#
+# 🔒 受信代码 vs 数据：闸脚本与目标提交同为 main HEAD（不接受 sha 输入），入口由 `github.ref == main` 守住；
+# 仍显式校验目标在 origin/main 历史上，与 release.yml 同一道闸（deploy-advance verify），日后加 sha 输入时不会漏。
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只校验与列出迁移命令，不迁移、不推进 deploy/mainnet"
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-mainnet
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  advance:
+    name: 迁移 + 快进 deploy/mainnet
+    # 只从 main 触发：workflow 定义、迁移文件与被部署的提交是同一份。
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # 改 deploy/mainnet 的 ref
+      actions: read # ci-baseline 查 CI run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Checkout main HEAD
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      # pnpm / Node；只跑零依赖脚本与 pnpm dlx，不装依赖
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          install: "false"
+
+      - name: 记下目标提交
+        run: echo "SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: 校验目标提交在 main 上
+        run: node scripts/deploy-advance.mjs verify --sha "$SHA" --trusted origin/main
+
+      # main HEAD 最新一条 CI run 必须成功（= ci-ok 绿）；红 / 在跑 / 缺失 / 被取消都拒绝推进。
+      - name: 校验 ci-ok
+        run: node scripts/ci-baseline.mjs --sha "$SHA"
+
+      - name: 判定推进方式
+        id: plan
+        run: node scripts/deploy-advance.mjs plan --branch deploy/mainnet --sha "$SHA"
+
+      - name: mainnet D1 迁移（dry-run）
+        if: env.DRY_RUN == 'true'
+        run: node scripts/deploy-advance.mjs migrate mainnet --dry-run
+
+      - name: mainnet D1 迁移
+        if: env.DRY_RUN != 'true' && (steps.plan.outputs.action == 'create' || steps.plan.outputs.action == 'advance')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_MAINNET }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/deploy-advance.mjs migrate mainnet
+
+      - name: 快进 deploy/mainnet
+        if: env.DRY_RUN != 'true' && (steps.plan.outputs.action == 'create' || steps.plan.outputs.action == 'advance')
+        run: node scripts/deploy-advance.mjs apply --branch deploy/mainnet --sha "$SHA"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### deploy/mainnet"
+            echo "- 目标提交：\`${SHA:-未取到}\`（main HEAD）"
+            echo "- dry-run：${DRY_RUN}"
+            echo "- 判定：\`${{ steps.plan.outputs.action || '未到判定' }}\`"
+            echo "- 结果：${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

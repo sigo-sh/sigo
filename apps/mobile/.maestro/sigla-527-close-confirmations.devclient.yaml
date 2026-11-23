@@ -1,0 +1,141 @@
+# dev-client 专用：Confirmations 段补全的两行开关（SIGLA-527）——`Market close` / `Reverse position`
+# 的可见入口、两个方向都能切、下滑重开保持、杀进程冷启动仍在。
+#
+# 🔒 **本 flow 绝不下单、绝不平仓、绝不签名**：只读写本地偏好，全程不碰任何持仓动作按钮。
+# 「关掉 Market close 确认后点最终 CTA 直接落链」那条路是签名活路径，按仓库现状约束归人工 testnet QA。
+#
+# 正向语义提醒：store 存的是 `skip*`，设置面呈现的是「确认开着吗」，故这里断言的 `-on` = skip 为 false。
+name: Trade 平仓 / 反手确认偏好
+appId: pro.sigla.mobile.testnet
+---
+# sheet 是覆盖全屏的 modal，上一轮若留开会挡住本轮入口，故冷启动起手。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- extendedWaitUntil:
+    visible:
+      id: "tab-bot"
+    timeout: 60000
+
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-trigger"
+    timeout: 60000
+
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- assertVisible: "Confirmations"
+- assertVisible: "Market close"
+- assertVisible: "Reverse position"
+
+# 归零到默认「确认开着」：偏好跨重启保留，上一轮跑到哪里都不能决定本轮起点。
+# 开关是纯图形控件（无文本），当前值只能靠滑块 testID 的 -on/-off 后缀判。
+- runFlow:
+    when:
+      visible:
+        id: "market-close-confirmation-toggle-off"
+    commands:
+      - tapOn:
+          id: "market-close-confirmation-toggle"
+          retryTapIfNoChange: false
+- runFlow:
+    when:
+      visible:
+        id: "reverse-confirmation-toggle-off"
+    commands:
+      - tapOn:
+          id: "reverse-confirmation-toggle"
+          retryTapIfNoChange: false
+- assertVisible:
+    id: "market-close-confirmation-toggle-on"
+- assertVisible:
+    id: "reverse-confirmation-toggle-on"
+- takeScreenshot: 01-confirmations-three-rows-on
+
+# 各自关掉：就地反转，不弹二次确认、不离开 sheet、不产生任何提交；两行互不串台。
+- tapOn:
+    id: "market-close-confirmation-toggle"
+    retryTapIfNoChange: false
+- assertVisible:
+    id: "market-close-confirmation-toggle-off"
+- assertVisible:
+    id: "reverse-confirmation-toggle-on"
+- tapOn:
+    id: "reverse-confirmation-toggle"
+    retryTapIfNoChange: false
+- assertVisible:
+    id: "reverse-confirmation-toggle-off"
+# 同段的 Order confirmation 不受影响（本票不碰它）。
+- assertVisible:
+    id: "order-confirmation-toggle-on"
+- takeScreenshot: 02-both-confirmations-turned-off
+
+# 下滑关闭再重开：读回的是共享 store 的值，不是本地残留。
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "market-close-confirmation-toggle-off"
+    timeout: 5000
+- assertVisible:
+    id: "reverse-confirmation-toggle-off"
+
+# 杀进程冷启动：AsyncStorage 里的关闭态原样读回（hydration 门不会先按默认值抢跑）。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- extendedWaitUntil:
+    visible:
+      id: "tab-bot"
+    timeout: 60000
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-trigger"
+    timeout: 60000
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "market-close-confirmation-toggle-off"
+    timeout: 10000
+- assertVisible:
+    id: "reverse-confirmation-toggle-off"
+- takeScreenshot: 03-confirmations-off-survives-cold-start
+
+# 🔴 本票的核心：单向门闭合——sheet 里勾过「不再提示」之后，设置面能把确认**开回来**。
+# 改动前 `skipReverseConfirm` 只有 ReverseSheet 那个入口能关、没有任何入口能开。
+- tapOn:
+    id: "reverse-confirmation-toggle"
+    retryTapIfNoChange: false
+- assertVisible:
+    id: "reverse-confirmation-toggle-on"
+- tapOn:
+    id: "market-close-confirmation-toggle"
+    retryTapIfNoChange: false
+- assertVisible:
+    id: "market-close-confirmation-toggle-on"
+- takeScreenshot: 04-confirmations-reopened-from-settings
+
+# 复位现场：两行都停在默认「确认开着」，给下一轮与人工 QA 一个确定起点。
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000

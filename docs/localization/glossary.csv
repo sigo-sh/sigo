@@ -1,0 +1,31 @@
+term,definition,translation_rule
+Sigla,Product and Hyperliquid builder,Never translate
+Hyperliquid,Underlying exchange protocol,Never translate
+Polymarket,Prediction-market protocol,Never translate
+pUSD,Polymarket collateral token,Never translate and never replace with USDC
+USDC,USD Coin token,Never translate
+HYPE,Hyperliquid token ticker,Never translate
+PnL,Profit and loss,Keep the acronym PnL in compact trading UI; explain locally only in long help copy
+TP/SL,Take-profit and stop-loss controls,Keep TP/SL in compact UI; translate the expanded terms
+TWAP,Time-weighted average price order,Keep TWAP
+APR,Annual percentage rate,Keep APR
+TVL,Total value locked,Keep TVL
+Long,Position benefiting from a price rise,Use the locale's standard derivatives-trading term
+Short,Position benefiting from a price fall,Use the locale's standard derivatives-trading term
+Market order,Order that executes against available liquidity,Use the standard local trading term; do not translate Market as prediction market
+Limit order,Order constrained by a limit price,Use the standard local trading term
+Live,In-progress / real-time state marker,Translate as live / in progress; never as biologically alive or as a greeting
+Take Market,Hyperliquid trigger-market order in the take-profit direction,Translate as take-profit market order; never as stop order
+Stop Market,Hyperliquid trigger-market order in the stop-loss direction,Translate as stop-loss market order
+Cross margin,All cross positions share account collateral,Use the locale's derivatives term
+Isolated margin,Only assigned margin backs the position,Use the locale's derivatives term
+Liquidation,Protocol process after maintenance-margin breach,Do not imply every liquidation forfeits all collateral
+Maintenance margin,Minimum equity requirement before liquidation,Use a precise financial term
+Builder fee,Hyperliquid fee on eligible fills sent by Sigla,The user is not the builder; fee applies to fills
+API wallet,Delegated Hyperliquid trading signer,Do not translate as a generic bot or claim it can only place orders
+Master wallet,User wallet required for transfers and withdrawals,Distinguish from API wallet
+Outcome token,ERC-1155 token representing a prediction outcome,Do not call it a share when permission or redemption precision matters
+Resolution,Determination of a prediction-market result,Distinguish from token redemption
+Redeem,Explicit operation exchanging winning outcome tokens for pUSD,Do not imply automatic settlement
+Slippage,Execution-price difference caused by liquidity,Use the locale's standard trading term
+Filled notional,Notional value actually filled,Do not translate as submitted order value

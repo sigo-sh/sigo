@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Bot · Choose model</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; z-index: 0; pointer-events: none"><dc-import name="mobile-bot-models" theme="{{ theme }}" state="{{ bgState }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-bot-models.dc.html" aria-label="Close" style="position: absolute; inset: 0; z-index: 1; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" data-surface="grouped" aria-label="Choose model" style="box-shadow: var(--elevation-modal); position: absolute; z-index: 2; left: 0; right: 0; top: 64px; bottom: 0; overflow-y: auto; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative"><dc-import name="MobileSheetHeader" title="{{ slotTitle }}"  hint-size="100%,52px"></dc-import><a href="mobile-bot-models.dc.html" aria-label="Close" style="position: absolute; right: 16px; top: 4px; width: 44px; height: 44px"></a></div>
+<div style="padding: 8px 16px 0; display: flex; flex-direction: column; gap: 14px"><sc-if value="{{ switching }}" hint-placeholder-val="{{ false }}"><span role="status" style="padding: 0 16px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-foreground)"><dc-import name="MobileSpinner" tone="neutral" hint-size="20px,20px"></dc-import>Checking Kimi K3.1 Pro with your key…</span></sc-if><sc-if value="{{ failed }}" hint-placeholder-val="{{ false }}"><span role="alert" style="padding: 0 16px; font-size: 13px; line-height: 18px; color: var(--short)">{{ failText }}</span></sc-if>
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="4"><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--muted-foreground)"><dc-import name="MobileProviderLogo" provider="{{ g.id }}" size="18" hint-size="18px,18px"></dc-import>{{ g.name }}</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><sc-for list="{{ g.items }}" as="i" hint-placeholder-count="2"><div role="option" aria-selected="{{ i.on }}" style="display: flex; align-items: center; min-height: 44px; padding: 0 16px; border-bottom: 1px solid var(--hair); font-size: 16px"><span style="flex: 1">{{ i.m }}</span><sc-if value="{{ i.on }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIcon" icon-name="checkmark" size="18" color="var(--info)" hint-size="18px,18px"></dc-import></sc-if></div></sc-for></div><sc-if value="{{ g.hasNote }}" hint-placeholder-val="{{ false }}"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">{{ g.note }}</span></sc-if></div></sc-for></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "slot": {"editor": "enum", "options": ["chat", "watch"], "default": "watch"}, "status": {"editor": "enum", "options": ["idle", "switching", "failed"], "default": "idle"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+// 服务商目录（画稿用的展示数据）：名称 / 一句话说明 / 取 key 地址 / key 发往的域名 / 上限提示 / 编程套餐说明 / 余额能力（ADR-0241、BERTH-1987 FINDINGS §5）
+const PROVIDERS = {
+  anthropic: { name: 'Anthropic', desc: 'Claude models, direct from Anthropic.', keyHost: 'platform.claude.com', hosts: 'api.anthropic.com', cap: 'Set a spend limit on a workspace, then create this key in it. The default workspace can’t have a limit.', coding: '', balance: '', model: 'Claude Sonnet 5.5' },
+  openai: { name: 'OpenAI', desc: 'GPT models, direct from OpenAI.', keyHost: 'platform.openai.com', hosts: 'api.openai.com', cap: 'Set a hard limit on a project, then create this key in it. Limits can take a while to apply.', coding: '', balance: '', model: 'GPT-6.1 Sol' },
+  openrouter: { name: 'OpenRouter', desc: 'One key for models from many makers.', keyHost: 'openrouter.ai', hosts: 'openrouter.ai', cap: 'Set a spending limit on this key when you create it.', coding: '', balance: '$18.50', model: 'Claude Sonnet 5.5' },
+  deepseek: { name: 'DeepSeek', desc: 'DeepSeek V4 models at low cost.', keyHost: 'platform.deepseek.com', hosts: 'api.deepseek.com', cap: 'Only top up a small amount. DeepSeek doesn’t document a hard spending limit.', coding: '', balance: '$4.21', model: 'DeepSeek V4 Pro' },
+  kimi: { name: 'Kimi', desc: 'Kimi K3 models from Moonshot AI.', keyHost: 'platform.kimi.ai', hosts: 'api.moonshot.ai, api.moonshot.cn', cap: 'Set a project budget on Kimi’s platform. Kimi doesn’t say usage stops at the budget, so keep your balance small too.', coding: 'Use a pay-as-you-go key from Kimi’s platform. Kimi Code subscription keys won’t work.', balance: '¥36.80', region: 'China', model: 'Kimi K3.1 Pro' },
+  glm: { name: 'GLM', desc: 'GLM models from Z.ai.', keyHost: 'z.ai', hosts: 'api.z.ai, open.bigmodel.cn', cap: 'Only top up a small amount. GLM doesn’t document a hard spending limit.', coding: 'Use a pay-as-you-go key. GLM Coding Plan keys won’t work.', balance: '', model: 'GLM-5.3' },
+};
+const LIST_ORDER = ['anthropic', 'openai', 'openrouter', 'deepseek', 'kimi', 'glm'];
+const CUSTOM = { name: 'My vLLM', host: 'llm.example.com', url: 'https://llm.example.com/v1', models: 'qwen3-72b, glm-5.3-local' };
+// 用到这把 key 的槽才暂停（ADR-0241 §2）；不静默回落
+const pError = (form, P, replace) => ({
+  invalidKey: P.name + ' rejected this key. Check that you copied all of it, or create a new one.',
+  outOfCredit: 'This key works, but the account is out of credit. Top up with ' + P.name + ', then try again.',
+  codingPlan: 'This is a coding plan key. Bots need a pay-as-you-go key, so create one on ' + P.keyHost + '.',
+  forbidden: P.name + ' blocked the request because your organization has an IP allowlist. Berth’s addresses change, so turn the allowlist off and try again.',
+  timeout: P.name + ' didn’t respond in 30 seconds. Try again.',
+})[form] || '';
+const connectVals = (p) => {
+  const id = PROVIDERS[p.provider] ? p.provider : 'kimi';
+  const P = PROVIDERS[id];
+  const form = p.form ?? 'idle';
+  const replace = !!p.replace;
+  const err = pError(form, P, replace);
+  const verifying = form === 'verifying';
+  const filled = form !== 'idle';
+  const cf = p.customForm ?? 'idle';
+  const urlError = ({ badUrl: 'Use an https:// address. IP addresses and private networks aren’t allowed.', unresolved: 'Couldn’t resolve this address, or it isn’t allowed. Check it and try again.', redirect: 'This address redirects. Enter the final address.' })[cf] || '';
+  const customKeyError = cf === 'keyRejected' ? 'This endpoint rejected the key. Check it and try again.' : '';
+  const modelsError = cf === 'noTools' ? 'qwen3-72b didn’t call a tool in the test. Bots need tool calling, so pick another model.' : '';
+  const cVerifying = cf === 'verifying';
+  const cReady = cf === 'models' || cf === 'manual' || cf === 'noTools' || cVerifying;
+  const isCustomDone = p.provider === 'custom';
+  const first = p.first ?? true;
+  return {
+    pid: id, pName: P.name, pDesc: P.desc,
+    pTitle: (replace ? 'Replace ' : 'Connect ') + P.name,
+    keyLink: 'Get an API key on ' + P.keyHost,
+    hasCoding: !!P.coding, coding: P.coding, cap: P.cap,
+    pSecurity: 'Stored encrypted on Berth’s servers so routines can run while you’re offline. It’s never shown again and is only sent to ' + P.hosts + '.',
+    keyValue: filled ? '••••••••••••••••3f9a' : '', keyEmpty: !filled, keyFilled: filled,
+    hasKeyError: !!err, keyError: err, keyOk: !err,
+    replaceNote: replace ? 'Your current key keeps working until the new one passes.' : '', isReplace: replace,
+    verifying, notVerifying: !verifying, verifyLabel: verifying ? 'Verifying…' : 'Verify and connect', verifyOff: !filled || verifying,
+    // 自定义端点
+    cNameValue: filled || cf !== 'idle' ? CUSTOM.name : '', cUrlValue: cf === 'idle' ? '' : (cf === 'badUrl' ? 'http://192.168.1.20:8000/v1' : CUSTOM.url),
+    cKeyValue: cf === 'idle' || cf === 'badUrl' ? '' : '••••••••••••••••a71c',
+    hasUrlError: !!urlError, urlError, hasCustomKeyError: !!customKeyError, customKeyError,
+    modelsHint: cf === 'idle' || cf === 'badUrl' || cf === 'unresolved' || cf === 'redirect' || cf === 'keyRejected', discovering: cf === 'discovering',
+    modelsList: cf === 'models' || cf === 'noTools' || cVerifying, modelsManual: cf === 'manual',
+    models: [['qwen3-72b', true], ['glm-5.3-local', cf !== 'noTools'], ['bge-m3', false], ['whisper-large', false]].map(([mid, on]) => ({ mid, on, off: !on, fill: on ? 'var(--info)' : 'var(--fill-2)' })),
+    hasModelsError: !!modelsError, modelsError,
+    cVerifyLabel: cVerifying ? 'Testing…' : 'Test and connect', cVerifyOff: !cReady || cVerifying,
+    // 连接成功
+    doneTitle: (isCustomDone ? CUSTOM.name : P.name) + ' connected',
+    hasRegion: !isCustomDone && !!P.region, region: P.region || '',
+    doneBody: first ? 'Chat and watch models now use ' + (isCustomDone ? 'qwen3-72b' : P.model) + '. Change them under Models in use.' : 'Your current models didn’t change. Pick ' + (isCustomDone ? CUSTOM.name : P.name) + ' under Models in use to start using it.',
+    isCustomDone, doneIsPreset: !isCustomDone,
+  };
+};
+const listRows = (connected) => LIST_ORDER.map((id) => {
+  const c = connected[id];
+  return { id, name: PROVIDERS[id].name, desc: PROVIDERS[id].desc, connected: !!c, status: c === 'bad' ? 'Not working' : 'Connected', statusColor: c === 'bad' ? 'var(--warning)' : 'var(--success)' };
+});
+const MODEL_GROUPS = [
+  { id: 'anthropic', name: 'Anthropic', models: ['Claude Sonnet 5.5', 'Claude Haiku 5.5', 'Claude Opus 5.5'] },
+  { id: 'kimi', name: 'Kimi', models: ['Kimi K3.1 Pro'] },
+  { id: 'deepseek', name: 'DeepSeek', models: ['DeepSeek V4 Pro', 'DeepSeek Flash'] },
+  { id: 'custom', name: 'My vLLM', note: 'Not tested by Berth. Every order needs your confirmation.', models: ['qwen3-72b', 'glm-5.3-local'] },
+];
+const slotGroups = (picked, without) => MODEL_GROUPS.filter((g) => g.id !== without).map((g) => ({ ...g, hasNote: !!g.note, items: g.models.map((m) => ({ m, on: m === picked, off: m !== picked })) }));
+// 模型区各状态的展示值：hosted* 全程不出现模型名与金额（ADR-0239 §3）
+const sectionVals = (state) => {
+  const hosted = state === 'hosted' || state === 'hostedExhausted';
+  const off = state === 'off';
+  const bad = ({ watchInvalid: 'deepseek', outOfCredit: 'deepseek', chatInvalid: 'anthropic' })[state];
+  const credit = state === 'outOfCredit';
+  const row = (id, name, meta) => {
+    const isBad = bad === id;
+    const statusText = off ? 'Key kept · not in use' : isBad ? (credit ? 'Out of credit · since 10:42' : 'Not working · since 10:42') : 'Connected';
+    return { id, name, statusText, meta: off || isBad ? '' : meta, hasMeta: !off && !isBad && !!meta, statusColor: off ? 'var(--text-3)' : isBad ? 'var(--warning)' : 'var(--success)', dim: off ? '0.6' : '1', isBad, tested: id !== 'custom', untested: id === 'custom' };
+  };
+  const rows = [row('anthropic', 'Anthropic', ''), row('kimi', 'Kimi', 'China · Balance ¥36.80'), row('deepseek', 'DeepSeek', 'Balance $4.21'), row('custom', 'My vLLM', 'llm.example.com')];
+  const pausedChat = state === 'chatInvalid', pausedWatch = state === 'watchInvalid' || credit;
+  const alert = ({
+    watchInvalid: ['Your DeepSeek key stopped working', 'DeepSeek rejected the key at 10:42. The watch model and 2 routines are paused. Chat still works.'],
+    outOfCredit: ['Your DeepSeek account is out of credit', 'DeepSeek stopped at 10:42. The watch model and 2 routines are paused. Chat still works.'],
+    chatInvalid: ['Your Anthropic key stopped working', 'Anthropic rejected the key at 10:42. Chat and 1 routine are paused. Routines on the watch model still run.'],
+  })[state];
+  return {
+    hosted, byok: !hosted, off, on: !hosted && !off, exhausted: state === 'hostedExhausted',
+    rows, hasAlert: !!alert, alertTitle: alert ? alert[0] : '', alertBody: alert ? alert[1] : '',
+    alertAction: credit ? 'Top up with DeepSeek' : 'Replace key',
+    alertProvider: bad || 'deepseek',
+    chatValue: state === 'customSlot' ? 'qwen3-72b' : 'Claude Sonnet 5.5', chatFrom: state === 'customSlot' ? 'My vLLM' : 'Anthropic', chatLogo: state === 'customSlot' ? 'custom' : 'anthropic',
+    chatPaused: pausedChat, chatOk: !pausedChat, chatStatus: pausedChat ? 'Paused · Key not working' : state === 'customSlot' ? 'Every order needs your confirmation' : 'For chat and most routines',
+    chatStatusColor: pausedChat ? 'var(--warning)' : 'var(--muted-foreground)',
+    watchValue: 'DeepSeek Flash', watchFrom: 'DeepSeek', watchPaused: pausedWatch,
+    watchStatus: pausedWatch ? (credit ? 'Paused · Out of credit' : 'Paused · Key not working') : 'For routines that run often',
+    watchStatusColor: pausedWatch ? 'var(--warning)' : 'var(--muted-foreground)',
+    switching: state === 'switching', switchFailed: state === 'switchFailed', chatSwitching: state === 'switching',
+    switchError: 'Couldn’t switch to Kimi K3.1 Pro. Kimi didn’t respond, so chat stays on Claude Sonnet 5.5.',
+    slotOpen: state === 'slotOpen', groups: slotGroups('DeepSeek Flash'),
+  };
+};
+const manageVals = (p) => {
+  const custom = p.provider === 'custom';
+  const id = custom ? 'deepseek' : (PROVIDERS[p.provider] ? p.provider : 'deepseek');
+  const P = PROVIDERS[id];
+  const kc = p.keyCase ?? 'connected';
+  const bad = kc === 'invalid' || kc === 'outOfCredit';
+  return {
+    logoId: custom ? 'custom' : id, mName: custom ? CUSTOM.name : P.name, custom, preset: !custom,
+    mStatus: kc === 'checking' ? 'Checking…' : kc === 'invalid' ? 'Not working · since 10:42' : kc === 'outOfCredit' ? 'Out of credit · since 10:42' : 'Connected · checked today 08:00',
+    mStatusColor: kc === 'checking' ? 'var(--muted-foreground)' : bad ? 'var(--warning)' : 'var(--success)',
+    mBad: bad, mBadText: kc === 'outOfCredit' ? 'This account is out of credit. Top up with ' + P.name + ', then check again. Routines resume on their own.' : (custom ? CUSTOM.name : P.name) + ' rejected this key at 10:42. Replace it. Routines resume on their own.',
+    hasRegion: !custom && !!P.region, region: P.region || '',
+    hasBalance: !custom && !!P.balance, balance: P.balance, noBalance: !custom && !P.balance, balanceLink: 'Check on ' + P.keyHost,
+    keyMask: '••••3f9a', cap: P.cap, hosts: custom ? CUSTOM.host : P.hosts,
+    url: CUSTOM.url, modelList: CUSTOM.models, checkLabel: kc === 'checking' ? 'Checking…' : 'Check again', checkOff: kc === 'checking',
+    keyHost: P.keyHost,
+  };
+};
+const removeVals = (p) => {
+  const rc = p.removeCase ?? 'inUse';
+  const inUse = rc === 'inUse';
+  const picked = inUse && !!p.picked;
+  return {
+    rTitle: rc === 'last' ? 'Disconnect your last key?' : 'Disconnect DeepSeek?', inUse, last: rc === 'last', unused: rc === 'unused',
+    rBody: rc === 'last' ? 'Bots go back to the daily usage limit. The key is deleted from Berth, so you’d need to add it again.' : inUse ? 'The watch model uses this key. Pick a replacement before you disconnect. The key is deleted from Berth.' : 'No model uses this key, so nothing changes for your bots. The key is deleted from Berth.',
+    rGroups: slotGroups(picked ? 'Claude Haiku 5.5' : '', 'deepseek'), rOff: inUse && !picked, rLabel: 'Disconnect',
+  };
+};
+
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 使用的模型：按服务商分组，无付费方标签；改槽重新验活，进行中与失败都在 sheet 内说明
+    const watch = (this.props.slot ?? 'watch') === 'watch';
+    const st = this.props.status ?? 'idle';
+    return { theme: berthTheme(this), yes: true, no: false, bgState: 'connected', slotTitle: watch ? 'Watch model' : 'Chat model', groups: slotGroups(watch ? 'DeepSeek Flash' : 'Claude Sonnet 5.5'), switching: st === 'switching', failed: st === 'failed', failText: 'Couldn’t switch to Kimi K3.1 Pro. Kimi didn’t respond, so this model stays as it was.' };
+  }
+}
+</script>
+</body>
+</html>

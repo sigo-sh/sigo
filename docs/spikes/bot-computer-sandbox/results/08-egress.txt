@@ -1,0 +1,19 @@
+{"ok":true,"workerMs":785,"colo":"NRT","r":{"registerMs":19}}
+-- ca
+True 1 43 | total 4 / drwxr-xr-x 1 root root  56 Nov  8 13:32 . / drwxr-xr-x 1 root root  10 Nov  8 13:32 .. / -rw-r--r-- 1 root root 648 Nov  8 13:32 cloudflare-containers-ca.crt / tail: cannot open '/tmp/ca.log' for reading: No such file or directory / 0 / 
+-- inject
+True 60 177 | curl: (60) SSL certificate problem: self-signed certificate in certificate chain / More details here: https://curl.se/docs/sslcerts.html /  / curl failed to verify the legitimacy of the server and therefore could not / establish a secure connection to it. To learn more about this situation and / how to fix it, please visit the webpage mentioned above. / 
+-- blocked
+True 0 74 | curl: (60) SSL certificate problem: self-signed certificate in certificate chain / More details here: https://curl.se/docs/sslcerts.html /  / curl failed to verify the legitimacy of the server and therefore could not / establish a secure connection to it. To learn more about this situation and / how to fix it, please visit the webpage mentioned above. / 000 / 403
+-- rawip
+True 0 35 | 000
+-- nonhttp
+True 0 8015 | closed / 
+-- npm
+True 0 73297 | npm ERR! A complete log of this run can be found in: / npm ERR!     /root/.npm/_logs/2026-11-08T13_32_48_737Z-debug-0.log / 
+-- pip
+True 1 13410 | ERROR: Could not find a version that satisfies the requirement six (from versions: none) / ERROR: No matching distribution found for six / Traceback (most recent call last): /   File "<string>", line 1, in <module> /     import six;print(six.__version__) /     ^^^^^^^^^^ / ModuleNotFoundError: No module named 'six' / 
+-- git
+True 128 141 | fatal: unable to access 'https://github.com/octocat/Hello-World.git/': server verification failed: certificate signer not trusted. (CAfile: /etc/ssl/certs/ca-certificates.crt CRLfile: none) / 
+-- apt
+True 0 31270 | Fetched 10.2 MB in 30s (344 kB/s) / Reading package lists... / 

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Leaving Berth</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position:relative;height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-sidebar" theme="{{ theme }}" chrome="{{ chrome }}" active="bot" chat-filter="all" active-dm="Leo" hint-size="248px,100%"></dc-import>
+  <div style="position:relative;flex:1;min-width:0;display:flex;align-items:center;justify-content:center;margin:6px 6px 6px 0;overflow:hidden;border-radius:var(--radius-surface);background:var(--card);box-shadow:0 0 0 1px var(--card-edge)">
+    <!-- 外链中转 /link?url=：显示真实域名（punycode 原样），新标签打开；只有已接受会话里的链接可点到这里 -->
+    <sc-if value="{{ valid }}" hint-placeholder-val="{{ true }}">
+    <div style="width:100%;max-width:520px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:var(--radius-container);background:var(--fill-2);box-shadow:inset 0 0 0 1px var(--hair)">
+      <div style="display:flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--warning)"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg><span class="type-body-lg" style="font-weight:600">You’re leaving Berth</span></div>
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <span class="type-body" style="color:var(--muted-foreground)">This link opens</span>
+        <span class="type-title" style="font-weight:600;overflow-wrap:anywhere">{{ host }}</span>
+        <span class="type-caption" style="color:var(--muted-foreground);overflow-wrap:anywhere">{{ url }}</span>
+      </div>
+      <span class="type-caption" style="color:var(--warning)">Never enter your recovery phrase or private key on a site you reached from a message.</span>
+      <div style="display:flex;gap:8px">
+        <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" hint-size="104px,28px">Open link</x-import>
+        <a href="web-dm.dc.html"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" hint-size="88px,28px">Go back</x-import></a>
+      </div>
+    </div>
+    </sc-if>
+    <sc-if value="{{ invalid }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-body" style="color:var(--destructive)">This link couldn’t be opened.</span></sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"chrome":{"editor":"enum","options":["desktop","browser"],"default":"desktop"},"state":{"editor":"enum","options":["valid","look-alike","invalid"],"default":"valid"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props;
+    const st = p.state ?? "valid";
+    // look-alike：punycode 域名原样显示，仿冒一眼可见
+    const host = st === "look-alike" ? "xn--hyperlquid-7ib.xyz" : "hyperliquid.xyz";
+    const url = st === "look-alike" ? "https://xn--hyperlquid-7ib.xyz/claim?ref=dm" : "https://hyperliquid.xyz/blog/funding";
+    return { theme: berthWebTheme(this), chrome: p.chrome ?? "desktop", valid: st !== "invalid", invalid: st === "invalid", host, url };
+  }
+}
+</script>
+</body>
+</html>

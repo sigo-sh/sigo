@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Bot · Computer detail</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<!-- 电脑详情（BERTH-2262 第 1 批；规格 §10.1，ADR-0262 §3 / 0274 / 0275 / 0277 §8；现行 /bot-computer?node=）。手机永远是「远程」：只能收紧——
+     开关只能关（打开只在电脑上）、信任只能关（打开只在电脑上经加固确认窗）、审批手机只能删（加只在电脑上扫码）、后台命令可停（不确认）、改名、移除；最近活动只读。
+     关开关 / 关信任 / 删手机 / 移除走系统破坏性确认（样式同 mobile-bot-computer-sheet-remove）。 -->
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Studio Mac" hint-size="402px,108px"></dc-import><a href="mobile-bot-computers.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 32px"><div style="height: 108px"></div><div style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 24px">
+
+  <!-- 状态 · 名字 -->
+  <div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden">
+    <dc-import name="MobileSettingsRow" label="Status" sub="" value="{{ presence }}" control="none" hint-size="100%,52px"></dc-import>
+    <div style="position: relative"><dc-import name="MobileSettingsRow" label="Name" sub="" value="Studio Mac" control="chevron" last="{{ yes }}" hint-size="100%,52px"></dc-import><a href="mobile-bot-computer-sheet-rename.dc.html" aria-label="Rename" style="position: absolute; inset: 0"></a></div>
+  </div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Your bots use this name to pick this computer, and every card from it shows it.</span></div>
+
+  <!-- 开关：远程只能关；已关时整个开关不可点 -->
+  <div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden">
+    <div style="box-sizing: border-box; padding-left: 16px"><div style="box-sizing: border-box; display: flex; align-items: center; gap: 10.5px; min-height: 52px; padding: 12px 16px 12px 0"><span style="flex: 1; min-width: 0; font-size: 14px; line-height: 18px; font-weight: 600">Allow Bot to use this computer</span><dc-import name="MobileToggle" on="{{ enabled }}" disabled="{{ enabledLocked }}" label="Allow Bot to use this computer" hint-size="63px,28px"></dc-import></div></div>
+  </div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">{{ enabledNote }}</span></div>
+
+  <!-- 信任：远程只能关；未信任时整个开关不可点 -->
+  <div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden">
+    <div style="box-sizing: border-box; padding-left: 16px"><div style="box-sizing: border-box; display: flex; align-items: center; gap: 10.5px; min-height: 52px; padding: 12px 16px 12px 0"><span style="flex: 1; min-width: 0; font-size: 14px; line-height: 18px; font-weight: 600">Trust this computer</span><dc-import name="MobileToggle" on="{{ trusted }}" disabled="{{ trustLocked }}" label="Trust this computer" hint-size="63px,28px"></dc-import></div></div>
+  </div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">{{ trustNote }}</span></div>
+
+  <!-- 审批手机：可删，加只在电脑上扫码 -->
+  <div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Approval phones</span>
+    <div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden">
+      <sc-for list="{{ phones }}" as="ph" hint-placeholder-count="2"><div style="box-sizing: border-box; padding-left: 16px"><div style="box-sizing: border-box; display: flex; align-items: center; gap: 10.5px; min-height: 52px; padding: 8px 12px 8px 0; border-bottom: {{ ph.border }}"><span style="flex: 1; min-width: 0; font-size: 14px; line-height: 18px; font-weight: 600">{{ ph.name }}</span><dc-import name="MobileButton" label="Remove" variant="ghost" size="small" hint-size="72px,32px"></dc-import></div></div></sc-for>
+      <sc-if value="{{ noLists }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileSettingsRow" label="None" sub="" value="" control="none" last="{{ yes }}" hint-size="100%,52px"></dc-import></sc-if>
+    </div>
+    <span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">{{ phonesNote }}</span>
+  </div>
+
+  <!-- 后台命令：在跑与 24 h 内结束；只给「停止」 -->
+  <div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Background commands</span>
+    <div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden">
+      <sc-for list="{{ commands }}" as="c" hint-placeholder-count="3"><div style="box-sizing: border-box; padding-left: 16px"><div style="box-sizing: border-box; display: flex; align-items: center; gap: 10.5px; min-height: 52px; padding: 10px 12px 10px 0; border-bottom: {{ c.border }}"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 13px; line-height: 18px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all">{{ c.summary }}</span><span style="font-size: 12px; line-height: 16px; color: var(--text-3)">{{ c.status }}</span></span><sc-if value="{{ c.running }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileButton" label="Stop" variant="surface" size="small" left-icon="stop" hint-size="76px,32px"></dc-import></sc-if></div></div></sc-for>
+      <sc-if value="{{ noLists }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileSettingsRow" label="None" sub="" value="" control="none" last="{{ yes }}" hint-size="100%,52px"></dc-import></sc-if>
+    </div>
+    <span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">{{ commandsNote }}</span>
+  </div>
+
+  <!-- 最近活动：6 类 stage，新的在前；没有记录时整组不出现 -->
+  <sc-if value="{{ hasActivity }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Recent activity</span>
+    <div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden">
+      <sc-for list="{{ activity }}" as="a" hint-placeholder-count="5"><div style="box-sizing: border-box; padding-left: 16px"><div style="box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 12px 16px 12px 0; border-bottom: {{ a.border }}"><dc-import name="MobileIcon" icon-name="{{ a.icon }}" size="14" color="{{ a.fg }}" hint-size="14px,14px"></dc-import><span style="flex: 1; min-width: 0; font-size: 14px; line-height: 18px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{ a.label }}</span><span style="flex-shrink: 0; font-size: 14px; line-height: 18px; color: var(--text-3)">{{ a.at }}</span></div></div></sc-for>
+    </div>
+    <span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Who connected, turned things off or changed trust on this computer.</span>
+  </div></sc-if>
+
+  <div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><div style="position: relative"><dc-import name="MobileSettingsRow" label="Remove this computer" sub="" value="" control="none" last="{{ yes }}" destructive="{{ yes }}" hint-size="100%,52px"></dc-import><a href="mobile-bot-computer-sheet-remove.dc.html" aria-label="Remove this computer" style="position: absolute; inset: 0"></a></div></div></div>
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "trust": {"editor": "enum", "options": ["trusted", "asks", "off"], "default": "trusted"}, "lists": {"editor": "enum", "options": ["some", "empty"], "default": "some"}, "$preview": {"width": 402, "height": 874}}'>
+// 与 web-bot-execution 同一组示例数据；后台命令状态行与现行 desktopNodeCopy 同一套文案
+const PHONES = [{ name: 'iPhone 17 Pro' }, { name: 'Pixel 9' }];
+const COMMANDS = [
+  { summary: 'claude -p "fix the failing tests in api/"', status: 'Running since 14:02', running: true },
+  { summary: 'pnpm build && pnpm test', status: 'Finished after 4 min · exit code 0', running: false },
+  { summary: 'python scripts/backfill_prices.py --since 2025-01-01', status: 'Stopped after 6 h 0 min · hit the 6-hour limit', running: false },
+];
+// 图标与现行 DesktopNodeActivityGroup 的 ICONS 一一对应
+const ACTIVITY = [
+  { icon: 'shield-checkmark-outline', label: 'Trust turned on', at: 'Nov 11, 21:05' },
+  { icon: 'phone-portrait-outline', label: 'Approval phone added: iPhone 17 Pro', at: 'Nov 3, 10:12' },
+  { icon: 'warning-outline', label: 'Security incident reported: approval_signature_invalid', at: 'Nov 2, 18:40', warn: true },
+  { icon: 'close-circle-outline', label: 'Turned off from another device', at: 'Nov 1, 09:30' },
+  { icon: 'laptop-outline', label: 'Added as a computer', at: 'Oct 30, 16:22' },
+];
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+const lastBorder = (i, n) => (i === n - 1 ? 'none' : '1px solid var(--hair)');
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const trust = this.props.trust ?? 'trusted';
+    const empty = (this.props.lists ?? 'some') === 'empty';
+    const enabled = trust !== 'off';
+    const trusted = trust === 'trusted';
+    const phones = empty ? [] : PHONES.map((p, i) => ({ ...p, border: lastBorder(i, PHONES.length) }));
+    const commands = empty ? [] : COMMANDS.map((c, i) => ({ ...c, border: lastBorder(i, COMMANDS.length) }));
+    const activity = empty ? [] : ACTIVITY.map((a, i) => ({ ...a, fg: a.warn ? 'var(--warning)' : 'var(--text-3)', border: lastBorder(i, ACTIVITY.length) }));
+    return {
+      theme: berthTheme(this), yes: true, no: false,
+      presence: enabled ? 'Online' : 'Last online Nov 2, 09:12',
+      enabled, enabledLocked: !enabled,
+      enabledNote: enabled ? 'You can turn this off here. Turning it on only works on the computer itself.' : 'Off. Turn it on from the computer itself.',
+      trusted, trustLocked: !trusted,
+      trustNote: trusted ? 'Bots act on it without asking first. You can turn this off here; turning it on only works on the computer itself.' : 'Bots ask you before every action on it.',
+      phones, commands, activity, noLists: empty, hasActivity: activity.length > 0,
+      phonesNote: empty ? 'None yet. Add a phone from the computer itself.' : 'These phones can approve actions on this computer. To add one, scan a code on the computer itself.',
+      commandsNote: empty ? 'None in the last 24 hours. Bots can start long jobs here, like a coding agent, and report back when they finish.' : 'Running and finished in the last 24 hours. Stopping ends the whole command.',
+    };
+  }
+}
+</script>
+</body>
+</html>

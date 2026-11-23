@@ -1,0 +1,19 @@
+# dev-client flow：调用 iOS 会解码为多段 path 的 BASE/QUOTE deeplink。
+appId: pro.sigla.mobile.testnet
+name: Spot BASE/QUOTE Deeplink
+---
+- openLink: "sigla-testnet://market/HYPE%2FUSDC"
+- extendedWaitUntil:
+    visible:
+      id: "trade-surface-spot"
+    timeout: 30000
+- assertVisible:
+    id: "trade-active-market"
+    text: "HYPE/USDC"
+- assertVisible:
+    id: "spot-order-book"
+- assertVisible:
+    id: "spot-order-form"
+- assertNotVisible:
+    text: ".*same key.*"
+- takeScreenshot: SIGLA-463-spot-base-quote-deeplink

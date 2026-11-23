@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Group · Viewer</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<dc-import name="mobile-group" theme="{{ theme }}" viewer="{{ viewer }}" busy="{{ busy }}" flag="{{ flag }}" menu="{{ menu }}" hint-size="402px,874px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "viewer": {"editor": "enum", "options": ["guest", "signed-out", "no-username"], "default": "guest"}, "busy": {"editor": "boolean", "default": false}, "flag": {"editor": "enum", "options": ["none", "scam", "impersonation"], "default": "none"}, "menu": {"editor": "boolean", "default": false}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  // 访客：公开群只读，表情只见计数，没有成员列表只有人数 + 在线数；输入栏换成加入条（未登录 → Log in；没设用户名 → 先设用户名）；busy = 热门群人满每 5 秒刷新；flag = 被挂诈骗 / 冒充标识的红色警示（Join 先弹确认，见 mobile-group-sheet-join-confirm）；menu = ⋯ 菜单
+  renderVals() { const p = this.props; return { theme: berthTheme(this), viewer: p.viewer ?? 'guest', busy: !!p.busy, flag: p.flag ?? 'none', menu: !!p.menu }; }
+}
+</script>
+</body>
+</html>

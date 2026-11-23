@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "@sigla/typescript-config/app.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    // allowJs：Lingui 编译产物 `src/locales/lingui/*/messages.js` 仍是 .js，业务源码已全部是 .ts/.tsx。
+    // checkJs 不写（preset 默认 false），保持 JS 仅参与解析而不做类型检查。
+    "allowJs": true,
+    // apps/web 是应用层，永远不 emit；仅做类型检查
+    "noEmit": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@sigla/i18n-locales": ["../../packages/i18n-locales/src/index.ts"],
+      "@sigla/trade-settings": ["../../packages/trade-settings/src/index.ts"],
+      "@sigla/trade-settings/*": ["../../packages/trade-settings/src/*"],
+      "@sigla/uikit": ["../../packages/uikit/src/index.ts"],
+      "@sigla/uikit/*": ["../../packages/uikit/src/*"],
+      "@sigla/widgets": ["../../packages/widgets/src/index.ts"],
+      "@sigla/widgets/*": ["../../packages/widgets/src/*"]
+    }
+  },
+  // `worker.ts` 不在 src 下（它不是客户端代码），但必须参与类型检查——它是部署形态的一部分。
+  "include": ["src", "worker.ts"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "build",
+    ".turbo",
+    // TradingView vendor SDK：第三方非类型化大体积 bundle，禁止参与编译
+    "src/assets/js/tradingview/**",
+    "src/modules/**/tradingview/lib/**",
+    // 测试文件不进 composite 产物
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.test.js",
+    "**/*.test.jsx"
+  ]
+}

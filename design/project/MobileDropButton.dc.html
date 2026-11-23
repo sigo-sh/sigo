@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · DropButton</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<button type="button" aria-label="{{ label }}" style="{{ style }}"><span style="{{ text }}">{{ label }}</span><dc-import name="MobileIcon" icon-name="chevron-down" size="14" color="var(--text-3)" hint-size="14px,14px"></dc-import></button>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "DropButton", "props": {"grow": "boolean"}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"label": {"editor": "text", "default": "All vaults"}, "grow": {"editor": "boolean", "default": false}, "$preview": {"width": 140, "height": 32}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/primitives/drop-button/DropButton.tsx — 32 高胶囊、fill-2 底、文案截断 + ⌄；点按开选项 sheet（ChoiceSheet）由调用方接
+    return {
+      label: this.props.label ?? 'All vaults',
+      style: css({ height: '32px', 'box-sizing': 'border-box', 'min-width': 0, 'flex-shrink': this.props.grow ? 1 : 0, border: 'none', 'border-radius': capsule(32) + 'px', background: 'var(--fill-2)', padding: '0 10px 0 12px', display: 'inline-flex', 'align-items': 'center', gap: '6px', 'font-family': SANS }),
+      text: css({ 'min-width': 0, overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap', color: 'var(--foreground)', 'font-size': '14px', 'line-height': '18px', 'font-weight': 600 }),
+    };
+  }
+}
+</script>
+</body>
+</html>

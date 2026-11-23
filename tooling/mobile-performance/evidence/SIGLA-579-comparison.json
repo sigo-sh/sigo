@@ -1,0 +1,82 @@
+{
+  "classification": "synthetic fixed-input replay on a real iOS simulator UI; not physical-device or thermal evidence",
+  "singleVariable": "apps/mobile/app.json expo.experiments.reactCompiler false → true",
+  "conditions": {
+    "device": "iPhone 17 simulator",
+    "os": "iOS 26.5",
+    "runtime": "native Debug dev-client + production/minified Hermes Metro bundle",
+    "fixture": "revision 2, synthetic timeline / frozen testnet metadata, 1200 ticks at 100ms",
+    "profileWindows": "ticks 150–249 and 800–899; about 20 seconds per market",
+    "interaction": "Markets → Trade → Markets fixed navigation journey",
+    "profilerBoundary": "Hermes sampling plus separately injected RCTMountingManager.performTransaction timing"
+  },
+  "markets": {
+    "BTC": {
+      "compilerOff": {
+        "domainComputeMs": 211.08,
+        "reactMs": 4979.066,
+        "nativeCommitMs": 1719.695,
+        "nativeMountCount": 606,
+        "nativeMountTotalMs": 537.8,
+        "replayP95DelayMs": 50.498,
+        "replayMaxDelayMs": 272.201,
+        "stallsOver250Ms": 5
+      },
+      "compilerOn": {
+        "domainComputeMs": 198.834,
+        "reactMs": 3398.657,
+        "nativeCommitMs": 1429.486,
+        "nativeMountCount": 504,
+        "nativeMountTotalMs": 474.062,
+        "replayP95DelayMs": 39.015,
+        "replayMaxDelayMs": 3001.723,
+        "stallsOver250Ms": 1
+      },
+      "deltaPercent": {
+        "domainComputeMs": -5.8,
+        "reactMs": -31.7,
+        "nativeCommitMs": -16.9,
+        "nativeMountCount": -16.8,
+        "nativeMountTotalMs": -11.9,
+        "replayP95DelayMs": -22.7,
+        "replayMaxDelayMs": 1002.8
+      }
+    },
+    "HYPE_USDC": {
+      "compilerOff": {
+        "domainComputeMs": 90.49,
+        "reactMs": 2904.708,
+        "nativeCommitMs": 890.03,
+        "nativeMountCount": 396,
+        "nativeMountTotalMs": 474.513,
+        "replayP95DelayMs": 27.819,
+        "replayMaxDelayMs": 311.243,
+        "stallsOver250Ms": 5
+      },
+      "compilerOn": {
+        "domainComputeMs": 67.857,
+        "reactMs": 2213.71,
+        "nativeCommitMs": 813.396,
+        "nativeMountCount": 398,
+        "nativeMountTotalMs": 468.988,
+        "replayP95DelayMs": 24.976,
+        "replayMaxDelayMs": 150.471,
+        "stallsOver250Ms": 0
+      },
+      "deltaPercent": {
+        "domainComputeMs": -25,
+        "reactMs": -23.8,
+        "nativeCommitMs": -8.6,
+        "nativeMountCount": 0.5,
+        "nativeMountTotalMs": -1.2,
+        "replayP95DelayMs": -10.2,
+        "replayMaxDelayMs": -51.7
+      }
+    }
+  },
+  "nonImprovements": [
+    "BTC Compiler-on run contained one 3001.723ms JS-delay outlier, so max delay regressed despite lower P95 and fewer stalls",
+    "HYPE/USDC native mount count was effectively flat (+0.5%) and native mount P95 regressed by 3.3%",
+    "notification and other sampling buckets moved in mixed directions and are not claimed as Compiler gains"
+  ]
+}

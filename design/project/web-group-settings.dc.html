@@ -1,0 +1,834 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Group · Settings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position:relative;height:100vh;overflow:hidden;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <!-- 背景 = 群页本体（第 2 批），入口 = 群页头部齿轮 Group settings -->
+  <div style="position:absolute;inset:0;pointer-events:none"><dc-import name="web-group" theme="{{ theme }}" chrome="{{ chrome }}" group="{{ group }}" role="{{ bgRole }}" hint-size="100%,100%"></dc-import></div>
+
+  <!-- 群设置 = 大弹窗 + 左侧分区导航（与个人 Settings 同一套分区心智；抽屉放不下成员表与链接表）。分区按角色裁：
+       member：Profile（只读）· Members（只读）· Invites（只有邀请指定用户）；moderator 加 Join requests 与对低一级成员的禁言；
+       admin 加 Channels、资料编辑、邀请链接、任免 moderator、移出 / 封禁；owner 再加任免 admin、转让、解散。
+       自动群 / 官方群：owner = Berth 运营，用户最高 moderator，没有 Channels / Invites，资料只读。第 5 批：Safety 组 = Moderation（moderator+）与 Reports（moderator+，自建群；Appeals 页签 admin+） -->
+  <div style="position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:40px;box-sizing:border-box;background:var(--scrim)">
+    <a href="web-group.dc.html" aria-label="Close group settings" style="position:absolute;inset:0"></a>
+    <div role="dialog" aria-modal="true" aria-labelledby="group-settings-title" data-level="elevated" style="position:relative;width:920px;height:680px;max-height:100%;display:flex;overflow:hidden;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)">
+
+      <!-- 左栏：群身份 + 分区 + 退出 -->
+      <nav aria-label="Group settings sections" style="width:232px;flex-shrink:0;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:20px 12px 12px;background:var(--fill-3);border-right:1px solid var(--hair)">
+        <div style="display:flex;align-items:center;gap:10px;padding:0 6px">
+          <span style="position:relative;flex-shrink:0;display:flex">
+            <sc-if value="{{ g.coin }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" class="type-body" style="width:36px;height:36px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--chart-2);color:var(--on-fill);font-weight:600">{{ g.coin }}</span></sc-if>
+            <sc-if value="{{ g.people }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="width:36px;height:36px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span></sc-if>
+            <sc-if value="{{ g.official }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:14px;height:14px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--info);color:var(--on-fill);box-shadow:0 0 0 2px var(--modal)"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span></sc-if>
+          </span>
+          <span style="min-width:0;display:flex;flex-direction:column;gap:1px">
+            <span class="type-body" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ g.name }}</span>
+            <span class="type-caption" style="color:var(--muted-foreground)">{{ g.kind }}</span>
+          </span>
+        </div>
+        <sc-for list="{{ navGroups }}" as="ng" hint-placeholder-count="2">
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <span class="type-caption" style="padding:0 10px 4px;color:var(--muted-foreground)">{{ ng.title }}</span>
+          <sc-for list="{{ ng.items }}" as="n" hint-placeholder-count="3">
+          <button type="button" onClick="{{ n.go }}" aria-current="{{ n.current }}" class="type-body" style="appearance:none;border:none;margin:0;font-family:inherit;color:{{ n.color }};cursor:pointer;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--radius-control);background:{{ n.bg }};font-weight:{{ n.weight }};text-align:left" style-hover="background:var(--fill-2)">
+            <span style="flex:1">{{ n.label }}</span>
+            <sc-if value="{{ n.count }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--info);color:var(--on-fill);font-weight:600">{{ n.count }}</span></sc-if>
+          </button>
+          </sc-for>
+        </div>
+        </sc-for>
+        <div style="flex:1"></div>
+        <button type="button" onClick="{{ askLeave }}" class="type-body" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--radius-control);background:transparent;color:var(--destructive);text-align:left" style-hover="background:var(--fill-2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path></svg>Leave group</button>
+      </nav>
+
+      <!-- 右侧内容 -->
+      <div style="position:relative;flex:1;min-width:0;display:flex;flex-direction:column">
+        <div style="flex-shrink:0;display:flex;align-items:center;gap:12px;padding:16px 16px 12px 28px">
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+            <h2 id="group-settings-title" class="type-title" style="margin:0;font-weight:600">{{ title }}</h2>
+            <sc-if value="{{ subtitle }}" hint-placeholder-val="{{ true }}"><span class="type-label" style="color:var(--muted-foreground)">{{ subtitle }}</span></sc-if>
+          </div>
+          <sc-if value="{{ headerAction }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ headerAction.onClick }}" hint-size="110px,28px">{{ headerAction.label }}</x-import></sc-if>
+          <a href="web-group.dc.html" aria-label="Close" style="width:28px;height:28px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></a>
+        </div>
+
+        <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto;padding:8px 28px 28px;display:flex;flex-direction:column;gap:24px">
+
+          <!-- ══ Profile ══ -->
+          <sc-if value="{{ isProfile }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:24px">
+            <!-- 只读：成员 / moderator，以及全部自动群与官方群 -->
+            <sc-if value="{{ profileRead }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:20px">
+              <sc-if value="{{ g.managed }}" hint-placeholder-val="{{ false }}"><div role="note" style="display:flex;gap:10px;padding:12px 14px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--info) 10%, transparent)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:1px;color:var(--info)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path><path d="m9 12 2 2 4-4"></path></svg><span style="display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:500">Run by Berth</span><span class="type-label" style="color:var(--muted-foreground)">Berth owns this group and sets its channels and rules. Moderators are community members appointed by Berth.</span></span></div></sc-if>
+              <div style="display:flex;align-items:center;gap:14px">
+                <sc-if value="{{ g.coin }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" class="type-title" style="width:56px;height:56px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--chart-2);color:var(--on-fill);font-weight:600">{{ g.coin }}</span></sc-if>
+                <sc-if value="{{ g.people }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="width:56px;height:56px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span></sc-if>
+                <span style="min-width:0;display:flex;flex-direction:column;gap:4px">
+                  <span class="type-title" style="font-weight:600">{{ g.name }}</span>
+                  <span class="type-body" style="color:var(--muted-foreground)">{{ g.description }}</span>
+                </span>
+              </div>
+              <x-import component-from-global-scope="Berth.SettingsGroup" hint-size="100%,170px"><sc-for list="{{ facts }}" as="f" hint-placeholder-count="3"><x-import component-from-global-scope="Berth.SettingsRow" label="{{ f.label }}" hint-size="100%,48px"><span class="type-body" style="color:var(--muted-foreground)">{{ f.value }}</span></x-import></sc-for></x-import>
+              <sc-if value="{{ g.rules }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px">
+                <span class="type-label" style="font-weight:500">Group rules</span>
+                <ol class="type-body" style="margin:0;padding:12px 14px;list-style:none;display:flex;flex-direction:column;gap:6px;border-radius:var(--radius-container);background:var(--fill-2)"><sc-for list="{{ g.rules }}" as="rl" hint-placeholder-count="3"><li style="display:flex;gap:8px"><span aria-hidden="true" style="flex-shrink:0;min-width:16px;color:var(--muted-foreground);font-variant-numeric:tabular-nums">{{ rl.n }}</span><span>{{ rl.text }}</span></li></sc-for></ol>
+              </div></sc-if>
+              <sc-if value="{{ readNote }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="color:var(--muted-foreground)">{{ readNote }}</span></sc-if>
+            </div></sc-if>
+
+            <!-- 可编辑：自建群 admin / owner -->
+            <sc-if value="{{ profileEdit }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:20px">
+              <div style="display:flex;align-items:center;gap:14px">
+                <span aria-hidden="true" style="width:56px;height:56px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <div style="display:flex;gap:8px"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" hint-size="100px,28px">Upload icon</x-import></div>
+                  <span class="type-caption" style="color:var(--muted-foreground)">Square image, at least 256 × 256. Everyone who can see the group sees it.</span>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="group-name" class="type-label" style="font-weight:500">Group name</label>
+                <x-import component-from-global-scope="Berth.Input" id="group-name" type="text" default-value="{{ nameValue }}" aria-invalid="{{ nameInvalid }}" aria-label="Group name" hint-size="100%,34px"></x-import>
+                <sc-if value="{{ nameErrorText }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">{{ nameErrorText }}</span></sc-if>
+                <sc-if value="{{ nameHint }}" hint-placeholder-val="{{ true }}"><span class="type-caption" style="color:var(--muted-foreground)">1–40 visible characters.</span></sc-if>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="group-description" class="type-label" style="font-weight:500">Description</label>
+                <x-import component-from-global-scope="Berth.Textarea" id="group-description" value="{{ g.description }}" placeholder="What is this group about?" rows="3" hint-size="100%,76px"></x-import>
+                <span class="type-caption" style="display:flex;justify-content:space-between;gap:12px;color:var(--muted-foreground)"><span>Shown at the top of the group and on invite pages.</span><span style="font-variant-numeric:tabular-nums">{{ descCount }}</span></span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <span class="type-label" style="font-weight:500">Visibility</span>
+                <div role="radiogroup" aria-label="Visibility" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                  <sc-for list="{{ visOptions }}" as="v" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{ v.on }}" onClick="{{ v.pick }}" style="appearance:none;border:none;margin:0;font-family:inherit;color:inherit;cursor:pointer;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:var(--radius-control);background:{{ v.bg }};box-shadow:inset 0 0 0 1px {{ v.ring }};text-align:left" style-hover="background:var(--fill)"><span class="type-label" style="font-weight:500">{{ v.label }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ v.hint }}</span></button></sc-for>
+                </div>
+                <sc-if value="{{ visPrivate }}" hint-placeholder-val="{{ true }}"><label style="display:flex;align-items:flex-start;gap:8px;margin-top:4px"><x-import component-from-global-scope="Berth.Checkbox" checked="{{ approval }}" on-checked-change="{{ toggleApproval }}" aria-label="Require approval" hint-size="16px,16px"></x-import><span class="type-label">Require approval<span class="type-caption" style="display:block;color:var(--muted-foreground)">People who use the link ask to join; a moderator approves.</span></span></label></sc-if>
+                <span class="type-caption" style="color:var(--muted-foreground)">{{ visNote }}</span>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px">
+                <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" hint-size="72px,28px">Cancel</x-import>
+                <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" disabled="{{ saveDisabled }}" hint-size="110px,28px">Save changes</x-import>
+              </div>
+
+              <!-- owner：转让 / 解散（ADR-0278 §9） -->
+              <sc-if value="{{ isOwner }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--hair)">
+                <span class="type-label" style="font-weight:500">Ownership</span>
+                <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                  <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;box-shadow:inset 0 -1px 0 var(--hair)"><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:500">Transfer ownership</span><span class="type-label" style="color:var(--muted-foreground)">Make another member the owner. You become an admin.</span></span><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ goMembers }}" hint-size="96px,28px">Transfer…</x-import></div>
+                  <div style="display:flex;align-items:center;gap:12px;padding:12px 14px"><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:500;color:var(--destructive)">Dissolve group</span><span class="type-label" style="color:var(--muted-foreground)">The group becomes read-only and leaves Discover. Members can read it for 30 days, then it’s deleted.</span></span><x-import component-from-global-scope="Berth.Button" type="button" variant="destructive" size="sm" onClick="{{ askDissolve }}" hint-size="96px,28px">Dissolve…</x-import></div>
+                </div>
+              </div></sc-if>
+            </div></sc-if>
+          </div></sc-if>
+
+          <!-- ══ Channels（admin+，自建群）══ -->
+          <sc-if value="{{ isChannels }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:16px">
+            <span class="type-body" style="color:var(--muted-foreground)">Channels split the conversation into topics. The default channel can’t be deleted and is always visible to all members.</span>
+            <sc-if value="{{ chForm }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:16px;padding:16px;border-radius:var(--radius-container);background:var(--fill-3);box-shadow:inset 0 0 0 1px var(--hair)">
+              <span class="type-body" style="font-weight:600">{{ chForm.title }}</span>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="channel-name" class="type-label" style="font-weight:500">Channel name</label>
+                <x-import component-from-global-scope="Berth.InputGroup" hint-size="100%,34px"><x-import component-from-global-scope="Berth.InputGroupAddon" hint-size="20px,34px"><span class="type-body" style="color:var(--text-3)">#</span></x-import><x-import component-from-global-scope="Berth.InputGroupInput" id="channel-name" default-value="{{ chForm.name }}" aria-invalid="{{ chForm.invalid }}" aria-label="Channel name" hint-size="100%,34px"></x-import></x-import>
+                <sc-if value="{{ chForm.error }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">{{ chForm.error }}</span></sc-if>
+                <sc-if value="{{ chForm.hint }}" hint-placeholder-val="{{ true }}"><span class="type-caption" style="color:var(--muted-foreground)">Up to 40 characters. Names must be different from other channels in this group.</span></sc-if>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <span class="type-label" style="font-weight:500">Who can see it</span>
+                <div role="radiogroup" aria-label="Who can see it" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><sc-for list="{{ chForm.audience }}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{ o.on }}" aria-disabled="{{ o.disabled }}" onClick="{{ o.pick }}" style="appearance:none;border:none;margin:0;font-family:inherit;color:inherit;cursor:pointer;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:var(--radius-control);background:{{ o.bg }};box-shadow:inset 0 0 0 1px {{ o.ring }};opacity:{{ o.opacity }};text-align:left"><span class="type-label" style="font-weight:500">{{ o.label }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ o.hint }}</span></button></sc-for></div>
+                <sc-if value="{{ chForm.lockNote }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground)">The default channel is always visible to all members.</span></sc-if>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <span class="type-label" style="font-weight:500">Who can post</span>
+                <div role="radiogroup" aria-label="Who can post" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><sc-for list="{{ chForm.post }}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.pick }}" style="appearance:none;border:none;margin:0;font-family:inherit;color:inherit;cursor:pointer;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:var(--radius-control);background:{{ o.bg }};box-shadow:inset 0 0 0 1px {{ o.ring }};text-align:left" style-hover="background:var(--fill)"><span class="type-label" style="font-weight:500">{{ o.label }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ o.hint }}</span></button></sc-for></div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px">
+                <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ closeChForm }}" hint-size="72px,28px">Cancel</x-import>
+                <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" onClick="{{ closeChForm }}" hint-size="120px,28px">{{ chForm.confirm }}</x-import>
+              </div>
+            </div></sc-if>
+            <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+              <sc-for list="{{ channelRows }}" as="c" hint-placeholder-count="3">
+              <div style="display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;box-shadow:{{ c.divider }}">
+                <span aria-hidden="true" style="width:28px;height:28px;flex-shrink:0;border-radius:var(--radius-control);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)">
+                  <sc-if value="{{ c.hash }}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h16"></path><path d="M4 15h16"></path><path d="M10 3 8 21"></path><path d="M16 3l-2 18"></path></svg></sc-if>
+                  <sc-if value="{{ c.lock }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h14v10H5z"></path><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></sc-if>
+                  <sc-if value="{{ c.megaphone }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"></path><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path></svg></sc-if>
+                </span>
+                <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px">
+                  <span class="type-body" style="display:flex;align-items:center;gap:6px;font-weight:500">{{ c.name }}<sc-if value="{{ c.isDefault }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="padding:0 6px;border-radius:var(--radius-full);background:var(--fill-2);color:var(--muted-foreground);font-weight:500">Default</span></sc-if></span>
+                  <span class="type-label" style="color:var(--muted-foreground)">{{ c.meta }}</span>
+                </span>
+                <button type="button" aria-label="{{ c.editAria }}" onClick="{{ c.edit }}" style="appearance:none;border:none;margin:0;cursor:pointer;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:transparent;color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a2.83 2.83 0 0 0-4-4L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"></path></svg></button>
+                <sc-if value="{{ c.del }}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{ c.delAria }}" onClick="{{ c.del }}" style="appearance:none;border:none;margin:0;cursor:pointer;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:transparent;color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--destructive)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg></button></sc-if>
+                <sc-if value="{{ c.noDel }}" hint-placeholder-val="{{ false }}"><span title="The default channel can’t be deleted." style="width:28px;height:28px"></span></sc-if>
+              </div>
+              </sc-for>
+            </div>
+          </div></sc-if>
+
+          <!-- ══ Members ══ -->
+          <sc-if value="{{ isMembers }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:16px">
+            <x-import component-from-global-scope="Berth.InputGroup" hint-size="100%,32px"><x-import component-from-global-scope="Berth.InputGroupAddon" hint-size="28px,32px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color:var(--text-3)"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></x-import><x-import component-from-global-scope="Berth.InputGroupInput" placeholder="Search members" aria-label="Search members" hint-size="100%,32px"></x-import></x-import>
+            <sc-if value="{{ transferHint }}" hint-placeholder-val="{{ false }}"><div role="status" style="display:flex;gap:10px;padding:10px 14px;border-radius:var(--radius-container);background:var(--fill-2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:1px;color:var(--muted-foreground)"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"></path><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg><span class="type-label">Choose the new owner from the ⋯ menu next to a member.</span></div></sc-if>
+            <sc-for list="{{ memberGroups }}" as="mg" hint-placeholder-count="2">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span class="type-caption" style="padding:0 2px;color:var(--muted-foreground)">{{ mg.title }}</span>
+              <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                <sc-for list="{{ mg.rows }}" as="m" hint-placeholder-count="3">
+                <div style="position:relative;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;box-shadow:{{ m.divider }}">
+                  <span aria-hidden="true" class="type-label" style="width:32px;height:32px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ m.bg }};color:var(--on-fill);font-weight:600">{{ m.initial }}</span>
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px">
+                    <span class="type-body" style="display:flex;align-items:center;gap:6px;min-width:0"><span style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ m.name }}</span><sc-for list="{{ m.badges }}" as="b" hint-placeholder-count="1"><span class="type-caption" style="flex-shrink:0;display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:var(--radius-full);background:{{ b.bg }};color:{{ b.fg }};font-weight:500">{{ b.label }}</span></sc-for></span>
+                    <span class="type-label" style="color:var(--muted-foreground)">{{ m.sub }}</span>
+                  </span>
+                  <sc-if value="{{ m.status }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="flex-shrink:0;color:{{ m.statusColor }}">{{ m.status }}</span></sc-if>
+                  <sc-if value="{{ m.unban }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" hint-size="64px,28px">Unban</x-import></sc-if>
+                  <sc-if value="{{ m.act }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="{{ m.actAria }}" aria-haspopup="menu" aria-expanded="{{ m.open }}" onClick="{{ m.act }}" style="appearance:none;border:none;margin:0;cursor:pointer;width:28px;height:28px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:{{ m.actBg }};color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button></sc-if>
+                  <sc-if value="{{ m.menu }}" hint-placeholder-val="{{ false }}">
+                  <div role="menu" data-level="elevated" aria-label="{{ m.actAria }}" style="position:absolute;{{ m.menuPos }};right:8px;z-index:30;width:236px;box-sizing:border-box;padding:6px;border-radius:var(--radius-surface);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring)">
+                    <sc-for list="{{ m.menu }}" as="it" hint-placeholder-count="5"><sc-if value="{{ it.sep }}" hint-placeholder-val="{{ false }}"><div style="height:1px;margin:4px -6px;background:var(--overlay-border)"></div></sc-if><button type="button" role="menuitem" onClick="{{ it.onClick }}" class="type-body" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;min-height:32px;padding:6px 10px;border-radius:var(--radius-overlay-item);background:transparent;color:{{ it.color }};text-align:left" style-hover="background:var(--fill)">{{ it.label }}</button></sc-for>
+                  </div>
+                  </sc-if>
+                </div>
+                </sc-for>
+              </div>
+              <sc-if value="{{ mg.more }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="padding:0 2px;color:var(--text-3)">{{ mg.more }}</span></sc-if>
+            </div>
+            </sc-for>
+          </div></sc-if>
+
+          <!-- ══ Invites（私密群邀请链接 = 原 GroupInvitesDialog；邀请指定用户 = 全体成员）══ -->
+          <sc-if value="{{ isInvites }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:24px">
+            <sc-if value="{{ canLinks }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:600">Invite links</span><span class="type-label" style="color:var(--muted-foreground)">{{ linkIntro }}</span></div>
+              <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding:12px 14px;border-radius:var(--radius-container);background:var(--fill-3);box-shadow:inset 0 0 0 1px var(--hair)">
+                <div style="display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Expires after</span><div role="radiogroup" aria-label="Expires after" style="display:flex;gap:4px"><sc-for list="{{ ttlOptions }}" as="o" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;height:28px;padding:0 10px;border-radius:var(--radius-control);background:{{ o.bg }};color:{{ o.color }};font-weight:500" style-hover="background:var(--fill)">{{ o.label }}</button></sc-for></div></div>
+                <div style="display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Max uses</span><div role="radiogroup" aria-label="Max uses" style="display:flex;gap:4px"><sc-for list="{{ useOptions }}" as="o" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;height:28px;padding:0 10px;border-radius:var(--radius-control);background:{{ o.bg }};color:{{ o.color }};font-weight:500" style-hover="background:var(--fill)">{{ o.label }}</button></sc-for></div></div>
+                <div style="flex:1"></div>
+                <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" hint-size="96px,28px">Create link</x-import>
+              </div>
+              <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                <sc-for list="{{ links }}" as="l" hint-placeholder-count="3">
+                <div style="display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;box-shadow:{{ l.divider }};opacity:{{ l.opacity }}">
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                    <span class="type-label" style="font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ l.url }}</span>
+                    <span class="type-caption" style="color:var(--muted-foreground)">{{ l.meta }}</span>
+                  </span>
+                  <span class="type-caption" style="flex-shrink:0;padding:1px 8px;border-radius:var(--radius-full);background:{{ l.tagBg }};color:{{ l.tagFg }};font-weight:500">{{ l.status }}</span>
+                  <sc-if value="{{ l.active }}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Copy invite link" style="appearance:none;border:none;margin:0;cursor:pointer;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:transparent;color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8h12v12H8z"></path><path d="M4 16V4h12"></path></svg></button><button type="button" aria-label="Revoke invite link" style="appearance:none;border:none;margin:0;cursor:pointer;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:transparent;color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--destructive)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg></button></sc-if>
+                  <sc-if value="{{ l.inactive }}" hint-placeholder-val="{{ false }}"><span style="width:60px"></span></sc-if>
+                </div>
+                </sc-for>
+              </div>
+            </div></sc-if>
+            <sc-if value="{{ shareLink }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:600">Group link</span><span class="type-label" style="color:var(--muted-foreground)">Anyone with this link can read and join this public group.</span></div>
+              <div style="display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-radius:var(--radius-container);background:var(--fill-2)"><span class="type-label" style="flex:1;font-family:var(--font-mono)">berth.pro/en/groups/eth</span><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" hint-size="86px,28px">Copy link</x-import></div>
+            </div></sc-if>
+            <sc-if value="{{ canInvite }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:600">Invite someone</span><span class="type-label" style="color:var(--muted-foreground)">They’ll find the invite in Requests and join only if they accept.</span></div>
+              <x-import component-from-global-scope="Berth.InputGroup" hint-size="100%,32px"><x-import component-from-global-scope="Berth.InputGroupAddon" hint-size="28px,32px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color:var(--text-3)"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></x-import><x-import component-from-global-scope="Berth.InputGroupInput" default-value="nov" placeholder="Search people" aria-label="Search people" hint-size="100%,32px"></x-import></x-import>
+              <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                <sc-for list="{{ inviteResults }}" as="r" hint-placeholder-count="3">
+                <div style="display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;box-shadow:{{ r.divider }}">
+                  <span aria-hidden="true" class="type-label" style="width:28px;height:28px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ r.bg }};color:var(--on-fill);font-weight:600">{{ r.initial }}</span>
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span class="type-body" style="font-weight:500">{{ r.name }}</span><span class="type-label" style="color:var(--muted-foreground)">{{ r.handle }}</span></span>
+                  <sc-if value="{{ r.can }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" hint-size="64px,28px">Invite</x-import></sc-if>
+                  <sc-if value="{{ r.state }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="color:var(--muted-foreground)">{{ r.state }}</span></sc-if>
+                </div>
+                </sc-for>
+              </div>
+            </div></sc-if>
+          </div></sc-if>
+
+          <!-- ══ Join requests（moderator+，私密群）══ -->
+          <sc-if value="{{ isRequests }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:16px">
+            <sc-if value="{{ approvalOff }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 24px;text-align:center;border-radius:var(--radius-container);background:var(--fill-3)"><span class="type-body" style="font-weight:500">Join approval is off</span><span class="type-label" style="max-width:360px;color:var(--muted-foreground)">People with an invite link join right away. Turn on approval in Profile to review them first.</span><sc-if value="{{ canEdit }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ goProfile }}" hint-size="110px,28px">Open Profile</x-import></sc-if></div></sc-if>
+            <sc-if value="{{ approvalOn }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:12px">
+              <span class="type-body" style="color:var(--muted-foreground)">People who used an invite link wait here until a moderator approves them. Rejected people aren’t told why.</span>
+              <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                <sc-for list="{{ requests }}" as="r" hint-placeholder-count="3">
+                <div style="display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;box-shadow:{{ r.divider }}">
+                  <span aria-hidden="true" class="type-label" style="width:32px;height:32px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ r.bg }};color:var(--on-fill);font-weight:600">{{ r.initial }}</span>
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span class="type-body"><span style="font-weight:500">{{ r.name }}</span> <span style="color:var(--muted-foreground)">{{ r.handle }}</span></span><span class="type-label" style="color:var(--muted-foreground)">{{ r.meta }}</span></span>
+                  <x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" hint-size="64px,28px">Reject</x-import>
+                  <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" hint-size="76px,28px">Approve</x-import>
+                </div>
+                </sc-for>
+              </div>
+            </div></sc-if>
+          </div></sc-if>
+
+          <!-- ══ Moderation（moderator+）：防突袭 / 慢速（moderator+）· 链接白名单 / 屏蔽词（admin+ 可改，moderator 只读；自动群由 Berth 模板维护，只读）══ -->
+          <sc-if value="{{ isModeration }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:28px">
+            <!-- 自动防突袭提示落点（自建群没有 staff 频道）：面板顶部横幅 + 群页 staff 横幅；关掉 = 立即放开新成员发言 -->
+            <sc-if value="{{ raidBanner }}" hint-placeholder-val="{{ false }}"><div role="status" style="display:flex;align-items:flex-start;gap:10px;padding:12px 12px 12px 14px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--warning) 10%, transparent);box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--warning) 30%, transparent)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:var(--warning)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">Raid protection turned on automatically</span><span class="type-caption">148 people joined in the last minute, about 12× the usual rate. People who joined since 14:40 can’t post until it ends.</span><span class="type-caption" style="color:var(--muted-foreground);font-variant-numeric:tabular-nums">{{ raidLeft }}</span></span>
+              <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ raidOff }}" hint-size="72px,28px">Turn off</x-import>
+            </div></sc-if>
+
+            <sc-if value="{{ modTop }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:28px">
+              <!-- 防突袭：开启期间新加入的人不能发言，默认 30 分钟后自动关（ADR-0282 §2） -->
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;align-items:flex-start;gap:16px;padding:14px 16px;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                    <span class="type-body" style="font-weight:600">Raid protection</span>
+                    <span class="type-label" style="color:var(--muted-foreground)">While it’s on, people who join can’t post. It turns off by itself after 30 minutes.</span>
+                    <sc-if value="{{ raidStatus }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="margin-top:4px;display:flex;align-items:center;gap:6px;color:var(--warning);font-variant-numeric:tabular-nums"><span aria-hidden="true" style="width:6px;height:6px;border-radius:var(--radius-full);background:var(--warning)"></span>{{ raidStatus }}</span></sc-if>
+                  </span>
+                  <x-import component-from-global-scope="Berth.Switch" size="md" checked="{{ raidOn }}" on-checked-change="{{ setRaid }}" aria-label="Raid protection" hint-size="36px,20px"></x-import>
+                </div>
+                <span class="type-caption" style="padding:0 2px;color:var(--muted-foreground)">{{ raidAuto }}</span>
+              </div>
+
+              <!-- 慢速：频道级，档位 0 / 5s / 10s / 30s / 1m / 5m / 15m / 1h / 6h（R4）；staff 不受限；只有 staff 能发的频道不显示档位 -->
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:600">Slow mode</span><span class="type-label" style="color:var(--muted-foreground)">Members wait this long between messages in a channel. Moderators, admins and the owner aren’t limited.</span></div>
+                <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                  <sc-for list="{{ slowRows }}" as="c" hint-placeholder-count="2">
+                  <div style="display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 10px 8px 14px;box-sizing:border-box;box-shadow:{{ c.divider }}">
+                    <span aria-hidden="true" style="width:28px;height:28px;flex-shrink:0;border-radius:var(--radius-control);display:flex;align-items:center;justify-content:center;background:var(--fill-2);color:var(--muted-foreground)">
+                      <sc-if value="{{ c.hash }}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h16"></path><path d="M4 15h16"></path><path d="M10 3 8 21"></path><path d="M16 3l-2 18"></path></svg></sc-if>
+                      <sc-if value="{{ c.lock }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h14v10H5z"></path><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></sc-if>
+                      <sc-if value="{{ c.megaphone }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"></path><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path></svg></sc-if>
+                    </span>
+                    <span class="type-body" style="flex:1;min-width:0;font-weight:500">{{ c.name }}</span>
+                    <sc-if value="{{ c.select }}" hint-placeholder-val="{{ true }}"><div style="flex-shrink:0;width:140px;display:flex;justify-content:flex-end"><x-import component-from-global-scope="Berth.Select" value="{{ c.value }}" on-value-change="{{ c.pick }}" hint-size="140px,28px">
+                      <x-import component-from-global-scope="Berth.SelectTrigger" size="sm" variant="filled" aria-label="{{ c.aria }}" hint-size="140px,28px"><x-import component-from-global-scope="Berth.SelectValue" hint-size="80px,14px"></x-import></x-import>
+                      <x-import component-from-global-scope="Berth.SelectContent" hint-size="0px,0px"><sc-for list="{{ slowTiers }}" as="z" hint-placeholder-count="0"><x-import component-from-global-scope="Berth.SelectItem" value="{{ z }}" hint-size="0px,0px">{{ z }}</x-import></sc-for></x-import>
+                    </x-import></div></sc-if>
+                    <sc-if value="{{ c.note }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="color:var(--muted-foreground)">{{ c.note }}</span></sc-if>
+                  </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div></sc-if>
+
+            <!-- 链接白名单（R7）：群只能在平台白名单之上追加域名（含子域）；短链 / 邀请链接永远不放行；本群追加项可删（需新接口） -->
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:600">Allowed links</span><span class="type-label" style="color:var(--muted-foreground)">Members can post links to these sites and their subdomains. Admins can post any link. Short links and invite links are never allowed.</span></div>
+              <sc-if value="{{ listsEdit }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;gap:8px">
+                  <div style="flex:1"><x-import component-from-global-scope="Berth.Input" type="text" default-value="{{ hostDraft }}" placeholder="example.com" aria-label="Add a site" aria-invalid="{{ hostInvalid }}" disabled="{{ hostFull }}" hint-size="100%,34px"></x-import></div>
+                  <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="default" disabled="{{ hostFull }}" hint-size="64px,34px">Add</x-import>
+                </div>
+                <sc-if value="{{ hostErrorText }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:{{ hostErrorColor }}">{{ hostErrorText }}</span></sc-if>
+              </div></sc-if>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span class="type-caption" style="display:flex;justify-content:space-between;gap:12px;color:var(--muted-foreground)"><span>{{ hostsTitle }}</span><span style="color:{{ hostCountColor }};font-variant-numeric:tabular-nums">{{ hostCount }}</span></span>
+                <div style="display:flex;flex-wrap:wrap;gap:6px">
+                  <sc-for list="{{ groupHosts }}" as="t" hint-placeholder-count="3"><span class="type-label" style="display:inline-flex;align-items:center;gap:2px;height:26px;box-sizing:border-box;padding:0 {{ t.pad }} 0 10px;border-radius:var(--radius-full);background:var(--fill-2);font-family:var(--font-mono)">{{ t.label }}<sc-if value="{{ t.remove }}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{ t.aria }}" style="appearance:none;border:none;margin:0;padding:0;cursor:pointer;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-full);background:transparent;color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></sc-if></span></sc-for>
+                  <sc-if value="{{ hostsMore }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="display:inline-flex;align-items:center;height:26px;padding:0 6px;color:var(--muted-foreground)">{{ hostsMore }}</span></sc-if>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span class="type-caption" style="color:var(--muted-foreground)">Allowed by Berth in every group</span>
+                <div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ platformHosts }}" as="t" hint-placeholder-count="6"><span class="type-label" style="display:inline-flex;align-items:center;height:26px;box-sizing:border-box;padding:0 10px;border-radius:var(--radius-full);box-shadow:inset 0 0 0 1px var(--hair);color:var(--muted-foreground);font-family:var(--font-mono)">{{ t }}</span></sc-for></div>
+              </div>
+            </div>
+
+            <!-- 群屏蔽词（R10）：字面词与 * 通配，≤ 500 条，不收正则；命中拒发、不回显命中词；平台词表另算 -->
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;align-items:flex-end;gap:12px"><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:600">Blocked words</span><span class="type-label" style="color:var(--muted-foreground)">Messages with these words aren’t sent. The sender is told a word isn’t allowed, but not which one.</span></span><span class="type-label" style="flex-shrink:0;color:{{ termCountColor }};font-variant-numeric:tabular-nums">{{ termCount }}</span></div>
+              <sc-if value="{{ listsEdit }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;gap:8px">
+                  <div style="flex:1"><x-import component-from-global-scope="Berth.Input" type="text" default-value="{{ termDraft }}" placeholder="Add a word or phrase" aria-label="Add a blocked word" aria-invalid="{{ termInvalid }}" disabled="{{ termFull }}" hint-size="100%,34px"></x-import></div>
+                  <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="default" disabled="{{ termFull }}" hint-size="64px,34px">Add</x-import>
+                </div>
+                <sc-if value="{{ termErrorText }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:{{ termErrorColor }}">{{ termErrorText }}</span></sc-if>
+                <sc-if value="{{ termHint }}" hint-placeholder-val="{{ true }}"><span class="type-caption" style="color:var(--muted-foreground)">Use * as a wildcard: pump* also blocks pumping and pumps. Case, accents and look-alike letters are ignored.</span></sc-if>
+              </div></sc-if>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <sc-for list="{{ terms }}" as="t" hint-placeholder-count="6"><span class="type-label" style="display:inline-flex;align-items:center;gap:2px;height:26px;box-sizing:border-box;padding:0 {{ t.pad }} 0 10px;border-radius:var(--radius-full);background:var(--fill-2)">{{ t.label }}<sc-if value="{{ t.remove }}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{ t.aria }}" style="appearance:none;border:none;margin:0;padding:0;cursor:pointer;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-full);background:transparent;color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></sc-if></span></sc-for>
+                <sc-if value="{{ termsMore }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="display:inline-flex;align-items:center;height:26px;padding:0 6px;color:var(--muted-foreground)">{{ termsMore }}</span></sc-if>
+              </div>
+              <span class="type-caption" style="color:var(--muted-foreground)">Berth also blocks common scam phrases, like requests for recovery phrases, in every group.</span>
+            </div>
+            <sc-if value="{{ listsNote }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="color:var(--muted-foreground)">{{ listsNote }}</span></sc-if>
+          </div></sc-if>
+
+          <!-- ══ Reports（moderator+，自建群）：原 GroupReportsDialog 并入。Open / Handled / Appeals（admin+）══ -->
+          <sc-if value="{{ isReports }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:16px">
+            <div role="tablist" aria-label="Reports" style="display:flex;gap:4px">
+              <sc-for list="{{ reportTabs }}" as="t" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{ t.on }}" onClick="{{ t.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;height:28px;padding:0 12px;display:flex;align-items:center;gap:6px;border-radius:var(--radius-control);background:{{ t.bg }};color:{{ t.color }};font-weight:500" style-hover="background:var(--fill)">{{ t.label }}<sc-if value="{{ t.count }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--info);color:var(--on-fill);font-weight:600">{{ t.count }}</span></sc-if></button></sc-for>
+            </div>
+            <span class="type-label" style="color:var(--muted-foreground)">{{ reportIntro }}</span>
+
+            <!-- Open：按目标聚合（同一条消息 / 同一个人的多份举报合成一张卡）：证据快照 + 举报人数 + 原因分布 + 处理动作 -->
+            <sc-if value="{{ openReports }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:12px">
+              <sc-for list="{{ openReports }}" as="r" hint-placeholder-count="3">
+              <div style="position:relative;display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">
+                  <span class="type-caption" style="padding:1px 8px;border-radius:var(--radius-full);background:var(--fill-2);color:var(--muted-foreground);font-weight:500">{{ r.kind }}</span>
+                  <span class="type-label" style="font-weight:600">{{ r.count }}</span>
+                  <span class="type-label" style="color:var(--muted-foreground)">{{ r.reasons }}</span>
+                  <span style="flex:1"></span>
+                  <sc-for list="{{ r.tags }}" as="tg" hint-placeholder-count="1"><span class="type-caption" style="display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:var(--radius-full);background:{{ tg.bg }};color:{{ tg.fg }};font-weight:500">{{ tg.label }}</span></sc-for>
+                </div>
+                <!-- 证据快照：举报那一刻冻结（正文 / entity / 卡片 / 附件元数据），作者之后删改不影响 -->
+                <div style="display:flex;gap:10px;padding:10px 12px;border-radius:calc(var(--radius-container) - 3px);background:var(--fill-3)">
+                  <span aria-hidden="true" class="type-caption" style="width:28px;height:28px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ r.bg }};color:var(--on-fill);font-weight:600">{{ r.initial }}</span>
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                    <span class="type-label"><span style="font-weight:600">{{ r.author }}</span> <span style="color:var(--muted-foreground)">{{ r.where }}</span></span>
+                    <sc-if value="{{ r.body }}" hint-placeholder-val="{{ true }}"><span class="type-body" style="overflow-wrap:anywhere">{{ r.body }}</span></sc-if>
+                    <sc-if value="{{ r.detail }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="color:var(--muted-foreground);white-space:pre-line">{{ r.detail }}</span></sc-if>
+                  </span>
+                </div>
+                <span class="type-caption" style="color:var(--muted-foreground)">{{ r.meta }}</span>
+                <sc-if value="{{ r.priority }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="display:flex;gap:6px;color:var(--warning)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:1px"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>{{ r.priority }}</span></sc-if>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <sc-for list="{{ r.primary }}" as="b" hint-placeholder-count="2"><x-import component-from-global-scope="Berth.Button" type="button" variant="{{ b.variant }}" size="sm" onClick="{{ b.onClick }}" hint-size="110px,28px">{{ b.label }}</x-import></sc-for>
+                  <span style="position:relative;display:flex"><button type="button" aria-label="{{ r.moreAria }}" aria-haspopup="menu" aria-expanded="{{ r.open }}" onClick="{{ r.toggle }}" style="appearance:none;border:none;margin:0;cursor:pointer;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:{{ r.moreBg }};color:var(--muted-foreground);box-shadow:inset 0 0 0 1px var(--border)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>
+                  <sc-if value="{{ r.menu }}" hint-placeholder-val="{{ false }}">
+                  <div role="menu" data-level="elevated" aria-label="{{ r.moreAria }}" style="position:absolute;left:0;{{ r.menuPos }};z-index:30;width:236px;box-sizing:border-box;padding:6px;border-radius:var(--radius-surface);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring)">
+                    <sc-for list="{{ r.menu }}" as="it" hint-placeholder-count="4"><sc-if value="{{ it.sep }}" hint-placeholder-val="{{ false }}"><div style="height:1px;margin:4px -6px;background:var(--overlay-border)"></div></sc-if><button type="button" role="menuitem" onClick="{{ it.onClick }}" class="type-body" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:8px;min-height:32px;padding:6px 10px;border-radius:var(--radius-overlay-item);background:transparent;color:{{ it.color }};text-align:left" style-hover="background:var(--fill)">{{ it.label }}</button></sc-for>
+                  </div>
+                  </sc-if></span>
+                  <span style="flex:1"></span>
+                  <x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ r.dismiss }}" hint-size="96px,28px">No violation</x-import>
+                </div>
+              </div>
+              </sc-for>
+            </div></sc-if>
+
+            <!-- Handled：处理后状态（谁、做了什么、何时）；优先类标 Berth 复核中 -->
+            <sc-if value="{{ handledReports }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+              <sc-for list="{{ handledReports }}" as="h" hint-placeholder-count="3">
+              <div style="display:flex;align-items:center;gap:12px;padding:10px 12px 10px 14px;box-shadow:{{ h.divider }}">
+                <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-body" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ h.title }}</span><span class="type-label" style="color:var(--muted-foreground)">{{ h.meta }}</span></span>
+                <sc-for list="{{ h.tags }}" as="tg" hint-placeholder-count="1"><span class="type-caption" style="flex-shrink:0;padding:1px 8px;border-radius:var(--radius-full);background:{{ tg.bg }};color:{{ tg.fg }};font-weight:500">{{ tg.label }}</span></sc-for>
+              </div>
+              </sc-for>
+            </div></sc-if>
+
+            <!-- Appeals（admin+）：对本群 staff 处置的申诉；不能复核自己做的处置；Berth / AutoMod 的处置不在这里 -->
+            <sc-if value="{{ appeals }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:12px">
+              <sc-for list="{{ appeals }}" as="a" hint-placeholder-count="2">
+              <div style="display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span aria-hidden="true" class="type-caption" style="width:28px;height:28px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ a.bg }};color:var(--on-fill);font-weight:600">{{ a.initial }}</span>
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span class="type-body"><span style="font-weight:600">{{ a.who }}</span> appealed</span><span class="type-label" style="color:var(--muted-foreground)">{{ a.when }}</span></span>
+                </div>
+                <div style="display:grid;grid-template-columns:96px 1fr;row-gap:4px;column-gap:12px">
+                  <sc-for list="{{ a.facts }}" as="f" hint-placeholder-count="3"><span class="type-label" style="color:var(--muted-foreground)">{{ f.label }}</span><span class="type-label">{{ f.value }}</span></sc-for>
+                </div>
+                <sc-if value="{{ a.evidence }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:calc(var(--radius-container) - 3px);background:var(--fill-3)"><span class="type-caption" style="color:var(--muted-foreground)">{{ a.evidenceMeta }}</span><span class="type-body" style="overflow-wrap:anywhere">{{ a.evidence }}</span></div></sc-if>
+                <div style="display:flex;flex-direction:column;gap:2px;padding-left:12px;box-shadow:inset 2px 0 0 var(--border)"><span class="type-caption" style="color:var(--muted-foreground)">Why they’re appealing</span><span class="type-body">{{ a.text }}</span></div>
+                <!-- 只有群里没有其他 admin 时，owner 才会收到针对自己处置的申诉（ADR-0282 §5 owner 自己复议） -->
+                <sc-if value="{{ a.own }}" hint-placeholder-val="{{ false }}"><div role="note" style="display:flex;gap:8px;padding:10px 12px;border-radius:calc(var(--radius-container) - 3px);background:color-mix(in oklch, var(--info) 8%, transparent);box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--info) 24%, transparent)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:var(--info)"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"></path><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg><span style="display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">Reconsider your own action</span><span class="type-caption">There’s no other admin to review this, so it comes back to you as the owner. Look at it fresh: approving reverses your decision.</span></span></div></sc-if>
+                <div style="display:flex;justify-content:flex-end;gap:8px">
+                  <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ a.deny }}" hint-size="96px,28px">Deny appeal</x-import>
+                  <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" onClick="{{ a.approve }}" hint-size="110px,28px">Approve appeal</x-import>
+                </div>
+              </div>
+              </sc-for>
+            </div></sc-if>
+          </div></sc-if>
+        </div>
+
+        <!-- 二次确认（叠在面板内）：禁言 / 移出 / 封禁 / 转让 / 解散 / 退出 / owner 须先转让 / 删频道 -->
+        <sc-if value="{{ dlg }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--scrim)">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="group-settings-confirm" data-level="elevated" style="width:440px;max-height:calc(100% - 32px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <h3 id="group-settings-confirm" class="type-title" style="margin:0;font-weight:600">{{ dlg.title }}</h3>
+              <p class="type-body-lg" style="margin:0;color:var(--muted-foreground)">{{ dlg.body }}</p>
+            </div>
+            <sc-if value="{{ dlg.durations }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Duration</span><div role="radiogroup" aria-label="Duration" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ dlg.durations }}" as="d" hint-placeholder-count="5"><button type="button" role="radio" aria-checked="{{ d.on }}" onClick="{{ d.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;height:28px;padding:0 10px;border-radius:var(--radius-control);background:{{ d.bg }};color:{{ d.color }};box-shadow:inset 0 0 0 1px {{ d.ring }};font-weight:500">{{ d.label }}</button></sc-for></div><sc-if value="{{ dlg.capNote }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.capNote }}</span></sc-if></div></sc-if>
+            <sc-if value="{{ dlg.reasons }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Reason</span><div role="radiogroup" aria-label="Reason" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><sc-for list="{{ dlg.reasons }}" as="r" hint-placeholder-count="6"><button type="button" role="radio" aria-checked="{{ r.on }}" onClick="{{ r.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;color:inherit;cursor:pointer;box-sizing:border-box;min-height:30px;padding:4px 10px;display:flex;align-items:center;border-radius:var(--radius-control);background:{{ r.bg }};box-shadow:inset 0 0 0 1px {{ r.ring }};font-weight:500;text-align:left" style-hover="background:var(--fill)">{{ r.label }}</button></sc-for></div></div></sc-if>
+            <sc-if value="{{ dlg.typeName }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><label for="dissolve-name" class="type-label" style="font-weight:500">{{ dlg.typeName }}</label><x-import component-from-global-scope="Berth.Input" id="dissolve-name" type="text" default-value="{{ dlg.typed }}" aria-label="Group name" hint-size="100%,34px"></x-import></div></sc-if>
+            <sc-if value="{{ dlg.note }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.note }}</span></sc-if>
+            <div style="display:flex;justify-content:flex-end;gap:8px">
+              <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ closeDlg }}" hint-size="72px,28px">Cancel</x-import>
+              <x-import component-from-global-scope="Berth.Button" type="button" variant="{{ dlg.variant }}" size="sm" onClick="{{ dlg.onConfirm }}" hint-size="120px,28px">{{ dlg.confirm }}</x-import>
+            </div>
+          </div>
+        </div>
+        </sc-if>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"chrome":{"editor":"enum","options":["desktop","browser"],"default":"desktop"},"group":{"editor":"enum","options":["Funding Flippers","ETH"],"default":"Funding Flippers"},"role":{"editor":"enum","options":["owner","admin","moderator","member"],"default":"owner"},"section":{"editor":"enum","options":["profile","channels","members","invites","requests","moderation","reports"],"default":"profile"},"nameError":{"editor":"enum","options":["none","protected","invalid"],"default":"none"},"approval":{"editor":"boolean","default":true},"channelForm":{"editor":"enum","options":["none","new","edit-default","edit-staff"],"default":"none"},"memberMenu":{"editor":"boolean","default":false},"channelNameError":{"editor":"boolean","default":false},"confirm":{"editor":"enum","options":["none","mute","kick","ban","transfer","dissolve","leave","leave-owner","delete-channel","make-public","appeal-approve","appeal-deny"],"default":"none"},"raid":{"editor":"enum","options":["off","on","auto"],"default":"off"},"scrolled":{"editor":"boolean","default":false},"hostError":{"editor":"enum","options":["none","invalid","blocked","exists","limit"],"default":"none"},"appealCase":{"editor":"enum","options":["review","own"],"default":"review"},"termError":{"editor":"enum","options":["none","invalid","wildcard","duplicate","limit"],"default":"none"},"reportsTab":{"editor":"enum","options":["open","handled","appeals"],"default":"open"},"reportMenu":{"editor":"boolean","default":false}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+const CH = n => "var(--chart-" + n + ")";
+const G = (a, b) => "linear-gradient(135deg, " + CH(a) + ", " + CH(b) + ")";
+const RANK = { member: 0, moderator: 1, admin: 2, owner: 3 };
+const ROLE_LABEL = { owner: "Owner", admin: "Admin", moderator: "Moderator" };
+// 演示群：Funding Flippers = 私密自建群（24 人）；ETH = 公开自动群（官方，Berth 运营托管，用户最高 moderator）
+const GROUPS = {
+  "Funding Flippers": { name: "Funding Flippers", people: true, coin: "", official: false, managed: false, private: true, count: 24, kind: "Private group · 24 members",
+    description: "Funding rate plays across HL perps. Weekly recap every Sunday.", rules: false },
+  "ETH": { name: "ETH", people: false, coin: "E", official: true, managed: true, private: false, count: 3912, kind: "Official · 3,912 members",
+    description: "Everything ETH on Hyperliquid: perps, spot and funding.",
+    rules: [{ n: "1.", text: "No paid signals, referral links or giveaways." }, { n: "2.", text: "Never ask anyone for funds, recovery phrases or signatures." }, { n: "3.", text: "Keep it about ETH and trading. Be respectful." }] },
+};
+// 频道（ADR-0278 §6）
+const CHANNELS = {
+  "Funding Flippers": [
+    { id: "general", name: "general", audience: "members", post: "everyone", isDefault: true },
+    { id: "staff", name: "staff", audience: "staff", post: "everyone" },
+  ],
+};
+const REASONS = [["spam", "Spam"], ["harassment", "Harassment"], ["scam", "Scam or fraud"], ["illegal", "Illegal content"], ["impersonation", "Impersonation or fake account"], ["other", "Something else"]];
+const TTL = ["1 day", "7 days", "30 days", "No expiry"];
+const USES = ["1 use", "10 uses", "50 uses", "Unlimited"];
+class Component extends DCLogic {
+  state = { section: null, confirm: null, menu: null, chForm: null, vis: null, approval: null, dur: "1 day", reason: "spam", ttl: "7 days", uses: "10 uses", target: null, chAudience: null, chPost: null, raid: null, rtab: null, rmenu: null, slow: {} };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const groupKey = GROUPS[p.group] ? p.group : "Funding Flippers";
+    const g = GROUPS[groupKey];
+    // 自动群 / 官方群：owner 是 Berth 运营，运营账号任 admin，用户最高 moderator（ADR-0278 §5）
+    let role = p.role ?? "owner";
+    if (g.managed && RANK[role] > 1) role = "moderator";
+    const rank = RANK[role];
+    const canEdit = !g.managed && rank >= 2;
+    const isOwner = !g.managed && role === "owner";
+    const approval = s.approval ?? (p.approval ?? true);
+    const vis = s.vis ?? (g.private ? "private" : "public");
+
+    // ── 分区（第 5 批：Safety 组 = Moderation / Reports；自动群 / 官方群没有 Reports，举报归 Berth 运营）──
+    const SECTIONS = [
+      { key: "profile", label: "Profile", show: true, group: "Group" },
+      { key: "channels", label: "Channels", show: canEdit, group: "Group" },
+      { key: "members", label: "Members", show: true, group: "Group" },
+      { key: "invites", label: "Invites", show: !g.managed, group: "Access" },
+      { key: "requests", label: "Join requests", show: g.private && rank >= 1, group: "Access", count: approval ? "2" : "" },
+      { key: "moderation", label: "Moderation", show: rank >= 1, group: "Safety" },
+      { key: "reports", label: "Reports", show: rank >= 1 && !g.managed, group: "Safety", count: "3" },
+    ].filter(x => x.show);
+    const want = s.section ?? p.section ?? "profile";
+    const section = SECTIONS.some(x => x.key === want) ? want : "profile";
+    const go = key => () => this.setState({ section: key, menu: null, chForm: null });
+    const navGroups = ["Group", "Access", "Safety"].map(title => ({ title, items: SECTIONS.filter(x => x.group === title).map(x => ({
+      label: x.label, go: go(x.key), current: x.key === section ? "page" : "false", count: x.count || false,
+      bg: x.key === section ? "var(--fill-2)" : "transparent", weight: x.key === section ? 500 : 400, color: x.key === section ? "var(--foreground)" : "var(--muted-foreground)" })) })).filter(x => x.items.length > 0);
+
+    const open = k => () => this.setState({ confirm: k, menu: null });
+    const confirmKey = s.confirm ?? p.confirm ?? "none";
+
+    // ── Profile ──
+    const nameErr = p.nameError ?? "none";
+    // 只读事实：可见性、owner、成员数
+    const facts = g.managed
+      ? [{ label: "Visibility", value: "Public · Anyone can join" }, { label: "Owner", value: "Berth" }, { label: "Members", value: "3,912" }]
+      : [{ label: "Visibility", value: "Private · Invite link only" }, { label: "Join approval", value: approval ? "On" : "Off" }, { label: "Owner", value: "@leo" }, { label: "Members", value: "24" }];
+    const readNote = g.managed ? "" : rank === 1 ? "Only admins and the owner can change the group profile." : "Only admins and the owner can change the group profile.";
+    // 私密 → 公开先过确认框（待审申请自动批准 + 邀请链接全部作废）；公开 → 私密直接切，提示在下方
+    const visOptions = [["public", "Public", "Anyone can join"], ["private", "Private", "Invite link only"]].map(([key, label, hint]) => ({ label, hint, on: vis === key,
+      pick: () => this.setState(key === "public" && g.private && vis === "private" ? { confirm: "make-public" } : { vis: key }), bg: vis === key ? "color-mix(in oklch, var(--info) 10%, transparent)" : "transparent", ring: vis === key ? "var(--info)" : "var(--border)" }));
+    const visChanged = vis !== (g.private ? "private" : "public");
+    const visNote = vis === "public"
+      ? (visChanged ? "Switching to public lists the group in Discover and lets anyone read and join. Pending join requests are approved and all invite links stop working." : "Anyone can find, read and join this group.")
+      : (visChanged ? "Switching to private removes the group from Discover. Visitors can no longer read it; members stay." : "Only people with an invite link can join. The group isn’t listed in Discover.");
+
+    // ── Channels ──
+    const chList = CHANNELS[groupKey] ?? [];
+    const chFormKey = s.chForm ?? p.channelForm ?? "none";
+    const editing = chFormKey === "edit-default" ? chList[0] : chFormKey === "edit-staff" ? chList[1] : null;
+    const chAud = s.chAudience ?? (editing ? editing.audience : "members");
+    const chPost = s.chPost ?? (editing ? editing.post : chFormKey === "new" ? "staff" : "everyone");
+    const opt = (cur, key, label, hint, setter, disabled) => ({ label, hint, on: cur === key, disabled: !!disabled, opacity: disabled && cur !== key ? 0.5 : 1,
+      pick: disabled ? null : () => this.setState({ [setter]: key }), bg: cur === key ? "color-mix(in oklch, var(--info) 10%, transparent)" : "transparent", ring: cur === key ? "var(--info)" : "var(--border)" });
+    const lockAud = !!(editing && editing.isDefault);
+    const chForm = chFormKey === "none" ? false : {
+      title: chFormKey === "new" ? "New channel" : "Edit #" + editing.name,
+      name: p.channelNameError ? "official-news" : chFormKey === "new" ? "announcements" : editing.name,
+      // 频道名过同一份保护词骨架比对（BERTH-2304 遗留），命中复用群名那句、换成 Channel names
+      error: p.channelNameError ? "This name isn’t available. Channel names can’t include protected words such as “Berth”, “official” or “admin”." : false,
+      invalid: !!p.channelNameError, hint: !p.channelNameError,
+      confirm: chFormKey === "new" ? "Create channel" : "Save",
+      lockNote: lockAud,
+      audience: [opt(chAud, "members", "All members", g.private ? "Everyone in the group" : "Everyone in the group, and visitors", "chAudience", lockAud), opt(chAud, "staff", "Staff only", "Moderators, admins and the owner", "chAudience", lockAud)],
+      post: [opt(chPost, "everyone", "Everyone", "Anyone who can see it can post"), opt(chPost, "staff", "Staff only", "Members can read but not post. Use it for announcements.")],
+    };
+    const meta = c => (c.audience === "staff" ? "Staff only" : "All members") + " · " + (c.post === "staff" ? "Only staff can post" : "Everyone can post");
+    const channelRows = chList.map((c, i) => ({ name: c.name, isDefault: !!c.isDefault, meta: meta(c),
+      hash: c.audience === "members" && c.post === "everyone", lock: c.audience === "staff", megaphone: c.audience === "members" && c.post === "staff",
+      edit: () => this.setState({ chForm: c.isDefault ? "edit-default" : "edit-staff", chAudience: null, chPost: null }), editAria: "Edit #" + c.name,
+      del: c.isDefault ? false : open("delete-channel"), delAria: "Delete #" + c.name, noDel: !!c.isDefault,
+      divider: i < chList.length - 1 ? "inset 0 -1px 0 var(--hair)" : "none" }));
+
+    // ── Members ──
+    // 我 = @ziyi（角色 = role 调节项）；Funding Flippers 的 owner 默认是 @leo，我是 owner 时 @leo 是 admin
+    const ff = [
+      { key: "me", name: "Ziyi", handle: "@ziyi", initial: "Z", bg: G(2, 3), role, you: true, since: "Joined Oct 28" },
+      ...(role === "owner" ? [] : [{ key: "leo", name: "Leo", handle: "@leo", initial: "L", bg: G(4, 5), role: "owner", since: "Created the group Oct 28" }]),
+      ...(role === "owner" ? [{ key: "leo", name: "Leo", handle: "@leo", initial: "L", bg: G(4, 5), role: "admin", since: "Joined Oct 28" }] : []),
+      ...(role === "admin" ? [] : [{ key: "kai", name: "Kai", handle: "@kai", initial: "K", bg: G(3, 1), role: "admin", since: "Joined Oct 29" }]),
+      { key: "mia", name: "Mia", handle: "@mia", initial: "M", bg: G(1, 2), role: "moderator", since: "Joined Oct 30" },
+      { key: "nova", name: "Nova", handle: "@nova", initial: "N", bg: G(2, 5), role: "member", since: "Joined Nov 2", muted: "Muted · 1h 52m left" },
+      { key: "sam", name: "Sam Ortiz", handle: "@sam_o", initial: "S", bg: G(3, 4), role: "member", since: "Joined Nov 4" },
+      { key: "whale", name: "Whale Watch", handle: "@whale_watch", initial: "W", bg: G(2, 4), role: "member", since: "Joined Nov 6" },
+      { key: "rex", name: "Rex", handle: "@rex", initial: "R", bg: G(5, 1), role: "member", since: "Joined Nov 9" },
+    ];
+    const eth = [
+      { key: "ops", name: "Lena", handle: "@berth_lena", initial: "B", bg: "var(--info)", role: "operator", since: "Berth Team" },
+      { key: "mia", name: "Mia", handle: "@mia", initial: "M", bg: G(1, 2), role: "moderator", since: "Joined Sep 12" },
+      ...(role === "moderator" ? [{ key: "me", name: "Ziyi", handle: "@ziyi", initial: "Z", bg: G(2, 3), role: "moderator", you: true, since: "Joined Sep 3" }] : []),
+      ...(role === "member" ? [{ key: "me", name: "Ziyi", handle: "@ziyi", initial: "Z", bg: G(2, 3), role: "member", you: true, since: "Joined Sep 3" }] : []),
+      { key: "kai", name: "Kai", handle: "@kai", initial: "K", bg: G(3, 1), role: "member", since: "Joined Sep 4", muted: "Muted · 2d 4h left" },
+      { key: "sam", name: "Sam Ortiz", handle: "@sam_o", initial: "S", bg: G(3, 4), role: "member", since: "Joined Oct 1" },
+      { key: "whale", name: "Whale Watch", handle: "@whale_watch", initial: "W", bg: G(2, 4), role: "member", since: "Joined Oct 9" },
+    ];
+    const people = g.managed ? eth : ff;
+    const menuTarget = s.menu ?? (p.memberMenu ? "sam" : null);
+    const rankOf = r => r === "operator" ? 9 : RANK[r];
+    const canActOn = t => !t.you && rank >= 1 && rank > rankOf(t.role);
+    const menuFor = t => {
+      const items = [{ label: "View profile", onClick: null, color: "var(--foreground)", sep: false }];
+      const roleItems = [];
+      if (rank >= 2 && t.role === "member") roleItems.push({ label: "Make moderator", onClick: null, color: "var(--foreground)" });
+      if (rank >= 2 && t.role === "moderator") roleItems.push({ label: "Remove moderator", onClick: null, color: "var(--foreground)" });
+      if (rank === 3 && t.role === "moderator") roleItems.push({ label: "Make admin", onClick: null, color: "var(--foreground)" });
+      if (rank === 3 && t.role === "admin") roleItems.push({ label: "Remove admin", onClick: null, color: "var(--foreground)" });
+      if (rank === 3) roleItems.push({ label: "Transfer ownership…", onClick: () => this.setState({ confirm: "transfer", menu: null, target: t.key }), color: "var(--foreground)" });
+      const mod = [t.muted ? { label: "Unmute", onClick: null, color: "var(--foreground)" } : { label: "Mute…", onClick: () => this.setState({ confirm: "mute", menu: null, target: t.key }), color: "var(--foreground)" }];
+      if (rank >= 2) mod.push({ label: "Remove from group…", onClick: () => this.setState({ confirm: "kick", menu: null, target: t.key }), color: "var(--destructive)" }, { label: "Ban…", onClick: () => this.setState({ confirm: "ban", menu: null, target: t.key }), color: "var(--destructive)" });
+      return [...items, ...roleItems.map((x, i) => ({ ...x, sep: i === 0 })), ...mod.map((x, i) => ({ ...x, sep: i === 0 }))];
+    };
+    const row = (t, i, list) => {
+      const badges = [];
+      if (t.role === "operator") badges.push({ label: "✓ Berth Team", bg: "color-mix(in oklch, var(--info) 14%, transparent)", fg: "var(--info)" });
+      else if (ROLE_LABEL[t.role]) badges.push({ label: ROLE_LABEL[t.role], bg: "var(--fill-2)", fg: "var(--muted-foreground)" });
+      if (t.you) badges.push({ label: "You", bg: "transparent", fg: "var(--text-3)" });
+      const act = canActOn(t);
+      const isOpen = menuTarget === t.key && act;
+      return { name: t.name, initial: t.initial, bg: t.bg, badges, sub: t.handle + " · " + t.since,
+        status: t.muted || false, statusColor: "var(--warning)", unban: false,
+        act: act ? () => this.setState({ menu: isOpen ? "" : t.key }) : false, actAria: "Actions for " + t.handle, open: isOpen, actBg: isOpen ? "var(--fill)" : "transparent",
+        menu: isOpen ? menuFor(t) : false, menuPos: t.role === "member" ? "bottom:calc(100% - 4px)" : "top:calc(100% - 4px)", divider: i < list.length - 1 ? "inset 0 -1px 0 var(--hair)" : "none" };
+    };
+    const staffList = people.filter(t => t.role !== "member");
+    const memberList = people.filter(t => t.role === "member");
+    const memberGroups = [
+      { title: "Staff · " + staffList.length, rows: staffList.map((t, i) => row(t, i, staffList)), more: false },
+      { title: "Members · " + (g.count - staffList.length).toLocaleString("en-US"), rows: memberList.map((t, i) => row(t, i, memberList)), more: g.count > people.length ? "Scroll or search to see everyone." : false },
+      ...(rank >= 2 && !g.managed ? [{ title: "Banned · 1", rows: [{ name: "Airdrop Desk", initial: "A", bg: G(5, 2), badges: [], sub: "@airdrop_desk · Banned Nov 10 · Scam or fraud", status: false, statusColor: "", unban: true, act: false, actAria: "", open: false, actBg: "transparent", menu: false, menuPos: "", divider: "none" }], more: false }] : []),
+    ];
+
+    // ── Invites ──
+    const pill = (cur, label, key) => ({ label, on: cur === label, pick: () => this.setState({ [key]: label }), bg: cur === label ? "var(--foreground)" : "var(--fill-2)", color: cur === label ? "var(--background)" : "var(--foreground)" });
+    const LINKS = [
+      { url: "berth.pro/en/groups/invite/k7Qm2xVw", meta: "Created by @kai · Expires Nov 19 · 3 / 10 uses", status: "Active", active: true },
+      { url: "berth.pro/en/groups/invite/Pa91dLzE", meta: "Created by @leo · Never expires · 12 uses", status: "Active", active: true },
+      { url: "berth.pro/en/groups/invite/r2Tn8sUc", meta: "Created by @leo · Expired Nov 8 · 4 / 50 uses", status: "Expired", active: false },
+      { url: "berth.pro/en/groups/invite/Hw4bY0qe", meta: "Created by @kai · Revoked Nov 6 · 1 / 1 use", status: "Revoked", active: false },
+    ];
+    const links = LINKS.map((l, i) => ({ ...l, inactive: !l.active, opacity: l.active ? 1 : 0.7,
+      tagBg: l.active ? "color-mix(in oklch, var(--long) 14%, transparent)" : "var(--fill-2)", tagFg: l.active ? "var(--long)" : "var(--muted-foreground)",
+      divider: i < LINKS.length - 1 ? "inset 0 -1px 0 var(--hair)" : "none" }));
+    const RES = [
+      { name: "Nova Lee", handle: "@nova_lee", initial: "N", bg: G(1, 4), state: "" },
+      { name: "Novak", handle: "@novak", initial: "N", bg: G(4, 2), state: "Invited" },
+      { name: "Nova", handle: "@nova", initial: "N", bg: G(2, 5), state: "Member" },
+      { name: "Nova Trades", handle: "@novatrades", initial: "N", bg: G(5, 3), state: "Doesn’t accept group invites" },
+    ];
+    const inviteResults = RES.map((r, i) => ({ ...r, can: !r.state, state: r.state || false, divider: i < RES.length - 1 ? "inset 0 -1px 0 var(--hair)" : "none" }));
+
+    // ── Join requests ──
+    const REQ = [
+      { name: "Rin", handle: "@rin_k", initial: "R", bg: G(1, 3), meta: "Requested 2h ago · Link from @kai" },
+      { name: "Tomás", handle: "@tomas", initial: "T", bg: G(4, 1), meta: "Requested yesterday · Link from @leo" },
+    ];
+    const requests = REQ.map((r, i) => ({ ...r, divider: i < REQ.length - 1 ? "inset 0 -1px 0 var(--hair)" : "none" }));
+
+    // ── Moderation ──
+    const raidMode = s.raid ?? p.raid ?? "off";
+    const SLOW = ["Off", "5 seconds", "10 seconds", "30 seconds", "1 minute", "5 minutes", "15 minutes", "1 hour", "6 hours"];
+    const SLOW_CH = g.managed
+      ? [{ id: "general", name: "general", kind: "hash", value: "5 seconds" }, { id: "announcements", name: "announcements", kind: "megaphone", note: "Only staff can post" }, { id: "staff", name: "staff", kind: "lock", note: "Staff only" }]
+      : [{ id: "general", name: "general", kind: "hash", value: "Off" }, { id: "staff", name: "staff", kind: "lock", note: "Staff only" }];
+    const slowRows = SLOW_CH.map((c, i) => ({ name: c.name, hash: c.kind === "hash", lock: c.kind === "lock", megaphone: c.kind === "megaphone",
+      select: !c.note, value: s.slow[c.id] ?? c.value ?? "Off", pick: v => this.setState({ slow: { ...s.slow, [c.id]: v } }), aria: "Slow mode for #" + c.name,
+      note: c.note || false, divider: i < SLOW_CH.length - 1 ? "inset 0 -1px 0 var(--hair)" : "none" }));
+    const listsEdit = rank >= 2 && !g.managed;
+    const hostErr = p.hostError ?? "none";
+    const HOST_ERR = {
+      invalid: ["hyperliquid claims", "Enter a domain like example.com, without https:// or a path.", "var(--destructive)"],
+      blocked: ["t.me", "Short links and invite links can’t be allowed.", "var(--destructive)"],
+      exists: ["hyperliquid.xyz", "hyperliquid.xyz is already allowed by Berth, including its subdomains.", "var(--muted-foreground)"],
+      // 群白名单上限 100 条（第 5 批裁决）
+      limit: ["", "You’ve added 100 sites. Remove one to add another.", "var(--warning)"],
+    };
+    const GROUP_HOSTS = g.managed ? ["l2beat.com", "ultrasound.money"] : ["dune.com", "defillama.com", "coinglass.com"];
+    const PLATFORM_HOSTS = ["berth.pro", "hyperliquid.xyz", "hyperliquid.gitbook.io", "hypurrscan.io", "etherscan.io", "arbiscan.io", "basescan.org", "solscan.io", "mempool.space"];
+    const termErr = p.termError ?? "none";
+    const TERM_ERR = {
+      invalid: ["Guaranteed 100x returns on every single trade if you join our private channel today and follow our calls exactly as posted…", "Words and phrases can be up to 200 characters.", "var(--destructive)"],
+      wildcard: ["**", "Add at least one letter or number besides *.", "var(--destructive)"],
+      duplicate: ["Presale", "“presale” is already on the list.", "var(--muted-foreground)"],
+      limit: ["", "You’ve reached 500 words. Remove some to add more.", "var(--warning)"],
+    };
+    const TERMS = g.managed ? ["eth giveaway", "double your eth", "send eth get", "eth airdrop link", "merge claim*", "eth2 claim*"]
+      : ["pump*", "100x guaranteed", "free signals", "vip group", "dm for access", "whitelist spot", "presale", "giveaway", "send 1 get 2", "rug*", "moon soon", "airdrop link"];
+    const chip = (label, kind) => ({ label, remove: listsEdit, pad: listsEdit ? "4px" : "10px", aria: "Remove " + label });
+
+    // ── Reports ──
+    let rtab = s.rtab ?? p.reportsTab ?? "open";
+    if (rtab === "appeals" && rank < 2) rtab = "open";
+    const tabOf = (key, label, count) => ({ label, count: count || false, on: rtab === key, pick: () => this.setState({ rtab: key, rmenu: null }),
+      bg: rtab === key ? "var(--fill-2)" : "transparent", color: rtab === key ? "var(--foreground)" : "var(--muted-foreground)" });
+    const reportTabs = [tabOf("open", "Open", "3"), tabOf("handled", "Handled"), ...(rank >= 2 ? [tabOf("appeals", "Appeals", "1")] : [])];
+    const INTRO = {
+      open: "Reports stay anonymous: you see how many people reported, why, and their notes, but not who. Scam, impersonation and illegal reports also go to Berth.",
+      handled: "Reports handled in the last 30 days.",
+      appeals: "Members can appeal a staff decision once, within 7 days. Appeals go to an admin who didn’t make the decision, so you won’t see appeals about your own. Approving reverses the decision right away.",
+    };
+    const TAG = { warning: ["color-mix(in oklch, var(--warning) 14%, transparent)", "var(--warning)"], info: ["color-mix(in oklch, var(--info) 14%, transparent)", "var(--info)"], neutral: ["var(--fill-2)", "var(--muted-foreground)"] };
+    const tag = (label, tone) => ({ label, bg: TAG[tone][0], fg: TAG[tone][1] });
+    const ask = (confirm, target, reason) => () => this.setState({ confirm, target, reason, rmenu: null });
+    const sanctionItems = (key, handle, reason) => [
+      { label: "Mute " + handle + "…", onClick: ask("mute", key, reason), color: "var(--foreground)", sep: false },
+      ...(rank >= 2 ? [{ label: "Remove " + handle + " from group…", onClick: ask("kick", key, reason), color: "var(--destructive)", sep: false }, { label: "Ban " + handle + "…", onClick: ask("ban", key, reason), color: "var(--destructive)", sep: false }] : []),
+    ];
+    const OPEN = [
+      { kind: "Message", count: "4 reports", reasons: "Scam or fraud 3 · Spam 1", tags: [tag("Held after 3 reports", "warning"), tag("Berth reviews", "info")],
+        author: "@sam_o", where: "#general · 14:02", initial: "S", bg: G(3, 4), body: "Claim your HYPE airdrop before Friday. Verify your wallet at hyperliquid-claims.app to get it.", detail: "Reporter 2: “Same fake claim link they posted in the ETH group.”",
+        meta: "First reported 18m ago · Latest 3m ago", priority: "Berth reviews scam reports too. Your action won’t close this report.",
+        primary: [{ label: "Remove message", variant: "destructive", onClick: null }, { label: "Approve message", variant: "outline", onClick: null }],
+        menu: [...sanctionItems("sam", "@sam_o", "scam"), { label: "Jump to message", onClick: null, color: "var(--foreground)", sep: true }] },
+      { kind: "User", count: "2 reports", reasons: "Harassment 2", tags: [],
+        author: "@whale_watch", where: "Whale Watch · Joined Nov 6", initial: "W", bg: G(2, 4), body: false, detail: "Reporter 1: “Keeps replying to everyone with insults since yesterday.”\nReporter 2: “Called me an idiot twice in #general after my trade went wrong.”",
+        meta: "First reported 2h ago", priority: false,
+        primary: [{ label: "Mute…", variant: "outline", onClick: ask("mute", "whale", "harassment") }],
+        menu: rank >= 2 ? sanctionItems("whale", "@whale_watch", "harassment").slice(1) : [{ label: "View profile", onClick: null, color: "var(--foreground)", sep: false }] },
+      { kind: "Message", count: "1 report", reasons: "Spam 1", tags: [],
+        author: "@rex", where: "#general · 13:41", initial: "R", bg: G(5, 1), body: "Join my VIP signals group, DM me for the invite 🚀", detail: false,
+        meta: "Reported 52m ago", priority: false,
+        primary: [{ label: "Remove message", variant: "destructive", onClick: null }, { label: "Mark for review", variant: "outline", onClick: null }],
+        menu: [...sanctionItems("rex", "@rex", "spam"), { label: "Jump to message", onClick: null, color: "var(--foreground)", sep: true }] },
+    ];
+    const rmenu = s.rmenu ?? (p.reportMenu ? 0 : -1);
+    const openReports = rtab !== "open" ? false : OPEN.map((r, i) => ({ ...r, open: rmenu === i, moreBg: rmenu === i ? "var(--fill)" : "transparent", moreAria: "More actions for " + r.author,
+      toggle: () => this.setState({ rmenu: rmenu === i ? -1 : i }), dismiss: null, menu: rmenu === i ? r.menu : false,
+      // 菜单左缘对齐 ⋯ 按钮、向下展开；最后一张卡放不下就向上
+      menuPos: i === OPEN.length - 1 ? "bottom:calc(100% + 4px)" : "top:calc(100% + 4px)" }));
+    const HANDLED = [
+      { title: "Message from @nova · Spam", meta: "Removed by @kai · 2h ago", tags: [tag("Removed", "neutral")] },
+      { title: "User @airdrop_desk · Scam or fraud", meta: "Banned by @leo · Nov 10", tags: [tag("Banned", "neutral"), tag("Berth still reviewing", "info")] },
+      { title: "Message from @sam_o · Harassment", meta: "Marked no violation by @mia · Nov 9", tags: [tag("No violation", "neutral")] },
+    ];
+    const handledReports = rtab !== "handled" ? false : HANDLED.map((h, i) => ({ ...h, divider: i < HANDLED.length - 1 ? "inset 0 -1px 0 var(--hair)" : "none" }));
+    // 申诉复核（ADR-0282 §5）：分给非处置人的 admin，处置人自己的列表里看不到；群里没有其他 admin 时由 owner 复议（含 owner 自己的处置）
+    const appealCase = p.appealCase ?? "review";
+    const APPEALS = appealCase === "own"
+      ? [{ who: "@rex", initial: "R", bg: G(5, 1), when: "Submitted today at 13:58", own: true,
+          facts: [{ label: "Decision", value: "Message removed" }, { label: "Reason", value: "Spam" }, { label: "Decided by", value: "You · Today 13:45" }],
+          evidence: "Free signals in my channel, 3 spots left today", evidenceMeta: "Removed message · #general · 13:44", text: "It was a joke between friends, not an ad." }]
+      : [{ who: "@nova", initial: "N", bg: G(2, 5), when: "Submitted today at 15:02", own: false,
+          facts: [{ label: "Decision", value: "Muted for 1 day" }, { label: "Reason", value: "Spam" }, { label: "Decided by", value: "@mia · Today 14:22" }],
+          evidence: false, evidenceMeta: "", text: "I was posting the funding recap the group asked for, not spamming. It was the same link as last week." }];
+    const appeals = rtab !== "appeals" ? false : APPEALS.map(a => ({ ...a, approve: open("appeal-approve"), deny: open("appeal-deny") }));
+    // ── 二次确认 ──
+    const target = people.find(t => t.key === (s.target ?? (confirmKey === "transfer" ? "kai" : "sam"))) ?? people[0];
+    const th = target.handle;
+    const reasons = REASONS.map(([key, label]) => ({ label, on: s.reason === key, pick: () => this.setState({ reason: key }),
+      bg: s.reason === key ? "color-mix(in oklch, var(--info) 10%, transparent)" : "transparent", ring: s.reason === key ? "var(--info)" : "var(--border)" }));
+    const DUR = ["10 minutes", "1 hour", "1 day", "7 days", ...(rank >= 2 ? ["28 days"] : [])];
+    const durations = DUR.map(label => ({ label, on: s.dur === label, pick: () => this.setState({ dur: label }),
+      bg: s.dur === label ? "color-mix(in oklch, var(--info) 10%, transparent)" : "transparent", color: "var(--foreground)", ring: s.dur === label ? "var(--info)" : "var(--border)" }));
+    const done = () => this.setState({ confirm: "none" });
+    const D = {
+      mute: { title: "Mute " + th, body: "They can still read the group but can’t post or react until the mute ends. They’ll see the reason and can appeal.", durations, capNote: rank === 1 ? "Moderators can mute for up to 7 days." : false, reasons, confirm: "Mute", variant: "primary" },
+      kick: { title: "Remove " + th + " from the group?", body: g.private ? "They leave the group now. They can rejoin later with a new invite link." : "They leave the group now. They can join again later.", reasons, confirm: "Remove", variant: "destructive" },
+      ban: { title: "Ban " + th + "?", body: "They’re removed and can’t rejoin or open this group. They’ll see the reason and can appeal. You can unban them in Members.", reasons, confirm: "Ban", variant: "destructive" },
+      transfer: { title: "Transfer ownership to " + th + "?", body: target.name + " becomes the owner of " + g.name + ". You become an admin. Only the new owner can transfer it back.", confirm: "Transfer ownership", variant: "destructive" },
+      dissolve: { title: "Dissolve " + g.name + "?", body: "The group becomes read-only and is removed from Discover and search. Members can read the history for 30 days. After that, the group and its messages are deleted. This can’t be undone.", typeName: "Type " + g.name + " to confirm", typed: g.name, confirm: "Dissolve group", variant: "destructive" },
+      leave: { title: "Leave " + g.name + "?", body: g.private ? "You’ll need a new invite link to join again." : "You can join again anytime.", confirm: "Leave", variant: "destructive" },
+      "leave-owner": { title: "Transfer ownership first", body: "You own " + g.name + ". Make another member the owner before you leave, or dissolve the group.", confirm: "Choose new owner", variant: "primary", onConfirm: () => this.setState({ confirm: "none", section: "members", menu: null }) },
+      "make-public": { title: "Make " + g.name + " public?", body: "Anyone can find, read and join it. The 2 pending join requests will be approved, and all invite links will stop working.", confirm: "Make public", variant: "primary", onConfirm: () => this.setState({ confirm: "none", vis: "public" }) },
+      "appeal-approve": (p.appealCase ?? "review") === "own"
+        ? { title: "Reverse your decision?", body: "@rex’s message is restored for everyone and they’re told their appeal was approved.", confirm: "Approve appeal", variant: "primary" }
+        : { title: "Approve @nova’s appeal?", body: "The mute ends now and @nova can post again. They’ll be told their appeal was approved.", confirm: "Approve appeal", variant: "primary" },
+      "appeal-deny": (p.appealCase ?? "review") === "own"
+        ? { title: "Keep your decision?", body: "The message stays removed. @rex will be told the decision is final, and that they can report the group to Berth if they think it was unfair.", confirm: "Deny appeal", variant: "primary" }
+        : { title: "Deny @nova’s appeal?", body: "The mute stays until tomorrow at 14:22. @nova will be told the decision is final, and that they can report the group to Berth if they think it was unfair.", confirm: "Deny appeal", variant: "primary" },
+      "delete-channel": { title: "Delete #staff?", body: "Everyone loses access to this channel and its messages. This can’t be undone.", confirm: "Delete channel", variant: "destructive" },
+    };
+    const dRaw = D[confirmKey];
+    const dlg = dRaw ? { durations: false, capNote: false, reasons: false, typeName: false, typed: "", note: false, onConfirm: done, ...dRaw } : false;
+
+    const SUB = {
+      profile: profileSub(),
+      channels: "Who sees each channel and who can post in it.",
+      members: (g.count).toLocaleString("en-US") + " members",
+      invites: canEdit ? "Invite links and direct invites." : "Invite people you know.",
+      requests: approval ? "2 pending" : "",
+      moderation: "Raid protection, slow mode, allowed links and blocked words.",
+      reports: rtab === "appeals" ? "1 waiting for you" : rtab === "handled" ? "Last 30 days" : "3 open",
+    };
+    function profileSub() { return g.managed ? "" : canEdit ? "Name, icon, description and who can join." : ""; }
+    const TITLES = { profile: "Profile", channels: "Channels", members: "Members", invites: "Invites", requests: "Join requests", moderation: "Moderation", reports: "Reports" };
+
+    return {
+      theme: berthWebTheme(this), chrome: p.chrome ?? "desktop", group: groupKey, bgRole: rank >= 2 ? "admin" : role,
+      g, navGroups, title: TITLES[section], subtitle: SUB[section] || false,
+      headerAction: section === "channels" && !chForm ? { label: "New channel", onClick: () => this.setState({ chForm: "new", chAudience: null, chPost: null }) } : false,
+      askLeave: isOwner ? open("leave-owner") : open("leave"),
+      isProfile: section === "profile", isChannels: section === "channels", isMembers: section === "members", isInvites: section === "invites", isRequests: section === "requests",
+      profileRead: !canEdit, profileEdit: canEdit, facts, readNote: canEdit || g.managed ? false : readNote,
+      nameValue: nameErr === "protected" ? "Berth Official Signals" : nameErr === "invalid" ? "   " : g.name,
+      nameInvalid: nameErr !== "none", nameHint: nameErr === "none",
+      nameErrorText: nameErr === "protected" ? "This name isn’t available. Group names can’t include protected words such as “Berth”, “official” or “admin”." : nameErr === "invalid" ? "Use 1–40 visible characters." : false,
+      descCount: g.description.length + " / 300", visOptions, visPrivate: vis === "private", approval, toggleApproval: v => this.setState({ approval: !!v }), visNote,
+      saveDisabled: !(visChanged || nameErr !== "none" || s.approval !== null), isOwner,
+      goMembers: () => this.setState({ section: "members", menu: null }), askDissolve: open("dissolve"), goProfile: go("profile"),
+      chForm, closeChForm: () => this.setState({ chForm: "none" }), channelRows,
+      memberGroups, transferHint: false,
+      canLinks: g.private && canEdit, linkIntro: "Only people with a link can join. Approval decides whether they join right away or ask first.",
+      ttlOptions: TTL.map(l => pill(s.ttl, l, "ttl")), useOptions: USES.map(l => pill(s.uses, l, "uses")), links,
+      shareLink: !g.private, canInvite: !g.managed, inviteResults,
+      approvalOff: !approval, approvalOn: approval, canEdit, requests,
+      dlg, closeDlg: done,
+      isModeration: section === "moderation", isReports: section === "reports",
+      raidBanner: raidMode === "auto", raidLeft: "Ends at 15:10 · 29m left", raidOff: () => this.setState({ raid: "off" }),
+      modTop: !p.scrolled, raidOn: raidMode !== "off", setRaid: v => this.setState({ raid: v ? "on" : "off" }),
+      raidStatus: raidMode === "auto" ? "On since 14:40 (automatic) · 29m left" : raidMode === "on" ? "On since 14:52 (turned on by you) · 18m left" : false,
+      raidAuto: g.managed ? "It also turns on automatically when far more people join than usual. Berth sets the threshold for this group." : "It also turns on automatically when 100 or more people join in a minute, 10× the usual rate.",
+      slowRows, slowTiers: SLOW,
+      listsEdit, listsNote: listsEdit ? false : g.managed ? "Berth sets the allowed links and blocked words for this group." : "Only admins and the owner can change allowed links and blocked words.",
+      hostDraft: HOST_ERR[hostErr] ? HOST_ERR[hostErr][0] : "", hostInvalid: hostErr === "invalid" || hostErr === "blocked",
+      hostErrorText: HOST_ERR[hostErr] ? HOST_ERR[hostErr][1] : false, hostErrorColor: HOST_ERR[hostErr] ? HOST_ERR[hostErr][2] : "",
+      hostsTitle: g.managed ? "Added by Berth for this group" : "Added by this group", groupHosts: GROUP_HOSTS.map(h => chip(h)), platformHosts: PLATFORM_HOSTS,
+      hostCount: hostErr === "limit" ? "100 / 100" : GROUP_HOSTS.length + " / 100", hostCountColor: hostErr === "limit" ? "var(--warning)" : "var(--muted-foreground)",
+      hostsMore: hostErr === "limit" ? "and 97 more" : false, hostFull: hostErr === "limit",
+      termCount: termErr === "limit" ? "500 / 500" : TERMS.length + " / 500", termCountColor: termErr === "limit" ? "var(--warning)" : "var(--muted-foreground)",
+      termDraft: TERM_ERR[termErr] ? TERM_ERR[termErr][0] : "", termInvalid: termErr === "invalid" || termErr === "wildcard", termFull: termErr === "limit",
+      termErrorText: TERM_ERR[termErr] ? TERM_ERR[termErr][1] : false, termErrorColor: TERM_ERR[termErr] ? TERM_ERR[termErr][2] : "", termHint: termErr === "none",
+      terms: TERMS.map(t => chip(t)), termsMore: termErr === "limit" ? "and 488 more" : false,
+      reportTabs, reportIntro: INTRO[rtab], openReports, handledReports, appeals,
+    };
+  }
+}
+</script>
+</body>
+</html>

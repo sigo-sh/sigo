@@ -1,0 +1,171 @@
+# dev-client Scale 表单与确认面；只到确认摘要，不点击最终提交。
+name: Scale 订单确认
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.estimate
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: review-scale-order
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+
+# 切到 Scale
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-scale"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-scale"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Scale.*"
+
+- scrollUntilVisible:
+    element:
+      id: "order-size-input"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.02"
+
+# 借类型 sheet 收键盘：iOS 数字键盘没有 done 键，带键盘滚动会让 a11y 坐标与实际控件错位。
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-scale"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-scale"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+
+# Start price：填完收键盘让它完成失焦 tick snap，再回读。
+- tapOn:
+    id: "scale-start-price-input"
+    point: "50%,50%"
+- eraseText: 20
+- inputText: "2300"
+
+# 借类型 sheet 收键盘：iOS 数字键盘没有 done 键，带键盘滚动会让 a11y 坐标与实际控件错位。
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-scale"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-scale"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+
+- assertVisible:
+    id: "scale-start-price-input"
+    text: "2300"
+- tapOn:
+    id: "scale-end-price-input"
+    point: "50%,50%"
+- eraseText: 20
+- inputText: "2500"
+- tapOn:
+    id: "scale-total-orders-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "2"
+- tapOn:
+    id: "scale-size-skew-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "1"
+
+# 借类型 sheet 收键盘：iOS 数字键盘没有 done 键，带键盘滚动会让 a11y 坐标与实际控件错位。
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-scale"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-scale"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+
+# 四格跨「重选当前类型」不丢值。
+- assertVisible:
+    id: "scale-start-price-input"
+    text: "2300"
+- assertVisible:
+    id: "scale-end-price-input"
+    text: "2500"
+
+# 只到确认摘要为止，不点最终提交。
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: 31-scale-confirm

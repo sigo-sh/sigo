@@ -1,0 +1,981 @@
+{
+  "source": "app.hyperliquid.xyz/outcomes All tab DOM, 2026-10-04 (SIGLA-970 spike browser/order-all.json); viewer time zone UTC+8",
+  "capturedAt": "2026-10-04T07:13:08.771Z",
+  "cards": [
+    {
+      "kind": "standalone",
+      "id": 7173,
+      "title": "BTC touches 87,500 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7174,
+      "title": "BTC touches 90,000 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7180,
+      "title": "HYPE touches 100 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7179,
+      "title": "HYPE touches 95 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7181,
+      "title": "HYPE touches 105 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7185,
+      "title": "HYPE touches 80 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7184,
+      "title": "HYPE touches 85 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7175,
+      "title": "BTC touches 92,500 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7176,
+      "title": "BTC touches 80,000 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7186,
+      "title": "HYPE touches 75 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7178,
+      "title": "BTC touches 75,000 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7177,
+      "title": "BTC touches 77,500 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7748,
+      "title": "HYPE above 86.6 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7740,
+      "title": "ZEC above 1,280 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 5374,
+      "title": "BTC above 84,524 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 5372,
+      "title": "BTC above 83,365 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 5373,
+      "title": "BTC above 80,337 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 5376,
+      "title": "BTC above 85,685 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 5378,
+      "title": "BTC above 86,982 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 5380,
+      "title": "BTC above 88,713 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 5384,
+      "title": "BTC above 82,070 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6451,
+      "title": "ETH above 2,648 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6453,
+      "title": "ETH above 2,589 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6455,
+      "title": "ETH above 2,511 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6457,
+      "title": "ETH above 2,700 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6458,
+      "title": "ETH above 2,752 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6459,
+      "title": "ETH above 2,812 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6461,
+      "title": "ETH above 2,888 on Oct 5 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7349,
+      "title": "HYPE above 98 on Oct 31 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7352,
+      "title": "HYPE above 80 on Oct 31 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7581,
+      "title": "BTC above 85,090 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7582,
+      "title": "BTC above 83,795 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7583,
+      "title": "BTC above 82,062 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7584,
+      "title": "BTC above 86,249 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7585,
+      "title": "BTC above 87,410 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7586,
+      "title": "BTC above 88,707 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7587,
+      "title": "ETH above 2,698 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7588,
+      "title": "ETH above 2,639 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7589,
+      "title": "ETH above 2,561 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7590,
+      "title": "ETH above 2,750 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7591,
+      "title": "ETH above 2,802 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7592,
+      "title": "ETH above 2,862 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7593,
+      "title": "ETH above 2,938 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7594,
+      "title": "HYPE above 84 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7595,
+      "title": "HYPE above 96 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7596,
+      "title": "ZEC above 1,232 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7597,
+      "title": "ZEC above 1,400 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7598,
+      "title": "ZEC above 1,568 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7599,
+      "title": "BTC above 90,438 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7600,
+      "title": "HYPE above 90 on Oct 9 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7878,
+      "title": "BTC above 83,932 on Oct 4 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7879,
+      "title": "BTC above 83,194 on Oct 4 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7880,
+      "title": "BTC above 84,526 on Oct 4 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7881,
+      "title": "BTC above 85,118 on Oct 4 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7884,
+      "title": "BTC above 85,856 on Oct 4 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 8197,
+      "title": "BTC above 84,275 on Oct 4 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 8198,
+      "title": "BTC above 84,525 on Oct 4 at 4:00 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 8199,
+      "title": "BTC above 84,775 on Oct 4 at 4:00 PM?"
+    },
+    {
+      "kind": "question",
+      "id": 289,
+      "title": "Federal Reserve's Open Market Committee October 2026 rate decision"
+    },
+    {
+      "kind": "question",
+      "id": 331,
+      "title": "Federal Reserve October 2026 FOMC rate decision"
+    },
+    {
+      "kind": "standalone",
+      "id": 2597,
+      "title": "Anthropic IPO confirmed by Nov 1 at 7:59 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 2598,
+      "title": "OpenAI IPO confirmed by Nov 1 at 7:59 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 5112,
+      "title": "Anthropic IPO confirmed by Dec 1 at 7:59 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7360,
+      "title": "Anthropic first-day market cap above $2,000B?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7361,
+      "title": "Anthropic first-day market cap above $2,500B?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7362,
+      "title": "Anthropic first-day market cap above $1,500B?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7363,
+      "title": "Anthropic first-day market cap above $2,250B?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7364,
+      "title": "Anthropic first-day market cap above $1,750B?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7920,
+      "title": "xyz:CL touches 95 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7356,
+      "title": "xyz:SPCX above 165 on Oct 31 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7739,
+      "title": "xyz:COIN above 183 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7746,
+      "title": "xyz:CRCL above 81.3 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7948,
+      "title": "xyz:CL touches 85 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7743,
+      "title": "xyz:SKHY above 195 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6486,
+      "title": "xyz:SP500 above 7,625 on Oct 6 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7745,
+      "title": "xyz:SPCX above 159 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7921,
+      "title": "xyz:CL touches 100 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7747,
+      "title": "xyz:SILVER above 60.6 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7350,
+      "title": "xyz:SPCX above 135 on Oct 31 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7742,
+      "title": "xyz:CL above 91.5 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7947,
+      "title": "xyz:CL touches 105 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7949,
+      "title": "xyz:CL touches 80 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 7950,
+      "title": "xyz:CL touches 75 by Nov 1 at 8:00 AM"
+    },
+    {
+      "kind": "standalone",
+      "id": 6488,
+      "title": "xyz:SP500 above 7,775 on Oct 6 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7354,
+      "title": "xyz:CL above 100 on Oct 31 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7750,
+      "title": "xyz:META above 728 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7749,
+      "title": "xyz:SNDK above 1,720 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7744,
+      "title": "xyz:GOLD above 4,150 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7741,
+      "title": "xyz:INTC above 119 on Oct 5 at 9:35 PM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6487,
+      "title": "xyz:SP500 above 7,700 on Oct 6 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6483,
+      "title": "xyz:XYZ100 above 29,855 on Oct 6 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6484,
+      "title": "xyz:XYZ100 above 30,380 on Oct 6 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6485,
+      "title": "xyz:XYZ100 above 30,905 on Oct 6 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7113,
+      "title": "xyz:XYZ100 above 29,855 on Oct 8 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7114,
+      "title": "xyz:XYZ100 above 30,380 on Oct 8 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7115,
+      "title": "xyz:XYZ100 above 30,905 on Oct 8 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7116,
+      "title": "xyz:SP500 above 7,590 on Oct 8 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7117,
+      "title": "xyz:SP500 above 7,665 on Oct 8 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7118,
+      "title": "xyz:SP500 above 7,740 on Oct 8 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7351,
+      "title": "xyz:GOLD above 4,600 on Oct 31 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7353,
+      "title": "xyz:GOLD above 3,800 on Oct 31 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7355,
+      "title": "xyz:CL above 82 on Oct 31 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7731,
+      "title": "xyz:XYZ100 above 30,345 on Oct 10 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7732,
+      "title": "xyz:XYZ100 above 30,870 on Oct 10 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7733,
+      "title": "xyz:XYZ100 above 31,395 on Oct 10 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7734,
+      "title": "xyz:SP500 above 7,735 on Oct 10 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7735,
+      "title": "xyz:SP500 above 7,660 on Oct 10 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 7736,
+      "title": "xyz:SP500 above 7,810 on Oct 10 at 4:00 AM?"
+    },
+    {
+      "kind": "standalone",
+      "id": 6211,
+      "title": "NFL Regular Season: Tampa Bay Buccaneers v Green Bay Packers"
+    },
+    {
+      "kind": "question",
+      "id": 367,
+      "title": "UEFA Nations League League A, Matchday 4: Greece v Germany"
+    },
+    {
+      "kind": "question",
+      "id": 368,
+      "title": "UEFA Nations League League A, Matchday 4: Netherlands v Serbia"
+    },
+    {
+      "kind": "standalone",
+      "id": 6216,
+      "title": "NFL Regular Season: Cincinnati Bengals v Jacksonville Jaguars"
+    },
+    {
+      "kind": "standalone",
+      "id": 6219,
+      "title": "NFL Regular Season: Minnesota Vikings v Miami Dolphins"
+    },
+    {
+      "kind": "standalone",
+      "id": 6214,
+      "title": "NFL Regular Season: Houston Texans v Dallas Cowboys"
+    },
+    {
+      "kind": "standalone",
+      "id": 6218,
+      "title": "NFL Regular Season: Buffalo Bills v New England Patriots"
+    },
+    {
+      "kind": "question",
+      "id": 363,
+      "title": "UEFA Nations League League A, Matchday 4: Portugal v Norway"
+    },
+    {
+      "kind": "question",
+      "id": 373,
+      "title": "UEFA Nations League League A, Matchday 4: England v Czechia"
+    },
+    {
+      "kind": "question",
+      "id": 375,
+      "title": "UEFA Nations League League A, Matchday 4: Croatia v Spain"
+    },
+    {
+      "kind": "standalone",
+      "id": 6208,
+      "title": "NFL Regular Season: Washington Commanders v Indianapolis Colts"
+    },
+    {
+      "kind": "standalone",
+      "id": 6251,
+      "title": "NFL Regular Season: Seattle Seahawks v Los Angeles Chargers"
+    },
+    {
+      "kind": "standalone",
+      "id": 6215,
+      "title": "NFL Regular Season: Chicago Bears v New York Jets"
+    },
+    {
+      "kind": "question",
+      "id": 199,
+      "title": "2026/2027 UEFA Champions League winner"
+    },
+    {
+      "kind": "standalone",
+      "id": 6217,
+      "title": "NFL Regular Season: Philadelphia Eagles v Los Angeles Rams"
+    },
+    {
+      "kind": "standalone",
+      "id": 6209,
+      "title": "NFL Regular Season: New York Giants v Arizona Cardinals"
+    },
+    {
+      "kind": "question",
+      "id": 366,
+      "title": "UEFA Nations League League A, Matchday 4: Wales v Denmark"
+    },
+    {
+      "kind": "standalone",
+      "id": 6210,
+      "title": "NFL Regular Season: Baltimore Ravens v Tennessee Titans"
+    },
+    {
+      "kind": "question",
+      "id": 198,
+      "title": "2026/2027 English Premier League winner"
+    },
+    {
+      "kind": "standalone",
+      "id": 6727,
+      "title": "NFL Regular Season: Green Bay Packers v Tampa Bay Buccaneers"
+    },
+    {
+      "kind": "standalone",
+      "id": 7045,
+      "title": "New England Patriots v Buffalo Bills: Patriots +6.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 6220,
+      "title": "NFL Regular Season: Las Vegas Raiders v Kansas City Chiefs"
+    },
+    {
+      "kind": "standalone",
+      "id": 6729,
+      "title": "NFL Regular Season: Jacksonville Jaguars v Cincinnati Bengals"
+    },
+    {
+      "kind": "standalone",
+      "id": 7619,
+      "title": "NFL Regular Season: New Orleans Saints v Atlanta Falcons"
+    },
+    {
+      "kind": "standalone",
+      "id": 7044,
+      "title": "Denver Broncos v San Francisco 49ers: Broncos +2.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 6252,
+      "title": "NFL Regular Season: San Francisco 49ers v Denver Broncos"
+    },
+    {
+      "kind": "standalone",
+      "id": 6723,
+      "title": "NFL Regular Season: Indianapolis Colts v Washington Commanders"
+    },
+    {
+      "kind": "standalone",
+      "id": 6740,
+      "title": "NFL Regular Season: Arizona Cardinals v New York Giants"
+    },
+    {
+      "kind": "question",
+      "id": 369,
+      "title": "UEFA Nations League League A, Matchday 4: Italy v Turkiye"
+    },
+    {
+      "kind": "standalone",
+      "id": 6728,
+      "title": "NFL Regular Season: New England Patriots v Buffalo Bills"
+    },
+    {
+      "kind": "standalone",
+      "id": 6730,
+      "title": "NFL Regular Season: Dallas Cowboys v Houston Texans"
+    },
+    {
+      "kind": "question",
+      "id": 200,
+      "title": "2027 USA National Football League (NFL) winner"
+    },
+    {
+      "kind": "question",
+      "id": 370,
+      "title": "UEFA Nations League League A, Matchday 4: France v Belgium"
+    },
+    {
+      "kind": "standalone",
+      "id": 6741,
+      "title": "NFL Regular Season: Miami Dolphins v Minnesota Vikings"
+    },
+    {
+      "kind": "standalone",
+      "id": 6255,
+      "title": "NFL Regular Season: Carolina Panthers v Detroit Lions"
+    },
+    {
+      "kind": "standalone",
+      "id": 7040,
+      "title": "Los Angeles Rams v Philadelphia Eagles: Rams -2.5"
+    },
+    {
+      "kind": "question",
+      "id": 372,
+      "title": "UEFA Nations League League B, Matchday 4: Romania v Sweden"
+    },
+    {
+      "kind": "question",
+      "id": 383,
+      "title": "Bundesliga Matchday 5: FC Augsburg v FC Bayern Munich"
+    },
+    {
+      "kind": "standalone",
+      "id": 6739,
+      "title": "NFL Regular Season: Los Angeles Rams v Philadelphia Eagles"
+    },
+    {
+      "kind": "standalone",
+      "id": 7048,
+      "title": "Arizona Cardinals v New York Giants: total 43.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7052,
+      "title": "Jacksonville Jaguars v Cincinnati Bengals: total 51.5"
+    },
+    {
+      "kind": "question",
+      "id": 377,
+      "title": "English Premier League Matchday 6: Sunderland v Brighton Hove Albion"
+    },
+    {
+      "kind": "question",
+      "id": 376,
+      "title": "English Premier League Matchday 6: Arsenal v Leeds United"
+    },
+    {
+      "kind": "standalone",
+      "id": 6737,
+      "title": "NFL Regular Season: Denver Broncos v San Francisco 49ers"
+    },
+    {
+      "kind": "standalone",
+      "id": 6731,
+      "title": "NFL Regular Season: Atlanta Falcons v New Orleans Saints"
+    },
+    {
+      "kind": "standalone",
+      "id": 7050,
+      "title": "New York Jets v Chicago Bears: total 43.5"
+    },
+    {
+      "kind": "question",
+      "id": 387,
+      "title": "French Ligue 1 Matchday 6: AS Monaco v Toulouse FC"
+    },
+    {
+      "kind": "standalone",
+      "id": 7053,
+      "title": "Jacksonville Jaguars v Cincinnati Bengals: Jaguars +2.5"
+    },
+    {
+      "kind": "question",
+      "id": 381,
+      "title": "English Premier League Matchday 6: Manchester United v Tottenham"
+    },
+    {
+      "kind": "standalone",
+      "id": 7038,
+      "title": "Denver Broncos v San Francisco 49ers: total 47.5"
+    },
+    {
+      "kind": "question",
+      "id": 388,
+      "title": "French Ligue 1 Matchday 6: Paris Saint Germain v Le Mans"
+    },
+    {
+      "kind": "question",
+      "id": 382,
+      "title": "Bundesliga Matchday 5: Borussia Dortmund v SV Werder Bremen"
+    },
+    {
+      "kind": "standalone",
+      "id": 6742,
+      "title": "NFL Regular Season: New York Jets v Chicago Bears"
+    },
+    {
+      "kind": "question",
+      "id": 386,
+      "title": "Spanish La Liga Matchday 8: Real Madrid v Villarreal CF"
+    },
+    {
+      "kind": "question",
+      "id": 379,
+      "title": "English Premier League Matchday 6: Ipswich Town v Fulham"
+    },
+    {
+      "kind": "standalone",
+      "id": 7059,
+      "title": "Atlanta Falcons v New Orleans Saints: Falcons +2.5"
+    },
+    {
+      "kind": "question",
+      "id": 380,
+      "title": "English Premier League Matchday 6: Chelsea v Bournemouth AFC"
+    },
+    {
+      "kind": "standalone",
+      "id": 7046,
+      "title": "Arizona Cardinals v New York Giants: Cardinals -2.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 6732,
+      "title": "NFL Regular Season: Los Angeles Chargers v Seattle Seahawks"
+    },
+    {
+      "kind": "question",
+      "id": 378,
+      "title": "English Premier League Matchday 6: Aston Villa v Brentford"
+    },
+    {
+      "kind": "question",
+      "id": 385,
+      "title": "Spanish La Liga Matchday 8: FC Barcelona v Getafe"
+    },
+    {
+      "kind": "standalone",
+      "id": 7057,
+      "title": "Los Angeles Chargers v Seattle Seahawks: total 41.5"
+    },
+    {
+      "kind": "question",
+      "id": 384,
+      "title": "Spanish La Liga Matchday 8: Deportivo Alavés v Atletico Madrid"
+    },
+    {
+      "kind": "standalone",
+      "id": 7030,
+      "title": "Kansas City Chiefs v Las Vegas Raiders: Chiefs -4.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7060,
+      "title": "Atlanta Falcons v New Orleans Saints: total 48.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7054,
+      "title": "New York Jets v Chicago Bears: Jets +2.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 6733,
+      "title": "NFL Regular Season: Tampa Bay Buccaneers v Dallas Cowboys"
+    },
+    {
+      "kind": "standalone",
+      "id": 6725,
+      "title": "NFL Regular Season: Kansas City Chiefs v Las Vegas Raiders"
+    },
+    {
+      "kind": "standalone",
+      "id": 6726,
+      "title": "NFL Regular Season: Tennessee Titans v Baltimore Ravens"
+    },
+    {
+      "kind": "standalone",
+      "id": 7039,
+      "title": "Indianapolis Colts v Washington Commanders: Colts -2.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7058,
+      "title": "New England Patriots v Buffalo Bills: total 47.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 6743,
+      "title": "NFL Regular Season: Detroit Lions v Carolina Panthers"
+    },
+    {
+      "kind": "standalone",
+      "id": 7365,
+      "title": "Dallas Cowboys v Houston Texans: total 47.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7056,
+      "title": "Detroit Lions v Carolina Panthers: Lions -3.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7043,
+      "title": "Indianapolis Colts v Washington Commanders: total 43.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7055,
+      "title": "Detroit Lions v Carolina Panthers: total 50.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7051,
+      "title": "Los Angeles Chargers v Seattle Seahawks: Chargers +6.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7042,
+      "title": "Los Angeles Rams v Philadelphia Eagles: total 44.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7029,
+      "title": "Tennessee Titans v Baltimore Ravens: Titans +11.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7037,
+      "title": "Kansas City Chiefs v Las Vegas Raiders: total 47.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7049,
+      "title": "Miami Dolphins v Minnesota Vikings: Dolphins +10.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7031,
+      "title": "Green Bay Packers v Tampa Bay Buccaneers: Packers -3.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7032,
+      "title": "Tennessee Titans v Baltimore Ravens: total 46.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7041,
+      "title": "Green Bay Packers v Tampa Bay Buccaneers: total 44.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7036,
+      "title": "Dallas Cowboys v Houston Texans: Cowboys +2.5"
+    },
+    {
+      "kind": "standalone",
+      "id": 7047,
+      "title": "Miami Dolphins v Minnesota Vikings: total 41.5"
+    },
+    {
+      "kind": "question",
+      "id": 250,
+      "title": "2026 MLB Championship winner"
+    }
+  ]
+}

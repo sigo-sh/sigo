@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Pause or resume deployment</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-deployment" theme="{{ theme }}" mode="{{ mode }}" status="{{ bgStatus }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-deployment.dc.html" aria-label="Close" style="position: absolute; inset: 0; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" aria-label="{{ title }}" style="box-shadow: var(--elevation-modal); position: absolute; left: 0; right: 0; bottom: 0; max-height: 820px; overflow-y: auto; scrollbar-width: none; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative; "><dc-import name="MobileSheetHeader" title="{{ title }}" hint-size="100%,52px"></dc-import><a href="mobile-deployment.dc.html" aria-label="Close {{ title }}" style="position: absolute; inset: 0"></a></div>
+<div style="padding: 4px 16px 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--rad-card); background: var(--card)"><dc-import name="MobileCoin" sym="{{ coin }}" size="28" hint-size="28px,28px"></dc-import><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; line-height: 18px; font-weight: 600">{{ name }}</span><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ market }}</span></span><dc-import name="MobileTag" label="{{ modeLabel }}" tone="{{ modeTone }}" hint-size="40px,18px"></dc-import></div>
+<span style="display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 18px; color: var(--muted-foreground)"><span style="flex: 1; min-width: 0">{{ summary }}</span><button type="button" aria-label="About what happens" onClick="{{ infoWhat }}" style="flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 0; padding: 0; border: none; background: transparent; color: inherit"><dc-import name="MobileIcon" icon-name="information-circle-outline" size="15" color="var(--text-3)" hint-size="15px,15px"></dc-import></button></span>
+<div style="position: relative; margin-top: 4px"><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="{{ cta }}" hint-size="100%,50.33px"></dc-import><a href="mobile-deployment.dc.html" aria-label="{{ cta }}" style="position: absolute; inset: 0"></a></div>
+</div>
+</div>
+<sc-if value="{{ infoOpen }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; inset: 0; z-index: 60"><dc-import name="MobileInfoSheet" title="{{ infoTitle }}" description="{{ infoText }}" hint-size="402px,874px"></dc-import><button type="button" aria-label="Close {{ infoTitle }}" onClick="{{ closeInfo }}" style="position: absolute; inset: 0; border: none; background: transparent"></button></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "action": {"editor": "enum", "options": ["pause", "resume"], "default": "pause"}, "mode": {"editor": "enum", "options": ["paper", "live"], "default": "live"}, "info": {"editor": "enum", "options": ["none", "what"], "default": "none"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 暂停 / 恢复确认（spec §5、§11.6；BERTH-1879 / BERTH-2047）。背景 = 部署页（暂停时运行中、恢复时已暂停）。
+    // 模拟暂停：不再求值，撤未成交开仓单，持仓与止损止盈照常、照常计资金费；实盘暂停：撤未成交开仓单，持仓与交易所上的离场单保留，每根收盘照判回撤上限。
+    // 恢复：模拟用归档重新预热、从下一根收盘起交易；实盘从下一根收盘继续。两种都不补暂停期间的那几根。实盘恢复只在手机上（§11.7），本屏即手机。
+    const pause = (this.props.action ?? 'pause') !== 'resume';
+    const live = (this.props.mode ?? 'live') === 'live';
+    const P = {
+      'pause-paper': ['The script stops running, so there are no new entries.', 'Unfilled entry orders are cancelled.', 'Your position and its stop and take-profit orders stay in place. Funding keeps accruing.', 'It still counts toward your 10 active deployments.'],
+      'pause-live': ['The script stops running and no new orders are sent.', 'Unfilled entry orders are cancelled.', 'Your position and its exit orders stay on Hyperliquid.', 'The 30% drawdown cap is still checked at each 1h close.'],
+      'resume-paper': ['The script warms up on recent candles again, then trades from the next 15m close.', 'Candles missed while paused aren’t traded.', 'Your simulated balance and position carry over.'],
+      'resume-live': ['Trading continues from the next 1h candle close.', 'Candles missed while paused aren’t traded.', 'Your trading limits and the 30% drawdown cap still apply.'],
+    }[(pause ? 'pause' : 'resume') + '-' + (live ? 'live' : 'paper')];
+    // 页面只留一句结果，逐条要点进 ⓘ（BERTH-2177 文案瘦身）
+    const S = { 'pause-paper': 'Stops new entries. Position and exits stay in place.', 'pause-live': 'Stops new orders. Position and exits stay on Hyperliquid.', 'resume-paper': 'Warms up, then trades from the next 15m close.', 'resume-live': 'Trades again from the next 1h close.' }[(pause ? 'pause' : 'resume') + '-' + (live ? 'live' : 'paper')];
+    const INFO = { what: [pause ? 'What happens when you pause' : 'What happens when you resume', P.join(' ') + ' ' + (pause ? 'You can resume it any time from the deployment page.' : 'If the script errors while warming up, it stays paused and shows you where.')] };
+    const propInfo = this.props.info ?? 'none';
+    const infoKey = this.state && this.state.info !== undefined && this.state.infoFrom === propInfo ? this.state.info : propInfo;
+    const openInfo = (k) => () => this.setState({ info: k, infoFrom: propInfo });
+    const infoNow = INFO[infoKey] ?? null;
+    return {
+      theme: berthTheme(this), yes: true, no: false,
+      infoOpen: !!infoNow, infoTitle: infoNow ? infoNow[0] : '', infoText: infoNow ? infoNow[1] : '', closeInfo: () => this.setState({ info: 'none', infoFrom: propInfo }), infoWhat: openInfo('what'), summary: S,
+      mode: live ? 'live' : 'paper', bgStatus: pause ? 'running' : 'paused-user',
+      title: pause ? 'Pause deployment' : 'Resume deployment',
+      coin: live ? 'BTC' : 'ETH', name: live ? 'BTC Trend Rider' : 'ETH Mean Revert', market: live ? 'BTC · 1h · Version 3' : 'ETH · 15m · Version 2',
+      modeLabel: live ? 'Live' : 'Paper', modeTone: live ? 'accent' : 'neutral',
+      cta: pause ? 'Pause' : 'Resume',
+    };
+  }
+}
+</script>
+</body>
+</html>

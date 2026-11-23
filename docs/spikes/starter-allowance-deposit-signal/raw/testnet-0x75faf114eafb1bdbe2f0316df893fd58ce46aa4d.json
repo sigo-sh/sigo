@@ -1,0 +1,20 @@
+[
+  {
+    "time": 1767685985465,
+    "hash": "0x5be980902adf66565d63041d26b7980115009875c5d28528ffb22be2e9d34040",
+    "delta": {
+      "type": "send",
+      "user": "0x8add5199d7e6386accb62765ed237519729ae5cd",
+      "destination": "0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d",
+      "sourceDex": "",
+      "destinationDex": "",
+      "token": "USDC",
+      "amount": "998.0",
+      "usdcValue": "998.0",
+      "fee": "1.0",
+      "nativeTokenFee": "0.0",
+      "nonce": 1767685951691,
+      "feeToken": "USDC"
+    }
+  }
+]

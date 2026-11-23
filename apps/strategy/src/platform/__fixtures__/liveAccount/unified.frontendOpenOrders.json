@@ -1,0 +1,45 @@
+{
+  "_source": "HL testnet /info type=frontendOpenOrders, unifiedAccount 账户, 2026-11-06 取样（docs/spikes/strategy-live-orders/results/2026-11-06T12-29-46.391Z-tpsl.jsonl 第 12 行 tpsl.initial 原样）：BTC 0.00016 多仓上 grouping=positionTpsl 挂的 TP / SL，sz 为零大小 sentinel，地址已脱敏",
+  "request": {
+    "type": "frontendOpenOrders",
+    "user": "0x0000000000000000000000000000000000000001"
+  },
+  "response": [
+    {
+      "coin": "BTC",
+      "side": "A",
+      "limitPx": "72502.0",
+      "sz": "0.0",
+      "oid": 64674526258,
+      "timestamp": 1793968191927,
+      "triggerCondition": "Price above 80558",
+      "isTrigger": true,
+      "triggerPx": "80558.0",
+      "children": [],
+      "isPositionTpsl": true,
+      "reduceOnly": true,
+      "orderType": "Take Profit Market",
+      "origSz": "0.0",
+      "tif": null,
+      "cloid": null
+    },
+    {
+      "coin": "BTC",
+      "side": "A",
+      "limitPx": "65596.0",
+      "sz": "0.0",
+      "oid": 64674526257,
+      "timestamp": 1793968191927,
+      "triggerCondition": "Price below 72885",
+      "isTrigger": true,
+      "triggerPx": "72885.0",
+      "children": [],
+      "isPositionTpsl": true,
+      "reduceOnly": true,
+      "orderType": "Stop Market",
+      "origSz": "0.0",
+      "tif": null,
+      "cloid": null
+    }
+  ]
+}

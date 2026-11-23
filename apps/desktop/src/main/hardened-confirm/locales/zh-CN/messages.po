@@ -1,0 +1,250 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-10 19:45+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: zh-CN\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:142
+msgid "{botName} wants to do this on your computer"
+msgstr "{botName} 想在你的电脑上做这件事"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:67
+msgid "{count, plural, one {Running # background command} other {Running # background commands}}"
+msgstr "{count, plural, one {正在运行 # 条后台命令} other {正在运行 # 条后台命令}}"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:56
+msgid "{source} is using this computer"
+msgstr "{source} 正在使用这台电脑"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:102
+msgid "{summary} · {minutes} min"
+msgstr "{summary} · 已运行 {minutes} 分钟"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:59
+msgid "Action type"
+msgstr "动作类别"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:217
+msgid "Add"
+msgstr "添加"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:195
+msgid "Add {deviceName} as an approval phone?"
+msgstr "将 {deviceName} 添加为审批手机？"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:104
+msgid "After this, the bot won't ask you before doing anything on this computer, including deleting files, running commands, posting on web pages, and sending messages or clicking buttons in apps you allowed. Exchange and wallet websites stay view-only, and Sigla's trading keys stay out of its reach."
+msgstr "之后 Bot 在这台电脑上做任何事都不再问你，包括删除文件、运行命令、在网页上发帖，以及在你允许的 App 里发消息、点按钮。交易所和钱包网页仍然只能看；Sigla 的交易密钥仍然碰不到。"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:78
+msgid "Allow Bot to use this computer"
+msgstr "允许 Bot 使用这台电脑"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:154
+msgid "Allow once"
+msgstr "允许一次"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:92
+msgid "Background commands"
+msgstr "后台命令"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:63
+msgid "Bot can’t use this computer"
+msgstr "Bot 不能使用这台电脑"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:37
+msgid "Bot is not using this computer"
+msgstr "Bot 没在使用这台电脑"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:45
+msgid "Bot is using this computer"
+msgstr "Bot 正在使用这台电脑"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:20
+msgid "Browser"
+msgstr "浏览器"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:131
+msgid "Cancel"
+msgstr "取消"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:249
+msgid "Click directly with your mouse."
+msgstr "请用鼠标直接点击。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:24
+msgid "Command"
+msgstr "命令"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:41
+msgid "Command line"
+msgstr "命令行"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:116
+msgid "Commands can still use API keys stored on this computer, including exchange API keys that can move funds."
+msgstr "运行的命令仍可使用这台电脑上保存的 API key，包括能划走资金的交易所 API key。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:39
+msgid "Content"
+msgstr "内容"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:130
+msgid "Deny"
+msgstr "拒绝"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:33
+msgid "Element"
+msgstr "元素"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:241
+msgid "Expires in {time}"
+msgstr "{time} 后过期"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:22
+msgid "Files"
+msgstr "文件"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:255
+msgid "If you use a screen reader or remote control, approve on your phone."
+msgstr "使用读屏或远程控制时，请在手机上批准。"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:95
+msgid "Keeping this computer awake"
+msgstr "阻止睡眠中"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:75
+msgid "Not connected to Sigla"
+msgstr "未连接到 Sigla"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:90
+msgid "Open Sigla"
+msgstr "打开 Sigla"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:37
+msgid "Path"
+msgstr "路径"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:74
+msgid "Recent activity…"
+msgstr "最近活动…"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:49
+msgid "Routine “{routine}” is using this computer"
+msgstr "Routine「{routine}」正在使用这台电脑"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:74
+msgid "Runs in the background for up to 6 hours."
+msgstr "后台运行，最长 6 小时。"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:76
+msgid "Stop"
+msgstr "停止"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:110
+msgid "Stop all background commands"
+msgstr "停止全部后台命令"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:108
+msgid "Stop this command"
+msgstr "停止这条命令"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:35
+msgid "Text to enter"
+msgstr "要输入的文字"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:167
+msgid "The current request will also be allowed."
+msgstr "本次请求也会一并放行。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:88
+msgid "This conversation has read outside content. This request may have been prompted by a web page or file."
+msgstr "本次对话读过外部内容，这个请求可能是被网页或文件诱导的。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:205
+msgid "This phone will be able to approve or deny what the bot does on this computer."
+msgstr "这部手机将可以批准或拒绝 Bot 在这台电脑上的操作。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:178
+msgid "Trust and allow"
+msgstr "信任并允许"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:83
+#: src/main/hardened-confirm/confirmText.ts:133
+msgid "Trust this computer"
+msgstr "信任这台电脑"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:136
+msgid "Trust this computer?"
+msgstr "信任这台电脑？"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:85
+msgid "Trusted — actions run without asking"
+msgstr "已信任——动作不再询问"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:31
+msgid "URL"
+msgstr "网址"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:43
+msgid "Working directory"
+msgstr "工作目录"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:53
+msgid "Your request"
+msgstr "你的请求"

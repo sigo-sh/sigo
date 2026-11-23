@@ -1,0 +1,78 @@
+{
+  "$comment": "发布目标清单（ADR-0318 §2 / §3，scripts/release/targets.mjs）。目标 = 自动发现的 apps/*/wrangler.jsonc；这里只写例外：某网不上线的 skip（必带理由）、调用环的 allowlist（只许减不许增，SIG-48 消环）、每个目标的确认探针。新增 Worker 不在 skip 里就必须给探针，否则 targets 闸红。",
+  "skip": [
+    {
+      "app": "turbo-cache",
+      "network": "testnet",
+      "reason": "基建：turbo 远程缓存，单环境、不随产品发布，手动 cf:deploy（SIG-96，ADR-0316 §4）"
+    },
+    {
+      "app": "turbo-cache",
+      "network": "mainnet",
+      "reason": "基建：turbo 远程缓存，单环境、不随产品发布，手动 cf:deploy（SIG-96，ADR-0316 §4）"
+    }
+  ],
+  "cycleAllowlist": [
+    {
+      "from": "server",
+      "to": "bot",
+      "reason": "server → bot 只推会话撤销（BOT_SESSIONS → SessionRevokeRpc，ADR-0310），断开此边，只按 bot → server 排（server 先发）；SIG-48 消环"
+    }
+  ],
+  "probes": {
+    "server": {
+      "testnet": "https://api.testnet.sigla.pro/version",
+      "mainnet": "https://api.sigla.pro/version"
+    },
+    "bot": {
+      "testnet": "https://bot.testnet.sigla.pro/version",
+      "mainnet": "https://bot.sigla.pro/version"
+    },
+    "strategy": {
+      "testnet": "https://strategy.testnet.sigla.pro/version",
+      "mainnet": "https://strategy.sigla.pro/version"
+    },
+    "web": {
+      "testnet": "https://testnet.sigla.pro/version.json",
+      "mainnet": "https://sigla.pro/version.json"
+    },
+    "execution": {
+      "testnet": "https://execution.testnet.sigla.pro/version",
+      "mainnet": "https://execution.sigla.pro/version"
+    },
+    "ops": {
+      "testnet": "https://ops.testnet.sigla.pro/version.json",
+      "mainnet": "https://ops.sigla.pro/version.json"
+    }
+  },
+  "confirmTimeoutSeconds": 300,
+  "canary": {
+    "$comment": "mainnet 渐进部署分档与回退判据（ADR-0318 §5 / §6，scripts/release/canary.mjs 校验并判定）。testnet 默认 100%，--canary 只为演练。spans 只列由该 Worker 自己发出的关键路径 span（ADR-0317 §6）；客户端 span（trade.order.submit / trade.sign.agent_approve / funding.deposit.submit）的 release 是 web / mobile 的，按 Worker release 拆不开，由 sloAlerts 覆盖。样本不足时观察窗从 observeMinutes 延长到 maxObserveMinutes，到上限仍不足 = 数据不足、停在当前档。",
+    "steps": [10, 50, 100],
+    "observeMinutes": 15,
+    "maxObserveMinutes": 60,
+    "pollSeconds": 180,
+    "projects": {
+      "server": "sigla-server",
+      "strategy": "sigla-strategy",
+      "bot": "sigla-bot"
+    },
+    "spanFailure": {
+      "ratio": 2,
+      "absolutePp": 1,
+      "minSpans": 30,
+      "spans": {
+        "server": ["trade.sign.builder"],
+        "bot": ["bot.approval.settle"]
+      }
+    },
+    "unhandledErrors": {
+      "ratio": 3,
+      "minRequests": 200,
+      "minErrors": 3
+    },
+    "sloAlerts": {
+      "titlePrefix": "[slo] "
+    }
+  }
+}

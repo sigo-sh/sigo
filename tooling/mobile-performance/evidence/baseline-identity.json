@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "source": "5df456f6dd9e50ba8c345c1383a761ba8b0b96c3",
+  "native": "Release",
+  "platform": "iphonesimulator",
+  "targetDeviceEvidence": "partial",
+  "xcode": "Xcode 26.6\nBuild version 17F113",
+  "node": "v25.2.1",
+  "pnpm": "10.34.3",
+  "hermesBundleSha256": "50d4037109d2802ac88065460ea9cd43f2a7560f6539cb517daf269755682ccc",
+  "archiveSha256": "9033c3aa6cb8636df7b32a52103ebdabfe6665a735a59a5a1834e6d8a18ef89d",
+  "sourceArchiveSha256": "00caebd59bbfe9a5af5bb80e323c990698892f7bf2bafd2c6594c4604725e7eb",
+  "lockSha256": "5094629eb4d74d1a13455e0d243073841d5308a210bc04f8dcefe124aa22c1ee",
+  "restore": "ditto -x -k SiglaMobile-Release-simulator.zip restore; xcrun simctl install booted restore/SiglaMobile.app"
+}

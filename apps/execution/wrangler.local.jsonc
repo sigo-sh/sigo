@@ -1,0 +1,41 @@
+{
+  // 本地 dev / `cloudflare:test` 用配置：service binding 指本地 server Worker `sigla-local-api`（同 apps/bot / apps/strategy）。
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "sigla-local-execution",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-07-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "EXECUTION_OWNER", "class_name": "ExecutionOwner" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ExecutionOwner"] }],
+  "services": [{ "binding": "SERVER", "service": "sigla-local-api", "entrypoint": "SessionRpc" }],
+  // 与本地 bot（wrangler.local.jsonc 的 consumer）同一条 Queue：一起起时 bot 消费本 Worker 投的事件。
+  "queues": {
+    "producers": [
+      { "binding": "EXECUTION_EVENTS", "queue": "sigla-execution-events-local" },
+      { "binding": "EXECUTION_STRATEGY_EVENTS", "queue": "sigla-execution-strategy-events-local" },
+    ],
+  },
+  "analytics_engine_datasets": [{ "binding": "BOT_METRICS", "dataset": "sigla_bot_local" }],
+  "vars": {
+    "HL_NETWORK": "testnet",
+    "SIGLA_ENV": "local",
+    "HL_PLACE_ORDERS_MAX": "10",
+    // 最低客户端版本闸取 packages/client-version/policy.json 的哪一行（ADR-0319 §6）；缺 / off = 闸不启用。
+    "CLIENT_VERSION_NETWORK": "testnet",
+  },
+  // 本地 Secrets Store（miniflare 模拟）：dev 启动前由 scripts/dev-execution.mjs 写入 dev 值，测试在 setup 里经 admin API 写入。
+  "secrets_store_secrets": [
+    {
+      "binding": "DELEGATION_KEK",
+      "store_id": "00000000000000000000000000000655",
+      "secret_name": "EXECUTION_DELEGATION_KEK_LOCAL",
+    },
+    {
+      "binding": "DELEGATION_ATTESTATION_KEY",
+      "store_id": "00000000000000000000000000000655",
+      "secret_name": "EXECUTION_DELEGATION_ATTESTATION_KEY_LOCAL",
+    },
+  ],
+}

@@ -1,0 +1,189 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "globalEnv": ["NODE_ENV"],
+  "globalDependencies": [".nvmrc"],
+  "remoteCache": {
+    "apiUrl": "https://turbo-cache.sigla.pro",
+    "teamSlug": "sigla",
+    "timeout": 10
+  },
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "env": [
+        "NODE_ENV",
+        "APP_ENV",
+        "ASSET_BASE",
+        "NETWORK",
+        "PRERENDER_PAGES",
+        "VITE_SIGLA_SHELL",
+        "POLYMARKET_BUILDER_CODE",
+        "ENV",
+        "SIGLA_PUBLIC_*",
+        "SIGLA_BUNDLE_STATS",
+        "SIGLA_DESKTOP_CONFIRM_PROBE",
+        "SIGLA_RELEASE",
+        "SIGLA_RELEASE_SHA",
+        "SIGLA_DESKTOP_VERSION",
+        "SENTRY_AUTH_TOKEN",
+        "SENTRY_ORG"
+      ],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist/**", ".bundle-stats/**"]
+    },
+    "build:web": {
+      "dependsOn": [],
+      "outputs": ["dist/**"]
+    },
+    "build:desktop": {
+      "dependsOn": ["^build"],
+      "env": [
+        "NETWORK",
+        "VITE_SIGLA_SHELL",
+        "SIGLA_PUBLIC_*",
+        "POLYMARKET_BUILDER_CODE",
+        "ENV",
+        "SIGLA_DESKTOP_VERSION",
+        "SIGLA_RELEASE_SHA",
+        "SENTRY_AUTH_TOKEN",
+        "SENTRY_ORG"
+      ],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist-desktop/**"]
+    },
+    "desktop#package": {
+      "dependsOn": ["build", "web#build:desktop"],
+      "env": ["NETWORK", "SIGLA_DESKTOP_CONFIRM_PROBE"],
+      "outputs": ["dist/**"]
+    },
+    "lint": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/README.md",
+        "!**/CONTEXT.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/FINDINGS.md",
+        "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/tooling/eslint-rules/*.{mjs,json}",
+        "$TURBO_ROOT$/tooling/typescript-config/*.json",
+        "$TURBO_ROOT$/scripts/workspace-lint.mjs",
+        "$TURBO_ROOT$/scripts/workspace-heap.mjs",
+        "$TURBO_ROOT$/scripts/mobile-typed-routes.mjs"
+      ],
+      "outputs": []
+    },
+    "check-types": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/README.md",
+        "!**/CONTEXT.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/FINDINGS.md",
+        "$TURBO_ROOT$/tooling/typescript-config/*.json",
+        "$TURBO_ROOT$/scripts/workspace-check-types.mjs",
+        "$TURBO_ROOT$/scripts/workspace-heap.mjs",
+        "$TURBO_ROOT$/scripts/typecheck.mjs",
+        "$TURBO_ROOT$/scripts/mobile-typed-routes.mjs"
+      ],
+      "outputs": []
+    },
+    "transit": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/README.md",
+        "!**/CONTEXT.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/FINDINGS.md"
+      ]
+    },
+    "test": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        ".dev.vars*",
+        "!**/README.md",
+        "!**/CONTEXT.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/FINDINGS.md",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/.npmrc",
+        "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/tooling/typescript-config/*.json"
+      ],
+      "outputs": []
+    },
+    "@sigla/i18n-catalog#i18n:check": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/README.md",
+        "!**/CONTEXT.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/FINDINGS.md",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/mobile/src/**",
+        "$TURBO_ROOT$/apps/mobile/app/**",
+        "$TURBO_ROOT$/contexts/*/src/**",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/tooling/*/src/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/patches/**"
+      ],
+      "outputs": []
+    },
+    "mobile#export:ios": {
+      "dependsOn": ["^transit"],
+      "env": ["EXPO_PUBLIC_*"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        "!**/README.md",
+        "!**/CONTEXT.md",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/FINDINGS.md",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/.npmrc",
+        "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/tooling/typescript-config/*.json"
+      ],
+      "outputs": []
+    },
+    "dev": {
+      "dependsOn": [],
+      "cache": false,
+      "persistent": true,
+      "env": [
+        "SIGLA_WEB_PORT",
+        "SIGLA_API_PORT",
+        "SIGLA_BOT_PORT",
+        "SIGLA_STRATEGY_PORT",
+        "SIGLA_EXECUTION_PORT",
+        "SIGLA_DEV_BACKEND",
+        "SIGLA_DEV_FAKE_TELEGRAM",
+        "DEV_AUTO_AUTH"
+      ]
+    },
+    "build-storybook": {
+      "dependsOn": ["^build"],
+      "outputs": ["storybook-static/**"]
+    }
+  }
+}

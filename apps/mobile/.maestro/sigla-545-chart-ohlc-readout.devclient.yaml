@@ -1,0 +1,70 @@
+# SIGLA-545：周期条与图表之间的 OHLC 读数行——默认最新一根，切周期 / 切币种后重建。
+# 只读看盘路径：不触发账户、签名或交易写路径。
+# ⚠️ crosshair 拖动跟随（松手回落最新）不在本 flow 内：Maestro 没有「长按并保持再拖动」的手势原语，
+#    普通 swipe 走的是 TradingView 的平移而不是十字线；那条 AC 由
+#    `runtime-bridge/KlineChart.readout.integration.test.tsx` 打 chart-crosshair 消息覆盖。
+name: Mobile chart OHLC readout
+appId: pro.sigla.mobile.testnet
+---
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 60000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-.*-MA"
+      enabled: true
+    timeout: 60000
+
+# 读数行常驻在周期条与图表之间，四格价格 + 右端独立 Vol 格。
+- assertVisible:
+    id: "chart-ohlc-readout"
+# RN 把嵌套 <Text> 折叠成一个可访问元素，故按整格文本断言；
+# `[0-9,.]+` 同时挡住空态占位 `—`（真的没有 bar 时这几条会红）。
+- assertVisible:
+    text: "O [0-9,.]+"
+- assertVisible:
+    text: "H [0-9,.]+"
+- assertVisible:
+    text: "L [0-9,.]+"
+- assertVisible:
+    text: "C [0-9,.]+"
+- assertVisible:
+    text: "Vol [0-9,.]+[KMB]?"
+- takeScreenshot: SIGLA-545-01-eth-latest-bar
+
+# 切周期：读数按新周期的 bar 重建（缓存清空后由新一批 candle 回填）。
+- tapOn:
+    id: "chart-interval-1h"
+- assertVisible:
+    id: "chart-interval-checked-1h"
+- extendedWaitUntil:
+    visible:
+      text: "Vol [0-9,.]+[KMB]?"
+    timeout: 30000
+- takeScreenshot: SIGLA-545-02-eth-1h
+
+# 切币种：整个 chart runtime 按 coin 重挂，读数不残留上一个 market 的值。
+- openLink: "sigla-testnet://market/SOL"
+- extendedWaitUntil:
+    visible: "SOL-USDC"
+    timeout: 60000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-.*-MA"
+      enabled: true
+    timeout: 60000
+- assertVisible:
+    id: "chart-ohlc-readout"
+- extendedWaitUntil:
+    visible:
+      text: "Vol [0-9,.]+[KMB]?"
+    timeout: 30000
+- assertVisible:
+    text: "C [0-9,.]+"
+- takeScreenshot: SIGLA-545-03-sol-latest-bar

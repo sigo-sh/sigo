@@ -1,0 +1,28 @@
+# 从真实录制抽取的成功路径：软键盘在场关闭；短拖取消后保留草稿与软键盘；再关闭。
+# 前提：dev-slot ios start 已占用 iPhone 17 Pro，testnet Gallery 可用，Metro 8081。
+# Gallery 的 Done 只结算本地演示草稿，不发送订单；避开与 Cancel 重叠的 Expo 调试悬浮按钮。
+# 时序判据另见 docs/spikes/mobile-true-sheet/2026-11-04-keyboard-FINDINGS.md；离场断言本身不证明动画同步。
+context platform=ios device="iPhone 17 Pro" kind=simulator theme=unknown
+open "pro.sigla.mobile.testnet" "sigla-testnet://dev/ui/sheet" --platform ios --metro-host 127.0.0.1 --metro-port 8081
+wait "id=\"gallery-sheet-open-form\"" 15000
+wait "stable" 600 10000
+press "id=\"gallery-sheet-open-form\""
+wait "id=\"gallery-sheet-size\"" 5000
+wait "stable" 600 10000
+fill "id=\"gallery-sheet-size\"" 12.34
+wait "stable" 600 15000
+wait "label=\"1\"" 5000
+press "id=\"gallery-sheet-done\""
+wait "absent" "id=\"gallery-sheet-size\"" 5000
+press "id=\"gallery-sheet-open-form\""
+wait "id=\"gallery-sheet-size\"" 5000
+wait "stable" 600 10000
+fill "id=\"gallery-sheet-size\"" 56.78
+wait "stable" 600 10000
+gesture "pan" 201 341 0 20 600
+wait "stable" 600 10000
+wait "id=\"gallery-sheet-size\" value=\"56.78\"" 5000
+wait "label=\"1\"" 5000
+press "id=\"gallery-sheet-done\""
+wait "absent" "id=\"gallery-sheet-size\"" 5000
+close

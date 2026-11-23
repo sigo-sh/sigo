@@ -1,0 +1,129 @@
+# testnet 真写闭环：远价 Limit 挂单 → Open orders 卡展示创建时间与 Original size → 撤单清场。
+# 与 limit-submit-cancel 的分工：那条证「挂得上、撤得掉」，本条证「挂上后卡面字段齐」（SIGLA-511）。
+#
+# ⚠️ 收尾走的是 `orders-cancel-all`（与 limit-submit-cancel 同款），撤的是该 testnet 账户**全部**
+# 挂单，不只本 flow 下的这一张；末尾 `assertNotVisible: orders-cancel-all` 因此要求跑本 flow 期间
+# 账户独占——别与其他挂单 flow 或人工会话并行跑。
+name: Open order 创建时间与 Original size
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.submit
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: open-order-time-and-original-size
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+# sheet 未卸载就点下一步 = 同 key 谢绝挂载，后续静默不出现（SIGLA-525）。
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "1000"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.02"
+# openSheet 收键盘后重选当前类型，避免 iOS numeric keyboard 覆盖提交按钮。
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- tapOn:
+    id: "order-confirm-submit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "panel-tab-orders"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "panel-tab-orders"
+# 卡面字段（SIGLA-511）：创建时间与 Original size 两格必须在，且 Original size 与 Size
+# 同走市场 size formatter（0.02 ETH → 四位小数），不得是 `—` 或裸 0。
+- extendedWaitUntil:
+    visible:
+      id: "order-time-.*"
+    timeout: 15000
+# 卡片下半截默认在折线以下。注意 `scrollUntilVisible` 在这里是 no-op：hierarchy 里这些格
+# 已算 visible，它当场判定「到了」就不滚——截图于是只拍到卡片上半截。故用显式 swipe 把
+# 卡片顶上来，截图才是可见性证据而非空壳。
+- swipe:
+    direction: UP
+    duration: 500
+- swipe:
+    direction: UP
+    duration: 500
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-original-size-.*"
+- assertVisible:
+    id: "order-size-.*"
+- assertVisible:
+    id: "order-filled-.*"
+- assertVisible: "Original size"
+- assertVisible: "Time"
+- assertVisible: "0.0200 ETH"
+- takeScreenshot: 51-open-order-time-and-original-size
+- tapOn:
+    id: "orders-cancel-all"
+- extendedWaitUntil:
+    visible:
+      id: "orders-cancel-all-confirm"
+    timeout: 10000
+- tapOn:
+    id: "orders-cancel-all-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "orders-cancel-all-confirm"
+    timeout: 30000
+- assertNotVisible:
+    id: "orders-cancel-all"

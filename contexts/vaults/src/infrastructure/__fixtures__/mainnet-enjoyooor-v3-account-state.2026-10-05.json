@@ -1,0 +1,157 @@
+{
+  "marginSummary": {
+    "accountValue": "2795585.5583850001",
+    "totalNtlPos": "9912997.8613900002",
+    "totalRawUsd": "-7117412.3030049996",
+    "totalMarginUsed": "1176820.91414"
+  },
+  "crossMarginSummary": {
+    "accountValue": "2795585.5583850001",
+    "totalNtlPos": "9912997.8613900002",
+    "totalRawUsd": "-7117412.3030049996",
+    "totalMarginUsed": "1176820.91414"
+  },
+  "crossMaintenanceMarginUsed": "309336.523416",
+  "withdrawable": "1360431.6214010001",
+  "assetPositions": [
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "BTC",
+        "szi": "25.96626",
+        "leverage": {
+          "type": "cross",
+          "value": 10
+        },
+        "entryPx": "77034.6",
+        "positionValue": "2240940.1705200002",
+        "unrealizedPnl": "240637.47553",
+        "returnOnEquity": "1.2030053058",
+        "liquidationPx": null,
+        "marginUsed": "224094.017052",
+        "maxLeverage": 40,
+        "cumFunding": {
+          "allTime": "69896.746804",
+          "sinceOpen": "13185.179386",
+          "sinceChange": "13185.179386"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "ETH",
+        "szi": "1218.6315",
+        "leverage": {
+          "type": "cross",
+          "value": 10
+        },
+        "entryPx": "2461.81",
+        "positionValue": "3320648.9743499998",
+        "unrealizedPnl": "320602.57357",
+        "returnOnEquity": "1.0686587164",
+        "liquidationPx": "643.0657365718",
+        "marginUsed": "332064.897435",
+        "maxLeverage": 25,
+        "cumFunding": {
+          "allTime": "21869.708255",
+          "sinceOpen": "22150.865805",
+          "sinceChange": "20833.898913"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "SOL",
+        "szi": "22545.24",
+        "leverage": {
+          "type": "cross",
+          "value": 10
+        },
+        "entryPx": "110.9389",
+        "positionValue": "2742628.446",
+        "unrealizedPnl": "241483.9722",
+        "returnOnEquity": "0.9654938958",
+        "liquidationPx": "8.5441288616",
+        "marginUsed": "274262.8446",
+        "maxLeverage": 20,
+        "cumFunding": {
+          "allTime": "11218.921649",
+          "sinceOpen": "10295.560891",
+          "sinceChange": "9998.032393"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "NEAR",
+        "szi": "104291.5",
+        "leverage": {
+          "type": "cross",
+          "value": 5
+        },
+        "entryPx": "4.80202",
+        "positionValue": "537069.93755",
+        "unrealizedPnl": "36259.39209",
+        "returnOnEquity": "0.3620070745",
+        "liquidationPx": null,
+        "marginUsed": "107413.98751",
+        "maxLeverage": 10,
+        "cumFunding": {
+          "allTime": "947.391576",
+          "sinceOpen": "799.174284",
+          "sinceChange": "575.117689"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "ONDO",
+        "szi": "1002690.0",
+        "leverage": {
+          "type": "cross",
+          "value": 10
+        },
+        "entryPx": "0.498956",
+        "positionValue": "506792.61477",
+        "unrealizedPnl": "6494.04831",
+        "returnOnEquity": "0.1298034563",
+        "liquidationPx": null,
+        "marginUsed": "50679.261477",
+        "maxLeverage": 10,
+        "cumFunding": {
+          "allTime": "744.120668",
+          "sinceOpen": "744.120668",
+          "sinceChange": "621.99067"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "VVV",
+        "szi": "18985.64",
+        "leverage": {
+          "type": "cross",
+          "value": 3
+        },
+        "entryPx": "26.4118",
+        "positionValue": "564917.7182",
+        "unrealizedPnl": "63471.51938",
+        "returnOnEquity": "0.3797307839",
+        "liquidationPx": null,
+        "marginUsed": "188305.906066",
+        "maxLeverage": 3,
+        "cumFunding": {
+          "allTime": "1280.916858",
+          "sinceOpen": "1280.916858",
+          "sinceChange": "915.153417"
+        }
+      }
+    }
+  ],
+  "time": 1791185558810
+}

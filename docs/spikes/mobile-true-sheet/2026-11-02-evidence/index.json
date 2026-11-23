@@ -1,0 +1,277 @@
+[
+  {
+    "file": "results-1793577381921.json",
+    "context": "minimal-ios27-button",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 6,
+    "passed": 6,
+    "closeMs": [525.9, 521.8, 521.0, 524.3, 521.8, 519.4]
+  },
+  {
+    "file": "results-1793577400427.json",
+    "context": "minimal-ios27-dim",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 6,
+    "passed": 6,
+    "closeMs": [515.9, 511.1, 517.0, 506.6, 509.5, 508.7]
+  },
+  {
+    "file": "results-1793577434692.json",
+    "context": "minimal-ios27-swipe",
+    "next": false,
+    "drag": true,
+    "negativeControl": false,
+    "samples": 4,
+    "passed": 4,
+    "closeMs": [516.6, 512.1, 517.0, 519.0]
+  },
+  {
+    "file": "results-1793577660921.json",
+    "context": "full-app-ios27-button",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 4,
+    "passed": 4,
+    "closeMs": [524.6, 514.0, 516.1, 524.8]
+  },
+  {
+    "file": "results-1793577778719.json",
+    "context": "full-app-ios27-dim-then-next",
+    "next": true,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 4,
+    "passed": 4,
+    "closeMs": [518.9, 516.9, 513.2, 516.8]
+  },
+  {
+    "file": "results-1793577959648.json",
+    "context": "full-app-ios27",
+    "next": false,
+    "drag": false,
+    "negativeControl": true,
+    "samples": 1,
+    "passed": 0,
+    "closeMs": [516.2]
+  },
+  {
+    "file": "results-1793577998444.json",
+    "context": "full-app-ios27",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 12,
+    "passed": 11,
+    "closeMs": [515.8, 517.6, 516.2, 517.3, 517.3, 518.5, 514.3, 516.0, 512.6, 514.3, 512.3, 516.3]
+  },
+  {
+    "file": "results-1793578019093.json",
+    "context": "full-app-ios27",
+    "next": false,
+    "drag": true,
+    "negativeControl": false,
+    "samples": 12,
+    "passed": 12,
+    "closeMs": [516.0, 518.0, 514.3, 518.9, 514.3, 518.7, 517.7, 519.0, 515.2, 518.5, 515.0, 517.8]
+  },
+  {
+    "file": "results-1793578158169.json",
+    "context": "full-app-ios27",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 30,
+    "passed": 30,
+    "closeMs": [
+      516.9, 518.7, 519.3, 517.8, 521.1, 517.0, 513.5, 515.7, 516.3, 517.5, 512.7, 517.6, 512.2,
+      515.6, 512.1, 517.1, 512.3, 516.2, 516.7, 524.5, 516.9, 514.0, 514.1, 516.6, 516.2, 512.4,
+      516.7, 517.9, 518.8, 515.8
+    ]
+  },
+  {
+    "file": "results-1793578445323.json",
+    "context": "full-app-ios27",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 20,
+    "passed": 20,
+    "closeMs": [
+      516.6, 520.4, 520.6, 518.7, 515.9, 517.9, 510.9, 515.6, 514.7, 517.3, 521.7, 517.6, 513.1,
+      516.4, 515.3, 518.4, 519.8, 520.1, 515.9, 520.1
+    ]
+  },
+  {
+    "file": "results-1793578632310.json",
+    "context": "full-app-ios26.5",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 6,
+    "passed": 1,
+    "closeMs": [512.8, 517.5, 516.9, 516.3, 520.9, 521.2]
+  },
+  {
+    "file": "results-1793579067625.json",
+    "context": "ios26-native-flags",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 2,
+    "passed": 0,
+    "closeMs": [514.9, 517.2]
+  },
+  {
+    "file": "results-1793579171149.json",
+    "context": "ios26-system-dim-button",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 2,
+    "passed": 0,
+    "closeMs": [520.6, 513.2]
+  },
+  {
+    "file": "results-1793579174885.json",
+    "context": "ios26-undimmed-button",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 2,
+    "passed": 0,
+    "closeMs": [518.9, 516.1]
+  },
+  {
+    "file": "results-1793579179679.json",
+    "context": "ios26-undimmed-no-animation",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 3,
+    "passed": 1,
+    "closeMs": [219.2, 219.4, 218.5]
+  },
+  {
+    "file": "results-1793579492457.json",
+    "context": "android-button",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 4,
+    "passed": 1,
+    "closeMs": [212.3, 200.8, 217.5, 218.7]
+  },
+  {
+    "file": "results-1793579625986.json",
+    "context": "ios26-native-container-pass-through",
+    "next": false,
+    "drag": false,
+    "negativeControl": false,
+    "samples": 5,
+    "passed": 1,
+    "closeMs": [516.6, 514.2, 515.9, 509.8, 513.0]
+  },
+  {
+    "file": "results-1793584025525.json",
+    "context": "truesheet-ios26.5-patched-next-sheet",
+    "samples": 10,
+    "passed": 10,
+    "note": ""
+  },
+  {
+    "file": "results-1793583976682.json",
+    "context": "truesheet-ios26.5-patched-native-swipe",
+    "samples": 5,
+    "passed": 5,
+    "note": ""
+  },
+  {
+    "file": "results-1793584236576.json",
+    "context": "full-app-ios26.5-patched-native-swipe",
+    "samples": 5,
+    "passed": 5,
+    "note": ""
+  },
+  {
+    "file": "results-1793584117028.json",
+    "context": "full-app-ios26.5-patched-next-sheet",
+    "samples": 10,
+    "passed": 10,
+    "note": ""
+  },
+  {
+    "file": "results-1793583900435.json",
+    "context": "truesheet-ios26.5-patched-default-dim",
+    "samples": 5,
+    "passed": 5,
+    "note": ""
+  },
+  {
+    "file": "results-1793584052217.json",
+    "context": "truesheet-ios26.5-covered-area-negative-control",
+    "samples": 4,
+    "passed": 0,
+    "note": "覆盖区域负向对照，早期不应出现 targetPress；700ms 点击空白区域，以 rootTouch 判断放行"
+  },
+  {
+    "file": "results-1793583944935.json",
+    "context": "truesheet-ios26.5-patched-button",
+    "samples": 5,
+    "passed": 5,
+    "note": ""
+  },
+  {
+    "file": "results-1793584312621.json",
+    "context": "full-app-android-patched-button",
+    "samples": 4,
+    "targetPressSamples": 4,
+    "note": ""
+  },
+  {
+    "file": "results-1793584341524.json",
+    "context": "full-app-android-patched-swipe",
+    "samples": 4,
+    "targetPressSamples": 1,
+    "note": ""
+  },
+  {
+    "file": "results-1793584592333.json",
+    "context": "full-app-android-gesture-commit-patched-swipe",
+    "samples": 4,
+    "targetPressSamples": 4,
+    "note": ""
+  },
+  {
+    "file": "results-1793584635289.json",
+    "context": "full-app-android-patched-next-sheet",
+    "samples": 10,
+    "targetPressSamples": 10,
+    "note": ""
+  },
+  {
+    "file": "results-1793584851001.json",
+    "context": "full-app-android-patched-back",
+    "samples": 4,
+    "targetPressSamples": 4,
+    "note": ""
+  },
+  {
+    "file": "results-1793585791476.json",
+    "context": "full-app-ios26.5-final-next-repeat",
+    "samples": 10,
+    "targetPressSamples": 10,
+    "note": ""
+  },
+  {
+    "file": "results-1793585905552.json",
+    "context": "full-app-ios27-final-next-repeat",
+    "samples": 10,
+    "targetPressSamples": 10,
+    "note": ""
+  }
+]

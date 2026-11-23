@@ -1,0 +1,74 @@
+# Sigla Key Vault — Rust 核心（SIGLA-1478，ADR-0177 决策 2 / 3）
+# 助记词 / 派生 / secp256k1 签名 / EIP-712 / EIP-1559 / 签名策略三档 / Argon2id 备份信封，全部在此一份实现。
+# 无存储：落盘、ACL、生物识别归 Swift / Kotlin 壳（SIGLA-1479）。
+[package]
+name = "sigla_key_vault"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.94.1"
+publish = false
+
+[lib]
+name = "sigla_key_vault"
+# staticlib → iOS xcframework；cdylib → Android .so / UniFFI library mode 读元数据；lib → 单测
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+uniffi = { version = "0.32", features = ["cli"] }
+# k256 钉 0.13：与 alloy 共用同一份 elliptic-curve / ecdsa，不上 0.14（会双份）
+k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+alloy-primitives = { version = "1", default-features = false, features = ["k256", "rlp", "std"] }
+alloy-dyn-abi = { version = "1", default-features = false, features = ["std", "eip712"] }
+alloy-consensus = { version = "2", default-features = false, features = ["std", "k256"] }
+alloy-sol-types = "1"
+bip39 = { version = "3", default-features = false, features = ["std", "zeroize"] }
+hmac = "0.12"
+sha2 = "0.10"
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+# 0.11 起 cipher 的 ZeroizeOnDrop 是可选 feature：不开即被 zeroize_audit 编译期断言拦下
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+zeroize = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.23"
+thiserror = "2"
+unicode-normalization = "0.1"
+# 云备份密码强度（zxcvbn 评分 ≥ 3 是封装硬门，SIGLA-1486）：与 Dropbox zxcvbn 同一套模式匹配 + 词典；不要 builder 宏
+zxcvbn = { version = "3", default-features = false }
+alloy-eips = { version = "2", default-features = false, features = ["std"] }
+# 非对称云备份（ADR-0183）：条目 = HPKE（RFC 9180，DHKEM-X25519 / HKDF-SHA256 / ChaCha20-Poly1305，base mode）封给钉住的
+# 加密公钥 + Ed25519 签名。只开要用的那一套套件，不带 ML-KEM / NIST 曲线 / AES
+hpke = { version = "0.14", default-features = false, features = ["alloc", "getrandom", "x25519", "chacha"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+# 泄漏路径闸：秘密材料不许经 stdout / stderr / dbg 出去（AC：println! 等零命中）
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+# FFI 边界不许 panic 吞错（release 是 panic=abort，panic = 进程崩）
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Argon2id m=128 MiB 在未优化构建里要几十秒；单测也按 release 级别编这几个热点包
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+[profile.dev.package.k256]
+opt-level = 3

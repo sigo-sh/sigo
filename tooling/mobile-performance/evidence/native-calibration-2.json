@@ -1,0 +1,242 @@
+{
+  "status": "partial",
+  "anchors": [
+    {
+      "pts": 4.985,
+      "sequence": 0,
+      "kind": "calibration",
+      "nativeSeconds": 17313.616666667,
+      "targetSeconds": 17313.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 5.968333,
+      "sequence": 1,
+      "kind": "calibration",
+      "nativeSeconds": 17314.616666667,
+      "targetSeconds": 17314.633333333,
+      "offsetSeconds": 17308.665000333
+    },
+    {
+      "pts": 6.985,
+      "sequence": 2,
+      "kind": "calibration",
+      "nativeSeconds": 17315.616666667,
+      "targetSeconds": 17315.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 7.985,
+      "sequence": 3,
+      "kind": "calibration",
+      "nativeSeconds": 17316.616666667,
+      "targetSeconds": 17316.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 8.986667,
+      "sequence": 4,
+      "kind": "calibration",
+      "nativeSeconds": 17317.616666667,
+      "targetSeconds": 17317.633333333,
+      "offsetSeconds": 17308.646666333
+    },
+    {
+      "pts": 9.966667,
+      "sequence": 5,
+      "kind": "calibration",
+      "nativeSeconds": 17318.616666667,
+      "targetSeconds": 17318.633333333,
+      "offsetSeconds": 17308.666666333
+    },
+    {
+      "pts": 10.985,
+      "sequence": 6,
+      "kind": "calibration",
+      "nativeSeconds": 17319.616666667,
+      "targetSeconds": 17319.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 11.995,
+      "sequence": 7,
+      "kind": "calibration",
+      "nativeSeconds": 17320.616666667,
+      "targetSeconds": 17320.633333333,
+      "offsetSeconds": 17308.638333333
+    },
+    {
+      "pts": 12.985,
+      "sequence": 8,
+      "kind": "calibration",
+      "nativeSeconds": 17321.616666667,
+      "targetSeconds": 17321.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 14.025,
+      "sequence": 9,
+      "kind": "calibration",
+      "nativeSeconds": 17322.675373,
+      "targetSeconds": 17322.692039667,
+      "offsetSeconds": 17308.667039666998
+    },
+    {
+      "pts": 15.01,
+      "sequence": 10,
+      "kind": "calibration",
+      "nativeSeconds": 17323.644795917,
+      "targetSeconds": 17323.661462583,
+      "offsetSeconds": 17308.651462583002
+    },
+    {
+      "pts": 16.096667,
+      "sequence": 11,
+      "kind": "calibration",
+      "nativeSeconds": 17324.709654458,
+      "targetSeconds": 17324.726321125,
+      "offsetSeconds": 17308.629654124998
+    },
+    {
+      "pts": 16.99,
+      "sequence": 12,
+      "kind": "calibration",
+      "nativeSeconds": 17325.616666667,
+      "targetSeconds": 17325.633333333,
+      "offsetSeconds": 17308.643333333
+    },
+    {
+      "pts": 17.971667,
+      "sequence": 13,
+      "kind": "calibration",
+      "nativeSeconds": 17326.616666667,
+      "targetSeconds": 17326.633333333,
+      "offsetSeconds": 17308.661666333
+    },
+    {
+      "pts": 18.985,
+      "sequence": 14,
+      "kind": "calibration",
+      "nativeSeconds": 17327.616666667,
+      "targetSeconds": 17327.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 19.986667,
+      "sequence": 15,
+      "kind": "calibration",
+      "nativeSeconds": 17328.633333333,
+      "targetSeconds": 17328.65,
+      "offsetSeconds": 17308.663333
+    },
+    {
+      "pts": 20.985,
+      "sequence": 16,
+      "kind": "calibration",
+      "nativeSeconds": 17329.616666667,
+      "targetSeconds": 17329.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 21.985,
+      "sequence": 17,
+      "kind": "calibration",
+      "nativeSeconds": 17330.616666667,
+      "targetSeconds": 17330.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 22.985,
+      "sequence": 18,
+      "kind": "calibration",
+      "nativeSeconds": 17331.616666667,
+      "targetSeconds": 17331.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 23.986667,
+      "sequence": 19,
+      "kind": "calibration",
+      "nativeSeconds": 17332.616666667,
+      "targetSeconds": 17332.633333333,
+      "offsetSeconds": 17308.646666333
+    },
+    {
+      "pts": 24.985,
+      "sequence": 20,
+      "kind": "calibration",
+      "nativeSeconds": 17333.616666667,
+      "targetSeconds": 17333.633333333,
+      "offsetSeconds": 17308.648333333
+    },
+    {
+      "pts": 25.968333,
+      "sequence": 21,
+      "kind": "calibration",
+      "nativeSeconds": 17334.616666667,
+      "targetSeconds": 17334.633333333,
+      "offsetSeconds": 17308.665000333
+    },
+    {
+      "pts": 26.986667,
+      "sequence": 22,
+      "kind": "calibration",
+      "nativeSeconds": 17335.616666667,
+      "targetSeconds": 17335.633333333,
+      "offsetSeconds": 17308.646666333
+    },
+    {
+      "pts": 27.986667,
+      "sequence": 23,
+      "kind": "calibration",
+      "nativeSeconds": 17336.616666667,
+      "targetSeconds": 17336.633333333,
+      "offsetSeconds": 17308.646666333
+    },
+    {
+      "pts": 28.986667,
+      "sequence": 24,
+      "kind": "calibration",
+      "nativeSeconds": 17337.616666667,
+      "targetSeconds": 17337.633333333,
+      "offsetSeconds": 17308.646666333
+    },
+    {
+      "pts": 29.99,
+      "sequence": 25,
+      "kind": "calibration",
+      "nativeSeconds": 17338.616666667,
+      "targetSeconds": 17338.633333333,
+      "offsetSeconds": 17308.643333333
+    },
+    {
+      "pts": 30.988333,
+      "sequence": 26,
+      "kind": "calibration",
+      "nativeSeconds": 17339.616666667,
+      "targetSeconds": 17339.633333333,
+      "offsetSeconds": 17308.645000333
+    },
+    {
+      "pts": 31.986667,
+      "sequence": 27,
+      "kind": "calibration",
+      "nativeSeconds": 17340.616666667,
+      "targetSeconds": 17340.633333333,
+      "offsetSeconds": 17308.646666333
+    }
+  ],
+  "clockOffsetSeconds": 17308.648333333,
+  "maxResidualMs": 18.706333998125046,
+  "touches": [
+    {
+      "kind": "touch",
+      "nativeSeconds": 17325.952808208,
+      "dispatchSeconds": 17325.968963167,
+      "x": 369.0,
+      "y": 118.0,
+      "estimatedVideoPts": 17.30447487499987
+    }
+  ],
+  "limitation": "CADisplayLink target 不是实际呈现时间；残差只验证映射稳定性。业务首次可见变化须逐帧独立标注；本报告不产出触摸延迟通过结论。"
+}

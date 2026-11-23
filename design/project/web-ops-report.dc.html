@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · Report detail</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台举报详情（BERTH-2317 第 1 批；PRD BERTH-2286 §H-2，ADR-0282 §4 / §5，ADR-0283 §5 / §7）：
+     左 = 证据快照（举报那一刻冻结：正文 + entity、卡片、图片证据副本）+ 前后 5 条上下文（热窗口 / 归档段）+ 举报人原话；
+     用户 / 群目标没有消息证据，换成资料快照。右 = 状态 / 时限 / 原因分布 / 认领 / 处置。
+     群目标的「Open group」跳 web-ops-group（第 2 批）。处置 = 删 / 标待审 / 恢复、禁言（运营 ≤ 28 天，ADR-0282 §4）、移出、封禁、社交撤权（reviewer 只能带到期 ≤ 30 天，lead+ 多一档 No end date，ADR-0283 §5）。
+     私信目标照 ADR-0283 §5「任何群、私信」也画删除 / 待审（现行实现 400 ACTION_UNSUPPORTED，偏差见票面）；私信没有群级的禁言 / 移出 / 封禁。
+     确认弹窗 = 原因类别（ADR-0282 §5 的六类）+ 自由文本，必填（ADR-0283 §7）。打开本页即写 ops_access_log，页顶告知。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-ops-sidebar" theme="{{ theme }}" role="{{ role }}" active="reports" hint-size="224px,100%"></dc-import>
+  <main style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:relative;flex-shrink:0">
+      <x-import component-from-global-scope="Berth.PageHeader" title="{{ pageTitle }}" subtitle="{{ pageSubtitle }}" leading="{{ headerLeading }}" hint-size="100%,48px"></x-import>
+      <div style="position:absolute;top:0;right:var(--page-x);height:var(--page-header-h);display:flex;align-items:center"><dc-import name="web-ops-identity" theme="{{ theme }}" role="{{ role }}" hint-size="200px,32px"></dc-import></div>
+    </div>
+    <!-- 访问日志告知（ADR-0283 §7）：只记谁、哪条、何时，不记内容 -->
+    <div role="note" class="type-label" style="flex-shrink:0;display:flex;align-items:center;gap:8px;margin:0 var(--page-x) 12px;padding:8px 12px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--info) 8%, transparent);box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--info) 24%, transparent)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--info)"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z"></path><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"></path></svg>
+      <span>Opening this report was recorded in the access log under your name. Only who opened it and when is kept, not what you saw.</span>
+    </div>
+
+    <div style="flex:1;min-height:0;display:flex;border-top:1px solid var(--hair)">
+      <!-- 左：证据 -->
+      <div data-thin-scroll style="flex:1;min-width:0;overflow-y:auto;padding:20px var(--page-x) 32px;display:flex;flex-direction:column;gap:var(--section-gap)">
+
+        <sc-if value="{{ isMessage }}" hint-placeholder-val="{{ true }}">
+        <section aria-labelledby="ev-title" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:baseline;gap:8px"><h2 id="ev-title" class="type-title" style="margin:0;font-weight:600">Evidence</h2><span class="type-label" style="color:var(--muted-foreground)">Frozen at the first report · Nov 12, 14:02 UTC. Later edits and deletes don’t change it.</span></div>
+          <div style="display:flex;flex-direction:column;gap:10px;padding:var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+            <div style="display:flex;gap:10px">
+              <span aria-hidden="true" class="type-caption" style="width:32px;height:32px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:var(--chart-3);color:var(--on-fill);font-weight:600">PK</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+                <span class="type-label"><span style="font-weight:600">Pump King</span> <span style="color:var(--muted-foreground)">{{ evWhere }}</span></span>
+                <span class="type-body-lg" style="overflow-wrap:anywhere"><sc-for list="{{ evBody }}" as="seg" hint-placeholder-count="3"><span style="color:{{ seg.fg }};text-decoration:{{ seg.deco }};font-weight:{{ seg.weight }}">{{ seg.t }}</span></sc-for></span>
+              </span>
+            </div>
+            <!-- 卡片快照（冻结的 card payload） -->
+            <div style="margin-left:42px;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:calc(var(--radius-container) - 3px);background:var(--fill-3)">
+              <span class="type-caption" style="padding:1px 8px;border-radius:var(--radius-full);background:var(--fill-2);color:var(--muted-foreground);font-weight:500">Position card</span>
+              <span class="type-body" style="font-weight:600">ETH-PERP</span>
+              <span class="type-label" style="color:var(--long);font-weight:500">Long 20x</span>
+              <span class="type-label" style="color:var(--muted-foreground)">Entry <span style="color:var(--foreground);font-family:var(--font-mono)">3,412.5</span></span>
+              <span class="type-label" style="color:var(--muted-foreground)">PnL <span style="color:var(--long);font-family:var(--font-mono)">+184.20%</span></span>
+            </div>
+            <!-- 图片证据副本（私有 R2 group-evidence/<reportId>/<position>，原件撤回后仍在） -->
+            <div style="margin-left:42px;display:flex;gap:8px">
+              <sc-for list="{{ evImages }}" as="im" hint-placeholder-count="2">
+                <figure style="margin:0;display:flex;flex-direction:column;gap:4px">
+                  <div role="img" aria-label="{{ im.alt }}" style="width:112px;height:148px;border-radius:calc(var(--radius-container) - 3px);background:var(--fill-2);display:flex;align-items:center;justify-content:center;color:var(--muted-foreground)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M8.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM21 15l-5-5L5 21"></path></svg></div>
+                  <figcaption class="type-caption" style="color:var(--muted-foreground)">{{ im.cap }}</figcaption>
+                </figure>
+              </sc-for>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="ctx-title" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:baseline;gap:8px"><h2 id="ctx-title" class="type-title" style="margin:0;font-weight:600">Context</h2><span class="type-label" style="color:var(--muted-foreground)">{{ ctxNote }}</span></div>
+          <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+            <sc-for list="{{ ctx }}" as="c" hint-placeholder-count="6">
+              <div style="display:grid;grid-template-columns:44px 132px minmax(0,1fr) auto;column-gap:12px;align-items:baseline;min-height:var(--row);padding:8px var(--panel-p);box-sizing:border-box;background:{{ c.bg }};box-shadow:{{ c.edge }}">
+                <span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono)">{{ c.at }}</span>
+                <span class="type-label" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.who }}</span>
+                <span class="type-body" style="overflow-wrap:anywhere;color:{{ c.fg }}">{{ c.text }}</span>
+                <sc-if value="{{ c.tag }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="padding:1px 8px;border-radius:var(--radius-full);background:color-mix(in oklch, var(--destructive) 14%, transparent);color:var(--destructive);font-weight:500">{{ c.tag }}</span></sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+        </sc-if>
+
+        <!-- 用户 / 群目标：没有消息证据，给资料快照 -->
+        <sc-if value="{{ subject }}" hint-placeholder-val="{{ false }}">
+        <section aria-labelledby="sub-title" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:baseline;gap:8px"><h2 id="sub-title" class="type-title" style="margin:0;font-weight:600">{{ subject.heading }}</h2><span class="type-label" style="color:var(--muted-foreground)">{{ subject.note }}</span></div>
+          <div style="display:flex;flex-direction:column;gap:14px;padding:var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span aria-hidden="true" class="type-body" style="width:40px;height:40px;flex-shrink:0;border-radius:{{ subject.avatarRad }};display:flex;align-items:center;justify-content:center;background:var(--chart-2);color:var(--on-fill);font-weight:600">{{ subject.initials }}</span>
+              <span style="display:flex;flex-direction:column;gap:2px"><span class="type-title" style="font-weight:600">{{ subject.name }}</span><span class="type-label" style="color:var(--muted-foreground)">{{ subject.handle }}</span></span>
+            </div>
+            <div style="display:grid;grid-template-columns:140px 1fr;row-gap:8px;column-gap:16px">
+              <sc-for list="{{ subject.facts }}" as="f" hint-placeholder-count="5"><span class="type-label" style="color:var(--muted-foreground)">{{ f.label }}</span><span class="type-label">{{ f.value }}</span></sc-for>
+            </div>
+          </div>
+        </section>
+        </sc-if>
+
+        <section aria-labelledby="rep-title" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:baseline;gap:8px"><h2 id="rep-title" class="type-title" style="margin:0;font-weight:600">What reporters said</h2><span class="type-label" style="color:var(--muted-foreground)">{{ notesMeta }}</span></div>
+          <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+            <sc-for list="{{ notes }}" as="n" hint-placeholder-count="3">
+              <div style="display:flex;align-items:flex-start;gap:12px;padding:10px var(--panel-p);box-shadow:{{ n.divider }}">
+                <span class="type-caption" style="flex-shrink:0;width:96px;padding-top:2px"><span style="padding:1px 8px;border-radius:var(--radius-full);background:{{ n.bg }};color:{{ n.fg }};font-weight:500">{{ n.reason }}</span></span>
+                <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-body" style="color:{{ n.textFg }}">{{ n.text }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ n.meta }}</span></span>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </div>
+
+      <!-- 右：状态与处置 -->
+      <aside aria-label="Report status and actions" data-thin-scroll style="width:340px;flex-shrink:0;overflow-y:auto;box-sizing:border-box;padding:20px var(--page-x) 32px 20px;border-left:1px solid var(--hair);display:flex;flex-direction:column;gap:16px">
+        <div style="display:grid;grid-template-columns:104px 1fr;row-gap:8px;column-gap:12px">
+          <sc-for list="{{ facts }}" as="f" hint-placeholder-count="5"><span class="type-label" style="color:var(--muted-foreground)">{{ f.label }}</span><span class="type-label" style="color:{{ f.fg }};font-weight:{{ f.weight }}">{{ f.value }}</span></sc-for>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <span class="type-label" style="font-weight:600">Reasons</span>
+          <sc-for list="{{ dist }}" as="d" hint-placeholder-count="3">
+            <div style="display:grid;grid-template-columns:96px 1fr 24px;align-items:center;column-gap:8px">
+              <span class="type-label" style="color:var(--muted-foreground)">{{ d.label }}</span>
+              <span aria-hidden="true" style="height:6px;border-radius:var(--radius-full);background:var(--fill-2);overflow:hidden"><span style="display:block;height:100%;width:{{ d.pct }};border-radius:var(--radius-full);background:{{ d.fg }}"></span></span>
+              <span class="type-label" style="text-align:right;font-family:var(--font-mono)">{{ d.n }}</span>
+            </div>
+          </sc-for>
+        </div>
+
+        <!-- 自建群 staff 已处理（优先类不关单，运营复核） -->
+        <sc-if value="{{ staffNote }}" hint-placeholder-val="{{ false }}">
+          <div role="note" style="display:flex;gap:8px;padding:10px 12px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--warning) 10%, transparent);box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--warning) 28%, transparent)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:var(--warning)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM12 8v4M12 16h.01"></path></svg><span style="display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">Group staff already acted</span><span class="type-caption">{{ staffNote }}</span></span></div>
+        </sc-if>
+
+        <!-- 认领 -->
+        <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:var(--radius-container);background:var(--fill-3)">
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">{{ claimTitle }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ claimBody }}</span></span>
+          <sc-if value="{{ claimFree }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ doClaim }}" hint-size="64px,26px">Claim</x-import></sc-if>
+          <sc-if value="{{ claimMine }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ doRelease }}" hint-size="64px,26px">Release</x-import></sc-if>
+        </div>
+
+        <sc-if value="{{ closed }}" hint-placeholder-val="{{ false }}">
+          <div role="status" style="display:flex;gap:8px;padding:10px 12px;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:var(--success)"><path d="M20 6 9 17l-5-5"></path></svg><span style="display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">{{ closedTitle }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ closedBody }}</span></span></div>
+        </sc-if>
+
+        <sc-if value="{{ showActions }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <sc-for list="{{ actionGroups }}" as="ag" hint-placeholder-count="3">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span class="type-caption" style="color:var(--muted-foreground);font-weight:500">{{ ag.label }}</span>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <sc-for list="{{ ag.items }}" as="a" hint-placeholder-count="2"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" disabled="{{ a.disabled }}" onClick="{{ a.onClick }}" class-name="{{ a.cls }}" hint-size="100%,26px">{{ a.label }}</x-import></sc-for>
+              </div>
+              <sc-if value="{{ ag.link }}" hint-placeholder-val="{{ false }}"><a href="{{ ag.link.href }}" class="type-label" style="height:26px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--radius-control);box-shadow:inset 0 0 0 1px var(--border);font-weight:500" style-hover="background:var(--fill)">{{ ag.link.label }}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></a></sc-if>
+              <sc-if value="{{ ag.note }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground)">{{ ag.note }}</span></sc-if>
+            </div>
+          </sc-for>
+          <div style="display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--hair)">
+            <x-import component-from-global-scope="Berth.Button" type="button" variant="secondary" size="sm" disabled="{{ actionsOff }}" onClick="{{ askDismiss }}" class-name="w-full" hint-size="100%,26px">No violation</x-import>
+            <span class="type-caption" style="color:var(--muted-foreground)">Any action closes the report. Reporters only hear “handled” or “no violation”.</span>
+          </div>
+        </div>
+        </sc-if>
+      </aside>
+    </div>
+
+    <!-- 处置确认：原因类别 + 自由文本必填（ADR-0283 §7）；期限按动作与角色 -->
+    <sc-if value="{{ dlg }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--scrim)">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="ops-confirm-title" data-level="elevated" style="width:480px;max-height:calc(100% - 32px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <h3 id="ops-confirm-title" class="type-title" style="margin:0;font-weight:600">{{ dlg.title }}</h3>
+          <p class="type-body-lg" style="margin:0;color:var(--muted-foreground)">{{ dlg.body }}</p>
+        </div>
+        <div class="type-label" style="display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:calc(var(--radius-surface) - 8px);background:var(--fill-3)"><span style="color:var(--muted-foreground)">{{ dlg.targetLabel }}</span><span class="type-body" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ dlg.target }}</span></div>
+        <sc-if value="{{ dlg.durations }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Duration</span><div role="radiogroup" aria-label="Duration" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ dlg.durations }}" as="du" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{ du.on }}" onClick="{{ du.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;height:28px;padding:0 10px;border-radius:var(--radius-control);background:{{ du.bg }};color:{{ du.fg }};box-shadow:inset 0 0 0 1px {{ du.ring }};font-weight:500">{{ du.label }}</button></sc-for></div><sc-if value="{{ dlg.capNote }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.capNote }}</span></sc-if></div></sc-if>
+        <sc-if value="{{ dlg.withReason }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Reason category</span>
+          <x-import component-from-global-scope="Berth.Select" value="{{ reason }}" on-value-change="{{ pickReason }}" hint-size="100%,34px">
+            <x-import component-from-global-scope="Berth.SelectTrigger" variant="filled" aria-label="Reason category" style="width:100%" hint-size="100%,34px"><x-import component-from-global-scope="Berth.SelectValue" hint-size="120px,14px"></x-import></x-import>
+            <x-import component-from-global-scope="Berth.SelectContent" hint-size="0px,0px"><sc-for list="{{ reasons }}" as="z" hint-placeholder-count="0"><x-import component-from-global-scope="Berth.SelectItem" value="{{ z.value }}" hint-size="0px,0px">{{ z.label }}</x-import></sc-for></x-import>
+          </x-import>
+        </div></sc-if>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label for="ops-note" class="type-label" style="font-weight:500">Note</label>
+          <x-import component-from-global-scope="Berth.Textarea" id="ops-note" value="{{ note }}" on-change="{{ onNote }}" aria-invalid="{{ noteInvalid }}" placeholder="What did you see? This goes into the audit log." rows="3" hint-size="100%,76px"></x-import>
+          <sc-if value="{{ noteError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">Add a note before you confirm.</span></sc-if>
+        </div>
+        <span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.foot }}</span>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ closeDlg }}" hint-size="72px,28px">Cancel</x-import>
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="{{ dlg.variant }}" size="sm" onClick="{{ confirm }}" hint-size="140px,28px">{{ dlg.confirm }}</x-import>
+        </div>
+      </div>
+    </div>
+    </sc-if>
+
+    <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+      <div role="status" data-level="elevated" class="type-body" style="position:absolute;bottom:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:var(--radius-full);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring);white-space:nowrap"><span aria-hidden="true" style="display:flex;color:{{ toastFg }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ toastIcon }}"></path></svg></span>{{ toastText }}</div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["reviewer","lead","access_admin"],"default":"reviewer"},"target":{"editor":"enum","options":["group_message","dm_message","user","group"],"default":"group_message"},"messageState":{"editor":"enum","options":["visible","held","removed"],"default":"held"},"staffActed":{"editor":"boolean","default":false},"context":{"editor":"enum","options":["hot","archive"],"default":"hot"},"claim":{"editor":"enum","options":["mine","none","other"],"default":"mine"},"dialog":{"editor":"enum","options":["none","remove","hold","restore","timeout","kick","ban","suspend","dismiss"],"default":"none"},"noteError":{"editor":"boolean","default":false},"toast":{"editor":"enum","options":["none","done","conflict"],"default":"none"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// ADR-0282 §5 原因类别（REPORT_REASONS）
+const REASONS = [["spam", "Spam"], ["harassment", "Harassment"], ["scam", "Scam"], ["illegal", "Illegal"], ["impersonation", "Impersonation"], ["other", "Other"]];
+const PRIORITY = new Set(["scam", "impersonation", "illegal"]);
+const ICON = { check: "M20 6 9 17l-5-5", info: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01" };
+const RANK = { reviewer: 0, lead: 1, access_admin: 2 };
+// 证据正文：entity 高亮（提及 / 链接）
+const BODY = [["Airdrop is live. ", 0], ["@everyone", "mention"], [" send 0.1 ETH to ", 0], ["claim-eth-drop.xyz", "link"], [" and get 1 ETH back. Only 2 hours left", 0]];
+// 上下文：[时间, 谁, 正文, 是否被举报消息]
+const CTX_GROUP = [
+  ["13:52", "@lena", "anyone watching the funding flip on ETH?", 0], ["13:53", "@kai_trades", "yeah it went negative an hour ago", 0], ["13:55", "@pump_king", "big news coming for ETH holders soon", 0],
+  ["13:58", "@degen_jo", "lol what news", 0], ["14:00", "@pump_king", "check your DMs in 1 min", 0], ["14:01", "@pump_king", "Airdrop is live. @everyone send 0.1 ETH to claim-eth-drop.xyz and get 1 ETH back.", 1],
+  ["14:01", "@lena", "that’s a scam, don’t send anything", 0], ["14:02", "@kai_trades", "reported", 0], ["14:02", "@newbie_42", "is it real? it says official", 0], ["14:03", "@lena", "no. Berth never asks you to send funds", 0], ["14:04", "@degen_jo", "mods??", 0],
+];
+const CTX_DM = [
+  ["09:10", "@lucky_ape", "hey, saw you in the ETH group", 0], ["09:11", "@newbie_42", "hi", 0], ["09:11", "@lucky_ape", "you trade perps?", 0], ["09:12", "@newbie_42", "a little", 0], ["09:12", "@lucky_ape", "I run a copy-trade channel, 40% a week", 0],
+  ["09:13", "@lucky_ape", "Join my copy-trade channel, link in my profile. Send 0.1 ETH to get in.", 1],
+  ["09:14", "@newbie_42", "sounds too good", 0], ["09:14", "@lucky_ape", "only today", 0], ["09:15", "@lucky_ape", "?", 0], ["09:20", "@lucky_ape", "last chance", 0], ["09:31", "@newbie_42", "no thanks", 0],
+];
+// 举报人原话：[原因, 正文 / null, 举报人, 时间, 新成员（不计入自动待审）]
+const NOTES = [
+  ["scam", "Phishing link, the site asks for your seed phrase.", "@lena", "14:02", 0],
+  ["scam", "Pretending this is an official Berth airdrop.", "@kai_trades", "14:02", 0],
+  ["impersonation", "Says “official” and uses the Berth logo.", "@sam_k", "14:03", 0],
+  ["scam", null, "@newbie_42", "14:04", 1],
+  ["spam", null, "@mo_88", "14:06", 1],
+];
+const fmtNote = n => `${n[2]} · ${n[3]}${n[4] ? " · New member, doesn’t count toward auto-hold" : ""}`;
+class Component extends DCLogic {
+  state = { dialog: null, claim: null, dur: null, reason: null, note: null, noteError: null, toast: null, closed: false };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const role = p.role ?? "reviewer";
+    const lead = RANK[role] >= 1;
+    const target = p.target ?? "group_message";
+    const isDm = target === "dm_message";
+    const isMessage = target === "group_message" || isDm;
+    const inGroup = target !== "dm_message" && target !== "group";
+    const state = p.messageState ?? "held";
+    const claim = s.claim ?? (p.claim ?? "mine");
+    const other = claim === "other";
+    const dialogKey = s.dialog ?? (p.dialog ?? "none");
+    const closed = s.closed;
+    const actionsOff = other || closed;
+    const staffActed = !!(p.staffActed ?? false) && target === "group_message";
+
+    const TITLE = { group_message: "Group message report", dm_message: "DM message report", user: "User report", group: "Group report" };
+    const counts = target === "group_message" ? NOTES : target === "dm_message" ? NOTES.slice(0, 1) : target === "user" ? NOTES.slice(0, 4) : NOTES.slice(0, 2);
+    const nCounted = counts.filter(n => !n[4]).length;
+    const distMap = {};
+    counts.forEach(n => { distMap[n[0]] = (distMap[n[0]] ?? 0) + 1; });
+    const dist = Object.entries(distMap).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: REASONS.find(r => r[0] === k)[1], n: String(n), pct: Math.round((n / counts.length) * 100) + "%", fg: PRIORITY.has(k) ? "var(--destructive)" : "var(--muted-foreground)" }));
+    const topReason = Object.entries(distMap).sort((a, b) => b[1] - a[1])[0][0];
+
+    const where = isDm ? "DM · @lucky_ape → @newbie_42" : target === "group" ? "Free Signals VIP · self-built" : staffActed ? "Funding Flippers · self-built" : "ETH · auto group";
+    const STATE = { visible: ["Visible", "var(--foreground)"], held: ["Held for review", "var(--warning)"], removed: ["Removed", "var(--destructive)"] };
+    const facts = [
+      { label: "Status", value: closed ? "Resolved" : "Open", fg: "var(--foreground)", weight: 600 },
+      { label: "Time left", value: closed ? "—" : "21h 40m of 24h", fg: "var(--foreground)", weight: 400 },
+      { label: "Where", value: where, fg: "var(--foreground)", weight: 400 },
+      { label: "Reports", value: `${counts.length} · ${nCounted} count toward auto-hold`, fg: "var(--foreground)", weight: 400 },
+    ];
+    if (isMessage) facts.splice(2, 0, { label: "Message", value: state === "held" && !isDm ? "Held · auto after 3 reports" : STATE[state][0], fg: STATE[state][1], weight: 500 });
+
+    // 处置分组：可见的按目标裁剪；角色不影响前三组（ADR-0283 §5 第一行全员 ✓），只影响撤权期限
+    const act = k => () => this.setState({ dialog: k, dur: null, note: null, noteError: null });
+    // 分组内竖排整宽；Ban / Suspend 用 destructive 文字色
+    const btn = (k, label, danger) => ({ label, onClick: act(k), disabled: actionsOff, cls: danger ? "w-full text-destructive" : "w-full" });
+    const actionGroups = [];
+    if (isMessage) {
+      const items = [];
+      if (state !== "removed") items.push(btn("remove", "Remove message"));
+      if (state === "visible") items.push(btn("hold", "Mark for review"));
+      if (state !== "visible") items.push(btn("restore", "Restore message"));
+      actionGroups.push({ label: "Message", items, link: null, note: isDm ? "Removing leaves “Message removed” for both people in the DM." : "" });
+    }
+    if (inGroup) actionGroups.push({ label: target === "user" ? "In BTC" : "In this group", link: null, items: [btn("timeout", "Timeout…"), btn("kick", "Remove from group…"), btn("ban", "Ban from group…", true)], note: "" });
+    if (target !== "group") actionGroups.push({ label: "Everywhere on Berth", link: null, items: [btn("suspend", "Suspend social access…", true)], note: lead ? "" : "You can suspend for up to 30 days." });
+    // 群目标：标识 / 取缔在群详情页做（第 2 批 web-ops-group），这里只给跳转
+    if (target === "group") actionGroups.push({ label: "Group", items: [], link: lead ? { href: "web-ops-group.dc.html", label: "Open group to label or take down" } : null, note: lead ? "Labels and takedowns are on the group page. Come back to close this report." : "Labels and takedowns are done by a lead from the group page." });
+
+    const actorName = isDm ? "@lucky_ape" : target === "user" ? "@berth_support_desk" : "@pump_king";
+    const targetLine = isMessage ? (isDm ? "@lucky_ape: Join my copy-trade channel, link in my profile…" : "@pump_king: Airdrop is live. @everyone send 0.1 ETH to claim-eth-drop.xyz…") : actorName;
+    const dur = (opts, def) => opts.map(([k, label]) => { const on = (s.dur ?? def) === k; return { label, on, bg: on ? "var(--fill)" : "transparent", fg: on ? "var(--foreground)" : "var(--muted-foreground)", ring: on ? "var(--info)" : "var(--border)", pick: () => this.setState({ dur: k }) }; });
+    const NOTICE = "They get a notice with the reason category, how long it lasts and how to appeal.";
+    const D = {
+      remove: { title: "Remove this message?", body: "Everyone sees “Message removed” in its place. The evidence snapshot stays with this report.", targetLabel: "Message", target: targetLine, confirm: "Remove message", variant: "destructive", foot: NOTICE },
+      hold: { title: "Hold this message for review?", body: "Others see “This message is pending review”. The author still sees it.", targetLabel: "Message", target: targetLine, confirm: "Hold message", variant: "primary", foot: NOTICE },
+      restore: { title: "Restore this message?", body: "It goes back to normal for everyone.", targetLabel: "Message", target: targetLine, confirm: "Restore message", variant: "primary", foot: "Logged to the audit trail under your name." },
+      timeout: { title: `Time out ${actorName}?`, body: "They can read but not post in this group until it ends.", targetLabel: "Member", target: `${actorName} in ${target === "user" ? "BTC" : "ETH"}`, confirm: "Time out", variant: "destructive", foot: NOTICE, durations: dur([["1h", "1 hour"], ["1d", "1 day"], ["7d", "7 days"], ["28d", "28 days"]], "1d"), capNote: "Timeouts last up to 28 days." },
+      kick: { title: `Remove ${actorName} from the group?`, body: "They leave the group now and can join again later.", targetLabel: "Member", target: `${actorName} in ${target === "user" ? "BTC" : "ETH"}`, confirm: "Remove", variant: "destructive", foot: NOTICE },
+      ban: { title: `Ban ${actorName} from the group?`, body: "They leave now, can’t join again and can’t open the group page.", targetLabel: "Member", target: `${actorName} in ${target === "user" ? "BTC" : "ETH"}`, confirm: "Ban", variant: "destructive", foot: NOTICE },
+      suspend: { title: `Suspend ${actorName}’s social access?`, body: "Read-only in every DM and group on Berth. Trading isn’t affected.", targetLabel: "User", target: actorName, confirm: "Suspend", variant: "destructive", foot: NOTICE,
+        durations: dur(lead ? [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["none", "No end date"]] : [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]], "7d"),
+        capNote: lead ? "Only leads and access admins can suspend with no end date." : "Reviewers can suspend for up to 30 days. Ask a lead for longer." },
+      dismiss: { title: "Close with no violation?", body: "Nothing changes for the target. Reporters are told no violation was found.", targetLabel: "Report", target: targetLine, confirm: "Close report", variant: "primary", foot: "Logged to the audit trail under your name.", noReason: true },
+    };
+    const dl = D[dialogKey];
+    const note = s.note ?? "";
+    const noteError = s.noteError ?? !!(p.noteError ?? false);
+    const DONE = { remove: "Message removed. Report resolved.", hold: "Message held. Report resolved.", restore: "Message restored.", timeout: "Timed out. Report resolved.", kick: "Removed from the group. Report resolved.", ban: "Banned from the group. Report resolved.", suspend: "Social access suspended. Report resolved.", dismiss: "Closed with no violation." };
+    const TOASTS = { done: [DONE.remove, ICON.check, "var(--success)"], conflict: ["Ana Ruiz claimed this report first.", ICON.info, "var(--warning)"] };
+    const t = s.toast ? s.toast : TOASTS[p.toast ?? "none"];
+
+    const subject = target === "user" ? {
+      heading: "Reported user", note: "Profile as it is now. User reports have no message snapshot.", initials: "BS", avatarRad: "var(--radius-full)", name: "Berth Support", handle: "@berth_support_desk · 0x3b1f…a92c",
+      facts: [{ label: "Reported in", value: "BTC · auto group" }, { label: "Joined Berth", value: "2 days ago" }, { label: "Trust tier", value: "New member" }, { label: "Groups", value: "14 joined in 2 days" }, { label: "Earlier actions", value: "None" }],
+    } : target === "group" ? {
+      heading: "Reported group", note: "Group reports go to Berth only, not to the group’s staff.", initials: "FS", avatarRad: "var(--radius-container)", name: "Free Signals VIP", handle: "Self-built · Public · Owner @signal_guru",
+      facts: [{ label: "Members", value: "1,204" }, { label: "Messages, 24h", value: "3,880" }, { label: "Created", value: "Oct 30" }, { label: "Labels", value: "None" }, { label: "Description", value: "Daily VIP signals. 100% win rate. DM the owner to join the paid room." }],
+    } : null;
+
+    return {
+      theme: berthWebTheme(this), role,
+      pageTitle: TITLE[target], pageSubtitle: "Report 01JC9V7F3K · first reported Nov 12, 14:02 UTC",
+      headerLeading: React.createElement("a", { href: "web-ops-reports.dc.html", "aria-label": "Back to reports", title: "Back to reports", style: { width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "var(--radius-control)", color: "var(--muted-foreground)" } },
+        React.createElement("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d: "m15 18-6-6 6-6" }))),
+      isMessage, subject,
+      evWhere: isDm ? "@lucky_ape · DM to @newbie_42 · 09:13" : "@pump_king · ETH › #general · 14:01 · edited",
+      evBody: (isDm ? [["Join my copy-trade channel, link in my profile. Send 0.1 ETH to get in.", 0]] : BODY).map(([t, k]) => ({ t, fg: k ? "var(--info)" : "inherit", deco: k === "link" ? "underline" : "none", weight: k === "mention" ? 500 : 400 })),
+      evImages: [{ alt: "Evidence copy 1 of 2", cap: "Copy 1 · PNG · 1170×2532" }, { alt: "Evidence copy 2 of 2", cap: "Copy 2 · JPEG · 1080×1350" }],
+      ctxNote: isDm ? "5 before and 5 after, from this DM" : (p.context ?? "hot") === "archive" ? "5 before and 5 after, from the archive" : "5 before and 5 after, from recent history",
+      ctx: (isDm ? CTX_DM : CTX_GROUP).map(([at, who, text, hit], i, a) => ({ at, who, text, tag: hit ? "Reported" : "", bg: hit ? "var(--fill)" : "transparent", fg: hit ? "var(--foreground)" : "var(--muted-foreground)", edge: i < a.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" })),
+      notesMeta: `${counts.length} reports · each reporter counts once`,
+      notes: counts.map((n, i) => ({ reason: REASONS.find(r => r[0] === n[0])[1], bg: PRIORITY.has(n[0]) ? "color-mix(in oklch, var(--destructive) 14%, transparent)" : "var(--fill-2)", fg: PRIORITY.has(n[0]) ? "var(--destructive)" : "var(--muted-foreground)", text: n[1] ?? "No details given", textFg: n[1] ? "var(--foreground)" : "var(--muted-foreground)", meta: fmtNote(n), divider: i < counts.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" })),
+      facts, dist,
+      staffNote: staffActed ? "@mod_lee removed this message 40 minutes ago. Scam reports still need a Berth review before the report closes." : "",
+      claimTitle: claim === "mine" ? "Claimed by you" : other ? "Claimed by Ana Ruiz" : "Not claimed",
+      claimBody: claim === "mine" ? "Others see it as yours until you act or release it." : other ? "Actions are off until Ana acts or releases it." : "Claim it so nobody else handles it at the same time.",
+      claimFree: claim === "none", claimMine: claim === "mine",
+      doClaim: () => this.setState({ claim: "mine" }), doRelease: () => this.setState({ claim: "none" }),
+      closed, closedTitle: "Report resolved", closedBody: "The action and your note are in the audit log.",
+      showActions: !closed, actionGroups, actionsOff, askDismiss: act("dismiss"),
+      dlg: dl ? { ...dl, durations: dl.durations ?? null, capNote: dl.capNote ?? "", withReason: !dl.noReason } : null,
+      reason: s.reason ?? topReason, pickReason: v => this.setState({ reason: v }),
+      reasons: REASONS.map(([value, label]) => ({ value, label })),
+      note, onNote: e => this.setState({ note: e && e.target ? e.target.value : "", noteError: false }),
+      noteError, noteInvalid: noteError ? "true" : undefined,
+      closeDlg: () => this.setState({ dialog: "none", noteError: false }),
+      confirm: () => { if (!note.trim()) { this.setState({ noteError: true }); return; } this.setState({ dialog: "none", closed: true, toast: [DONE[dialogKey], ICON.check, "var(--success)"] }); },
+      toast: !!t, toastText: t ? t[0] : "", toastIcon: t ? t[1] : "", toastFg: t ? t[2] : "var(--foreground)",
+    };
+  }
+}
+</script>
+</body>
+</html>

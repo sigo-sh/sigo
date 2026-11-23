@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Spinner</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" style="{{ style }}"><line x1="12.00" y1="7.50" x2="12.00" y2="3.00" stroke-opacity="1.00"></line><line x1="15.18" y1="8.82" x2="18.36" y2="5.64" stroke-opacity="0.89"></line><line x1="16.50" y1="12.00" x2="21.00" y2="12.00" stroke-opacity="0.78"></line><line x1="15.18" y1="15.18" x2="18.36" y2="18.36" stroke-opacity="0.67"></line><line x1="12.00" y1="16.50" x2="12.00" y2="21.00" stroke-opacity="0.56"></line><line x1="8.82" y1="15.18" x2="5.64" y2="18.36" stroke-opacity="0.45"></line><line x1="7.50" y1="12.00" x2="3.00" y2="12.00" stroke-opacity="0.34"></line><line x1="8.82" y1="8.82" x2="5.64" y2="5.64" stroke-opacity="0.23"></line></svg>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "Spinner", "props": {"tone": ["accent", "neutral"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"tone": {"editor": "enum", "options": ["accent", "neutral"], "default": "accent"}, "$preview": {"width": 20, "height": 20}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/primitives/spinner/Spinner.tsx — 系统 ActivityIndicator small 档（iOS 20pt，外观由系统给）；
+    // 颜色只按 tone 取：accent = --primary（页 / 区块 / sheet 加载）· neutral = --muted-foreground（次要在途）。按钮内转圈归 Button loading，不在这里选色；
+    // 读屏不念转圈本身（同代码不传 accessibilityLabel 时），进度条语义归宿主（LoadingPanel）
+    const TONE = { accent: 'var(--primary)', neutral: 'var(--muted-foreground)' };
+    return { style: css({ display: 'block', 'flex-shrink': 0, color: TONE[this.props.tone ?? 'accent'] ?? TONE.accent }) };
+  }
+}
+</script>
+</body>
+</html>

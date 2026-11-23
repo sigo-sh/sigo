@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tooling/typescript-config/library.json",
+  "compilerOptions": {
+    // 两壳与 Worker 都消费的纯契约：不要 DOM 也不要 node 类型。
+    "lib": ["ES2023", "WebWorker"]
+  }
+}

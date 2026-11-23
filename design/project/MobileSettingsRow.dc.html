@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · SettingsRow</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="{{ row }}"><div style="{{ main }}"><span style="{{ col }}"><span style="{{ labelStyle }}">{{ label }}<sc-if value="{{ dot }}" hint-placeholder-val="{{ false }}"><span style="{{ dotStyle }}"></span></sc-if></span><sc-if value="{{ hasSub }}" hint-placeholder-val="{{ true }}"><span style="{{ subStyle }}">{{ sub }}</span></sc-if></span><span style="{{ right }}"><sc-if value="{{ trailingDot }}" hint-placeholder-val="{{ false }}"><span style="{{ dotStyle }}"></span></sc-if><sc-if value="{{ hasValue }}" hint-placeholder-val="{{ false }}"><span style="{{ valueStyle }}">{{ value }}</span></sc-if><sc-if value="{{ isChevron }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileIcon" icon-name="chevron-forward" size="17" color="var(--text-3)" hint-size="17px,17px"></dc-import></sc-if><sc-if value="{{ isMenu }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIcon" icon-name="chevron-expand" size="14" color="var(--text-3)" hint-size="14px,14px"></dc-import></sc-if><sc-if value="{{ isToggle }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileToggle" on="{{ toggleOn }}" label="{{ label }}" hint-size="63px,28px"></dc-import></sc-if></span></div></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "SettingsRow", "props": {"control": ["chevron", "menu", "toggle", "toggle-off", "none"], "destructive": "boolean", "dot": "boolean", "last": "boolean", "trailingDot": "boolean"}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"label": {"editor": "text", "default": "Order confirmation"}, "sub": {"editor": "text", "default": "Review the order before it is submitted"}, "value": {"editor": "text", "default": ""}, "control": {"editor": "enum", "options": ["chevron", "menu", "toggle", "toggle-off", "none"], "default": "chevron"}, "last": {"editor": "boolean", "default": false}, "dot": {"editor": "boolean", "default": false}, "trailingDot": {"editor": "boolean", "default": false}, "destructive": {"editor": "boolean", "default": false}, "$preview": {"width": 360, "height": 61}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/patterns/settings-row/SettingsRow.tsx
+    // control=menu：值 + 上下箭头，点按弹系统 pull-down 菜单（iOS UIMenu）；destructive：红字破坏性操作行，点按先弹确认
+    const control = this.props.control ?? 'chevron';
+    const sub = this.props.sub ?? '';
+    const value = this.props.value ?? '';
+    return {
+      label: this.props.label ?? 'Order confirmation', sub, hasSub: !!sub, value, hasValue: !!value, isChevron: control === 'chevron', isMenu: control === 'menu', isToggle: control === 'toggle' || control === 'toggle-off', toggleOn: control === 'toggle',
+      // inset grouped 行（ADR-0203 决策 5 / BERTH-1728，iOS 26+ 系统设置实测）：单行行高 52（14/18 + 上下 12，min-height 补到 52），带副标题自然撑高（≈60）；
+      // 分隔线从文字起点（左 16）起、贯穿到卡片右缘，不碰卡片左缘——外层只给左缩进，描边挂在内层主体上；末行收掉
+      row: css({ 'box-sizing': 'border-box', 'padding-left': '16px', 'font-family': SANS }),
+      main: css({ 'box-sizing': 'border-box', display: 'flex', 'align-items': 'center', gap: '10.5px', 'min-height': '52px', padding: '12px 16px 12px 0', 'border-bottom': this.props.last ? undefined : '1px solid var(--hair)' }),
+      col: css({ flex: 1, 'min-width': 0, display: 'flex', 'flex-direction': 'column', gap: '1.75px' }),
+      labelStyle: css({ color: this.props.destructive ? 'var(--short)' : 'var(--foreground)', 'font-size': '14px', 'line-height': '18px', 'font-weight': 600, display: 'flex', 'align-items': 'center', gap: '6px' }),
+      dot: !!this.props.dot, trailingDot: !!this.props.trailingDot, dotStyle: css({ width: '6px', height: '6px', 'border-radius': '999px', background: 'var(--warning)' }),
+      subStyle: css({ color: 'var(--text-3)', 'font-size': '12px', 'line-height': '16px' }),
+      right: css({ display: 'flex', 'align-items': 'center', gap: '5.25px' }),
+      valueStyle: css({ color: control === 'menu' ? 'var(--muted-foreground)' : 'var(--text-3)', 'font-size': '14px', 'line-height': '18px' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

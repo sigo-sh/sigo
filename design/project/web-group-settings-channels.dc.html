@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Group settings · Channels</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<div style="width:100%;height:100vh">
+  <dc-import name="web-group-settings" theme="{{ theme }}" chrome="{{ chrome }}" section="channels" role="{{ role }}" channel-form="{{ channelForm }}" channel-name-error="{{ channelNameError }}" confirm="{{ confirm }}" hint-size="100%,100%"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"chrome":{"editor":"enum","options":["desktop","browser"],"default":"desktop"},"role":{"editor":"enum","options":["owner","admin"],"default":"admin"},"channelForm":{"editor":"enum","options":["new","edit-default","edit-staff","none"],"default":"new"},"channelNameError":{"editor":"boolean","default":false},"confirm":{"editor":"enum","options":["none","delete-channel"],"default":"none"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  // 频道（admin+）：列表 + 新建 / 编辑表单（受众 / 发言权；默认频道受众锁定、不可删；channelNameError = 频道名命中保护词）+ 删除确认
+  renderVals() { const p = this.props; return { theme: berthWebTheme(this), chrome: p.chrome ?? "desktop", role: p.role ?? "admin", channelForm: p.channelForm ?? "new", channelNameError: !!(p.channelNameError ?? false), confirm: p.confirm ?? "none" }; }
+}
+</script>
+</body>
+</html>

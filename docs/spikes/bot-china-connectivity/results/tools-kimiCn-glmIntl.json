@@ -1,0 +1,305 @@
+{
+  "at": "2026-11-05T11:21:07.082Z",
+  "out": {
+    "kimiCn/kimi-k3.1-pro": {
+      "status": 200,
+      "ms": 2940,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\":\"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "prompt_tokens": 175,
+        "completion_tokens": 87,
+        "total_tokens": 262,
+        "completion_tokens_details": {
+          "reasoning_tokens": 36
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "kimiCn/kimi-k3": {
+      "status": 200,
+      "ms": 6490,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\": \"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "prompt_tokens": 175,
+        "completion_tokens": 86,
+        "total_tokens": 261,
+        "completion_tokens_details": {
+          "reasoning_tokens": 37
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "kimiCn/kimi-k2.6": {
+      "status": 404,
+      "ms": 267,
+      "hasReasoning": false,
+      "error": {
+        "message": "Not found the model kimi-k2.6 or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    },
+    "GLM/glm-5.3": {
+      "status": 200,
+      "ms": 4245,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\":\"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "completion_tokens": 35,
+        "completion_tokens_details": {
+          "reasoning_tokens": 23
+        },
+        "prompt_tokens": 167,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 202
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "GLM/glm-5.3-flash": {
+      "status": 200,
+      "ms": 4881,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\":\"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "completion_tokens": 32,
+        "completion_tokens_details": {
+          "reasoning_tokens": 20
+        },
+        "prompt_tokens": 167,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 199
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "GLM/glm-5.3-flashx": {
+      "status": 200,
+      "ms": 3873,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\":\"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "completion_tokens": 32,
+        "completion_tokens_details": {
+          "reasoning_tokens": 20
+        },
+        "prompt_tokens": 167,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 199
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "GLM/glm-4.7-flash": {
+      "status": 200,
+      "ms": 1552,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\":\"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "completion_tokens": 87,
+        "completion_tokens_details": {
+          "reasoning_tokens": 61
+        },
+        "prompt_tokens": 165,
+        "prompt_tokens_details": {
+          "cached_tokens": 42
+        },
+        "total_tokens": 252
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "GLM/glm-4.7-flashx": {
+      "status": 200,
+      "ms": 1258,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\":\"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "completion_tokens": 79,
+        "completion_tokens_details": {
+          "reasoning_tokens": 53
+        },
+        "prompt_tokens": 165,
+        "prompt_tokens_details": {
+          "cached_tokens": 163
+        },
+        "total_tokens": 244
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "GLM/glm-4.5-air": {
+      "status": 200,
+      "ms": 1199,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\":\"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "completion_tokens": 104,
+        "prompt_tokens": 169,
+        "prompt_tokens_details": {
+          "cached_tokens": 43
+        },
+        "total_tokens": 273
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "GLM/glm-4.5-flash": {
+      "status": 200,
+      "ms": 3448,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\":\"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "completion_tokens": 88,
+        "prompt_tokens": 169,
+        "prompt_tokens_details": {
+          "cached_tokens": 43
+        },
+        "total_tokens": 257
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "deepseek/deepseek-flash": {
+      "status": 200,
+      "ms": 848,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\": \"BTC\"}",
+      "hasReasoning": false,
+      "usage": {
+        "prompt_tokens": 300,
+        "completion_tokens": 38,
+        "total_tokens": 338,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 300
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    },
+    "deepseek/deepseek-v4-pro": {
+      "status": 200,
+      "ms": 1473,
+      "finish": "tool_calls",
+      "toolCalled": "get_price",
+      "args": "{\"coin\": \"BTC\"}",
+      "hasReasoning": true,
+      "usage": {
+        "prompt_tokens": 363,
+        "completion_tokens": 64,
+        "total_tokens": 427,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 20
+        },
+        "prompt_cache_hit_tokens": 256,
+        "prompt_cache_miss_tokens": 107
+      },
+      "round2_drop_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      },
+      "round2_keep_reasoning": {
+        "status": 200,
+        "finish": "stop"
+      }
+    }
+  }
+}

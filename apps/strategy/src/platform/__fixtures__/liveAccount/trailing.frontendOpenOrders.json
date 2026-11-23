@@ -1,0 +1,27 @@
+{
+  "_source": "HL testnet /info type=frontendOpenOrders, unifiedAccount 账户, 2026-11-06 取样（docs/spikes/strategy-live-orders/results/2026-11-06T12-30-12.138Z-trailing.jsonl 第 13 行 trailing.immediate.placed 原样）：BTC 上独立 trailingStop 单，isPositionTpsl=false、orderType=\"Trailing Stop Market\"，地址已脱敏",
+  "request": {
+    "type": "frontendOpenOrders",
+    "user": "0x0000000000000000000000000000000000000001"
+  },
+  "response": [
+    {
+      "coin": "BTC",
+      "side": "A",
+      "limitPx": "68378.0",
+      "sz": "0.00016",
+      "oid": 64674551842,
+      "timestamp": 1793968219442,
+      "triggerCondition": "Activation immediate, retracement 767.4, best 76742",
+      "isTrigger": true,
+      "triggerPx": "75974.6",
+      "children": [],
+      "isPositionTpsl": false,
+      "reduceOnly": true,
+      "orderType": "Trailing Stop Market",
+      "origSz": "0.00016",
+      "tif": null,
+      "cloid": null
+    }
+  ]
+}

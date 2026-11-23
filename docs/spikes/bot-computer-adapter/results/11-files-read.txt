@@ -1,0 +1,17 @@
+### read: stream head -c / stat / NUL in first 8KB / file --mime
+size=1024 binary=false {"bytes": 1024, "chunks": 1, "firstChunkMs": 1244, "ms": 1244} | 1024 / 0 / text/plain; charset=us-ascii /  | statMs 1144
+size=1024 binary=true {"bytes": 1024, "chunks": 1, "firstChunkMs": 126, "ms": 126} | 1024 / 3 / application/octet-stream; charset=binary /  | statMs 28
+size=10485760 binary=false {"bytes": 10485760, "chunks": 2560, "firstChunkMs": 694, "ms": 3369} | 10485760 / 0 / application/SIMH-tape-data; charset=us-ascii /  | statMs 597
+size=10485760 binary=true {"bytes": 10485760, "chunks": 2560, "firstChunkMs": 624, "ms": 3411} | 10485760 / 36 / application/octet-stream; charset=binary /  | statMs 524
+size=104857600 binary=false {"bytes": 104857600, "chunks": 25600, "firstChunkMs": 802, "ms": 28183} | 104857600 / 0 / application/SIMH-tape-data; charset=us-ascii /  | statMs 799
+size=104857600 binary=true {"bytes": 104857600, "chunks": 25600, "firstChunkMs": 1418, "ms": 29203} | 104857600 / 43 / application/octet-stream; charset=binary /  | statMs 1225
+### output() 全缓冲
+size=10485760 {"ok":true,"bytes":10485760,"ms":2246}
+size=104857600 {"ok":true,"bytes":104857600,"ms":25279}
+size=1073741824 {"ok":false,"err":"TypeError: Memory limit exceeded before EOF.","ms":33284}
+### argv
+argv=100000 {"ok":true,"exit":0,"out":"100000","err":""}
+argv=131071 {"ok":true,"exit":0,"out":"131071","err":""}
+argv=131072 {"ok":false,"err":"Error: Command `sh` could not be started because its arguments or environment variables are too large (E2BIG). Linux limits each argument and each environment variable (NAME=value) to 128 KiB, and also limits their total size."}
+argv=1000000 {"ok":false,"err":"Error: Command `sh` could not be started because its arguments or environment variables are too large (E2BIG). Linux limits each argument and each environment variable (NAME=value) to 128 KiB, and also limits their total size."}
+argv=2000000 {"ok":false,"err":"Error: Command `sh` could not be started because its arguments or environment variables are too large (E2BIG). Linux limits each argument and each environment variable (NAME=value) to 128 KiB, and also limits their total size."}

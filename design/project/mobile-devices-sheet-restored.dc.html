@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Restored computers</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<sc-if value="{{ withBackdrop }}" hint-placeholder-val="{{ true }}"><div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-portfolio" theme="{{ theme }}" hint-size="402px,874px"></dc-import></div></sc-if>
+<div style="position: absolute; inset: 0; background: var(--scrim)"></div>
+<div role="dialog" data-level="elevated" aria-label="Log out all computers?" style="box-shadow: var(--elevation-modal); position: absolute; left: 0; right: 0; bottom: 0; max-height: 820px; overflow-y: auto; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative"><dc-import name="MobileSheetHeader" title="{{ title }}" hint-size="100%,52px"></dc-import></div>
+<div style="padding: 4px 20px 0; display: flex; flex-direction: column; gap: 16px">
+
+<sc-if value="{{ isOpen }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 16px"><span style="font-size: 16px; line-height: 21px; color: var(--foreground)">This wallet is logged in on 2 computers that this phone didn’t log in. If that wasn’t you, log them all out.</span>
+<span style="font-size: 14px; line-height: 18px; color: var(--text-3)">MacBook Pro · Berth Desktop · Shanghai, China</span>
+<span style="font-size: 14px; line-height: 18px; color: var(--text-3)">Chrome on Windows · Web · Singapore</span></div></sc-if>
+<sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileCallout" tone="info" title="" body="Every computer’s trading key is revoked. Hyperliquid removes them one by one within a few minutes." hint-size="100%,60px"></dc-import></sc-if>
+<sc-if value="{{ isOpen }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="position: relative"><dc-import name="MobileButton" variant="danger" size="large" full="{{ yes }}" label="Log out all with Face ID" hint-size="100%,50.33px"></dc-import><button type="button" aria-label="Log out all with Face ID" onClick="{{ approve }}" style="position: absolute; inset: 0; border: none; background: transparent; opacity: 0"></button></div>
+<div style="position: relative"><dc-import name="MobileButton" variant="ghost" size="regular" full="{{ yes }}" label="Not now" hint-size="100%,34.33px"></dc-import><a href="mobile-devices.dc.html" aria-label="Not now" style="position: absolute; inset: 0"></a></div>
+</div>
+</sc-if>
+<sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}"><div style="position: relative"><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Close" hint-size="100%,50.33px"></dc-import><a href="mobile-devices.dc.html" aria-label="Close" style="position: absolute; inset: 0"></a></div></sc-if>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"state":{"editor":"enum","options":["confirm","done"],"default":"confirm"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+// 手机待签请求确认面（ADR-0207 §2）：电脑构造 payload，这里由金库解析后逐项展示，所见即所签；一次性、2 分钟过期
+// 推送点开时盖在当前屏上（独立板用 Portfolio 作背景）；Devices 页内嵌时传 backdrop=false + 回调
+// 恢复钱包后若发现名下有本机没登录过的电脑，全局 sheet 盖在当前屏上提示一次（RestoredComputersPrompt.tsx）；
+// 关闭只靠「Not now」（SheetHeader close=false）；「Log out all with Face ID」直接进系统原生确认窗，成功后改画 Close
+class Component extends DCLogic {
+  state = { st: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const st = this.state.st ?? this.props.state ?? 'confirm';
+    return {
+      theme: berthTheme(this), yes: true,
+      title: st === 'done' ? 'All computers logged out' : 'Log out all computers?',
+      isOpen: st !== 'done', isDone: st === 'done', withBackdrop: true,
+      approve: () => this.setState({ st: 'done' }),
+    };
+  }
+}
+</script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<sc-if value="{{ withBackdrop }}" hint-placeholder-val="{{ true }}"><div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-portfolio" theme="{{ theme }}" hint-size="402px,874px"></dc-import></div></sc-if>
+<div style="position: absolute; inset: 0; background: var(--scrim)"></div>
+<div role="dialog" data-level="elevated" aria-label="Log out all computers?" style="box-shadow: var(--elevation-modal); position: absolute; left: 0; right: 0; bottom: 0; max-height: 820px; overflow-y: auto; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative"><dc-import name="MobileSheetHeader" title="{{ title }}" hint-size="100%,52px"></dc-import></div>
+<div style="padding: 4px 20px 0; display: flex; flex-direction: column; gap: 16px">
+
+<span style="font-size: 16px; line-height: 21px; color: var(--foreground)">This wallet is logged in on 2 computers that this phone didn’t log in. If that wasn’t you, log them all out.</span>
+<span style="font-size: 14px; line-height: 18px; color: var(--text-3)">MacBook Pro · Berth Desktop · Shanghai, China</span>
+<span style="font-size: 14px; line-height: 18px; color: var(--text-3)">Chrome on Windows · Web · Singapore</span>
+<sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileCallout" tone="info" title="" body="Every computer’s trading key is revoked. Hyperliquid removes them one by one within a few minutes." hint-size="100%,60px"></dc-import></sc-if>
+<sc-if value="{{ isOpen }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="position: relative"><dc-import name="MobileButton" variant="danger" size="large" full="{{ yes }}" label="Log out all with Face ID" hint-size="100%,50.33px"></dc-import><button type="button" aria-label="Log out all with Face ID" onClick="{{ approve }}" style="position: absolute; inset: 0; border: none; background: transparent; opacity: 0"></button></div>
+<div style="position: relative"><dc-import name="MobileButton" variant="ghost" size="regular" full="{{ yes }}" label="Not now" hint-size="100%,34.33px"></dc-import><a href="mobile-devices.dc.html" aria-label="Not now" style="position: absolute; inset: 0"></a></div>
+</div>
+</sc-if>
+<sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}"><div style="position: relative"><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Close" hint-size="100%,50.33px"></dc-import><a href="mobile-devices.dc.html" aria-label="Close" style="position: absolute; inset: 0"></a></div></sc-if>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"state":{"editor":"enum","options":["confirm","done"],"default":"confirm"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+// 手机待签请求确认面（ADR-0207 §2）：电脑构造 payload，这里由金库解析后逐项展示，所见即所签；一次性、2 分钟过期
+// 推送点开时盖在当前屏上（独立板用 Portfolio 作背景）；Devices 页内嵌时传 backdrop=false + 回调
+const MONO = '"JetBrains Mono", monospace', SANS = 'inherit';
+const ACTIONS = {
+  "enable-trading": { title: "Turn on trading?", cta: "Confirm with Face ID", variant: "accent", note: "One Face ID approves both items. The trading key can’t withdraw or transfer.", done: "MacBook Pro can trade now.",
+    rows: [["Request", "Enable trading", SANS], ["Trading key", "berth-k7q2mx", MONO], ["Key address", "0x3c91…b07e", MONO], ["Valid until", "Nov 25, 2026", SANS], ["Builder fee", "Up to 0.05%", SANS]] },
+  "withdraw": { title: "Approve withdrawal?", cta: "Withdraw with Face ID", variant: "accent", note: "Check the address character by character. Withdrawals can’t be undone.", done: "Withdrawal submitted. Funds usually arrive within 5 minutes.",
+    rows: [["Request", "Withdraw", SANS], ["Amount", "500.00 USDC", SANS], ["To", "0x7a3f1d8e4b2c90a5f6e1d3c7b8a9042e5f19c2e", MONO], ["Network", "Arbitrum", SANS], ["Fee", "1.00 USDC", SANS]] },
+  "transfer": { title: "Approve transfer?", cta: "Send with Face ID", variant: "accent", note: "Check the address character by character. Transfers can’t be undone.", done: "Transfer sent.",
+    rows: [["Request", "Send", SANS], ["Amount", "120.00 USDC", SANS], ["To", "0x51b2c4e09f7a3d81e6c2b5a94d70f3e8a9c1a0d4", MONO], ["From", "Perps balance", SANS]] },
+  "extend": { title: "Keep this computer logged in?", cta: "Extend with Face ID", variant: "accent", note: "Issues a new login and a new trading key until the new date. The old key is replaced.", done: "MacBook Pro stays logged in until Dec 25.",
+    rows: [["Request", "Extend login", SANS], ["Computer", "MacBook Pro · Berth Desktop", SANS], ["New expiry", "Dec 25, 2026", SANS], ["New trading key", "berth-r2h9vc", MONO]] },
+  "revoke-device": { title: "Revoke trading key?", cta: "Revoke with Face ID", variant: "danger", note: "This computer already logged out. Revoking removes its trading key on Hyperliquid within a minute.", done: "Safari on Mac can no longer trade.",
+    rows: [["Request", "Revoke trading key", SANS], ["Computer", "Safari on Mac · Web", SANS], ["Trading key", "berth-w5t3yb", MONO]] },
+  "revoke-all": { title: "Log out all computers?", cta: "Log out all with Face ID", variant: "danger", note: "One Face ID revokes every computer’s trading key. Hyperliquid removes them one by one, usually within a few minutes.", done: "All computers are logged out.",
+    rows: [["Request", "Log out all computers", SANS], ["Computers", "MacBook Pro · Berth Desktop", SANS], ["", "Chrome on Windows · Web", SANS], ["Trading keys", "2 revoked", SANS]] },
+};
+class Component extends DCLogic {
+  state = { st: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, st = this.state.st ?? p.state ?? 'confirm';
+    const a = ACTIONS[p.action ?? 'withdraw'] ?? ACTIONS.withdraw;
+    return {
+      theme: berthTheme(this), yes: true,
+      title: a.title, cta: a.cta, ctaVariant: a.variant, note: a.note, doneBody: a.done,
+      rows: a.rows.map(([k, v, font], i) => ({ k, v, font, edge: i < a.rows.length - 1 ? 'inset 0 -1px 0 0 var(--hair)' : 'none' })),
+      isOpen: st === 'confirm', isClosed: st !== 'confirm', isDone: st === 'done', isRejected: st === 'rejected',
+      withBackdrop: p.backdrop ?? true,
+      approve: () => { this.setState({ st: 'done' }); if (typeof p.onDone === 'function') this.call('onDone'); }, reject: () => this.setState({ st: 'rejected' }),
+      close: ev => { if (typeof p.onClose === 'function') { ev.preventDefault(); this.setState({ st: null }); this.call('onClose'); } },
+    };
+  }
+}
+</script>
+</body>
+</html>

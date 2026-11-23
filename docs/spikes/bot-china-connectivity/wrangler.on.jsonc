@@ -1,0 +1,15 @@
+// SIGLA-1987 spike：Workers → 中国区 endpoint 连通性 + SSRF 矩阵（global_fetch_strictly_public = on）。
+// 只走 workers.dev；不绑 secret / KV / 自定义域，key 由本机脚本逐请求带入，Worker 不存不打日志。
+// 用完即删：wrangler delete --name sigla-spike-bot-cn-on
+{
+  "$schema": "../../../apps/bot/node_modules/wrangler/config-schema.json",
+  "name": "sigla-spike-bot-cn-on",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-07-20",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "RelayDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayDO"] }],
+  "observability": { "enabled": false }
+}

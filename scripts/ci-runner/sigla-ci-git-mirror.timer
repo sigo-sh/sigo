@@ -1,0 +1,11 @@
+# 每分钟同步一次镜像；上一轮没跑完时 systemd 不会重入（oneshot 仍在 activating）
+[Unit]
+Description=Sigla CI git mirror sync every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

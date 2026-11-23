@@ -1,0 +1,814 @@
+{
+  "totalRowsIncludingHeader": 31,
+  "totalDataRows": 30,
+  "scrollHeight": 744,
+  "clientHeight": 330,
+  "domRows": [
+    [
+      {
+        "text": "Time",
+        "hrefs": []
+      },
+      {
+        "text": "Market",
+        "hrefs": []
+      },
+      {
+        "text": "Size",
+        "hrefs": []
+      },
+      {
+        "text": "Side",
+        "hrefs": []
+      },
+      {
+        "text": "Payment",
+        "hrefs": []
+      },
+      {
+        "text": "Rate",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "USELESS",
+        "hrefs": [null]
+      },
+      {
+        "text": "64,342 USELESS",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.1924 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "PONS",
+        "hrefs": [null]
+      },
+      {
+        "text": "139,890 PONS",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-2.4702 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0045%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "CASHCAT",
+        "hrefs": [null]
+      },
+      {
+        "text": "52,101 CASHCAT",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.1057 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "GRAM",
+        "hrefs": [null]
+      },
+      {
+        "text": "16,554 GRAM",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.3173 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "CHIP",
+        "hrefs": [null]
+      },
+      {
+        "text": "35,229 CHIP",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.2288 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0132%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "AZTEC",
+        "hrefs": [null]
+      },
+      {
+        "text": "986,970 AZTEC",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.3337 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0019%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "SKR",
+        "hrefs": [null]
+      },
+      {
+        "text": "456,774 SKR",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.1059 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "DASH",
+        "hrefs": [null]
+      },
+      {
+        "text": "637.35 DASH",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.4769 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "AXS",
+        "hrefs": [null]
+      },
+      {
+        "text": "34,614.4 AXS",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.5745 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "XMR",
+        "hrefs": [null]
+      },
+      {
+        "text": "68.053 XMR",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-1.2211 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0033%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "LIT",
+        "hrefs": [null]
+      },
+      {
+        "text": "4,160 LIT",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.1909 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "FOGO",
+        "hrefs": [null]
+      },
+      {
+        "text": "6,657,446 FOGO",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.4416 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "STABLE",
+        "hrefs": [null]
+      },
+      {
+        "text": "51,408 STABLE",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.0171 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "AERO",
+        "hrefs": [null]
+      },
+      {
+        "text": "5,343 AERO",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.0581 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "ICP",
+        "hrefs": [null]
+      },
+      {
+        "text": "7,366.4 ICP",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.3082 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "CC",
+        "hrefs": [null]
+      },
+      {
+        "text": "263,204 CC",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.4213 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "MEGA",
+        "hrefs": [null]
+      },
+      {
+        "text": "586,901 MEGA",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.3594 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "MET",
+        "hrefs": [null]
+      },
+      {
+        "text": "13,785 MET",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.0517 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "MON",
+        "hrefs": [null]
+      },
+      {
+        "text": "980,404 MON",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.4237 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "ZEC",
+        "hrefs": [null]
+      },
+      {
+        "text": "6.58 ZEC",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.2141 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0024%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "2Z",
+        "hrefs": [null]
+      },
+      {
+        "text": "694,019 2Z",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "3.8568 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "-0.0125%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "APEX",
+        "hrefs": [null]
+      },
+      {
+        "text": "261,442 APEX",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.7729 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "HEMI",
+        "hrefs": [null]
+      },
+      {
+        "text": "1,628,167 HEMI",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.1220 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "0G",
+        "hrefs": [null]
+      },
+      {
+        "text": "117,968 0G",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.4562 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "STBL",
+        "hrefs": [null]
+      },
+      {
+        "text": "95,173 STBL",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.0307 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "AVNT",
+        "hrefs": [null]
+      },
+      {
+        "text": "154,381 AVNT",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.2507 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "ASTER",
+        "hrefs": [null]
+      },
+      {
+        "text": "60,756 ASTER",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.5433 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "SKY",
+        "hrefs": [null]
+      },
+      {
+        "text": "307,893 SKY",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-2.2101 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0075%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "LINEA",
+        "hrefs": [null]
+      },
+      {
+        "text": "2,214,423 LINEA",
+        "hrefs": []
+      },
+      {
+        "text": "Short",
+        "hrefs": []
+      },
+      {
+        "text": "0.0806 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 11:00:00",
+        "hrefs": []
+      },
+      {
+        "text": "WLFI",
+        "hrefs": [null]
+      },
+      {
+        "text": "449,175 WLFI",
+        "hrefs": []
+      },
+      {
+        "text": "Long",
+        "hrefs": []
+      },
+      {
+        "text": "-0.3097 USDC",
+        "hrefs": []
+      },
+      {
+        "text": "0.0013%",
+        "hrefs": []
+      }
+    ]
+  ]
+}

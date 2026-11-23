@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Referrals · 入口：/join 深链</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-referrals" theme="{{ theme }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-referrals.dc.html" aria-label="Close" style="position: absolute; inset: 0; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" aria-label="Create Code" style="box-shadow: var(--elevation-modal); position: absolute; left: 0; right: 0; bottom: 0; max-height: 820px; overflow-y: auto; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<sc-if value="{{ atNeedTrade }}" hint-placeholder-val="{{ false }}"><div style="position: relative; "><dc-import name="MobileSheetHeader" title="Create Code" hint-size="100%,52px"></dc-import><a href="mobile-referrals.dc.html" aria-label="Close" style="position: absolute; right: 8px; top: 0; width: 52px; height: 52px"></a></div><div style="padding: 4px 20px 8px; display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">You need to trade $10,000 in volume to create a referral code.</span></div></sc-if><sc-if value="{{ atCreate }}" hint-placeholder-val="{{ true }}"><div style="position: relative; "><dc-import name="MobileSheetHeader" title="Create Code" hint-size="100%,52px"></dc-import><a href="mobile-referrals.dc.html" aria-label="Close" style="position: absolute; right: 8px; top: 0; width: 52px; height: 52px"></a></div><div style="padding: 4px 20px 8px; display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">This referral code is permanent and unique to you. Choose wisely.</span><dc-import name="MobileField" label="Referral code" value="" mono="{{ no }}" on-value="{{ setCode }}" hint-size="100%,52px"></dc-import><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">You earn 10% of the fees paid by traders you refer, and they receive a 4% fee discount.</span><div style="position: relative"><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Create" disabled="{{ noCode }}" hint-size="100%,50.33px"></dc-import><sc-if value="{{ toConfirmReady }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Create" onClick="{{ toConfirm }}" style="position: absolute; inset: 0; width: 100%; border: none; background: transparent; padding: 0; cursor: pointer"></button></sc-if></div></div></sc-if><sc-if value="{{ atConfirm }}" hint-placeholder-val="{{ false }}"><div style="position: relative; "><dc-import name="MobileSheetHeader" title="{{ confirmTitle }}" back="{{ yes }}" hint-size="100%,52px"></dc-import><button type="button" aria-label="Back" onClick="{{ toCreate }}" style="position: absolute; left: 8px; top: 0; width: 52px; height: 52px; border: none; background: transparent; padding: 0; cursor: pointer"></button><a href="mobile-referrals.dc.html" aria-label="Close" style="position: absolute; right: 8px; top: 0; width: 52px; height: 52px"></a></div><div style="padding: 4px 20px 8px; display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">This cannot be changed or undone.</span><div style="position: relative"><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Confirm" disabled="{{ no }}" hint-size="100%,50.33px"></dc-import><sc-if value="{{ toReadyReady }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Confirm" onClick="{{ toReady }}" style="position: absolute; inset: 0; width: 100%; border: none; background: transparent; padding: 0; cursor: pointer"></button></sc-if></div></div></sc-if><sc-if value="{{ atReady }}" hint-placeholder-val="{{ false }}"><div style="position: relative; "><dc-import name="MobileSheetHeader" title="Create Code" hint-size="100%,52px"></dc-import><a href="mobile-referrals.dc.html" aria-label="Close" style="position: absolute; right: 8px; top: 0; width: 52px; height: 52px"></a></div><div style="padding: 4px 20px 8px; display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; font-weight: 600">Your code: {{ code }}</span><div style="display: flex; align-items: center; gap: 8px"><span style="flex: 1; min-width: 0; font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px; color: var(--primary); word-break: break-all">{{ joinLink }}</span><div style="position: relative"><sc-if value="{{ notCopied }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileButton" variant="surface" size="regular" label="Copy" hint-size="64px,34.33px"></dc-import></sc-if><sc-if value="{{ copied }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileButton" variant="surface" size="regular" label="Copied" hint-size="72px,34.33px"></dc-import></sc-if><button type="button" aria-label="Copy referral link" onClick="{{ copy }}" style="position: absolute; inset: 0; width: 100%; border: none; background: transparent; padding: 0; cursor: pointer"></button></div></div><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">You earn 10% of the fees paid by traders you refer, and they receive a 4% fee discount.</span></div></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"view":{"editor":"enum","options":["default","needToTrade"],"default":"default"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  constructor(props) { super(props); this.state = {}; }
+  renderVals() {
+    // screens/more/referrals/CreateCodeSheet.tsx：填码 → 二次确认 → 已创建（展示邀请链接 + 复制）；交易量不足的锁定态见源码
+    const stage = this.state.stage ?? 'create';
+    const code = (this.state.code ?? '').trim().toUpperCase();
+    return {
+      theme: berthTheme(this), yes: true, no: false,
+      atNeedTrade: (this.props.view ?? 'default') === 'needToTrade', atCreate: stage === 'create' && (this.props.view ?? 'default') !== 'needToTrade', atConfirm: stage === 'confirm' && (this.props.view ?? 'default') !== 'needToTrade', atReady: stage === 'ready' && (this.props.view ?? 'default') !== 'needToTrade', toCreate: () => this.setState({ stage: 'create' }),
+      code, noCode: code === '', toConfirmReady: code !== '', toReadyReady: true,
+      confirmTitle: 'Create referral code ' + code + '?', joinLink: 'https://berth.pro/join/' + code,
+      copied: !!this.state.copied, notCopied: !this.state.copied,
+      setCode: (v) => this.setState({ code: v }),
+      toConfirm: () => this.setState({ stage: 'confirm' }), toReady: () => this.setState({ stage: 'ready' }), copy: () => this.setState({ copied: true }),
+    };
+  }
+}
+</script>
+</body>
+</html>

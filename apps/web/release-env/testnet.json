@@ -1,0 +1,8 @@
+{
+  "$comment": "web testnet 构建期公开变量（ADR-0318 Consequences / ADR-0334 §2：从 Workers Builds 面板搬进仓库）。只放公开值；键须被 turbo.json build task env 放行（scripts/build-env-allowlist.mjs 守）。消费方：scripts/build-web-ci.mjs（CI build job、pnpm check、发布 bundle 同一份）。",
+  "ASSET_BASE": "/",
+  "NETWORK": "testnet",
+  "PRERENDER_PAGES": "0",
+  "SIGLA_PUBLIC_API_BASE_URL": "https://api.testnet.sigla.pro",
+  "SIGLA_PUBLIC_SENTRY_DSN": "https://3de933dfe40e6e1c5e980befc2256801@o225557.ingest.us.sentry.io/4512447949897728"
+}

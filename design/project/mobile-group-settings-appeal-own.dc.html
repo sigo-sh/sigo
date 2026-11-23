@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Group settings · Reconsider your own action</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<dc-import name="mobile-group-settings-appeal" theme="{{ theme }}" own="{{ yes }}" confirm="{{ confirm }}" hint-size="402px,874px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "confirm": {"editor": "enum", "options": ["none", "approve", "deny"], "default": "none"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+
+const CH = n => ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'][n - 1];
+const G = (a, b) => 'linear-gradient(135deg, ' + CH(a) + ', ' + CH(b) + ')';
+const RANK = { member: 0, moderator: 1, admin: 2, owner: 3 };
+const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator' };
+const GROUPS = {
+  'Funding Flippers': { name: 'Funding Flippers', coin: '', official: false, managed: false, private: true, count: 24, kind: 'Private group · 24 members', description: 'Funding rate plays across HL perps. Weekly recap every Sunday.' },
+  'ETH': { name: 'ETH', coin: 'ETH', official: true, managed: true, private: false, count: 3912, kind: 'Official · 3,912 members', description: 'Everything ETH on Hyperliquid: perps, spot and funding.' },
+};
+// 自动群 / 官方群：owner = Berth 运营，用户最高 moderator（ADR-0278 §5）
+const ctx = (p, defRole) => {
+  const key = GROUPS[p.group] ? p.group : 'Funding Flippers';
+  const g = GROUPS[key];
+  let role = p.role ?? defRole;
+  if (g.managed && RANK[role] > 1) role = 'moderator';
+  const rank = RANK[role];
+  return { key, g, role, rank, canEdit: !g.managed && rank >= 2, isOwner: !g.managed && role === 'owner' };
+};
+const hair = (i, n) => i < n - 1 ? 'inset 0 -0.5px 0 var(--hair)' : 'none';
+const REASONS = ['Spam', 'Harassment', 'Scam or fraud', 'Illegal content', 'Impersonation or fake account', 'Something else'];
+
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  // 群里没有其他 admin 时，owner 复议自己做的处置（ADR-0282 §5）：顶部复议说明，按钮照常可用
+  renderVals() { const p = this.props; return { theme: berthTheme(this), yes: true, confirm: p.confirm ?? 'none' }; }
+}
+</script>
+</body>
+</html>

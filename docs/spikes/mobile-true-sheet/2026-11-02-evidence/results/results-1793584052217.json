@@ -1,0 +1,118 @@
+{
+  "context": "truesheet-ios26.5-covered-area-negative-control",
+  "next": false,
+  "drag": false,
+  "negativeControl": false,
+  "calibration": [
+    {
+      "event": "rootTouch:195,275",
+      "time": 468214789.126666
+    },
+    {
+      "event": "targetPress",
+      "time": 468214869.763791
+    }
+  ],
+  "results": [
+    {
+      "gapMs": 50,
+      "pass": false,
+      "closeMs": 560.7181669473648,
+      "driver": "beginMs=468215587.4396667\ndownMs=468215649.4511667,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=468215786.8085\ndownMs=468215839.8257917,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=468215913.4831667\nelapsedMs=326.07354171341285",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 468214927.053041
+        },
+        {
+          "event": "didPresent",
+          "time": 468215441.71225
+        },
+        {
+          "event": "willDismiss",
+          "time": 468215794.113583
+        },
+        {
+          "event": "didDismiss",
+          "time": 468216354.83175
+        }
+      ]
+    },
+    {
+      "gapMs": 100,
+      "pass": false,
+      "closeMs": 576.5927080512047,
+      "driver": "beginMs=468217319.4732083\ndownMs=468217363.17550004,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=468217492.2642917\ndownMs=468217598.36166674,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=468217673.42433333\nelapsedMs=354.3395416927524",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 468216689.865541
+        },
+        {
+          "event": "didPresent",
+          "time": 468217210.626666
+        },
+        {
+          "event": "willDismiss",
+          "time": 468217498.4485
+        },
+        {
+          "event": "didDismiss",
+          "time": 468218075.041208
+        }
+      ]
+    },
+    {
+      "gapMs": 300,
+      "pass": false,
+      "closeMs": 551.1735000014305,
+      "driver": "beginMs=468219070.7619167\ndownMs=468219135.93591666,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=468219264.123625\ndownMs=468219572.2185,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=468219645.7695001\nelapsedMs=575.0778749934398",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 468218429.55725
+        },
+        {
+          "event": "didPresent",
+          "time": 468218940.685458
+        },
+        {
+          "event": "willDismiss",
+          "time": 468219271.77225
+        },
+        {
+          "event": "didDismiss",
+          "time": 468219822.94575
+        }
+      ]
+    },
+    {
+      "gapMs": 700,
+      "pass": false,
+      "closeMs": 575.0770829916,
+      "driver": "beginMs=468220820.67395836\ndownMs=468220884.4439167,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=468221007.3211667\ndownMs=468221713.9980417,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=468221786.7736667\nelapsedMs=966.2302500219084",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 468220174.599416
+        },
+        {
+          "event": "didPresent",
+          "time": 468220691.307333
+        },
+        {
+          "event": "willDismiss",
+          "time": 468221013.176583
+        },
+        {
+          "event": "didDismiss",
+          "time": 468221588.253666
+        },
+        {
+          "event": "rootTouch:195,756",
+          "time": 468221728.882041
+        }
+      ]
+    }
+  ]
+}

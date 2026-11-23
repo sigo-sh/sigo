@@ -1,0 +1,299 @@
+# SIGLA-480：触屏 Trend Line 生命周期、WebView/App 重建恢复、按 canonical market 隔离。
+# 坐标是屏幕百分比。绘图工具行照设计稿撤进「图表设置」sheet、图表容器 320→340px 后，
+# 蜡烛 pane 实测占屏约 32%~59%（volume 副图在其下），本文件的 swipe/tap y 全在 38%~53%，
+# 仍落在蜡烛区中段，无需再平移；改动图表高度或副图数量时请重新量一次。
+# 只操作客户端 drawing，不触发账户、签名或交易写路径。
+name: Mobile chart drawings persist by market
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: chart.drawings.manage
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: create-reopen-restart-market-isolation-delete-clear
+  SIGLA_PLATFORM: mobile
+---
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-trigger"
+    timeout: 60000
+
+# 每次可重复运行：逐 market 清理 ETH/SOL 桶，不清 App state，保留后续冷启动验证价值。
+- runFlow: subflows/chart-drawing-clear.yaml
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "0"
+      COUNT_TIMEOUT: "10000"
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/SOL"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-trigger"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "SOL-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-trigger"
+    timeout: 60000
+- runFlow: subflows/chart-drawing-clear.yaml
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "0"
+      COUNT_TIMEOUT: "10000"
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-trigger"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "0"
+      COUNT_TIMEOUT: "60000"
+
+# 在图表上 touch-drag 创建 ETH Trend Line。
+- runFlow:
+    file: subflows/chart-drawing-tool.yaml
+    env:
+      DRAWING_TOOL_ID: "drawing-trend-line"
+- swipe:
+    start: "50%,45%"
+    end: "22%,38%"
+    duration: 500
+- tapOn:
+    point: "22%,38%"
+- swipe:
+    start: "22%,38%"
+    end: "72%,53%"
+    duration: 700
+- tapOn:
+    point: "72%,53%"
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "1"
+      COUNT_TIMEOUT: "10000"
+- takeScreenshot: SIGLA-480-01-eth-created
+
+# 离开 Chart 再进入，新的 WebView 恢复 ETH。
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-trigger"
+    timeout: 10000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "1"
+      COUNT_TIMEOUT: "60000"
+- takeScreenshot: SIGLA-480-02-eth-reopened
+
+# 完全停止 App 后经 dev-client 冷启动，AsyncStorage 仍恢复 ETH。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "1"
+      COUNT_TIMEOUT: "60000"
+- takeScreenshot: SIGLA-480-03-eth-app-restart
+
+# SOL 首次进入为空，创建不同方向的 SOL line；切回 ETH 仍只有原集合。
+- openLink: "sigla-testnet://market/SOL"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-trigger"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "SOL-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "0"
+      COUNT_TIMEOUT: "60000"
+- takeScreenshot: SIGLA-480-04-sol-isolated-empty
+- runFlow:
+    file: subflows/chart-drawing-tool.yaml
+    env:
+      DRAWING_TOOL_ID: "drawing-trend-line"
+- swipe:
+    start: "50%,45%"
+    end: "25%,53%"
+    duration: 500
+- tapOn:
+    point: "25%,53%"
+- swipe:
+    start: "25%,53%"
+    end: "72%,38%"
+    duration: 700
+- tapOn:
+    point: "72%,38%"
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "1"
+      COUNT_TIMEOUT: "10000"
+- takeScreenshot: SIGLA-480-05-sol-created
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-trigger"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "1"
+      COUNT_TIMEOUT: "60000"
+- takeScreenshot: SIGLA-480-06-eth-restored-after-sol
+
+# 触摸已有 ETH line 选中后单删，存档同步为 0。
+- tapOn:
+    point: "47%,46%"
+- runFlow:
+    file: subflows/chart-drawing-tool.yaml
+    env:
+      DRAWING_TOOL_ID: "drawing-delete-selected"
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "0"
+      COUNT_TIMEOUT: "10000"
+- takeScreenshot: SIGLA-480-07-eth-single-deleted
+
+# 新建两条后走 destructive confirmation 清空当前 ETH market。
+- runFlow:
+    file: subflows/chart-drawing-tool.yaml
+    env:
+      DRAWING_TOOL_ID: "drawing-trend-line"
+- swipe:
+    start: "50%,45%"
+    end: "20%,38%"
+    duration: 500
+- tapOn:
+    point: "20%,38%"
+- swipe:
+    start: "20%,38%"
+    end: "68%,51%"
+    duration: 700
+- tapOn:
+    point: "68%,51%"
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "1"
+      COUNT_TIMEOUT: "10000"
+- runFlow:
+    file: subflows/chart-drawing-tool.yaml
+    env:
+      DRAWING_TOOL_ID: "drawing-trend-line-active"
+- swipe:
+    start: "50%,45%"
+    end: "28%,51%"
+    duration: 500
+- tapOn:
+    point: "28%,51%"
+- swipe:
+    start: "28%,51%"
+    end: "78%,39%"
+    duration: 700
+- tapOn:
+    point: "78%,39%"
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "2"
+      COUNT_TIMEOUT: "10000"
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "drawing-clear"
+      enabled: true
+    timeout: 15000
+- tapOn:
+    id: "drawing-clear"
+    retryTapIfNoChange: true
+- takeScreenshot: SIGLA-480-08-clear-confirmation
+- tapOn: "^(Clear|Löschen|Borrar|I-clear|Effacer|Hapus|Cancella|クリア|지우기|Kosongkan|Limpar|Очистить|ล้าง|Temizle|Xóa|清空|清除)$"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-sheet"
+    timeout: 10000
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "0"
+      COUNT_TIMEOUT: "10000"
+- takeScreenshot: SIGLA-480-09-eth-cleared
+
+# 再次完全重启，确认 clear 已持久化；SOL 桶不受影响。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "0"
+      COUNT_TIMEOUT: "60000"
+- openLink: "sigla-testnet://market/SOL"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-trigger"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "SOL-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- waitForAnimationToEnd
+- runFlow:
+    file: subflows/chart-drawing-count.yaml
+    env:
+      DRAWING_COUNT: "1"
+      COUNT_TIMEOUT: "60000"
+- takeScreenshot: SIGLA-480-10-clear-persisted-sol-intact

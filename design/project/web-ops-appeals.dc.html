@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · Appeals</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台申诉队列（BERTH-2317 第 1 批；PRD BERTH-2286 §H-3，ADR-0282 §5，ADR-0283 §5）：
+     进运营队列的 = 自动群 / 官方群里的处置、AutoMod 与自动待审、一切运营处置（经运营台或运营账号）；自建群 staff 的处置由该群 admin 复核，不在这里。
+     自动排除本人做过的原处置（按 operatorId 比，运营台与运营账号是同一人），页头告知被隐藏的条数；72 小时时限，按剩余时间升序。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-ops-sidebar" theme="{{ theme }}" role="{{ role }}" active="appeals" hint-size="224px,100%"></dc-import>
+  <main style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:relative;flex-shrink:0">
+      <x-import component-from-global-scope="Berth.PageHeader" title="Appeals" hint-size="100%,48px"></x-import>
+      <div style="position:absolute;top:0;right:var(--page-x);height:var(--page-header-h);display:flex;align-items:center"><dc-import name="web-ops-identity" theme="{{ theme }}" role="{{ role }}" hint-size="200px,32px"></dc-import></div>
+    </div>
+
+    <div style="flex-shrink:0;display:flex;align-items:center;gap:16px;padding:4px var(--page-x) 12px">
+      <div role="tablist" aria-label="Appeal status" style="display:flex;gap:4px">
+        <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="2"><button type="button" role="tab" aria-selected="{{ t.on }}" onClick="{{ t.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;height:28px;padding:0 12px;display:flex;align-items:center;gap:6px;border-radius:var(--radius-control);background:{{ t.bg }};color:{{ t.fg }};font-weight:500" style-hover="background:var(--fill)">{{ t.label }}<sc-if value="{{ t.count }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono)">{{ t.count }}</span></sc-if></button></sc-for>
+      </div>
+      <span style="flex:1"></span>
+      <span class="type-label" style="color:var(--muted-foreground)">{{ sortNote }}</span>
+    </div>
+
+    <sc-if value="{{ hiddenNote }}" hint-placeholder-val="{{ true }}">
+      <div role="note" class="type-label" style="flex-shrink:0;display:flex;align-items:center;gap:8px;margin:0 var(--page-x) 12px;padding:8px 12px;border-radius:var(--radius-container);background:var(--fill-3)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"></path></svg>
+        <span>{{ hiddenNote }}</span>
+      </div>
+    </sc-if>
+
+    <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto">
+      <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+      <div role="table" aria-label="Appeals">
+        <div role="row" class="type-caption" style="position:sticky;top:0;z-index:2;display:grid;grid-template-columns:{{ cols }};column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--page-x);background:var(--card);color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)">
+          <span role="columnheader">Appellant</span><span role="columnheader">Action appealed</span><span role="columnheader">Decided by</span><span role="columnheader">Appealed</span><span role="columnheader" style="text-align:right">{{ col5 }}</span>
+        </div>
+        <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+        <div role="row" style="display:grid;grid-template-columns:{{ cols }};column-gap:16px;align-items:center;min-height:56px;padding:8px var(--page-x);box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--hair)" style-hover="background:var(--fill-3)">
+          <span role="cell" style="min-width:0;display:flex;align-items:center;gap:10px">
+            <span aria-hidden="true" class="type-caption" style="width:28px;height:28px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ r.avatar }};color:var(--on-fill);font-weight:600">{{ r.initials }}</span>
+            <a href="web-ops-appeal.dc.html" class="type-body" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" style-hover="text-decoration:underline">{{ r.who }}</a>
+          </span>
+          <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-body" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.action }}</span><span class="type-caption" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ r.where }}</span></span>
+          <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.actor }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ r.actorVia }}</span></span>
+          <span role="cell" class="type-label" style="color:var(--muted-foreground)">{{ r.at }}</span>
+          <span role="cell" class="type-label" style="text-align:right;font-family:var(--font-mono);color:{{ r.c5Fg }}">{{ r.c5 }}</span>
+        </div>
+        </sc-for>
+        <div class="type-caption" style="padding:12px var(--page-x) 24px;color:var(--muted-foreground)">{{ footNote }}</div>
+      </div>
+      </sc-if>
+      <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:96px var(--page-x)">
+          <x-import component-from-global-scope="Berth.EmptyState" icon="{{ emptyIcon }}" hint-size="100%,120px"><span style="display:flex;flex-direction:column;align-items:center;gap:4px"><span class="type-body" style="font-weight:500">{{ emptyTitle }}</span><span class="type-label" style="color:var(--muted-foreground)">{{ emptyBody }}</span></span></x-import>
+        </div>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["reviewer","lead","access_admin"],"default":"reviewer"},"status":{"editor":"enum","options":["open","decided"],"default":"open"},"queue":{"editor":"enum","options":["some","empty"],"default":"some"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// [申诉人, 首字母, 头像色, 处置, 位置, 原处置人, 经由, 提交时间, 剩余分钟（72h 时限）]
+const OPEN = [
+  ["@degen_jo", "DJ", "var(--chart-1)", "Timed out · 7 days", "HYPE · auto group", "AutoMod", "Blocked 5 times in a minute", "2 days ago", 1430],
+  ["@pump_king", "PK", "var(--chart-3)", "Message removed", "ETH › #general · auto group", "Ana Ruiz", "Ops console · from a report", "5h ago", 3990],
+  ["@hl_rewards", "HR", "var(--chart-2)", "Social access suspended · 30 days", "Everywhere on Berth", "Tom Okafor", "Ops console", "9h ago", 3750],
+  ["@newbie_42", "N4", "var(--chart-4)", "Message held for review", "ETH › #general · auto group", "Auto-hold", "3 reports from members", "1h ago", 4260],
+  ["@sig_bot", "SB", "var(--chart-5)", "Banned from group", "BTC · auto group", "Tom Okafor", "Operator account @berth_tom", "20m ago", 4300],
+];
+// [申诉人, 首字母, 头像色, 处置, 位置, 原处置人, 经由, 提交时间, 结果, 复核人]
+const DECIDED = [
+  ["@lena", "LE", "var(--chart-2)", "Message held for review", "BTC › #general", "Auto-hold", "3 reports from members", "Yesterday", "Accepted · message restored", "Mia Chen"],
+  ["@tilted_t", "TT", "var(--chart-1)", "Removed from group", "SOL · auto group", "Ana Ruiz", "Ops console", "2 days ago", "Accepted · false positive logged", "Mia Chen"],
+  ["@token_tim", "TT", "var(--chart-4)", "Social access suspended · 7 days", "Everywhere on Berth", "Mia Chen", "Ops console", "3 days ago", "Rejected", "Tom Okafor"],
+];
+const fmtLeft = m => m < 0 ? `Overdue ${Math.floor(-m / 60)}h` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+const leftFg = m => m < 0 ? "var(--destructive)" : m < 1440 ? "var(--warning)" : "var(--foreground)";
+const svg = d => React.createElement("svg", { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d }));
+class Component extends DCLogic {
+  state = { status: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const status = s.status ?? (p.status ?? "open");
+    const open = status === "open";
+    const none = (p.queue ?? "some") === "empty";
+    const rows = none ? [] : open
+      ? [...OPEN].sort((a, b) => a[8] - b[8]).map(r => ({ who: r[0], initials: r[1], avatar: r[2], action: r[3], where: r[4], actor: r[5], actorVia: r[6], at: r[7], c5: fmtLeft(r[8]), c5Fg: leftFg(r[8]) }))
+      : DECIDED.map(r => ({ who: r[0], initials: r[1], avatar: r[2], action: r[3], where: r[4], actor: r[5], actorVia: r[6], at: r[7], c5: `${r[8]} · ${r[9]}`, c5Fg: r[8] === "Rejected" ? "var(--muted-foreground)" : "var(--foreground)" }));
+    const TABS = [["open", "Open", none ? "" : String(OPEN.length)], ["decided", "Decided", ""]];
+    return {
+      theme: berthWebTheme(this), role: p.role ?? "reviewer",
+      tabs: TABS.map(([k, label, count]) => ({ label, count, on: k === status, bg: k === status ? "var(--fill)" : "transparent", fg: k === status ? "var(--foreground)" : "var(--muted-foreground)", pick: () => this.setState({ status: k }) })),
+      sortNote: open ? "72-hour response target · soonest deadline first" : "Kept for 1 year after the decision",
+      hiddenNote: open ? "1 appeal is hidden because you made the original decision. Another operator will review it." : "",
+      cols: open ? "220px minmax(0,1fr) 220px 112px 112px" : "220px minmax(0,1fr) 220px 112px 260px",
+      col5: open ? "Time left" : "Decision",
+      rows, hasRows: rows.length > 0, empty: rows.length === 0,
+      footNote: "Group staff decisions in self-built groups are appealed to that group’s admins, not here.",
+      emptyIcon: svg("M20 6 9 17l-5-5"),
+      emptyTitle: open ? "No open appeals" : "No decisions yet",
+      emptyBody: open ? "Appeals on Berth, AutoMod and auto-hold actions show up here." : "Decided appeals stay here for a year.",
+    };
+  }
+}
+</script>
+</body>
+</html>

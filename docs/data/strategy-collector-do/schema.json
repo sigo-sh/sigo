@@ -1,0 +1,1234 @@
+{
+  "store": "strategy-collector-do",
+  "title": "ArchiveCollector DO",
+  "engine": "Cloudflare Durable Object SQLite（全局单例）",
+  "migrationsDir": "contexts/strategy/src/infrastructure/sqlite/collectorMigrations.ts",
+  "migrations": [
+    {
+      "id": "1",
+      "file": "v1"
+    },
+    {
+      "id": "2",
+      "file": "v2"
+    },
+    {
+      "id": "3",
+      "file": "v3"
+    },
+    {
+      "id": "4",
+      "file": "v4"
+    },
+    {
+      "id": "5",
+      "file": "v5"
+    },
+    {
+      "id": "6",
+      "file": "v6"
+    },
+    {
+      "id": "7",
+      "file": "v7"
+    }
+  ],
+  "digest": "sha256:1bcf23572c0da9fc",
+  "tables": [
+    {
+      "name": "asset_ctx_minutes",
+      "introducedIn": "5",
+      "primaryKey": ["minute_start"],
+      "columns": [
+        {
+          "name": "minute_start",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "samples_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "archived_at",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "asset_ctx_state",
+      "introducedIn": "5",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["id = 1"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "started_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "universe_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "coins",
+      "introducedIn": "1",
+      "primaryKey": ["coin"],
+      "columns": [
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "sz_decimals",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "max_leverage",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "active",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "first_seen_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "updated_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "margin_tiers",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "2"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "deployed_coins",
+      "introducedIn": "3",
+      "primaryKey": ["owner", "coin"],
+      "columns": [
+        {
+          "name": "owner",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "events",
+      "introducedIn": "1",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "interval",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "detail_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "events_by_at",
+          "origin": "index",
+          "unique": false,
+          "columns": ["at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "intrabar_watches",
+      "introducedIn": "4",
+      "primaryKey": ["owner", "deployment_id"],
+      "columns": [
+        {
+          "name": "owner",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "deployment_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "bar_from",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "bar_to",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "below",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "above",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "open_pending",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "jobs",
+      "introducedIn": "1",
+      "primaryKey": ["key"],
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "job_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "priority",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "due_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "attempts",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "jobs_by_order",
+          "origin": "index",
+          "unique": false,
+          "columns": ["priority", "due_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "minute_archive_cursors",
+      "introducedIn": "7",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["id = 1"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "progress",
+          "type": "BLOB",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "pruned_before",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "minute_archive_hours",
+      "introducedIn": "7",
+      "primaryKey": ["coin", "hour"],
+      "columns": [
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "hour",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "first_time",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "candles",
+          "type": "BLOB",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "published",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": true
+    },
+    {
+      "name": "minute_archive_progress",
+      "introducedIn": "6",
+      "primaryKey": ["coin"],
+      "columns": [
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        },
+        {
+          "name": "first_time",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        },
+        {
+          "name": "last_time",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        },
+        {
+          "name": "continuous_since",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        },
+        {
+          "name": "last_close",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        },
+        {
+          "name": "next_rest_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "minute_candles",
+      "introducedIn": "4",
+      "primaryKey": ["coin", "time"],
+      "columns": [
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "time",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "open",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "high",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "low",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "close",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "volume",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "archive",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "archived",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "n",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "minute_candles_by_time",
+          "origin": "index",
+          "unique": false,
+          "columns": ["time"],
+          "where": null
+        },
+        {
+          "name": "minute_candles_pending",
+          "origin": "index",
+          "unique": false,
+          "columns": ["coin", "time"],
+          "where": "archive = 1 AND archived = 0"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "minute_coverage",
+      "introducedIn": "4",
+      "primaryKey": ["coin"],
+      "columns": [
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "covered_from",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "covered_through",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "minute_stream_batches",
+      "introducedIn": "7",
+      "primaryKey": ["time"],
+      "columns": [
+        {
+          "name": "time",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "candles",
+          "type": "BLOB",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "reconciliations",
+      "introducedIn": "1",
+      "primaryKey": ["coin", "interval", "day"],
+      "columns": [
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "interval",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "day",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "done_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "schema_migrations",
+      "introducedIn": "1",
+      "primaryKey": ["version"],
+      "columns": [
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "applied_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "series",
+      "introducedIn": "1",
+      "primaryKey": ["coin", "kind", "interval"],
+      "columns": [
+        {
+          "name": "coin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "interval",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "first_time",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "last_time",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "continuous_since",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "updated_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "weight_spends",
+      "introducedIn": "1",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "weight",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "source",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'collection'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "weight_spends_by_at",
+          "origin": "index",
+          "unique": false,
+          "columns": ["at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    }
+  ],
+  "seed": {
+    "minute_archive_cursors": [
+      {
+        "id": 1,
+        "progress": "{}",
+        "pruned_before": 0
+      }
+    ]
+  }
+}

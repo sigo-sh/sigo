@@ -1,0 +1,7 @@
+{
+  "name": "sigla",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read the user's connected services from the Sigla cloud computer.",
+  "main": "index.js"
+}

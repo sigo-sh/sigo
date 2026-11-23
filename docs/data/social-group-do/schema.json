@@ -1,0 +1,3646 @@
+{
+  "store": "social-group-do",
+  "title": "SocialGroup DO",
+  "engine": "Cloudflare Durable Object SQLite（每群一实例）",
+  "migrationsDir": "contexts/social/src/infrastructure/sqlite/group/groupMigrations.ts",
+  "migrations": [
+    {
+      "id": "1",
+      "file": "v1"
+    },
+    {
+      "id": "2",
+      "file": "v2"
+    },
+    {
+      "id": "3",
+      "file": "v3"
+    },
+    {
+      "id": "4",
+      "file": "v4"
+    },
+    {
+      "id": "5",
+      "file": "v5"
+    },
+    {
+      "id": "6",
+      "file": "v6"
+    },
+    {
+      "id": "7",
+      "file": "v7"
+    },
+    {
+      "id": "8",
+      "file": "v8"
+    },
+    {
+      "id": "9",
+      "file": "v9"
+    },
+    {
+      "id": "10",
+      "file": "v10"
+    },
+    {
+      "id": "11",
+      "file": "v11"
+    },
+    {
+      "id": "12",
+      "file": "v12"
+    },
+    {
+      "id": "13",
+      "file": "v13"
+    },
+    {
+      "id": "14",
+      "file": "v14"
+    },
+    {
+      "id": "15",
+      "file": "v15"
+    },
+    {
+      "id": "16",
+      "file": "v16"
+    },
+    {
+      "id": "17",
+      "file": "v17"
+    },
+    {
+      "id": "18",
+      "file": "v18"
+    },
+    {
+      "id": "19",
+      "file": "v19"
+    },
+    {
+      "id": "20",
+      "file": "v20"
+    },
+    {
+      "id": "21",
+      "file": "v21"
+    },
+    {
+      "id": "22",
+      "file": "v22"
+    },
+    {
+      "id": "23",
+      "file": "v23"
+    },
+    {
+      "id": "24",
+      "file": "v24"
+    },
+    {
+      "id": "25",
+      "file": "v25"
+    },
+    {
+      "id": "26",
+      "file": "v26"
+    },
+    {
+      "id": "27",
+      "file": "v27"
+    }
+  ],
+  "digest": "sha256:52d3fc9a6becd857",
+  "tables": [
+    {
+      "name": "group_all_subscribers",
+      "introducedIn": "16",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "subscribed_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_archive_erased_senders",
+      "introducedIn": "7",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "erased_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_archive_erasures",
+      "introducedIn": "7",
+      "primaryKey": ["channel_id", "seq"],
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["seq >= 1"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "erased_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_archive_segments",
+      "introducedIn": "7",
+      "primaryKey": ["channel_id", "first_seq"],
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "group_channels",
+            "column": "channel_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "first_seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["first_seq >= 1"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "last_seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "state",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["state IN ('sealing','sealed')"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "redact_rev",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["redact_rev >= 0"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "dirty_rev",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["dirty_rev >= 0"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "rewritten_rev",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["rewritten_rev >= 0"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "sealed_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        }
+      ],
+      "checks": [
+        "last_seq >= first_seq",
+        "(state = 'sealed') = (sealed_at IS NOT NULL)",
+        "rewritten_rev <= dirty_rev"
+      ],
+      "indexes": [
+        {
+          "name": "group_archive_segments_last",
+          "origin": "index",
+          "unique": true,
+          "columns": ["channel_id", "last_seq"],
+          "where": null
+        }
+      ],
+      "triggers": [
+        {
+          "name": "group_archive_segments_contiguous",
+          "sql": "CREATE TRIGGER group_archive_segments_contiguous BEFORE INSERT ON group_archive_segments\nWHEN NEW.first_seq IS NOT COALESCE((SELECT MAX(last_seq) FROM group_archive_segments WHERE channel_id = NEW.channel_id), 0) + 1\nBEGIN\n  SELECT RAISE(ABORT, 'group_archive_segments: segments must be contiguous from seq 1');\nEND"
+        }
+      ],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_archived_attachments",
+      "introducedIn": "7",
+      "primaryKey": ["message_id", "position"],
+      "columns": [
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "position",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["position BETWEEN 0 AND 3"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "sender_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "object_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "mime",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["mime IN ('image/jpeg','image/png','image/webp')"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "moderation",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["moderation IN ('visible','held','removed')"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["object_key"],
+          "where": null
+        },
+        {
+          "name": "group_archived_attachments_message",
+          "origin": "index",
+          "unique": false,
+          "columns": ["channel_id", "seq"],
+          "where": null
+        },
+        {
+          "name": "group_archived_attachments_sender",
+          "origin": "index",
+          "unique": false,
+          "columns": ["sender_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_bans",
+      "introducedIn": "8",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "8"
+        },
+        {
+          "name": "banned_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "8"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "8"
+        },
+        {
+          "name": "banned_by",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "reason_code",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_blocked_terms",
+      "introducedIn": "13",
+      "primaryKey": ["term"],
+      "columns": [
+        {
+          "name": "term",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(term) BETWEEN 1 AND 200"],
+          "sqlComment": null,
+          "introducedIn": "13"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "13"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_channel_send_state",
+      "introducedIn": "12",
+      "primaryKey": ["channel_id", "user_id"],
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "group_channels",
+            "column": "channel_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "last_sent_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_channels",
+      "introducedIn": "1",
+      "primaryKey": ["channel_id"],
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(name) BETWEEN 1 AND 40"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "audience",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["audience IN ('members','staff')"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "post_policy",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["post_policy IN ('everyone','staff')"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "is_default",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["is_default IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "position",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "last_seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["last_seq >= 0"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "last_message_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "2"
+        },
+        {
+          "name": "hot_bytes",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "slow_mode_seconds",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["slow_mode_seconds IN (0,5,10,30,60,300,900,3600,21600)"],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "deleted_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "17"
+        }
+      ],
+      "checks": ["is_default = 0 OR audience = 'members'"],
+      "indexes": [
+        {
+          "name": "group_channels_active",
+          "origin": "index",
+          "unique": false,
+          "columns": ["position", "channel_id"],
+          "where": "deleted_at IS NULL"
+        },
+        {
+          "name": "group_channels_one_default",
+          "origin": "index",
+          "unique": true,
+          "columns": ["is_default"],
+          "where": "is_default = 1"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "group_channels_seq_forward_only",
+          "sql": "CREATE TRIGGER group_channels_seq_forward_only BEFORE UPDATE ON group_channels\nWHEN NEW.last_seq < OLD.last_seq\nBEGIN\n  SELECT RAISE(ABORT, 'group_channels.last_seq only moves forward');\nEND"
+        }
+      ],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_digest_queue",
+      "introducedIn": "16",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "window_started_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "message_count",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["message_count >= 0"],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "last_message_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "last_channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "last_seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["last_seq >= 1"],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "last_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "preview",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "attempts",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["attempts >= 0"],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "next_attempt_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_digest_queue_due",
+          "origin": "index",
+          "unique": false,
+          "columns": ["next_attempt_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_governance_audit",
+      "introducedIn": "14",
+      "primaryKey": ["audit_id"],
+      "columns": [
+        {
+          "name": "audit_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "action",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "action IN ( 'message_remove','message_hold','message_release','member_timeout','member_untimeout','member_kick','member_ban','member_unban','slow_mode', 'group_flag','group_ban','group_unban','group_config','group_merge','group_moderator' )"
+          ],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "actor_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "actor_kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["actor_kind IN ('member','operator','system')"],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "actor_role",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["actor_role IS NULL OR actor_role IN ('owner','admin','moderator','member')"],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "operator_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "18"
+        },
+        {
+          "name": "via",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["via IS NULL OR via IN ('console','persona')"],
+          "sqlComment": null,
+          "introducedIn": "18"
+        },
+        {
+          "name": "target_user_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "detail",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "message_snapshot_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "change_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "24"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_governance_audit_operator",
+          "origin": "index",
+          "unique": false,
+          "columns": ["operator_id", "created_at"],
+          "where": "operator_id IS NOT NULL"
+        },
+        {
+          "name": "group_governance_audit_recent",
+          "origin": "index",
+          "unique": false,
+          "columns": ["created_at"],
+          "where": null
+        },
+        {
+          "name": "group_governance_audit_target",
+          "origin": "index",
+          "unique": false,
+          "columns": ["target_user_id", "created_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_invitations",
+      "introducedIn": "16",
+      "primaryKey": ["invitation_id"],
+      "columns": [
+        {
+          "name": "invitation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "inviter_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "invitee_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["status IN ('pending','accepted','declined','revoked')"],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "decided_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_invitations_one_pending",
+          "origin": "index",
+          "unique": true,
+          "columns": ["invitee_id"],
+          "where": "status = 'pending'"
+        },
+        {
+          "name": "group_invitations_pending",
+          "origin": "index",
+          "unique": false,
+          "columns": ["created_at"],
+          "where": "status = 'pending'"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_invite_links",
+      "introducedIn": "16",
+      "primaryKey": ["token"],
+      "columns": [
+        {
+          "name": "token",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "created_by",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "max_uses",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["max_uses IS NULL OR max_uses >= 1"],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "uses",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["uses >= 0"],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_invite_links_created",
+          "origin": "index",
+          "unique": false,
+          "columns": ["created_at DESC"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_join_requests",
+      "introducedIn": "16",
+      "primaryKey": ["request_id"],
+      "columns": [
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "link_token",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["status IN ('pending','approved','rejected')"],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "decided_by",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "decided_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "16"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_join_requests_one_pending",
+          "origin": "index",
+          "unique": true,
+          "columns": ["user_id"],
+          "where": "status = 'pending'"
+        },
+        {
+          "name": "group_join_requests_pending",
+          "origin": "index",
+          "unique": false,
+          "columns": ["created_at"],
+          "where": "status = 'pending'"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_link_hosts",
+      "introducedIn": "13",
+      "primaryKey": ["host"],
+      "columns": [
+        {
+          "name": "host",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(host) BETWEEN 1 AND 253"],
+          "sqlComment": null,
+          "introducedIn": "13"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "13"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_media_uploads",
+      "introducedIn": "5",
+      "primaryKey": ["token"],
+      "columns": [
+        {
+          "name": "token",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "group_channels",
+            "column": "channel_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "object_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "mime",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["mime IN ('image/jpeg','image/png','image/webp')"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "size",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["size >= 0"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "width",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["width IS NULL OR (width > 0 AND width <= 10000)"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "height",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["height IS NULL OR (height > 0 AND height <= 10000)"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "completed_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["object_key"],
+          "where": null
+        },
+        {
+          "name": "group_media_uploads_expiry",
+          "origin": "index",
+          "unique": false,
+          "columns": ["expires_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_member_notices",
+      "introducedIn": "14",
+      "primaryKey": ["notice_id"],
+      "columns": [
+        {
+          "name": "notice_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "kind IN ( 'message_removed','message_held','timeout','kick','ban','social_suspended' )"
+          ],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "appealable",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "1",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["appealable IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_member_notices_user",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id", "created_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_members",
+      "introducedIn": "1",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "role",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["role IN ('owner','admin','moderator','member')"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "joined_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "trust_tier",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["trust_tier IS NULL OR trust_tier IN ('new','standard','verified')"],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "trust_tier_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "timed_out_until",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "social_suspended",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["social_suspended IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "terms_accepted",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["terms_accepted IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "social_suspended_until",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "24"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_members_joined_at",
+          "origin": "index",
+          "unique": false,
+          "columns": ["joined_at"],
+          "where": null
+        },
+        {
+          "name": "group_members_one_owner",
+          "origin": "index",
+          "unique": true,
+          "columns": ["role"],
+          "where": "role = 'owner'"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_message_activity",
+      "introducedIn": "11",
+      "primaryKey": ["hour_bucket"],
+      "columns": [
+        {
+          "name": "hour_bucket",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["hour_bucket >= 0"],
+          "sqlComment": null,
+          "introducedIn": "11"
+        },
+        {
+          "name": "message_count",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["message_count >= 1"],
+          "sqlComment": null,
+          "introducedIn": "11"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_message_attachments",
+      "introducedIn": "5",
+      "primaryKey": ["channel_id", "seq", "position"],
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "group_messages",
+            "column": "channel_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "group_messages",
+            "column": "seq",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "position",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["position BETWEEN 0 AND 3"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "object_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "mime",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["mime IN ('image/jpeg','image/png','image/webp')"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "size",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["size >= 0"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "width",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "height",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["object_key"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_message_reactions",
+      "introducedIn": "3",
+      "primaryKey": ["channel_id", "seq", "user_id", "emoji"],
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "group_messages",
+            "column": "channel_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "group_messages",
+            "column": "seq",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "emoji",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(emoji) BETWEEN 1 AND 64"],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_message_reactions_message",
+          "origin": "index",
+          "unique": false,
+          "columns": ["channel_id", "seq"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_message_reports",
+      "introducedIn": "15",
+      "primaryKey": ["message_id", "reporter_id"],
+      "columns": [
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "15"
+        },
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "15"
+        },
+        {
+          "name": "reporter_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "15"
+        },
+        {
+          "name": "report_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "15"
+        },
+        {
+          "name": "trust_tier",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["trust_tier IN ('new','standard','verified')"],
+          "sqlComment": null,
+          "introducedIn": "15"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "15"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "group_message_reports_by_message",
+          "origin": "index",
+          "unique": false,
+          "columns": ["message_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_messages",
+      "introducedIn": "1",
+      "primaryKey": ["channel_id", "seq"],
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "group_channels",
+            "column": "channel_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["seq >= 1"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "sender_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["kind IN ('text','card','system')"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["body IS NULL OR length(body) BETWEEN 1 AND 4000"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "edited_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "deleted_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "reply_to_seq",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "reply_sender_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "reply_preview",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "mentions_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "4"
+        },
+        {
+          "name": "moderation",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'visible'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["moderation IN ('visible','held','removed')"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "card_kind",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "card_kind IS NULL OR card_kind IN ('position','order','bot_run','strategy','market')"
+          ],
+          "sqlComment": null,
+          "introducedIn": "6"
+        },
+        {
+          "name": "card_ref",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        },
+        {
+          "name": "card_payload_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "6"
+        },
+        {
+          "name": "reply_deleted",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["reply_deleted IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "7"
+        },
+        {
+          "name": "system_kind",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["system_kind IS NULL OR system_kind IN ('rules')"],
+          "sqlComment": null,
+          "introducedIn": "9"
+        },
+        {
+          "name": "links_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "13"
+        },
+        {
+          "name": "system_notice_kind",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["system_notice_kind IS NULL OR system_notice_kind IN ('raid')"],
+          "sqlComment": null,
+          "introducedIn": "13"
+        },
+        {
+          "name": "held_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "14"
+        },
+        {
+          "name": "cashtags_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "27"
+        }
+      ],
+      "checks": [
+        "kind <> 'text' OR deleted_at IS NOT NULL OR body IS NOT NULL",
+        "deleted_at IS NULL OR body IS NULL"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["message_id"],
+          "where": null
+        }
+      ],
+      "triggers": [
+        {
+          "name": "group_messages_append_at_head",
+          "sql": "CREATE TRIGGER group_messages_append_at_head BEFORE INSERT ON group_messages\nWHEN NEW.seq IS NOT (SELECT last_seq FROM group_channels WHERE channel_id = NEW.channel_id)\nBEGIN\n  SELECT RAISE(ABORT, 'group_messages: bump group_channels.last_seq first, then insert seq = last_seq');\nEND"
+        },
+        {
+          "name": "group_messages_hot_bytes_delete",
+          "sql": "CREATE TRIGGER group_messages_hot_bytes_delete AFTER DELETE ON group_messages\nBEGIN\n  UPDATE group_channels SET hot_bytes = hot_bytes - (128 + COALESCE(length(CAST(OLD.body AS BLOB)), 0) + COALESCE(length(CAST(OLD.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(OLD.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(OLD.reply_preview AS BLOB)), 0)) WHERE channel_id = OLD.channel_id;\nEND"
+        },
+        {
+          "name": "group_messages_hot_bytes_insert",
+          "sql": "CREATE TRIGGER group_messages_hot_bytes_insert AFTER INSERT ON group_messages\nBEGIN\n  UPDATE group_channels SET hot_bytes = hot_bytes + (128 + COALESCE(length(CAST(NEW.body AS BLOB)), 0) + COALESCE(length(CAST(NEW.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(NEW.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(NEW.reply_preview AS BLOB)), 0)) WHERE channel_id = NEW.channel_id;\nEND"
+        },
+        {
+          "name": "group_messages_hot_bytes_update",
+          "sql": "CREATE TRIGGER group_messages_hot_bytes_update AFTER UPDATE ON group_messages\nBEGIN\n  UPDATE group_channels SET hot_bytes = hot_bytes - (128 + COALESCE(length(CAST(OLD.body AS BLOB)), 0) + COALESCE(length(CAST(OLD.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(OLD.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(OLD.reply_preview AS BLOB)), 0)) + (128 + COALESCE(length(CAST(NEW.body AS BLOB)), 0) + COALESCE(length(CAST(NEW.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(NEW.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(NEW.reply_preview AS BLOB)), 0)) WHERE channel_id = NEW.channel_id;\nEND"
+        },
+        {
+          "name": "group_messages_identity_immutable",
+          "sql": "CREATE TRIGGER group_messages_identity_immutable BEFORE UPDATE ON group_messages\nWHEN NEW.channel_id IS NOT OLD.channel_id\n  OR NEW.seq IS NOT OLD.seq\n  OR NEW.message_id IS NOT OLD.message_id\n  OR NEW.sender_id IS NOT OLD.sender_id\n  OR NEW.kind IS NOT OLD.kind\n  OR NEW.created_at IS NOT OLD.created_at\nBEGIN\n  SELECT RAISE(ABORT, 'group_messages: identity columns are immutable');\nEND"
+        },
+        {
+          "name": "group_messages_leave_only_when_sealed",
+          "sql": "CREATE TRIGGER group_messages_leave_only_when_sealed BEFORE DELETE ON group_messages\nWHEN NOT EXISTS (\n  SELECT 1 FROM group_archive_segments s\n  WHERE s.channel_id = OLD.channel_id AND s.state = 'sealed' AND OLD.seq BETWEEN s.first_seq AND s.last_seq\n)\nBEGIN\n  SELECT RAISE(ABORT, 'group_messages leave the hot window only into a sealed archive segment; soft-delete clears the body');\nEND"
+        }
+      ],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_pins",
+      "introducedIn": "3",
+      "primaryKey": ["channel_id", "seq"],
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "group_channels",
+            "column": "channel_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["seq >= 1"],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "message_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "sender_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "message_created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "pinned_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        },
+        {
+          "name": "pinned_by",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "3"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_platform_config",
+      "introducedIn": "20",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["id = 1"],
+          "sqlComment": null,
+          "introducedIn": "20"
+        },
+        {
+          "name": "blocked_terms_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "20"
+        },
+        {
+          "name": "link_hosts_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "20"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "20"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "20"
+        },
+        {
+          "name": "template_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "25"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_profile",
+      "introducedIn": "1",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["id = 1"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "group_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(name) BETWEEN 1 AND 160"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "origin",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["origin IN ('asset','outcome','user')"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "visibility",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["visibility IN ('public','private')"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "owner_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "member_count",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["member_count >= 0"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "projection_version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["projection_version >= 0"],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "last_active_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "projected_active_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "archived_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "group_key",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "9"
+        },
+        {
+          "name": "template_kind",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["template_kind IS NULL OR template_kind IN ('asset','outcome')"],
+          "sqlComment": null,
+          "introducedIn": "9"
+        },
+        {
+          "name": "template_overrides_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "9"
+        },
+        {
+          "name": "official",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["official IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "9"
+        },
+        {
+          "name": "untradable_since",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "10"
+        },
+        {
+          "name": "purge_requested",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["purge_requested IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "10"
+        },
+        {
+          "name": "moderation_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "raid_mode_started_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "13"
+        },
+        {
+          "name": "raid_mode_until",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "13"
+        },
+        {
+          "name": "approval_required",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["approval_required IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "16"
+        },
+        {
+          "name": "scam",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["scam IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "19"
+        },
+        {
+          "name": "impersonation",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["impersonation IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "19"
+        },
+        {
+          "name": "banned_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "19"
+        },
+        {
+          "name": "banned_reason",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "19"
+        },
+        {
+          "name": "banned_by",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "19"
+        },
+        {
+          "name": "redirect_group_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "20"
+        },
+        {
+          "name": "redirect_name",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "20"
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["description IS NULL OR length(description) BETWEEN 1 AND 300"],
+          "sqlComment": null,
+          "introducedIn": "21"
+        },
+        {
+          "name": "icon_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "21"
+        },
+        {
+          "name": "raid_auto_joins_minute",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["raid_auto_joins_minute IS NULL OR raid_auto_joins_minute >= 0"],
+          "sqlComment": null,
+          "introducedIn": "22"
+        },
+        {
+          "name": "raid_auto_joins_prior_hour",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["raid_auto_joins_prior_hour IS NULL OR raid_auto_joins_prior_hour >= 0"],
+          "sqlComment": null,
+          "introducedIn": "22"
+        }
+      ],
+      "checks": [
+        "origin = 'user' OR visibility = 'public'",
+        "(origin = 'user') = (owner_id IS NOT NULL)"
+      ],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_report_counters",
+      "introducedIn": "15",
+      "primaryKey": ["reporter_id", "day"],
+      "columns": [
+        {
+          "name": "reporter_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "15"
+        },
+        {
+          "name": "day",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "15"
+        },
+        {
+          "name": "count",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["count >= 0"],
+          "sqlComment": null,
+          "introducedIn": "15"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "group_send_state",
+      "introducedIn": "12",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "tokens",
+          "type": "REAL",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["tokens >= 0"],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "bucket_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "duplicate_key",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "duplicate_at",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "deny_window_at",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "12"
+        },
+        {
+          "name": "deny_count",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["deny_count >= 0"],
+          "sqlComment": null,
+          "introducedIn": "12"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "media_delete_outbox",
+      "introducedIn": "5",
+      "primaryKey": ["object_key"],
+      "columns": [
+        {
+          "name": "object_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "attempts",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["attempts >= 0"],
+          "sqlComment": null,
+          "introducedIn": "5"
+        },
+        {
+          "name": "next_attempt_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "5"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "media_delete_outbox_due",
+          "origin": "index",
+          "unique": false,
+          "columns": ["next_attempt_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "outbox",
+      "introducedIn": "26",
+      "primaryKey": ["id"],
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "topic",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "coalesce_key",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "payload_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "trace_json",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "created_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "due_at",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "attempts",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "last_error",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        },
+        {
+          "name": "dead_at",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "26"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "outbox_coalesce",
+          "origin": "index",
+          "unique": true,
+          "columns": ["topic", "coalesce_key"],
+          "where": "coalesce_key IS NOT NULL AND dead_at IS NULL"
+        },
+        {
+          "name": "outbox_due",
+          "origin": "index",
+          "unique": false,
+          "columns": ["due_at"],
+          "where": "dead_at IS NULL"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "schema_migrations",
+      "introducedIn": "1",
+      "primaryKey": ["version"],
+      "columns": [
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        },
+        {
+          "name": "applied_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "1"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    }
+  ],
+  "seed": {}
+}

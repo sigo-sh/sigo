@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Security</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Security" hint-size="402px,108px"></dc-import><a href="mobile-settings.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 32px"><div style="height: 108px"></div><div style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 24px"><div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="App lock" sub="Face ID or passcode after 1 minute away" value="" control="{{ lockControl }}" last="{{ yes }}" hint-size="100%,64px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Also asked before you export a key or reveal a recovery phrase.</span></div><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Wallet</span><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Backup & recovery" sub="" value="{{ backupValue }}" control="chevron" dot="{{ notBacked }}" hint-size="100%,52px"></dc-import><a href="mobile-wallet-backup-recovery.dc.html" aria-label="Backup & recovery" style="position: absolute; inset: 0"></a></div><dc-import name="MobileSettingsRow" label="Key protection" sub="" value="Secure Enclave" control="none" last="{{ yes }}" hint-size="100%,52px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Keys never leave this iPhone. Back up so you can restore them on a new device.</span></div><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Sign-ins</span><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Signed-in computers" sub="" value="2" control="chevron" last="{{ yes }}" hint-size="100%,52px"></dc-import><a href="mobile-devices.dc.html" aria-label="Signed-in computers" style="position: absolute; inset: 0"></a></div></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Computers signed in to Berth with this phone. Their trading keys are listed per account under Access.</span></div><!-- 私信隐私（BERTH-2136 / 2137）：策略三档菜单 Everyone / People you follow / Nobody；已读回执对等 --><div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Privacy</span><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="Who can message you" sub="" value="{{ dmPolicy }}" control="menu" hint-size="100%,52px"></dc-import><dc-import name="MobileSettingsRow" label="Read receipts" sub="Turn off and you won’t see theirs either" value="" control="{{ receiptsControl }}" last="{{ yes }}" hint-size="100%,64px"></dc-import></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">People you don’t follow land in Requests. Read receipts are mutual: turn them off and you won’t see your contacts’ receipts either.</span></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "appLock": {"editor": "boolean", "default": true}, "backedUp": {"editor": "boolean", "default": false}, "dmPolicy": {"editor": "enum", "options": ["Everyone", "People you follow", "Nobody"], "default": "Everyone"}, "readReceipts": {"editor": "boolean", "default": true}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 设置重构 v2：Security = 本机与登录态的保护（用户级）。单账户的交易 key 在账户页 Access，这里只放登录过的电脑，两层不混。
+    const backed = this.props.backedUp ?? false;
+    return { dmPolicy: this.props.dmPolicy ?? 'Everyone', receiptsControl: (this.props.readReceipts ?? true) ? 'toggle' : 'toggle-off', theme: berthTheme(this), yes: true, no: false,
+      lockControl: (this.props.appLock ?? true) ? 'toggle' : 'toggle-off',
+      notBacked: !backed, backupValue: backed ? 'Backed up' : 'Not backed up' };
+  }
+}
+</script>
+</body>
+</html>

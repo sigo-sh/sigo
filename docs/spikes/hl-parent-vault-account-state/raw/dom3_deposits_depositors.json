@@ -1,0 +1,546 @@
+{
+  "capturedAt": "2026-10-05",
+  "source": "official Hyperliquid mainnet app.hyperliquid.xyz (read-only, logged in via ego-browser)",
+  "vaultA": {
+    "label": "Enjoyooor V3 (normal vault)",
+    "address": "0x7178cc2d79160d524858c843e350ed8207de0854",
+    "url": "https://app.hyperliquid.xyz/vaults/0x7178cc2d79160d524858c843e350ed8207de0854",
+    "tabBarOrder": [
+      "Balances (1)",
+      "Positions (6)",
+      "Trade History",
+      "Funding History",
+      "Deposits and Withdrawals",
+      "Depositors (15)"
+    ],
+    "depositsAndWithdrawals": {
+      "header": [
+        "Time",
+        "Status",
+        "Action",
+        "Source",
+        "Destination",
+        "Account Value Change",
+        "Fee"
+      ],
+      "renderedRowCount": 25,
+      "note": "UI (both the embedded tab AND the dedicated /transferHistory/<addr> 'View All' page) caps rendered rows at 25 for this vault, sorted by Time desc by default (clicking the 'Time' header toggles asc/desc over the SAME 25 rows -- no additional fetch, no infinite scroll/pagination observed after exhaustive scroll-to-bottom attempts on both the inner table scroller and the outer page). Oldest rendered row is 5/25/2026 - 12:58:30. The task-described vaultCreate entry (usdc 290000, ~April 2026 per ts 1776458197928) is OLDER than the oldest rendered row and is NOT visible anywhere in the product UI (tab or View All page) -- only reachable via raw ledger API, not DOM.",
+      "vaultDistributionRow": {
+        "time": "5/26/2026 - 00:04:24",
+        "status": "Completed",
+        "action": "Vault Distribution",
+        "source": "Trading Account",
+        "destination": "Trading Account",
+        "accountValueChange": "-981,171.089997 USDC",
+        "accountValueChangeColor": "rgb(237, 112, 136) (red)",
+        "fee": "--",
+        "note": "Renders identically in structure to a Vault Withdrawal row: Action='Vault Distribution' (plain white text, NOT colored), Account Value Change is NEGATIVE and colored red (matches task's $981,171.09 modulo the 6th decimal; displayed amount is -981,171.089997 USDC, i.e. requestedUsd-style full precision, sign embedded in the number string itself, not a separate +/- column)."
+      },
+      "vaultCreateRow": "NOT PRESENT in rendered window (oldest row is 5/25/2026, vaultCreate ~April 2026 falls outside the 25-row cap). Cannot verify its Action label or color from DOM.",
+      "allRowsAccountValueChangeVerbatim": [
+        {
+          "time": "9/25/2026 - 02:38:00",
+          "action": "Vault Deposit",
+          "accountValueChange": "10,221.569809 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "8/31/2026 - 04:30:09",
+          "action": "Vault Deposit",
+          "accountValueChange": "75,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "8/24/2026 - 03:41:37",
+          "action": "Vault Deposit",
+          "accountValueChange": "249,980.467835 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "8/23/2026 - 00:28:40",
+          "action": "Vault Deposit",
+          "accountValueChange": "249,700 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "8/23/2026 - 00:19:37",
+          "action": "Vault Deposit",
+          "accountValueChange": "300.009418 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "8/22/2026 - 02:08:02",
+          "action": "Vault Withdrawal",
+          "accountValueChange": "-125,074.47 USDC",
+          "color": "rgb(237, 112, 136)"
+        },
+        {
+          "time": "8/21/2026 - 19:44:08",
+          "action": "Vault Withdrawal",
+          "accountValueChange": "-300,000 USDC",
+          "color": "rgb(237, 112, 136)"
+        },
+        {
+          "time": "8/21/2026 - 19:43:49",
+          "action": "Vault Withdrawal",
+          "accountValueChange": "-100,000 USDC",
+          "color": "rgb(237, 112, 136)"
+        },
+        {
+          "time": "6/8/2026 - 17:16:03",
+          "action": "Vault Withdrawal",
+          "accountValueChange": "-79.880638 USDC",
+          "color": "rgb(237, 112, 136)"
+        },
+        {
+          "time": "6/7/2026 - 17:10:31",
+          "action": "Vault Deposit",
+          "accountValueChange": "77.53 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "6/4/2026 - 03:40:41",
+          "action": "Vault Deposit",
+          "accountValueChange": "2,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "6/3/2026 - 11:45:23",
+          "action": "Vault Deposit",
+          "accountValueChange": "150,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "6/3/2026 - 11:44:18",
+          "action": "Vault Deposit",
+          "accountValueChange": "250,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/28/2026 - 08:34:12",
+          "action": "Vault Deposit",
+          "accountValueChange": "25,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 09:58:29",
+          "action": "Vault Deposit",
+          "accountValueChange": "100 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 09:41:45",
+          "action": "Vault Deposit",
+          "accountValueChange": "25,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 05:14:22",
+          "action": "Vault Deposit",
+          "accountValueChange": "25,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 04:58:13",
+          "action": "Vault Deposit",
+          "accountValueChange": "100,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 04:54:58",
+          "action": "Vault Deposit",
+          "accountValueChange": "75,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 04:52:25",
+          "action": "Vault Deposit",
+          "accountValueChange": "273,250 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 04:52:17",
+          "action": "Vault Deposit",
+          "accountValueChange": "23,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 04:48:58",
+          "action": "Vault Deposit",
+          "accountValueChange": "300,000 USDC",
+          "color": "rgb(31, 166, 125)"
+        },
+        {
+          "time": "5/26/2026 - 00:04:24",
+          "action": "Vault Distribution",
+          "accountValueChange": "-981,171.089997 USDC",
+          "color": "rgb(237, 112, 136)"
+        },
+        {
+          "time": "5/25/2026 - 12:59:18",
+          "action": "Vault Withdrawal",
+          "accountValueChange": "-142.08 USDC",
+          "color": "rgb(237, 112, 136)"
+        },
+        {
+          "time": "5/25/2026 - 12:58:30",
+          "action": "Vault Withdrawal",
+          "accountValueChange": "-19,000 USDC",
+          "color": "rgb(237, 112, 136)"
+        }
+      ],
+      "colorLegend": {
+        "positive": "rgb(31, 166, 125) green",
+        "negative": "rgb(237, 112, 136) red/pink",
+        "statusAndActionColumns": "always rgb(255, 255, 255) white -- Action text itself (Vault Deposit/Withdrawal/Distribution) is NEVER colored; only the Account Value Change cell carries semantic color"
+      },
+      "emptyState": "N/A -- both vaults have data, empty state not observed",
+      "rightSideFilterControls": "None on this tab (no Side/Market dropdowns like Trade/Funding History tabs have). Tab DOES have bottom-of-table utility links: 'View All' (href=/transferHistory/<vaultAddress>, a dedicated full-page version of the same table) and 'Export as CSV'.",
+      "timeCellSample": {
+        "text": "9/25/2026 - 02:38:00",
+        "href": "/explorer/tx/0xfb6be462997c637bfce504451f58560204590048347f824e9f348fb558703d66"
+      }
+    },
+    "depositors": {
+      "header": ["Depositor", "Vault Amount", "Unrealized PNL", "All-time PNL", "Days Following"],
+      "tabLabel": "Depositors (15)",
+      "renderedRowCount": 15,
+      "headerTooltips": "None observed -- hovering 'Unrealized PNL' header for 800ms produced no [role=tooltip]/.tooltip element. Only 'Vault Amount' header has a sort-toggle chevron; 'Unrealized PNL'/'All-time PNL' headers have no chevron (not sortable).",
+      "leaderRow": {
+        "depositor": "Leader",
+        "depositorHref": null,
+        "vaultAmount": "$594,311.78",
+        "unrealizedPnl": "$294,239.46",
+        "unrealizedPnlColor": "rgb(246, 254, 253)",
+        "allTimePnl": "$394,136.19",
+        "allTimePnlColor": "rgb(246, 254, 253)",
+        "daysFollowing": "170"
+      },
+      "first5Rows": [
+        {
+          "depositor": "Leader",
+          "depositorHref": null,
+          "vaultAmount": "$594,311.78",
+          "unrealizedPnl": "$294,239.46",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$394,136.19",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "170"
+        },
+        {
+          "depositor": "0xfaab...a5d2",
+          "depositorHref": null,
+          "vaultAmount": "$541,257.42",
+          "unrealizedPnl": "$267,964.03",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$327,902.07",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "170"
+        },
+        {
+          "depositor": "0x8daf...8bde",
+          "depositorHref": null,
+          "vaultAmount": "$517,037.01",
+          "unrealizedPnl": "$192,037.00",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$192,037.00",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "43"
+        },
+        {
+          "depositor": "0x69ad...0d1a",
+          "depositorHref": null,
+          "vaultAmount": "$401,668.29",
+          "unrealizedPnl": "$151,687.82",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$151,687.82",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "42"
+        },
+        {
+          "depositor": "0x8ae4...3d60",
+          "depositorHref": null,
+          "vaultAmount": "$384,262.77",
+          "unrealizedPnl": "$235,771.49",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$554,249.46",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "142"
+        }
+      ],
+      "negativePnlRows": [
+        {
+          "depositor": "0x1403...d9ad",
+          "depositorHref": null,
+          "vaultAmount": "$0.00",
+          "unrealizedPnl": "-$0.00",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$0.54",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "169"
+        },
+        {
+          "depositor": "0x8150...ae12",
+          "depositorHref": null,
+          "vaultAmount": "$0.00",
+          "unrealizedPnl": "-$0.00",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "-$0.19",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "169"
+        }
+      ],
+      "negativePnlFormat": "'-$0.00' / '-$0.19' -- minus sign BEFORE the dollar sign, i.e. '-$X.XX' not '$-X.XX'",
+      "pnlCellColor": "ALWAYS rgb(246, 254, 253) (pale near-white/mint), both for positive AND negative values -- confirmed via inline style on the negative rows (row index 13/14, Unrealized PNL='-$0.00', All-time PNL='-$0.19'): style=\"color: rgb(246, 254, 253)\" hardcoded regardless of sign. NO red/green semantic coloring on Depositors PNL columns (unlike D&W's Account Value Change column).",
+      "depositorCellLink": "No <a href> -- plain text node, not a hyperlink (confirmed: TD innerHTML is bare address text, no anchor wrapper)."
+    }
+  },
+  "vaultB": {
+    "label": "HLP (Parent Vault)",
+    "address": "0xdfc24b077bc1425ad1dea75bcb6f8158e10df303",
+    "url": "https://app.hyperliquid.xyz/vaults/0xdfc24b077bc1425ad1dea75bcb6f8158e10df303",
+    "tabBarOrder": [
+      "Balances (1)",
+      "Positions (177)",
+      "Open Orders (100+)",
+      "TWAP",
+      "Trade History",
+      "Funding History",
+      "Order History",
+      "Deposits and Withdrawals",
+      "Depositors (100+)"
+    ],
+    "depositsAndWithdrawals": {
+      "header": [
+        "Time",
+        "Status",
+        "Action",
+        "Source",
+        "Destination",
+        "Account Value Change",
+        "Fee"
+      ],
+      "renderedRowCount": 30,
+      "note": "Embedded tab renders 30 rows (oldest 10/5/2026 - 04:21:58); the separate /transferHistory/<addr> 'View All' page renders only 25 rows (oldest 10/5/2026 - 06:04:28, a SMALLER window than the tab). Neither view loads more on scroll (exhaustively tested). ALL rendered rows are from 'today' (2026-10-05, local display tz); none reach back to 2026-10-04.",
+      "first10Rows": [
+        {
+          "time": "10/5/2026 - 14:42:10",
+          "timeHref": "/explorer/tx/0x579e0c6582af63a659170445e06b3402068e004b1da28278fb66b7b841a33d90",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Withdrawal",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "-2,930.88045 USDC",
+          "accountValueChangeColor": "rgb(237, 112, 136)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 14:34:55",
+          "timeHref": "/explorer/tx/0xc7e03ffdabba8c1cc9590445e053ba02052900e346bdaaee6ba8eb506abe6607",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Withdrawal",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "-43,297.187435 USDC",
+          "accountValueChangeColor": "rgb(237, 112, 136)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 13:53:42",
+          "timeHref": "/explorer/tx/0x6d4e4d3bdda000016ec80445dfcc5802030a002178a31ed31116f88e9ca3d9ec",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Withdrawal",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "-15,488.497913 USDC",
+          "accountValueChangeColor": "rgb(237, 112, 136)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 13:27:26",
+          "timeHref": "/explorer/tx/0x47d61cba5da65fa2494f0445df75f80202ea009ff8a97e74eb9ec80d1caa398c",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Withdrawal",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "-666.534761 USDC",
+          "accountValueChangeColor": "rgb(237, 112, 136)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 13:03:51",
+          "timeHref": "/explorer/tx/0x4f76bb33b1241cc750f00445df294f0203ef00194c273b99f33f66867027f6b1",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Withdrawal",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "-8,519.227369 USDC",
+          "accountValueChangeColor": "rgb(237, 112, 136)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 12:52:21",
+          "timeHref": "/explorer/tx/0x104ae2f09cbb640411c40445df03ff0204a000d637be82d6b4138e435bbf3dee",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Deposit",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "10,000 USDC",
+          "accountValueChangeColor": "rgb(31, 166, 125)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 12:52:04",
+          "timeHref": "/explorer/tx/0x444d316523dbd01e45c60445df030f020492004abedeeef0e815dcb7e2dfaa08",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Withdrawal",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "-10,000 USDC",
+          "accountValueChangeColor": "rgb(237, 112, 136)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 12:52:01",
+          "timeHref": "/explorer/tx/0xbc297c97fa398b3cbda30445df02e80205eb007d953caa0e5ff227eab93d6527",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Withdrawal",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "-10,000 USDC",
+          "accountValueChangeColor": "rgb(237, 112, 136)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 11:55:04",
+          "timeHref": "/explorer/tx/0xbec94371ec772582c0420445de47ba0205150057877a44546291eec4ab7aff6d",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Withdrawal",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "-15,036.7 USDC",
+          "accountValueChangeColor": "rgb(237, 112, 136)",
+          "fee": "--"
+        },
+        {
+          "time": "10/5/2026 - 11:23:36",
+          "timeHref": "/explorer/tx/0x13ad06d1e7bbf32715260445dde0a90203fe00b782bf11f9b775b224a6bfcd11",
+          "status": "Completed",
+          "statusColor": "rgb(255, 255, 255)",
+          "action": "Vault Deposit",
+          "actionColor": "rgb(255, 255, 255)",
+          "source": "Trading Account",
+          "destination": "Trading Account",
+          "accountValueChange": "10 USDC",
+          "accountValueChangeColor": "rgb(31, 166, 125)",
+          "fee": "--"
+        }
+      ],
+      "targetRowSearch": {
+        "query": "Account Value Change near 30,085.29 / any amount matching 30,0xx-30,1xx / 30,5xx, tied to a vaultDeposit into 0x31ca...974b at ~2026-10-04 23:29 UTC",
+        "result": "NOT IN RENDERED WINDOW. Scanned all 30 rows in the embedded tab AND all 25 rows on the /transferHistory View All page -- no Account Value Change text anywhere close to 30,0xx/30,1xx/30,5xx range (values present jump between hundreds and tens-of-thousands with no match). Source/Destination columns show only the generic label 'Trading Account' (never raw addresses), so the 0x31ca...974b counterparty cannot be cross-checked from this tab at all.",
+        "lastRenderedRowTime": "10/5/2026 - 04:21:58 (embedded tab, oldest of 30) / 10/5/2026 - 06:04:28 (View All page, oldest of 25) -- both local-display time, presumed same tz as rest of UI; target time 2026-10-04 23:29 UTC is plausibly just outside this window depending on display tz offset."
+      },
+      "colorLegend": "same as vault A: positive green rgb(31,166,125), negative red rgb(237,112,136), Action/Status always white",
+      "rightSideFilterControls": "None (same as vault A). Also has bottom 'View All' (href=/transferHistory/0xdfc24b077bc1425ad1dea75bcb6f8158e10df303) + 'Export as CSV' links."
+    },
+    "depositors": {
+      "header": ["Depositor", "Vault Amount", "Unrealized PNL", "All-time PNL", "Days Following"],
+      "renderedRowCount": 100,
+      "tabLabelCountText": "Depositors (100+)",
+      "leaderRowPresent": true,
+      "leaderRowIndex": 95,
+      "leaderRow": {
+        "depositor": "Leader",
+        "depositorHref": null,
+        "vaultAmount": "$361,804.76",
+        "unrealizedPnl": "$273,074.65",
+        "unrealizedPnlColor": "rgb(246, 254, 253)",
+        "allTimePnl": "$273,078.55",
+        "allTimePnlColor": "rgb(246, 254, 253)",
+        "daysFollowing": "1249"
+      },
+      "leaderRowNote": "Unlike vault A (Leader pinned at row 0, i.e. always first regardless of sort value), vault B's Leader row sits at its natural sorted position (index 95 of 100 by Vault Amount desc) -- the Parent Vault's own Leader component deposit ($361,804.76) is far smaller than its largest depositors (~$16.6M), so it is NOT pinned to the top for the parent vault.",
+      "first5Rows": [
+        {
+          "depositor": "0x8350...2855",
+          "depositorHref": null,
+          "vaultAmount": "$16,602,133.25",
+          "unrealizedPnl": "$102,133.65",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$102,133.65",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "214"
+        },
+        {
+          "depositor": "0x1561...a31a",
+          "depositorHref": null,
+          "vaultAmount": "$4,283,233.24",
+          "unrealizedPnl": "$932,374.12",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$1,083,233.24",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "660"
+        },
+        {
+          "depositor": "0x9836...b6b9",
+          "depositorHref": null,
+          "vaultAmount": "$3,025,980.14",
+          "unrealizedPnl": "$226,696.37",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$240,918.79",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "250"
+        },
+        {
+          "depositor": "0x1e6d...eef2",
+          "depositorHref": null,
+          "vaultAmount": "$2,981,474.82",
+          "unrealizedPnl": "$15,069.16",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$891,264.77",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "867"
+        },
+        {
+          "depositor": "0xfbad...dfb1",
+          "depositorHref": null,
+          "vaultAmount": "$2,731,279.59",
+          "unrealizedPnl": "$513,171.79",
+          "unrealizedPnlColor": "rgb(246, 254, 253)",
+          "allTimePnl": "$911,883.81",
+          "allTimePnlColor": "rgb(246, 254, 253)",
+          "daysFollowing": "590"
+        }
+      ],
+      "negativePnlRows": "None found among the 100 rendered rows (all Unrealized/All-time PNL values positive)",
+      "depositorCellLink": "No <a href>, same as vault A -- plain text"
+    }
+  },
+  "tabBarNarrowViewport700px": {
+    "test": "Emulation.setDeviceMetricsOverride width=700 on vault A page",
+    "result": "Page switches to full mobile responsive layout (hamburger nav, abbreviated TVL '2.8M', Depositors/D&W become expandable card lists instead of tables). The horizontal tab-label row itself (Balances/Positions/.../Depositors) does NOT overflow/scroll at 700px -- measured scrollWidth === clientWidth === 668px, overflow-x:auto but no actual overflow (all 6 vault-A tab labels fit on one line at this width). Not retested for vault B's longer 9-tab bar at 700px."
+  },
+  "methodologyNotes": [
+    "Computed CSS color was read from the deepest single-child wrapper element inside each TD (table cell's OWN computed color is always white -- the colored number lives in a nested styled-component span/div with its own explicit color/inline-style).",
+    "Encountered and resolved a false alarm: page.screenshot()/CDP Page.captureScreenshot briefly appeared to show 'stale' data mismatched from DOM evaluate() reads. Root cause was NOT a tool or product bug -- it was leftover inner-table scroll position (scrollTop>0) from an earlier scroll-to-bottom test that was never reset; the DOM was correct at every point, screenshots simply showed whatever row was scrolled into view. Resetting scrollTop=0 before each evidence screenshot fixed this."
+  ]
+}

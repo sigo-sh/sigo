@@ -1,0 +1,73 @@
+# Chase 下单面只读闭环（SIGLA-494）：类型 sheet 可达 → 表单三件套（常驻风险披露 / 实时追价价 /
+# 最大追价距离）→ 确认页把 Chase 语义、冻结边界价与只减仓摊开。
+#
+# **不提交**：到确认摘要为止，靠划走确认 sheet 收尾（真写闭环见 sigla-494-chase-terminate）。
+name: Chase 下单面与确认摘要
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.submit
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: chase-form-confirm
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+
+# 订单类型 sheet：Chase 在 Pro 组末位，且单独挂「App 内运行」badge。
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-chase"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "order-type-chase-app-resident"
+- takeScreenshot: 494-chase-order-type-sheet
+- tapOn:
+    point: "50%,8%"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+
+- runFlow: subflows/sigla-494-chase-draft.yaml
+- takeScreenshot: 494-chase-form
+
+# 确认页：Price 行是「Chase」（首腿价随 BBO 实时决定，没有可确认的委托价），
+# 边界价是启动时冻结的那一个，再出一次常驻风险披露。
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "chase-confirm-price"
+- assertVisible:
+    id: "chase-confirm-max-distance"
+- assertVisible:
+    id: "chase-confirm-lifecycle-note"
+# 本草稿没开只减仓 ⇒ 该行整行不出（只在为真时给一行）；chase 无母单 TIF ⇒ 抬头也没有那枚 Tag。
+- assertNotVisible:
+    id: "order-confirm-reduce-only"
+- assertNotVisible:
+    id: "order-confirm-time-in-force"
+- takeScreenshot: 494-chase-confirm
+# 划走确认 sheet = 取消（卸载即取消，SIGLA-528），本 flow 不真下单。
+- tapOn:
+    point: "50%,8%"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 10000

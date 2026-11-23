@@ -1,0 +1,6 @@
+# trade 旅程 · 准备段（BTC 永续）。忠实移植自 trade-journey.mjs 的运行时内联 flow。
+context platform=ios device="iPhone 17" kind=simulator theme=unknown
+open "pro.sigla.mobile.testnet" "sigla-testnet://market/BTC"
+wait "id=\"order-price-input\"" 30000
+screenshot "${EVIDENCE}-trade-visible.png"
+close

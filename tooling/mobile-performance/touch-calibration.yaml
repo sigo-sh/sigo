@@ -1,0 +1,13 @@
+appId: pro.sigla.mobile.testnet
+---
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-trigger"
+    timeout: 30000
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-sheet"
+    timeout: 5000

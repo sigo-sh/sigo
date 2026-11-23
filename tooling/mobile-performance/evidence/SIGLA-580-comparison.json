@@ -1,0 +1,62 @@
+{
+  "classification": "single iPhone 17 simulator samples plus fixed synthetic replay; not physical-device or thermal evidence",
+  "sourceRevision": "0619e143b",
+  "slider": {
+    "before": {
+      "implementation": "controlled React width/left; runOnJS on every onUpdate",
+      "nativeTouchMetric": "omitted: old component exposed no stable native target; source and red behavior test are the baseline"
+    },
+    "after": {
+      "touchToFirstVisibleMs": 13.858,
+      "clockMappingMaxResidualMs": 18.333,
+      "nativeOneSecondWindow": {
+        "frames": 61,
+        "targetIntervalMs": 16.667,
+        "maxIntervalMs": 16.667,
+        "hitches": 0
+      }
+    }
+  },
+  "sheet": {
+    "before": {
+      "touchToBackdropMs": 206.988,
+      "clockMappingMaxResidualMs": 315,
+      "videoHitches": 3,
+      "validity": "partial: clock residual is too large for a latency pass/fail conclusion"
+    },
+    "after": {
+      "touchToFirstVisibleMs": 272.439,
+      "clockMappingMaxResidualMs": 20,
+      "firstOpenNativeHitches": 2,
+      "subsequentInteractionNativeHitches": [0, 0, 0, 0, 0],
+      "validity": "partial simulator sample; first mount remains a measured hotspot"
+    }
+  },
+  "fixedReplay": {
+    "acceptanceStatus": "partial: no before run exists for the dedicated SIGLA-580 journey, so AC6 remains unmet",
+    "beforeReference": "SIGLA-579 compiler-on fixed-input replay; different interaction journey, directional comparison only",
+    "afterScenario": "--scenario=sigla-580; shared journey.yaml remains unchanged",
+    "markets": {
+      "BTC": {
+        "beforeP95DelayMs": 39.015,
+        "afterP95DelayMs": 31.428,
+        "afterMaxDelayMs": 2946.929,
+        "afterStallsAtLeast250Ms": 2,
+        "ticks": 1200,
+        "interactionCompletedAtTick": 861,
+        "recoveredMessages": 10998,
+        "errors": []
+      },
+      "HYPE_USDC": {
+        "beforeP95DelayMs": 24.976,
+        "afterP95DelayMs": 25.53,
+        "afterMaxDelayMs": 218.833,
+        "afterStallsAtLeast250Ms": 0,
+        "ticks": 1200,
+        "interactionCompletedAtTick": 825,
+        "recoveredMessages": 11183,
+        "errors": []
+      }
+    }
+  }
+}

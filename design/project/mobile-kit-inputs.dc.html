@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Inputs · Dark</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="width: 402px; height: 850px; box-sizing: border-box; overflow: hidden; padding: 24px 16px; display: flex; flex-direction: column; gap: 18px; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<h1 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 700">Inputs</h1>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">Field · md 52 / sm 46 / ticket 48 / auth 56</h2><div style="display: flex; flex-direction: column; gap: 8px"><dc-import name="MobileField" label="Price" value="102,438.5" unit="USDC" hint-size="100%,52px"></dc-import><dc-import name="MobileField" size="sm" label="Size" value="" hint-size="100%,46px"></dc-import><dc-import name="MobileField" size="ticket" label="Qty" value="2000" unit="USDC" hint-size="100%,48px"></dc-import><dc-import name="MobileField" size="auth" label="Email" value="" mono="{{ no }}" hint-size="100%,56px"></dc-import></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">SearchField</h2><div style="display: flex; flex-direction: column; gap: 8px"><dc-import name="MobileSearchField" placeholder="Search markets" hint-size="100%,44px"></dc-import></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">TextareaField · box / grouped（HIG 分组：全大写页眉 + card 底 + 字数计收进卡内 + 注释）</h2><div style="display: flex; flex-direction: column; gap: 8px"><dc-import name="MobileTextareaField"  hint-size="100%,150px"></dc-import><div data-surface="grouped" style="background: var(--background); margin: 0 -16px; padding: 0 16px 16px"><dc-import name="MobileTextareaField" variant="grouped" label="Instructions" placeholder="Summarize my positions every morning." footer="Runs on the schedule you pick below." hint-size="100%,190px"></dc-import></div></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">Segmented · normal / small</h2><div style="display: flex; flex-direction: column; gap: 8px"><dc-import name="MobileSegmented" items="Cross,Isolated" selected="Cross" hint-size="100%,32px"></dc-import><dc-import name="MobileSegmented" items="1h,4h,1D,1W" selected="4h" small="{{ yes }}" hint-size="100%,32px"></dc-import></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">SideToggle · 默认 / disabled（提交在途锁住方向，视觉不变）</h2><div style="display: flex; flex-direction: column; gap: 8px"><dc-import name="MobileSideToggle" side="buy" hint-size="100%,40px"></dc-import><dc-import name="MobileSideToggle" side="sell" disabled="{{ yes }}" hint-size="100%,40px"></dc-import></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">PercentSlider · 0 / 50 long</h2><div style="display: flex; flex-direction: column; gap: 8px"><dc-import name="MobilePercentSlider" value="0" hint-size="100%,47px"></dc-import><dc-import name="MobilePercentSlider" value="50" tone="long" hint-size="100%,47px"></dc-import></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">Toggle · Checkbox</h2><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><dc-import name="MobileToggle" on="{{ yes }}" label="On" hint-size="63px,28px"></dc-import><dc-import name="MobileToggle" on="{{ no }}" label="Off" hint-size="63px,28px"></dc-import><dc-import name="MobileCheckbox" label="Reduce only" hint-size="110px,18px"></dc-import><dc-import name="MobileCheckbox" size="sm" checked="{{ yes }}" label="TP / SL" hint-size="90px,14px"></dc-import></div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mobile-dark"],"default":"mobile-dark"},"$preview":{"width":402,"height":850}}'>
+// 容器件的结构化内容样例（dc-import 不传子内容，见 gen_kit.py 容器段）
+const SAMPLES = {"stackActions": [{"label": "Add account", "variant": "surface", "disabled": true}], "cardRow": [{"type": "row", "label": "Main account", "value": "0x9893…41c2", "chevron": true}], "usageRows": [{"label": "Web searches", "value": "26 left", "control": "none"}], "formBlocks": [{"type": "field", "label": "Name", "value": "Morning Brief", "mono": false}, {"type": "callout", "tone": "info", "title": "", "body": "The bot runs on your agent wallet; orders still need your confirmation."}], "actionOptions": [{"value": "rename", "label": "Rename"}, {"value": "duplicate", "label": "Duplicate"}, {"value": "delete", "label": "Delete", "tone": "short"}]};
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.theme ?? 'mobile-dark', yes: true, no: false, ...SAMPLES }; }
+}
+</script>
+</body>
+</html>

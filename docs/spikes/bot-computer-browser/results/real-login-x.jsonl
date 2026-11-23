@@ -1,0 +1,15 @@
+{"at":"2026-11-09T01:18:02.706Z","k":"handoff.complete","v":{"targetId":"79A7034D0623351FC0844AF75295932F","handoffId":"f9f78a43-b4d7-45fb-92e0-c5aa26e8ce99","instructions":"请登录 x，完成后点 Done","success":false,"reason":"login fail","durationMs":1351014,"ms":1351272}}
+{"at":"2026-11-09T01:18:19.393Z","k":"br-session1","v":{"loggedIn":false,"url":"https://x.com/","err":null,"ip":{"ip":"104.28.157.43","colo":"NRT","loc":"JP"}}}
+{"at":"2026-11-09T01:18:26.104Z","k":"export","v":{"cookies":31,"origins":[{"origin":"https://x.com","ls":1,"idb":0},{"origin":"https://www.google.com","ls":3,"idb":0},{"origin":"https://workspace.google.com","ls":1,"idb":0}],"bytes":8202}}
+{"at":"2026-11-09T01:31:27.191Z","k":"br-new-0131","v":{"loggedIn":true,"url":"https://x.com/home","err":null,"ip":{"ip":"104.28.165.169","colo":"NRT","loc":"JP"}}}
+{"at":"2026-11-09T01:31:48.399Z","k":"ctr-0131","v":{"loggedIn":true,"url":"https://x.com/home","err":null,"ip":{"ip":"104.28.162.65","colo":"KIX","loc":"JP"}}}
+{"at":"2026-11-09T01:32:10.851Z","k":"br-new-0131","v":{"loggedIn":true,"url":"https://x.com/home","err":null,"ip":{"ip":"104.28.157.29","colo":"NRT","loc":"JP"}}}
+{"at":"2026-11-09T01:32:30.442Z","k":"ctr-0131","v":{"loggedIn":true,"url":"https://x.com/home","err":null,"ip":{"ip":"104.28.162.45","colo":"KIX","loc":"JP"}}}
+{"at":"2026-11-09T01:33:06.002Z","k":"watch","v":{"backend":"br","k":"search","url":"https://x.com/search?q=%24HYPE&f=live","articles":3,"newest":"2026-11-09T01:32:00.000Z"}}
+{"at":"2026-11-09T01:33:17.863Z","k":"watch","v":{"backend":"br","k":"profile","url":"https://x.com/HyperliquidX","articles":6,"newest":"2026-10-29T12:28:35.000Z"}}
+{"at":"2026-11-09T01:33:29.631Z","k":"watch","v":{"backend":"br","k":"home","url":"https://x.com/home","articles":7,"newest":"2026-11-08T12:47:45.000Z"}}
+{"at":"2026-11-09T01:33:50.339Z","k":"watch","v":{"backend":"ctr","k":"search","url":"https://x.com/search?q=%24HYPE&f=live","articles":4,"newest":"2026-11-09T01:32:00.000Z"}}
+{"at":"2026-11-09T01:34:09.484Z","k":"watch","v":{"backend":"ctr","k":"profile","url":"https://x.com/HyperliquidX","articles":0,"newest":"2026-10-29T12:28:35.000Z"}}
+{"at":"2026-11-09T01:34:20.600Z","k":"watch","v":{"backend":"ctr","k":"home","url":"https://x.com/home","articles":6,"newest":"2026-11-08T20:24:07.000Z"}}
+{"at":"2026-11-09T01:36:27.755Z","k":"br-new-0136","v":{"loggedIn":true,"url":"https://x.com/home","err":null,"ip":{"ip":"104.28.162.158","colo":"NRT","loc":"JP"}}}
+{"at":"2026-11-09T01:36:45.895Z","k":"ctr-0136","v":{"loggedIn":true,"url":"https://x.com/home","err":null,"ip":{"ip":"104.28.162.45","colo":"KIX","loc":"JP"}}}

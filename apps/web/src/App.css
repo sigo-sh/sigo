@@ -1,0 +1,82 @@
+/**
+ * 全局初始化样式
+ */
+
+html,
+body,
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar {
+  display: none;
+}
+
+#root {
+  font-size: 14px; /* default font size */
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide scrollbar for IE, Edge and Firefox */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  /* IE and Edge */
+  scrollbar-width: none;
+  /* Firefox */
+}
+
+/* hide input[type=number] spin button */
+/* Chrome, Safari, Edge, Opera */
+input[type="number"].hide-button::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Firefox */
+input[type="number"].hide-button {
+  -moz-appearance: textfield;
+}
+
+input[type="checkbox"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/*
+ * 桌面壳：窗口顶部一整条都是标题栏（ADR-0210 §6）——侧栏顶部行、面板上方留白、各 `PageHeader`
+ * 的首行（标题行）、右侧详情栏 tab 行。显式区域挂 `data-window-drag`；页头首行靠 AppShell 根的
+ * `data-window-chrome` 统一命中，页面不必各自挂。两个属性只在桌面适配器下渲染
+ *（`platform/shell-adapter/titleBar.ts`），web 不命中。只拖 chrome：正文、页头副行（toolbar）不算。
+ * Chromium 按矩形算拖动区、不看层叠：可交互控件要显式 no-drag 才点得动；浮层（弹窗遮罩 /
+ * 弹窗 / 菜单 · popover · select · tooltip / toast）盖到页头上时同理，否则点在页头那一截会变成拖窗口。
+ */
+[data-window-drag],
+[data-window-chrome] [data-slot="page-header"] > :first-child {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+:is([data-window-drag], [data-window-chrome] [data-slot="page-header"] > :first-child)
+  :is(a, button, input, select, textarea, [role="button"], [role="combobox"], [tabindex]),
+:root:has([data-window-chrome])
+  :is(
+    [data-slot$="-overlay"],
+    [role="dialog"],
+    [role="alertdialog"],
+    [data-radix-popper-content-wrapper],
+    [data-sonner-toaster]
+  ) {
+  -webkit-app-region: no-drag;
+}

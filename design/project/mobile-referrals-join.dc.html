@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Referrals · Join · 入口：/join/{code} 邀请深链</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Referrals" hint-size="402px,108px"></dc-import><a href="mobile-referrals.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 24px">
+<div style="height: 108px"></div><div style="position: absolute; left: 16px; right: 16px; top: 50%; transform: translateY(-50%)"><div style="padding: 20px; border-radius: var(--rad-card); background: var(--card); display: flex; flex-direction: column; gap: 14px"><span style="font-size: 20px; line-height: 26px; font-weight: 800">You are invited</span><sc-if value="{{ isInvalid }}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">This referral link is not valid.</span></sc-if><sc-if value="{{ showCode }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: var(--muted-foreground)">Referral code</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 20px; line-height: 26px; font-weight: 600; color: var(--foreground)">BERTH</span></div></sc-if><sc-if value="{{ showDiscount }}" hint-placeholder-val="{{ true }}"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Get a 4% fee discount.</span></sc-if><sc-if value="{{ isSignedOut }}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Connect a wallet to accept this invitation.</span></sc-if><sc-if value="{{ isNeedsEnable }}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Enable Trading to accept this invitation.</span></sc-if><sc-if value="{{ isBound }}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">You are already using code BERTH. It cannot be changed.</span></sc-if><sc-if value="{{ isLocked }}" hint-placeholder-val="{{ false }}"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">You cannot enter a code after &gt;$10,000 in volume.</span></sc-if><sc-if value="{{ isLoadError }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileStatePanel" message="Referral data unavailable" tone="short" size="sm" retry="{{ yes }}" hint-size="100%,100px"></dc-import></sc-if><sc-if value="{{ showAccept }}" hint-placeholder-val="{{ true }}"><div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Accept" hint-size="100%,50.33px"></dc-import><a href="mobile-referrals.dc.html" aria-label="Accept" style="position: absolute; inset: 0"></a></div></sc-if></div></div>
+</div>
+
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"view":{"editor":"enum","options":["ready","invalidCode","signedOut","needsEnableTrading","bound","volumeLocked","loadError"],"default":"ready"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { const v = this.props.view ?? 'ready'; return { theme: berthTheme(this), isInvalid: v === 'invalidCode', showCode: v !== 'invalidCode', showDiscount: v === 'ready' || v === 'signedOut' || v === 'needsEnableTrading' || v === 'loadError', isSignedOut: v === 'signedOut', isNeedsEnable: v === 'needsEnableTrading', isBound: v === 'bound', isLocked: v === 'volumeLocked', isLoadError: v === 'loadError', showAccept: v === 'ready' || v === 'signedOut' || v === 'needsEnableTrading' || v === 'loadError', yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

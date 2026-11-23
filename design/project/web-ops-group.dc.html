@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · Group detail</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台群详情（BERTH-2317 第 2 批；PRD BERTH-2286 §H-5，ADR-0278 §2 / §5，ADR-0279 §4，ADR-0280 §4 / §5 / §6，ADR-0282 §2 / §4 / §5，ADR-0283 §5 / §7）：
+     Overview = 三轴（来源 / 可见性 / 标识）+ 生命周期（virtual / active / archived / deleted；自建群另有取缔、解散）+ 群键与 groupId + 成员数 / messages_24h / 频道数 + 绑定市场。
+     Overrides（只有自动群）= 模板全部字段（ADR-0282 §2 阈值与开关 + ADR-0280 §6 频道与群规），逐项对比模板值与本群值，覆盖项可清除；模板编辑归第 3 批。
+     Moderators（自动群 / 官方群，ADR-0278 §5）= 运营任命的社区 moderator，任命 / 撤销；运营人员是平台级 admin，不在成员里列。自建群换成只读的 Roles：运营不接管自建群的角色与设置（ADR-0282 §4）。
+     官方群 = origin user + owner Berth 运营系统身份 + official 标识，无群键、无 Overrides（2317 第 2 批裁决 1）。deleted = 只读墓碑，只剩 Overview（身份、删除时间）与 Audit（保留 1 年）。
+     Audit = 群治理审计：谁、对谁、什么、原因、期限（保留 1 年）。
+     右栏动作：挂 / 摘 official / scam / impersonation（official 与后两者互斥，ADR-0278 §2）；取缔 / 撤销取缔只对自建群（ADR-0282 §4）。全部 lead+，页面本身只对 lead+ 可见。
+     弹窗沿用 web-ops-report：处置类（scam / impersonation、取缔）= 原因类别 + 必填备注；其余写动作只要必填备注。虚群上的任何动作都会先落地（ADR-0280 §4）。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-ops-sidebar" theme="{{ theme }}" role="{{ role }}" active="groups" hint-size="224px,100%"></dc-import>
+  <main style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:relative;flex-shrink:0">
+      <x-import component-from-global-scope="Berth.PageHeader" title="{{ g.name }}" subtitle="{{ g.subtitle }}" leading="{{ headerLeading }}" hint-size="100%,48px"></x-import>
+      <div style="position:absolute;top:0;right:var(--page-x);height:var(--page-header-h);display:flex;align-items:center"><dc-import name="web-ops-identity" theme="{{ theme }}" role="{{ role }}" hint-size="200px,32px"></dc-import></div>
+    </div>
+
+    <!-- 标识警示条：群页上用户看到的就是这一条（ADR-0282 §7） -->
+    <sc-if value="{{ banner }}" hint-placeholder-val="{{ false }}">
+      <div role="note" class="type-label" style="flex-shrink:0;display:flex;align-items:center;gap:8px;margin:0 var(--page-x) 12px;padding:8px 12px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--destructive) 8%, transparent);box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--destructive) 24%, transparent)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--destructive)"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"></path></svg>
+        <span>{{ banner }}</span>
+      </div>
+    </sc-if>
+
+    <div style="flex:1;min-height:0;display:flex;border-top:1px solid var(--hair)">
+      <!-- 左：页签 -->
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+        <div role="tablist" aria-label="Group" style="flex-shrink:0;display:flex;gap:4px;padding:12px var(--page-x) 0">
+          <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4"><button type="button" role="tab" aria-selected="{{ t.on }}" onClick="{{ t.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;height:28px;padding:0 12px;display:flex;align-items:center;gap:6px;border-radius:var(--radius-control);background:{{ t.bg }};color:{{ t.fg }};font-weight:500" style-hover="background:var(--fill)">{{ t.label }}<sc-if value="{{ t.count }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono)">{{ t.count }}</span></sc-if></button></sc-for>
+        </div>
+        <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto;padding:16px var(--page-x) 32px;display:flex;flex-direction:column;gap:var(--section-gap)">
+
+          <!-- Overview -->
+          <sc-if value="{{ isOverview }}" hint-placeholder-val="{{ true }}">
+            <div role="status" style="display:flex;gap:10px;padding:12px;border-radius:var(--radius-container);background:{{ life.bg }};box-shadow:inset 0 0 0 1px {{ life.ring }}">
+              <span class="type-caption" style="flex-shrink:0;height:fit-content;padding:1px 8px;border-radius:var(--radius-full);background:{{ life.pillBg }};color:{{ life.pillFg }};font-weight:500;white-space:nowrap">{{ life.pill }}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">{{ life.title }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ life.body }}</span></span>
+            </div>
+
+            <sc-if value="{{ showStats }}" hint-placeholder-val="{{ true }}">
+            <x-import component-from-global-scope="Berth.StatTileGroup" aria-label="Activity" hint-size="100%,96px">
+              <sc-for list="{{ stats }}" as="m" hint-placeholder-count="3"><x-import component-from-global-scope="Berth.StatTile" label="{{ m.label }}" value="{{ m.value }}" hint-size="200px,96px"></x-import></sc-for>
+            </x-import>
+            </sc-if>
+
+            <section aria-labelledby="axes-title" style="display:flex;flex-direction:column;gap:10px">
+              <h2 id="axes-title" class="type-title" style="margin:0;font-weight:600">Group</h2>
+              <div style="display:grid;grid-template-columns:160px minmax(0,1fr);row-gap:10px;column-gap:16px;padding:var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+                <sc-for list="{{ g.facts }}" as="f" hint-placeholder-count="7"><span class="type-label" style="color:var(--muted-foreground)">{{ f.label }}</span><span class="type-label" style="min-width:0;overflow-wrap:anywhere;font-family:{{ f.font }}">{{ f.value }}</span></sc-for>
+              </div>
+            </section>
+
+            <sc-if value="{{ bindings }}" hint-placeholder-val="{{ true }}">
+            <section aria-labelledby="bind-title" style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:baseline;gap:8px"><h2 id="bind-title" class="type-title" style="margin:0;font-weight:600">Bound markets</h2><span class="type-label" style="color:var(--muted-foreground)">{{ bindNote }}</span></div>
+              <div role="table" aria-label="Bound markets" style="flex-shrink:0;display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+                <div role="row" class="type-caption" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 112px 96px 112px;column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--panel-p);color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)">
+                  <span role="columnheader">Market</span><span role="columnheader">Market ref</span><span role="columnheader">Bound by</span><span role="columnheader">Since</span><span role="columnheader">Trading</span>
+                </div>
+                <sc-for list="{{ bindings }}" as="b" hint-placeholder-count="2">
+                  <div role="row" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 112px 96px 112px;column-gap:16px;align-items:center;min-height:var(--row);padding:6px var(--panel-p);box-sizing:border-box;box-shadow:{{ b.divider }}">
+                    <span role="cell" class="type-body" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ b.market }}</span>
+                    <span role="cell" class="type-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);color:var(--muted-foreground)">{{ b.ref }}</span>
+                    <span role="cell" class="type-label">{{ b.source }}</span>
+                    <span role="cell" class="type-label" style="color:var(--muted-foreground)">{{ b.since }}</span>
+                    <span role="cell" class="type-label" style="color:{{ b.tradeFg }}">{{ b.trade }}</span>
+                  </div>
+                </sc-for>
+              </div>
+              <span class="type-caption" style="color:var(--muted-foreground)">Rebind, merge and split are on Bindings. Bindings never change on their own after the group is created.</span>
+            </section>
+            </sc-if>
+          </sc-if>
+
+          <!-- Overrides（自动群） -->
+          <sc-if value="{{ isOverrides }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">{{ ovTitle }}</span><span class="type-caption" style="color:var(--muted-foreground)">Overridden fields keep this group’s value when the template changes. Clear one to follow the template again.</span></span>
+              <sc-if value="{{ canWrite }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ askOverride }}" hint-size="132px,28px">Override a field…</x-import></sc-if>
+            </div>
+            <div role="table" aria-label="Template fields" style="flex-shrink:0;display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+              <div role="row" class="type-caption" style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 64px;column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--panel-p);color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)">
+                <span role="columnheader">Field</span><span role="columnheader">{{ ovTemplateCol }}</span><span role="columnheader">This group</span><span role="columnheader"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Actions</span></span>
+              </div>
+              <sc-for list="{{ ovRows }}" as="o" hint-placeholder-count="8">
+                <sc-if value="{{ o.section }}" hint-placeholder-val="{{ false }}"><div role="row" class="type-caption" style="padding:10px var(--panel-p) 4px;color:var(--muted-foreground);font-weight:600;background:var(--fill-3)"><span role="cell">{{ o.section }}</span></div></sc-if>
+                <sc-if value="{{ o.field }}" hint-placeholder-val="{{ true }}">
+                <div role="row" style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 64px;column-gap:16px;align-items:center;min-height:var(--row);padding:4px var(--panel-p);box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--hair);background:{{ o.bg }}">
+                  <span role="cell" class="type-label" style="min-width:0;display:flex;align-items:center;gap:6px"><sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width:6px;height:6px;flex-shrink:0;border-radius:var(--radius-full);background:var(--info)"></span></sc-if><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ o.field }}</span></span>
+                  <span role="cell" class="type-label" style="min-width:0;overflow-wrap:anywhere;color:{{ o.tplFg }};text-decoration:{{ o.tplDeco }}">{{ o.tpl }}</span>
+                  <span role="cell" class="type-label" style="min-width:0;overflow-wrap:anywhere;color:{{ o.valFg }};font-weight:{{ o.valWeight }}">{{ o.val }}</span>
+                  <span role="cell" style="display:flex;justify-content:flex-end"><sc-if value="{{ o.clear }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ o.clear }}" aria-label="{{ o.clearLabel }}" hint-size="56px,26px">Clear</x-import></sc-if></span>
+                </div>
+                </sc-if>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <!-- Moderators（自动群 / 官方群）· Roles（自建群，只读） -->
+          <sc-if value="{{ isPeople }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">{{ people.title }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ people.body }}</span></span>
+              <sc-if value="{{ people.canAppoint }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ askAppoint }}" hint-size="148px,28px">Appoint moderator…</x-import></sc-if>
+            </div>
+            <sc-if value="{{ people.hasRows }}" hint-placeholder-val="{{ true }}">
+            <div role="table" aria-label="{{ people.title }}" style="flex-shrink:0;display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+              <sc-for list="{{ people.rows }}" as="m" hint-placeholder-count="3">
+                <div role="row" style="display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1fr) 80px;column-gap:16px;align-items:center;min-height:52px;padding:6px var(--panel-p);box-sizing:border-box;box-shadow:{{ m.divider }}">
+                  <span role="cell" style="min-width:0;display:flex;align-items:center;gap:10px"><span aria-hidden="true" class="type-caption" style="width:28px;height:28px;flex-shrink:0;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;background:{{ m.avatar }};color:var(--on-fill);font-weight:600">{{ m.initials }}</span><span style="min-width:0;display:flex;flex-direction:column;gap:2px"><a href="web-ops-users.dc.html" class="type-body" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" style-hover="text-decoration:underline">{{ m.name }}</a><span class="type-caption" style="color:var(--muted-foreground)">{{ m.handle }}</span></span></span>
+                  <span role="cell" class="type-label">{{ m.role }}</span>
+                  <span role="cell" class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ m.by }}</span>
+                  <span role="cell" style="display:flex;justify-content:flex-end"><sc-if value="{{ m.revoke }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ m.revoke }}" aria-label="{{ m.revokeLabel }}" hint-size="64px,26px">Revoke</x-import></sc-if></span>
+                </div>
+              </sc-for>
+            </div>
+            </sc-if>
+            <sc-if value="{{ people.empty }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="padding:24px 0;color:var(--muted-foreground)">{{ people.empty }}</span></sc-if>
+          </sc-if>
+
+          <!-- Audit -->
+          <sc-if value="{{ isAudit }}" hint-placeholder-val="{{ false }}">
+            <span class="type-caption" style="color:var(--muted-foreground)">Every action in this group by staff, operators, AutoMod and auto-hold. Kept for 1 year. Removed and held messages keep a snapshot for appeals.</span>
+            <sc-if value="{{ auditRows }}" hint-placeholder-val="{{ true }}">
+            <div role="table" aria-label="Group audit" style="flex-shrink:0;display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+              <div role="row" class="type-caption" style="display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,1.2fr) 96px;column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--panel-p);color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)">
+                <span role="columnheader">When</span><span role="columnheader">By</span><span role="columnheader">Action</span><span role="columnheader">Target</span><span role="columnheader">Reason</span><span role="columnheader">Until</span>
+              </div>
+              <sc-for list="{{ auditRows }}" as="a" hint-placeholder-count="5">
+                <div role="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,1.2fr) 96px;column-gap:16px;align-items:center;min-height:52px;padding:6px var(--panel-p);box-sizing:border-box;box-shadow:{{ a.divider }}">
+                  <span role="cell" class="type-label" style="color:var(--muted-foreground);white-space:nowrap">{{ a.at }}</span>
+                  <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.by }}</span><span class="type-caption" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ a.via }}</span></span>
+                  <span role="cell" class="type-label" style="min-width:0;overflow-wrap:anywhere">{{ a.action }}</span>
+                  <span role="cell" class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.target }}</span>
+                  <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label">{{ a.reason }}</span><sc-if value="{{ a.note }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="color:var(--muted-foreground);overflow-wrap:anywhere">{{ a.note }}</span></sc-if></span>
+                  <span role="cell" class="type-label" style="color:var(--muted-foreground);white-space:nowrap">{{ a.until }}</span>
+                </div>
+              </sc-for>
+            </div>
+            </sc-if>
+            <sc-if value="{{ auditEmpty }}" hint-placeholder-val="{{ false }}"><span class="type-label" style="padding:24px 0;color:var(--muted-foreground)">Nothing yet. A virtual group has no audit until it’s created.</span></sc-if>
+          </sc-if>
+        </div>
+      </div>
+
+      <!-- 右：动作 -->
+      <aside aria-label="Group actions" data-thin-scroll style="width:340px;flex-shrink:0;overflow-y:auto;box-sizing:border-box;padding:20px var(--page-x) 32px 20px;border-left:1px solid var(--hair);display:flex;flex-direction:column;gap:20px">
+        <sc-if value="{{ canWrite }}" hint-placeholder-val="{{ true }}">
+        <section aria-labelledby="labels-title" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;flex-direction:column;gap:2px"><h2 id="labels-title" class="type-title" style="margin:0;font-weight:600">Labels</h2><span class="type-caption" style="color:var(--muted-foreground)">Official can’t be combined with Scam or Impersonation.</span></div>
+          <sc-for list="{{ labels }}" as="l" hint-placeholder-count="3">
+            <div style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+                <span style="display:flex;align-items:center;gap:6px"><span class="type-caption" style="padding:1px 8px;border-radius:var(--radius-full);background:{{ l.bg }};color:{{ l.fg }};font-weight:500">{{ l.name }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ l.state }}</span></span>
+                <span class="type-caption" style="color:var(--muted-foreground)">{{ l.desc }}</span>
+              </span>
+              <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" disabled="{{ l.disabled }}" onClick="{{ l.onClick }}" class-name="{{ l.cls }}" hint-size="72px,26px">{{ l.cta }}</x-import>
+            </div>
+          </sc-for>
+        </section>
+        </sc-if>
+
+        <sc-if value="{{ takedown }}" hint-placeholder-val="{{ false }}">
+        <section aria-labelledby="td-title" style="display:flex;flex-direction:column;gap:8px">
+          <h2 id="td-title" class="type-title" style="margin:0;font-weight:600">Takedown</h2>
+          <span class="type-caption" style="color:var(--muted-foreground)">{{ takedown.body }}</span>
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" disabled="{{ takedown.disabled }}" onClick="{{ takedown.onClick }}" class-name="{{ takedown.cls }}" hint-size="100%,26px">{{ takedown.cta }}</x-import>
+        </section>
+        </sc-if>
+
+        <div role="note" style="display:flex;gap:8px;padding:10px 12px;border-radius:var(--radius-container);background:var(--fill-3)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:2px;color:var(--muted-foreground)"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01"></path></svg>
+          <span class="type-caption">{{ asideNote }}</span>
+        </div>
+      </aside>
+    </div>
+
+    <!-- 确认弹窗：沿用 web-ops-report 处置弹窗 -->
+    <sc-if value="{{ dlg }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--scrim)">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="ops-group-dlg-title" data-level="elevated" style="width:480px;max-height:calc(100% - 32px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <h3 id="ops-group-dlg-title" class="type-title" style="margin:0;font-weight:600">{{ dlg.title }}</h3>
+          <p class="type-body-lg" style="margin:0;color:var(--muted-foreground)">{{ dlg.body }}</p>
+        </div>
+        <div class="type-label" style="display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:calc(var(--radius-surface) - 8px);background:var(--fill-3)"><span style="color:var(--muted-foreground)">{{ dlg.targetLabel }}</span><span class="type-body" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ dlg.target }}</span></div>
+        <sc-if value="{{ dlg.fieldPicker }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:8px">
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Field</span>
+            <x-import component-from-global-scope="Berth.Select" value="{{ ovField }}" on-value-change="{{ pickField }}" hint-size="100%,34px">
+              <x-import component-from-global-scope="Berth.SelectTrigger" variant="filled" aria-label="Field" style="width:100%" hint-size="100%,34px"><x-import component-from-global-scope="Berth.SelectValue" hint-size="120px,14px"></x-import></x-import>
+              <x-import component-from-global-scope="Berth.SelectContent" hint-size="0px,0px"><sc-for list="{{ fieldOptions }}" as="z" hint-placeholder-count="0"><x-import component-from-global-scope="Berth.SelectItem" value="{{ z.value }}" hint-size="0px,0px">{{ z.label }}</x-import></sc-for></x-import>
+            </x-import>
+          </div>
+          <div style="width:140px;display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Value</span><x-import component-from-global-scope="Berth.Input" type="text" default-value="15 min" aria-label="Value" hint-size="100%,34px"></x-import></div>
+        </div><span class="type-caption" style="color:var(--muted-foreground)">Template value: 10 min. Allowed: 0 to 24 hours.</span></sc-if>
+        <sc-if value="{{ dlg.userPicker }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Member</span><x-import component-from-global-scope="Berth.Input" type="text" default-value="@sam_k" aria-label="Member username" hint-size="100%,34px"></x-import><span class="type-caption" style="color:var(--muted-foreground)">Must already be a member of this group. They get a notice.</span></div></sc-if>
+        <sc-if value="{{ dlg.withReason }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><span class="type-label" style="font-weight:500">Reason category</span>
+          <x-import component-from-global-scope="Berth.Select" value="{{ reason }}" on-value-change="{{ pickReason }}" hint-size="100%,34px">
+            <x-import component-from-global-scope="Berth.SelectTrigger" variant="filled" aria-label="Reason category" style="width:100%" hint-size="100%,34px"><x-import component-from-global-scope="Berth.SelectValue" hint-size="120px,14px"></x-import></x-import>
+            <x-import component-from-global-scope="Berth.SelectContent" hint-size="0px,0px"><sc-for list="{{ reasons }}" as="z" hint-placeholder-count="0"><x-import component-from-global-scope="Berth.SelectItem" value="{{ z.value }}" hint-size="0px,0px">{{ z.label }}</x-import></sc-for></x-import>
+          </x-import>
+        </div></sc-if>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label for="ops-group-note" class="type-label" style="font-weight:500">Note</label>
+          <x-import component-from-global-scope="Berth.Textarea" id="ops-group-note" value="{{ note }}" on-change="{{ onNote }}" aria-invalid="{{ noteInvalid }}" placeholder="Why? This goes into the group audit." rows="3" hint-size="100%,76px"></x-import>
+          <sc-if value="{{ noteError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">Add a note before you confirm.</span></sc-if>
+        </div>
+        <span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.foot }}</span>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ closeDlg }}" hint-size="72px,28px">Cancel</x-import>
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="{{ dlg.variant }}" size="sm" onClick="{{ confirm }}" hint-size="140px,28px">{{ dlg.confirm }}</x-import>
+        </div>
+      </div>
+    </div>
+    </sc-if>
+
+    <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+      <div role="status" data-level="elevated" class="type-body" style="position:absolute;bottom:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:var(--radius-full);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring);white-space:nowrap"><span aria-hidden="true" style="display:flex;color:var(--success)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span>{{ toastText }}</div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["lead","access_admin"],"default":"lead"},"kind":{"editor":"enum","options":["asset","outcome","user","official"],"default":"asset"},"lifecycle":{"editor":"enum","options":["virtual","active","archived","deleted"],"default":"active"},"takenDown":{"editor":"boolean","default":false},"tab":{"editor":"enum","options":["overview","overrides","moderators","audit"],"default":"overview"},"dialog":{"editor":"enum","options":["none","add_official","add_scam","add_impersonation","remove_label","takedown","undo_takedown","override","clear_override","appoint","revoke"],"default":"none"},"noteError":{"editor":"boolean","default":false},"toast":{"editor":"enum","options":["none","done"],"default":"none"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// ADR-0282 §5 原因类别（与 web-ops-report 同一份）
+const REASONS = [["spam", "Spam"], ["harassment", "Harassment"], ["scam", "Scam"], ["illegal", "Illegal"], ["impersonation", "Impersonation"], ["other", "Other"]];
+const TINT = { info: ["color-mix(in oklch, var(--info) 14%, transparent)", "var(--info)"], bad: ["color-mix(in oklch, var(--destructive) 14%, transparent)", "var(--destructive)"], ok: ["color-mix(in oklch, var(--success) 14%, transparent)", "var(--success)"], muted: ["var(--fill-2)", "var(--muted-foreground)"] };
+const GROUPS = {
+  asset: { name: "BTC", key: "asset:BTC", id: "grp_01JB4Q8RZ6N3VXKD2M7TCF5H9E", origin: "Asset auto group", vis: "Public", owner: "Berth (system)", tpl: "Asset template v3", created: "Oct 2, 2026 · first join", labels: ["official"], members: "48,210", msgs: "12,904", channels: "3 · #general, #staff, #announcements",
+    bindings: [["BTC perp", "perp:BTC", "Auto", "Oct 2", "Tradable"], ["UBTC spot", "spot:0x8f254b963e8468305d409b33aa137c67", "Auto", "Oct 2", "Tradable"]] },
+  outcome: { name: "BTC above 120k by Dec 31?", key: "outcome:question:4120", id: "grp_01JC2D7M0QH4Y8T6WZ3B5KXN1R", origin: "Outcome auto group", vis: "Public", owner: "Berth (system)", tpl: "Outcome template v2", created: "Nov 1, 2026 · first join", labels: ["official"], members: "3,402", msgs: "880", channels: "2 · #general, #staff",
+    bindings: [["Yes", "outcome:41201", "Auto", "Nov 1", "Tradable"], ["No", "outcome:41202", "Auto", "Nov 1", "Tradable"]] },
+  user: { name: "Free Signals VIP", key: null, id: "grp_01JC5F2T9W8X7V6B4N3M2K1J0H", origin: "Self-built", vis: "Public", owner: "@signal_guru", tpl: null, created: "Oct 30, 2026", labels: [], members: "1,204", msgs: "3,880", channels: "4 · #general, #signals, #vip, #staff", bindings: null },
+  official: { name: "Berth Traders Lounge", key: null, id: "grp_01JB0A4C8E2G6J0M4P8S2V6Y0B", origin: "Created by Berth · official", vis: "Public", owner: "Berth (system)", tpl: null, created: "Sep 28, 2026 · by Ana Ruiz", labels: ["official"], members: "22,610", msgs: "4,215", channels: "3 · #general, #announcements, #staff", bindings: null },
+};
+// 模板字段（ADR-0282 §2 阈值与开关 + ADR-0280 §6 频道与群规）：[分区, 字段, key, 模板值, 本群覆盖值 / null]
+const FIELDS = [
+  ["Channels and rules", [["Default channel name", "defaultChannelName", "#general", null], ["Staff channel name", "staffChannelName", "#staff", null], ["Group rules", "rules", "4 lines · “Welcome! This group is hosted by Berth…”", null]]],
+  ["Posting", [["Join cooldown", "joinCooldownSeconds", "10 min", "30 min"], ["Messages per 10 s", "rateLimitMessages", "5", "3"], ["New members, messages per 10 s", "newMemberRateLimitMessages", "1", null], ["Duplicate message window", "duplicateWindowSeconds", "60 s", null], ["Slow mode, default channel", "defaultSlowModeSeconds", "5 s", "30 s"], ["Mentions per message", "mentionLimit", "5 · new members 1", null]]],
+  ["Links and terms", [["Extra allowed link domains", "linkHosts", "None", "coinglass.com, tradingview.com"], ["Group blocked terms", "blockedTerms", "None", null]]],
+  ["AutoMod and reports", [["AutoMod trigger", "autoModDenials", "5 blocked in 60 s", null], ["AutoMod timeout", "autoModMuteSeconds", "10 min", null], ["Auto-hold after reports from", "autoHoldReports", "3 members", "5 members"]]],
+  ["Raid mode", [["Auto raid mode trigger", "raidJoinPerMinute", "100 joins a minute and 10× the hourly average", null], ["Raid mode lasts", "raidDurationSeconds", "30 min", null]]],
+];
+const MODS = [["Lena Park", "@lena", "LP", "var(--chart-2)", "Moderator", "Mia Chen · Oct 28"], ["Kai", "@kai_trades", "KT", "var(--chart-4)", "Moderator", "Ana Ruiz · Nov 2"]];
+const ROLES = [["Signal Guru", "@signal_guru", "SG", "var(--chart-5)", "Owner", "Created the group"], ["VIP Ops", "@vip_ops", "VO", "var(--chart-1)", "Admin", "@signal_guru · Oct 30"], ["Lee", "@mod_lee", "ML", "var(--chart-3)", "Moderator", "@vip_ops · Nov 1"]];
+// 群治理审计：[时间, 谁, 经由, 动作, 目标, 原因, 备注, 期限]
+const AUDIT_AUTO = [
+  ["Nov 12, 14:20", "Ana Ruiz", "Ops console · Lead", "Override: slow mode 5 s → 30 s", "#general", "Other", "Listing spike, slowing it down.", "—"],
+  ["Nov 12, 14:06", "Tom Okafor", "Operator account @berth_tom", "Banned", "@sig_bot", "Scam", "Wallet drainer links.", "—"],
+  ["Nov 12, 13:40", "AutoMod", "System", "Timed out", "@degen_jo", "AutoMod", "5 blocked messages in a minute.", "Nov 12, 13:50"],
+  ["Nov 11, 22:15", "@lena", "Moderator", "Removed message", "@pump_king in #general", "Spam", "", "—"],
+  ["Nov 10, 09:02", "Auto-hold", "System", "Held message", "@newbie_42 in #general", "3 reports", "", "—"],
+  ["Oct 28, 16:30", "Mia Chen", "Ops console · Reviewer", "Appointed moderator", "@lena", "—", "Helpful since launch.", "—"],
+];
+const AUDIT_USER = [
+  ["Nov 12, 15:10", "Ana Ruiz", "Ops console · Lead", "Took down group", "Free Signals VIP", "Scam", "Paid ‘VIP’ room, 9 reports of lost deposits.", "Dec 12 delete"],
+  ["Nov 12, 15:08", "Ana Ruiz", "Ops console · Lead", "Added label Scam", "Free Signals VIP", "Scam", "See takedown.", "—"],
+  ["Nov 11, 10:44", "@signal_guru", "Owner", "Banned", "@critic_1", "Other", "Spreading FUD.", "—"],
+  ["Nov 1, 18:00", "@vip_ops", "Admin", "Appointed moderator", "@mod_lee", "—", "", "—"],
+];
+class Component extends DCLogic {
+  state = { tab: null, dialog: null, reason: null, note: null, noteError: null, toast: null, ovField: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const kind = p.kind ?? "asset";
+    const auto = kind === "asset" || kind === "outcome";
+    const isUser = kind === "user";
+    const G = GROUPS[kind] ?? GROUPS.asset;
+    // virtual 只属于自动群；取缔只属于自建群
+    let life = p.lifecycle ?? "active";
+    if (life === "virtual" && !auto) life = "active";
+    const virtual = life === "virtual";
+    const deleted = life === "deleted";
+    const takenDown = isUser && !!(p.takenDown ?? false) && life === "active";
+    const labels = takenDown ? ["scam"] : G.labels;
+    const canWrite = !deleted;
+
+    const TABS = deleted ? [["overview", "Overview"], ["audit", "Audit"]]
+      : auto ? [["overview", "Overview"], ["overrides", "Overrides"], ["moderators", "Moderators"], ["audit", "Audit"]]
+      : isUser ? [["overview", "Overview"], ["moderators", "Roles"], ["audit", "Audit"]]
+      : [["overview", "Overview"], ["moderators", "Moderators"], ["audit", "Audit"]];
+    let tab = s.tab ?? (p.tab ?? "overview");
+    if (!TABS.some(t => t[0] === tab)) tab = "overview";
+    const nOverridden = FIELDS.reduce((n, [, rows]) => n + rows.filter(r => r[3] !== null).length, 0);
+    const COUNT = { overrides: virtual ? "" : String(nOverridden), moderators: isUser ? String(ROLES.length) : virtual ? "" : String(MODS.length) };
+
+    // 生命周期块（ADR-0280 §5；自建群：取缔 ADR-0282 §4、解散 ADR-0278 §9）
+    const L = (pill, tint, title, body, ring) => ({ pill, pillBg: TINT[tint][0], pillFg: TINT[tint][1], title, body, bg: tint === "bad" ? "color-mix(in oklch, var(--destructive) 6%, transparent)" : "transparent", ring: ring ?? "var(--hair)" });
+    const lifeBlock = takenDown ? L("Taken down", "bad", "Taken down Nov 12 by Ana Ruiz", "Read-only for everyone and hidden from discovery and search. The group page says “Taken down by Berth”. Members can read until Dec 12, then it’s deleted.", "color-mix(in oklch, var(--destructive) 24%, transparent)")
+      : virtual ? L("Virtual", "muted", "Not created yet", "Tradable, but nobody has joined. Any action here creates it from the template.")
+      : deleted ? L("Deleted", "muted", isUser ? "Deleted Dec 3, 2026" : "Deleted Nov 9, 2027", "Messages, members, media and bindings are gone. Only who it was and its audit remain, read-only for 1 year.")
+      : life === "archived" ? (isUser ? L("Archived", "muted", "Dissolved by the owner Nov 3", "Read-only and hidden from discovery. Deleted Dec 3.")
+        : kind === "outcome" ? L("Archived", "muted", "Archived Nov 9 · settled Nov 2", "The 7 days after settlement are over. Bindings are closed. Deleted Nov 9, 2027.")
+        : L("Archived", "muted", "Archived Nov 3 · no tradable market for 7 days", "Read-only and hidden from discovery. Comes back if a bound market trades again. Deleted Nov 3, 2027."))
+      : L("Active", "ok", auto ? "Active since " + (kind === "asset" ? "Oct 2" : "Nov 1") : "Active", auto ? "All bound markets are tradable." : isUser ? "Owned and run by its own staff." : "Run by operators.");
+
+    const facts = [
+      { label: "Origin", value: G.origin, font: "inherit" },
+      { label: "Visibility", value: G.vis, font: "inherit" },
+      { label: "Labels", value: labels.length ? labels.map(k => ({ official: "Official", scam: "Scam", impersonation: "Impersonation" })[k]).join(", ") : "None", font: "inherit" },
+    ];
+    if (G.key) facts.push({ label: "Group key", value: G.key, font: "var(--font-mono)" });
+    facts.push({ label: "Group ID", value: virtual ? "Assigned when created" : G.id, font: virtual ? "inherit" : "var(--font-mono)" });
+    facts.push({ label: "Owner", value: G.owner, font: "inherit" });
+    if (G.tpl && !deleted) facts.push({ label: "Template", value: virtual ? G.tpl : `${G.tpl} · ${nOverridden} fields overridden`, font: "inherit" });
+    facts.push({ label: "Created", value: virtual ? "—" : G.created, font: "inherit" });
+    if (deleted) facts.push({ label: "Deleted", value: isUser ? "Dec 3, 2026 · 30 days after the owner dissolved it" : "Nov 9, 2027 · 1 year after it was archived", font: "inherit" });
+    if (!virtual && !deleted) facts.push({ label: "Channels", value: G.channels, font: "inherit" });
+
+    const stats = [{ label: "Members", value: virtual || deleted ? "0" : G.members }, { label: "Messages, 24h", value: virtual || deleted || life === "archived" || takenDown ? "0" : G.msgs }, { label: "Bound markets", value: G.bindings ? String(life === "archived" && kind === "outcome" ? 0 : G.bindings.length) : "—" }];
+
+    const outcomeClosed = kind === "outcome" && (life === "archived" || deleted);
+    const bindings = G.bindings ? G.bindings.map((b, i, a) => ({ market: b[0], ref: b[1], source: b[2], since: virtual ? "Not saved" : b[3], trade: outcomeClosed ? "Closed · settled" : life === "archived" ? "Not tradable" : b[4], tradeFg: outcomeClosed || life === "archived" ? "var(--muted-foreground)" : "var(--success)", divider: i < a.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" })) : null;
+
+    // 动作
+    const act = (k, extra) => () => this.setState({ dialog: k, note: null, noteError: null, ...(extra ?? {}) });
+    const has = k => labels.includes(k);
+    const LDESC = { official: "Official label on the group page and in discovery.", scam: "Red warning on the group page. Leaves discovery and search; joining asks to confirm.", impersonation: "Same as Scam, worded as pretending to be someone else." };
+    const labelRows = ["official", "scam", "impersonation"].map(k => {
+      const on = has(k);
+      const blocked = !on && (k === "official" ? (has("scam") || has("impersonation")) : has("official"));
+      const tint = k === "official" ? TINT.info : TINT.bad;
+      return { name: ({ official: "Official", scam: "Scam", impersonation: "Impersonation" })[k], bg: on ? tint[0] : "var(--fill-2)", fg: on ? tint[1] : "var(--muted-foreground)", state: on ? "On" : blocked ? (k === "official" ? "Remove Scam or Impersonation first" : "Remove Official first") : "Off", desc: LDESC[k], cta: on ? "Remove" : "Add", disabled: blocked, cls: on || blocked || k === "official" ? "" : "text-destructive", onClick: act(on ? "remove_label" : "add_" + k, { labelKey: k }) };
+    });
+    const takedown = isUser && !deleted ? (life === "archived" ? { body: "The owner dissolved this group. It’s already read-only.", cta: "Take down group…", cls: "w-full", onClick: null } : takenDown
+      ? { body: "Undoing lets members post again. It comes back to discovery unless it has a Scam or Impersonation label.", cta: "Undo takedown…", cls: "w-full", onClick: act("undo_takedown") }
+      : { body: "Read-only now, leaves discovery and search. Members can read for 30 days, then it’s deleted. You can undo it until then.", cta: "Take down group…", cls: "w-full text-destructive", onClick: act("takedown") }) : null;
+    if (takedown) takedown.disabled = life === "archived";
+    const asideNote = deleted ? "This group is deleted. Its audit stays readable for 1 year from each entry."
+      : isUser ? "Berth doesn’t take over self-built groups. Roles, channels and settings stay with the owner. To act on a member, use Users or a report."
+      : virtual ? "Any action here creates the group first, from the template. Nobody gets added as a member."
+      : "Operators act as admins in every auto and official group without being members. Group actions taken here are logged under your name.";
+
+    // Overrides
+    const ovRows = [];
+    FIELDS.forEach(([section, rows]) => {
+      ovRows.push({ section, field: "", on: false, tpl: "", tplFg: "", tplDeco: "none", val: "", valFg: "", valWeight: 400, bg: "transparent", clear: null, clearLabel: "" });
+      rows.forEach(([field, key, tpl, val]) => {
+        const on = val !== null && !virtual;
+        ovRows.push({ section: "", field, on, tpl, tplFg: on ? "var(--muted-foreground)" : "var(--foreground)", tplDeco: on ? "line-through" : "none", val: on ? val : "Follows template", valFg: on ? "var(--foreground)" : "var(--muted-foreground)", valWeight: on ? 600 : 400, bg: on ? "color-mix(in oklch, var(--info) 5%, transparent)" : "transparent", clear: on && canWrite ? act("clear_override", { clearField: [field, tpl, val] }) : null, clearLabel: `Clear override: ${field}` });
+      });
+    });
+
+    // Moderators / Roles
+    const people = isUser
+      ? { title: "Roles", body: "Read-only. Berth doesn’t appoint or remove staff in self-built groups.", canAppoint: false, rows: ROLES, revoke: false, empty: "" }
+      : { title: "Moderators", body: "Community members you appoint. They can remove and hold messages, time out for up to 7 days and handle this group’s reports.", canAppoint: canWrite && !virtual && life !== "archived", rows: virtual || deleted ? [] : MODS, revoke: canWrite && life !== "archived", empty: virtual ? "A virtual group has no members yet. Moderators can be appointed once people join." : deleted ? "No members left." : "" };
+    const peopleRows = people.rows.map((m, i, a) => ({ name: m[0], handle: m[1], initials: m[2], avatar: m[3], role: m[4], by: isUser ? m[5] : `Appointed by ${m[5]}`, revoke: people.revoke ? act("revoke", { who: m[1] }) : null, revokeLabel: `Revoke ${m[1]} as moderator`, divider: i < a.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" }));
+
+    const auditSrc = virtual ? [] : isUser ? (takenDown ? AUDIT_USER : AUDIT_USER.slice(2)) : AUDIT_AUTO;
+    const auditRows = auditSrc.map((a, i, arr) => ({ at: a[0], by: a[1], via: a[2], action: a[3], target: a[4], reason: a[5], note: a[6] ? `“${a[6]}”` : "", until: a[7], divider: i < arr.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" }));
+
+    // 弹窗
+    const dialogKey = s.dialog ?? (p.dialog ?? "none");
+    const labelKey = s.labelKey ?? (has("scam") ? "scam" : has("impersonation") ? "impersonation" : "official");
+    const LNAME = { official: "Official", scam: "Scam", impersonation: "Impersonation" };
+    const createFoot = virtual ? " This creates the group first." : "";
+    const ownerFoot = isUser ? "The owner gets a notice with the reason and can appeal within 7 days." : "Logged to the group audit under your name.";
+    const cf = s.clearField ?? ["Slow mode, default channel", "5 s", "30 s"];
+    const tgt = `${G.name}${G.key ? " · " + G.key : ""}`;
+    const D = {
+      add_official: { title: "Add the Official label?", body: "Shows an Official label on the group page and in discovery.", targetLabel: "Group", target: tgt, confirm: "Add label", variant: "primary", foot: "Logged to the group audit under your name." + createFoot },
+      add_scam: { title: "Label this group as Scam?", body: "Members see a red warning at the top. It leaves discovery and search, and joining asks to confirm first.", targetLabel: "Group", target: tgt, confirm: "Add Scam label", variant: "destructive", withReason: true, defReason: "scam", foot: ownerFoot + createFoot },
+      add_impersonation: { title: "Label this group as Impersonation?", body: "Members see a red warning at the top. It leaves discovery and search, and joining asks to confirm first.", targetLabel: "Group", target: tgt, confirm: "Add label", variant: "destructive", withReason: true, defReason: "impersonation", foot: ownerFoot + createFoot },
+      remove_label: { title: `Remove the ${LNAME[labelKey]} label?`, body: labelKey === "official" ? "The Official label disappears from the group page and discovery." : "The warning goes away. It comes back to discovery and search if it isn’t taken down.", targetLabel: "Group", target: tgt, confirm: "Remove label", variant: "primary", foot: "Logged to the group audit under your name." },
+      takedown: { title: `Take down ${G.name}?`, body: "Read-only for everyone right away, gone from discovery and search, and the group page says “Taken down by Berth”. Members can read history for 30 days, then it’s deleted.", targetLabel: "Group", target: `${G.name} · ${G.members} members · owner ${G.owner}`, confirm: "Take down", variant: "destructive", withReason: true, defReason: "scam", foot: "The owner gets a notice and can appeal within 7 days. Roles and settings stay as they are." },
+      undo_takedown: { title: "Undo the takedown?", body: "Members can post again and the deletion is cancelled. Labels stay as they are.", targetLabel: "Group", target: `${G.name} · taken down Nov 12 by Ana Ruiz`, confirm: "Undo takedown", variant: "primary", foot: "Logged to the group audit under your name." },
+      override: { title: "Override a template field", body: "This group stops following the template for this field until you clear it.", targetLabel: "Group", target: tgt, confirm: "Save override", variant: "primary", fieldPicker: true, foot: "Takes effect in this group right away. Logged to the group audit." + createFoot },
+      clear_override: { title: "Clear this override?", body: `The field goes back to the template value and follows future template changes.`, targetLabel: cf[0], target: `${cf[2]} → ${cf[1]} (template)`, confirm: "Clear override", variant: "primary", foot: "Logged to the group audit under your name." },
+      appoint: { title: "Appoint a moderator", body: "They can remove and hold messages, time out for up to 7 days and handle this group’s reports. They can’t ban or change settings.", targetLabel: "Group", target: tgt, confirm: "Appoint", variant: "primary", userPicker: true, foot: "Logged to the group audit under your name." },
+      revoke: { title: `Remove ${s.who ?? "@lena"} as moderator?`, body: "They stay a member and lose moderator tools right away.", targetLabel: "Moderator", target: `${s.who ?? "@lena"} in ${G.name}`, confirm: "Revoke", variant: "destructive", foot: "They get a notice. Logged to the group audit under your name." },
+    };
+    let dl = D[dialogKey] ?? null;
+    if (!canWrite) dl = null;
+    if (dl && ["takedown", "undo_takedown"].includes(dialogKey) && !isUser) dl = null;
+    if (dl && ["override", "clear_override"].includes(dialogKey) && !auto) dl = null;
+    if (dl && ["appoint", "revoke"].includes(dialogKey) && (isUser || virtual)) dl = null;
+    const note = s.note ?? "";
+    const noteError = s.noteError ?? !!(p.noteError ?? false);
+    const DONE = { add_official: "Official label added.", add_scam: "Scam label added.", add_impersonation: "Impersonation label added.", remove_label: "Label removed.", takedown: "Group taken down.", undo_takedown: "Takedown undone.", override: "Override saved.", clear_override: "Override cleared.", appoint: "Moderator appointed.", revoke: "Moderator removed." };
+    const fieldOptions = [];
+    FIELDS.forEach(([, rows]) => rows.forEach(([field, key]) => fieldOptions.push({ value: key, label: field })));
+
+    return {
+      theme: berthWebTheme(this), role: p.role ?? "lead",
+      g: { name: G.name, subtitle: virtual ? `${G.key} · not created yet` : `${G.key ? G.key + " · " : ""}${G.id}`, facts },
+      headerLeading: React.createElement("a", { href: "web-ops-groups.dc.html", "aria-label": "Back to groups", title: "Back to groups", style: { width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "var(--radius-control)", color: "var(--muted-foreground)" } },
+        React.createElement("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d: "m15 18-6-6 6-6" }))),
+      banner: has("scam") ? "Members see: “Berth flagged this group as a likely scam. Never send funds or share your seed phrase.”" : has("impersonation") ? "Members see: “Berth flagged this group for pretending to be someone else.”" : "",
+      tabs: TABS.map(([k, label]) => ({ label, count: COUNT[k] ?? "", on: k === tab, bg: k === tab ? "var(--fill)" : "transparent", fg: k === tab ? "var(--foreground)" : "var(--muted-foreground)", pick: () => this.setState({ tab: k }) })),
+      isOverview: tab === "overview", isOverrides: tab === "overrides", isPeople: tab === "moderators", isAudit: tab === "audit",
+      life: lifeBlock, showStats: !deleted, stats,
+      bindings: deleted ? null : bindings, bindNote: virtual ? "Worked out from Hyperliquid markets. Saved when the group is created." : outcomeClosed ? "Closed when the group was archived." : "A market points to exactly one group.",
+      canWrite, ovTitle: virtual ? `${G.tpl ?? "Template"} · nothing overridden` : `${G.tpl ?? "Template"} · ${nOverridden} of ${fieldOptions.length} fields overridden`, ovTemplateCol: G.tpl ? G.tpl.replace(" template", "") : "Template", ovRows,
+      askOverride: act("override"), askAppoint: act("appoint"),
+      people: { title: people.title, body: people.body, canAppoint: people.canAppoint, hasRows: peopleRows.length > 0, rows: peopleRows, empty: people.empty },
+      auditRows: auditRows.length ? auditRows : null, auditEmpty: auditRows.length === 0,
+      labels: labelRows, takedown, asideNote,
+      dlg: dl ? { ...dl, withReason: !!dl.withReason, fieldPicker: !!dl.fieldPicker, userPicker: !!dl.userPicker } : null,
+      reason: s.reason ?? (dl && dl.defReason ? dl.defReason : "scam"), pickReason: v => this.setState({ reason: v }),
+      reasons: REASONS.map(([value, label]) => ({ value, label })),
+      ovField: s.ovField ?? "joinCooldownSeconds", pickField: v => this.setState({ ovField: v }), fieldOptions,
+      note, onNote: e => this.setState({ note: e && e.target ? e.target.value : "", noteError: false }),
+      noteError, noteInvalid: noteError ? "true" : undefined,
+      closeDlg: () => this.setState({ dialog: "none", noteError: false }),
+      confirm: () => { if (!note.trim()) { this.setState({ noteError: true }); return; } this.setState({ dialog: "none", toast: DONE[dialogKey] }); },
+      toast: !!(s.toast ?? ((p.toast ?? "none") === "done")), toastText: s.toast ?? "Scam label added.",
+    };
+  }
+}
+</script>
+</body>
+</html>

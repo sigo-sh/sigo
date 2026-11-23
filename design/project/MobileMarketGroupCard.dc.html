@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · MarketGroupCard</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div role="group" aria-label="{{ aria }}" style="{{ card }}"><div style="{{ head }}"><span aria-hidden="true" style="{{ avWrap }}"><sc-if value="{{ isAsset }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileCoin" sym="{{ name }}" size="{{ avSize }}" hint-size="36px,36px"></dc-import></sc-if><sc-if value="{{ isOutcome }}" hint-placeholder-val="{{ false }}"><span style="{{ ocAv }}"><dc-import name="MobileIcon" icon-name="stats-chart-outline" size="{{ ocIcon }}" color="var(--foreground)" hint-size="18px,18px"></dc-import></span></sc-if><span style="{{ badge }}"><dc-import name="MobileIcon" icon-name="checkmark-circle" size="{{ badgeIcon }}" color="var(--info)" hint-size="14px,14px"></dc-import></span></span><sc-if value="{{ isVirtual }}" hint-placeholder-val="{{ false }}"><span style="{{ virtualText }}"><span style="{{ nameStyle }}">{{ groupName }}</span><span style="{{ virtualSuffix }}">&nbsp;group · No one yet</span></span></sc-if><sc-if value="{{ isLanded }}" hint-placeholder-val="{{ true }}"><span style="{{ col }}"><span style="{{ nameRow }}"><span style="{{ nameStyle }}">{{ name }}</span><sc-if value="{{ isArchived }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileTag" label="Archived" hint-size="58px,18px"></dc-import></sc-if></span><span style="{{ meta }}"><span>{{ members }}</span><sc-if value="{{ showOnline }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><span style="{{ onlineDot }}"></span><span>{{ online }}</span></sc-if></span></span></sc-if><sc-if value="{{ hasMentions }}" hint-placeholder-val="{{ false }}"><span aria-label="{{ mentionsAria }}" style="{{ mentionPill }}">{{ mentionsLabel }}</span></sc-if><dc-import name="MobileButton" variant="{{ btnVariant }}" size="small" label="{{ btnLabel }}" hint-size="64px,28px"></dc-import></div><sc-if value="{{ showMessage }}" hint-placeholder-val="{{ true }}"><div style="{{ msgRow }}"><sc-if value="{{ blocked }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIcon" icon-name="ban-outline" size="14" color="var(--muted-foreground)" hint-size="14px,14px"></dc-import><span style="{{ msgText }}">Blocked user</span></sc-if><sc-if value="{{ notBlocked }}" hint-placeholder-val="{{ true }}"><span style="{{ msgText }}"><span style="{{ senderStyle }}">{{ sender }}: </span>{{ body }}</span></sc-if><span style="{{ timeStyle }}">{{ time }}</span></div></sc-if></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": null, "props": {"blocked": "boolean", "guest": "boolean", "joined": "boolean", "kind": ["asset", "outcome"], "photo": "boolean", "state": ["active", "virtual", "archived"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"state": {"editor": "enum", "options": ["active", "virtual", "archived"], "default": "active"}, "kind": {"editor": "enum", "options": ["asset", "outcome"], "default": "asset"}, "groupName": {"editor": "text", "default": "BTC"}, "members": {"editor": "text", "default": "12,480 members"}, "online": {"editor": "text", "default": "312 online"}, "sender": {"editor": "text", "default": "kai"}, "message": {"editor": "text", "default": "Funding flipped negative again. Shorts are paying now."}, "time": {"editor": "text", "default": "2m"}, "photo": {"editor": "boolean", "default": false}, "blocked": {"editor": "boolean", "default": false}, "joined": {"editor": "boolean", "default": false}, "mentions": {"editor": "int", "default": 0, "min": 0, "max": 99}, "guest": {"editor": "boolean", "default": false}, "$preview": {"width": 370, "height": 96}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/screens/messages/group/MarketGroupCard.tsx — 市场群嵌入预览（ADR-0284 §1 §3 §7，BERTH-2316）：交易屏（perp / spot / outcome）
+    // 盘口 / 下单两列之下、outcome 详情屏 Your position 与 About 之间。整卡可点进群页（访客只读）；右侧主按钮 = 未加入 Join（未登录 Log in to join）/
+    // 已加入 Open + @ 数（客户端用收件箱条目合成）/ 归档 Open（只读，不能加入）。state=virtual = 虚群一行邀请，不画消息行（§7）。
+    // 头像按 BERTH-2315 第 1 批裁决：自动群 = 币种图标（outcome = 图表方块）+ 官方角标。消息行 = 默认频道最新一条 + 相对时间（沉寂群照常显示，如 3d）；
+    // 群名调节项叫 groupName（dc-import 的 name 是保留属性，传不进来）；纯图片消息只给 Photo 占位；我屏蔽的人折叠为 Blocked user（ADR-0281 §7）
+    const p = this.props;
+    const state = p.state ?? 'active';
+    const virtual = state === 'virtual';
+    const archived = state === 'archived';
+    const joined = !!p.joined && !virtual;
+    const mentions = joined ? Math.max(0, Number(p.mentions ?? 0) || 0) : 0;
+    const outcome = (p.kind ?? 'asset') === 'outcome';
+    const av = virtual ? 28 : 36;
+    const blocked = !!p.blocked;
+    const name = p.groupName || 'BTC';
+    return {
+      name, groupName: name, aria: name + ' group' + (archived ? ' · Archived' : '') + ' · Official',
+      isAsset: !outcome, isOutcome: outcome, isVirtual: virtual, isLanded: !virtual, isArchived: archived,
+      avSize: av, ocIcon: virtual ? 15 : 18, badgeIcon: virtual ? 12 : 14,
+      members: p.members ?? '12,480 members', online: p.online ?? '312 online', showOnline: !archived,
+      sender: p.sender ?? 'kai', body: p.photo ? 'Photo' : (p.message ?? 'Funding flipped negative again. Shorts are paying now.'), time: p.time ?? '2m',
+      blocked, notBlocked: !blocked, showMessage: !virtual,
+      hasMentions: mentions > 0, mentionsLabel: '@' + mentions, mentionsAria: mentions + ' mentions',
+      btnVariant: joined || archived ? 'surface' : 'accent', btnLabel: joined || archived ? 'Open' : (p.guest ? 'Log in to join' : 'Join'),
+      card: css({ display: 'flex', 'flex-direction': 'column', gap: virtual ? 0 : '10px', padding: virtual ? '10px 12px' : '12px', 'border-radius': '14px', background: 'var(--card)', color: 'var(--foreground)', 'font-family': SANS }),
+      head: css({ display: 'flex', 'align-items': 'center', gap: '10px' }),
+      avWrap: css({ position: 'relative', width: av + 'px', height: av + 'px', 'flex-shrink': 0 }),
+      ocAv: css({ width: av + 'px', height: av + 'px', 'border-radius': '10px', background: 'var(--fill)', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }),
+      badge: css({ position: 'absolute', right: '-3px', bottom: '-3px', width: (virtual ? 15 : 17) + 'px', height: (virtual ? 15 : 17) + 'px', 'border-radius': '999px', background: 'var(--card)', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }),
+      col: css({ flex: 1, 'min-width': 0, display: 'flex', 'flex-direction': 'column', gap: '2px' }),
+      nameRow: css({ display: 'flex', 'align-items': 'center', gap: '6px', 'min-width': 0 }),
+      nameStyle: css({ 'font-size': '15px', 'line-height': '20px', 'font-weight': 700, overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }),
+      virtualText: css({ flex: 1, 'min-width': 0, display: 'flex', 'white-space': 'nowrap', 'font-size': '15px', 'line-height': '20px' }),
+      virtualSuffix: css({ 'flex-shrink': 0, color: 'var(--muted-foreground)' }),
+      meta: css({ display: 'flex', 'align-items': 'center', gap: '5px', 'font-size': '12px', 'line-height': '16px', color: 'var(--muted-foreground)', 'white-space': 'nowrap' }),
+      onlineDot: css({ width: '6px', height: '6px', 'border-radius': '999px', background: 'var(--long)' }),
+      mentionPill: css({ 'flex-shrink': 0, padding: '1px 7px', 'border-radius': '999px', background: 'var(--info)', color: 'var(--on-fill)', 'font-size': '12px', 'line-height': '16px', 'font-weight': 700 }),
+      msgRow: css({ display: 'flex', 'align-items': 'center', gap: '6px', 'padding-top': '10px', 'border-top': '1px solid var(--hair)' }),
+      msgText: css({ flex: 1, 'min-width': 0, overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap', 'font-size': '14px', 'line-height': '18px', color: 'var(--muted-foreground)' }),
+      senderStyle: css({ color: 'var(--foreground)', 'font-weight': 600 }),
+      timeStyle: css({ 'flex-shrink': 0, 'font-size': '12px', 'line-height': '16px', color: 'var(--text-3)' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

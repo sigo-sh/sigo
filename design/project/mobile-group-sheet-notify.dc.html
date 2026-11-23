@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Group · Notifications</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<!-- 背景 = 群页（入口是群页头部铃铛）；私密群示例用 Funding Flippers，公开群用 ETH -->
+<div style="position: absolute; inset: 0; z-index: 0; pointer-events: none"><dc-import name="mobile-group" theme="{{ theme }}" group="{{ bgGroup }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-group.dc.html" aria-label="Close" style="position: absolute; inset: 0; z-index: 1; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" aria-label="Notifications" style="box-shadow: var(--elevation-modal); position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 820px; overflow-y: auto; scrollbar-width: none; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative; "><dc-import name="MobileSheetHeader" title="Notifications" hint-size="100%,52px"></dc-import><a href="mobile-group.dc.html" aria-label="Close Notifications" style="position: absolute; right: 0; top: 0; width: 64px; height: 52px"></a></div>
+<div style="padding: 0 16px; display: flex; flex-direction: column; gap: 8px">
+<span style="padding: 4px 4px 0; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-3)">Notify me about</span>
+<!-- 通知级别单选（ADR-0281 §6）：公开群 mentions / none，私密群多 all；选中即提交并关 sheet。每档一行说明（稿新增） -->
+<div role="radiogroup" aria-label="Notify me about" style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><sc-for list="{{ levels }}" as="v" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{ v.selected }}" onClick="{{ v.pick }}" style="{{ v.rowStyle }}"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; line-height: 21px; font-weight: 600">{{ v.label }}</span><span style="font-size: 13px; line-height: 17px; color: var(--text-3)">{{ v.sub }}</span></span><sc-if value="{{ v.selected }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIcon" icon-name="checkmark" size="18" color="var(--primary)" hint-size="18px,18px"></dc-import></sc-if></button></sc-for></div>
+<!-- 限时静音：到期前按 none（推送、角标、列表样式都按 none）；静音中只剩 Unmute + 到期时刻 -->
+<div style="margin-top: 16px; border-radius: var(--rad-card); background: var(--card); overflow: hidden"><sc-for list="{{ muteRows }}" as="r" hint-placeholder-count="2"><div style="position: relative"><dc-import name="MobileSettingsRow" label="{{ r.label }}" sub="{{ r.sub }}" value="" control="none" last="{{ r.last }}" destructive="{{ no }}" hint-size="100%,52px"></dc-import><a href="mobile-group.dc.html" aria-label="{{ r.label }}" style="position: absolute; inset: 0"></a></div></sc-for></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "visibility": {"editor": "enum", "options": ["private", "public"], "default": "private"}, "notify": {"editor": "enum", "options": ["all", "mentions", "none"], "default": "mentions"}, "muted": {"editor": "boolean", "default": false}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  state = { pick: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props;
+    const priv = (p.visibility ?? 'private') === 'private';
+    let notify = this.state.pick ?? p.notify ?? 'mentions';
+    if (!priv && notify === 'all') notify = 'mentions';
+    const muted = !!p.muted;
+    const levels = [
+      ...(priv ? [['all', 'All messages', 'Every message, bundled into one alert a minute']] : []),
+      ['mentions', 'Mentions and replies', 'Default. Other new messages show as a dot'],
+      ['none', 'Nothing', 'No alerts. @ mentions still show a count'],
+    ];
+    return {
+      theme: berthTheme(this), yes: true, no: false, bgGroup: priv ? 'Funding Flippers' : 'ETH',
+      levels: levels.map(([k, label, sub], i) => ({ label, sub, selected: k === notify, pick: () => this.setState({ pick: k }),
+        rowStyle: 'width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 11px 16px; border: none; background: transparent; color: var(--foreground); text-align: left; font: inherit; cursor: pointer' + (i < levels.length - 1 ? '; box-shadow: inset 0 -0.5px 0 var(--hair)' : '') })),
+      muteRows: muted ? [{ label: 'Unmute', sub: 'Muted until 14:30', last: true }] : [{ label: 'Mute for 1 hour', sub: '', last: false }, { label: 'Mute for 8 hours', sub: '', last: true }],
+    };
+  }
+}
+</script>
+</body>
+</html>

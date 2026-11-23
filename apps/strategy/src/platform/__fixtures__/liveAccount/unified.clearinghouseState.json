@@ -1,0 +1,73 @@
+{
+  "_source": "HL testnet /info type=clearinghouseState, unifiedAccount 账户, 2026-11-06 取样, 地址已脱敏",
+  "request": {
+    "type": "clearinghouseState",
+    "user": "0x0000000000000000000000000000000000000001"
+  },
+  "response": {
+    "marginSummary": {
+      "accountValue": "4.701925",
+      "totalNtlPos": "34.81172",
+      "totalRawUsd": "-30.109795",
+      "totalMarginUsed": "3.574475"
+    },
+    "crossMarginSummary": {
+      "accountValue": "2.2549",
+      "totalNtlPos": "22.549",
+      "totalRawUsd": "-20.2941",
+      "totalMarginUsed": "1.12745"
+    },
+    "crossMaintenanceMarginUsed": "0.45098",
+    "withdrawable": "0.0",
+    "assetPositions": [
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "BTC",
+          "szi": "0.00016",
+          "leverage": {
+            "type": "isolated",
+            "value": 5,
+            "rawUsd": "-9.815695"
+          },
+          "entryPx": "76656.0",
+          "positionValue": "12.26272",
+          "unrealizedPnl": "-0.00224",
+          "returnOnEquity": "-0.0009131705",
+          "liquidationPx": "62124.6518987342",
+          "marginUsed": "2.447025",
+          "maxLeverage": 40,
+          "cumFunding": {
+            "allTime": "0.0",
+            "sinceOpen": "0.0",
+            "sinceChange": "0.0"
+          }
+        }
+      },
+      {
+        "type": "oneWay",
+        "position": {
+          "coin": "ETH",
+          "szi": "0.01",
+          "leverage": {
+            "type": "cross",
+            "value": 20
+          },
+          "entryPx": "1549.2",
+          "positionValue": "22.549",
+          "unrealizedPnl": "7.057",
+          "returnOnEquity": "9.1105086496",
+          "liquidationPx": null,
+          "marginUsed": "1.12745",
+          "maxLeverage": 25,
+          "cumFunding": {
+            "allTime": "-3.232543",
+            "sinceOpen": "-3.232543",
+            "sinceChange": "-3.232543"
+          }
+        }
+      }
+    ],
+    "time": 1793968464911
+  }
+}

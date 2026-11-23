@@ -1,0 +1,32 @@
+# SIGLA-571 fixed-input trade journey（BTC 永续）。真实壳共用流程：进入订单确认后取消；回放服务器禁止 exchange 写入。
+# 与旧 journey.yaml 的两处差异：
+#   ① 不用 --settle——回放 fixture 每 100ms 推行情，UI 永不静止，settle 预算必然耗满；一律用显式 wait。
+#   ② 输入前先等订单簿行渲染出来当数据门；字段仅"存在"时其受控值可能还是 0.00，此时输入会被 re-render 覆盖。
+context platform=ios device="iPhone 17" kind=simulator theme=unknown
+open "pro.sigla.mobile.testnet" "sigla-testnet://market/BTC"
+wait "id=\"order-price-input\"" 30000
+wait "id=\"trade-order-book-price-ask-58649\"" 30000
+fill "id=\"order-price-input\"" "58000"
+wait "id=\"order-price-input\" value=\"58000\"" 5000
+click "id=\"trade-order-book-last\""
+# 点 ask 档价格格回填价格
+click "id=\"trade-order-book-price-ask-58649\""
+wait "id=\"order-price-input\" value=\"58649\"" 5000
+click "id=\"trade-settings-trigger\""
+wait "id=\"trade-settings-sheet\"" 5000
+swipe 180 241 180 700
+wait "absent" "id=\"trade-settings-sheet\"" 5000
+click "id=\"trade-settings-trigger\""
+wait "id=\"trade-settings-sheet\"" 5000
+screenshot "${EVIDENCE}-sheet-reopened.png"
+swipe 180 241 180 700
+wait "absent" "id=\"trade-settings-sheet\"" 5000
+fill "id=\"order-size-input\"" "0.01"
+click "id=\"trade-order-book-last\""
+click "id=\"order-submit\""
+wait "id=\"order-confirm-sheet\"" 10000
+screenshot "${EVIDENCE}-order-confirmation.png"
+# 确认 sheet 已无关闭按钮（4d3681000 照稿删除）：同 trade-settings-sheet，下滑关闭。
+swipe 180 506 180 800
+wait "absent" "id=\"order-confirm-sheet\"" 5000
+close

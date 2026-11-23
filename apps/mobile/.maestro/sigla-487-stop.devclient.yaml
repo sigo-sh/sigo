@@ -1,0 +1,111 @@
+# SIGLA-487：Stop Market trigger direction 逐侧反馈。合法 Buy 只打开 confirmation。
+name: SIGLA-487 Stop direction
+appId: pro.sigla.mobile.testnet
+---
+- runFlow: subflows/sigla-487-dual-english-setup.yaml
+- openLink: "sigla-testnet://market/BTC"
+- extendedWaitUntil:
+    visible:
+      id: "order-submit-buy"
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-reduce-only"
+    direction: DOWN
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "order-reduce-only"
+        text: ".*checkbox, checked.*"
+    commands:
+      - tapOn:
+          id: "order-reduce-only"
+          point: "5%,50%"
+- scrollUntilVisible:
+    element:
+      id: "order-size-input"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.001"
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopMarket"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopMarket"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "order-trigger-price-input"
+    timeout: 10000
+- tapOn:
+    id: "order-trigger-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "99999"
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopMarket"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopMarket"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "order-submit-buy"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "order-submit-sell"
+    text: ".*Stop Sell trigger price must be below the mark price.*"
+    enabled: false
+- assertVisible:
+    id: "order-submit-buy"
+    text: ".*Buy / Long.*"
+    enabled: true
+- assertNotVisible:
+    id: "order-confirm-sheet"
+- tapOn:
+    id: "order-submit-buy"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: sigla-487-06-stop-direction-and-legal-buy-confirm
+# 止于 confirmation，不点击 Confirm。

@@ -1,0 +1,53 @@
+--- a/ios/TrueSheetViewController.mm
++++ b/ios/TrueSheetViewController.mm
+@@ -26,6 +26,26 @@
+ #import <react/renderer/components/TrueSheetSpec/Props.h>
+ 
+ using namespace facebook::react;
++
++// [DEBUG-sheet-keyboard] 仅用于诊断，不进入正式依赖补丁。
++static void SiglaKeyboardProbe(NSString *event) {
++  NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/sheet-keyboard.ndjson"];
++  NSDictionary *value = @{@"event": event, @"time": @(CACurrentMediaTime() * 1000)};
++  NSData *data = [NSJSONSerialization dataWithJSONObject:value options:0 error:nil];
++  FILE *file = fopen(path.UTF8String, "a");
++  if (file) { fwrite(data.bytes, 1, data.length, file); fputc('\n', file); fclose(file); }
++}
++static void SiglaInstallKeyboardProbe(void) {
++  static dispatch_once_t once;
++  dispatch_once(&once, ^{
++    for (NSString *name in @[UIKeyboardWillShowNotification, UIKeyboardDidShowNotification, UIKeyboardWillHideNotification, UIKeyboardDidHideNotification]) {
++      [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
++        SiglaKeyboardProbe(note.name);
++      }];
++    }
++  });
++}
++
+ 
+ // iOS 26 的非交互 dismissal 会暂停触摸分发；用公共转场协议驱动同一张原生 sheet。
+ // 关闭中的 sheet 仍挡住自身可见区域；其余区域放行。按 presentation layer 实时换算，避免模型帧已在终点造成穿透。
+@@ -229,6 +249,7 @@
+ 
+ - (instancetype)init {
+   if (self = [super initWithNibName:nil bundle:nil]) {
++    SiglaInstallKeyboardProbe();
+     _detents = @[ @0.5, @1 ];
+     if ([self useDismissInteractionWorkaround]) self.transitioningDelegate = self;
+     _detentBackgrounds = @[];
+@@ -1066,6 +1087,7 @@
+ - (void)emitWillDismissEvents {
+   if (self.isBeingDismissed && !_isWillDismissEmitted) {
+     _isWillDismissEmitted = YES;
++    SiglaKeyboardProbe(@"sheetWillDismiss");
+     _dimView.userInteractionEnabled = NO;
+ 
+     // 确认关闭时仅结束本 sheet 的输入，让键盘与退出转场一起开始；不影响父 sheet 的焦点恢复。
+@@ -1089,6 +1111,7 @@
+ 
+ - (void)emitDidDismissEvents {
+   if (self.isBeingDismissed) {
++    SiglaKeyboardProbe(@"sheetDidDismiss");
+     [self restoreWindowAccessibilityElements];
+     _isPresented = NO;
+     _timedDismissInteraction = nil;

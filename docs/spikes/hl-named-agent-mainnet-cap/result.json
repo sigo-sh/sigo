@@ -1,0 +1,951 @@
+{
+  "master": "0x7FEA6971Eb1663623690Edbb779a05DD9440d824",
+  "spikeNames": ["sigla-irhdkf", "txyz_true.agent", "sigla-rpf3hy"],
+  "log": [
+    {
+      "at": "2026-10-28T02:01:27.845Z",
+      "step": "master",
+      "address": "0x7FEA6971Eb1663623690Edbb779a05DD9440d824",
+      "phase": "all"
+    },
+    {
+      "at": "2026-10-28T02:01:29.420Z",
+      "step": "master:funds",
+      "perps": {
+        "accountValue": "6.661971",
+        "totalNtlPos": "12.28521",
+        "totalRawUsd": "-5.623239",
+        "totalMarginUsed": "1.365023"
+      },
+      "spot": [
+        {
+          "coin": "USDC",
+          "token": 0,
+          "total": "25.59589412",
+          "hold": "6.253423",
+          "entryNtl": "0.0"
+        },
+        {
+          "coin": "HYPE",
+          "token": 150,
+          "total": "0.19962433",
+          "hold": "0.0",
+          "entryNtl": "17.92673296"
+        },
+        {
+          "coin": "+71770",
+          "total": "4.0",
+          "hold": "0.0",
+          "entryNtl": "1.46"
+        },
+        {
+          "coin": "+71771",
+          "total": "2.0",
+          "hold": "0.0",
+          "entryNtl": "1.22098"
+        },
+        {
+          "coin": "+71801",
+          "total": "11.0",
+          "hold": "0.0",
+          "entryNtl": "9.98118"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:29.647Z",
+      "step": "before:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xdcdc952e82f341763dcec77dac6b9558c561e9b9",
+          "validUntil": 1796827019961,
+          "validUntilIso": "2026-12-09T14:36:59.961Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:29.647Z",
+      "step": "before:summary",
+      "foreign": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xdcdc952e82f341763dcec77dac6b9558c561e9b9",
+          "validUntilIso": "2026-12-09T14:36:59.961Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:30.619Z",
+      "step": "cap:1",
+      "agentName": "sigla-irhdkf valid_until 1793160089648",
+      "agentAddress": "0xe7371EB130f4FD7d48c05c863ACAB92b1499D81B",
+      "validUntilIso": "2026-10-28T04:01:29.648Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Too many extra agents for cumulative volume traded. Current limit is 3",
+        "response": {
+          "status": "err",
+          "response": "Too many extra agents for cumulative volume traded. Current limit is 3"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:01:31.933Z",
+      "step": "cap:1:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xdcdc952e82f341763dcec77dac6b9558c561e9b9",
+          "validUntil": 1796827019961,
+          "validUntilIso": "2026-12-09T14:36:59.961Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:31.934Z",
+      "step": "cap:1:evicted",
+      "evicted": []
+    },
+    {
+      "at": "2026-10-28T02:01:31.935Z",
+      "step": "cap:rejected",
+      "attempt": 1,
+      "namedOnChain": 3
+    },
+    {
+      "at": "2026-10-28T02:01:31.936Z",
+      "step": "cap:summary",
+      "rejectedAt": 1,
+      "accepted": 0,
+      "maxNew": 8
+    },
+    {
+      "at": "2026-10-28T02:01:32.158Z",
+      "step": "replace:before:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xdcdc952e82f341763dcec77dac6b9558c561e9b9",
+          "validUntil": 1796827019961,
+          "validUntilIso": "2026-12-09T14:36:59.961Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:33.029Z",
+      "step": "replace:when-full",
+      "agentName": "txyz_true.agent valid_until 1793160092161",
+      "agentAddress": "0xb506efDfe5268e3292090F49eb149c51e2206239",
+      "validUntilIso": "2026-10-28T04:01:32.161Z",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:01:34.359Z",
+      "step": "replace:after:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xb506efdfe5268e3292090f49eb149c51e2206239",
+          "validUntil": 1793160092161,
+          "validUntilIso": "2026-10-28T04:01:32.161Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:34.360Z",
+      "step": "replace:diff",
+      "ok": true,
+      "name": "txyz_true.agent",
+      "oldGone": true,
+      "newPresent": true
+    },
+    {
+      "at": "2026-10-28T02:01:35.217Z",
+      "step": "vu:none",
+      "agentName": "txyz_true.agent",
+      "agentAddress": "0xC7F4D80e48884354E7f7D6b37EE80fe41BEd5755",
+      "validUntilIso": null,
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "User has pending agent removal",
+        "response": {
+          "status": "err",
+          "response": "User has pending agent removal"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:01:36.551Z",
+      "step": "vu:none:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xb506efdfe5268e3292090f49eb149c51e2206239",
+          "validUntil": 1793160092161,
+          "validUntilIso": "2026-10-28T04:01:32.161Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:36.551Z",
+      "step": "vu:none:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": null,
+      "storedIso": "2026-10-28T04:01:32.161Z",
+      "clamped": false
+    },
+    {
+      "at": "2026-10-28T02:01:37.468Z",
+      "step": "vu:180d-1h",
+      "agentName": "txyz_true.agent valid_until 1808701294361",
+      "agentAddress": "0x2D0DA0209368805efa7aF1D16B29C1b0be347452",
+      "validUntilIso": "2027-04-26T01:01:34.361Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "User has pending agent removal",
+        "response": {
+          "status": "err",
+          "response": "User has pending agent removal"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:01:38.783Z",
+      "step": "vu:180d-1h:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xb506efdfe5268e3292090f49eb149c51e2206239",
+          "validUntil": 1793160092161,
+          "validUntilIso": "2026-10-28T04:01:32.161Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:38.784Z",
+      "step": "vu:180d-1h:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": "2027-04-26T01:01:34.361Z",
+      "storedIso": "2026-10-28T04:01:32.161Z",
+      "clamped": true
+    },
+    {
+      "at": "2026-10-28T02:01:39.610Z",
+      "step": "vu:180d+1h",
+      "agentName": "txyz_true.agent valid_until 1808708494361",
+      "agentAddress": "0x5862abE0b31B4502069834e23969dcf274167D9d",
+      "validUntilIso": "2027-04-26T03:01:34.361Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Agent valid_until already expired.",
+        "response": {
+          "status": "err",
+          "response": "Agent valid_until already expired."
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:01:40.927Z",
+      "step": "vu:180d+1h:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xb506efdfe5268e3292090f49eb149c51e2206239",
+          "validUntil": 1793160092161,
+          "validUntilIso": "2026-10-28T04:01:32.161Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:40.928Z",
+      "step": "vu:180d+1h:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": "2027-04-26T03:01:34.361Z",
+      "storedIso": "2026-10-28T04:01:32.161Z",
+      "clamped": true
+    },
+    {
+      "at": "2026-10-28T02:01:41.780Z",
+      "step": "vu:365d",
+      "agentName": "txyz_true.agent valid_until 1824688894361",
+      "agentAddress": "0x80a6ffcbAd962b8ceE03B8923A7bDdECB2E26F8C",
+      "validUntilIso": "2027-10-28T02:01:34.361Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Agent valid_until already expired.",
+        "response": {
+          "status": "err",
+          "response": "Agent valid_until already expired."
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:01:43.099Z",
+      "step": "vu:365d:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xb506efdfe5268e3292090f49eb149c51e2206239",
+          "validUntil": 1793160092161,
+          "validUntilIso": "2026-10-28T04:01:32.161Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:01:43.100Z",
+      "step": "vu:365d:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": "2027-10-28T02:01:34.361Z",
+      "storedIso": "2026-10-28T04:01:32.161Z",
+      "clamped": true
+    },
+    {
+      "at": "2026-10-28T02:01:43.101Z",
+      "step": "cleanup:start",
+      "names": ["sigla-irhdkf", "txyz_true.agent"]
+    },
+    {
+      "at": "2026-10-28T02:01:43.950Z",
+      "step": "cleanup:sigla-irhdkf",
+      "agentName": "sigla-irhdkf valid_until 1793152966103",
+      "agentAddress": "0xCe0dF2c1794142F10aC7a842d2f5cAD1a7598AcE",
+      "validUntilIso": "2026-10-28T02:02:46.103Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Too many extra agents for cumulative volume traded. Current limit is 3",
+        "response": {
+          "status": "err",
+          "response": "Too many extra agents for cumulative volume traded. Current limit is 3"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:01:45.914Z",
+      "step": "cleanup:txyz_true.agent",
+      "agentName": "txyz_true.agent valid_until 1793152966103",
+      "agentAddress": "0xD100605F88D4b3b31127d44b6Fe7cbf0Abe40596",
+      "validUntilIso": "2026-10-28T02:02:46.103Z",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:01:47.016Z",
+      "step": "cleanup:expiresAt",
+      "expiresAtIso": "2026-10-28T02:02:46.103Z"
+    },
+    {
+      "at": "2026-10-28T02:22:52.459Z",
+      "step": "cleanup:pruned",
+      "expiresAtIso": "2026-10-28T02:02:46.103Z",
+      "goneAt": {
+        "sigla-irhdkf": "2026-10-28T02:01:47.256Z"
+      },
+      "stillListed": ["txyz_true.agent"],
+      "pollIntervalSec": 15
+    },
+    {
+      "at": "2026-10-28T02:22:53.241Z",
+      "step": "end:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xd100605f88d4b3b31127d44b6fe7cbf0abe40596",
+          "validUntil": 1793152966103,
+          "validUntilIso": "2026-10-28T02:02:46.103Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:23:44.261Z",
+      "step": "master",
+      "address": "0x7FEA6971Eb1663623690Edbb779a05DD9440d824",
+      "phase": "followup"
+    },
+    {
+      "at": "2026-10-28T02:23:44.264Z",
+      "step": "followup:start"
+    },
+    {
+      "at": "2026-10-28T02:23:45.145Z",
+      "step": "followup:before:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xd100605f88d4b3b31127d44b6fe7cbf0abe40596",
+          "validUntil": 1793152966103,
+          "validUntilIso": "2026-10-28T02:02:46.103Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:23:46.539Z",
+      "step": "followup:expired-slot#1",
+      "agentName": "sigla-rpf3hy valid_until 1793156025145",
+      "agentAddress": "0xd7ef19a9c6aE527a2fe5a9c23093b5944B34927E",
+      "validUntilIso": "2026-10-28T02:53:45.145Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Too many extra agents for cumulative volume traded. Current limit is 3",
+        "response": {
+          "status": "err",
+          "response": "Too many extra agents for cumulative volume traded. Current limit is 3"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:23:47.641Z",
+      "step": "followup:expired-slot:result",
+      "ok": false,
+      "attempts": 1,
+      "waitedMs": 2496
+    },
+    {
+      "at": "2026-10-28T02:23:47.869Z",
+      "step": "followup:slot:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xd100605f88d4b3b31127d44b6fe7cbf0abe40596",
+          "validUntil": 1793152966103,
+          "validUntilIso": "2026-10-28T02:02:46.103Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:23:48.706Z",
+      "step": "followup:vu:180d-1h#1",
+      "agentName": "txyz_true.agent valid_until 1808702627870",
+      "agentAddress": "0x373c97fF2c484A4e2c3ada9e7C883402AD193851",
+      "validUntilIso": "2027-04-26T01:23:47.870Z",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:23:49.808Z",
+      "step": "followup:vu:180d-1h:result",
+      "ok": true,
+      "attempts": 1,
+      "waitedMs": 1938
+    },
+    {
+      "at": "2026-10-28T02:23:50.069Z",
+      "step": "followup:vu:180d-1h:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0x373c97ff2c484a4e2c3ada9e7c883402ad193851",
+          "validUntil": 1808702627870,
+          "validUntilIso": "2027-04-26T01:23:47.870Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:23:50.071Z",
+      "step": "followup:vu:180d-1h:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": "2027-04-26T01:23:47.870Z",
+      "storedIso": "2027-04-26T01:23:47.870Z"
+    },
+    {
+      "at": "2026-10-28T02:23:50.971Z",
+      "step": "followup:vu:180d+1h#1",
+      "agentName": "txyz_true.agent valid_until 1808709827870",
+      "agentAddress": "0x080A4B87B3d5476c6Ac71Ca50a921Ca03b5d0162",
+      "validUntilIso": "2027-04-26T03:23:47.870Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Agent valid_until already expired.",
+        "response": {
+          "status": "err",
+          "response": "Agent valid_until already expired."
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:23:52.074Z",
+      "step": "followup:vu:180d+1h:result",
+      "ok": false,
+      "attempts": 1,
+      "waitedMs": 2002
+    },
+    {
+      "at": "2026-10-28T02:23:52.573Z",
+      "step": "followup:vu:180d+1h:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0x373c97ff2c484a4e2c3ada9e7c883402ad193851",
+          "validUntil": 1808702627870,
+          "validUntilIso": "2027-04-26T01:23:47.870Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:23:52.613Z",
+      "step": "followup:vu:180d+1h:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": "2027-04-26T03:23:47.870Z",
+      "storedIso": "2027-04-26T01:23:47.870Z"
+    },
+    {
+      "at": "2026-10-28T02:23:53.570Z",
+      "step": "followup:vu:365d#1",
+      "agentName": "txyz_true.agent valid_until 1824690227870",
+      "agentAddress": "0xE2C181298F4d4A273d16A85a85C72371730792E9",
+      "validUntilIso": "2027-10-28T02:23:47.870Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Agent valid_until already expired.",
+        "response": {
+          "status": "err",
+          "response": "Agent valid_until already expired."
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:23:54.673Z",
+      "step": "followup:vu:365d:result",
+      "ok": false,
+      "attempts": 1,
+      "waitedMs": 2052
+    },
+    {
+      "at": "2026-10-28T02:23:54.939Z",
+      "step": "followup:vu:365d:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0x373c97ff2c484a4e2c3ada9e7c883402ad193851",
+          "validUntil": 1808702627870,
+          "validUntilIso": "2027-04-26T01:23:47.870Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:23:54.940Z",
+      "step": "followup:vu:365d:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": "2027-10-28T02:23:47.870Z",
+      "storedIso": "2027-04-26T01:23:47.870Z"
+    },
+    {
+      "at": "2026-10-28T02:23:55.927Z",
+      "step": "followup:vu:past-1h#1",
+      "agentName": "txyz_true.agent valid_until 1793150627870",
+      "agentAddress": "0xE79037FB8eccccD5DAAA272FBA2cB2B74da6220f",
+      "validUntilIso": "2026-10-28T01:23:47.870Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "Agent valid_until already expired.",
+        "response": {
+          "status": "err",
+          "response": "Agent valid_until already expired."
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:23:57.029Z",
+      "step": "followup:vu:past-1h:result",
+      "ok": false,
+      "attempts": 1,
+      "waitedMs": 2089
+    },
+    {
+      "at": "2026-10-28T02:23:57.261Z",
+      "step": "followup:vu:past-1h:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0x373c97ff2c484a4e2c3ada9e7c883402ad193851",
+          "validUntil": 1808702627870,
+          "validUntilIso": "2027-04-26T01:23:47.870Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:23:57.261Z",
+      "step": "followup:vu:past-1h:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": "2026-10-28T01:23:47.870Z",
+      "storedIso": "2027-04-26T01:23:47.870Z"
+    },
+    {
+      "at": "2026-10-28T02:23:58.150Z",
+      "step": "followup:vu:none#1",
+      "agentName": "txyz_true.agent",
+      "agentAddress": "0x3ba0698dCBd063102e03CCd8938fF61867624efD",
+      "validUntilIso": null,
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:23:59.252Z",
+      "step": "followup:vu:none:result",
+      "ok": true,
+      "attempts": 1,
+      "waitedMs": 1990
+    },
+    {
+      "at": "2026-10-28T02:23:59.489Z",
+      "step": "followup:vu:none:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0x3ba0698dcbd063102e03ccd8938ff61867624efd",
+          "validUntil": 1800930237958,
+          "validUntilIso": "2027-01-26T02:23:57.958Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T02:23:59.490Z",
+      "step": "followup:vu:none:stored",
+      "name": "txyz_true.agent",
+      "requestedIso": null,
+      "storedIso": "2027-01-26T02:23:57.958Z"
+    },
+    {
+      "at": "2026-10-28T02:24:00.521Z",
+      "step": "followup:cleanup#1",
+      "agentName": "txyz_true.agent valid_until 1793154299490",
+      "agentAddress": "0x05092766FF21945732dEe728AE4C1eD95F56bf75",
+      "validUntilIso": "2026-10-28T02:24:59.490Z",
+      "ok": false,
+      "err": {
+        "name": "ApiRequestError",
+        "message": "User has pending agent removal",
+        "response": {
+          "status": "err",
+          "response": "User has pending agent removal"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:24:05.144Z",
+      "step": "followup:cleanup#2",
+      "agentName": "txyz_true.agent valid_until 1793154299490",
+      "agentAddress": "0xa854e7a22102C223ce8109E52749ffb2616E4611",
+      "validUntilIso": "2026-10-28T02:24:59.490Z",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "at": "2026-10-28T02:24:06.247Z",
+      "step": "followup:cleanup:result",
+      "ok": true,
+      "attempts": 2,
+      "waitedMs": 6757
+    },
+    {
+      "at": "2026-10-28T02:24:06.479Z",
+      "step": "followup:end:extraAgents",
+      "count": 3,
+      "named": 3,
+      "list": [
+        {
+          "name": "Mobile QR",
+          "address": "0x3a56911b3fe51c539ccf68a134955ad27f9f83d6",
+          "validUntil": 1796861711854,
+          "validUntilIso": "2026-12-10T00:15:11.854Z"
+        },
+        {
+          "name": "sigla-agent",
+          "address": "0x94574e683edadc807d5704e555102d5cde71c8f2",
+          "validUntil": 1807673504928,
+          "validUntilIso": "2027-04-14T03:31:44.928Z"
+        },
+        {
+          "name": "txyz_true.agent",
+          "address": "0xa854e7a22102c223ce8109e52749ffb2616e4611",
+          "validUntil": 1793154299490,
+          "validUntilIso": "2026-10-28T02:24:59.490Z"
+        }
+      ]
+    },
+    {
+      "at": "2026-10-28T04:01:02.137Z",
+      "step": "post-prune:new",
+      "agentName": "sigla-ww4hrr valid_until 1793160122135",
+      "agentAddress": "0x5E505a2981f98F1ea47EA4dEd61b316C2bb608A3",
+      "ok": true,
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      },
+      "extraAgentsAfter": ["Mobile QR", "sigla-agent", "sigla-ww4hrr"]
+    }
+  ]
+}

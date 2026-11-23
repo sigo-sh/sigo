@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · PercentSlider</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div role="slider" aria-label="Size percent" aria-valuenow="{{ value }}" style="{{ wrap }}"><div style="{{ track }}"></div><div style="{{ fill }}"></div><span style="{{ handle }}"></span><sc-for list="{{ notches }}" as="n" hint-placeholder-count="5"><span style="{{ n.style }}"></span></sc-for></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "PercentSlider", "props": {"tone": ["neutral", "long", "short"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"value": {"editor": "range", "default": 0, "min": 0, "max": 100, "step": 1}, "tone": {"editor": "enum", "options": ["neutral", "long", "short"], "default": "neutral"}, "$preview": {"width": 240, "height": 47}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/primitives/percent-slider/PercentSlider.tsx — iOS = 系统 Slider（BERTH-1689）：轨道 6 / r3、滑块 37×24 胶囊（iOS 27 实测）；
+    // 滑块同系统：两色恒白、阴影 --elevation-slider-thumb（iOS 模拟器实测，BERTH-1723 / FINDINGS §9）。
+    // 0/25/50/75/100 档位点画在轨道下方（@expo/ui 57 无 ticks），两端各缩进半个滑块与滑块中心对齐
+    const v = Math.max(0, Math.min(100, this.props.value ?? 0));
+    const color = { neutral: 'var(--foreground)', long: 'var(--long)', short: 'var(--short)' }[this.props.tone ?? 'neutral'];
+    const at = (p) => 'calc(' + IOS['slider-thumb-width'] / 2 + 'px + (100% - ' + IOS['slider-thumb-width'] + 'px) * ' + p / 100 + ')';
+    return {
+      value: v,
+      wrap: css({ position: 'relative', height: '47px', width: '100%' }),
+      track: css({ position: 'absolute', left: '0', right: '0', top: '18.5px', height: 'var(--ios-slider-track)', 'border-radius': IOS['slider-track'] / 2 + 'px', background: 'var(--fill)' }),
+      fill: css({ position: 'absolute', left: '0', width: at(v), top: '18.5px', height: 'var(--ios-slider-track)', 'border-radius': IOS['slider-track'] / 2 + 'px', background: color }),
+      handle: css({ position: 'absolute', top: '9.5px', left: 'calc(' + at(v) + ' - ' + IOS['slider-thumb-width'] / 2 + 'px)', width: 'var(--ios-slider-thumb-width)', height: 'var(--ios-slider-thumb-height)', 'border-radius': '999px', background: 'var(--switch-thumb-off)', 'box-shadow': 'var(--elevation-slider-thumb)' }),
+      notches: [0, 25, 50, 75, 100].map((p) => ({ style: css({ position: 'absolute', top: '37px', left: 'calc(' + at(p) + ' - 2px)', width: '4px', height: '4px', 'border-radius': '999px', background: p <= v ? color : 'var(--border)' }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Run backtest</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-strategy" theme="{{ theme }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-strategy.dc.html" aria-label="Close" style="position: absolute; inset: 0; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" data-surface="grouped" aria-label="Run backtest" style="box-shadow: var(--elevation-modal); position: absolute; left: 0; right: 0; top: 64px; bottom: 0; overflow-y: auto; scrollbar-width: none; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative"><dc-import name="MobileSheetHeader" title="Run backtest" cancel="Cancel" close="{{ no }}" hint-size="100%,52px"></dc-import><a href="mobile-strategy.dc.html" aria-label="Cancel" style="position: absolute; left: 16px; top: 4px; width: 72px; height: 44px"></a></div>
+<div style="padding: 0 16px; text-align: center; font-size: 13px; line-height: 17px; color: var(--muted-foreground)">RSI swing · v7</div>
+<div style="padding: 16px 16px 0; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Market</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="Coin" sub="" value="BTC" control="menu" hint-size="100%,52px"></dc-import><div style="display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--hair)"><span style="flex: 1; font-size: 14px; line-height: 18px; font-weight: 600">Interval</span><div style="width: 200px"><dc-import name="MobileSegmented" items="15m,1h,4h,1d" selected="{{ interval }}" on-pick="{{ pickInterval }}" hint-size="100%,32px"></dc-import></div></div><div style="padding: 12px 16px; display: flex; flex-direction: column; gap: 12px"><dc-import name="MobileField" label="Leverage" value="3" unit="×" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Initial capital" value="10,000" unit="USDC" hint-size="100%,52px"></dc-import></div></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Isolated margin, same as paper and live</span></div>
+<div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Parameters</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><div style="padding: 12px 16px; display: flex; flex-direction: column; gap: 12px"><dc-import name="MobileField" label="RSI length" value="14" unit="" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Oversold level" value="30" unit="" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Overbought level" value="70" unit="" hint-size="100%,52px"></dc-import><dc-import name="MobileField" label="Stop loss %" value="3" unit="%" hint-size="100%,52px"></dc-import></div></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">Defaults from v7 · changes aren’t saved as a version</span></div>
+<div style="display: flex; flex-direction: column; gap: 7px"><span style="display: flex; align-items: center; gap: 4px; padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Costs<button type="button" aria-label="About costs" onClick="{{ infoCosts }}" style="flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -6px -5px; border: 0; padding: 0; background: transparent; cursor: pointer"><dc-import name="MobileIcon" icon-name="information-circle-outline" size="13" color="var(--text-3)" hint-size="13px,13px"></dc-import></button></span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="Fee tier" sub="" value="Base · 0.045%" control="menu" hint-size="100%,52px"></dc-import><div style="padding: 12px 16px; display: flex; flex-direction: column; gap: 12px"><dc-import name="MobileField" label="Slippage" value="5" unit="bps" hint-size="100%,52px"></dc-import></div></div></div>
+<div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Range</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 12px"><dc-import name="MobileSegmented" items="1M,3M,6M,1Y,Max" selected="{{ range }}" on-pick="{{ pickRange }}" hint-size="100%,32px"></dc-import><div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Period (UTC)</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 14px; line-height: 18px; font-weight: 600">{{ rangeText }}</span></div></div></div><span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: {{ hintColor }}">{{ rangeHint }}</span></div>
+<sc-if value="{{ isForm }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px"><span style="text-align: center; font-size: 13px; line-height: 17px; color: var(--muted-foreground)"><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-weight: 600; color: var(--foreground)">87</span> of 100 backtests left today</span><div style="position: relative"><dc-import name="MobileButton" label="Run backtest" variant="accent" size="large" full="{{ yes }}" hint-size="100%,50.33px"></dc-import><a href="mobile-strategy-backtest.dc.html" aria-label="Run backtest" style="position: absolute; inset: 0; border-radius: 999px"></a></div><span style="padding: 0 8px; text-align: center; font-size: 12px; line-height: 16px; color: var(--text-3)">Repeat runs reuse the result and don’t count</span></div></sc-if>
+<sc-if value="{{ isQuota }}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 10px"><dc-import name="MobileCallout" tone="warning" title="No backtests left today" body="Resets at 00:00 UTC, in 6 h 12 min." size="md" hint-size="100%,76px"></dc-import><dc-import name="MobileButton" label="Run backtest" variant="accent" size="large" full="{{ yes }}" disabled="{{ yes }}" hint-size="100%,50.33px"></dc-import><span style="padding: 0 8px; text-align: center; font-size: 12px; line-height: 16px; color: var(--text-3)">Repeat runs reuse the result and don’t count</span></div></sc-if>
+</div>
+</div>
+<sc-if value="{{ infoOpen }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; inset: 0; z-index: 60"><dc-import name="MobileInfoSheet" title="{{ infoTitle }}" description="{{ infoText }}" dismiss-href="mobile-strategy-sheet-run-config.dc.html" hint-size="402px,874px"></dc-import></div></sc-if></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "state": {"editor": "enum", "options": ["form", "quota"], "default": "form"}, "info": {"editor": "enum", "options": ["none", "costs"], "default": "none"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+// 可回测区间（行情归档里该币该周期有数据的起点，示例值按 spec §6 实测深度）与相对区间预设（发起时落成具体起止，终点 = 发起时刻）
+const DATA_FROM = { '15m': ['2026-09-20', 'Sep 20, 2026'], '1h': ['2026-04-12', 'Apr 12, 2026'], '4h': ['2024-07-03', 'Jul 3, 2024'], '1d': ['2023-02-26', 'Feb 26, 2023'] };
+const PRESET_FROM = { '1M': ['2026-10-08', 'Oct 8, 2026'], '3M': ['2026-08-08', 'Aug 8, 2026'], '6M': ['2026-05-08', 'May 8, 2026'], '1Y': ['2025-11-08', 'Nov 8, 2025'] };
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // ⓘ 说明（BERTH-2177 文案瘦身）：页面只留标签、数值和一行状态；超过一行的说明收进 ⓘ，点开是 MobileInfoSheet（apps/mobile InfoSheet）。info 调节项可直接看某个话题
+    const INFO = {
+      costs: {"title": "Costs", "text": "Uses your Hyperliquid taker rate. Berth’s builder fee is added on top and listed separately in the report."},
+    };
+    const infoKey = this.state.infoFor === (this.props.info ?? 'none') && this.state.info ? this.state.info : (this.props.info ?? 'none');
+    const openInfo = (k) => () => this.setState({ info: k, infoFor: this.props.info ?? 'none' });
+
+    // 入口：策略页「Run backtest」。运行配置（spec §1）：标的 · 周期（15m / 1h / 4h / 1d）· 杠杆（逐仓，ADR-0244）· 初始资金 · 脚本参数（缺省取版本声明的默认值）·
+    // 成本假设（HL taker 费率档、滑点 bps；builder fee 另计不可改）；改它不产生新版本。区间超出可回测区间时截到可用部分，报告里标 shortened（spec §4）。
+    // 配额：每人每天 100 次（UTC 自然日），命中结果复用不计。state=quota：当天用完，Run 置灰。
+    // 周期与区间段控可点：提示随「可回测区间」实时变化。
+    const interval = this.state.interval ?? '1h';
+    const range = this.state.range ?? '6M';
+    const [dataIso, dataText] = DATA_FROM[interval] ?? DATA_FROM['1h'];
+    const preset = PRESET_FROM[range];
+    const cut = !!preset && preset[0] < dataIso;
+    const from = preset && !cut ? preset[1] : dataText;
+    const quota = (this.props.state ?? 'form') === 'quota';
+    return {
+      theme: berthTheme(this),
+      infoOpen: !!INFO[infoKey], infoTitle: INFO[infoKey] ? INFO[infoKey].title : '', infoText: INFO[infoKey] ? INFO[infoKey].text : '', infoCosts: openInfo('costs'),
+      yes: true, no: false, isForm: !quota, isQuota: quota,
+      interval, range, pickInterval: (v) => this.setState({ interval: v }), pickRange: (v) => this.setState({ range: v }),
+      rangeText: (preset ? preset[1] : dataText) + ' – now',
+      rangeHint: cut ? 'BTC · ' + interval + ' data starts ' + dataText + ', so the report will cover ' + from + ' – now and be marked as shortened.' : 'BTC · ' + interval + ' can be backtested from ' + dataText + '.',
+      hintColor: cut ? 'var(--warning)' : 'var(--text-3)',
+    };
+  }
+}
+</script>
+</body>
+</html>

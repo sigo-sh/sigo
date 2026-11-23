@@ -1,0 +1,78 @@
+{
+  "status": 200,
+  "limit": 500,
+  "how": "code",
+  "op": "forever",
+  "before": {
+    "iso": "8bc04c5f-defd-473e-b0d0-9320b72cb312",
+    "calls": 1
+  },
+  "wallMs": 3155,
+  "error": {
+    "name": "Error",
+    "ctor": "Error",
+    "message": "Worker exceeded CPU time limit.",
+    "overloaded": true
+  },
+  "after": {
+    "iso": "8e2bd105-973e-40c8-9245-44685d53ca26",
+    "calls": 1
+  },
+  "afterFreshStub": {
+    "iso": "8e2bd105-973e-40c8-9245-44685d53ca26",
+    "calls": 2
+  },
+  "sameIsolateAfter": false,
+  "tails": [
+    {
+      "cpuTime": 0,
+      "wallTime": 2,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": [],
+      "fields": [
+        "wallTime",
+        "cpuTime",
+        "truncated",
+        "executionModel",
+        "outcome",
+        "durableObjectId",
+        "preview",
+        "tailAttributes",
+        "scriptTags",
+        "dispatchNamespace",
+        "scriptVersion",
+        "entrypoint",
+        "scriptName",
+        "diagnosticsChannelEvents",
+        "exceptions",
+        "logs",
+        "eventTimestamp",
+        "event"
+      ]
+    },
+    {
+      "cpuTime": 2999,
+      "wallTime": 3148,
+      "outcome": "exceededCpu",
+      "rpcMethod": "forever",
+      "exceptions": ["Error: Worker exceeded CPU time limit."]
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 4,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": []
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 3,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": []
+    }
+  ],
+  "clientWallMs": 3597,
+  "at": "2026-11-01T05:24:11.016Z"
+}

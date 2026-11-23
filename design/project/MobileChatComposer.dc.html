@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · ChatComposer</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="{{ bar }}"><sc-if value="{{ hasFile }}" hint-placeholder-val="{{ false }}"><div style="{{ fileWrap }}"><span style="{{ chip }}"><dc-import name="MobileIcon" icon-name="document-text-outline" size="15" color="{{ chipIcon }}" hint-size="15px,15px"></dc-import><span style="{{ chipName }}">{{ fileName }}</span><span style="{{ chipSize }}">{{ fileSize }}</span><button type="button" aria-label="{{ removeLabel }}" style="{{ chipX }}"><dc-import name="MobileIcon" icon-name="close" size="12" color="var(--text-3)" hint-size="12px,12px"></dc-import></button></span><sc-if value="{{ tooLarge }}" hint-placeholder-val="{{ false }}"><span role="alert" style="{{ errStyle }}">Too large to upload. Files can be up to 25 MB.</span></sc-if><span style="{{ noteStyle }}">Your bot reads uploaded files, and they may show up in the chat. Don’t upload private keys or passwords.</span></div></sc-if><div style="{{ row }}"><span style="{{ box }}"><button type="button" aria-label="Upload a file" style="{{ attachStyle }}"><dc-import name="MobileIcon" icon-name="add-circle-outline" size="22" color="var(--muted-foreground)" hint-size="22px,22px"></dc-import></button><sc-if value="{{ empty }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="{{ ph }}">{{ placeholder }}</span></sc-if><textarea value="{{ value }}" aria-label="{{ placeholder }}" rows="1" onChange="{{ edit }}" style="{{ input }}"></textarea><sc-if value="{{ idle }}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{ sendLabel }}" disabled="{{ empty }}" onClick="{{ send }}" style="{{ roundStyle }}"><dc-import name="MobileIcon" icon-name="arrow-up" size="18" color="{{ sendColor }}" hint-size="18px,18px"></dc-import></button></sc-if></span><sc-if value="{{ busy }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileButton" variant="surface" size="large" left-icon="stop" label="{{ stopLabel }}" hint-size="96px,50.33px"></dc-import></sc-if></div></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "ChatComposer", "props": {"attachment": ["none", "attached", "tooLarge"], "busy": "boolean"}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"placeholder": {"editor": "text", "default": "Message your bot"}, "sendLabel": {"editor": "text", "default": "Send"}, "stopLabel": {"editor": "text", "default": "Stop"}, "busy": {"editor": "boolean", "default": false}, "attachment": {"editor": "enum", "options": ["none", "attached", "tooLarge"], "default": "none"}, "attachmentName": {"editor": "text", "default": "positions.csv"}, "attachmentSize": {"editor": "text", "default": "18 KB"}, "$preview": {"width": 402, "height": 60}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = {}; }
+  renderVals() {
+    // apps/mobile/src/ui/patterns/chat-composer/ChatComposer.tsx — 多行输入 + 发送 / 停止二态；空白草稿时发送键禁用（同 Button lg 的禁用色）
+    // Bot 改版（借鉴 Grok）：控件层 Liquid Glass 胶囊，无自绘阴影（BERTH-1690，canvas 以 backdrop-filter 近似，材质判官是 iOS 27 模拟器；
+    // iOS < 26 App 退回 float 实色 + overlay 阴影），圆形发送键收进框内，无顶部分隔线，外层向上渐隐，自带底部安全区；busy 时右侧 surface Stop 键带 stop 图标
+    const value = this.state.value ?? '';
+    const empty = value.trim() === '';
+    const busy = !!this.props.busy;
+    const text = { 'font-family': SANS, 'font-size': '14px', 'line-height': '18px' };
+    const sendColor = empty ? 'var(--disabled-text)' : 'var(--primary-foreground)';
+    // 上传（Bot 云电脑，BERTH-2212 §3.5）：框内左侧附件键（add-circle-outline，同私信附图入口）→ 上传进工作区；
+    // attachment=attached 输入框上方出附件 chip + 安全提示；tooLarge 超 25 MB 拒绝（chip 描红 + 一行错误）
+    const att = this.props.attachment ?? 'none';
+    const tooLarge = att === 'tooLarge';
+    return {
+      hasFile: att !== 'none', tooLarge, fileName: this.props.attachmentName ?? 'positions.csv', fileSize: this.props.attachmentSize ?? '18 KB', removeLabel: 'Remove ' + (this.props.attachmentName ?? 'positions.csv'),
+      chipIcon: tooLarge ? 'var(--short)' : 'var(--text-3)',
+      fileWrap: css({ display: 'flex', 'flex-direction': 'column', gap: '6px', padding: '0 4px' }),
+      chip: css({ 'align-self': 'flex-start', 'max-width': '100%', 'box-sizing': 'border-box', display: 'inline-flex', 'align-items': 'center', gap: '8px', height: '36px', padding: '0 4px 0 12px', 'border-radius': '18px', background: 'var(--card)', 'box-shadow': tooLarge ? 'inset 0 0 0 1px var(--short)' : 'none', 'font-family': SANS }),
+      chipName: css({ 'min-width': 0, 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis', 'font-size': '14px', 'line-height': '18px', 'font-weight': 600, color: 'var(--foreground)' }),
+      chipSize: css({ 'flex-shrink': 0, 'font-size': '12px', color: 'var(--text-3)' }),
+      chipX: css({ width: '28px', height: '28px', 'flex-shrink': 0, border: 'none', padding: 0, background: 'transparent', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }),
+      errStyle: css({ 'font-family': SANS, 'font-size': '13px', 'line-height': '17px', color: 'var(--short)' }),
+      noteStyle: css({ 'font-family': SANS, 'font-size': '12px', 'line-height': '16px', color: 'var(--text-3)' }),
+      attachStyle: css({ width: '36px', height: '36px', 'flex-shrink': 0, border: 'none', padding: 0, 'margin-left': '-10px', background: 'transparent', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }),
+      row: css({ display: 'flex', 'align-items': 'flex-end', gap: '8px' }),
+      placeholder: this.props.placeholder ?? 'Message your bot', sendLabel: this.props.sendLabel ?? 'Send', stopLabel: this.props.stopLabel ?? 'Stop',
+      value, empty, busy, idle: !busy, sendColor,
+      edit: (e) => this.setState({ value: e.target.value }), send: () => this.setState({ value: '' }),
+      bar: css({ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '20px 16px 34px', background: 'linear-gradient(transparent, var(--background) 45%)' }),
+      box: css({ position: 'relative', flex: 1, 'min-height': '48px', 'box-sizing': 'border-box', 'border-radius': '24px', background: 'color-mix(in oklch, var(--float) 70%, transparent)', 'backdrop-filter': 'blur(24px) saturate(1.8)', 'box-shadow': 'inset 0 0 0 1px var(--hair)', padding: '6px 6px 6px 16px', display: 'flex', 'align-items': 'flex-end', gap: '8px' }),
+      ph: css(Object.assign({ position: 'absolute', left: '50px', right: '50px', top: '15px', color: 'var(--text-3)', 'pointer-events': 'none', 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis' }, text)),
+      input: css(Object.assign({ position: 'relative', display: 'block', flex: 1, 'min-width': 0, 'max-height': '128px', 'align-self': 'center', border: 'none', outline: 'none', background: 'transparent', padding: 0, resize: 'none', color: 'var(--foreground)' }, text)),
+      roundStyle: css({ width: '36px', height: '36px', 'flex-shrink': 0, border: 'none', padding: 0, 'border-radius': '999px', background: empty ? 'var(--fill)' : 'var(--primary)', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

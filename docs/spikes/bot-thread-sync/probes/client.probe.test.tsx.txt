@@ -1,0 +1,208 @@
+// @vitest-environment jsdom
+// SPIKE SIGLA-1895：useAgentChat 在 getInitialMessages: null、服务端不再推 cf_agent_chat_messages 时的行为探针。不入库。
+import { act, renderHook } from "@testing-library/react";
+import { useAgentChat } from "agents/chat/react";
+import { describe, expect, it } from "vitest";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+type Frame = Record<string, unknown>;
+
+class FakeAgent extends EventTarget {
+  readonly sent: Frame[] = [];
+  readonly agent = "bot";
+  readonly name = "b1";
+  readonly _pk = "pk";
+  readonly connectionError = null;
+  readonly partySocketOptions = undefined;
+  getHttpUrl() {
+    return "http://bot.test/ws/bot/b1";
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data) as Frame);
+    return true;
+  }
+  push(frame: Frame) {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(frame) }));
+  }
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+function chunk(id: string, body: Frame | null, extra: Frame = {}): Frame {
+  return {
+    type: "cf_agent_use_chat_response",
+    id,
+    body: body === null ? "" : JSON.stringify(body),
+    done: false,
+    ...extra,
+  };
+}
+
+function textTurn(id: string, messageId: string, text: string, extra: Frame = {}): Frame[] {
+  return [
+    chunk(id, { type: "start", messageId }, extra),
+    chunk(id, { type: "text-start", id: "t" }, extra),
+    chunk(id, { type: "text-delta", id: "t", delta: text }, extra),
+    chunk(id, { type: "text-end", id: "t" }, extra),
+  ];
+}
+
+function mount() {
+  const agent = new FakeAgent();
+  const hook = renderHook(() =>
+    useAgentChat({
+      agent: agent as never,
+      getInitialMessages: null,
+      syncMessagesToServer: false,
+    }),
+  );
+  return { agent, hook };
+}
+
+const summary = (messages: readonly { id: string; role: string; parts: unknown[] }[]) =>
+  messages.map((m) => `${m.role}:${m.id}:${JSON.stringify(m.parts.filter((p) => (p as Frame)["type"] === "text").map((p) => (p as Frame)["text"]))}`);
+
+describe("SPIKE useAgentChat 作在途层", () => {
+  it("S1 自定义帧被忽略；不推快照也能完成本端一轮；S2 空闲时 setMessages([]) 后再发只带新消息", async () => {
+    const { agent, hook } = mount();
+    await act(async () => {
+      agent.push({ type: "sigla_thread_sync", messages: [{ id: "old", role: "user", parts: [] }] });
+      await tick();
+    });
+    expect(hook.result.current.messages).toEqual([]);
+
+    await act(async () => {
+      void hook.result.current.sendMessage({ text: "hi" });
+      await tick();
+    });
+    const request = agent.sent.find((f) => f["type"] === "cf_agent_use_chat_request")!;
+    const requestId = String(request["id"]);
+    await act(async () => {
+      for (const frame of textTurn(requestId, "a1", "hello")) agent.push(frame);
+      agent.push({ type: "sigla_thread_delta", messages: [] });
+      agent.push({ type: "cf_agent_use_chat_response", id: requestId, body: "", done: true, outcome: "completed" });
+      await tick();
+    });
+    console.log("S1 本端一轮后:", summary(hook.result.current.messages), hook.result.current.status);
+
+    await act(async () => {
+      hook.result.current.setMessages([]);
+      await tick();
+    });
+    await act(async () => { await tick(); await tick(); });
+    console.log("S2 清空后:", summary(hook.result.current.messages));
+    await act(async () => {
+      void hook.result.current.sendMessage({ text: "again" });
+      await tick();
+    });
+    const second = agent.sent.filter((f) => f["type"] === "cf_agent_use_chat_request")[1]!;
+    const body = JSON.parse(String((second["init"] as Frame)["body"])) as Frame;
+    console.log("S2 第二次请求带的 messages:", (body["messages"] as Frame[]).map((m) => m["id"]));
+  });
+
+  it("S3 旁观（别的设备 / routine 发起）的流：消息 id 用不用服务端的", async () => {
+    const { agent, hook } = mount();
+    for (const frame of textTurn("op-x", "srv-1", "from routine"))
+      await act(async () => {
+        agent.push(frame);
+        await tick();
+      });
+    console.log("S3 流中:", summary(hook.result.current.messages), hook.result.current.isStreaming);
+    await act(async () => {
+      agent.push({ type: "cf_agent_use_chat_response", id: "op-x", body: "", done: true, outcome: "completed" });
+      await tick();
+    });
+    console.log("S3 done 后:", summary(hook.result.current.messages), hook.result.current.isStreaming, JSON.stringify(hook.result.current.messages));
+  });
+
+  it("S4 续写（continuation，驱逐恢复）：在途层里有没有前文的差别", async () => {
+    for (const seeded of [false, true]) {
+      const { agent, hook } = mount();
+      if (seeded)
+        await act(async () => {
+          hook.result.current.setMessages([
+            { id: "u1", role: "user", parts: [{ type: "text", text: "q" }] },
+            { id: "a1", role: "assistant", parts: [{ type: "text", text: "first half " }] },
+          ]);
+          await tick();
+        });
+      await act(async () => {
+        agent.push({ type: "cf_agent_stream_resuming", id: "op-c" });
+        await tick();
+      });
+      const acked = agent.sent.some((f) => f["type"] === "cf_agent_stream_resume_ack");
+      await act(async () => {
+        agent.push(chunk("op-c", { type: "start" }, { replay: true, seq: 0, continuation: true }));
+        agent.push(chunk("op-c", { type: "text-start", id: "t2" }, { replay: true, seq: 1, continuation: true }));
+        agent.push(chunk("op-c", { type: "text-delta", id: "t2", delta: "second half" }, { replay: true, seq: 2, continuation: true }));
+        agent.push(chunk("op-c", null, { replay: true, replayComplete: true, continuation: true }));
+        agent.push(chunk("op-c", { type: "text-end", id: "t2" }, { continuation: true }));
+        agent.push({ type: "cf_agent_use_chat_response", id: "op-c", body: "", done: true, outcome: "completed", continuation: true });
+        await tick();
+      });
+      console.log(`S4 seeded=${seeded} acked=${acked}:`, summary(hook.result.current.messages));
+    }
+  });
+
+  it("S5 本端流式中途 setMessages 往前插历史：流还写不写对那条", async () => {
+    const { agent, hook } = mount();
+    await act(async () => {
+      void hook.result.current.sendMessage({ text: "hi" });
+      await tick();
+    });
+    const requestId = String(agent.sent.find((f) => f["type"] === "cf_agent_use_chat_request")!["id"]);
+    const [start, textStart, delta, textEnd] = textTurn(requestId, "a1", "hello ");
+    await act(async () => {
+      agent.push(start!);
+      agent.push(textStart!);
+      agent.push(delta!);
+      await tick();
+    });
+    await act(async () => {
+      hook.result.current.setMessages((prev) => [
+        { id: "h1", role: "user", parts: [{ type: "text", text: "history" }] },
+        { id: "h2", role: "assistant", parts: [{ type: "text", text: "history reply" }] },
+        ...prev,
+      ]);
+      await tick();
+    });
+    await act(async () => {
+      agent.push(chunk(requestId, { type: "text-delta", id: "t", delta: "world" }));
+      agent.push(textEnd!);
+      agent.push({ type: "cf_agent_use_chat_response", id: requestId, body: "", done: true, outcome: "completed" });
+      await tick();
+    });
+    console.log("S5:", summary(hook.result.current.messages));
+  });
+
+  it("S5b 本端流式中途 setMessages 往后追加一条：流还写不写对那条", async () => {
+    const { agent, hook } = mount();
+    await act(async () => {
+      void hook.result.current.sendMessage({ text: "hi" });
+      await tick();
+    });
+    const requestId = String(agent.sent.find((f) => f["type"] === "cf_agent_use_chat_request")!["id"]);
+    const [start, textStart, delta, textEnd] = textTurn(requestId, "a1", "hello ");
+    await act(async () => {
+      agent.push(start!);
+      agent.push(textStart!);
+      agent.push(delta!);
+      await tick();
+    });
+    await act(async () => {
+      hook.result.current.setMessages((prev) => [
+        ...prev,
+        { id: "late", role: "assistant", parts: [{ type: "text", text: "routine reply" }] },
+      ]);
+      await tick();
+    });
+    await act(async () => {
+      agent.push(chunk(requestId, { type: "text-delta", id: "t", delta: "world" }));
+      agent.push(textEnd!);
+      agent.push({ type: "cf_agent_use_chat_response", id: requestId, body: "", done: true, outcome: "completed" });
+      await tick();
+    });
+    console.log("S5b:", summary(hook.result.current.messages));
+  });
+});

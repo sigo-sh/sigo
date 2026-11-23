@@ -1,0 +1,546 @@
+{
+  "store": "notification-db",
+  "title": "NOTIFICATION_DB",
+  "engine": "Cloudflare D1（SQLite）",
+  "migrationsDir": "apps/server/migrations",
+  "migrations": [
+    {
+      "id": "0001",
+      "file": "0001_baseline.sql"
+    }
+  ],
+  "digest": "sha256:926c552114fb2993",
+  "tables": [
+    {
+      "name": "push_deliveries",
+      "introducedIn": "0001",
+      "primaryKey": ["intent_id"],
+      "columns": [
+        {
+          "name": "intent_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "push_kinds",
+            "column": "kind",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "payload_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": "'pending'",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["status IN ('pending','sent','expired','failed')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "attempted_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "push_deliveries_outbox",
+          "origin": "index",
+          "unique": false,
+          "columns": ["status", "created_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "push_delivery_tickets",
+      "introducedIn": "0001",
+      "primaryKey": ["intent_id", "device_id"],
+      "columns": [
+        {
+          "name": "intent_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "push_deliveries",
+            "column": "intent_id",
+            "onDelete": "CASCADE"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "expo_ticket_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "receipt_status",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["receipt_status IN ('ok','error')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "receipt_error",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "checked_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "push_devices",
+      "introducedIn": "0001",
+      "primaryKey": ["device_id"],
+      "columns": [
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "installation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "expo_token",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "platform",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["platform IN ('ios','android')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "locale",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "disabled_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": "Expo DeviceNotRegistered",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["expo_token"],
+          "where": null
+        },
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["installation_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "push_kinds",
+      "introducedIn": "0001",
+      "primaryKey": ["kind"],
+      "columns": [
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "push_subscriptions",
+      "introducedIn": "0001",
+      "primaryKey": ["subscription_id"],
+      "columns": [
+        {
+          "name": "subscription_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "device_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "push_devices",
+            "column": "device_id",
+            "onDelete": "CASCADE"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "push_kinds",
+            "column": "kind",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "management_hash",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "login_device_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "login_generation",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "push_subscription_active",
+          "origin": "index",
+          "unique": true,
+          "columns": ["device_id", "user_id", "kind"],
+          "where": "revoked_at IS NULL"
+        },
+        {
+          "name": "push_subscription_user",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id"],
+          "where": "revoked_at IS NULL"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "push_account_devices_capacity",
+          "sql": "CREATE TRIGGER push_account_devices_capacity BEFORE INSERT ON push_subscriptions\nWHEN NEW.revoked_at IS NULL\nAND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE revoked_at IS NULL AND user_id=NEW.user_id AND device_id=NEW.device_id)\nAND (SELECT COUNT(DISTINCT s.device_id) FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id\n  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.user_id=NEW.user_id)>=10\nBEGIN SELECT RAISE(ABORT, 'push account capacity'); END"
+        },
+        {
+          "name": "push_device_accounts_capacity",
+          "sql": "CREATE TRIGGER push_device_accounts_capacity BEFORE INSERT ON push_subscriptions\nWHEN NEW.revoked_at IS NULL\nAND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE revoked_at IS NULL AND device_id=NEW.device_id AND user_id=NEW.user_id)\nAND (SELECT COUNT(DISTINCT user_id) FROM push_subscriptions WHERE revoked_at IS NULL AND device_id=NEW.device_id)>=10\nBEGIN SELECT RAISE(ABORT, 'push device capacity'); END"
+        },
+        {
+          "name": "push_fills_capacity",
+          "sql": "CREATE TRIGGER push_fills_capacity BEFORE INSERT ON push_subscriptions\nWHEN NEW.revoked_at IS NULL AND NEW.kind='fills'\nAND NOT EXISTS (SELECT 1 FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id\n  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.kind='fills' AND s.user_id=NEW.user_id)\nAND (SELECT COUNT(DISTINCT s.user_id) FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id\n  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.kind='fills')>=5\nBEGIN SELECT RAISE(ABORT, 'push fills capacity'); END"
+        }
+      ],
+      "withoutRowid": false
+    }
+  ],
+  "seed": {}
+}

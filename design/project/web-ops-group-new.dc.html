@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · New official group</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台建官方群弹窗（BERTH-2317 第 3 批；PRD BERTH-2286 §H-7，ADR-0278 §2 / §5 / §6 / §7，ADR-0284 §5，ADR-0283 §5 / §7）：
+     入口 = web-ops-groups 页头 New official group（lead+）。背景把群查询页 dc-import 进来。
+     第 2 批裁决：官方群 = origin user + owner Berth 运营系统身份 + 挂 official 标识，没有群键、没有模板与 Overrides；弹窗顶部只读写明这三条。
+     字段：群名（≤ 40）、简介（可选，≤ 300）、图标（预设色块或上传）、可见性（public / private；private 只能经邀请链接进，可勾需要审批）、
+     初始频道（默认频道恒在、受众 members 不可删；另可加频道：受众 members / staff、发言 everyone / staff，ADR-0278 §6）。首批 moderator 不在弹窗里（2317 第 3 批裁决 3：ADR-0278 §7 群邀请不带角色），建完到群详情 Moderators 任命。
+     保护词：ADR-0284 §5「运营建的群不受限」—— 与 brief「群名过保护词」冲突，照 ADR 画成提示不拦截。必填备注，记审计（ADR-0283 §7）。 -->
+<div class="type-body" data-theme="{{ theme }}" style="position:relative;height:100vh;overflow:hidden;font-family:var(--font-sans)">
+  <dc-import name="web-ops-groups" theme="{{ theme }}" role="{{ role }}" hint-size="100%,100%"></dc-import>
+
+  <div style="position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--scrim);color:var(--foreground)">
+    <div role="dialog" aria-modal="true" aria-labelledby="ops-new-group-title" data-level="elevated" style="width:800px;max-height:calc(100% - 32px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring);font-feature-settings:'tnum' 1">
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <h3 id="ops-new-group-title" class="type-title" style="margin:0;font-weight:600">New official group</h3>
+        <p class="type-body-lg" style="margin:0;color:var(--muted-foreground)">A community group run by Berth, outside any market. Operators act as admins in it without being members.</p>
+      </div>
+      <div class="type-label" style="display:flex;gap:24px;padding:8px 12px;border-radius:calc(var(--radius-surface) - 8px);background:var(--fill-3)">
+        <sc-for list="{{ facts }}" as="f" hint-placeholder-count="3"><span style="display:flex;flex-direction:column;gap:2px"><span class="type-caption" style="color:var(--muted-foreground)">{{ f.k }}</span><span style="font-weight:500">{{ f.v }}</span></span></sc-for>
+      </div>
+
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:24px;row-gap:16px;align-items:start">
+        <!-- 左列：资料与可见性 -->
+        <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span style="display:flex;align-items:baseline"><label for="ops-new-name" class="type-label" style="flex:1;font-weight:500">Name</label><span class="type-caption" style="color:{{ nameCountFg }};font-family:var(--font-mono)">{{ nameCount }}</span></span>
+            <x-import component-from-global-scope="Berth.Input" id="ops-new-name" type="text" value="{{ name }}" on-change="{{ onName }}" aria-invalid="{{ nameInvalid }}" placeholder="e.g. Berth Traders Lounge" hint-size="100%,34px"></x-import>
+            <sc-if value="{{ nameError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">{{ nameError }}</span></sc-if>
+            <span class="type-caption" style="color:var(--muted-foreground)">Words like Berth, Official or Support are reserved for groups operators create.</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span style="display:flex;align-items:baseline"><label for="ops-new-desc" class="type-label" style="flex:1;font-weight:500">Description <span style="color:var(--muted-foreground);font-weight:400">· optional</span></label><span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono)">{{ descCount }}</span></span>
+            <x-import component-from-global-scope="Berth.Textarea" id="ops-new-desc" value="{{ desc }}" on-change="{{ onDesc }}" rows="2" placeholder="What the group is for" hint-size="100%,60px"></x-import>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span class="type-label" style="font-weight:500">Icon</span>
+            <div role="radiogroup" aria-label="Icon" style="display:flex;align-items:center;gap:8px">
+              <sc-for list="{{ icons }}" as="i" hint-placeholder-count="6"><button type="button" role="radio" aria-checked="{{ i.on }}" aria-label="{{ i.label }}" onClick="{{ i.pick }}" class="type-caption" style="appearance:none;border:none;margin:0;padding:0;cursor:pointer;width:32px;height:32px;border-radius:calc(var(--radius-container) - 3px);display:flex;align-items:center;justify-content:center;background:{{ i.bg }};color:var(--on-fill);font-family:inherit;font-weight:600;box-shadow:{{ i.ring }}">{{ initials }}</button></sc-for>
+              <span style="width:1px;height:20px;background:var(--hair);margin:0 4px"></span>
+              <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" hint-size="96px,28px">Upload…</x-import>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <span class="type-label" style="font-weight:500">Visibility</span>
+            <x-import component-from-global-scope="Berth.SegmentedToggleGroup" type="single" value="{{ vis }}" on-value-change="{{ pickVis }}" aria-label="Visibility" hint-size="200px,28px"><x-import component-from-global-scope="Berth.SegmentedToggleGroupItem" value="public" hint-size="100px,28px">Public</x-import><x-import component-from-global-scope="Berth.SegmentedToggleGroupItem" value="private" hint-size="100px,28px">Private</x-import></x-import>
+            <span class="type-caption" style="color:var(--muted-foreground)">{{ visNote }}</span>
+            <sc-if value="{{ isPrivate }}" hint-placeholder-val="{{ false }}"><label class="type-label" style="display:flex;align-items:center;gap:8px;cursor:pointer"><x-import component-from-global-scope="Berth.Checkbox" checked="{{ approval }}" on-checked-change="{{ toggleApproval }}" aria-label="Require approval" hint-size="16px,16px"></x-import>Invite links need an admin’s approval</label></sc-if>
+          </div>
+        </div>
+
+        <!-- 右列：初始频道 -->
+        <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span style="display:flex;align-items:center"><span class="type-label" style="flex:1;font-weight:500">Channels</span><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" hint-size="104px,26px">Add channel</x-import></span>
+            <div role="table" aria-label="Channels" style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+              <sc-for list="{{ channels }}" as="c" hint-placeholder-count="3">
+              <div role="row" style="display:grid;grid-template-columns:minmax(0,1fr) auto 28px;column-gap:8px;align-items:center;min-height:52px;padding:6px 8px 6px 12px;box-sizing:border-box;box-shadow:{{ c.divider }}">
+                <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ c.desc }}</span></span>
+                <span role="cell" class="type-caption" style="padding:1px 8px;border-radius:var(--radius-full);background:var(--fill-2);color:var(--muted-foreground);font-weight:500;white-space:nowrap">{{ c.tag }}</span>
+                <span role="cell" style="display:flex;justify-content:flex-end"><sc-if value="{{ c.removable }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="icon-sm" aria-label="{{ c.removeLabel }}" hint-size="26px,26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></x-import></sc-if></span>
+              </div>
+              </sc-for>
+            </div>
+            <span class="type-caption" style="color:var(--muted-foreground)">The default channel can’t be removed. Staff channels are for moderators and operators only.</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <label for="ops-new-note" class="type-label" style="font-weight:500">Note</label>
+        <x-import component-from-global-scope="Berth.Textarea" id="ops-new-note" value="{{ note }}" on-change="{{ onNote }}" aria-invalid="{{ noteError }}" placeholder="Why? This goes into the audit." rows="2" hint-size="100%,60px"></x-import>
+        <sc-if value="{{ noteError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">Add a note before you create the group.</span></sc-if>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="type-caption" style="flex:1;min-width:0;color:var(--muted-foreground)">It goes live with the Official label as soon as you create it, logged under your name. Appoint moderators afterwards in the group’s Moderators tab.</span>
+        <a href="web-ops-groups.dc.html" style="display:inline-flex"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" tab-index="{{ -1 }}" class-name="pointer-events-none" hint-size="72px,28px">Cancel</x-import></a>
+        <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" onClick="{{ create }}" hint-size="112px,28px">Create group</x-import>
+      </div>
+    </div>
+  </div>
+
+  <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+    <div role="status" data-level="elevated" class="type-body" style="position:absolute;z-index:70;bottom:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:var(--radius-full);background:var(--popover);color:var(--foreground);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring);white-space:nowrap"><span aria-hidden="true" style="display:flex;color:var(--success)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span>{{ toast }}<a href="web-ops-group.dc.html" style="color:var(--info);font-weight:500">Open</a></div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["lead","access_admin"],"default":"lead"},"visibility":{"editor":"enum","options":["public","private"],"default":"public"},"nameError":{"editor":"enum","options":["none","empty","too_long"],"default":"none"},"noteError":{"editor":"boolean","default":false},"toast":{"editor":"enum","options":["none","created"],"default":"none"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// GROUP_NAME_MAX_LENGTH = 40、GROUP_DESCRIPTION_MAX_LENGTH = 300（contexts/social domain/socialRules.ts）
+const NAME_MAX = 40, DESC_MAX = 300;
+const ICON_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+// [名, 说明, 标签, 可删]
+const CHANNELS = [["#general", "Default · everyone can post", "Members", false], ["#announcements", "Only staff can post", "Members", true], ["#staff", "Moderators and operators", "Staff", true]];
+const length = v => [...v].length;
+const initialsOf = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "?";
+class Component extends DCLogic {
+  state = { name: null, desc: null, vis: null, approval: true, icon: 1, note: null, noteError: null, nameTouched: false, toast: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const nameErrKey = s.nameTouched ? "none" : (p.nameError ?? "none");
+    const defaultName = nameErrKey === "empty" ? "" : nameErrKey === "too_long" ? "Berth Official Traders Lounge for Everyone" : "Berth Traders Lounge";
+    const name = s.name ?? defaultName;
+    const nameLen = length(name);
+    const nameError = nameLen === 0 && nameErrKey === "empty" ? "Add a name." : nameLen > NAME_MAX ? `Use ${NAME_MAX} characters or fewer.` : "";
+    const desc = s.desc ?? "Talk markets with other Berth traders. Hosted by the Berth team.";
+    const vis = s.vis ?? (p.visibility ?? "public");
+    const isPrivate = vis === "private";
+    const note = s.note ?? "";
+    const noteError = s.noteError ?? (p.noteError === true);
+    const ini = initialsOf(name);
+    return {
+      theme: berthWebTheme(this), role: p.role ?? "lead",
+      facts: [{ k: "Origin", v: "User group" }, { k: "Owner", v: "Berth (system)" }, { k: "Label", v: "Official" }, { k: "Template", v: "None · own settings" }],
+      name, onName: e => this.setState({ name: e && e.target ? e.target.value : "", nameTouched: true }),
+      nameCount: `${nameLen} / ${NAME_MAX}`, nameCountFg: nameLen > NAME_MAX ? "var(--destructive)" : "var(--muted-foreground)",
+      nameError, nameInvalid: nameError !== "",
+      desc, onDesc: e => this.setState({ desc: e && e.target ? e.target.value : "" }), descCount: `${length(desc)} / ${DESC_MAX}`,
+      initials: ini,
+      icons: ICON_COLORS.map((c, i) => ({ bg: c, on: i === s.icon, label: `Icon color ${i + 1}`, ring: i === s.icon ? "0 0 0 2px var(--modal), 0 0 0 4px var(--info)" : "none", pick: () => this.setState({ icon: i }) })),
+      vis, pickVis: v => { if (v) this.setState({ vis: v }); }, isPrivate,
+      visNote: isPrivate ? "Hidden from discovery and search. People join only through invite links." : "Anyone can find, read and join it. It shows in the Official section of the group directory.",
+      approval: s.approval, toggleApproval: v => this.setState({ approval: v === true }),
+      channels: CHANNELS.map((c, i, a) => ({ name: c[0], desc: c[1], tag: c[2], removable: c[3], removeLabel: `Remove ${c[0]}`, divider: i < a.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" })),
+      note, onNote: e => this.setState({ note: e && e.target ? e.target.value : "", noteError: false }), noteError,
+      create: () => { if (!note.trim()) { this.setState({ noteError: true }); return; } if (nameError) return; this.setState({ toast: `${name} created.` }); },
+      toast: s.toast ?? ((p.toast ?? "none") === "created" ? "Berth Traders Lounge created." : ""),
+    };
+  }
+}
+</script>
+</body>
+</html>

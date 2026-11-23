@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Bot · Where bots run</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<!-- 执行端列表（BERTH-2262 第 1 批；规格 §10.1「mobile 用 push 两屏」，现行 /bot-computers）：云电脑与每台电脑并列成摘要行（名字 · 在线 / 最后在线 · 已信任 / 需确认 / 已关），点电脑行 push 进详情；没有电脑时一行安装引导。
+     入口：Bot settings「Where bots run」行、线程错误卡「Open your computers」。 -->
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Where bots run" hint-size="402px,108px"></dc-import><a href="mobile-settings-bot.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 32px"><div style="height: 108px"></div><div style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 24px">
+  <!-- 云电脑：只是摘要，它的详情是 Bot settings 的「Computer」组 -->
+  <div style="display: flex; flex-direction: column; gap: 7px"><div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden"><dc-import name="MobileSettingsRow" label="Cloud computer" sub="A clean remote Linux machine, not signed in to anything." value="Idle" control="none" last="{{ yes }}" hint-size="100%,60px"></dc-import></div></div>
+  <div style="display: flex; flex-direction: column; gap: 7px"><span style="padding: 0 16px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.03em">Your computers</span>
+    <div style="border-radius: var(--ios-grouped-radius); background: var(--card); overflow: hidden">
+      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="3"><div style="position: relative"><dc-import name="MobileSettingsRow" label="{{ r.name }}" sub="{{ r.presence }}" value="{{ r.pill }}" control="chevron" last="{{ r.last }}" hint-size="100%,60px"></dc-import><a href="mobile-bot-computer.dc.html" aria-label="{{ r.name }}" style="position: absolute; inset: 0"></a></div></sc-for>
+      <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileSettingsRow" label="No computers yet" sub="" value="" control="none" last="{{ yes }}" hint-size="100%,52px"></dc-import></sc-if>
+    </div>
+    <span style="padding: 0 16px; font-size: 12px; line-height: 16px; color: var(--text-3)">{{ footer }}</span>
+  </div>
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "nodes": {"editor": "enum", "options": ["some", "empty"], "default": "some"}, "$preview": {"width": 402, "height": 874}}'>
+// 示例电脑（中文：在线 · 已信任 / 最后在线 · 需确认 / 已关）——与 web-bot-execution 同一组
+const NODES = [
+  { name: 'Studio Mac', presence: 'Online', pill: 'Trusted' },
+  { name: 'MacBook Air', presence: 'Last online Nov 11, 22:40', pill: 'Asks first' },
+  { name: 'Office iMac', presence: 'Last online Nov 2, 09:12', pill: 'Off' },
+];
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const empty = (this.props.nodes ?? 'some') === 'empty';
+    const rows = empty ? [] : NODES.map((n, i) => ({ ...n, last: i === NODES.length - 1 }));
+    return {
+      theme: berthTheme(this), yes: true, no: false, empty, rows,
+      footer: empty
+        ? 'Install Berth for Mac and turn on “Allow Bot to use this computer” to let your bots use your own Mac.'
+        : 'Your bots can read pages, read files and run commands on these. None of them can sign or move funds.',
+    };
+  }
+}
+</script>
+</body>
+</html>

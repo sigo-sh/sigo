@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Backup & recovery</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Backup &amp; recovery" hint-size="402px,108px"></dc-import><a href="mobile-settings.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 24px">
+<div style="height: 108px"></div><div style="padding: 4px 16px 0; display: flex; flex-direction: column; gap: 16px"><div style="padding: 16px; border-radius: var(--rad-card); background: var(--card); display: flex; flex-direction: column; gap: 10px"><div style="display: flex; gap: 12px; align-items: center"><span style="width: 36px; height: 36px; border-radius: 999px; background: color-mix(in oklch, var(--warning) 15%, transparent); color: var(--warning); display: flex; align-items: center; justify-content: center; font-weight: 800">!</span><span style="display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 700">Not backed up</span><span style="font-size: 14px; color: var(--muted-foreground)">2 accounts at risk</span></span></div><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground); text-align: left">If you lose this phone or delete the app, you won’t be able to get these accounts back. Back up each item marked below.</span><div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="regular" full="{{ yes }}" label="Turn on iCloud backup" hint-size="100%,34.33px"></dc-import><a href="mobile-wallet-cloud-backup.dc.html" aria-label="Turn on iCloud backup" style="position: absolute; inset: 0"></a></div></div><div style="display: flex; flex-direction: column; gap: 8px"><span style="padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--text-3)">Cloud backup</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Back up to iCloud" sub="All accounts, including new ones" value="" control="toggle-off" last="{{ yes }}" hint-size="100%,64px"></dc-import><a href="mobile-wallet-cloud-backup.dc.html" aria-label="Back up to iCloud" style="position: absolute; inset: 0"></a></div></div></div><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); text-align: left">Includes every recovery phrase and private key on this device. Berth encrypts them on this device before uploading, so no one can open the backup without your password, including Berth.</span><div style="display: flex; flex-direction: column; gap: 8px"><span style="padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--text-3)">Recovery phrase</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Recovery phrase 1" sub="1 account · Not backed up" trailingDot="{{ yes }}" value="" control="chevron" last="{{ yes }}" hint-size="100%,64px"></dc-import><a href="mobile-wallet-recovery-phrase.dc.html" aria-label="Recovery phrase 1" style="position: absolute; inset: 0"></a></div></div></div><div style="display: flex; flex-direction: column; gap: 8px"><span style="padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--text-3)">Private key</span><div style="border-radius: var(--rad-card); background: var(--card); overflow: hidden"><div style="position: relative; "><dc-import name="MobileSettingsRow" label="Imported Account 1" sub="Not backed up" trailingDot="{{ yes }}" value="" control="chevron" last="{{ yes }}" hint-size="100%,64px"></dc-import><a href="mobile-account.dc.html" aria-label="Imported Account 1" style="position: absolute; inset: 0"></a></div></div></div><div style="position: relative; "><div style="height: 48px; border-radius: var(--rad-card); background: var(--fill-2); display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: var(--short)">Reset wallet</div><a href="mobile-wallet-reset.dc.html" aria-label="Reset wallet" style="position: absolute; inset: 0"></a></div><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); text-align: left">Removes all accounts from this device. Cloud backups are kept.</span></div>
+</div>
+
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthTheme(this), yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

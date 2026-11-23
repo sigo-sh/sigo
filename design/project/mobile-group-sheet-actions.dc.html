@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Group · Message actions</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; z-index: 0; pointer-events: none"><dc-import name="mobile-group" theme="{{ theme }}" role="{{ role }}" viewer="{{ bgViewer }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-group.dc.html" aria-label="Close" style="position: absolute; inset: 0; z-index: 1; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" aria-label="Message actions" style="box-shadow: var(--elevation-modal); position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 620px; overflow-y: auto; scrollbar-width: none; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<dc-import name="MobileSheetHeader" title="Message" hint-size="100%,52px"></dc-import>
+<!-- 6 个快捷表情（顺序固定）+「+」开系统表情键盘；我已点的描 info 边（私信定稿）。禁言中 / 已归档消息不出这一排 -->
+<sc-if value="{{ showReact }}" hint-placeholder-val="{{ true }}"><div role="group" aria-label="React" style="margin: 8px 16px 0; display: flex; justify-content: space-between"><sc-for list="{{ quick }}" as="e" hint-placeholder-count="6"><button type="button" aria-label="{{ e.label }}" style="width: 44px; height: 44px; padding: 0; border-radius: 999px; border: 1px solid {{ e.ring }}; background: {{ e.bg }}; font-size: 20px; line-height: 1">{{ e.emoji }}</button></sc-for><button type="button" aria-label="More reactions" style="width: 44px; height: 44px; padding: 0; border-radius: 999px; border: none; background: var(--fill-2); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="add" size="20" color="var(--muted-foreground)" hint-size="20px,20px"></dc-import></button></div></sc-if>
+<!-- 操作：Reply；我的：Edit（15 分钟内、只限文字）/ Delete…；别人的：Report… / Report @user…；moderator+：Pin / Unpin，处置组 Mark for review / Remove message…（高一级才能处置低一级） -->
+<sc-for list="{{ groups }}" as="gr" hint-placeholder-count="2"><div style="margin: 12px 16px 0; border-radius: var(--rad-card); background: var(--card); overflow: hidden"><sc-for list="{{ gr.rows }}" as="a" hint-placeholder-count="3"><div style="position: relative; min-height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 12px; box-shadow: {{ a.divider }}; font-size: 16px; color: {{ a.color }}"><dc-import name="MobileIcon" icon-name="{{ a.icon }}" size="20" color="{{ a.color }}" hint-size="20px,20px"></dc-import>{{ a.label }}<a href="{{ a.href }}" aria-label="{{ a.label }}" style="position: absolute; inset: 0"></a></div></sc-for></div></sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "role": {"editor": "enum", "options": ["member", "moderator", "admin"], "default": "moderator"}, "mine": {"editor": "boolean", "default": false}, "viewer": {"editor": "enum", "options": ["member", "guest"], "default": "member"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props;
+    const mine = !!p.mine;
+    const role = p.role ?? 'moderator';
+    const staff = role !== 'member';
+    const QUICK = [['👍', 'Like'], ['❤️', 'Love'], ['😂', 'Haha'], ['😮', 'Wow'], ['😢', 'Sad'], ['🙏', 'Thanks']];
+    const R = (label, icon, color, href) => ({ label, icon, color, href });
+    const fg = 'var(--foreground)', red = 'var(--short)';
+    // viewer=guest（已登录未加入的访客）：只有 Report… / Report @user…，不要求先加入；没有表情、Reply、Pin
+    const guest = (p.viewer ?? 'member') === 'guest';
+    const main = guest ? [R('Report…', 'alert-circle-outline', 'var(--short)', 'mobile-group-sheet-report.dc.html'), R('Report @kai…', 'person-circle-outline', 'var(--short)', 'mobile-group-sheet-report.dc.html')] : [R('Reply', 'arrow-undo-outline', fg, 'mobile-group.dc.html'),
+      ...(mine ? [R('Edit', 'create-outline', fg, 'mobile-group.dc.html'), R('Delete…', 'trash-outline', red, 'mobile-group.dc.html')] : []),
+      ...(staff ? [R('Pin', 'pin-outline', fg, 'mobile-group.dc.html')] : []),
+      ...(mine ? [] : [R('Report…', 'alert-circle-outline', red, 'mobile-group-sheet-report.dc.html'), R('Report @kai…', 'person-circle-outline', red, 'mobile-group-sheet-report.dc.html')])];
+    const moderation = staff && !mine && !guest ? [R('Mark for review', 'time-outline', fg, 'mobile-group.dc.html'), R('Remove message…', 'remove-circle-outline', red, 'mobile-group.dc.html')] : [];
+    const rows = (list) => list.map((a, i) => ({ ...a, divider: i < list.length - 1 ? 'inset 0 -0.5px 0 var(--hair)' : 'none' }));
+    return { theme: berthTheme(this), role, showReact: !guest, bgViewer: guest ? 'guest' : 'member',
+      quick: QUICK.map(([emoji, label], i) => ({ emoji, label: i === 0 && mine ? 'Remove ' + label : label, bg: i === 0 && mine ? 'color-mix(in oklch, var(--info) 10%, transparent)' : 'var(--fill-2)', ring: i === 0 && mine ? 'color-mix(in oklch, var(--info) 40%, transparent)' : 'transparent' })),
+      groups: [{ rows: rows(main) }, ...(moderation.length ? [{ rows: rows(moderation) }] : [])] };
+  }
+}
+</script>
+</body>
+</html>

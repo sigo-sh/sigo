@@ -1,0 +1,105 @@
+# dev-client 专用 Account 屏外壳验证 flow（不含 launchApp）
+# 前提：① app 已通过 deeplink 连上 metro 并停在前台（见 README「dev-client 跑法」）
+#       ② 已登录 Privy（账户外壳是 authenticated 分支；未登录会落 DisconnectedAccountView，断言失败）
+#          —— Maestro 黑盒点不过 Privy 登录，故依赖已有会话；登出态另见 login-sheet.devclient.yaml
+#
+# 用 openLink deeplink 直达各屏（scheme=sigla）——底部 tab / Header 图标走 accessibility 合并、
+# 不可靠 tap（见 markets-nav 注释），故用路由直达。断言只用屏内可见 Text。
+appId: pro.sigla.mobile.testnet
+---
+# 1) Account 屏外壳（SIGLA-1060）：Header（身份块 + 铃铛 + 齿轮）+ 三子 tab 吸顶。
+# tab 屏常驻不卸载（ADR-0130）：子 tab 选择会从上一条 flow 留下来，故先显式点回 Portfolio。
+- openLink: "sigla-testnet://portfolio"
+- extendedWaitUntil:
+    visible:
+      id: "portfolio-subtab-portfolio"
+    timeout: 60000
+- tapOn:
+    id: "portfolio-subtab-portfolio"
+- assertVisible:
+    id: "wallet-account-switch"
+- assertVisible:
+    id: "wallet-notifications"
+- assertVisible:
+    id: "wallet-preferences"
+# 已删区块不该再出现（Allocation / Rewards / Account 导航）。
+- assertNotVisible: "Allocation"
+- assertNotVisible: "Fees & volume"
+
+# 1a) 复制地址：头部无单独复制按钮，长按身份块复制，toast 带短地址。
+- longPressOn:
+    id: "wallet-account-switch"
+- assertVisible: "Address copied.*"
+
+# 1b) Portfolio 子视图：价值区 + 区间档（默认 30D）+ 快捷操作。
+- extendedWaitUntil:
+    visible:
+      id: "portfolio-account-value"
+    timeout: 60000
+- assertVisible:
+    id: "portfolio-range-30D"
+    selected: true
+- assertVisible:
+    id: "portfolio-quick-deposit"
+- takeScreenshot: 01-portfolio-subview
+
+# 1c) Perps 子视图：账户风险区是 mode-aware 摘要卡（标题随账户模式走）。
+# 必须 extendedWaitUntil：标题要等 `useAccountMode` 的 REST 回来才出现（在那之前是骨架）。
+- tapOn:
+    id: "portfolio-subtab-perps"
+- extendedWaitUntil:
+    visible:
+      id: "portfolio-account-summary-title"
+      text: "(Portfolio Value|Perps Equity)"
+    timeout: 60000
+- assertNotVisible:
+    id: "portfolio-account-value"
+- takeScreenshot: 01b-perps-subview
+
+# 1d) Assets 子视图：spot 余额区（有行 / 空态二者之一，不留空壳）。
+- tapOn:
+    id: "portfolio-subtab-assets"
+- assertVisible: "Spot balances"
+- assertNotVisible:
+    id: "portfolio-account-summary-title"
+- takeScreenshot: 01c-assets-subview
+- tapOn:
+    id: "portfolio-subtab-portfolio"
+
+# 1e) 切换账户 sheet 只做切换（SIGLA-1521）：底部固定「添加账户」按钮 → 全屏选类型页（三组），返回回到原页。
+- tapOn:
+    id: "wallet-account-switch"
+- assertVisible:
+    id: "wallet-switch-add-account"
+- assertNotVisible:
+    id: "add-account-createPhrase"
+- tapOn:
+    id: "wallet-switch-add-account"
+- extendedWaitUntil:
+    visible:
+      id: "add-account-importWallet"
+    timeout: 10000
+- assertVisible:
+    id: "add-account-createAccount"
+- takeScreenshot: 01d-add-account-page
+- tapOn: "Back"
+- assertVisible:
+    id: "wallet-account-switch"
+
+# 2) account-detail（Header 短地址的目标）：身份 + meta 卡（真源）+ 登出按钮可见
+- openLink: "sigla-testnet://account-detail"
+- assertVisible: "Account details"
+- assertVisible: "Wallet address"
+- assertVisible: "Sign-in method"
+- assertVisible: "Email" # = Privy 真实登录方式（issue 01）
+# 移除按钮（= mobile 登出，SIGLA-1438）：RN 把 Ionicons+Text 合并成单节点 accessibilityText=", Remove from this device"，全串正则可匹配。
+- takeScreenshot: 02-account-detail
+# 2a) 移除确认：点 Remove from this device → 弹原生 transparentModal 确认对话框（回归守卫——此前冒烟从不点开，
+# 致「Sheet 从 pushed overlay 开不出」的 bug 漏网；现改原生 route 修复）。只验对话框现身 + Cancel
+# 关闭，**不点真 Remove**（黑盒移除后 Privy 无法重登）。
+- tapOn:
+    text: ".*Remove from this device.*"
+- assertVisible: "Remove this account from this device?"
+- takeScreenshot: 02a-remove-confirm
+- tapOn: "Cancel"
+- assertVisible: "Account details"

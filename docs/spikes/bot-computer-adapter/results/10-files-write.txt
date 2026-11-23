@@ -1,0 +1,11 @@
+### write via stdin stream
+size=1024 binary=false {"exit":0,"ms":9}
+size=1024 binary=true {"exit":0,"ms":6}
+size=1048576 binary=false {"exit":0,"ms":12}
+size=1048576 binary=true {"exit":0,"ms":11}
+size=10485760 binary=false {"exit":0,"ms":34}
+size=10485760 binary=true {"exit":0,"ms":43}
+size=104857600 binary=false {"exit":0,"ms":659}
+size=104857600 binary=true {"exit":0,"ms":529}
+size=1073741824 binary=false {"exit":0,"ms":84041}
+size=1073741824 binary=true {"exit":0,"ms":233364}

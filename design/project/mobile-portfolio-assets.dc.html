@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Account · Assets</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 110px">
+<div style="padding: 54px 16px 0"><!-- 顶栏清空后（ADR-0286 §4，BERTH-2349）：AccountSwitchChip / 扫码 / 铃铛 / 齿轮全部移走（账户、通知、设置进抽屉，扫码进 Chats ＋）；只剩左槽头像触发件（点开全局抽屉），栏中不加标题——子 tab 条紧跟其下即是本页的标题层级 --><div style="height: 54px; display: flex; align-items: center"><span style="position: relative; display: flex"><dc-import name="MobileAvatarTrigger" state="{{ identity }}" avatar="blockie" dot="{{ avatarDot }}" hint-size="44px,44px"></dc-import><a href="mobile-drawer.dc.html" aria-label="Open menu" style="position: absolute; inset: 0; border-radius: 999px"></a></span></div><div style="position: relative; margin-top: 0"><dc-import name="MobileLineTabs" size="kit" items="Portfolio,Perps,Assets" selected="Assets" hint-size="100%,36px"></dc-import><a href="mobile-portfolio.dc.html" aria-label="Portfolio" style="position: absolute; top: 0; bottom: 0; left: 0; width: 66px"></a><a href="mobile-portfolio-perps.dc.html" aria-label="Perps" style="position: absolute; top: 0; bottom: 0; left: 66px; width: 52px"></a><a href="mobile-portfolio-assets.dc.html" aria-label="Assets" style="position: absolute; top: 0; bottom: 0; left: 118px; width: 56px"></a></div></div><div style="padding: 14px 16px 0"><div style="display: flex; justify-content: space-between; padding-bottom: 4px"><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">Asset / Balance</span><span style="font-size: 11px; line-height: 14px; color: var(--text-3)">USDC Value / PNL</span></div><div style="display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--hair)"><span style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 999px; background: #2775ca; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">US</span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">USDC</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px; font-weight: 400; color: var(--muted-foreground)">9,715.14751977</span></span><span style="text-align: right; display: flex; flex-direction: column"><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 14px; font-weight: 700; color: var(--foreground)">$9,715.14</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 11px; font-weight: 500; color: var(--muted-foreground)">—</span></span></div><div style="display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--hair)"><span style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 999px; background: #6b7280; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">PU</span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">PURR</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px; font-weight: 400; color: var(--muted-foreground)">36.944</span></span><span style="text-align: right; display: flex; flex-direction: column"><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 14px; font-weight: 700; color: var(--foreground)">$169.18</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 11px; font-weight: 500; color: var(--short)">-$1.04 (-0.6%)</span></span></div><div style="display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--hair)"><span style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 999px; background: #2bd4a3; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">HY</span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">HYPE</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px; font-weight: 400; color: var(--muted-foreground)">0.965576</span></span><span style="text-align: right; display: flex; flex-direction: column"><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 14px; font-weight: 700; color: var(--foreground)">$149.22</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 11px; font-weight: 500; color: var(--long)">+$126.64 (+560.7%)</span></span></div><div style="display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--hair)"><span style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 999px; background: #6b7280; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">US</span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">USDT</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px; font-weight: 400; color: var(--muted-foreground)">1.20757312</span></span><span style="text-align: right; display: flex; flex-direction: column"><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 14px; font-weight: 700; color: var(--foreground)">$0.96</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 11px; font-weight: 500; color: var(--muted-foreground)">—</span></span></div></div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 24px"><dc-import name="MobileTabBar" active="Account" hint-size="100%,62px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"identity":{"editor":"enum","options":["authed","pending"],"default":"authed"},"avatarDot":{"editor":"boolean","default":false},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthTheme(this), identity: this.props.identity === 'pending' ? 'pending' : 'authed', avatarDot: !!this.props.avatarDot, yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

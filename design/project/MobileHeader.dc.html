@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Header</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<header style="{{ wrap }}"><div style="{{ bar }}"><span style="{{ side }}"><sc-if value="{{ back }}" hint-placeholder-val="{{ true }}"><dc-import name="MobileBackButton" hint-size="44px,44px"></dc-import></sc-if><sc-if value="{{ hasLeft }}" hint-placeholder-val="{{ false }}"><span style="{{ item }}"><dc-import name="MobileIcon" icon-name="{{ leftIcon }}" size="24" color="var(--foreground)" hint-size="24px,24px"></dc-import></span></sc-if></span><sc-if value="{{ inline }}" hint-placeholder-val="{{ true }}"><h1 style="{{ titleStyle }}">{{ title }}</h1></sc-if><span style="{{ sideRight }}"><sc-if value="{{ hasRight }}" hint-placeholder-val="{{ false }}"><span style="{{ group }}"><span style="{{ groupItem }}"><dc-import name="MobileIcon" icon-name="{{ rightIcon }}" size="24" color="var(--foreground)" hint-size="24px,24px"></dc-import></span><sc-if value="{{ hasRight2 }}" hint-placeholder-val="{{ false }}"><span style="{{ groupItem }}"><dc-import name="MobileIcon" icon-name="{{ rightIcon2 }}" size="24" color="var(--foreground)" hint-size="24px,24px"></dc-import></span></sc-if></span></sc-if><sc-if value="{{ hasRightLabel }}" hint-placeholder-val="{{ false }}"><span style="{{ textItem }}">{{ rightLabel }}</span></sc-if></span></div><sc-if value="{{ large }}" hint-placeholder-val="{{ false }}"><h1 style="{{ largeStyle }}">{{ title }}</h1></sc-if></header>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "Header", "props": {"back": "boolean", "large": "boolean", "leftGlass": "boolean", "leftIcon": "IconName", "rightIcon": "IconName", "rightIcon2": "IconName"}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"title": {"editor": "text", "default": "Preferences"}, "back": {"editor": "boolean", "default": true}, "large": {"editor": "boolean", "default": false}, "leftIcon": {"editor": "enum", "options": ["", "arrow-back", "close", "chevron-down", "chevron-expand", "chevron-forward", "search", "information-circle-outline", "alert-circle-outline", "warning-outline", "checkmark", "checkmark-circle", "ellipsis-horizontal", "notifications-outline", "notifications-off-outline", "swap-horizontal", "copy-outline", "add", "time-outline", "eye-outline", "share-outline", "wallet-outline", "settings-outline", "star", "people-outline", "person-circle-outline", "download-outline", "alarm-outline", "create-outline", "chatbubbles-outline", "reader-outline", "alert-circle", "ellipse-outline", "logo-bitcoin", "layers-outline", "hardware-chip-outline", "open-outline", "cloud-outline", "cloud-offline-outline", "document-text-outline", "shield-checkmark-outline", "key-outline", "arrow-down", "arrow-up", "swap-vertical", "eye-off-outline", "pencil", "trash-outline", "lock-closed-outline", "ellipsis-vertical", "scan-outline", "qr-code-outline", "tab-bot", "tab-trade", "stop", "file-tray-outline", "options-outline", "stats-chart-outline", "trending-up-outline", "sparkles", "chart.line.uptrend.xyaxis.circle.fill", "arrow.left.arrow.right.circle.fill", "safari.fill", "arrow-undo-outline", "pin", "pin-outline", "add-circle-outline", "remove-circle-outline", "laptop-outline", "phone-portrait-outline", "close-circle-outline", "globe-outline", "folder-open-outline", "ban-outline", "timer-outline", "terminal-outline", "checkmark-circle-outline", "person.crop.circle.fill"], "default": ""}, "leftGlass": {"editor": "boolean", "default": true}, "rightIcon": {"editor": "enum", "options": ["", "arrow-back", "close", "chevron-down", "chevron-expand", "chevron-forward", "search", "information-circle-outline", "alert-circle-outline", "warning-outline", "checkmark", "checkmark-circle", "ellipsis-horizontal", "notifications-outline", "notifications-off-outline", "swap-horizontal", "copy-outline", "add", "time-outline", "eye-outline", "share-outline", "wallet-outline", "settings-outline", "star", "people-outline", "person-circle-outline", "download-outline", "alarm-outline", "create-outline", "chatbubbles-outline", "reader-outline", "alert-circle", "ellipse-outline", "logo-bitcoin", "layers-outline", "hardware-chip-outline", "open-outline", "cloud-outline", "cloud-offline-outline", "document-text-outline", "shield-checkmark-outline", "key-outline", "arrow-down", "arrow-up", "swap-vertical", "eye-off-outline", "pencil", "trash-outline", "lock-closed-outline", "ellipsis-vertical", "scan-outline", "qr-code-outline", "tab-bot", "tab-trade", "stop", "file-tray-outline", "options-outline", "stats-chart-outline", "trending-up-outline", "sparkles", "chart.line.uptrend.xyaxis.circle.fill", "arrow.left.arrow.right.circle.fill", "safari.fill", "arrow-undo-outline", "pin", "pin-outline", "add-circle-outline", "remove-circle-outline", "laptop-outline", "phone-portrait-outline", "close-circle-outline", "globe-outline", "folder-open-outline", "ban-outline", "timer-outline", "terminal-outline", "checkmark-circle-outline", "person.crop.circle.fill"], "default": ""}, "rightIcon2": {"editor": "enum", "options": ["", "arrow-back", "close", "chevron-down", "chevron-expand", "chevron-forward", "search", "information-circle-outline", "alert-circle-outline", "warning-outline", "checkmark", "checkmark-circle", "ellipsis-horizontal", "notifications-outline", "notifications-off-outline", "swap-horizontal", "copy-outline", "add", "time-outline", "eye-outline", "share-outline", "wallet-outline", "settings-outline", "star", "people-outline", "person-circle-outline", "download-outline", "alarm-outline", "create-outline", "chatbubbles-outline", "reader-outline", "alert-circle", "ellipse-outline", "logo-bitcoin", "layers-outline", "hardware-chip-outline", "open-outline", "cloud-outline", "cloud-offline-outline", "document-text-outline", "shield-checkmark-outline", "key-outline", "arrow-down", "arrow-up", "swap-vertical", "eye-off-outline", "pencil", "trash-outline", "lock-closed-outline", "ellipsis-vertical", "scan-outline", "qr-code-outline", "tab-bot", "tab-trade", "stop", "file-tray-outline", "options-outline", "stats-chart-outline", "trending-up-outline", "sparkles", "chart.line.uptrend.xyaxis.circle.fill", "arrow.left.arrow.right.circle.fill", "safari.fill", "arrow-undo-outline", "pin", "pin-outline", "add-circle-outline", "remove-circle-outline", "laptop-outline", "phone-portrait-outline", "close-circle-outline", "globe-outline", "folder-open-outline", "ban-outline", "timer-outline", "terminal-outline", "checkmark-circle-outline", "person.crop.circle.fill"], "default": ""}, "rightLabel": {"editor": "text", "default": ""}, "$preview": {"width": 402, "height": 108}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/patterns/header/Header.tsx = 原生导航栏（native-stack header，BERTH-1696 / 1698）。栏高取 FINDINGS §7.1、栏按钮取 §8.1 像素量：
+    // 顶部 54px 为安全区（不画状态栏）；栏 = 一整条 54 高满宽玻璃底板，无分隔线（分层交 scroll edge effect）；栏按钮取视觉玻璃圆 44×44、距边 16
+    // （§8.1 像素量；宿主布局框 36、距边 20 只是布局框，玻璃向外扩 4，BERTH-1724）；同侧两个按钮共用一只胶囊，视觉 102×44（系统 shared background）；large = 原生大标题，栏总高 106（inline 54 + 大标题行 52），滚动后折叠回 inline。
+    // 标题字体留 Berth（ADR-0203 决策 1）：inline 18/700（titleLg）、大标题 30/800（display）。返回只有字形（chevron.backward），不带文字。
+    const GLASS = { background: 'color-mix(in oklch, var(--float) 70%, transparent)', 'backdrop-filter': 'blur(24px) saturate(1.8)', 'box-shadow': 'inset 0 0 0 1px var(--hair)' };
+    const back = this.props.back ?? true;
+    const large = !!this.props.large;
+    const left = this.props.leftIcon ?? '';
+    // leftGlass=false：左槽件自带圆形外观（Account 头像），不再套系统玻璃底（Header.tsx hidesSharedBackground）
+    const leftGlass = this.props.leftGlass ?? true;
+    const right = this.props.rightIcon ?? '';
+    const right2 = this.props.rightIcon2 ?? '';
+    // 文字栏按钮（Edit / Done 一类，UIBarButtonItem title）：iOS 26+ 同样是 44 高玻璃胶囊，给了它就不画右侧图标
+    const rightLabel = this.props.rightLabel ?? '';
+    // 栏按钮视觉 44（单键）；双按钮合组每格 51 ⇒ 胶囊 102；按钮在 54 高栏内竖直居中
+    const BAR = IOS['bar-height'], BTN = IOS['bar-button'], PAIR_ITEM = 51, EDGE = IOS['bar-edge'];
+    const sideBase = { position: 'absolute', top: (BAR - BTN) / 2 + 'px', display: 'flex', 'align-items': 'center', gap: '8px' };
+    // 标题两侧让开较宽一侧的按钮（合组 / 单键）+ 8 间距，保持居中
+    const rightW = rightLabel ? rightLabel.length * 9 + 32 : right ? (right2 ? 2 * PAIR_ITEM : BTN) : 0;
+    const sideW = Math.max(back || left ? BTN : 0, rightW);
+    const titleInset = EDGE + sideW + 8 + 'px';
+    return {
+      title: this.props.title ?? 'Preferences', back: back && !left, large, inline: !large,
+      leftIcon: left, hasLeft: !!left, rightIcon: right, hasRight: !!right && !rightLabel, rightIcon2: right2, hasRight2: !!right && !!right2 && !rightLabel,
+      rightLabel, hasRightLabel: !!rightLabel,
+      wrap: css(Object.assign({ position: 'relative', 'padding-top': 'var(--ios-bar-height)', 'font-family': SANS }, GLASS, { background: 'color-mix(in oklch, var(--background) 72%, transparent)', 'box-shadow': 'none' })),
+      bar: css({ position: 'relative', height: 'var(--ios-bar-height)' }),
+      side: css(Object.assign({ left: EDGE + 'px' }, sideBase)),
+      sideRight: css(Object.assign({ right: EDGE + 'px' }, sideBase)),
+      item: css(Object.assign({ width: BTN + 'px', height: BTN + 'px', 'border-radius': capsule(BTN) + 'px', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }, leftGlass ? GLASS : {})),
+      group: css(Object.assign({ height: BTN + 'px', 'border-radius': capsule(BTN) + 'px', display: 'flex', 'align-items': 'center' }, GLASS)),
+      groupItem: css({ width: (right2 ? PAIR_ITEM : BTN) + 'px', height: BTN + 'px', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }),
+      textItem: css(Object.assign({ height: BTN + 'px', padding: '0 16px', 'border-radius': capsule(BTN) + 'px', display: 'flex', 'align-items': 'center', color: 'var(--info)', 'font-size': '16px', 'line-height': '21px', 'font-weight': 600, 'white-space': 'nowrap' }, GLASS)),
+      titleStyle: css({ position: 'absolute', left: titleInset, right: titleInset, top: 0, height: 'var(--ios-bar-height)', margin: 0, display: 'flex', 'align-items': 'center', 'justify-content': 'center', color: 'var(--foreground)', 'font-size': '18px', 'line-height': '23px', 'font-weight': 700, 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis' }),
+      largeStyle: css({ margin: 0, height: (IOS['bar-height-large'] - IOS['bar-height']) + 'px', 'box-sizing': 'border-box', padding: '4px 20px 12px', color: 'var(--foreground)', 'font-size': '30px', 'line-height': '36px', 'font-weight': 800, 'letter-spacing': '-0.02em', 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

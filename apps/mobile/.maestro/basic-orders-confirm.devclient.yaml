@@ -1,0 +1,146 @@
+# dev-client Market / Limit 确认面；只到确认摘要，不点击最终提交。
+name: Market 与 Limit 确认
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.estimate
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: review-basic-order-types
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+
+# Market
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-market"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-market"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Market.*"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.01"
+# 重开当前类型 sheet：验证 openSheet 收键盘，并让真实按钮脱离 keyboard 遮挡。
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-market"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-market"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: 11-market-confirm
+# 点顶部空白关掉确认 sheet（＝取消本笔），绝不点 Confirm。
+# 必须等 sheet 入场动画走完再点：动画中点下去会穿到行情头上，把 metric 详情 sheet 顶出来。
+- waitForAnimationToEnd
+- tapOn:
+    point: "50%,10%"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 5000
+- waitForAnimationToEnd
+
+# Limit
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Limit.*"
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "2300"
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: 12-limit-confirm

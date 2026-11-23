@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · 本机活动记录（桌面壳）</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 本机审计日志页（BERTH-2262 第 3 批；规格 docs/bot/desktop-node.md §9，ADR-0271 §3 / §6；CONTEXT「本机审计日志」）：
+     只在桌面壳（chrome=desktop）里有，入口 = 本机电脑详情「View log…」（web-bot-execution，target=local）。web 壳没有这页（日志在这台 Mac 上，浏览器读不到）。
+     只有 main 写、不存输出、保留 90 天、不上传；这里查看最近的记录 / 导出 JSON Lines / 清空。页底是遥测披露（不可关闭的零内容信号）。
+     演示电脑 = 第 1 批的「这台电脑」MacBook Air；手机 = iPhone 17 Pro。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-sidebar" theme="{{ theme }}" chrome="desktop" active="bot" hint-size="248px,100%"></dc-import>
+  <main data-template="settings" data-thin-scroll style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow-y:auto;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:sticky;top:0;z-index:5;background:var(--card)"><x-import component-from-global-scope="Berth.PageHeader" title="Activity log" leading="{{ headerLeading }}" hint-size="100%,48px"></x-import></div>
+    <div data-slot="settings-column" style="align-self:center;width:100%;max-width:720px;box-sizing:border-box;padding:var(--section-gap) var(--page-x) 64px;display:flex;flex-direction:column;gap:var(--section-gap)">
+
+      <div style="display:flex;align-items:flex-start;gap:12px">
+        <span aria-hidden="true" style="width:40px;height:40px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-container);background:var(--fill-2)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M2 20h20"></path></svg></span>
+        <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+          <span class="type-title" style="font-weight:600">MacBook Air</span>
+          <span class="type-body-lg" style="color:var(--muted-foreground)">What bots did here, when you approved it and who changed trust. Kept for 90 days, never uploaded.</span>
+        </span>
+      </div>
+
+      <x-import component-from-global-scope="Berth.SettingsSection" title="Activity log on this computer" description="{{ countText }}" hint-size="100%,560px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="type-label" style="flex:1;min-width:0;color:var(--muted-foreground)">Only this computer can see this log.</span>
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" disabled="{{ empty }}" on-click="{{ doExport }}" hint-size="72px,26px">Export</x-import>
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" disabled="{{ empty }}" on-click="{{ askClear }}" hint-size="64px,26px">Clear…</x-import>
+        </div>
+
+        <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+        <sc-for list="{{ days }}" as="d" hint-placeholder-count="2">
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span class="type-label" style="font-weight:500;color:var(--muted-foreground)">{{ d.label }}</span>
+            <x-import component-from-global-scope="Berth.SettingsGroup" hint-size="100%,300px">
+              <sc-for list="{{ d.rows }}" as="r" hint-placeholder-count="5">
+                <div style="display:flex;align-items:flex-start;gap:12px;padding:10px var(--panel-p);box-shadow:{{ r.divider }}">
+                  <span class="type-label" style="width:40px;flex-shrink:0;padding-top:1px;color:var(--muted-foreground);font-family:var(--font-mono)">{{ r.at }}</span>
+                  <span aria-hidden="true" style="width:24px;height:24px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:{{ r.iconBg }};color:{{ r.iconFg }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ r.icon }}"></path></svg></span>
+                  <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                    <span class="type-body">{{ r.title }}</span>
+                    <sc-if value="{{ r.hasTarget }}" hint-placeholder-val="{{ true }}"><span class="type-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground);font-family:var(--font-mono)" title="{{ r.target }}">{{ r.target }}</span></sc-if>
+                  </span>
+                  <span class="type-label" style="flex-shrink:0;max-width:220px;text-align:right;color:{{ r.outcomeFg }}">{{ r.outcome }}</span>
+                </div>
+              </sc-for>
+            </x-import>
+          </div>
+        </sc-for>
+        <span class="type-label" style="color:var(--muted-foreground)">Showing the latest 20 entries. Export to get everything from the last 90 days as JSON Lines.</span>
+        </sc-if>
+
+        <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:32px var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--border);text-align:center">
+            <span aria-hidden="true" style="color:var(--muted-foreground)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M8 13h8"></path><path d="M8 17h5"></path></svg></span>
+            <span class="type-body" style="font-weight:500">Nothing recorded yet.</span>
+            <span class="type-label" style="color:var(--muted-foreground)">New activity on this computer shows up here.</span>
+          </div>
+        </sc-if>
+      </x-import>
+
+      <!-- 遥测披露（规格 §9「telemetry 帧」，ADR-0271 §6）：字段白名单、零内容、不可关闭。首句沿用现行 ThisComputer 的 msgid -->
+      <x-import component-from-global-scope="Berth.SettingsSection" title="What Berth receives from this computer" description="Security and usage signals from this computer carry no file paths, page addresses, commands or computer name. They can’t be turned off." hint-size="100%,260px">
+        <x-import component-from-global-scope="Berth.SettingsGroup" hint-size="100%,220px">
+          <sc-for list="{{ sent }}" as="f" hint-placeholder-count="5">
+            <div style="display:flex;align-items:flex-start;gap:12px;padding:10px var(--panel-p);box-shadow:{{ f.divider }}">
+              <span class="type-body" style="width:180px;flex-shrink:0;font-weight:500">{{ f.label }}</span>
+              <span class="type-label" style="flex:1;min-width:0;color:var(--muted-foreground)">{{ f.text }}</span>
+            </div>
+          </sc-for>
+        </x-import>
+        <span class="type-label" style="color:var(--muted-foreground)">Berth uses these to spot attacks and broken safeguards, and to see how often confirmations are approved. Nothing in the log above is sent.</span>
+      </x-import>
+    </div>
+
+    <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+      <div role="status" data-level="elevated" class="type-body" style="position:sticky;bottom:24px;align-self:center;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:var(--radius-full);background:var(--card);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)"><span aria-hidden="true" style="color:{{ toastFg }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ toastIcon }}"></path></svg></span>{{ toastText }}</div>
+    </sc-if>
+  </main>
+
+  <!-- 清空确认：沿用现行 confirm() 的 msgid；破坏性按钮 -->
+  <sc-if value="{{ clearOpen }}" hint-placeholder-val="{{ false }}"><div style="position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--scrim)"><div role="dialog" aria-modal="true" aria-label="Clear this computer’s activity log?" data-level="elevated" style="width:440px;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)" class="type-body-lg"><span style="font-weight:600" class="type-title-lg">Clear this computer’s activity log?</span><span style="color:var(--muted-foreground)">This can’t be undone. Bots keep working, and new activity is recorded from now on.</span><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" on-click="{{ closeClear }}" hint-size="80px,32px">Cancel</x-import><x-import component-from-global-scope="Berth.Button" type="button" variant="destructive" on-click="{{ doClear }}" hint-size="72px,32px">Clear</x-import></div></div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"log":{"editor":"enum","options":["some","empty"],"default":"some"},"dialog":{"editor":"enum","options":["none","clear"],"default":"none"},"toast":{"editor":"enum","options":["none","cleared","nothingToExport"],"default":"none"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// 图标（lucide 单 path 近似）：动作按能力类别，其余按事件种类
+const ICON = {
+  browser: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20",
+  files: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6",
+  command: "M4 17l6-6-6-6M12 19h8",
+  background: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2",
+  security: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM12 8v4M12 16h.01",
+  trust: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4",
+  phone: "M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM11 5.5h2",
+  connection: "M5 12.55a11 11 0 0 1 14 0M8.5 16.43a6 6 0 0 1 7 0M12 20h.01M2 8.82a15 15 0 0 1 20 0",
+};
+const TONE = {
+  ok: ["var(--fill-2)", "var(--foreground)", "var(--muted-foreground)"],
+  denied: ["var(--fill-2)", "var(--foreground)", "var(--muted-foreground)"],
+  warn: ["color-mix(in oklch, var(--warning) 14%, transparent)", "var(--warning)", "var(--warning)"],
+  muted: ["var(--fill-2)", "var(--muted-foreground)", "var(--muted-foreground)"],
+};
+// 记录 = 现行 DesktopAuditEntry（event / category / target / command / outcome / side）翻成人话：
+// 浏览器记 host + path（去掉 query 与 fragment）；文件记路径；命令记完整命令 + cwd；确认结果与由哪端批；后台命令启停与由哪端停；信任 / 审批手机 / 安全信号 / 连接。不存输出。
+const DAYS = [
+  ["Today", [
+    ["10:42", "command", "Ran a command", "pnpm test  ·  ~/code/berth-scripts", "Allowed on MacBook Air", "ok"],
+    ["10:41", "files", "Read a file", "~/Documents/positions.csv", "Allowed on iPhone 17 Pro", "ok"],
+    ["10:40", "browser", "Opened a page", "docs.hyperliquid.xyz/trading/funding", "Allowed on MacBook Air", "ok"],
+    ["10:38", "security", "Blocked: exchange and wallet sites are read-only", "app.hyperliquid.xyz/portfolio", "Blocked", "warn"],
+    ["10:20", "background", "Started a background command", "claude -p \"fix the failing tests\"  ·  ~/code/berth-scripts", "Allowed on MacBook Air", "ok"],
+    ["09:55", "background", "Stopped a background command", "claude -p \"fix the failing tests\"", "Stopped from iPhone 17 Pro", "muted"],
+    ["09:31", "files", "Wanted to write a file", "~/Desktop/notes.md", "Declined on MacBook Air", "denied"],
+    ["09:12", "browser", "Wanted to click on a page", "x.com/compose/post", "No answer in 5 minutes", "muted"],
+  ]],
+  ["Yesterday", [
+    ["22:10", "trust", "Trust turned off", "", "From web", "muted"],
+    ["21:50", "trust", "Trust turned on", "", "On MacBook Air", "ok"],
+    ["21:47", "phone", "Approval phone added", "iPhone 17 Pro", "On MacBook Air", "ok"],
+    ["21:45", "connection", "Connected this computer", "", "Online", "ok"],
+  ]],
+];
+// 遥测字段白名单（规格 §9）：说清楚有什么，比只说没什么更可信
+const SENT = [
+  ["Security signals", "The kind of safeguard that fired and its code, for example a blocked exchange page or a rejected click."],
+  ["Errors", "Error codes and which kind of capability they came from: browser, files or commands."],
+  ["Confirmations", "Whether each confirmation was allowed, declined or timed out, and whether it was answered here or on a phone."],
+  ["Versions", "Berth and macOS versions."],
+  ["Counts", "How many times each of these happened, grouped into windows of up to 15 minutes."],
+];
+const divider = (i, n) => i < n - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none";
+class Component extends DCLogic {
+  state = { cleared: false, clear: null, toast: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const empty = s.cleared || (p.log ?? "some") === "empty";
+    const toastKey = s.toast ?? (p.toast ?? "none");
+    const TOASTS = {
+      cleared: ["Activity log cleared.", "M20 6 9 17l-5-5", "var(--success)"],
+      nothingToExport: ["There’s nothing to export yet.", "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v4M12 16h.01", "var(--short)"],
+    };
+    const t = TOASTS[toastKey];
+    return {
+      theme: berthWebTheme(this),
+      // 返回：回到本机电脑详情（Bot 设置执行端区）；画布上落到 Bot 设置执行端区
+      headerLeading: React.createElement("a", { href: "web-bot-settings-execution.dc.html", "aria-label": "Back", title: "Back", style: { width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "var(--radius-control)", color: "var(--muted-foreground)" } },
+        React.createElement("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d: "m15 18-6-6 6-6" }))),
+      empty, hasRows: !empty,
+      countText: empty ? "Last 90 days" : "Last 90 days · 128 entries",
+      days: DAYS.map(([label, rows]) => ({ label, rows: rows.map(([at, kind, title, target, outcome, tone], i) => {
+        const [iconBg, iconFg, outcomeFg] = TONE[tone];
+        return { at, title, target, hasTarget: target !== "", outcome, icon: ICON[kind], iconBg, iconFg, outcomeFg, divider: divider(i, rows.length) };
+      }) })),
+      sent: SENT.map(([label, text], i) => ({ label, text, divider: divider(i, SENT.length) })),
+      doExport: () => { if (empty) this.setState({ toast: "nothingToExport" }); },
+      clearOpen: s.clear ?? ((p.dialog ?? "none") === "clear"),
+      askClear: () => this.setState({ clear: true }), closeClear: () => this.setState({ clear: false }),
+      doClear: () => this.setState({ clear: false, cleared: true, toast: "cleared" }),
+      toast: !!t, toastText: t ? t[0] : "", toastIcon: t ? t[1] : "", toastFg: t ? t[2] : "var(--foreground)",
+    };
+  }
+}
+</script>
+</body>
+</html>

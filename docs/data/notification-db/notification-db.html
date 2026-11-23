@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="scripts/schema-docs · sha256:926c552114fb2993" />
+<title>NOTIFICATION_DB 数据字典 · Sigla</title>
+<!-- 生成文件，勿手改。AI 读者：同目录 notification-db.md 是同内容的 Markdown；本页末尾 id=schema-doc 的 application/json 脚本块是完整结构化数据。 -->
+<style>
+:root{--bg:#07070c;--card:#111117;--card2:#1a1a20;--chip:#2a2b31;--border:#22232a;--fg:#ececf1;--muted:#9a9aa6;--dim:#6b6b76;
+--blue:#4f8cff;--amber:#f5a524;--violet:#a78bfa;--green:#2fd08a;--red:#ff5d6c;
+--font:"Inter",-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.65}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1160px;margin:0 auto;padding:28px 20px 80px}
+.tabs{position:sticky;top:0;z-index:5;background:#07070ce6;backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.wrap-n{max-width:1160px;margin:0 auto;padding:10px 20px;display:flex;gap:6px;align-items:center;overflow-x:auto}
+.brand{font-weight:700;margin-right:12px;white-space:nowrap}
+.tabs button{background:none;border:0;color:var(--muted);font:inherit;font-size:14px;padding:7px 14px;border-radius:99px;cursor:pointer;white-space:nowrap}
+.tabs button.on{background:var(--chip);color:var(--fg)}
+h1{font-size:30px;line-height:1.25;margin:0 0 8px;font-weight:700}
+h2{font-size:20px;margin:48px 0 8px;font-weight:650}
+h2 small{color:var(--dim);font-weight:500;font-size:13px;margin-left:8px}
+h3{font-size:16px;margin:0 0 6px}
+.lead{color:var(--muted);margin:0 0 14px;max-width:820px}
+.dim{color:var(--muted)} .sm{font-size:12.5px}
+code,.mono,.m{font-family:var(--mono)}
+code{font-size:12.5px;background:var(--chip);padding:1px 6px;border-radius:6px;color:#d6d6de}
+code.tt{border-left:3px solid var(--c)}
+.hero{background:linear-gradient(135deg,#121a2e,#111117 55%);border:1px solid var(--border);border-radius:20px;padding:28px}
+.hero .lead{margin-bottom:8px}
+.tag{display:inline-block;font-size:12px;color:var(--blue);background:#4f8cff1f;padding:3px 10px;border-radius:99px;margin-bottom:12px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.pill{background:var(--card2);border:1px solid var(--border);border-radius:99px;padding:5px 12px;font-size:13px;color:var(--muted)}
+.pill b{color:var(--fg)} .pill.ok{color:var(--green)} .pill.warn{color:var(--amber)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px}
+.card h3{display:flex;align-items:center;gap:8px}
+.meta{color:var(--muted);font-size:13.5px;margin:0 0 12px}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.tbl{display:block;background:var(--card2);border-radius:10px;padding:9px 12px;margin-top:8px}
+.tbl:hover{background:var(--chip)}
+.tbl .n{font-family:var(--mono);font-size:13px;font-weight:600} .tbl .d{color:var(--muted);font-size:13px}
+.list{margin:0;padding-left:18px;color:var(--muted)} .list li{margin:4px 0}
+.story{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px 18px 6px;margin-top:12px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{position:relative;padding:0 0 14px 38px;counter-increment:s}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:99px;background:var(--chip);font-size:12px;display:grid;place-items:center;font-weight:600}
+.steps li::after{content:"";position:absolute;left:11.5px;top:28px;bottom:2px;width:1px;background:var(--border)}
+.steps li:last-child::after{display:none}
+.steps .t{color:var(--muted);font-size:13.5px}
+.tips{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.tip{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px}
+.tip b{display:block;margin-bottom:4px} .tip span{color:var(--muted);font-size:13.5px}
+.agg{background:var(--card);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:16px;padding:18px;margin-top:14px}
+.agg-h{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:6px}
+.agg-h h3{margin:0;font-size:18px}
+.agg-t{color:var(--muted);font-size:13px;margin-left:auto}
+.chip{font-size:11.5px;background:var(--chip);color:var(--muted);border-radius:6px;padding:1px 8px}
+.chip.on{background:#2fd08a1f;color:var(--green)}
+.sub{color:var(--dim);font-size:12px;letter-spacing:.04em;margin:14px 0 6px}
+.objs{margin:0;padding-left:18px;font-size:13.5px} .objs li{margin:3px 0}
+.path{font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+table{border-collapse:collapse}
+.inv{width:100%;font-size:13.5px}
+.inv td{padding:7px 10px;border-top:1px solid var(--border);vertical-align:top}
+.inv td:nth-child(2){white-space:nowrap}
+.by{font-size:11px;font-weight:600;border-radius:5px;padding:1px 7px;white-space:nowrap}
+.by.db{background:#f5a52426;color:var(--amber)} .by.sql{background:#4f8cff26;color:var(--blue)} .by.domain{background:#a78bfa26;color:var(--violet)} .by.external{background:#2fd08a1f;color:var(--green)}
+.legend-line{color:var(--muted);font-size:12.5px;margin-top:14px}
+.states{display:flex;flex-wrap:wrap;gap:6px}
+.state{background:var(--card2);border:1px solid var(--border);border-radius:99px;padding:2px 10px;font-size:12.5px}
+.state.sm{font-size:12px;padding:1px 8px}
+.trans{list-style:none;padding:0;margin:8px 0 0;font-size:13px}
+.trans li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:5px 0}
+.arr{color:var(--dim)}
+.matrix{font-size:13px;background:var(--card);border:1px solid var(--border);border-radius:14px}
+.matrix th,.matrix td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top;text-align:left}
+.matrix th{color:var(--dim);font-weight:500;font-size:12px;background:var(--card2)}
+.matrix th.vt{writing-mode:vertical-rl;transform:rotate(180deg);font-family:var(--mono);font-size:11.5px;white-space:nowrap;padding:10px 6px}
+.matrix td.mk{text-align:center;font-size:15px;min-width:28px}
+.matrix tr:last-child td{border-bottom:none}
+table.map{width:100%;background:var(--card);border:1px solid var(--border);border-radius:14px;font-size:13.5px}
+.map th,.map td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);vertical-align:top}
+.map th{color:var(--dim);font-weight:500;font-size:12.5px;background:var(--card2)}
+.map tr:last-child td{border-bottom:none}
+.lv{font-size:11.5px;border-radius:5px;padding:1px 7px;background:var(--chip)}
+.lv.secret{background:#ff5d6c26;color:var(--red)} .lv.personal{background:#f5a52426;color:var(--amber)} .lv.public{background:#2fd08a1f;color:var(--green)}
+.scroll{overflow-x:auto}
+.fbar{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 14px}
+.fbar input{flex:1;min-width:220px;background:var(--card);border:1px solid var(--border);color:var(--fg);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;outline:none}
+.fbar input:focus{border-color:var(--blue)}
+.fbar button{background:var(--chip);border:0;color:var(--fg);border-radius:10px;padding:9px 12px;font:inherit;font-size:13px;cursor:pointer}
+details.ft{background:var(--card);border:1px solid var(--border);border-radius:14px;margin-bottom:10px;overflow:hidden;scroll-margin-top:70px}
+details.ft>summary{cursor:pointer;list-style:none;padding:13px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+details.ft>summary::-webkit-details-marker{display:none}
+details.ft>summary .n{font-family:var(--mono);font-weight:700}
+details.ft>summary .z{color:var(--muted);font-size:13px}
+details.ft>summary .cnt{margin-left:auto;color:var(--dim);font-size:12px}
+details.ft>summary::after{content:"▸";color:var(--dim);transition:transform .15s}
+details.ft[open]>summary::after{transform:rotate(90deg)}
+.fp{padding:0 16px 12px;font-size:13.5px}
+.fp a{color:var(--blue)}
+table.fields{width:100%;font-size:13px}
+.fields th,.fields td{text-align:left;padding:8px 12px;border-top:1px solid var(--border);vertical-align:top}
+.fields th{color:var(--dim);font-weight:500;font-size:12px;background:var(--card2)}
+.fields td:first-child{font-family:var(--mono);white-space:nowrap}
+.fields td.ty{font-family:var(--mono);color:var(--muted);white-space:nowrap}
+.fields td.cs{color:#c9c9d3;font-family:var(--mono);font-size:12px;min-width:220px}
+.fields td.ds{color:var(--muted);min-width:220px}
+.k{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;margin-right:4px;font-family:var(--font)}
+.k.pk{background:#f5a52426;color:var(--amber)} .k.fk{background:#4f8cff26;color:var(--blue)} .k.uq{background:#a78bfa26;color:var(--violet)}
+.mig{font-size:11px;color:var(--dim);background:var(--chip);border-radius:5px;padding:1px 6px;white-space:nowrap}
+.mig.new{color:var(--green);background:#2fd08a1f}
+.idx{padding:10px 16px 14px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted)}
+.idx div,.idx pre{font-family:var(--mono);font-size:12px;color:#b9b9c4;margin:3px 0 8px;white-space:pre-wrap}
+.er{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:16px}
+.er svg{display:block;min-width:900px;width:100%;height:auto}
+.er svg a:hover rect:first-child{fill:#22222a}
+.legend{display:flex;flex-wrap:wrap;gap:16px;color:var(--muted);font-size:13px;padding:10px 6px 2px}
+.legend i{display:inline-block;vertical-align:middle;margin-right:6px}
+.ln{width:28px;height:0;border-top:2px solid #8b8b96} .ln.dash{border-top-style:dashed}
+.hidden{display:none!important}
+footer{color:var(--dim);font-size:12.5px;margin-top:48px}
+@media (max-width:600px){h1{font-size:24px}.hero{padding:20px}.agg-t{margin-left:0}}
+</style>
+</head>
+<body>
+<nav class="tabs"><div class="wrap-n">
+  <span class="brand">NOTIFICATION_DB</span>
+  <button data-tab="overview" class="on">概览</button><button data-tab="domain">领域模型</button><button data-tab="fields">全部字段</button><button data-tab="er">关系图</button>
+</div></nav>
+<div class="wrap">
+  <section data-panel="overview">
+  <section class="hero">
+    <span class="tag">Cloudflare D1（SQLite） · NOTIFICATION_DB（apps/server/wrangler.jsonc） · apps/server/src/routes/notifications</span>
+    <h1>NOTIFICATION_DB</h1>
+    <p class="lead">Sigla 的「推送收发室」：记着哪台手机、替哪个账户、收哪种推送，以及每条推送有没有发出去、Expo 回执怎么说。</p>
+    <p class="lead dim">不存钱、不存交易：成交 / 订单 / 仓位的权威在 Hyperliquid（ADR-0083 / ADR-0174），推送只带 templateKey + 安全参数 + 不透明 ID，点开后客户端仍直连 HL；用户与登录设备归 USER_DB。</p>
+    <div class="pills">
+      <span class="pill"><b>5</b> 张表</span>
+      <span class="pill"><b>34</b> 个字段</span>
+      <span class="pill"><b>2</b> 个聚合</span>
+      <span class="pill"><b>1</b> 个迁移</span>
+      <span class="pill ok">语义层已对齐 · <span class="mono">sha256:926c552114fb2993</span></span>
+    </div>
+  </section>
+
+  <h2>板块<small>颜色贯穿全文</small></h2>
+  <div class="grid">
+    <div class="card">
+        <h3><span class="dot" style="background:#9a9aa6"></span>种类目录</h3>
+        <p class="meta">「有哪几种推送」</p>
+        <a class="tbl" href="#t-push_kinds" data-goto="fields"><div class="n">push_kinds</div><div class="d">推送种类目录</div></a>
+      </div><div class="card">
+        <h3><span class="dot" style="background:#4f8cff"></span>设备与订阅</h3>
+        <p class="meta">「推给哪台手机、替谁收、收哪种」</p>
+        <a class="tbl" href="#t-push_devices" data-goto="fields"><div class="n">push_devices</div><div class="d">推送设备</div></a><a class="tbl" href="#t-push_subscriptions" data-goto="fields"><div class="n">push_subscriptions</div><div class="d">推送订阅</div></a>
+      </div><div class="card">
+        <h3><span class="dot" style="background:#f5a524"></span>投递与回执</h3>
+        <p class="meta">「这条推送发没发、到没到」</p>
+        <a class="tbl" href="#t-push_deliveries" data-goto="fields"><div class="n">push_deliveries</div><div class="d">推送意图（投递去重）</div></a><a class="tbl" href="#t-push_delivery_tickets" data-goto="fields"><div class="n">push_delivery_tickets</div><div class="d">逐设备投递回执</div></a>
+      </div>
+  </div>
+
+  <h2>全库约定</h2>
+  <ul class="list"><li>时间统一存服务端生成的 ISO 字符串 <code>YYYY-MM-DDTHH:mm:ss.sssZ</code>（TEXT），字符串比较即时间比较。</li><li><code>user_id</code> 跨库（USER_DB <code>users.user_id</code>）不设外键；库内外键由 D1 强制执行（本地 SQLite 要显式 <code>PRAGMA foreign_keys = ON</code>）。</li><li>推送种类走参照表 <code>push_kinds</code>（SIGLA-1924）：加一种推送 = 一条 INSERT 迁移，不再重建表；能开通 / 投递的种类 = 代码里有发送逻辑的 ∩ 表里登记的。</li><li>D1 没有交互式事务：多步写放进一个 <code>db.batch([...])</code>，并发下的容量上限靠 <code>push_subscriptions</code> 上的 BEFORE INSERT 触发器原子裁决。</li><li>「结束」用时间戳标记（<code>revoked_at</code> / <code>disabled_at</code>），不立刻删行；过期数据由 cron <code>maintainNotifications</code> 清理。</li><li>testnet 绑库并开启；mainnet 绑了库但 <code>NOTIFICATIONS_ENABLED=false</code>，连清理都不跑。</li></ul>
+
+  <h2>业务流程<small>跟着流程看表怎么变</small></h2>
+  <div class="story"><h3>🔔 手机开通 Bot 推送，之后收到一条</h3><ol class="steps"><li>App 带 users 会话开通 <code>bot</code>：校验种类在 <code>push_kinds</code> 登记过 → 一个 batch 里 upsert <code>push_devices</code>、撤同种旧订阅、插 <code>push_subscriptions</code><div class="t">容量上限由触发器在同一条 INSERT 里裁决</div></li><li>服务端回一次性管理凭据，库里只存哈希；之后换 token / 撤订都只认它</li><li>apps/bot 往 Queue 投意图 → 消费者按 <code>intent_id</code> 去重写 <code>push_deliveries</code></li><li>逐台先占 <code>push_delivery_tickets</code> 行再调 Expo，记下 ticket；15 分钟后 cron 查回执<div class="t">DeviceNotRegistered → 设备写 disabled_at，不再投递</div></li></ol></div><div class="story"><h3>➕ 加一种新推送（如 social）</h3><ol class="steps"><li>写一条迁移：<code>INSERT INTO push_kinds</code> 登记种类<div class="t">不再重建订阅 / 投递表（SIGLA-1924）</div></li><li>代码里补 <code>PUSH_KINDS</code> 与发送逻辑；两边都有才可开通 / 投递</li></ol></div>
+
+  <h2>设计要点</h2>
+  <div class="tips"><div class="tip"><b>📚 会增长的枚举用参照表</b><span>0003 / 0004 为加种类各重建了一次订阅与投递表；0005 改成 <code>push_kinds</code> 参照表后，加种类只要一条 INSERT。</span></div><div class="tip"><b>🧮 容量上限放在触发器里</b><span>D1 没有交互式事务，并发开通只能在同一条 INSERT 里原子裁决；应用层的检查只为给出可读的拒绝。</span></div><div class="tip"><b>🙅 宁缺不重</b><span>每台设备先占回执行再调 Expo；崩溃或结果不明的那台不重发，避免重复推送。</span></div></div></section>
+  <section data-panel="domain" hidden>
+  <h2>聚合<small>每张表恰好属于一个聚合；kind=supporting 是辅助表</small></h2>
+  <p class="lead">通用语言（术语定义）以 <code>docs/adr/0174-offline-fill-notices-product-scope-and-authority-boundary.md</code> 为准，这里不重复。</p>
+  <div class="agg" id="a-PushKind" style="--c:#9a9aa6">
+    <div class="agg-h"><h3>PushKind</h3><span class="chip">辅助</span>
+      <span class="agg-t">根 <code class="tt" style="--c:#9a9aa6">push_kinds</code></span></div>
+    <p class="meta">推送种类的登记目录，只被外键与开通 / 消费时的种类校验读取。</p>
+    <div class="sub">领域对象</div><ul class="objs"><li><code>PUSH_KINDS / pushKind</code> <span class="path">contexts/notifications/src/domain/pushKinds.ts</span><span class="dim"> — 代码里有发送逻辑的种类（zod 校验）</span></li><li><code>pushKindRegistry</code> <span class="path">contexts/notifications/src/domain/pushKinds.ts</span><span class="dim"> — 每请求 / 每批次读一次 push_kinds</span></li></ul>
+    <div class="sub">不变量与保证方</div><div class="scroll"><table class="inv"><tr><td>订阅与投递的 kind 必须在 push_kinds 里登记</td><td><span class="by db" title="约束 / 索引 / 触发器">数据库</span></td><td class="dim"><code>push_subscriptions.kind</code> / <code>push_deliveries.kind</code> 外键</td></tr><tr><td>开通与 Queue 消费只接受代码已知且库里登记的种类</td><td><span class="by domain" title="domain 层规则">领域代码</span></td><td class="dim"><code>openSubscriptionSchema</code> + <code>pushKindRegistry</code>（subscriptions.ts / delivery.ts）</td></tr></table></div>
+    
+  </div><div class="agg" id="a-PushSubscription" style="--c:#4f8cff">
+    <div class="agg-h"><h3>PushSubscription</h3><span class="chip on">聚合</span>
+      <span class="agg-t">根 <code class="tt" style="--c:#4f8cff">push_subscriptions</code> + <code class="tt" style="--c:#4f8cff">push_devices</code></span></div>
+    <p class="meta">设备与它上面替各账户开的订阅。</p>
+    <div class="sub">领域对象</div><ul class="objs"><li><code>PushDevice / PushSubscription</code> <span class="path">contexts/notifications/src/domain/subscriptions.ts</span><span class="dim"> — 行类型</span></li><li><code>openSubscription / revokeSubscription</code> <span class="path">contexts/notifications/src/application/subscriptions.ts</span><span class="dim"> — 开通、换发、撤订</span></li></ul>
+    <div class="sub">不变量与保证方</div><div class="scroll"><table class="inv"><tr><td>同一设备 × 账户 × 种类至多一条活跃订阅</td><td><span class="by db" title="约束 / 索引 / 触发器">数据库</span></td><td class="dim">部分唯一索引 <code>push_subscription_active</code></td></tr><tr><td>一台设备最多替 10 个账户收推送；一个账户最多 10 台未失效设备</td><td><span class="by db" title="约束 / 索引 / 触发器">数据库</span></td><td class="dim">触发器 <code>push_device_accounts_capacity</code> / <code>push_account_devices_capacity</code></td></tr><tr><td>fills 最多 5 个账户（NotificationStream 单条 WS 配额）</td><td><span class="by db" title="约束 / 索引 / 触发器">数据库</span></td><td class="dim">触发器 <code>push_fills_capacity</code>，应用层先给可读拒绝</td></tr><tr><td>同一 Expo token 只属于一个安装；别人的活跃订阅占着时不能接管</td><td><span class="by sql" title="仓储里的条件写 / batch">SQL</span></td><td class="dim"><code>RELEASABLE_TOKEN_HOLDER</code>（subscriptions.ts）</td></tr><tr><td>开通后只认管理凭据，库里只存哈希</td><td><span class="by domain" title="domain 层规则">领域代码</span></td><td class="dim"><code>matchesSecret</code> / <code>hashSecret</code>（security.ts）</td></tr></table></div>
+    
+  </div><div class="agg" id="a-PushDelivery" style="--c:#f5a524">
+    <div class="agg-h"><h3>PushDelivery</h3><span class="chip on">聚合</span>
+      <span class="agg-t">根 <code class="tt" style="--c:#f5a524">push_deliveries</code> + <code class="tt" style="--c:#f5a524">push_delivery_tickets</code></span></div>
+    <p class="meta">一条推送意图及其逐设备的外部提交与回执。</p>
+    <div class="sub">领域对象</div><ul class="objs"><li><code>PushIntentSchema / PushDelivery</code> <span class="path">contexts/notifications/src/contract/pushIntents.ts</span><span class="dim"> — 意图契约与行类型</span></li><li><code>acceptPushIntent / deliverPushIntent</code> <span class="path">contexts/notifications/src/application/delivery.ts</span><span class="dim"> — 去重落库、逐台投递</span></li></ul>
+    <div class="sub">不变量与保证方</div><div class="scroll"><table class="inv"><tr><td>同一 intent_id 只落库一次</td><td><span class="by db" title="约束 / 索引 / 触发器">数据库</span></td><td class="dim"><code>push_deliveries.intent_id</code> PK + <code>ON CONFLICT DO NOTHING</code></td></tr><tr><td>同一意图对同一设备至多提交一次（宁缺不重）</td><td><span class="by db" title="约束 / 索引 / 触发器">数据库</span></td><td class="dim"><code>push_delivery_tickets</code> PK (intent_id, device_id) + 先占行再调 Expo</td></tr><tr><td>payload 不含敏感金融数据</td><td><span class="by domain" title="domain 层规则">领域代码</span></td><td class="dim"><code>storedPayload</code>（delivery.ts）</td></tr></table></div>
+    <div class="sub">生命周期 · 投递状态</div>
+      <div class="states"><span class="state">pending</span><span class="state">sent</span><span class="state">expired</span><span class="state">failed</span></div>
+      <ul class="trans"><li><span class="state sm">pending</span><span class="arr">→</span><span class="state sm">sent</span><span class="dim">至少一台设备被 Expo 受理（或无目标设备）</span></li><li><span class="state sm">pending</span><span class="arr">→</span><span class="state sm">expired</span><span class="dim">投递时已过 expires_at</span></li><li><span class="state sm">pending</span><span class="arr">→</span><span class="state sm">failed</span><span class="dim">所有目标设备都被拒</span></li></ul>
+  </div>
+  <p class="legend-line">保证方：<span class="by db">数据库</span> 约束 / 索引 / 触发器　<span class="by sql">SQL</span> 仓储里的条件写 / batch　<span class="by domain">领域代码</span> domain 层规则　<span class="by external">外部</span> 链上等外部权威</p>
+
+  <h2>写路径矩阵<small>哪个仓储方法写哪几张表</small></h2>
+  <div class="scroll"><table class="matrix">
+    <tr><th>操作</th><th>原子性</th><th class="vt"><span style="color:#f5a524">push_deliveries</span></th><th class="vt"><span style="color:#f5a524">push_delivery_tickets</span></th><th class="vt"><span style="color:#4f8cff">push_devices</span></th><th class="vt"><span style="color:#9a9aa6">push_kinds</span></th><th class="vt"><span style="color:#4f8cff">push_subscriptions</span></th></tr>
+    <tr><td><b>openSubscription</b><div class="path">contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts</div><div class="dim sm">接管失效 token → upsert 设备 → 撤同种旧订阅 → 插新订阅（触发器裁决容量）</div></td><td><span class="chip on">batch</span></td><td class="mk"></td><td class="mk"></td><td class="mk"><span style="color:#4f8cff">●</span></td><td class="mk"></td><td class="mk"><span style="color:#4f8cff">●</span></td></tr><tr><td><b>updateSubscriptionDevice</b><div class="path">contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts</div><div class="dim sm">换 token / 同步 locale，只认管理凭据</div></td><td><span class="chip on">batch</span></td><td class="mk"></td><td class="mk"></td><td class="mk"><span style="color:#4f8cff">●</span></td><td class="mk"></td><td class="mk"></td></tr><tr><td><b>rotate / revokeSubscription</b><div class="path">contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts</div><div class="dim sm">换发凭据哈希 / 写 revoked_at</div></td><td><span class="chip ">single</span></td><td class="mk"></td><td class="mk"></td><td class="mk"></td><td class="mk"></td><td class="mk"><span style="color:#4f8cff">●</span></td></tr><tr><td><b>revokeUserDeviceNotifications</b><div class="path">contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts</div><div class="dim sm">远程退出：结束目标安装上该用户的旧代订阅</div></td><td><span class="chip ">single</span></td><td class="mk"></td><td class="mk"></td><td class="mk"></td><td class="mk"></td><td class="mk"><span style="color:#4f8cff">●</span></td></tr><tr><td><b>acceptPushIntent</b><div class="path">contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts</div><div class="dim sm">Queue 消费：意图去重落库</div></td><td><span class="chip ">single</span></td><td class="mk"><span style="color:#f5a524">●</span></td><td class="mk"></td><td class="mk"></td><td class="mk"></td><td class="mk"></td></tr><tr><td><b>deliverPushIntent</b><div class="path">contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts</div><div class="dim sm">逐台占行 → 调 Expo → 记 ticket / 错误；DeviceNotRegistered 停用设备；最后改状态</div></td><td><span class="chip ">single</span></td><td class="mk"><span style="color:#f5a524">●</span></td><td class="mk"><span style="color:#f5a524">●</span></td><td class="mk"><span style="color:#4f8cff">●</span></td><td class="mk"></td><td class="mk"></td></tr><tr><td><b>collectPushReceipts</b><div class="path">contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts</div><div class="dim sm">cron 查 Expo 回执，DeviceNotRegistered 停用设备</div></td><td><span class="chip ">single</span></td><td class="mk"></td><td class="mk"><span style="color:#f5a524">●</span></td><td class="mk"><span style="color:#4f8cff">●</span></td><td class="mk"></td><td class="mk"></td></tr><tr><td><b>maintainNotifications</b><div class="path">contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts</div><div class="dim sm">cron：补投卡住的意图 + 按保留期清理</div></td><td><span class="chip on">batch</span></td><td class="mk"><span style="color:#f5a524">●</span></td><td class="mk"></td><td class="mk"><span style="color:#4f8cff">●</span></td><td class="mk"></td><td class="mk"><span style="color:#4f8cff">●</span></td></tr>
+  </table></div>
+
+  <h2>跨库 / 链上引用<small>都没有外键，靠应用层维持</small></h2>
+  <div class="scroll"><table class="map">
+    <tr><th>本库字段</th><th>对应</th><th>说明</th></tr>
+    <tr><td><code>push_subscriptions.user_id</code></td><td>USER_DB <code>users.user_id</code></td><td class="dim">不同 D1 库，没有外键；开通时验 users 会话</td></tr><tr><td><code>push_deliveries.user_id</code></td><td>USER_DB <code>users.user_id</code></td><td class="dim">由 apps/bot / NotificationStream / strategy 投意图时带上</td></tr><tr><td><code>push_subscriptions.login_device_id</code></td><td>USER_DB <code>user_login_devices</code></td><td class="dim">投递前核对登录代次仍有效</td></tr>
+  </table></div>
+
+  <h2>保留与清理</h2>
+  <div class="scroll"><table class="map">
+    <tr><th>表</th><th>规则</th></tr>
+    <tr><td><code class="tt" style="--c:#9a9aa6">push_kinds</code></td><td>永不删除（只读种子表）</td></tr><tr><td><code class="tt" style="--c:#4f8cff">push_devices</code></td><td><code>disabled_at</code> 超过 30 天由 cron 删除（级联删其订阅）；token 被接管时删旧行</td></tr><tr><td><code class="tt" style="--c:#4f8cff">push_subscriptions</code></td><td><code>revoked_at</code> 超过 7 天由 cron 删除</td></tr><tr><td><code class="tt" style="--c:#f5a524">push_deliveries</code></td><td><code>created_at</code> 超过 7 天由 cron 删除</td></tr><tr><td><code class="tt" style="--c:#f5a524">push_delivery_tickets</code></td><td>随所属意图级联删除</td></tr>
+  </table></div>
+
+  <h2>敏感度<small>未列出的字段视为「内部」</small></h2>
+  <div class="scroll"><table class="map">
+    <tr><th>字段</th><th>级别</th><th>说明</th></tr>
+    <tr><td><code>push_subscriptions.management_hash</code></td><td><span class="lv secret">机密</span></td><td class="dim">凭证派生值，只在服务端比对，任何接口都不返回</td></tr><tr><td><code>push_devices.expo_token</code></td><td><span class="lv secret">机密</span></td><td class="dim">拿到即可向该手机推送；不出服务端</td></tr><tr><td><code>push_deliveries.payload_json</code></td><td><span class="lv internal">内部</span></td><td class="dim">只含模板键与安全参数，设计上不含金融敏感值</td></tr>
+  </table></div></section>
+  <section data-panel="fields" hidden>
+  <h2>全部字段<small>1 个迁移叠加后的最终结构 · 由迁移自动提取</small></h2>
+  <p class="lead"><span class="mig new">0003</span> 绿色迁移号表示该字段由后续迁移 <code>ALTER TABLE</code> 加入。点表名展开。</p>
+  <div class="fbar"><input id="fq" placeholder="搜字段名、约束或含义，例如 agent、version、过期…" /><button data-all="1">全部展开</button><button data-all="0">全部收起</button></div>
+  <details class="ft" id="t-push_deliveries" data-t="push_deliveries">
+    <summary><span class="dot" style="background:#f5a524"></span><span class="n">push_deliveries</span><span class="z">推送意图（投递去重）</span><span class="cnt">8 字段 · 1 索引</span></summary>
+    <div class="fp">一条推送意图 = 给某账户某种类的一次通知。<code>intent_id</code> 是幂等键：Queue 重投 / bot 重试撞同一个键什么都不改。状态机 pending → sent / expired / failed。<div class="dim sm">聚合 <a href="#a-PushDelivery" data-goto="domain">PushDelivery</a> · 主键 (intent_id) · 引入于 0001</div></div>
+    <div class="scroll"><table class="fields"><tr><th>字段</th><th>类型</th><th>约束</th><th>含义</th><th>迁移</th></tr>
+    <tr data-s="intent_id pk 意图幂等键（生产方生成，如 `run-…:0` / `strategy:…`）"><td><span class="k pk">PK</span>intent_id</td><td class="ty">TEXT</td><td class="cs">PK</td><td class="ds">意图幂等键（生产方生成，如 <code>run-…:0</code> / <code>strategy:…</code>）</td><td><span class="mig ">0001</span></td></tr><tr data-s="user_id not null 收件账户（跨库无外键）"><td>user_id</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">收件账户（跨库无外键）</td><td><span class="mig ">0001</span></td></tr><tr data-s="kind fk→push_kinds.kind · not null 推送种类，外键到 `push_kinds`"><td><span class="k fk">FK</span>kind</td><td class="ty">TEXT</td><td class="cs">FK→push_kinds.kind · NOT NULL</td><td class="ds">推送种类，外键到 <code>push_kinds</code></td><td><span class="mig ">0001</span></td></tr><tr data-s="payload_json not null 只含 templatekey + 安全参数 + 不透明 id，不含金额 / 地址等敏感值；私信只存会话 id 与 seq，名字 / 预览在投递那一刻现取，正文不落库（sigla-2143）"><td>payload_json</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">只含 templateKey + 安全参数 + 不透明 ID，不含金额 / 地址等敏感值；私信只存会话 ID 与 seq，名字 / 预览在投递那一刻现取，正文不落库（SIGLA-2143）</td><td><span class="mig ">0001</span></td></tr><tr data-s="expires_at not null 过期时间；过期未发直接标 expired；私信到点回查收件箱（读过 / 静音 / 有更新的消息）取消的也标 expired（不再相关）"><td>expires_at</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">过期时间；过期未发直接标 expired；私信到点回查收件箱（读过 / 静音 / 有更新的消息）取消的也标 expired（不再相关）</td><td><span class="mig ">0001</span></td></tr><tr data-s="status not null · default 'pending' · check(status in ('pending','sent','expired','failed')) `pending` / `sent` / `expired` / `failed`"><td>status</td><td class="ty">TEXT</td><td class="cs">NOT NULL · DEFAULT 'pending' · CHECK(status IN ('pending','sent','expired','failed'))</td><td class="ds"><code>pending</code> / <code>sent</code> / <code>expired</code> / <code>failed</code></td><td><span class="mig ">0001</span></td></tr><tr data-s="created_at not null 落库时间；7 天后连同回执清理"><td>created_at</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">落库时间；7 天后连同回执清理</td><td><span class="mig ">0001</span></td></tr><tr data-s="attempted_at  最近一次投递尝试时间；回执在其后 15 分钟起查"><td>attempted_at</td><td class="ty">TEXT</td><td class="cs"></td><td class="ds">最近一次投递尝试时间；回执在其后 15 分钟起查</td><td><span class="mig ">0001</span></td></tr>
+    </table></div>
+    <div class="idx">
+      
+      索引 / 唯一约束<div>push_deliveries_outbox (status, created_at)</div>
+      
+      
+    </div>
+  </details><details class="ft" id="t-push_delivery_tickets" data-t="push_delivery_tickets">
+    <summary><span class="dot" style="background:#f5a524"></span><span class="n">push_delivery_tickets</span><span class="z">逐设备投递回执</span><span class="cnt">6 字段</span></summary>
+    <div class="fp">一行 = 这条意图对这台设备的一次外部提交。先占行再调 Expo：重复投递 / 并发消费只有一个能占到；结果不明的那台不重发（宁缺不重）。<div class="dim sm">聚合 <a href="#a-PushDelivery" data-goto="domain">PushDelivery</a> · 主键 (intent_id, device_id) · 引入于 0001</div></div>
+    <div class="scroll"><table class="fields"><tr><th>字段</th><th>类型</th><th>约束</th><th>含义</th><th>迁移</th></tr>
+    <tr data-s="intent_id pk · fk→push_deliveries.intent_id on delete cascade 所属意图，级联删除"><td><span class="k pk">PK</span><span class="k fk">FK</span>intent_id</td><td class="ty">TEXT</td><td class="cs">PK · FK→push_deliveries.intent_id ON DELETE CASCADE</td><td class="ds">所属意图，级联删除</td><td><span class="mig ">0001</span></td></tr><tr data-s="device_id pk 目标设备（不设外键：设备被清理后回执仍按意图保留到期）"><td><span class="k pk">PK</span>device_id</td><td class="ty">TEXT</td><td class="cs">PK</td><td class="ds">目标设备（不设外键：设备被清理后回执仍按意图保留到期）</td><td><span class="mig ">0001</span></td></tr><tr data-s="expo_ticket_id  expo 受理后回的 ticket；为空 = 已占行未受理"><td>expo_ticket_id</td><td class="ty">TEXT</td><td class="cs"></td><td class="ds">Expo 受理后回的 ticket；为空 = 已占行未受理</td><td><span class="mig ">0001</span></td></tr><tr data-s="receipt_status check(receipt_status in ('ok','error')) `ok` / `error`；为空 = 还没查回执"><td>receipt_status</td><td class="ty">TEXT</td><td class="cs">CHECK(receipt_status IN ('ok','error'))</td><td class="ds"><code>ok</code> / <code>error</code>；为空 = 还没查回执</td><td><span class="mig ">0001</span></td></tr><tr data-s="receipt_error  错误原因（如 `devicenotregistered` / `receipt_missing`）"><td>receipt_error</td><td class="ty">TEXT</td><td class="cs"></td><td class="ds">错误原因（如 <code>DeviceNotRegistered</code> / <code>receipt_missing</code>）</td><td><span class="mig ">0001</span></td></tr><tr data-s="checked_at  回执查询 / 判定时间"><td>checked_at</td><td class="ty">TEXT</td><td class="cs"></td><td class="ds">回执查询 / 判定时间</td><td><span class="mig ">0001</span></td></tr>
+    </table></div>
+    
+  </details><details class="ft" id="t-push_devices" data-t="push_devices">
+    <summary><span class="dot" style="background:#4f8cff"></span><span class="n">push_devices</span><span class="z">推送设备</span><span class="cnt">8 字段 · 2 索引</span></summary>
+    <div class="fp">一台装了 App 的手机（一个 installation）及其 Expo push token。设备本身不属于任何账户——账户关系在 <code>push_subscriptions</code> 上，一台手机可替多个账户收推送。<div class="dim sm">聚合 <a href="#a-PushSubscription" data-goto="domain">PushSubscription</a> · 主键 (device_id) · 引入于 0001</div></div>
+    <div class="scroll"><table class="fields"><tr><th>字段</th><th>类型</th><th>约束</th><th>含义</th><th>迁移</th></tr>
+    <tr data-s="device_id pk 设备 id（uuid），服务端生成"><td><span class="k pk">PK</span>device_id</td><td class="ty">TEXT</td><td class="cs">PK</td><td class="ds">设备 ID（UUID），服务端生成</td><td><span class="mig ">0001</span></td></tr><tr data-s="installation_id uq · not null app 安装 id（客户端生成的 uuid）；重装即新安装"><td><span class="k uq">UQ</span>installation_id</td><td class="ty">TEXT</td><td class="cs">UQ · NOT NULL</td><td class="ds">App 安装 ID（客户端生成的 UUID）；重装即新安装</td><td><span class="mig ">0001</span></td></tr><tr data-s="expo_token uq · not null expo push token；同一 token 只属于一个安装，换机 / 重装时按规则接管"><td><span class="k uq">UQ</span>expo_token</td><td class="ty">TEXT</td><td class="cs">UQ · NOT NULL</td><td class="ds">Expo push token；同一 token 只属于一个安装，换机 / 重装时按规则接管</td><td><span class="mig ">0001</span></td></tr><tr data-s="platform not null · check(platform in ('ios','android')) `ios` / `android`"><td>platform</td><td class="ty">TEXT</td><td class="cs">NOT NULL · CHECK(platform IN ('ios','android'))</td><td class="ds"><code>ios</code> / <code>android</code></td><td><span class="mig ">0001</span></td></tr><tr data-s="locale not null 推送文案语言，随 app 同步"><td>locale</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">推送文案语言，随 App 同步</td><td><span class="mig ">0001</span></td></tr><tr data-s="disabled_at  expo 判定 `devicenotregistered` 的时间；非空即不再投递、不占容量名额"><td>disabled_at</td><td class="ty">TEXT</td><td class="cs"></td><td class="ds">Expo 判定 <code>DeviceNotRegistered</code> 的时间；非空即不再投递、不占容量名额<div class="dim sm">SQL 注释：Expo DeviceNotRegistered</div></td><td><span class="mig ">0001</span></td></tr><tr data-s="created_at not null 创建时间"><td>created_at</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">创建时间</td><td><span class="mig ">0001</span></td></tr><tr data-s="updated_at not null 最近一次换 token / 重开通的时间；晚于发送时间的旧回执不再停用设备"><td>updated_at</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">最近一次换 token / 重开通的时间；晚于发送时间的旧回执不再停用设备</td><td><span class="mig ">0001</span></td></tr>
+    </table></div>
+    <div class="idx">
+      
+      索引 / 唯一约束<div>UNIQUE (约束) (expo_token)</div><div>UNIQUE (约束) (installation_id)</div>
+      
+      
+    </div>
+  </details><details class="ft" id="t-push_kinds" data-t="push_kinds">
+    <summary><span class="dot" style="background:#9a9aa6"></span><span class="n">push_kinds</span><span class="z">推送种类目录</span><span class="cnt">3 字段</span></summary>
+    <div class="fp">推送种类的参照表，取代原先写在 <code>push_subscriptions.kind</code> / <code>push_deliveries.kind</code> 上的 CHECK（SIGLA-1924）。只读种子表：由迁移 INSERT，运行时只读不写。登记 ≠ 可用：<code>social</code> / <code>billing</code> 已登记但发送逻辑另票接。0006 插入私信两种 <code>dm</code>（默认开，App 拿到通知权限即自动开通）/ <code>dm_request</code>（默认关）；已读后的跨设备同步不是种类，跟着 dm 订阅走、不落 push_deliveries（SIGLA-2143）。0007 插入群里被 @ / 被回复两种 <code>group_mention</code> / <code>group_reply</code>（默认开，同 dm 自动开通；真推不推由收件箱按群的通知级别 / 限时静音判，SIGLA-2293）。<div class="dim sm">聚合 <a href="#a-PushKind" data-goto="domain">PushKind</a> · 主键 (kind) · 引入于 0001</div></div>
+    <div class="scroll"><table class="fields"><tr><th>字段</th><th>类型</th><th>约束</th><th>含义</th><th>迁移</th></tr>
+    <tr data-s="kind pk 种类键：`fills` / `bot` / `sign` / `strategy` / `social` / `billing` / `dm` / `dm_request` / `group_mention` / `group_reply`"><td><span class="k pk">PK</span>kind</td><td class="ty">TEXT</td><td class="cs">PK</td><td class="ds">种类键：<code>fills</code> / <code>bot</code> / <code>sign</code> / <code>strategy</code> / <code>social</code> / <code>billing</code> / <code>dm</code> / <code>dm_request</code> / <code>group_mention</code> / <code>group_reply</code></td><td><span class="mig ">0001</span></td></tr><tr data-s="description not null 这种推送是什么、出自哪张票（给人看）"><td>description</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">这种推送是什么、出自哪张票（给人看）</td><td><span class="mig ">0001</span></td></tr><tr data-s="created_at not null 登记时间"><td>created_at</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">登记时间</td><td><span class="mig ">0001</span></td></tr>
+    </table></div>
+    
+  </details><details class="ft" id="t-push_subscriptions" data-t="push_subscriptions">
+    <summary><span class="dot" style="background:#4f8cff"></span><span class="n">push_subscriptions</span><span class="z">推送订阅</span><span class="cnt">9 字段 · 2 索引 · 3 触发器</span></summary>
+    <div class="fp">设备 × 账户（user_id）× 种类的一条订阅。开通时用 users 会话证明一次归属，之后只认回给设备的管理凭据（库里只存哈希）。撤订写 <code>revoked_at</code>，不删行。<div class="dim sm">聚合 <a href="#a-PushSubscription" data-goto="domain">PushSubscription</a> · 主键 (subscription_id) · 引入于 0001</div></div>
+    <div class="scroll"><table class="fields"><tr><th>字段</th><th>类型</th><th>约束</th><th>含义</th><th>迁移</th></tr>
+    <tr data-s="subscription_id pk 订阅 id（uuid），管理接口路径参数"><td><span class="k pk">PK</span>subscription_id</td><td class="ty">TEXT</td><td class="cs">PK</td><td class="ds">订阅 ID（UUID），管理接口路径参数</td><td><span class="mig ">0001</span></td></tr><tr data-s="device_id fk→push_devices.device_id on delete cascade · not null 所在设备"><td><span class="k fk">FK</span>device_id</td><td class="ty">TEXT</td><td class="cs">FK→push_devices.device_id ON DELETE CASCADE · NOT NULL</td><td class="ds">所在设备</td><td><span class="mig ">0001</span></td></tr><tr data-s="user_id not null 订阅的账户（user_db `users.user_id`，跨库无外键）"><td>user_id</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">订阅的账户（USER_DB <code>users.user_id</code>，跨库无外键）</td><td><span class="mig ">0001</span></td></tr><tr data-s="kind fk→push_kinds.kind · not null 推送种类，外键到 `push_kinds`"><td><span class="k fk">FK</span>kind</td><td class="ty">TEXT</td><td class="cs">FK→push_kinds.kind · NOT NULL</td><td class="ds">推送种类，外键到 <code>push_kinds</code></td><td><span class="mig ">0001</span></td></tr><tr data-s="management_hash not null 管理凭据的 sha-256；凭据只在开通响应里出现一次"><td>management_hash</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">管理凭据的 SHA-256；凭据只在开通响应里出现一次</td><td><span class="mig ">0001</span></td></tr><tr data-s="created_at not null 开通时间；fills 不补开通之前的成交"><td>created_at</td><td class="ty">TEXT</td><td class="cs">NOT NULL</td><td class="ds">开通时间；fills 不补开通之前的成交</td><td><span class="mig ">0001</span></td></tr><tr data-s="revoked_at  撤订 / 被换发 / 远程退出的时间；非空即失效"><td>revoked_at</td><td class="ty">TEXT</td><td class="cs"></td><td class="ds">撤订 / 被换发 / 远程退出的时间；非空即失效</td><td><span class="mig ">0001</span></td></tr><tr data-s="login_device_id  开通时的 user_db 登录设备 id，用于判定登录是否仍有效"><td>login_device_id</td><td class="ty">TEXT</td><td class="cs"></td><td class="ds">开通时的 USER_DB 登录设备 ID，用于判定登录是否仍有效</td><td><span class="mig ">0001</span></td></tr><tr data-s="login_generation  开通时的登录代次；旧代订阅在重新登录后不会复活"><td>login_generation</td><td class="ty">INTEGER</td><td class="cs"></td><td class="ds">开通时的登录代次；旧代订阅在重新登录后不会复活</td><td><span class="mig ">0001</span></td></tr>
+    </table></div>
+    <div class="idx">
+      
+      索引 / 唯一约束<div>UNIQUE push_subscription_active (device_id, user_id, kind) WHERE revoked_at IS NULL</div><div>push_subscription_user (user_id) WHERE revoked_at IS NULL</div>
+      触发器<pre>CREATE TRIGGER push_account_devices_capacity BEFORE INSERT ON push_subscriptions
+WHEN NEW.revoked_at IS NULL
+AND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE revoked_at IS NULL AND user_id=NEW.user_id AND device_id=NEW.device_id)
+AND (SELECT COUNT(DISTINCT s.device_id) FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id
+  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.user_id=NEW.user_id)&gt;=10
+BEGIN SELECT RAISE(ABORT, 'push account capacity'); END</pre><pre>CREATE TRIGGER push_device_accounts_capacity BEFORE INSERT ON push_subscriptions
+WHEN NEW.revoked_at IS NULL
+AND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE revoked_at IS NULL AND device_id=NEW.device_id AND user_id=NEW.user_id)
+AND (SELECT COUNT(DISTINCT user_id) FROM push_subscriptions WHERE revoked_at IS NULL AND device_id=NEW.device_id)&gt;=10
+BEGIN SELECT RAISE(ABORT, 'push device capacity'); END</pre><pre>CREATE TRIGGER push_fills_capacity BEFORE INSERT ON push_subscriptions
+WHEN NEW.revoked_at IS NULL AND NEW.kind='fills'
+AND NOT EXISTS (SELECT 1 FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id
+  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.kind='fills' AND s.user_id=NEW.user_id)
+AND (SELECT COUNT(DISTINCT s.user_id) FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id
+  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.kind='fills')&gt;=5
+BEGIN SELECT RAISE(ABORT, 'push fills capacity'); END</pre>
+      
+    </div>
+  </details></section>
+  <section data-panel="er" hidden>
+  <h2>关系图<small>实线 = 数据库外键（乌鸦脚在「多」端）· 虚线 = 逻辑关联 / 流程 · 点表框跳到字段</small></h2>
+  <div class="er"><div class="scroll"><svg viewBox="0 0 1120 486" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NOTIFICATION_DB 关系图">
+    <defs><marker id="many" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M11 6 L1 1 M11 6 L1 11 M11 6 L1 6" stroke="#8b8b96" stroke-width="1.4" fill="none"/></marker>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#6b6b76"/></marker></defs>
+    <path d="M280 49.2 C355 49.2,355 75.33333333333333,430 75.33333333333333" fill="none" stroke="#8b8b96" stroke-width="1.6" marker-end="url(#many)"/>
+      <rect x="335.32" y="52.266666666666666" width="39.36" height="20" rx="6" fill="#07070c" stroke="#22232a"/><text x="355" y="66.26666666666667" text-anchor="middle" font-size="12" fill="#b5b5c0">kind</text>
+<path d="M690 98 C765 98,765 98,840 98" fill="none" stroke="#8b8b96" stroke-width="1.6" marker-end="url(#many)"/>
+      <rect x="699.96" y="88" width="130.08000000000004" height="20" rx="6" fill="#07070c" stroke="#22232a"/><text x="765" y="102" text-anchor="middle" font-size="12" fill="#b5b5c0">intent_id · 级联删</text>
+<path d="M280 368 C355 368,355 417,430 417" fill="none" stroke="#8b8b96" stroke-width="1.6" marker-end="url(#many)"/>
+      <rect x="289.96" y="382.5" width="130.08000000000004" height="20" rx="6" fill="#07070c" stroke="#22232a"/><text x="355" y="396.5" text-anchor="middle" font-size="12" fill="#b5b5c0">device_id · 级联删</text>
+<path d="M280 87.6 C355 87.6,355 339,430 339" fill="none" stroke="#8b8b96" stroke-width="1.6" marker-end="url(#many)"/>
+      <rect x="335.32" y="203.3" width="39.36" height="20" rx="6" fill="#07070c" stroke="#22232a"/><text x="355" y="217.3" text-anchor="middle" font-size="12" fill="#b5b5c0">kind</text>
+<path d="M280 106.80000000000001 C355 106.80000000000001,355 378,430 378" fill="none" stroke="#6b6b76" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+      <rect x="337" y="232.4" width="36" height="20" rx="6" fill="#07070c" stroke="#22232a"/><text x="355" y="246.4" text-anchor="middle" font-size="12" fill="#b5b5c0">种类</text>
+<path d="M280 68.4 C355 68.4,355 120.66666666666666,430 120.66666666666666" fill="none" stroke="#6b6b76" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+      <rect x="337" y="84.53333333333333" width="36" height="20" rx="6" fill="#07070c" stroke="#22232a"/><text x="355" y="98.53333333333333" text-anchor="middle" font-size="12" fill="#b5b5c0">种类</text>
+<path d="M560 300 C560 233,560 233,560 166" fill="none" stroke="#6b6b76" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+      <rect x="475.28" y="223" width="169.44000000000005" height="20" rx="6" fill="#07070c" stroke="#22232a"/><text x="560" y="237" text-anchor="middle" font-size="12" fill="#b5b5c0">按 user_id × kind 选目标</text>
+    <g><a href="#t-push_deliveries" data-goto="fields"><rect x="430" y="30" width="260" height="136" rx="12" fill="#1a1a20" stroke="#f5a524" stroke-opacity=".75" stroke-width="1.3"/>
+      <rect x="430" y="30" width="5" height="136" rx="2" fill="#f5a524"/>
+      <text x="446" y="52" font-size="14" font-weight="700" fill="#ececf1" class="m">push_deliveries</text>
+      <text x="446" y="68" font-size="11.5" fill="#f5a524">推送意图（投递去重）</text>
+      <line x1="442" x2="678" y1="76" y2="76" stroke="#2a2b31"/>
+      <text x="446" y="92" font-size="12" fill="#c9c9d3" class="m">intent_id</text><text x="676" y="92" font-size="10" text-anchor="end" font-weight="700" fill="#f5a524">PK</text><text x="446" y="112" font-size="12" fill="#c9c9d3" class="m">user_id</text><text x="446" y="132" font-size="12" fill="#c9c9d3" class="m">kind</text><text x="676" y="132" font-size="10" text-anchor="end" font-weight="700" fill="#4f8cff">FK</text><text x="446" y="152" font-size="12" fill="#c9c9d3" class="m">status</text></a></g>
+<g><a href="#t-push_delivery_tickets" data-goto="fields"><rect x="840" y="30" width="260" height="136" rx="12" fill="#1a1a20" stroke="#f5a524" stroke-opacity=".75" stroke-width="1.3"/>
+      <rect x="840" y="30" width="5" height="136" rx="2" fill="#f5a524"/>
+      <text x="856" y="52" font-size="14" font-weight="700" fill="#ececf1" class="m">push_delivery_tickets</text>
+      <text x="856" y="68" font-size="11.5" fill="#f5a524">逐设备投递回执</text>
+      <line x1="852" x2="1088" y1="76" y2="76" stroke="#2a2b31"/>
+      <text x="856" y="92" font-size="12" fill="#c9c9d3" class="m">intent_id</text><text x="1086" y="92" font-size="10" text-anchor="end" font-weight="700" fill="#f5a524">PK</text><text x="856" y="112" font-size="12" fill="#c9c9d3" class="m">device_id</text><text x="1086" y="112" font-size="10" text-anchor="end" font-weight="700" fill="#f5a524">PK</text><text x="856" y="132" font-size="12" fill="#c9c9d3" class="m">expo_ticket_id</text><text x="856" y="152" font-size="12" fill="#c9c9d3" class="m">receipt_status</text></a></g>
+<g><a href="#t-push_devices" data-goto="fields"><rect x="20" y="300" width="260" height="136" rx="12" fill="#1a1a20" stroke="#4f8cff" stroke-opacity=".75" stroke-width="1.3"/>
+      <rect x="20" y="300" width="5" height="136" rx="2" fill="#4f8cff"/>
+      <text x="36" y="322" font-size="14" font-weight="700" fill="#ececf1" class="m">push_devices</text>
+      <text x="36" y="338" font-size="11.5" fill="#4f8cff">推送设备</text>
+      <line x1="32" x2="268" y1="346" y2="346" stroke="#2a2b31"/>
+      <text x="36" y="362" font-size="12" fill="#c9c9d3" class="m">device_id</text><text x="266" y="362" font-size="10" text-anchor="end" font-weight="700" fill="#f5a524">PK</text><text x="36" y="382" font-size="12" fill="#c9c9d3" class="m">installation_id</text><text x="266" y="382" font-size="10" text-anchor="end" font-weight="700" fill="#a78bfa">UQ</text><text x="36" y="402" font-size="12" fill="#c9c9d3" class="m">expo_token</text><text x="266" y="402" font-size="10" text-anchor="end" font-weight="700" fill="#a78bfa">UQ</text><text x="36" y="422" font-size="12" fill="#c9c9d3" class="m">disabled_at</text></a></g>
+<g><a href="#t-push_kinds" data-goto="fields"><rect x="20" y="30" width="260" height="96" rx="12" fill="#1a1a20" stroke="#9a9aa6" stroke-opacity=".75" stroke-width="1.3"/>
+      <rect x="20" y="30" width="5" height="96" rx="2" fill="#9a9aa6"/>
+      <text x="36" y="52" font-size="14" font-weight="700" fill="#ececf1" class="m">push_kinds</text>
+      <text x="36" y="68" font-size="11.5" fill="#9a9aa6">推送种类目录</text>
+      <line x1="32" x2="268" y1="76" y2="76" stroke="#2a2b31"/>
+      <text x="36" y="92" font-size="12" fill="#c9c9d3" class="m">kind</text><text x="266" y="92" font-size="10" text-anchor="end" font-weight="700" fill="#f5a524">PK</text><text x="36" y="112" font-size="12" fill="#c9c9d3" class="m">description</text></a></g>
+<g><a href="#t-push_subscriptions" data-goto="fields"><rect x="430" y="300" width="260" height="156" rx="12" fill="#1a1a20" stroke="#4f8cff" stroke-opacity=".75" stroke-width="1.3"/>
+      <rect x="430" y="300" width="5" height="156" rx="2" fill="#4f8cff"/>
+      <text x="446" y="322" font-size="14" font-weight="700" fill="#ececf1" class="m">push_subscriptions</text>
+      <text x="446" y="338" font-size="11.5" fill="#4f8cff">推送订阅</text>
+      <line x1="442" x2="678" y1="346" y2="346" stroke="#2a2b31"/>
+      <text x="446" y="362" font-size="12" fill="#c9c9d3" class="m">subscription_id</text><text x="676" y="362" font-size="10" text-anchor="end" font-weight="700" fill="#f5a524">PK</text><text x="446" y="382" font-size="12" fill="#c9c9d3" class="m">device_id</text><text x="676" y="382" font-size="10" text-anchor="end" font-weight="700" fill="#4f8cff">FK</text><text x="446" y="402" font-size="12" fill="#c9c9d3" class="m">user_id</text><text x="446" y="422" font-size="12" fill="#c9c9d3" class="m">kind</text><text x="676" y="422" font-size="10" text-anchor="end" font-weight="700" fill="#4f8cff">FK</text><text x="446" y="442" font-size="12" fill="#c9c9d3" class="m">revoked_at</text></a></g>
+  </svg></div>
+  <div class="legend"><span><i class="dot" style="background:#9a9aa6"></i>种类目录</span><span><i class="dot" style="background:#4f8cff"></i>设备与订阅</span><span><i class="dot" style="background:#f5a524"></i>投递与回执</span><span><i class="ln"></i>外键 1 ─&lt; N</span><span><i class="ln dash"></i>逻辑关联 / 流程</span></div></div></section>
+  <footer>由 <code>pnpm schema-docs build notification-db</code> 生成 · 结构来源 <code>apps/server/migrations</code> · 语义来源 <code>docs/data/notification-db/annotations.json</code> · 指纹 <code>sha256:926c552114fb2993</code></footer>
+</div>
+<script type="application/json" id="schema-doc">{"schema":{"store":"notification-db","title":"NOTIFICATION_DB","engine":"Cloudflare D1（SQLite）","migrationsDir":"apps/server/migrations","migrations":[{"id":"0001","file":"0001_baseline.sql"}],"digest":"sha256:926c552114fb2993","tables":[{"name":"push_deliveries","introducedIn":"0001","primaryKey":["intent_id"],"columns":[{"name":"intent_id","type":"TEXT","notNull":true,"default":null,"pk":true,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"user_id","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"kind","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":{"table":"push_kinds","column":"kind","onDelete":"NO ACTION"},"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"payload_json","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"expires_at","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"status","type":"TEXT","notNull":true,"default":"'pending'","pk":false,"unique":false,"references":null,"checks":["status IN ('pending','sent','expired','failed')"],"sqlComment":null,"introducedIn":"0001"},{"name":"created_at","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"attempted_at","type":"TEXT","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"}],"checks":[],"indexes":[{"name":"push_deliveries_outbox","origin":"index","unique":false,"columns":["status","created_at"],"where":null}],"triggers":[],"withoutRowid":false},{"name":"push_delivery_tickets","introducedIn":"0001","primaryKey":["intent_id","device_id"],"columns":[{"name":"intent_id","type":"TEXT","notNull":true,"default":null,"pk":true,"unique":false,"references":{"table":"push_deliveries","column":"intent_id","onDelete":"CASCADE"},"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"device_id","type":"TEXT","notNull":true,"default":null,"pk":true,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"expo_ticket_id","type":"TEXT","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"receipt_status","type":"TEXT","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":["receipt_status IN ('ok','error')"],"sqlComment":null,"introducedIn":"0001"},{"name":"receipt_error","type":"TEXT","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"checked_at","type":"TEXT","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"}],"checks":[],"indexes":[],"triggers":[],"withoutRowid":false},{"name":"push_devices","introducedIn":"0001","primaryKey":["device_id"],"columns":[{"name":"device_id","type":"TEXT","notNull":true,"default":null,"pk":true,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"installation_id","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":true,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"expo_token","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":true,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"platform","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":["platform IN ('ios','android')"],"sqlComment":null,"introducedIn":"0001"},{"name":"locale","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"disabled_at","type":"TEXT","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":"Expo DeviceNotRegistered","introducedIn":"0001"},{"name":"created_at","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"updated_at","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"}],"checks":[],"indexes":[{"name":null,"origin":"unique-constraint","unique":true,"columns":["expo_token"],"where":null},{"name":null,"origin":"unique-constraint","unique":true,"columns":["installation_id"],"where":null}],"triggers":[],"withoutRowid":false},{"name":"push_kinds","introducedIn":"0001","primaryKey":["kind"],"columns":[{"name":"kind","type":"TEXT","notNull":true,"default":null,"pk":true,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"description","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"created_at","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"}],"checks":[],"indexes":[],"triggers":[],"withoutRowid":false},{"name":"push_subscriptions","introducedIn":"0001","primaryKey":["subscription_id"],"columns":[{"name":"subscription_id","type":"TEXT","notNull":true,"default":null,"pk":true,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"device_id","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":{"table":"push_devices","column":"device_id","onDelete":"CASCADE"},"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"user_id","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"kind","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":{"table":"push_kinds","column":"kind","onDelete":"NO ACTION"},"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"management_hash","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"created_at","type":"TEXT","notNull":true,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"revoked_at","type":"TEXT","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"login_device_id","type":"TEXT","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"},{"name":"login_generation","type":"INTEGER","notNull":false,"default":null,"pk":false,"unique":false,"references":null,"checks":[],"sqlComment":null,"introducedIn":"0001"}],"checks":[],"indexes":[{"name":"push_subscription_active","origin":"index","unique":true,"columns":["device_id","user_id","kind"],"where":"revoked_at IS NULL"},{"name":"push_subscription_user","origin":"index","unique":false,"columns":["user_id"],"where":"revoked_at IS NULL"}],"triggers":[{"name":"push_account_devices_capacity","sql":"CREATE TRIGGER push_account_devices_capacity BEFORE INSERT ON push_subscriptions\nWHEN NEW.revoked_at IS NULL\nAND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE revoked_at IS NULL AND user_id=NEW.user_id AND device_id=NEW.device_id)\nAND (SELECT COUNT(DISTINCT s.device_id) FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id\n  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.user_id=NEW.user_id)>=10\nBEGIN SELECT RAISE(ABORT, 'push account capacity'); END"},{"name":"push_device_accounts_capacity","sql":"CREATE TRIGGER push_device_accounts_capacity BEFORE INSERT ON push_subscriptions\nWHEN NEW.revoked_at IS NULL\nAND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE revoked_at IS NULL AND device_id=NEW.device_id AND user_id=NEW.user_id)\nAND (SELECT COUNT(DISTINCT user_id) FROM push_subscriptions WHERE revoked_at IS NULL AND device_id=NEW.device_id)>=10\nBEGIN SELECT RAISE(ABORT, 'push device capacity'); END"},{"name":"push_fills_capacity","sql":"CREATE TRIGGER push_fills_capacity BEFORE INSERT ON push_subscriptions\nWHEN NEW.revoked_at IS NULL AND NEW.kind='fills'\nAND NOT EXISTS (SELECT 1 FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id\n  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.kind='fills' AND s.user_id=NEW.user_id)\nAND (SELECT COUNT(DISTINCT s.user_id) FROM push_subscriptions s JOIN push_devices d ON d.device_id=s.device_id\n  WHERE s.revoked_at IS NULL AND d.disabled_at IS NULL AND s.kind='fills')>=5\nBEGIN SELECT RAISE(ABORT, 'push fills capacity'); END"}],"withoutRowid":false}],"seed":{}},"annotations":{"$schema":"../../../scripts/schema-docs/annotations.schema.json","reviewedDigest":"sha256:926c552114fb2993","store":{"oneLiner":"Sigla 的「推送收发室」：记着哪台手机、替哪个账户、收哪种推送，以及每条推送有没有发出去、Expo 回执怎么说。","notOwns":"不存钱、不存交易：成交 / 订单 / 仓位的权威在 Hyperliquid（ADR-0083 / ADR-0174），推送只带 templateKey + 安全参数 + 不透明 ID，点开后客户端仍直连 HL；用户与登录设备归 USER_DB。","language":"docs/adr/0174-offline-fill-notices-product-scope-and-authority-boundary.md","conventions":["时间统一存服务端生成的 ISO 字符串 `YYYY-MM-DDTHH:mm:ss.sssZ`（TEXT），字符串比较即时间比较。","`user_id` 跨库（USER_DB `users.user_id`）不设外键；库内外键由 D1 强制执行（本地 SQLite 要显式 `PRAGMA foreign_keys = ON`）。","推送种类走参照表 `push_kinds`（SIGLA-1924）：加一种推送 = 一条 INSERT 迁移，不再重建表；能开通 / 投递的种类 = 代码里有发送逻辑的 ∩ 表里登记的。","D1 没有交互式事务：多步写放进一个 `db.batch([...])`，并发下的容量上限靠 `push_subscriptions` 上的 BEFORE INSERT 触发器原子裁决。","「结束」用时间戳标记（`revoked_at` / `disabled_at`），不立刻删行；过期数据由 cron `maintainNotifications` 清理。","testnet 绑库并开启；mainnet 绑了库但 `NOTIFICATIONS_ENABLED=false`，连清理都不跑。"]},"modules":[{"id":"catalog","name":"种类目录","color":"gray","question":"有哪几种推送"},{"id":"subscription","name":"设备与订阅","color":"blue","question":"推给哪台手机、替谁收、收哪种"},{"id":"delivery","name":"投递与回执","color":"amber","question":"这条推送发没发、到没到"}],"tables":{"push_deliveries":{"module":"delivery","zh":"推送意图（投递去重）","purpose":"一条推送意图 = 给某账户某种类的一次通知。`intent_id` 是幂等键：Queue 重投 / bot 重试撞同一个键什么都不改。状态机 pending → sent / expired / failed。","columns":{"intent_id":"意图幂等键（生产方生成，如 `run-…:0` / `strategy:…`）","user_id":"收件账户（跨库无外键）","kind":"推送种类，外键到 `push_kinds`","payload_json":"只含 templateKey + 安全参数 + 不透明 ID，不含金额 / 地址等敏感值；私信只存会话 ID 与 seq，名字 / 预览在投递那一刻现取，正文不落库（SIGLA-2143）","expires_at":"过期时间；过期未发直接标 expired；私信到点回查收件箱（读过 / 静音 / 有更新的消息）取消的也标 expired（不再相关）","status":"`pending` / `sent` / `expired` / `failed`","created_at":"落库时间；7 天后连同回执清理","attempted_at":"最近一次投递尝试时间；回执在其后 15 分钟起查"},"er":["intent_id","user_id","kind","status"],"layout":{"x":430,"y":30}},"push_delivery_tickets":{"module":"delivery","zh":"逐设备投递回执","purpose":"一行 = 这条意图对这台设备的一次外部提交。先占行再调 Expo：重复投递 / 并发消费只有一个能占到；结果不明的那台不重发（宁缺不重）。","columns":{"intent_id":"所属意图，级联删除","device_id":"目标设备（不设外键：设备被清理后回执仍按意图保留到期）","expo_ticket_id":"Expo 受理后回的 ticket；为空 = 已占行未受理","receipt_status":"`ok` / `error`；为空 = 还没查回执","receipt_error":"错误原因（如 `DeviceNotRegistered` / `receipt_missing`）","checked_at":"回执查询 / 判定时间"},"er":["intent_id","device_id","expo_ticket_id","receipt_status"],"layout":{"x":840,"y":30}},"push_devices":{"module":"subscription","zh":"推送设备","purpose":"一台装了 App 的手机（一个 installation）及其 Expo push token。设备本身不属于任何账户——账户关系在 `push_subscriptions` 上，一台手机可替多个账户收推送。","columns":{"device_id":"设备 ID（UUID），服务端生成","installation_id":"App 安装 ID（客户端生成的 UUID）；重装即新安装","expo_token":"Expo push token；同一 token 只属于一个安装，换机 / 重装时按规则接管","platform":"`ios` / `android`","locale":"推送文案语言，随 App 同步","disabled_at":"Expo 判定 `DeviceNotRegistered` 的时间；非空即不再投递、不占容量名额","created_at":"创建时间","updated_at":"最近一次换 token / 重开通的时间；晚于发送时间的旧回执不再停用设备"},"er":["device_id","installation_id","expo_token","disabled_at"],"layout":{"x":20,"y":300}},"push_kinds":{"module":"catalog","zh":"推送种类目录","purpose":"推送种类的参照表，取代原先写在 `push_subscriptions.kind` / `push_deliveries.kind` 上的 CHECK（SIGLA-1924）。只读种子表：由迁移 INSERT，运行时只读不写。登记 ≠ 可用：`social` / `billing` 已登记但发送逻辑另票接。0006 插入私信两种 `dm`（默认开，App 拿到通知权限即自动开通）/ `dm_request`（默认关）；已读后的跨设备同步不是种类，跟着 dm 订阅走、不落 push_deliveries（SIGLA-2143）。0007 插入群里被 @ / 被回复两种 `group_mention` / `group_reply`（默认开，同 dm 自动开通；真推不推由收件箱按群的通知级别 / 限时静音判，SIGLA-2293）。","columns":{"kind":"种类键：`fills` / `bot` / `sign` / `strategy` / `social` / `billing` / `dm` / `dm_request` / `group_mention` / `group_reply`","description":"这种推送是什么、出自哪张票（给人看）","created_at":"登记时间"},"er":["kind","description"],"layout":{"x":20,"y":30}},"push_subscriptions":{"module":"subscription","zh":"推送订阅","purpose":"设备 × 账户（user_id）× 种类的一条订阅。开通时用 users 会话证明一次归属，之后只认回给设备的管理凭据（库里只存哈希）。撤订写 `revoked_at`，不删行。","columns":{"subscription_id":"订阅 ID（UUID），管理接口路径参数","device_id":"所在设备","user_id":"订阅的账户（USER_DB `users.user_id`，跨库无外键）","kind":"推送种类，外键到 `push_kinds`","management_hash":"管理凭据的 SHA-256；凭据只在开通响应里出现一次","created_at":"开通时间；fills 不补开通之前的成交","revoked_at":"撤订 / 被换发 / 远程退出的时间；非空即失效","login_device_id":"开通时的 USER_DB 登录设备 ID，用于判定登录是否仍有效","login_generation":"开通时的登录代次；旧代订阅在重新登录后不会复活"},"er":["subscription_id","device_id","user_id","kind","revoked_at"],"layout":{"x":430,"y":300}}},"aggregates":[{"name":"PushKind","kind":"supporting","root":"push_kinds","tables":["push_kinds"],"summary":"推送种类的登记目录，只被外键与开通 / 消费时的种类校验读取。","domainObjects":[{"name":"PUSH_KINDS / pushKind","file":"contexts/notifications/src/domain/pushKinds.ts","note":"代码里有发送逻辑的种类（zod 校验）"},{"name":"pushKindRegistry","file":"contexts/notifications/src/domain/pushKinds.ts","note":"每请求 / 每批次读一次 push_kinds"}],"invariants":[{"rule":"订阅与投递的 kind 必须在 push_kinds 里登记","enforcedBy":"db","where":"`push_subscriptions.kind` / `push_deliveries.kind` 外键"},{"rule":"开通与 Queue 消费只接受代码已知且库里登记的种类","enforcedBy":"domain","where":"`openSubscriptionSchema` + `pushKindRegistry`（subscriptions.ts / delivery.ts）"}],"lifecycles":[]},{"name":"PushSubscription","kind":"aggregate","root":"push_subscriptions","tables":["push_devices","push_subscriptions"],"summary":"设备与它上面替各账户开的订阅。","domainObjects":[{"name":"PushDevice / PushSubscription","file":"contexts/notifications/src/domain/subscriptions.ts","note":"行类型"},{"name":"openSubscription / revokeSubscription","file":"contexts/notifications/src/application/subscriptions.ts","note":"开通、换发、撤订"}],"invariants":[{"rule":"同一设备 × 账户 × 种类至多一条活跃订阅","enforcedBy":"db","where":"部分唯一索引 `push_subscription_active`"},{"rule":"一台设备最多替 10 个账户收推送；一个账户最多 10 台未失效设备","enforcedBy":"db","where":"触发器 `push_device_accounts_capacity` / `push_account_devices_capacity`"},{"rule":"fills 最多 5 个账户（NotificationStream 单条 WS 配额）","enforcedBy":"db","where":"触发器 `push_fills_capacity`，应用层先给可读拒绝"},{"rule":"同一 Expo token 只属于一个安装；别人的活跃订阅占着时不能接管","enforcedBy":"sql","where":"`RELEASABLE_TOKEN_HOLDER`（subscriptions.ts）"},{"rule":"开通后只认管理凭据，库里只存哈希","enforcedBy":"domain","where":"`matchesSecret` / `hashSecret`（security.ts）"}],"lifecycles":[]},{"name":"PushDelivery","kind":"aggregate","root":"push_deliveries","tables":["push_deliveries","push_delivery_tickets"],"summary":"一条推送意图及其逐设备的外部提交与回执。","domainObjects":[{"name":"PushIntentSchema / PushDelivery","file":"contexts/notifications/src/contract/pushIntents.ts","note":"意图契约与行类型"},{"name":"acceptPushIntent / deliverPushIntent","file":"contexts/notifications/src/application/delivery.ts","note":"去重落库、逐台投递"}],"invariants":[{"rule":"同一 intent_id 只落库一次","enforcedBy":"db","where":"`push_deliveries.intent_id` PK + `ON CONFLICT DO NOTHING`"},{"rule":"同一意图对同一设备至多提交一次（宁缺不重）","enforcedBy":"db","where":"`push_delivery_tickets` PK (intent_id, device_id) + 先占行再调 Expo"},{"rule":"payload 不含敏感金融数据","enforcedBy":"domain","where":"`storedPayload`（delivery.ts）"}],"lifecycles":[{"name":"投递状态","states":["pending","sent","expired","failed"],"transitions":[{"from":"pending","to":"sent","on":"至少一台设备被 Expo 受理（或无目标设备）"},{"from":"pending","to":"expired","on":"投递时已过 expires_at"},{"from":"pending","to":"failed","on":"所有目标设备都被拒"}]}]}],"writePaths":[{"op":"openSubscription","file":"contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts","writes":["push_devices","push_subscriptions"],"atomic":"batch","note":"接管失效 token → upsert 设备 → 撤同种旧订阅 → 插新订阅（触发器裁决容量）"},{"op":"updateSubscriptionDevice","file":"contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts","writes":["push_devices"],"atomic":"batch","note":"换 token / 同步 locale，只认管理凭据"},{"op":"rotate / revokeSubscription","file":"contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts","writes":["push_subscriptions"],"atomic":"single","note":"换发凭据哈希 / 写 revoked_at"},{"op":"revokeUserDeviceNotifications","file":"contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts","writes":["push_subscriptions"],"atomic":"single","note":"远程退出：结束目标安装上该用户的旧代订阅"},{"op":"acceptPushIntent","file":"contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts","writes":["push_deliveries"],"atomic":"single","note":"Queue 消费：意图去重落库"},{"op":"deliverPushIntent","file":"contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts","writes":["push_delivery_tickets","push_deliveries","push_devices"],"atomic":"single","note":"逐台占行 → 调 Expo → 记 ticket / 错误；DeviceNotRegistered 停用设备；最后改状态"},{"op":"collectPushReceipts","file":"contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts","writes":["push_delivery_tickets","push_devices"],"atomic":"single","note":"cron 查 Expo 回执，DeviceNotRegistered 停用设备"},{"op":"maintainNotifications","file":"contexts/notifications/src/infrastructure/d1/d1NotificationStore.ts","writes":["push_deliveries","push_subscriptions","push_devices"],"atomic":"batch","note":"cron：补投卡住的意图 + 按保留期清理"}],"relations":[{"from":"push_kinds","to":"push_subscriptions","label":"种类","kind":"logical"},{"from":"push_kinds","to":"push_deliveries","label":"种类","kind":"logical"},{"from":"push_subscriptions","to":"push_deliveries","label":"按 user_id × kind 选目标","kind":"flow"}],"crossStore":[{"column":"push_subscriptions.user_id","target":"USER_DB `users.user_id`","note":"不同 D1 库，没有外键；开通时验 users 会话"},{"column":"push_deliveries.user_id","target":"USER_DB `users.user_id`","note":"由 apps/bot / NotificationStream / strategy 投意图时带上"},{"column":"push_subscriptions.login_device_id","target":"USER_DB `user_login_devices`","note":"投递前核对登录代次仍有效"}],"retention":[{"table":"push_kinds","rule":"永不删除（只读种子表）"},{"table":"push_devices","rule":"`disabled_at` 超过 30 天由 cron 删除（级联删其订阅）；token 被接管时删旧行"},{"table":"push_subscriptions","rule":"`revoked_at` 超过 7 天由 cron 删除"},{"table":"push_deliveries","rule":"`created_at` 超过 7 天由 cron 删除"},{"table":"push_delivery_tickets","rule":"随所属意图级联删除"}],"sensitivity":[{"column":"push_subscriptions.management_hash","level":"secret","note":"凭证派生值，只在服务端比对，任何接口都不返回"},{"column":"push_devices.expo_token","level":"secret","note":"拿到即可向该手机推送；不出服务端"},{"column":"push_deliveries.payload_json","level":"internal","note":"只含模板键与安全参数，设计上不含金融敏感值"}],"stories":[{"icon":"🔔","title":"手机开通 Bot 推送，之后收到一条","steps":[{"text":"App 带 users 会话开通 `bot`：校验种类在 `push_kinds` 登记过 → 一个 batch 里 upsert `push_devices`、撤同种旧订阅、插 `push_subscriptions`","note":"容量上限由触发器在同一条 INSERT 里裁决"},{"text":"服务端回一次性管理凭据，库里只存哈希；之后换 token / 撤订都只认它"},{"text":"apps/bot 往 Queue 投意图 → 消费者按 `intent_id` 去重写 `push_deliveries`"},{"text":"逐台先占 `push_delivery_tickets` 行再调 Expo，记下 ticket；15 分钟后 cron 查回执","note":"DeviceNotRegistered → 设备写 disabled_at，不再投递"}]},{"icon":"➕","title":"加一种新推送（如 social）","steps":[{"text":"写一条迁移：`INSERT INTO push_kinds` 登记种类","note":"不再重建订阅 / 投递表（SIGLA-1924）"},{"text":"代码里补 `PUSH_KINDS` 与发送逻辑；两边都有才可开通 / 投递"}]}],"designNotes":[{"title":"📚 会增长的枚举用参照表","body":"0003 / 0004 为加种类各重建了一次订阅与投递表；0005 改成 `push_kinds` 参照表后，加种类只要一条 INSERT。"},{"title":"🧮 容量上限放在触发器里","body":"D1 没有交互式事务，并发开通只能在同一条 INSERT 里原子裁决；应用层的检查只为给出可读的拒绝。"},{"title":"🙅 宁缺不重","body":"每台设备先占回执行再调 Expo；崩溃或结果不明的那台不重发，避免重复推送。"}]}}</script>
+<script>
+const tabs=[...document.querySelectorAll(".tabs button")],panels=[...document.querySelectorAll("[data-panel]")];
+function show(id,anchor){tabs.forEach(b=>b.classList.toggle("on",b.dataset.tab===id));panels.forEach(p=>p.hidden=p.dataset.panel!==id);
+  if(anchor){const el=document.getElementById(anchor);if(el){if(el.tagName==="DETAILS")el.open=true;el.scrollIntoView({block:"start"});return;}}
+  window.scrollTo({top:0});}
+tabs.forEach(b=>b.onclick=()=>{show(b.dataset.tab);history.replaceState(null,"","#"+b.dataset.tab);});
+document.addEventListener("click",e=>{const a=e.target.closest("[data-goto]");if(!a)return;e.preventDefault();
+  const anchor=(a.getAttribute("href")||"").slice(1);show(a.dataset.goto,anchor);history.replaceState(null,"","#"+anchor);});
+const h=location.hash.slice(1);
+if(h){const p=panels.find(p=>p.dataset.panel===h);if(p)show(h);else{const el=document.getElementById(h);const host=el&&el.closest("[data-panel]");if(host)show(host.dataset.panel,h);}}
+const boxes=[...document.querySelectorAll("details.ft")];
+document.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>boxes.forEach(d=>d.open=b.dataset.all==="1"));
+document.getElementById("fq").oninput=e=>{const q=e.target.value.trim().toLowerCase();
+  boxes.forEach(d=>{let hit=0;d.querySelectorAll("tr[data-s]").forEach(r=>{const ok=!q||r.dataset.s.includes(q)||d.dataset.t.includes(q);r.classList.toggle("hidden",!ok);if(ok)hit++;});
+  d.classList.toggle("hidden",!!q&&hit===0);if(q)d.open=hit>0;});};
+</script>
+</body>
+</html>

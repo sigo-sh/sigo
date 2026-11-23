@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Segmented</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div role="tablist" style="{{ track }}"><sc-for list="{{ segs }}" as="s" hint-placeholder-count="2"><button type="button" role="tab" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button></sc-for></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "Segmented", "props": {"small": "boolean", "tone": ["default", "side"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"items": {"editor": "text", "default": "Cross,Isolated"}, "selected": {"editor": "text", "default": "Cross"}, "small": {"editor": "boolean", "default": false}, "tone": {"editor": "enum", "options": ["default", "side"], "default": "default"}, "onPick": {"editor": null, "tsType": "(label: string) => void"}, "$preview": {"width": 300, "height": 32}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = {}; }
+  renderVals() {
+    const items = String(this.props.items ?? 'Cross,Isolated').split(',').map((s) => s.trim()).filter(Boolean);
+    const cur = this.state.sel ?? this.props.selected ?? items[0];
+    // apps/mobile/src/ui/primitives/segmented/Segmented.tsx — iOS = 系统 Picker(.segmented)（BERTH-1689）：
+    // 轨高 32 胶囊、选中块 28 高胶囊（iOS 27 像素量取视觉，布局框 31 / 27；FINDINGS §8 / BERTH-1725，ADR-0203 决策 5），段字为系统字体；
+    // small 档在 iOS 上同高同字（系统 segmented 的 mini / small / regular 同高，26.5 / 27.0 实测），只 Android JS 件更矮；
+    // App 不用 large 档（视觉 49 / 45），kit 不收
+    const h = IOS['segmented-track'];
+    // onPick（可选）：把选中项回传给所在屏，屏上内容随之切换
+    // tone=side：Yes / No 这类带方向的二选一，首段选中填 --long-fill、次段选中填 --short-fill，字色 --on-fill（同 SideToggle）；default 为中性 --chip
+    const side = (this.props.tone ?? 'default') === 'side';
+    const segs = items.map((label, i) => { const on = label === cur; const dirFill = i === 0 ? 'var(--long-fill)' : 'var(--short-fill)'; return { label, pick: () => { this.setState({ sel: label }); if (this.props.onPick) this.props.onPick(label); }, style: css({ flex: 1, height: (h - 4) + 'px', border: 'none', 'border-radius': '999px', padding: '0 8px', background: on ? (side ? dirFill : 'var(--chip)') : 'transparent', 'box-shadow': on && !side ? 'var(--elevation-control)' : 'none', color: on && side ? 'var(--on-fill)' : 'var(--foreground)', 'font-family': 'system-ui, -apple-system, sans-serif', 'font-weight': on ? 600 : 500, 'font-size': '13px', 'line-height': '16px' }) }; });
+    return { segs, track: css({ display: 'flex', 'align-items': 'center', height: h + 'px', padding: '2px', 'border-radius': '999px', background: 'var(--fill-2)', width: '100%', 'box-sizing': 'border-box' }) };
+  }
+}
+</script>
+</body>
+</html>

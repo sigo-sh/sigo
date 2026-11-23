@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Bot · Sign in to Berth</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 110px">
+<dc-import name="MobileHeader" title="Bot" large="{{ yes }}" back="{{ no }}" hint-size="402px,106px"></dc-import><div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 236px 20px 0; text-align: center"><span style="width: 49px; height: 49px; border-radius: 14px; background: var(--fill-3); display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="key-outline" size="24" color="var(--text-3)" hint-size="24px,24px"></dc-import></span><span style="margin-top: 4px; font-size: 16px; font-weight: 700">Sign in to Berth</span><span style="font-size: 14px; line-height: 19px; color: var(--muted-foreground)">Sign once with your current wallet to use Bot. The sign-in lasts up to 30 days and can’t trade or move funds.</span><div style="align-self: stretch; margin-top: 16px; height: 48px; border-radius: 12px; background: var(--card); display: flex; align-items: center; gap: 10px; padding: 0 14px"><dc-import name="MobileIcon" icon-name="wallet-outline" size="16" color="var(--muted-foreground)" hint-size="16px,16px"></dc-import><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 14px; font-weight: 600; color: var(--foreground)">0x7fea…d824</span></div><div style="align-self: stretch; margin-top: 8px"><div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Continue with current wallet" hint-size="100%,50.33px"></dc-import><a href="mobile-bot.dc.html" aria-label="Continue with current wallet" style="position: absolute; inset: 0"></a></div></div></div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 24px"><dc-import name="MobileTabBar" active="Bot" hint-size="100%,62px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthTheme(this), yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,634 @@
+{
+  "market": "HYPE-USDC",
+  "flags": {
+    "jsDev": false
+  },
+  "fixture": {
+    "revision": 2,
+    "provenance": "synthetic timeline / frozen testnet metadata",
+    "markets": ["BTC", "@1035"],
+    "intervalMs": 100,
+    "ticks": 1200
+  },
+  "traceSha256": "9ebe7dff22a3304ad0cacfbbb2f10854f55129c08493ca61a3f9198efc6ac7c3",
+  "interactionCompletedAtTick": 562,
+  "windows": [
+    {
+      "startTick": 150,
+      "endTick": 249,
+      "durationMs": 10004.604041000002
+    },
+    {
+      "startTick": 800,
+      "endTick": 899,
+      "durationMs": 10004.312542
+    }
+  ],
+  "durationMs": 20008.916583000002,
+  "method": "Hermes sampling timeDeltas / 1000，最内层已识别边界归因；notification 含其未另分的下游交付工作，React 含 renderer bookkeeping，nativeCommit 单列同步 completeRoot 占用；nativeMount 是独立主线程事务，不与 JS 时间相加",
+  "rawSamples": 142650,
+  "clockDiagnostics": {
+    "zeroOrOutsideSamples": 12196,
+    "negativePrefixUs": 0,
+    "clippedUs": 0
+  },
+  "sampled": 130454,
+  "samplesWithSource": 129872,
+  "activeSamples": 129895,
+  "estimatedMs": {
+    "domain": 284.04199999999986,
+    "notification": 293.5690000000002,
+    "react": 7648.285999999902,
+    "nativeCommit": 10834.473000000064,
+    "other": 823.8160000000015,
+    "idle": 93.79500000000006,
+    "gc": 41.71000000000002
+  },
+  "sampleCounts": {
+    "domain": 1346,
+    "notification": 1537,
+    "react": 45771,
+    "nativeCommit": 76998,
+    "other": 3759,
+    "idle": 559,
+    "gc": 484
+  },
+  "otherTopFunctions": [
+    [
+      "node_modules/@nktkas/hyperliquid/esm/transport/websocket/_events.js:23 socket.addEventListener$argument_1",
+      651.042
+    ],
+    ["node_modules/@babel/runtime/helpers/getPrototypeOf.js:1 _getPrototypeOf", 20.91900000000001],
+    [
+      "node_modules/react-native/src/private/webapis/dom/events/Event.js:89 constructor",
+      13.280000000000005
+    ],
+    [
+      "node_modules/react-native/Libraries/vendor/emitter/EventEmitter.js:119 emit",
+      12.927999999999999
+    ],
+    [
+      "node_modules/react-native/src/private/webapis/dom/events/EventTarget.js:331 invoke",
+      11.855999999999996
+    ],
+    [
+      "node_modules/@babel/runtime/helpers/isNativeReflectConstruct.js:1 _isNativeReflectConstruct",
+      11.302999999999999
+    ],
+    [
+      "node_modules/event-target-polyfill/index.js:87 EventTarget.prototype.dispatchEvent",
+      10.259999999999998
+    ],
+    ["node_modules/@babel/runtime/helpers/classCallCheck.js:1 _classCallCheck", 7.997999999999999],
+    [
+      "node_modules/react-native/src/private/webapis/dom/events/EventTarget.js:258 dispatch",
+      6.210999999999999
+    ],
+    ["node_modules/@nktkas/rews/esm/mod.js:490 MessageEvent#constructor", 6.007000000000001],
+    ["node_modules/@babel/runtime/helpers/callSuper.js:4 _callSuper", 5.875],
+    [
+      "node_modules/react-native/Libraries/EventEmitter/RCTDeviceEventEmitter.js:28 RCTDeviceEventEmitterImpl#emit",
+      5.297
+    ],
+    [
+      "node_modules/react-native/src/private/webapis/html/events/MessageEvent.js:37 constructor",
+      5.047000000000001
+    ],
+    ["node_modules/@babel/runtime/helpers/typeof.js:1 _typeof", 4.637000000000001],
+    [
+      "packages/shared-kernel/src/hl-acl/order-book/HlBookSource.ts:25 client.l2Book$argument_1",
+      4.578
+    ],
+    [
+      "node_modules/react-native/src/private/webapis/dom/events/internals/EventTargetInternals.js:26 <global>",
+      3.915
+    ],
+    [
+      "node_modules/react-native/src/private/animated/NativeAnimatedHelper.js:109 nativeOperations.methodName",
+      3.615
+    ],
+    ["node_modules/@babel/runtime/helpers/get.js:2 _get", 3.241],
+    ["node_modules/event-target-polyfill/index.js:26 Event", 3.174],
+    [
+      "node_modules/react-native/Libraries/Core/setUpPerformance.js:25 global.performance.now",
+      2.149
+    ]
+  ],
+  "topBoundaries": [
+    ["nativeCommit: <native Fabric>:0 completeRoot", 10834.473000000064],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3006 renderWithHooks",
+      3073.3719999999944
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2109 propagateParentContextChanges",
+      686.7719999999996
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7080 completeWork",
+      446.19199999999995
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:1380 diffProperties",
+      275.8510000000003
+    ],
+    [
+      "notification: packages/shared-kernel/src/hl-acl/HyperliquidTransport.ts:87 emit",
+      275.3390000000001
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:4052 HooksDispatcherOnMount.useReducer",
+      246.36499999999978
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:9970 createWorkInProgress",
+      208.1190000000003
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:6931 appendAllChildren",
+      175.21499999999997
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3129 updateWorkInProgressHook",
+      155.21600000000012
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3000 areHookInputsEqual",
+      124.50599999999993
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:4789 reconcileChildFibersImpl",
+      121.36799999999998
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7056 bubbleProperties",
+      94.8540000000001
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:6537 beginWork",
+      92.87799999999999
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3341 rerenderReducer",
+      88.04600000000008
+    ],
+    [
+      "domain: contexts/spot/src/domain/entities/SpotOrderBookProjection.ts:32 projectSpotOrderBook",
+      80.34899999999999
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:1464 fastAddProperties",
+      70.11700000000002
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2048 propagateContextChanges",
+      69.08900000000003
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7540 commitHookEffectListMount",
+      66.60400000000004
+    ],
+    ["domain: contexts/spot/src/domain/entities/SpotMarket.ts:131 formatPrice", 59.100000000000044],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2185 readContextForConsumer",
+      57.680000000000035
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:9431 performUnitOfWork",
+      52.16299999999994
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3036 finishRenderingHooks",
+      47.09499999999999
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3233 updateReducerImpl",
+      46.72400000000002
+    ],
+    [
+      "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7562 commitHookEffectListUnmount",
+      45.968
+    ]
+  ],
+  "nativeMount": {
+    "method": "RCTMountingManager.performTransaction",
+    "count": 351,
+    "totalMs": 3198.661666687258,
+    "p95Ms": 10.829333332367241,
+    "maxMs": 18.50262500011013,
+    "firstObservedTick": 150,
+    "lastObservedTick": 899,
+    "maxPollAgeMs": 1588.7291250000999,
+    "boundary": "native poll 每 100ms 读取回放窗口，边界有轮询/主线程排队误差；不把 mount 完成当成屏幕呈现"
+  },
+  "byWindow": [
+    {
+      "startTick": 150,
+      "endTick": 249,
+      "durationMs": 10004.604041000002,
+      "method": "Hermes sampling timeDeltas / 1000，最内层已识别边界归因；notification 含其未另分的下游交付工作，React 含 renderer bookkeeping，nativeCommit 单列同步 completeRoot 占用；nativeMount 是独立主线程事务，不与 JS 时间相加",
+      "rawSamples": 70981,
+      "clockDiagnostics": {
+        "zeroOrOutsideSamples": 6275,
+        "negativePrefixUs": 0,
+        "clippedUs": 0
+      },
+      "sampled": 64706,
+      "samplesWithSource": 64332,
+      "activeSamples": 64342,
+      "estimatedMs": {
+        "domain": 123.10300000000011,
+        "notification": 154.19500000000008,
+        "react": 3883.2029999999963,
+        "nativeCommit": 5352.411999999943,
+        "other": 423.7980000000016,
+        "idle": 58.533,
+        "gc": 20.774
+      },
+      "sampleCounts": {
+        "domain": 623,
+        "notification": 780,
+        "react": 23020,
+        "nativeCommit": 37790,
+        "other": 1887,
+        "idle": 364,
+        "gc": 242
+      },
+      "otherTopFunctions": [
+        [
+          "node_modules/@nktkas/hyperliquid/esm/transport/websocket/_events.js:23 socket.addEventListener$argument_1",
+          335.90800000000064
+        ],
+        [
+          "node_modules/@babel/runtime/helpers/getPrototypeOf.js:1 _getPrototypeOf",
+          12.615000000000006
+        ],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/Event.js:89 constructor",
+          8.235000000000001
+        ],
+        [
+          "node_modules/event-target-polyfill/index.js:87 EventTarget.prototype.dispatchEvent",
+          7.105999999999999
+        ],
+        [
+          "node_modules/@babel/runtime/helpers/isNativeReflectConstruct.js:1 _isNativeReflectConstruct",
+          5.938
+        ],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/EventTarget.js:331 invoke",
+          4.968999999999999
+        ],
+        [
+          "packages/shared-kernel/src/hl-acl/order-book/HlBookSource.ts:25 client.l2Book$argument_1",
+          4.367
+        ],
+        [
+          "node_modules/react-native/src/private/webapis/html/events/MessageEvent.js:37 constructor",
+          4.010000000000001
+        ],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/internals/EventTargetInternals.js:26 <global>",
+          3.826
+        ],
+        ["node_modules/react-native/Libraries/vendor/emitter/EventEmitter.js:119 emit", 3.722],
+        [
+          "node_modules/react-native/src/private/animated/NativeAnimatedHelper.js:109 nativeOperations.methodName",
+          3.615
+        ],
+        ["node_modules/@babel/runtime/helpers/typeof.js:1 _typeof", 3.0020000000000007],
+        ["node_modules/@nktkas/rews/esm/mod.js:490 MessageEvent#constructor", 1.6960000000000002],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/EventTarget.js:258 dispatch",
+          1.6099999999999999
+        ],
+        ["node_modules/event-target-polyfill/index.js:26 Event", 1.572],
+        ["node_modules/@babel/runtime/helpers/get.js:2 _get", 1.36],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/EventTarget.js:192 dispatchEvent",
+          1.165
+        ],
+        [
+          "node_modules/react-native/Libraries/WebSocket/WebSocket.js:235 _eventEmitter.addListener$argument_1",
+          1.145
+        ],
+        [
+          "node_modules/event-target-polyfill/index.js:96 EventTarget.prototype.dispatchEvent",
+          1.142
+        ],
+        ["node_modules/@babel/runtime/helpers/classCallCheck.js:1 _classCallCheck", 1.121]
+      ],
+      "topBoundaries": [
+        ["nativeCommit: <native Fabric>:0 completeRoot", 5352.411999999943],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3006 renderWithHooks",
+          1570.806999999994
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2109 propagateParentContextChanges",
+          357.4330000000005
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7080 completeWork",
+          223.5930000000002
+        ],
+        [
+          "notification: packages/shared-kernel/src/hl-acl/HyperliquidTransport.ts:87 emit",
+          145.05200000000002
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:1380 diffProperties",
+          131.42500000000004
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:4052 HooksDispatcherOnMount.useReducer",
+          123.392
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:9970 createWorkInProgress",
+          105.89600000000002
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:6931 appendAllChildren",
+          84.76799999999996
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3129 updateWorkInProgressHook",
+          77.89900000000003
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3000 areHookInputsEqual",
+          62.12800000000001
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:4789 reconcileChildFibersImpl",
+          58.338000000000015
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:6537 beginWork",
+          51.543000000000006
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7056 bubbleProperties",
+          43.585000000000036
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3341 rerenderReducer",
+          40.24199999999997
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2048 propagateContextChanges",
+          37.81100000000003
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:1464 fastAddProperties",
+          32.689
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7540 commitHookEffectListMount",
+          31.12700000000001
+        ],
+        ["domain: contexts/spot/src/domain/entities/SpotMarket.ts:131 formatPrice", 30.501],
+        [
+          "domain: contexts/spot/src/domain/entities/SpotOrderBookProjection.ts:32 projectSpotOrderBook",
+          28.918000000000006
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3233 updateReducerImpl",
+          27.850000000000012
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2185 readContextForConsumer",
+          25.77400000000001
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7562 commitHookEffectListUnmount",
+          25.037999999999993
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:9431 performUnitOfWork",
+          23.331999999999994
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3036 finishRenderingHooks",
+          22.61499999999999
+        ]
+      ],
+      "nativeMount": {
+        "method": "RCTMountingManager.performTransaction",
+        "count": 170,
+        "totalMs": 1565.7995833389577,
+        "p95Ms": 10.690708331821952,
+        "maxMs": 18.50262500011013,
+        "firstObservedTick": 150,
+        "lastObservedTick": 249,
+        "maxPollAgeMs": 1588.7291250000999,
+        "boundary": "native poll 每 100ms 读取回放窗口，边界有轮询/主线程排队误差；不把 mount 完成当成屏幕呈现"
+      }
+    },
+    {
+      "startTick": 800,
+      "endTick": 899,
+      "durationMs": 10004.312542,
+      "method": "Hermes sampling timeDeltas / 1000，最内层已识别边界归因；notification 含其未另分的下游交付工作，React 含 renderer bookkeeping，nativeCommit 单列同步 completeRoot 占用；nativeMount 是独立主线程事务，不与 JS 时间相加",
+      "rawSamples": 71669,
+      "clockDiagnostics": {
+        "zeroOrOutsideSamples": 5921,
+        "negativePrefixUs": 0,
+        "clippedUs": 0
+      },
+      "sampled": 65748,
+      "samplesWithSource": 65540,
+      "activeSamples": 65553,
+      "estimatedMs": {
+        "domain": 160.93900000000025,
+        "notification": 139.3739999999998,
+        "react": 3765.0830000000046,
+        "nativeCommit": 5482.061000000008,
+        "other": 400.01799999999974,
+        "idle": 35.262000000000015,
+        "gc": 20.935999999999986
+      },
+      "sampleCounts": {
+        "domain": 723,
+        "notification": 757,
+        "react": 22751,
+        "nativeCommit": 39208,
+        "other": 1872,
+        "idle": 195,
+        "gc": 242
+      },
+      "otherTopFunctions": [
+        [
+          "node_modules/@nktkas/hyperliquid/esm/transport/websocket/_events.js:23 socket.addEventListener$argument_1",
+          315.1339999999997
+        ],
+        [
+          "node_modules/react-native/Libraries/vendor/emitter/EventEmitter.js:119 emit",
+          9.206000000000001
+        ],
+        [
+          "node_modules/@babel/runtime/helpers/getPrototypeOf.js:1 _getPrototypeOf",
+          8.303999999999998
+        ],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/EventTarget.js:331 invoke",
+          6.887000000000001
+        ],
+        ["node_modules/@babel/runtime/helpers/classCallCheck.js:1 _classCallCheck", 6.877],
+        [
+          "node_modules/@babel/runtime/helpers/isNativeReflectConstruct.js:1 _isNativeReflectConstruct",
+          5.365
+        ],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/Event.js:89 constructor",
+          5.044999999999999
+        ],
+        ["node_modules/@babel/runtime/helpers/callSuper.js:4 _callSuper", 4.771000000000001],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/EventTarget.js:258 dispatch",
+          4.601
+        ],
+        ["node_modules/@nktkas/rews/esm/mod.js:490 MessageEvent#constructor", 4.311],
+        [
+          "node_modules/react-native/Libraries/EventEmitter/RCTDeviceEventEmitter.js:28 RCTDeviceEventEmitterImpl#emit",
+          4.206000000000001
+        ],
+        [
+          "node_modules/event-target-polyfill/index.js:87 EventTarget.prototype.dispatchEvent",
+          3.154000000000001
+        ],
+        ["node_modules/@babel/runtime/helpers/get.js:2 _get", 1.8810000000000002],
+        ["node_modules/@babel/runtime/helpers/typeof.js:1 _typeof", 1.635],
+        ["node_modules/event-target-polyfill/index.js:26 Event", 1.602],
+        [
+          "node_modules/react-native/Libraries/Core/setUpPerformance.js:25 global.performance.now",
+          1.1170000000000002
+        ],
+        [
+          "node_modules/react-native/src/private/webapis/html/events/MessageEvent.js:37 constructor",
+          1.037
+        ],
+        [
+          "node_modules/react-native/src/private/webapis/dom/events/EventTarget.js:192 dispatchEvent",
+          0.974
+        ],
+        [
+          "node_modules/react-native/Libraries/WebSocket/WebSocket.js:235 _eventEmitter.addListener$argument_1",
+          0.944
+        ],
+        ["node_modules/event-target-polyfill/index.js:96 EventTarget.prototype.dispatchEvent", 0.8]
+      ],
+      "topBoundaries": [
+        ["nativeCommit: <native Fabric>:0 completeRoot", 5482.061000000008],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3006 renderWithHooks",
+          1502.565000000004
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2109 propagateParentContextChanges",
+          329.3390000000005
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7080 completeWork",
+          222.59899999999993
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:1380 diffProperties",
+          144.42599999999993
+        ],
+        [
+          "notification: packages/shared-kernel/src/hl-acl/HyperliquidTransport.ts:87 emit",
+          130.28699999999978
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:4052 HooksDispatcherOnMount.useReducer",
+          122.97299999999998
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:9970 createWorkInProgress",
+          102.2230000000001
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:6931 appendAllChildren",
+          90.44699999999997
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3129 updateWorkInProgressHook",
+          77.31699999999991
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:4789 reconcileChildFibersImpl",
+          63.03000000000002
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3000 areHookInputsEqual",
+          62.37800000000002
+        ],
+        [
+          "domain: contexts/spot/src/domain/entities/SpotOrderBookProjection.ts:32 projectSpotOrderBook",
+          51.431000000000004
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7056 bubbleProperties",
+          51.26899999999995
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3341 rerenderReducer",
+          47.804000000000016
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:6537 beginWork",
+          41.33500000000001
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:1464 fastAddProperties",
+          37.42800000000001
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:7540 commitHookEffectListMount",
+          35.476999999999975
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2185 readContextForConsumer",
+          31.905999999999995
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:2048 propagateContextChanges",
+          31.278000000000002
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:9431 performUnitOfWork",
+          28.831
+        ],
+        [
+          "domain: contexts/spot/src/domain/entities/SpotMarket.ts:131 formatPrice",
+          28.598999999999993
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:3036 finishRenderingHooks",
+          24.480000000000008
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:6417 bailoutOnAlreadyFinishedWork",
+          21.080000000000005
+        ],
+        [
+          "react: node_modules/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js:9939 FiberNode",
+          21.053000000000008
+        ]
+      ],
+      "nativeMount": {
+        "method": "RCTMountingManager.performTransaction",
+        "count": 181,
+        "totalMs": 1632.8620833483,
+        "p95Ms": 10.85366666666232,
+        "maxMs": 11.765874998673098,
+        "firstObservedTick": 800,
+        "lastObservedTick": 899,
+        "maxPollAgeMs": 1458.594625000842,
+        "boundary": "native poll 每 100ms 读取回放窗口，边界有轮询/主线程排队误差；不把 mount 完成当成屏幕呈现"
+      }
+    }
+  ]
+}

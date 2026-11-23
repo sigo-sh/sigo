@@ -1,0 +1,1834 @@
+{
+  "store": "billing-db",
+  "title": "BILLING_DB",
+  "engine": "Cloudflare D1（SQLite）",
+  "migrationsDir": "apps/server/migrations/billing",
+  "migrations": [
+    {
+      "id": "0001",
+      "file": "0001_baseline.sql"
+    }
+  ],
+  "digest": "sha256:8d9bb2f82c163c8c",
+  "tables": [
+    {
+      "name": "allowance_grants",
+      "introducedIn": "0001",
+      "primaryKey": ["grant_id"],
+      "columns": [
+        {
+          "name": "grant_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(grant_id) = 26"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(kind) BETWEEN 1 AND 64 AND kind NOT GLOB '*[^a-z_]*'"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "amount_usd",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "amount_usd GLOB '[0-9]*' AND amount_usd NOT GLOB '*[^0-9.]*' AND amount_usd NOT GLOB '*.*.*' AND amount_usd NOT GLOB '*.' AND CAST(amount_usd AS REAL) > 0"
+          ],
+          "sqlComment": "只用于校验「为正」，不参与任何算账。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "currency",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["currency IN ('USD')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "starts_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": ["expires_at > starts_at"],
+      "indexes": [
+        {
+          "name": "allowance_grants_one_starter",
+          "origin": "index",
+          "unique": true,
+          "columns": ["user_id", "kind"],
+          "where": "kind = 'starter'"
+        },
+        {
+          "name": "allowance_grants_one_starter_deposit_bonus",
+          "origin": "index",
+          "unique": true,
+          "columns": ["user_id", "kind"],
+          "where": "kind = 'starter_deposit_bonus'"
+        },
+        {
+          "name": "allowance_grants_user",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id", "created_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "billing_customers",
+      "introducedIn": "0001",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "stripe_customer_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": ["stripe_customer_id IS NULL OR length(stripe_customer_id) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "apple_app_account_token",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": [
+            "length(apple_app_account_token) = 36 AND substr(apple_app_account_token, 9, 1) = '-' AND substr(apple_app_account_token, 14, 1) = '-' AND substr(apple_app_account_token, 19, 1) = '-' AND substr(apple_app_account_token, 24, 1) = '-' AND replace(apple_app_account_token, '-', '') NOT GLOB '*[^0-9a-f]*' AND length(replace(apple_app_account_token, '-', '')) = 32"
+          ],
+          "sqlComment": "我方生成、交给 StoreKit 的 appAccountToken，Apple 通知原样带回，用来把交易对到 user_id。 Apple 要求 UUID 格式（此列不用 ULID）；存小写。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "stripe_email",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["stripe_email IS NULL OR length(stripe_email) BETWEEN 3 AND 320"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["apple_app_account_token"],
+          "where": null
+        },
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["stripe_customer_id"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "crypto_orders",
+      "introducedIn": "0001",
+      "primaryKey": ["order_id"],
+      "columns": [
+        {
+          "name": "order_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "operation_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(operation_id) = 26"],
+          "sqlComment": "客户端生成的 ULID 幂等键（约定 9）；同一用户同一键只建一张单，重放返回首次那行。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "price_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "prices",
+            "column": "price_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "network",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["network IN ('mainnet','testnet')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "asset",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["asset IN ('USDC')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "pay_from_address",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "length(pay_from_address) = 42 AND substr(pay_from_address, 1, 2) = '0x' AND substr(pay_from_address, 3) NOT GLOB '*[^0-9a-f]*'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "pay_to_address",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "length(pay_to_address) = 42 AND substr(pay_to_address, 1, 2) = '0x' AND substr(pay_to_address, 3) NOT GLOB '*[^0-9a-f]*'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "expected_amount",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "expected_amount GLOB '[0-9]*' AND expected_amount NOT GLOB '*[^0-9.]*' AND expected_amount NOT GLOB '*.*.*' AND expected_amount NOT GLOB '*.'"
+          ],
+          "sqlComment": "应付额 = 下单时价格行的标价（决策 4′，无尾数）。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["status IN ('pending','paid','credited','underpaid','expired','canceled')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "expires_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "paid_tx_hash",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "paid_tx_hash IS NULL OR ( length(paid_tx_hash) = 66 AND substr(paid_tx_hash, 1, 2) = '0x' AND substr(paid_tx_hash, 3) NOT GLOB '*[^0-9a-f]*' )"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "paid_amount",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "paid_amount IS NULL OR ( paid_amount GLOB '[0-9]*' AND paid_amount NOT GLOB '*[^0-9.]*' AND paid_amount NOT GLOB '*.*.*' AND paid_amount NOT GLOB '*.' )"
+          ],
+          "sqlComment": "实收 = 账本行金额 − 转账费（新收款地址首笔转入扣 1 USDC，见 docs/spikes/crypto-prepay-usdsend）。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "paid_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "credited_subscription_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "plan_subscriptions",
+            "column": "subscription_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "credited_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [
+        "expires_at > created_at",
+        "(status IN ('paid','credited','underpaid')) = (paid_tx_hash IS NOT NULL AND paid_amount IS NOT NULL AND paid_at IS NOT NULL)",
+        "paid_tx_hash IS NOT NULL OR (paid_amount IS NULL AND paid_at IS NULL)",
+        "(status = 'credited') = (credited_subscription_id IS NOT NULL AND credited_at IS NOT NULL)",
+        "credited_subscription_id IS NOT NULL OR credited_at IS NULL"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["user_id", "operation_id"],
+          "where": null
+        },
+        {
+          "name": "crypto_orders_one_pending",
+          "origin": "index",
+          "unique": true,
+          "columns": ["user_id", "network"],
+          "where": "status = 'pending'"
+        },
+        {
+          "name": "crypto_orders_paid_tx",
+          "origin": "index",
+          "unique": true,
+          "columns": ["paid_tx_hash"],
+          "where": "paid_tx_hash IS NOT NULL"
+        },
+        {
+          "name": "crypto_orders_status_expires",
+          "origin": "index",
+          "unique": false,
+          "columns": ["status", "expires_at"],
+          "where": null
+        },
+        {
+          "name": "crypto_orders_user_match",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id", "network", "status", "created_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "entitlement_grants",
+      "introducedIn": "0001",
+      "primaryKey": ["grant_id"],
+      "columns": [
+        {
+          "name": "grant_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "plan_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "plans",
+            "column": "plan_key",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "starts_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "ends_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(reason) BETWEEN 1 AND 200"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "granted_by",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(granted_by) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": ["ends_at IS NULL OR ends_at > starts_at"],
+      "indexes": [
+        {
+          "name": "entitlement_grants_user_ends",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id", "ends_at"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "entitlements",
+      "introducedIn": "0001",
+      "primaryKey": ["user_id"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "plan_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "plans",
+            "column": "plan_key",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "source",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["source IN ('subscription','grant')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "access_until",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["version > 0"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "computed_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "features",
+      "introducedIn": "0001",
+      "primaryKey": ["feature_key"],
+      "columns": [
+        {
+          "name": "feature_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(feature_key) BETWEEN 1 AND 64 AND feature_key NOT GLOB '*[^a-z_.]*'"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["kind IN ('limit','flag')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "enforced_by",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["enforced_by IN ('bot','strategy','server','social')"],
+          "sqlComment": "计数与拦截归各执行方自己（ADR-0236 决策 13）；本库只下发档位。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(description) BETWEEN 1 AND 200"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "plan_features",
+      "introducedIn": "0001",
+      "primaryKey": ["plan_key", "feature_key"],
+      "columns": [
+        {
+          "name": "plan_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "plans",
+            "column": "plan_key",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "feature_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": {
+            "table": "features",
+            "column": "feature_key",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "value",
+          "type": "INTEGER",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["value IS NULL OR value >= 0"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [
+        {
+          "name": "plan_features_flag_value_insert",
+          "sql": "CREATE TRIGGER plan_features_flag_value_insert BEFORE INSERT ON plan_features\nWHEN (SELECT kind FROM features WHERE feature_key = NEW.feature_key) = 'flag'\n  AND (NEW.value IS NULL OR NEW.value NOT IN (0,1))\nBEGIN\n  SELECT RAISE(ABORT, 'plan_features: flag value must be 0 or 1');\nEND"
+        },
+        {
+          "name": "plan_features_flag_value_update",
+          "sql": "CREATE TRIGGER plan_features_flag_value_update BEFORE UPDATE OF value, feature_key ON plan_features\nWHEN (SELECT kind FROM features WHERE feature_key = NEW.feature_key) = 'flag'\n  AND (NEW.value IS NULL OR NEW.value NOT IN (0,1))\nBEGIN\n  SELECT RAISE(ABORT, 'plan_features: flag value must be 0 or 1');\nEND"
+        }
+      ],
+      "withoutRowid": false
+    },
+    {
+      "name": "plan_subscriptions",
+      "introducedIn": "0001",
+      "primaryKey": ["subscription_id"],
+      "columns": [
+        {
+          "name": "subscription_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "plan_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "prices",
+            "column": "plan_key",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "price_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "prices",
+            "column": "price_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "channel",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "prices",
+            "column": "channel",
+            "onDelete": "NO ACTION"
+          },
+          "checks": ["channel IN ('stripe','apple','crypto')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "provider_ref",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["provider_ref IS NULL OR length(provider_ref) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "provider_mode",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "prices",
+            "column": "provider_mode",
+            "onDelete": "NO ACTION"
+          },
+          "checks": ["provider_mode IN ('live','sandbox')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["status IN ('active','past_due','grace','expired','revoked')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "auto_renew",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["auto_renew IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "current_period_start",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "current_period_end",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "access_until",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "canceled_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "ended_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "revoked_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "source_updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [
+        "current_period_end > current_period_start",
+        "access_until >= current_period_start",
+        "(channel = 'crypto') = (provider_ref IS NULL)",
+        "channel <> 'crypto' OR auto_renew = 0",
+        "(status = 'revoked') = (revoked_at IS NOT NULL)"
+      ],
+      "indexes": [
+        {
+          "name": "plan_subscriptions_live_access_until",
+          "origin": "index",
+          "unique": false,
+          "columns": ["access_until"],
+          "where": "status IN ('active','past_due','grace')"
+        },
+        {
+          "name": "plan_subscriptions_one_crypto",
+          "origin": "index",
+          "unique": true,
+          "columns": ["user_id", "channel", "provider_mode"],
+          "where": "channel = 'crypto' AND status NOT IN ('expired','revoked') AND ended_at IS NULL"
+        },
+        {
+          "name": "plan_subscriptions_provider_ref",
+          "origin": "index",
+          "unique": true,
+          "columns": ["channel", "provider_ref", "provider_mode"],
+          "where": "provider_ref IS NOT NULL"
+        },
+        {
+          "name": "plan_subscriptions_user_status",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id", "status"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "plans",
+      "introducedIn": "0001",
+      "primaryKey": ["plan_key"],
+      "columns": [
+        {
+          "name": "plan_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(plan_key) BETWEEN 1 AND 32 AND plan_key NOT GLOB '*[^a-z_]*'"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(name) BETWEEN 1 AND 40"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "rank",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": true,
+          "references": null,
+          "checks": ["rank >= 0"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "is_public",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "1",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["is_public IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "grace_days",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "0",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["grace_days >= 0"],
+          "sqlComment": "法币通道扣款失败后保留访问的天数；加密预付无宽限（ADR-0236 决策 9）。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "retired_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["rank"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "prices",
+      "introducedIn": "0001",
+      "primaryKey": ["price_id"],
+      "columns": [
+        {
+          "name": "price_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "plan_key",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "plans",
+            "column": "plan_key",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "channel",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["channel IN ('stripe','apple','crypto')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "provider_ref",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["provider_ref IS NULL OR length(provider_ref) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "interval",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["interval IN ('month','year')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "interval_count",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "1",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["interval_count > 0"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "amount",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "amount GLOB '[0-9]*' AND amount NOT GLOB '*[^0-9.]*' AND amount NOT GLOB '*.*.*' AND amount NOT GLOB '*.'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "currency",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["currency IN ('USD','USDC')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "active",
+          "type": "INTEGER",
+          "notNull": true,
+          "default": "1",
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["active IN (0,1)"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "provider_mode",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["provider_mode IN ('live','sandbox')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [
+        "(channel = 'crypto') = (provider_ref IS NULL)",
+        "(channel = 'crypto') = (currency = 'USDC')"
+      ],
+      "indexes": [
+        {
+          "name": null,
+          "origin": "unique-constraint",
+          "unique": true,
+          "columns": ["price_id", "plan_key", "channel", "provider_mode"],
+          "where": null
+        },
+        {
+          "name": "prices_provider_ref",
+          "origin": "index",
+          "unique": true,
+          "columns": ["channel", "provider_ref", "provider_mode"],
+          "where": "provider_ref IS NOT NULL"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "provider_events",
+      "introducedIn": "0001",
+      "primaryKey": ["channel", "event_id"],
+      "columns": [
+        {
+          "name": "channel",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["channel IN ('stripe','apple','crypto','reconcile','manual')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "event_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(event_id) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "event_type",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["length(event_type) BETWEEN 1 AND 128"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "payload_json",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "received_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "processed_at",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "outcome",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["outcome IN ('applied','ignored','failed')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "error",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["error IS NULL OR length(error) <= 2000"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "subscription_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [
+        "(processed_at IS NULL) = (outcome IS NULL)",
+        "error IS NULL OR outcome = 'failed'"
+      ],
+      "indexes": [
+        {
+          "name": "provider_events_subscription",
+          "origin": "index",
+          "unique": false,
+          "columns": ["subscription_id", "received_at"],
+          "where": null
+        },
+        {
+          "name": "provider_events_unprocessed",
+          "origin": "index",
+          "unique": false,
+          "columns": ["processed_at"],
+          "where": "processed_at IS NULL"
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "provider_sync_cursors",
+      "introducedIn": "0001",
+      "primaryKey": ["source"],
+      "columns": [
+        {
+          "name": "source",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": ["length(source) BETWEEN 1 AND 64"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "cursor",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [],
+      "indexes": [],
+      "triggers": [],
+      "withoutRowid": false
+    },
+    {
+      "name": "transactions",
+      "introducedIn": "0001",
+      "primaryKey": ["transaction_id"],
+      "columns": [
+        {
+          "name": "transaction_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": true,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "subscription_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "plan_subscriptions",
+            "column": "subscription_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "channel",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["channel IN ('stripe','apple','crypto','manual')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "provider_txn_ref",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["provider_txn_ref IS NULL OR length(provider_txn_ref) BETWEEN 1 AND 128"],
+          "sqlComment": "Stripe invoice / charge id、Apple transactionId、链上 tx hash；manual 可空。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["kind IN ('purchase','renewal','upgrade','refund','chargeback','comp')"],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "amount",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [
+            "(amount GLOB '[0-9]*' OR amount GLOB '-[0-9]*') AND substr(amount, 2) NOT GLOB '*[^0-9.]*' AND amount NOT GLOB '*.*.*' AND amount NOT GLOB '*.'"
+          ],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "currency",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": ["currency GLOB '[A-Z][A-Z][A-Z]' OR currency GLOB '[A-Z][A-Z][A-Z][A-Z]'"],
+          "sqlComment": "法币币种随通道结算（Apple 可能是本地币种），故不收窄到 USD / USDC，只校 ISO 形状。",
+          "introducedIn": "0001"
+        },
+        {
+          "name": "period_start",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "period_end",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "occurred_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "recorded_at",
+          "type": "TEXT",
+          "notNull": true,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": null,
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        },
+        {
+          "name": "refunds_transaction_id",
+          "type": "TEXT",
+          "notNull": false,
+          "default": null,
+          "pk": false,
+          "unique": false,
+          "references": {
+            "table": "transactions",
+            "column": "transaction_id",
+            "onDelete": "NO ACTION"
+          },
+          "checks": [],
+          "sqlComment": null,
+          "introducedIn": "0001"
+        }
+      ],
+      "checks": [
+        "channel = 'manual' OR provider_txn_ref IS NOT NULL",
+        "(kind IN ('refund','chargeback')) = (amount GLOB '-*')",
+        "refunds_transaction_id IS NULL OR kind IN ('refund','chargeback')",
+        "period_start IS NULL OR period_end IS NULL OR period_end > period_start"
+      ],
+      "indexes": [
+        {
+          "name": "transactions_provider_txn_ref",
+          "origin": "index",
+          "unique": true,
+          "columns": ["channel", "provider_txn_ref"],
+          "where": "provider_txn_ref IS NOT NULL"
+        },
+        {
+          "name": "transactions_user_occurred",
+          "origin": "index",
+          "unique": false,
+          "columns": ["user_id", "occurred_at DESC"],
+          "where": null
+        }
+      ],
+      "triggers": [],
+      "withoutRowid": false
+    }
+  ],
+  "seed": {
+    "plans": [
+      {
+        "plan_key": "free",
+        "name": "Free",
+        "rank": 0,
+        "is_public": 1,
+        "grace_days": 0,
+        "created_at": "2026-11-19T15:26:25.631Z",
+        "retired_at": null
+      },
+      {
+        "plan_key": "pro",
+        "name": "Pro",
+        "rank": 10,
+        "is_public": 1,
+        "grace_days": 7,
+        "created_at": "2026-11-19T15:26:25.631Z",
+        "retired_at": null
+      },
+      {
+        "plan_key": "max",
+        "name": "Max",
+        "rank": 20,
+        "is_public": 1,
+        "grace_days": 7,
+        "created_at": "2026-11-19T15:26:25.631Z",
+        "retired_at": null
+      }
+    ]
+  }
+}

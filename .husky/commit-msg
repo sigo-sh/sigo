@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+. "$(dirname -- "$0")/use-repo-node.sh"
+
+# 直调 node_modules/.bin（use-repo-node.sh 已置 PATH 首位），省掉 npx 每次 ~0.5s 的启动（ADR-0308 §2 提交 < 5s）
+commitlint --edit ${1}

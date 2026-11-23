@@ -1,0 +1,402 @@
+{
+  "context": "full-app-ios27",
+  "next": false,
+  "drag": true,
+  "negativeControl": false,
+  "calibration": [
+    {
+      "event": "rootTouch:205,276",
+      "time": 462168552.382375
+    },
+    {
+      "event": "targetPress",
+      "time": 462168601.667833
+    }
+  ],
+  "results": [
+    {
+      "gapMs": 50,
+      "pass": true,
+      "closeMs": 516.002749979496,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462168642.894375
+        },
+        {
+          "event": "didPresent",
+          "time": 462169160.509541
+        },
+        {
+          "event": "willDismiss",
+          "time": 462169491.020416
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462169536.10425
+        },
+        {
+          "event": "targetPress",
+          "time": 462169601.826833
+        },
+        {
+          "event": "didDismiss",
+          "time": 462170007.023166
+        }
+      ]
+    },
+    {
+      "gapMs": 100,
+      "pass": true,
+      "closeMs": 517.9703339934349,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462170341.710333
+        },
+        {
+          "event": "didPresent",
+          "time": 462170860.312583
+        },
+        {
+          "event": "willDismiss",
+          "time": 462171172.424166
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462171291.100833
+        },
+        {
+          "event": "targetPress",
+          "time": 462171336.313708
+        },
+        {
+          "event": "didDismiss",
+          "time": 462171690.3945
+        }
+      ]
+    },
+    {
+      "gapMs": 150,
+      "pass": true,
+      "closeMs": 514.2577499747276,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462172025.138958
+        },
+        {
+          "event": "didPresent",
+          "time": 462172543.64375
+        },
+        {
+          "event": "willDismiss",
+          "time": 462172855.769208
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462173005.187833
+        },
+        {
+          "event": "targetPress",
+          "time": 462173068.453833
+        },
+        {
+          "event": "didDismiss",
+          "time": 462173370.026958
+        }
+      ]
+    },
+    {
+      "gapMs": 300,
+      "pass": true,
+      "closeMs": 518.9319999814034,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462173708.257666
+        },
+        {
+          "event": "didPresent",
+          "time": 462174226.615541
+        },
+        {
+          "event": "willDismiss",
+          "time": 462174555.66775
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462174852.765583
+        },
+        {
+          "event": "targetPress",
+          "time": 462174919.681666
+        },
+        {
+          "event": "didDismiss",
+          "time": 462175074.59975
+        }
+      ]
+    },
+    {
+      "gapMs": 50,
+      "pass": true,
+      "closeMs": 514.2639169692993,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462175407.917041
+        },
+        {
+          "event": "didPresent",
+          "time": 462175925.977166
+        },
+        {
+          "event": "willDismiss",
+          "time": 462176272.367666
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462176319.345583
+        },
+        {
+          "event": "targetPress",
+          "time": 462176386.616208
+        },
+        {
+          "event": "didDismiss",
+          "time": 462176786.631583
+        }
+      ]
+    },
+    {
+      "gapMs": 100,
+      "pass": true,
+      "closeMs": 518.6987499594688,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462177140.99725
+        },
+        {
+          "event": "didPresent",
+          "time": 462177659.053416
+        },
+        {
+          "event": "willDismiss",
+          "time": 462177972.718375
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462178069.167458
+        },
+        {
+          "event": "targetPress",
+          "time": 462178136.370916
+        },
+        {
+          "event": "didDismiss",
+          "time": 462178491.417125
+        }
+      ]
+    },
+    {
+      "gapMs": 150,
+      "pass": true,
+      "closeMs": 517.7401669621468,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462178841.794333
+        },
+        {
+          "event": "didPresent",
+          "time": 462179360.142916
+        },
+        {
+          "event": "willDismiss",
+          "time": 462179688.235458
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462179838.241
+        },
+        {
+          "event": "targetPress",
+          "time": 462179903.342708
+        },
+        {
+          "event": "didDismiss",
+          "time": 462180205.975625
+        }
+      ]
+    },
+    {
+      "gapMs": 300,
+      "pass": true,
+      "closeMs": 519.009124994278,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462180557.900125
+        },
+        {
+          "event": "didPresent",
+          "time": 462181077.056375
+        },
+        {
+          "event": "willDismiss",
+          "time": 462181388.733708
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462181689.948583
+        },
+        {
+          "event": "targetPress",
+          "time": 462181752.899708
+        },
+        {
+          "event": "didDismiss",
+          "time": 462181907.742833
+        }
+      ]
+    },
+    {
+      "gapMs": 50,
+      "pass": true,
+      "closeMs": 515.2316669821739,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462182241.51575
+        },
+        {
+          "event": "didPresent",
+          "time": 462182760.605958
+        },
+        {
+          "event": "willDismiss",
+          "time": 462183088.428958
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462183136.010333
+        },
+        {
+          "event": "targetPress",
+          "time": 462183219.543416
+        },
+        {
+          "event": "didDismiss",
+          "time": 462183603.660625
+        }
+      ]
+    },
+    {
+      "gapMs": 100,
+      "pass": true,
+      "closeMs": 518.4870000481606,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462183958.266375
+        },
+        {
+          "event": "didPresent",
+          "time": 462184476.934625
+        },
+        {
+          "event": "willDismiss",
+          "time": 462184822.380416
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462184919.608208
+        },
+        {
+          "event": "targetPress",
+          "time": 462184986.755916
+        },
+        {
+          "event": "didDismiss",
+          "time": 462185340.867416
+        }
+      ]
+    },
+    {
+      "gapMs": 150,
+      "pass": true,
+      "closeMs": 514.9518339633942,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462185691.018666
+        },
+        {
+          "event": "didPresent",
+          "time": 462186210.653458
+        },
+        {
+          "event": "willDismiss",
+          "time": 462186522.454791
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462186671.900125
+        },
+        {
+          "event": "targetPress",
+          "time": 462186735.015041
+        },
+        {
+          "event": "didDismiss",
+          "time": 462187037.406625
+        }
+      ]
+    },
+    {
+      "gapMs": 300,
+      "pass": true,
+      "closeMs": 517.7827919721603,
+      "driver": "",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 462187374.406791
+        },
+        {
+          "event": "didPresent",
+          "time": 462187893.302875
+        },
+        {
+          "event": "willDismiss",
+          "time": 462188205.940791
+        },
+        {
+          "event": "rootTouch:205,276",
+          "time": 462188504.78775
+        },
+        {
+          "event": "targetPress",
+          "time": 462188569.576875
+        },
+        {
+          "event": "didDismiss",
+          "time": 462188723.723583
+        }
+      ]
+    }
+  ]
+}

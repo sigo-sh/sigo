@@ -1,0 +1,29 @@
+{
+  "name": "@sigla/test-evidence",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./playwright": "./src/playwright.ts",
+    "./vitest": "./src/vitest.ts"
+  },
+  "scripts": {
+    "lint": "node ../../scripts/workspace-lint.mjs",
+    "test": "vitest run",
+    "check-types": "node ../../scripts/workspace-check-types.mjs"
+  },
+  "dependencies": {
+    "fast-xml-parser": "5.10.1",
+    "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@sigla/typescript-config": "workspace:*",
+    "@sigla/vitest-config": "workspace:*",
+    "@types/node": "^20.19.17",
+    "@vitest/runner": "4.1.9",
+    "vitest": "^4.1.9"
+  }
+}

@@ -1,0 +1,50 @@
+[
+  {
+    "market": "BTC",
+    "fixture": {
+      "revision": 2,
+      "provenance": "synthetic timeline / frozen testnet metadata",
+      "markets": ["BTC", "@1035"],
+      "intervalMs": 100,
+      "ticks": 1200
+    },
+    "summary": {
+      "count": 584,
+      "p95DelayMs": 632.8750420026481,
+      "maxDelayMs": 1266.3452500030398,
+      "stallsOver250Ms": 210
+    },
+    "profiler": false,
+    "environment": "iOS simulator / native Debug dev-client / Hermes / CDP timer only",
+    "ticks": 1200,
+    "delivered": 11553,
+    "recoveredMessages": 11191,
+    "interactionCompletedAtTick": 486,
+    "errors": [],
+    "nativeCosts": []
+  },
+  {
+    "market": "HYPE-USDC",
+    "fixture": {
+      "revision": 2,
+      "provenance": "synthetic timeline / frozen testnet metadata",
+      "markets": ["BTC", "@1035"],
+      "intervalMs": 100,
+      "ticks": 1200
+    },
+    "summary": {
+      "count": 349,
+      "p95DelayMs": 763.9774590022862,
+      "maxDelayMs": 2291.1716249994934,
+      "stallsOver250Ms": 260
+    },
+    "profiler": false,
+    "environment": "iOS simulator / native Debug dev-client / Hermes / CDP timer only",
+    "ticks": 1200,
+    "delivered": 18726,
+    "recoveredMessages": 18014,
+    "interactionCompletedAtTick": 509,
+    "errors": [],
+    "nativeCosts": []
+  }
+]

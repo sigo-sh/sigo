@@ -1,0 +1,28 @@
+### node --use-bundled-ca (模拟官方 node 二进制，不读系统库)，无 env
+exit 0 ms 6098
+ERR SELF_SIGNED_CERT_IN_CHAIN
+real 5.99
+user 0.39
+sys 0.06
+
+### 写 /etc/profile.d/sigla-ca.sh 后，bash -lc 新 exec
+exit 0 ms 10
+written
+
+exit 0 ms 8894
+NODE_EXTRA_CA_CERTS=/etc/cloudflare/certs/cloudflare-containers-ca.crt
+SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+200
+real 8.88
+user 0.65
+sys 0.06
+
+### venv + pip(certifi) 无 env vs 有 env
+exit 0 ms 2559
+0
+
+python
+python3
+python3.13
+

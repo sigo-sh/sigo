@@ -1,0 +1,39 @@
+{
+  "name": "@sigla/contract-kit",
+  "version": "0.0.0",
+  "description": "契约门的描述符构造器与两端适配：端点 / 跨 Worker RPC / WS 描述符、Hono 挂载、客户端派生、兼容检查（ADR-0319）。",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./hono": "./src/hono.ts"
+  },
+  "scripts": {
+    "lint": "node ../../scripts/workspace-lint.mjs",
+    "test": "vitest run",
+    "check-types": "node ../../scripts/workspace-check-types.mjs"
+  },
+  "dependencies": {
+    "@sigla/observability": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "hono": "^4.12.32"
+  },
+  "peerDependenciesMeta": {
+    "hono": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sigla/typescript-config": "workspace:*",
+    "@sigla/vitest-config": "workspace:*",
+    "hono": "^4.12.32",
+    "ky": "^1.14.3",
+    "vitest": "^4.1.9"
+  }
+}

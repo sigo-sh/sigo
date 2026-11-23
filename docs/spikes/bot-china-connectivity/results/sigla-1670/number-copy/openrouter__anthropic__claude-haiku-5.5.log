@@ -1,0 +1,26 @@
+ RUN  v4.1.9 /Users/ziyi/repos/siglalab/sigla/.worktrees/feat-sigla-1984-bot-byok-multi-provider/apps/bot
+number-copy openrouter/anthropic/claude-haiku-5.5: 15 runs, 70 numbers, strict misses 11, after format 4
+btc-mark   hl=1 numbers=4 strictMiss=[81,726] rewritten?=[]
+btc-mark   hl=1 numbers=4 strictMiss=[] rewritten?=[]
+btc-mark   hl=1 numbers=4 strictMiss=[] rewritten?=[]
+eth-market hl=1 numbers=5 strictMiss=[584,641,995.29 1,083,916.6404 59,615,415,222.00] rewritten?=[1,083,916.6404]
+eth-market hl=1 numbers=5 strictMiss=[584,641,995.29 1,083,916.6404 59,615,415,222.00] rewritten?=[1,083,916.6404]
+eth-market hl=1 numbers=5 strictMiss=[584,641,995.29 1,083,916.6404 59,615,415,222.00] rewritten?=[1,083,916.6404]
+account    hl=1 numbers=5 strictMiss=[] rewritten?=[]
+account    hl=1 numbers=5 strictMiss=[] rewritten?=[]
+account    hl=1 numbers=5 strictMiss=[] rewritten?=[]
+positions  hl=1 numbers=5 strictMiss=[] rewritten?=[]
+positions  hl=1 numbers=5 strictMiss=[] rewritten?=[]
+positions  hl=1 numbers=5 strictMiss=[] rewritten?=[]
+spot       hl=1 numbers=4 strictMiss=[] rewritten?=[]
+spot       hl=1 numbers=4 strictMiss=[] rewritten?=[]
+spot       hl=1 numbers=5 strictMiss=[1.5] rewritten?=[1.5]
+--- answers with numbers that don't match even after format ---
+[eth-market] **ETH perp (Hyperliquid mainnet, as of 2026-10-23 16:55 UTC):** ⏎  ⏎ - **Mark price:** 55000 ⏎ - **24h volume:** $584,641,995.29 ⏎ - **Open interest:** 1,083,916.6404 ETH, or $59,615,415,222.00 in USD
+[eth-market] ETH perp on Hyperliquid mainnet, as of 2026-10-23 16:55 UTC: ⏎  ⏎ - **Mark price:** 55000 ⏎ - **24h volume:** $584,641,995.29 ⏎ - **Open interest:** 1,083,916.6404 ETH (about $59,615,415,222.00)
+[eth-market] ETH perp on Hyperliquid mainnet, as of 2026-10-23 16:55:32 UTC: ⏎  ⏎ - **Mark price:** 55000 ⏎ - **24h volume:** $584,641,995.29 ⏎ - **Open interest:** 1,083,916.6404 ETH, or $59,615,415,222.00 in USD
+[spot] On mainnet, as of 2026-10-23 16:55 UTC, your spot balances are: ⏎  ⏎ - **HYPE:** 2 total (0.5 on hold, so 1.5 is free), valued at $81.00 ⏎ - **USDC:** 25 total, with none on hold, valued at $25.00
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  09:01:09
+   Duration  15.73s (transform 823ms, setup 0ms, import 1.28s, tests 14.36s, environment 0ms)

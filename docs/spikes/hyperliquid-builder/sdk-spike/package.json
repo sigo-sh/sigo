@@ -1,0 +1,25 @@
+{
+  "name": "hl-sdk-spike",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Phase 0 prep: @nktkas/hyperliquid testnet connectivity + builder code + cloid spike. NOT shipped with apps/web; isolated to avoid polluting main build.",
+  "scripts": {
+    "spike:info": "tsx src/01-info-client.ts",
+    "spike:order-shape": "tsx src/02-order-shape.ts",
+    "spike:cloid": "tsx src/03-cloid-generation.ts",
+    "spike:builder-fee": "tsx src/04-builder-fee-check.ts",
+    "spike:withdraw": "tsx src/05-withdraw-unified.ts",
+    "spike:reducible": "tsx src/06-reducible-margin.ts",
+    "spike:reducible-imm": "tsx src/07-reducible-floor-im-vs-mm.ts",
+    "spike:all": "pnpm spike:info && pnpm spike:order-shape && pnpm spike:cloid && pnpm spike:builder-fee"
+  },
+  "dependencies": {
+    "@nktkas/hyperliquid": "0.32.2",
+    "viem": "2.28.4"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.3"
+  }
+}

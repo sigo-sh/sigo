@@ -1,0 +1,111 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "kind": "seed",
+        "sealedAtMs": 1792540800000,
+        "secret": {
+          "hex": "0xdf9bf37e6fcdf9bf37e6fcdf9bf37e3c",
+          "kind": "seed"
+        },
+        "vaultId": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+      },
+      "file": "{\"format\":\"sigla-backup-entry\",\"version\":1,\"vaultId\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"kind\":\"seed\",\"sealedAtMs\":1792540800000,\"hpke\":{\"suite\":\"DHKEM(X25519,HKDF-SHA256)/HKDF-SHA256/ChaCha20Poly1305\",\"enc\":\"ALU/xCPcFfG/3d6Yj/IouPHEVEk10Nnxo396R5zYXzU=\"},\"ciphertext\":\"a74Jlr6MUcwmOdcMrND1qLMnLShVHH7saEpsxlvrSFs=\",\"signature\":\"CLrJyj/NcI/vm/iZuxWysea6Reper8tq+Aw8ZBRxRgBuqP3PTwa62KkdImncCv1eKG8apn3TWdk03TK0lDIkBA==\"}",
+      "name": "seed-secret"
+    },
+    {
+      "expected": {
+        "kind": "importedKey",
+        "sealedAtMs": 1792540800000,
+        "secret": {
+          "hex": "0xff25e57518abf6647749e5ebffbd8ab4382519f5f7a7d82db5365b18e464f4df",
+          "kind": "importedKey"
+        },
+        "vaultId": "0x2f826cb22E80a2c40f149Ecb92b2Fa5ecBf67170"
+      },
+      "file": "{\"format\":\"sigla-backup-entry\",\"version\":1,\"vaultId\":\"0x2f826cb22E80a2c40f149Ecb92b2Fa5ecBf67170\",\"kind\":\"importedKey\",\"sealedAtMs\":1792540800000,\"hpke\":{\"suite\":\"DHKEM(X25519,HKDF-SHA256)/HKDF-SHA256/ChaCha20Poly1305\",\"enc\":\"3N28TipL5MBAuni8vis8T7atMy/HcrubSrLYrZI8F38=\"},\"ciphertext\":\"QlG9Q1uvVCziaOO0/ufjtwgG5xwhmrBcdEhYklNdUdkECm4+r/sLRGnnmyNQIbqH\",\"signature\":\"Uyy70fAhb9mb+I7eU6t32MW+3XH+gC/0MSV7OivNEQFyMW4dnNVMIEqta1Utt2Ho1EkqSQqUxFKLa8IZpqrcDw==\"}",
+      "name": "imported-key-secret"
+    },
+    {
+      "expected": {
+        "kind": "walletMetadata",
+        "metadata": {
+          "accounts": [
+            {
+              "hidden": false,
+              "index": 0,
+              "name": "Main"
+            },
+            {
+              "hidden": true,
+              "index": 1,
+              "name": "Trading"
+            },
+            {
+              "hidden": false,
+              "index": 7,
+              "name": null
+            }
+          ],
+          "kind": "seed",
+          "vaultId": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+          "walletName": "Recovery phrase 1"
+        },
+        "sealedAtMs": 1792540800000,
+        "vaultId": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+      },
+      "file": "{\"format\":\"sigla-backup-entry\",\"version\":1,\"vaultId\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"kind\":\"walletMetadata\",\"sealedAtMs\":1792540800000,\"hpke\":{\"suite\":\"DHKEM(X25519,HKDF-SHA256)/HKDF-SHA256/ChaCha20Poly1305\",\"enc\":\"KDJWOYaoOw8DXeVHVP80nfqlkMhcpKZ/x2cHFt2GMA0=\"},\"ciphertext\":\"7R6x1uid+TKtuj7QX00UU87VrIN1EJusrOIXEnANrE1SVfSDTtWfKP7+KYljQf40KiR4MTm3pSbNMxK31AyNRFLdg5T2z/eRPEkTPXrMORovojyytoMDxQW0eGEPEQvNFtuhTV9lgvmP7LeX//5FEirkOUxZZ+3YVCE4i9A4PEJnSOgj4Ms/vZFrcDHpOlAqf5StHYy+bgdJzTeIJ/TbAu4HTgweBhFCsWv5E4RmE9NdDgVGWkwfjSfaad5pxLBSyBjWDx84UQM9Xvcs6jnD6TkBVFsEBBMKvEK/2NXx3h1nwmbGREx+66KlJ1zylTXEVpWvOrvT0rMsARBXljWO10WDA8ih+CY0qbkG/HJAM0qoAQ==\",\"signature\":\"u+eskS+3RbclM7hQkKVfrXqEZvKMJdawjZsx7dWuh1KDkfSGP1SkGogAl4OjV7AyMi/ZTMbbCrobLRKibqflDA==\"}",
+      "name": "seed-wallet-metadata"
+    },
+    {
+      "expected": {
+        "kind": "walletMetadata",
+        "metadata": {
+          "accounts": [
+            {
+              "hidden": false,
+              "index": 0,
+              "name": "Old wallet"
+            }
+          ],
+          "kind": "importedKey",
+          "vaultId": "0x2f826cb22E80a2c40f149Ecb92b2Fa5ecBf67170",
+          "walletName": null
+        },
+        "sealedAtMs": 1792540800000,
+        "vaultId": "0x2f826cb22E80a2c40f149Ecb92b2Fa5ecBf67170"
+      },
+      "file": "{\"format\":\"sigla-backup-entry\",\"version\":1,\"vaultId\":\"0x2f826cb22E80a2c40f149Ecb92b2Fa5ecBf67170\",\"kind\":\"walletMetadata\",\"sealedAtMs\":1792540800000,\"hpke\":{\"suite\":\"DHKEM(X25519,HKDF-SHA256)/HKDF-SHA256/ChaCha20Poly1305\",\"enc\":\"EKEXjRe6zjsZqUgpMpiGgAXMiUTT2O3MbY8LA+4ekmU=\"},\"ciphertext\":\"y6tdKbRP5TV6+sET9tMbnA4tbBx5sq4t2/kZA3uoPZz7Wfg6GZETvHXBie9tnvtOyA//B21tuD8Sz9x+75GIhzuhrwYFkH/DEPgyaul8Afy3vbfKMubKnGpgkft7qN+cdsoNYo9VACft9gVZ1NzpDTR3j5Cu+xYkxPe9MuCDFuigqJl4y0UGw/e5GBhilcb/oQbG3we2jlzWQxqQ7n935Lbht7ufmJ4QiZ665bGS7y32c4cJ3Je4jnjtjeW1gQ==\",\"signature\":\"aDPQrdaCa3Vyr1ZbmoUehZfp8CRkSAD3vpeww3hOTaA1QxkjydjnAFQF5Mra5EPGHaDEPZv+ve30fyrdKJAdCg==\"}",
+      "name": "imported-key-wallet-metadata"
+    }
+  ],
+  "comment": "SIGLA-1542 非对称云备份格式契约（ADR-0183）。秘密为公开测试向量；keyFile / rewrappedKeyFile / cases / rejectedCases 由 tests/cloud_backup_vectors.rs 生成，deviceCases 为 App 实封原样入库，勿手改。",
+  "deviceCases": [],
+  "deviceCasesNote": "App 打开 iCloud 开关后写出的文件原样入库（SIGLA-1549 起），每条形如 { name, keyFile: { password, file }, cases: [{ name, file, expected }] }（expected 形状同 cases）。收录：SIGLA_ADD_DEVICE_CASE=<云端目录> SIGLA_DEVICE_CASE_NAME=<名字> cargo test --test cloud_backup_vectors；秘密须是公开测试向量、密码 = 测试里的 PASSWORD。",
+  "keyFile": {
+    "file": "{\"format\":\"sigla-backup-keys\",\"version\":1,\"publicKeys\":{\"encryption\":\"+QpQm3oa9NPl2s+9zMcP4JOpsGhPofN208DvkFHf7G4=\",\"signing\":\"GtUy3veMxxYBlaZ/7jVTPbrjVJhR1J8PIKbGlh2NMNw=\"},\"kdf\":{\"name\":\"argon2id\",\"version\":19,\"iterations\":3,\"memoryKib\":131072,\"parallelism\":4,\"salt\":\"DrlWtpFLFmYDt/8GpJ3g6A==\"},\"cipher\":{\"name\":\"xchacha20poly1305\",\"nonce\":\"9bw+6sTteyfU7ieVn1rcTeCfezUTTmLy\"},\"ciphertext\":\"7PYU+6osXYmza6UbqTexWbdGaoeduvU+ZrAreHzPLsssYysXCkzKXO1xGRxCag9oKA6FNDc7XCM0mxcCGjW+i10VY9h7HOCWqIAsgVnEtcw=\"}",
+    "password": "violet-harbor-71-quietly",
+    "publicKeys": {
+      "encryption": "0xf90a509b7a1af4d3e5dacfbdccc70fe093a9b0684fa1f376d3c0ef9051dfec6e",
+      "signing": "0x1ad532def78cc7160195a67fee35533dbae3549851d49f0f20a6c6961d8d30dc"
+    }
+  },
+  "rejectedCases": [
+    {
+      "file": "{\"format\":\"sigla-backup-entry\",\"version\":1,\"vaultId\":\"0x2f826cb22E80a2c40f149Ecb92b2Fa5ecBf67170\",\"kind\":\"seed\",\"sealedAtMs\":1792540800000,\"hpke\":{\"suite\":\"DHKEM(X25519,HKDF-SHA256)/HKDF-SHA256/ChaCha20Poly1305\",\"enc\":\"1QRzQHEFb0BzX+HYlhuppf4P6jZ8zPC/o83Bia6/fBk=\"},\"ciphertext\":\"S6uMnz6sbovUDE1XvdS68F5Rlt8p+KhrPmW3/onkRrAnziGN+vrX64BNZTwosCwV\",\"signature\":\"oJestjCSrkPj88uRh5RhQ64ZnCmpE/hhGNsEL4riBck1OwORLOn++hdGm5lRtFfMf3IdqpBxHkSgutVCpNkUCg==\"}",
+      "name": "forged-with-public-key-only"
+    },
+    {
+      "file": "{\"ciphertext\":\"a74Jlr6MUcwmOdcMrND1qLMnLShVHH7saEpsxlvrSFs=\",\"format\":\"sigla-backup-entry\",\"hpke\":{\"enc\":\"ALU/xCPcFfG/3d6Yj/IouPHEVEk10Nnxo396R5zYXzU=\",\"suite\":\"DHKEM(X25519,HKDF-SHA256)/HKDF-SHA256/ChaCha20Poly1305\"},\"kind\":\"seed\",\"sealedAtMs\":1792540800000,\"signature\":\"CLrJyj/NcI/vm/iZuxWysea6Reper8tq+Aw8ZBRxRgBuqP3PTwa62KkdImncCv1eKG8apn3TWdk03TK0lDIkBA==\",\"vaultId\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"version\":1}",
+      "name": "plaintext-header-vault-id-swapped"
+    },
+    {
+      "file": "{\"ciphertext\":\"a74Jlr6MUcwmOdcMrND1qLMnLShVHH7saEpsxlvrSFs=\",\"format\":\"sigla-backup-entry\",\"hpke\":{\"enc\":\"ALU/xCPcFfG/3d6Yj/IouPHEVEk10Nnxo396R5zYXzU=\",\"suite\":\"DHKEM(X25519,HKDF-SHA256)/HKDF-SHA256/ChaCha20Poly1305\"},\"kind\":\"seed\",\"sealedAtMs\":1792540800001,\"signature\":\"CLrJyj/NcI/vm/iZuxWysea6Reper8tq+Aw8ZBRxRgBuqP3PTwa62KkdImncCv1eKG8apn3TWdk03TK0lDIkBA==\",\"vaultId\":\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\",\"version\":1}",
+      "name": "plaintext-header-sealed-at-changed"
+    }
+  ],
+  "rewrappedKeyFile": {
+    "file": "{\"format\":\"sigla-backup-keys\",\"version\":1,\"publicKeys\":{\"encryption\":\"+QpQm3oa9NPl2s+9zMcP4JOpsGhPofN208DvkFHf7G4=\",\"signing\":\"GtUy3veMxxYBlaZ/7jVTPbrjVJhR1J8PIKbGlh2NMNw=\"},\"kdf\":{\"name\":\"argon2id\",\"version\":19,\"iterations\":3,\"memoryKib\":131072,\"parallelism\":4,\"salt\":\"1wnJJ6pfUkSMZFHuNviTyg==\"},\"cipher\":{\"name\":\"xchacha20poly1305\",\"nonce\":\"JcKipiBT9g6cTuRWR0abIHVNERtLQRLL\"},\"ciphertext\":\"JYXGTxAgGQMYF+Op88XXDdAtC9ZE4CSx86aMVD4X1YOmhEhkAdjFEk1wYvqQvqE2zVOOeNBYs3KHz8mbYC+Jgie0wOo7jcL89VNJmU4e0u4=\"}",
+    "password": "café au lait mañana 2026"
+  }
+}

@@ -1,0 +1,283 @@
+{
+  "at": "2026-11-05T11:19:23.480Z",
+  "out": {
+    "models": {
+      "status": 200,
+      "ms": 270,
+      "preview": "{\"object\":\"list\",\"data\":[{\"created\":1793863428,\"id\":\"kimi-k3.1-pro-highspeed\",\"object\":\"model\",\"owned_by\":\"moonshot\",\"permission\":[{\"created\":0,\"id\":\"\",\"object\":\"\",\"organization\":\"moonshot\",\"group\":\"moonshot\",\"is_blocking\":false}],\"root\":\"\",\"parent\":\"\",\"supports_image_in\":true,\"supports_video_in\":true,\"supports_reasoning\":true,\"supports_dynamic_tools\":true,\"think_efforts\":{\"support\":true,\"valid_ef"
+    },
+    "modelsFull": "{\"object\":\"list\",\"data\":[{\"created\":1793863428,\"id\":\"kimi-k3.1-pro-highspeed\",\"object\":\"model\",\"owned_by\":\"moonshot\",\"permission\":[{\"created\":0,\"id\":\"\",\"object\":\"\",\"organization\":\"moonshot\",\"group\":\"moonshot\",\"is_blocking\":false}],\"root\":\"\",\"parent\":\"\",\"supports_image_in\":true,\"supports_video_in\":true,\"supports_reasoning\":true,\"supports_dynamic_tools\":true,\"think_efforts\":{\"support\":true,\"valid_efforts\":[\"low\",\"high\",\"max\"],\"default_effort\":\"max\"},\"reasoning_efforts\":{\"support\":true,\"valid_efforts\":[\"low\",\"high\",\"max\"],\"default_effort\":\"max\"},\"supports_thinking_type\":\"only\",\"context_length\":1048576,\"modalities\":{\"input\":[\"text\",\"image\",\"video\"],\"output\":[\"text\"]},\"reasoning\":{\"type\":\"only\",\"effort\":{\"valid\":[\"low\",\"high\",\"max\"],\"default\":\"max\"}},\"tools\":{\"dynamic_load\":true},\"limit\":{\"context\":1048576}},{\"created\":1793863428,\"id\":\"kimi-k3\",\"object\":\"model\",\"owned_by\":\"moonshot\",\"permission\":[{\"created\":0,\"id\":\"\",\"object\":\"\",\"organization\":\"moonshot\",\"group\":\"moonshot\",\"is_blocking\":false}],\"root\":\"\",\"parent\":\"\",\"supports_image_in\":true,\"supports_video_in\":true,\"supports_reasoning\":true,\"supports_dynamic_tools\":true,\"think_efforts\":{\"support\":true,\"valid_efforts\":[\"low\",\"high\",\"max\"],\"default_effort\":\"max\"},\"reasoning_efforts\":{\"support\":true,\"valid_efforts\":[\"low\",\"high\",\"max\"],\"default_effort\":\"max\"},\"supports_thinking_type\":\"only\",\"context_length\":1048576,\"modalities\":{\"input\":[\"text\",\"image\",\"video\"],\"output\":[\"text\"]},\"reasoning\":{\"type\":\"only\",\"effort\":{\"valid\":[\"low\",\"high\",\"max\"],\"default\":\"max\"}},\"tools\":{\"dynamic_load\":true},\"limit\":{\"context\":1048576}},{\"created\":1793863428,\"id\":\"kimi-k3.1-pro\",\"object\":\"model\",\"owned_by\":\"moonshot\",\"permission\":[{\"created\":0,\"id\":\"\",\"object\":\"\",\"organization\":\"moonshot\",\"group\":\"moonshot\",\"is_blocking\":false}],\"root\":\"\",\"parent\":\"\",\"supports_image_in\":true,\"supports_video_in\":true,\"supports_reasoning\":true,\"supports_dynamic_tools\":true,\"think_efforts\":{\"support\":true,\"valid_efforts\":[\"low\",\"high\",\"max\"],\"default_effort\":\"max\"},\"reasoning_efforts\":{\"support\":true,\"valid_efforts\":[\"low\",\"high\",\"max\"],\"default_effort\":\"max\"},\"supports_thinking_type\":\"only\",\"context_length\":1048576,\"modalities\":{\"input\":[\"text\",\"image\",\"video\"],\"output\":[\"text\"]},\"reasoning\":{\"type\":\"only\",\"effort\":{\"valid\":[\"low\",\"high\",\"max\"],\"default\":\"max\"}},\"tools\":{\"dynamic_load\":true},\"limit\":{\"context\":1048576}}]}",
+    "kimi-k3.1-pro/max_tokens=1": {
+      "status": 200,
+      "ms": 945,
+      "finish": "length",
+      "content": "",
+      "reasoning": "I",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 4,
+        "total_tokens": 160,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3.1-pro/max_tokens=16": {
+      "status": 200,
+      "ms": 1304,
+      "finish": "length",
+      "content": "",
+      "reasoning": "Kimi needs to respond to the user ping. Tool available connectivity",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 16,
+        "total_tokens": 172,
+        "completion_tokens_details": {
+          "reasoning_tokens": 13
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3.1-pro/max_completion_tokens=1": {
+      "status": 200,
+      "ms": 822,
+      "finish": "length",
+      "content": "",
+      "reasoning": "I",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 4,
+        "total_tokens": 160,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3.1-pro/max_tokens=0": {
+      "status": 200,
+      "ms": 2703,
+      "finish": "stop",
+      "content": "pong",
+      "reasoning": "I need respond to user \"ping\". Should probably have connectivity? Tools ping never needs called. User simply ping likely wants pong. I should respond pong perhaps concise. Should consider if user expects tool? User says ping, standard respond pong. I can just respond \"pong\". No need tool. Respond minimal.",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 81,
+        "total_tokens": 237,
+        "completion_tokens_details": {
+          "reasoning_tokens": 64
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3/max_tokens=1": {
+      "status": 200,
+      "ms": 3523,
+      "finish": "length",
+      "content": "",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 1,
+        "total_tokens": 157,
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3/max_tokens=16": {
+      "status": 200,
+      "ms": 5154,
+      "finish": "length",
+      "content": "",
+      "reasoning": "The user has sent \"ping\" and there's a tool available called \"pi",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 16,
+        "total_tokens": 172,
+        "completion_tokens_details": {
+          "reasoning_tokens": 16
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3/max_completion_tokens=1": {
+      "status": 200,
+      "ms": 1390,
+      "finish": "length",
+      "content": "",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 1,
+        "total_tokens": 157,
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3/max_tokens=0": {
+      "status": 200,
+      "ms": 5113,
+      "finish": "stop",
+      "content": "pong! 🏓",
+      "reasoning": "The user has sent \"ping\". The system prompt says \"Connectivity check. Never needs to be called.\" for the ping tool. So I should just respond directly, likely with \"pong\" as is conventional for ping/pong connectivity checks.\n\nThe instruction says the ping tool \"Never needs to be called\" - so I shouldn't call it. I should just respond with a simple \"pong\" message.",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 101,
+        "total_tokens": 257,
+        "completion_tokens_details": {
+          "reasoning_tokens": 85
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3.1-pro-highspeed/max_tokens=1": {
+      "status": 200,
+      "ms": 1044,
+      "finish": "length",
+      "content": "",
+      "reasoning": "I",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 4,
+        "total_tokens": 160,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3.1-pro-highspeed/max_tokens=16": {
+      "status": 200,
+      "ms": 1425,
+      "finish": "length",
+      "content": "",
+      "reasoning": "I'll respond to user \"ping\". Should consider tools: functions.p",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 16,
+        "total_tokens": 172,
+        "completion_tokens_details": {
+          "reasoning_tokens": 13
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3.1-pro-highspeed/max_completion_tokens=1": {
+      "status": 200,
+      "ms": 876,
+      "finish": "length",
+      "content": "",
+      "reasoning": "I'll",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 4,
+        "total_tokens": 160,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k3.1-pro-highspeed/max_tokens=0": {
+      "status": 200,
+      "ms": 2805,
+      "finish": "stop",
+      "content": "pong 🏓",
+      "reasoning": "I need respond to user ping. There is tool ping available but description connectivity check never needs called. User says ping likely casual network command. Should respond pong. No tool needed. Keep concise. Could just \"pong\". Perhaps \"pong\". Ensure no elaborate.",
+      "usage": {
+        "prompt_tokens": 156,
+        "completion_tokens": 75,
+        "total_tokens": 231,
+        "completion_tokens_details": {
+          "reasoning_tokens": 55
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0
+        }
+      }
+    },
+    "kimi-k2.7-code/max_tokens=1": {
+      "status": 404,
+      "ms": 285,
+      "error": {
+        "message": "Not found the model kimi-k2.7-code or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    },
+    "kimi-k2.7-code/max_tokens=16": {
+      "status": 404,
+      "ms": 267,
+      "error": {
+        "message": "Not found the model kimi-k2.7-code or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    },
+    "kimi-k2.7-code/max_completion_tokens=1": {
+      "status": 404,
+      "ms": 516,
+      "error": {
+        "message": "Not found the model kimi-k2.7-code or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    },
+    "kimi-k2.7-code/max_tokens=0": {
+      "status": 404,
+      "ms": 254,
+      "error": {
+        "message": "Not found the model kimi-k2.7-code or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    },
+    "kimi-k2.6/max_tokens=1": {
+      "status": 404,
+      "ms": 263,
+      "error": {
+        "message": "Not found the model kimi-k2.6 or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    },
+    "kimi-k2.6/max_tokens=16": {
+      "status": 404,
+      "ms": 260,
+      "error": {
+        "message": "Not found the model kimi-k2.6 or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    },
+    "kimi-k2.6/max_completion_tokens=1": {
+      "status": 404,
+      "ms": 287,
+      "error": {
+        "message": "Not found the model kimi-k2.6 or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    },
+    "kimi-k2.6/max_tokens=0": {
+      "status": 404,
+      "ms": 238,
+      "error": {
+        "message": "Not found the model kimi-k2.6 or Permission denied",
+        "type": "resource_not_found_error"
+      }
+    }
+  }
+}

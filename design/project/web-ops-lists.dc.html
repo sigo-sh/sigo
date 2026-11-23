@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · Platform lists</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台平台屏蔽词与平台链接白名单（BERTH-2317 第 3 批；PRD BERTH-2286 §H-9，ADR-0282 §2 R7 / R10，ADR-0283 §5 / §7）：
+     两个页签各自带版本（每次增删 = 新版本，右栏版本历史 = 变更审计：谁、何时、改了什么、原因）。
+     屏蔽词：字面词与 * 通配照常；平台词表另可用运营审过的正则 —— 正则必须带样例（至少 1 条应命中、1 条不应命中，全部通过）且源码 ≤ 200 字符、
+     不含嵌套重复（灾难回溯），才能保存。比对对象是骨架文本（NFKC + 小写 + 去零宽 + 同形字折叠），字面词同样先折叠。初始集 = 代码常量 PLATFORM_BLOCKED_TERM_PATTERNS（中英诈骗短语）。
+     运营账号对平台词表不豁免、对外链规则豁免（ADR-0282 §2 表：R10 运营只豁免群词表；R7 admin 及以上、运营豁免）—— 回答 BERTH-2314 comment 里 BERTH-2312 的遗留。
+     链接白名单：初始集 = PLATFORM_LINK_HOSTS；含子域；平台黑名单（短链 / 邀请链接，PLATFORM_BLOCKED_LINK_HOSTS）永远放不进来，加域名时拒。
+     全部写动作 lead+，必填备注，记 D1 ops_audit（ADR-0283 §7）。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-ops-sidebar" theme="{{ theme }}" role="{{ role }}" active="lists" hint-size="224px,100%"></dc-import>
+  <main style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:relative;flex-shrink:0">
+      <x-import component-from-global-scope="Berth.PageHeader" title="Platform lists" hint-size="100%,48px"></x-import>
+      <div style="position:absolute;top:0;right:var(--page-x);height:var(--page-header-h);display:flex;align-items:center"><dc-import name="web-ops-identity" theme="{{ theme }}" role="{{ role }}" hint-size="200px,32px"></dc-import></div>
+    </div>
+
+    <div style="flex-shrink:0;display:flex;align-items:center;gap:12px;padding:4px var(--page-x) 12px">
+      <div role="tablist" aria-label="List" style="display:flex;gap:4px">
+        <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="2"><button type="button" role="tab" aria-selected="{{ t.on }}" onClick="{{ t.pick }}" class="type-label" style="appearance:none;border:none;margin:0;font-family:inherit;cursor:pointer;height:28px;padding:0 12px;display:flex;align-items:center;gap:6px;border-radius:var(--radius-control);background:{{ t.bg }};color:{{ t.fg }};font-weight:500;white-space:nowrap" style-hover="background:var(--fill)">{{ t.label }}<span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono)">{{ t.ver }}</span></button></sc-for>
+      </div>
+      <span class="type-label" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ summary }}</span>
+      <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" onClick="{{ askAdd }}" hint-size="112px,28px">{{ addLabel }}</x-import>
+    </div>
+
+    <div style="flex:1;min-height:0;display:flex;border-top:1px solid var(--hair)">
+      <div data-thin-scroll style="flex:1;min-width:0;overflow-y:auto;padding:16px var(--page-x) 32px;display:flex;flex-direction:column;gap:12px">
+        <div role="note" class="type-caption" style="flex-shrink:0;display:flex;gap:8px;padding:8px 12px;border-radius:var(--radius-container);background:var(--fill-3)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:1px;color:var(--muted-foreground)"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01"></path></svg>
+          <span>{{ intro }}</span>
+        </div>
+
+        <!-- 屏蔽词 -->
+        <sc-if value="{{ isTerms }}" hint-placeholder-val="{{ true }}">
+        <div role="table" aria-label="Blocked terms" style="flex-shrink:0;display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+          <div role="row" class="type-caption" style="display:grid;grid-template-columns:minmax(0,1.6fr) 88px minmax(0,1fr) minmax(0,1fr) 72px;column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--panel-p);color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)">
+            <span role="columnheader">Entry</span><span role="columnheader">Type</span><span role="columnheader">Samples</span><span role="columnheader">Added</span><span role="columnheader"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Actions</span></span>
+          </div>
+          <sc-for list="{{ terms }}" as="r" hint-placeholder-count="8">
+          <div role="row" style="display:grid;grid-template-columns:minmax(0,1.6fr) 88px minmax(0,1fr) minmax(0,1fr) 72px;column-gap:16px;align-items:center;min-height:var(--row);padding:4px var(--panel-p);box-sizing:border-box;box-shadow:{{ r.divider }};background:{{ r.bg }}">
+            <span role="cell" class="type-label" style="min-width:0;overflow-wrap:anywhere;font-family:var(--font-mono)">{{ r.entry }}</span>
+            <span role="cell"><span class="type-caption" style="padding:1px 8px;border-radius:var(--radius-full);background:{{ r.tBg }};color:{{ r.tFg }};font-weight:500;white-space:nowrap">{{ r.type }}</span></span>
+            <span role="cell" class="type-label" style="min-width:0;display:flex;align-items:center;gap:6px;color:{{ r.sFg }}"><sc-if value="{{ r.pass }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--success)"><path d="M20 6 9 17l-5-5"></path></svg></sc-if><span title="{{ r.samplesLabel }}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.samples }}</span></span>
+            <span role="cell" class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ r.added }}</span>
+            <span role="cell" style="display:flex;justify-content:flex-end"><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ r.remove }}" aria-label="{{ r.removeLabel }}" hint-size="68px,26px">Remove</x-import></span>
+          </div>
+          </sc-for>
+        </div>
+        </sc-if>
+
+        <!-- 链接白名单 -->
+        <sc-if value="{{ isDomains }}" hint-placeholder-val="{{ false }}">
+        <div role="table" aria-label="Allowed link domains" style="flex-shrink:0;display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+          <div role="row" class="type-caption" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) 72px;column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--panel-p);color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)">
+            <span role="columnheader">Domain</span><span role="columnheader">Covers</span><span role="columnheader">Added</span><span role="columnheader"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Actions</span></span>
+          </div>
+          <sc-for list="{{ domains }}" as="r" hint-placeholder-count="9">
+          <div role="row" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) 72px;column-gap:16px;align-items:center;min-height:var(--row);padding:4px var(--panel-p);box-sizing:border-box;box-shadow:{{ r.divider }}">
+            <span role="cell" class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-weight:500">{{ r.host }}</span>
+            <span role="cell" class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ r.sub }}</span>
+            <span role="cell" class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ r.added }}</span>
+            <span role="cell" style="display:flex;justify-content:flex-end"><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ r.remove }}" aria-label="{{ r.removeLabel }}" hint-size="68px,26px">Remove</x-import></span>
+          </div>
+          </sc-for>
+        </div>
+        <section aria-label="Never allowed" style="flex-shrink:0;display:flex;flex-direction:column;gap:8px;padding:12px var(--panel-p);border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair)">
+          <span style="display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">Never allowed · short links and invite links</span><span class="type-caption" style="color:var(--muted-foreground)">Blocked everywhere, subdomains included. No platform, template or group list can allow them. This list ships with the app and isn’t edited here.</span></span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <sc-for list="{{ blockedHosts }}" as="h" hint-placeholder-count="12"><span class="type-caption" style="padding:2px 8px;border-radius:var(--radius-full);background:var(--fill-2);color:var(--muted-foreground);font-family:var(--font-mono)">{{ h }}</span></sc-for>
+          </div>
+        </section>
+        </sc-if>
+      </div>
+
+      <aside aria-label="Version history" data-thin-scroll style="width:320px;flex-shrink:0;overflow-y:auto;box-sizing:border-box;padding:16px var(--panel-p) 24px;border-left:1px solid var(--hair);display:flex;flex-direction:column;gap:12px">
+        <span class="type-label" style="font-weight:600">Version history</span>
+        <sc-for list="{{ versions }}" as="v" hint-placeholder-count="3">
+          <div style="display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:var(--radius-container);background:{{ v.bg }};box-shadow:inset 0 0 0 1px var(--hair)">
+            <span style="display:flex;align-items:center;gap:8px"><span class="type-label" style="font-weight:600;font-family:var(--font-mono)">{{ v.ver }}</span><sc-if value="{{ v.live }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="padding:1px 8px;border-radius:var(--radius-full);background:color-mix(in oklch, var(--success) 14%, transparent);color:var(--success);font-weight:500">Live</span></sc-if><span style="flex:1"></span><span class="type-caption" style="color:var(--muted-foreground)">{{ v.at }}</span></span>
+            <span class="type-caption">{{ v.by }}</span>
+            <span class="type-caption" style="color:var(--muted-foreground);overflow-wrap:anywhere">{{ v.change }}</span>
+            <span class="type-caption" style="font-style:italic">{{ v.reason }}</span>
+          </div>
+        </sc-for>
+        <span class="type-caption" style="color:var(--muted-foreground)">Every add or remove publishes a new version right away.</span>
+      </aside>
+    </div>
+
+    <!-- 弹窗 -->
+    <sc-if value="{{ dlg }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--scrim)">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="ops-lists-dlg-title" data-level="elevated" style="width:{{ dlg.width }};max-height:calc(100% - 32px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <h3 id="ops-lists-dlg-title" class="type-title" style="margin:0;font-weight:600">{{ dlg.title }}</h3>
+          <p class="type-body-lg" style="margin:0;color:var(--muted-foreground)">{{ dlg.body }}</p>
+        </div>
+
+        <!-- 加屏蔽词 -->
+        <sc-if value="{{ dlg.term }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <span class="type-label" style="font-weight:500">Type</span>
+            <x-import component-from-global-scope="Berth.SegmentedToggleGroup" type="single" value="{{ termType }}" on-value-change="{{ pickType }}" aria-label="Type" hint-size="270px,28px"><x-import component-from-global-scope="Berth.SegmentedToggleGroupItem" value="literal" hint-size="90px,28px">Literal</x-import><x-import component-from-global-scope="Berth.SegmentedToggleGroupItem" value="wildcard" hint-size="90px,28px">Wildcard</x-import><x-import component-from-global-scope="Berth.SegmentedToggleGroupItem" value="regex" hint-size="90px,28px">Regex</x-import></x-import>
+            <span class="type-caption" style="color:var(--muted-foreground)">{{ typeNote }}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <span style="display:flex;align-items:baseline"><label for="ops-lists-pattern" class="type-label" style="flex:1;font-weight:500">{{ patternLabel }}</label><span class="type-caption" style="color:{{ countFg }};font-family:var(--font-mono)">{{ patternCount }}</span></span>
+            <x-import component-from-global-scope="Berth.Input" id="ops-lists-pattern" type="text" value="{{ pattern }}" aria-invalid="{{ patternInvalid }}" class-name="font-mono" hint-size="100%,34px"></x-import>
+            <sc-if value="{{ patternError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">{{ patternError }}</span></sc-if>
+          </div>
+          <sc-if value="{{ isRegex }}" hint-placeholder-val="{{ true }}">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;align-items:start">
+            <sc-for list="{{ sampleCols }}" as="col" hint-placeholder-count="2">
+            <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+              <span class="type-label" style="font-weight:500">{{ col.title }}</span>
+              <div style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+                <sc-for list="{{ col.rows }}" as="x" hint-placeholder-count="2">
+                <div style="display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 10px;box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--hair)">
+                  <span class="type-label" style="flex:1;min-width:0;overflow-wrap:anywhere">{{ x.text }}</span>
+                  <span class="type-caption" style="flex-shrink:0;display:flex;align-items:center;gap:4px;color:{{ x.fg }};font-weight:500">{{ x.result }}</span>
+                </div>
+                </sc-for>
+                <div style="padding:4px"><x-import component-from-global-scope="Berth.Input" type="text" placeholder="{{ col.placeholder }}" aria-label="{{ col.placeholder }}" size="sm" variant="inside" hint-size="100%,28px"></x-import></div>
+              </div>
+            </div>
+            </sc-for>
+          </div>
+          <sc-if value="{{ samplesError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">{{ samplesError }}</span></sc-if>
+          </sc-if>
+        </sc-if>
+
+        <!-- 加域名 -->
+        <sc-if value="{{ dlg.domain }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <label for="ops-lists-domain" class="type-label" style="font-weight:500">Domain</label>
+            <x-import component-from-global-scope="Berth.Input" id="ops-lists-domain" type="text" value="{{ domain }}" aria-invalid="{{ domainInvalid }}" class-name="font-mono" hint-size="100%,34px"></x-import>
+            <sc-if value="{{ domainError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">{{ domainError }}</span></sc-if>
+            <sc-if value="{{ domainOk }}" hint-placeholder-val="{{ true }}"><span class="type-caption" style="color:var(--muted-foreground)">{{ domainOk }}</span></sc-if>
+          </div>
+        </sc-if>
+
+        <!-- 删除：目标 -->
+        <sc-if value="{{ dlg.target }}" hint-placeholder-val="{{ false }}">
+          <div class="type-label" style="display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:calc(var(--radius-surface) - 8px);background:var(--fill-3)"><span style="color:var(--muted-foreground)">{{ dlg.targetLabel }}</span><span class="type-body" style="font-family:var(--font-mono);overflow-wrap:anywhere">{{ dlg.target }}</span></div>
+        </sc-if>
+
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label for="ops-lists-note" class="type-label" style="font-weight:500">Note</label>
+          <x-import component-from-global-scope="Berth.Textarea" id="ops-lists-note" value="{{ note }}" on-change="{{ onNote }}" aria-invalid="{{ noteError }}" placeholder="Why? Shown in version history and the ops audit." rows="2" hint-size="100%,60px"></x-import>
+          <sc-if value="{{ noteError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">Add a note before you save.</span></sc-if>
+        </div>
+        <span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.foot }}</span>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ closeDlg }}" hint-size="72px,28px">Cancel</x-import>
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="{{ dlg.variant }}" size="sm" disabled="{{ cantSave }}" onClick="{{ confirm }}" hint-size="120px,28px">{{ dlg.confirm }}</x-import>
+        </div>
+      </div>
+    </div>
+    </sc-if>
+
+    <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+      <div role="status" data-level="elevated" class="type-body" style="position:absolute;bottom:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:var(--radius-full);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring);white-space:nowrap"><span aria-hidden="true" style="display:flex;color:var(--success)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span>{{ toast }}</div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["lead","access_admin"],"default":"lead"},"list":{"editor":"enum","options":["terms","domains"],"default":"terms"},"dialog":{"editor":"enum","options":["none","add_term","add_domain","remove"],"default":"none"},"termType":{"editor":"enum","options":["regex","literal","wildcard"],"default":"regex"},"regexCheck":{"editor":"enum","options":["ok","no_samples","sample_fails","too_long","unsafe","invalid"],"default":"ok"},"domainError":{"editor":"enum","options":["none","blocked","invalid","duplicate"],"default":"none"},"noteError":{"editor":"boolean","default":false},"toast":{"editor":"enum","options":["none","done"],"default":"none"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// 正则源码长度上限（groupBlockedTerms.ts PLATFORM_PATTERN_MAX_LENGTH = 200）
+const PATTERN_MAX = 200;
+const TYPE = { regex: ["Regex", "color-mix(in oklch, var(--info) 14%, transparent)", "var(--info)"], literal: ["Literal", "var(--fill-2)", "var(--muted-foreground)"], wildcard: ["Wildcard", "var(--fill-2)", "var(--muted-foreground)"] };
+// 屏蔽词：[词条, 类型, 样例（应命中 / 不应命中）, 加入]；v1 = PLATFORM_BLOCKED_TERM_PATTERNS 节选，v2 加两条
+const TERMS = [
+  ["free * airdrop", "wildcard", "—", "Ana Ruiz · Nov 12", true],
+  ["wallet connect support", "literal", "—", "Ana Ruiz · Nov 12", true],
+  ["seed\\s*phrase", "regex", [3, 2], "Built in · v1"],
+  ["助记词|恢复词组|助記詞", "regex", [3, 1], "Built in · v1"],
+  ["private\\s*key|privatekey", "regex", [3, 2], "Built in · v1"],
+  ["airdrop\\s*claim|claim\\s*(your\\s*)?airdrop", "regex", [4, 2], "Built in · v1"],
+  ["support\\s*ticket", "regex", [2, 2], "Built in · v1"],
+  ["dm\\s*me", "regex", [3, 3], "Built in · v1"],
+  ["verify\\s*(your\\s*)?(wallet|account)", "regex", [3, 2], "Built in · v1"],
+  ["double\\s*your", "regex", [2, 2], "Built in · v1"],
+  ["稳赚|保证盈利|保本保收益", "regex", [3, 1], "Built in · v1"],
+];
+// PLATFORM_LINK_HOSTS
+const DOMAINS = [["berth.pro", "testnet.berth.pro, ops.berth.pro…"], ["hyperliquid.xyz", "app.hyperliquid.xyz, stats.hyperliquid.xyz…"], ["hyperliquid.gitbook.io", "—"], ["hypurrscan.io", "www.hypurrscan.io…"], ["etherscan.io", "www.etherscan.io…"], ["arbiscan.io", "www.arbiscan.io…"], ["basescan.io", "www.basescan.io…"], ["solscan.io", "www.solscan.io…"], ["mempool.space", "www.mempool.space…"]];
+// PLATFORM_BLOCKED_LINK_HOSTS
+const BLOCKED = ["t.me", "telegram.me", "telegram.dog", "discord.com", "discord.gg", "discordapp.com", "bit.ly", "tinyurl.com", "goo.gl", "ow.ly", "buff.ly", "is.gd", "t.co", "rebrand.ly", "cutt.ly", "shorturl.at", "s.id", "lnkd.in", "linktr.ee", "beacons.ai", "linkin.bio"];
+const VERSIONS = {
+  terms: [["v2", "Nov 12, 11:05", "Ana Ruiz · Lead", "Added “free * airdrop”, “wallet connect support”", "“Fake WalletConnect support wave in HYPE.”"], ["v1", "Nov 11, 00:00", "Built in", "14 scam phrases, English and Chinese", "Seeded with group chat v1."]],
+  domains: [["v1", "Nov 11, 00:00", "Built in", "9 domains: Berth, Hyperliquid, block explorers", "Seeded with group chat v1."]],
+};
+const OK = ["Matches", "var(--success)"], NO = ["No match", "var(--success)"];
+class Component extends DCLogic {
+  state = { list: null, dialog: null, termType: null, note: null, noteError: null, toast: null, target: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const dialogKey = s.dialog ?? (p.dialog ?? "none");
+    let list = s.list ?? (p.list ?? "terms");
+    if (s.dialog === null && dialogKey === "add_term") list = "terms";
+    if (s.dialog === null && dialogKey === "add_domain") list = "domains";
+    const isTerms = list === "terms";
+    const vers = VERSIONS[list];
+    const live = vers[0][0];
+    const nextVer = `v${Number(live.slice(1)) + 1}`;
+    const act = (k, extra) => () => this.setState({ dialog: k, note: null, noteError: null, ...(extra ?? {}) });
+    const terms = TERMS.map((t, i, a) => {
+      const regex = t[1] === "regex";
+      return { entry: t[0], type: TYPE[t[1]][0], tBg: TYPE[t[1]][1], tFg: TYPE[t[1]][2], pass: regex, samples: regex ? `${t[2][0]} match · ${t[2][1]} don’t` : "Not needed", samplesLabel: regex ? `${t[2][0]} should match, ${t[2][1]} shouldn’t. All pass.` : "No samples needed", sFg: regex ? "var(--foreground)" : "var(--muted-foreground)", added: t[3], bg: t[4] ? "color-mix(in oklch, var(--info) 5%, transparent)" : "transparent", remove: act("remove", { target: t[0] }), removeLabel: `Remove ${t[0]}`, divider: i < a.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" };
+    });
+    const domains = DOMAINS.map((d, i, a) => ({ host: d[0], sub: d[0] === "hyperliquid.gitbook.io" ? "This host and its subdomains" : `${d[0]} and all subdomains`, added: "Built in · v1", remove: act("remove", { target: d[0] }), removeLabel: `Remove ${d[0]}`, divider: i < a.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" }));
+    const versions = vers.map((v, i) => ({ ver: v[0], live: i === 0, at: v[1], by: v[2], change: v[3], reason: v[4], bg: i === 0 ? "var(--fill-3)" : "transparent" }));
+
+    // 加词条：正则校验（样例全过 + 长度上限 + 无嵌套重复 + 能编译）
+    const termType = s.termType ?? (p.termType ?? "regex");
+    const isRegex = termType === "regex";
+    const check = isRegex ? (p.regexCheck ?? "ok") : "ok";
+    const PATTERNS = {
+      ok: "wallet\\s*connect\\s*(support|help\\s*desk)",
+      no_samples: "wallet\\s*connect\\s*(support|help\\s*desk)",
+      sample_fails: "wallet\\s*connect\\s*support",
+      too_long: "wallet\\s*connect\\s*(support|help\\s*desk|helpdesk|service|team|agent|admin|official|desk|live\\s*chat|chat\\s*support|customer\\s*care|care\\s*team|assistance|resolution\\s*center|validation|sync|rectification|migration|claim|recovery)",
+      unsafe: "(wallet\\s*connect\\s*)+(support)+",
+      invalid: "wallet\\s*connect\\s*(support|help",
+    };
+    const pattern = isRegex ? PATTERNS[check] : termType === "wildcard" ? "free * airdrop" : "wallet connect support";
+    const plen = [...pattern].length;
+    const patternError = check === "too_long" ? `Too long: ${plen} characters. The limit is ${PATTERN_MAX}.` : check === "unsafe" ? "Nested repeats like (a+)+ can hang a group’s message check. Rewrite without them." : check === "invalid" ? "This isn’t a valid pattern: a group is missing its closing parenthesis." : "";
+    const MATCH = check === "no_samples" ? [] : [["Hi, this is WalletConnect support", check === "sample_fails" ? ["Matches", "var(--success)"] : OK], ["walletconnect helpdesk here", check === "sample_fails" ? ["No match ✕", "var(--destructive)"] : OK], ["Wallet Connect support team", OK]];
+    const NOMATCH = check === "no_samples" ? [] : [["I use WalletConnect with Rabby", NO], ["Berth support never DMs first", NO]];
+    const samplesError = check === "no_samples" ? "Add at least one message it should match and one it shouldn’t." : check === "sample_fails" ? "1 sample fails. Every sample has to pass before you can save." : "";
+    const cantSaveTerm = isRegex && check !== "ok";
+
+    // 加域名（appendGroupLinkHost 同一套判定：规范化 → 平台黑名单拒 → 已有不重复加）
+    const dErr = p.domainError ?? "none";
+    const DOMAIN_VAL = { none: "coinglass.com", blocked: "t.me", invalid: "https://coinglass.com/funding", duplicate: "hyperliquid.xyz" };
+    const DOMAIN_ERR = { blocked: "t.me is an invite link domain. Platform rules never allow invite links or short links.", invalid: "Enter a domain like example.com, without https:// or a path.", duplicate: "hyperliquid.xyz is already allowed." };
+
+    const note = s.note ?? "";
+    const noteError = s.noteError ?? (p.noteError === true);
+    const D = {
+      add_term: { width: "640px", term: true, title: "Add a blocked term", body: "Messages that contain it are rejected in every group. The sender isn’t told which term matched.", confirm: `Save as ${nextVer}`, variant: "primary", foot: `Takes effect in every group as soon as you save. ${live} stays in history.` },
+      add_domain: { width: "480px", domain: true, title: "Allow a link domain", body: "Members can post links to it in every group. New members still can’t post links.", confirm: `Save as ${nextVer}`, variant: "primary", foot: `Takes effect in every group as soon as you save. ${live} stays in history.` },
+      remove: { width: "480px", title: isTerms ? "Remove this blocked term?" : "Remove this domain?", body: isTerms ? "Messages that contain it are no longer rejected, unless a group blocks it too." : "Links to it are rejected again, unless a template or group allows it.", targetLabel: isTerms ? "Term" : "Domain", target: s.target ?? (isTerms ? "dm\\s*me" : "solscan.io"), confirm: `Remove · ${nextVer}`, variant: "destructive", foot: `Takes effect in every group right away. ${live} stays in history.` },
+    };
+    const dl = D[dialogKey] ? { term: false, domain: false, target: "", targetLabel: "", ...D[dialogKey] } : null;
+    const cantSave = dialogKey === "add_term" ? cantSaveTerm : dialogKey === "add_domain" ? dErr !== "none" : false;
+    const DONE = { add_term: `Term added. Blocked terms ${nextVer} is live.`, add_domain: `coinglass.com allowed. Link domains ${nextVer} is live.`, remove: `Removed. ${isTerms ? "Blocked terms" : "Link domains"} ${nextVer} is live.` };
+    const toastText = s.toast ?? ((p.toast ?? "none") === "done" ? (isTerms ? "Term added. Blocked terms v2 is live." : "coinglass.com allowed. Link domains v2 is live.") : "");
+    return {
+      theme: berthWebTheme(this), role: p.role ?? "lead",
+      tabs: [["terms", "Blocked terms"], ["domains", "Allowed link domains"]].map(([k, label]) => ({ label, ver: VERSIONS[k][0][0], on: k === list, bg: k === list ? "var(--fill)" : "transparent", fg: k === list ? "var(--foreground)" : "var(--muted-foreground)", pick: () => this.setState({ list: k }) })),
+      summary: isTerms ? `16 terms · live ${live}` : `${DOMAINS.length} domains · live ${live}`,
+      addLabel: isTerms ? "Add term…" : "Add domain…", askAdd: act(isTerms ? "add_term" : "add_domain"),
+      intro: isTerms
+        ? "Checked against every group message, on top of each group’s own list. Text is normalized first: lowercase, NFKC, zero-width characters removed, look-alike letters folded. Operator accounts aren’t exempt."
+        : "Members can post links only to these domains and their subdomains, plus what a template or group adds. Admins and operator accounts can post any link except the never-allowed ones.",
+      isTerms, isDomains: !isTerms, terms, domains, blockedHosts: BLOCKED, versions,
+      dlg: dl,
+      termType, pickType: v => { if (v) this.setState({ termType: v }); }, isRegex,
+      typeNote: isRegex ? "Only for the platform list. Needs samples it should and shouldn’t match, and has to pass all of them." : termType === "wildcard" ? "* matches any run of characters, e.g. free * airdrop." : "Matches the words anywhere in a message.",
+      patternLabel: isRegex ? "Pattern" : "Term", pattern, patternCount: isRegex ? `${plen} / ${PATTERN_MAX}` : "", countFg: plen > PATTERN_MAX ? "var(--destructive)" : "var(--muted-foreground)",
+      patternError, patternInvalid: patternError !== "",
+      sampleCols: [
+        { title: "Should match", placeholder: "Add a message it should match", rows: MATCH.map(([t, r]) => ({ text: t, result: r[0], fg: r[1] })) },
+        { title: "Shouldn’t match", placeholder: "Add a message it shouldn’t match", rows: NOMATCH.map(([t, r]) => ({ text: t, result: r[0], fg: r[1] })) },
+      ],
+      samplesError,
+      domain: DOMAIN_VAL[dErr] ?? DOMAIN_VAL.none, domainError: DOMAIN_ERR[dErr] ?? "", domainInvalid: dErr !== "none",
+      domainOk: dErr === "none" ? "Also allows its subdomains, like www.coinglass.com." : "",
+      note, onNote: e => this.setState({ note: e && e.target ? e.target.value : "", noteError: false }), noteError,
+      cantSave,
+      closeDlg: () => this.setState({ dialog: "none", noteError: false }),
+      confirm: () => { if (!note.trim()) { this.setState({ noteError: true }); return; } this.setState({ dialog: "none", toast: DONE[dialogKey] }); },
+      toast: toastText,
+    };
+  }
+}
+</script>
+</body>
+</html>

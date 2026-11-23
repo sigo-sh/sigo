@@ -1,0 +1,696 @@
+{
+  "aggregateOff": {
+    "label": "Aggregate=off(default)",
+    "header": ["Time", "Market", "Direction", "Price", "Size", "Trade Value", "Fee", "Closed PNL"],
+    "totalRowsInDom": 30,
+    "first10": [
+      [
+        {
+          "text": "10/5/2026 - 11:03:20",
+          "href": "/explorer/tx/0xf4caf49d3a1b32a6f6440445dd9e380109000c82d51e517998939feff91f0c91"
+        },
+        {
+          "text": "COMP",
+          "href": null
+        },
+        {
+          "text": "Close Short",
+          "href": null
+        },
+        {
+          "text": "25.464",
+          "href": null
+        },
+        {
+          "text": "0.65 COMP",
+          "href": null
+        },
+        {
+          "text": "16.55 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "-0.29 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:20",
+          "href": "/explorer/tx/0x0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "text": "IOTA",
+          "href": null
+        },
+        {
+          "text": "Close Long",
+          "href": null
+        },
+        {
+          "text": "0.059063",
+          "href": null
+        },
+        {
+          "text": "920 IOTA",
+          "href": null
+        },
+        {
+          "text": "54.34 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "-0.21 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:19",
+          "href": "/explorer/tx/0xa70605929f7c385ca87f0445dd9e2c010b001d783a7f572e4aceb0e55e701247"
+        },
+        {
+          "text": "YGG",
+          "href": null
+        },
+        {
+          "text": "Open Long",
+          "href": null
+        },
+        {
+          "text": "0.028022",
+          "href": null
+        },
+        {
+          "text": "1,085 YGG",
+          "href": null
+        },
+        {
+          "text": "30.40 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:18",
+          "href": "/explorer/tx/0xfeb1809fdb44c000002b0445dd9e1a0201aa00857647ded3a27a2bf29a4899eb"
+        },
+        {
+          "text": "SKY",
+          "href": null
+        },
+        {
+          "text": "Open Short",
+          "href": null
+        },
+        {
+          "text": "0.095646",
+          "href": null
+        },
+        {
+          "text": "1,668 SKY",
+          "href": null
+        },
+        {
+          "text": "159.54 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:18",
+          "href": "/explorer/tx/0x10dc410cbd07e54c12550445dd9e1102021300f2580b041eb4a4ec5f7c0bbf36"
+        },
+        {
+          "text": "TAO",
+          "href": null
+        },
+        {
+          "text": "Open Long",
+          "href": null
+        },
+        {
+          "text": "304.15",
+          "href": null
+        },
+        {
+          "text": "2.163 TAO",
+          "href": null
+        },
+        {
+          "text": "657.88 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:18",
+          "href": "/explorer/tx/0x10dc410cbd07e54c12550445dd9e1102021300f2580b041eb4a4ec5f7c0bbf36"
+        },
+        {
+          "text": "TAO",
+          "href": null
+        },
+        {
+          "text": "Open Long",
+          "href": null
+        },
+        {
+          "text": "304.23",
+          "href": null
+        },
+        {
+          "text": "0.645 TAO",
+          "href": null
+        },
+        {
+          "text": "196.23 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:18",
+          "href": "/explorer/tx/0xa25e8e5e37214b22a3d80445dd9e11010500a643d22469f4462739b0f625250d"
+        },
+        {
+          "text": "ME",
+          "href": null
+        },
+        {
+          "text": "Close Short",
+          "href": null
+        },
+        {
+          "text": "0.07792",
+          "href": null
+        },
+        {
+          "text": "243.6 ME",
+          "href": null
+        },
+        {
+          "text": "18.98 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "-0.12 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:18",
+          "href": "/explorer/tx/0x10dc410cbd07e54c12550445dd9e1102021300f2580b041eb4a4ec5f7c0bbf36"
+        },
+        {
+          "text": "TAO",
+          "href": null
+        },
+        {
+          "text": "Close Short",
+          "href": null
+        },
+        {
+          "text": "304.12",
+          "href": null
+        },
+        {
+          "text": "2.306 TAO",
+          "href": null
+        },
+        {
+          "text": "701.30 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "-1.60 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:18",
+          "href": "/explorer/tx/0x10dc410cbd07e54c12550445dd9e1102021300f2580b041eb4a4ec5f7c0bbf36"
+        },
+        {
+          "text": "TAO",
+          "href": null
+        },
+        {
+          "text": "Close Short",
+          "href": null
+        },
+        {
+          "text": "304.23",
+          "href": null
+        },
+        {
+          "text": "0.666 TAO",
+          "href": null
+        },
+        {
+          "text": "202.62 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "-0.53 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:17",
+          "href": "/explorer/tx/0x9b2a848436d370499ca40445dd9e0e0107009c69d1d68f1b3ef32fd6f5d74a34"
+        },
+        {
+          "text": "USUAL",
+          "href": null
+        },
+        {
+          "text": "Open Short",
+          "href": null
+        },
+        {
+          "text": "0.01342",
+          "href": null
+        },
+        {
+          "text": "3,116.7 USUAL",
+          "href": null
+        },
+        {
+          "text": "41.83 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ]
+    ]
+  },
+  "aggregateOn": {
+    "label": "Aggregate=on(toggled)",
+    "header": ["Time", "Market", "Direction", "Price", "Size", "Trade Value", "Fee", "Closed PNL"],
+    "totalRowsInDom": 30,
+    "first10": [
+      [
+        {
+          "text": "10/5/2026 - 11:03:22",
+          "href": "/explorer/tx/0x93cb7e9b6f439ae995450445dd9e53010d0096810a46b9bb379429ee2e4774d4"
+        },
+        {
+          "text": "ME",
+          "href": null
+        },
+        {
+          "text": "Open Short",
+          "href": null
+        },
+        {
+          "text": "0.07789",
+          "href": null
+        },
+        {
+          "text": "250.1 ME",
+          "href": null
+        },
+        {
+          "text": "19.48 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:22",
+          "href": "/explorer/tx/0x8920c8d86f0b4c628a9a0445dd9e4d010700e0be0a0e6b342ce9742b2e0f264d"
+        },
+        {
+          "text": "ZK",
+          "href": null
+        },
+        {
+          "text": "Open Short",
+          "href": null
+        },
+        {
+          "text": "0.013176",
+          "href": null
+        },
+        {
+          "text": "1,419 ZK",
+          "href": null
+        },
+        {
+          "text": "18.70 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:21",
+          "href": "/explorer/tx/0x623e515321bbcf3d63b80445dd9e470108006938bcbeee0f0606fca5e0bfa928"
+        },
+        {
+          "text": "TURBO",
+          "href": null
+        },
+        {
+          "text": "Close Long",
+          "href": null
+        },
+        {
+          "text": "0.001061",
+          "href": null
+        },
+        {
+          "text": "10,409 TURBO",
+          "href": null
+        },
+        {
+          "text": "11.04 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.21 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:21",
+          "href": "/explorer/tx/0x623e515321bbcf3d63b80445dd9e470108006938bcbeee0f0606fca5e0bfa928"
+        },
+        {
+          "text": "TURBO",
+          "href": null
+        },
+        {
+          "text": "Close Long",
+          "href": null
+        },
+        {
+          "text": "0.001061",
+          "href": null
+        },
+        {
+          "text": "3,806 TURBO",
+          "href": null
+        },
+        {
+          "text": "4.04 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.08 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:21",
+          "href": "/explorer/tx/0x4f4bf35f568ad41450c50445dd9e460201a20044f18df2e6f3149eb2158eadfe"
+        },
+        {
+          "text": "STRK",
+          "href": null
+        },
+        {
+          "text": "Open Short",
+          "href": null
+        },
+        {
+          "text": "0.05800",
+          "href": null
+        },
+        {
+          "text": "1,835.2 STRK",
+          "href": null
+        },
+        {
+          "text": "106.44 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:21",
+          "href": "/explorer/tx/0x4f4bf35f568ad41450c50445dd9e460201a20044f18df2e6f3149eb2158eadfe"
+        },
+        {
+          "text": "STRK",
+          "href": null
+        },
+        {
+          "text": "Close Long",
+          "href": null
+        },
+        {
+          "text": "0.05800",
+          "href": null
+        },
+        {
+          "text": "1,541.1 STRK",
+          "href": null
+        },
+        {
+          "text": "89.38 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.25 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:20",
+          "href": "/explorer/tx/0xf4caf49d3a1b32a6f6440445dd9e380109000c82d51e517998939feff91f0c91"
+        },
+        {
+          "text": "COMP",
+          "href": null
+        },
+        {
+          "text": "Close Short",
+          "href": null
+        },
+        {
+          "text": "25.464",
+          "href": null
+        },
+        {
+          "text": "0.65 COMP",
+          "href": null
+        },
+        {
+          "text": "16.55 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "-0.29 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:20",
+          "href": "/explorer/tx/0x0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "text": "IOTA",
+          "href": null
+        },
+        {
+          "text": "Close Long",
+          "href": null
+        },
+        {
+          "text": "0.059063",
+          "href": null
+        },
+        {
+          "text": "920 IOTA",
+          "href": null
+        },
+        {
+          "text": "54.34 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "-0.21 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:19",
+          "href": "/explorer/tx/0xa70605929f7c385ca87f0445dd9e2c010b001d783a7f572e4aceb0e55e701247"
+        },
+        {
+          "text": "YGG",
+          "href": null
+        },
+        {
+          "text": "Open Long",
+          "href": null
+        },
+        {
+          "text": "0.028022",
+          "href": null
+        },
+        {
+          "text": "1,085 YGG",
+          "href": null
+        },
+        {
+          "text": "30.40 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ],
+      [
+        {
+          "text": "10/5/2026 - 11:03:18",
+          "href": "/explorer/tx/0xfeb1809fdb44c000002b0445dd9e1a0201aa00857647ded3a27a2bf29a4899eb"
+        },
+        {
+          "text": "SKY",
+          "href": null
+        },
+        {
+          "text": "Open Short",
+          "href": null
+        },
+        {
+          "text": "0.095646",
+          "href": null
+        },
+        {
+          "text": "1,668 SKY",
+          "href": null
+        },
+        {
+          "text": "159.54 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        },
+        {
+          "text": "0.00 USDC",
+          "href": null
+        }
+      ]
+    ]
+  }
+}

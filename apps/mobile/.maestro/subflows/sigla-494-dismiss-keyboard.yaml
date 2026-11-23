@@ -1,0 +1,23 @@
+# 收起 iOS 数字键盘并**留在 Chase 档**（SIGLA-494）——同 sigla-497 的手法（开合一次订单类型
+# sheet 让键盘让位），但重选的是 Chase 而不是 Limit，否则会把草稿踢回限价。
+appId: pro.sigla.mobile.testnet
+---
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-chase"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-chase"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd

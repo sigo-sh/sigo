@@ -1,0 +1,56 @@
+{
+  // Cloudflare Workers Static Assets——纯静态托管（无 Worker 脚本，无 SSR 运行时）。
+  // Sigla web 是 TanStack Start SPA 模式：vite build 产出静态 client bundle + 少量
+  // prerender 落地页，整体当静态资源推。双环境详见 ADR-0064。
+  //
+  // 服务端面全在 **`apps/server`**（独立 Hono Worker，ADR-0083 D1；本壳回归纯静态 = D2）：本壳不再有 `main`/
+  // `assets.binding`/`run_worker_first`，也不再绑 D1 / ratelimits / analytics —— `/api/*` 由客户端
+  // 直接跨源打 API origin（构建期 `SIGLA_PUBLIC_API_BASE_URL` 注入，vite.config.mts 有缺失即 fail 的闸）。
+  // 本壳同源的 `/api/*` 请求会命中 SPA 回退（HTML 而非 404），那是**预期**：唯一的 server 面在另一个 origin。
+  //
+  // 双 Worker（一环境一 Worker，ADR-0064）：
+  //   · 默认 env = sigla-testnet（staging，Workers Build 项目 watch `develop`）
+  //     构建：`ASSET_BASE=/ NETWORK=testnet PRERENDER_PAGES=0 PRIVY_APP_ID=<testnet> SIGLA_PUBLIC_API_BASE_URL=<api origin> pnpm build:web`
+  //     deploy：`pnpm -F web cf:deploy`
+  //   · env.mainnet = sigla-mainnet（生产，Workers Build 项目 watch `main`）
+  //     构建：`ASSET_BASE=/ NETWORK=mainnet PRIVY_APP_ID=<mainnet> SIGLA_PUBLIC_API_BASE_URL=<api origin> pnpm build:web`（预渲染全开）
+  //     deploy：`pnpm -F web exec wrangler deploy -e mainnet`
+  // 构建期 env 全走 Workers Build 项目的「Build variables」，不是 wrangler vars（那是运行时变量，
+  // 喂不到 vite 构建，ADR-0064 §5）。post-build 收尾统一 `pnpm -F web cf:postbuild`（按 NETWORK 分 noindex）。
+  //
+  // 自定义域名（testnet.sigla.pro / sigla.pro）走 CF dashboard 绑定，不在此声明 routes——
+  // 因为 wrangler routes 会让「首次 deploy 即绑域名」，违背 ADR-0064 硬闸（mainnet 先出
+  // workers.dev、真钱冒烟绿了才绑 sigla.pro）。IaC 定义 Worker，域名绑定留 dashboard 受控晋升。
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sigla-testnet",
+  "compatibility_date": "2025-06-01",
+  // 极薄 Worker：**唯一职责**是发布静态 landing 的 locale 路由（ADR-0105）。
+  // 不是 ADR-0083 D2 要防的那种「web 壳长回服务端」——零 binding（除 ASSETS）、零 env、
+  // 零第三方运行时依赖。往它里面加第二种职责之前先回去读 ADR-0083。
+  "main": "./worker.ts",
+  "assets": {
+    // 部署目标是 dist/client（dist/server 仅 prerender 期用，不部署）。
+    "directory": "./dist/client",
+    // 非匹配路由回退到 /index.html（即 _shell.html 副本）→ client router 接管。
+    // prerender 出来的 /<locale>/trade/<coin>-USDC/index.html 仍按精确路径命中。
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    // Cloudflare 只支持 glob，无法只匹配「未知且恰好一个 segment」；Worker 因而先看 URL，
+    // 仅处理 locale root，其余请求原样交还 ASSETS。两类大宗静态资源继续 asset-first。
+    "run_worker_first": ["/*", "!/assets/*", "!/landing/*"],
+  },
+  "env": {
+    // mainnet 生产 Worker：仅 name 与默认 env 不同（域名 dashboard 绑）。
+    // ⚠️ wrangler 的具名 env **不继承**顶层配置，故 assets 必须重声明一份。
+    "mainnet": {
+      "name": "sigla-mainnet",
+      "main": "./worker.ts",
+      "assets": {
+        "directory": "./dist/client",
+        "not_found_handling": "single-page-application",
+        "binding": "ASSETS",
+        "run_worker_first": ["/*", "!/assets/*", "!/landing/*"],
+      },
+    },
+  },
+}

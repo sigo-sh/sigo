@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Coin</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<span role="img" aria-label="{{ sym }}" style="{{ disc }}"><sc-if value="{{ showLabel }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="{{ text }}">{{ label }}</span></sc-if></span>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "Coin", "props": {"logo": ["fallback", "loading"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"sym": {"editor": "text", "default": "BTC"}, "size": {"editor": "int", "default": 34, "min": 16, "max": 64}, "logo": {"editor": "enum", "options": ["fallback", "loading"], "default": "fallback"}, "$preview": {"width": 34, "height": 34}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/trading/coin/Coin.tsx — 资产圆形标识，直径默认 34。App 有 identity 时走 logo 清单取真图（远端位图 canvas 不画）；
+    // logo=fallback = 无 identity / 未审核 / 加载失败：品牌色底（fixedColors.coinBrand，未收录走 coinFallback 灰）+ 白色粗体首字母（≥4 字符取前 2，
+    // 字号 size×0.30，否则 size×0.36，字距 -2%）；logo=loading = 有 identity、logo 未就绪：fill-2 空圆（就绪后真图盖上来）
+    const BRAND = {"BTC": "#F7931A", "ETH": "#627EEA", "HYPE": "#38E0A1", "SOL": "#14F195", "XRP": "#23292F", "DOGE": "#C2A633", "SUI": "#4DA2FF", "ARB": "#28A0F0", "AVAX": "#E84142", "LINK": "#2A5ADA", "TIA": "#7B2BF9", "WIF": "#C5A07A", "SEI": "#9E1F19", "OP": "#FF0420", "PEPE": "#3D8B40", "LTC": "#345D9D", "USDC": "#2775CA"};
+    const sym = this.props.sym ?? 'BTC';
+    const size = this.props.size ?? 34;
+    const fallback = (this.props.logo ?? 'fallback') !== 'loading';
+    const long = sym.length >= 4;
+    const fs = size * (long ? 0.3 : 0.36);
+    return {
+      sym, label: long ? sym.slice(0, 2) : sym.slice(0, 1), showLabel: fallback,
+      disc: css({ display: 'inline-flex', 'align-items': 'center', 'justify-content': 'center', 'flex-shrink': 0, overflow: 'hidden', width: size + 'px', height: size + 'px', 'border-radius': capsule(size) + 'px', background: fallback ? (BRAND[sym] ?? '#6B7280') : 'var(--fill-2)' }),
+      // 头像字恒白（App 同写 text-white）：落在不随主题翻转的品牌色上，属数据色
+      text: css({ color: '#ffffff', 'font-family': SANS, 'font-size': fs + 'px', 'line-height': 1, 'font-weight': 700, 'letter-spacing': (-0.02 * fs) + 'px', 'white-space': 'nowrap' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "sourceLocale": "en-US",
+  "locales": {
+    "en-US": { "status": "source-review" },
+    "zh-CN": { "status": "release-ready" },
+    "zh-TW": { "status": "release-ready" },
+    "ko-KR": { "status": "draft" },
+    "ja-JP": { "status": "draft" },
+    "es-LA": { "status": "draft" },
+    "tr-TR": { "status": "draft" },
+    "de-DE": { "status": "draft" },
+    "fr-FR": { "status": "draft" },
+    "it-IT": { "status": "draft" },
+    "pt-PT": { "status": "draft" },
+    "fil-PH": { "status": "draft" },
+    "th-TH": { "status": "draft" },
+    "vi-VN": { "status": "draft" },
+    "ms-MY": { "status": "draft" },
+    "id-ID": { "status": "draft" },
+    "ru-RU": { "status": "draft" }
+  }
+}

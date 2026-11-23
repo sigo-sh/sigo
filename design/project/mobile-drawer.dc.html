@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Drawer</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<!-- 全局抽屉打开态整屏构图（ADR-0286 §3 §5 §7，BERTH-2349 第 2 批）。三层：底层抽屉面板（宽 = 屏宽 − 72 = 330）· 上层主屏连同 tab bar 整体右移 330、不缩放，四角圆角跟设备屏幕（62 = sheet 底角 54 + 内缩 8，与 iOS sheet 同心），
+     40% 黑遮罩在主屏里面随它平移 · 全局浮层（HUD）在平移层外，稿上不画。抽屉打开时主屏读屏隐藏（accessibilityElementsHidden），抽屉 accessibilityViewIsModal + escape 关闭。 -->
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--card); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<!-- 抽屉面板（底层）：plain 屏型的 --card 面（light 灰面 / dark 抬一档），主屏 --background 压在它上面 -->
+<div role="dialog" aria-modal="true" aria-label="Menu" style="position: absolute; left: 0; top: 0; bottom: 0; width: 330px; display: flex; flex-direction: column; background: var(--card)">
+<!-- 中段可滚：身份区 + 横幅 + 主区；账户展开后条目多时只滚这一段，底部设置 / 帮助恒钉底不被挤走 -->
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding-top: 54px">
+<!-- 身份区（§3-1） -->
+<sc-if value="{{ isAuthed }}" hint-placeholder-val="{{ true }}"><div style="padding: 14px 20px 0"><div style="position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px"><span aria-hidden="true" style="width: 52px; height: 52px; border-radius: var(--rad-full); background: linear-gradient(135deg, #5b8def, #8e6bd8)"></span><span style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 20px; line-height: 25px; font-weight: 700">Ziyi</span><span style="font-size: 15px; line-height: 20px; color: var(--muted-foreground)">@ziyi</span></span><a href="mobile-profile.dc.html" aria-label="Ziyi, @ziyi, view profile" style="position: absolute; inset: 0"></a></div>
+<!-- 账户 ▾：原地展开 / 收起账户列表（不跳页）；展开时箭头转上。行高 44 = 点按区 -->
+<div style="position: relative; margin: 6px -20px 0; padding: 0 20px; height: 44px; display: flex; align-items: center; gap: 4px"><span style="font-size: 15px; font-weight: 600; color: var(--muted-foreground)">Accounts</span><span aria-hidden="true" style="{{ chevron }}"><dc-import name="MobileIcon" icon-name="chevron-down" size="14" color="var(--muted-foreground)" hint-size="14px,14px"></dc-import></span><a href="{{ accountsToggleHref }}" aria-label="Accounts" aria-expanded="{{ expanded }}" style="position: absolute; inset: 0"></a></div></div>
+<!-- 账户列表（展开态）：已保存账户逐行，当前账户打勾（--info 选中指示）；点别的账户 = 切换，成功后抽屉不关、给一次 hapticSelection（§3-1），列表停在展开态；末行 Manage accounts 推 accounts 页 -->
+<sc-if value="{{ expanded }}" hint-placeholder-val="{{ false }}"><div style="padding: 0 0 6px"><sc-for list="{{ accounts }}" as="a" hint-placeholder-count="2"><div style="position: relative; height: 52px; padding: 0 20px; display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="{{ a.avatar }}"></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ a.name }}</span><span style="font-family: &quot;JetBrains Mono&quot;, ui-monospace, monospace; font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ a.addr }}</span></span><sc-if value="{{ a.current }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIcon" icon-name="checkmark" size="18" color="var(--info)" hint-size="18px,18px"></dc-import></sc-if><a href="mobile-drawer.dc.html" aria-label="{{ a.aria }}" aria-current="{{ a.current }}" style="position: absolute; inset: 0"></a></div></sc-for><div style="position: relative; height: 48px; padding: 0 20px; display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center"><dc-import name="MobileIcon" icon-name="options-outline" size="20" color="var(--foreground)" hint-size="20px,20px"></dc-import></span><span style="flex: 1; font-size: 15px; font-weight: 600">Manage accounts</span><dc-import name="MobileIcon" icon-name="chevron-forward" size="15" color="var(--text-3)" hint-size="15px,15px"></dc-import><a href="mobile-accounts.dc.html" aria-label="Manage accounts" style="position: absolute; inset: 0"></a></div><div style="margin: 0 20px; height: 1px; background: var(--hair)"></div></div></sc-if>
+</sc-if>
+<!-- 未登录身份区（§7）：访客头像 + 「登录 / 创建账户」整块可点（走 useAccountGate().requestLogin()，稿上串到登录屏） -->
+<sc-if value="{{ isGuest }}" hint-placeholder-val="{{ false }}"><div style="position: relative; padding: 14px 20px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px"><dc-import name="MobileIcon" icon-name="person.crop.circle.fill" size="52" color="var(--text-3)" hint-size="52px,52px"></dc-import><span style="display: flex; align-items: center; gap: 4px"><span style="font-size: 20px; line-height: 25px; font-weight: 700">Log in or create account</span><dc-import name="MobileIcon" icon-name="chevron-forward" size="17" color="var(--text-3)" hint-size="17px,17px"></dc-import></span><a href="mobile-bot-sign-in.dc.html" aria-label="Log in or create account" style="position: absolute; inset: 0"></a></div></sc-if>
+<!-- 待签名请求横幅（§3-2）：只在有待签名请求时渲染，没有时整块不出（不留空位）。点 → sign-requests（页标题 Computer requests）；canvas 上没有该页的板，稿上不串链 -->
+<sc-if value="{{ showBanner }}" hint-placeholder-val="{{ false }}"><div style="padding: 12px 16px 0"><button type="button" aria-label="2 requests to sign" style="width: 100%; min-height: 48px; border: none; margin: 0; padding: 0 12px 0 14px; border-radius: var(--rad-card); background: var(--fill-2); color: var(--foreground); font-family: inherit; display: flex; align-items: center; gap: 10px; text-align: left"><dc-import name="MobileIcon" icon-name="laptop-outline" size="20" color="var(--destructive)" hint-size="20px,20px"></dc-import><span style="flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">2 requests to sign</span><dc-import name="MobileIcon" icon-name="chevron-forward" size="15" color="var(--text-3)" hint-size="15px,15px"></dc-import></button></div></sc-if>
+<!-- 主区（§3-3）：个人资料 · 策略 · 探索 · 交易历史 · 通知（未读数）· 推荐奖励；未登录只剩探索。行高 48，图标 22 -->
+<div style="padding: 10px 0 12px"><sc-for list="{{ mainRows }}" as="r" hint-placeholder-count="6"><div style="position: relative; height: 48px; padding: 0 20px; display: flex; align-items: center; gap: 16px"><dc-import name="MobileIcon" icon-name="{{ r.icon }}" size="22" color="var(--foreground)" hint-size="22px,22px"></dc-import><span style="flex: 1; font-size: 17px; line-height: 22px">{{ r.label }}</span><sc-if value="{{ r.hasCount }}" hint-placeholder-val="{{ false }}"><span style="min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 7px; border-radius: var(--rad-full); background: var(--destructive); color: var(--on-fill); font-size: 13px; line-height: 22px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums">{{ r.count }}</span></sc-if><a href="{{ r.href }}" aria-label="{{ r.aria }}" style="position: absolute; inset: 0"></a></div></sc-for></div>
+</div>
+<!-- 底部固定（§3-4）：设置 · 帮助与支持；未登录只剩设置。发丝线分开常用与低频；底留 home indicator 34 -->
+<div style="flex-shrink: 0; padding: 6px 0 34px; border-top: 1px solid var(--hair)"><sc-for list="{{ footRows }}" as="r" hint-placeholder-count="2"><div style="position: relative; height: 48px; padding: 0 20px; display: flex; align-items: center; gap: 16px"><dc-import name="MobileIcon" icon-name="{{ r.icon }}" size="22" color="var(--foreground)" hint-size="22px,22px"></dc-import><span style="flex: 1; font-size: 17px; line-height: 22px">{{ r.label }}</span><sc-if value="{{ r.hasHref }}" hint-placeholder-val="{{ true }}"><a href="{{ r.href }}" aria-label="{{ r.aria }}" style="position: absolute; inset: 0"></a></sc-if><sc-if value="{{ r.noHref }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="{{ r.aria }}" style="position: absolute; inset: 0; border: none; padding: 0; background: transparent"></button></sc-if></div></sc-for></div>
+</div>
+<!-- 主屏（平移层，上层）：整屏连同 tab bar 右移 330 露出 72，不缩放；外框显式 402×874（dc-import 槽位 100% 宽高会塌），圆角 + overflow 裁出设备屏角 -->
+<div aria-hidden="true" style="position: absolute; left: 330px; top: 0; width: 402px; height: 874px; overflow: hidden; border-radius: calc(var(--ios-sheet-radius-bottom) + var(--ios-sheet-inset)); background: var(--background)">
+<sc-if value="{{ isAuthed }}" hint-placeholder-val="{{ true }}"><div style="width: 402px; height: 874px"><dc-import name="mobile-bot" theme="{{ theme }}" avatar-dot="{{ avatarDot }}" hint-size="402px,874px"></dc-import></div></sc-if>
+<sc-if value="{{ isGuest }}" hint-placeholder-val="{{ false }}"><div style="width: 402px; height: 874px"><dc-import name="mobile-bot-signed-out" theme="{{ theme }}" hint-size="402px,874px"></dc-import></div></sc-if>
+<!-- 遮罩在平移层里面，随主屏走；ADR 定 40% 黑（与 --scrim 的 sheet 遮罩 60% / 35% 不同口径，故写字面值） -->
+<div style="position: absolute; inset: 0; background: oklch(0 0 0 / 0.4)"></div>
+</div>
+<!-- 点 / 拖露出的主屏 = 关抽屉，回到 tab 根页 -->
+<a href="{{ closeHref }}" aria-label="Close menu" style="position: absolute; left: 330px; top: 0; width: 72px; height: 874px"></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "state": {"editor": "enum", "options": ["default", "accounts", "pending", "guest"], "default": "default"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+// 账户行头像：当前账户 = 资料头像（同 Profile / 头像触发件），其余 = Blockie 色块占位（数据色）
+const disc = (bg) => 'display: block; flex-shrink: 0; width: 28px; height: 28px; border-radius: 999px; background: ' + bg;
+const ACCOUNTS = [
+  { name: 'Imported Account 1', addr: '0x7fea…d824', bg: 'linear-gradient(135deg, #5b8def, #8e6bd8)', current: true },
+  { name: 'Account 1', addr: '0x072b…99a1', bg: '#e98bd0', current: false },
+];
+// 条目顺序与分组照 ADR-0286 §3；不放下单 / 持仓 / 入金 / 行情 / Routine。图标是 kit ICONS 里的近似，实现取 SF Symbols
+const MAIN = [
+  { label: 'Profile', icon: 'person-circle-outline', href: 'mobile-profile.dc.html' },
+  { label: 'Strategies', icon: 'trending-up-outline', href: 'mobile-strategies.dc.html' },
+  { label: 'Explore', icon: 'globe-outline', href: 'mobile-explore-earn.dc.html', guest: true },
+  { label: 'Trade history', icon: 'time-outline', href: 'mobile-history.dc.html' },
+  { label: 'Notifications', icon: 'notifications-outline', href: 'mobile-notifications.dc.html', count: 3 },
+  { label: 'Referrals', icon: 'people-outline', href: 'mobile-referrals.dc.html' },
+];
+const FOOT = [
+  { label: 'Settings', icon: 'settings-outline', href: 'mobile-settings.dc.html', guest: true },
+  { label: 'Help & support', icon: 'information-circle-outline', href: '' },
+];
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // state：default = 已登录默认态 · accounts = 账户列表原地展开 · pending = 带待签名请求横幅 · guest = 未登录（§7：身份区换登录入口，主区只剩探索，底部只剩设置）
+    const state = ['default', 'accounts', 'pending', 'guest'].includes(this.props.state) ? this.props.state : 'default';
+    const guest = state === 'guest';
+    const expanded = state === 'accounts';
+    const row = (r) => {
+      const count = r.count && !guest ? r.count : 0;
+      return { label: r.label, icon: r.icon, href: r.href || 'mobile-drawer.dc.html', hasHref: !!r.href, noHref: !r.href,
+        hasCount: count > 0, count: String(count), aria: r.label + (count > 0 ? ', ' + count + ' unread' : '') };
+    };
+    return {
+      theme: berthTheme(this),
+      isAuthed: !guest, isGuest: guest, expanded, showBanner: state === 'pending',
+      // 头像红点 = 未读通知或待签名请求（§4）；主屏露出部分看不到左上头像，仍按数据传下去保持一致
+      avatarDot: !guest,
+      chevron: 'display: flex; transition: transform 200ms; transform: rotate(' + (expanded ? 180 : 0) + 'deg)',
+      accountsToggleHref: 'mobile-drawer.dc.html',
+      accounts: ACCOUNTS.map((a) => ({ name: a.name, addr: a.addr, current: a.current, avatar: disc(a.bg), aria: (a.current ? 'Current account, ' : 'Switch to ') + a.name })),
+      mainRows: MAIN.filter((r) => !guest || r.guest).map(row),
+      footRows: FOOT.filter((r) => !guest || r.guest).map(row),
+      closeHref: guest ? 'mobile-bot-signed-out.dc.html' : 'mobile-bot.dc.html',
+    };
+  }
+}
+</script>
+</body>
+</html>

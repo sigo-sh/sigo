@@ -1,0 +1,30 @@
+{
+  "status": 200,
+  "limit": 50,
+  "how": "code",
+  "op": "spin",
+  "iters": 300000000,
+  "before": {
+    "iso": "7312ff37-3b0b-422e-ad2d-7196493ac1ae",
+    "calls": 1
+  },
+  "wallMs": 2200,
+  "error": {
+    "name": "Error",
+    "ctor": "Error",
+    "message": "Worker exceeded CPU time limit.",
+    "overloaded": true
+  },
+  "after": {
+    "iso": "c918ed17-80a2-4ad9-9922-3ea6815866b3",
+    "calls": 1
+  },
+  "afterFreshStub": {
+    "iso": "c918ed17-80a2-4ad9-9922-3ea6815866b3",
+    "calls": 2
+  },
+  "sameIsolateAfter": false,
+  "tails": null,
+  "clientWallMs": 5444,
+  "at": "2026-11-01T05:13:04.037Z"
+}

@@ -1,0 +1,67 @@
+{
+  "Active": {
+    "label": "Active",
+    "found": true,
+    "header": [
+      "Market",
+      "Size",
+      "Executed Size",
+      "Average Price",
+      "Running Time / Total",
+      "Trigger Price",
+      "Max/Min Price",
+      "Reduce Only",
+      "Creation Time",
+      "Terminate"
+    ],
+    "rowCount": 1,
+    "rows": [
+      [
+        {
+          "text": "No TWAPs Yet",
+          "href": null
+        }
+      ]
+    ]
+  },
+  "History": {
+    "label": "History",
+    "found": true,
+    "header": [
+      "Time",
+      "Market",
+      "Total Size",
+      "Executed Size",
+      "Average Price",
+      "Total Runtime",
+      "Trigger Price",
+      "Max/Min Price",
+      "Reduce Only",
+      "Randomize",
+      "Status"
+    ],
+    "rowCount": 1,
+    "rows": [
+      [
+        {
+          "text": "No TWAPs Yet",
+          "href": null
+        }
+      ]
+    ]
+  },
+  "FillHistory": {
+    "label": "Fill History",
+    "found": true,
+    "header": ["Time", "Market", "Direction", "Price", "Size", "Trade Value", "Fee", "Closed PNL"],
+    "rowCount": 1,
+    "rows": [
+      [
+        {
+          "text": "No trades yet",
+          "href": null
+        }
+      ]
+    ]
+  }
+}

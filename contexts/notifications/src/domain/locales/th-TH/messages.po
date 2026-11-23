@@ -1,0 +1,437 @@
+msgid ""
+msgstr ""
+"Language: th-TH\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:227
+#~ msgid "Your model API key is out of credit. Routines are paused."
+#~ msgstr "เครดิตของ API Key โมเดลหมดแล้ว Routine ถูกหยุดชั่วคราว"
+
+#. js-lingui-explicit-id
+#: src/routes/notifications/notificationText.ts:220
+#~ msgid "Your model API key stopped working. Routines are paused."
+#~ msgstr "API Key โมเดลใช้งานไม่ได้แล้ว Routine ถูกหยุดชั่วคราว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:550
+msgid "{connector} needs to be reconnected. A routine couldn’t use it."
+msgstr "ต้องเชื่อมต่อ {connector} ใหม่ รูทีนใช้งานไม่ได้"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:142
+msgid "{count} new messages"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:149
+msgid "{count} new messages: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:461
+msgid "{event} · {coin}"
+msgstr "{event} · {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:187
+msgid "{sender} mentioned you"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:194
+msgid "{sender} mentioned you: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:172
+msgid "{sender} replied to you"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:179
+msgid "{sender} replied: {preview}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:595
+msgid "A command on your computer finished. Your bot is reporting back."
+msgstr "คำสั่งบนคอมพิวเตอร์ของคุณทำงานเสร็จแล้ว บอทกำลังรายงานผล"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:601
+msgid "A command on your computer was stopped. Your bot is reporting back."
+msgstr "คำสั่งบนคอมพิวเตอร์ของคุณถูกหยุด บอทกำลังรายงาน"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:404
+msgid "A computer logged out. Confirm to remove its access."
+msgstr "มีคอมพิวเตอร์ออกจากระบบแล้ว ยืนยันเพื่อเพิกถอนสิทธิ์เข้าถึง"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:559
+msgid "A custom MCP server you added changed its tools. Review the changes before your bots can use them."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:656
+msgid "A routine on a custom endpoint wants to place an order. Every order on it needs your confirmation."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:585
+msgid "A routine stopped running because a skill it uses is off, deleted or unavailable. Open the routine to fix it."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:671
+msgid "A routine suggests a change to a paper deployment. Confirm it before it expires."
+msgstr "รูทีนเสนอให้เปลี่ยนการ deploy จำลอง ยืนยันก่อนหมดเวลา"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:649
+msgid "A routine used up its auto-trading budget. Confirm its next order."
+msgstr "รูทีนใช้งบเทรดอัตโนมัติหมดแล้ว ยืนยันคำสั่งถัดไปของรูทีน"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:664
+msgid "A routine wants to place an order. Confirm it before it expires."
+msgstr "รูทีนต้องการส่งคำสั่ง ยืนยันก่อนหมดเวลา"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:679
+msgid "A routine wants to write to one of your connected services. Confirm it before it expires."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:569
+msgid "A skill was turned off because a safety check flagged its content. Review it in your skill library."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:249
+msgid "A strategy rule triggered for {coin}."
+msgstr "กฎของกลยุทธ์สำหรับ {coin} ทำงานแล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:612
+msgid "A webhook routine hit today’s limit and is turning signals away. If you didn’t expect this, regenerate its address."
+msgstr "Routine แบบ webhook ถึงขีดจำกัดของวันนี้แล้วและกำลังปฏิเสธสัญญาณ หากคุณไม่ได้คาดไว้ ให้สร้างที่อยู่ใหม่"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:697
+msgid "A webhook signal came in and your routine traded on it."
+msgstr "มีสัญญาณ webhook เข้ามา และ Routine ได้ซื้อขายตามสัญญาณแล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:719
+msgid "A webhook signal came in, but your routine couldn’t finish. Open to see why."
+msgstr "มีสัญญาณ webhook เข้ามา แต่ Routine ทำงานไม่เสร็จ เปิดเพื่อดูสาเหตุ"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:712
+msgid "A webhook signal came in. Your routine handled it without trading."
+msgstr "มีสัญญาณ webhook เข้ามา Routine จัดการแล้วโดยไม่ได้ซื้อขาย"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:704
+msgid "A webhook signal came in. Your routine tried to trade, but nothing went through."
+msgstr "มีสัญญาณ webhook เข้ามา Routine พยายามซื้อขายแต่ไม่มีรายการใดสำเร็จ"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:576
+msgid "An imported skill was turned off. Add a catalog description in your skill library to turn it back on."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:500
+msgid "Bot data will be deleted in 7 days. Open the app to keep it."
+msgstr "ข้อมูลบอทจะถูกลบใน 7 วัน เปิดแอปเพื่อเก็บไว้"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:486
+msgid "Bot is asleep. Open the app to resume."
+msgstr "บอทอยู่ในโหมดพัก เปิดแอปเพื่อใช้งานต่อ"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:507
+msgid "Bot storage is full. New messages and routines are paused until you free up space."
+msgstr "พื้นที่จัดเก็บของ Bot เต็มแล้ว ข้อความใหม่และรูทีนจะหยุดชั่วคราวจนกว่าคุณจะเพิ่มพื้นที่ว่าง"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:523
+msgid "Bot trading ends within 7 days. Renew it, or your {count, plural, one {# live strategy deployment} other {# live strategy deployments}} will pause."
+msgstr "สิทธิ์เทรดของบอทจะสิ้นสุดภายใน 7 วัน ต่ออายุ ไม่เช่นนั้นการรันเงินจริง {count} รายการจะหยุดชั่วคราว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:517
+msgid "Bot trading ends within 7 days. Renew to keep your bots trading."
+msgstr "สิทธิ์เทรดของบอทจะสิ้นสุดภายใน 7 วัน ต่ออายุเพื่อให้บอทเทรดต่อได้"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:445
+msgid "Chat and all routines are paused."
+msgstr "แชทและรูทีนทั้งหมดถูกหยุดชั่วคราว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:431
+msgid "Chat and its routines are paused."
+msgstr "แชทและรูทีนของแชทถูกหยุดชั่วคราว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:325
+msgid "Closed a paper position in {coin}."
+msgstr "ปิดสถานะจำลองใน {coin} แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:116
+msgid "Confirm on your phone"
+msgstr "ยืนยันบนโทรศัพท์ของคุณ"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:493
+msgid "Daily notification limit reached. New alerts stay in the thread."
+msgstr "ถึงขีดจำกัดการแจ้งเตือนรายวันแล้ว การแจ้งเตือนใหม่จะอยู่ในเธรดเท่านั้น"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:736
+msgid "Funding alert"
+msgstr "แจ้งเตือนอัตรา Funding"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:732
+msgid "Liquidation risk"
+msgstr "ความเสี่ยงการถูกชำระบัญชี"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:265
+msgid "Live: 3 orders in a row in {coin} were rejected. Paused."
+msgstr "เงินจริง: คำสั่ง {coin} ถูกปฏิเสธ 3 ครั้งติดกัน หยุดชั่วคราวแล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:223
+msgid "Live: an order in {coin} was partially filled."
+msgstr "เงินจริง: คำสั่ง {coin} จับคู่ได้บางส่วน"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:231
+msgid "Live: an order in {coin} was rejected. This signal was skipped."
+msgstr "เงินจริง: คำสั่ง {coin} ถูกปฏิเสธ ข้ามสัญญาณนี้แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:215
+msgid "Live: closed a position in {coin}."
+msgstr "เงินจริง: ปิดสถานะ {coin} แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:207
+msgid "Live: opened a position in {coin}."
+msgstr "เงินจริง: เปิดสถานะ {coin} แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:281
+msgid "Live: paused in {coin} because bot trading ends within 24 hours. Renew it to resume."
+msgstr "เงินจริง: หยุด {coin} ชั่วคราวเพราะสิทธิ์เทรดของบอทจะหมดภายใน 24 ชั่วโมง ต่ออายุแล้วจึงดำเนินการต่อได้"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:290
+msgid "Live: paused in {coin} because bot trading was turned off. Cancel open entry orders on the exchange yourself."
+msgstr "เงินจริง: หยุด {coin} ชั่วคราวเพราะสิทธิ์เทรดของบอทถูกปิด โปรดยกเลิกคำสั่งเปิดสถานะที่ค้างอยู่บนกระดานเทรดด้วยตนเอง"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:300
+msgid "Live: paused in {coin} because you stopped bot trading. The position and exit orders stay; turn bot trading back on, then resume on your phone."
+msgstr "เงินจริง: หยุด {coin} ชั่วคราวเพราะคุณหยุดการเทรดของบอท สถานะและคำสั่งปิดสถานะยังคงอยู่ เปิดการเทรดของบอทอีกครั้ง แล้วดำเนินการต่อบนโทรศัพท์"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:257
+msgid "Live: the {coin} position was changed outside this strategy. Paused."
+msgstr "เงินจริง: สถานะ {coin} ถูกเปลี่ยนนอกกลยุทธ์นี้ หยุดชั่วคราวแล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:273
+msgid "Live: the outcome of an order in {coin} is unknown. Paused."
+msgstr "เงินจริง: ไม่ทราบผลของคำสั่ง {coin} หยุดชั่วคราวแล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:240
+msgid "Live: too many bot actions this minute. The {coin} entry is queued and will be placed shortly."
+msgstr "เงินจริง: บอททำรายการในนาทีนี้มากเกินไป คำสั่งเข้า {coin} กำลังรอคิวและจะส่งในอีกสักครู่"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:734
+msgid "Margin ratio alert"
+msgstr "แจ้งเตือนอัตรามาร์จิ้น"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:742
+msgid "New email"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:108
+msgid "New fill"
+msgstr "มีรายการจับคู่ใหม่"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:110
+msgid "New fill in {coin}"
+msgstr "มีรายการจับคู่ใหม่ใน {coin}"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:130
+msgid "New message"
+msgstr "ข้อความใหม่"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:317
+msgid "Opened a paper position in {coin}."
+msgstr "เปิดสถานะจำลองใน {coin} แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:341
+msgid "Paused after 3 failed runs in a row. Fix the script to resume."
+msgstr "หยุดชั่วคราวหลังทำงานผิดพลาด 3 ครั้งติดกัน แก้ไขสคริปต์เพื่อดำเนินการต่อ"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:348
+msgid "Paused because the app wasn't opened for 30 days. Resume it in the app."
+msgstr "หยุดชั่วคราวเพราะไม่ได้เปิดแอปมา 30 วัน ดำเนินการต่อได้ในแอป"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:738
+msgid "Position changed"
+msgstr "สถานะเปลี่ยนแปลง"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:730
+msgid "Price alert"
+msgstr "แจ้งเตือนราคา"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:639
+msgid "Replied, but the reply couldn’t reach you on Telegram. Open to read it."
+msgstr "ตอบกลับแล้ว แต่ส่งคำตอบไปยัง Telegram ของคุณไม่ได้ เปิดเพื่ออ่าน"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:438
+msgid "Routines on the watch model are paused."
+msgstr "รูทีนบนโมเดลเฝ้าดูถูกหยุดชั่วคราว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:533
+msgid "Routines used their share of today’s usage and are paused. They resume on their own when usage resets. You can still chat."
+msgstr "รูทีนใช้ส่วนแบ่งการใช้งานของวันนี้ครบแล้วจึงหยุดชั่วคราว จะกลับมาทำงานเองเมื่อการใช้งานรีเซ็ต คุณยังแชตต่อได้"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:125
+msgid "Sent you a message request"
+msgstr "ส่งคำขอข้อความถึงคุณ"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:355
+msgid "Stopped: the drawdown limit was reached."
+msgstr "หยุดแล้ว: ถึงขีดจำกัด drawdown"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:309
+msgid "Stopped: the live position in {coin} was liquidated."
+msgstr "หยุดแล้ว: สถานะเงินจริง {coin} ถูกบังคับปิด"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:362
+msgid "Stopped: the paper position in {coin} was liquidated."
+msgstr "หยุดแล้ว: สถานะจำลอง {coin} ถูกบังคับปิด"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:630
+msgid "Telegram started chatting with your bots. If this wasn’t you, disconnect Telegram now."
+msgstr "Telegram เริ่มแชตกับบอตของคุณแล้ว หากไม่ใช่คุณ ให้ยกเลิกการเชื่อมต่อ Telegram ทันที"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:333
+msgid "The script failed on the latest {coin} candle."
+msgstr "สคริปต์ทำงานผิดพลาดที่แท่งเทียน {coin} ล่าสุด"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:740
+msgid "Upcoming event"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:478
+msgid "Your {provider} account is out of credit."
+msgstr "บัญชี {provider} ของคุณยอดเงินหมด"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:470
+msgid "Your {provider} key stopped working."
+msgstr "คีย์ API ของ {provider} ของคุณใช้งานไม่ได้แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:621
+msgid "Your bot needs your confirmation for a request you made on Telegram. Confirm it before it expires."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:542
+msgid "Your bot wants to do something on your computer. Open to allow or decline."
+msgstr "บอทของคุณต้องการทำบางอย่างบนคอมพิวเตอร์ของคุณ เปิดเพื่ออนุญาตหรือปฏิเสธ"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:418
+msgid "Your computer is asking to change bot trading."
+msgstr "คอมพิวเตอร์ของคุณขอเปลี่ยนการตั้งค่าการเทรดของบอท"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:376
+msgid "Your computer is asking to enable trading."
+msgstr "คอมพิวเตอร์ของคุณขอเปิดใช้การเทรด"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:411
+msgid "Your computer is asking to remove an API wallet."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:397
+msgid "Your computer is asking to stay logged in."
+msgstr "คอมพิวเตอร์ของคุณขอให้คงสถานะเข้าสู่ระบบ"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:390
+msgid "Your computer is asking to transfer funds."
+msgstr "คอมพิวเตอร์ของคุณขอโอนเงิน"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:383
+msgid "Your computer is asking to withdraw."
+msgstr "คอมพิวเตอร์ของคุณขอถอนเงิน"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:350
+msgid "Added to a paper position in {coin}."
+msgstr "เพิ่มสถานะจำลองใน {coin} แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:224
+msgid "Live: added to a position in {coin}."
+msgstr "เงินจริง: เพิ่มสถานะ {coin} แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:232
+msgid "Live: reduced a position in {coin}."
+msgstr "เงินจริง: ลดสถานะ {coin} แล้ว"
+
+#. js-lingui-explicit-id
+#: src/domain/notificationText.ts:358
+msgid "Reduced a paper position in {coin}."
+msgstr "ลดสถานะจำลองใน {coin} แล้ว"

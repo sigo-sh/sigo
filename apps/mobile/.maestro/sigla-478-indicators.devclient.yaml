@@ -1,0 +1,136 @@
+# SIGLA-478：runtime Indicators 目录、搜索、主图/副图添加与 entity 驱动移除。
+# 只操作客户端图表 study，不触发账户、签名或交易写路径。
+name: Mobile chart runtime indicators
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: chart.indicators.manage
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: runtime-catalog-search-add-remove
+  SIGLA_PLATFORM: mobile
+---
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "chart-active-market"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-available-MA"
+      enabled: true
+    timeout: 60000
+
+# 固定快捷项仍由同一 entity 契约驱动，MA 保持主图 overlay。
+- tapOn:
+    id: "indicator-quick-available-MA"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-added-MA"
+    timeout: 10000
+- takeScreenshot: SIGLA-478-ma-overlay
+- tapOn:
+    id: "indicator-quick-added-MA"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-available-MA"
+    timeout: 10000
+
+# 完整目录入口在「图表设置」sheet 里（稿的图例行上没有这颗按钮）：搜索并添加两个非固定指标。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-indicators"
+    timeout: 10000
+- tapOn:
+    id: "chart-settings-indicators"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-search"
+    timeout: 10000
+- tapOn:
+    id: "indicator-search"
+- inputText: "MACD"
+- assertVisible:
+    id: "indicator-row-available-.*MACD.*"
+- tapOn:
+    id: "indicator-row-available-.*MACD.*"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-row-added-.*MACD.*"
+    timeout: 15000
+- tapOn:
+    id: "indicator-search"
+- eraseText: 4
+- inputText: "Relative Strength"
+- assertVisible:
+    id: "indicator-row-available-.*Relative Strength.*"
+- tapOn:
+    id: "indicator-row-available-.*Relative Strength.*"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-row-added-.*Relative Strength.*"
+    timeout: 15000
+- takeScreenshot: SIGLA-478-added-state
+
+# 关闭 sheet 后同屏确认 MACD/RSI 分别进入副图，主 candle/Volume 仍在。
+- swipe:
+    start: "50%,8%"
+    end: "50%,90%"
+    duration: 500
+- waitForAnimationToEnd
+- takeScreenshot: SIGLA-478-rsi-macd-panes
+
+# Added 筛选暴露明确移除动作，分别移除后图表仍可见。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-indicators"
+    timeout: 10000
+- tapOn:
+    id: "chart-settings-indicators"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-filter-added"
+    timeout: 10000
+- tapOn:
+    id: "indicator-filter-added"
+- assertVisible:
+    id: "indicator-row-added-.*MACD.*"
+- assertVisible:
+    id: "indicator-row-added-.*Relative Strength.*"
+- tapOn:
+    id: "indicator-search"
+- eraseText: 20
+- inputText: "MACD"
+- tapOn:
+    id: "indicator-row-added-.*MACD.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "indicator-row-added-.*MACD.*"
+    timeout: 15000
+- tapOn:
+    id: "indicator-search"
+- eraseText: 4
+- inputText: "Relative Strength"
+- tapOn:
+    id: "indicator-row-added-.*Relative Strength.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "indicator-row-added-.*Relative Strength.*"
+    timeout: 15000
+- swipe:
+    start: "50%,8%"
+    end: "50%,90%"
+    duration: 500
+- waitForAnimationToEnd
+- assertVisible:
+    id: "chart-settings-trigger"
+- takeScreenshot: SIGLA-478-indicators-removed

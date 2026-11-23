@@ -1,0 +1,21 @@
+{
+  "caBeforeIntercept": {
+    "exit": 0,
+    "ms": 43,
+    "out": "ls: cannot access '/etc/cloudflare/certs/': No such file or directory\n1794222709.705076355\n"
+  },
+  "readyMs": 18430,
+  "interceptMs": 19,
+  "caRightAfterIntercept": {
+    "exit": 0,
+    "ms": 37,
+    "out": "total 4\n-rw-r--r-- 1 root root 648 1794222709.715443947 cloudflare-containers-ca.crt\n1794222709.737981627\n410b464081e36ae0e7576eff769c8100a72132a6b952a44b1bd97471b1eb1787  /etc/cloudflare/certs/cloudflare-containers-ca.crt\n"
+  },
+  "installCa": {
+    "exit": 0,
+    "ms": 931,
+    "out": "Running hooks in /etc/ca-certificates/update.d...\ndone.\n"
+  },
+  "installCaMs": 931,
+  "totalMs": 19417
+}

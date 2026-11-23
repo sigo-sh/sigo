@@ -1,0 +1,10 @@
+{
+  "version": "4.0.1",
+  "patch": "patches/@lodev09__react-native-true-sheet@4.0.1.patch",
+  "sha256": "d8930b026c8ce5624f04260d36443d2550427ad8cf83beee2a6b6ed8bbe527f8",
+  "registryTarballIntegrity": "verified against pnpm-lock.yaml sha512",
+  "freshRegistryPatchDryRun": "all 4 files passed",
+  "frozenLockfile": "passed",
+  "packageVersionsAdded": ["@lodev09/react-native-true-sheet@4.0.1"],
+  "packageVersionsRemoved": []
+}

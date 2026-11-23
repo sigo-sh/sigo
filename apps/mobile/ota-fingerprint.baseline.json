@@ -1,0 +1,7 @@
+{
+  "appVersion": "1.0.2",
+  "ios": "cc64e7d53adacf13bd3fbda5d984b21a7a3c7639",
+  "android": "30f962201557094f9f05a0824552c145e2f9c603",
+  "generatedAt": "2026-11-21T12:19:37.293Z",
+  "note": "SIGLA-669：@expo/fingerprint 基线。runtimeVersion 走 appVersion；本文件只作 OTA 推送闸。刷新：pnpm --filter mobile ota:fingerprint:write"
+}

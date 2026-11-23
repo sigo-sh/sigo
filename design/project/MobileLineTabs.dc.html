@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · LineTabs</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div role="tablist" style="{{ row }}"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><button type="button" role="tab" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}<sc-if value="{{ t.on }}" hint-placeholder-val="{{ false }}"><span style="{{ t.bar }}"></span></sc-if></button></sc-for></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "LineTabs", "props": {"gutter": "boolean", "size": ["sm", "md", "kit", "lg"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"items": {"editor": "text", "default": "Positions (3),Open Orders (3),Strategy (2)"}, "selected": {"editor": "text", "default": "Positions (3)"}, "size": {"editor": "enum", "options": ["sm", "md", "kit", "lg"], "default": "md"}, "gutter": {"editor": "boolean", "default": false}, "$preview": {"width": 360, "height": 40}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = {}; }
+  renderVals() {
+    const items = String(this.props.items ?? 'Positions (3),Open Orders (3),Strategy (2)').split(',').map((s) => s.trim()).filter(Boolean);
+    const cur = this.state.sel ?? this.props.selected ?? items[0];
+    // apps/mobile/src/ui/primitives/line-tabs/LineTabs.tsx — 选中字与下划线用中性 --primary（选中态不用品牌青，ADR-0203 修订 2026-10-29）
+    const SIZE = { sm: [12, 16, 800, 600, 17.5, 8.75, 'var(--text-3)'], md: [14, 18, 700, 500, 22, 11, 'var(--text-3)'], kit: [14, 18, 600, 600, 17.5, 8.75, 'var(--muted-foreground)'], lg: [16, 21, 800, 600, 21, 8.75, 'var(--text-3)'] };
+    const size = this.props.size ?? 'md';
+    const [fs, lh, wOn, wOff, gap, pb, idle] = SIZE[size] ?? SIZE.md;
+    const tabs = items.map((label) => { const on = label === cur; return { label, on, pick: () => this.setState({ sel: label }), style: css({ position: 'relative', border: 'none', background: 'transparent', padding: '0 0 ' + pb + 'px', 'font-family': SANS, 'font-size': fs + 'px', 'line-height': lh + 'px', 'font-weight': on ? wOn : wOff, color: on ? 'var(--primary)' : idle, 'white-space': 'nowrap' }), bar: css({ position: 'absolute', left: 0, right: 0, bottom: '-1px', height: '2px', 'border-radius': size === 'kit' ? 0 : '999px', background: 'var(--primary)' }) }; });
+    return { tabs, row: css({ display: 'flex', gap: gap + 'px', 'border-bottom': '1px solid var(--hair)', padding: this.props.gutter ? '0 16px' : 0 }) };
+  }
+}
+</script>
+</body>
+</html>

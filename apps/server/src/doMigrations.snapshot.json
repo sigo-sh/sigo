@@ -1,0 +1,568 @@
+{
+  "socialDirectConversationSchema": [
+    {
+      "version": 1,
+      "sql": [
+        "CREATE TABLE schema_migrations (\n  version INTEGER PRIMARY KEY,\n  applied_at TEXT NOT NULL\n)",
+        "CREATE TABLE channel_head (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),\n  reset_version INTEGER NOT NULL DEFAULT 0 CHECK (reset_version >= 0 AND reset_version <= version),\n  last_seq INTEGER NOT NULL DEFAULT 0 CHECK (last_seq >= 0 AND last_seq <= version)\n)",
+        "INSERT INTO channel_head (id, version, reset_version, last_seq) VALUES (1, 0, 0, 0)",
+        "CREATE TRIGGER channel_head_forward_only BEFORE UPDATE ON channel_head\nWHEN NEW.version < OLD.version OR NEW.reset_version < OLD.reset_version OR NEW.last_seq < OLD.last_seq\nBEGIN\n  SELECT RAISE(ABORT, 'channel_head only moves forward');\nEND",
+        "CREATE TRIGGER channel_head_permanent BEFORE DELETE ON channel_head\nBEGIN\n  SELECT RAISE(ABORT, 'channel_head is permanent');\nEND",
+        "CREATE TABLE messages (\n  seq INTEGER PRIMARY KEY CHECK (seq >= 1),\n  message_id TEXT NOT NULL UNIQUE,\n  version INTEGER NOT NULL CHECK (version >= 1),\n  sender_id TEXT NOT NULL,\n  kind TEXT NOT NULL CHECK (kind IN ('text','card','system')),\n  body TEXT CHECK (body IS NULL OR length(body) BETWEEN 1 AND 4000),\n  card_kind TEXT CHECK (card_kind IS NULL OR card_kind IN ('position','order','bot_run','strategy','market')),\n  card_ref TEXT,\n  card_payload_json TEXT,\n  reply_to_seq INTEGER REFERENCES messages (seq) CHECK (reply_to_seq IS NULL OR reply_to_seq < seq),\n  created_at TEXT NOT NULL,\n  edited_at TEXT,\n  deleted_at TEXT,\n  CHECK ((kind = 'card') = (card_kind IS NOT NULL)),\n  CHECK (card_kind IS NOT NULL OR (card_ref IS NULL AND card_payload_json IS NULL)),\n  CHECK (kind <> 'text' OR deleted_at IS NOT NULL OR body IS NOT NULL),\n  CHECK (deleted_at IS NULL OR (body IS NULL AND card_payload_json IS NULL))\n)",
+        "CREATE INDEX messages_version ON messages (version)",
+        "CREATE TRIGGER messages_append_at_head BEFORE INSERT ON messages\nWHEN NEW.seq IS NOT (SELECT last_seq FROM channel_head WHERE id = 1)\n  OR NEW.version IS NOT (SELECT version FROM channel_head WHERE id = 1)\nBEGIN\n  SELECT RAISE(ABORT, 'messages: bump channel_head first, then insert seq = last_seq and version = head version');\nEND",
+        "CREATE TRIGGER messages_stamp_on_change BEFORE UPDATE ON messages\nWHEN NEW.seq IS NOT OLD.seq\n  OR NEW.message_id IS NOT OLD.message_id\n  OR NEW.sender_id IS NOT OLD.sender_id\n  OR NEW.kind IS NOT OLD.kind\n  OR NEW.created_at IS NOT OLD.created_at\n  OR NEW.version < OLD.version\n  OR NEW.version IS NOT (SELECT version FROM channel_head WHERE id = 1)\nBEGIN\n  SELECT RAISE(ABORT, 'messages: identity columns are immutable and every change must carry the bumped head version');\nEND",
+        "CREATE TRIGGER messages_permanent BEFORE DELETE ON messages\nBEGIN\n  SELECT RAISE(ABORT, 'messages are permanent; soft-delete clears the body');\nEND",
+        "CREATE TABLE message_attachments (\n  seq INTEGER NOT NULL REFERENCES messages (seq),\n  position INTEGER NOT NULL CHECK (position >= 0),\n  kind TEXT NOT NULL CHECK (kind IN ('image','file')),\n  object_key TEXT NOT NULL CHECK (length(object_key) BETWEEN 1 AND 512),\n  mime TEXT NOT NULL CHECK (length(mime) BETWEEN 1 AND 127),\n  size INTEGER NOT NULL CHECK (size >= 0),\n  width INTEGER CHECK (width IS NULL OR width > 0),\n  height INTEGER CHECK (height IS NULL OR height > 0),\n  PRIMARY KEY (seq, position)\n)",
+        "CREATE TABLE message_reactions (\n  seq INTEGER NOT NULL REFERENCES messages (seq),\n  user_id TEXT NOT NULL,\n  emoji TEXT NOT NULL CHECK (length(emoji) BETWEEN 1 AND 64),\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (seq, user_id, emoji)\n)",
+        "CREATE TRIGGER message_reactions_no_update BEFORE UPDATE ON message_reactions\nBEGIN\n  SELECT RAISE(ABORT, 'message_reactions: delete and insert instead of update');\nEND",
+        "CREATE TRIGGER message_reactions_insert_stamped BEFORE INSERT ON message_reactions\nWHEN (SELECT version FROM messages WHERE seq = NEW.seq) IS NOT (SELECT version FROM channel_head WHERE id = 1)\nBEGIN\n  SELECT RAISE(ABORT, 'message_reactions: stamp the message with the bumped head version first');\nEND",
+        "CREATE TRIGGER message_reactions_delete_stamped BEFORE DELETE ON message_reactions\nWHEN (SELECT version FROM messages WHERE seq = OLD.seq) IS NOT (SELECT version FROM channel_head WHERE id = 1)\nBEGIN\n  SELECT RAISE(ABORT, 'message_reactions: stamp the message with the bumped head version first');\nEND",
+        "CREATE TABLE message_mentions (\n  seq INTEGER NOT NULL REFERENCES messages (seq),\n  user_id TEXT NOT NULL,\n  PRIMARY KEY (seq, user_id)\n)",
+        "CREATE TABLE channel_pins (\n  seq INTEGER PRIMARY KEY REFERENCES messages (seq),\n  pinned_by TEXT NOT NULL,\n  pinned_at TEXT NOT NULL\n)",
+        "CREATE TRIGGER channel_pins_no_update BEFORE UPDATE ON channel_pins\nBEGIN\n  SELECT RAISE(ABORT, 'channel_pins: delete and insert instead of update');\nEND",
+        "CREATE TRIGGER channel_pins_insert_stamped BEFORE INSERT ON channel_pins\nWHEN (SELECT version FROM messages WHERE seq = NEW.seq) IS NOT (SELECT version FROM channel_head WHERE id = 1)\nBEGIN\n  SELECT RAISE(ABORT, 'channel_pins: stamp the message with the bumped head version first');\nEND",
+        "CREATE TRIGGER channel_pins_delete_stamped BEFORE DELETE ON channel_pins\nWHEN (SELECT version FROM messages WHERE seq = OLD.seq) IS NOT (SELECT version FROM channel_head WHERE id = 1)\nBEGIN\n  SELECT RAISE(ABORT, 'channel_pins: stamp the message with the bumped head version first');\nEND"
+      ]
+    },
+    {
+      "version": 2,
+      "sql": [
+        "CREATE TABLE channel_meta (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  kind TEXT NOT NULL CHECK (kind IN ('dm','group')),\n  dm_user_lo TEXT,\n  dm_user_hi TEXT,\n  blocked_at TEXT,\n  created_at TEXT NOT NULL,\n  CHECK ((kind = 'dm') = (dm_user_lo IS NOT NULL AND dm_user_hi IS NOT NULL)),\n  CHECK (dm_user_lo IS NULL OR dm_user_lo < dm_user_hi)\n)",
+        "CREATE TRIGGER channel_meta_identity_immutable BEFORE UPDATE ON channel_meta\nWHEN NEW.kind IS NOT OLD.kind OR NEW.dm_user_lo IS NOT OLD.dm_user_lo OR NEW.dm_user_hi IS NOT OLD.dm_user_hi\nBEGIN\n  SELECT RAISE(ABORT, 'channel_meta: identity is immutable');\nEND",
+        "CREATE TABLE members (\n  user_id TEXT NOT NULL PRIMARY KEY,\n  status TEXT NOT NULL CHECK (status IN ('request','accepted')),\n  accepted_at TEXT,\n  last_read_seq INTEGER NOT NULL DEFAULT 0 CHECK (last_read_seq >= 0),\n  read_at TEXT,\n  cleared_through_seq INTEGER NOT NULL DEFAULT 0 CHECK (cleared_through_seq >= 0),\n  joined_at TEXT NOT NULL,\n  CHECK ((status = 'accepted') = (accepted_at IS NOT NULL))\n)",
+        "CREATE TRIGGER members_cursors_forward_only BEFORE UPDATE ON members\nWHEN NEW.last_read_seq < OLD.last_read_seq OR NEW.cleared_through_seq < OLD.cleared_through_seq\nBEGIN\n  SELECT RAISE(ABORT, 'members: read and clear cursors only move forward');\nEND",
+        "CREATE TABLE fanout_outbox (\n  outbox_id INTEGER PRIMARY KEY AUTOINCREMENT,\n  recipient_id TEXT NOT NULL,\n  version INTEGER NOT NULL CHECK (version >= 1),\n  payload_json TEXT NOT NULL,\n  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),\n  next_attempt_at INTEGER NOT NULL,\n  created_at INTEGER NOT NULL,\n  UNIQUE (recipient_id, version)\n)",
+        "CREATE INDEX fanout_outbox_due ON fanout_outbox (next_attempt_at)"
+      ]
+    },
+    {
+      "version": 3,
+      "sql": [
+        "ALTER TABLE members ADD COLUMN read_receipts INTEGER NOT NULL DEFAULT 1 CHECK (read_receipts IN (0,1))"
+      ]
+    },
+    {
+      "version": 4,
+      "sql": [
+        "CREATE TRIGGER messages_request_single_text BEFORE INSERT ON messages\nWHEN EXISTS (SELECT 1 FROM members WHERE status = 'request' AND user_id <> NEW.sender_id)\n  AND (NEW.kind <> 'text' OR EXISTS (SELECT 1 FROM messages WHERE sender_id = NEW.sender_id))\nBEGIN\n  SELECT RAISE(ABORT, 'messages: a pending request allows the sender one plain text message');\nEND",
+        "CREATE TRIGGER message_attachments_request_text_only BEFORE INSERT ON message_attachments\nWHEN EXISTS (\n  SELECT 1 FROM members WHERE status = 'request'\n    AND user_id <> (SELECT sender_id FROM messages WHERE seq = NEW.seq)\n)\nBEGIN\n  SELECT RAISE(ABORT, 'message_attachments: a pending request allows plain text only');\nEND"
+      ]
+    },
+    {
+      "version": 5,
+      "sql": [
+        "ALTER TABLE channel_meta ADD COLUMN request_spam TEXT\nCHECK (request_spam IS NULL OR request_spam IN ('reported','link','new_account'))"
+      ]
+    },
+    {
+      "version": 6,
+      "sql": [
+        "ALTER TABLE members ADD COLUMN blocked_at TEXT",
+        "ALTER TABLE members ADD COLUMN deactivated_at TEXT"
+      ]
+    },
+    {
+      "version": 7,
+      "sql": [
+        "CREATE TABLE dm_media_uploads (\n  token TEXT NOT NULL PRIMARY KEY,\n  user_id TEXT NOT NULL,\n  object_key TEXT NOT NULL UNIQUE,\n  mime TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp')),\n  size INTEGER NOT NULL CHECK (size >= 0),\n  width INTEGER CHECK (width IS NULL OR (width > 0 AND width <= 10000)),\n  height INTEGER CHECK (height IS NULL OR (height > 0 AND height <= 10000)),\n  created_at TEXT NOT NULL,\n  expires_at INTEGER NOT NULL,\n  completed_at TEXT,\n  message_seq INTEGER REFERENCES messages (seq)\n)",
+        "CREATE INDEX dm_media_uploads_expiry ON dm_media_uploads (expires_at)",
+        "CREATE TRIGGER dm_media_uploads_once BEFORE UPDATE OF message_seq ON dm_media_uploads\nWHEN OLD.message_seq IS NOT NULL AND NEW.message_seq IS NOT OLD.message_seq\nBEGIN\n  SELECT RAISE(ABORT, 'dm_media_uploads: an upload can be attached once');\nEND",
+        "CREATE TRIGGER message_attachments_max_four BEFORE INSERT ON message_attachments\nWHEN (SELECT COUNT(*) FROM message_attachments WHERE seq = NEW.seq) >= 4\nBEGIN\n  SELECT RAISE(ABORT, 'message_attachments: at most four per message');\nEND"
+      ]
+    },
+    {
+      "version": 8,
+      "sql": [
+        "ALTER TABLE members ADD COLUMN suspended_at TEXT",
+        "CREATE TABLE media_sweep_meta (\n  id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),\n  last_swept_at TEXT\n)",
+        "INSERT INTO media_sweep_meta (id, last_swept_at) VALUES (1, NULL)"
+      ]
+    },
+    {
+      "version": 9,
+      "sql": [
+        "ALTER TABLE messages ADD COLUMN moderation TEXT NOT NULL DEFAULT 'visible' CHECK (moderation IN ('visible','held','removed'))"
+      ]
+    },
+    {
+      "version": 10,
+      "sql": ["ALTER TABLE members ADD COLUMN suspended_until TEXT"]
+    },
+    {
+      "version": 11,
+      "sql": [
+        "CREATE TABLE outbox (\n    id TEXT PRIMARY KEY,\n    topic TEXT NOT NULL,\n    coalesce_key TEXT,\n    payload_json TEXT NOT NULL,\n    trace_json TEXT,\n    created_at INTEGER NOT NULL,\n    due_at INTEGER NOT NULL,\n    attempts INTEGER NOT NULL DEFAULT 0,\n    last_error TEXT,\n    dead_at INTEGER\n  )",
+        "CREATE INDEX outbox_due ON outbox (due_at) WHERE dead_at IS NULL",
+        "CREATE UNIQUE INDEX outbox_coalesce ON outbox (topic, coalesce_key)\n    WHERE coalesce_key IS NOT NULL AND dead_at IS NULL",
+        "INSERT INTO outbox (id, topic, coalesce_key, payload_json, trace_json, created_at, due_at, attempts)\n  SELECT 'v11-fanout:' || f.recipient_id, 'dm_fanout', f.recipient_id,\n    json_object('recipientId', f.recipient_id, 'update', json(f.payload_json)), NULL, f.created_at,\n    (SELECT MIN(g.next_attempt_at) FROM fanout_outbox g WHERE g.recipient_id = f.recipient_id),\n    (SELECT MAX(g.attempts) FROM fanout_outbox g WHERE g.recipient_id = f.recipient_id)\n  FROM fanout_outbox f\n  WHERE f.version = (SELECT MAX(h.version) FROM fanout_outbox h WHERE h.recipient_id = f.recipient_id)",
+        "DROP TABLE fanout_outbox"
+      ]
+    },
+    {
+      "version": 12,
+      "sql": ["ALTER TABLE messages ADD COLUMN entities_json TEXT"]
+    }
+  ],
+  "socialInboxSchema": [
+    {
+      "version": 1,
+      "sql": [
+        "CREATE TABLE schema_migrations (\n  version INTEGER PRIMARY KEY,\n  applied_at TEXT NOT NULL\n)",
+        "CREATE TABLE inbox_entries (\n  conversation_id TEXT NOT NULL PRIMARY KEY,\n  kind TEXT NOT NULL CHECK (kind IN ('dm','group')),\n  peer_id TEXT,\n  version INTEGER NOT NULL CHECK (version >= 1),\n  last_seq INTEGER NOT NULL CHECK (last_seq >= 0),\n  last_message_id TEXT,\n  last_sender_id TEXT,\n  preview TEXT CHECK (preview IS NULL OR length(preview) <= 120),\n  last_message_at TEXT,\n  read_seq INTEGER NOT NULL DEFAULT 0 CHECK (read_seq >= 0),\n  unread_count INTEGER NOT NULL DEFAULT 0 CHECK (unread_count >= 0),\n  folder TEXT NOT NULL CHECK (folder IN ('primary','requests','spam')),\n  pinned_at TEXT,\n  muted_until TEXT,\n  hidden_at TEXT,\n  rev INTEGER NOT NULL CHECK (rev >= 1)\n)",
+        "CREATE INDEX inbox_entries_recent ON inbox_entries (last_message_at DESC)",
+        "CREATE TABLE inbox_log (\n  rev INTEGER PRIMARY KEY CHECK (rev >= 1),\n  conversation_id TEXT NOT NULL,\n  entry_json TEXT NOT NULL,\n  at INTEGER NOT NULL\n)",
+        "CREATE INDEX inbox_log_at ON inbox_log (at)",
+        "CREATE TABLE inbox_meta (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  last_rev INTEGER NOT NULL DEFAULT 0 CHECK (last_rev >= 0),\n  pruned_through_rev INTEGER NOT NULL DEFAULT 0 CHECK (pruned_through_rev >= 0 AND pruned_through_rev <= last_rev)\n)",
+        "INSERT INTO inbox_meta (id, last_rev, pruned_through_rev) VALUES (1, 0, 0)",
+        "CREATE TRIGGER inbox_meta_forward_only BEFORE UPDATE ON inbox_meta\nWHEN NEW.last_rev < OLD.last_rev OR NEW.pruned_through_rev < OLD.pruned_through_rev\nBEGIN\n  SELECT RAISE(ABORT, 'inbox_meta only moves forward');\nEND",
+        "CREATE TABLE daily_counters (\n  day TEXT NOT NULL,\n  counter TEXT NOT NULL,\n  value INTEGER NOT NULL DEFAULT 0 CHECK (value >= 0),\n  PRIMARY KEY (day, counter)\n)"
+      ]
+    },
+    {
+      "version": 2,
+      "sql": [
+        "ALTER TABLE inbox_entries ADD COLUMN request_signal TEXT\nCHECK (request_signal IS NULL OR request_signal IN ('reported','link','new_account'))"
+      ]
+    },
+    {
+      "version": 3,
+      "sql": [
+        "ALTER TABLE inbox_entries ADD COLUMN last_message_unsent INTEGER NOT NULL DEFAULT 0\nCHECK (last_message_unsent IN (0, 1))"
+      ]
+    },
+    {
+      "version": 4,
+      "sql": [
+        "CREATE TABLE inbox_read_sync_pending (\n  conversation_id TEXT NOT NULL PRIMARY KEY,\n  read_at INTEGER NOT NULL\n)",
+        "CREATE TABLE inbox_read_sync_meta (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  queued_at INTEGER,\n  sent_at INTEGER\n)",
+        "INSERT INTO inbox_read_sync_meta (id, queued_at, sent_at) VALUES (1, NULL, NULL)"
+      ]
+    },
+    {
+      "version": 5,
+      "sql": [
+        "ALTER TABLE inbox_entries ADD COLUMN last_message_has_image INTEGER NOT NULL DEFAULT 0 CHECK (last_message_has_image IN (0,1))"
+      ]
+    },
+    {
+      "version": 6,
+      "sql": [
+        "CREATE TABLE inbox_group_entries (\n  group_id TEXT NOT NULL PRIMARY KEY,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 160),\n  role TEXT NOT NULL CHECK (role IN ('owner','admin','moderator','member')),\n  visibility TEXT NOT NULL CHECK (visibility IN ('public','private')),\n  joined_at TEXT NOT NULL,\n  archived_at TEXT,\n  notify TEXT NOT NULL DEFAULT 'mentions' CHECK (notify IN ('all','mentions','none')),\n  pinned_at TEXT,\n  last_read_at TEXT,\n  version INTEGER NOT NULL CHECK (version >= 1),\n  rev INTEGER NOT NULL CHECK (rev >= 0)\n)",
+        "CREATE INDEX inbox_group_entries_pinned ON inbox_group_entries (pinned_at) WHERE pinned_at IS NOT NULL",
+        "CREATE TABLE inbox_group_reads (\n  group_id TEXT NOT NULL REFERENCES inbox_group_entries (group_id) ON DELETE CASCADE,\n  channel_id TEXT NOT NULL,\n  read_seq INTEGER NOT NULL DEFAULT 0 CHECK (read_seq >= 0),\n  PRIMARY KEY (group_id, channel_id)\n)",
+        "CREATE TABLE inbox_group_log (\n  rev INTEGER PRIMARY KEY CHECK (rev >= 1),\n  group_id TEXT NOT NULL,\n  entry_json TEXT,\n  at INTEGER NOT NULL\n)",
+        "CREATE INDEX inbox_group_log_at ON inbox_group_log (at)"
+      ]
+    },
+    {
+      "version": 7,
+      "sql": [
+        "ALTER TABLE inbox_group_entries ADD COLUMN muted_until TEXT",
+        "CREATE TABLE inbox_group_mentions (\n  group_id TEXT NOT NULL REFERENCES inbox_group_entries (group_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL,\n  channel_id TEXT NOT NULL,\n  seq INTEGER NOT NULL CHECK (seq >= 1),\n  sender_id TEXT NOT NULL,\n  kind TEXT NOT NULL CHECK (kind IN ('mention','reply')),\n  preview TEXT,\n  at TEXT NOT NULL,\n  received_at INTEGER NOT NULL,\n  PRIMARY KEY (group_id, message_id)\n)",
+        "CREATE INDEX inbox_group_mentions_position ON inbox_group_mentions (group_id, channel_id, seq)",
+        "CREATE INDEX inbox_group_mentions_received ON inbox_group_mentions (received_at)"
+      ]
+    },
+    {
+      "version": 8,
+      "sql": [
+        "ALTER TABLE inbox_group_entries ADD COLUMN state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active','invited'))",
+        "ALTER TABLE inbox_group_entries ADD COLUMN invited_at TEXT",
+        "ALTER TABLE inbox_group_entries ADD COLUMN invited_by TEXT",
+        "ALTER TABLE inbox_group_entries ADD COLUMN invite_expires_at TEXT",
+        "ALTER TABLE inbox_group_entries ADD COLUMN invitation_id TEXT",
+        "CREATE TABLE inbox_group_digests (\n  group_id TEXT NOT NULL PRIMARY KEY REFERENCES inbox_group_entries (group_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL,\n  channel_id TEXT NOT NULL,\n  seq INTEGER NOT NULL CHECK (seq >= 1),\n  message_count INTEGER NOT NULL CHECK (message_count >= 1),\n  preview TEXT,\n  at TEXT NOT NULL,\n  received_at INTEGER NOT NULL\n)",
+        "CREATE INDEX inbox_group_digests_received ON inbox_group_digests (received_at)"
+      ]
+    },
+    {
+      "version": 9,
+      "sql": [
+        "ALTER TABLE inbox_group_entries ADD COLUMN invite_icon_url TEXT",
+        "ALTER TABLE inbox_group_entries ADD COLUMN invite_member_count INTEGER",
+        "ALTER TABLE inbox_group_entries ADD COLUMN invite_inviter_name TEXT"
+      ]
+    },
+    {
+      "version": 10,
+      "sql": [
+        "CREATE TABLE outbox (\n    id TEXT PRIMARY KEY,\n    topic TEXT NOT NULL,\n    coalesce_key TEXT,\n    payload_json TEXT NOT NULL,\n    trace_json TEXT,\n    created_at INTEGER NOT NULL,\n    due_at INTEGER NOT NULL,\n    attempts INTEGER NOT NULL DEFAULT 0,\n    last_error TEXT,\n    dead_at INTEGER\n  )",
+        "CREATE INDEX outbox_due ON outbox (due_at) WHERE dead_at IS NULL",
+        "CREATE UNIQUE INDEX outbox_coalesce ON outbox (topic, coalesce_key)\n    WHERE coalesce_key IS NOT NULL AND dead_at IS NULL"
+      ]
+    }
+  ],
+  "socialGroupSchema": [
+    {
+      "version": 1,
+      "sql": [
+        "CREATE TABLE schema_migrations (\n  version INTEGER PRIMARY KEY,\n  applied_at TEXT NOT NULL\n)",
+        "CREATE TABLE group_profile (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  group_id TEXT NOT NULL,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 160),\n  origin TEXT NOT NULL CHECK (origin IN ('asset','outcome','user')),\n  visibility TEXT NOT NULL CHECK (visibility IN ('public','private')),\n  owner_id TEXT,\n  member_count INTEGER NOT NULL DEFAULT 0 CHECK (member_count >= 0),\n  projection_version INTEGER NOT NULL DEFAULT 0 CHECK (projection_version >= 0),\n  last_active_at TEXT NOT NULL,\n  projected_active_at TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  archived_at TEXT,\n  CHECK (origin = 'user' OR visibility = 'public'),\n  CHECK ((origin = 'user') = (owner_id IS NOT NULL))\n)",
+        "CREATE TABLE group_members (\n  user_id TEXT NOT NULL PRIMARY KEY,\n  role TEXT NOT NULL CHECK (role IN ('owner','admin','moderator','member')),\n  joined_at TEXT NOT NULL\n)",
+        "CREATE UNIQUE INDEX group_members_one_owner ON group_members (role) WHERE role = 'owner'",
+        "CREATE TABLE group_channels (\n  channel_id TEXT NOT NULL PRIMARY KEY,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),\n  audience TEXT NOT NULL CHECK (audience IN ('members','staff')),\n  post_policy TEXT NOT NULL CHECK (post_policy IN ('everyone','staff')),\n  is_default INTEGER NOT NULL CHECK (is_default IN (0,1)),\n  position INTEGER NOT NULL DEFAULT 0,\n  last_seq INTEGER NOT NULL DEFAULT 0 CHECK (last_seq >= 0),\n  created_at TEXT NOT NULL,\n  CHECK (is_default = 0 OR audience = 'members')\n)",
+        "CREATE UNIQUE INDEX group_channels_one_default ON group_channels (is_default) WHERE is_default = 1",
+        "CREATE TRIGGER group_channels_seq_forward_only BEFORE UPDATE ON group_channels\nWHEN NEW.last_seq < OLD.last_seq\nBEGIN\n  SELECT RAISE(ABORT, 'group_channels.last_seq only moves forward');\nEND",
+        "CREATE TABLE group_messages (\n  channel_id TEXT NOT NULL REFERENCES group_channels (channel_id),\n  seq INTEGER NOT NULL CHECK (seq >= 1),\n  message_id TEXT NOT NULL UNIQUE,\n  sender_id TEXT NOT NULL,\n  kind TEXT NOT NULL CHECK (kind IN ('text','card','system')),\n  body TEXT CHECK (body IS NULL OR length(body) BETWEEN 1 AND 4000),\n  created_at TEXT NOT NULL,\n  edited_at TEXT,\n  deleted_at TEXT,\n  PRIMARY KEY (channel_id, seq),\n  CHECK (kind <> 'text' OR deleted_at IS NOT NULL OR body IS NOT NULL),\n  CHECK (deleted_at IS NULL OR body IS NULL)\n)",
+        "CREATE TRIGGER group_messages_append_at_head BEFORE INSERT ON group_messages\nWHEN NEW.seq IS NOT (SELECT last_seq FROM group_channels WHERE channel_id = NEW.channel_id)\nBEGIN\n  SELECT RAISE(ABORT, 'group_messages: bump group_channels.last_seq first, then insert seq = last_seq');\nEND",
+        "CREATE TRIGGER group_messages_identity_immutable BEFORE UPDATE ON group_messages\nWHEN NEW.channel_id IS NOT OLD.channel_id\n  OR NEW.seq IS NOT OLD.seq\n  OR NEW.message_id IS NOT OLD.message_id\n  OR NEW.sender_id IS NOT OLD.sender_id\n  OR NEW.kind IS NOT OLD.kind\n  OR NEW.created_at IS NOT OLD.created_at\nBEGIN\n  SELECT RAISE(ABORT, 'group_messages: identity columns are immutable');\nEND",
+        "CREATE TRIGGER group_messages_permanent BEFORE DELETE ON group_messages\nBEGIN\n  SELECT RAISE(ABORT, 'group_messages are permanent; soft-delete clears the body');\nEND",
+        "CREATE TABLE projection_outbox (\n  target TEXT NOT NULL PRIMARY KEY,\n  payload_json TEXT NOT NULL,\n  version INTEGER NOT NULL CHECK (version >= 1),\n  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),\n  next_attempt_at INTEGER NOT NULL\n)",
+        "CREATE INDEX projection_outbox_due ON projection_outbox (next_attempt_at)"
+      ]
+    },
+    {
+      "version": 2,
+      "sql": ["ALTER TABLE group_channels ADD COLUMN last_message_at TEXT"]
+    },
+    {
+      "version": 3,
+      "sql": [
+        "ALTER TABLE group_messages ADD COLUMN reply_to_seq INTEGER",
+        "ALTER TABLE group_messages ADD COLUMN reply_sender_id TEXT",
+        "ALTER TABLE group_messages ADD COLUMN reply_preview TEXT",
+        "CREATE TABLE group_message_reactions (\n  channel_id TEXT NOT NULL,\n  seq INTEGER NOT NULL,\n  user_id TEXT NOT NULL,\n  emoji TEXT NOT NULL CHECK (length(emoji) BETWEEN 1 AND 64),\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (channel_id, seq, user_id, emoji),\n  FOREIGN KEY (channel_id, seq) REFERENCES group_messages (channel_id, seq)\n)",
+        "CREATE INDEX group_message_reactions_message ON group_message_reactions (channel_id, seq)",
+        "CREATE TABLE group_pins (\n  channel_id TEXT NOT NULL REFERENCES group_channels (channel_id),\n  seq INTEGER NOT NULL CHECK (seq >= 1),\n  message_id TEXT NOT NULL,\n  sender_id TEXT NOT NULL,\n  body TEXT,\n  message_created_at TEXT NOT NULL,\n  pinned_at TEXT NOT NULL,\n  pinned_by TEXT NOT NULL,\n  PRIMARY KEY (channel_id, seq)\n)"
+      ]
+    },
+    {
+      "version": 4,
+      "sql": [
+        "ALTER TABLE group_messages ADD COLUMN mentions_json TEXT",
+        "CREATE TABLE mention_outbox (\n  recipient_id TEXT NOT NULL,\n  message_id TEXT NOT NULL,\n  payload_json TEXT NOT NULL,\n  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),\n  next_attempt_at INTEGER NOT NULL,\n  PRIMARY KEY (recipient_id, message_id)\n)",
+        "CREATE INDEX mention_outbox_due ON mention_outbox (next_attempt_at)"
+      ]
+    },
+    {
+      "version": 5,
+      "sql": [
+        "ALTER TABLE group_messages ADD COLUMN moderation TEXT NOT NULL DEFAULT 'visible' CHECK (moderation IN ('visible','held','removed'))",
+        "CREATE TABLE group_media_uploads (\n  token TEXT NOT NULL PRIMARY KEY,\n  user_id TEXT NOT NULL,\n  channel_id TEXT NOT NULL REFERENCES group_channels (channel_id),\n  object_key TEXT NOT NULL UNIQUE,\n  mime TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp')),\n  size INTEGER NOT NULL CHECK (size >= 0),\n  width INTEGER CHECK (width IS NULL OR (width > 0 AND width <= 10000)),\n  height INTEGER CHECK (height IS NULL OR (height > 0 AND height <= 10000)),\n  created_at TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  completed_at TEXT\n)",
+        "CREATE INDEX group_media_uploads_expiry ON group_media_uploads (expires_at)",
+        "CREATE TABLE group_message_attachments (\n  channel_id TEXT NOT NULL,\n  seq INTEGER NOT NULL,\n  position INTEGER NOT NULL CHECK (position BETWEEN 0 AND 3),\n  object_key TEXT NOT NULL UNIQUE,\n  mime TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp')),\n  size INTEGER NOT NULL CHECK (size >= 0),\n  width INTEGER,\n  height INTEGER,\n  PRIMARY KEY (channel_id, seq, position),\n  FOREIGN KEY (channel_id, seq) REFERENCES group_messages (channel_id, seq)\n)",
+        "CREATE TABLE media_delete_outbox (\n  object_key TEXT NOT NULL PRIMARY KEY,\n  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),\n  next_attempt_at TEXT NOT NULL\n)",
+        "CREATE INDEX media_delete_outbox_due ON media_delete_outbox (next_attempt_at)"
+      ]
+    },
+    {
+      "version": 6,
+      "sql": [
+        "ALTER TABLE group_messages ADD COLUMN card_kind TEXT CHECK (card_kind IS NULL OR card_kind IN ('position','order','bot_run','strategy','market'))",
+        "ALTER TABLE group_messages ADD COLUMN card_ref TEXT",
+        "ALTER TABLE group_messages ADD COLUMN card_payload_json TEXT"
+      ]
+    },
+    {
+      "version": 7,
+      "sql": [
+        "CREATE TABLE group_archive_segments (\n  channel_id TEXT NOT NULL REFERENCES group_channels (channel_id),\n  first_seq INTEGER NOT NULL CHECK (first_seq >= 1),\n  last_seq INTEGER NOT NULL,\n  state TEXT NOT NULL CHECK (state IN ('sealing','sealed')),\n  redact_rev INTEGER NOT NULL DEFAULT 0 CHECK (redact_rev >= 0),\n  dirty_rev INTEGER NOT NULL DEFAULT 0 CHECK (dirty_rev >= 0),\n  rewritten_rev INTEGER NOT NULL DEFAULT 0 CHECK (rewritten_rev >= 0),\n  created_at TEXT NOT NULL,\n  sealed_at TEXT,\n  PRIMARY KEY (channel_id, first_seq),\n  CHECK (last_seq >= first_seq),\n  CHECK ((state = 'sealed') = (sealed_at IS NOT NULL)),\n  CHECK (rewritten_rev <= dirty_rev)\n)",
+        "CREATE UNIQUE INDEX group_archive_segments_last ON group_archive_segments (channel_id, last_seq)",
+        "CREATE TRIGGER group_archive_segments_contiguous BEFORE INSERT ON group_archive_segments\nWHEN NEW.first_seq IS NOT COALESCE((SELECT MAX(last_seq) FROM group_archive_segments WHERE channel_id = NEW.channel_id), 0) + 1\nBEGIN\n  SELECT RAISE(ABORT, 'group_archive_segments: segments must be contiguous from seq 1');\nEND",
+        "DROP TRIGGER group_messages_permanent",
+        "CREATE TRIGGER group_messages_leave_only_when_sealed BEFORE DELETE ON group_messages\nWHEN NOT EXISTS (\n  SELECT 1 FROM group_archive_segments s\n  WHERE s.channel_id = OLD.channel_id AND s.state = 'sealed' AND OLD.seq BETWEEN s.first_seq AND s.last_seq\n)\nBEGIN\n  SELECT RAISE(ABORT, 'group_messages leave the hot window only into a sealed archive segment; soft-delete clears the body');\nEND",
+        "CREATE TABLE group_archive_erasures (\n  channel_id TEXT NOT NULL,\n  seq INTEGER NOT NULL CHECK (seq >= 1),\n  erased_at TEXT NOT NULL,\n  PRIMARY KEY (channel_id, seq)\n)",
+        "CREATE TABLE group_archive_erased_senders (\n  user_id TEXT NOT NULL PRIMARY KEY,\n  erased_at TEXT NOT NULL\n)",
+        "CREATE TABLE group_archived_attachments (\n  message_id TEXT NOT NULL,\n  position INTEGER NOT NULL CHECK (position BETWEEN 0 AND 3),\n  channel_id TEXT NOT NULL,\n  seq INTEGER NOT NULL,\n  sender_id TEXT NOT NULL,\n  object_key TEXT NOT NULL UNIQUE,\n  mime TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp')),\n  moderation TEXT NOT NULL CHECK (moderation IN ('visible','held','removed')),\n  PRIMARY KEY (message_id, position)\n)",
+        "CREATE INDEX group_archived_attachments_message ON group_archived_attachments (channel_id, seq)",
+        "CREATE INDEX group_archived_attachments_sender ON group_archived_attachments (sender_id)",
+        "ALTER TABLE group_messages ADD COLUMN reply_deleted INTEGER NOT NULL DEFAULT 0 CHECK (reply_deleted IN (0,1))",
+        "UPDATE group_messages SET reply_deleted = 1 WHERE reply_to_seq IS NOT NULL AND EXISTS (\n  SELECT 1 FROM group_messages t WHERE t.channel_id = group_messages.channel_id AND t.seq = group_messages.reply_to_seq AND t.deleted_at IS NOT NULL\n)",
+        "ALTER TABLE group_channels ADD COLUMN hot_bytes INTEGER NOT NULL DEFAULT 0",
+        "UPDATE group_channels SET hot_bytes = COALESCE((\n  SELECT SUM((128 + COALESCE(length(CAST(m.body AS BLOB)), 0) + COALESCE(length(CAST(m.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(m.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(m.reply_preview AS BLOB)), 0)))\n  FROM group_messages m WHERE m.channel_id = group_channels.channel_id\n), 0)",
+        "CREATE TRIGGER group_messages_hot_bytes_insert AFTER INSERT ON group_messages\nBEGIN\n  UPDATE group_channels SET hot_bytes = hot_bytes + (128 + COALESCE(length(CAST(NEW.body AS BLOB)), 0) + COALESCE(length(CAST(NEW.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(NEW.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(NEW.reply_preview AS BLOB)), 0)) WHERE channel_id = NEW.channel_id;\nEND",
+        "CREATE TRIGGER group_messages_hot_bytes_update AFTER UPDATE ON group_messages\nBEGIN\n  UPDATE group_channels SET hot_bytes = hot_bytes - (128 + COALESCE(length(CAST(OLD.body AS BLOB)), 0) + COALESCE(length(CAST(OLD.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(OLD.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(OLD.reply_preview AS BLOB)), 0)) + (128 + COALESCE(length(CAST(NEW.body AS BLOB)), 0) + COALESCE(length(CAST(NEW.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(NEW.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(NEW.reply_preview AS BLOB)), 0)) WHERE channel_id = NEW.channel_id;\nEND",
+        "CREATE TRIGGER group_messages_hot_bytes_delete AFTER DELETE ON group_messages\nBEGIN\n  UPDATE group_channels SET hot_bytes = hot_bytes - (128 + COALESCE(length(CAST(OLD.body AS BLOB)), 0) + COALESCE(length(CAST(OLD.card_payload_json AS BLOB)), 0) + COALESCE(length(CAST(OLD.mentions_json AS BLOB)), 0) + COALESCE(length(CAST(OLD.reply_preview AS BLOB)), 0)) WHERE channel_id = OLD.channel_id;\nEND"
+      ]
+    },
+    {
+      "version": 8,
+      "sql": [
+        "CREATE TABLE group_bans (\n  user_id TEXT NOT NULL PRIMARY KEY,\n  banned_at TEXT NOT NULL,\n  reason TEXT\n)"
+      ]
+    },
+    {
+      "version": 9,
+      "sql": [
+        "ALTER TABLE group_profile ADD COLUMN group_key TEXT",
+        "ALTER TABLE group_profile ADD COLUMN template_kind TEXT CHECK (template_kind IS NULL OR template_kind IN ('asset','outcome'))",
+        "ALTER TABLE group_profile ADD COLUMN template_overrides_json TEXT",
+        "ALTER TABLE group_profile ADD COLUMN official INTEGER NOT NULL DEFAULT 0 CHECK (official IN (0,1))",
+        "ALTER TABLE group_messages ADD COLUMN system_kind TEXT CHECK (system_kind IS NULL OR system_kind IN ('rules'))"
+      ]
+    },
+    {
+      "version": 10,
+      "sql": [
+        "ALTER TABLE group_profile ADD COLUMN untradable_since TEXT",
+        "ALTER TABLE group_profile ADD COLUMN purge_requested INTEGER NOT NULL DEFAULT 0 CHECK (purge_requested IN (0,1))"
+      ]
+    },
+    {
+      "version": 11,
+      "sql": [
+        "CREATE TABLE group_message_activity (\n  hour_bucket INTEGER NOT NULL PRIMARY KEY CHECK (hour_bucket >= 0),\n  message_count INTEGER NOT NULL CHECK (message_count >= 1)\n)"
+      ]
+    },
+    {
+      "version": 12,
+      "sql": [
+        "ALTER TABLE group_profile ADD COLUMN moderation_json TEXT",
+        "ALTER TABLE group_channels ADD COLUMN slow_mode_seconds INTEGER NOT NULL DEFAULT 0\n    CHECK (slow_mode_seconds IN (0,5,10,30,60,300,900,3600,21600))",
+        "ALTER TABLE group_members ADD COLUMN trust_tier TEXT\n    CHECK (trust_tier IS NULL OR trust_tier IN ('new','standard','verified'))",
+        "ALTER TABLE group_members ADD COLUMN trust_tier_at TEXT",
+        "ALTER TABLE group_members ADD COLUMN timed_out_until TEXT",
+        "ALTER TABLE group_members ADD COLUMN social_suspended INTEGER NOT NULL DEFAULT 0\n    CHECK (social_suspended IN (0,1))",
+        "ALTER TABLE group_members ADD COLUMN terms_accepted INTEGER NOT NULL DEFAULT 0\n    CHECK (terms_accepted IN (0,1))",
+        "CREATE TABLE group_send_state (\n  user_id TEXT NOT NULL PRIMARY KEY,\n  tokens REAL NOT NULL CHECK (tokens >= 0),\n  bucket_at INTEGER NOT NULL,\n  duplicate_key TEXT,\n  duplicate_at INTEGER,\n  deny_window_at INTEGER,\n  deny_count INTEGER NOT NULL DEFAULT 0 CHECK (deny_count >= 0)\n)",
+        "CREATE TABLE group_channel_send_state (\n  channel_id TEXT NOT NULL REFERENCES group_channels (channel_id),\n  user_id TEXT NOT NULL,\n  last_sent_at INTEGER NOT NULL,\n  PRIMARY KEY (channel_id, user_id)\n)"
+      ]
+    },
+    {
+      "version": 13,
+      "sql": [
+        "ALTER TABLE group_messages ADD COLUMN links_json TEXT",
+        "ALTER TABLE group_messages ADD COLUMN system_notice_kind TEXT\n    CHECK (system_notice_kind IS NULL OR system_notice_kind IN ('raid'))",
+        "ALTER TABLE group_profile ADD COLUMN raid_mode_started_at TEXT",
+        "ALTER TABLE group_profile ADD COLUMN raid_mode_until TEXT",
+        "CREATE TABLE group_link_hosts (\n  host TEXT NOT NULL PRIMARY KEY CHECK (length(host) BETWEEN 1 AND 253),\n  created_at TEXT NOT NULL\n)",
+        "CREATE TABLE group_blocked_terms (\n  term TEXT NOT NULL PRIMARY KEY CHECK (length(term) BETWEEN 1 AND 200),\n  created_at TEXT NOT NULL\n)",
+        "CREATE INDEX group_members_joined_at ON group_members (joined_at)"
+      ]
+    },
+    {
+      "version": 14,
+      "sql": [
+        "ALTER TABLE group_messages ADD COLUMN held_at TEXT",
+        "ALTER TABLE group_bans ADD COLUMN banned_by TEXT",
+        "ALTER TABLE group_bans ADD COLUMN reason_code TEXT",
+        "CREATE TABLE group_governance_audit (\n  audit_id TEXT NOT NULL PRIMARY KEY,\n  action TEXT NOT NULL CHECK (action IN (\n    'message_remove','message_hold','message_release','member_timeout','member_kick','member_ban','member_unban','slow_mode'\n  )),\n  actor_id TEXT NOT NULL,\n  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('member','operator','system')),\n  actor_role TEXT CHECK (actor_role IS NULL OR actor_role IN ('owner','admin','moderator','member')),\n  target_user_id TEXT,\n  channel_id TEXT,\n  seq INTEGER,\n  message_id TEXT,\n  reason TEXT NOT NULL,\n  detail TEXT,\n  expires_at TEXT,\n  message_snapshot_json TEXT,\n  created_at TEXT NOT NULL\n)",
+        "CREATE INDEX group_governance_audit_recent ON group_governance_audit (created_at)",
+        "CREATE INDEX group_governance_audit_target ON group_governance_audit (target_user_id, created_at)",
+        "CREATE TABLE group_member_notices (\n  notice_id TEXT NOT NULL PRIMARY KEY,\n  user_id TEXT NOT NULL,\n  kind TEXT NOT NULL CHECK (kind IN (\n    'message_removed','message_held','timeout','kick','ban','social_suspended'\n  )),\n  reason TEXT NOT NULL,\n  expires_at TEXT,\n  appealable INTEGER NOT NULL DEFAULT 1 CHECK (appealable IN (0,1)),\n  channel_id TEXT,\n  seq INTEGER,\n  created_at TEXT NOT NULL\n)",
+        "CREATE INDEX group_member_notices_user ON group_member_notices (user_id, created_at)"
+      ]
+    },
+    {
+      "version": 15,
+      "sql": [
+        "CREATE TABLE group_message_reports (\n  message_id TEXT NOT NULL,\n  channel_id TEXT NOT NULL,\n  reporter_id TEXT NOT NULL,\n  report_id TEXT NOT NULL,\n  trust_tier TEXT NOT NULL CHECK (trust_tier IN ('new','standard','verified')),\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (message_id, reporter_id)\n)",
+        "CREATE INDEX group_message_reports_by_message ON group_message_reports (message_id)",
+        "CREATE TABLE group_report_counters (\n  reporter_id TEXT NOT NULL,\n  day TEXT NOT NULL,\n  count INTEGER NOT NULL CHECK (count >= 0),\n  PRIMARY KEY (reporter_id, day)\n)"
+      ]
+    },
+    {
+      "version": 16,
+      "sql": [
+        "ALTER TABLE group_profile ADD COLUMN approval_required INTEGER NOT NULL DEFAULT 0 CHECK (approval_required IN (0,1))",
+        "CREATE TABLE group_invite_links (\n  token TEXT NOT NULL PRIMARY KEY,\n  created_by TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  expires_at TEXT,\n  max_uses INTEGER CHECK (max_uses IS NULL OR max_uses >= 1),\n  uses INTEGER NOT NULL DEFAULT 0 CHECK (uses >= 0),\n  revoked_at TEXT\n)",
+        "CREATE INDEX group_invite_links_created ON group_invite_links (created_at DESC)",
+        "CREATE TABLE group_join_requests (\n  request_id TEXT NOT NULL PRIMARY KEY,\n  user_id TEXT NOT NULL,\n  link_token TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected')),\n  created_at TEXT NOT NULL,\n  decided_by TEXT,\n  decided_at TEXT\n)",
+        "CREATE UNIQUE INDEX group_join_requests_one_pending ON group_join_requests (user_id) WHERE status = 'pending'",
+        "CREATE INDEX group_join_requests_pending ON group_join_requests (created_at) WHERE status = 'pending'",
+        "CREATE TABLE group_invitations (\n  invitation_id TEXT NOT NULL PRIMARY KEY,\n  inviter_id TEXT NOT NULL,\n  invitee_id TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending','accepted','declined','revoked')),\n  created_at TEXT NOT NULL,\n  expires_at TEXT,\n  decided_at TEXT\n)",
+        "CREATE UNIQUE INDEX group_invitations_one_pending ON group_invitations (invitee_id) WHERE status = 'pending'",
+        "CREATE INDEX group_invitations_pending ON group_invitations (created_at) WHERE status = 'pending'",
+        "CREATE TABLE group_all_subscribers (\n  user_id TEXT NOT NULL PRIMARY KEY,\n  subscribed_at TEXT NOT NULL\n)",
+        "CREATE TABLE group_digest_queue (\n  user_id TEXT NOT NULL PRIMARY KEY,\n  window_started_at INTEGER NOT NULL,\n  message_count INTEGER NOT NULL DEFAULT 0 CHECK (message_count >= 0),\n  last_message_id TEXT NOT NULL,\n  last_channel_id TEXT NOT NULL,\n  last_seq INTEGER NOT NULL CHECK (last_seq >= 1),\n  last_at TEXT NOT NULL,\n  preview TEXT,\n  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),\n  next_attempt_at INTEGER NOT NULL\n)",
+        "CREATE INDEX group_digest_queue_due ON group_digest_queue (next_attempt_at)"
+      ]
+    },
+    {
+      "version": 17,
+      "sql": [
+        "ALTER TABLE group_channels ADD COLUMN deleted_at TEXT",
+        "CREATE INDEX group_channels_active ON group_channels (position, channel_id) WHERE deleted_at IS NULL"
+      ]
+    },
+    {
+      "version": 18,
+      "sql": [
+        "ALTER TABLE group_governance_audit ADD COLUMN operator_id TEXT",
+        "ALTER TABLE group_governance_audit ADD COLUMN via TEXT CHECK (via IS NULL OR via IN ('console','persona'))",
+        "CREATE INDEX group_governance_audit_operator ON group_governance_audit (operator_id, created_at)\n   WHERE operator_id IS NOT NULL"
+      ]
+    },
+    {
+      "version": 19,
+      "sql": [
+        "ALTER TABLE group_profile ADD COLUMN scam INTEGER NOT NULL DEFAULT 0 CHECK (scam IN (0,1))",
+        "ALTER TABLE group_profile ADD COLUMN impersonation INTEGER NOT NULL DEFAULT 0 CHECK (impersonation IN (0,1))",
+        "ALTER TABLE group_profile ADD COLUMN banned_at TEXT",
+        "ALTER TABLE group_profile ADD COLUMN banned_reason TEXT",
+        "ALTER TABLE group_profile ADD COLUMN banned_by TEXT",
+        "CREATE TABLE group_governance_audit_next (\n  audit_id TEXT NOT NULL PRIMARY KEY,\n  action TEXT NOT NULL CHECK (action IN (\n    'message_remove','message_hold','message_release','member_timeout','member_kick','member_ban','member_unban','slow_mode',\n    'group_flag','group_ban','group_unban'\n  )),\n  actor_id TEXT NOT NULL,\n  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('member','operator','system')),\n  actor_role TEXT CHECK (actor_role IS NULL OR actor_role IN ('owner','admin','moderator','member')),\n  operator_id TEXT,\n  via TEXT CHECK (via IS NULL OR via IN ('console','persona')),\n  target_user_id TEXT,\n  channel_id TEXT,\n  seq INTEGER,\n  message_id TEXT,\n  reason TEXT NOT NULL,\n  detail TEXT,\n  expires_at TEXT,\n  message_snapshot_json TEXT,\n  created_at TEXT NOT NULL\n)",
+        "INSERT INTO group_governance_audit_next\n    (audit_id, action, actor_id, actor_kind, actor_role, operator_id, via, target_user_id,\n     channel_id, seq, message_id, reason, detail, expires_at, message_snapshot_json, created_at)\n   SELECT audit_id, action, actor_id, actor_kind, actor_role, operator_id, via, target_user_id,\n     channel_id, seq, message_id, reason, detail, expires_at, message_snapshot_json, created_at\n   FROM group_governance_audit",
+        "DROP TABLE group_governance_audit",
+        "ALTER TABLE group_governance_audit_next RENAME TO group_governance_audit",
+        "CREATE INDEX group_governance_audit_recent ON group_governance_audit (created_at)",
+        "CREATE INDEX group_governance_audit_target ON group_governance_audit (target_user_id, created_at)",
+        "CREATE INDEX group_governance_audit_operator ON group_governance_audit (operator_id, created_at)\n   WHERE operator_id IS NOT NULL"
+      ]
+    },
+    {
+      "version": 20,
+      "sql": [
+        "ALTER TABLE group_profile ADD COLUMN redirect_group_id TEXT",
+        "ALTER TABLE group_profile ADD COLUMN redirect_name TEXT",
+        "CREATE TABLE group_platform_config (\n  id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),\n  blocked_terms_json TEXT NOT NULL,\n  link_hosts_json TEXT NOT NULL,\n  version INTEGER NOT NULL,\n  updated_at TEXT NOT NULL\n)",
+        "CREATE TABLE group_governance_audit_next (\n  audit_id TEXT NOT NULL PRIMARY KEY,\n  action TEXT NOT NULL CHECK (action IN (\n    'message_remove','message_hold','message_release','member_timeout','member_kick','member_ban','member_unban','slow_mode',\n    'group_flag','group_ban','group_unban','group_config','group_merge','group_moderator'\n  )),\n  actor_id TEXT NOT NULL,\n  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('member','operator','system')),\n  actor_role TEXT CHECK (actor_role IS NULL OR actor_role IN ('owner','admin','moderator','member')),\n  operator_id TEXT,\n  via TEXT CHECK (via IS NULL OR via IN ('console','persona')),\n  target_user_id TEXT,\n  channel_id TEXT,\n  seq INTEGER,\n  message_id TEXT,\n  reason TEXT NOT NULL,\n  detail TEXT,\n  expires_at TEXT,\n  message_snapshot_json TEXT,\n  created_at TEXT NOT NULL\n)",
+        "INSERT INTO group_governance_audit_next\n    (audit_id, action, actor_id, actor_kind, actor_role, operator_id, via, target_user_id,\n     channel_id, seq, message_id, reason, detail, expires_at, message_snapshot_json, created_at)\n   SELECT audit_id, action, actor_id, actor_kind, actor_role, operator_id, via, target_user_id,\n     channel_id, seq, message_id, reason, detail, expires_at, message_snapshot_json, created_at\n   FROM group_governance_audit",
+        "DROP TABLE group_governance_audit",
+        "ALTER TABLE group_governance_audit_next RENAME TO group_governance_audit",
+        "CREATE INDEX group_governance_audit_recent ON group_governance_audit (created_at)",
+        "CREATE INDEX group_governance_audit_target ON group_governance_audit (target_user_id, created_at)",
+        "CREATE INDEX group_governance_audit_operator ON group_governance_audit (operator_id, created_at)\n   WHERE operator_id IS NOT NULL"
+      ]
+    },
+    {
+      "version": 21,
+      "sql": [
+        "ALTER TABLE group_profile ADD COLUMN description TEXT CHECK (description IS NULL OR length(description) BETWEEN 1 AND 300)",
+        "ALTER TABLE group_profile ADD COLUMN icon_id TEXT"
+      ]
+    },
+    {
+      "version": 22,
+      "sql": [
+        "ALTER TABLE group_profile ADD COLUMN raid_auto_joins_minute INTEGER CHECK (raid_auto_joins_minute IS NULL OR raid_auto_joins_minute >= 0)",
+        "ALTER TABLE group_profile ADD COLUMN raid_auto_joins_prior_hour INTEGER CHECK (raid_auto_joins_prior_hour IS NULL OR raid_auto_joins_prior_hour >= 0)"
+      ]
+    },
+    {
+      "version": 23,
+      "sql": [
+        "CREATE TABLE group_governance_audit_next (\n  audit_id TEXT NOT NULL PRIMARY KEY,\n  action TEXT NOT NULL CHECK (action IN (\n    'message_remove','message_hold','message_release','member_timeout','member_untimeout','member_kick','member_ban','member_unban','slow_mode',\n    'group_flag','group_ban','group_unban','group_config','group_merge','group_moderator'\n  )),\n  actor_id TEXT NOT NULL,\n  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('member','operator','system')),\n  actor_role TEXT CHECK (actor_role IS NULL OR actor_role IN ('owner','admin','moderator','member')),\n  operator_id TEXT,\n  via TEXT CHECK (via IS NULL OR via IN ('console','persona')),\n  target_user_id TEXT,\n  channel_id TEXT,\n  seq INTEGER,\n  message_id TEXT,\n  reason TEXT NOT NULL,\n  detail TEXT,\n  expires_at TEXT,\n  message_snapshot_json TEXT,\n  created_at TEXT NOT NULL\n)",
+        "INSERT INTO group_governance_audit_next\n    (audit_id, action, actor_id, actor_kind, actor_role, operator_id, via, target_user_id,\n     channel_id, seq, message_id, reason, detail, expires_at, message_snapshot_json, created_at)\n   SELECT audit_id, action, actor_id, actor_kind, actor_role, operator_id, via, target_user_id,\n     channel_id, seq, message_id, reason, detail, expires_at, message_snapshot_json, created_at\n   FROM group_governance_audit",
+        "DROP TABLE group_governance_audit",
+        "ALTER TABLE group_governance_audit_next RENAME TO group_governance_audit",
+        "CREATE INDEX group_governance_audit_recent ON group_governance_audit (created_at)",
+        "CREATE INDEX group_governance_audit_target ON group_governance_audit (target_user_id, created_at)",
+        "CREATE INDEX group_governance_audit_operator ON group_governance_audit (operator_id, created_at)\n   WHERE operator_id IS NOT NULL"
+      ]
+    },
+    {
+      "version": 24,
+      "sql": [
+        "ALTER TABLE group_members ADD COLUMN social_suspended_until TEXT",
+        "ALTER TABLE group_governance_audit ADD COLUMN change_json TEXT"
+      ]
+    },
+    {
+      "version": 25,
+      "sql": ["ALTER TABLE group_platform_config ADD COLUMN template_json TEXT"]
+    },
+    {
+      "version": 26,
+      "sql": [
+        "CREATE TABLE outbox (\n    id TEXT PRIMARY KEY,\n    topic TEXT NOT NULL,\n    coalesce_key TEXT,\n    payload_json TEXT NOT NULL,\n    trace_json TEXT,\n    created_at INTEGER NOT NULL,\n    due_at INTEGER NOT NULL,\n    attempts INTEGER NOT NULL DEFAULT 0,\n    last_error TEXT,\n    dead_at INTEGER\n  )",
+        "CREATE INDEX outbox_due ON outbox (due_at) WHERE dead_at IS NULL",
+        "CREATE UNIQUE INDEX outbox_coalesce ON outbox (topic, coalesce_key)\n    WHERE coalesce_key IS NOT NULL AND dead_at IS NULL",
+        "INSERT INTO outbox (id, topic, coalesce_key, payload_json, trace_json, created_at, due_at, attempts)\n  SELECT 'v26-projection:' || target, 'group_projection', target, payload_json, NULL,\n    next_attempt_at, next_attempt_at, attempts\n  FROM projection_outbox",
+        "INSERT INTO outbox (id, topic, coalesce_key, payload_json, trace_json, created_at, due_at, attempts)\n  SELECT 'v26-mention:' || recipient_id || ':' || message_id, 'group_mention',\n    recipient_id || ':' || message_id,\n    json_object('recipientId', recipient_id, 'delivery', json(payload_json)), NULL,\n    next_attempt_at, next_attempt_at, attempts\n  FROM mention_outbox",
+        "DROP TABLE projection_outbox",
+        "DROP TABLE mention_outbox"
+      ]
+    },
+    {
+      "version": 27,
+      "sql": ["ALTER TABLE group_messages ADD COLUMN cashtags_json TEXT"]
+    }
+  ],
+  "wrangler": {
+    "testnet": [
+      {
+        "tag": "notification-v1",
+        "new_sqlite_classes": ["NotificationStream"]
+      },
+      {
+        "tag": "device-pairing-v1",
+        "new_sqlite_classes": ["PairingSession", "PhoneSignInbox"]
+      },
+      {
+        "tag": "social-v1",
+        "new_sqlite_classes": ["SocialChannel"]
+      },
+      {
+        "tag": "social-inbox-v1",
+        "new_sqlite_classes": ["SocialInbox"]
+      },
+      {
+        "tag": "social-direct-conversation-v1",
+        "renamed_classes": [
+          {
+            "from": "SocialChannel",
+            "to": "SocialDirectConversation"
+          }
+        ]
+      },
+      {
+        "tag": "social-group-v1",
+        "new_sqlite_classes": ["SocialGroup", "SocialGroupFanout"]
+      }
+    ],
+    "mainnet": [
+      {
+        "tag": "notification-v1",
+        "new_sqlite_classes": ["NotificationStream"]
+      },
+      {
+        "tag": "device-pairing-v1",
+        "new_sqlite_classes": ["PairingSession", "PhoneSignInbox"]
+      },
+      {
+        "tag": "social-v1",
+        "new_sqlite_classes": ["SocialChannel"]
+      },
+      {
+        "tag": "social-inbox-v1",
+        "new_sqlite_classes": ["SocialInbox"]
+      },
+      {
+        "tag": "social-direct-conversation-v1",
+        "renamed_classes": [
+          {
+            "from": "SocialChannel",
+            "to": "SocialDirectConversation"
+          }
+        ]
+      },
+      {
+        "tag": "social-group-v1",
+        "new_sqlite_classes": ["SocialGroup", "SocialGroupFanout"]
+      }
+    ],
+    "local": [
+      {
+        "tag": "notification-v1",
+        "new_sqlite_classes": ["NotificationStream"]
+      },
+      {
+        "tag": "device-pairing-v1",
+        "new_sqlite_classes": ["PairingSession", "PhoneSignInbox"]
+      },
+      {
+        "tag": "social-v1",
+        "new_sqlite_classes": ["SocialChannel"]
+      },
+      {
+        "tag": "social-inbox-v1",
+        "new_sqlite_classes": ["SocialInbox"]
+      },
+      {
+        "tag": "social-direct-conversation-v1",
+        "renamed_classes": [
+          {
+            "from": "SocialChannel",
+            "to": "SocialDirectConversation"
+          }
+        ]
+      },
+      {
+        "tag": "social-group-v1",
+        "new_sqlite_classes": ["SocialGroup", "SocialGroupFanout"]
+      }
+    ]
+  }
+}

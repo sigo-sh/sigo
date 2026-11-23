@@ -1,0 +1,262 @@
+{
+  "context": "pure-uikit-ios26.5-covered-area-control",
+  "next": false,
+  "drag": false,
+  "negativeControl": false,
+  "calibration": [
+    {
+      "event": "nativeTouch:0:195,756:UIButton",
+      "time": 467636562.76033336
+    },
+    {
+      "event": "nativeTouch:3:195,756:UIButton",
+      "time": 467636605.7770834
+    },
+    {
+      "event": "targetPress",
+      "time": 467636606.25200003
+    }
+  ],
+  "results": [
+    {
+      "gapMs": 50,
+      "pass": true,
+      "closeMs": 556.5392083525658,
+      "driver": "beginMs=467637301.37795836\ndownMs=467637341.6066667,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=467637463.544125\ndownMs=467637520.5172084,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=467637595.5691667\nelapsedMs=294.2265416495502",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 467636640.46583337
+        },
+        {
+          "time": 467637175.6059584,
+          "event": "didPresent"
+        },
+        {
+          "time": 467637415.2247084,
+          "event": "nativeTouch:0:195,500:UIView"
+        },
+        {
+          "time": 467637467.49479175,
+          "event": "nativeTouch:3:195,500:UIView"
+        },
+        {
+          "time": 467637468.0465417,
+          "event": "dismissRequested"
+        },
+        {
+          "time": 467637468.4113333,
+          "event": "customAnimatorRequested"
+        },
+        {
+          "time": 467637469.41066664,
+          "event": "willDismiss"
+        },
+        {
+          "time": 467637469.862375,
+          "event": "customAnimatorView:UIDropShadowView"
+        },
+        {
+          "time": 467637470.76825,
+          "event": "interactiveStart"
+        },
+        {
+          "event": "nativeTouch:0:195,756:UIButton",
+          "time": 467637534.6221667
+        },
+        {
+          "event": "nativeTouch:3:195,756:UIButton",
+          "time": 467637600.7575833
+        },
+        {
+          "event": "targetPress",
+          "time": 467637601.0280834
+        },
+        {
+          "event": "didDismiss",
+          "time": 467638025.949875
+        }
+      ]
+    },
+    {
+      "gapMs": 100,
+      "pass": true,
+      "closeMs": 561.176916718483,
+      "driver": "beginMs=467638961.18258333\ndownMs=467639002.5514167,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=467639122.215875\ndownMs=467639228.68741673,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=467639303.7343334\nelapsedMs=342.5826666643843",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 467638341.0977084
+        },
+        {
+          "event": "didPresent",
+          "time": 467638851.993875
+        },
+        {
+          "event": "nativeTouch:0:195,500:UIView",
+          "time": 467639065.48637503
+        },
+        {
+          "event": "nativeTouch:3:195,500:UIView",
+          "time": 467639124.1214584
+        },
+        {
+          "event": "dismissRequested",
+          "time": 467639124.47745836
+        },
+        {
+          "event": "customAnimatorRequested",
+          "time": 467639124.7232917
+        },
+        {
+          "event": "willDismiss",
+          "time": 467639125.27770835
+        },
+        {
+          "event": "customAnimatorView:UIDropShadowView",
+          "time": 467639125.5163334
+        },
+        {
+          "event": "interactiveStart",
+          "time": 467639126.24870837
+        },
+        {
+          "event": "nativeTouch:0:195,756:UIButton",
+          "time": 467639251.62075
+        },
+        {
+          "event": "nativeTouch:3:195,756:UIButton",
+          "time": 467639317.51025003
+        },
+        {
+          "event": "targetPress",
+          "time": 467639317.7891667
+        },
+        {
+          "event": "didDismiss",
+          "time": 467639686.45462507
+        }
+      ]
+    },
+    {
+      "gapMs": 300,
+      "pass": true,
+      "closeMs": 570.5696666836739,
+      "driver": "beginMs=467640640.372125\ndownMs=467640678.8407917,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=467640795.16008335\ndownMs=467641103.82145834,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=467641178.88475\nelapsedMs=538.5499583208002",
+      "events": [
+        {
+          "time": 467640008.379,
+          "event": "willPresent"
+        },
+        {
+          "event": "didPresent",
+          "time": 467640520.279375
+        },
+        {
+          "event": "nativeTouch:0:195,500:UIView",
+          "time": 467640739.58987504
+        },
+        {
+          "event": "nativeTouch:3:195,500:UIView",
+          "time": 467640797.6584167
+        },
+        {
+          "event": "dismissRequested",
+          "time": 467640797.99220836
+        },
+        {
+          "event": "customAnimatorRequested",
+          "time": 467640798.2120001
+        },
+        {
+          "event": "willDismiss",
+          "time": 467640798.7906667
+        },
+        {
+          "event": "customAnimatorView:UIDropShadowView",
+          "time": 467640799.0225417
+        },
+        {
+          "event": "interactiveStart",
+          "time": 467640799.6634167
+        },
+        {
+          "time": 467641118.0599584,
+          "event": "nativeTouch:0:195,756:UIButton"
+        },
+        {
+          "time": 467641184.09725004,
+          "event": "nativeTouch:3:195,756:UIButton"
+        },
+        {
+          "time": 467641184.36170834,
+          "event": "targetPress"
+        },
+        {
+          "time": 467641369.3603334,
+          "event": "didDismiss"
+        }
+      ]
+    },
+    {
+      "gapMs": 700,
+      "pass": true,
+      "closeMs": 572.0085417032242,
+      "driver": "beginMs=467642301.1776667\ndownMs=467642342.64829165,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=467642461.54312503\ndownMs=467643166.35025,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=467643240.8520417\nelapsedMs=939.7039583418518",
+      "events": [
+        {
+          "time": 467641678.879,
+          "event": "willPresent"
+        },
+        {
+          "event": "didPresent",
+          "time": 467642188.96116674
+        },
+        {
+          "event": "nativeTouch:0:195,500:UIView",
+          "time": 467642406.156875
+        },
+        {
+          "event": "nativeTouch:3:195,500:UIView",
+          "time": 467642464.4048334
+        },
+        {
+          "event": "dismissRequested",
+          "time": 467642464.8329167
+        },
+        {
+          "event": "customAnimatorRequested",
+          "time": 467642465.1035417
+        },
+        {
+          "event": "willDismiss",
+          "time": 467642465.721125
+        },
+        {
+          "event": "customAnimatorView:UIDropShadowView",
+          "time": 467642465.9921667
+        },
+        {
+          "event": "interactiveStart",
+          "time": 467642466.7304584
+        },
+        {
+          "time": 467643037.7296667,
+          "event": "didDismiss"
+        },
+        {
+          "time": 467643172.98179173,
+          "event": "nativeTouch:0:195,756:UIButton"
+        },
+        {
+          "time": 467643242.92550004,
+          "event": "nativeTouch:3:195,756:UIButton"
+        },
+        {
+          "time": 467643243.22487503,
+          "event": "targetPress"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,339 @@
+{
+  "data": {
+    "issue": {
+      "title": "Skill（技能）：所有者库、按需加载、bot 自写与 Routine 引用（PRD）",
+      "children": {
+        "nodes": [
+          {
+            "identifier": "SIGLA-2498",
+            "title": "照稿还原：Skill 全部界面（web + mobile）",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2496", "state": { "type": "backlog" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2495", "state": { "type": "backlog" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2494", "state": { "type": "backlog" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2493", "state": { "type": "backlog" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2491", "state": { "type": "backlog" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2497", "state": { "type": "backlog" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2497",
+            "title": "设计稿：Skill 库、详情与编辑器、聊天里的 skill 面、Routine 引用（web + mobile）",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-human" }] },
+            "inverseRelations": { "nodes": [] }
+          },
+          {
+            "identifier": "SIGLA-2496",
+            "title": "mobile 聊天与 Routine 的 skill 面：点名、Used skills、回执与确认卡、Routine 引用",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2488", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2492", "state": { "type": "backlog" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2490", "state": { "type": "backlog" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2483", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2495",
+            "title": "mobile Skill 库：库页、详情、编辑器、版本历史与导入导出",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2487", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2485", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2484", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2494",
+            "title": "官方 skill 与模板改造：四份官方方法、全员预置、复制为我的",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2492", "state": { "type": "backlog" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2493",
+            "title": "自动下单 Routine 的 skill 约束：只收可信、钉官方平台版本、闸第 5 条 unpinned_skill",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2488", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2492", "state": { "type": "backlog" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2492",
+            "title": "Routine 引用 skill：钉版本、封闭视图与预载、引用不可解析即不生效",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2484", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2482", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2491",
+            "title": "Skill 级联撤销与溯源面板",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2489", "state": { "type": "backlog" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2486", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2484", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2490",
+            "title": "bot 自写 skill 确认卡：bot 提议与污染 Run、写出后信任、卡上补目录描述",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2486", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2489", "state": { "type": "backlog" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2489",
+            "title": "bot 自写 skill：save_skill 自动写路径、回执与撤销、锁定与开关",
+            "state": { "name": "Backlog", "type": "backlog" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2481", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2484", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2488",
+            "title": "在场 skill：确认卡、回执与意图审计列出影响写入的 skill 版本",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2486", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2487",
+            "title": "Skill 上传导入与导出：zip / .skill、完整预览、单个与全部导出",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2484", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2486", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2486",
+            "title": "粘贴导入即不可信：版本信任、加载即污染、目录描述启用门与确定性扫描",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2482", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2481", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2485",
+            "title": "Skill 硬删：清线程副本、删号联动与删除确认",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2483", "state": { "type": "completed" } }
+                },
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2481", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2484",
+            "title": "Skill 版本历史、恢复与撤销、保留与库级配额",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2480", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2483",
+            "title": "所有者在输入框用 / 点名 skill（web）",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2480", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2482",
+            "title": "Skill 可见范围、调用方式与需要的连接门控",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2480", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2481",
+            "title": "Skill 目录折叠、read_skill 查询与参考资料、清理与压缩",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": { "identifier": "SIGLA-2480", "state": { "type": "completed" } }
+                }
+              ]
+            }
+          },
+          {
+            "identifier": "SIGLA-2480",
+            "title": "曳光弹：web 手写一份 skill，bot 在聊天里按描述读它照做",
+            "state": { "name": "Done", "type": "completed" },
+            "labels": { "nodes": [{ "name": "ready-for-agent" }] },
+            "inverseRelations": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}

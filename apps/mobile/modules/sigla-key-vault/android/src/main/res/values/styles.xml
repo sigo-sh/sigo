@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- 原生确认面（SIGLA-1503）：系统 DayNight，无标题栏；只在 API 30+ 拉起（金库入口先判版本）。 -->
+  <style name="SiglaSigningConfirmation" parent="@android:style/Theme.DeviceDefault.DayNight">
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowNoTitle">true</item>
+  </style>
+</resources>

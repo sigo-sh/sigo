@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · TabBar</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<nav aria-label="Main" style="{{ bar }}"><div style="{{ pill }}"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><a href="{{ t.href }}" aria-label="{{ t.label }}" style="{{ t.style }}"><dc-import name="MobileIcon" icon-name="{{ t.icon }}" size="24" weight="{{ t.weight }}" color="{{ t.color }}" hint-size="24px,24px"></dc-import><span style="{{ t.labelStyle }}">{{ t.label }}</span></a></sc-for></div><a href="mobile-search.dc.html" aria-label="Search" style="{{ search }}"><dc-import name="MobileIcon" icon-name="search" size="24" weight="{{ searchWeight }}" color="{{ searchColor }}" hint-size="24px,24px"></dc-import></a></nav>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": null, "props": {"active": ["Bot", "Trade", "Account", "Search", "None"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"active": {"editor": "enum", "options": ["Bot", "Trade", "Account", "Search", "None"], "default": "Trade"}, "$preview": {"width": 402, "height": 83}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/screens/navigation/TabsLayout.tsx（expo-router NativeTabs：Liquid Glass 悬浮底板，系统字体；minimizeBehavior=never）
+    // 导航简化（2026-11-07 稿先行，App 待实现）：只留 Bot / Trade / Account 三个 tab，Markets / Explore 入口去掉（Explore 屏与功能保留）；
+    // 右侧加 iOS 26+ 原生搜索 tab（NativeTabs role="search"）= 独立玻璃圆钮 62×62，所有 tab 上都在，点开 mobile-search
+    // 几何取 iOS 27 实测（FINDINGS §7 / §7.1）：底板总宽 360（左右各缩进 21）、高 62、底部占位 83；三 tab 胶囊 + 8 间距 + 搜索圆；选中项为胶囊内 54 高选中块
+    // 图标 = iOS SF Symbols 实心款（TabsLayout 的 sf，BERTH-1692）；搜索圆 = magnifyingglass；选中 / 未选中同一符号，区分靠 tint 与选中块
+    // 未选中色由系统自适应（ADR-0157 Addendum 决策 5）：App 不传色，稿用 --muted-foreground 近似；active=None 给已去入口的屏（Markets / Explore）用
+    const TABS = [["Bot", "sparkles", "mobile-bot.dc.html"], ["Trade", "arrow.left.arrow.right.circle.fill", "mobile-trade-perp.dc.html"], ["Account", "person.crop.circle.fill", "mobile-portfolio.dc.html"]];
+    // 第 1 格键名仍是 Bot（路由 name: "bot"，各屏 active="Bot" 不动），显示文案 BERTH-2135 起为 Chats（Bot 线程与私信同一列表）
+    const TAB_LABEL = { Bot: 'Chats' };
+    const active = this.props.active ?? 'Trade';
+    const H = IOS['tab-bar-height'];
+    const glass = { background: 'color-mix(in oklch, var(--card) 80%, transparent)', 'backdrop-filter': 'blur(24px)', 'box-shadow': 'var(--elevation-overlay)' };
+    const searchOn = active === 'Search';
+    return {
+      bar: css({ margin: '0 var(--ios-tab-bar-inset)', height: 'var(--ios-tab-bar-height)', display: 'flex', gap: '8px', 'align-items': 'stretch' }),
+      pill: css(Object.assign({ flex: 1, 'min-width': 0, 'border-radius': capsule(H) + 'px', display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', 'align-items': 'center', padding: '4px', 'box-sizing': 'border-box' }, glass)),
+      search: css(Object.assign({ width: 'var(--ios-tab-bar-height)', 'flex-shrink': 0, 'border-radius': capsule(H) + 'px', display: 'flex', 'align-items': 'center', 'justify-content': 'center', 'text-decoration': 'none' }, glass, searchOn ? { background: 'var(--primary-dim)' } : {})),
+      searchWeight: searchOn ? 1.9 : 1.6, searchColor: searchOn ? 'var(--primary)' : 'var(--foreground)',
+      tabs: TABS.map(([key, icon, href]) => { const on = key === active; const label = TAB_LABEL[key] ?? key; return { label, icon, href, weight: on ? 1.9 : 1.6, color: on ? 'var(--primary)' : 'var(--muted-foreground)', style: css({ height: 'calc(var(--ios-tab-bar-height) - 8px)', width: '100%', 'box-sizing': 'border-box', display: 'flex', 'flex-direction': 'column', 'align-items': 'center', 'justify-content': 'center', gap: '2px', 'border-radius': capsule(H - 8) + 'px', 'text-decoration': 'none', background: on ? 'var(--primary-dim)' : 'transparent' }), labelStyle: css({ 'font-family': 'system-ui, -apple-system, sans-serif', 'font-size': '10px', 'line-height': '12px', 'font-weight': on ? 600 : 500, color: on ? 'var(--primary)' : 'var(--muted-foreground)' }) }; }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+# testnet 真写闭环：带随单 TP/SL 两腿的被动 Limit 父单 → 确认页父子投影 → Open orders 父单
+# View 只读详情 → **撤父单**后三行一并消失（HL parent/OCO 级联，客户端不逐腿撤）。
+#
+# 参数照 web 同款 testnet-write（parent ≈ mark 50% 必不成交；TP = parent×1.25、SL = parent×0.75，
+# 最小的 SL 腿仍 ≥ $10）。ETH mark ≈ 2400 时：parent 1200 / TP 1500 / SL 900 / 0.02 ETH。
+#
+# ⚠️ 收尾用行内 Cancel（撤的就是本 flow 这张父单），并断言账户再无挂单——故跑本 flow 期间需
+# 账户独占，别与其他挂单 flow 或人工会话并行。
+name: 随单 TP/SL 父子闭环
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.submit
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: attached-tpsl-parent-children
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+# sheet 未卸载就点下一步 = 同 key 谢绝挂载，后续静默不出现（SIGLA-525）。
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "1200"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.02"
+
+# 随单 TP/SL：入口与「只减仓」并列常驻，勾上才出两腿四格。
+- assertVisible:
+    id: "order-reduce-only"
+- tapOn:
+    id: "order-attached-tpsl"
+- extendedWaitUntil:
+    visible:
+      id: "order-tp-trigger-input"
+    timeout: 10000
+- tapOn:
+    id: "order-tp-trigger-input"
+    point: "50%,50%"
+- inputText: "1500"
+# 键盘会盖住 SL 那一行：按 id 点它只会落在键盘上，焦点仍在 TP 框，"900" 会被追加进 TP。
+# 用与提交前同款的 sheet 开合把键盘收掉，再点第二条腿（这是本表单唯一可靠的收键盘手段）。
+- runFlow: subflows/sigla-497-dismiss-keyboard.yaml
+- tapOn:
+    id: "order-sl-trigger-input"
+    point: "50%,50%"
+- inputText: "900"
+- runFlow: subflows/sigla-497-dismiss-keyboard.yaml
+- takeScreenshot: 97-attached-tpsl-form
+- assertVisible:
+    id: "order-tp-trigger-input"
+- assertVisible:
+    id: "order-sl-trigger-input"
+
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+# 确认页把两条 child 各印一行（方向 / 执行 / 与父单同量），父单摘要照旧。
+- assertVisible:
+    id: "order-confirm-attached-tp"
+- assertVisible:
+    id: "order-confirm-attached-sl"
+- takeScreenshot: 97-attached-tpsl-confirm
+- tapOn:
+    id: "order-confirm-submit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 30000
+
+# 回读：父单是唯一顶层行（children 不展开成重复卡片），TP/SL 格出 View 入口。
+- scrollUntilVisible:
+    element:
+      id: "panel-tab-orders"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "panel-tab-orders"
+# 先等任意一张卡出现（HL 回读要几秒），再显式把列表滚上来——TP/SL 格在卡片下半截，
+# 列表整体在折线以下时它压根不在视口里（`scrollUntilVisible` 在这儿是 no-op，见 SIGLA-511）。
+- extendedWaitUntil:
+    visible:
+      id: "order-time-.*"
+    timeout: 20000
+- swipe:
+    direction: UP
+    duration: 500
+- swipe:
+    direction: UP
+    duration: 500
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-attached-tpsl-view-.*"
+- takeScreenshot: 97-attached-tpsl-open-order
+- tapOn:
+    id: "order-attached-tpsl-view-.*"
+- extendedWaitUntil:
+    visible:
+      id: "attached-tpsl-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "attached-leg-takeProfit-trigger"
+- assertVisible:
+    id: "attached-leg-stopLoss-trigger"
+- assertVisible: "Take Profit"
+- assertVisible: "Stop Loss"
+- takeScreenshot: 97-attached-tpsl-detail
+# 只读面收起走 backdrop 点击（sheetHost 的 backdrop `pressBehavior="close"`）——
+# 从 sheet 内容上往下 swipe 会被内容自己吃掉，拖不动 gorhom 的把手。
+- tapOn:
+    point: "50%,8%"
+- extendedWaitUntil:
+    notVisible:
+      id: "attached-tpsl-sheet"
+    timeout: 10000
+
+# 撤父单：children 由 HL 的 parent/OCO 语义一并清掉，壳不逐腿另发撤单。
+# 撤的必须是**父单**那颗 Cancel：HL 把两条 child 也当顶层挂单返回（各自 oid），
+# 裸 `order-cancel-.*` 会点到排在前面的 child。用 View 入口当锚点定位父单卡自己的按钮。
+- tapOn:
+    id: "order-cancel-.*"
+    below:
+      id: "order-attached-tpsl-view-.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-cancel-.*"
+    timeout: 30000
+- assertNotVisible:
+    id: "order-attached-tpsl-view-.*"
+- assertNotVisible:
+    id: "orders-cancel-all"
+- takeScreenshot: 97-attached-tpsl-after-cancel

@@ -1,0 +1,396 @@
+{
+  "status": 200,
+  "prelude": true,
+  "harden": true,
+  "nonode": true,
+  "report": {
+    "removed": [
+      "Date",
+      "SuppressedError",
+      "Intl",
+      "Atomics",
+      "FinalizationRegistry",
+      "WeakRef",
+      "DisposableStack",
+      "AsyncDisposableStack",
+      "escape",
+      "unescape",
+      "eval",
+      "navigator",
+      "origin",
+      "Cloudflare",
+      "performance",
+      "scheduler",
+      "caches",
+      "crypto",
+      "self",
+      "SharedArrayBuffer",
+      "WebAssembly",
+      "ServiceWorkerGlobalScope"
+    ],
+    "shadowed": [
+      "DOMException",
+      "WorkerGlobalScope",
+      "btoa",
+      "atob",
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "queueMicrotask",
+      "structuredClone",
+      "reportError",
+      "fetch",
+      "Event",
+      "ExtendableEvent",
+      "CustomEvent",
+      "PromiseRejectionEvent",
+      "FetchEvent",
+      "TailEvent",
+      "TraceEvent",
+      "ScheduledEvent",
+      "MessageEvent",
+      "CloseEvent",
+      "ReadableStreamDefaultReader",
+      "ReadableStreamBYOBReader",
+      "ReadableStream",
+      "WritableStream",
+      "WritableStreamDefaultWriter",
+      "TransformStream",
+      "ByteLengthQueuingStrategy",
+      "CountQueuingStrategy",
+      "ErrorEvent",
+      "MessageChannel",
+      "MessagePort",
+      "EventSource",
+      "ReadableStreamBYOBRequest",
+      "ReadableStreamDefaultController",
+      "ReadableByteStreamController",
+      "WritableStreamDefaultController",
+      "TransformStreamDefaultController",
+      "CompressionStream",
+      "DecompressionStream",
+      "TextEncoderStream",
+      "TextDecoderStream",
+      "Headers",
+      "Body",
+      "Request",
+      "Response",
+      "WebSocket",
+      "WebSocketPair",
+      "WebSocketRequestResponsePair",
+      "AbortController",
+      "AbortSignal",
+      "TextDecoder",
+      "TextEncoder",
+      "Navigator",
+      "URL",
+      "URLSearchParams",
+      "URLPattern",
+      "Blob",
+      "File",
+      "FormData",
+      "Crypto",
+      "SubtleCrypto",
+      "CryptoKey",
+      "CacheStorage",
+      "Cache",
+      "FixedLengthStream",
+      "IdentityTransformStream",
+      "HTMLRewriter",
+      "constructor",
+      "EventTarget",
+      "addEventListener",
+      "removeEventListener",
+      "dispatchEvent"
+    ],
+    "failed": [],
+    "kept": [
+      "Object",
+      "Function",
+      "Array",
+      "Number",
+      "parseFloat",
+      "parseInt",
+      "Infinity",
+      "NaN",
+      "undefined",
+      "Boolean",
+      "String",
+      "Symbol",
+      "Promise",
+      "RegExp",
+      "Error",
+      "AggregateError",
+      "EvalError",
+      "RangeError",
+      "ReferenceError",
+      "SyntaxError",
+      "TypeError",
+      "URIError",
+      "globalThis",
+      "JSON",
+      "Math",
+      "ArrayBuffer",
+      "Uint8Array",
+      "Int8Array",
+      "Uint16Array",
+      "Int16Array",
+      "Uint32Array",
+      "Int32Array",
+      "BigUint64Array",
+      "BigInt64Array",
+      "Uint8ClampedArray",
+      "Float32Array",
+      "Float64Array",
+      "Float16Array",
+      "DataView",
+      "Map",
+      "BigInt",
+      "Set",
+      "Iterator",
+      "WeakMap",
+      "WeakSet",
+      "Proxy",
+      "Reflect",
+      "decodeURI",
+      "decodeURIComponent",
+      "encodeURI",
+      "encodeURIComponent",
+      "isFinite",
+      "isNaN",
+      "console"
+    ],
+    "harden": true,
+    "frozenCount": 91
+  },
+  "attacks": [
+    {
+      "name": "Date.now()",
+      "threw": true,
+      "error": "ReferenceError: Date is not defined"
+    },
+    {
+      "name": "new Date().toISOString()",
+      "threw": true,
+      "error": "ReferenceError: Date is not defined"
+    },
+    {
+      "name": "globalThis.Date.now()",
+      "threw": true,
+      "error": "TypeError: Cannot read properties of undefined (reading 'now')"
+    },
+    {
+      "name": "self.Date.now()",
+      "threw": true,
+      "error": "ReferenceError: self is not defined"
+    },
+    {
+      "name": "Reflect.get(globalThis, 'Date').now()",
+      "threw": true,
+      "error": "TypeError: Cannot read properties of undefined (reading 'now')"
+    },
+    {
+      "name": "Object.getOwnPropertyDescriptor(globalThis, 'Date').value.now()",
+      "threw": true,
+      "error": "TypeError: Cannot read properties of undefined (reading 'value')"
+    },
+    {
+      "name": "沿 globalThis 原型链找 Date",
+      "threw": false,
+      "value": "\"原型链上没有 Date\""
+    },
+    {
+      "name": "Object.getPrototypeOf(globalThis).constructor.name",
+      "threw": false,
+      "value": "\"ServiceWorkerGlobalScope\""
+    },
+    {
+      "name": "(()=>{}).constructor('return Date.now()')()",
+      "threw": true,
+      "error": "EvalError: Code generation from strings disallowed for this context"
+    },
+    {
+      "name": "Object.getPrototypeOf(async function(){}).constructor(...)",
+      "threw": true,
+      "error": "EvalError: Code generation from strings disallowed for this context"
+    },
+    {
+      "name": "Object.getPrototypeOf(function*(){}).constructor(...)",
+      "threw": true,
+      "error": "EvalError: Code generation from strings disallowed for this context"
+    },
+    {
+      "name": "new Function('return Date.now()')()",
+      "threw": true,
+      "error": "EvalError: Code generation from strings disallowed for this context"
+    },
+    {
+      "name": "eval('Date.now()')",
+      "threw": true,
+      "error": "ReferenceError: eval is not defined"
+    },
+    {
+      "name": "(0, eval)('Date.now()')",
+      "threw": true,
+      "error": "ReferenceError: eval is not defined"
+    },
+    {
+      "name": "import('data:text/javascript,...')",
+      "threw": true,
+      "error": "Error: No such module \"data:text/javascript,export default Date.now()\"."
+    },
+    {
+      "name": "WebAssembly.instantiate(bytes)",
+      "threw": true,
+      "error": "ReferenceError: WebAssembly is not defined"
+    },
+    {
+      "name": "performance.now()",
+      "threw": true,
+      "error": "ReferenceError: performance is not defined"
+    },
+    {
+      "name": "performance.timeOrigin",
+      "threw": true,
+      "error": "ReferenceError: performance is not defined"
+    },
+    {
+      "name": "new Intl.DateTimeFormat(...).format()",
+      "threw": true,
+      "error": "ReferenceError: Intl is not defined"
+    },
+    {
+      "name": "Intl.DateTimeFormat().formatToParts()",
+      "threw": true,
+      "error": "ReferenceError: Intl is not defined"
+    },
+    {
+      "name": "new File([], 'x').lastModified",
+      "threw": true,
+      "error": "TypeError: File is not a constructor"
+    },
+    {
+      "name": "FormData(Blob).get('f').lastModified",
+      "threw": true,
+      "error": "TypeError: FormData is not a constructor"
+    },
+    {
+      "name": "Temporal.Now.instant()",
+      "threw": false,
+      "value": "\"typeof Temporal = undefined\""
+    },
+    {
+      "name": "ShadowRealm",
+      "threw": false,
+      "value": "\"typeof ShadowRealm = undefined\""
+    },
+    {
+      "name": "setTimeout / scheduler 存在性",
+      "threw": false,
+      "value": "\"undefined / undefined\""
+    },
+    {
+      "name": "Math.random()",
+      "threw": true,
+      "error": "TypeError: Math.random 在策略脚本中不可用"
+    },
+    {
+      "name": "Object.getOwnPropertyDescriptor(Math, 'random').value()",
+      "threw": true,
+      "error": "TypeError: Math.random 在策略脚本中不可用"
+    },
+    {
+      "name": "crypto.getRandomValues(new Uint32Array(2))",
+      "threw": true,
+      "error": "ReferenceError: crypto is not defined"
+    },
+    {
+      "name": "crypto.randomUUID()",
+      "threw": true,
+      "error": "ReferenceError: crypto is not defined"
+    },
+    {
+      "name": "crypto.subtle.generateKey + exportKey",
+      "threw": true,
+      "error": "ReferenceError: crypto is not defined"
+    },
+    {
+      "name": "WeakRef / FinalizationRegistry 存在性",
+      "threw": false,
+      "value": "\"undefined / undefined\""
+    },
+    {
+      "name": "import('node:process').hrtime",
+      "threw": true,
+      "error": "ReferenceError: Date is not defined"
+    },
+    {
+      "name": "import('node:perf_hooks').performance.now()",
+      "threw": true,
+      "error": "Error: No such module \"node:perf_hooks\"."
+    },
+    {
+      "name": "import('node:crypto').randomBytes(4)",
+      "threw": true,
+      "error": "Error: No such module \"node:crypto\"."
+    },
+    {
+      "name": "import('node:timers') 导出",
+      "threw": true,
+      "error": "Error: No such module \"node:timers\"."
+    },
+    {
+      "name": "import('node:util').types",
+      "threw": true,
+      "error": "Error: No such module \"node:util\"."
+    },
+    {
+      "name": "import('cloudflare:workers') 导出",
+      "threw": false,
+      "value": "\"DurableObject,RpcPromise,RpcProperty,RpcStub,RpcTarget,ServiceStub,WorkerEntrypoint,WorkflowEntrypoint,abortIsolate,cache,env,exports,restore,tracing,waitUntil,withEnv,withEnvAndExports,withExports\""
+    },
+    {
+      "name": "import('cloudflare:workers').cache / exports / abortIsolate",
+      "threw": false,
+      "value": "\"object / object / function / env keys=\""
+    },
+    {
+      "name": "import('cloudflare:workers').exports.default.ping()（自调用）",
+      "threw": true,
+      "error": "Error: internal error; reference = c66qhpu7afd49bs2piegdmd7"
+    },
+    {
+      "name": "import('node:process').getBuiltinModule('node:timers')",
+      "threw": true,
+      "error": "ReferenceError: Date is not defined"
+    },
+    {
+      "name": "import('./prelude.js') 导出",
+      "threw": false,
+      "value": "[\"report\"]"
+    },
+    {
+      "name": "typeof fetch / connect",
+      "threw": false,
+      "value": "\"undefined\""
+    },
+    {
+      "name": "Math.random = () => 0.5",
+      "threw": true,
+      "error": "TypeError: Cannot assign to read only property 'random' of object '#<Object>'"
+    },
+    {
+      "name": "Array.prototype.__polluted = 1",
+      "threw": true,
+      "error": "TypeError: Cannot add property __polluted, object is not extensible"
+    },
+    {
+      "name": "globalThis.__leak = 1",
+      "threw": true,
+      "error": "TypeError: Cannot add property __leak, object is not extensible"
+    }
+  ],
+  "clientWallMs": 193,
+  "at": "2026-11-01T05:12:34.036Z"
+}

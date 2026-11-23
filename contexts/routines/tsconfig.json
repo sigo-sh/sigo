@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "@sigla/typescript-config/library.json",
+  "compilerOptions": {
+    // 全层 React-free（运行目标 = Worker / 两壳的纯逻辑）；DOM lib 为类型检查经 `@sigla/shared-kernel/server` 带进来的 kernel 源码。
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "rootDir": "./src",
+    "outDir": "./dist"
+  },
+  "include": ["src", "src/**/*.json"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/__fixtures__/**"]
+}

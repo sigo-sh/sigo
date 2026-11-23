@@ -1,0 +1,43 @@
+{
+  "name": "@sigla/observability",
+  "version": "0.0.0",
+  "description": "Sentry 错误上报的单点：白名单脱敏、用户 id 哈希、SDK 选项与跨 Worker trace 载体（ADR-0317）。",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts",
+    "./build": {
+      "types": "./src/buildGuard.d.mts",
+      "default": "./src/buildGuard.mjs"
+    },
+    "./cloudflare": "./src/cloudflare.ts",
+    "./electron": "./src/electron.ts",
+    "./react-native": "./src/reactNative.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "lint": "node ../../scripts/workspace-lint.mjs",
+    "test": "vitest run",
+    "check-types": "node ../../scripts/workspace-check-types.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.8.0",
+    "@sentry/cloudflare": "^11.13.0",
+    "@sentry/core": "^11.13.0",
+    "@sentry/electron": "8.4.0",
+    "@sentry/react": "^11.13.0",
+    "@sentry/react-native": "~8.28.1"
+  },
+  "peerDependencies": {
+    "react": "*"
+  },
+  "devDependencies": {
+    "@sigla/typescript-config": "workspace:*",
+    "@sigla/vitest-config": "workspace:*",
+    "vitest": "^4.1.9"
+  }
+}

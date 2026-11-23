@@ -1,0 +1,19 @@
+{
+  "generatedBy": "viem@2.51.3",
+  "attesterPrivateKey": "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
+  "attester": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "request": {
+    "venue": "hl",
+    "network": "testnet",
+    "master": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+    "agentAddress": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+    "kind": "activate",
+    "agentName": "sigla-bot valid_until 1800432060000",
+    "validUntil": 1800432060000,
+    "issuedAt": 1792656060000,
+    "expiresAt": 1792656660000,
+    "requestId": "0b0f6d3e-3c7c-4f5e-9d63-7a9b0c2f4e11"
+  },
+  "digest": "0xedef6a7a2652c85dca428ce7bba782470a8da9ba5ee1812106c50dfc5e029e7f",
+  "attestation": "0x1ceacd94a86bac9e7a0cc98dcfaffca27dbc031cfa4c2d07489801849aa5fb2b742594f3a3aac4daa341b8d60085cea4e2f860a21363a62d70dc7697e175e9391c"
+}

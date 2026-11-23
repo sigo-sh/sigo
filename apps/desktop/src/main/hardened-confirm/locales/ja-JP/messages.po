@@ -1,0 +1,250 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-10 19:45+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: ja-JP\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:142
+msgid "{botName} wants to do this on your computer"
+msgstr "{botName} がコンピュータでこの操作をしようとしています"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:67
+msgid "{count, plural, one {Running # background command} other {Running # background commands}}"
+msgstr "{count, plural, one {# 件のバックグラウンドコマンドを実行中} other {# 件のバックグラウンドコマンドを実行中}}"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:56
+msgid "{source} is using this computer"
+msgstr "{source} がこのコンピュータを使用中です"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:102
+msgid "{summary} · {minutes} min"
+msgstr "{summary} · {minutes} 分"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:59
+msgid "Action type"
+msgstr "操作の種類"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:217
+msgid "Add"
+msgstr "追加"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:195
+msgid "Add {deviceName} as an approval phone?"
+msgstr "{deviceName} を承認用スマートフォンとして追加しますか？"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:104
+msgid "After this, the bot won't ask you before doing anything on this computer, including deleting files, running commands, posting on web pages, and sending messages or clicking buttons in apps you allowed. Exchange and wallet websites stay view-only, and Sigla's trading keys stay out of its reach."
+msgstr "今後、Bot はこのコンピュータ上で何をするときも確認しなくなります。ファイルの削除、コマンドの実行、ウェブページへの投稿、許可したアプリでのメッセージ送信やボタン操作も含まれます。取引所とウォレットのサイトは引き続き閲覧のみで、Sigla の取引キーには引き続きアクセスできません。"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:78
+msgid "Allow Bot to use this computer"
+msgstr "Bot にこのコンピュータの使用を許可"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:154
+msgid "Allow once"
+msgstr "今回のみ許可"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:92
+msgid "Background commands"
+msgstr "バックグラウンドコマンド"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:63
+msgid "Bot can’t use this computer"
+msgstr "Bot はこのコンピュータを使用できません"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:37
+msgid "Bot is not using this computer"
+msgstr "Bot はこのコンピュータを使用していません"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:45
+msgid "Bot is using this computer"
+msgstr "Bot がこのコンピュータを使用中です"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:20
+msgid "Browser"
+msgstr "ブラウザ"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:131
+msgid "Cancel"
+msgstr "キャンセル"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:249
+msgid "Click directly with your mouse."
+msgstr "マウスで直接クリックしてください。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:24
+msgid "Command"
+msgstr "コマンド"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:41
+msgid "Command line"
+msgstr "コマンドライン"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:116
+msgid "Commands can still use API keys stored on this computer, including exchange API keys that can move funds."
+msgstr "コマンドはこのコンピュータに保存された API キー（資金を移動できる取引所の API キーを含む）を引き続き使用できます。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:39
+msgid "Content"
+msgstr "内容"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:130
+msgid "Deny"
+msgstr "拒否"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:33
+msgid "Element"
+msgstr "要素"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:241
+msgid "Expires in {time}"
+msgstr "残り {time}"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:22
+msgid "Files"
+msgstr "ファイル"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:255
+msgid "If you use a screen reader or remote control, approve on your phone."
+msgstr "スクリーンリーダーやリモート操作を使っている場合は、スマートフォンで承認してください。"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:95
+msgid "Keeping this computer awake"
+msgstr "このコンピュータのスリープを防止中"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:75
+msgid "Not connected to Sigla"
+msgstr "Sigla に接続されていません"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:90
+msgid "Open Sigla"
+msgstr "Sigla を開く"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:37
+msgid "Path"
+msgstr "パス"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:74
+msgid "Recent activity…"
+msgstr "最近のアクティビティ…"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:49
+msgid "Routine “{routine}” is using this computer"
+msgstr "Routine「{routine}」がこのコンピュータを使用中"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:74
+msgid "Runs in the background for up to 6 hours."
+msgstr "バックグラウンドで最長 6 時間実行します。"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:76
+msgid "Stop"
+msgstr "停止"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:110
+msgid "Stop all background commands"
+msgstr "すべてのバックグラウンドコマンドを停止"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:108
+msgid "Stop this command"
+msgstr "このコマンドを停止"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:35
+msgid "Text to enter"
+msgstr "入力するテキスト"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:167
+msgid "The current request will also be allowed."
+msgstr "現在のリクエストも許可されます。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:88
+msgid "This conversation has read outside content. This request may have been prompted by a web page or file."
+msgstr "この会話は外部のコンテンツを読み込んでいます。このリクエストはウェブページやファイルによって誘導された可能性があります。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:205
+msgid "This phone will be able to approve or deny what the bot does on this computer."
+msgstr "このスマートフォンで、このコンピュータ上の Bot の操作を承認または拒否できるようになります。"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:178
+msgid "Trust and allow"
+msgstr "信頼して許可"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:83
+#: src/main/hardened-confirm/confirmText.ts:133
+msgid "Trust this computer"
+msgstr "このコンピュータを信頼"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:136
+msgid "Trust this computer?"
+msgstr "このコンピュータを信頼しますか？"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:85
+msgid "Trusted — actions run without asking"
+msgstr "信頼済み — 確認なしで実行"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:31
+msgid "URL"
+msgstr "URL"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:43
+msgid "Working directory"
+msgstr "作業ディレクトリ"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:53
+msgid "Your request"
+msgstr "あなたのリクエスト"

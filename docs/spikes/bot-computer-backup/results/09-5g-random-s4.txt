@@ -1,0 +1,14 @@
+== 5g-random-s4 (s4) 2026-11-09T12:16:07Z
+-- before
+{"exitCode":0,"ms":4285,"stdout":"content 3e71520c890b8ab73e30edff1195d2cc86e979f467b2d2681ce1dc78eb7a3b94\nmeta 57b9df13119355d1db04445cf4fba13f1a570bd792d322c0f0aaa7bed2f8449a\nentries 2331 bytes 5376901162\n/dev/vdb       20000002048 5454209024 14458183680  28% /\n"}
+-- backup
+{"id":"ecf4462f","op":"backup","startedAt":1794226572771,"result":{"id":"00c0e0ee-fb1c-4ef7-a86d-f992a2b3264d","dir":"/workspace","size":5377560965,"sha256":"087251b8464a10a28fc9e517971e6fc6bffe3fc98daadb00b91508cf4e65fa61","format":"tar+zstd/1","name":"5g-random-s4"},"endedAt":1794226614861,"ms":42090}
+-- destroy
+{"ms":936,"running":false}
+-- start
+{"readyMs":130,"totalMs":147}
+{"exitCode":0,"ms":37,"stdout":"0\n/dev/vdb       20000002048 61317120 19835084800   1% /\n"}
+-- restore
+{"id":"7d0dbf99","op":"restore","startedAt":1794226621586,"result":{"restored":"00c0e0ee-fb1c-4ef7-a86d-f992a2b3264d"},"endedAt":1794226687480,"ms":65894}
+-- after
+{"exitCode":0,"ms":4446,"stdout":"content 3e71520c890b8ab73e30edff1195d2cc86e979f467b2d2681ce1dc78eb7a3b94\nmeta 57b9df13119355d1db04445cf4fba13f1a570bd792d322c0f0aaa7bed2f8449a\nentries 2331 bytes 5376901162\n/dev/vdb       20000002048 5453164544 14458736640  28% /\n"}

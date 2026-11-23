@@ -1,0 +1,167 @@
+{
+  "queriedAt": "2026-11-01T05:28:08.871Z",
+  "windows": {
+    "billing-A.json": {
+      "filter": {
+        "datetimeMinute": "2026-11-01T05:20:00Z"
+      },
+      "result": {
+        "data": {
+          "viewer": {
+            "accounts": [
+              {
+                "workersInvocationsByOwnerAndScriptGroups": [
+                  {
+                    "sum": {
+                      "cpuTimeUs": 350,
+                      "requests": 5
+                    },
+                    "uniq": {
+                      "distinctDynamicWorkerCount": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "errors": null
+      }
+    },
+    "billing-B.json": {
+      "filter": {
+        "datetimeMinute": "2026-11-01T05:21:00Z"
+      },
+      "result": {
+        "data": {
+          "viewer": {
+            "accounts": [
+              {
+                "workersInvocationsByOwnerAndScriptGroups": [
+                  {
+                    "sum": {
+                      "cpuTimeUs": 712,
+                      "requests": 3
+                    },
+                    "uniq": {
+                      "distinctDynamicWorkerCount": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "errors": null
+      }
+    },
+    "billing-C.json": {
+      "filter": {
+        "datetimeMinute": "2026-11-01T05:22:00Z"
+      },
+      "result": {
+        "data": {
+          "viewer": {
+            "accounts": [
+              {
+                "workersInvocationsByOwnerAndScriptGroups": [
+                  {
+                    "sum": {
+                      "cpuTimeUs": 1086,
+                      "requests": 3
+                    },
+                    "uniq": {
+                      "distinctDynamicWorkerCount": 3
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "errors": null
+      }
+    },
+    "billing-D.json": {
+      "filter": {
+        "datetimeMinute": "2026-11-01T05:23:00Z"
+      },
+      "result": {
+        "data": {
+          "viewer": {
+            "accounts": [
+              {
+                "workersInvocationsByOwnerAndScriptGroups": [
+                  {
+                    "sum": {
+                      "cpuTimeUs": 2570,
+                      "requests": 9
+                    },
+                    "uniq": {
+                      "distinctDynamicWorkerCount": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "errors": null
+      }
+    },
+    "billing-E.json": {
+      "filter": {
+        "datetimeMinute": "2026-11-01T05:24:00Z"
+      },
+      "result": {
+        "data": {
+          "viewer": {
+            "accounts": [
+              {
+                "workersInvocationsByOwnerAndScriptGroups": [
+                  {
+                    "sum": {
+                      "cpuTimeUs": 13473070,
+                      "requests": 27
+                    },
+                    "uniq": {
+                      "distinctDynamicWorkerCount": 7
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "errors": null
+      }
+    }
+  },
+  "day": {
+    "filter": {
+      "date": "2026-11-01"
+    },
+    "result": {
+      "data": {
+        "viewer": {
+          "accounts": [
+            {
+              "workersInvocationsByOwnerAndScriptGroups": [
+                {
+                  "sum": {
+                    "cpuTimeUs": 293537516,
+                    "requests": 20451
+                  },
+                  "uniq": {
+                    "distinctDynamicWorkerCount": 93
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "errors": null
+    }
+  }
+}

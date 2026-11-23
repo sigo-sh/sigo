@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<style>
+html,body{margin:0;padding:0}
+body{background:oklch(13% .012 262)}
+a{color:var(--foreground);text-decoration:none}
+a:hover{color:var(--foreground)}
+[data-field]:hover{box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--foreground) 14%,transparent)}
+[data-field]:focus-within{box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--foreground) 55%,transparent),0 0 0 3px color-mix(in oklch,var(--foreground) 8%,transparent)}
+[data-fo]:hover{border-color:color-mix(in oklch,var(--foreground) 24%,transparent)!important}
+[data-fo]:focus-within{border-color:color-mix(in oklch,var(--foreground) 60%,transparent)!important}
+[data-fu]:focus-within{border-bottom-color:var(--foreground)!important}
+input::placeholder{color:var(--muted-foreground);opacity:.6}
+</style>
+</helmet>
+<section data-theme="{{ theme }}" data-screen-label="Input options" style="min-height:100vh;box-sizing:border-box;padding:40px;display:flex;flex-direction:column;gap:24px;background:var(--background);color:var(--foreground);font-family:var(--font-sans)">
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <span style="font-weight:500;color:var(--muted-foreground)" class="type-label">Turn 1</span>
+    <h1 style="margin:0;line-height:28px;font-weight:600" class="type-headline">下单面板输入框 · 6 种预案</h1>
+    <p style="margin:0;line-height:20px;color:var(--muted-foreground);max-width:720px;text-wrap:pretty" class="type-body">每张卡片用同一组字段（Price + Mid、Size + 单位、TP/SL 比例）展示默认、聚焦、报错、禁用四种状态。上面两行可直接输入试手感。</p>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+
+    <div id="1a" style="width:340px;display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:var(--radius-surface);background:var(--card);border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px"><span style="padding:2px 7px;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:600" class="type-caption">1a</span><span style="font-weight:600" class="type-body-lg">内联标签 · 填充底（现状）</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div data-field="1" style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);transition:box-shadow .15s;background:var(--fill-2)">
+          <span style="flex-shrink:0;font-weight:500;color:var(--muted-foreground)" class="type-label">Price</span>
+          <input name="a1" value="{{ v.a1 }}" onChange="{{ on }}" style="flex:1;min-width:0;height:100%;padding:0;border:none;background:transparent;outline:none;text-align:right;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-body">
+          <span style="color:var(--muted-foreground)" class="type-label">USDC</span>
+          <button style="all:unset;cursor:pointer;height:20px;padding:0 6px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--fill);font-weight:500" class="type-caption">Mid</button>
+        </div>
+        <div data-field="1" style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);transition:box-shadow .15s;background:var(--fill-2)">
+          <span style="flex-shrink:0;font-weight:500;color:var(--muted-foreground)" class="type-label">Size</span>
+          <input name="a2" value="{{ v.a2 }}" onChange="{{ on }}" placeholder="0.00" style="flex:1;min-width:0;height:100%;padding:0;border:none;background:transparent;outline:none;text-align:right;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-body">
+          <span style="font-weight:500" class="type-label">BTC ▾</span>
+        </div>
+        <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill-2);box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--foreground) 55%,transparent),0 0 0 3px color-mix(in oklch,var(--foreground) 8%,transparent)">
+          <span style="font-weight:500;color:var(--muted-foreground)" class="type-label">Focus</span><span style="flex:1;text-align:right;font-weight:500" class="type-body">64,215.5</span><span style="color:var(--muted-foreground)" class="type-label">USDC</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill-2);box-shadow:inset 0 0 0 1px var(--short)">
+            <span style="font-weight:500;color:var(--muted-foreground)" class="type-label">Error</span><span style="flex:1;text-align:right;font-weight:500" class="type-body">0.0001</span><span style="color:var(--muted-foreground)" class="type-label">BTC</span>
+          </div>
+          <span style="padding:0 2px;color:var(--short)" class="type-caption">Below minimum order size (10 USDC)</span>
+        </div>
+        <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill-2);opacity:.45">
+          <span style="font-weight:500;color:var(--muted-foreground)" class="type-label">Disabled</span><span style="flex:1;text-align:right;font-weight:500" class="type-body">Market</span>
+        </div>
+      </div>
+      <ul style="margin:0;padding-left:16px;line-height:18px;color:var(--muted-foreground)" class="type-label"><li>最省纵向空间，36px 一行，适合窄侧栏</li><li>标签长（Trigger Price）会挤压数值区</li></ul>
+    </div>
+
+    <div id="1b" style="width:340px;display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:var(--radius-surface);background:var(--card);border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px"><span style="padding:2px 7px;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:600" class="type-caption">1b</span><span style="font-weight:600" class="type-body-lg">堆叠标签 · 填充底</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div data-field="1" style="height:50px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px;border-radius:var(--radius-control);transition:box-shadow .15s;background:var(--fill-2)">
+          <span style="font-weight:500;color:var(--muted-foreground)" class="type-caption">Price (USDC)</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input name="b1" value="{{ v.b1 }}" onChange="{{ on }}" style="flex:1;min-width:0;padding:0;border:none;background:transparent;outline:none;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-title">
+            <button style="all:unset;cursor:pointer;height:20px;padding:0 6px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--fill);font-weight:500" class="type-caption">Mid</button>
+          </div>
+        </div>
+        <div data-field="1" style="height:50px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px;border-radius:var(--radius-control);transition:box-shadow .15s;background:var(--fill-2)">
+          <span style="font-weight:500;color:var(--muted-foreground)" class="type-caption">Size</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input name="b2" value="{{ v.b2 }}" onChange="{{ on }}" placeholder="0.00" style="flex:1;min-width:0;padding:0;border:none;background:transparent;outline:none;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-title">
+            <span style="font-weight:500" class="type-label">BTC ▾</span>
+          </div>
+        </div>
+        <div style="height:50px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill-2);box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--foreground) 55%,transparent),0 0 0 3px color-mix(in oklch,var(--foreground) 8%,transparent)">
+          <span style="font-weight:500;color:var(--muted-foreground)" class="type-caption">Focus</span><span style="font-weight:500" class="type-title">64,215.5</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <div style="height:50px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill-2);box-shadow:inset 0 0 0 1px var(--short)">
+            <span style="font-weight:500;color:var(--short)" class="type-caption">Error</span><span style="font-weight:500" class="type-title">0.0001</span>
+          </div>
+          <span style="padding:0 2px;color:var(--short)" class="type-caption">Below minimum order size (10 USDC)</span>
+        </div>
+        <div style="height:50px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill-2);opacity:.45">
+          <span style="font-weight:500;color:var(--muted-foreground)" class="type-caption">Disabled</span><span style="font-weight:500" class="type-title">Market</span>
+        </div>
+      </div>
+      <ul style="margin:0;padding-left:16px;line-height:18px;color:var(--muted-foreground)" class="type-label"><li>数值字号更大、左对齐，扫读价格更快</li><li>标签再长也不挤数值；每行多 14px 高度</li></ul>
+    </div>
+
+    <div id="1c" style="width:340px;display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:var(--radius-surface);background:var(--card);border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px"><span style="padding:2px 7px;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:600" class="type-caption">1c</span><span style="font-weight:600" class="type-body-lg">外置标签 · 描边框</span></div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;flex-direction:column;gap:5px">
+          <div style="display:flex;justify-content:space-between;" class="type-label"><span style="font-weight:500;color:var(--muted-foreground)">Price</span><span style="color:var(--muted-foreground)">Mark 64,210.0</span></div>
+          <div data-fo="1" style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);border:1px solid var(--border);transition:border-color .15s">
+            <input name="c1" value="{{ v.c1 }}" onChange="{{ on }}" style="flex:1;min-width:0;height:100%;padding:0;border:none;background:transparent;outline:none;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-body">
+            <span style="color:var(--muted-foreground)" class="type-label">USDC</span>
+            <button style="all:unset;cursor:pointer;height:20px;padding:0 6px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--fill);font-weight:500" class="type-caption">Mid</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px">
+          <div style="display:flex;justify-content:space-between;" class="type-label"><span style="font-weight:500;color:var(--muted-foreground)">Size</span><span style="color:var(--muted-foreground)">Max 1.24 BTC</span></div>
+          <div data-fo="1" style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);border:1px solid var(--border);transition:border-color .15s">
+            <input name="c2" value="{{ v.c2 }}" onChange="{{ on }}" placeholder="0.00" style="flex:1;min-width:0;height:100%;padding:0;border:none;background:transparent;outline:none;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-body">
+            <span style="font-weight:500" class="type-label">BTC ▾</span>
+          </div>
+        </div>
+        <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;padding:0 10px;border-radius:var(--radius-control);border:1px solid color-mix(in oklch,var(--foreground) 60%,transparent);font-weight:500" class="type-body">64,215.5<span style="margin-left:auto;font-weight:400;color:var(--muted-foreground)" class="type-label">Focus</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;padding:0 10px;border-radius:var(--radius-control);border:1px solid var(--short);font-weight:500" class="type-body">0.0001<span style="margin-left:auto;font-weight:400;color:var(--muted-foreground)" class="type-label">Error</span></div>
+          <span style="padding:0 2px;color:var(--short)" class="type-caption">Below minimum order size (10 USDC)</span>
+        </div>
+        <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;padding:0 10px;border-radius:var(--radius-control);border:1px solid var(--border);background:var(--fill-2);opacity:.5;font-weight:500" class="type-body">Market<span style="margin-left:auto;font-weight:400;color:var(--muted-foreground)" class="type-label">Disabled</span></div>
+      </div>
+      <ul style="margin:0;padding-left:16px;line-height:18px;color:var(--muted-foreground)" class="type-label"><li>标签行右侧可放 Max / Mark 等辅助信息</li><li>最“表单化”，面板显得偏重、偏长</li></ul>
+    </div>
+
+    <div id="1d" style="width:340px;display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:var(--radius-surface);background:var(--card);border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px"><span style="padding:2px 7px;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:600" class="type-caption">1d</span><span style="font-weight:600" class="type-body-lg">Berth InputGroup 原生</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <x-import component-from-global-scope="Berth.InputGroup" hint-size="100%,36px">
+          <x-import component-from-global-scope="Berth.InputGroupAddon" hint-size="40px,20px"><span style="font-weight:500" class="type-label">Price</span></x-import>
+          <x-import component-from-global-scope="Berth.InputGroupInput" name="d1" value="{{ v.d1 }}" on-change="{{ on }}" style="text-align:right;font-variant-numeric:tabular-nums" hint-size="100%,36px"></x-import>
+          <x-import component-from-global-scope="Berth.InputGroupAddon" align="inline-end" hint-size="80px,24px"><span class="type-label">USDC</span><x-import component-from-global-scope="Berth.InputGroupButton" size="xs" variant="secondary" hint-size="36px,22px">Mid</x-import></x-import>
+        </x-import>
+        <x-import component-from-global-scope="Berth.InputGroup" hint-size="100%,36px">
+          <x-import component-from-global-scope="Berth.InputGroupAddon" hint-size="40px,20px"><span style="font-weight:500" class="type-label">Size</span></x-import>
+          <x-import component-from-global-scope="Berth.InputGroupInput" name="d2" value="{{ v.d2 }}" on-change="{{ on }}" placeholder="0.00" style="text-align:right;font-variant-numeric:tabular-nums" hint-size="100%,36px"></x-import>
+          <x-import component-from-global-scope="Berth.InputGroupAddon" align="inline-end" hint-size="50px,24px"><span style="font-weight:500;color:var(--foreground)" class="type-label">BTC ▾</span></x-import>
+        </x-import>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <x-import component-from-global-scope="Berth.InputGroup" hint-size="100%,36px">
+            <x-import component-from-global-scope="Berth.InputGroupAddon" hint-size="40px,20px"><span style="font-weight:500" class="type-label">Error</span></x-import>
+            <x-import component-from-global-scope="Berth.InputGroupInput" aria-invalid="true" value="0.0001" read-only="{{ true }}" style="text-align:right" hint-size="100%,36px"></x-import>
+          </x-import>
+          <span style="padding:0 2px;color:var(--short)" class="type-caption">Below minimum order size (10 USDC)</span>
+        </div>
+        <x-import component-from-global-scope="Berth.InputGroup" hint-size="100%,36px">
+          <x-import component-from-global-scope="Berth.InputGroupAddon" hint-size="50px,20px"><span style="font-weight:500" class="type-label">Disabled</span></x-import>
+          <x-import component-from-global-scope="Berth.InputGroupInput" disabled="{{ true }}" value="Market" read-only="{{ true }}" style="text-align:right" hint-size="100%,36px"></x-import>
+        </x-import>
+      </div>
+      <ul style="margin:0;padding-left:16px;line-height:18px;color:var(--muted-foreground)" class="type-label"><li>零自定义样式，焦点/报错/禁用都由组件库提供</li><li>聚焦点击上方两行即可查看；工程维护成本最低</li></ul>
+    </div>
+
+    <div id="1e" style="width:340px;display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:var(--radius-surface);background:var(--card);border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px"><span style="padding:2px 7px;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:600" class="type-caption">1e</span><span style="font-weight:600" class="type-body-lg">下划线 · 极简</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div data-fu="1" style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);transition:border-color .15s">
+          <span style="flex-shrink:0;font-weight:500;color:var(--muted-foreground)" class="type-label">Price</span>
+          <input name="e1" value="{{ v.e1 }}" onChange="{{ on }}" style="flex:1;min-width:0;height:100%;padding:0;border:none;background:transparent;outline:none;text-align:right;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-body">
+          <span style="color:var(--muted-foreground)" class="type-label">USDC</span>
+          <button style="all:unset;cursor:pointer;font-weight:500;text-decoration:underline;text-underline-offset:3px" class="type-caption">Mid</button>
+        </div>
+        <div data-fu="1" style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);transition:border-color .15s">
+          <span style="flex-shrink:0;font-weight:500;color:var(--muted-foreground)" class="type-label">Size</span>
+          <input name="e2" value="{{ v.e2 }}" onChange="{{ on }}" placeholder="0.00" style="flex:1;min-width:0;height:100%;padding:0;border:none;background:transparent;outline:none;text-align:right;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-body">
+          <span style="font-weight:500" class="type-label">BTC ▾</span>
+        </div>
+        <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;border-bottom:1px solid var(--foreground);font-weight:500" class="type-body"><span style="color:var(--muted-foreground)" class="type-label">Focus</span><span style="margin-left:auto">64,215.5</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;border-bottom:1px solid var(--short);font-weight:500" class="type-body"><span style="color:var(--muted-foreground)" class="type-label">Error</span><span style="margin-left:auto">0.0001</span></div>
+          <span style="color:var(--short)" class="type-caption">Below minimum order size (10 USDC)</span>
+        </div>
+        <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;border-bottom:1px dashed var(--border);opacity:.45;font-weight:500" class="type-body"><span style="color:var(--muted-foreground)" class="type-label">Disabled</span><span style="margin-left:auto">Market</span></div>
+      </div>
+      <ul style="margin:0;padding-left:16px;line-height:18px;color:var(--muted-foreground)" class="type-label"><li>视觉最轻，接近订单簿/表格的阅读节奏</li><li>可点击区域不够明显，新用户易误判为只读</li></ul>
+    </div>
+
+    <div id="1f" style="width:340px;display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:var(--radius-surface);background:var(--card);border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px"><span style="padding:2px 7px;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:600" class="type-caption">1f</span><span style="font-weight:600" class="type-body-lg">内联标签 + 步进器</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div data-field="1" style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 4px 0 10px;border-radius:var(--radius-control);transition:box-shadow .15s;background:var(--fill-2)">
+          <span style="flex-shrink:0;font-weight:500;color:var(--muted-foreground)" class="type-label">Price</span>
+          <input name="f1" value="{{ v.f1 }}" onChange="{{ on }}" style="flex:1;min-width:0;height:100%;padding:0;border:none;background:transparent;outline:none;text-align:right;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-body">
+          <span style="color:var(--muted-foreground)" class="type-label">USDC</span>
+          <div style="display:flex;gap:2px">
+            <button onClick="{{ decF }}" aria-label="Decrease" style="all:unset;cursor:pointer;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:var(--fill);" style-hover="background:var(--fill-2)" class="type-body-lg">−</button>
+            <button onClick="{{ incF }}" aria-label="Increase" style="all:unset;cursor:pointer;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:var(--fill);" style-hover="background:var(--fill-2)" class="type-body-lg">+</button>
+          </div>
+        </div>
+        <div data-field="1" style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);transition:box-shadow .15s;background:var(--fill-2)">
+          <span style="flex-shrink:0;font-weight:500;color:var(--muted-foreground)" class="type-label">Size</span>
+          <input name="f2" value="{{ v.f2 }}" onChange="{{ on }}" placeholder="0.00" style="flex:1;min-width:0;height:100%;padding:0;border:none;background:transparent;outline:none;text-align:right;color:var(--foreground);font-weight:500;font-variant-numeric:tabular-nums" class="type-body">
+          <span style="font-weight:500" class="type-label">BTC ▾</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
+          <sc-for list="{{ pcts }}" as="p" hint-placeholder-count="4">
+            <button onClick="{{ p.pick }}" style="all:unset;cursor:pointer;height:26px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);background:var(--fill-2);font-weight:500;color:var(--muted-foreground)" style-hover="color:var(--foreground)" class="type-label">{{ p.label }}</button>
+          </sc-for>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <div style="height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill-2);box-shadow:inset 0 0 0 1px var(--short)">
+            <span style="font-weight:500;color:var(--muted-foreground)" class="type-label">Error</span><span style="flex:1;text-align:right;font-weight:500" class="type-body">64,215.53</span>
+          </div>
+          <span style="padding:0 2px;color:var(--short)" class="type-caption">Price must be a multiple of tick size 0.5</span>
+        </div>
+      </div>
+      <ul style="margin:0;padding-left:16px;line-height:18px;color:var(--muted-foreground)" class="type-label"><li>± 按 tick size 步进，快捷百分比替代滑杆</li><li>控件多，适合专业用户；移动端触控更友好</li></ul>
+    </div>
+
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1400},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  state = { v: { a1: '64,215.5', a2: '', b1: '64,215.5', b2: '', c1: '64,215.5', c2: '', d1: '64,215.5', d2: '', e1: '64,215.5', e2: '', f1: '64,215.5', f2: '' } };
+  set(k, val) { this.setState(s => ({ v: { ...s.v, [k]: val } })); }
+  step(d) {
+    const n = parseFloat(String(this.state.v.f1).replace(/,/g, '')) || 0;
+    this.set('f1', (Math.round((n + d) * 2) / 2).toLocaleString('en-US', { minimumFractionDigits: 1 }));
+  }
+  renderVals() {
+    return {
+      theme: berthWebTheme(this),
+      v: this.state.v,
+      on: e => this.set(e.target.name, e.target.value),
+      decF: () => this.step(-0.5),
+      incF: () => this.step(0.5),
+      pcts: [25, 50, 75, 100].map(p => ({ label: p + '%', pick: () => this.set('f2', (1.24 * p / 100).toFixed(4)) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

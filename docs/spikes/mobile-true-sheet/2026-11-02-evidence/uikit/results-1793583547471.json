@@ -1,0 +1,218 @@
+{
+  "context": "pure-uikit-ios26.5-hit-region-diagnostic",
+  "next": false,
+  "drag": false,
+  "negativeControl": false,
+  "calibration": [
+    {
+      "time": 467715607.33741665,
+      "event": "nativeTouch:0:195,756:UIButton"
+    },
+    {
+      "event": "nativeTouch:3:195,756:UIButton",
+      "time": 467715647.32445836
+    },
+    {
+      "event": "targetPress",
+      "time": 467715647.63166666
+    }
+  ],
+  "results": [
+    {
+      "gapMs": 50,
+      "pass": true,
+      "closeMs": 575.5007916688919,
+      "driver": "beginMs=467716313.5479584\ndownMs=467716358.1205417,x=195.0,y=500.0,globalX=2634.0,globalY=-518.0\nupMs=467716476.9359584\ndownMs=467716536.184,x=195.0,y=756.0,globalX=2634.0,globalY=-262.0\nupMs=467716608.0543334\nelapsedMs=294.53974997159094",
+      "events": [
+        {
+          "time": 467715673.271125,
+          "event": "willPresent"
+        },
+        {
+          "time": 467716206.0969584,
+          "event": "didPresent"
+        },
+        {
+          "time": 467716422.9539584,
+          "event": "nativeTouch:0:195,500:UIView"
+        },
+        {
+          "time": 467716480.00054175,
+          "event": "nativeTouch:3:195,500:UIView"
+        },
+        {
+          "time": 467716480.5884167,
+          "event": "dismissRequested"
+        },
+        {
+          "time": 467716480.9566667,
+          "event": "customAnimatorRequested"
+        },
+        {
+          "time": 467716481.8005417,
+          "event": "willDismiss"
+        },
+        {
+          "time": 467716488.47745836,
+          "event": "initialShield:(8.0, 583.7897435897436, 374.0, 252.21025641025642):container=(0.0, 0.0, 390.0, 844.0)"
+        },
+        {
+          "event": "customAnimatorView:UIDropShadowView",
+          "time": 467716488.57162505
+        },
+        {
+          "event": "interactiveStart",
+          "time": 467716489.0697084
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716517.28583336
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716533.92058337
+        },
+        {
+          "event": "nativeTouch:0:195,756:UIButton",
+          "time": 467716551.56533337
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716552.309875
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716567.221
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716583.90283334
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716600.58545834
+        },
+        {
+          "event": "nativeTouch:3:195,756:UIButton",
+          "time": 467716617.60812503
+        },
+        {
+          "event": "targetPress",
+          "time": 467716618.08283335
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716618.57175
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716633.95312506
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716650.6017084
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716667.2222917
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716683.9264167
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716700.55170834
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716717.23291665
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716733.8794583
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716750.5664584
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716767.24341667
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716783.92170835
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716800.5570833
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716817.2655417
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716833.87895834
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716850.5379584
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716867.2939167
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716883.9007917
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716900.5512084
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716917.30225
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716934.00191665
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716950.62675
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716967.2065834
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467716983.87245834
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467717000.55633336
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467717017.236875
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467717033.93258333
+        },
+        {
+          "event": "shieldFrame:(0.0, 0.0, 390.0, 263.0)",
+          "time": 467717050.5672917
+        },
+        {
+          "event": "didDismiss",
+          "time": 467717057.30133337
+        }
+      ]
+    }
+  ]
+}

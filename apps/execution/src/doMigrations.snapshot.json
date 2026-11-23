@@ -1,0 +1,81 @@
+{
+  "ownerSchema": [
+    {
+      "version": 1,
+      "sql": [
+        "CREATE TABLE te_delegation_dek (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  dek_wrapped BLOB NOT NULL,\n  kek_version INTEGER NOT NULL,\n  created_at TEXT NOT NULL\n)",
+        "CREATE TABLE te_delegations (\n  delegation_id TEXT PRIMARY KEY,\n  venue TEXT NOT NULL,\n  network TEXT NOT NULL CHECK (network IN ('mainnet', 'testnet')),\n  principal TEXT NOT NULL,\n  delegate_address TEXT NOT NULL UNIQUE,\n  scope TEXT NOT NULL,\n  valid_until INTEGER NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('requested', 'submitted', 'active', 'revoking', 'revoked', 'expired')),\n  end_reason TEXT CHECK (end_reason IN ('request_expired', 'submit_rejected', 'validity_ended', 'rotated', 'revoked')),\n  key_ciphertext BLOB,\n  key_nonce BLOB,\n  request_json TEXT,\n  request_attestation TEXT,\n  request_expires_at INTEGER,\n  submission_json TEXT,\n  submit_attempts INTEGER NOT NULL DEFAULT 0 CHECK (submit_attempts >= 0),\n  submit_retry_at INTEGER,\n  expiry_notice_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  activated_at TEXT, submit_failure TEXT CHECK (\n    submit_failure IS NULL OR submit_failure IN ('agent_limit_reached', 'rejected')\n  ), submit_failure_at INTEGER,\n  CHECK ((key_ciphertext IS NULL) = (key_nonce IS NULL)),\n  CHECK ((request_json IS NULL) = (request_expires_at IS NULL)),\n  CHECK (submission_json IS NULL OR submit_retry_at IS NOT NULL),\n  CHECK (submit_retry_at IS NULL OR request_json IS NOT NULL)\n)",
+        "CREATE UNIQUE INDEX te_delegations_one_open_request ON te_delegations ((request_json IS NOT NULL)) WHERE request_json IS NOT NULL",
+        "CREATE INDEX te_delegations_slot ON te_delegations (venue, network, status)",
+        "CREATE TABLE te_delegation_removal_watch (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  network TEXT NOT NULL CHECK (network IN ('mainnet', 'testnet')),\n  address TEXT NOT NULL,\n  since INTEGER NOT NULL\n)",
+        "CREATE TABLE te_trading_policy (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  policy_json TEXT NOT NULL CHECK (json_valid(policy_json)),\n  kill_switch_engaged INTEGER NOT NULL DEFAULT 0 CHECK (kill_switch_engaged IN (0, 1)),\n  kill_switch_changed_at TEXT,\n  kill_switch_changed_by TEXT CHECK (kill_switch_changed_by IN ('mobile', 'web', 'desktop')),\n  updated_at TEXT,\n  CHECK ((kill_switch_changed_at IS NULL) = (kill_switch_changed_by IS NULL))\n)",
+        "CREATE TABLE te_venue_executions (\n  client_order_id TEXT PRIMARY KEY,\n  approval_id TEXT NOT NULL,\n  leg INTEGER NOT NULL DEFAULT 0 CHECK (leg >= 0),\n  bot_id TEXT,                          -- 提出它的 bot（不挂外键：bot 表不归本集；删 bot 时由组合根随 bot 行一起删）\n  deployment_id TEXT,\n  venue TEXT NOT NULL,\n  network TEXT NOT NULL CHECK (network IN ('mainnet', 'testnet')),\n  account TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending', 'submitted', 'settled', 'unresolved')),\n  request_json TEXT NOT NULL CHECK (json_valid(request_json)),\n  outcome_json TEXT CHECK (outcome_json IS NULL OR json_valid(outcome_json)),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  submitted_at TEXT,\n  UNIQUE (approval_id, leg),\n  CHECK ((outcome_json IS NULL) = (status IN ('pending', 'submitted'))),\n  CHECK (bot_id IS NOT NULL OR deployment_id IS NOT NULL)\n)",
+        "CREATE INDEX te_venue_executions_open ON te_venue_executions (status) WHERE status IN ('pending', 'submitted')",
+        "CREATE INDEX te_venue_executions_submitted ON te_venue_executions (network, submitted_at) WHERE submitted_at IS NOT NULL"
+      ]
+    },
+    {
+      "version": 2,
+      "sql": [
+        "CREATE TABLE te_approvals (\n  approval_id TEXT PRIMARY KEY,\n  bot_id TEXT,\n  routine_id TEXT,\n  source_deployment_id TEXT,\n  kind TEXT NOT NULL CHECK (kind = 'venue_write'),\n  action TEXT NOT NULL,\n  intent_hash TEXT NOT NULL,\n  intent_json TEXT NOT NULL CHECK (json_valid(intent_json)),\n  preview_json TEXT CHECK (preview_json IS NULL OR json_valid(preview_json)),\n  source_run_id TEXT,\n  source_tool_call_id TEXT NOT NULL,\n  reason_codes_json TEXT NOT NULL CHECK (json_valid(reason_codes_json) AND json_type(reason_codes_json) = 'array'),\n  taint_sources_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(taint_sources_json) AND json_type(taint_sources_json) = 'array'),\n  skills_in_context_json TEXT NOT NULL DEFAULT '[]'\n  CHECK (json_valid(skills_in_context_json) AND json_type(skills_in_context_json) = 'array'),\n  deadline INTEGER NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'executed', 'failed', 'denied', 'expired')),\n  result_json TEXT CHECK (result_json IS NULL OR json_valid(result_json)),\n  decided_by TEXT CHECK (decided_by IN ('mobile', 'web', 'desktop', 'telegram', 'policy')),\n  version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  resolved_at TEXT,\n  CHECK ((resolved_at IS NULL) = (status IN ('pending', 'approved'))),\n  CHECK (bot_id IS NOT NULL OR source_deployment_id IS NOT NULL)\n)",
+        "CREATE UNIQUE INDEX te_approvals_one_pending_intent ON te_approvals (bot_id, intent_hash) WHERE status = 'pending' AND bot_id IS NOT NULL",
+        "CREATE UNIQUE INDEX te_approvals_strategy_write ON te_approvals (source_deployment_id, source_tool_call_id)\n   WHERE source_deployment_id IS NOT NULL",
+        "CREATE INDEX te_approvals_open ON te_approvals (status, deadline) WHERE status IN ('pending', 'approved')",
+        "CREATE INDEX te_approvals_routine_policy ON te_approvals (routine_id) WHERE decided_by = 'policy'",
+        "CREATE TABLE te_audit_events (\n  seq INTEGER PRIMARY KEY AUTOINCREMENT,\n  bot_id TEXT,\n  approval_id TEXT,\n  stage TEXT NOT NULL,\n  detail_json TEXT NOT NULL CHECK (json_valid(detail_json)),\n  at TEXT NOT NULL\n)",
+        "CREATE INDEX te_audit_events_approval ON te_audit_events (approval_id, seq)",
+        "CREATE TABLE te_run_claims (\n  run_id TEXT PRIMARY KEY,\n  claims_json TEXT NOT NULL CHECK (json_valid(claims_json)),\n  updated_at TEXT NOT NULL\n) WITHOUT ROWID",
+        "CREATE TABLE te_marks (\n  name TEXT PRIMARY KEY,\n  value_json TEXT NOT NULL CHECK (json_valid(value_json)),\n  updated_at TEXT NOT NULL\n) WITHOUT ROWID"
+      ]
+    },
+    {
+      "version": 3,
+      "sql": [
+        "CREATE TABLE te_live_deployments (\n  grant_id TEXT PRIMARY KEY,\n  deployment_id TEXT UNIQUE,\n  network TEXT NOT NULL CHECK (network IN ('mainnet', 'testnet')),\n  coin TEXT NOT NULL,\n  script_version TEXT,\n  status TEXT NOT NULL CHECK (status IN ('granted', 'live', 'retired')),\n  granted_at TEXT NOT NULL,\n  expires_at INTEGER NOT NULL,\n  bound_at TEXT,\n  retired_at TEXT,\n  retire_reason TEXT CHECK (retire_reason IN ('expired', 'stopped', 'start_failed', 'revoked')),\n  CHECK (status != 'granted' OR (deployment_id IS NULL AND retired_at IS NULL)),\n  CHECK (status != 'live' OR (deployment_id IS NOT NULL AND bound_at IS NOT NULL AND retired_at IS NULL)),\n  CHECK ((status = 'retired') = (retired_at IS NOT NULL AND retire_reason IS NOT NULL))\n)",
+        "CREATE INDEX te_live_deployments_open ON te_live_deployments (status) WHERE status != 'retired'",
+        "ALTER TABLE te_approvals RENAME TO te_approvals_v2",
+        "DROP INDEX te_approvals_one_pending_intent",
+        "DROP INDEX te_approvals_strategy_write",
+        "DROP INDEX te_approvals_open",
+        "DROP INDEX te_approvals_routine_policy",
+        "CREATE TABLE te_approvals (\n  approval_id TEXT PRIMARY KEY,\n  bot_id TEXT,\n  routine_id TEXT,\n  source_deployment_id TEXT,\n  kind TEXT NOT NULL CHECK (kind IN ('venue_write', 'live_deployment')),\n  action TEXT NOT NULL,\n  intent_hash TEXT NOT NULL,\n  intent_json TEXT NOT NULL CHECK (json_valid(intent_json)),\n  preview_json TEXT CHECK (preview_json IS NULL OR json_valid(preview_json)),\n  source_run_id TEXT,\n  source_tool_call_id TEXT NOT NULL,\n  reason_codes_json TEXT NOT NULL CHECK (json_valid(reason_codes_json) AND json_type(reason_codes_json) = 'array'),\n  taint_sources_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(taint_sources_json) AND json_type(taint_sources_json) = 'array'),\n  skills_in_context_json TEXT NOT NULL DEFAULT '[]'\n  CHECK (json_valid(skills_in_context_json) AND json_type(skills_in_context_json) = 'array'),\n  deadline INTEGER NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'executed', 'failed', 'denied', 'expired')),\n  result_json TEXT CHECK (result_json IS NULL OR json_valid(result_json)),\n  decided_by TEXT CHECK (decided_by IN ('mobile', 'web', 'desktop', 'telegram', 'policy')),\n  version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  resolved_at TEXT,\n  CHECK ((resolved_at IS NULL) = (status IN ('pending', 'approved'))),\n  CHECK (bot_id IS NOT NULL OR source_deployment_id IS NOT NULL)\n)",
+        "INSERT INTO te_approvals (approval_id, bot_id, routine_id, source_deployment_id, kind, action, intent_hash, intent_json, preview_json,\n     source_run_id, source_tool_call_id, reason_codes_json, taint_sources_json, skills_in_context_json, deadline, status, result_json,\n     decided_by, version, created_at, updated_at, resolved_at)\n   SELECT approval_id, bot_id, routine_id, source_deployment_id, kind, action, intent_hash, intent_json, preview_json,\n     source_run_id, source_tool_call_id, reason_codes_json, taint_sources_json, skills_in_context_json, deadline, status, result_json,\n     decided_by, version, created_at, updated_at, resolved_at\n   FROM te_approvals_v2 ORDER BY rowid",
+        "DROP TABLE te_approvals_v2",
+        "CREATE UNIQUE INDEX te_approvals_one_pending_intent ON te_approvals (bot_id, intent_hash) WHERE status = 'pending' AND bot_id IS NOT NULL",
+        "CREATE UNIQUE INDEX te_approvals_strategy_write ON te_approvals (source_deployment_id, source_tool_call_id)\n   WHERE source_deployment_id IS NOT NULL",
+        "CREATE INDEX te_approvals_open ON te_approvals (status, deadline) WHERE status IN ('pending', 'approved')",
+        "CREATE INDEX te_approvals_routine_policy ON te_approvals (routine_id) WHERE decided_by = 'policy'"
+      ]
+    },
+    {
+      "version": 4,
+      "sql": [
+        "CREATE TABLE te_routine_trade_grants (\n  routine_id TEXT PRIMARY KEY,\n  budget_usd TEXT NOT NULL,\n  since TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n) WITHOUT ROWID",
+        "ALTER TABLE te_venue_executions ADD COLUMN routine_id TEXT",
+        "ALTER TABLE te_venue_executions ADD COLUMN auto INTEGER NOT NULL DEFAULT 0 CHECK (auto IN (0, 1))",
+        "UPDATE te_venue_executions SET\n     routine_id = (SELECT a.routine_id FROM te_approvals a WHERE a.approval_id = te_venue_executions.approval_id),\n     auto = COALESCE((SELECT a.decided_by = 'policy' FROM te_approvals a WHERE a.approval_id = te_venue_executions.approval_id), 0)",
+        "CREATE INDEX te_venue_executions_routine_auto ON te_venue_executions (routine_id, submitted_at) WHERE routine_id IS NOT NULL AND auto = 1"
+      ]
+    }
+  ],
+  "wrangler": {
+    "testnet": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["ExecutionOwner"]
+      }
+    ],
+    "mainnet": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["ExecutionOwner"]
+      }
+    ],
+    "local": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["ExecutionOwner"]
+      }
+    ]
+  }
+}

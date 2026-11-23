@@ -1,0 +1,37 @@
+{
+  "name": "@sigla/vitest-config",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "files": [
+    "index.mjs",
+    "index.d.mts",
+    "setup.ts",
+    "lingui.config.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./setup": "./setup.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "check-types": "node ../../scripts/workspace-check-types.mjs",
+    "lint": "node ../../scripts/workspace-lint.mjs"
+  },
+  "devDependencies": {
+    "@lingui/babel-plugin-lingui-macro": "^5.9.5",
+    "@lingui/core": "^5.9.5",
+    "@lingui/react": "^5.9.5",
+    "@rolldown/plugin-babel": "^0.2.3",
+    "@testing-library/react": "^16.3.2",
+    "@vitejs/plugin-react": "^6.0.1",
+    "jsdom": "^27.3.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "vitest": "^4.1.9",
+    "zustand": "^5.0.8"
+  }
+}

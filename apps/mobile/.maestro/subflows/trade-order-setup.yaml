@@ -1,0 +1,96 @@
+# 下单面 flow 的共享起手（SIGLA-525）——五条 perps 下单 flow 共用，改一处即全体跟随。
+#
+# 恒红的成因就是「起手块被复制五份、入口变了却只改得动其中零份」：`tapOn: "Perp"` 的文案
+# 早已不存在，五条 flow 一起变成死闸。故起手收敛到本 subflow，不再逐份复制。
+#
+# 做三件事：冷启动（清掉上一轮留开的全屏 sheet）、深链钉 ETH（不吃 SIGLA-463 的 market 记忆）、
+# 把四项跨重启持久化的交易偏好归零（下单入口模式 / 订单确认 / Size 单位 / 随单 TP/SL）。
+appId: pro.sigla.mobile.testnet
+---
+# 冷启动起手：sheet 是覆盖全屏的 modal，上一轮若留开会挡住本轮入口；`sigla-testnet://trade` 又会恢复
+# 上一轮记住的 market（SIGLA-463），故直接深链钉到 ETH，不依赖任何残留。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- extendedWaitUntil:
+    visible:
+      id: "tab-bot"
+    timeout: 60000
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-trigger"
+    timeout: 60000
+
+# 交易偏好归零（跨重启持久化，上一轮跑到哪不能决定本轮起点）：
+# 1) single-submit —— 提交按钮恒为 `order-submit`；dual-submit 下它叫 `order-submit-buy`（SIGLA-485）。
+# 2) Order confirmation 必开 —— 关掉时点提交就是**真下单**，本 flow 只到确认摘要为止（SIGLA-500）。
+- tapOn:
+    id: "trade-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+- tapOn:
+    id: "order-entry-mode-single-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-entry-mode-checked-single-submit"
+    timeout: 3000
+- runFlow:
+    when:
+      visible:
+        id: "order-confirmation-toggle-off"
+    commands:
+      - tapOn:
+          id: "order-confirmation-toggle"
+- assertVisible:
+    id: "order-confirmation-toggle-on"
+- swipe:
+    from:
+      id: "trade-settings-title"
+    direction: DOWN
+    duration: 400
+- extendedWaitUntil:
+    notVisible:
+      id: "trade-settings-sheet"
+    timeout: 5000
+
+# single-submit 下 `order-submit` 提交的是草稿里的 side，故显式钉 buy（原 flow 点的是 buy 键）。
+- extendedWaitUntil:
+    visible:
+      id: "order-side-selector"
+    timeout: 30000
+- tapOn:
+    id: "order-side-buy"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-trigger"
+    timeout: 30000
+
+# Size 单位钉到币本位：单位是跨重启持久化的偏好（SIGLA-486 / ADR-0063），不钉的话同一串数字
+# 上一轮是 ETH、这一轮就成了 USDC 名义额，最小名义额校验会把提交按钮静默挡住。
+- tapOn:
+    id: "order-size-unit-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-size-unit-sheet"
+    timeout: 5000
+- tapOn:
+    id: "order-size-unit-size"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-size-unit-sheet"
+    timeout: 5000
+- waitForAnimationToEnd
+
+# 随单 TP/SL 也是跨重启持久化的偏好（SIGLA-497）：开着且两腿为空时提交会被
+# `missingAttachedTpsl` 静默挡住，于是上一轮的勾选会把别的 flow 打成假红。归零到关闭态。
+- runFlow:
+    when:
+      visible:
+        id: "order-tp-trigger-input"
+    commands:
+      - tapOn:
+          id: "order-attached-tpsl"
+- assertNotVisible:
+    id: "order-tp-trigger-input"

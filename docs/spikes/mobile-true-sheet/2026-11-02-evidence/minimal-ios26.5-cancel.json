@@ -1,0 +1,31 @@
+{
+  "pass": true,
+  "cancellation": [
+    {
+      "event": "willPresent",
+      "time": 468206841.832583
+    },
+    {
+      "event": "didPresent",
+      "time": 468207359.207958
+    }
+  ],
+  "afterDimTap": [
+    {
+      "event": "willPresent",
+      "time": 468206841.832583
+    },
+    {
+      "event": "didPresent",
+      "time": 468207359.207958
+    },
+    {
+      "event": "willDismiss",
+      "time": 468210615.773875
+    },
+    {
+      "event": "didDismiss",
+      "time": 468211189.383208
+    }
+  ]
+}

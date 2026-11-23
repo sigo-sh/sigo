@@ -1,0 +1,20 @@
+{
+  "fetchedAt": "2026-10-31T23:53:42.269Z",
+  "sampledUsers": 24,
+  "fills": 42787,
+  "hourly": {
+    "rawBytes": 16757393,
+    "lz4Bytes": 4429505,
+    "rawBytesPerFill": 391.6,
+    "lz4BytesPerFill": 103.5,
+    "ratio": 3.78
+  },
+  "byBlock": {
+    "blocks": 22481,
+    "rawBytes": 19500075,
+    "lz4Bytes": 5088016,
+    "rawBytesPerFill": 455.7,
+    "lz4BytesPerFill": 118.9,
+    "ratio": 3.83
+  }
+}

@@ -1,0 +1,23 @@
+diff --git a/apps/bot/src/owner/thinkRuntime.ts b/apps/bot/src/owner/thinkRuntime.ts
+index 074356aba..46c1ff1a9 100644
+--- a/apps/bot/src/owner/thinkRuntime.ts
++++ b/apps/bot/src/owner/thinkRuntime.ts
+@@ -184,6 +184,8 @@ export interface ThinkRuntimeDeps {
+  */
+ export class ThinkAgentRuntime implements AgentRuntime {
+   readonly harness: ThinkHarness;
++  /** SPIKE SIGLA-1895：configureSession 拿到的 Session 句柄。 */
++  readonly spikeSessions = new Map<string, unknown>();
+   private readonly deps: ThinkRuntimeDeps;
+   /** 最近一次可重试的模型错误（按 session + operation）；只为「恢复预算耗尽」时给出准确原因，丢了退回 timeout。 */
+   private readonly lastModelError = new Map<string, ModelErrorCode>();
+@@ -249,6 +251,9 @@ export class ThinkAgentRuntime implements AgentRuntime {
+       tools: ({ session }) => this.tools(session),
+       maxSteps: RUN_MAX_STEPS,
+       hooks: this.hooks(),
++      configureSession: (session, id) => {
++        this.spikeSessions.set(id, session);
++      },
+     });
+   }
+ 

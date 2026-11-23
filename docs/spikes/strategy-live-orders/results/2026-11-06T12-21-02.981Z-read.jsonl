@@ -1,0 +1,2 @@
+{"time":"2026-11-06T12:21:03.499Z","label":"meta","value":[{"szDecimals":5,"name":"BTC","maxLeverage":40,"marginTableId":54},{"szDecimals":4,"name":"ETH","maxLeverage":25,"marginTableId":53}]}
+{"time":"2026-11-06T12:21:04.179Z","label":"market","value":{"asset":4,"szDecimals":4,"mark":"2253.3"}}

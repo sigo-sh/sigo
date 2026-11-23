@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Set up your wallet</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 96px">
+
+</div>
+<div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-onboarding-signed-out" theme="{{ theme }}" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-onboarding-signed-out.dc.html" aria-label="Close" style="position: absolute; inset: 0; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" aria-label="Set up your wallet" style="box-shadow: var(--elevation-modal); position: absolute; left: 0; right: 0; bottom: 0; max-height: 820px; overflow-y: auto; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+
+<div style="padding: 4px 16px 0; display: flex; flex-direction: column; gap: 12px"><sc-if value="{{ s_none }}"><div style="display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px"><span style="font-size: 20px; font-weight: 700">{{ title }}</span><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">You need a wallet to deposit and trade. Your keys stay on this device.</span></div><div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Create a new wallet" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-create.dc.html" aria-label="Create a new wallet" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Import with recovery phrase" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-import.dc.html" aria-label="Import with recovery phrase" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Restore from iCloud backup" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-restore.dc.html" aria-label="Restore from iCloud backup" style="position: absolute; inset: 0"></a></div></sc-if><sc-if value="{{ s_found }}"><div style="display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px"><span style="font-size: 20px; font-weight: 700">{{ title }}</span><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">We found Berth backups in your iCloud. Restore them, or start with a new wallet.</span></div><div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Restore 3 items" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-restore.dc.html" aria-label="Restore 3 items" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Create a new wallet" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-create.dc.html" aria-label="Create a new wallet" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Import with recovery phrase" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-import.dc.html" aria-label="Import with recovery phrase" style="position: absolute; inset: 0"></a></div></sc-if><sc-if value="{{ s_unreadable }}"><div style="display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px"><span style="font-size: 20px; font-weight: 700">{{ title }}</span><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">You need a wallet to deposit and trade. Your keys stay on this device.</span></div><span style="font-size: 14px; line-height: 20px; color: var(--text-3)">Couldn’t check your cloud backups. Check your connection and try again.</span><div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Create a new wallet" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-create.dc.html" aria-label="Create a new wallet" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Import with recovery phrase" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-import.dc.html" aria-label="Import with recovery phrase" style="position: absolute; inset: 0"></a></div><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Check iCloud backups again" hint-size="100%,50.33px"></dc-import></sc-if><sc-if value="{{ s_loading }}"><div style="display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px"><span style="font-size: 20px; font-weight: 700">{{ title }}</span><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">You need a wallet to deposit and trade. Your keys stay on this device.</span></div><div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Create a new wallet" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-create.dc.html" aria-label="Create a new wallet" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Import with recovery phrase" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-import.dc.html" aria-label="Import with recovery phrase" style="position: absolute; inset: 0"></a></div><div style="height: 56px; display: flex; align-items: center; justify-content: center"><dc-import name="MobileSpinner" hint-size="20px,20px"></dc-import></div></sc-if><sc-if value="{{ s_unsupported }}"><div style="display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px"><span style="font-size: 20px; font-weight: 700">{{ title }}</span><span style="font-size: 14px; line-height: 20px; color: var(--muted-foreground)">You need a wallet to deposit and trade. Your keys stay on this device.</span></div><div style="position: relative; "><dc-import name="MobileButton" variant="accent" size="large" full="{{ yes }}" label="Create a new wallet" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-create.dc.html" aria-label="Create a new wallet" style="position: absolute; inset: 0"></a></div><div style="position: relative; "><dc-import name="MobileButton" variant="surface" size="large" full="{{ yes }}" label="Import with recovery phrase" hint-size="100%,50.33px"></dc-import><a href="mobile-wallet-import.dc.html" aria-label="Import with recovery phrase" style="position: absolute; inset: 0"></a></div></sc-if><div style="position: relative; "><dc-import name="MobileButton" variant="ghost" size="regular" full="{{ yes }}" label="Other ways" hint-size="100%,34.33px"></dc-import><a href="mobile-wallet-add.dc.html" aria-label="Other ways" style="position: absolute; inset: 0"></a></div><span style="text-align: center; font-size: 12px; color: var(--text-3)">Berth never sees your recovery phrase.</span></div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["auto","mobile-dark","mobile-light"],"default":"auto"},"state":{"editor":"enum","options":["none","found","unreadable","loading","unsupported"],"default":"none"},"$preview":{"width":402,"height":874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { const st = this.props.state ?? 'none'; return { theme: berthTheme(this), s_none: st === 'none', s_found: st === 'found', s_unreadable: st === 'unreadable', s_loading: st === 'loading', s_unsupported: st === 'unsupported', title: st === 'found' ? 'Welcome back' : 'Set up your wallet', yes: true, no: false, enabled: this.props.tradingEnabled ?? true, notEnabled: !(this.props.tradingEnabled ?? true), tickColor: ({ up: 'var(--long)', down: 'var(--short)', flat: 'var(--foreground)' })[this.props.lastTick ?? 'up'] }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · 执行端线程卡 · 全部状态</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 薄包装（BERTH-2262 第 2 批）：只 dc-import 组件 web-bot-computer-cards（执行端线程卡）与 web-bot-approval-cards（审批卡来源行）。
+     左 = Bot 独立页线程宽（720），右 = 交易页侧栏 Bot tab 窄列（368）；错误卡导航：宽 = Bot 设置执行端区，窄 = 侧栏就地压栈 Where bots run -->
+<div data-theme="{{ theme }}" style="min-height:100vh;box-sizing:border-box;padding:32px;background:var(--background);color:var(--foreground);font-family:var(--font-sans)">
+<div style="display:grid;grid-template-columns:200px 720px 368px;gap:24px 40px;align-items:start">
+  <span></span><span style="font-weight:600" class="type-body">Bot page · 720</span><span style="font-weight:600" class="type-body">Trade sidebar Bot tab · 368</span>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Execution target label · cloud computer / your computer</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="target" terminal="done" bare="{{ yes }}" hint-size="100%,150px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="target" terminal="done" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,150px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Web page card · read only, no page text</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="page" bare="{{ yes }}" hint-size="100%,80px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="page" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,80px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">File cards on your computer · list / read / write / copy to cloud</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopFiles" bare="{{ yes }}" hint-size="100%,380px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopFiles" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,400px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Confirmation · waiting (on the computer or an approval phone)</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="pending" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="pending" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Confirmation · allowed on the computer</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="allowed" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="allowed" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Confirmation · allowed on a phone (phone name)</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="allowedPhone" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="allowedPhone" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Confirmation · declined</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="denied" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="denied" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Confirmation · no answer in 5 min (confirmation_timeout)</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="timeout" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="timeout" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Confirmation · locked, no approval phone (user_away)</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="away" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="away" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Confirmation · trusted, ran without asking</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="trusted" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="confirm" confirm="trusted" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Terminal card · allowed on the computer · leftovers stopped</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopTerminal" terminal="done" side="desktop" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopTerminal" terminal="done" side="desktop" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Terminal card · allowed on a phone</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopTerminal" terminal="done" side="phone" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopTerminal" terminal="done" side="phone" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Terminal card · trusted computer</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopTerminal" terminal="done" side="trusted" bare="{{ yes }}" hint-size="100%,90px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopTerminal" terminal="done" side="trusted" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Background command · running (Stop only)</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="background" background="running" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="background" background="running" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Background command · finished, exit 0</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="background" background="exited" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="background" background="exited" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Background command · finished, non-zero exit</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="background" background="failed" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="background" background="failed" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Background command · stopped (reason)</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="background" background="stopped" bare="{{ yes }}" hint-size="100%,110px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="background" background="stopped" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · desktop_offline</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="desktop_offline" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="desktop_offline" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · capability_unavailable</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="capability_unavailable" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="capability_unavailable" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · desktop_busy</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="desktop_busy" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="desktop_busy" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · desktop_stopped</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="desktop_stopped" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="desktop_stopped" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · desktop_unavailable</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="desktop_unavailable" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="desktop_unavailable" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · blocked_finance_site</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="blocked_finance_site" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="blocked_finance_site" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · blocked_protected_path</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="blocked_protected_path" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="blocked_protected_path" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · browser_unavailable</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="browser_unavailable" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="browser_unavailable" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · file_too_large</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="file_too_large" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="file_too_large" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · command_timeout</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="command_timeout" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="command_timeout" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · computer_unavailable</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="computer_unavailable" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="computer_unavailable" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Error card · computer_allowance_exhausted</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="computer_allowance_exhausted" bare="{{ yes }}" hint-size="100%,100px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopError" code="computer_allowance_exhausted" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">desktop_command Run · finished</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopRun" background="exited" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopRun" background="exited" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,150px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">desktop_command Run · non-zero exit</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopRun" background="failed" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopRun" background="failed" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,150px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">desktop_command Run · stopped</span>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopRun" background="stopped" bare="{{ yes }}" hint-size="100%,130px"></dc-import>
+    <dc-import name="web-bot-computer-cards" theme="{{ theme }}" scene="desktopRun" background="stopped" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,150px"></dc-import>
+  </div>
+  <div style="display:contents">
+    <span style="color:var(--muted-foreground);padding-top:10px" class="type-label">Approval card source · read content from your computer</span>
+    <dc-import name="web-bot-approval-cards" theme="{{ theme }}" scene="single" source="desktop" bare="{{ yes }}" hint-size="100%,420px"></dc-import>
+    <dc-import name="web-bot-approval-cards" theme="{{ theme }}" scene="batch" source="desktop" narrow="{{ yes }}" bare="{{ yes }}" hint-size="100%,560px"></dc-import>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":5730},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() { const p = this.props; return { theme: berthWebTheme(this), yes: true }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+diff --git a/dist/runtime/native/native-interop.js b/dist/runtime/native/native-interop.js
+index 254b7ba65bd7e77982db73d793b157b15272f434..d71456f52e554bb8fe760352f2d4c3bb382b1625 100644
+--- a/dist/runtime/native/native-interop.js
++++ b/dist/runtime/native/native-interop.js
+@@ -194,6 +194,12 @@ function initReducer({ dispatch, config, reducer, className, }) {
+         },
+     }, { type: "new-declarations", className });
+ }
++// Sigla patch: Hermes 闭包捕获整个函数作用域，guard 若在 getDeclarations 内建会连带留住
++// previousState，逐 render 串成无界链表（每帧泄漏旧 props）。挪到独立作用域只捕获 config/state。
++function createDeclarationGuard(config, state) {
++    return (refs) => !Object.is(refs.props?.[config.source], state.className) ||
++        !Object.is((0, resolve_value_1.getTarget)(refs.props, config), state.inline);
++}
+ function getDeclarations(previousState, refs, action) {
+     const config = previousState.config;
+     (0, observable_1.cleanupEffect)(previousState.declarationTracking.effect);
+@@ -215,8 +221,7 @@ function getDeclarations(previousState, refs, action) {
+     if (action.type === "new-declarations") {
+         state.className = action.className;
+     }
+-    state.declarationTracking.guards.push((refs) => !Object.is(refs.props?.[config.source], state.className) ||
+-        !Object.is((0, resolve_value_1.getTarget)(refs.props, config), state.inline));
++    state.declarationTracking.guards.push(createDeclarationGuard(config, state));
+     const normalRules = [];
+     const importantRules = [];
+     if (state.className) {
+diff --git a/src/runtime/native/native-interop.ts b/src/runtime/native/native-interop.ts
+index 3dee8a1301d8d1faf6f8513351741ef9ad174795..8d0f0ee8bdc97fe695e47fe20c323a2d766cca42 100644
+--- a/src/runtime/native/native-interop.ts
++++ b/src/runtime/native/native-interop.ts
+@@ -348,6 +348,14 @@ function initReducer({
+   );
+ }
+ 
++// Sigla patch: Hermes 闭包捕获整个函数作用域，guard 若在 getDeclarations 内建会连带留住
++// previousState，逐 render 串成无界链表（每帧泄漏旧 props）。挪到独立作用域只捕获 config/state。
++function createDeclarationGuard(config: ReducerState["config"], state: ReducerState) {
++  return (refs: Refs) =>
++    !Object.is(refs.props?.[config.source], state.className) ||
++    !Object.is(getTarget(refs.props, config), state.inline);
++}
++
+ function getDeclarations(
+   previousState: ReducerState,
+   refs: Refs,
+@@ -385,11 +393,7 @@ function getDeclarations(
+     state.className = action.className;
+   }
+ 
+-  state.declarationTracking.guards.push(
+-    (refs) =>
+-      !Object.is(refs.props?.[config.source], state.className) ||
+-      !Object.is(getTarget(refs.props, config), state.inline),
+-  );
++  state.declarationTracking.guards.push(createDeclarationGuard(config, state));
+ 
+   const normalRules: ProcessedStyleRules[] = [];
+   const importantRules: ProcessedStyleRules[] = [];

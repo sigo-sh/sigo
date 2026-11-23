@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "@sigla/typescript-config/app.json",
+  "compilerOptions": {
+    // Workers runtime / D1 / SQLite DO / Queue 类型由 wrangler types 生成在 src/worker-configuration.d.ts。
+    // 既有窄端口仍保留结构类型（platform/d1.ts、platform/rateLimit.ts）。
+    "noEmit": true
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist", ".turbo", "**/*.test.ts"]
+}

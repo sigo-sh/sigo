@@ -1,0 +1,152 @@
+# Chase testnet 真写闭环（SIGLA-494）：发起 → History/Chase 的 Active 出会话 → 主动 Terminate
+# → 会话进 History 终止态 → 回交易屏核对**无残留挂单**。
+#
+# 参数：ETH 0.01（≈$24，过 $10 最小名义额）+ 最大追价距离 5 USDC。首腿是 ALO，挂在买一档，
+# 由共享 runner 负责重定价；本 flow 只验壳接线与 Terminate 清理，不断言具体成交。
+#
+# ⚠️ 跑本 flow 期间需账户独占：收尾断言「面板无 Cancel all」= 账户再无任何挂单，
+# 与其它挂单 flow 或人工会话并行会互相打红。
+# ⚠️ 追价腿挂在买一档，理论上可能被吃掉（会话直接完成、无腿可终止）。真发生时本 flow 会在
+# 「Terminate 可见」处红——那是行情，不是回归；重跑即可。
+name: Chase 发起与主动终止
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.submit
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: chase-start-terminate
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+
+# 清场：收尾断言的是「账户零挂单」，所以起手也必须零挂单——上一轮被进程重启停掉的 Chase
+# 会把 resting 腿原样留在 Open Orders（这正是 ADR-0103 承诺的语义），不清就会把本轮打成假红。
+- scrollUntilVisible:
+    element:
+      id: "panel-tab-orders"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "panel-tab-orders"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "orders-cancel-all"
+    commands:
+      - runFlow: subflows/sigla-514-cancel-all-open-orders.yaml
+- swipe:
+    direction: DOWN
+    duration: 500
+- swipe:
+    direction: DOWN
+    duration: 500
+- waitForAnimationToEnd
+
+- runFlow: subflows/sigla-494-chase-draft.yaml
+
+# 真提交：确认页 → 签名 → runner.start()
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "chase-confirm-price"
+- tapOn:
+    id: "order-confirm-submit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 60000
+
+# 进 History 走**屏内导航**（不是 deeplink）：App 全程留在前台，这本身就是
+# 「App 内导航不停止前台 Chase」那条语义的现场取证。
+# `centerElement` 必开：面板头那一行滚到「可见」时常常正压在底部 tab bar 上，
+# 按 id 点它会点穿到 Portfolio tab（实测）。居中后才点得到自己。
+# 外面再套一层重试：提交后交易屏还在回读刷新，滚动位置会在两帧之间跳，单次 tap 偶发落空。
+- repeat:
+    times: 2
+    while:
+      notVisible:
+        id: "history-tab-chase"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "positions-history"
+          direction: DOWN
+          centerElement: true
+          timeout: 15000
+      - tapOn:
+          id: "positions-history"
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "history-tab-chase"
+    timeout: 20000
+- tapOn:
+    id: "history-tab-chase"
+- extendedWaitUntil:
+    visible:
+      id: "chase-tab"
+    timeout: 10000
+# Active 子表：会话卡 + 可终止。
+- extendedWaitUntil:
+    visible:
+      id: "chase-card-.*"
+    timeout: 30000
+- assertVisible:
+    id: "chase-terminate-.*"
+- takeScreenshot: 494-chase-active
+
+# 主动 Terminate = 停止并清理：撤当前 resting 腿，会话转终止态离开 Active。
+- tapOn:
+    id: "chase-terminate-.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "chase-terminate-.*"
+    timeout: 60000
+- assertVisible: "No active chase orders"
+- takeScreenshot: 494-chase-active-empty
+
+# History 子表：同一会话以终止态留档（运行数据仍在）。
+# ⚠️ 按文本点会点到原生 header 的「History」标题（同屏重名），必须走分段自己的 testID。
+- tapOn:
+    id: "chase-sub-history"
+- extendedWaitUntil:
+    visible:
+      id: "chase-sub-checked-history"
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: "chase-card-.*"
+    timeout: 15000
+- assertVisible: "Terminated"
+- takeScreenshot: 494-chase-history
+
+# 回交易屏核对残留：Terminate 已撤掉那条腿 ⇒ 挂单区无「Cancel all」（账户零挂单）。
+# 原生 header 的 Back（`back` 手势在 native-stack 的 push overlay 上不生效，实测停在原屏）。
+# 回交易屏的锚点取头部设置按钮：`order-type-trigger` 会随滚动位置跑出视口，
+# 而 MarketHeader 是钉住的，判「已经回到交易屏」只有它稳（实测）。
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: "trade-settings-trigger"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "panel-tab-orders"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "panel-tab-orders"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "orders-cancel-all"
+- takeScreenshot: 494-chase-no-resting-leg

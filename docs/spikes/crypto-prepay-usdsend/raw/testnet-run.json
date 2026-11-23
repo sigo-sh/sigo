@@ -1,0 +1,274 @@
+{
+  "A": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+  "B": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+  "steps": [
+    {
+      "name": "fund DEV→A sendAsset spot→spot 12",
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "name": "A toPerp 9",
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "name": "A→B usdSend 1 (B 首笔，激活费)",
+      "res": {
+        "status": "err",
+        "response": "Usd transfer is smaller than fee."
+      }
+    },
+    {
+      "name": "A→B usdSend 1.000001 (6dp)",
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "name": "A→B usdSend 1.0000001 (7dp)",
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "name": "A→B usdSend 1.00000001 (8dp)",
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "name": "A→B sendAsset perp→perp 1.000001",
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    },
+    {
+      "name": "A→B sendAsset spot→spot 1",
+      "res": {
+        "status": "ok",
+        "response": {
+          "type": "default"
+        }
+      }
+    }
+  ],
+  "ledgerB": [
+    {
+      "time": 1794862272618,
+      "hash": "0x22ea856b4e013efb2464042e5023d6010a009d50e9045dcdc6b330be0d0518e5",
+      "delta": {
+        "type": "internalTransfer",
+        "usdc": "1.000001",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "fee": "1.0"
+      }
+    },
+    {
+      "time": 1794862275115,
+      "hash": "0xd3042e4ac02260a3d47d042e5023fb01030046305b257f7576ccd99d7f263a8e",
+      "delta": {
+        "type": "internalTransfer",
+        "usdc": "1.0",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "fee": "0.0"
+      }
+    },
+    {
+      "time": 1794862277575,
+      "hash": "0xe190ba8665182c6ae30a042e50241d0000cbd26c001b4b3c855965d9241c0655",
+      "delta": {
+        "type": "internalTransfer",
+        "usdc": "1.0",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "fee": "0.0"
+      }
+    },
+    {
+      "time": 1794862280017,
+      "hash": "0xd3e584ffbcf6c993d55f042e50243f0104009ce557f9e86577ae30527bfaa37e",
+      "delta": {
+        "type": "send",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "sourceDex": "",
+        "destinationDex": "",
+        "token": "USDC",
+        "amount": "1.000001",
+        "usdcValue": "1.000001",
+        "fee": "0.0",
+        "nativeTokenFee": "0.0",
+        "nonce": 1794862279011,
+        "feeToken": ""
+      }
+    },
+    {
+      "time": 1794862282546,
+      "hash": "0x1366d8ddfb44244114e0042e502461010700f0c396474313b72f8430ba47fe2b",
+      "delta": {
+        "type": "send",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "sourceDex": "spot",
+        "destinationDex": "spot",
+        "token": "USDC",
+        "amount": "1.0",
+        "usdcValue": "1.0",
+        "fee": "0.0",
+        "nativeTokenFee": "0.0",
+        "nonce": 1794862281454,
+        "feeToken": ""
+      }
+    }
+  ],
+  "ledgerA": [
+    {
+      "time": 1794862265258,
+      "hash": "0x4f62d1e8465fdb2e50dc042e502373010600e9cde152fa00f32b7d3b0553b518",
+      "delta": {
+        "type": "send",
+        "user": "0x7fea6971eb1663623690edbb779a05dd9440d824",
+        "destination": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "sourceDex": "spot",
+        "destinationDex": "spot",
+        "token": "USDC",
+        "amount": "12.0",
+        "usdcValue": "12.0",
+        "fee": "1.0",
+        "nativeTokenFee": "0.0",
+        "nonce": 1794862263590,
+        "feeToken": "USDC"
+      }
+    },
+    {
+      "time": 1794862267726,
+      "hash": "0xab1be788d1b46479ac95042e502395010200ff6e6cb7834b4ee492db90b83e64",
+      "delta": {
+        "type": "accountClassTransfer",
+        "usdc": "9.0",
+        "toPerp": true
+      }
+    },
+    {
+      "time": 1794862272618,
+      "hash": "0x22ea856b4e013efb2464042e5023d6010a009d50e9045dcdc6b330be0d0518e5",
+      "delta": {
+        "type": "internalTransfer",
+        "usdc": "1.000001",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "fee": "1.0"
+      }
+    },
+    {
+      "time": 1794862275115,
+      "hash": "0xd3042e4ac02260a3d47d042e5023fb01030046305b257f7576ccd99d7f263a8e",
+      "delta": {
+        "type": "internalTransfer",
+        "usdc": "1.0",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "fee": "0.0"
+      }
+    },
+    {
+      "time": 1794862277575,
+      "hash": "0xe190ba8665182c6ae30a042e50241d0000cbd26c001b4b3c855965d9241c0655",
+      "delta": {
+        "type": "internalTransfer",
+        "usdc": "1.0",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "fee": "0.0"
+      }
+    },
+    {
+      "time": 1794862280017,
+      "hash": "0xd3e584ffbcf6c993d55f042e50243f0104009ce557f9e86577ae30527bfaa37e",
+      "delta": {
+        "type": "send",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "sourceDex": "",
+        "destinationDex": "",
+        "token": "USDC",
+        "amount": "1.000001",
+        "usdcValue": "1.000001",
+        "fee": "0.0",
+        "nativeTokenFee": "0.0",
+        "nonce": 1794862279011,
+        "feeToken": ""
+      }
+    },
+    {
+      "time": 1794862282546,
+      "hash": "0x1366d8ddfb44244114e0042e502461010700f0c396474313b72f8430ba47fe2b",
+      "delta": {
+        "type": "send",
+        "user": "0x358499bd8904d16d5a8fad600302f54ef32fe831",
+        "destination": "0x1dc10864cb33b0b699a4a5be772bcd8ab235c81b",
+        "sourceDex": "spot",
+        "destinationDex": "spot",
+        "token": "USDC",
+        "amount": "1.0",
+        "usdcValue": "1.0",
+        "fee": "0.0",
+        "nativeTokenFee": "0.0",
+        "nonce": 1794862281454,
+        "feeToken": ""
+      }
+    }
+  ],
+  "stateB": {
+    "marginSummary": {
+      "accountValue": "3.000002",
+      "totalNtlPos": "0.0",
+      "totalRawUsd": "3.000002",
+      "totalMarginUsed": "0.0"
+    },
+    "crossMarginSummary": {
+      "accountValue": "3.000002",
+      "totalNtlPos": "0.0",
+      "totalRawUsd": "3.000002",
+      "totalMarginUsed": "0.0"
+    },
+    "crossMaintenanceMarginUsed": "0.0",
+    "withdrawable": "3.000002",
+    "assetPositions": [],
+    "time": 1794862288744
+  },
+  "spotB": {
+    "balances": [
+      {
+        "coin": "USDC",
+        "token": 0,
+        "total": "1.0",
+        "hold": "0.0",
+        "entryNtl": "0.0"
+      }
+    ]
+  }
+}

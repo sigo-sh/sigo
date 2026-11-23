@@ -1,0 +1,250 @@
+{
+  "stages": [
+    {
+      "stage": 1,
+      "total": 3,
+      "done": 2,
+      "issues": [
+        {
+          "id": "01a1e491-c683-70a4-8cfc-50f87b6bf2b7",
+          "identifier": "SIG-7",
+          "number": 7,
+          "title": "翻译层改写 + Multica 建票 hook（曳光弹）",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "done",
+          "status_category": "done",
+          "status_name": "",
+          "stage": 1,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "5ca49bc8-d5d8-4ca7-864e-761b87863d07",
+              "name": "ready-for-agent"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:21Z",
+          "updated_at": "2026-11-16T13:56:29Z"
+        },
+        {
+          "id": "01a1e491-d66c-7b04-8358-e47caa751ef7",
+          "identifier": "SIG-8",
+          "number": 8,
+          "title": "ticket-pipeline tracker 适配层预备重构（行为不变）",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "done",
+          "status_category": "done",
+          "status_name": "",
+          "stage": 1,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "5ca49bc8-d5d8-4ca7-864e-761b87863d07",
+              "name": "ready-for-agent"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:25Z",
+          "updated_at": "2026-11-16T13:57:49Z"
+        },
+        {
+          "id": "01a1e491-e615-7c6d-8704-2a06d756711e",
+          "identifier": "SIG-9",
+          "number": 9,
+          "title": "GitHub App 接入 Multica + PR 合并进验证中",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "backlog",
+          "status_category": "backlog",
+          "status_name": "",
+          "stage": 1,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "0f551689-6a87-4107-9429-e0ae7e5f6fc4",
+              "name": "ready-for-human"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:29Z",
+          "updated_at": "2026-11-16T13:36:39Z"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "total": 4,
+      "done": 0,
+      "issues": [
+        {
+          "id": "01a1e491-f656-7c55-9eb7-7363ca9cd7e4",
+          "identifier": "SIG-10",
+          "number": 10,
+          "title": "ticket-pipeline 接入 Multica（stage frontier + audit + 双前缀）",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "in_progress",
+          "status_category": "in_progress",
+          "status_name": "",
+          "stage": 2,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "5ca49bc8-d5d8-4ca7-864e-761b87863d07",
+              "name": "ready-for-agent"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:33Z",
+          "updated_at": "2026-11-16T13:57:45Z"
+        },
+        {
+          "id": "01a1e492-0651-7ea5-8de0-6dc01d8e1d7f",
+          "identifier": "SIG-11",
+          "number": 11,
+          "title": "首屏指令与开票类 skill 改写为 Multica",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "in_progress",
+          "status_category": "in_progress",
+          "status_name": "",
+          "stage": 2,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "5ca49bc8-d5d8-4ca7-864e-761b87863d07",
+              "name": "ready-for-agent"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:37Z",
+          "updated_at": "2026-11-16T13:56:11Z"
+        },
+        {
+          "id": "01a1e492-16d3-747d-8093-e2a04d21561e",
+          "identifier": "SIG-12",
+          "number": 12,
+          "title": "设计稿交接回写 Multica 票正文",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "in_progress",
+          "status_category": "in_progress",
+          "status_name": "",
+          "stage": 2,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "5ca49bc8-d5d8-4ca7-864e-761b87863d07",
+              "name": "ready-for-agent"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:41Z",
+          "updated_at": "2026-11-16T13:56:12Z"
+        },
+        {
+          "id": "01a1e492-2671-7b5a-8654-ce0ed9ff05d8",
+          "identifier": "SIG-13",
+          "number": 13,
+          "title": "Linear 开放票重建到 Multica 的脚本（默认 dry-run）",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "in_progress",
+          "status_category": "in_progress",
+          "status_name": "",
+          "stage": 2,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "5ca49bc8-d5d8-4ca7-864e-761b87863d07",
+              "name": "ready-for-agent"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:45Z",
+          "updated_at": "2026-11-16T13:56:13Z"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "total": 1,
+      "done": 0,
+      "issues": [
+        {
+          "id": "01a1e492-3608-7a3e-a5d8-a5f28e3d5672",
+          "identifier": "SIG-14",
+          "number": 14,
+          "title": "切换日执行：重建 apply + 通知团队",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "backlog",
+          "status_category": "backlog",
+          "status_name": "",
+          "stage": 3,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "0f551689-6a87-4107-9429-e0ae7e5f6fc4",
+              "name": "ready-for-human"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:49Z",
+          "updated_at": "2026-11-16T13:35:49Z"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "total": 1,
+      "done": 0,
+      "issues": [
+        {
+          "id": "01a1e492-4643-7f3b-b89a-bcdabcdc31b1",
+          "identifier": "SIG-15",
+          "number": 15,
+          "title": "Linear 冻结闸 + 清理 Linear 残留",
+          "description": "（fixture 裁剪：正文略）",
+          "status": "backlog",
+          "status_category": "backlog",
+          "status_name": "",
+          "stage": 4,
+          "parent_issue_id": "01a1e48a-68f6-7e1a-9e4c-a5737e020488",
+          "labels": [
+            {
+              "id": "73e1ec1f-3334-4bf5-ad81-2a5ff9fd717f",
+              "name": "enhancement"
+            },
+            {
+              "id": "5ca49bc8-d5d8-4ca7-864e-761b87863d07",
+              "name": "ready-for-agent"
+            }
+          ],
+          "created_at": "2026-11-16T13:35:53Z",
+          "updated_at": "2026-11-16T13:38:50Z"
+        }
+      ]
+    }
+  ],
+  "total": 9,
+  "unstaged": []
+}

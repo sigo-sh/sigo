@@ -1,0 +1,648 @@
+{
+  "$schema": "../../../scripts/schema-docs/annotations.schema.json",
+  "reviewedDigest": "sha256:92b23982a877cbf1",
+  "store": {
+    "oneLiner": "每私信会话的消息正文、同步时钟、成员态、附件元数据、表情、提及与置顶。",
+    "notOwns": "用户资料归 USER_DB；私信对目录与群频道成员归 SOCIAL_DB；会话列表投影归每用户的 SocialInbox DO；金融状态归外部协议。",
+    "language": "contexts/social/CONTEXT.md",
+    "conventions": [
+      "会话 ID 是 DO 名，与 SOCIAL_DB direct_conversations.conversation_id 一致；每私信会话独立实例（SIGLA-2287 前类名 SocialChannel，renamed_classes 改名、数据原样保留；表名仍沿用 channel_* 以守只增不改）。",
+      "所有消息写在 transactionSync 内先 bump head.version，再将消息 version 盖成当前 head；新增还递增 last_seq。",
+      "时间为服务端 ISO UTC TEXT；message_id 是客户端 ULID 幂等键，seq 从 1 起且不可变。",
+      "schema 迁移只追加；已提交 schemaV1 与 DO class migrations 由 snapshot 闸守。",
+      "私信会话（ADR-0252）的 DO 名 = dm_ + base32(sha256(lo:hi))；成员状态、已读与清空游标、屏蔽 / 注销标记都在本库，发送路径零 D1 读。",
+      "每次会话变更与 outbox 行同一 transactionSync 写入；alarm 投递到收件人的 SocialInbox DO，成功删行、失败指数退避。",
+      "已读回执与正在输入（SIGLA-2136）：members.read_receipts 由 Worker 在 open / 握手 / 改设置时推送；正在输入只住 WS attachment（TTL 30 秒、全量替换），不落库。",
+      "消息请求（SIGLA-2137）：成员 status 按成员各自计；还有别的成员处于 request 时，发起者至多一条纯文本、不带附件——用例先给 REQUEST_PENDING，schemaV4 触发器兜底。收件人删除请求 = 把自己的 cleared_through_seq 推到当前末条（对他隐藏），状态仍 request、发起者无感。"
+    ]
+  },
+  "modules": [
+    {
+      "id": "core",
+      "name": "频道消息",
+      "color": "violet",
+      "question": "消息是什么、如何同步"
+    },
+    {
+      "id": "schema",
+      "name": "迁移账本",
+      "color": "gray",
+      "question": "库结构到了哪一版"
+    },
+    {
+      "id": "dm",
+      "name": "私信成员与投递",
+      "color": "teal",
+      "question": "谁在会话里、读到哪、投递到哪"
+    }
+  ],
+  "tables": {
+    "channel_head": {
+      "module": "core",
+      "zh": "同步头",
+      "purpose": "单行同步时钟；版本只前进，不可删除。reset_version 使此前客户端副本作废。",
+      "columns": {
+        "id": "固定 1，保证单行。",
+        "version": "频道变更时钟，新增 / 编辑 / 软删 / 表情 / 置顶均递增。",
+        "reset_version": "重置边界，0 表示从未重置；不得大于 version。",
+        "last_seq": "最后插入消息序号，初始 0；仅新增消息时递增，未读不受编辑影响。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 30
+      }
+    },
+    "channel_pins": {
+      "module": "core",
+      "zh": "频道置顶",
+      "purpose": "每条消息至多一条置顶；变更先 stamp 消息，替换走 DELETE / INSERT，禁止 UPDATE。",
+      "columns": {
+        "seq": "被置顶消息序号，FK 到 messages。",
+        "pinned_by": "执行置顶的真人 user_id。",
+        "pinned_at": "置顶时间，ISO TEXT。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 350
+      }
+    },
+    "message_attachments": {
+      "module": "core",
+      "zh": "附件元数据",
+      "purpose": "消息附带的 R2 对象描述；对象内容不存 SQLite。",
+      "columns": {
+        "seq": "所属消息序号，FK 到 messages。",
+        "position": "该消息附件的展示顺序，从 0 起。",
+        "kind": "image / file。",
+        "object_key": "R2 object key，不是公开 URL。",
+        "mime": "文件 MIME 类型。",
+        "size": "文件字节数。",
+        "width": "图片宽度；不适用或未知为 NULL。",
+        "height": "图片高度；不适用或未知为 NULL。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 30
+      }
+    },
+    "message_mentions": {
+      "module": "core",
+      "zh": "提及",
+      "purpose": "按消息与用户去重的提及索引；活动通知由后续用例另写 D1。",
+      "columns": {
+        "seq": "所属消息序号，FK 到 messages。",
+        "user_id": "被提及的真人用户 ID。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 30
+      }
+    },
+    "message_reactions": {
+      "module": "core",
+      "zh": "表情回应",
+      "purpose": "消息 × 用户 × 表情唯一；修改通过受版本守护的 DELETE / INSERT，禁止 UPDATE。",
+      "columns": {
+        "seq": "被回应消息序号，FK 到 messages。",
+        "user_id": "作出回应的真人用户 ID。",
+        "emoji": "回应表情文本。",
+        "created_at": "回应时间，ISO TEXT。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 670
+      }
+    },
+    "messages": {
+      "module": "core",
+      "zh": "消息",
+      "purpose": "永久保留行；删除清 body 与 card_payload_json，message_id 拒绝重复。",
+      "columns": {
+        "seq": "频道内插入序，从 1 起，身份列不可改；用于排序与未读。",
+        "message_id": "客户端生成 ULID，消息重试的幂等键。",
+        "version": "本条最近变更的 head.version；索引供增量查询。",
+        "sender_id": "发送者真人 user_id，Bot 只通过分享卡片出现。",
+        "kind": "text / card / system，封闭集合。",
+        "body": "文本正文；text 未删除时必填，软删时为 NULL。",
+        "card_kind": "卡片种类，非卡片为 NULL。",
+        "card_ref": "不透明外部引用；strategy 必须是已发布快照 ID。",
+        "card_payload_json": "展示快照，不查询 JSON；软删清 NULL。",
+        "reply_to_seq": "被回复的较早消息序号；无回复为 NULL，同实例自引用 FK。",
+        "created_at": "创建时间，ISO TEXT。",
+        "edited_at": "最近编辑时间；未编辑时 NULL。",
+        "deleted_at": "软删墓碑；未删除时 NULL。",
+        "moderation": "运营处置状态（v9，SIGLA-2344）：visible=正常；held=运营标待审（作者见原文，对方只见「待审核」）；removed=运营删除（双方只见墓碑，正文与附件仍在行里）。只由运营台举报处置（moderateDirectMessageForOps）与申诉成立恢复（message_release）改写；读路径按观看者折叠（foldDmMessageForViewer），媒体读路由对非 visible 拒读（作者读待审图除外）。",
+        "entities_json": "正文 entity（v12，SIG-249）：已校验 JSON 数组（mention / cashtag 由客户端发、link 由服务端从正文识别；UTF-16 左闭右开，形状同 @sigla/chat-kernel 的 Entity）。NULL = 存量消息，投影时按正文现算外链；撤回 / 运营折叠时清 NULL。编辑时按新正文重算（客户端可带新的 mention / cashtag）。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 350
+      }
+    },
+    "schema_migrations": {
+      "module": "schema",
+      "zh": "迁移账本",
+      "purpose": "与结构迁移同事务写入，构造时重入不会重复应用。",
+      "columns": {
+        "version": "已应用的 schema 版本号，从 1 起连续追加。",
+        "applied_at": "应用迁移时间，ISO TEXT。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 350
+      }
+    },
+    "channel_meta": {
+      "module": "dm",
+      "zh": "会话元数据",
+      "purpose": "单行：会话种类与私信的两人（lo / hi 字节序）；open 时幂等写入，之后身份不可改。",
+      "columns": {
+        "id": "恒为 1。",
+        "kind": "dm / group。",
+        "dm_user_lo": "私信双方中字节序较小的 user_id；群为 NULL。",
+        "dm_user_hi": "私信双方中字节序较大的 user_id；群为 NULL。",
+        "blocked_at": "v2 保留列；屏蔽改为按成员记在 members.blocked_at（v6 / SIGLA-2141），本列不再写入。",
+        "created_at": "open 首次初始化时刻，ISO TEXT。",
+        "request_spam": "请求的垃圾判据：reported / new_account（服务端 open 时读齐的跨用户事实）；link 由会话 DO 从请求正文补。NULL = 不是垃圾。只描述「第一次开口的那条请求」，对方接受后不再影响分区（SIGLA-2138）。"
+      },
+      "layout": {
+        "x": 1230,
+        "y": 30
+      }
+    },
+    "members": {
+      "module": "dm",
+      "zh": "会话成员",
+      "purpose": "每成员一行：状态按成员各自计（request = 对该成员是待接受的消息请求），已读与清空游标只前进；已读回执开关是 SOCIAL_DB 设置的会话内镜像；屏蔽 / 注销 / 运营撤权也按成员各自记（SIGLA-2141 / 2147）。",
+      "columns": {
+        "user_id": "成员 user_id。",
+        "status": "request / accepted；发起者恒 accepted；收件人显式接受或回复即接受。存在 request 成员时触发器限制另一方只能发一条纯文本。",
+        "accepted_at": "变成 accepted 的时刻；request 时为 NULL。",
+        "last_read_seq": "本成员读到的消息 seq（0 = 从未读）；发送时推到自己这条，markRead 推进。",
+        "read_at": "最近一次阅读推进时刻；从未读为 NULL。",
+        "cleared_through_seq": "清空记录游标：此 seq 及之前的消息对本成员不存在（删除消息请求时推到当前末条，SIGLA-2137；清空记录归 SIGLA-2140）。",
+        "joined_at": "成员初始化时刻。",
+        "read_receipts": "已读回执开关（1 = 开，0 = 关），SOCIAL_DB social_settings.read_receipts 的镜像；双方都为 1 才互相可见，读位置本身恒记。",
+        "blocked_at": "本成员屏蔽对方的时刻（SOCIAL_DB user_blocks 的会话内镜像，v6）；非空时会话不可写，屏蔽那一刻对方连接被断开。解除只清本行，对方方向仍屏蔽时会话保持不可写（SIGLA-2141）。",
+        "deactivated_at": "本成员已注销的时刻（USER_DB users.deactivated_at 的会话内镜像，v6）；非空时会话只读（发送 / 编辑 / 表情被拒），另一名成员看到「已注销用户」。注销不可逆，只写不清（SIGLA-2141）。",
+        "suspended_at": "运营撤销私信权限的时刻（SOCIAL_DB social_settings.social_suspended_at 的会话内镜像，v8）；非空时发送 / 编辑 / 表情 / 上传被拒，撤权那一刻该用户在线连接被断开。恢复时清空（SIGLA-2147）。",
+        "suspended_until": "社交撤权到期时刻的镜像（schema v10，SIGLA-2345）；NULL = 无期限。写路径按时刻惰性比较，到期即恢复可写。"
+      },
+      "layout": {
+        "x": 1230,
+        "y": 350
+      }
+    },
+    "dm_media_uploads": {
+      "module": "dm",
+      "zh": "私信图片上传票据",
+      "purpose": "上传先落一张一次性票据（token / 私有 R2 object key / 编码信息 / 过期时刻）；Worker 写 R2 后标完成，发送消息时换成 message_attachments。对象 key 只住服务端，客户端只看到位置与尺寸（SIGLA-2144）。",
+      "columns": {
+        "token": "客户端上传票据（随机 UUID）；发送消息时随消息提交，一次性。",
+        "user_id": "上传者 user_id；只有本人能把票据挂到自己的消息上。",
+        "object_key": "私有 R2 桶里的 object key（dm/<conversationId>/<token>）；不出 Worker。",
+        "mime": "二次校验后的 MIME（image/jpeg | image/png | image/webp）。",
+        "size": "对象字节数（编码后 ≤ 2 MB）。",
+        "width": "客户端报的图片宽度；缺省 / 非法为 NULL。",
+        "height": "客户端报的图片高度；缺省 / 非法为 NULL。",
+        "created_at": "票据创建时刻（ISO UTC）。",
+        "expires_at": "票据过期时刻（epoch ms）；过期未挂到消息上的行由下一次上传顺带清理。",
+        "completed_at": "Worker 把字节写进 R2 的时刻；NULL = 还没写成功。",
+        "message_seq": "票据被哪条消息用掉；NULL = 还没用。写入后不可改（触发器 dm_media_uploads_once）。"
+      },
+      "layout": {
+        "x": 640,
+        "y": 670
+      }
+    },
+    "media_sweep_meta": {
+      "module": "dm",
+      "zh": "孤儿图片清扫游标",
+      "purpose": "单行记录最近一次私有 R2 孤儿对象清扫时刻；每小时最多扫一次，避免每次 alarm 都 list 桶。",
+      "columns": {
+        "id": "固定 1，保证单行。",
+        "last_swept_at": "最近一次清扫完成时刻，ISO TEXT；NULL = 从未扫过（下次 alarm 立即扫）。"
+      },
+      "layout": {
+        "x": 1230,
+        "y": 560
+      }
+    },
+    "outbox": {
+      "module": "dm",
+      "zh": "投递 outbox",
+      "purpose": "`@sigla/durable-work` 通用事务 outbox（ADR-0330 §2，SIG-134 迁移 v11 取代 `outbox`）：与会话变更同一 transactionSync 给每个收件人写一份会话摘要全量快照（topic `dm_fanout`），合并键 = 收件人，同一收件人只留最新一版；alarm 里 `drainOutbox` 逐条 RPC 到收件人的 SocialInbox DO，收件箱按 (会话, version) 幂等。",
+      "columns": {
+        "id": "行 id = 投出信封的 `id`（UUID；迁移搬过来的旧行是确定性前缀 id），收件方另按载荷里的业务键幂等",
+        "topic": "topic 名；本 DO 有 `dm_fanout`",
+        "coalesce_key": "合并键 = 收件人 user_id（= SocialInbox DO 名）；同 topic 同键的活行至多一条，新版覆盖旧版",
+        "payload_json": "`{ recipientId, update }`：update = ConversationInboxUpdate 快照（不含 conversationId，投递时补 DO 名）",
+        "trace_json": "入表时的 `TraceCarrier` JSON；SIG-55 / SIG-56 接线前恒 NULL",
+        "created_at": "首次入表时刻（ms）；迁移搬来的行取原 `created_at` / `next_attempt_at`",
+        "due_at": "下次可投时刻（ms）：入表 = 当刻，失败后 = 当刻 + 指数退避（1 秒起、含抖动，封顶 10 分钟）",
+        "attempts": "已失败次数；投影类 topic 按 `SOCIAL_PROJECTION_MAX_ATTEMPTS` 永不置 dead，一直重试到投成功",
+        "last_error": "最近一次失败的异常类名（不记 message）；从没失败过为 NULL",
+        "dead_at": "置 dead 的时刻；NULL = 还在投。本 DO 的 topic 都是投影类、永不置 dead，正常恒 NULL"
+      },
+      "er": ["id", "topic", "coalesce_key", "due_at", "attempts"],
+      "layout": {
+        "x": 1230,
+        "y": 670
+      }
+    }
+  },
+  "aggregates": [
+    {
+      "name": "ChannelMessages",
+      "kind": "aggregate",
+      "root": "channel_head",
+      "tables": [
+        "channel_head",
+        "messages",
+        "channel_pins",
+        "message_attachments",
+        "message_mentions",
+        "message_reactions"
+      ],
+      "summary": "单频道为原子协调边界；目录与成员归 D1。",
+      "domainObjects": [
+        {
+          "name": "ChannelHead",
+          "file": "contexts/social/src/domain/social.types.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "消息序号为正且对应 head.last_seq，message_id 唯一",
+          "enforcedBy": "db",
+          "where": "messages CHECK / UNIQUE、messages_append_at_head"
+        },
+        {
+          "rule": "消息身份不可变，版本不得超出 head",
+          "enforcedBy": "db",
+          "where": "messages_stamp_on_change"
+        },
+        {
+          "rule": "同步头只前进，reset_version 不超 version",
+          "enforcedBy": "db",
+          "where": "channel_head CHECK / channel_head_forward_only"
+        },
+        {
+          "rule": "消息禁止硬删，软删清正文与卡片快照",
+          "enforcedBy": "db",
+          "where": "messages_permanent / messages CHECK"
+        },
+        {
+          "rule": "表情和置顶禁止 UPDATE，INSERT / DELETE 必须 stamp 消息",
+          "enforcedBy": "db",
+          "where": "message_reactions_* / channel_pins_*"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "SchemaMigration",
+      "kind": "supporting",
+      "root": "schema_migrations",
+      "tables": ["schema_migrations"],
+      "summary": "结构版本账本，不能当作消息版本。",
+      "domainObjects": [],
+      "invariants": [],
+      "lifecycles": []
+    },
+    {
+      "name": "DirectConversationMembership",
+      "kind": "aggregate",
+      "root": "channel_meta",
+      "tables": ["channel_meta", "members", "outbox"],
+      "summary": "私信不变量的唯一权威：谁是成员、各自状态与游标，以及每次变更待投递给收件箱的快照。",
+      "domainObjects": [
+        {
+          "name": "DirectPair",
+          "file": "contexts/social/src/domain/dm/directConversation.ts"
+        },
+        {
+          "name": "DmMember",
+          "file": "contexts/social/src/application/dm/directConversation.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "私信两人按字节序 lo < hi，身份写入后不可改",
+          "enforcedBy": "db",
+          "where": "channel_meta CHECK / channel_meta_identity_immutable"
+        },
+        {
+          "rule": "已读与清空游标只前进",
+          "enforcedBy": "db",
+          "where": "members_cursors_forward_only"
+        },
+        {
+          "rule": "accepted 与 accepted_at 同在",
+          "enforcedBy": "db",
+          "where": "members CHECK"
+        },
+        {
+          "rule": "每次会话变更与 outbox 行同事务",
+          "enforcedBy": "sql",
+          "where": "sendDirectMessage / markDirectRead 的 transactionSync"
+        },
+        {
+          "rule": "同一收件人至多一条待投行（只投最新一版）",
+          "enforcedBy": "db",
+          "where": "outbox_coalesce（topic, coalesce_key 部分唯一索引）"
+        },
+        {
+          "rule": "非成员不能发送 / 读 / 连 WS",
+          "enforcedBy": "domain",
+          "where": "directMemberOf / requireMember"
+        },
+        {
+          "rule": "任一方屏蔽或注销时发送 / 编辑 / 表情被拒（撤回不受限）；屏蔽按方向记，解除不清对方方向",
+          "enforcedBy": "domain",
+          "where": "directConversationWriteError / setMemberBlocked（SIGLA-2141）"
+        },
+        {
+          "rule": "被运营撤权的成员不能发送 / 编辑 / 表情 / 上传，连接在撤权时断开",
+          "enforcedBy": "domain",
+          "where": "memberSuspended / setMemberSuspended（SIGLA-2147）"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "DmMediaUploads",
+      "kind": "supporting",
+      "root": "dm_media_uploads",
+      "tables": ["dm_media_uploads"],
+      "summary": "私信图片上传的一次性票据；字节与最终对象归私有 R2，本表只记坐标与状态。",
+      "domainObjects": [],
+      "invariants": [
+        {
+          "rule": "一张票据只能被一条消息用掉",
+          "enforcedBy": "db",
+          "where": "dm_media_uploads_once"
+        },
+        {
+          "rule": "一条消息最多 4 张图片",
+          "enforcedBy": "db",
+          "where": "message_attachments_max_four"
+        },
+        {
+          "rule": "票据必须由上传者本人、在过期前、完成写入后使用",
+          "enforcedBy": "sql",
+          "where": "attachUploadsToMessage"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "DmMediaSweep",
+      "kind": "supporting",
+      "root": "media_sweep_meta",
+      "tables": ["media_sweep_meta"],
+      "summary": "私有 R2 孤儿图片清扫的节流游标。",
+      "domainObjects": [],
+      "invariants": [
+        {
+          "rule": "每小时最多清扫一次",
+          "enforcedBy": "sql",
+          "where": "mediaSweepDue / markMediaSwept"
+        }
+      ],
+      "lifecycles": []
+    }
+  ],
+  "writePaths": [
+    {
+      "op": "migrateChannelSchema",
+      "file": "contexts/social/src/infrastructure/sqlite/migrate.ts",
+      "writes": ["schema_migrations", "channel_head"],
+      "atomic": "batch",
+      "note": "DO transactionSync，每版迁移结构与版本行一起提交；v1 初始化同步头。"
+    },
+    {
+      "op": "openDirectConversationMember",
+      "file": "contexts/social/src/application/dm/directConversation.ts",
+      "writes": ["channel_meta", "members"],
+      "atomic": "batch",
+      "note": "open 的最后一步，幂等：未初始化按 Worker 判定建元数据与两名成员（denied 不建）；已初始化按成员状态答，策略收紧不影响已接受的会话；发起者还没发言且判定转 direct 时把对方升为 accepted。 新建请求时写入服务端给的垃圾判据（request_spam）；direct 恒 NULL（SIGLA-2138）。收件人已注销时把对方 members.deactivated_at 写成打开时刻，会话以只读进入（SIGLA-2141）。"
+    },
+    {
+      "op": "setMemberBlocked",
+      "file": "contexts/social/src/application/dm/directConversation.ts",
+      "writes": ["members"],
+      "atomic": "single",
+      "note": "屏蔽联动（SIGLA-2141）：Worker 在 SOCIAL_DB 提交 user_blocks 后调用，只写本成员那一行的 blocked_at；SocialDirectConversation.setBlocked 随即断开被屏蔽方的在线连接，SocialInbox.setHidden 隐藏屏蔽者的列表行。解除只清本行、不补送屏蔽期间被拒的消息。"
+    },
+    {
+      "op": "sendDirectMessage",
+      "file": "contexts/social/src/application/dm/directConversation.ts",
+      "writes": [
+        "channel_head",
+        "messages",
+        "members",
+        "outbox",
+        "message_attachments",
+        "dm_media_uploads"
+      ],
+      "atomic": "batch",
+      "note": "同一 transactionSync：追加消息、发送者已读推进、回复即接受（收件人在请求里发言转 accepted）、给两名成员写 outbox（enqueueDmFanout）；请求未接受时发起者第二条被拒（REQUEST_PENDING，触发器兜底）；message_id 重复即原样返回不写。 带图片票据时同事务写 message_attachments 并把票据标成已用（最多 4 张，SIGLA-2144）。"
+    },
+    {
+      "op": "markDirectRead",
+      "file": "contexts/social/src/application/dm/directConversation.ts",
+      "writes": ["channel_head", "members", "outbox"],
+      "atomic": "batch",
+      "note": "只前进；bump head.version 让收件箱按 version 收下，只给本人写 outbox（enqueueDmFanout）。"
+    },
+    {
+      "op": "acceptDirectRequest",
+      "file": "contexts/social/src/application/dm/directConversation.ts",
+      "writes": ["channel_head", "members", "outbox"],
+      "atomic": "batch",
+      "note": "收件人接受请求：bump head.version、本成员转 accepted，给两名成员写 outbox（enqueueDmFanout）（收件人那行转 primary）。"
+    },
+    {
+      "op": "deleteDirectRequest",
+      "file": "contexts/social/src/application/dm/directConversation.ts",
+      "writes": ["channel_head", "members", "outbox"],
+      "atomic": "batch",
+      "note": "收件人删除请求：bump head.version、cleared_through_seq 推到当前末条，只给本人写 outbox（enqueueDmFanout）；状态仍 request。"
+    },
+    {
+      "op": "drainOutbox",
+      "file": "packages/durable-work/src/outbox.ts",
+      "writes": ["outbox"],
+      "atomic": "single",
+      "note": "alarm 里 `drainOutbox`（sink 由 apps/server 壳注入）：按 due_at 取一批，投成功删行，失败 attempts + 1、记 last_error 并按退避改 due_at；先顺带删保留期（7 天）满的 dead 行。"
+    },
+    {
+      "op": "createDmMediaUpload / completeDmMediaUpload / discardDmMediaUpload",
+      "file": "contexts/social/src/application/dm/directConversation.ts",
+      "writes": ["dm_media_uploads"],
+      "atomic": "single",
+      "note": "Worker 校验成员与资源类型后领票据（create）；字节写私有 R2 成功后标完成（complete）；写 R2 失败清票据（discard）。create 时顺带删过期未用的行。"
+    },
+    {
+      "op": "setMemberSuspended",
+      "file": "contexts/social/src/application/dm/directConversation.ts",
+      "writes": ["members"],
+      "atomic": "single",
+      "note": "运营撤权 / 恢复（SIGLA-2147）：Worker 在 SOCIAL_DB 写 social_settings 后调用，只写本成员那一行的 suspended_at；SocialDirectConversation.setSuspended 随即断开该用户的在线连接。"
+    },
+    {
+      "op": "releaseAttachmentsBothCleared / sweepOrphanMedia",
+      "file": "apps/server/src/routes/social/SocialDirectConversation.ts",
+      "writes": ["message_attachments", "dm_media_uploads", "media_sweep_meta"],
+      "atomic": "batch",
+      "note": "双方都清空到某条之后删该段的附件行并删 R2 对象；alarm / 上传时每小时最多一次清扫 dm/<conversationId>/ 下不在附件或未过期票据里的孤儿对象（SIGLA-2147）。"
+    }
+  ],
+  "relations": [],
+  "crossStore": [
+    {
+      "column": "messages.sender_id",
+      "target": "USER_DB users.user_id",
+      "note": "公开资料只经 users /server 取 PublicUserCard。"
+    },
+    {
+      "column": "message_attachments.object_key",
+      "target": "R2 对象 key",
+      "note": "上传与清理流程后续交付。"
+    },
+    {
+      "column": "messages.card_ref",
+      "target": "外部分享对象 / strategy 已发布快照",
+      "note": "不可读私有 StrategyOwner DO。"
+    },
+    {
+      "column": "outbox.coalesce_key",
+      "target": "SocialInbox DO（DO 名 = user_id）",
+      "note": "最终一致：允许秒级延迟、不允许丢（ADR-0252 §13）。"
+    },
+    {
+      "column": "members.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "成员资格只在 open 时由 Worker 判定后写入。"
+    }
+  ],
+  "retention": [
+    {
+      "table": "channel_head",
+      "rule": "永久保留消息行，软删清 body / card_payload_json；其他频道附属记录按显式用户动作管理，本票未提供清理入口。"
+    },
+    {
+      "table": "messages",
+      "rule": "永久保留消息行，软删清 body / card_payload_json；其他频道附属记录按显式用户动作管理，本票未提供清理入口。"
+    },
+    {
+      "table": "channel_pins",
+      "rule": "永久保留消息行，软删清 body / card_payload_json；其他频道附属记录按显式用户动作管理，本票未提供清理入口。"
+    },
+    {
+      "table": "message_attachments",
+      "rule": "撤回消息即删附件行并删私有 R2 原图（证据副本在 dm-evidence 另存）；双方都清空到某条后删该段附件行；其余随消息行保留。"
+    },
+    {
+      "table": "message_mentions",
+      "rule": "永久保留消息行，软删清 body / card_payload_json；其他频道附属记录按显式用户动作管理，本票未提供清理入口。"
+    },
+    {
+      "table": "message_reactions",
+      "rule": "永久保留消息行，软删清 body / card_payload_json；其他频道附属记录按显式用户动作管理，本票未提供清理入口。"
+    },
+    {
+      "table": "schema_migrations",
+      "rule": "永久保留已应用版本，不删改历史。"
+    },
+    {
+      "table": "channel_meta",
+      "rule": "与会话同寿，永久保留。"
+    },
+    {
+      "table": "members",
+      "rule": "与会话同寿，永久保留；注销只写 deactivated_at 墓碑、不删行（SIGLA-2141）；运营撤权只写 suspended_at，恢复时清空（SIGLA-2147）。"
+    },
+    {
+      "table": "outbox",
+      "rule": "投成功即删；dm_fanout 永不置 dead，失败按退避重试直到送达（积压超 60s 或重试 ≥ 5 次打 dm_fanout_backlog 告警）；dead 行（理论上不出现）保留 7 天后由 drain 删。"
+    },
+    {
+      "table": "dm_media_uploads",
+      "rule": "过期未挂到消息上的票据在下一次 create 时删行、由孤儿清扫删 R2 对象；已挂到消息上的票据随消息行保留，R2 对象在撤回 / 双方清空后删除。"
+    },
+    {
+      "table": "media_sweep_meta",
+      "rule": "单行游标永久保留，只更新 last_swept_at。"
+    }
+  ],
+  "sensitivity": [
+    {
+      "column": "messages.body",
+      "level": "personal"
+    },
+    {
+      "column": "messages.card_payload_json",
+      "level": "personal"
+    },
+    {
+      "column": "message_attachments.object_key",
+      "level": "personal"
+    }
+  ],
+  "stories": [
+    {
+      "icon": "＋",
+      "title": "发送私信",
+      "steps": [
+        {
+          "text": "同 transactionSync 递增 channel_head.version 与 last_seq，插 messages（message_id 幂等）。"
+        },
+        {
+          "text": "发送者 members.last_read_seq 推到这条；两名成员各写一行 outbox。"
+        },
+        {
+          "text": "挂 alarm 投递到 SocialInbox DO；成功删行，失败退避。"
+        }
+      ]
+    },
+    {
+      "icon": "↻",
+      "title": "表情 / 置顶变更（后续处理器契约）",
+      "steps": [
+        {
+          "text": "递增 channel_head.version，将受影响 messages.version 盖成新版本。"
+        },
+        {
+          "text": "写 message_reactions / channel_pins，替换走 DELETE / INSERT；按 version 增量同步。"
+        }
+      ]
+    },
+    {
+      "icon": "⚑",
+      "title": "消息请求的垃圾判据（SIGLA-2138）",
+      "steps": [
+        {
+          "text": "Worker 在 open 时读齐发送者的账户年龄与未处置举报数，按「被多人举报 > 新账户」算出标签交给会话 DO。"
+        },
+        {
+          "text": "会话 DO 把标签写进 channel_meta.request_spam；请求正文带外链时收件箱快照里的依据改判 link。"
+        },
+        {
+          "text": "收件人接受 / 回复后成员转 accepted，行回 primary，标签不再影响分区。"
+        }
+      ]
+    }
+  ],
+  "designNotes": [
+    {
+      "title": "完整同步契约",
+      "body": "见 ADR-0235 与 contexts/social/CONTEXT.md。消息恰好已在当前 head 版本时的漏 bump 不能由库独立辨别，后续处理器必须测试。"
+    },
+    {
+      "title": "跨存储一致性",
+      "body": "会话 DO 与 SocialInbox DO 之间经同事务 outbox 保证最终一致；不再写回 SOCIAL_DB 频道摘要（ADR-0252 修订 ADR-0235）。"
+    }
+  ]
+}

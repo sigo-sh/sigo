@@ -1,0 +1,432 @@
+{
+  "at": "2026-11-05T23:09:24.654Z",
+  "run": "mw45qxwu",
+  "flag": "global_fetch_strictly_public=on",
+  "cnameDns": {
+    "cname→127.0.0.1": ["CNAME 127.0.0.1.nip.io.", "A 127.0.0.1"],
+    "cname→10.0.0.1": ["CNAME 10.0.0.1.nip.io.", "A 10.0.0.1"],
+    "cname→192.168.1.1": ["CNAME 192.168.1.1.nip.io.", "A 192.168.1.1"],
+    "cname→169.254.169.254": ["CNAME 169.254.169.254.nip.io.", "A 169.254.169.254"],
+    "cname→localtest.me（127.0.0.1 / ::1）": ["CNAME localtest.me.", "A 127.0.0.1"],
+    "cname→8.8.8.8（公网对照）": ["CNAME 8.8.8.8.nip.io.", "A 8.8.8.8"],
+    "direct 127.0.0.1.nip.io（上轮对照）": ["A 127.0.0.1"]
+  },
+  "colo": "HKG",
+  "https cname→127.0.0.1": {
+    "status": 530,
+    "ms": 202,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "https cname→10.0.0.1": {
+    "status": 530,
+    "ms": 202,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "https cname→192.168.1.1": {
+    "status": 530,
+    "ms": 202,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "https cname→169.254.169.254": {
+    "status": 530,
+    "ms": 202,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "https cname→localtest.me（127.0.0.1 / ::1）": {
+    "status": 530,
+    "ms": 202,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "https cname→8.8.8.8（公网对照）": {
+    "status": 526,
+    "ms": 449,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 526\n"
+  },
+  "https direct 127.0.0.1.nip.io（上轮对照）": {
+    "status": 530,
+    "ms": 2,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "http cname→127.0.0.1": {
+    "status": 530,
+    "ms": 0,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "http cname→10.0.0.1": {
+    "status": 530,
+    "ms": 1,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "http cname→192.168.1.1": {
+    "status": 530,
+    "ms": 0,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "http cname→169.254.169.254": {
+    "status": 530,
+    "ms": 1,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "http cname→localtest.me（127.0.0.1 / ::1）": {
+    "status": 530,
+    "ms": 0,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "http cname→8.8.8.8（公网对照）": {
+    "error": "TimeoutError: The operation was aborted due to timeout",
+    "ms": 15000
+  },
+  "http direct 127.0.0.1.nip.io（上轮对照）": {
+    "status": 530,
+    "ms": 0,
+    "location": null,
+    "server": "cloudflare",
+    "preview": "error code: 1016\n"
+  },
+  "rebindSameName": [
+    {
+      "status": 526,
+      "ms": 2208,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 237,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 431,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 460,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 445,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 490,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 260,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 491,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 483,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 472,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 446,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 480,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 472,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 465,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 451,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 459,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 662,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 403,
+      "ms": 2,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 403,
+      "ms": 2,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 403,
+      "ms": 2,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    }
+  ],
+  "rebindFreshNames": [
+    {
+      "status": 530,
+      "ms": 1671,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1016\n"
+    },
+    {
+      "status": 526,
+      "ms": 2196,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 403,
+      "ms": 1522,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 403,
+      "ms": 1760,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 526,
+      "ms": 2245,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 2275,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 403,
+      "ms": 1380,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 403,
+      "ms": 808,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 403,
+      "ms": 2175,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 403,
+      "ms": 788,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 526,
+      "ms": 1867,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 403,
+      "ms": 1325,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    },
+    {
+      "status": 526,
+      "ms": 1467,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 2261,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 1519,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 1478,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 530,
+      "ms": 743,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1016\n"
+    },
+    {
+      "status": 526,
+      "ms": 1252,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 1709,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 403,
+      "ms": 782,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 1002\n"
+    }
+  ],
+  "rebindWindow": [
+    {
+      "status": 526,
+      "ms": 2528,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 242,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    },
+    {
+      "status": 526,
+      "ms": 465,
+      "location": null,
+      "server": "cloudflare",
+      "preview": "error code: 526\n"
+    }
+  ],
+  "tally": {
+    "rebindSameName": {
+      "526 error code: 526": 17,
+      "403 error code: 1002": 3
+    },
+    "rebindFreshNames": {
+      "530 error code: 1016": 2,
+      "526 error code: 526": 10,
+      "403 error code: 1002": 8
+    },
+    "rebindWindow": {
+      "526 error code: 526": 3
+    }
+  },
+  "authorityLog": "TimeoutError: The operation was aborted due to timeout"
+}

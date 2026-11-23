@@ -1,0 +1,28 @@
+{
+  "name": "@sigla/server-gate-probe",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "只 import context `/server` 门的最小 Worker：Worker bundle 纯净度 + `cloudflare:test` 门公式对账（SIGLA-1651）",
+  "scripts": {
+    "lint": "node ../../scripts/workspace-lint.mjs",
+    "test": "vitest run",
+    "check-types": "node ../../scripts/workspace-check-types.mjs"
+  },
+  "dependencies": {
+    "@sigla/outcome": "workspace:*",
+    "@sigla/perps": "workspace:*",
+    "@sigla/portfolio": "workspace:*",
+    "@sigla/shared-kernel": "workspace:*",
+    "@sigla/spot": "workspace:*",
+    "bignumber.js": "^9.3.1"
+  },
+  "devDependencies": {
+    "@sigla/typescript-config": "workspace:*",
+    "@cloudflare/vitest-pool-workers": "catalog:",
+    "@vitest/expect": "^4.1.9",
+    "esbuild": "^0.28.1",
+    "vitest": "^4.1.9",
+    "wrangler": "catalog:"
+  }
+}

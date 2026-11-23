@@ -1,0 +1,250 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-10 19:45+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: th-TH\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:142
+msgid "{botName} wants to do this on your computer"
+msgstr "{botName} ต้องการทำสิ่งนี้บนคอมพิวเตอร์ของคุณ"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:67
+msgid "{count, plural, one {Running # background command} other {Running # background commands}}"
+msgstr "{count, plural, one {กำลังรันคำสั่งเบื้องหลัง # รายการ} other {กำลังรันคำสั่งเบื้องหลัง # รายการ}}"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:56
+msgid "{source} is using this computer"
+msgstr "{source} กำลังใช้คอมพิวเตอร์เครื่องนี้"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:102
+msgid "{summary} · {minutes} min"
+msgstr "{summary} · {minutes} นาที"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:59
+msgid "Action type"
+msgstr "ประเภทการกระทำ"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:217
+msgid "Add"
+msgstr "เพิ่ม"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:195
+msgid "Add {deviceName} as an approval phone?"
+msgstr "เพิ่ม {deviceName} เป็นโทรศัพท์สำหรับอนุมัติไหม"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:104
+msgid "After this, the bot won't ask you before doing anything on this computer, including deleting files, running commands, posting on web pages, and sending messages or clicking buttons in apps you allowed. Exchange and wallet websites stay view-only, and Sigla's trading keys stay out of its reach."
+msgstr "หลังจากนี้ บอทจะไม่ถามคุณก่อนทำสิ่งใดบนคอมพิวเตอร์เครื่องนี้ รวมถึงการลบไฟล์ การรันคำสั่ง การโพสต์บนหน้าเว็บ และการส่งข้อความหรือกดปุ่มในแอปที่คุณอนุญาต เว็บไซต์กระดานเทรดและวอลเล็ตยังดูได้อย่างเดียว และบอทยังเข้าถึงคีย์เทรดของ Sigla ไม่ได้"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:78
+msgid "Allow Bot to use this computer"
+msgstr "อนุญาตให้บอทใช้คอมพิวเตอร์เครื่องนี้"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:154
+msgid "Allow once"
+msgstr "อนุญาตครั้งเดียว"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:92
+msgid "Background commands"
+msgstr "คำสั่งเบื้องหลัง"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:63
+msgid "Bot can’t use this computer"
+msgstr "Bot ใช้คอมพิวเตอร์เครื่องนี้ไม่ได้"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:37
+msgid "Bot is not using this computer"
+msgstr "บอทไม่ได้ใช้คอมพิวเตอร์เครื่องนี้"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:45
+msgid "Bot is using this computer"
+msgstr "บอทกำลังใช้คอมพิวเตอร์เครื่องนี้"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:20
+msgid "Browser"
+msgstr "เบราว์เซอร์"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:131
+msgid "Cancel"
+msgstr "ยกเลิก"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:249
+msgid "Click directly with your mouse."
+msgstr "คลิกด้วยเมาส์โดยตรง"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:24
+msgid "Command"
+msgstr "คำสั่ง"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:41
+msgid "Command line"
+msgstr "บรรทัดคำสั่ง"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:116
+msgid "Commands can still use API keys stored on this computer, including exchange API keys that can move funds."
+msgstr "คำสั่งยังสามารถใช้คีย์ API ที่เก็บไว้ในคอมพิวเตอร์เครื่องนี้ รวมถึงคีย์ API ของตลาดซื้อขายที่สามารถย้ายเงินได้"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:39
+msgid "Content"
+msgstr "เนื้อหา"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:130
+msgid "Deny"
+msgstr "ปฏิเสธ"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:33
+msgid "Element"
+msgstr "องค์ประกอบ"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:241
+msgid "Expires in {time}"
+msgstr "หมดอายุใน {time}"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:22
+msgid "Files"
+msgstr "ไฟล์"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:255
+msgid "If you use a screen reader or remote control, approve on your phone."
+msgstr "หากคุณใช้โปรแกรมอ่านหน้าจอหรือการควบคุมระยะไกล โปรดอนุมัติบนโทรศัพท์"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:95
+msgid "Keeping this computer awake"
+msgstr "กำลังป้องกันไม่ให้คอมพิวเตอร์นี้พักเครื่อง"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:75
+msgid "Not connected to Sigla"
+msgstr "ไม่ได้เชื่อมต่อกับ Sigla"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:90
+msgid "Open Sigla"
+msgstr "เปิด Sigla"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:37
+msgid "Path"
+msgstr "พาธ"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:74
+msgid "Recent activity…"
+msgstr "กิจกรรมล่าสุด…"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:49
+msgid "Routine “{routine}” is using this computer"
+msgstr "Routine “{routine}” กำลังใช้คอมพิวเตอร์เครื่องนี้"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:74
+msgid "Runs in the background for up to 6 hours."
+msgstr "ทำงานเบื้องหลังได้นานสุด 6 ชั่วโมง"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:76
+msgid "Stop"
+msgstr "หยุด"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:110
+msgid "Stop all background commands"
+msgstr "หยุดคำสั่งเบื้องหลังทั้งหมด"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:108
+msgid "Stop this command"
+msgstr "หยุดคำสั่งนี้"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:35
+msgid "Text to enter"
+msgstr "ข้อความที่จะพิมพ์"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:167
+msgid "The current request will also be allowed."
+msgstr "คำขอปัจจุบันจะได้รับอนุญาตด้วย"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:88
+msgid "This conversation has read outside content. This request may have been prompted by a web page or file."
+msgstr "บทสนทนานี้อ่านเนื้อหาภายนอกมาแล้ว คำขอนี้อาจถูกชักนำโดยหน้าเว็บหรือไฟล์"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:205
+msgid "This phone will be able to approve or deny what the bot does on this computer."
+msgstr "โทรศัพท์เครื่องนี้จะอนุมัติหรือปฏิเสธสิ่งที่บอททำบนคอมพิวเตอร์เครื่องนี้ได้"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:178
+msgid "Trust and allow"
+msgstr "เชื่อถือและอนุญาต"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:83
+#: src/main/hardened-confirm/confirmText.ts:133
+msgid "Trust this computer"
+msgstr "เชื่อถือคอมพิวเตอร์เครื่องนี้"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:136
+msgid "Trust this computer?"
+msgstr "เชื่อถือคอมพิวเตอร์เครื่องนี้ไหม"
+
+#. js-lingui-explicit-id
+#: src/main/desktop-node/trayText.ts:85
+msgid "Trusted — actions run without asking"
+msgstr "ไว้ใจแล้ว — ดำเนินการโดยไม่ถาม"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:31
+msgid "URL"
+msgstr "URL"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:43
+msgid "Working directory"
+msgstr "ไดเรกทอรีทำงาน"
+
+#. js-lingui-explicit-id
+#: src/main/hardened-confirm/confirmText.ts:53
+msgid "Your request"
+msgstr "คำขอของคุณ"

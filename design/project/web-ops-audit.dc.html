@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · Audit log</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台审计日志（BERTH-2317 第 4 批；PRD BERTH-2286 §H-11，ADR-0283 §7）：只读，三个角色都能看（第 1 批拍板），按人 / 按目标 / 按时间筛选，新的在上。
+     数据 = D1 ops_audit：谁（operatorId → 显示名）、经哪个面（console / persona）、动作、目标、原因（处置类有原因类别）、请求 ID；
+     现行实现（BERTH-2310）每行带前后值 JSON detail，这里画成行展开的 Before / After 两栏。保留 1 年。
+     群内处置、群标识、取缔、单群覆盖、任命 moderator 写在各群 DO 的治理审计（ADR-0283 §7）。第 4 批裁决 1：Target 填群键时，结果直接并入该群的
+     治理审计条目（Source 列标 Group audit，按群 DO 现读，跨群 DO 读为实现项），三个角色都能看；lead+ 另给 Open group 链接，reviewer 不给链接（Groups 对 reviewer 隐藏）。
+     群 DO 审计没法按人跨群查，所以只有筛到一个群键时才并入；按人筛选同时作用于两种来源。
+     访问日志（ops_access_log）是同页另一个页签 = web-ops-access-log。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-ops-sidebar" theme="{{ theme }}" role="{{ role }}" active="audit" hint-size="224px,100%"></dc-import>
+  <main style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:relative;flex-shrink:0">
+      <x-import component-from-global-scope="Berth.PageHeader" title="Audit" hint-size="100%,48px"></x-import>
+      <div style="position:absolute;top:0;right:var(--page-x);height:var(--page-header-h);display:flex;align-items:center"><dc-import name="web-ops-identity" theme="{{ theme }}" role="{{ role }}" hint-size="200px,32px"></dc-import></div>
+    </div>
+
+    <div style="flex-shrink:0;display:flex;align-items:center;gap:16px;padding:4px var(--page-x) 12px">
+      <nav aria-label="Logs" style="display:flex;gap:4px">
+        <a href="web-ops-audit.dc.html" aria-current="page" class="type-label" style="height:28px;padding:0 12px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--fill);color:var(--foreground);font-weight:500">Audit log</a>
+        <a href="web-ops-access-log.dc.html" class="type-label" style="height:28px;padding:0 12px;display:flex;align-items:center;border-radius:var(--radius-control);color:var(--muted-foreground);font-weight:500" style-hover="background:var(--fill)">Access log</a>
+      </nav>
+      <span style="flex:1"></span>
+      <span class="type-label" style="color:var(--muted-foreground)">Read-only for every role · kept for 1 year</span>
+    </div>
+
+    <!-- 筛选：人 / 目标 / 时间 -->
+    <div style="flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 var(--page-x) 12px">
+      <div style="width:200px">
+        <x-import component-from-global-scope="Berth.Select" value="{{ who }}" on-value-change="{{ pickWho }}" hint-size="100%,34px">
+          <x-import component-from-global-scope="Berth.SelectTrigger" variant="filled" aria-label="Operator" style="width:100%" hint-size="100%,34px"><x-import component-from-global-scope="Berth.SelectValue" hint-size="120px,14px"></x-import></x-import>
+          <x-import component-from-global-scope="Berth.SelectContent" hint-size="0px,0px"><sc-for list="{{ whoOptions }}" as="o" hint-placeholder-count="0"><x-import component-from-global-scope="Berth.SelectItem" value="{{ o.value }}" hint-size="0px,0px">{{ o.label }}</x-import></sc-for></x-import>
+        </x-import>
+      </div>
+      <div style="width:320px">
+        <x-import component-from-global-scope="Berth.Input" type="search" value="{{ target }}" on-change="{{ onTarget }}" placeholder="User, group key, report or request ID" aria-label="Target" variant="inside" size="md" left-icon="{{ searchIcon }}" hint-size="100%,34px"></x-import>
+      </div>
+      <div style="width:168px">
+        <x-import component-from-global-scope="Berth.Select" value="{{ range }}" on-value-change="{{ pickRange }}" hint-size="100%,34px">
+          <x-import component-from-global-scope="Berth.SelectTrigger" variant="filled" aria-label="Time" style="width:100%" hint-size="100%,34px"><x-import component-from-global-scope="Berth.SelectValue" hint-size="100px,14px"></x-import></x-import>
+          <x-import component-from-global-scope="Berth.SelectContent" hint-size="0px,0px"><sc-for list="{{ rangeOptions }}" as="o" hint-placeholder-count="0"><x-import component-from-global-scope="Berth.SelectItem" value="{{ o.value }}" hint-size="0px,0px">{{ o.label }}</x-import></sc-for></x-import>
+        </x-import>
+      </div>
+      <sc-if value="{{ filtered }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ clear }}" hint-size="96px,28px">Clear filters</x-import></sc-if>
+      <span style="flex:1"></span>
+      <span class="type-label" style="color:var(--muted-foreground);white-space:nowrap">{{ countNote }}</span>
+    </div>
+
+    <!-- 群治理审计在群 DO：说明 + 入口 -->
+    <div role="note" class="type-label" style="flex-shrink:0;display:flex;align-items:center;gap:8px;margin:0 var(--page-x) 12px;padding:8px 12px;border-radius:var(--radius-container);background:{{ groupNote.bg }};box-shadow:inset 0 0 0 1px {{ groupNote.ring }}">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:{{ groupNote.fg }}"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+      <span style="flex:1;min-width:0">{{ groupNote.text }}</span>
+      <sc-if value="{{ groupNote.href }}" hint-placeholder-val="{{ true }}"><a href="{{ groupNote.href }}" class="type-label" style="flex-shrink:0;color:var(--info);font-weight:500;white-space:nowrap" style-hover="text-decoration:underline">{{ groupNote.link }}</a></sc-if>
+    </div>
+
+    <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto">
+      <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+      <div role="table" aria-label="Audit log">
+        <div role="row" class="type-caption" style="position:sticky;top:0;z-index:2;display:grid;grid-template-columns:{{ cols }};column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--page-x);background:var(--card);color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)">
+          <span role="columnheader">When (UTC)</span><span role="columnheader">Source</span><span role="columnheader">Operator</span><span role="columnheader">Action</span><span role="columnheader">Target</span><span role="columnheader">Reason</span><span role="columnheader">Request ID</span><span role="columnheader"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Details</span></span>
+        </div>
+        <sc-for list="{{ rows }}" as="r" hint-placeholder-count="8">
+        <div role="rowgroup" style="box-shadow:inset 0 -1px 0 var(--hair);background:{{ r.bg }}">
+          <div role="row" style="display:grid;grid-template-columns:{{ cols }};column-gap:16px;align-items:start;padding:10px var(--page-x);box-sizing:border-box" style-hover="background:var(--fill-3)">
+            <span role="cell" style="display:flex;flex-direction:column;gap:2px"><span class="type-label">{{ r.date }}</span><span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono)">{{ r.time }}</span></span>
+            <span role="cell" class="type-caption"><span style="padding:1px 8px;border-radius:var(--radius-full);background:{{ r.srcBg }};color:{{ r.srcFg }};font-weight:500;white-space:nowrap">{{ r.src }}</span></span>
+            <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.who }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ r.via }}</span></span>
+            <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label">{{ r.action }}</span><span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono);overflow-wrap:anywhere">{{ r.code }}</span></span>
+            <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><a href="{{ r.href }}" class="type-label" style="overflow-wrap:anywhere" style-hover="text-decoration:{{ r.deco }}">{{ r.target }}</a><span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono);overflow-wrap:anywhere">{{ r.targetId }}</span></span>
+            <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:4px;align-items:flex-start">
+              <sc-if value="{{ r.cat }}" hint-placeholder-val="{{ false }}"><span class="type-caption" style="padding:1px 8px;border-radius:var(--radius-full);background:{{ r.catBg }};color:{{ r.catFg }};font-weight:500;white-space:nowrap">{{ r.cat }}</span></sc-if>
+              <span class="type-label" style="color:var(--muted-foreground)">{{ r.note }}</span>
+            </span>
+            <span role="cell" class="type-caption" title="{{ r.req }}" style="font-family:var(--font-mono);color:var(--muted-foreground);overflow-wrap:anywhere">{{ r.reqShort }}</span>
+            <span role="cell" style="display:flex;justify-content:flex-end">
+              <x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="icon-sm" aria-label="{{ r.toggleLabel }}" aria-expanded="{{ r.open }}" onClick="{{ r.toggle }}" hint-size="26px,26px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ r.chevron }}"></path></svg></x-import>
+            </span>
+          </div>
+          <sc-if value="{{ r.open }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:0 var(--page-x) 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:12px">
+              <div style="min-width:0;display:flex;flex-direction:column;gap:6px"><span class="type-caption" style="color:var(--muted-foreground);font-weight:500">Before</span><pre class="type-caption" style="margin:0;padding:10px 12px;border-radius:calc(var(--radius-container) - 3px);background:var(--fill-3);font-family:var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere;color:{{ r.beforeFg }}">{{ r.before }}</pre></div>
+              <div style="min-width:0;display:flex;flex-direction:column;gap:6px"><span class="type-caption" style="color:var(--muted-foreground);font-weight:500">After</span><pre class="type-caption" style="margin:0;padding:10px 12px;border-radius:calc(var(--radius-container) - 3px);background:var(--fill-3);font-family:var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere">{{ r.after }}</pre></div>
+            </div>
+          </sc-if>
+        </div>
+        </sc-for>
+        <div class="type-caption" style="padding:12px var(--page-x) 24px;color:var(--muted-foreground)">Newest first. Entries older than 1 year are deleted. Nobody can edit or remove an entry, including access admins.</div>
+      </div>
+      </sc-if>
+      <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:96px var(--page-x)">
+          <x-import component-from-global-scope="Berth.EmptyState" icon="{{ emptyIcon }}" hint-size="100%,120px"><span style="display:flex;flex-direction:column;align-items:center;gap:4px"><span class="type-body" style="font-weight:500">{{ emptyTitle }}</span><span class="type-label" style="color:var(--muted-foreground)">{{ emptyBody }}</span></span></x-import>
+        </div>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["reviewer","lead","access_admin"],"default":"reviewer"},"filter":{"editor":"enum","options":["none","operator","target_user","target_group","no_match","no_entries"],"default":"none"},"expanded":{"editor":"boolean","default":true}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+const RANK = { reviewer: 0, lead: 1, access_admin: 2 };
+const svg = (d, size) => React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: size > 16 ? 1.5 : 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d }));
+const ICON = { search: "m21 21-4.34-4.34M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16z", log: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8", down: "m6 9 6 6 6-6", up: "m18 15-6-6-6 6" };
+const OPERATORS = [["anyone", "Anyone"], ["mia", "Mia Chen"], ["ana", "Ana Ruiz"], ["tom", "Tom Okafor"], ["rev", "Rev One"], ["sam", "Sam Lee · disabled"]];
+const RANGES = [["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["1y", "Last 12 months"], ["custom", "Custom range…"]];
+const NAME = { mia: "Mia Chen", ana: "Ana Ruiz", tom: "Tom Okafor" };
+const CAT = { Scam: "bad", Impersonation: "bad", Illegal: "bad", Spam: "muted", Harassment: "muted", Other: "muted" };
+const PILL = { bad: ["color-mix(in oklch, var(--destructive) 14%, transparent)", "var(--destructive)"], muted: ["var(--fill-2)", "var(--muted-foreground)"] };
+// ops_audit：[id, 日期, 时间, 人, 经由, 动作, 动作码, 目标, 目标 ID, 目标跳转, 原因类别, 备注, 请求 ID, before, after, 标签（筛选用）]
+const ROWS = [
+  ["a1", "Nov 12", "14:22:05", "mia", "console", "Added operator", "operator.create", "Rev One", "opr_01JCA2W8T4Q9", "web-ops-operators.dc.html", null, "Joined the trust and safety team.", "req_7f3a91c0e2b64d18", "null", "{\n  \"displayName\": \"Rev One\",\n  \"email\": \"rev@berth.pro\",\n  \"accessSub\": \"19f4b7e2-6a0c-4d83-95e1-c8d2a7f03b64\",\n  \"role\": \"reviewer\",\n  \"status\": \"active\"\n}", "operator"],
+  ["a2", "Nov 12", "14:06:41", "mia", "console", "Suspended social access", "social.suspend", "@pump_king", "user 9c2e41d7", "web-ops-users.dc.html", "Scam", "Fake airdrop link in ETH #general, 5 reports. From report 01JC9V7F3K.", "req_2b9d04e7a1c35f60", "{\n  \"socialSuspendedAt\": null,\n  \"socialSuspendedUntil\": null\n}", "{\n  \"socialSuspendedAt\": \"2026-11-12T14:06:41Z\",\n  \"socialSuspendedUntil\": \"2026-11-19T14:06:41Z\"\n}", "user"],
+  ["a3", "Nov 12", "13:40:12", "ana", "console", "Moved market to group", "binding.move", "spot:0x3c1e…8b0d2e → asset:BTC", "asset:BTC", "web-ops-bindings.dc.html", null, "Same asset as BTC. BTC-212 was never created.", "req_c41e5a3b90d27f84", "{\n  \"marketRef\": \"spot:0x3c1e7f0a9b2d4e6f8a0c2e4f6a8b0d2e\",\n  \"groupKey\": \"asset:spot:0x3c1e7f0a9b2d4e6f8a0c2e4f6a8b0d2e\",\n  \"stored\": false\n}", "{\n  \"marketRef\": \"spot:0x3c1e7f0a9b2d4e6f8a0c2e4f6a8b0d2e\",\n  \"groupKey\": \"asset:BTC\",\n  \"source\": \"operator\"\n}", "group"],
+  ["a4", "Nov 12", "12:10:57", "tom", "console", "Published template", "template.publish", "Asset template v5", "template asset", "web-ops-templates.dc.html", null, "Raise auto-hold to 4 reports after false positives in small groups.", "req_91f0b6d2c8e43a75", "{\n  \"version\": 4,\n  \"autoHoldReports\": 3\n}", "{\n  \"version\": 5,\n  \"autoHoldReports\": 4\n}", "template"],
+  ["a5", "Nov 12", "11:52:30", "ana", "console", "Added blocked term", "platform_terms.add", "Blocked terms v13", "regex · 2 match / 2 no-match samples", "web-ops-lists.dc.html", null, "New wallet-drainer domain pattern seen in 3 reports.", "req_5ae27c19f04b8d36", "{\n  \"version\": 12\n}", "{\n  \"version\": 13,\n  \"added\": {\n    \"kind\": \"regex\",\n    \"pattern\": \"claim-?hype\\\\.(xyz|top)\"\n  }\n}", "lists"],
+  ["a6", "Nov 12", "10:30:18", "mia", "console", "Resolved DM report · removed message", "report.resolve", "DM report 01JC9R2M6P", "report on @hl_rewards", "web-ops-report.dc.html", "Scam", "Asked for a seed phrase in a DM.", "req_e8034fa1b72c695d", "{\n  \"status\": \"open\",\n  \"message\": \"visible\"\n}", "{\n  \"status\": \"resolved\",\n  \"message\": \"removed\"\n}", "report"],
+  ["a7", "Nov 11", "16:45:02", "tom", "console", "Lifted social suspension", "social.lift", "@tilted_t", "user 2d71c8a4", "web-ops-users.dc.html", null, "Appeal accepted. False positive from the scam filter.", "req_0c6b9e4f2a1d7358", "{\n  \"socialSuspendedUntil\": \"2026-11-18T09:12:00Z\"\n}", "{\n  \"socialSuspendedAt\": null,\n  \"socialSuspendedUntil\": null\n}", "user"],
+  ["a8", "Nov 10", "18:02:44", "mia", "console", "Disabled operator", "operator.update", "Sam Lee", "opr_01JC5P1K7N2D", "web-ops-operators.dc.html", null, "Left the company. IdP account turned off the same day.", "req_b3d58a07e1f94c26", "{\n  \"status\": \"active\"\n}", "{\n  \"status\": \"disabled\"\n}", "operator"],
+  ["a9", "Nov 10", "09:20:11", "ana", "console", "Added allowed link domain", "link_hosts.add", "Link allowlist v8", "docs.hyperliquid.xyz", "web-ops-lists.dc.html", null, "Official docs, linked often in #general.", "req_6f2c0d8b4a9e1735", "{\n  \"version\": 7\n}", "{\n  \"version\": 8,\n  \"added\": \"docs.hyperliquid.xyz\"\n}", "lists"],
+];
+// 群 DO 治理审计（asset:BTC），按群键现读：[id, 日期, 时间, 人（显示）, 经由, 动作, 动作码, 目标, 目标 ID, 跳转, 原因类别, 备注, 请求 ID, before, after, 人 key]
+const GROUP_ROWS = [
+  ["g1", "Nov 12", "14:20:33", "Ana Ruiz", "Ops console", "Override: slow mode 5 s → 30 s", "group.override.set", "BTC › #general", "asset:BTC", "web-ops-group.dc.html", null, "Listing spike, slowing it down.", "req_4d0e8c2a7b913f56", "{\n  \"slowModeSeconds\": 5\n}", "{\n  \"slowModeSeconds\": 30\n}", "ana"],
+  ["g2", "Nov 12", "14:06:12", "Tom Okafor", "Operator account @berth_tom", "Banned from group", "group.member.ban", "@sig_bot", "asset:BTC", "web-ops-group.dc.html", "Scam", "Wallet drainer links.", "req_a83f1d6e02c94b7a", "{\n  \"banned\": false\n}", "{\n  \"banned\": true\n}", "tom"],
+  ["g3", "Nov 12", "13:40:05", "AutoMod", "System", "Timed out · 10 minutes", "group.member.timeout", "@degen_jo", "asset:BTC", "web-ops-group.dc.html", null, "5 blocked messages in a minute.", "—", "{\n  \"timeoutUntil\": null\n}", "{\n  \"timeoutUntil\": \"2026-11-12T13:50:05Z\"\n}", "system"],
+  ["g4", "Nov 11", "22:15:48", "@lena", "Moderator", "Removed message", "group.message.remove", "@pump_king in #general", "asset:BTC", "web-ops-group.dc.html", "Spam", "No note.", "req_7c25e9b0f1d84a36", "{\n  \"state\": \"visible\"\n}", "{\n  \"state\": \"removed\"\n}", "member"],
+];
+class Component extends DCLogic {
+  state = { who: null, target: null, range: null, open: undefined };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const role = p.role ?? "reviewer";
+    const lead = RANK[role] >= 1;
+    const f = p.filter ?? "none";
+    const who = s.who ?? (f === "operator" ? "ana" : "anyone");
+    const target = s.target ?? (f === "target_user" ? "@pump_king" : f === "target_group" ? "asset:BTC" : f === "no_match" ? "@nobody_here" : "");
+    const range = s.range ?? (f === "no_entries" ? "24h" : "7d");
+    const openId = s.open !== undefined ? s.open : ((p.expanded ?? true) ? "a1" : null);
+
+    const t = target.trim().toLowerCase();
+    const src = f === "no_entries" && s.range === null ? [] : ROWS;
+    const isGroupKey = /^(asset|outcome):/.test(t);
+    const opsList = src.filter(r => (who === "anyone" || r[3] === who) && (!t || r[7].toLowerCase().includes(t) || r[8].toLowerCase().includes(t) || r[12].includes(t))).map(r => [...r.slice(0, 3), NAME[r[3]] ?? r[3], r[4] === "console" ? "Ops console" : "Operator account", ...r.slice(5, 15), "ops"]);
+    const grpList = isGroupKey && t === "asset:btc" && src.length ? GROUP_ROWS.filter(r => who === "anyone" || r[15] === who).map(r => [...r.slice(0, 15), "group"]) : [];
+    // 示例数据都在 11 月：按「日 + 时分秒」倒序
+    const KEY = r => parseInt(r[1].split(" ")[1], 10) * 1e6 + parseInt(r[2].replace(/:/g, ""), 10);
+    const list = [...opsList, ...grpList].sort((a, b) => KEY(b) - KEY(a));
+    const rows = list.map(r => {
+      const open = openId === r[0];
+      const cat = r[10];
+      const tone = cat ? PILL[CAT[cat] ?? "muted"] : PILL.muted;
+      return {
+        date: r[1], time: r[2], who: r[3], via: r[4],
+        src: r[15] === "group" ? "Group audit" : "Ops audit", srcBg: r[15] === "group" ? "color-mix(in oklch, var(--info) 14%, transparent)" : "var(--fill-2)", srcFg: r[15] === "group" ? "var(--info)" : "var(--muted-foreground)",
+        action: r[5], code: r[6], target: r[7], targetId: r[8], href: r[9], deco: "underline",
+        cat: cat ?? "", catBg: tone[0], catFg: tone[1], note: `“${r[11]}”`,
+        req: r[12], reqShort: r[12].length > 12 ? r[12].slice(0, 12) + "…" : r[12],
+        open, toggleLabel: open ? `Hide details for ${r[5]}` : `Show details for ${r[5]}`, toggle: () => this.setState({ open: open ? null : r[0] }), chevron: open ? ICON.up : ICON.down,
+        bg: open ? "var(--fill-3)" : "transparent",
+        before: r[13], beforeFg: r[13] === "null" ? "var(--muted-foreground)" : "var(--foreground)", after: r[14],
+      };
+    });
+
+    const filtered = who !== "anyone" || t !== "" || range !== "7d";
+    const groupNote = isGroupKey
+      ? { text: `${target} is a group, so its own audit is included below, read live from the group: in-group moderation, labels, takedown, overrides and moderators.`, href: lead ? "web-ops-group.dc.html" : "", link: "Open group", bg: "color-mix(in oklch, var(--info) 8%, transparent)", ring: "color-mix(in oklch, var(--info) 24%, transparent)", fg: "var(--info)" }
+      : { text: "Moderation inside groups, group labels, takedowns, overrides and moderators are logged in each group’s own audit. Search a group key, like asset:BTC, to include it here.", href: lead ? "web-ops-groups.dc.html" : "", link: "Find a group", bg: "var(--fill-3)", ring: "transparent", fg: "var(--muted-foreground)" };
+
+    const noEntries = f === "no_entries" && s.range === null;
+    return {
+      theme: berthWebTheme(this), role,
+      who, pickWho: v => { if (v) this.setState({ who: v }); }, whoOptions: OPERATORS.map(([value, label]) => ({ value, label })),
+      target, onTarget: e => this.setState({ target: e && e.target ? e.target.value : "" }), searchIcon: svg(ICON.search, 16),
+      range, pickRange: v => { if (v) this.setState({ range: v }); }, rangeOptions: RANGES.map(([value, label]) => ({ value, label })),
+      filtered, clear: () => this.setState({ who: "anyone", target: "", range: "7d" }),
+      countNote: rows.length === 1 ? "1 entry" : `${rows.length} entries`,
+      groupNote,
+      cols: "76px 92px 128px minmax(0,1fr) 172px minmax(0,1.1fr) 100px 28px",
+      rows, hasRows: rows.length > 0, empty: rows.length === 0,
+      emptyIcon: svg(noEntries ? ICON.log : ICON.search, 20),
+      emptyTitle: noEntries ? "Nothing logged in the last 24 hours" : "No entries match these filters",
+      emptyBody: noEntries ? "Operator changes, suspensions, bindings, templates and platform lists show up here as soon as someone makes them." : "Try a longer time range, or search for an exact user, group key, report or request ID.",
+    };
+  }
+}
+</script>
+</body>
+</html>

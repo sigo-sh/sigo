@@ -1,0 +1,143 @@
+# testnet 真写闭环（另一半矩阵）：**Sell** 父单 + **单腿** TP。
+# 与 sigla-497-attached-tpsl（Buy + 双腿）的分工：那条证两腿都在，本条证「只填一腿也能提交」
+# 且方向随 side 翻转——卖单的 TP 在**下方**（trigger ≤），只读详情里也只有 Take Profit 一段。
+#
+# 参数：parent ≈ mark×2（必不成交）、TP = parent×0.75（对 sell 合法且腿名义额 ≥ $10）。
+# ETH mark ≈ 2400 时：parent 4800 / TP 3600 / 0.02 ETH。
+#
+# ⚠️ 收尾用行内 Cancel 并断言账户再无挂单——跑本 flow 期间需账户独占。
+name: 随单 TP/SL 卖单单腿
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.submit
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: attached-tpsl-sell-single-leg
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+- tapOn:
+    id: "order-side-sell"
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-limit"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-limit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "4800"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.02"
+
+# 单腿：只填 TP，SL 留空。
+- tapOn:
+    id: "order-attached-tpsl"
+- extendedWaitUntil:
+    visible:
+      id: "order-tp-trigger-input"
+    timeout: 10000
+- tapOn:
+    id: "order-tp-trigger-input"
+    point: "50%,50%"
+- inputText: "3600"
+- runFlow: subflows/sigla-497-dismiss-keyboard.yaml
+- takeScreenshot: 97-attached-tpsl-sell-form
+
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+# 只有 TP 一行；SL 那行不许凭空出现。
+- assertVisible:
+    id: "order-confirm-attached-tp"
+- assertNotVisible:
+    id: "order-confirm-attached-sl"
+- takeScreenshot: 97-attached-tpsl-sell-confirm
+- tapOn:
+    id: "order-confirm-submit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 30000
+
+- scrollUntilVisible:
+    element:
+      id: "panel-tab-orders"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "panel-tab-orders"
+# 先等任意一张卡出现（HL 回读要几秒），再显式把列表滚上来——TP/SL 格在卡片下半截，
+# 列表整体在折线以下时它压根不在视口里（`scrollUntilVisible` 在这儿是 no-op，见 SIGLA-511）。
+- extendedWaitUntil:
+    visible:
+      id: "order-time-.*"
+    timeout: 20000
+- swipe:
+    direction: UP
+    duration: 500
+- swipe:
+    direction: UP
+    duration: 500
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-attached-tpsl-view-.*"
+- tapOn:
+    id: "order-attached-tpsl-view-.*"
+- extendedWaitUntil:
+    visible:
+      id: "attached-tpsl-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "attached-leg-takeProfit-trigger"
+- assertNotVisible:
+    id: "attached-leg-stopLoss-trigger"
+- takeScreenshot: 97-attached-tpsl-sell-detail
+# 只读面收起走 backdrop 点击（sheetHost 的 backdrop `pressBehavior="close"`）——
+# 从 sheet 内容上往下 swipe 会被内容自己吃掉，拖不动 gorhom 的把手。
+- tapOn:
+    point: "50%,8%"
+- extendedWaitUntil:
+    notVisible:
+      id: "attached-tpsl-sheet"
+    timeout: 10000
+
+# 撤的必须是**父单**那颗 Cancel：HL 把两条 child 也当顶层挂单返回（各自 oid），
+# 裸 `order-cancel-.*` 会点到排在前面的 child。用 View 入口当锚点定位父单卡自己的按钮。
+- tapOn:
+    id: "order-cancel-.*"
+    below:
+      id: "order-attached-tpsl-view-.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-cancel-.*"
+    timeout: 30000
+- assertNotVisible:
+    id: "orders-cancel-all"
+- takeScreenshot: 97-attached-tpsl-sell-after-cancel

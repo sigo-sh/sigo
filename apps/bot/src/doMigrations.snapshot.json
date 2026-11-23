@@ -1,0 +1,286 @@
+{
+  "ownerSchema": {
+    "outbox": [
+      {
+        "version": 1,
+        "sql": [
+          "CREATE TABLE outbox (\n    id TEXT PRIMARY KEY,\n    topic TEXT NOT NULL,\n    coalesce_key TEXT,\n    payload_json TEXT NOT NULL,\n    trace_json TEXT,\n    created_at INTEGER NOT NULL,\n    due_at INTEGER NOT NULL,\n    attempts INTEGER NOT NULL DEFAULT 0,\n    last_error TEXT,\n    dead_at INTEGER\n  )",
+          "CREATE INDEX outbox_due ON outbox (due_at) WHERE dead_at IS NULL",
+          "CREATE UNIQUE INDEX outbox_coalesce ON outbox (topic, coalesce_key)\n    WHERE coalesce_key IS NOT NULL AND dead_at IS NULL"
+        ]
+      }
+    ],
+    "bot": [
+      {
+        "version": 1,
+        "sql": [
+          "CREATE TABLE bot_owner (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  user_id TEXT NOT NULL,\n  master_address TEXT NOT NULL,            -- 读 HL 用；users 一地址一用户、不可换绑\n  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','stopped','dormant')),\n  status_changed_at TEXT NOT NULL,\n  last_connected_at TEXT,                  -- 休眠判定（SIGLA-1624）\n  purge_at TEXT,                           -- 非活跃起 +180 天；回到 active 置 NULL\n  created_at TEXT NOT NULL\n)",
+          "CREATE TABLE bot_bots (\n  bot_id TEXT PRIMARY KEY,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 32),\n  instructions TEXT NOT NULL CHECK (length(instructions) <= 4000),\n  template_key TEXT CHECK (template_key IN ('morning_brief','risk_watch','trade_review')),\n  template_version INTEGER,                -- 实例化时的模板版本，仅溯源，不回写\n  session_name TEXT NOT NULL UNIQUE,       -- Think session 名；线程本体在 cf_agents_session_*\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  avatar_shape TEXT NOT NULL DEFAULT 'coin' CHECK (avatar_shape IN ('coin','candles','bull','bear','diamond','rocket','bolt','shield','bell','hourglass','pie','trend','whale','goldbar','coins')),\n  notifications_muted INTEGER NOT NULL DEFAULT 0 CHECK (notifications_muted IN (0,1)),\n  last_message_at TEXT,\n  last_message_preview TEXT CHECK (length(last_message_preview) BETWEEN 1 AND 140),\n  last_assistant_message_at TEXT,\n  last_read_at TEXT,\n  avatar_color TEXT NOT NULL DEFAULT 'blue' CHECK (avatar_color IN ('red','orange','amber','green','teal','cyan','blue','indigo','violet','fuchsia','pink','slate'))\n)",
+          "CREATE TABLE bot_run_tool_calls (\n  run_id TEXT NOT NULL REFERENCES bot_runs(run_id) ON DELETE CASCADE,\n  seq INTEGER NOT NULL,\n  tool TEXT NOT NULL,\n  ok INTEGER NOT NULL CHECK (ok IN (0,1)),\n  error_code TEXT,\n  duration_ms INTEGER NOT NULL,\n  hl_weight INTEGER NOT NULL DEFAULT 0,\n  source_urls_json TEXT,\n  PRIMARY KEY (run_id, seq)\n)",
+          "CREATE TABLE bot_quota_counters (\n  day TEXT NOT NULL,                       -- UTC YYYY-MM-DD\n  kind TEXT NOT NULL CHECK (kind IN ('search','push')),\n  count INTEGER NOT NULL,\n  PRIMARY KEY (day, kind)\n)",
+          "CREATE TABLE bot_ws_tickets (\n  ticket_hash TEXT PRIMARY KEY,            -- SHA-256，原文只回给客户端\n  bot_id TEXT NOT NULL,\n  expires_at TEXT NOT NULL,                 -- ≤ 60 s；消费即删\n  session_id TEXT\n)",
+          "CREATE TABLE bot_loaded_tools (\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  tool TEXT NOT NULL,\n  loaded_at TEXT NOT NULL, last_used_at TEXT,\n  PRIMARY KEY (bot_id, tool)\n)",
+          "CREATE TABLE bot_audit_events (\n  seq INTEGER PRIMARY KEY AUTOINCREMENT,\n  bot_id TEXT REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  approval_id TEXT,\n  stage TEXT NOT NULL,\n  detail_json TEXT NOT NULL CHECK (json_valid(detail_json)),\n  at TEXT NOT NULL\n)",
+          "CREATE INDEX bot_audit_events_bot ON bot_audit_events (bot_id, seq)",
+          "CREATE TABLE bot_thread_heads (\n  bot_id TEXT PRIMARY KEY REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  version INTEGER NOT NULL CHECK (version >= 0),\n  reset_version INTEGER NOT NULL DEFAULT 0 CHECK (reset_version >= 0 AND reset_version <= version)\n) WITHOUT ROWID",
+          "CREATE TABLE bot_thread_versions (\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL,\n  version INTEGER NOT NULL CHECK (version > 0), created_at TEXT,\n  PRIMARY KEY (bot_id, message_id)\n) WITHOUT ROWID",
+          "CREATE INDEX bot_thread_versions_bot_version ON bot_thread_versions (bot_id, version)",
+          "CREATE TABLE bot_allowance_buckets (\n  bucket_id TEXT PRIMARY KEY,\n  kind TEXT NOT NULL CHECK (kind IN ('daily','starter')),\n  amount_usd TEXT NOT NULL,\n  used_usd TEXT NOT NULL DEFAULT '0',\n  starts_at TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  source_ref TEXT,\n  created_at TEXT NOT NULL,\n  CHECK (starts_at < expires_at)\n) WITHOUT ROWID",
+          "CREATE INDEX bot_allowance_buckets_expires ON bot_allowance_buckets (expires_at)",
+          "CREATE TABLE bot_allowance_claims (\n  kind TEXT PRIMARY KEY CHECK (kind IN ('starter','starter_deposit_bonus')),\n  request_id TEXT NOT NULL,\n  grant_id TEXT,\n  expires_at TEXT,\n  next_attempt_at TEXT,\n  updated_at TEXT NOT NULL,\n  CHECK ((grant_id IS NULL) = (expires_at IS NULL)),\n  CHECK ((grant_id IS NULL) <> (next_attempt_at IS NULL))\n) WITHOUT ROWID",
+          "CREATE TABLE bot_routine_allowance_days (\n  day TEXT PRIMARY KEY,                    -- UTC YYYY-MM-DD\n  spent_usd TEXT NOT NULL,\n  paused_notified_at TEXT,\n  updated_at TEXT NOT NULL\n) WITHOUT ROWID",
+          "CREATE TABLE bot_entitlement_snapshot (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  plan_key TEXT NOT NULL,\n  access_until TEXT,\n  version INTEGER NOT NULL CHECK (version >= 0),\n  features_json TEXT NOT NULL,\n  recorded_at TEXT NOT NULL\n)",
+          "CREATE TABLE bot_context_budget (\n  bot_id TEXT PRIMARY KEY REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  anchor_prompt_tokens INTEGER CHECK (anchor_prompt_tokens IS NULL OR anchor_prompt_tokens > 0),\n  anchor_estimate_tokens INTEGER CHECK (anchor_estimate_tokens IS NULL OR anchor_estimate_tokens >= 0),\n  anchor_provider TEXT,\n  anchor_model_id TEXT,\n  anchor_run_id TEXT,\n  anchor_at TEXT,\n  overflow_at TEXT, compaction_failures INTEGER NOT NULL DEFAULT 0\n  CHECK (compaction_failures >= 0),\n  CHECK (\n    (anchor_prompt_tokens IS NULL AND anchor_estimate_tokens IS NULL AND anchor_provider IS NULL\n      AND anchor_model_id IS NULL AND anchor_run_id IS NULL AND anchor_at IS NULL)\n    OR (anchor_prompt_tokens IS NOT NULL AND anchor_estimate_tokens IS NOT NULL AND anchor_provider IS NOT NULL\n      AND anchor_model_id IS NOT NULL AND anchor_run_id IS NOT NULL AND anchor_at IS NOT NULL)\n  )\n)",
+          "CREATE TABLE bot_compaction_calls (\n  call_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL,\n  model_access TEXT NOT NULL CHECK (model_access IN ('hosted', 'byok')),\n  provider TEXT NOT NULL,\n  model_id TEXT NOT NULL,\n  input_tokens INTEGER NOT NULL CHECK (input_tokens >= 0),\n  output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),\n  cached_tokens INTEGER NOT NULL CHECK (cached_tokens >= 0),\n  cost_estimate_usd TEXT\n)",
+          "CREATE INDEX bot_compaction_calls_created ON bot_compaction_calls (created_at)",
+          "CREATE TABLE bot_compactions (\n  compaction_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL,\n  cut_message_id TEXT NOT NULL,\n  summary TEXT NOT NULL,\n  ledger_json TEXT NOT NULL,\n  degraded INTEGER NOT NULL CHECK (degraded IN (0, 1)),\n  call_id TEXT UNIQUE REFERENCES bot_compaction_calls(call_id) ON DELETE CASCADE\n, model_origin TEXT NOT NULL DEFAULT 'custom'\n  CHECK (model_origin IN ('preset','custom')), approval_ledger_json TEXT NOT NULL\n  DEFAULT '{\"receipts\":[],\"pending\":[]}' CHECK (json_valid(approval_ledger_json)), taint_sources_json TEXT NOT NULL DEFAULT '[{\"kind\":\"unattributed\",\"ref\":\"\"}]'\n  CHECK (json_valid(taint_sources_json) AND json_type(taint_sources_json) = 'array'), used_skills_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(used_skills_json)))",
+          "CREATE INDEX bot_compactions_bot_created ON bot_compactions (bot_id, created_at)",
+          "CREATE TABLE bot_thread_archive (\n  bot_id TEXT PRIMARY KEY REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  archive_leaf_id TEXT,\n  generations INTEGER NOT NULL DEFAULT 0 CHECK (generations >= 0),\n  archived_rows INTEGER NOT NULL DEFAULT 0 CHECK (archived_rows >= 0),\n  custom_origin INTEGER NOT NULL DEFAULT 0 CHECK (custom_origin IN (0, 1)),\n  last_archived_at TEXT,\n  failures INTEGER NOT NULL DEFAULT 0 CHECK (failures >= 0),\n  last_failure_at TEXT,\n  last_failure_reason TEXT CHECK (last_failure_reason IN ('duplicate_message_id', 'internal')), taint_sources_json TEXT NOT NULL DEFAULT '[]'\n  CHECK (json_valid(taint_sources_json) AND json_type(taint_sources_json) = 'array'),\n  CHECK ((archive_leaf_id IS NULL) = (generations = 0)),\n  CHECK ((archive_leaf_id IS NULL) = (last_archived_at IS NULL)),\n  CHECK ((failures = 0) = (last_failure_at IS NULL)),\n  CHECK ((last_failure_at IS NULL) = (last_failure_reason IS NULL))\n)",
+          "CREATE TABLE bot_compaction_jobs (\n  bot_id TEXT PRIMARY KEY REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL,\n  cut_message_id TEXT NOT NULL,\n  prepared_json TEXT\n)",
+          "CREATE TABLE bot_thread_index (\n  rid INTEGER PRIMARY KEY,\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL,\n  role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),\n  run_id TEXT,\n  recorded_at TEXT NOT NULL,\n  content_hash TEXT,\n  indexed INTEGER NOT NULL CHECK (indexed IN (0, 1)),\n  UNIQUE (bot_id, message_id)\n)",
+          "CREATE INDEX bot_thread_index_time ON bot_thread_index (bot_id, recorded_at)",
+          "CREATE INDEX bot_thread_index_run ON bot_thread_index (run_id)",
+          "CREATE VIRTUAL TABLE bot_thread_fts USING fts5(body, content = '', contentless_delete = 1, tokenize = 'unicode61')",
+          "CREATE TRIGGER bot_thread_index_purge AFTER DELETE ON bot_thread_index WHEN old.indexed = 1\nBEGIN\n  DELETE FROM bot_thread_fts WHERE rowid BETWEEN old.rid * 16 AND old.rid * 16 + 15;\nEND",
+          "CREATE TABLE bot_run_labels (\n  run_id TEXT NOT NULL,\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  kind TEXT NOT NULL CHECK (kind IN ('coin', 'oid')),\n  value TEXT NOT NULL COLLATE NOCASE,\n  PRIMARY KEY (run_id, kind, value)\n) WITHOUT ROWID",
+          "CREATE INDEX bot_run_labels_lookup ON bot_run_labels (bot_id, kind, value)",
+          "CREATE TABLE bot_thread_index_backfill (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  completed_at TEXT NOT NULL\n)",
+          "CREATE TABLE bot_profile_entries (\n  entry_id TEXT PRIMARY KEY,\n  body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 280),\n  source TEXT NOT NULL CHECK (source IN ('user', 'bot_confirmed', 'bot_auto')),\n  source_bot_id TEXT,\n  source_run_id TEXT,\n  source_message_id TEXT,\n  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),\n  superseded_by TEXT,\n  inactive_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  CHECK (source <> 'user' OR (source_bot_id IS NULL AND source_run_id IS NULL AND source_message_id IS NULL)),\n  CHECK (superseded_by IS NULL OR inactive_at IS NOT NULL)\n)",
+          "CREATE INDEX bot_profile_entries_active ON bot_profile_entries (updated_at) WHERE inactive_at IS NULL",
+          "CREATE INDEX bot_profile_entries_inactive ON bot_profile_entries (inactive_at) WHERE inactive_at IS NOT NULL",
+          "CREATE INDEX bot_profile_entries_superseded ON bot_profile_entries (superseded_by) WHERE superseded_by IS NOT NULL",
+          "CREATE TABLE bot_runs (\n  run_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  source TEXT NOT NULL CHECK (source IN ('user','routine','desktop_command')),\n  routine_id TEXT,\n  status TEXT NOT NULL CHECK (status IN ('running','succeeded','failed','cancelled')),\n  failure_reason TEXT CHECK (failure_reason IN ('invalid_key','out_of_credit','allowance_exhausted','rate_limited','plan_limit_reached','model_error','tool_budget_exceeded','timeout','cancelled','internal')),\n  started_at TEXT NOT NULL,\n  finished_at TEXT,\n  model_slot TEXT NOT NULL CHECK (model_slot IN ('chat','check')),\n  provider TEXT NOT NULL,\n  model_id TEXT NOT NULL,\n  input_tokens INTEGER NOT NULL DEFAULT 0,\n  output_tokens INTEGER NOT NULL DEFAULT 0,\n  cached_tokens INTEGER NOT NULL DEFAULT 0,\n  cost_estimate_usd TEXT,                  -- 十进制字符串，标「约」\n  plan_allowance_usd TEXT,                 -- 十进制字符串（美元）：占订阅套餐额度，NULL = 不在套餐上\n  tool_call_count INTEGER NOT NULL DEFAULT 0,\n  search_count INTEGER NOT NULL DEFAULT 0,\n  read_untrusted INTEGER NOT NULL DEFAULT 0 CHECK (read_untrusted IN (0,1)),\n  hits_json TEXT,                          -- 结构化 hits[]，仅 routine 条件命中\n  first_message_id TEXT,\n  last_message_id TEXT,\n  operation_id TEXT,\n  model_access TEXT NOT NULL DEFAULT 'byok'\n  CHECK (model_access IN ('hosted','byok')),\n  model_origin TEXT NOT NULL DEFAULT 'custom'\n  CHECK (model_origin IN ('preset','custom')),\n  max_call_input_tokens INTEGER NOT NULL DEFAULT 0\n  CHECK (max_call_input_tokens >= 0),\n  context_start_tokens INTEGER\n  CHECK (context_start_tokens IS NULL OR context_start_tokens >= 0),\n  custom_context INTEGER NOT NULL DEFAULT 1\n  CHECK (custom_context IN (0,1) AND (model_origin = 'preset' OR custom_context = 1)), taint_sources_json TEXT NOT NULL DEFAULT '[{\"kind\":\"unattributed\",\"ref\":\"\"}]'\n  CHECK (json_valid(taint_sources_json) AND json_type(taint_sources_json) = 'array' AND (read_untrusted = 0 OR taint_sources_json <> '[]')), delivery_json TEXT, loaded_skills_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(loaded_skills_json)), entry TEXT NOT NULL DEFAULT 'app' CHECK (entry IN ('app', 'telegram')),\n  CHECK (source = 'routine' OR routine_id IS NULL)  -- routine 删除后置 NULL，Run 保留\n)",
+          "CREATE INDEX bot_runs_bot_time ON bot_runs(bot_id, started_at)",
+          "CREATE INDEX bot_runs_routine_time ON bot_runs(routine_id, started_at)",
+          "CREATE INDEX bot_runs_time ON bot_runs(started_at)",
+          "CREATE UNIQUE INDEX bot_runs_bot_operation ON bot_runs(bot_id, operation_id)",
+          "CREATE INDEX bot_runs_bot_last_message ON bot_runs(bot_id, last_message_id)",
+          "CREATE INDEX bot_runs_bot_first_message ON bot_runs(bot_id, first_message_id)",
+          "CREATE TABLE bot_channel_identities (\n  channel TEXT PRIMARY KEY CHECK (channel IN ('telegram')),\n  external_id TEXT NOT NULL CHECK (length(external_id) BETWEEN 1 AND 32),\n  created_at TEXT NOT NULL,\n  suspended_at TEXT,\n  first_message_noticed_at TEXT\n)",
+          "CREATE TABLE bot_telegram_topics (\n  bot_id TEXT PRIMARY KEY REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_thread_id INTEGER NOT NULL UNIQUE CHECK (message_thread_id > 0),\n  created_at TEXT NOT NULL\n)",
+          "CREATE TABLE bot_channel_turns (\n  run_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL UNIQUE,\n  channel TEXT NOT NULL CHECK (channel IN ('telegram')),\n  message_thread_id INTEGER NOT NULL CHECK (message_thread_id > 0),\n  created_at TEXT NOT NULL,\n  input TEXT NOT NULL DEFAULT 'text' CHECK (input IN ('text', 'voice'))\n)",
+          "CREATE INDEX bot_channel_turns_by_bot ON bot_channel_turns (bot_id)",
+          "CREATE TABLE bot_channel_updates (\n  channel TEXT NOT NULL CHECK (channel IN ('telegram')),\n  update_id INTEGER NOT NULL CHECK (update_id >= 0),\n  received_at TEXT NOT NULL,\n  PRIMARY KEY (channel, update_id)\n)",
+          "CREATE INDEX bot_channel_updates_by_received ON bot_channel_updates (received_at)",
+          "CREATE TABLE bot_approvals (\n  approval_id TEXT PRIMARY KEY,\n  bot_id TEXT REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  source_deployment_id TEXT,\n  kind TEXT NOT NULL CHECK (kind IN ('venue_write', 'persistent_change', 'computer_effect', 'external_write')),\n  action TEXT NOT NULL,\n  intent_hash TEXT NOT NULL,\n  intent_json TEXT NOT NULL CHECK (json_valid(intent_json)),\n  preview_json TEXT CHECK (preview_json IS NULL OR json_valid(preview_json)),\n  source_run_id TEXT REFERENCES bot_runs(run_id) ON DELETE SET NULL,\n  source_tool_call_id TEXT NOT NULL,\n  reason_codes_json TEXT NOT NULL CHECK (json_valid(reason_codes_json) AND json_type(reason_codes_json) = 'array'),\n  deadline INTEGER NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'executed', 'failed', 'denied', 'expired')),\n  result_json TEXT CHECK (result_json IS NULL OR json_valid(result_json)),\n  decided_by TEXT CHECK (decided_by IN ('mobile', 'web', 'desktop', 'telegram', 'policy')),\n  receipt_after_message_id TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  resolved_at TEXT,\n  taint_sources_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(taint_sources_json) AND json_type(taint_sources_json) = 'array'),\n  skills_in_context_json TEXT NOT NULL DEFAULT '[]'\n  CHECK (json_valid(skills_in_context_json) AND json_type(skills_in_context_json) = 'array'),\n  authority TEXT NOT NULL DEFAULT 'bot' CHECK (authority IN ('bot', 'execution')),  -- venue_write 的结算权威在执行环境，bot 只存投影\n  version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),  -- approval.changed 的 version，去重、只前进\n  CHECK ((resolved_at IS NULL) = (status IN ('pending', 'approved'))),\n  CHECK (bot_id IS NOT NULL OR source_deployment_id IS NOT NULL)\n)",
+          "CREATE UNIQUE INDEX bot_approvals_one_pending_intent ON bot_approvals (bot_id, intent_hash) WHERE status = 'pending'",
+          "CREATE INDEX bot_approvals_bot_resolved ON bot_approvals (bot_id, resolved_at)",
+          "CREATE INDEX bot_approvals_status ON bot_approvals (status)",
+          "CREATE INDEX bot_approvals_bot_receipt_anchor ON bot_approvals (bot_id, receipt_after_message_id)",
+          "CREATE UNIQUE INDEX bot_approvals_strategy_write ON bot_approvals (source_deployment_id, source_tool_call_id)\n   WHERE source_deployment_id IS NOT NULL",
+          "CREATE INDEX bot_approvals_execution_open ON bot_approvals (authority, status) WHERE authority = 'execution' AND resolved_at IS NULL",
+          "CREATE TABLE bot_telegram_approval_cards (\n  approval_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_id INTEGER NOT NULL,\n  message_thread_id INTEGER,\n  tier TEXT NOT NULL CHECK (tier IN ('inline', 'back_to_app', 'to_phone')),\n  created_at TEXT NOT NULL\n)",
+          "CREATE TABLE bot_archive_messages (\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL,\n  generation INTEGER NOT NULL CHECK (generation >= 1),  -- R2 对象 owners/<owner>/bots/<bot>/archive/<generation>.json.gz\n  ordinal INTEGER NOT NULL CHECK (ordinal >= 0),        -- 代内根 → 叶的序号\n  parent_id TEXT,\n  role TEXT NOT NULL,\n  recorded_at TEXT NOT NULL,                            -- Think 行的落盘时刻（ISO）\n  PRIMARY KEY (bot_id, message_id)\n) WITHOUT ROWID",
+          "CREATE UNIQUE INDEX bot_archive_messages_order ON bot_archive_messages (bot_id, generation, ordinal)",
+          "CREATE INDEX bot_archive_messages_time ON bot_archive_messages (bot_id, recorded_at)",
+          "CREATE TABLE bot_archive_purges (\n  bot_id TEXT PRIMARY KEY,\n  requested_at TEXT NOT NULL,\n  attempts INTEGER NOT NULL DEFAULT 1 CHECK (attempts >= 1)\n) WITHOUT ROWID"
+        ]
+      },
+      {
+        "version": 2,
+        "sql": [
+          "CREATE TABLE bot_thread_replies (\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL,                -- 回复方（用户消息）\n  reply_to_message_id TEXT NOT NULL,       -- 被引用的消息\n  author TEXT NOT NULL CHECK (author IN ('bot','human')),\n  excerpt TEXT NOT NULL CHECK (length(excerpt) <= 500),  -- 发送时快照：折叠空白的纯文字，最多 500 字符\n  nonce TEXT NOT NULL,                     -- untrusted 包装的稳定分隔标记（每次投影不变，前缀命中缓存）\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (bot_id, message_id)\n) WITHOUT ROWID",
+          "CREATE TABLE bot_thread_reactions (\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL,\n  emoji TEXT NOT NULL CHECK (length(emoji) BETWEEN 1 AND 64),\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (bot_id, message_id, emoji)\n) WITHOUT ROWID"
+        ]
+      },
+      {
+        "version": 3,
+        "sql": [
+          "CREATE TABLE bot_thread_overrides (\n  bot_id TEXT NOT NULL REFERENCES bot_bots(bot_id) ON DELETE CASCADE,\n  message_id TEXT NOT NULL,\n  body TEXT CHECK (body IS NULL OR length(body) BETWEEN 1 AND 4000),  -- 编辑后的纯文字；撤回后置 NULL\n  edited_at TEXT,\n  removed_at TEXT,\n  PRIMARY KEY (bot_id, message_id),\n  CHECK (edited_at IS NOT NULL OR removed_at IS NOT NULL),\n  CHECK (removed_at IS NULL OR body IS NULL)\n) WITHOUT ROWID"
+        ]
+      }
+    ],
+    "execution_target": [
+      {
+        "version": 1,
+        "sql": [
+          "CREATE TABLE xt_computer_settlements (\n  settlement_id TEXT PRIMARY KEY,\n  day TEXT NOT NULL,                       -- UTC YYYY-MM-DD\n  run_seconds TEXT NOT NULL,\n  cost_usd TEXT NOT NULL,\n  sources TEXT NOT NULL,                   -- JSON array\n  ended_at TEXT NOT NULL,\n  created_at TEXT NOT NULL\n) WITHOUT ROWID",
+          "CREATE INDEX xt_computer_settlements_day ON xt_computer_settlements (day)",
+          "CREATE TABLE xt_computer_artifacts (\n  artifact_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL,\n  run_id TEXT NOT NULL,\n  r2_key TEXT NOT NULL,\n  name TEXT NOT NULL,\n  file_name TEXT NOT NULL,\n  mime TEXT NOT NULL,\n  size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),\n  created_at TEXT NOT NULL\n) WITHOUT ROWID",
+          "CREATE INDEX xt_computer_artifacts_bot ON xt_computer_artifacts (bot_id)",
+          "CREATE INDEX xt_computer_artifacts_run ON xt_computer_artifacts (run_id)",
+          "CREATE TABLE xt_desktop_nodes (\n  node_id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  parent_session_id TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('enrolling','active','revoked')),\n  public_key TEXT,\n  enrollment_code_hash TEXT,\n  enrollment_expires_at TEXT,\n  mirror TEXT,\n  disabled_remotely INTEGER NOT NULL DEFAULT 0 CHECK (disabled_remotely IN (0, 1)),\n  app_version TEXT,\n  last_seen_at TEXT,\n  created_at TEXT NOT NULL\n) WITHOUT ROWID",
+          "CREATE UNIQUE INDEX xt_desktop_nodes_name ON xt_desktop_nodes (lower(name))",
+          "CREATE UNIQUE INDEX xt_desktop_nodes_enrollment ON xt_desktop_nodes (enrollment_code_hash) WHERE enrollment_code_hash IS NOT NULL",
+          "CREATE TABLE xt_desktop_node_nonces (\n  node_id TEXT NOT NULL REFERENCES xt_desktop_nodes(node_id) ON DELETE CASCADE,\n  nonce TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  PRIMARY KEY (node_id, nonce)\n) WITHOUT ROWID",
+          "CREATE TABLE xt_desktop_node_tickets (\n  ticket_hash TEXT PRIMARY KEY,\n  node_id TEXT NOT NULL REFERENCES xt_desktop_nodes(node_id) ON DELETE CASCADE,\n  expires_at TEXT NOT NULL\n) WITHOUT ROWID",
+          "CREATE TABLE xt_desktop_actions (\n  action_id TEXT PRIMARY KEY,\n  node_id TEXT NOT NULL,\n  tool_call_id TEXT NOT NULL,\n  action_hash TEXT NOT NULL,\n  state TEXT NOT NULL CHECK (state IN ('dispatched','settled','unresolved')),\n  created_at TEXT NOT NULL,\n  settled_at TEXT\n, source TEXT NOT NULL DEFAULT 'user') WITHOUT ROWID",
+          "CREATE INDEX xt_desktop_actions_inflight ON xt_desktop_actions (node_id) WHERE state = 'dispatched'",
+          "CREATE TABLE xt_desktop_approvers (\n  approver_id TEXT PRIMARY KEY,\n  session_id TEXT NOT NULL,\n  device_name TEXT NOT NULL,\n  public_key TEXT NOT NULL,\n  created_at TEXT NOT NULL\n) WITHOUT ROWID",
+          "CREATE TABLE xt_desktop_approver_removals (\n  node_id TEXT NOT NULL,\n  approver_id TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (node_id, approver_id)\n) WITHOUT ROWID",
+          "CREATE TABLE xt_desktop_approver_pairings (\n  pairing_id TEXT PRIMARY KEY,\n  node_id TEXT NOT NULL,\n  approver_id TEXT NOT NULL,\n  session_id TEXT NOT NULL,\n  device_name TEXT NOT NULL,\n  public_key TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending','added','denied','invalid','expired','unavailable')),\n  created_at TEXT NOT NULL\n) WITHOUT ROWID",
+          "CREATE TABLE xt_desktop_commands (\n  node_id TEXT NOT NULL,\n  command_id TEXT NOT NULL,\n  bot_id TEXT NOT NULL,\n  summary TEXT NOT NULL,\n  started_at TEXT NOT NULL,\n  state TEXT NOT NULL CHECK (state IN ('running','exited','killed')),\n  exit_code INTEGER,\n  killed_reason TEXT,\n  ended_at TEXT,\n  finished_at TEXT,\n  wake_run_id TEXT,\n  PRIMARY KEY (node_id, command_id),\n  CHECK ((state = 'killed') = (killed_reason IS NOT NULL)),\n  CHECK ((state = 'running') = (ended_at IS NULL))\n) WITHOUT ROWID",
+          "CREATE INDEX xt_desktop_commands_bot ON xt_desktop_commands(bot_id, node_id)"
+        ]
+      }
+    ],
+    "model_access": [
+      {
+        "version": 1,
+        "sql": [
+          "CREATE TABLE model_access (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  mode TEXT NOT NULL CHECK (mode IN ('hosted','byok')),\n  changed_at TEXT NOT NULL\n)",
+          "CREATE TABLE model_providers (\n  provider TEXT PRIMARY KEY\n)",
+          "CREATE TABLE model_credentials (\n  id TEXT PRIMARY KEY,\n  provider TEXT NOT NULL REFERENCES model_providers (provider),\n  key_ciphertext BLOB NOT NULL,\n  key_nonce BLOB NOT NULL,\n  dek_wrapped BLOB NOT NULL,\n  kek_version INTEGER NOT NULL,\n  key_last4 TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok','invalid_key','out_of_credit')),\n  status_changed_at TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, region TEXT CHECK (region IS NULL OR region IN ('intl','cn')), endpoint_name TEXT\n  CHECK ((provider = 'custom') = (endpoint_name IS NOT NULL)), endpoint_base_url TEXT\n  CHECK ((provider = 'custom') = (endpoint_base_url IS NOT NULL)), endpoint_models_json TEXT\n  CHECK ((provider = 'custom') = (endpoint_models_json IS NOT NULL)))",
+          "CREATE UNIQUE INDEX model_credentials_one_per_preset ON model_credentials (provider) WHERE provider <> 'custom'",
+          "CREATE TABLE model_slots (\n  slot TEXT PRIMARY KEY CHECK (slot IN ('chat','check')),\n  credential_id TEXT NOT NULL REFERENCES model_credentials (id),\n  model_id TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)",
+          "INSERT INTO model_providers (provider) VALUES ('anthropic'), ('openai'), ('deepseek'), ('openrouter'), ('kimi'), ('glm'), ('custom'), ('opencode_go')"
+        ]
+      }
+    ],
+    "skills": [
+      {
+        "version": 1,
+        "sql": [
+          "CREATE TABLE skill_entries (\n  skill_id TEXT PRIMARY KEY,\n  kind TEXT NOT NULL CHECK (kind IN ('owned', 'official')),\n  official_key TEXT CHECK (official_key IS NULL OR length(official_key) BETWEEN 1 AND 64),\n  name TEXT COLLATE NOCASE UNIQUE CHECK (name IS NULL OR length(name) BETWEEN 1 AND 64),\n  current_version INTEGER CHECK (current_version IS NULL OR current_version >= 1),\n  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),\n  invocation TEXT NOT NULL DEFAULT 'model_and_owner' CHECK (invocation IN ('model_and_owner', 'owner_only')),\n  locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),\n  catalog_description TEXT CHECK (catalog_description IS NULL OR length(catalog_description) BETWEEN 1 AND 1024),\n  catalog_description_by_owner INTEGER NOT NULL DEFAULT 0 CHECK (catalog_description_by_owner IN (0, 1)),\n  scope_mode TEXT NOT NULL DEFAULT 'all_bots' CHECK (scope_mode IN ('all_bots', 'bots')),\n  last_loaded_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  CHECK ((kind = 'owned') = (name IS NOT NULL)),\n  CHECK ((kind = 'official') = (official_key IS NOT NULL)),\n  CHECK (kind = 'official' OR current_version IS NOT NULL)\n)",
+          "CREATE UNIQUE INDEX skill_entries_official_key ON skill_entries (official_key) WHERE official_key IS NOT NULL",
+          "CREATE TABLE skill_versions (\n  skill_id TEXT NOT NULL REFERENCES skill_entries(skill_id) ON DELETE CASCADE,\n  version INTEGER NOT NULL CHECK (version >= 1),\n  parent_version INTEGER CHECK (parent_version IS NULL OR parent_version >= 1),\n  origin TEXT NOT NULL CHECK (origin IN ('owner_edit', 'import', 'bot_write', 'copy_official', 'restore', 'cascade_revoke')),\n  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('owner', 'bot')),\n  actor_bot_id TEXT,\n  actor_bot_name TEXT,\n  actor_run_id TEXT,\n  actor_thread_id TEXT,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 64),\n  title TEXT CHECK (title IS NULL OR length(title) BETWEEN 1 AND 60),\n  description TEXT NOT NULL CHECK (length(description) BETWEEN 1 AND 1024),\n  content_hash TEXT NOT NULL CHECK (length(content_hash) = 64),\n  content_chars INTEGER NOT NULL CHECK (content_chars >= 0),\n  content_pruned INTEGER NOT NULL DEFAULT 0 CHECK (content_pruned IN (0, 1)),\n  taint_sources_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(taint_sources_json)),\n  derived_from_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(derived_from_json)),\n  restored_from INTEGER,\n  change_note TEXT CHECK (change_note IS NULL OR length(change_note) <= 280),\n  created_at TEXT NOT NULL, required_connections_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(required_connections_json)), scan_json TEXT CHECK (scan_json IS NULL OR json_valid(scan_json)), passthrough_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(passthrough_json)), revocation_id TEXT,\n  PRIMARY KEY (skill_id, version),\n  CHECK ((actor_kind = 'bot') = (actor_bot_id IS NOT NULL)),\n  CHECK ((origin = 'restore') = (restored_from IS NOT NULL))\n)",
+          "CREATE TABLE skill_blobs (\n  hash TEXT PRIMARY KEY CHECK (length(hash) = 64),\n  text TEXT NOT NULL,\n  chars INTEGER NOT NULL CHECK (chars >= 0),\n  bytes INTEGER NOT NULL CHECK (bytes >= 0)\n)",
+          "CREATE TABLE skill_version_files (\n  skill_id TEXT NOT NULL,\n  version INTEGER NOT NULL,\n  path TEXT NOT NULL CHECK (length(path) BETWEEN 1 AND 200),\n  blob_hash TEXT NOT NULL REFERENCES skill_blobs(hash),\n  PRIMARY KEY (skill_id, version, path),\n  FOREIGN KEY (skill_id, version) REFERENCES skill_versions(skill_id, version) ON DELETE CASCADE\n)",
+          "CREATE INDEX skill_version_files_blob ON skill_version_files (blob_hash)",
+          "CREATE TABLE skill_thread_refs (\n  skill_id TEXT NOT NULL,\n  bot_id TEXT NOT NULL,\n  message_id TEXT NOT NULL,\n  kind TEXT NOT NULL CHECK (kind IN ('read', 'mention', 'preload')),\n  PRIMARY KEY (skill_id, bot_id, message_id, kind)\n)",
+          "CREATE INDEX skill_thread_refs_bot ON skill_thread_refs (bot_id)",
+          "CREATE TABLE skill_bot_scopes (\n  skill_id TEXT NOT NULL REFERENCES skill_entries(skill_id) ON DELETE CASCADE,\n  bot_id TEXT NOT NULL,\n  PRIMARY KEY (skill_id, bot_id)\n)",
+          "CREATE INDEX skill_bot_scopes_bot ON skill_bot_scopes (bot_id)",
+          "CREATE INDEX skill_versions_bot_write ON skill_versions (created_at) WHERE origin = 'bot_write'",
+          "CREATE TABLE skill_official_preinstalls (\n  official_key TEXT PRIMARY KEY CHECK (length(official_key) BETWEEN 1 AND 64),\n  outcome TEXT NOT NULL CHECK (outcome IN ('added', 'name_in_use')),\n  at TEXT NOT NULL\n)",
+          "CREATE TABLE skill_settings (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  bot_writes INTEGER NOT NULL DEFAULT 1 CHECK (bot_writes IN (0, 1))\n)"
+        ]
+      }
+    ],
+    "connectors": [
+      {
+        "version": 1,
+        "sql": [
+          "CREATE TABLE conn_connections (\n  connection_id TEXT PRIMARY KEY,\n  connector_id TEXT NOT NULL,\n  alias TEXT NOT NULL CHECK (length(alias) BETWEEN 1 AND 32 AND alias NOT GLOB '*[^a-z0-9-]*'),\n  external_account TEXT,\n  status TEXT NOT NULL CHECK (status IN ('active', 'needs_reauth', 'disconnected')),\n  created_at TEXT NOT NULL, external_subject TEXT, scopes_json TEXT NOT NULL DEFAULT '[]', reauth_notified_at TEXT,\n  UNIQUE (connector_id, alias)\n)",
+          "CREATE TABLE conn_connection_grants (\n  connection_id TEXT NOT NULL REFERENCES conn_connections(connection_id) ON DELETE CASCADE,\n  bot_id TEXT NOT NULL,\n  level TEXT NOT NULL CHECK (level IN ('read', 'write')),\n  updated_at TEXT NOT NULL, write_mode TEXT NOT NULL DEFAULT 'ask'\n   CHECK (write_mode IN ('ask', 'auto_own')),\n  PRIMARY KEY (connection_id, bot_id)\n)",
+          "CREATE INDEX conn_connection_grants_bot ON conn_connection_grants (bot_id)",
+          "CREATE UNIQUE INDEX conn_connections_external_subject ON conn_connections (connector_id, external_subject)\n   WHERE external_subject IS NOT NULL",
+          "CREATE TABLE conn_connection_secrets (\n  connection_id TEXT PRIMARY KEY REFERENCES conn_connections(connection_id) ON DELETE CASCADE,\n  generation INTEGER NOT NULL CHECK (generation >= 1),\n  secret_ciphertext BLOB NOT NULL,\n  secret_nonce BLOB NOT NULL,\n  dek_wrapped BLOB NOT NULL,\n  kek_version INTEGER NOT NULL,\n  expires_at TEXT,\n  updated_at TEXT NOT NULL\n)",
+          "CREATE TABLE conn_external_write_executions (\n  approval_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL,\n  connection_id TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending', 'submitted', 'settled', 'unresolved')),\n  outcome_json TEXT CHECK (outcome_json IS NULL OR json_valid(outcome_json)),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  submitted_at TEXT,\n  auto INTEGER NOT NULL DEFAULT 0 CHECK (auto IN (0, 1)),            -- policy 自动放行（当日上限计数；原 JOIN 审批表）\n  source_run_id TEXT,                                                -- 来源 Run（污染下自动写的每 Run 上限）\n  tainted INTEGER NOT NULL DEFAULT 0 CHECK (tainted IN (0, 1)),      -- 审批落库的污染来源非空\n  CHECK ((outcome_json IS NULL) = (status IN ('pending', 'submitted')))\n)",
+          "CREATE INDEX conn_external_write_executions_bot ON conn_external_write_executions (bot_id)",
+          "CREATE TABLE conn_connector_tool_calls (\n  seq INTEGER PRIMARY KEY,\n  tool_call_id TEXT NOT NULL,\n  bot_id TEXT NOT NULL,\n  connector_id TEXT NOT NULL,\n  connection_id TEXT NOT NULL,\n  tool TEXT NOT NULL,\n  called_at TEXT NOT NULL,\n  clear TEXT CHECK (clear IS NULL OR clear IN ('expired', 'disconnected')),\n  cleared_at TEXT,\n  CHECK (cleared_at IS NULL OR clear IS NOT NULL)\n)",
+          "CREATE INDEX conn_connector_tool_calls_called ON conn_connector_tool_calls (connector_id, called_at)",
+          "CREATE INDEX conn_connector_tool_calls_connection ON conn_connector_tool_calls (connection_id)",
+          "CREATE INDEX conn_connector_tool_calls_bot ON conn_connector_tool_calls (bot_id, tool_call_id)",
+          "CREATE INDEX conn_connector_tool_calls_pending ON conn_connector_tool_calls (called_at) WHERE cleared_at IS NULL",
+          "CREATE TABLE conn_mcp_oauth_clients (\n  issuer TEXT PRIMARY KEY,\n  client_id TEXT NOT NULL CHECK (length(client_id) BETWEEN 1 AND 512),\n  registered_at TEXT NOT NULL\n)",
+          "CREATE TABLE conn_drive_files (\n  connection_id TEXT NOT NULL REFERENCES conn_connections(connection_id) ON DELETE CASCADE,\n  file_id TEXT NOT NULL CHECK (length(file_id) BETWEEN 1 AND 200),\n  name TEXT NOT NULL CHECK (length(name) <= 400),\n  mime_type TEXT NOT NULL CHECK (length(mime_type) <= 200),\n  source TEXT NOT NULL CHECK (source IN ('picked', 'created')),\n  shared INTEGER NOT NULL CHECK (shared IN (0, 1)),\n  added_at TEXT NOT NULL,\n  PRIMARY KEY (connection_id, file_id)\n)",
+          "CREATE TABLE conn_drive_picker_sessions (\n  ticket_hash TEXT PRIMARY KEY,\n  connection_id TEXT NOT NULL REFERENCES conn_connections(connection_id) ON DELETE CASCADE,\n  client TEXT NOT NULL CHECK (client IN ('web', 'mobile', 'desktop')),\n  status TEXT NOT NULL CHECK (status IN ('issued', 'opened', 'done')),\n  expires_at TEXT NOT NULL,\n  created_at TEXT NOT NULL\n)",
+          "CREATE TABLE conn_mcp_tools (\n  connection_id TEXT NOT NULL REFERENCES conn_mcp_servers(connection_id) ON DELETE CASCADE,\n  remote_name TEXT NOT NULL CHECK (length(remote_name) BETWEEN 1 AND 256),\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 64),\n  position INTEGER NOT NULL,\n  description TEXT NOT NULL CHECK (length(description) <= 4096),\n  input_schema_json TEXT NOT NULL,\n  read_only_hint INTEGER NOT NULL CHECK (read_only_hint IN (0, 1)),\n  url_params INTEGER NOT NULL CHECK (url_params IN (0, 1)),\n  money_locked INTEGER NOT NULL CHECK (money_locked IN (0, 1)),\n  oversized INTEGER NOT NULL CHECK (oversized IN (0, 1)),\n  hash TEXT NOT NULL,\n  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),\n  level TEXT NOT NULL CHECK (level IN ('send', 'own', 'read')),\n  CHECK (enabled = 0 OR oversized = 0),\n  CHECK (level = 'send' OR money_locked = 0),\n  PRIMARY KEY (connection_id, remote_name),\n  UNIQUE (connection_id, name)\n)",
+          "CREATE TABLE conn_mcp_servers (\n  connection_id TEXT PRIMARY KEY REFERENCES conn_connections(connection_id) ON DELETE CASCADE,\n  slug TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 1 AND 24),\n  origin TEXT NOT NULL CHECK (length(origin) BETWEEN 1 AND 300),\n  host TEXT NOT NULL CHECK (length(host) BETWEEN 1 AND 253),\n  auth TEXT NOT NULL CHECK (auth IN ('none', 'api_key', 'oauth2')),\n  owner_note TEXT NOT NULL DEFAULT '' CHECK (length(owner_note) <= 200),\n  status TEXT NOT NULL CHECK (status IN ('active', 'needs_review')),\n  snapshot_hash TEXT NOT NULL,\n  keep INTEGER NOT NULL DEFAULT 0 CHECK (keep IN (0, 1)),\n  changed_notified_at TEXT,\n  created_at TEXT NOT NULL,\n  auth_origin TEXT CHECK (auth_origin IS NULL OR length(auth_origin) BETWEEN 1 AND 300),\n  pending_auth_origin TEXT CHECK (pending_auth_origin IS NULL OR length(pending_auth_origin) BETWEEN 1 AND 300),\n  CHECK ((auth = 'oauth2') = (auth_origin IS NOT NULL)),\n  CHECK (auth = 'oauth2' OR pending_auth_origin IS NULL)\n)",
+          "CREATE TABLE conn_mcp_oauth_pending (\n  draft_id TEXT PRIMARY KEY REFERENCES conn_connection_drafts(draft_id) ON DELETE CASCADE,\n  connection_id TEXT NOT NULL,\n  ciphertext BLOB NOT NULL,\n  nonce BLOB NOT NULL,\n  dek_wrapped BLOB NOT NULL,\n  kek_version INTEGER NOT NULL,\n  origin TEXT NOT NULL CHECK (length(origin) BETWEEN 1 AND 300),\n  host TEXT NOT NULL CHECK (length(host) BETWEEN 1 AND 253),\n  created_at TEXT NOT NULL\n)",
+          "CREATE TABLE conn_connection_drafts (\n  draft_id TEXT PRIMARY KEY,\n  connector_id TEXT NOT NULL,\n  client TEXT NOT NULL CHECK (client IN ('web', 'mobile', 'desktop')),\n  bot_ids_json TEXT NOT NULL,\n  nonce_hash TEXT NOT NULL,\n  code_verifier TEXT NOT NULL,\n  redirect_uri TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending', 'confirming', 'active', 'failed')),\n  connection_id TEXT,\n  reconnected INTEGER NOT NULL DEFAULT 0 CHECK (reconnected IN (0, 1)),\n  failure TEXT CHECK (failure IN ('denied', 'error', 'account_mismatch', 'limit', 'account_taken')),\n  created_at TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  target_connection_id TEXT,\n  return_origin TEXT,\n  pending_connection_id TEXT,\n  held_ciphertext BLOB,\n  held_nonce BLOB,\n  held_dek_wrapped BLOB,\n  held_kek_version INTEGER,\n  held_expires_at TEXT,\n  external_subject TEXT,\n  external_account TEXT,\n  scopes_json TEXT,\n  completion_hash TEXT,\n  grant_bot_id TEXT\n)",
+          "INSERT INTO conn_connections (connection_id, connector_id, alias, external_account, status, created_at)\n   VALUES ('hl', 'hl', 'hl', NULL, 'active', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        ]
+      }
+    ],
+    "routines": [
+      {
+        "version": 1,
+        "sql": [
+          "CREATE TABLE routine_routines (\n  routine_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL ,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),\n  task TEXT NOT NULL CHECK (length(task) <= 2000),   -- 要 bot 去做的事\n  trigger_json TEXT NOT NULL,              -- 见下\n  model_slot TEXT NOT NULL CHECK (model_slot IN ('chat','check')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),\n  next_fire_at TEXT,                       -- 定时触发器的下一次（应用层算，含时区 / DST）\n  last_checked_at TEXT,\n  last_error TEXT CHECK (last_error IN ('rate_limited','upstream_error')), -- 节拍连续失败原因码，恢复置 NULL\n  last_pushed_at TEXT,                     -- 冷却 1 h 判定\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, check_failures INTEGER NOT NULL DEFAULT 0 CHECK (check_failures >= 0), task_source_run_id TEXT, task_untrusted INTEGER NOT NULL DEFAULT 0 CHECK (task_untrusted IN (0, 1)), desktop_node_id TEXT, skill_refs_json TEXT NOT NULL DEFAULT '[]'\n  CHECK (json_valid(skill_refs_json) AND json_type(skill_refs_json) = 'array'), skill_refs_source_run_id TEXT, skill_refs_untrusted INTEGER NOT NULL DEFAULT 0 CHECK (skill_refs_untrusted IN (0, 1)), skill_refs_unavailable_noticed INTEGER NOT NULL DEFAULT 0\n  CHECK (skill_refs_unavailable_noticed IN (0, 1)))",
+          "CREATE INDEX routine_routines_bot ON routine_routines(bot_id)",
+          "CREATE TABLE routine_condition_states (\n  routine_id TEXT NOT NULL REFERENCES routine_routines(routine_id) ON DELETE CASCADE,\n  idx INTEGER NOT NULL,\n  armed INTEGER NOT NULL CHECK (armed IN (0,1)),\n  baseline_pending INTEGER NOT NULL DEFAULT 1 CHECK (baseline_pending IN (0,1)), -- 恢复 / 唤醒后首检只定基线（SIGLA-1624）\n  snapshot_json TEXT,                      -- 上次读数（仓位异动对比用）\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (routine_id, idx)\n)",
+          "CREATE TABLE routine_webhook_tokens (\n  token_hash TEXT PRIMARY KEY CHECK (length(token_hash) = 64),\n  routine_id TEXT NOT NULL REFERENCES routine_routines(routine_id) ON DELETE CASCADE,\n  key_version INTEGER NOT NULL CHECK (key_version >= 1),\n  last4 TEXT NOT NULL CHECK (length(last4) = 4),\n  created_at TEXT NOT NULL,\n  revoked_at TEXT\n)",
+          "CREATE UNIQUE INDEX routine_webhook_tokens_live ON routine_webhook_tokens(routine_id) WHERE revoked_at IS NULL",
+          "CREATE TABLE routine_webhook_deliveries (\n  delivery_id TEXT PRIMARY KEY,\n  routine_id TEXT NOT NULL REFERENCES routine_routines(routine_id) ON DELETE CASCADE,\n  received_at TEXT NOT NULL,\n  outcome TEXT NOT NULL CHECK (outcome IN ('accepted', 'queued', 'duplicate', 'stale', 'inactive', 'too_large',\n    'unknown_token', 'busy', 'daily_limit')),\n  run_id TEXT,\n  content_type TEXT CHECK (content_type IS NULL OR length(content_type) <= 200),\n  bytes INTEGER NOT NULL CHECK (bytes >= 0),\n  body_sha256 TEXT CHECK (body_sha256 IS NULL OR length(body_sha256) = 64),\n  body TEXT NOT NULL,\n  dedupe_source TEXT CHECK (dedupe_source IN ('idempotency_key', 'webhook_id', 'signal_id', 'body_sha256')),\n  dedupe_key TEXT CHECK (dedupe_key IS NULL OR length(dedupe_key) BETWEEN 1 AND 200),\n  source_ip TEXT CHECK (source_ip IS NULL OR length(source_ip) <= 64),\n  source_country TEXT CHECK (source_country IS NULL OR length(source_country) <= 8),\n  test INTEGER NOT NULL DEFAULT 0 CHECK (test IN (0, 1)),\n  CHECK ((outcome IN ('accepted', 'queued', 'duplicate')) = (run_id IS NOT NULL)),\n  CHECK ((dedupe_source IS NULL) = (dedupe_key IS NULL)),\n  CHECK (outcome = 'too_large' OR body_sha256 IS NOT NULL)\n)",
+          "CREATE INDEX routine_webhook_deliveries_by_routine ON routine_webhook_deliveries(routine_id, received_at)",
+          "CREATE TABLE routine_webhook_dedupe (\n  routine_id TEXT NOT NULL REFERENCES routine_routines(routine_id) ON DELETE CASCADE,\n  dedupe_source TEXT NOT NULL CHECK (dedupe_source IN ('idempotency_key', 'webhook_id', 'signal_id', 'body_sha256')),\n  dedupe_key TEXT NOT NULL CHECK (length(dedupe_key) BETWEEN 1 AND 200),\n  delivery_id TEXT NOT NULL,\n  run_id TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  PRIMARY KEY (routine_id, dedupe_source, dedupe_key)\n)",
+          "CREATE INDEX routine_webhook_dedupe_expiry ON routine_webhook_dedupe(expires_at)",
+          "CREATE TABLE routine_webhook_daily_accepts (\n  routine_id TEXT NOT NULL REFERENCES routine_routines(routine_id) ON DELETE CASCADE,\n  utc_day TEXT NOT NULL CHECK (length(utc_day) = 10),\n  accepted INTEGER NOT NULL CHECK (accepted >= 0),\n  PRIMARY KEY (routine_id, utc_day)\n)",
+          "CREATE TABLE routine_webhook_day_notices (\n  routine_id TEXT NOT NULL REFERENCES routine_routines(routine_id) ON DELETE CASCADE,\n  utc_day TEXT NOT NULL CHECK (length(utc_day) = 10),\n  kind TEXT NOT NULL CHECK (kind IN ('stale', 'busy', 'daily_limit')),\n  noticed_at TEXT NOT NULL,\n  PRIMARY KEY (routine_id, utc_day, kind)\n)"
+        ]
+      },
+      {
+        "version": 2,
+        "sql": [
+          "CREATE TABLE routine_routines_v2 (\n  routine_id TEXT PRIMARY KEY,\n  bot_id TEXT NOT NULL ,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),\n  task TEXT NOT NULL CHECK (length(task) <= 2000),   -- 要 bot 去做的事\n  trigger_json TEXT NOT NULL,              -- 见下\n  model_slot TEXT NOT NULL CHECK (model_slot IN ('chat','check')),\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),\n  next_fire_at TEXT,                       -- 定时触发器的下一次（应用层算，含时区 / DST）\n  last_checked_at TEXT,\n  last_error TEXT CHECK (last_error IN ('rate_limited','upstream_error')), -- 节拍连续失败原因码，恢复置 NULL\n  last_pushed_at TEXT,                     -- 冷却 1 h 判定\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  check_failures INTEGER NOT NULL DEFAULT 0 CHECK (check_failures >= 0),\n  task_source_run_id TEXT,\n  task_untrusted INTEGER NOT NULL DEFAULT 0 CHECK (task_untrusted IN (0, 1)),\n  desktop_node_id TEXT\n)",
+          "INSERT INTO routine_routines_v2 (routine_id, bot_id, name, task, trigger_json, model_slot, enabled,\n     next_fire_at, last_checked_at, last_error, last_pushed_at, created_at, updated_at, check_failures,\n     task_source_run_id, task_untrusted, desktop_node_id)\n   SELECT routine_id, bot_id, name, task, trigger_json, model_slot, enabled,\n     next_fire_at, last_checked_at, last_error, last_pushed_at, created_at, updated_at, check_failures,\n     task_source_run_id, task_untrusted, desktop_node_id\n   FROM routine_routines ORDER BY rowid",
+          "CREATE TABLE routine_condition_states_v2 (\n  routine_id TEXT NOT NULL REFERENCES routine_routines_v2(routine_id) ON DELETE CASCADE,\n  idx INTEGER NOT NULL,\n  armed INTEGER NOT NULL CHECK (armed IN (0,1)),\n  baseline_pending INTEGER NOT NULL DEFAULT 1 CHECK (baseline_pending IN (0,1)), -- 恢复 / 唤醒后首检只定基线（SIGLA-1624）\n  snapshot_json TEXT,                      -- 上次读数（仓位异动对比用）\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (routine_id, idx)\n)",
+          "INSERT INTO routine_condition_states_v2 (routine_id, idx, armed, baseline_pending, snapshot_json, updated_at)\n   SELECT routine_id, idx, armed, baseline_pending, snapshot_json, updated_at FROM routine_condition_states",
+          "CREATE TABLE routine_webhook_tokens_v2 (\n  token_hash TEXT PRIMARY KEY CHECK (length(token_hash) = 64),\n  routine_id TEXT NOT NULL REFERENCES routine_routines_v2(routine_id) ON DELETE CASCADE,\n  key_version INTEGER NOT NULL CHECK (key_version >= 1),\n  last4 TEXT NOT NULL CHECK (length(last4) = 4),\n  created_at TEXT NOT NULL,\n  revoked_at TEXT\n)",
+          "INSERT INTO routine_webhook_tokens_v2 (token_hash, routine_id, key_version, last4, created_at, revoked_at)\n   SELECT token_hash, routine_id, key_version, last4, created_at, revoked_at FROM routine_webhook_tokens",
+          "CREATE TABLE routine_webhook_deliveries_v2 (\n  delivery_id TEXT PRIMARY KEY,\n  routine_id TEXT NOT NULL REFERENCES routine_routines_v2(routine_id) ON DELETE CASCADE,\n  received_at TEXT NOT NULL,\n  outcome TEXT NOT NULL CHECK (outcome IN ('accepted', 'queued', 'duplicate', 'stale', 'inactive', 'too_large',\n    'unknown_token', 'busy', 'daily_limit')),\n  run_id TEXT,\n  content_type TEXT CHECK (content_type IS NULL OR length(content_type) <= 200),\n  bytes INTEGER NOT NULL CHECK (bytes >= 0),\n  body_sha256 TEXT CHECK (body_sha256 IS NULL OR length(body_sha256) = 64),\n  body TEXT NOT NULL,\n  dedupe_source TEXT CHECK (dedupe_source IN ('idempotency_key', 'webhook_id', 'signal_id', 'body_sha256')),\n  dedupe_key TEXT CHECK (dedupe_key IS NULL OR length(dedupe_key) BETWEEN 1 AND 200),\n  source_ip TEXT CHECK (source_ip IS NULL OR length(source_ip) <= 64),\n  source_country TEXT CHECK (source_country IS NULL OR length(source_country) <= 8),\n  test INTEGER NOT NULL DEFAULT 0 CHECK (test IN (0, 1)),\n  CHECK ((outcome IN ('accepted', 'queued', 'duplicate')) = (run_id IS NOT NULL)),\n  CHECK ((dedupe_source IS NULL) = (dedupe_key IS NULL)),\n  CHECK (outcome = 'too_large' OR body_sha256 IS NOT NULL)\n)",
+          "INSERT INTO routine_webhook_deliveries_v2 (delivery_id, routine_id, received_at, outcome, run_id, content_type,\n     bytes, body_sha256, body, dedupe_source, dedupe_key, source_ip, source_country, test)\n   SELECT delivery_id, routine_id, received_at, outcome, run_id, content_type,\n     bytes, body_sha256, body, dedupe_source, dedupe_key, source_ip, source_country, test\n   FROM routine_webhook_deliveries",
+          "CREATE TABLE routine_webhook_dedupe_v2 (\n  routine_id TEXT NOT NULL REFERENCES routine_routines_v2(routine_id) ON DELETE CASCADE,\n  dedupe_source TEXT NOT NULL CHECK (dedupe_source IN ('idempotency_key', 'webhook_id', 'signal_id', 'body_sha256')),\n  dedupe_key TEXT NOT NULL CHECK (length(dedupe_key) BETWEEN 1 AND 200),\n  delivery_id TEXT NOT NULL,\n  run_id TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  PRIMARY KEY (routine_id, dedupe_source, dedupe_key)\n)",
+          "INSERT INTO routine_webhook_dedupe_v2 (routine_id, dedupe_source, dedupe_key, delivery_id, run_id, expires_at)\n   SELECT routine_id, dedupe_source, dedupe_key, delivery_id, run_id, expires_at FROM routine_webhook_dedupe",
+          "CREATE TABLE routine_webhook_daily_accepts_v2 (\n  routine_id TEXT NOT NULL REFERENCES routine_routines_v2(routine_id) ON DELETE CASCADE,\n  utc_day TEXT NOT NULL CHECK (length(utc_day) = 10),\n  accepted INTEGER NOT NULL CHECK (accepted >= 0),\n  PRIMARY KEY (routine_id, utc_day)\n)",
+          "INSERT INTO routine_webhook_daily_accepts_v2 (routine_id, utc_day, accepted)\n   SELECT routine_id, utc_day, accepted FROM routine_webhook_daily_accepts",
+          "CREATE TABLE routine_webhook_day_notices_v2 (\n  routine_id TEXT NOT NULL REFERENCES routine_routines_v2(routine_id) ON DELETE CASCADE,\n  utc_day TEXT NOT NULL CHECK (length(utc_day) = 10),\n  kind TEXT NOT NULL CHECK (kind IN ('stale', 'busy', 'daily_limit')),\n  noticed_at TEXT NOT NULL,\n  PRIMARY KEY (routine_id, utc_day, kind)\n)",
+          "INSERT INTO routine_webhook_day_notices_v2 (routine_id, utc_day, kind, noticed_at)\n   SELECT routine_id, utc_day, kind, noticed_at FROM routine_webhook_day_notices",
+          "DROP TABLE routine_condition_states",
+          "DROP TABLE routine_webhook_tokens",
+          "DROP TABLE routine_webhook_deliveries",
+          "DROP TABLE routine_webhook_dedupe",
+          "DROP TABLE routine_webhook_daily_accepts",
+          "DROP TABLE routine_webhook_day_notices",
+          "DROP INDEX routine_routines_bot",
+          "DROP TABLE routine_routines",
+          "ALTER TABLE routine_routines_v2 RENAME TO routine_routines",
+          "ALTER TABLE routine_condition_states_v2 RENAME TO routine_condition_states",
+          "ALTER TABLE routine_webhook_tokens_v2 RENAME TO routine_webhook_tokens",
+          "ALTER TABLE routine_webhook_deliveries_v2 RENAME TO routine_webhook_deliveries",
+          "ALTER TABLE routine_webhook_dedupe_v2 RENAME TO routine_webhook_dedupe",
+          "ALTER TABLE routine_webhook_daily_accepts_v2 RENAME TO routine_webhook_daily_accepts",
+          "ALTER TABLE routine_webhook_day_notices_v2 RENAME TO routine_webhook_day_notices",
+          "CREATE INDEX routine_routines_bot ON routine_routines(bot_id)",
+          "CREATE UNIQUE INDEX routine_webhook_tokens_live ON routine_webhook_tokens(routine_id) WHERE revoked_at IS NULL",
+          "CREATE INDEX routine_webhook_deliveries_by_routine ON routine_webhook_deliveries(routine_id, received_at)",
+          "CREATE INDEX routine_webhook_dedupe_expiry ON routine_webhook_dedupe(expires_at)"
+        ]
+      }
+    ]
+  },
+  "wrangler": {
+    "testnet": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["BotOwner"]
+      },
+      {
+        "tag": "v2",
+        "new_sqlite_classes": ["RecallEvalIndex"]
+      },
+      {
+        "tag": "v3",
+        "new_sqlite_classes": ["BotComputer"]
+      },
+      {
+        "tag": "v4",
+        "new_sqlite_classes": ["TelegramIdentity"]
+      }
+    ],
+    "mainnet": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["BotOwner"]
+      },
+      {
+        "tag": "v2",
+        "new_sqlite_classes": ["RecallEvalIndex"]
+      },
+      {
+        "tag": "v3",
+        "new_sqlite_classes": ["BotComputer"]
+      },
+      {
+        "tag": "v4",
+        "new_sqlite_classes": ["TelegramIdentity"]
+      }
+    ],
+    "local": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["BotOwner"]
+      },
+      {
+        "tag": "v2",
+        "new_sqlite_classes": ["BotComputer"]
+      },
+      {
+        "tag": "v3",
+        "new_sqlite_classes": ["TelegramIdentity"]
+      }
+    ]
+  }
+}

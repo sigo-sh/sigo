@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Templates</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" data-surface="grouped" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; top: 0; left: 0; right: 0; z-index: 30"><dc-import name="MobileHeader" title="Templates" hint-size="402px,108px"></dc-import><a href="mobile-bot.dc.html" aria-label="Back" style="position: absolute; top: 59px; width: 44px; height: 44px; border-radius: 22px; left: 16px"></a></div>
+<div style="position: absolute; inset: 0; overflow-y: auto; padding-bottom: 24px"><div style="height: 108px"></div><div style="padding: 8px 16px 0; display: flex; flex-direction: column; gap: 12px"><span style="padding: 0 4px 4px; font-size: 15px; line-height: 21px; color: var(--muted-foreground)">Ready-made bots. Add one and it starts working right away.</span><div style="position: relative; border-radius: var(--rad-card); background: var(--card); padding: 16px; display: flex; flex-direction: column; gap: 10px"><a href="mobile-bot-templates-sheet-detail.dc.html" aria-label="Morning Brief" style="position: absolute; inset: 0; border-radius: var(--rad-card)"></a><div style="display: flex; align-items: center; gap: 12px"><dc-import name="MobileBotAvatar" shape="bell" color="amber" size="52" hint-size="52px,52px"></dc-import><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; line-height: 22px; font-weight: 700">Morning Brief</span><span style="font-size: 13px; line-height: 17px; color: var(--text-3)">Every day 08:00</span></span><div style="position: relative; "><dc-import name="MobileButton" label="Add" variant="surface" size="regular" hint-size="64px,34.33px"></dc-import><a href="mobile-bot-chat.dc.html" aria-label="Add Morning Brief" style="position: absolute; inset: 0; border-radius: 999px"></a></div></div><span style="font-size: 14px; line-height: 19px; color: var(--muted-foreground); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">Every morning: prices, funding and OI for majors and your coins, your liquidation distances, and up to 3 headlines with sources.</span></div><div style="position: relative; border-radius: var(--rad-card); background: var(--card); padding: 16px; display: flex; flex-direction: column; gap: 10px"><a href="mobile-bot-templates-sheet-detail.dc.html" aria-label="Risk Watch" style="position: absolute; inset: 0; border-radius: var(--rad-card)"></a><div style="display: flex; align-items: center; gap: 12px"><dc-import name="MobileBotAvatar" shape="shield" color="indigo" size="52" hint-size="52px,52px"></dc-import><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; line-height: 22px; font-weight: 700">Risk Watch</span><span style="font-size: 13px; line-height: 17px; color: var(--text-3)">Every 5 minutes</span></span><div style="position: relative; "><dc-import name="MobileButton" label="Add" variant="surface" size="regular" hint-size="64px,34.33px"></dc-import><a href="mobile-bot-chat.dc.html" aria-label="Add Risk Watch" style="position: absolute; inset: 0; border-radius: 999px"></a></div></div><span style="font-size: 14px; line-height: 19px; color: var(--muted-foreground); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">Watches your account: positions near liquidation, margin ratio, position changes and adverse funding. Speaks up only when something fires.</span></div><div style="position: relative; border-radius: var(--rad-card); background: var(--card); padding: 16px; display: flex; flex-direction: column; gap: 10px"><a href="mobile-bot-templates-sheet-detail.dc.html" aria-label="Trade Review" style="position: absolute; inset: 0; border-radius: var(--rad-card)"></a><div style="display: flex; align-items: center; gap: 12px"><dc-import name="MobileBotAvatar" shape="pie" color="violet" size="52" hint-size="52px,52px"></dc-import><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; line-height: 22px; font-weight: 700">Trade Review</span><span style="font-size: 13px; line-height: 17px; color: var(--text-3)">Sundays 20:00</span></span><div style="position: relative; "><dc-import name="MobileButton" label="Add" variant="surface" size="regular" hint-size="64px,34.33px"></dc-import><a href="mobile-bot-chat.dc.html" aria-label="Add Trade Review" style="position: absolute; inset: 0; border-radius: 999px"></a></div></div><span style="font-size: 14px; line-height: 19px; color: var(--muted-foreground); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">Your week’s fills, realized PnL, fees and funding by coin, plus up to 3 actionable observations.</span></div><span style="padding: 4px 16px 0; font-size: 12px; line-height: 16px; color: var(--text-3)">Each comes with a routine you can change or turn off any time.</span></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 模板页（独立入口：Bot 列表右上 + → Browse templates）：每张卡一步 Add，直接建好 bot（名字 / 头像 / 任务 / routine 全带上）落进它的聊天，中间不弹表单；
+    // 点卡片看详情与示例对话。目录只有现行 3 个模板（apps/mobile screens/bot/templateCopy.ts），不做分类 / 精选，模板多了再加
+    return { theme: berthTheme(this), yes: true, no: false };
+  }
+}
+</script>
+</body>
+</html>

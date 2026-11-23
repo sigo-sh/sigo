@@ -1,0 +1,308 @@
+# SIGLA-481：周期、图表类型与 runtime indicator ID 作为设备级全局偏好持久化。
+# 只操作客户端图表偏好，不触发账户、签名或交易写路径。
+name: Mobile chart preferences persist globally
+appId: pro.sigla.mobile.testnet
+---
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-.*-MA"
+      enabled: true
+    timeout: 60000
+
+# 先把任意历史存档归一为空指标，再设置非默认 1h + Line + MA/EMA/BOLL。
+- runFlow:
+    when:
+      visible:
+        id: "indicator-quick-added-MA"
+    commands:
+      - tapOn:
+          id: "indicator-quick-added-MA"
+- runFlow:
+    when:
+      visible:
+        id: "indicator-quick-added-EMA"
+    commands:
+      - tapOn:
+          id: "indicator-quick-added-EMA"
+- runFlow:
+    when:
+      visible:
+        id: "indicator-quick-added-BOLL"
+    commands:
+      - tapOn:
+          id: "indicator-quick-added-BOLL"
+- tapOn:
+    id: "chart-interval-1h"
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type"
+    timeout: 10000
+- tapOn:
+    id: "chart-settings-chart-type"
+- extendedWaitUntil:
+    visible:
+      id: "chart-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "chart-type-option-line$"
+- tapOn:
+    id: "indicator-quick-available-MA"
+- tapOn:
+    id: "indicator-quick-available-EMA"
+- tapOn:
+    id: "indicator-quick-available-BOLL"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-added-BOLL"
+    timeout: 15000
+- assertVisible:
+    id: "chart-interval-checked-1h"
+# 图表类型现在只在「图表设置」sheet 里可见（稿的周期条右端只有一枚图标）：开 sheet 断言后关掉。
+# 断言走类型化 testID 而不是标签文案——标签走 Lingui，非 en 设备上按英文断言会假红。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type-value-line$"
+    timeout: 10000
+- tapOn:
+    id: "close-sheet-x"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "indicator-quick-added-MA"
+- assertVisible:
+    id: "indicator-quick-added-EMA"
+- takeScreenshot: SIGLA-481-01-eth-configured
+
+# 离开 Chart 再进，原生控件与图中 series/studies 保持恢复态。
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-trigger"
+    timeout: 10000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-added-BOLL"
+    timeout: 60000
+- assertVisible:
+    id: "chart-interval-checked-1h"
+# 图表类型现在只在「图表设置」sheet 里可见（稿的周期条右端只有一枚图标）：开 sheet 断言后关掉。
+# 断言走类型化 testID 而不是标签文案——标签走 Lingui，非 en 设备上按英文断言会假红。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type-value-line$"
+    timeout: 10000
+- tapOn:
+    id: "close-sheet-x"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "indicator-quick-added-MA"
+- assertVisible:
+    id: "indicator-quick-added-EMA"
+- takeScreenshot: SIGLA-481-02-eth-reopened
+
+# 偏好不按 market 分桶：SOL 与切回 ETH 都复用同一组选择。
+- openLink: "sigla-testnet://market/SOL"
+- extendedWaitUntil:
+    visible: "SOL-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-added-BOLL"
+    timeout: 60000
+- assertVisible:
+    id: "chart-interval-checked-1h"
+# 图表类型现在只在「图表设置」sheet 里可见（稿的周期条右端只有一枚图标）：开 sheet 断言后关掉。
+# 断言走类型化 testID 而不是标签文案——标签走 Lingui，非 en 设备上按英文断言会假红。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type-value-line$"
+    timeout: 10000
+- tapOn:
+    id: "close-sheet-x"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "indicator-quick-added-MA"
+- assertVisible:
+    id: "indicator-quick-added-EMA"
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-added-BOLL"
+    timeout: 60000
+- assertVisible:
+    id: "chart-interval-checked-1h"
+# 图表类型现在只在「图表设置」sheet 里可见（稿的周期条右端只有一枚图标）：开 sheet 断言后关掉。
+# 断言走类型化 testID 而不是标签文案——标签走 Lingui，非 en 设备上按英文断言会假红。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type-value-line$"
+    timeout: 10000
+- tapOn:
+    id: "close-sheet-x"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-sheet"
+    timeout: 10000
+- takeScreenshot: SIGLA-481-03-cross-market-global
+
+# 完全终止后重启，仍直接恢复非默认状态。
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-added-BOLL"
+    timeout: 60000
+- assertVisible:
+    id: "chart-interval-checked-1h"
+# 图表类型现在只在「图表设置」sheet 里可见（稿的周期条右端只有一枚图标）：开 sheet 断言后关掉。
+# 断言走类型化 testID 而不是标签文案——标签走 Lingui，非 en 设备上按英文断言会假红。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type-value-line$"
+    timeout: 10000
+- tapOn:
+    id: "close-sheet-x"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "indicator-quick-added-MA"
+- assertVisible:
+    id: "indicator-quick-added-EMA"
+- takeScreenshot: SIGLA-481-04-kill-relaunch-restored
+
+# 覆盖旧存档为 5m + Candles + 无指标，离屏和再次冷启动均读取新值。
+- tapOn:
+    id: "chart-interval-5m"
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type"
+    timeout: 10000
+- tapOn:
+    id: "chart-settings-chart-type"
+- extendedWaitUntil:
+    visible:
+      id: "chart-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "chart-type-option-candles$"
+- tapOn:
+    id: "indicator-quick-added-MA"
+- tapOn:
+    id: "indicator-quick-added-EMA"
+- tapOn:
+    id: "indicator-quick-added-BOLL"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-available-BOLL"
+    timeout: 15000
+- openLink: "sigla-testnet://market/ETH"
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-.*-MA"
+      enabled: true
+    timeout: 60000
+- assertVisible:
+    id: "chart-interval-checked-5m"
+# 图表类型现在只在「图表设置」sheet 里可见（稿的周期条右端只有一枚图标）：开 sheet 断言后关掉。
+# 断言走类型化 testID 而不是标签文案——标签走 Lingui，非 en 设备上按英文断言会假红。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type-value-candles$"
+    timeout: 10000
+- tapOn:
+    id: "close-sheet-x"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "indicator-quick-available-MA"
+- assertVisible:
+    id: "indicator-quick-available-EMA"
+- assertVisible:
+    id: "indicator-quick-available-BOLL"
+- stopApp
+- openLink: "sigla-testnet://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- waitForAnimationToEnd
+- openLink: "sigla-testnet://market/ETH"
+- extendedWaitUntil:
+    visible: "ETH-USDC"
+    timeout: 30000
+- openLink: "sigla-testnet://chart"
+- extendedWaitUntil:
+    visible:
+      id: "indicator-quick-.*-MA"
+      enabled: true
+    timeout: 60000
+- assertVisible:
+    id: "chart-interval-checked-5m"
+# 图表类型现在只在「图表设置」sheet 里可见（稿的周期条右端只有一枚图标）：开 sheet 断言后关掉。
+# 断言走类型化 testID 而不是标签文案——标签走 Lingui，非 en 设备上按英文断言会假红。
+- tapOn:
+    id: "chart-settings-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "chart-settings-chart-type-value-candles$"
+    timeout: 10000
+- tapOn:
+    id: "close-sheet-x"
+- extendedWaitUntil:
+    notVisible:
+      id: "chart-settings-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "indicator-quick-available-MA"
+- assertVisible:
+    id: "indicator-quick-available-EMA"
+- assertVisible:
+    id: "indicator-quick-available-BOLL"
+- takeScreenshot: SIGLA-481-05-overwrite-relaunch

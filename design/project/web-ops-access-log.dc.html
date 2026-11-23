@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · Access log</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台个人数据访问日志（BERTH-2317 第 4 批；PRD BERTH-2286 §H-11，ADR-0283 §7）：只读，三个角色都能看，按人 / 按条目 / 按时间筛选，新的在上。
+     数据 = D1 ops_access_log：谁、何时、看了哪类个人数据（举报证据与上下文 / 私信内容 / 申诉材料）、哪一条。只记访问，不记内容；保留 1 年。
+     「About」= 该条举报 / 申诉的对象，由条目现查出来显示，不是日志列。现行实现（BERTH-2310）这页实测时是空态，画了 list=empty。
+     与审计日志同页两个页签，侧栏同一个 Audit 入口。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-ops-sidebar" theme="{{ theme }}" role="{{ role }}" active="audit" hint-size="224px,100%"></dc-import>
+  <main style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:relative;flex-shrink:0">
+      <x-import component-from-global-scope="Berth.PageHeader" title="Audit" hint-size="100%,48px"></x-import>
+      <div style="position:absolute;top:0;right:var(--page-x);height:var(--page-header-h);display:flex;align-items:center"><dc-import name="web-ops-identity" theme="{{ theme }}" role="{{ role }}" hint-size="200px,32px"></dc-import></div>
+    </div>
+
+    <div style="flex-shrink:0;display:flex;align-items:center;gap:16px;padding:4px var(--page-x) 12px">
+      <nav aria-label="Logs" style="display:flex;gap:4px">
+        <a href="web-ops-audit.dc.html" class="type-label" style="height:28px;padding:0 12px;display:flex;align-items:center;border-radius:var(--radius-control);color:var(--muted-foreground);font-weight:500" style-hover="background:var(--fill)">Audit log</a>
+        <a href="web-ops-access-log.dc.html" aria-current="page" class="type-label" style="height:28px;padding:0 12px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--fill);color:var(--foreground);font-weight:500">Access log</a>
+      </nav>
+      <span style="flex:1"></span>
+      <span class="type-label" style="color:var(--muted-foreground)">Read-only for every role · kept for 1 year</span>
+    </div>
+
+    <div style="flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 var(--page-x) 12px">
+      <div style="width:200px">
+        <x-import component-from-global-scope="Berth.Select" value="{{ who }}" on-value-change="{{ pickWho }}" hint-size="100%,34px">
+          <x-import component-from-global-scope="Berth.SelectTrigger" variant="filled" aria-label="Operator" style="width:100%" hint-size="100%,34px"><x-import component-from-global-scope="Berth.SelectValue" hint-size="120px,14px"></x-import></x-import>
+          <x-import component-from-global-scope="Berth.SelectContent" hint-size="0px,0px"><sc-for list="{{ whoOptions }}" as="o" hint-placeholder-count="0"><x-import component-from-global-scope="Berth.SelectItem" value="{{ o.value }}" hint-size="0px,0px">{{ o.label }}</x-import></sc-for></x-import>
+        </x-import>
+      </div>
+      <div style="width:320px">
+        <x-import component-from-global-scope="Berth.Input" type="search" value="{{ item }}" on-change="{{ onItem }}" placeholder="Report ID, appeal ID or username" aria-label="Item" variant="inside" size="md" left-icon="{{ searchIcon }}" hint-size="100%,34px"></x-import>
+      </div>
+      <div style="width:168px">
+        <x-import component-from-global-scope="Berth.Select" value="{{ range }}" on-value-change="{{ pickRange }}" hint-size="100%,34px">
+          <x-import component-from-global-scope="Berth.SelectTrigger" variant="filled" aria-label="Time" style="width:100%" hint-size="100%,34px"><x-import component-from-global-scope="Berth.SelectValue" hint-size="100px,14px"></x-import></x-import>
+          <x-import component-from-global-scope="Berth.SelectContent" hint-size="0px,0px"><sc-for list="{{ rangeOptions }}" as="o" hint-placeholder-count="0"><x-import component-from-global-scope="Berth.SelectItem" value="{{ o.value }}" hint-size="0px,0px">{{ o.label }}</x-import></sc-for></x-import>
+        </x-import>
+      </div>
+      <sc-if value="{{ filtered }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ clear }}" hint-size="96px,28px">Clear filters</x-import></sc-if>
+      <span style="flex:1"></span>
+      <span class="type-label" style="color:var(--muted-foreground);white-space:nowrap">{{ countNote }}</span>
+    </div>
+
+    <div role="note" class="type-label" style="flex-shrink:0;display:flex;align-items:center;gap:8px;margin:0 var(--page-x) 12px;padding:8px 12px;border-radius:var(--radius-container);background:var(--fill-3)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"></path></svg>
+      <span>Every time an operator opens report evidence, DM content or appeal materials, it’s recorded here: who, what and when. What they saw isn’t copied.</span>
+    </div>
+
+    <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto">
+      <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+      <div role="table" aria-label="Access log">
+        <div role="row" class="type-caption" style="position:sticky;top:0;z-index:2;display:grid;grid-template-columns:{{ cols }};column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--page-x);background:var(--card);color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)">
+          <span role="columnheader">When (UTC)</span><span role="columnheader">Operator</span><span role="columnheader">Opened</span><span role="columnheader">Item</span><span role="columnheader">About</span>
+        </div>
+        <sc-for list="{{ rows }}" as="r" hint-placeholder-count="10">
+        <div role="row" style="display:grid;grid-template-columns:{{ cols }};column-gap:16px;align-items:center;min-height:52px;padding:8px var(--page-x);box-sizing:border-box;box-shadow:inset 0 -1px 0 var(--hair)" style-hover="background:var(--fill-3)">
+          <span role="cell" style="display:flex;flex-direction:column;gap:2px"><span class="type-label">{{ r.date }}</span><span class="type-caption" style="color:var(--muted-foreground);font-family:var(--font-mono)">{{ r.time }}</span></span>
+          <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.who }}</span><span class="type-caption" style="color:var(--muted-foreground)">{{ r.role }}</span></span>
+          <span role="cell" style="min-width:0;display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="display:flex;color:var(--muted-foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ r.icon }}"></path></svg></span><span class="type-label">{{ r.kind }}</span></span>
+          <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:2px"><a href="{{ r.href }}" class="type-label" style="font-family:var(--font-mono);overflow-wrap:anywhere" style-hover="text-decoration:underline">{{ r.item }}</a><span class="type-caption" style="color:var(--muted-foreground)">{{ r.item2 }}</span></span>
+          <span role="cell" class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.about }}</span>
+        </div>
+        </sc-for>
+        <div class="type-caption" style="padding:12px var(--page-x) 24px;color:var(--muted-foreground)">Newest first. Entries older than 1 year are deleted. Nobody can edit or remove an entry, including access admins.</div>
+      </div>
+      </sc-if>
+      <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:96px var(--page-x)">
+          <x-import component-from-global-scope="Berth.EmptyState" icon="{{ emptyIcon }}" hint-size="100%,120px"><span style="display:flex;flex-direction:column;align-items:center;gap:4px"><span class="type-body" style="font-weight:500">{{ emptyTitle }}</span><span class="type-label" style="color:var(--muted-foreground)">{{ emptyBody }}</span></span></x-import>
+        </div>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["reviewer","lead","access_admin"],"default":"reviewer"},"list":{"editor":"enum","options":["some","operator","no_match","empty"],"default":"some"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+const svg = (d, size) => React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: size > 16 ? 1.5 : 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d }));
+const ICON = { search: "m21 21-4.34-4.34M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16z", eye: "M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", report: "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7", dm: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", appeal: "M12 3v18M7 21h10M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" };
+const OPERATORS = [["anyone", "Anyone"], ["mia", "Mia Chen"], ["ana", "Ana Ruiz"], ["tom", "Tom Okafor"], ["rev", "Rev One"], ["sam", "Sam Lee · disabled"]];
+const RANGES = [["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["1y", "Last 12 months"], ["custom", "Custom range…"]];
+const OP = { mia: ["Mia Chen", "Access admin"], ana: ["Ana Ruiz", "Lead"], tom: ["Tom Okafor", "Lead"], rev: ["Rev One", "Reviewer"] };
+const KIND = { report: ["Report evidence and context", ICON.report, "web-ops-report.dc.html"], dm: ["DM report evidence", ICON.dm, "web-ops-report.dc.html"], appeal: ["Appeal materials", ICON.appeal, "web-ops-appeal.dc.html"] };
+// ops_access_log：[日期, 时间, 人, 类, 条目 ID, 条目说明, 对象]
+const ROWS = [
+  ["Nov 12", "14:31:09", "rev", "report", "01JCA3F0QZ", "Group message · BTC › #general", "@sig_bot"],
+  ["Nov 12", "14:02:55", "mia", "report", "01JC9V7F3K", "Group message · ETH › #general", "@pump_king"],
+  ["Nov 12", "13:58:20", "mia", "appeal", "apl_01JC9T4W", "Banned from group · ETH", "@pump_king"],
+  ["Nov 12", "11:47:03", "tom", "dm", "01JC9R2M6P", "DM message", "@hl_rewards"],
+  ["Nov 12", "10:26:41", "mia", "dm", "01JC9R2M6P", "DM message", "@hl_rewards"],
+  ["Nov 12", "09:15:37", "ana", "report", "01JC9N8D1V", "User · SOL auto group", "@sol_maxi"],
+  ["Nov 11", "22:40:12", "tom", "appeal", "apl_01JC8Y0H", "Timed out · 7 days · HYPE", "@degen_jo"],
+  ["Nov 11", "18:03:58", "ana", "report", "01JC8K5T2B", "Group · Moon Callers", "Group owned by @moon_boss"],
+  ["Nov 11", "16:41:29", "tom", "appeal", "apl_01JC8E7R", "Social access suspended · 7 days", "@tilted_t"],
+  ["Nov 11", "09:02:16", "mia", "report", "01JC7Z3X9M", "Group message · HYPE › #general", "@newbie_42"],
+];
+class Component extends DCLogic {
+  state = { who: null, item: null, range: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const mode = p.list ?? "some";
+    const who = s.who ?? (mode === "operator" ? "mia" : "anyone");
+    const item = s.item ?? (mode === "no_match" ? "01JCZZZZZZ" : "");
+    const range = s.range ?? "7d";
+    const src = mode === "empty" ? [] : ROWS;
+    const q = item.trim().toLowerCase();
+    const list = src.filter(r => (who === "anyone" || r[2] === who) && (!q || r[4].toLowerCase().includes(q) || r[6].toLowerCase().includes(q)));
+    const rows = list.map(r => {
+      const k = KIND[r[3]];
+      const op = OP[r[2]] ?? [r[2], ""];
+      return { date: r[0], time: r[1], who: op[0], role: op[1], kind: k[0], icon: k[1], href: k[2], item: r[4], item2: r[5], about: r[6] };
+    });
+    const filtered = who !== "anyone" || q !== "" || range !== "7d";
+    const neverAny = mode === "empty";
+    return {
+      theme: berthWebTheme(this), role: p.role ?? "reviewer",
+      who, pickWho: v => { if (v) this.setState({ who: v }); }, whoOptions: OPERATORS.map(([value, label]) => ({ value, label })),
+      item, onItem: e => this.setState({ item: e && e.target ? e.target.value : "" }), searchIcon: svg(ICON.search, 16),
+      range, pickRange: v => { if (v) this.setState({ range: v }); }, rangeOptions: RANGES.map(([value, label]) => ({ value, label })),
+      filtered, clear: () => this.setState({ who: "anyone", item: "", range: "7d" }),
+      countNote: rows.length === 1 ? "1 entry" : `${rows.length} entries`,
+      cols: "84px 160px 220px minmax(0,1fr) minmax(0,0.8fr)",
+      rows, hasRows: rows.length > 0, empty: rows.length === 0,
+      emptyIcon: svg(neverAny ? ICON.eye : ICON.search, 20),
+      emptyTitle: neverAny ? "No one has opened personal data yet" : "No entries match these filters",
+      emptyBody: neverAny ? "Opening a report, DM evidence or an appeal adds an entry here." : "Try a longer time range, or search for an exact report ID, appeal ID or username.",
+    };
+  }
+}
+</script>
+</body>
+</html>

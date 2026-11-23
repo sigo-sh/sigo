@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Bot settings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-sidebar" theme="{{ theme }}" chrome="{{ chrome }}" active="bot" hint-size="248px,100%"></dc-import>
+  <main data-template="settings" data-thin-scroll style="flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow-y:auto;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:sticky;top:0;z-index:5;background:var(--card)"><x-import component-from-global-scope="Berth.PageHeader" title="Bot settings" leading="{{ headerLeading }}" hint-size="100%,48px"></x-import></div>
+    <div data-slot="settings-column" style="align-self:center;width:100%;max-width:720px;box-sizing:border-box;padding:var(--section-gap) var(--page-x) 64px;display:flex;flex-direction:column;gap:var(--section-gap)">
+      <p class="type-body-lg" style="margin:0;color:var(--muted-foreground)">Usage and models are shared by all your bots. Profile is what they know about you.</p>
+
+      <dc-import name="web-bot-trading-limits" theme="{{ theme }}" endpoint="{{ endpoint }}" hint-size="100%,440px"></dc-import>
+
+      <x-import component-from-global-scope="Berth.SettingsSection" title="Profile" description="{{ profileUsedText }}" hint-size="100%,420px">
+        <sc-if value="{{ profileFull }}" hint-placeholder-val="{{ false }}"><div role="status" style="display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--warning) 12%, transparent)"><span class="type-body" style="font-weight:500;color:var(--warning)">Your profile is full</span><span class="type-label" style="color:var(--muted-foreground)">Bots can’t remember anything new until you remove something. They can still update what’s here.</span></div></sc-if>
+        <span style="height:6px;border-radius:var(--radius-full);background:var(--fill-2)"><span style="display:block;width:{{ profileUsed }};height:100%;border-radius:var(--radius-full);background:{{ profileFill }}"></span></span>
+        <x-import component-from-global-scope="Berth.SettingsGroup" hint-size="100%,260px"><sc-for list="{{ entries }}" as="e" hint-placeholder-count="5"><div style="display:flex;align-items:center;gap:10px;padding:10px var(--panel-p);box-shadow:inset 0 -1px 0 0 var(--hair)"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-body">{{ e.body }}</span><span class="type-label" style="display:flex;gap:6px;align-items:center;color:var(--muted-foreground)"><span class="type-caption" style="padding:0 6px;border-radius:var(--radius-full);background:{{ e.tagBg }};color:{{ e.tagFg }}">{{ e.tag }}</span>{{ e.meta }}<sc-if value="{{ e.jump }}" hint-placeholder-val="{{ true }}"><a href="web-bot-chat-memory-saved.dc.html" class="type-label" style="color:var(--foreground)">See message</a></sc-if></span></span><button type="button" aria-label="Edit entry" style="all:unset;cursor:pointer;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill-3);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path></svg></button><button type="button" aria-label="Remove from profile" onClick="{{ askRemove }}" style="all:unset;cursor:pointer;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill-3);color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path></svg></button></div></sc-for></x-import>
+        <button type="button" disabled="{{ profileFull }}" class="type-label" style="all:unset;cursor:pointer;align-self:flex-start;display:flex;align-items:center;gap:6px;color:var(--muted-foreground)" style-hover="color:var(--foreground)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Add to profile</button>
+        <span class="type-label" style="color:var(--muted-foreground)">All your bots read this when they reply. They save what you tell them directly and ask first about anything else. This guides your bots but doesn’t block orders. For a hard stop, set a trading limit.</span>
+      </x-import>
+
+      <x-import component-from-global-scope="Berth.SettingsSection" title="Usage" description="{{ usageDesc }}" hint-size="100%,240px">
+        <sc-if value="{{ hosted }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column;gap:10px;padding:var(--panel-p);border-radius:var(--radius-container);background:var(--card);box-shadow:inset 0 0 0 1px var(--border)">
+          <span class="type-body" style="display:flex;align-items:center;gap:8px"><span style="flex:1;font-weight:500">Daily usage limit</span><span class="type-label" style="color:var(--muted-foreground)">Resets at 08:00</span></span>
+          <span style="height:6px;border-radius:var(--radius-full);background:var(--fill-2)"><span style="display:block;width:{{ usedWidth }};height:100%;border-radius:var(--radius-full);background:{{ usedFill }}"></span></span>
+          <span class="type-label" style="display:flex;align-items:center;gap:8px;color:var(--muted-foreground)"><span style="flex:1">{{ usedText }}</span><sc-if value="{{ bonus }}" hint-placeholder-val="{{ true }}"><span class="type-caption" style="padding:2px 8px;border-radius:var(--radius-full);background:color-mix(in oklch, var(--info) 14%, transparent);color:var(--info)">Welcome bonus · 5 days left</span></sc-if></span>
+        </div>
+        </sc-if>
+                <x-import component-from-global-scope="Berth.SettingsGroup"  hint-size="100%,170px">
+          <div style="display:flex;flex-direction:column;gap:10px;padding:var(--panel-p)">
+            <div role="img" aria-label="{{ usageAria }}" style="height:120px;display:flex;align-items:flex-end;gap:10px">
+              <sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+                <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
+                  <span class="type-caption" style="color:var(--muted-foreground)">{{ d.v }}</span>
+                  <span style="width:100%;height:{{ d.h }};border-radius:var(--radius-control) var(--radius-control) 0 0;background:{{ d.fill }}"></span>
+                  <span class="type-caption" style="color:var(--muted-foreground)">{{ d.label }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </x-import>
+        <span class="type-label" style="color:var(--muted-foreground)">{{ usageNote }}</span>
+        <!-- 云电脑用量（BERTH-2212，§9.5）：今日运行分钟数，与对话共用平台额度；不显示美元 -->
+        <span class="type-label" style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--radius-container);background:var(--fill-2)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;color:var(--muted-foreground)"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8"></path><path d="M12 16v4"></path></svg><span style="flex:1;color:var(--muted-foreground)">{{ computerUsage }}</span><span style="font-weight:500">23 min today</span></span>
+      </x-import>
+
+      <!-- 执行端区（BERTH-2262，docs/bot/desktop-node.md §10.1）：云电脑 + 你的电脑摘要行，点行就地进电脑详情；组件 web-bot-execution（侧栏 Bot tab 同一组件 narrow） -->
+      <div id="execution" style="scroll-margin-top:64px"><dc-import name="web-bot-execution" theme="{{ theme }}" view="{{ exec.view }}" nodes="{{ exec.nodes }}" shell="{{ exec.shell }}" target="{{ exec.target }}" trust="{{ exec.trust }}" dialog="{{ exec.dialog }}" hint-size="100%,300px"></dc-import></div>
+
+      <!-- 云电脑区（BERTH-2212，docs/bot/computer.md §9.5）：所有者级，所有 bot 共用一台。状态 running / idle / none / banned；
+           重置 = 二次确认（产物保留）。规格里的「Bot 活动视图」现无此视图：reset / banned 两条审计就地渲染在本区（BERTH-2206 / 2207 偏差，见票面） -->
+      <x-import component-from-global-scope="Berth.SettingsSection" title="Computer" description="A private Linux machine your bots share to run scripts and keep files. It sleeps when idle." hint-size="100%,200px">
+        <sc-if value="{{ computer.banned }}" hint-placeholder-val="{{ false }}"><div role="status" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:var(--radius-container);background:color-mix(in oklch, var(--warning) 12%, transparent)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:1px;color:var(--warning)"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg><span style="display:flex;flex-direction:column;gap:2px"><span class="type-body" style="font-weight:500">Computer is turned off for your account</span><span class="type-label" style="color:var(--muted-foreground)">{{ computer.bannedText }}</span></span></div></sc-if>
+        <x-import component-from-global-scope="Berth.SettingsGroup" hint-size="100%,120px">
+          <x-import component-from-global-scope="Berth.SettingsRow" label="Status" description="{{ computer.desc }}" hint-size="100%,56px"><span class="type-label" style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:var(--radius-full);background:var(--fill-2);color:{{ computer.fg }};font-weight:500"><span aria-hidden="true" style="width:6px;height:6px;border-radius:var(--radius-full);background:{{ computer.dot }}"></span>{{ computer.label }}</span></x-import>
+          <x-import component-from-global-scope="Berth.SettingsRow" label="Reset computer" description="Wipes its files and installed packages. Files your bots already shared in chat stay." hint-size="100%,56px"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" disabled="{{ computer.cantReset }}" on-click="{{ openReset }}" hint-size="72px,26px">Reset…</x-import></x-import>
+        </x-import>
+        <sc-if value="{{ computer.hasLast }}" hint-placeholder-val="{{ true }}"><span class="type-label" style="color:var(--muted-foreground)">{{ computer.last }}</span></sc-if>
+      </x-import>
+      <x-import component-from-global-scope="Berth.SettingsSection" title="Daily limits" hint-size="100%,140px">
+        <div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:8px"><div style="display:flex;flex-direction:column;gap:8px;padding:var(--panel-p);border-radius:var(--radius-container);background:var(--card);box-shadow:inset 0 0 0 1px var(--border)"><span class="type-body" style="display:flex;justify-content:space-between"><span>Notifications</span><span style="color:var(--muted-foreground)">30 left</span></span><span style="height:4px;border-radius:var(--radius-full);background:var(--fill-2)"><span style="display:block;width:100%;height:100%;border-radius:var(--radius-full);background:var(--foreground)"></span></span></div><div style="display:flex;flex-direction:column;gap:8px;padding:var(--panel-p);border-radius:var(--radius-container);background:var(--card);box-shadow:inset 0 0 0 1px var(--border)"><span class="type-body" style="display:flex;justify-content:space-between"><span>Web searches</span><span style="color:var(--muted-foreground)">26 left</span></span><span style="height:4px;border-radius:var(--radius-full);background:var(--fill-2)"><span style="display:block;width:86.7%;height:100%;border-radius:var(--radius-full);background:var(--foreground)"></span></span></div></div>
+        <span class="type-label" style="color:var(--muted-foreground)">Each day allows 30 notifications and 30 web searches. Alerts past the limit stay in the conversation.</span>
+      </x-import>
+
+      <div id="models"><dc-import name="web-bot-models" state="{{ models }}" on-open="{{ openModels }}" theme="{{ theme }}" hint-size="100%,520px"></dc-import></div>
+
+      <x-import component-from-global-scope="Berth.SettingsSection" title="Danger zone" hint-size="100%,160px"><x-import component-from-global-scope="Berth.SettingsGroup"  hint-size="100%,120px"><x-import component-from-global-scope="Berth.SettingsRow" label="Pause all bots" description="Paused bots don’t check, run routines or send notifications." html-for="pause-all" hint-size="100%,56px"><x-import component-from-global-scope="Berth.Switch" id="pause-all" size="md" checked="{{ paused }}" on-checked-change="{{ setPause }}" aria-label="Pause all bots" hint-size="36px,20px"></x-import></x-import><x-import component-from-global-scope="Berth.SettingsRow" label="Delete all Bot data" description="Deletes bots, conversations, routines, profile and API keys. This can’t be undone." hint-size="100%,56px"><x-import component-from-global-scope="Berth.Button" type="button" variant="destructive" size="sm" hint-size="72px,26px">Delete…</x-import></x-import></x-import></x-import>
+    </div>
+  </main>
+  <sc-if value="{{ modelDialog }}" hint-placeholder-val="{{ false }}"><div style="position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--scrim)"><dc-import name="web-bot-models-dialog" step="{{ dialogStep }}" provider="{{ dialogProvider }}" on-close="{{ closeModels }}" theme="{{ theme }}" hint-size="480px,620px"></dc-import></div></sc-if>
+  <!-- 重置云电脑二次确认：说明产物（已发到聊天里的文件）保留；在跑的命令会收到 computer_reset，回复不中止 -->
+  <sc-if value="{{ resetOpen }}" hint-placeholder-val="{{ false }}"><div style="position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--scrim)"><div role="dialog" aria-modal="true" aria-label="Reset computer?" data-level="elevated" style="width:440px;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)" class="type-body-lg"><span style="font-weight:600" class="type-title-lg">Reset computer?</span><span style="color:var(--muted-foreground)">This wipes everything on it: scripts, data and installed packages. Files your bots already shared in chat stay. If a bot is running something now, that step stops.</span><div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" onClick="{{ closeReset }}" style="all:unset;cursor:pointer;height:32px;padding:0 16px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--fill-2);font-weight:500" class="type-label">Cancel</button><button type="button" onClick="{{ doReset }}" style="all:unset;cursor:pointer;height:32px;padding:0 16px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--short-fill);color:var(--on-fill);font-weight:500" class="type-label">Reset computer</button></div></div></div></sc-if>
+  <sc-if value="{{ removing }}" hint-placeholder-val="{{ false }}"><div style="position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--scrim)"><div role="dialog" aria-modal="true" aria-label="Remove from profile?" data-level="elevated" style="width:440px;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)" class="type-body-lg"><span style="font-weight:600" class="type-title-lg">Remove from profile?</span><span style="color:var(--muted-foreground)">Your bots will stop reading this from your profile. Past conversations and their summaries aren’t changed, so a bot could still come across it there. To erase those too, use Delete all Bot data below.</span><div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" onClick="{{ closeRemove }}" style="all:unset;cursor:pointer;height:32px;padding:0 16px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--fill-2);font-weight:500" class="type-label">Cancel</button><button type="button" onClick="{{ closeRemove }}" style="all:unset;cursor:pointer;height:32px;padding:0 16px;display:flex;align-items:center;border-radius:var(--radius-control);background:var(--short-fill);color:var(--on-fill);font-weight:500" class="type-label">Remove</button></div></div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"models":{"editor":"enum","options":["hosted","hostedExhausted","connected","watchInvalid","chatInvalid","outOfCredit","off","slotOpen","switching","switchFailed","customSlot"],"default":"hosted"},"dialog":{"editor":"enum","options":["none","list","preset","custom","done","manage","remove"],"default":"none"},"allowance":{"editor":"enum","options":["fresh","low","exhausted"],"default":"fresh"},"profileState":{"editor":"enum","options":["normal","full"],"default":"normal"},"chrome":{"editor":"enum","options":["desktop","browser"],"default":"desktop"},"endpoint":{"editor":"boolean","default":false},"computer":{"editor":"enum","options":["idle","running","none","banned"],"default":"idle"},"resetDialog":{"editor":"boolean","default":false},"execution":{"editor":"enum","options":["list","empty","remote","local"],"default":"list"},"shell":{"editor":"enum","options":["web","desktop"],"default":"web"},"executionTrust":{"editor":"enum","options":["trusted","asks","off"],"default":"trusted"},"executionDialog":{"editor":"enum","options":["none","rename","turnOff","untrust","remove","removePhone"],"default":"none"}}'>
+// 画像条目（BERTH-1983）：source = user / bot_confirmed / bot_auto，用户改写过的归 user；额度只给比例，不露 token 和条数
+const ENTRIES = [
+  { body: "Never above 3× leverage", tag: "Auto", auto: true, meta: "Morning Brief · Today 10:14", jump: true },
+  { body: "No memecoin ideas", tag: "Auto", auto: true, meta: "BTC Watch · Nov 3", jump: true },
+  { body: "Keep ETH out of trade ideas", tag: "Confirmed", auto: false, meta: "Morning Brief · Nov 2", jump: true },
+  { body: "Short replies in English", tag: "You", auto: false, meta: "Added by you · Oct 28", jump: false },
+  { body: "Watches BTC, ETH and HYPE", tag: "Auto", auto: true, meta: "A deleted bot · Oct 12", jump: false },
+];
+const DAYS = [["Tue", 22.1], ["Wed", 35.4], ["Thu", 28.0], ["Fri", 41.9], ["Sat", 19.3], ["Sun", 30.6], ["Today", 41.3]];
+// 托管模式的「每日额度用掉的比例」（ADR-0239 §3：对外只给比例）
+const SHARE = [["Tue", 34], ["Wed", 61], ["Thu", 45], ["Fri", 88], ["Sat", 22], ["Sun", 50], ["Today", 28]];
+const USED = { fresh: [28, "var(--foreground)"], low: [82, "var(--warning)"], exhausted: [100, "var(--short)"] };
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+// 云电脑区状态（中文：运行中 / 待机 / 还没用过 / 已停用）。reset / banned 审计就地渲染：最近一次重置时间与来源、停用原因
+const COMPUTER = {
+  running: { label: "Running", dot: "var(--success)", fg: "var(--foreground)", desc: "Running a script for Morning Brief.", last: "Last reset Nov 2, 14:02 · from web" },
+  idle: { label: "Idle", dot: "var(--text-3)", fg: "var(--foreground)", desc: "Asleep with your files kept. Wakes up when a bot needs it.", last: "Last reset Nov 2, 14:02 · from web" },
+  none: { label: "Not set up", dot: "var(--text-3)", fg: "var(--muted-foreground)", desc: "Starts the first time a bot needs it.", last: "" },
+  banned: { label: "Turned off", dot: "var(--warning)", fg: "var(--warning)", desc: "Your bots can still chat and trade, but can’t run scripts.", last: "Turned off Nov 8, 09:40", banned: true,
+    bannedText: "We turned it off after activity that broke our usage rules. Your files are kept. Contact support if you think this is a mistake." },
+};
+class Component extends DCLogic {
+  state = { paused: false, dialog: null, provider: null, removing: false, reset: null, didReset: false };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    // 模型区（ADR-0241）：单独组件 web-bot-models，弹窗 web-bot-models-dialog；用量随模型接入切换，off（key 保留）也算托管
+    const models = p.models ?? "hosted";
+    const hosted = models === "hosted" || models === "hostedExhausted" || models === "off";
+    const dialog = s.dialog ?? (p.dialog ?? "none");
+    const [used, fill] = USED[models === "hostedExhausted" ? "exhausted" : (p.allowance ?? "fresh")] ?? USED.fresh;
+    const series = hosted ? SHARE : DAYS;
+    const max = hosted ? 100 : Math.max(...DAYS.map(d => d[1]));
+    return {
+      theme: berthWebTheme(this), chrome: p.chrome ?? "desktop",
+      // 返回：App 里是 history back（回到进来的那屏：Bot 首页 / 对话检查栏 / 账户 Settings / ⌘K），无历史时兜底 /bot；画布上 <a> 无法表达历史，落到 Bot 首页
+      headerLeading: React.createElement("a", { href: "web-bot.dc.html", "aria-label": "Back", title: "Back", style: { width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "var(--radius-control)", color: "var(--muted-foreground)" } },
+        React.createElement("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d: "m15 18-6-6 6-6" }))),
+      endpoint: !!p.endpoint || models === "customSlot",
+      models, modelDialog: dialog !== "none", dialogStep: dialog, dialogProvider: s.provider ?? "kimi",
+      openModels: (step, provider) => this.setState({ dialog: step, provider: provider ?? null }), closeModels: () => this.setState({ dialog: "none" }),
+      entries: ENTRIES.map(e => ({ ...e, tagBg: e.auto ? "color-mix(in oklch, var(--info) 14%, transparent)" : "var(--fill-2)", tagFg: e.auto ? "var(--info)" : "var(--muted-foreground)" })),
+      profileFull: p.profileState === "full", profileUsed: p.profileState === "full" ? "100%" : "8%", profileUsedText: p.profileState === "full" ? "100% of space used" : "8% of space used", profileFill: p.profileState === "full" ? "var(--warning)" : "var(--foreground)",
+      // 执行端区（BERTH-2262）：execution = 列表 / 空态 / 远程详情 / 本机详情（本机只在桌面壳）
+      exec: (() => { const e = p.execution ?? "list"; const detail = e === "remote" || e === "local";
+        return { view: detail ? "detail" : "list", nodes: e === "empty" ? "empty" : "some", shell: e === "local" ? "desktop" : (p.shell ?? "web"), target: e === "local" ? "local" : "remote", trust: p.executionTrust ?? "trusted", dialog: p.executionDialog ?? "none" }; })(),
+      // 云电脑区（BERTH-2212）
+      computer: (() => { const key = p.computer ?? "idle"; const c = COMPUTER[key] ?? COMPUTER.idle; const last = s.didReset ? "Last reset just now · from web" : c.last;
+        return { banned: false, bannedText: "", ...c, last, hasLast: !!last, cantReset: key === "banned" || key === "none" }; })(),
+      resetOpen: s.reset ?? (p.resetDialog === true || p.resetDialog === "true"),
+      openReset: () => this.setState({ reset: true }), closeReset: () => this.setState({ reset: false }), doReset: () => this.setState({ reset: false, didReset: true }),
+      computerUsage: hosted ? "Computer · uses the same daily limit" : "Computer · counts toward your daily limit, even with your own key",
+      removing: s.removing, askRemove: () => this.setState({ removing: true }), closeRemove: () => this.setState({ removing: false }),
+      days: series.map(([label, v], i) => ({ label, v: hosted ? v + "%" : v.toFixed(1) + "k", h: Math.round(v / max * 72) + "px", fill: i === series.length - 1 ? "var(--foreground)" : "var(--muted-foreground)" })),
+      hosted, byok: !hosted,
+      usedWidth: used + "%", usedFill: fill, usedText: used >= 100 ? "100% used · bots reply again after it resets" : used + "% used", bonus: true,
+      usageDesc: hosted ? "Last 7 days · share of each day’s allowance" : "Last 7 days · 218.6k tokens · est. $0.071",
+      usageAria: hosted ? "Share of daily allowance used, last 7 days" : "Tokens per day, last 7 days",
+      usageNote: hosted ? "How much of each day’s allowance your bots used." : "Tokens and estimated cost by day. Cost is on your own key and doesn’t count toward your daily limits.",
+      paused: s.paused, setPause: v => this.setState({ paused: !!v }),
+    };
+  }
+}
+</script>
+</body>
+</html>

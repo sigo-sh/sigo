@@ -1,0 +1,1384 @@
+{
+  "$schema": "../../../scripts/schema-docs/annotations.schema.json",
+  "reviewedDigest": "sha256:52d3fc9a6becd857",
+  "store": {
+    "oneLiner": "每群一个的写入权威：群资料、成员行、频道目录、本群全部频道的消息定序与落库、投影 outbox（ADR-0279 §1）。",
+    "notOwns": "WebSocket 连接归扇出分片 SocialGroupFanout（无持久状态）；按人的已读位置 / 通知偏好归 SocialInbox DO；群目录与「我加入的群」投影归 SOCIAL_DB；用户资料归 USER_DB；金融状态归 HL。",
+    "language": "contexts/social/CONTEXT.md",
+    "conventions": [
+      "DO 名 = 群 ID（grp_ + ULID，与 HL 无关）；Worker 先验形状再 getByName。",
+      "所有写入在 transactionSync 内完成；要写回 D1 的变更同事务写一行 outbox（每个目标只留最新一版），alarm 投递、成功删行、失败指数退避。",
+      "消息定序：先 UPDATE group_channels.last_seq + 1，再插 seq = 新 last_seq 的消息行；顺序错了触发器 ABORT。先落库，再推给扇出分片。",
+      "时间为服务端 ISO UTC TEXT；message_id 是客户端 clientMessageId（ULID 幂等键），群内唯一。",
+      "schema 迁移只追加（GROUP_SCHEMA_MIGRATIONS），由 apps/server 的 doMigrations 快照闸守。",
+      "成员关系变更除 D1 投影外，同时排一份 `inbox:` 目标的本人收件箱投影（含加入时各频道 head），ADR-0281 §3 / SIGLA-2290。"
+    ]
+  },
+  "modules": [
+    {
+      "id": "group",
+      "name": "群与成员",
+      "color": "blue",
+      "question": "谁在群里、什么角色、群有哪些频道"
+    },
+    {
+      "id": "messages",
+      "name": "频道消息",
+      "color": "violet",
+      "question": "消息按什么顺序落库"
+    },
+    {
+      "id": "outbox",
+      "name": "投影投递",
+      "color": "amber",
+      "question": "哪些变更还没写回 D1"
+    },
+    {
+      "id": "schema",
+      "name": "迁移账本",
+      "color": "gray",
+      "question": "库结构到了哪一版"
+    },
+    {
+      "id": "moderation",
+      "name": "发送规则",
+      "color": "red",
+      "question": "谁能在什么条件下发言、被拒后怎么冷却"
+    }
+  ],
+  "tables": {
+    "group_channels": {
+      "module": "group",
+      "zh": "频道目录",
+      "purpose": "本群的频道：只有受众与发言权两个属性；恰好一个默认频道（受众恒 members，不可删）。删除是软删（deleted_at），历史消息与归档段随群保留 / 到期删除。last_seq 是该频道的定序计数器，last_message_at 是最近一条消息时刻（群头拉取要）。",
+      "columns": {
+        "channel_id": "频道 ID（ch_ + ULID）。",
+        "name": "频道名；默认频道为 general。",
+        "audience": "members（成员，公开群含访客）/ staff（moderator 及以上）。",
+        "post_policy": "everyone / staff（公告频道）。",
+        "is_default": "1 = 默认频道，不可删，至多一个。",
+        "position": "排序位。",
+        "last_seq": "最后一条消息的序号，只前进；hello 帧与群头都读它。",
+        "created_at": "建频道时刻。",
+        "last_message_at": "最近一条消息的时刻（发消息同事务写）；NULL = 还没人发言。群头（`GET /inbox/group-heads`）与强度预览读它（v2，SIGLA-2290）。",
+        "hot_bytes": "热窗口里本频道消息的字节估算（每行 128 B + 正文 / 卡片 / 提及 / 引用摘要的字节）；触发器随消息增删改维护，全群合计超 4 GB 时不等 72 小时就封段。",
+        "slow_mode_seconds": "慢速模式档位（秒）：0 / 5 / 10 / 30 / 60 / 300 / 900 / 3600 / 21600（ADR-0282 §2 R4）。自动群默认频道 5 秒；自建群默认 0。staff 与可信成员豁免。",
+        "deleted_at": "软删时刻（SIGLA-2308）；NULL = 活跃。删掉的频道不进群视图 / 领票 / 读路径。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 420
+      }
+    },
+    "group_members": {
+      "module": "group",
+      "zh": "成员行",
+      "purpose": "成员 = 能发言的人（访客没有行）。加入插行、退出删行；角色梯子见 groupRoles。",
+      "columns": {
+        "user_id": "成员 user_id（PK）。",
+        "role": "owner > admin > moderator > member；至多一个 owner（部分唯一索引）。",
+        "joined_at": "加入时刻。",
+        "trust_tier": "信任档快照（new / standard / verified，ADR-0282 §3）；旧行 / 坏值按 new 读（fail closed）。",
+        "trust_tier_at": "信任档快照的计算时刻（ISO）；24 小时有效，过期在下次领票时重算。",
+        "timed_out_until": "AutoMod 自动禁言的到期时刻（ISO）；非空且未到期 → 发言回 TIMED_OUT，带剩余秒数。",
+        "social_suspended": "平台级社交撤权（ADR-0282 §8）的镜像：1 = 只能读，发言回 SOCIAL_SUSPENDED。领票时按 SOCIAL_DB 最新事实覆盖。",
+        "terms_accepted": "社区规则同意的镜像（ADR-0282 §8）：0 = 首次发言回 TERMS_REQUIRED。加入 / 领票时按最新事实覆盖。",
+        "social_suspended_until": "社交撤权到期时刻的镜像（SOCIAL_DB social_settings.social_suspended_until，SIGLA-2345）；NULL = 无期限。发送路径按时刻惰性比较，到期即恢复，不占 alarm。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 30
+      }
+    },
+    "group_messages": {
+      "module": "messages",
+      "zh": "频道消息",
+      "purpose": "本群全部频道的消息（热窗口；冷历史归档 R2 归 SIGLA-2296）。行永久保留，软删只清正文。",
+      "columns": {
+        "channel_id": "所属频道。",
+        "seq": "频道内插入序，从 1 起、不可变（= 插入时的 group_channels.last_seq）。",
+        "message_id": "客户端 clientMessageId（ULID），群内唯一；重发命中原样回第一条。",
+        "sender_id": "发送者 user_id（只认真人）。",
+        "kind": "text / card / system；text = 文字或纯图片消息，card = 分享卡片（载荷在 card_* 列）。",
+        "body": "正文 1–4000 字；软删后 NULL。卡片与纯图片消息为 NULL。",
+        "created_at": "落库时刻。",
+        "edited_at": "最后编辑时刻；NULL = 未编辑（编辑用例归 SIGLA-2292；卡片不可编辑）。",
+        "deleted_at": "软删时刻；NULL = 未删。",
+        "reply_to_seq": "引用回复的目标序号（同频道）；NULL = 不引用。快照在发送时写死，原消息删除后读路径把 deleted 置真（SIGLA-2292）。",
+        "reply_sender_id": "被回复者的 user_id 快照；NULL = 不引用。原消息删后仍能显示回复的是谁（SIGLA-2292）。",
+        "reply_preview": "被回复消息的 120 字摘要快照（按码位切；卡片给「Market · BTC-USDC」这类稳定摘要）；NULL = 不引用或目标没有可读摘要（SIGLA-2292 / 2295）。",
+        "mentions_json": "结构化提及 entity 的 JSON（[{kind:user|all,start,end,userId?}]，UTF-16 下标）；NULL = 没有提及。只留读得到本频道的成员；编辑后只保留原文原样还在的区间（SIGLA-2293）。",
+        "cashtags_json": "币种标签 entity 的 JSON（[{kind:cashtag,start,end,symbol}]，UTF-16 下标）；NULL = 没有币种标签。服务端只校验语法，符号是否对应活市场由客户端按当前网络判（SIG-251）；编辑后只保留原文原样还在的区间。",
+        "moderation": "审核状态（ADR-0282 §4）：visible | held | removed，默认 visible。非 visible 的消息视图不带图片 URL、会话读图 404；处置流程与审计由 SIGLA-2305 写。",
+        "card_kind": "分享卡片类型（SIGLA-2295，与私信同一套）：position | order | bot_run | strategy | market；NULL = 不是卡片。",
+        "card_ref": "卡片引用的稳定标识（币种 / 订单号 / runId / publishedId）；NULL = 不是卡片。",
+        "card_payload_json": "卡片快照载荷 JSON（发送那一刻冻结，≤ 4096 字节，写路径校验）；软删 / 撤回后清 NULL，读路径按「卡片已不可用」占位（SIGLA-2295）。",
+        "reply_deleted": "1 = 引用目标已被撤回 / 抹除。目标归档出热窗口后查不到它的删态，记在引用方自己身上（撤回 / 抹除时写）。",
+        "system_kind": "系统消息种类（v9）：rules = 群规（正文按模板引用现取，消息行 body 为 NULL）。",
+        "links_json": "服务端抽取的外链 entity（JSON 数组：{ start, end, href }，UTF-16 左闭右开）；客户端只按它渲染可点，正文里其余像域名的文本不可点（ADR-0282 §2 R7，SIGLA-2303）。纯图片 / 卡片为 NULL。",
+        "system_notice_kind": "新的系统提示种类（v13）：raid = 防突袭自动开启的 staff 频道提示（SIGLA-2303）。v9 的 system_kind 的 CHECK 只认 rules，扩展种类走这一列；读路径按 system_kind ?? system_notice_kind 合成。",
+        "held_at": "标待审时刻（ISO，v14，SIGLA-2305）；NULL = 不在待审。读路径对非作者折叠正文 / 卡片 / 提及 / 链接 / 表情与图片 URL。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 420
+      }
+    },
+    "group_profile": {
+      "module": "group",
+      "zh": "群资料",
+      "purpose": "单行（id = 1）：群的三轴、名称、成员数与投影时钟。建群时插入，之后只更新。",
+      "columns": {
+        "id": "恒为 1（单行表）。",
+        "group_id": "群 ID = DO 名。",
+        "name": "群名（1–40 字由用例规范化；库留 160 给自动群名）。",
+        "origin": "来源：asset / outcome 自动群、user 自建群。",
+        "visibility": "public / private；自动群恒 public（CHECK）。",
+        "owner_id": "自建群的 owner user_id；自动群 NULL（owner 是系统身份 Sigla 运营）。",
+        "member_count": "成员数，加入 / 退出同事务 ±1；自建群满 5000 拒加入（用例判）。",
+        "projection_version": "投影时钟：每次排一份投影 +1，D1 侧按它幂等。",
+        "last_active_at": "最近一条消息时刻。",
+        "projected_active_at": "最近一次把活跃时间写回目录的时刻（节流 60 秒）。",
+        "created_at": "建群时刻。",
+        "archived_at": "归档时刻；NULL = 活着。归档群只读（发送一律 GROUP_ARCHIVED）、退出发现、不计新未读；asset 群可复活（清回 NULL），outcome 的 question / standalone 群归档即终态，recurring 系列群随新一期复活（ADR-0280 §5，SIGLA-2300）。",
+        "group_key": "自动群的群键（v9，ADR-0280 §1）；自建群 NULL。落地时写入，落地幂等按它判。",
+        "template_kind": "引用的自动群模板 kind（asset / outcome）；自建群 NULL。群规与频道默认值按它取最新版本（ADR-0280 §6）。",
+        "template_overrides_json": "单群覆盖（JSON，模板项的子集）；NULL = 全部跟随模板。运营台逐字段写入（SIGLA-2314 / 2346）：只冻结显式给过的字段（含提及上限 / 自动待审 / 模板链接白名单与屏蔽词），其余继续跟随最新模板；覆盖字段清单另投影到 SOCIAL_DB group_template_overrides。",
+        "official": "官方标识（ADR-0278 §2）：自动群落地时按群键默认置位，非锚独立群为 0。",
+        "untradable_since": "首次观测到「全部绑定市场不可交易」的时刻（v10，SIGLA-2300）：asset 下架宽限 / outcome 赛后期 / recurring 无在架期的 7 天起点。对账 RPC 在群 DO 事务里写；NULL = 此刻有可交易市场或还没观测过。",
+        "purge_requested": "保留期满删除已开始（v10，SIGLA-2300）：1 = 已给全部成员排「已不是成员」的收件箱投影，投递完闹钟清空 DO 存储。",
+        "moderation_json": "审核配置快照（JSON）：冷静期 / 令牌桶 / 慢速档 / 重复窗口 / AutoMod 阈值 / 防突袭阈值（ADR-0282 §2，SIGLA-2302 / 2303）。建群时按自建群默认值写入，是自建群 / 官方群的权威；自动群改为按引用读连接时注入的模板（group_platform_config.template_json）+ 单群覆盖，这一列只作注入前的兜底（SIGLA-2346，ADR-0280 §6）。",
+        "raid_mode_started_at": "防突袭开启时刻（ISO，v13，SIGLA-2303）：自动或 moderator 手动；开启之后加入的成员不能发言。NULL = 没开过 / 已关。",
+        "raid_mode_until": "防突袭到期时刻（ISO）；过期即自动失效（读路径不清理）。默认开启 30 分钟，阈值在 moderation_json。",
+        "approval_required": "私密群「需要审批」（v16，SIGLA-2307）：1 = 邀请链接进群先生成入群申请，moderator 在管理面板通过才入群；公开群恒 0。",
+        "scam": "运营挂的诈骗标识（v19，ADR-0282 §7 / ADR-0283 §5，SIGLA-2313）：1 = 两壳群页红色警示、加入前二次确认、退出发现与搜索。与 official / impersonation 互斥（用例判）。",
+        "impersonation": "运营挂的冒充标识（v19，SIGLA-2313）：语义与 scam 相同，二者互斥。",
+        "banned_at": "取缔时刻（v19，SIGLA-2313）：非空 = 平台取缔（只读、退出发现，自建群归档满 30 天删除）。与 owner 主动解散区分——撤销取缔只恢复被取缔的群。",
+        "banned_reason": "取缔原因（运营台填写的原因类别或说明，v19）。",
+        "banned_by": "取缔的运营人员 operatorId（v19）；撤销取缔时清空。",
+        "redirect_group_id": "合并目标群 ID（v20，SIGLA-2314）：非空 = 合并源，群头显示「已迁至 {redirect_name}」并跳转；群归档只读且不再复活。",
+        "redirect_name": "合并目标群名快照（v20）：给群头文案用，目标改名不回写。",
+        "description": "群简介（≤ 300 字，自建群 admin 及以上可改，SIGLA-2329）；NULL = 没写。",
+        "icon_id": "群图标版本 ID（ULID，SIGLA-2329）：R2 key = group-icons/<groupId>/<iconId>，读路径按 ID 永久公开缓存；换图标换 ID 并删旧对象。NULL = 默认图标。",
+        "raid_auto_joins_minute": "自动开启防突袭那一刻最近 1 分钟的加入人数（SIGLA-2331）：群视图给 staff 的横幅写「N 人加入」。手动开 / 关时置 NULL（= 不是自动开的）。",
+        "raid_auto_joins_prior_hour": "自动开启那一刻前 1 小时（不含最近 1 分钟）的加入人数（SIGLA-2331）：与上一列一起算「约常速 X 倍」。手动开 / 关时置 NULL。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 30
+      }
+    },
+    "schema_migrations": {
+      "module": "schema",
+      "zh": "迁移账本",
+      "purpose": "与结构迁移同事务写入，构造时重入不会重复应用。",
+      "columns": {
+        "version": "已应用的 schema 版本号。",
+        "applied_at": "应用迁移时间，ISO TEXT。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 1050
+      }
+    },
+    "group_message_reactions": {
+      "module": "messages",
+      "zh": "消息表情",
+      "purpose": "一条消息上的表情：同一 emoji 一条行，每人每种一次；每条消息至多 20 种（用例判）。表情只挂活消息，撤回时整套删除（SIGLA-2292）。",
+      "columns": {
+        "channel_id": "消息所在频道（与 seq 一起指向 group_messages）。",
+        "seq": "频道内消息序号。",
+        "user_id": "加表情的成员 user_id；访客没有行（写路径要求成员）。",
+        "emoji": "规范化后的表情（1–64 字，沿用私信口径）。",
+        "created_at": "加表情时刻；聚合顺序按它。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 700
+      }
+    },
+    "group_pins": {
+      "module": "messages",
+      "zh": "频道置顶",
+      "purpose": "每频道至多 50 条置顶，存消息快照：原消息被删 / 群归档后照常显示，seq 指向原消息供跳转（SIGLA-2292）。",
+      "columns": {
+        "channel_id": "所属频道。",
+        "seq": "原消息的频道内序号（PK 之一）；跳转用。",
+        "message_id": "原消息的 message_id（幂等键）快照。",
+        "sender_id": "原消息发送者 user_id 快照。",
+        "body": "原消息正文快照（120 字不截，原文）；NULL = 原消息当时没有正文。",
+        "message_created_at": "原消息落库时刻快照。",
+        "pinned_at": "置顶时刻；列表按它倒序。",
+        "pinned_by": "执行置顶的 staff user_id（moderator 及以上）。"
+      },
+      "layout": {
+        "x": 1030,
+        "y": 700
+      }
+    },
+    "group_media_uploads": {
+      "module": "messages",
+      "zh": "图片上传票据",
+      "purpose": "一次性图片上传票据（PRD §E，SIGLA-2294）：Worker 验完魔数 / CSAM 后向群 DO 领票，写 R2 后标完成；发送时换成附件行并删除。对象 key 只住服务端，客户端只拿 token。",
+      "columns": {
+        "token": "发给客户端的随机票据（UUID），随消息发送时凭它换附件。",
+        "user_id": "领票者；只有本人能用这张票。",
+        "channel_id": "领票时指定的频道；只能用在这个频道的消息上。",
+        "object_key": "私有 R2 桶里的对象 key `group-media/<groupId>/<channelId>/<uploadUlid>`，永不出服务端。",
+        "mime": "按魔数判定的类型（不信 Content-Type）。",
+        "size": "编码后字节数（≤ 2 MB，完成时按实收覆盖）。",
+        "width": "客户端报的宽（px）；缺省 / 非法 = NULL，只影响展示占位。",
+        "height": "客户端报的高（px）；同 width。",
+        "created_at": "领票时刻（ISO）。",
+        "expires_at": "过期时刻（epoch ms，领票 + 10 分钟）；到点未用的由 alarm 回收进删除 outbox。",
+        "completed_at": "字节写进 R2 的时刻；NULL = 还没写完（不能随消息发送）。"
+      },
+      "layout": {
+        "x": 1430,
+        "y": 800
+      }
+    },
+    "group_message_attachments": {
+      "module": "messages",
+      "zh": "消息附件",
+      "purpose": "一条消息上的图片（≤ 4 张，PRD §E）：发送事务里由上传票据换来。消息删除时整组删行、对象进删除 outbox。",
+      "columns": {
+        "channel_id": "所属频道（与 seq 一起指向 group_messages）。",
+        "seq": "所属消息的频道内序号。",
+        "position": "图片位置 0–3（发送时票据顺序）；读路径 `/media/:messageId/:position` 按它定位。",
+        "object_key": "私有 R2 对象 key（唯一），签名 URL 只带它的 `<channelId>/<uploadUlid>` 部分。",
+        "mime": "图片类型（JPG / PNG / WebP）。",
+        "size": "编码后字节数。",
+        "width": "宽（px，可空）。",
+        "height": "高（px，可空）。"
+      },
+      "layout": {
+        "x": 1430,
+        "y": 420
+      }
+    },
+    "media_delete_outbox": {
+      "module": "outbox",
+      "zh": "对象删除 outbox",
+      "purpose": "待删的群桶 R2 对象（删消息的附件、过期未用的上传、抹除重写后旧版本的归档段）：与触发变更同事务写入，alarm 删 R2 成功即删行、失败退避；旧归档段晚 10 分钟可删（读计划宽限）。",
+      "columns": {
+        "object_key": "要删的 R2 对象 key（同一对象只排一次）。",
+        "attempts": "已失败次数。",
+        "next_attempt_at": "下次尝试时刻（epoch ms），失败按 1 分钟起翻倍、封顶 1 小时退避。"
+      },
+      "layout": {
+        "x": 1030,
+        "y": 1050
+      }
+    },
+    "group_archive_erased_senders": {
+      "module": "group",
+      "zh": "按发送者的抹除记录",
+      "purpose": "账号注销抹除本群里某人的全部消息：热窗口逐条软删，已归档的记这一行（读路径按发送者过滤），全部段标待重写，全部重写完后删行。",
+      "columns": {
+        "user_id": "被抹除的用户。",
+        "erased_at": "抹除时刻。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 1300
+      }
+    },
+    "group_archive_erasures": {
+      "module": "group",
+      "zh": "已归档消息的抹除记录",
+      "purpose": "审核删除一条已归档消息时先记一笔：读路径（Worker 读 R2 段后）立即按它抹掉正文；alarm 把本频道的待重写段全写回 R2 后删行，不留永久覆盖表（ADR-0279 §6）。",
+      "columns": {
+        "channel_id": "所属频道。",
+        "seq": "被抹的消息序号。",
+        "erased_at": "抹除时刻（墓碑的 deletedAt 取它，原已撤回的保留原时刻）。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 1300
+      }
+    },
+    "group_archive_segments": {
+      "module": "group",
+      "zh": "归档段索引",
+      "purpose": "热窗口外迁到 R2 的段（ADR-0279 §6，SIGLA-2296）：每频道从 seq 1 起首尾相接，每段 ≤ 1,000 个序号、跨度 ≤ 1 小时。先记 sealing（这段从此只读）→ 写 R2 → 同一事务改 sealed 并删热窗口行。R2 key = group-archive/<群>/<频道>/<首>-<尾>.r<redact_rev>.ndjson.gz。",
+      "columns": {
+        "channel_id": "所属频道。",
+        "first_seq": "段内第一个序号（= 上一段 last_seq + 1，触发器守）。",
+        "last_seq": "段内最后一个序号（含）。",
+        "state": "sealing = 已选定、R2 尚未写成（这段只读，热窗口行仍在）；sealed = R2 已写好、热窗口行已删。",
+        "redact_rev": "段内容版本：抹除重写一次 +1，进 R2 key；读计划按它拼 key。",
+        "dirty_rev": "抹除把这段标脏的次数（每次 +1）。",
+        "rewritten_rev": "已重写落地的 dirty_rev；dirty_rev > rewritten_rev = 待重写。",
+        "created_at": "选定封段（sealing）的时刻，ISO 8601 UTC。",
+        "sealed_at": "R2 写成、改 sealed 的时刻；sealing 时 NULL。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 1300
+      }
+    },
+    "group_archived_attachments": {
+      "module": "group",
+      "zh": "已归档消息的图片元数据",
+      "purpose": "封段时从 group_message_attachments 搬来（消息行离开热窗口，外键挂不住）：会话读（私密群 / staff 频道）按它判可读并定位对象，抹除按它把对象交给删除 outbox。",
+      "columns": {
+        "message_id": "消息 ID（客户端 clientMessageId）。",
+        "position": "图片位次 0–3。",
+        "channel_id": "所属频道（取受众判可读）。",
+        "seq": "消息序号（按序号抹除时定位）。",
+        "sender_id": "发送者（注销抹除按它删）。",
+        "object_key": "R2 对象 key（group-media/…）。",
+        "mime": "图片类型。",
+        "moderation": "封段那一刻消息的审核状态快照；只有 visible 可读。"
+      },
+      "layout": {
+        "x": 1230,
+        "y": 1300
+      }
+    },
+    "group_bans": {
+      "module": "group",
+      "zh": "群封禁名单",
+      "purpose": "群页读路径的门（ADR-0279 §7，SIGLA-2297）：被封禁者领不到票、读不到历史 / 快照，群页只显示「你已被本群封禁」。处置流程、谁封的与原因类别由 SIGLA-2305 写入 group_governance_audit。",
+      "columns": {
+        "user_id": "被封禁的 user_id（群内唯一）。",
+        "banned_at": "封禁时刻（ISO UTC）。",
+        "reason": "封禁原因（自由文本，审计展示用；可空）。",
+        "banned_by": "执行封禁的 staff user_id（SIGLA-2305）；旧行 NULL。",
+        "reason_code": "封禁原因类别（spam / harassment / scam / illegal / impersonation / other / automod）；自由文本在 reason。"
+      },
+      "layout": {
+        "x": 630,
+        "y": 230
+      }
+    },
+    "group_message_activity": {
+      "module": "messages",
+      "zh": "消息活跃小时桶",
+      "purpose": "单群近 24 小时的发消息计数（ADR-0284 §5，SIGLA-2301）：群 DO 在消息落库的同一事务里给当前小时 +1，并清掉 24 小时前的桶；目录投影（每 60 秒至多一次）求和写回 SOCIAL_DB group_directory.messages_24h。持久化而不是纯内存：DO 重启后排序信号不归零。",
+      "columns": {
+        "hour_bucket": "小时桶（epoch ms / 3600000，向下取整）。",
+        "message_count": "该小时落库的消息数（只数发送；编辑 / 撤回 / 表情不计）。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 780
+      }
+    },
+    "group_channel_send_state": {
+      "module": "moderation",
+      "zh": "频道慢速基线",
+      "purpose": "每人每频道的慢速模式基线（ADR-0282 §2 R4）：上一次成功发言的时刻。慢速按「同一人在同一频道」判，跨频道不互相限速。",
+      "columns": {
+        "channel_id": "频道 ID。",
+        "user_id": "发送者用户 ID。",
+        "last_sent_at": "该人在该频道上一次成功发言的时刻（epoch ms）。"
+      },
+      "layout": {
+        "x": 1090,
+        "y": 780
+      }
+    },
+    "group_send_state": {
+      "module": "moderation",
+      "zh": "发送规则状态",
+      "purpose": "每人每群的发送规则落库状态（ADR-0282 §2，SIGLA-2302）：令牌桶（5 条 / 10 秒，新成员 1 条 / 10 秒）、60 秒重复正文的指纹、AutoMod 的拒绝计数。与消息落库同一事务写入；只存归一化正文的指纹，不存被拒正文。",
+      "columns": {
+        "user_id": "发送者用户 ID（一人一行）。",
+        "tokens": "令牌桶当前可用条数（REAL，随时间回填、封顶容量）。",
+        "bucket_at": "上次结算令牌桶的时刻（epoch ms）。",
+        "duplicate_key": "上一次成功发言的归一化正文指纹（FNV-1a 64 位 + 长度）；纯图片 / 卡片为 NULL。",
+        "duplicate_at": "该正文指纹的记录时刻（epoch ms）；60 秒窗口从它算。",
+        "deny_window_at": "AutoMod 拒绝计数窗口的起点（epoch ms）；NULL = 没有进行中的窗口。",
+        "deny_count": "当前窗口内被同步规则拒绝的次数；达到阈值写 timed_out_until 并清零。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 780
+      }
+    },
+    "group_link_hosts": {
+      "module": "moderation",
+      "zh": "群链接白名单",
+      "purpose": "群追加的链接域名（ADR-0282 §2 R7，SIGLA-2303）：平台白名单在代码里（带着版本），群只能追加；追加时与发送判定时都恒拒平台黑名单（短链 / 邀请链接）。admin 及以上维护。",
+      "columns": {
+        "host": "规范化域名（小写、无端口 / 路径，1–253 字符；同域与子域都按它放行）。",
+        "created_at": "追加时刻（ISO UTC）。"
+      },
+      "layout": {
+        "x": 1630,
+        "y": 30
+      }
+    },
+    "group_blocked_terms": {
+      "module": "moderation",
+      "zh": "群屏蔽词",
+      "purpose": "群自维护的屏蔽词（ADR-0282 §2 R10，SIGLA-2303）：只支持字面词与 `*` 通配（≤ 500 条），写路径整份校验；比对前做 NFKC + 小写 + 去零宽 + 同形字折叠。平台词表在代码里（正则，带版本），对所有人生效。",
+      "columns": {
+        "term": "词条原文（1–200 字符；`*` 当通配，其余字符按字面；去重后存 PK）。",
+        "created_at": "写入时刻（ISO UTC）。"
+      },
+      "layout": {
+        "x": 1630,
+        "y": 230
+      }
+    },
+    "group_governance_audit": {
+      "module": "moderation",
+      "zh": "群治理审计",
+      "purpose": "群内处置的审计（ADR-0282 §4，SIGLA-2305）：谁、对谁、做了什么、原因、期限；删消息 / 标待审时存被处置消息快照（正文、卡片、提及、币种标签、链接、附件元数据），供申诉复核。保留 1 年。",
+      "columns": {
+        "audit_id": "审计 ID（ULID）。",
+        "action": "动作：message_remove / message_hold / message_release / member_timeout / member_untimeout（提前解除禁言，SIGLA-2334）/ member_kick / member_ban / member_unban / slow_mode / group_flag / group_ban / group_unban / group_config / group_merge / group_moderator。",
+        "actor_id": "发起本次操作的账号：成员 / 运营账号 user_id、运营台 operatorId、system（AutoMod = automod）。",
+        "actor_kind": "处置者身份：member / operator / system。",
+        "actor_role": "处置时在群里的角色（成员处置才记）；运营 / 系统为 NULL。",
+        "target_user_id": "被处置者 user_id；慢速模式等无目标动作为 NULL。",
+        "channel_id": "被处置消息所在频道；成员处置为 NULL。",
+        "seq": "被处置消息的频道内序号；成员处置为 NULL。",
+        "message_id": "被处置消息的 message_id（clientMessageId）；成员处置为 NULL。",
+        "reason": "原因类别（spam / harassment / scam / illegal / impersonation / other / automod）。",
+        "detail": "处置者填的说明（≤ 500 字）；AutoMod 记触发的规则号。",
+        "expires_at": "期限（禁言到期）；其余动作为 NULL。",
+        "message_snapshot_json": "被处置消息快照 JSON（正文、卡片、提及、币种标签、链接、附件元数据；不含对象 key / 签名 URL）；标待审 / 解除也记。",
+        "created_at": "处置时刻（ISO UTC）。",
+        "operator_id": "运营人员的目录 ID（`operators.operator_id`，ADR-0283 §7，SIGLA-2312）；成员 / 系统处置为 NULL。",
+        "via": "运营动作经哪个面：运营台 console / 运营账号 persona；非运营动作为 NULL。",
+        "change_json": "运营动作改了什么（schema v24，SIGLA-2345）：{kind:label,label,on} / {kind:role,role} / {kind:override,field,from,to}；运营台据此写动作名，detail 仍是备注。非运营动作为 NULL。"
+      },
+      "layout": {
+        "x": 30,
+        "y": 1500
+      }
+    },
+    "group_member_notices": {
+      "module": "moderation",
+      "zh": "被处置者通知",
+      "purpose": "被处置者本人的通知（ADR-0282 §4，SIGLA-2305）：原因类别、期限与申诉入口；群视图按 user_id 现读最近 20 条。封禁 / 移出 / 禁言 / 消息被删或待审 / 社交撤权都会写一条。",
+      "columns": {
+        "notice_id": "通知 ID（ULID）。",
+        "user_id": "收件人 user_id。",
+        "kind": "通知种类：message_removed / message_held / timeout / kick / ban / social_suspended。",
+        "reason": "原因类别（与治理审计同一枚举；社交撤权为 social_suspension）。",
+        "expires_at": "期限（禁言到期）；其余为 NULL。",
+        "appealable": "1 = 可在 7 天内申诉（ADR-0282 §5）。",
+        "channel_id": "相关消息所在频道；成员处置为 NULL。",
+        "seq": "相关消息的频道内序号；成员处置为 NULL。",
+        "created_at": "通知时刻（ISO UTC）。"
+      },
+      "layout": {
+        "x": 430,
+        "y": 1500
+      }
+    },
+    "group_message_reports": {
+      "module": "moderation",
+      "zh": "群消息举报收票",
+      "purpose": "谁举报过哪条群消息（同一人同一条唯一），并记下举报当时的信任档：新成员的举报照收，但不计入自动待审的三人阈值（ADR-0282 §5）。正文 / 图片证据随 outbox 写 SOCIAL_DB content_reports，本表只留收票与阈值判定所需的行。",
+      "columns": {
+        "message_id": "被举报消息的 ULID（群消息幂等键）。",
+        "channel_id": "消息所在频道 ID。",
+        "reporter_id": "举报人 user_id。",
+        "report_id": "举报 ULID；与 outbox 写入 SOCIAL_DB 的行同 ID。",
+        "trust_tier": "举报人当时的信任档快照（new / standard / verified）；new 不计入自动待审。",
+        "created_at": "举报时刻，ISO UTC TEXT。"
+      },
+      "layout": {
+        "x": 830,
+        "y": 1500
+      }
+    },
+    "group_invite_links": {
+      "module": "group",
+      "zh": "邀请链接",
+      "purpose": "私密群的邀请链接（ADR-0278 §7，SIGLA-2307）：admin 及以上创建 / 撤销；过期与次数在此判定，链接只住群 DO，Worker 经 D1 的 group_invite_index 定位到这里。",
+      "columns": {
+        "token": "链接 token（ULID，PK）；URL 为 `/groups/invite/<token>`，D1 只存 token → group_id 的索引。",
+        "created_by": "创建人 user_id（owner / admin）。",
+        "created_at": "创建时刻。",
+        "expires_at": "过期时刻（ISO）；NULL = 不过期。",
+        "max_uses": "最多成功加入次数；NULL = 不限。审批通过时才计一次。",
+        "uses": "已成功加入次数。",
+        "revoked_at": "撤销时刻；非 NULL = 失效（撤销优先于过期 / 用完报错）。"
+      },
+      "layout": {
+        "x": 1830,
+        "y": 1500
+      }
+    },
+    "group_join_requests": {
+      "module": "group",
+      "zh": "入群申请",
+      "purpose": "开了「需要审批」的私密群，经邀请链接进群时生成（ADR-0278 §7，SIGLA-2307）：只出现在管理面板，不进申请人的会话列表；同一用户同时只有一条 pending。",
+      "columns": {
+        "request_id": "申请 ID（ULID，PK）。",
+        "user_id": "申请人 user_id；重复点链接幂等回同一行。",
+        "link_token": "来源邀请链接 token（审批通过时给链接记一次使用）。",
+        "status": "pending / approved / rejected。",
+        "created_at": "申请时刻。",
+        "decided_by": "处置人 user_id（moderator 及以上）。",
+        "decided_at": "处置时刻。"
+      },
+      "layout": {
+        "x": 1830,
+        "y": 1700
+      }
+    },
+    "group_invitations": {
+      "module": "group",
+      "zh": "群邀请",
+      "purpose": "成员邀请指定用户（ADR-0278 §7，SIGLA-2307）：接受才入群；受对方「群邀请策略」约束（策略在 Worker 判），7 天过期。邀请行经收件箱投影进对方 Requests 分区。",
+      "columns": {
+        "invitation_id": "邀请 ID（ULID，PK）。",
+        "inviter_id": "邀请人 user_id（本群成员）。",
+        "invitee_id": "被邀请人 user_id；同一人同时只有一条 pending。",
+        "status": "pending / accepted / declined / revoked（过期在读路径按 revoked 处理）。",
+        "created_at": "邀请时刻。",
+        "expires_at": "过期时刻（ISO）；NULL = 不过期。",
+        "decided_at": "接受 / 拒绝时刻。"
+      },
+      "layout": {
+        "x": 1830,
+        "y": 1900
+      }
+    },
+    "group_all_subscribers": {
+      "module": "outbox",
+      "zh": "all 订阅镜像",
+      "purpose": "私密群选了「全部消息」的成员镜像（ADR-0281 §6，SIGLA-2307）：权威在本人收件箱 DO，经 RPC 写回；群 DO 据此按人合并 60 秒摘要。",
+      "columns": {
+        "user_id": "订阅者 user_id（成员）。",
+        "subscribed_at": "最近一次改为 all 的时刻；退订 / 退群删行。"
+      },
+      "layout": {
+        "x": 1830,
+        "y": 2100
+      }
+    },
+    "group_digest_queue": {
+      "module": "outbox",
+      "zh": "摘要队列",
+      "purpose": "私密群 `all` 的 60 秒摘要合并窗口（ADR-0281 §6，SIGLA-2307）：每人一行，窗口内累加条数、保留最后一条预览；到期由 `flushDueGroupDigests` 搬进通用 outbox（topic group_digest）投给本人收件箱 DO。不是外发队列（v26 起）。",
+      "columns": {
+        "user_id": "收件人 user_id（PK）。",
+        "window_started_at": "窗口开始时刻（epoch ms，第一条未发消息）。",
+        "message_count": "窗口内合并的条数（含最后一条）。",
+        "last_message_id": "最后一条消息 clientMessageId。",
+        "last_channel_id": "最后一条所在频道。",
+        "last_seq": "最后一条的频道序号。",
+        "last_at": "最后一条发送时刻（ISO）。",
+        "preview": "最后一条正文前 120 字；纯图片 / 已删为 NULL。",
+        "attempts": "v26 起不再使用（重试归 outbox），恒为 0。",
+        "next_attempt_at": "窗口到期时刻（epoch ms）。"
+      },
+      "layout": {
+        "x": 1830,
+        "y": 2300
+      }
+    },
+    "group_report_counters": {
+      "module": "moderation",
+      "zh": "群内举报日配额",
+      "purpose": "每人每天 20 次举报的群内配额（UTC 日）：举报同步路径不读 D1，配额在群 DO 内判定（ADR-0282 §5）。",
+      "columns": {
+        "reporter_id": "举报人 user_id。",
+        "day": "UTC 日期 YYYY-MM-DD。",
+        "count": "当天在本群已提交的举报数（含重复？不，重复在收票行先幂等返回）。"
+      },
+      "layout": {
+        "x": 1430,
+        "y": 1500
+      }
+    },
+    "group_platform_config": {
+      "module": "moderation",
+      "zh": "群平台审核配置",
+      "purpose": "平台词表 / 链接白名单在本群的快照（v20，SIGLA-2314）：Worker 在连接时读 D1 最新版本注入，发送路径同步读，零网络 I/O。已在线连接要重连才识别新版本；没有行时退回内置 v1。",
+      "columns": {
+        "id": "恒为 1（单行表）。",
+        "blocked_terms_json": "平台词条 [{kind, pattern, samples, addedBy, addedAt}] 的 JSON 快照（SIGLA-2346；兼容 SIGLA-2314 的 {pattern, sample} 旧形状）。",
+        "link_hosts_json": "平台链接白名单域名的 JSON 快照。",
+        "version": "注入时的词表版本 × 10^6 + 白名单版本，仅用于观测。",
+        "updated_at": "最近一次注入时刻。",
+        "template_json": "自动群模板当前版本 {version, body} 的 JSON 快照（SIGLA-2346）：与平台词表同一时机（群连接时）注入，审核阈值与模板的链接白名单 / 屏蔽词按引用读它 + 本群覆盖；NULL = 还没注入过，退回落地时的审核快照。"
+      },
+      "layout": {
+        "x": 1230,
+        "y": 330
+      }
+    },
+    "outbox": {
+      "module": "outbox",
+      "zh": "通用 outbox",
+      "purpose": "`@sigla/durable-work` 通用事务 outbox（ADR-0330 §2，SIG-134 迁移 v26 取代 `outbox` / `outbox`）：与群变更同一 transactionSync 写入，alarm 里 `drainOutbox` 按 topic 投出。`group_projection` = 写回 SOCIAL_DB 的投影（按 version 幂等）；`group_mention` = 送进被提及者收件箱 DO 的 @ 与回复（ADR-0279 §1：只有提及按人写）；`group_digest` = 60 秒窗口到期后从 `group_digest_queue` 搬来的私密群摘要。",
+      "columns": {
+        "id": "行 id = 投出信封的 `id`（UUID；迁移搬过来的旧行是确定性前缀 id），收件方另按载荷里的业务键幂等",
+        "topic": "topic 名；本 DO 有 `group_projection` / `group_mention` / `group_digest`",
+        "coalesce_key": "合并键：`group_projection` = 投影目标（directory / membership:<userId> / report:<id> / invite:<token> / inbox:<userId>，同一目标只留最新一版）；`group_mention` = `收件人:消息`；`group_digest` 不合并、恒 NULL",
+        "payload_json": "`group_projection` = GroupProjection 全文；`group_mention` = `{ recipientId, delivery }`（GroupMentionDelivery：群 / 频道 / seq / 发送者 / mention|reply / 120 字预览）；`group_digest` = `{ userId, delivery }`",
+        "trace_json": "入表时的 `TraceCarrier` JSON；SIG-55 / SIG-56 接线前恒 NULL",
+        "created_at": "首次入表时刻（ms）；迁移搬来的行取原 `created_at` / `next_attempt_at`",
+        "due_at": "下次可投时刻（ms）：入表 = 当刻，失败后 = 当刻 + 指数退避（1 秒起、含抖动，封顶 10 分钟）",
+        "attempts": "已失败次数；投影类 topic 按 `SOCIAL_PROJECTION_MAX_ATTEMPTS` 永不置 dead，一直重试到投成功",
+        "last_error": "最近一次失败的异常类名（不记 message）；从没失败过为 NULL",
+        "dead_at": "置 dead 的时刻；NULL = 还在投。本 DO 的 topic 都是投影类、永不置 dead，正常恒 NULL"
+      },
+      "er": ["id", "topic", "coalesce_key", "due_at", "attempts"],
+      "layout": {
+        "x": 830,
+        "y": 30
+      }
+    }
+  },
+  "aggregates": [
+    {
+      "name": "Group",
+      "kind": "aggregate",
+      "root": "group_profile",
+      "tables": [
+        "group_profile",
+        "group_members",
+        "group_channels",
+        "group_messages",
+        "outbox",
+        "group_message_reactions",
+        "group_pins",
+        "group_media_uploads",
+        "group_message_attachments",
+        "media_delete_outbox",
+        "group_archive_segments",
+        "group_archive_erasures",
+        "group_archive_erased_senders",
+        "group_archived_attachments",
+        "group_bans",
+        "group_message_activity",
+        "group_send_state",
+        "group_channel_send_state",
+        "group_link_hosts",
+        "group_blocked_terms",
+        "group_governance_audit",
+        "group_member_notices",
+        "group_message_reports",
+        "group_report_counters",
+        "group_invite_links",
+        "group_join_requests",
+        "group_invitations",
+        "group_all_subscribers",
+        "group_digest_queue",
+        "group_platform_config"
+      ],
+      "summary": "一个群一个写入 DO：成员资格、角色、频道与消息定序在同一事务里判定与写入（ADR-0279 §1）。",
+      "domainObjects": [
+        {
+          "name": "角色梯子",
+          "file": "contexts/social/src/domain/group/groupRoles.ts"
+        },
+        {
+          "name": "频道受众与发言权",
+          "file": "contexts/social/src/domain/group/groupChannels.ts"
+        },
+        {
+          "name": "群用例",
+          "file": "contexts/social/src/application/group/groupAuthority.ts"
+        },
+        {
+          "name": "群消息动作",
+          "file": "contexts/social/src/application/group/groupMessageActions.ts"
+        },
+        {
+          "name": "群图片规则",
+          "file": "contexts/social/src/domain/group/groupMedia.ts"
+        },
+        {
+          "name": "群图片用例",
+          "file": "contexts/social/src/application/group/groupMedia.ts"
+        },
+        {
+          "name": "归档规则（封段判据 / 段 key / 抹除）",
+          "file": "contexts/social/src/domain/group/groupArchive.ts"
+        },
+        {
+          "name": "归档用例",
+          "file": "contexts/social/src/application/group/groupArchive.ts"
+        },
+        {
+          "name": "抹除用例",
+          "file": "contexts/social/src/application/group/groupArchiveErasure.ts"
+        },
+        {
+          "name": "群处置权限矩阵与折叠",
+          "file": "contexts/social/src/domain/group/groupModeration.ts"
+        },
+        {
+          "name": "群处置用例",
+          "file": "contexts/social/src/application/group/moderation/groupGovernance.ts"
+        },
+        {
+          "name": "治理审计与通知落库",
+          "file": "contexts/social/src/application/group/moderation/groupGovernanceStore.ts"
+        },
+        {
+          "name": "群管理权限矩阵",
+          "file": "contexts/social/src/domain/group/management/groupManagement.ts"
+        },
+        {
+          "name": "群频道与角色管理用例",
+          "file": "contexts/social/src/application/group/management/groupManagement.ts"
+        },
+        {
+          "name": "自建群保留期删除",
+          "file": "contexts/social/src/application/group/management/groupRetention.ts"
+        }
+      ],
+      "invariants": [
+        {
+          "rule": "至多一个 owner",
+          "enforcedBy": "db",
+          "where": "group_members_one_owner"
+        },
+        {
+          "rule": "自建群恰好一个用户 owner，owner 退群须先转让",
+          "enforcedBy": "domain",
+          "where": "createUserGroup / leaveGroupMember（OWNER_MUST_TRANSFER）"
+        },
+        {
+          "rule": "恰好一个默认频道，受众恒 members",
+          "enforcedBy": "db",
+          "where": "group_channels_one_default / group_channels CHECK"
+        },
+        {
+          "rule": "消息先 bump 频道序号再插入，seq 不可变、只前进",
+          "enforcedBy": "db",
+          "where": "group_messages_append_at_head / group_messages_identity_immutable / group_channels_seq_forward_only"
+        },
+        {
+          "rule": "消息只能离开热窗口进入已封段（sealed）的归档；其余一律软删",
+          "enforcedBy": "db",
+          "where": "group_messages_leave_only_when_sealed"
+        },
+        {
+          "rule": "发言资格现场判定：非成员 NOT_MEMBER、公告频道非 staff CHANNEL_READ_ONLY、归档 GROUP_ARCHIVED",
+          "enforcedBy": "domain",
+          "where": "groupPostDenialOf（postGroupMessage）"
+        },
+        {
+          "rule": "同一 clientMessageId 重发幂等",
+          "enforcedBy": "db",
+          "where": "group_messages.message_id UNIQUE + postGroupMessage 回读"
+        },
+        {
+          "rule": "每人每种表情只有一行；每条消息至多 20 种",
+          "enforcedBy": "db",
+          "where": "group_message_reactions PK (channel_id, seq, user_id, emoji) + reactToGroupMessage（GROUP_REACTION_KIND_LIMIT）"
+        },
+        {
+          "rule": "只有作者能编辑 / 删除自己的消息，编辑限发出后 15 分钟",
+          "enforcedBy": "domain",
+          "where": "editGroupMessage / unsendGroupMessage（NOT_SENDER / EDIT_WINDOW_CLOSED）"
+        },
+        {
+          "rule": "置顶要 moderator 及以上，每频道至多 50 条",
+          "enforcedBy": "domain",
+          "where": "setGroupPin（FORBIDDEN / PIN_LIMIT）"
+        },
+        {
+          "rule": "引用目标必须同频道且未删除",
+          "enforcedBy": "domain",
+          "where": "postGroupMessage（REPLY_NOT_FOUND）"
+        },
+        {
+          "rule": "一条消息至多 4 张图、位置唯一",
+          "enforcedBy": "db",
+          "where": "group_message_attachments PK (channel_id, seq, position) + position CHECK 0–3"
+        },
+        {
+          "rule": "上传票据一次性：发送即删票据行，只认本人、本频道、已完成、未过期",
+          "enforcedBy": "domain",
+          "where": "resolveGroupAttachmentTokens / attachGroupUploads"
+        },
+        {
+          "rule": "只有公开群全体成员频道里 visible 且未删的图签公开 URL",
+          "enforcedBy": "domain",
+          "where": "groupMediaSignable（groupMediaSigningTargets）"
+        },
+        {
+          "rule": "归档段每频道从 seq 1 起首尾相接、无缺口",
+          "enforcedBy": "db",
+          "where": "group_archive_segments_contiguous / group_archive_segments_last"
+        },
+        {
+          "rule": "已归档（含 sealing）消息只读：编辑 / 表情拒 MESSAGE_ARCHIVED；作者撤回走抹除通路",
+          "enforcedBy": "domain",
+          "where": "groupMessageArchived（groupMessageActions）"
+        },
+        {
+          "rule": "每频道最新一条永远留在热窗口（群头预览）",
+          "enforcedBy": "domain",
+          "where": "groupArchive.hotCandidates（seq < last_seq）"
+        },
+        {
+          "rule": "hot_bytes 与热窗口消息同步",
+          "enforcedBy": "db",
+          "where": "group_messages_hot_bytes_insert / _update / _delete"
+        },
+        {
+          "rule": "高一级才能处置低一级：moderator 不能禁言 moderator，admin 不能移出 admin；运营可处置任何人",
+          "enforcedBy": "domain",
+          "where": "groupModerationDenial"
+        },
+        {
+          "rule": "禁言上限：moderator ≤ 7 天，admin / owner / 运营 ≤ 28 天；AutoMod 固定 10 分钟",
+          "enforcedBy": "domain",
+          "where": "groupTimeoutLimitSeconds"
+        },
+        {
+          "rule": "被处置者一定收到通知；删 / 待审保留消息快照供申诉复核",
+          "enforcedBy": "domain",
+          "where": "moderateGroupMessage / moderateGroupMember（writeGroupMemberNotice / writeGroupGovernanceAudit）"
+        },
+        {
+          "name": "默认频道不可删、受众恒 members；其余频道软删",
+          "rule": "groupChannels / groupManagement",
+          "method": "deleteGroupChannel / updateGroupChannel（DEFAULT_CHANNEL_IMMUTABLE）"
+        },
+        {
+          "name": "任免高一级才能动低一级；转让只归自建群 owner；解散 = 归档 30 天后删除",
+          "rule": "domain",
+          "method": "canAssignGroupRole / transferGroupOwnership / dissolveGroup + purgeExpiredUserGroups"
+        }
+      ],
+      "lifecycles": []
+    },
+    {
+      "name": "SchemaMigration",
+      "kind": "supporting",
+      "root": "schema_migrations",
+      "tables": ["schema_migrations"],
+      "summary": "结构版本账本。",
+      "domainObjects": [],
+      "invariants": [],
+      "lifecycles": []
+    }
+  ],
+  "writePaths": [
+    {
+      "op": "migrateChannelSchema",
+      "file": "contexts/social/src/infrastructure/sqlite/migrate.ts",
+      "writes": ["schema_migrations"],
+      "atomic": "batch",
+      "note": "构造函数里同步跑；每版结构与版本行同一 transactionSync。"
+    },
+    {
+      "op": "createUserGroup",
+      "file": "contexts/social/src/application/group/groupAuthority.ts",
+      "writes": ["group_profile", "group_channels", "group_members", "outbox"],
+      "atomic": "batch",
+      "note": "建自建公开群：群资料 + 默认频道 + owner + 目录与成员两份投影；同一 owner 重放幂等。"
+    },
+    {
+      "op": "joinGroupMember / leaveGroupMember",
+      "file": "contexts/social/src/application/group/groupAuthority.ts",
+      "writes": ["group_members", "group_profile", "outbox", "group_messages"],
+      "atomic": "batch",
+      "note": "加入插 member 行、退出删行，member_count ±1，排目录与成员关系投影；幂等。加入速率越防突袭阈值时同事务开启并往 staff 频道写一条系统提示（SIGLA-2303）。"
+    },
+    {
+      "op": "postGroupMessage",
+      "file": "contexts/social/src/application/group/groupMessages.ts",
+      "writes": [
+        "group_channels",
+        "group_messages",
+        "group_profile",
+        "group_message_activity",
+        "outbox"
+      ],
+      "atomic": "batch",
+      "note": "现场判资格 → bump last_seq → 插消息 → 记活跃与当前小时桶（满 60 秒才排目录投影）。返回后 SocialGroup 才推给扇出分片。"
+    },
+    {
+      "op": "drainOutbox",
+      "file": "packages/durable-work/src/outbox.ts",
+      "writes": ["outbox"],
+      "atomic": "single",
+      "note": "alarm 里 `drainOutbox`（sink 由 apps/server 壳注入）：按 due_at 取一批，投成功删行，失败 attempts + 1、记 last_error 并按退避改 due_at；先顺带删保留期（7 天）满的 dead 行。 投影 / 提及 / 摘要都按 `SOCIAL_PROJECTION_MAX_ATTEMPTS` 永不置 dead。"
+    },
+    {
+      "op": "editGroupMessage",
+      "file": "contexts/social/src/application/group/groupMessageActions.ts",
+      "writes": ["group_messages"],
+      "atomic": "single",
+      "note": "作者 15 分钟内改正文（重新过正文规则 R6–R10），写 edited_at 与 links_json；只动 body / edited_at / mentions_json / cashtags_json / links_json。"
+    },
+    {
+      "op": "unsendGroupMessage",
+      "file": "contexts/social/src/application/group/groupMessageActions.ts",
+      "writes": ["group_messages", "group_message_reactions"],
+      "atomic": "batch",
+      "note": "软删（清正文、写 deleted_at）并删掉这条上的表情；引用它的那些消息随变更帧刷新。 引用它的消息记 reply_deleted = 1。"
+    },
+    {
+      "op": "reactToGroupMessage",
+      "file": "contexts/social/src/application/group/groupMessageActions.ts",
+      "writes": ["group_message_reactions"],
+      "atomic": "single",
+      "note": "幂等加 / 取消一条表情（每人每种一次）。"
+    },
+    {
+      "op": "setGroupPin / groupPinsFor",
+      "file": "contexts/social/src/application/group/groupMessageActions.ts",
+      "writes": ["group_pins"],
+      "atomic": "single",
+      "note": "置顶时写消息快照（≤ 50 条）；取消置顶删行；列表读不校验归档。"
+    },
+    {
+      "op": "postGroupMessage（提及）",
+      "file": "contexts/social/src/application/group/groupMessages.ts",
+      "writes": ["group_messages", "group_channels", "outbox"],
+      "atomic": "batch",
+      "note": "发送同事务：消息行带 mentions_json / cashtags_json，被 @ 的成员与被回复者各排一行提及 outbox（排除发送者自己，@全体 不按人排）。"
+    },
+    {
+      "op": "createGroupMediaUpload / completeGroupMediaUpload / discardGroupMediaUpload",
+      "file": "contexts/social/src/application/group/groupMedia.ts",
+      "writes": ["group_media_uploads"],
+      "atomic": "batch",
+      "note": "领票现场判发言资格；写 R2 后标完成；写 R2 失败删票据。"
+    },
+    {
+      "op": "postGroupMessage（图片）",
+      "file": "contexts/social/src/application/group/groupMessages.ts",
+      "writes": ["group_message_attachments", "group_media_uploads"],
+      "atomic": "batch",
+      "note": "与消息插入同一事务：票据换附件行并删除票据。"
+    },
+    {
+      "op": "unsendGroupMessage（图片）",
+      "file": "contexts/social/src/application/group/groupMessageActions.ts",
+      "writes": ["group_message_attachments", "media_delete_outbox"],
+      "atomic": "batch",
+      "note": "删消息同事务删附件行、对象进删除 outbox（releaseGroupMessageAttachments）。"
+    },
+    {
+      "op": "sweepExpiredGroupUploads",
+      "file": "contexts/social/src/application/group/groupMedia.ts",
+      "writes": ["group_media_uploads", "media_delete_outbox"],
+      "atomic": "batch",
+      "note": "alarm：过期未用的票据删行、对象进删除 outbox。"
+    },
+    {
+      "op": "ackGroupMediaDelete / failGroupMediaDelete",
+      "file": "contexts/social/src/application/group/groupMedia.ts",
+      "writes": ["media_delete_outbox"],
+      "atomic": "single",
+      "note": "alarm 删 R2 成功删行，失败退避。"
+    },
+    {
+      "op": "beginGroupArchiveSegment / commitGroupArchiveSegment",
+      "file": "contexts/social/src/application/group/groupArchive.ts",
+      "writes": [
+        "group_archive_segments",
+        "group_archived_attachments",
+        "group_message_attachments",
+        "group_message_reactions",
+        "group_messages",
+        "group_channels"
+      ],
+      "atomic": "batch",
+      "note": "两步封段：先插 sealing 行；R2 写好后同一事务改 sealed、搬图片元数据、删附件 / 表情 / 消息行（hot_bytes 由触发器减）。"
+    },
+    {
+      "op": "nextGroupArchiveRewrite / commitGroupArchiveRewrite",
+      "file": "contexts/social/src/application/group/groupArchive.ts",
+      "writes": [
+        "group_archive_segments",
+        "media_delete_outbox",
+        "group_archive_erasures",
+        "group_archive_erased_senders"
+      ],
+      "atomic": "batch",
+      "note": "重写落地：redact_rev + 1、rewritten_rev 追上，旧对象与被抹图片进删除 outbox；本频道 / 全群无待重写时删抹除记录。"
+    },
+    {
+      "op": "eraseGroupMessage / eraseGroupUser / unsendArchivedGroupMessage",
+      "file": "contexts/social/src/application/group/groupArchiveErasure.ts",
+      "writes": [
+        "group_messages",
+        "group_message_reactions",
+        "group_message_attachments",
+        "group_archive_erasures",
+        "group_archive_erased_senders",
+        "group_archive_segments",
+        "group_archived_attachments",
+        "group_pins",
+        "outbox",
+        "group_media_uploads",
+        "media_delete_outbox",
+        "group_channels"
+      ],
+      "atomic": "batch",
+      "note": "审核删除 / 账号注销：热窗口软删（清正文、卡片、提及、币种标签、引用摘要、表情、图片、置顶快照，引用方 reply_deleted = 1）；已归档的记抹除并标段待重写；图片与未用上传对象进删除 outbox。 作者撤回已归档的消息（PRD §D）复用同一通路，归属按壳读出的 R2 记录判，置顶快照保留。"
+    },
+    {
+      "op": "自动群落地（materializeAutoGroup）",
+      "file": "contexts/social/src/application/group/groupAuthority.ts",
+      "writes": ["group_profile", "group_channels", "group_messages", "outbox"],
+      "atomic": "batch",
+      "note": "首次加入（或运营管理动作）时：群资料（owner 为系统身份，不插成员行）+ 按模板建默认频道与 staff 频道 + 默认频道 seq 1 群规系统消息 + 目录投影，同一 transactionSync；按 group_key 幂等。"
+    },
+    {
+      "op": "自动群对账推进生命周期（advanceAutoGroupLifecycle）",
+      "file": "contexts/social/src/application/group/groupAuthority.ts",
+      "writes": ["group_profile", "outbox"],
+      "atomic": "batch",
+      "note": "scheduled 对账经 SocialGroup.advanceLifecycle 调：写 untradable_since / archived_at；归档或复活时投影版本 +1，排目录与每个成员的成员关系 / 收件箱投影。幂等。"
+    },
+    {
+      "op": "保留期满删除准备（requestAutoGroupPurge）",
+      "file": "contexts/social/src/application/group/groupAuthority.ts",
+      "writes": ["group_profile", "outbox"],
+      "atomic": "batch",
+      "note": "打 purge_requested 并给每个成员排 role = null 的收件箱移除；闹钟投递完清空 DO 存储（deleteAll + 空 schema）。R2 前缀与 D1 登记由 apps/server 的 runAutoGroupReconcile 删。"
+    },
+    {
+      "op": "postGroupMessage（发送规则）",
+      "file": "contexts/social/src/application/group/groupMessages.ts",
+      "writes": ["group_send_state", "group_channel_send_state", "group_members"],
+      "atomic": "batch",
+      "note": "落库前跑 R1–R6 + R11：放行时扣令牌桶、记正文指纹与频道慢速基线；被拒时累计 AutoMod 计数，达到阈值写成员行的 timed_out_until。拒绝不写消息行。"
+    },
+    {
+      "op": "refreshGroupMemberSnapshot",
+      "file": "contexts/social/src/application/group/groupSendState.ts",
+      "writes": ["group_members"],
+      "atomic": "single",
+      "note": "领票时刷新成员行的信任档（24 小时有效）与撤权 / 社区规则同意镜像；加入时由 joinGroupMember 一次写入。"
+    },
+    {
+      "op": "appendGroupLinkHostForGroup / replaceGroupBlockedTermsForGroup / setGroupRaidMode",
+      "file": "contexts/social/src/application/group/groupModerationSettings.ts",
+      "writes": ["group_link_hosts", "group_blocked_terms", "group_profile"],
+      "atomic": "batch",
+      "note": "群审核设置写路径（SIGLA-2303）：admin 追加链接域名 / 整份替换屏蔽词，moderator 手动开关防突袭；平台黑名单与形状在事务内校验。"
+    },
+    {
+      "op": "moderateGroupMessage",
+      "file": "contexts/social/src/application/group/moderation/groupGovernance.ts",
+      "writes": [
+        "group_messages",
+        "group_message_reactions",
+        "group_message_attachments",
+        "media_delete_outbox",
+        "group_archive_erasures",
+        "group_archive_segments",
+        "group_archived_attachments",
+        "group_pins",
+        "outbox",
+        "group_governance_audit",
+        "group_member_notices"
+      ],
+      "atomic": "batch",
+      "note": "删 / 标待审 / 解除：先写审计（含消息快照）与作者通知；删消息复用 eraseGroupMessage（热窗口软删、图片对象回收、归档段重写），标待审只改 moderation / held_at。"
+    },
+    {
+      "op": "moderateGroupMember",
+      "file": "contexts/social/src/application/group/moderation/groupGovernance.ts",
+      "writes": [
+        "group_members",
+        "group_profile",
+        "outbox",
+        "group_bans",
+        "group_governance_audit",
+        "group_member_notices"
+      ],
+      "atomic": "batch",
+      "note": "禁言 / 移出 / 封禁 / 解封：权限与时长上限现场判；移出 / 封禁删成员行并排成员关系投影，封禁额外写 group_bans；都写审计与通知。"
+    },
+    {
+      "op": "setGroupSlowMode",
+      "file": "contexts/social/src/application/group/moderation/groupGovernance.ts",
+      "writes": ["group_channels", "group_governance_audit"],
+      "atomic": "batch",
+      "note": "moderator 及以上按档位改频道慢速模式并写审计。"
+    },
+    {
+      "op": "recordAutoModTimeout",
+      "file": "contexts/social/src/application/group/moderation/groupGovernanceStore.ts",
+      "writes": ["group_governance_audit", "group_member_notices"],
+      "atomic": "batch",
+      "note": "AutoMod 自动禁言以 system 身份写审计 + 通知，由发送路径在同一事务里调用。"
+    },
+    {
+      "op": "applyGroupSocialSuspension",
+      "file": "contexts/social/src/application/group/moderation/groupGovernance.ts",
+      "writes": ["group_members", "group_member_notices"],
+      "atomic": "batch",
+      "note": "运营社交撤权在群内生效：更新成员行镜像、写撤权通知；群 DO 按 userId 关闭在线连接。"
+    },
+    {
+      "op": "planGroupMessageReport / commitGroupMessageReport",
+      "file": "contexts/social/src/application/group/moderation/groupReports.ts",
+      "writes": ["group_message_reports", "group_report_counters", "outbox"],
+      "atomic": "batch",
+      "note": "举报成员 + 消息存在性 + 幂等先判；证据图片复制到 group-evidence/<reportId>/<position> 后，收票、日配额与 report 投影同一事务写入。第三条非新成员举报触发系统 AutoMod 标待审（moderateGroupMessage）。"
+    },
+    {
+      "op": "createGroupChannel / updateGroupChannel / deleteGroupChannel",
+      "file": "contexts/social/src/application/group/management/groupManagement.ts",
+      "writes": ["group_channels", "outbox"],
+      "atomic": "batch",
+      "note": "admin 及以上改频道；默认频道不可改受众 / 删除。软删只写 deleted_at，历史消息留给群到期删除。"
+    },
+    {
+      "op": "renameGroup / setGroupMemberRole / transferGroupOwnership / dissolveGroup",
+      "file": "contexts/social/src/application/group/management/groupManagement.ts",
+      "writes": ["group_profile", "group_members", "outbox"],
+      "atomic": "batch",
+      "note": "改群名、任免 moderator / admin、转让（原 owner 降 admin）、解散（archived_at + 全成员投影）。"
+    },
+    {
+      "op": "configureGroupPlatform",
+      "file": "contexts/social/src/application/group/moderation/groupConfig.ts",
+      "writes": ["group_platform_config"],
+      "atomic": "single",
+      "note": "连接群时注入平台词表 / 白名单（ON CONFLICT 覆盖）；发送路径同步读。"
+    },
+    {
+      "op": "setGroupTemplateOverrides / setGroupRedirect / setGroupModerator / createOfficialGroup",
+      "file": "contexts/social/src/application/group/moderation/groupConfig.ts",
+      "writes": [
+        "group_profile",
+        "group_members",
+        "group_channels",
+        "group_messages",
+        "group_governance_audit",
+        "outbox"
+      ],
+      "atomic": "batch",
+      "note": "运营台单群配置：覆盖模板项、合并跳转（归档 + redirect_*）、任命 moderator、建官方群；每个动作写群治理审计。"
+    },
+    {
+      "op": "flushDueGroupDigests",
+      "file": "contexts/social/src/application/group/access/groupDigest.ts",
+      "writes": ["group_digest_queue", "outbox"],
+      "atomic": "batch",
+      "note": "alarm：到期的摘要窗口（一次至多 100 条）搬进 outbox（topic group_digest）并删窗口行，同一事务。"
+    }
+  ],
+  "relations": [],
+  "crossStore": [
+    {
+      "column": "group_members.user_id",
+      "target": "USER_DB users.user_id",
+      "note": "公开资料只经 users /server 取。"
+    },
+    {
+      "column": "group_messages.sender_id",
+      "target": "USER_DB users.user_id",
+      "note": "公开资料只经 users /server 取。"
+    },
+    {
+      "column": "group_profile.owner_id",
+      "target": "USER_DB users.user_id",
+      "note": "跨库无外键。"
+    },
+    {
+      "column": "outbox.payload_json",
+      "target": "SOCIAL_DB group_directory / group_memberships",
+      "note": "topic group_projection 的投递目标；按 version 幂等（applyGroupProjection）。"
+    },
+    {
+      "column": "group_messages.reply_sender_id",
+      "target": "USER_DB users.user_id",
+      "note": "回复快照里的发送者；公开资料只经 users /server 取。"
+    }
+  ],
+  "retention": [
+    {
+      "table": "group_messages",
+      "rule": "热窗口保留；72 小时或 4 GB 后封段归档 R2（SIGLA-2296），群删除时整库清空。"
+    },
+    {
+      "table": "group_profile",
+      "rule": "随群存续；自动群归档满 1 年由 scheduled 对账删除（R2 前缀 + DO 存储 + D1 登记 / 投影，SIGLA-2300）。自建群解散 30 天删除归 SIGLA-2308。"
+    },
+    {
+      "table": "group_members",
+      "rule": "退群即删行；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_channels",
+      "rule": "随群存续；软删（deleted_at）只从读路径隐藏，行随群到期删除。"
+    },
+    {
+      "table": "outbox",
+      "rule": "投成功即删；本 DO 的 topic 都永不置 dead，失败按退避重试直到送达；dead 行（理论上不出现）保留 7 天后由 drain 删。群删除时随 DO 清空。"
+    },
+    {
+      "table": "schema_migrations",
+      "rule": "永久。"
+    },
+    {
+      "table": "group_invite_links",
+      "rule": "随群存续（撤销只改 revoked_at，不删行）；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_join_requests",
+      "rule": "随群存续；pending → approved / rejected 后保留供管理面板回看，群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_invitations",
+      "rule": "随群存续；7 天过期由读路径判（不删行），群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_all_subscribers",
+      "rule": "退订 / 退群 / 被移出即删行；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_digest_queue",
+      "rule": "窗口到期即搬进 outbox 并删行；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_message_reactions",
+      "rule": "随消息存续；消息撤回即整套删除；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_pins",
+      "rule": "随频道存续；取消置顶即删行；原消息删除后快照保留（置顶列表照常显示）。"
+    },
+    {
+      "table": "group_media_uploads",
+      "rule": "发送即删；10 分钟未用由 alarm 回收（对象一并删）。"
+    },
+    {
+      "table": "group_message_attachments",
+      "rule": "随消息存续；消息删除即删行、R2 对象经 outbox 删除；群删除时随 DO 清空（R2 前缀删除归群删除编排）。 封段时搬到 group_archived_attachments。"
+    },
+    {
+      "table": "media_delete_outbox",
+      "rule": "R2 删除成功即删；失败退避重试直到删掉。"
+    },
+    {
+      "table": "group_archive_segments",
+      "rule": "随群存续（段对象永久留 R2）；群删除时随 DO 与 R2 前缀清空（归群删除编排）。"
+    },
+    {
+      "table": "group_archive_erasures",
+      "rule": "所在频道的待重写段全部写回 R2 后删除。"
+    },
+    {
+      "table": "group_archive_erased_senders",
+      "rule": "全群没有待重写段后删除。"
+    },
+    {
+      "table": "group_archived_attachments",
+      "rule": "随归档消息存续；抹除即删行、对象经 outbox 删除。"
+    },
+    {
+      "table": "group_bans",
+      "rule": "随群存续；解封即删行；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_message_activity",
+      "rule": "只保留最近 24 个小时桶：每次写消息清掉更早的；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_send_state",
+      "policy": "随成员关系保留；退群不删（重新加入时继续沿用冷却计数），群删除时随 DO 一并清除。",
+      "skill": "永久（跟随群生命周期）"
+    },
+    {
+      "table": "group_channel_send_state",
+      "policy": "随成员关系保留；群删除时随 DO 一并清除。",
+      "skill": "永久（跟随群生命周期）"
+    },
+    {
+      "table": "group_link_hosts",
+      "rule": "随群存续；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_blocked_terms",
+      "rule": "随群存续；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_governance_audit",
+      "rule": "保留 1 年（ADR-0282 §5），到期由运营清理流程删除；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_member_notices",
+      "rule": "随群存续；群视图只读最近 20 条；群删除时随 DO 清空。"
+    },
+    {
+      "table": "group_message_reports",
+      "rule": "随群存续；群保留期满删除时随 DO 清空。已处置的举报证据在 SOCIAL_DB 保留 1 年（ADR-0282 §5）。"
+    },
+    {
+      "table": "group_report_counters",
+      "rule": "只按 UTC 日累加；历史日期行随群删除时清空，无独立清理任务。"
+    },
+    {
+      "table": "group_platform_config",
+      "rule": "随群存续；群删除时随 DO 清空。"
+    }
+  ],
+  "sensitivity": [
+    {
+      "column": "group_messages.body",
+      "level": "personal",
+      "note": "用户内容；举报证据快照另存。"
+    },
+    {
+      "column": "group_messages.reply_preview",
+      "level": "personal",
+      "note": "用户内容（被回复消息的 120 字快照）。"
+    },
+    {
+      "column": "group_pins.body",
+      "level": "personal",
+      "note": "用户内容快照；原消息删除后仍保留。"
+    },
+    {
+      "column": "group_governance_audit.message_snapshot_json",
+      "level": "personal",
+      "note": "被处置消息的正文 / 卡片 / 附件元数据快照；举报取证与申诉复核用，不随发送者撤回删除，到期才删（ADR-0282 §5）。"
+    }
+  ],
+  "stories": [
+    {
+      "icon": "＋",
+      "title": "建群 / 加入 / 发消息（SIGLA-2289）",
+      "steps": [
+        {
+          "text": "Worker 判用户名后调 create / join：同一 transactionSync 写资料、成员行、频道与outbox。"
+        },
+        {
+          "text": "分片转来的 send：现场判资格，bump 频道 last_seq 后插消息（clientMessageId 幂等），返回后推给扇出分片广播。"
+        },
+        {
+          "text": "alarm 把投影写回 SOCIAL_DB；连接时不下发历史，客户端按 hello 的 head 走 HTTP keyset 补拉。"
+        }
+      ]
+    },
+    {
+      "icon": "↩",
+      "title": "回复 / 表情 / 编辑 / 删除 / 置顶（SIGLA-2292）",
+      "steps": [
+        {
+          "text": "发送带 replyToSeq：同频道且目标未删才落库，把被回复者与 120 字摘要写进消息行（快照）。"
+        },
+        {
+          "text": "表情 / 编辑 / 删除 / 置顶经分片合批转群 DO 现场判角色与时限；已落库的变更走变更帧，置顶变化推送完整列表。"
+        },
+        {
+          "text": "删原消息时把引用它的那些消息一并回读（replyTo.deleted 已翻转），与删除帧同批推给正在看该频道的连接。"
+        }
+      ]
+    }
+  ],
+  "designNotes": [
+    {
+      "title": "权威与扇出分离",
+      "body": "群 DO 不持 WebSocket；连接在 SocialGroupFanout（DO 名 groupId:shard）；分片每 5 秒报连接数，群 DO 在内存名册里算 K = clamp(ceil(在线/1000), 1, 64)，不落库（SIGLA-2291）。领票时群 DO 判身份，Worker 签 60 秒 HMAC 票据（ADR-0279 §3）。"
+    }
+  ]
+}

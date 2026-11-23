@@ -1,0 +1,22 @@
+ RUN  v4.1.9 /Users/ziyi/repos/siglalab/sigla/.worktrees/feat-sigla-1984-bot-byok-multi-provider/apps/bot
+number-copy openrouter/openai/gpt-6.1-sol: 15 runs, 58 numbers, strict misses 1, after format 0
+btc-mark   hl=1 numbers=4 strictMiss=[] rewritten?=[]
+btc-mark   hl=1 numbers=2 strictMiss=[81,726] rewritten?=[]
+btc-mark   hl=1 numbers=4 strictMiss=[] rewritten?=[]
+eth-market hl=1 numbers=5 strictMiss=[] rewritten?=[]
+eth-market hl=1 numbers=5 strictMiss=[] rewritten?=[]
+eth-market hl=1 numbers=5 strictMiss=[] rewritten?=[]
+account    hl=1 numbers=3 strictMiss=[] rewritten?=[]
+account    hl=1 numbers=4 strictMiss=[] rewritten?=[]
+account    hl=1 numbers=4 strictMiss=[] rewritten?=[]
+positions  hl=1 numbers=6 strictMiss=[] rewritten?=[]
+positions  hl=1 numbers=5 strictMiss=[] rewritten?=[]
+positions  hl=1 numbers=5 strictMiss=[] rewritten?=[]
+spot       hl=1 numbers=2 strictMiss=[] rewritten?=[]
+spot       hl=1 numbers=2 strictMiss=[] rewritten?=[]
+spot       hl=1 numbers=2 strictMiss=[] rewritten?=[]
+--- answers with numbers that don't match even after format ---
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  09:02:02
+   Duration  22.09s (transform 824ms, setup 0ms, import 1.31s, tests 20.70s, environment 0ms)

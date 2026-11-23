@@ -1,0 +1,84 @@
+{
+  "network": "testnet",
+  "entry": "Web Outcome OrderForm / Gtc buy yes",
+  "recovery": {
+    "exchange": [
+      {
+        "orders": [
+          {
+            "a": 100248490,
+            "b": true,
+            "p": "0.4",
+            "s": "28",
+            "c": "0x0479330d6ca7fdccbfc8d32fb4565292"
+          }
+        ],
+        "ack": {
+          "status": "ok",
+          "response": {
+            "type": "order",
+            "data": {
+              "statuses": [
+                {
+                  "resting": {
+                    "oid": 63268581090,
+                    "cloid": "0x0479330d6ca7fdccbfc8d32fb4565292"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "reads": [
+      {
+        "user": "0x7fea6971eb1663623690edbb779a05dd9440d824",
+        "cloid": "0x0479330d6ca7fdccbfc8d32fb4565292",
+        "response": {
+          "status": "order",
+          "order": {
+            "order": {
+              "coin": "#248490",
+              "side": "B",
+              "limitPx": "0.4",
+              "sz": "28.0",
+              "oid": 63268581090,
+              "timestamp": 1792548497959,
+              "triggerCondition": "N/A",
+              "isTrigger": false,
+              "triggerPx": "0.0",
+              "children": [],
+              "isPositionTpsl": false,
+              "reduceOnly": false,
+              "orderType": "Limit",
+              "origSz": "28.0",
+              "tif": "Gtc",
+              "cloid": "0x0479330d6ca7fdccbfc8d32fb4565292"
+            },
+            "status": "open",
+            "statusTimestamp": 1792548497959
+          }
+        }
+      }
+    ],
+    "readFailures": 3
+  },
+  "cleanup": [
+    {
+      "cloid": "0x1530c445c982a8c6eae969346b4fe826",
+      "oid": 63268005541,
+      "status": "canceled"
+    },
+    {
+      "cloid": "0x3f06a9f6bbfcd8a1ed770de456633b75",
+      "oid": 63268093091,
+      "status": "canceled"
+    },
+    {
+      "cloid": "0x0479330d6ca7fdccbfc8d32fb4565292",
+      "oid": 63268581090,
+      "status": "canceled"
+    }
+  ]
+}

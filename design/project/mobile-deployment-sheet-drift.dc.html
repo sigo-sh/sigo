@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · Position changed</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="position: relative; width: 402px; height: 874px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="position: absolute; inset: 0; pointer-events: none"><dc-import name="mobile-deployment" theme="{{ theme }}" mode="live" status="paused-drift" hint-size="402px,874px"></dc-import></div>
+<a href="mobile-deployment.dc.html" aria-label="Close" style="position: absolute; inset: 0; background: var(--scrim)"></a>
+<div role="dialog" data-level="elevated" aria-label="Position changed" style="box-shadow: var(--elevation-modal); position: absolute; left: 0; right: 0; bottom: 0; max-height: 820px; overflow-y: auto; scrollbar-width: none; background: var(--background); border-radius: var(--rad-sheet) var(--rad-sheet) 0 0; padding-bottom: 34px">
+<div style="height: 10px"></div>
+<div style="position: relative; "><dc-import name="MobileSheetHeader" title="Position changed" hint-size="100%,52px"></dc-import><a href="mobile-deployment.dc.html" aria-label="Close Position changed" style="position: absolute; inset: 0"></a></div>
+<div style="padding: 0 16px 0; display: flex; flex-direction: column; gap: 14px">
+<span style="display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 18px; color: var(--muted-foreground)"><span style="flex: 1; min-width: 0">BTC Trend Rider is paused. Choose how to continue.</span><button type="button" aria-label="About why it paused" onClick="{{ infoWhy }}" style="flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 0; padding: 0; border: none; background: transparent; color: inherit"><dc-import name="MobileIcon" icon-name="information-circle-outline" size="15" color="var(--text-3)" hint-size="15px,15px"></dc-import></button></span>
+<div style="border-radius: var(--rad-card); background: var(--card); padding: 4px 14px"><div style="display: grid; grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted-foreground)"><span></span><span>Recorded by strategy</span><span>On exchange</span></div><sc-for list="{{ rows }}" as="r" hint-placeholder-count="3"><div style="display: grid; grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 9px 0; border-bottom: {{ r.border }}; font-size: 14px; line-height: 18px"><span style="color: var(--muted-foreground)">{{ r.label }}</span><span style="font-family: {{ r.font }}; font-weight: 600; color: {{ r.recColor }}">{{ r.rec }}</span><span style="font-family: {{ r.font }}; font-weight: {{ r.exWeight }}; color: {{ r.exColor }}">{{ r.ex }}</span></div></sc-for></div>
+<span style="margin-top: -6px; font-size: 12px; line-height: 16px; color: var(--text-3)">{{ caption }}</span>
+<div style="display: flex; flex-direction: column; gap: 8px"><div style="position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--rad-card); background: var(--card)"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 16px; line-height: 21px; font-weight: 700">Continue with the exchange position</span><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ continueDesc }}</span></span><dc-import name="MobileIcon" icon-name="chevron-forward" size="16" color="var(--text-3)" hint-size="16px,16px"></dc-import><a href="mobile-deployment.dc.html" aria-label="Continue with the exchange position" style="position: absolute; inset: 0; border-radius: var(--rad-card)"></a></div><div style="position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--rad-card); background: var(--card)"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 16px; line-height: 21px; font-weight: 700; color: var(--short)">Stop</span><span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ stopDesc }}</span></span><dc-import name="MobileIcon" icon-name="chevron-forward" size="16" color="var(--text-3)" hint-size="16px,16px"></dc-import><a href="mobile-deployment-sheet-stop.dc.html" aria-label="Stop the deployment" style="position: absolute; inset: 0; border-radius: var(--rad-card)"></a></div></div>
+</div>
+</div>
+<sc-if value="{{ infoOpen }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; inset: 0; z-index: 60"><dc-import name="MobileInfoSheet" title="{{ infoTitle }}" description="{{ infoText }}" hint-size="402px,874px"></dc-import><button type="button" aria-label="Close {{ infoTitle }}" onClick="{{ closeInfo }}" style="position: absolute; inset: 0; border: none; background: transparent"></button></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "case": {"editor": "enum", "options": ["added", "reduced", "closed"], "default": "added"}, "info": {"editor": "enum", "options": ["none", "why"], "default": "none"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() {
+    // 仓位偏差（spec §11.5，BERTH-2048）：部署自己的单子解释不了的仓位变化 → 自动暂停；恢复时并排「Recorded by strategy」vs「On exchange」（方向、数量、开仓价），
+    // 二选一：按交易所实际仓位继续（手动成交记进本部署，之后从下一根收盘继续）/ 停止（进停止二选一 sheet）。平台不自动采纳实际仓位。
+    // case：added 手动加仓（开仓价按加权）· reduced 手动部分平仓 · closed 手动全平。与记录不同的交易所数值标 warning。
+    const k = this.props.case ?? 'added';
+    const MONO = 'JetBrains Mono, ui-monospace, monospace';
+    const SANS = 'inherit';
+    const ex = {
+      added: { side: 'Long', size: '0.0800 BTC', entry: '99,105.3', diff: [false, true, true] },
+      reduced: { side: 'Long', size: '0.0200 BTC', entry: '98,420.0', diff: [false, true, false] },
+      closed: { side: 'No position', size: '—', entry: '—', diff: [true, true, true] },
+    }[k] ?? null;
+    const E = ex ?? { side: 'Long', size: '0.0800 BTC', entry: '99,105.3', diff: [false, true, true] };
+    const rec = ['Long', '0.0520 BTC', '98,420.0'];
+    const labels = ['Side', 'Size', 'Entry price'];
+    const exVals = [E.side, E.size, E.entry];
+    const rows = labels.map((label, i) => ({
+      label, rec: rec[i], ex: exVals[i],
+      font: i === 0 ? SANS : MONO,
+      recColor: i === 0 ? 'var(--long)' : 'var(--foreground)',
+      exColor: E.diff[i] ? 'var(--warning)' : i === 0 ? 'var(--long)' : 'var(--foreground)',
+      exWeight: E.diff[i] ? 700 : 600,
+      border: i === labels.length - 1 ? 'none' : '1px solid var(--hair)',
+    }));
+    const T = {
+      // 选项副标题各一行；完整说明进 ⓘ（BERTH-2177 文案瘦身）
+      added: { caption: '0.0280 BTC bought outside the strategy', cont: 'Adopt the 0.0800 BTC long · resumes next 1h close', stop: 'Then choose to close or keep the position', foot: 'Exit orders on Hyperliquid keep protecting the position while you decide.', more: 'If you continue, your manual fill is booked into this deployment and it resumes from the next 1h close.' },
+      reduced: { caption: '0.0320 BTC sold outside the strategy', cont: 'Adopt the 0.0200 BTC long · resumes next 1h close', stop: 'Then choose to close or keep the position', foot: 'Exit orders on Hyperliquid keep protecting the position while you decide.', more: 'If you continue, your manual fill is booked into this deployment and it resumes from the next 1h close.' },
+      closed: { caption: 'Whole position closed outside the strategy', cont: 'Continue with no position · resumes next 1h close', stop: 'No position left to close', foot: 'Nothing is traded while the deployment is paused.', more: 'If you continue, your manual close is booked into this deployment and it resumes from the next 1h close.' },
+    }[ex ? k : 'added'];
+    const INFO = { why: ['Why it paused', 'Something the strategy didn’t do changed your BTC position, such as a manual order. Nothing is adopted until you choose. ' + T.foot + ' ' + T.more] };
+    const propInfo = this.props.info ?? 'none';
+    const infoKey = this.state && this.state.info !== undefined && this.state.infoFrom === propInfo ? this.state.info : propInfo;
+    const openInfo = (k) => () => this.setState({ info: k, infoFrom: propInfo });
+    const infoNow = INFO[infoKey] ?? null;
+    return {
+      theme: berthTheme(this), yes: true, no: false,
+      infoOpen: !!infoNow, infoTitle: infoNow ? infoNow[0] : '', infoText: infoNow ? infoNow[1] : '', closeInfo: () => this.setState({ info: 'none', infoFrom: propInfo }), infoWhy: openInfo('why'),
+      rows, caption: T.caption, continueDesc: T.cont, stopDesc: T.stop,
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "../src/styles/theme.css" layer(base);
+@import "../src/styles/base.css" layer(base);
+
+@source "../src/**/*.{ts,tsx}";
+
+/* 与 apps/web/src/style/global.css 的 base 层对齐：
+   裸 border 类的默认色走 --border，否则 Tailwind v4 回退 currentColor（边框跟文字色变亮灰） */
+@layer base {
+  * {
+    @apply border-border;
+  }
+}

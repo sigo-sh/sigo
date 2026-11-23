@@ -1,0 +1,23 @@
+== error shapes (s1) 2026-11-09T12:06:41Z
+-- backup /workspace/bot1/scripts
+{"id":"83972df5","op":"backup","startedAt":1794225997785,"result":{"id":"2a17529c-0668-47e5-b661-f9dec7105505","dir":"/workspace/bot1/scripts","size":8239694,"sha256":"cf869bd4d9c8eadb908ed1b4be978e13fa7c3d6d4f4de71c7110fa8326e41d34","format":"tar+zstd/1","name":"small2"},"endedAt":1794225999209,"ms":1424}
+-- sha256 篡改
+{"id":"834fe7bd","op":"restoreRecord","startedAt":1794226002391,"error":{"name":"SandboxBackupError","code":"BACKUP_INTEGRITY","message":"restore '/tmp/rt': the backup's size or SHA-256 does not match its record","isBackupError":true},"endedAt":1794226004068,"ms":1677}
+-- size 篡改
+{"id":"e73e7a20","op":"restoreRecord","startedAt":1794226006800,"error":{"name":"SandboxBackupError","code":"BACKUP_INTEGRITY","message":"restore '/tmp/rt': range 0-8239694 came back as bytes 0-8239693/8239694","isBackupError":true},"endedAt":1794226006963,"ms":163}
+{"exitCode":0,"ms":11,"stdout":".\n..\n"}
+-- 正常 record 改 dir 恢复到 /tmp/rt
+{"id":"50454097","op":"restoreRecord","startedAt":1794226007995,"result":{"restored":true},"endedAt":1794226008954,"ms":959}
+{"exitCode":0,"ms":21,"stdout":"2002\n8192020\t/tmp/rt\n"}
+-- 父目录不存在
+{"id":"6a431d37","op":"restoreRecord","startedAt":1794226013151,"error":{"name":"SandboxFileError","code":"ENOENT","message":"restore '/tmp/nope/x': /tmp/nope: No such file or directory (os error 2)","isBackupError":false},"endedAt":1794226013156,"ms":5}
+-- 不存在的 dir 备份
+{"id":"cd7cc192","op":"backup","startedAt":1794226014065,"error":{"name":"SandboxFileError","code":"ENOENT","message":"backup '/workspace/missing': /workspace/missing: No such file or directory (os error 2)","isBackupError":false},"endedAt":1794226014073,"ms":8}
+-- 删对象后恢复
+{"deleted":"2a17529c-0668-47e5-b661-f9dec7105505"}
+{"id":"a306ec3b","op":"restoreRecord","startedAt":1794226015570,"error":{"name":"SandboxBackupError","code":"BACKUP_NOT_FOUND","message":"restore '/tmp/rt2': the backup object does not exist","isBackupError":true},"endedAt":1794226015670,"ms":100}
+-- 1 GB backup 5 s 后 abort
+{"id":"048b305f","op":"abortBackup","startedAt":1794226016558,"error":{"name":"Error","message":"spike-abort","isBackupError":false},"endedAt":1794226021756,"ms":5198}
+{"exitCode":0,"ms":34,"stdout":"    PID COMMAND\n      1 /usr/bin/tini -- sleep infinity\n      2 sleep infinity\n"}
+-- abort 后立即再 backup（锁是否释放）
+{"id":"d4f3b60c","op":"backup","startedAt":1794226028591,"result":{"id":"a1c81f9b-c3a8-498f-8a6a-ae3be24722ab","dir":"/workspace/uploads","size":205,"sha256":"d630418087b09e76c5b4e7cdf7a8d9769877f0954306643392269b74da86e8ad","format":"tar+zstd/1","name":"after-abort"},"endedAt":1794226030222,"ms":1631}

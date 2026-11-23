@@ -1,0 +1,36 @@
+[
+  {
+    "time": 1761077623023,
+    "hash": "0xfabd9a0a49265957fc37041ad8f8a4010600b1efe429782a9e86455d082a3342",
+    "delta": {
+      "type": "spotTransfer",
+      "token": "USDC",
+      "amount": "1.0",
+      "usdcValue": "1.0",
+      "user": "0xf0d00e8435e71df33bda19951b433b509a315aee",
+      "destination": "0x1baabb04529d43a73232b713c0fe471f7c7334d5",
+      "fee": "1.0",
+      "nativeTokenFee": "0.0",
+      "nonce": 1761077544856,
+      "feeToken": "USDC"
+    }
+  },
+  {
+    "time": 1788807521360,
+    "hash": "0xcc038b895da835c0cd7d0428c300cd010100a36ef8ab54926fcc36dc1cac0fab",
+    "delta": {
+      "type": "send",
+      "user": "0x4384d99036cd98a7034d95557cc58ccde3767294",
+      "destination": "0x1baabb04529d43a73232b713c0fe471f7c7334d5",
+      "sourceDex": "spot",
+      "destinationDex": "spot",
+      "token": "USDC",
+      "amount": "10.0",
+      "usdcValue": "10.0",
+      "fee": "0.0",
+      "nativeTokenFee": "0.0",
+      "nonce": 1788807520678,
+      "feeToken": ""
+    }
+  }
+]

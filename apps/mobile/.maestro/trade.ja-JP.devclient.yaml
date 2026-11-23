@@ -1,0 +1,17 @@
+# dev-client 日语 Trade 只读装配 flow；直接进入 Trade，覆盖 active-market 首次种子。
+name: 日语 Trade 交易表单可见
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.market-data.observe
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: observe-trade-shell-ja-jp
+  SIGLA_PLATFORM: mobile
+---
+- openLink: "sigla-testnet://trade"
+- extendedWaitUntil:
+    visible: "オーダーブック"
+    timeout: 30000
+- assertVisible: "買い／ロング"
+- assertVisible: "売り／ショート"
+- assertVisible: "最良"
+- takeScreenshot: 01-trade-ja-jp

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Skeleton</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<span aria-hidden="true" style="{{ style }}"></span>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "Skeleton", "props": {"animated": "boolean", "matchText": ["caption", "label", "body", "title", "title-lg", "headline", "display-sm", "display", "display-lg"], "radius": ["xs", "sm", "md", "lg", "xl", "card", "sheet", "full"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"width": {"editor": "text", "default": "128px"}, "height": {"editor": "int", "default": 16, "min": 1, "max": 200}, "matchText": {"editor": "enum", "options": ["", "caption", "label", "body", "title", "title-lg", "headline", "display-sm", "display", "display-lg"], "default": ""}, "radius": {"editor": "enum", "options": ["xs", "sm", "md", "lg", "xl", "card", "sheet", "full"], "default": "xs"}, "animated": {"editor": "boolean", "default": true}, "$preview": {"width": 128, "height": 16}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/primitives/skeleton/Skeleton.tsx — bg-fill-2 色块（半透明，叠在页面底与卡片上都显形，ADR-0195）；
+    // App 里尺寸 / 圆角无默认值，照就绪态逐块排（className）；canvas 的默认值只是样例；matchText = 就绪态那行字的字号档，高度取该档行高。
+    // animated：App 里脉冲 opacity 1 → 0.5（2s），false = 静态占位；canvas 画静帧，两者同形
+    const RADIUS = { xs: 'var(--rad-xs)', sm: 'var(--rad-sm)', md: 'var(--rad-md)', lg: 'var(--rad-lg)', xl: 'var(--rad-xl)', card: 'var(--rad-card)', sheet: 'var(--rad-sheet)', full: 'var(--rad-full)' };
+    const RAMP = {"caption": [11, 14], "label": [12, 16], "body": [14, 18], "title": [16, 21], "title-lg": [18, 23], "headline": [20, 26], "display-sm": [24, 30], "display": [30, 36], "display-lg": [36, 44]};
+    const ramp = RAMP[this.props.matchText ?? ''];
+    return {
+      style: css({ display: 'block', 'flex-shrink': 0, width: this.props.width ?? '128px', height: (ramp ? ramp[1] : (this.props.height ?? 16)) + 'px', 'border-radius': RADIUS[this.props.radius ?? 'xs'] ?? RADIUS.xs, background: 'var(--fill-2)' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

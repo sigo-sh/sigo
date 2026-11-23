@@ -1,0 +1,1914 @@
+{
+  "label": "Order History",
+  "found": true,
+  "header": [
+    "Time",
+    "Type",
+    "Market",
+    "Direction",
+    "Size",
+    "Filled Size",
+    "Order Value",
+    "Price",
+    "Reduce Only",
+    "Trigger Conditions",
+    "TP/SL",
+    "Status",
+    "Order ID"
+  ],
+  "totalRows": 30,
+  "first30": [
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "NIL",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "7,092",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "742.11 USDC",
+        "href": null
+      },
+      {
+        "text": "0.10464",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066430",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "NIL",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "895",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "92.42 USDC",
+        "href": null
+      },
+      {
+        "text": "0.10326",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066429",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "NIL",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "1,682",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "171.82 USDC",
+        "href": null
+      },
+      {
+        "text": "0.10215",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066428",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "MET",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "2,552",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "769.73 USDC",
+        "href": null
+      },
+      {
+        "text": "0.30162",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Canceled",
+        "href": null
+      },
+      {
+        "text": "565409028701",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "MET",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "2,374",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "715.00 USDC",
+        "href": null
+      },
+      {
+        "text": "0.30118",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Canceled",
+        "href": null
+      },
+      {
+        "text": "565409028700",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "MET",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "498",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "149.78 USDC",
+        "href": null
+      },
+      {
+        "text": "0.30077",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Canceled",
+        "href": null
+      },
+      {
+        "text": "565409028698",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "MET",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "2,462",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "737.89 USDC",
+        "href": null
+      },
+      {
+        "text": "0.29971",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Canceled",
+        "href": null
+      },
+      {
+        "text": "565409028695",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "MET",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "2,377",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "713.39 USDC",
+        "href": null
+      },
+      {
+        "text": "0.30012",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Canceled",
+        "href": null
+      },
+      {
+        "text": "565409028694",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "MET",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "2,232",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "670.47 USDC",
+        "href": null
+      },
+      {
+        "text": "0.30039",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Canceled",
+        "href": null
+      },
+      {
+        "text": "565409028693",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "MET",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "668",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "200.71 USDC",
+        "href": null
+      },
+      {
+        "text": "0.30047",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Canceled",
+        "href": null
+      },
+      {
+        "text": "565409053638",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CASHCAT",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "4,013",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "659.98 USDC",
+        "href": null
+      },
+      {
+        "text": "0.16446",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066948",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CASHCAT",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "3,961",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "650.00 USDC",
+        "href": null
+      },
+      {
+        "text": "0.16410",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066947",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CASHCAT",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "1,105",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "180.06 USDC",
+        "href": null
+      },
+      {
+        "text": "0.16295",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066946",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CASHCAT",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "4,423",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "710.07 USDC",
+        "href": null
+      },
+      {
+        "text": "0.16054",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066945",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CASHCAT",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "4,780",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "769.44 USDC",
+        "href": null
+      },
+      {
+        "text": "0.16097",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066944",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CASHCAT",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "573",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "92.93 USDC",
+        "href": null
+      },
+      {
+        "text": "0.16218",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066943",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "EIGEN",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "2,642.95",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "691.66 USDC",
+        "href": null
+      },
+      {
+        "text": "0.2617",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066942",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "EIGEN",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "404.66",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "105.82 USDC",
+        "href": null
+      },
+      {
+        "text": "0.2615",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066941",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "USUAL",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "55,873.3",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "753.17 USDC",
+        "href": null
+      },
+      {
+        "text": "0.01348",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066940",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "USUAL",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "8,345.2",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "112.33 USDC",
+        "href": null
+      },
+      {
+        "text": "0.01346",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066939",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "USUAL",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "57,111.8",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "767.01 USDC",
+        "href": null
+      },
+      {
+        "text": "0.01343",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066938",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "USUAL",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "15,861.4",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "213.02 USDC",
+        "href": null
+      },
+      {
+        "text": "0.01343",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066937",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "PNUT",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "3,643.6",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "201.16 USDC",
+        "href": null
+      },
+      {
+        "text": "0.05521",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066936",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "14,241",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "709.97 USDC",
+        "href": null
+      },
+      {
+        "text": "0.049854",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066935",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "13,556",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "674.11 USDC",
+        "href": null
+      },
+      {
+        "text": "0.049728",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066934",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "4,310",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "213.03 USDC",
+        "href": null
+      },
+      {
+        "text": "0.049427",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066933",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "13,068",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "637.17 USDC",
+        "href": null
+      },
+      {
+        "text": "0.048758",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066932",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "12,972",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "634.28 USDC",
+        "href": null
+      },
+      {
+        "text": "0.048896",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066931",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "2,862",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "140.83 USDC",
+        "href": null
+      },
+      {
+        "text": "0.049207",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066930",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "ZETA",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "3,718.7",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "189.84 USDC",
+        "href": null
+      },
+      {
+        "text": "0.05105",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066929",
+        "href": null
+      }
+    ]
+  ],
+  "last5": [
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "4,310",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "213.03 USDC",
+        "href": null
+      },
+      {
+        "text": "0.049427",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066933",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "13,068",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "637.17 USDC",
+        "href": null
+      },
+      {
+        "text": "0.048758",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066932",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "12,972",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "634.28 USDC",
+        "href": null
+      },
+      {
+        "text": "0.048896",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066931",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "CHIP",
+        "href": null
+      },
+      {
+        "text": "Long",
+        "href": null
+      },
+      {
+        "text": "2,862",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "140.83 USDC",
+        "href": null
+      },
+      {
+        "text": "0.049207",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066930",
+        "href": null
+      }
+    ],
+    [
+      {
+        "text": "10/5/2026 - 10:58:41",
+        "href": null
+      },
+      {
+        "text": "Limit",
+        "href": null
+      },
+      {
+        "text": "ZETA",
+        "href": null
+      },
+      {
+        "text": "Short",
+        "href": null
+      },
+      {
+        "text": "3,718.7",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "189.84 USDC",
+        "href": null
+      },
+      {
+        "text": "0.05105",
+        "href": null
+      },
+      {
+        "text": "No",
+        "href": null
+      },
+      {
+        "text": "N/A",
+        "href": null
+      },
+      {
+        "text": "--",
+        "href": null
+      },
+      {
+        "text": "Open",
+        "href": null
+      },
+      {
+        "text": "565409066929",
+        "href": null
+      }
+    ]
+  ]
+}

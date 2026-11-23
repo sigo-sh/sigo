@@ -1,0 +1,65 @@
+
+ ⛅️ wrangler 4.148.0 (update available 4.158.0)
+───────────────────────────────────────────────
+
+
+
+
+
+
+
+
+
+What's Next?
+  View a summary of image vulnerabilities and recommendations → docker scout quickview
+
+
+
+
+
+
+
+
+
+What's Next?
+  View a summary of image vulnerabilities and recommendations → docker scout quickview
+Login Succeeded
+Image does not exist remotely, pushing: registry.cloudflare.com/<ACCOUNT_ID>/sigla-spike-computer-spikeowner-browser:wrangler-mw7uty46
+Untagged: sigla-spike-computer-spikeowner-browser:wrangler-mw7uty46
+The push refers to repository [registry.cloudflare.com/<ACCOUNT_ID>/sigla-spike-computer-spikeowner-browser]
+b4d8149d1536: Preparing
+604ab9719a2f: Preparing
+dd57f90311a2: Preparing
+b4d8149d1536: Pushed
+dd57f90311a2: Pushed
+604ab9719a2f: Pushed
+wrangler-mw7uty46: digest: sha256:1eded2e4dea41ed17d35d119ac9e1b9b378ac97ac08775f80ca2fb6f6b6e1c23 size: 949
+Login Succeeded
+Image does not exist remotely, pushing: registry.cloudflare.com/<ACCOUNT_ID>/sigla-spike-computer-spikeowner-desktop:wrangler-mw7utzay
+Untagged: sigla-spike-computer-spikeowner-desktop:wrangler-mw7utzay
+The push refers to repository [registry.cloudflare.com/<ACCOUNT_ID>/sigla-spike-computer-spikeowner-desktop]
+b4d8149d1536: Preparing
+4d387e384089: Preparing
+dd57f90311a2: Preparing
+b4d8149d1536: Layer already exists
+dd57f90311a2: Layer already exists
+4d387e384089: Pushed
+wrangler-mw7utzay: digest: sha256:9d19298bc8b9210b97f7a1da29fca0c872a8607c6723368c7133a47e0c4462cc size: 949
+Total Upload: 8.61 KiB / gzip: 2.90 KiB
+Worker Startup Time: 1 ms
+Your Worker has access to the following bindings:
+Binding                                             Resource                  
+env.OWNER (SpikeOwner)                              Durable Object            
+env.EGRESS (sigla-spike-computer#Egress)            Worker                    
+env.SPIKE_TOKEN ("(hidden)")                        Environment Variable      
+env.SPIKE_SECRET ("(hidden)")                       Environment Variable      
+
+The following containers are available:
+- SpikeOwner (durable_object)
+
+Uploaded sigla-spike-computer (504.88 sec)
+Deployed sigla-spike-computer triggers (0.99 sec)
+  https://sigla-spike-computer.forsigner.workers.dev
+Current Version ID: a000179a-18e7-4a60-aa11-ed2ad1048d72
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md

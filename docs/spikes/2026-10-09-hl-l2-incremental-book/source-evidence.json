@@ -1,0 +1,23 @@
+{
+  "retrievedOn": "2026-10-09",
+  "pageUrl": "https://app.hyperliquid-testnet.xyz/trade/ETH",
+  "bundleUrl": "https://app.hyperliquid-testnet.xyz/assets/config-B9nbF9py.js",
+  "sha256": "c3423553d98bbd38583acacaf2984817e0c0d60b42595b537dab57a4d4fb261c",
+  "bytes": 2146028,
+  "offsetUnit": "zero-based decoded Unicode code-point offset (Python str; not UTF-16 or byte offset)",
+  "locations": {
+    "Foe": 743748,
+    "Loe": 743935,
+    "Roe": 744075,
+    "tM": 744270,
+    "Rb": 599963,
+    "Sb": 589469,
+    "X3": 1978461,
+    "Ib": 597548,
+    "Lb": 598304,
+    "Noe": 741385,
+    "Z9": 2116279
+  },
+  "sdkVersion": "0.33.1",
+  "base": "5418850215a3d1c38f472315d25351765f7ef0a6"
+}

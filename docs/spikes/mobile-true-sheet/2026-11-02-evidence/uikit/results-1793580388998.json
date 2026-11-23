@@ -1,0 +1,238 @@
+{
+  "context": "pure-uikit-ios26.5-default",
+  "next": false,
+  "drag": false,
+  "negativeControl": false,
+  "calibration": [
+    {
+      "event": "nativeTouch:0:195,276:Optional<UIView>",
+      "time": 464548440.3991667
+    },
+    {
+      "event": "nativeTouch:3:195,276:Optional<UIView>",
+      "time": 464548495.2958334
+    },
+    {
+      "event": "targetPress",
+      "time": 464548495.5716667
+    }
+  ],
+  "results": [
+    {
+      "gapMs": 50,
+      "pass": false,
+      "closeMs": 520.1574583053589,
+      "driver": "beginMs=464549197.0970834\ndownMs=464549251.9277917,x=195.0,y=500.0,globalX=1446.0,globalY=-502.0\nupMs=464549385.8673334\ndownMs=464549441.18545836,x=195.0,y=276.0,globalX=1446.0,globalY=-726.0\nupMs=464549512.7724584\nelapsedMs=315.70425000973046",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 464548535.09612507
+        },
+        {
+          "event": "didPresent",
+          "time": 464549081.6013333
+        },
+        {
+          "time": 464549339.72737503,
+          "event": "nativeTouch:0:195,500:Optional<UIView>"
+        },
+        {
+          "time": 464549389.15445834,
+          "event": "nativeTouch:3:195,500:Optional<UIView>"
+        },
+        {
+          "event": "willDismiss",
+          "time": 464549391.13812506
+        },
+        {
+          "event": "didDismiss",
+          "time": 464549911.29558337
+        }
+      ]
+    },
+    {
+      "gapMs": 100,
+      "pass": false,
+      "closeMs": 512.5792083740234,
+      "driver": "beginMs=464550891.4949167\ndownMs=464550947.3315834,x=195.0,y=500.0,globalX=1446.0,globalY=-502.0\nupMs=464551072.50250006\ndownMs=464551181.3114167,x=195.0,y=276.0,globalX=1446.0,globalY=-726.0\nupMs=464551253.7131667\nelapsedMs=362.3140000272542",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 464550251.4576667
+        },
+        {
+          "event": "didPresent",
+          "time": 464550773.710625
+        },
+        {
+          "event": "nativeTouch:0:195,500:Optional<UIView>",
+          "time": 464551023.99308336
+        },
+        {
+          "event": "nativeTouch:3:195,500:Optional<UIView>",
+          "time": 464551075.0859167
+        },
+        {
+          "event": "willDismiss",
+          "time": 464551078.34033334
+        },
+        {
+          "event": "didDismiss",
+          "time": 464551590.9195417
+        }
+      ]
+    },
+    {
+      "gapMs": 150,
+      "pass": false,
+      "closeMs": 511.27200001478195,
+      "driver": "beginMs=464552573.1349167\ndownMs=464552628.87504166,x=195.0,y=500.0,globalX=1446.0,globalY=-502.0\nupMs=464552742.35333335\ndownMs=464552899.76675004,x=195.0,y=276.0,globalX=1446.0,globalY=-726.0\nupMs=464552973.7988334\nelapsedMs=400.74516664026305",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 464551914.84783334
+        },
+        {
+          "event": "didPresent",
+          "time": 464552434.33062506
+        },
+        {
+          "event": "nativeTouch:0:195,500:Optional<UIView>",
+          "time": 464552689.5495
+        },
+        {
+          "event": "nativeTouch:3:195,500:Optional<UIView>",
+          "time": 464552744.63850003
+        },
+        {
+          "event": "willDismiss",
+          "time": 464552746.2181667
+        },
+        {
+          "event": "didDismiss",
+          "time": 464553257.4901667
+        }
+      ]
+    },
+    {
+      "gapMs": 300,
+      "pass": false,
+      "closeMs": 507.27025002241135,
+      "driver": "beginMs=464554226.4179584\ndownMs=464554285.109875,x=195.0,y=500.0,globalX=1446.0,globalY=-502.0\nupMs=464554413.62170833\ndownMs=464554719.3479583,x=195.0,y=276.0,globalX=1446.0,globalY=-726.0\nupMs=464554792.1678334\nelapsedMs=565.8105832990259",
+      "events": [
+        {
+          "event": "willPresent",
+          "time": 464553573.3587084
+        },
+        {
+          "event": "didPresent",
+          "time": 464554090.39716667
+        },
+        {
+          "event": "nativeTouch:0:195,500:Optional<UIView>",
+          "time": 464554356.3774167
+        },
+        {
+          "event": "nativeTouch:3:195,500:Optional<UIView>",
+          "time": 464554417.71908337
+        },
+        {
+          "event": "willDismiss",
+          "time": 464554419.3724167
+        },
+        {
+          "event": "didDismiss",
+          "time": 464554926.6426667
+        }
+      ]
+    },
+    {
+      "gapMs": 500,
+      "pass": true,
+      "closeMs": 512.4229999184608,
+      "driver": "beginMs=464555884.23233336\ndownMs=464555948.10895836,x=195.0,y=500.0,globalX=1446.0,globalY=-502.0\nupMs=464556071.79158336\ndownMs=464556589.3759167,x=195.0,y=276.0,globalX=1446.0,globalY=-726.0\nupMs=464556666.0124167\nelapsedMs=781.9629166624509",
+      "events": [
+        {
+          "time": 464555243.3461667,
+          "event": "willPresent"
+        },
+        {
+          "event": "didPresent",
+          "time": 464555757.9557084
+        },
+        {
+          "event": "nativeTouch:0:195,500:Optional<UIView>",
+          "time": 464556018.1047084
+        },
+        {
+          "event": "nativeTouch:3:195,500:Optional<UIView>",
+          "time": 464556075.63512504
+        },
+        {
+          "event": "willDismiss",
+          "time": 464556077.20216674
+        },
+        {
+          "time": 464556589.62516665,
+          "event": "didDismiss"
+        },
+        {
+          "event": "nativeTouch:0:195,276:Optional<UIView>",
+          "time": 464556601.0567084
+        },
+        {
+          "event": "nativeTouch:3:195,276:Optional<UIView>",
+          "time": 464556671.46775
+        },
+        {
+          "event": "targetPress",
+          "time": 464556672.0047917
+        }
+      ]
+    },
+    {
+      "gapMs": 700,
+      "pass": true,
+      "closeMs": 511.8797916173935,
+      "driver": "beginMs=464557635.4707084\ndownMs=464557696.4397917,x=195.0,y=500.0,globalX=1446.0,globalY=-502.0\nupMs=464557823.17183334\ndownMs=464558529.73845834,x=195.0,y=276.0,globalX=1446.0,globalY=-726.0\nupMs=464558604.8017917\nelapsedMs=969.4295833469369",
+      "events": [
+        {
+          "time": 464556989.2989167,
+          "event": "willPresent"
+        },
+        {
+          "event": "didPresent",
+          "time": 464557500.0067084
+        },
+        {
+          "event": "nativeTouch:0:195,500:Optional<UIView>",
+          "time": 464557772.64383334
+        },
+        {
+          "event": "nativeTouch:3:195,500:Optional<UIView>",
+          "time": 464557825.03504175
+        },
+        {
+          "event": "willDismiss",
+          "time": 464557826.53083336
+        },
+        {
+          "time": 464558338.410625,
+          "event": "didDismiss"
+        },
+        {
+          "event": "nativeTouch:0:195,276:Optional<UIView>",
+          "time": 464558538.665125
+        },
+        {
+          "event": "nativeTouch:3:195,276:Optional<UIView>",
+          "time": 464558606.40425
+        },
+        {
+          "event": "targetPress",
+          "time": 464558606.52150005
+        }
+      ]
+    }
+  ]
+}

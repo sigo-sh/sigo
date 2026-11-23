@@ -1,0 +1,272 @@
+# dev-client 四类独立条件单确认面；只到确认摘要，不点击最终提交。
+name: 四类条件单确认
+appId: pro.sigla.mobile.testnet
+env:
+  SIGLA_CAPABILITY: perps.order.estimate
+  SIGLA_EVIDENCE_KIND: mobileJourney
+  SIGLA_SCENARIOS: review-trigger-order-types
+  SIGLA_PLATFORM: mobile
+---
+- runFlow: subflows/trade-order-setup.yaml
+
+# Stop Limit
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopLimit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopLimit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Stop Limit.*"
+- tapOn:
+    id: "order-trigger-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "3000"
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "3000"
+- tapOn:
+    id: "order-size-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "0.01"
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopLimit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopLimit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: 21-stop-limit-confirm
+# 点顶部空白关掉确认 sheet（＝取消本笔），绝不点 Confirm。
+# 必须等 sheet 入场动画走完再点：动画中点下去会穿到行情头上，把 metric 详情 sheet 顶出来。
+- waitForAnimationToEnd
+- tapOn:
+    point: "50%,10%"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 5000
+- waitForAnimationToEnd
+
+# Stop Market（沿用合法 stop trigger 与 size）
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-stopMarket"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-stopMarket"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Stop Market.*"
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: 22-stop-market-confirm
+# 点顶部空白关掉确认 sheet（＝取消本笔），绝不点 Confirm。
+# 必须等 sheet 入场动画走完再点：动画中点下去会穿到行情头上，把 metric 详情 sheet 顶出来。
+- waitForAnimationToEnd
+- tapOn:
+    point: "50%,10%"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 5000
+- waitForAnimationToEnd
+
+# Take Profit Limit
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-takeLimit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-takeLimit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Take Limit.*"
+- tapOn:
+    id: "order-trigger-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "2000"
+- tapOn:
+    id: "order-price-input"
+    point: "90%,50%"
+- eraseText: 20
+- inputText: "2000"
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-takeLimit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-takeLimit"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: 23-take-limit-confirm
+# 点顶部空白关掉确认 sheet（＝取消本笔），绝不点 Confirm。
+# 必须等 sheet 入场动画走完再点：动画中点下去会穿到行情头上，把 metric 详情 sheet 顶出来。
+- waitForAnimationToEnd
+- tapOn:
+    point: "50%,10%"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-confirm-sheet"
+    timeout: 5000
+- waitForAnimationToEnd
+
+# Take Profit Market（沿用合法 take trigger 与 size）
+- scrollUntilVisible:
+    element:
+      id: "order-type-trigger"
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: "order-type-trigger"
+- extendedWaitUntil:
+    visible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "order-type-takeMarket"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-type-takeMarket"
+- extendedWaitUntil:
+    notVisible:
+      id: "order-type-sheet"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "order-type-trigger"
+    text: ".*Take Market.*"
+- scrollUntilVisible:
+    element:
+      id: "order-submit"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "order-submit"
+- extendedWaitUntil:
+    visible:
+      id: "order-confirm-sheet"
+    timeout: 10000
+- takeScreenshot: 24-take-market-confirm

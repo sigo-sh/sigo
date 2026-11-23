@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Callout</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div role="{{ role }}" style="{{ box }}"><dc-import name="MobileIcon" icon-name="{{ icon }}" size="16" color="{{ iconColor }}" hint-size="16px,16px"></dc-import><span style="{{ col }}"><sc-if value="{{ hasTitle }}" hint-placeholder-val="{{ true }}"><span style="font-weight: 700">{{ title }}</span></sc-if><span>{{ body }}</span><sc-if value="{{ hasFooterRow }}" hint-placeholder-val="{{ false }}"><span style="{{ footerStyle }}"><span style="flex: 1; min-width: 0">{{ footer }}</span><sc-if value="{{ hasAction }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileButton" variant="surface" size="small" label="{{ action }}" hint-size="80px,28px"></dc-import></sc-if></span></sc-if></span><sc-if value="{{ dismiss }}" hint-placeholder-val="{{ false }}"><dc-import name="MobileIconButton" icon="close" size="28" tone="muted" label="Dismiss" hint-size="28px,28px"></dc-import></sc-if></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "Callout", "props": {"alert": "boolean", "align": ["start", "center"], "dismiss": "boolean", "size": ["sm", "md"], "tone": ["short", "warning", "info", "neutral"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"tone": {"editor": "enum", "options": ["short", "warning", "info", "neutral"], "default": "warning"}, "title": {"editor": "text", "default": "Backup out of date"}, "body": {"editor": "text", "default": "1 account is not in your iCloud backup."}, "size": {"editor": "enum", "options": ["sm", "md"], "default": "sm"}, "dismiss": {"editor": "boolean", "default": false}, "footer": {"editor": "text", "default": ""}, "action": {"editor": "text", "default": ""}, "align": {"editor": "enum", "options": ["start", "center"], "default": "start"}, "alert": {"editor": "boolean", "default": false}, "$preview": {"width": 360, "height": 60}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/patterns/callout/Callout.tsx
+    const TONE = { short: ['var(--short-wash)', 'var(--short)', 'alert-circle-outline', 'var(--short)'], warning: ['color-mix(in oklch, var(--warning) 10%, transparent)', 'var(--warning)', 'warning-outline', 'var(--warning)'], info: ['color-mix(in oklch, var(--info) 10%, transparent)', 'var(--info)', 'information-circle-outline', 'var(--info)'], neutral: ['var(--fill-2)', 'var(--muted-foreground)', 'information-circle-outline', 'var(--text-3)'] };
+    const [bg, fg, icon, iconColor] = TONE[this.props.tone ?? 'warning'] ?? TONE.warning;
+    const md = this.props.size === 'md';
+    const title = this.props.title ?? 'Backup out of date';
+    // footer = 正文下方的非文字内容（App 传 ReactNode，mt 3.5）：稿以一行文字示意，action = footer 里右侧的小号 surface 按钮（如防突袭横幅的 Turn off）；
+    // align=center 文字居中；alert = 出现即播报（读屏角色 alert，视觉不变）
+    const footer = this.props.footer ?? '';
+    const action = this.props.action ?? '';
+    return {
+      role: this.props.alert ? 'alert' : 'note', footer, action, hasAction: !!action, hasFooterRow: !!footer || !!action,
+      footerStyle: css({ 'margin-top': '3.5px', display: 'flex', 'align-items': 'center', gap: '8px' }),
+      title, hasTitle: !!title, body: this.props.body ?? '1 account is not in your iCloud backup.', icon, iconColor, dismiss: !!this.props.dismiss,
+      box: css({ display: 'flex', 'align-items': 'flex-start', gap: '7px', padding: '8.75px ' + (this.props.dismiss ? '3.5px' : '10.5px') + ' 8.75px 10.5px', 'border-radius': '14px', background: bg, color: fg, 'text-align': this.props.align === 'center' ? 'center' : 'left', 'font-family': SANS, 'font-size': md ? '14px' : '12px', 'line-height': md ? '18px' : '16px' }),
+      col: css({ flex: 1, 'min-width': 0, display: 'flex', 'flex-direction': 'column', gap: '3.5px' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

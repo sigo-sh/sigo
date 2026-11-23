@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · HoldButton</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="{{ wrap }}"><dc-import name="MobileButton" label="{{ label }}" variant="{{ variant }}" size="{{ size }}" full="{{ full }}" disabled="{{ disabled }}" loading="{{ loading }}" left-icon="{{ leftIcon }}" right-icon="{{ rightIcon }}" hint-size="{{ hintSize }}"></dc-import><sc-if value="{{ showProgress }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="{{ clip }}"><span style="{{ fill }}"></span></span></sc-if></div>
+</x-dc>
+<script type="application/json" data-kit-contract>{"export": "HoldButton", "props": {"disabled": "boolean", "full": "boolean", "leftIcon": "IconName", "loading": "boolean", "rightIcon": "IconName", "size": ["small", "regular", "large"], "variant": ["accent", "up", "down", "surface", "ghost", "danger", "link"]}}</script>
+<script type="text/x-dc" data-dc-script data-props='{"label": {"editor": "text", "default": "Hold to Market Close"}, "variant": {"editor": "enum", "options": ["accent", "up", "down", "surface", "ghost", "danger", "link"], "default": "down"}, "size": {"editor": "enum", "options": ["small", "regular", "large"], "default": "large"}, "full": {"editor": "boolean", "default": true}, "progress": {"editor": "range", "default": 50, "min": 0, "max": 100, "step": 1}, "disabled": {"editor": "boolean", "default": false}, "loading": {"editor": "boolean", "default": false}, "leftIcon": {"editor": "enum", "options": ["", "arrow-back", "close", "chevron-down", "chevron-expand", "chevron-forward", "search", "information-circle-outline", "alert-circle-outline", "warning-outline", "checkmark", "checkmark-circle", "ellipsis-horizontal", "notifications-outline", "notifications-off-outline", "swap-horizontal", "copy-outline", "add", "time-outline", "eye-outline", "share-outline", "wallet-outline", "settings-outline", "star", "people-outline", "person-circle-outline", "download-outline", "alarm-outline", "create-outline", "chatbubbles-outline", "reader-outline", "alert-circle", "ellipse-outline", "logo-bitcoin", "layers-outline", "hardware-chip-outline", "open-outline", "cloud-outline", "cloud-offline-outline", "document-text-outline", "shield-checkmark-outline", "key-outline", "arrow-down", "arrow-up", "swap-vertical", "eye-off-outline", "pencil", "trash-outline", "lock-closed-outline", "ellipsis-vertical", "scan-outline", "qr-code-outline", "tab-bot", "tab-trade", "stop", "file-tray-outline", "options-outline", "stats-chart-outline", "trending-up-outline", "sparkles", "chart.line.uptrend.xyaxis.circle.fill", "arrow.left.arrow.right.circle.fill", "safari.fill", "arrow-undo-outline", "pin", "pin-outline", "add-circle-outline", "remove-circle-outline", "laptop-outline", "phone-portrait-outline", "close-circle-outline", "globe-outline", "folder-open-outline", "ban-outline", "timer-outline", "terminal-outline", "checkmark-circle-outline", "person.crop.circle.fill"], "default": ""}, "rightIcon": {"editor": "enum", "options": ["", "arrow-back", "close", "chevron-down", "chevron-expand", "chevron-forward", "search", "information-circle-outline", "alert-circle-outline", "warning-outline", "checkmark", "checkmark-circle", "ellipsis-horizontal", "notifications-outline", "notifications-off-outline", "swap-horizontal", "copy-outline", "add", "time-outline", "eye-outline", "share-outline", "wallet-outline", "settings-outline", "star", "people-outline", "person-circle-outline", "download-outline", "alarm-outline", "create-outline", "chatbubbles-outline", "reader-outline", "alert-circle", "ellipse-outline", "logo-bitcoin", "layers-outline", "hardware-chip-outline", "open-outline", "cloud-outline", "cloud-offline-outline", "document-text-outline", "shield-checkmark-outline", "key-outline", "arrow-down", "arrow-up", "swap-vertical", "eye-off-outline", "pencil", "trash-outline", "lock-closed-outline", "ellipsis-vertical", "scan-outline", "qr-code-outline", "tab-bot", "tab-trade", "stop", "file-tray-outline", "options-outline", "stats-chart-outline", "trending-up-outline", "sparkles", "chart.line.uptrend.xyaxis.circle.fill", "arrow.left.arrow.right.circle.fill", "safari.fill", "arrow-undo-outline", "pin", "pin-outline", "add-circle-outline", "remove-circle-outline", "laptop-outline", "phone-portrait-outline", "close-circle-outline", "globe-outline", "folder-open-outline", "ban-outline", "timer-outline", "terminal-outline", "checkmark-circle-outline", "person.crop.circle.fill"], "default": ""}, "$preview": {"width": 370, "height": 51}}'>
+const SANS = '"Hanken Grotesk", system-ui, sans-serif';
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
+// 圆角三类（ADR-0203 决策 5）：固定高度控件 capsule = h/2；容器与输入外壳取 rad 具名档 token
+const capsule = (h) => h / 2;
+// iOS 27 实测尺寸与按钮三档高（design-tokens 生成，同 canvas 的 --ios-* / --control-mobile-*）
+const IOS = {"hit-target": 44, "bar-height": 54, "bar-height-large": 106, "bar-button": 44, "bar-edge": 16, "toggle-width": 63, "toggle-height": 28, "toggle-thumb-width": 37, "toggle-thumb-inset": 2, "toggle-layout-width": 61, "segmented-track": 32, "segmented-thumb": 28, "segmented-layout": 31, "slider-layout": 31, "slider-track": 6, "slider-thumb-width": 37, "slider-thumb-height": 24, "search-field": 44, "grouped-radius": 26, "sheet-radius": 38, "sheet-radius-bottom": 54, "sheet-inset": 8, "sheet-large-top": 62, "grabber-width": 60, "grabber-height": 4, "menu-width": 250, "menu-row": 42, "menu-padding": 10, "menu-radius": 34, "tab-bar-height": 62, "tab-bar-inset": 21};
+const CTL = {"small": 28, "regular": 34.33, "large": 50.33};
+const css = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => k + ': ' + v).join('; ');
+class Component extends DCLogic {
+  renderVals() {
+    // apps/mobile/src/ui/patterns/hold-button/HoldButton.tsx — 长按确认：外观即 Button，按住期间叠一层 on-fill 25% 填充从左推进到满；无单击提交。
+    // 计时口径归调用方（@berth/trade-settings 的 useHoldToConfirm，与 web 共用），canvas 只画进度静帧：progress 0–100（App 收 0 → 1）。
+    // loading 透传给 Button（转圈 + 按不动）并收起进度层。胶囊裁切只挂在进度层自己的裁剪窗上，外层不裁——外层一裁 Button 的 hitSlop
+    // 就失效，small / regular 档命中区缩回视觉高（ADR-0203 决策 5 的 44，BERTH-1717 同票改代码）
+    const SIZE = {"small": [28, 12, 16, 4], "regular": [34.33, 14, 18, 6], "large": [50.33, 16, 21, 8]};
+    const size = SIZE[this.props.size] ? this.props.size : 'large';
+    const h = SIZE[size][0];
+    const full = this.props.full ?? true;
+    const loading = !!this.props.loading;
+    const p = Math.min(100, Math.max(0, this.props.progress ?? 50));
+    return {
+      label: this.props.label ?? 'Hold to Market Close', leftIcon: this.props.leftIcon ?? '', rightIcon: this.props.rightIcon ?? '', variant: this.props.variant ?? 'down', size, full, disabled: !!this.props.disabled, loading,
+      hintSize: (full ? '100%' : '160px') + ',' + h + 'px', showProgress: !loading,
+      wrap: css({ position: 'relative', display: full ? 'flex' : 'inline-flex', 'flex-direction': 'column', width: full ? '100%' : undefined }),
+      clip: css({ position: 'absolute', inset: 0, overflow: 'hidden', 'border-radius': capsule(h) + 'px', 'pointer-events': 'none' }),
+      fill: css({ position: 'absolute', top: 0, bottom: 0, left: 0, width: p + '%', background: 'color-mix(in oklch, var(--on-fill) 25%, transparent)' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

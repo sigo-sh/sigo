@@ -1,0 +1,54 @@
+{
+  "status": 200,
+  "loader": {
+    "afterBurn": 0,
+    "afterSchedulerWait20": 20,
+    "x": 99999997.57602897
+  },
+  "guest": {
+    "top": {
+      "date": 0,
+      "perf": 0
+    },
+    "t0": {
+      "date": 1793509951976,
+      "perf": 1793509951976
+    },
+    "t1": {
+      "date": 1793509951976,
+      "perf": 1793509951976
+    },
+    "t2": {
+      "date": 1793509951996,
+      "perf": 1793509951996
+    },
+    "t3": {
+      "date": 1793509952016,
+      "perf": 1793509952016
+    },
+    "t4": {
+      "date": 1793509952016,
+      "perf": 1793509952016
+    },
+    "deltas": {
+      "afterBurn": {
+        "date": 0,
+        "perf": 0
+      },
+      "afterSchedulerWait20": {
+        "date": 20,
+        "perf": 20
+      },
+      "afterSetTimeout20": {
+        "date": 20,
+        "perf": 20
+      },
+      "afterMicrotask": {
+        "date": 0,
+        "perf": 0
+      }
+    }
+  },
+  "clientWallMs": 1726,
+  "at": "2026-11-01T05:12:31.034Z"
+}

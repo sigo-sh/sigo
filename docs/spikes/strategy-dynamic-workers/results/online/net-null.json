@@ -1,0 +1,42 @@
+{
+  "status": 200,
+  "outbound": "null",
+  "result": {
+    "fetchHttps": {
+      "ok": false,
+      "error": {
+        "name": "Error",
+        "ctor": "Error",
+        "message": "This worker is not permitted to access the internet via global functions like fetch(). It must use capabilities (such as bindings in 'env') to talk to the outside world."
+      }
+    },
+    "fetchHttp": {
+      "ok": false,
+      "error": {
+        "name": "Error",
+        "ctor": "Error",
+        "message": "This worker is not permitted to access the internet via global functions like fetch(). It must use capabilities (such as bindings in 'env') to talk to the outside world."
+      }
+    },
+    "connectTcp443": {
+      "ok": false,
+      "phase": "sync",
+      "error": {
+        "name": "Error",
+        "ctor": "Error",
+        "message": "This worker is not permitted to access the internet via global functions like fetch(). It must use capabilities (such as bindings in 'env') to talk to the outside world."
+      }
+    },
+    "connectTcp80": {
+      "ok": false,
+      "phase": "sync",
+      "error": {
+        "name": "Error",
+        "ctor": "Error",
+        "message": "This worker is not permitted to access the internet via global functions like fetch(). It must use capabilities (such as bindings in 'env') to talk to the outside world."
+      }
+    }
+  },
+  "clientWallMs": 803,
+  "at": "2026-11-01T05:12:29.952Z"
+}

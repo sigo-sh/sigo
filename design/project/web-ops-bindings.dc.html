@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Ops · Bindings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 运营台绑定编辑（BERTH-2317 第 3 批；PRD BERTH-2286 §H-6，ADR-0280 §1 / §2 / §3 / §5，ADR-0283 §5 / §7）：
+     按市场或群键查 → 命中的每个自动群一张卡：群头（名 / 群键 / 生命周期 / 标识 / 成员）+ 该群的市场绑定表（market_ref、来源 auto / operator、绑定时间、可交易）。
+     三个写动作（lead+，侧栏 Auto groups › Bindings 本来只对 lead+ 可见）：
+       Move to group（改绑）= 勾选的市场改指一个已有群键；源群因此没有市场了 = 等同合并（归档 + 跳转）。
+       Split（拆分）= 勾选的市场改指一个新群键；新群先是虚群，有人加入（或运营动作）时按模板落地；非锚群键不默认挂 official（ADR-0280 §6）。
+       Merge into（合并 A → B）= A 的全部绑定改指 B + 归档 A + A 的群头「Moved to B」；不搬历史、不迁成员（ADR-0280 §3，PRD Out of Scope）。
+     执行前弹窗里现算预览：哪些市场从哪到哪、每个受影响的群会怎样。同名 spot / HIP-3 不自动并入锚群（ADR-0280 §2），卡上标出原因，合并由运营决定；
+     recurring outcome 按系列一群（ADR-0280 §2），单期市场不能单独挪，勾选框禁用。
+     虚群的绑定可直接改（2317 第 3 批裁决 2：市场绑定是 D1 权威）：运营写 source=operator 绑定、不落地，预览写明 group stays virtual until someone joins。outcome 不并入 asset 群（跨来源拒绝）。
+     写动作必填备注，记 D1 ops_audit（ADR-0283 §7）。 -->
+<div class="type-body" data-theme="{{ theme }}" style="height:100vh;display:flex;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <dc-import name="web-ops-sidebar" theme="{{ theme }}" role="{{ role }}" active="bindings" hint-size="224px,100%"></dc-import>
+  <main style="position:relative;flex:1;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-surface);background:var(--card);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px var(--card-edge)">
+    <div style="position:relative;flex-shrink:0">
+      <x-import component-from-global-scope="Berth.PageHeader" title="Bindings" hint-size="100%,48px"></x-import>
+      <div style="position:absolute;top:0;right:var(--page-x);height:var(--page-header-h);display:flex;align-items:center"><dc-import name="web-ops-identity" theme="{{ theme }}" role="{{ role }}" hint-size="200px,32px"></dc-import></div>
+    </div>
+
+    <!-- 查询 -->
+    <div style="flex-shrink:0;display:flex;align-items:center;gap:12px;padding:4px var(--page-x) 12px">
+      <div style="width:440px">
+        <x-import component-from-global-scope="Berth.Input" type="search" value="{{ query }}" on-change="{{ onQuery }}" placeholder="Market or group key, e.g. BTC, perp:xyz:TSLA, asset:HYPE" aria-label="Market or group key" variant="inside" size="md" left-icon="{{ searchIcon }}" hint-size="100%,34px"></x-import>
+      </div>
+      <span class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">Shows every group the matching markets are bound to.</span>
+    </div>
+
+    <!-- 勾选后的动作条 -->
+    <sc-if value="{{ selBar }}" hint-placeholder-val="{{ true }}">
+      <div style="flex-shrink:0;display:flex;align-items:center;gap:8px;margin:0 var(--page-x) 12px;padding:6px 6px 6px 12px;border-radius:var(--radius-container);background:var(--fill-3);box-shadow:inset 0 0 0 1px var(--hair)">
+        <span class="type-label" style="flex:1;min-width:0;font-weight:500">{{ selBar }}</span>
+        <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ askRebind }}" hint-size="132px,28px">Move to group…</x-import>
+        <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ askSplit }}" hint-size="148px,28px">Split into new group…</x-import>
+        <x-import component-from-global-scope="Berth.Button" type="button" variant="ghost" size="sm" onClick="{{ clearSel }}" hint-size="56px,28px">Clear</x-import>
+      </div>
+    </sc-if>
+
+    <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto;border-top:1px solid var(--hair);padding:16px var(--page-x) 32px;display:flex;flex-direction:column;gap:16px">
+      <sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+      <section aria-label="{{ g.name }}" style="flex-shrink:0;display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+        <!-- 群头 -->
+        <div style="display:flex;align-items:center;gap:12px;padding:12px var(--panel-p)">
+          <span aria-hidden="true" class="type-caption" style="width:32px;height:32px;flex-shrink:0;border-radius:calc(var(--radius-container) - 3px);display:flex;align-items:center;justify-content:center;background:{{ g.avatar }};color:var(--on-fill);font-weight:600">{{ g.initials }}</span>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+            <span style="display:flex;align-items:center;gap:8px;min-width:0">
+              <a href="web-ops-group.dc.html" class="type-body" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" style-hover="text-decoration:underline">{{ g.name }}</a>
+              <span class="type-caption" style="flex-shrink:0;padding:1px 8px;border-radius:var(--radius-full);background:{{ g.stBg }};color:{{ g.stFg }};font-weight:500;white-space:nowrap">{{ g.status }}</span>
+              <sc-for list="{{ g.labels }}" as="l" hint-placeholder-count="1"><span class="type-caption" style="flex-shrink:0;padding:1px 8px;border-radius:var(--radius-full);background:{{ l.bg }};color:{{ l.fg }};font-weight:500;white-space:nowrap">{{ l.t }}</span></sc-for>
+            </span>
+            <span class="type-caption" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)"><span style="font-family:var(--font-mono)">{{ g.key }}</span> · {{ g.meta }}</span>
+          </span>
+          <sc-if value="{{ g.merge }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ g.merge }}" hint-size="120px,28px">Merge into…</x-import></sc-if>
+        </div>
+        <!-- 为什么没自动并入锚群 / 系列规则 -->
+        <sc-if value="{{ g.note }}" hint-placeholder-val="{{ false }}">
+          <div role="note" class="type-caption" style="display:flex;gap:8px;margin:0 var(--panel-p) 12px;padding:8px 10px;border-radius:calc(var(--radius-container) - 3px);background:{{ g.noteBg }}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;margin-top:1px;color:{{ g.noteFg }}"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01"></path></svg>
+            <span>{{ g.note }}</span>
+          </div>
+        </sc-if>
+        <!-- 绑定表 -->
+        <div role="table" aria-label="{{ g.tableLabel }}">
+          <div role="row" class="type-caption" style="display:grid;grid-template-columns:{{ cols }};column-gap:16px;align-items:center;min-height:var(--row-dense);padding:0 var(--panel-p);color:var(--muted-foreground);box-shadow:inset 0 1px 0 var(--hair), inset 0 -1px 0 var(--hair);background:var(--fill-3)">
+            <span role="columnheader"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Select</span></span><span role="columnheader">Market</span><span role="columnheader">Market ref</span><span role="columnheader">Source</span><span role="columnheader">Bound</span><span role="columnheader">Trading</span>
+          </div>
+          <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="2">
+          <div role="row" style="display:grid;grid-template-columns:{{ cols }};column-gap:16px;align-items:center;min-height:var(--row);padding:4px var(--panel-p);box-sizing:border-box;box-shadow:{{ r.divider }};background:{{ r.bg }}">
+            <span role="cell" style="display:flex;align-items:center"><x-import component-from-global-scope="Berth.Checkbox" checked="{{ r.on }}" disabled="{{ r.locked }}" on-checked-change="{{ r.toggle }}" aria-label="{{ r.checkLabel }}" hint-size="16px,16px"></x-import></span>
+            <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:1px"><span class="type-label" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.market }}</span><span class="type-caption" style="color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.kind }}</span></span>
+            <span role="cell" class="type-label" title="{{ r.ref }}" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);color:var(--muted-foreground)">{{ r.ref }}</span>
+            <span role="cell" class="type-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.source }}</span>
+            <span role="cell" class="type-label" style="color:var(--muted-foreground);white-space:nowrap">{{ r.bound }}</span>
+            <span role="cell" class="type-label" style="color:{{ r.tradeFg }};white-space:nowrap">{{ r.trade }}</span>
+          </div>
+          </sc-for>
+        </div>
+      </section>
+      </sc-for>
+      <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:80px 0">
+          <x-import component-from-global-scope="Berth.EmptyState" icon="{{ emptyIcon }}" hint-size="100%,120px"><span style="display:flex;flex-direction:column;align-items:center;gap:4px"><span class="type-body" style="font-weight:500">Find a market or group</span><span class="type-label" style="color:var(--muted-foreground)">Bindings decide which group each tradable market opens. Only operators change them after a group is created.</span></span></x-import>
+        </div>
+      </sc-if>
+      <sc-if value="{{ hasGroups }}" hint-placeholder-val="{{ true }}">
+        <span class="type-caption" style="flex-shrink:0;color:var(--muted-foreground)">Auto bindings were resolved when the group was created and don’t follow later HL metadata changes. Changes here take effect right away and go to the ops audit.</span>
+      </sc-if>
+    </div>
+
+    <!-- 确认弹窗：表单 + 现算预览 + 必填备注 -->
+    <sc-if value="{{ dlg }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--scrim)">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="ops-bind-dlg-title" data-level="elevated" style="width:600px;max-height:calc(100% - 32px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:var(--radius-surface);background:var(--modal);box-shadow:var(--elevation-modal), 0 0 0 1px var(--overlay-ring)">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <h3 id="ops-bind-dlg-title" class="type-title" style="margin:0;font-weight:600">{{ dlg.title }}</h3>
+          <p class="type-body-lg" style="margin:0;color:var(--muted-foreground)">{{ dlg.body }}</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label for="ops-bind-target" class="type-label" style="font-weight:500">{{ dlg.targetLabel }}</label>
+          <x-import component-from-global-scope="Berth.Input" id="ops-bind-target" type="text" value="{{ dlg.target }}" aria-invalid="{{ dlg.invalid }}" aria-label="{{ dlg.targetLabel }}" class-name="font-mono" hint-size="100%,34px"></x-import>
+          <sc-if value="{{ dlg.error }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">{{ dlg.error }}</span></sc-if>
+          <sc-if value="{{ dlg.resolved }}" hint-placeholder-val="{{ true }}"><span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.resolved }}</span></sc-if>
+        </div>
+
+        <sc-if value="{{ dlg.showPreview }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <span class="type-label" style="font-weight:600">Preview</span>
+          <div role="table" aria-label="Markets that move" style="display:flex;flex-direction:column;border-radius:var(--radius-container);box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden">
+            <div role="row" class="type-caption" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 16px minmax(0,1fr);column-gap:12px;align-items:center;min-height:var(--row-dense);padding:0 12px;color:var(--muted-foreground);box-shadow:inset 0 -1px 0 var(--hair)"><span role="columnheader">{{ dlg.marketsHead }}</span><span role="columnheader">From</span><span role="columnheader"></span><span role="columnheader">To</span></div>
+            <sc-for list="{{ dlg.moves }}" as="m" hint-placeholder-count="1">
+            <div role="row" class="type-label" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 16px minmax(0,1fr);column-gap:12px;align-items:center;min-height:var(--row);padding:4px 12px;box-sizing:border-box">
+              <span role="cell" style="min-width:0;display:flex;flex-direction:column;gap:1px"><span style="font-weight:500">{{ m.market }}</span><span class="type-caption" style="font-family:var(--font-mono);color:var(--muted-foreground);overflow-wrap:anywhere">{{ m.ref }}</span></span>
+              <span role="cell" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)">{{ m.from }}</span>
+              <span role="cell" aria-hidden="true" style="color:var(--muted-foreground)">→</span>
+              <span role="cell" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">{{ m.to }}</span>
+            </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <sc-for list="{{ dlg.effects }}" as="e" hint-placeholder-count="2">
+            <div style="display:flex;gap:10px;padding:10px 12px;border-radius:var(--radius-container);background:var(--fill-3)">
+              <span class="type-caption" style="flex-shrink:0;height:fit-content;padding:1px 8px;border-radius:var(--radius-full);background:{{ e.pillBg }};color:{{ e.pillFg }};font-weight:500;white-space:nowrap">{{ e.pill }}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="type-label" style="font-weight:600">{{ e.group }} <span class="type-caption" style="font-family:var(--font-mono);font-weight:400;color:var(--muted-foreground)">{{ e.key }}</span></span><span class="type-caption" style="color:var(--muted-foreground)">{{ e.body }}</span></span>
+            </div>
+            </sc-for>
+          </div>
+        </div>
+        </sc-if>
+
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label for="ops-bind-note" class="type-label" style="font-weight:500">Note</label>
+          <x-import component-from-global-scope="Berth.Textarea" id="ops-bind-note" value="{{ note }}" on-change="{{ onNote }}" aria-invalid="{{ noteInvalid }}" placeholder="Why? This goes into the ops audit." rows="2" hint-size="100%,60px"></x-import>
+          <sc-if value="{{ noteError }}" hint-placeholder-val="{{ false }}"><span role="alert" class="type-caption" style="color:var(--destructive)">Add a note before you confirm.</span></sc-if>
+        </div>
+        <span class="type-caption" style="color:var(--muted-foreground)">{{ dlg.foot }}</span>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="outline" size="sm" onClick="{{ closeDlg }}" hint-size="72px,28px">Cancel</x-import>
+          <x-import component-from-global-scope="Berth.Button" type="button" variant="primary" size="sm" disabled="{{ dlg.invalid }}" onClick="{{ confirm }}" hint-size="140px,28px">{{ dlg.confirm }}</x-import>
+        </div>
+      </div>
+    </div>
+    </sc-if>
+
+    <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+      <div role="status" data-level="elevated" class="type-body" style="position:absolute;bottom:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:var(--radius-full);background:var(--popover);box-shadow:var(--elevation-overlay), 0 0 0 1px var(--overlay-ring);white-space:nowrap"><span aria-hidden="true" style="display:flex;color:var(--success)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span>{{ toast }}</div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"role":{"editor":"enum","options":["lead","access_admin"],"default":"lead"},"query":{"editor":"enum","options":["btc","tsla","series","initial"],"default":"btc"},"dialog":{"editor":"enum","options":["none","merge","rebind","rebind_virtual","split"],"default":"none"},"blocked":{"editor":"enum","options":["none","cross_origin","target_archived","key_taken"],"default":"none"},"noteError":{"editor":"boolean","default":false},"toast":{"editor":"enum","options":["none","done"],"default":"none"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+const ICON = { search: "m21 21-4.34-4.34M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16z", bind: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" };
+const svg = (d, size) => React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: size > 16 ? 1.5 : 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, React.createElement("path", { d }));
+const TINT = { info: ["color-mix(in oklch, var(--info) 14%, transparent)", "var(--info)"], warn: ["color-mix(in oklch, var(--warning) 14%, transparent)", "var(--warning)"], ok: ["color-mix(in oklch, var(--success) 14%, transparent)", "var(--success)"], muted: ["var(--fill-2)", "var(--muted-foreground)"] };
+const STATUS = { virtual: ["Virtual", TINT.muted], active: ["Active", TINT.ok], archived: ["Archived", TINT.muted] };
+// 群卡：{ id, 名, 首字母, 色, 群键, 状态, 官方, 附注, 附注色, 可合并, 市场 [名, 类型, ref, 来源, 绑定时间, 可交易, 锁定（recurring 单期）] }
+const SPOT_UBTC = "spot:0x8f254b963e8468305d409b33aa137c67";
+const SPOT_FAKE = "spot:0x3c1e7f0a9b2d4e6f8a0c2e4f6a8b0d2e";
+const QUERIES = {
+  btc: { q: "BTC", groups: [
+    { id: "btc", name: "BTC", initials: "BT", avatar: "var(--chart-1)", key: "asset:BTC", status: "active", official: true, meta: "48,210 members · anchor (main-dex perp)", note: null, merge: false,
+      rows: [["BTC", "Main-dex perp", "perp:BTC", "Auto", "Oct 2, 2026", true], ["UBTC", "Spot · official display name BTC", SPOT_UBTC, "Auto", "Oct 2, 2026", true]] },
+    { id: "xyz", name: "BTC (xyz)", initials: "XB", avatar: "var(--chart-4)", key: "asset:hip3:xyz:BTC", status: "active", official: false, meta: "412 members", note: "Same name as the BTC perp. HIP-3 names are set by the deployer, so this market wasn’t merged into BTC on its own. Merge it if it is the same asset.", tone: "warn", merge: true,
+      rows: [["BTC", "HIP-3 perp · dex xyz", "perp:xyz:BTC", "Auto", "Nov 4, 2026", true]] },
+    { id: "fake", name: "BTC-212", initials: "B2", avatar: "var(--chart-5)", key: "asset:spot:0x3c1e7f0a9b2d4e6f8a0c2e4f6a8b0d2e", status: "virtual", official: false, meta: "Not created yet", note: "Another spot token is also named BTC, so neither one joins the BTC group. Names aren’t unique on HL spot.", tone: "info", merge: false,
+      rows: [["BTC", "Spot · token index 212", SPOT_FAKE, "Auto · computed, not stored yet", "—", true]] },
+  ] },
+  tsla: { q: "TSLA", groups: [
+    { id: "tsla", name: "TSLA", initials: "TS", avatar: "var(--chart-2)", key: "asset:TSLA", status: "active", official: true, meta: "2,904 members · no anchor, HIP-3 markets share one group", note: null, merge: false,
+      rows: [["TSLA", "HIP-3 perp · dex xyz", "perp:xyz:TSLA", "Auto", "Oct 9, 2026", true], ["TSLA", "HIP-3 perp · dex cash", "perp:cash:TSLA", "Auto", "Oct 21, 2026", false]] },
+    { id: "para", name: "TSLA (para)", initials: "TP", avatar: "var(--chart-3)", key: "asset:hip3:para:TSLA", status: "active", official: false, meta: "57 members · split by Ana Ruiz on Nov 3", note: null, merge: true,
+      rows: [["TSLA", "HIP-3 perp · dex para", "perp:para:TSLA", "Operator · Ana Ruiz", "Nov 3, 2026", true]] },
+  ] },
+  series: { q: "outcome:recurring:priceBinary:BTC:1d", groups: [
+    { id: "series", name: "BTC daily up or down", initials: "B1", avatar: "var(--chart-2)", key: "outcome:recurring:priceBinary:BTC:1d", status: "active", official: true, meta: "6,118 members · recurring series", note: "Recurring outcomes get one group per series. Each new period joins this group automatically, so single periods can’t be moved. Merge the series instead.", tone: "info", merge: true,
+      rows: [["Nov 13 · Up / Down", "Outcome · period 1d", "outcome:52114", "Auto · series", "Nov 12, 2026", true], ["Nov 12 · Up / Down", "Outcome · period 1d", "outcome:52098", "Auto · series", "Nov 11, 2026", false], ["Nov 11 · Up / Down", "Outcome · period 1d", "outcome:52071", "Auto · series", "Nov 10, 2026", false]],
+      locked: true },
+  ] },
+};
+class Component extends DCLogic {
+  state = { sel: null, dialog: null, note: null, noteError: null, toast: null };
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() {
+    const p = this.props, s = this.state;
+    const dialogKey = s.dialog ?? (p.dialog ?? "none");
+    // 弹窗示例落在对应的查询上：合并 = BTC 页（xyz → BTC）；改绑 / 拆分 = TSLA 页
+    let qk = p.query ?? "btc";
+    if (dialogKey === "merge" && qk !== "series") qk = "btc";
+    if (dialogKey === "rebind" || dialogKey === "split") qk = "tsla";
+    if (dialogKey === "rebind_virtual") qk = "btc";
+    const Q = QUERIES[qk] ?? null;
+    const defaultSel = dialogKey === "rebind" ? ["perp:para:TSLA"] : dialogKey === "rebind_virtual" ? [SPOT_FAKE] : dialogKey === "split" ? ["perp:cash:TSLA"] : [];
+    const sel = s.sel ?? defaultSel;
+    const toggle = ref => () => this.setState({ sel: sel.includes(ref) ? sel.filter(x => x !== ref) : [...sel, ref] });
+    const act = (k, extra) => () => this.setState({ dialog: k, note: null, noteError: null, ...(extra ?? {}) });
+    const groups = (Q ? Q.groups : []).map(g => {
+      const [st, tint] = STATUS[g.status];
+      return {
+        name: g.name, initials: g.initials, avatar: g.avatar, key: g.key, meta: g.meta, status: st, stBg: tint[0], stFg: tint[1],
+        labels: g.official ? [{ t: "Official", bg: TINT.info[0], fg: TINT.info[1] }] : [],
+        note: g.note ?? "", noteBg: g.tone === "warn" ? "color-mix(in oklch, var(--warning) 10%, transparent)" : "var(--fill-3)", noteFg: g.tone === "warn" ? "var(--warning)" : "var(--muted-foreground)",
+        merge: g.merge ? act("merge") : null, tableLabel: `Markets bound to ${g.name}`,
+        rows: g.rows.map((r, i, a) => {
+          const on = sel.includes(r[2]);
+          const locked = g.locked === true;
+          return { market: r[0], kind: r[1], ref: r[2], source: r[3], bound: r[4], trade: r[5] ? "Tradable" : (g.locked ? "Settled" : "Delisted"), tradeFg: r[5] ? "var(--foreground)" : "var(--muted-foreground)", on, locked, toggle: locked ? undefined : toggle(r[2]), checkLabel: `Select ${r[2]}`, bg: on ? "color-mix(in oklch, var(--info) 5%, transparent)" : "transparent", divider: i < a.length - 1 ? "inset 0 -1px 0 0 var(--hair)" : "none" };
+        }),
+      };
+    });
+
+    // 预览（ADR-0280 §3：合并 = 改绑 + 归档 + 跳转；不搬历史、不迁成员）
+    const blocked = p.blocked ?? "none";
+    const ERR = {
+      cross_origin: "Outcome groups can’t take asset markets, and asset groups can’t take outcome markets.",
+      target_archived: "BTC 2024 (asset:BTC2024) is archived. Pick an active or virtual group.",
+      key_taken: "asset:hip3:cash:TSLA already has a group. Use Move to group instead.",
+    };
+    const archivePill = ["Archives", TINT.warn[0], TINT.warn[1]];
+    const gainPill = ["Gains", TINT.ok[0], TINT.ok[1]];
+    const keepPill = ["Keeps", TINT.muted[0], TINT.muted[1]];
+    const newPill = ["New", TINT.info[0], TINT.info[1]];
+    const eff = (pill, group, key, body) => ({ pill: pill[0], pillBg: pill[1], pillFg: pill[2], group, key, body });
+    const D = {
+      merge: qk === "series"
+        ? { title: "Merge BTC daily up or down into…", body: "All of its markets, including future periods, move to the target. This group is archived and links there.", targetLabel: "Target group key", target: "outcome:recurring:priceBinary:BTC:4h", resolved: "BTC 4-hour up or down · Active · 2,240 members", confirm: "Merge groups", marketsHead: "3 markets and future periods",
+            moves: [["Nov 13 · Up / Down", "outcome:52114"], ["Nov 12 · Up / Down", "outcome:52098"], ["Nov 11 · Up / Down", "outcome:52071"]].map(([m, r]) => ({ market: m, ref: r, from: "BTC daily up or down", to: "BTC 4-hour up or down" })),
+            effects: [eff(archivePill, "BTC daily up or down", "outcome:recurring:priceBinary:BTC:1d", "Becomes read-only and its header says “Moved to BTC 4-hour up or down”. 6,118 members stay here and aren’t added there. History stays here. Deleted after 1 year."), eff(gainPill, "BTC 4-hour up or down", "outcome:recurring:priceBinary:BTC:4h", "Gains 3 markets and every new 1d period. Its channels, rules and overrides don’t change.")] }
+        : { title: "Merge BTC (xyz) into…", body: "Every market of BTC (xyz) moves to the target. BTC (xyz) is archived and links there.", targetLabel: "Target group key", target: "asset:BTC", resolved: "BTC · Active · Official · 48,210 members", confirm: "Merge groups", marketsHead: "1 market",
+            moves: [{ market: "BTC · HIP-3 xyz", ref: "perp:xyz:BTC", from: "BTC (xyz)", to: "BTC" }],
+            effects: [eff(archivePill, "BTC (xyz)", "asset:hip3:xyz:BTC", "Becomes read-only and leaves discovery. Its header says “Moved to BTC” and links there. 412 members stay here and aren’t added to BTC. History stays here. Deleted after 1 year."), eff(gainPill, "BTC", "asset:BTC", "Gains 1 market. Its channels, rules and overrides don’t change.")] },
+      rebind: { title: "Move 1 market to another group", body: "The market opens the target group from now on: trade page entry, group page markets and position badges.", targetLabel: "Target group key", target: "asset:TSLA", resolved: "TSLA · Active · Official · 2,904 members", confirm: "Move market", marketsHead: "1 market",
+          moves: [{ market: "TSLA · HIP-3 para", ref: "perp:para:TSLA", from: "TSLA (para)", to: "TSLA" }],
+          effects: [eff(archivePill, "TSLA (para)", "asset:hip3:para:TSLA", "Has no markets left, so this is the same as a merge: it’s archived and links to TSLA. 57 members stay here. History stays here."), eff(gainPill, "TSLA", "asset:TSLA", "Gains 1 market. Its channels, rules and overrides don’t change.")] },
+      rebind_virtual: { title: "Move 1 market to another group", body: "BTC-212 was never created, so only the binding changes. Nobody is moved and nothing is archived.", targetLabel: "Target group key", target: "asset:BTC", resolved: "BTC · Active · Official · 48,210 members", confirm: "Move market", marketsHead: "1 market",
+          moves: [{ market: "BTC · spot index 212", ref: SPOT_FAKE, from: "BTC-212 · virtual", to: "BTC" }],
+          effects: [eff(keepPill, "BTC-212", "asset:spot:0x3c1e7f0a9b2d4e6f8a0c2e4f6a8b0d2e", "No markets left. The group stays virtual until someone joins, and with no market nobody can join it, so it never gets created."), eff(gainPill, "BTC", "asset:BTC", "Gains 1 market, saved as an operator binding. Its channels, rules and overrides don’t change.")] },
+      split: { title: "Split 1 market into a new group", body: "Give the market its own group key. The new group starts from the template.", targetLabel: "New group key", target: "asset:hip3:cash:TSLA", resolved: "Name from HL metadata: TSLA (cash)", confirm: "Split", marketsHead: "1 market",
+          moves: [{ market: "TSLA · HIP-3 cash", ref: "perp:cash:TSLA", from: "TSLA", to: "TSLA (cash) · new" }],
+          effects: [eff(keepPill, "TSLA", "asset:TSLA", "Keeps 1 market. Members and history stay."), eff(newPill, "TSLA (cash)", "asset:hip3:cash:TSLA", "The group stays virtual until someone joins, then it’s created from the asset template. Not labeled Official: it isn’t an anchor. Add the label in Groups if Berth vouches for it.")] },
+    };
+    let dl = D[dialogKey] ?? null;
+    const note = s.note ?? "";
+    const noteError = s.noteError ?? (p.noteError === true);
+    if (dl) {
+      const err = blocked !== "none" && !(blocked === "key_taken" && dialogKey !== "split") ? ERR[blocked] : "";
+      dl = { ...dl, error: err, invalid: err !== "", showPreview: err === "", resolved: err ? "" : dl.resolved,
+        target: blocked === "cross_origin" ? (qk === "series" ? "asset:BTC" : "outcome:recurring:priceBinary:BTC:1d") : blocked === "target_archived" && dialogKey !== "split" ? "asset:BTC2024" : dl.target,
+        foot: "Takes effect right away for everyone. Logged to the ops audit with your note. To undo, move the markets back; an archived group comes back when it gets a market again." };
+    }
+    const nSel = sel.length;
+    const DONE = { merge: "Groups merged. BTC (xyz) is archived.", rebind: "Market moved to TSLA.", rebind_virtual: "Market moved to BTC.", split: "Split. TSLA (cash) is ready as a virtual group." };
+    const toastText = s.toast ?? ((p.toast ?? "none") === "done" ? DONE[dialogKey === "none" ? "merge" : dialogKey] : "");
+    return {
+      theme: berthWebTheme(this), role: p.role ?? "lead",
+      query: Q ? Q.q : "", onQuery: () => {}, searchIcon: svg(ICON.search, 16),
+      cols: "24px minmax(0,1fr) minmax(0,1.2fr) minmax(0,0.9fr) 112px 88px",
+      groups, hasGroups: groups.length > 0, empty: groups.length === 0, emptyIcon: svg(ICON.bind, 20),
+      selBar: nSel > 0 ? `${nSel} market${nSel > 1 ? "s" : ""} selected` : "",
+      askRebind: act(sel.includes(SPOT_FAKE) ? "rebind_virtual" : "rebind"), askSplit: act("split"), clearSel: () => this.setState({ sel: [] }),
+      dlg: dl, note, onNote: e => this.setState({ note: e && e.target ? e.target.value : "", noteError: false }),
+      noteError, noteInvalid: noteError,
+      closeDlg: () => this.setState({ dialog: "none", noteError: false }),
+      confirm: () => { if (!note.trim()) { this.setState({ noteError: true }); return; } this.setState({ dialog: "none", sel: [], toast: DONE[dialogKey] }); },
+      toast: toastText,
+    };
+  }
+}
+</script>
+</body>
+</html>

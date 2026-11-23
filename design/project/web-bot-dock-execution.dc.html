@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · 交易页侧栏 Bot tab · 执行端</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}a{color:var(--foreground);text-decoration:none}</style>
+</helmet>
+<!-- 交易页侧栏 Bot tab（窄列 400）里的「Where bots run」（BERTH-2262）：线程错误卡「Open your computers」/ 卡头「在 <名字> 上」进入，就地压栈，不离开交易页。
+     内容与 Bot 设置页同一组件 web-bot-execution（narrow）；头部返回回线程，右上可去完整 Bot 设置。 -->
+<aside data-theme="{{ theme }}" data-level="elevated" aria-label="Where bots run" style="position:relative;height:100vh;display:flex;flex-direction:column;box-sizing:border-box;background:var(--card);color:var(--foreground);font-family:var(--font-sans);font-feature-settings:'tnum' 1">
+  <header style="height:48px;flex-shrink:0;display:flex;align-items:center;gap:4px;padding:0 8px 0 6px;box-shadow:inset 0 -1px 0 0 var(--hair)">
+    <a href="web-bot-dock-computer.dc.html" aria-label="Back to chat" title="Back to chat" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a>
+    <span class="type-body-lg" style="flex:1;min-width:0;font-weight:500">Where bots run</span>
+    <a href="web-bot-settings-execution.dc.html" aria-label="Open in Bot settings" title="Open in Bot settings" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-control);color:var(--muted-foreground)" style-hover="background:var(--fill);color:var(--foreground)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg></a>
+  </header>
+  <div data-thin-scroll style="flex:1;min-height:0;overflow-y:auto;padding:16px 16px 32px;box-sizing:border-box">
+    <dc-import name="web-bot-execution" theme="{{ theme }}" view="{{ view }}" nodes="{{ nodes }}" shell="{{ shell }}" target="{{ target }}" trust="{{ trust }}" dialog="{{ dialog }}" narrow="{{ yes }}" hint-size="100%,820px"></dc-import>
+  </div>
+</aside>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":400,"height":900},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"},"view":{"editor":"enum","options":["list","detail"],"default":"list"},"nodes":{"editor":"enum","options":["some","empty"],"default":"some"},"shell":{"editor":"enum","options":["web","desktop"],"default":"web"},"target":{"editor":"enum","options":["remote","local"],"default":"remote"},"trust":{"editor":"enum","options":["trusted","asks","off"],"default":"trusted"},"dialog":{"editor":"enum","options":["none","rename","turnOff","untrust","remove","removePhone"],"default":"none"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() { const p = this.props; return { theme: berthWebTheme(this), view: p.view ?? "list", nodes: p.nodes ?? "some", shell: p.shell ?? "web", target: p.target ?? "remote", trust: p.trust ?? "trusted", dialog: p.dialog ?? "none", yes: true }; }
+}
+</script>
+</body>
+</html>

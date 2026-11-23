@@ -1,0 +1,223 @@
+# SIGLA-580：真实 mobile 两交易面的输入、UI-thread 滑杆公开结果与 SheetHost 生命周期。
+# dev-client 已由 run-mobile 连到本 checkout 的 Metro；性能毫秒数另由原生 TouchProbe + 录像逐帧取证。
+appId: pro.sigla.mobile.testnet
+name: SIGLA-580 trade interactions
+---
+- tapOn:
+    text: Open
+    optional: true
+- tapOn:
+    id: close-sheet-x
+    optional: true
+- openLink: sigla-testnet://market/BTC
+- extendedWaitUntil:
+    visible:
+      id: percent-slider-track
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: order-price-input
+    point: 50%,50%
+- eraseText: 30
+- inputText: "58000"
+- assertVisible:
+    id: order-price-input
+    text: "58000"
+- tapOn:
+    id: order-size-input
+    point: 50%,50%
+- eraseText: 30
+- inputText: "0.01"
+- assertVisible:
+    id: order-size-input
+    text: "0.01"
+- swipe:
+    from:
+      id: percent-slider-track
+    direction: RIGHT
+    duration: 300
+- assertVisible:
+    id: order-size-percent-input
+    text: "100"
+- tapOn:
+    id: order-size-percent-input
+    point: 50%,50%
+- eraseText: 30
+- inputText: "25"
+- tapOn:
+    id: trade-settings-trigger
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    id: close-sheet-x
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- assertVisible:
+    id: percent-slider-track
+    text: "25%"
+- swipe:
+    from:
+      id: percent-slider-track
+    direction: LEFT
+    duration: 180
+- assertVisible:
+    id: order-size-percent-input
+    text: "0"
+- tapOn:
+    id: order-size-input
+    point: 50%,50%
+- tapOn:
+    id: trade-settings-trigger
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    point: 50%,10%
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    id: trade-settings-trigger
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- swipe:
+    from:
+      id: trade-settings-title
+    direction: DOWN
+    duration: 250
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    id: trade-settings-trigger
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    id: close-sheet-x
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- openLink: sigla-testnet://market/HYPE%2FUSDC
+# SIGLA-594：现货下单卡的默认档是 Market（内核初态），价格框只在 Limit 档存在——先把类型切到 Limit。
+- extendedWaitUntil:
+    visible:
+      id: spot-order-type-trigger
+    timeout: 30000
+- tapOn:
+    id: spot-order-type-trigger
+- extendedWaitUntil:
+    visible:
+      id: spot-order-type-sheet
+    timeout: 15000
+- tapOn:
+    id: order-type-limit
+- extendedWaitUntil:
+    notVisible:
+      id: spot-order-type-sheet
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: spot-price-input
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: spot-price-input
+    point: 90%,50%
+- eraseText: 30
+- inputText: "24"
+- assertVisible:
+    id: spot-price-input
+    text: "24"
+- tapOn:
+    id: spot-size-input
+    point: 90%,50%
+- eraseText: 30
+- inputText: "1"
+- tapOn:
+    id: trade-settings-trigger
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    id: close-sheet-x
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- assertVisible:
+    id: spot-size-input
+    text: "1"
+- swipe:
+    from:
+      id: percent-slider-track
+    direction: RIGHT
+    duration: 300
+- assertVisible:
+    id: percent-slider-track
+    text: "75%"
+- tapOn:
+    id: spot-size-input
+    point: 90%,50%
+- eraseText: 30
+- inputText: "0"
+- tapOn:
+    id: trade-settings-trigger
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    id: close-sheet-x
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- assertVisible:
+    id: percent-slider-track
+    text: "0%"
+- tapOn:
+    id: trade-settings-trigger
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    point: 50%,10%
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- tapOn:
+    id: trade-settings-trigger
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: trade-settings-sheet
+    timeout: 5000
+- swipe:
+    from:
+      id: trade-settings-title
+    direction: DOWN
+    duration: 250
+- extendedWaitUntil:
+    notVisible:
+      id: trade-settings-sheet
+    timeout: 5000
+- takeScreenshot: sigla-580-interactions

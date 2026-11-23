@@ -1,0 +1,18 @@
+## DO=ca1
+readyMs 274 interceptMs 22 installCaMs 2196
+before: ls: cannot access '/etc/cloudflare/certs/': No such file or directory
+1794223612.631394207
+after: total 4
+-rw-r--r-- 1 root root 652 1794223612.640965810 cloudflare-containers-ca.crt
+1794223612.683533442
+5a1e254a6d4e46d3bc96739ba42a9ba4b1caec090d8b34c89ca469da29a419b8  /etc/cloudflare/certs/cloudflare-containers-ca.crt
+## DO=ca2
+readyMs 204 interceptMs 21 installCaMs 1983
+before: ls: cannot access '/etc/cloudflare/certs/': No such file or directory
+1794223615.875553986
+after: total 4
+-rw-r--r-- 1 root root 648 1794223615.885920126 cloudflare-containers-ca.crt
+1794223615.918256296
+71bdffb350e3991dcb7767d349399b7b7181671760f0e27cd770c147450c9cf4  /etc/cloudflare/certs/cloudflare-containers-ca.crt
+## DO=ca1 再次 boot（destroy+start 同一 DO）
+after: ea5d2eba92b0324d5dde9e5b7a57eb7c232abfb5dc591cb4aa1a131a090fc925  /etc/cloudflare/certs/cloudflare-containers-ca.crt

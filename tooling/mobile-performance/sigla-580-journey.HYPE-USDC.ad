@@ -1,0 +1,46 @@
+# SIGLA-580 专用固定回放（HYPE/USDC 现货）。
+# ① 现货默认档是 Market，限价框只在 Limit 档渲染 ⇒ 进页先经订单类型入口切到 Limit（同 journey.HYPE-USDC.ad）。
+# ② 滑杆段真断言（SIGLA-659 落地）：旧断言是**空的**（`text: "Max"` 匹配的是 track 子树里常驻的
+#    刻度标签，滑杆动没动都过）。SIGLA-659 对照实验已证伪「合成手势推不动滑杆」：ticket context 与
+#    可用购买力就绪时，agent-device 的 pan/fling/drag 均能驱动 RNGH + Reanimated worklet 滑杆，
+#    百分比正常回写；旧记录「恒为 0」是取证时 App 无购买力 / ticket context 缺失、
+#    `applySizeRatio` no-op 弹回（SIGLA-580.md 的 Release 冒烟同源）。故此处断真读数。
+# ③ `trade-order-book-last` 是只读 BookText（无 onPress），原空点击删除。
+context platform=ios device="iPhone 17" kind=simulator theme=unknown
+open "pro.sigla.mobile.testnet" "sigla-testnet://market/HYPE%2FUSDC"
+# 先等盘口当落定门：紧跟 BTC 段之后深链切现货，转场中途会同时挂着两个 `spot-order-type-trigger`，直接点会歧义。
+wait "id=\"trade-order-book-price-ask-25.2\"" 30000
+wait "id=\"spot-order-type-trigger\"" 30000
+click "id=\"spot-order-type-trigger\""
+wait "id=\"order-type-limit\"" 5000
+click "id=\"order-type-limit\""
+wait "id=\"spot-price-input\"" 5000
+# 点 ask 档 size 格回填价格（同带出累计量，后续步骤会覆盖 size）：price 格在薄盘口下原生命中区
+# 塌成右缘 ~3pt（SIGLA-1217），修好后改回 `trade-order-book-price-ask-25.2`。
+click "id=\"trade-order-book-size-ask-25.2\""
+wait "id=\"spot-price-input\" value=\"25.2\"" 5000
+click "id=\"trade-settings-trigger\""
+wait "id=\"trade-settings-sheet\"" 5000
+swipe 180 241 180 700
+wait "absent" "id=\"trade-settings-sheet\"" 5000
+# 滑杆：真断言（SIGLA-659 落地，SIGLA-981 改读数源）——① 点轨道中心走 Tap 跳档路径；② 拖手柄走 Pan 手势路径。
+# 前置：回放 fixture 提供 spot 容量，applySizeRatio 可返回非零；缺容量时两条路径都会被拒、
+# 读数弹回空，此处断言会红（与「手势未识别」同形，见 SIGLA-659 结论）。
+# 读数源：SIGLA-805 撤了文字档位行（`label="50%"`），滑杆提交后 `spot-size-input` 改印 `50%`
+# 这类百分比（SpotOrderInputs 的 ratio 显示态），不再回写 base size——拖动前后读数不同即真断言。
+click "id=\"percent-slider-track\""
+wait "id=\"spot-size-input\" value=\"50%\"" 5000
+# 拖动：从手柄（此刻在 50%）拖到同一卡片右侧的数量单位键。用 selector 而非坐标——回放里顶部断线提示条
+# 时有时无（账户流健康度随 tick 60 断连恢复的时序抖动），整卡会上下错位 ~54pt，坐标 pan 会落空；水平几何不受影响。
+# 拖动是连续值、不吸附，落点读数有 ±数% 抖动，故断「已不再是 50%」：被拒的提交会让框停在 50%，此处必红。
+gesture drag "id=\"percent-slider-handle\"" "id=\"spot-order-size-unit-trigger\"" 100 500 200
+wait "absent" "id=\"spot-size-input\" value=\"50%\"" 5000
+fill "id=\"spot-size-input\"" "1"
+# 数字键盘盖住下单按钮（agent-device 报 covered），先收键盘。
+keyboard dismiss
+click "id=\"spot-order-submit\""
+wait "id=\"spot-order-confirm-sheet\"" 10000
+# 确认 sheet 已无关闭按钮（4d3681000 照稿删除）：同 trade-settings-sheet，下滑关闭。
+swipe 180 533 180 800
+wait "absent" "id=\"spot-order-confirm-sheet\"" 5000
+close

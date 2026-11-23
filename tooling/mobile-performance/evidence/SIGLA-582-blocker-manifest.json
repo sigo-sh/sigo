@@ -1,0 +1,90 @@
+{
+  "issue": "SIGLA-582",
+  "evidenceKind": "live-blocker-snapshot",
+  "recordedAt": "2026-09-10T03:21:07+08:00",
+  "device": {
+    "marketingName": "iPhone 16",
+    "reality": "physical",
+    "state": "unavailable",
+    "osVersion": "26.0 Beta",
+    "identifier": "redacted-local-coredevice-id",
+    "inventoryArtifact": null,
+    "productType": "iPhone17,3",
+    "lastConnectionDate": "2025-07-05T03:52:16.573Z",
+    "ddiServicesAvailable": false,
+    "tunnelState": "unavailable"
+  },
+  "environment": {
+    "measurementMethod": "not-established",
+    "osVersion": null,
+    "brightnessPercent": null,
+    "charging": null,
+    "lowPowerMode": null,
+    "ambientCelsius": null,
+    "network": null
+  },
+  "baseline": {
+    "issue": "SIGLA-572",
+    "state": "In Progress",
+    "evidenceArtifact": null
+  },
+  "candidate": {
+    "issue": "SIGLA-581",
+    "state": "In Progress",
+    "identityArtifact": {
+      "path": "SIGLA-582-current-candidate-identity.json",
+      "sha256": "54370fb4bbacc324302c071003069bcb37bbe091b91d2f4144970b8716692b86"
+    },
+    "installProofArtifact": null,
+    "limitation": "可安装到 iPhone 17 simulator 的 unsigned Release-iphonesimulator，不是物理 iPhone 可安装的签名 iphoneos Release"
+  },
+  "runtime": {
+    "proofArtifact": {
+      "path": "SIGLA-582-current-runtime-proof.json",
+      "sha256": "16714d4ab409e7af08ba22dc24b5df13e4ee9d5cf226f62b35f09a3701164f60"
+    },
+    "costBreakdownArtifact": {
+      "path": "SIGLA-579-comparison.json",
+      "sha256": "56f132c3230695512ef7822a652407b62b7b9699c6f611de3f0802a996392673"
+    },
+    "remainingHotspots": [
+      "SIGLA-580 首次 sheet 挂载仍有 272.439ms 单样本",
+      "物理 iPhone 17 上的 30 分钟 CPU、内存、热状态和功耗尚未测量"
+    ]
+  },
+  "traceability": {
+    "userTestFlightBuild": null,
+    "baselineRelationship": "SIGLA-572 未完成，尚无同机原始 Release 基线",
+    "candidateRelationship": "SIGLA-581 固定 product source 6d0a360b5；当前仅有 unsigned simulator Release",
+    "symptomsNotReproduced": [
+      "用户 iPhone 17 TestFlight 长时发热",
+      "物理设备 30 分钟后 bottom sheet 卡顿"
+    ],
+    "limitations": [
+      "目标物理 iPhone 17 未连接",
+      "本机无 Apple Development/Distribution codesigning identity",
+      "指定目录未发现 .ipa 或 Sigla iphoneos archive",
+      "没有运行真机 30 分钟采集"
+    ]
+  },
+  "runArtifacts": [],
+  "inventory": {
+    "xcode": "26.6 (17F113)",
+    "maestro": "2.10.0",
+    "availableIosSigningIdentities": [],
+    "otherPhysicalDevices": ["unavailable iPhone 16 / iOS 26.0 Beta"],
+    "simulators": ["Booted iPhone 17 simulator / iOS 26.5"],
+    "candidateSearch": "未发现 .ipa；仅发现 SIGLA-571/579/580 的 Release-iphonesimulator 产物",
+    "simulatorVerification": {
+      "recordedAt": "2026-09-10T03:54:55+08:00",
+      "flow": "apps/mobile/.maestro/markets-nav.devclient.yaml",
+      "result": "passed",
+      "assertions": [
+        "Markets/Perps/Spot visible",
+        "market-row-BTC visible",
+        "Perps to Spot to Perps navigation"
+      ],
+      "limitation": "unsigned Release-iphonesimulator 只读烟测，不是真机 30 分钟性能证据"
+    }
+  }
+}

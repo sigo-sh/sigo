@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile kit · Menus · Dark</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="width: 402px; height: 2040px; box-sizing: border-box; overflow: hidden; padding: 24px 16px; display: flex; flex-direction: column; gap: 18px; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<h1 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 700">Menus</h1>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">Menu · 选择型 pull-down（iOS 原生 UIMenu；实测宽 250 · 行 42 · 外圆角 34 · 条目 17 · 勾 --primary 在前）· 收起态</h2><div style="display: flex; flex-direction: column; gap: 8px"><div style="display: flex; gap: 12px; align-items: flex-start"><dc-import name="MobileMenu"  hint-size="250px,228px"></dc-import><dc-import name="MobileMenu" open="{{ no }}" label="All" hint-size="80px,32px"></dc-import></div></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">ContextMenu · 长按浮起预览 + 动作列表（destructive 红字，字形在前）· 背后压暗模糊</h2><div style="display: flex; flex-direction: column; gap: 8px"><div style="margin: 0 -16px"><dc-import name="MobileContextMenu"  hint-size="402px,420px"></dc-import></div></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">ChoiceSheet · 单选（说明句 + 选中勾 + headerRight + footer）/ 动作列表（value 留空，Menu / ContextMenu 的 Android 退化）</h2><div style="display: flex; flex-direction: column; gap: 8px"><div style="position: relative; height: 420px; margin: 0 -16px; overflow: hidden; background: var(--card)"><div style="position: absolute; left: 0; bottom: 0; width: 402px; height: 874px"><dc-import name="MobileChoiceSheet" header-right="Reset" footer="Applies to new orders only." hint-size="402px,874px"></dc-import></div></div><div style="position: relative; height: 330px; margin: 0 -16px; overflow: hidden; background: var(--card)"><div style="position: absolute; left: 0; bottom: 0; width: 402px; height: 874px"><dc-import name="MobileChoiceSheet" title="Morning Brief" value="" options="{{ actionOptions }}" hint-size="402px,874px"></dc-import></div></div></div></section>
+<section style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3)">InfoSheet · 说明 + Done（触屏 Tooltip 等价物）</h2><div style="display: flex; flex-direction: column; gap: 8px"><div style="position: relative; height: 300px; margin: 0 -16px; overflow: hidden; background: var(--card)"><div style="position: absolute; left: 0; bottom: 0; width: 402px; height: 874px"><dc-import name="MobileInfoSheet"  hint-size="402px,874px"></dc-import></div></div></div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mobile-dark"],"default":"mobile-dark"},"$preview":{"width":402,"height":2040}}'>
+// 容器件的结构化内容样例（dc-import 不传子内容，见 gen_kit.py 容器段）
+const SAMPLES = {"stackActions": [{"label": "Add account", "variant": "surface", "disabled": true}], "cardRow": [{"type": "row", "label": "Main account", "value": "0x9893…41c2", "chevron": true}], "usageRows": [{"label": "Web searches", "value": "26 left", "control": "none"}], "formBlocks": [{"type": "field", "label": "Name", "value": "Morning Brief", "mono": false}, {"type": "callout", "tone": "info", "title": "", "body": "The bot runs on your agent wallet; orders still need your confirmation."}], "actionOptions": [{"value": "rename", "label": "Rename"}, {"value": "duplicate", "label": "Duplicate"}, {"value": "delete", "label": "Delete", "tone": "short"}]};
+class Component extends DCLogic {
+  renderVals() { return { theme: this.props.theme ?? 'mobile-dark', yes: true, no: false, ...SAMPLES }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-11-04T01:28:34.571Z",
+  "totalViolations": 11,
+  "violations": {
+    "contexts/outcome/src/application/order/resolveOutcomeOrderTicket.ts": {
+      "no-bare-rounding-mode::ROUND_FLOOR": 1
+    },
+    "contexts/perps/src/application/market-data/projectPerpsOwnOrderBookLevels.ts": {
+      "no-bare-rounding-mode::ROUND_CEIL": 1,
+      "no-bare-rounding-mode::ROUND_FLOOR": 1
+    },
+    "contexts/perps/src/application/order/close/closePlan.ts": {
+      "no-bare-rounding-mode::ROUND_HALF_UP": 1
+    },
+    "contexts/perps/src/application/order/submit/OrderSubmission.ts": {
+      "no-bare-rounding-mode::ROUND_HALF_UP": 1
+    },
+    "contexts/perps/src/application/order/ticket/tpslBinding.ts": {
+      "no-bare-rounding-mode::ROUND_FLOOR": 1,
+      "no-bare-rounding-mode::ROUND_HALF_UP": 1,
+      "no-manual-quote-rounding::toFixed(0)": 1,
+      "no-manual-quote-rounding::toFixed(2)": 1
+    },
+    "contexts/perps/src/infrastructure/exchange/PerpsExchangeRepository.ts": {
+      "no-bare-rounding-mode::ROUND_FLOOR": 1
+    },
+    "contexts/spot/src/application/balance/spotShareSnapshot.ts": {
+      "no-bare-rounding-mode::ROUND_HALF_UP": 1
+    }
+  }
+}

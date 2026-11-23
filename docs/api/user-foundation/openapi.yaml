@@ -1,0 +1,1633 @@
+openapi: 3.1.1
+info:
+  title: Sigla Mobile User Foundation API
+  version: 0.2.0
+  description: >-
+    后端实现契约，2026-10-22；已通过本地验收，testnet 已部署（2026-10-24），mainnet 未部署，尚未接入 Mobile。范围以 ADR-0189 为准，架构和技术默认值见同目录
+    README.md。仅覆盖 Mobile EOA 登录、资料、用户名与关注，不包含交易权限。
+
+
+    基础路径 /api/user/v1，拼接 Mobile 的 API origin；未声明可调用的生产 URL。JSON 使用 camelCase；所有响应含错误都 Cache-Control:
+    no-store。请求拒绝未知字段，JSON body 最大 4 KiB。声明无 body 的写操作拒绝任何非空 body（包括 {}），返回 400 VALIDATION_ERROR。 未知
+    /api/user/v1/* 路径返回 404 ROUTE_NOT_FOUND。示例签名/token 仅为格式占位。
+
+
+    public 接口 security=[]，忽略 Authorization；其余以 Authorization: Bearer <accessToken> 认证，不使用
+    Cookie。未命名用户可以登录/修改本人资料/查名，不被公开查询，不能参与关注。错误沿用 {error:string}，由 Mobile 本地化文案。
+
+
+    v1 兼容规则：服务端严格校验请求，响应按当前 schema 白名单输出。Mobile 校验其依赖的已知字段并忽略新增响应字段，不能直接用当前封闭响应 schema 拒绝未来的额外字段。未知头像回退
+    default，未知错误展示通用失败且不自动重试；未知授权信息不能产生任何权限。头像响应 ID 与请求可选项分别建模。
+
+
+    SIGLA-1687 扩展：收藏、安装登录设备与撤销进度已实现；待 testnet 配套部署及两安装原生闭环，未开放 mainnet。用户库依次应用 0002/0003/0004，通知库应用 0002，再部署
+    server → bot → Mobile。
+servers:
+  - url: /api/user/v1
+    description: 相对于各环境 API origin 的接口路径；testnet 为 https://api.testnet.sigla.pro，mainnet 未部署。
+tags:
+  - name: Authentication
+    description: 受限的非金融业务会话。
+  - name: Profile
+    description: 本人资料和唯一用户名。
+  - name: Public users
+    description: 匿名查询，无钱包地址。
+  - name: Follows
+    description: 以 userId 关联的单向公开关注。
+security:
+  - UserSession: []
+paths:
+  /auth/challenges:
+    post:
+      tags:
+        - Authentication
+      operationId: createLoginChallenge
+      summary: 获取钱包登录挑战
+      description:
+        仅提交 account 当前账户的 master EOA 地址，交易 agent 不得用于登录；原生须校验消息地址与签名 key 均匹配当前 master。可信
+        domain、URI、chainId 由服务端配置生成。有效 5 分钟。创建挑战不创建用户、不泄露是否注册；按 IP 与地址限流。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengeRequest"
+            example:
+              walletAddress: "0x1111111111111111111111111111111111111111"
+      responses:
+        "201":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Challenge"
+              example:
+                challengeId: 6f41ba52-44f2-4d60-9719-83c34a63d84d
+                message: >-
+                  api.example.invalid wants you to sign in with your Ethereum account:
+
+                  0x1111111111111111111111111111111111111111
+
+
+                  Sign in to Sigla. No trading or fund access.
+
+
+                  URI: https://api.example.invalid/api/user/v1/auth/session
+
+                  Version: 1
+
+                  Chain ID: 1
+
+                  Nonce: 4df86a3a06694e51929aa43ad36e51b3
+
+                  Issued At: 2026-10-22T08:00:00.000Z
+
+                  Expiration Time: 2026-10-22T08:05:00.000Z
+
+                  Request ID: 6f41ba52-44f2-4d60-9719-83c34a63d84d
+                expiresAt: "2026-10-22T08:05:00.000Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /auth/session:
+    post:
+      tags:
+        - Authentication
+      operationId: createUserSession
+      summary: 兑换挑战并登录，首次自动创建用户
+      description:
+        使用服务端保存的完整原文验签。挑战原子单次消费；同地址返回同一 userId，不同设备可各有会话。签发 1 小时 access token +
+        轮换 refresh token（ADR-0249），会话当前固定 30 天。成功但响应丢失时重新取挑战；不得重复兑换原签名。会话不授予交易权限。 Mobile 新登录必带
+        installation，与会话兑换同一事务登记并替换旧会话；服务端挑战单调序号防止旧兑换迟到替换新登录。installation 省略仅兼容旧客户端，恢复后须补登记。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              challengeId: 6f41ba52-44f2-4d60-9719-83c34a63d84d
+              signature:
+                "0x11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\
+                11111111111111111111111111111111111"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResult"
+              example:
+                accessToken: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                accessTokenExpiresAt: "2026-10-22T09:00:00.000Z"
+                refreshToken: RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+                sessionExpiresAt: "2026-11-21T08:00:00.000Z"
+                user:
+                  userId: 7f41ba52-44f2-4d60-9719-83c34a63d84d
+                  username: null
+                  displayName: null
+                  avatar: { kind: preset, id: default }
+                  followerCount: 0
+                  followingCount: 0
+                  walletAddress: "0x1111111111111111111111111111111111111111"
+                  createdAt: "2026-10-22T08:00:00.000Z"
+                  usernameChangeAvailableAt: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+    delete:
+      tags:
+        - Authentication
+      operationId: revokeCurrentSession
+      summary: 退出当前会话
+      description:
+        须带格式正确的 Bearer access token，结束整条会话（access 与 refresh 一起失效）；拿 refresh token 当 Bearer 不会结束会话。未知/过期/已撤销也返回 204；缺失/格式错误返回 401。仅此退出接口不要求活跃 session。无 body；仅受
+        120/IP/分钟限流，不计 60/user 配额。Mobile 清本地 token；移除本机钱包也应尽力调用。
+      responses:
+        "204":
+          description: 操作完成，无响应体。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /auth/refresh:
+    post:
+      tags:
+        - Authentication
+      operationId: refreshUserSession
+      summary: 用 refresh token 轮换出新的一对 token
+      description:
+        refresh token 只在这里有效（ADR-0249）。每用一次签发新的 access + refresh；旧 access 立即失效，旧 refresh 记为「上一个」。「上一个」在换掉后 60 秒内再出现视为网络重试，
+        再签发一对并作废上一次签发、客户端没收到的那一对；60 秒及以后才出现、或更早的 refresh 出现 ⇒ 会话整体结束，401 SESSION_COMPROMISED（此后该会话任一 refresh 都回此码）。
+        判定与写入在同一事务里，并发两次刷新同一个 refresh token 结果确定（先到的轮换，后到的落进宽限）。mobile 会话每次刷新（含宽限内再签）把到期时间顺延到「现在 + 90 天」（闲置过期，无绝对上限）；
+        web / desktop 会话不顺延，只由续期延长。会话未结束但已到期 ⇒ 401 SESSION_EXPIRED。不存在 / 形状不对 / 会话已因其他原因结束 ⇒ 401 SESSION_INVALID。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+                  maxLength: 64
+      responses:
+        "200":
+          description: 成功，响应形状同登录。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /auth/sessions:
+    delete:
+      tags:
+        - Authentication
+      operationId: revokeAllUserSessions
+      summary: 撤销本用户所有现有会话
+      description:
+        需要有效会话；删除该 userId 所有 session，包括当前会话。重复请求因原 token 已失效返回 401，客户端也应清本地 token。无
+        body。已经通过鉴权的并发请求可能完成，后续仍可用钱包重新登录。
+      responses:
+        "204":
+          description: 操作完成，无响应体。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /me:
+    get:
+      tags:
+        - Profile
+      operationId: getMe
+      summary: 读取本人资料
+      description: 允许 username=null；此时可编辑本人资料。只在本人响应返回 walletAddress。
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+              example:
+                userId: 7f41ba52-44f2-4d60-9719-83c34a63d84d
+                username: alice
+                displayName: Alice
+                avatar: { kind: preset, id: default }
+                followerCount: 0
+                followingCount: 0
+                walletAddress: "0x1111111111111111111111111111111111111111"
+                createdAt: "2026-10-22T08:00:00.000Z"
+                usernameChangeAvailableAt: "2026-11-05T08:00:00.000Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+    patch:
+      tags:
+        - Profile
+      operationId: updateMyProfile
+      summary: 修改公开昵称
+      description: 只接受 displayName（必填）；displayName:null 清空。头像走 /me/avatar。只更新提交字段，重复同值幂等；同字段并发按数据库最后提交生效。username 用独立接口修改。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfile"
+            example:
+              displayName: 小乔
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+              example:
+                userId: 7f41ba52-44f2-4d60-9719-83c34a63d84d
+                username: alice
+                displayName: 小乔
+                avatar: { kind: preset, id: default }
+                followerCount: 0
+                followingCount: 0
+                walletAddress: "0x1111111111111111111111111111111111111111"
+                createdAt: "2026-10-22T08:00:00.000Z"
+                usernameChangeAvailableAt: "2026-11-05T08:00:00.000Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /me/username:
+    put:
+      tags:
+        - Profile
+      operationId: setMyUsername
+      summary: 首次设置或修改唯一用户名
+      description:
+        服务端转 ASCII 小写。首次立即设置，之后满 14×24h 可改名，旧名保留 30×24h。提交当前名幂等成功且不重置时间。原主人可取回保留名但仍须满足 14
+        天间隔。目标不同且冷却未过时优先返回 USERNAME_COOLDOWN+retryAt；冲突事务完整保留原名。首版不能删除用户名。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetUsername"
+            example:
+              username: Alice
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+              example:
+                userId: 7f41ba52-44f2-4d60-9719-83c34a63d84d
+                username: alice
+                displayName: Alice
+                avatar: { kind: preset, id: default }
+                followerCount: 0
+                followingCount: 0
+                walletAddress: "0x1111111111111111111111111111111111111111"
+                createdAt: "2026-10-22T08:00:00.000Z"
+                usernameChangeAvailableAt: "2026-11-05T08:00:00.000Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /usernames/{username}/availability:
+    get:
+      tags:
+        - Profile
+      operationId: checkUsernameAvailability
+      summary: 检查名称占用
+      description: 需要登录。只检查名字占用/保留字，非预约；自己的当前名/保留名可返回 true，但仍须遵守改名冷却。最终以 PUT /me/username 原子提交为准。
+      parameters:
+        - $ref: "#/components/parameters/UsernamePath"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsernameAvailability"
+              example:
+                username: alice
+                available: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /users/by-username/{username}:
+    get:
+      tags:
+        - Public users
+      operationId: getUserByUsername
+      summary: 按当前用户名精确查询公开用户
+      description: 大小写不敏感，无模糊搜索。仅解析当前名，旧名保留时不跳转，释放后可能指向别人。长期链接请用 userId。响应无钱包地址或访问者关注状态。
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UsernamePath"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUser"
+              example:
+                userId: 7f41ba52-44f2-4d60-9719-83c34a63d84d
+                username: alice
+                displayName: Alice
+                avatar: { kind: preset, id: default }
+                followerCount: 0
+                followingCount: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /users/by-address/{address}:
+    get:
+      tags:
+        - Public users
+      operationId: getUserByWalletAddress
+      summary: 按完整 HL 地址反查公开身份
+      description: 只接受完整 0x + 40 位十六进制地址（大小写不敏感），片段直接 400。仅当该地址对应的用户已命名、未注销、公开交易表现时返回公开资料；其余情况一律返回 null，与「不是 Sigla 用户」无法区分。按 IP 与会话限流。响应不含金额。
+      security: []
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^0x[0-9a-fA-F]{40}$
+      responses:
+        "200":
+          description: 公开身份，或 null。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/PublicUserProfile"
+                  - type: "null"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /users/{userId}:
+    get:
+      tags:
+        - Public users
+      operationId: getPublicUser
+      summary: 读取公开资料
+      description: 只公开已设置 username 的用户。显式白名单投影，不能序列化数据库 users 行；忽略 Authorization，不产生个性化字段。
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserIdPath"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUser"
+              example:
+                userId: 7f41ba52-44f2-4d60-9719-83c34a63d84d
+                username: alice
+                displayName: Alice
+                avatar: { kind: preset, id: default }
+                followerCount: 0
+                followingCount: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /me/following/{userId}:
+    get:
+      tags:
+        - Follows
+      operationId: getMyFollowState
+      summary: 读取本人是否关注目标
+      description: 双方须有用户名；查询自己返回 false。主体仅来自会话。
+      parameters:
+        - $ref: "#/components/parameters/UserIdPath"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowState"
+              example:
+                userId: 8f41ba52-44f2-4d60-9719-83c34a63d84d
+                isFollowing: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+    put:
+      tags:
+        - Follows
+      operationId: followUser
+      summary: 关注目标用户
+      description: 无 body；双方须有用户名，不能关注自己。重复关注不增加记录、不改变 followedAt。用 userId 关联，不受改名影响。
+      parameters:
+        - $ref: "#/components/parameters/UserIdPath"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowState"
+              example:
+                userId: 8f41ba52-44f2-4d60-9719-83c34a63d84d
+                isFollowing: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+    delete:
+      tags:
+        - Follows
+      operationId: unfollowUser
+      summary: 取消关注目标用户
+      description: 无 body；双方须有用户名，不能对自己操作。没有关系也成功；未知/未命名目标返回 404。
+      parameters:
+        - $ref: "#/components/parameters/UserIdPath"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowState"
+              example:
+                userId: 8f41ba52-44f2-4d60-9719-83c34a63d84d
+                isFollowing: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /users/{userId}/followers:
+    get:
+      tags:
+        - Follows
+      operationId: listFollowers
+      summary: 分页读取公开粉丝
+      description:
+        匿名可读。按关系 created_at DESC、对端 userId DESC 做 keyset 分页；默认20、最多50。无快照保证，并发增删可能改变后续结果，客户端按 userId
+        去重。公开数据不带访问者是否关注；统计取读取时点。
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserIdPath"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowPage"
+              example:
+                items:
+                  - user:
+                      userId: 8f41ba52-44f2-4d60-9719-83c34a63d84d
+                      username: alice
+                      displayName: Alice
+                      avatar: { kind: preset, id: default }
+                      followerCount: 0
+                      followingCount: 0
+                    followedAt: "2026-10-22T08:00:00.000Z"
+                nextCursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /users/{userId}/following:
+    get:
+      tags:
+        - Follows
+      operationId: listFollowing
+      summary: 分页读取公开关注
+      description:
+        匿名可读。按关系 created_at DESC、对端 userId DESC 做 keyset 分页；默认20、最多50。无快照保证，并发增删可能改变后续结果，客户端按 userId
+        去重。公开数据不带访问者是否关注；统计取读取时点。
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserIdPath"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 成功。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowPage"
+              example:
+                items:
+                  - user:
+                      userId: 8f41ba52-44f2-4d60-9719-83c34a63d84d
+                      username: alice
+                      displayName: Alice
+                      avatar: { kind: preset, id: default }
+                      followerCount: 0
+                      followingCount: 0
+                    followedAt: "2026-10-22T08:00:00.000Z"
+                nextCursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/CommonError"
+  /me/favorites:
+    get:
+      operationId: listUserFavorites
+      security:
+        - UserSession: []
+      responses:
+        "200":
+          description: 成功；响应不缓存。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FavoritePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: DEVICE_NOT_FOUND：无对应登录代次或该次撤销记录。
+        "429":
+          description: "RATE_LIMITED；Retry-After: 60。"
+        "500":
+          description: 联动未确认；不能视为退出完成，可按同代次重试。
+        "503":
+          description: SERVICE_UNAVAILABLE。
+      description: 逐项状态含取消 tombstone。按 nextCursor 读至 null；列表不是可覆盖的整份集合。
+      parameters:
+        - name: network
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - mainnet
+              - testnet
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 150
+  /me/favorites/sync:
+    post:
+      operationId: syncUserFavorites
+      security:
+        - UserSession: []
+      responses:
+        "200":
+          description: 成功；响应不缓存。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - results
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/FavoriteResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: DEVICE_NOT_FOUND：无对应登录代次或该次撤销记录。
+        "429":
+          description: "RATE_LIMITED；Retry-After: 60。"
+        "500":
+          description: 联动未确认；不能视为退出完成，可按同代次重试。
+        "503":
+          description: SERVICE_UNAVAILABLE。
+      description:
+        每项 CAS 合并并保留幂等回执。applied 表示本操作实际写入 CAS；converged 表示仅与较新云端状态相同，不能据此重基旧的后续意图。相同操作 id
+        必须重试同一原文；回执版本可能早于当前云端，客户端不得回退。Outcome key 只接受 question:<id> / standalone:<id>。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - network
+                - operations
+              properties:
+                network:
+                  type: string
+                  enum:
+                    - mainnet
+                    - testnet
+                operations:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    $ref: "#/components/schemas/FavoriteChange"
+  /me/devices/current:
+    post:
+      operationId: enrollLoginDevice
+      security:
+        - UserSession: []
+      responses:
+        "200":
+          description: 成功；响应不缓存。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginDevice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: DEVICE_NOT_FOUND：无对应登录代次或该次撤销记录。
+        "429":
+          description: "RATE_LIMITED；Retry-After: 60。"
+        "500":
+          description: 联动未确认；不能视为退出完成，可按同代次重试。
+        "503":
+          description: SERVICE_UNAVAILABLE。
+      description: 安装 ID 只作识别。同用户同安装重新登录替换旧会话；已绑定的 token 不可改绑另一安装。兼容旧会话先登记再开推送。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInstallation"
+  /me/devices:
+    get:
+      operationId: listLoginDevices
+      security:
+        - UserSession: []
+      responses:
+        "200":
+          description: 成功；响应不缓存。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LoginDevice"
+                  nextCursor:
+                    type:
+                      - string
+                      - "null"
+                    maxLength: 40
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: DEVICE_NOT_FOUND：无对应登录代次或该次撤销记录。
+        "429":
+          description: "RATE_LIMITED；Retry-After: 60。"
+        "500":
+          description: 联动未确认；不能视为退出完成，可按同代次重试。
+        "503":
+          description: SERVICE_UNAVAILABLE。
+      description:
+        每页最多 50 条，当前设备优先，其余按稳定 deviceId 分页。仍有有效会话或撤销联动未确认的记录均返回；revoking 行可按原 generation 重试。recent
+        activity 至多每分钟更新一次。
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 40
+  /me/devices/{deviceId}:
+    delete:
+      operationId: revokeLoginDevice
+      security:
+        - UserSession: []
+      responses:
+        "200":
+          description: 成功；响应不缓存。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceRevocation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: DEVICE_NOT_FOUND：无对应登录代次或该次撤销记录。
+        "429":
+          description: "RATE_LIMITED；Retry-After: 60。"
+        "500":
+          description: 联动未确认；不能视为退出完成，可按同代次重试。
+        "503":
+          description: SERVICE_UNAVAILABLE。
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: generation
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      description:
+        无 body。按代次幂等撤销：会话立即失效、目标用户该安装推送关闭；等待连接关闭确认或 30 秒授权租约失效前返回
+        revoking。推送清理失败返回错误，原代次可重试；新登录不受旧代次影响。不停止 Routine，不擦除密钥或缓存。已送交推送提供商的消息无法召回。
+  /me/devices/{deviceId}/revocation:
+    get:
+      operationId: readLoginDeviceRevocation
+      security:
+        - UserSession: []
+      responses:
+        "200":
+          description: 成功；响应不缓存。
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceRevocation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: DEVICE_NOT_FOUND：无对应登录代次或该次撤销记录。
+        "429":
+          description: "RATE_LIMITED；Retry-After: 60。"
+        "500":
+          description: 联动未确认；不能视为退出完成，可按同代次重试。
+        "503":
+          description: SERVICE_UNAVAILABLE。
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: generation
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      description: 只读撤销进度；推送联动未确认或在线租约有效时保持 revoking。
+components:
+  securitySchemes:
+    UserSession:
+      type: http
+      scheme: bearer
+      bearerFormat: Opaque
+      description: 32 随机字节 base64url，无填充，固定 30 天。不是 JWT、Privy token 或通知管理 token。
+  headers:
+    NoStore:
+      schema:
+        type: string
+        const: no-store
+      description: 首版全部响应禁缓存。
+  parameters:
+    UserIdPath:
+      name: userId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/UserId"
+    UsernamePath:
+      name: username
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/UsernameInput"
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+      description: 严格十进制整数，非法/越界返回 400。
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+      description: 前一页 nextCursor，非法或主体/方向不符返回 INVALID_CURSOR。
+  responses:
+    BadRequest:
+      description: 400：VALIDATION_ERROR（含未知字段）、INVALID_CURSOR 或 SELF_FOLLOW。字段错误可带 fieldErrors。
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: VALIDATION_ERROR
+    Unauthorized:
+      description: 401：SESSION_INVALID，刷新时可为 SESSION_COMPROMISED，登录兑换时可为 CHALLENGE_INVALID / INVALID_SIGNATURE。未知、过期、已消费挑战统一 CHALLENGE_INVALID。
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        WWW-Authenticate:
+          schema:
+            type: string
+            const: Bearer
+          description: 受保护接口 401 时返回。
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: SESSION_INVALID
+    Forbidden:
+      description: 403：USERNAME_REQUIRED，调用人先设置 username 才可使用关注能力。
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: USERNAME_REQUIRED
+    NotFound:
+      description: 404：USER_NOT_FOUND，不存在/未命名用户均不公开；旧用户名不跳转。
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: USER_NOT_FOUND
+    Conflict:
+      description: 409：USERNAME_UNAVAILABLE 或 USERNAME_COOLDOWN（必须带 retryAt）。
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: USERNAME_COOLDOWN
+            retryAt: "2026-11-05T08:00:00.000Z"
+    RateLimited:
+      description: 429：RATE_LIMITED，必须带 Retry-After 秒数，客户端不得硬编码配额。
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: 等待秒数。
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: RATE_LIMITED
+    CommonError:
+      description:
+        通用错误：405 METHOD_NOT_ALLOWED（带 Allow）、413 PAYLOAD_TOO_LARGE、415 UNSUPPORTED_MEDIA_TYPE、500
+        INTERNAL_ERROR、503 SERVICE_UNAVAILABLE。不得暴露 SQL、堆栈或签名。
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: SERVICE_UNAVAILABLE
+  schemas:
+    UserId:
+      type: string
+      format: uuid
+      description: 不可变 UUID v4；关系、缓存、长期链接使用此 ID。
+      examples:
+        - 7f41ba52-44f2-4d60-9719-83c34a63d84d
+    Timestamp:
+      type: string
+      format: date-time
+      pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
+      description: UTC，固定毫秒精度 RFC 3339。
+      examples:
+        - "2026-10-22T08:00:00.000Z"
+    Username:
+      type: string
+      minLength: 3
+      maxLength: 20
+      pattern: ^[a-z0-9]{3,20}$
+      description: 唯一公开用户名，ASCII 小写字母和数字，不含 @。
+      examples:
+        - alice
+    UsernameInput:
+      type: string
+      minLength: 3
+      maxLength: 20
+      pattern: ^[A-Za-z0-9]{3,20}$
+      description: 服务端统一转小写；禁止 @、空白、下划线及 Unicode。
+      examples:
+        - Alice
+    Avatar:
+      oneOf:
+        - type: object
+          required: [kind, id]
+          properties:
+            kind: { const: preset }
+            id: { const: default }
+        - type: object
+          required: [kind, url]
+          properties:
+            kind: { const: upload }
+            url:
+              {
+                type: string,
+                format: uri,
+                description: "server 按公开媒体 origin 拼好的图片地址，客户端不拼 R2 地址",
+              }
+      description: 头像可辨识联合（SIGLA-1935）。上传走 POST /me/avatar（图片二进制，魔数判 JPG/PNG/WebP，≤2 MB；超限 413、类型不符 415），DELETE /me/avatar 回默认。
+    WalletAddressInput:
+      type: string
+      pattern: ^0x[0-9a-fA-F]{40}$
+      description: 本地 EOA 地址，混合大小写须通过 EIP-55 校验；入库统一小写。
+    WalletAddress:
+      type: string
+      pattern: ^0x[0-9a-f]{40}$
+      description: 公开交易表现打开时随公开资料返回；本人响应恒有。反查须完整地址，未公开 / 不存在统一 null（ADR-0251）。
+    PublicUser:
+      type: object
+      additionalProperties: false
+      required:
+        - userId
+        - username
+        - displayName
+        - avatar
+        - followerCount
+        - followingCount
+      properties:
+        userId:
+          $ref: "#/components/schemas/UserId"
+        username:
+          $ref: "#/components/schemas/Username"
+        displayName:
+          type:
+            - string
+            - "null"
+          minLength: 1
+          maxLength: 40
+          description: 公开昵称，可重复；null=未设置，UI 可回退显示 username。
+        avatar:
+          $ref: "#/components/schemas/Avatar"
+        followerCount:
+          type: integer
+          minimum: 0
+        followingCount:
+          type: integer
+          minimum: 0
+    PublicUserProfile:
+      type: object
+      additionalProperties: false
+      required:
+        - userId
+        - username
+        - displayName
+        - avatar
+        - followerCount
+        - followingCount
+        - bio
+        - joinedAt
+      properties:
+        userId:
+          $ref: "#/components/schemas/UserId"
+        username:
+          $ref: "#/components/schemas/Username"
+        displayName:
+          type:
+            - string
+            - "null"
+          minLength: 1
+          maxLength: 40
+        avatar:
+          $ref: "#/components/schemas/Avatar"
+        followerCount:
+          type: integer
+          minimum: 0
+        followingCount:
+          type: integer
+          minimum: 0
+        bio:
+          type:
+            - string
+            - "null"
+          maxLength: 160
+        joinedAt:
+          type: string
+          format: date-time
+        walletAddress:
+          $ref: "#/components/schemas/WalletAddress"
+    Me:
+      type: object
+      additionalProperties: false
+      required:
+        - userId
+        - username
+        - displayName
+        - avatar
+        - followerCount
+        - followingCount
+        - walletAddress
+        - createdAt
+        - usernameChangeAvailableAt
+      properties:
+        userId:
+          $ref: "#/components/schemas/UserId"
+        username:
+          anyOf:
+            - $ref: "#/components/schemas/Username"
+            - type: "null"
+        displayName:
+          type:
+            - string
+            - "null"
+          minLength: 1
+          maxLength: 40
+          description: 公开昵称，可重复；null=未设置，UI 可回退显示 username。
+        avatar:
+          $ref: "#/components/schemas/Avatar"
+        followerCount:
+          type: integer
+          minimum: 0
+        followingCount:
+          type: integer
+          minimum: 0
+        walletAddress:
+          $ref: "#/components/schemas/WalletAddress"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        usernameChangeAvailableAt:
+          anyOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+          description: 当前名取得时间+14天，未命名为 null；已过去的时间仍原样返回。
+    ChallengeRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - walletAddress
+      properties:
+        walletAddress:
+          $ref: "#/components/schemas/WalletAddressInput"
+    Challenge:
+      type: object
+      additionalProperties: false
+      required:
+        - challengeId
+        - message
+        - expiresAt
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: 后端生成的完整 SIWE UTF-8 原文；原生核验、展示、签名，禁止客户端重建或增加换行。
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - challengeId
+        - signature
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        signature:
+          type: string
+          pattern: ^0x[0-9a-fA-F]{130}$
+          description: ERC-191 personal_sign 的 65 字节 EOA 签名 r,s,v。暂不支持 ERC-1271/6492。
+        installation:
+          $ref: "#/components/schemas/LoginInstallation"
+    LoginResult:
+      type: object
+      additionalProperties: false
+      required:
+        - accessToken
+        - accessTokenExpiresAt
+        - refreshToken
+        - sessionExpiresAt
+        - user
+      properties:
+        accessToken:
+          type: string
+          minLength: 43
+          maxLength: 43
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: 32 随机字节无填充 base64url；1 小时有效，只放客户端内存，作 Bearer 调所有鉴权接口，不能进入 URL/日志。
+        accessTokenExpiresAt:
+          $ref: "#/components/schemas/Timestamp"
+        refreshToken:
+          type: string
+          minLength: 43
+          maxLength: 43
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: 同形随机串；只用来调 /auth/refresh，存原生安全存储，每用一次换新。
+        sessionExpiresAt:
+          $ref: "#/components/schemas/Timestamp"
+        user:
+          $ref: "#/components/schemas/Me"
+    UpdateProfile:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        displayName:
+          type:
+            - string
+            - "null"
+          minLength: 1
+          maxLength: 40
+          description:
+            省略=不改，null=清空。非空须为 NFC、无首尾空白、1–40 Unicode code points；允许 ZWJ（U+200D）/ZWNJ（U+200C），拒绝其余 Cc/Cf
+            控制字符及孤立代理字符（Cs）。不自动 trim 或归一化。
+      minProperties: 1
+    SetUsername:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+      properties:
+        username:
+          $ref: "#/components/schemas/UsernameInput"
+    UsernameAvailability:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+        - available
+      properties:
+        username:
+          $ref: "#/components/schemas/Username"
+        available:
+          type: boolean
+          description: 只检查占用/保留字，不是预约，不检查改名冷却；自己的当前名/保留名可返回 true。
+    FollowState:
+      type: object
+      additionalProperties: false
+      required:
+        - userId
+        - isFollowing
+      properties:
+        userId:
+          $ref: "#/components/schemas/UserId"
+        isFollowing:
+          type: boolean
+    FollowListItem:
+      type: object
+      additionalProperties: false
+      required:
+        - user
+        - followedAt
+      properties:
+        user:
+          $ref: "#/components/schemas/PublicUser"
+        followedAt:
+          $ref: "#/components/schemas/Timestamp"
+    FollowPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/FollowListItem"
+        nextCursor:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+          description: 不透明游标，null=结束；下一页原样传同一路径，不得跨用户/方向复用。
+    Error:
+      oneOf:
+        - $ref: "#/components/schemas/StandardError"
+        - $ref: "#/components/schemas/UsernameCooldownError"
+    StandardError:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^[A-Z][A-Z0-9_]*$
+          not:
+            const: USERNAME_COOLDOWN
+          description: 可扩展的机器错误码，下列 examples 为当前集合。未知 code 显示通用失败，不推断成功、不自动重试。USERNAME_COOLDOWN 使用独立 schema，必须包含 retryAt。
+          examples:
+            - VALIDATION_ERROR
+            - INVALID_CURSOR
+            - SELF_FOLLOW
+            - SESSION_INVALID
+            - SESSION_EXPIRED
+            - SESSION_COMPROMISED
+            - CHALLENGE_INVALID
+            - INVALID_SIGNATURE
+            - USERNAME_REQUIRED
+            - USER_NOT_FOUND
+            - ROUTE_NOT_FOUND
+            - USERNAME_UNAVAILABLE
+            - RATE_LIMITED
+            - METHOD_NOT_ALLOWED
+            - PAYLOAD_TOO_LARGE
+            - UNSUPPORTED_MEDIA_TYPE
+            - INTERNAL_ERROR
+            - SERVICE_UNAVAILABLE
+        requestId:
+          type: string
+          pattern: ^[0-9a-f]{32}$
+          description: 仅 500 INTERNAL_ERROR 携带；= 当次请求的 trace id，同 X-Request-Id 响应头（ADR-0317 §4）。
+        fieldErrors:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - field
+              - code
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+                enum:
+                  - required
+                  - invalid
+                  - unknown_field
+    UsernameCooldownError:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+        - retryAt
+      properties:
+        error:
+          type: string
+          const: USERNAME_COOLDOWN
+        retryAt:
+          $ref: "#/components/schemas/Timestamp"
+    UserFavorite:
+      type: object
+      additionalProperties: false
+      required:
+        - marketType
+        - marketKey
+        - selected
+        - version
+      properties:
+        marketType:
+          type: string
+          enum:
+            - perps
+            - spot
+            - outcome
+        marketKey:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_:.@/-]+$
+        selected:
+          type: boolean
+        version:
+          type: integer
+          minimum: 0
+    FavoriteChange:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - marketType
+        - marketKey
+        - selected
+        - baseVersion
+      properties:
+        id:
+          type: string
+          format: uuid
+        marketType:
+          type: string
+          enum:
+            - perps
+            - spot
+            - outcome
+        marketKey:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_:.@/-]+$
+        selected:
+          type: boolean
+        baseVersion:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740990
+    FavoritePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/UserFavorite"
+        nextCursor:
+          type:
+            - string
+            - "null"
+          maxLength: 150
+    FavoriteResult:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - item
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - applied
+            - converged
+            - conflict
+        item:
+          $ref: "#/components/schemas/UserFavorite"
+    LoginInstallation:
+      type: object
+      additionalProperties: false
+      required:
+        - installationId
+        - name
+        - platform
+        - system
+      properties:
+        installationId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        platform:
+          type: string
+          enum:
+            - ios
+            - android
+        system:
+          type: string
+          minLength: 1
+          maxLength: 80
+    LoginDevice:
+      type: object
+      additionalProperties: false
+      required:
+        - deviceId
+        - name
+        - platform
+        - system
+        - lastSeenAt
+        - generation
+        - current
+        - status
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        name: &a1
+          type: string
+        platform:
+          type: string
+          enum:
+            - ios
+            - android
+        system: *a1
+        lastSeenAt:
+          $ref: "#/components/schemas/Timestamp"
+        generation:
+          type: integer
+          minimum: 1
+        current:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - active
+            - revoking
+    DeviceRevocation:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - revoking
+            - revoked

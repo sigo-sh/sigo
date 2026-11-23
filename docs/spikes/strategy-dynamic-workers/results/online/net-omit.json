@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "outbound": "omit",
+  "result": {
+    "fetchHttps": {
+      "ok": true,
+      "status": 200
+    },
+    "fetchHttp": {
+      "ok": true,
+      "status": 200
+    },
+    "connectTcp443": {
+      "ok": false,
+      "phase": "opened",
+      "error": {
+        "name": "Error",
+        "ctor": "Error",
+        "message": "proxy request failed, cannot connect to the specified address. It looks like you might be trying to connect to a HTTP-based service — consider using fetch instead"
+      }
+    },
+    "connectTcp80": {
+      "ok": false,
+      "phase": "opened",
+      "error": {
+        "name": "Error",
+        "ctor": "Error",
+        "message": "proxy request failed, cannot connect to the specified address. It looks like you might be trying to connect to a HTTP-based service — consider using fetch instead"
+      }
+    }
+  },
+  "clientWallMs": 271,
+  "at": "2026-11-01T05:12:30.762Z"
+}

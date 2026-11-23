@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web · Desktop title bar states</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+<link rel="stylesheet" href="ds/berth/components/bundle.css">
+<script src="ds/berth/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div data-theme="{{ theme }}" style="min-height:100vh;box-sizing:border-box;padding:24px;display:flex;flex-direction:column;gap:20px;background:var(--card);color:var(--foreground);font-family:var(--font-sans)">
+  <div style="display:flex;flex-direction:column;gap:4px">
+    <span class="type-title-lg" style="font-weight:600">Desktop title bar</span>
+    <span class="type-body-lg" style="color:var(--muted-foreground)">Window-level title bar for the Electron shell: window controls on the left, page title or breadcrumb in the middle, page actions on the right. It replaces the sidebar's own top row in the desktop shell.</span>
+  </div>
+  <div style="display:grid;grid-template-columns:880px 880px;gap:24px">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">macOS · Expanded · Earn</span>
+      <div style="position:relative;width:880px;height:560px;display:flex;flex-direction:column;border-radius:var(--radius-surface);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <div style="flex-shrink:0;height:44px">
+          <dc-import name="web-titlebar" theme="{{ theme }}" platform="mac" sidebar="expanded" trail="Earn" action="Supply" can-back="{{ true }}" can-forward="{{ false }}" hint-size="880px,44px"></dc-import>
+        </div>
+        <div style="position:relative;flex:1;min-height:0;display:flex">
+          <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="expanded" chrome="titlebar" active="earn" hint-size="248px,516px"></dc-import>
+          <div style="flex:1;min-width:0;margin:0 var(--shell-gap) var(--shell-gap) 0;box-sizing:border-box;padding:16px 24px;display:flex;flex-direction:column;gap:16px;border-radius:var(--radius-surface);background:var(--card);box-shadow:0 0 0 1px var(--card-edge);overflow:hidden">
+            <div style="display:flex;gap:12px">
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+            </div>
+            <div style="height:12px;width:40%;border-radius:var(--radius-full);background:var(--fill-2)"></div>
+            <div style="height:12px;width:92%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:86%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:90%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:78%;border-radius:var(--radius-full);background:var(--fill)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">macOS · Rail · Trade (controls stay put, title moves past them)</span>
+      <div style="position:relative;width:880px;height:560px;display:flex;flex-direction:column;border-radius:var(--radius-surface);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <div style="flex-shrink:0;height:44px">
+          <dc-import name="web-titlebar" theme="{{ theme }}" platform="mac" sidebar="rail" trail="Trade" action="" can-back="{{ true }}" can-forward="{{ false }}" hint-size="880px,44px"></dc-import>
+        </div>
+        <div style="position:relative;flex:1;min-height:0;display:flex">
+          <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="rail" chrome="titlebar" active="trade" hint-size="64px,516px"></dc-import>
+          <div style="flex:1;min-width:0;margin:0 var(--shell-gap) var(--shell-gap) 0;box-sizing:border-box;padding:16px 24px;display:flex;flex-direction:column;gap:16px;border-radius:var(--radius-surface);background:var(--card);box-shadow:0 0 0 1px var(--card-edge);overflow:hidden">
+            <div style="display:flex;gap:12px">
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+            </div>
+            <div style="height:12px;width:40%;border-radius:var(--radius-full);background:var(--fill-2)"></div>
+            <div style="height:12px;width:92%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:86%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:90%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:78%;border-radius:var(--radius-full);background:var(--fill)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">macOS · Second-level page · breadcrumb</span>
+      <div style="position:relative;width:880px;height:560px;display:flex;flex-direction:column;border-radius:var(--radius-surface);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <div style="flex-shrink:0;height:44px">
+          <dc-import name="web-titlebar" theme="{{ theme }}" platform="mac" sidebar="expanded" trail="Earn / Vaults / Hyperliquidity Provider (HLP)" action="Deposit" can-back="{{ true }}" can-forward="{{ true }}" hint-size="880px,44px"></dc-import>
+        </div>
+        <div style="position:relative;flex:1;min-height:0;display:flex">
+          <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="expanded" chrome="titlebar" active="earn" hint-size="248px,516px"></dc-import>
+          <div style="flex:1;min-width:0;margin:0 var(--shell-gap) var(--shell-gap) 0;box-sizing:border-box;padding:16px 24px;display:flex;flex-direction:column;gap:16px;border-radius:var(--radius-surface);background:var(--card);box-shadow:0 0 0 1px var(--card-edge);overflow:hidden">
+            <div style="display:flex;gap:12px">
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+            </div>
+            <div style="height:12px;width:40%;border-radius:var(--radius-full);background:var(--fill-2)"></div>
+            <div style="height:12px;width:92%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:86%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:90%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:78%;border-radius:var(--radius-full);background:var(--fill)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">macOS · Full screen (no traffic lights, controls start at 12px)</span>
+      <div style="position:relative;width:880px;height:560px;display:flex;flex-direction:column;border-radius:var(--radius-surface);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <div style="flex-shrink:0;height:44px">
+          <dc-import name="web-titlebar" theme="{{ theme }}" platform="mac" fullscreen="{{ true }}" sidebar="expanded" trail="Earn" action="Supply" can-back="{{ false }}" can-forward="{{ false }}" hint-size="880px,44px"></dc-import>
+        </div>
+        <div style="position:relative;flex:1;min-height:0;display:flex">
+          <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="expanded" chrome="titlebar" active="earn" hint-size="248px,516px"></dc-import>
+          <div style="flex:1;min-width:0;margin:0 var(--shell-gap) var(--shell-gap) 0;box-sizing:border-box;padding:16px 24px;display:flex;flex-direction:column;gap:16px;border-radius:var(--radius-surface);background:var(--card);box-shadow:0 0 0 1px var(--card-edge);overflow:hidden">
+            <div style="display:flex;gap:12px">
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+            </div>
+            <div style="height:12px;width:40%;border-radius:var(--radius-full);background:var(--fill-2)"></div>
+            <div style="height:12px;width:92%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:86%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:90%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:78%;border-radius:var(--radius-full);background:var(--fill)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">Windows · Expanded · Earn (caption buttons on the right)</span>
+      <div style="position:relative;width:880px;height:560px;display:flex;flex-direction:column;border-radius:var(--radius-surface);overflow:hidden;background:var(--background);box-shadow:0 0 0 1px var(--border)">
+        <div style="flex-shrink:0;height:44px">
+          <dc-import name="web-titlebar" theme="{{ theme }}" platform="windows" sidebar="expanded" trail="Earn" action="Supply" can-back="{{ true }}" can-forward="{{ false }}" hint-size="880px,44px"></dc-import>
+        </div>
+        <div style="position:relative;flex:1;min-height:0;display:flex">
+          <dc-import name="web-sidebar" theme="{{ theme }}" fill="parent" mode="expanded" chrome="titlebar" active="earn" hint-size="248px,516px"></dc-import>
+          <div style="flex:1;min-width:0;margin:0 var(--shell-gap) var(--shell-gap) 0;box-sizing:border-box;padding:16px 24px;display:flex;flex-direction:column;gap:16px;border-radius:var(--radius-surface);background:var(--card);box-shadow:0 0 0 1px var(--card-edge);overflow:hidden">
+            <div style="display:flex;gap:12px">
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+              <div style="flex:1;height:72px;border-radius:var(--radius-container);background:var(--fill)"></div>
+            </div>
+            <div style="height:12px;width:40%;border-radius:var(--radius-full);background:var(--fill-2)"></div>
+            <div style="height:12px;width:92%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:86%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:90%;border-radius:var(--radius-full);background:var(--fill)"></div>
+            <div style="height:12px;width:78%;border-radius:var(--radius-full);background:var(--fill)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span class="type-label" style="color:var(--muted-foreground)">Rules</span>
+      <div style="box-sizing:border-box;width:880px;height:560px;padding:24px;display:flex;flex-direction:column;gap:12px;border-radius:var(--radius-surface);background:var(--background);box-shadow:0 0 0 1px var(--border)" class="type-body">
+        <span><b>Desktop shell only.</b> The web shell keeps today's sidebar top row with the Berth logo. The desktop window never shows a brand mark; the Dock and menu bar already carry it.</span>
+        <span><b>One title bar across the window, 44px.</b> The whole row is a drag region except controls. Double-click zooms (native). The sidebar and the content card both start below it.</span>
+        <span><b>Window controls are fixed:</b> traffic lights 0–78px, then sidebar toggle, Back, Forward (28px buttons, 2px gap). They don't move when the sidebar collapses, so ⌘\ always lands in the same place.</span>
+        <span><b>Back / Forward</b> follow router history and dim at either end. ⌘[ / ⌘], mouse side buttons and trackpad swipe drive the same history.</span>
+        <span><b>Page title</b> left-aligns with the content card (sidebar width + 16px). With the rail it moves past the controls instead. Second-level pages show a breadcrumb: ancestors muted and clickable, the current page in foreground and truncated when long.</span>
+        <span><b>Page actions</b> (the old PageHeader actions) sit at the right end of the title bar as small buttons. The content card no longer has a title row.</span>
+        <span><b>Windows:</b> no traffic lights, controls start at 12px, and the right edge leaves 3×46px for the native caption buttons (titleBarOverlay, colors from card / foreground tokens).</span>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1832,"height":1940},"theme":{"editor":"enum","options":["auto","web-dark","web-light"],"default":"auto"}}'>
+const BERTH_THEME_KEY = "berth-design-theme";
+// theme=auto：读全画布主题开关（同 mobile 屏，Desktop 页首排最右的 web-kit-theme 写同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthWebTheme = c => {
+  const p = c.props.theme ?? "auto";
+  if (p === "web-dark" || p === "web-light") return p;
+  if (p === "dark" || p === "light") return "web-" + p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === "mobile-light") return "web-light";
+  if (v === "system") { try { return matchMedia("(prefers-color-scheme: light)").matches ? "web-light" : "web-dark"; } catch (e) {} }
+  return "web-dark";
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq = matchMedia("(prefers-color-scheme: dark)"); this.themeMq.addEventListener("change", this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener("storage", this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener("change", this.themeSync); } catch (e) {} }
+  renderVals() { return { theme: berthWebTheme(this) }; }
+}
+</script>
+</body>
+</html>

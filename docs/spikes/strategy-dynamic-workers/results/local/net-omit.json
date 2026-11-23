@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "outbound": "omit",
+  "result": {
+    "fetchHttps": {
+      "ok": false,
+      "error": {
+        "name": "Error",
+        "ctor": "Error",
+        "message": "Network connection lost.",
+        "remote": true,
+        "retryable": true
+      }
+    },
+    "fetchHttp": {
+      "ok": true,
+      "status": 200
+    },
+    "connectTcp443": {
+      "ok": true,
+      "info": {
+        "remoteAddress": "example.com:443"
+      }
+    },
+    "connectTcp80": {
+      "ok": true,
+      "info": {
+        "remoteAddress": "example.com:80"
+      }
+    }
+  },
+  "clientWallMs": 34949,
+  "at": "2026-11-01T00:01:00.176Z"
+}

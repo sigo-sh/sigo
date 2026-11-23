@@ -1,0 +1,4 @@
+{
+  "$comment": "运营台 testnet 构建期公开变量（ADR-0318 / ADR-0334 §2，SIG-263）：只放公开值，不含 secret。消费方：apps/ops/scripts/build-ci.mjs（本地 / CI / 发布 bundle 同一份）。",
+  "VITE_TURNSTILE_SITE_KEY": "0x4AAAAAAGMr4sgrQee_xFDL"
+}

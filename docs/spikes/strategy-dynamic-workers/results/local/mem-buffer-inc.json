@@ -1,0 +1,125 @@
+{
+  "status": 200,
+  "mode": "buffer",
+  "step": 8,
+  "max": 384,
+  "style": "inc",
+  "before": {
+    "iso": "a4660766-8aa6-47d9-a332-695223a0fa6d",
+    "totalMb": 0
+  },
+  "lastOk": {
+    "iso": "a4660766-8aa6-47d9-a332-695223a0fa6d",
+    "totalMb": 384,
+    "t": 31
+  },
+  "okCalls": 48,
+  "after": [
+    {
+      "iso": "a4660766-8aa6-47d9-a332-695223a0fa6d",
+      "totalMb": 384
+    },
+    {
+      "iso": "a4660766-8aa6-47d9-a332-695223a0fa6d",
+      "totalMb": 384
+    },
+    {
+      "iso": "a4660766-8aa6-47d9-a332-695223a0fa6d",
+      "totalMb": 384
+    }
+  ],
+  "isolateRebuilt": false,
+  "tailOutcomes": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+  ],
+  "tailLast": [
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "grow",
+      "exceptions": []
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "grow",
+      "exceptions": []
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": []
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": []
+    },
+    {
+      "cpuTime": 0,
+      "wallTime": 0,
+      "outcome": "ok",
+      "rpcMethod": "id",
+      "exceptions": []
+    }
+  ],
+  "clientWallMs": 139,
+  "at": "2026-11-01T00:01:40.792Z"
+}

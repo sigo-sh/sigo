@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile · 云电脑终端卡 · 全部状态</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/berth/tokens.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<!-- 薄包装：只 dc-import mobile-bot-chat（thread=computerTerminal，只留终端卡），逐个 terminal 状态并排 -->
+<div data-theme="{{ theme }}" style="box-sizing: border-box; padding: 32px; display: flex; gap: 40px; background: var(--background); color: var(--foreground); font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif">
+<div style="display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Running · live tail, fixed 8 rows, Stop</span><div style="width: 402px; height: 874px; overflow: hidden; border-radius: 24px"><dc-import name="mobile-bot-chat" theme="{{ theme }}" thread="computerTerminal" terminal="running" hint-size="402px,874px"></dc-import></div></div><div style="display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Done · collapsed to one line</span><div style="width: 402px; height: 874px; overflow: hidden; border-radius: 24px"><dc-import name="mobile-bot-chat" theme="{{ theme }}" thread="computerTerminal" terminal="done" hint-size="402px,874px"></dc-import></div></div><div style="display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Done · expanded, trimmed output</span><div style="width: 402px; height: 874px; overflow: hidden; border-radius: 24px"><dc-import name="mobile-bot-chat" theme="{{ theme }}" thread="computerTerminal" terminal="expanded" hint-size="402px,874px"></dc-import></div></div><div style="display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Timed out · output so far</span><div style="width: 402px; height: 874px; overflow: hidden; border-radius: 24px"><dc-import name="mobile-bot-chat" theme="{{ theme }}" thread="computerTerminal" terminal="timeout" hint-size="402px,874px"></dc-import></div></div><div style="display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Stopped by you</span><div style="width: 402px; height: 874px; overflow: hidden; border-radius: 24px"><dc-import name="mobile-bot-chat" theme="{{ theme }}" thread="computerTerminal" terminal="interrupted" hint-size="402px,874px"></dc-import></div></div><div style="display: flex; flex-direction: column; gap: 12px"><span style="font-size: 14px; line-height: 18px; color: var(--muted-foreground)">Non-zero exit code</span><div style="width: 402px; height: 874px; overflow: hidden; border-radius: 24px"><dc-import name="mobile-bot-chat" theme="{{ theme }}" thread="computerTerminal" terminal="exit" hint-size="402px,874px"></dc-import></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["auto", "mobile-dark", "mobile-light"], "default": "auto"}, "$preview": {"width": 402, "height": 874}}'>
+const BERTH_THEME_KEY = 'berth-design-theme';
+// theme=auto：读全画布主题开关（MobileThemeSwitch 写的同源 localStorage），未设时暗色；System 跟随系统亮暗
+const berthTheme = (c) => {
+  const p = c.props.theme ?? 'auto';
+  if (p !== 'auto') return p;
+  let v = null;
+  try { v = localStorage.getItem(BERTH_THEME_KEY); } catch (e) {}
+  if (v === 'mobile-light' || v === 'mobile-dark') return v;
+  if (v === 'system') { try { return matchMedia('(prefers-color-scheme: light)').matches ? 'mobile-light' : 'mobile-dark'; } catch (e) {} }
+  return 'mobile-dark';
+};
+class Component extends DCLogic {
+  componentDidMount() { this.themeSync = () => this.forceUpdate(); try { window.addEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq = matchMedia('(prefers-color-scheme: dark)'); this.themeMq.addEventListener('change', this.themeSync); } catch (e) {} }
+  componentWillUnmount() { try { window.removeEventListener('storage', this.themeSync); } catch (e) {} try { this.themeMq.removeEventListener('change', this.themeSync); } catch (e) {} }
+  renderVals() { const p = this.props; return { theme: berthTheme(this),  }; }
+}
+</script>
+</body>
+</html>

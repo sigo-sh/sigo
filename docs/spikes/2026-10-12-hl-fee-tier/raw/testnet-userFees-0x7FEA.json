@@ -1,0 +1,161 @@
+{
+  "dailyUserVlm": [
+    {
+      "date": "2026-09-27",
+      "userCross": "0.0",
+      "userAdd": "0.0",
+      "exchange": "4629490.3899999997"
+    },
+    { "date": "2026-09-28", "userCross": "110.96", "userAdd": "0.0", "exchange": "4192427.0" },
+    { "date": "2026-09-29", "userCross": "0.0", "userAdd": "0.0", "exchange": "4035362.29" },
+    {
+      "date": "2026-09-30",
+      "userCross": "0.0",
+      "userAdd": "0.0",
+      "exchange": "5033407.0099999998"
+    },
+    {
+      "date": "2026-10-01",
+      "userCross": "0.0",
+      "userAdd": "0.0",
+      "exchange": "6265670.4400000004"
+    },
+    {
+      "date": "2026-10-02",
+      "userCross": "0.0",
+      "userAdd": "0.0",
+      "exchange": "7303506.9500000002"
+    },
+    {
+      "date": "2026-10-03",
+      "userCross": "0.0",
+      "userAdd": "0.0",
+      "exchange": "2494978.4100000001"
+    },
+    {
+      "date": "2026-10-04",
+      "userCross": "377.13",
+      "userAdd": "0.0",
+      "exchange": "2879836.3700000001"
+    },
+    {
+      "date": "2026-10-05",
+      "userCross": "23.66",
+      "userAdd": "0.0",
+      "exchange": "4295368.6500000004"
+    },
+    {
+      "date": "2026-10-06",
+      "userCross": "2770.09",
+      "userAdd": "0.0",
+      "exchange": "5789290.3600000003"
+    },
+    {
+      "date": "2026-10-07",
+      "userCross": "3564.92",
+      "userAdd": "116.42",
+      "exchange": "5814031.0899999999"
+    },
+    {
+      "date": "2026-10-08",
+      "userCross": "24901.45",
+      "userAdd": "1444.65",
+      "exchange": "5803798.0599999996"
+    },
+    {
+      "date": "2026-10-09",
+      "userCross": "6007.73",
+      "userAdd": "5945.81",
+      "exchange": "16694743.0800000001"
+    },
+    {
+      "date": "2026-10-10",
+      "userCross": "159.6",
+      "userAdd": "21.85",
+      "exchange": "2682872.8100000001"
+    },
+    {
+      "date": "2026-10-11",
+      "userCross": "100.74",
+      "userAdd": "62.24",
+      "exchange": "1835723.3899999999"
+    }
+  ],
+  "feeSchedule": {
+    "cross": "0.00045",
+    "add": "0.00015",
+    "spotCross": "0.0007",
+    "spotAdd": "0.0004",
+    "tiers": {
+      "vip": [
+        {
+          "ntlCutoff": "5000000.0",
+          "cross": "0.0004",
+          "add": "0.00012",
+          "spotCross": "0.0006",
+          "spotAdd": "0.0003"
+        },
+        {
+          "ntlCutoff": "25000000.0",
+          "cross": "0.00035",
+          "add": "0.00008",
+          "spotCross": "0.0005",
+          "spotAdd": "0.0002"
+        },
+        {
+          "ntlCutoff": "100000000.0",
+          "cross": "0.0003",
+          "add": "0.00004",
+          "spotCross": "0.0004",
+          "spotAdd": "0.0001"
+        },
+        {
+          "ntlCutoff": "500000000.0",
+          "cross": "0.00028",
+          "add": "0.0",
+          "spotCross": "0.00035",
+          "spotAdd": "0.0"
+        },
+        {
+          "ntlCutoff": "2000000000.0",
+          "cross": "0.00026",
+          "add": "0.0",
+          "spotCross": "0.0003",
+          "spotAdd": "0.0"
+        },
+        {
+          "ntlCutoff": "7000000000.0",
+          "cross": "0.00024",
+          "add": "0.0",
+          "spotCross": "0.00025",
+          "spotAdd": "0.0"
+        }
+      ],
+      "mm": [
+        { "makerFractionCutoff": "0.005", "add": "-0.00001" },
+        { "makerFractionCutoff": "0.015", "add": "-0.00002" },
+        { "makerFractionCutoff": "0.03", "add": "-0.00003" }
+      ]
+    },
+    "referralDiscount": "0.04",
+    "stakingDiscountTiers": [
+      { "bpsOfMaxSupply": "0.0", "discount": "0.0" },
+      { "bpsOfMaxSupply": "0.0001", "discount": "0.05" },
+      { "bpsOfMaxSupply": "0.001", "discount": "0.1" },
+      { "bpsOfMaxSupply": "0.01", "discount": "0.15" },
+      { "bpsOfMaxSupply": "0.1", "discount": "0.2" },
+      { "bpsOfMaxSupply": "1.0", "discount": "0.3" },
+      { "bpsOfMaxSupply": "5.0", "discount": "0.4" }
+    ]
+  },
+  "userCrossRate": "0.00045",
+  "userAddRate": "0.00015",
+  "userSpotCrossRate": "0.0007",
+  "userSpotAddRate": "0.0004",
+  "activeReferralDiscount": "0.0",
+  "trial": null,
+  "feeTrialEscrow": "0.0",
+  "nextTrialAvailableTimestamp": null,
+  "stakingLink": null,
+  "activeStakingDiscount": { "bpsOfMaxSupply": "0.000001", "discount": "0.0" }
+}
