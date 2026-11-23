@@ -26,7 +26,6 @@ interface TerminalSurface {
 
 const NativeTerminal = requireNativeView<{
   readOnly: true;
-  fontSize: number;
   style: ViewStyle;
   theme: { background: string; foreground: string };
   ref: Ref<TerminalSurface>;
@@ -206,7 +205,6 @@ export function TerminalObserver({
             <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
               <NativeTerminal
                 readOnly
-                fontSize={12}
                 theme={theme}
                 style={viewport}
                 ref={terminal}
