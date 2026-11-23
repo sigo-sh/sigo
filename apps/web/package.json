@@ -11,6 +11,7 @@
     "@herdbeat/access": "workspace:*",
     "@herdbeat/terminals": "workspace:*",
     "@tanstack/react-query": "^5.90.0",
+    "ghostty-web": "0.4.0",
     "ky": "^1.14.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

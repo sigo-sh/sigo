@@ -26,11 +26,14 @@ pnpm build
    ```
 
 3. 在浏览器中打开 Companion 打印的地址，默认是 `http://127.0.0.1:8787`。粘贴邀请码并配对。配对完成后，页面会显示 core、终端名称和地址。
-4. 使用 **Refresh terminals** 重新读取目录。使用 **Sign out** 结束当前会话。已配对的浏览器可用本地设备密钥重新连接。
+4. 点击运行中的终端名称即可进入只读画面。地址栏链接标识环境、core 实例和终端地址。已授权浏览器刷新同一链接时会重新读取 core 当前画面。窄屏可滚动查看，PTY 尺寸由 core 持有。
+5. 使用 **Refresh terminals** 重新读取目录。使用 **Sign out** 结束当前会话。已配对的浏览器可用本地设备密钥重新连接。
 
 `HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`。如果自定义，启动和签发邀请时使用同一目录，且目录仅允许当前用户访问。监听端口可用 `HERDBEAT_PORT` 修改。
 
-Companion 绑定回环地址。如果需要从另一台设备直连，在回环监听前配置受信任的 HTTPS 反向代理，保留客户端的 `Host` 和 `Origin` 请求头，并将 `HERDBEAT_ORIGIN` 设为该 HTTPS origin。浏览器将设备密钥绑定到该 origin，访问需要浏览器可用的 Web Crypto 和 IndexedDB。
+单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `HERDBEAT_CORE_SOCKETS`，例如 `HERDBEAT_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。
+
+Companion 绑定回环地址。如果需要从另一台设备直连，在回环监听前配置受信任的 HTTPS 反向代理，保留客户端的 `Host` 和 `Origin` 请求头，并将 `HERDBEAT_ORIGIN` 设为该 HTTPS origin。浏览器将设备密钥绑定到该 origin，访问需要浏览器可用的 Web Crypto 和 IndexedDB。反向代理需持续转发 `POST /api/observe` 的流式响应。
 
 ## 验证
 
@@ -41,7 +44,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 python3 docs/prototypes/dual-viewer/replay.py
 ```
 
-`pnpm check` 与 GitHub Actions 使用本地 Unix socket 协议夹具。设置 `HERDBEAT_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。复跑双 viewer 原型需要 Python 3 和 PATH 中的 hc。
+`pnpm check` 与 GitHub Actions 使用本地 Unix socket 协议夹具。设置 `HERDBEAT_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。只读验收同时运行两个含 `t7` 的 core，并读取探针 PID、PTY 尺寸和按键。复跑双 viewer 原型需要 Python 3 和 PATH 中的 hc。
 
 - [产品规格](./docs/specs/SPEC.md)和[交付切片](./docs/specs/TICKETS.md)
 - [术语](./CONTEXT.md)和[领域模型](./docs/domain-model.md)

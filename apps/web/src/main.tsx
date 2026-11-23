@@ -1,22 +1,30 @@
 import type { FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { TerminalDirectory } from "@herdbeat/terminals/contract";
+import type {
+  TerminalDirectory,
+  TerminalReference,
+} from "@herdbeat/terminals/contract";
 import { HTTPError } from "ky";
 import { useEnvironment } from "./use-environment.js";
+import { TerminalObserver } from "./terminal-observer.js";
+import { readTerminalLink, terminalHref } from "./terminal-link.js";
 import "./styles.css";
+
+const target = readTerminalLink(window.location.search);
 
 function TerminalList({ directory }: { directory: TerminalDirectory }) {
   return (
     <section aria-labelledby="terminals-heading">
       <h1 id="terminals-heading">Terminals</h1>
-      <p className="core">
-        Core <code>{directory.coreId}</code>
-      </p>
-      {directory.terminals.length === 0 ? (
+      {directory.cores.every(({ terminals }) => terminals.length === 0) && (
         <p>There are no running terminals in this environment.</p>
-      ) : (
-        <table>
+      )}
+      {directory.cores.map(({ coreId, terminals }) => (
+        <table key={coreId}>
+          <caption className="core">
+            Core <code>{coreId}</code>
+          </caption>
           <thead>
             <tr>
               <th scope="col">Terminal</th>
@@ -25,21 +33,57 @@ function TerminalList({ directory }: { directory: TerminalDirectory }) {
             </tr>
           </thead>
           <tbody>
-            {directory.terminals.map((terminal) => (
-              <tr key={terminal.address}>
-                <th scope="row">
-                  {terminal.name || terminal.title || terminal.address}
-                </th>
-                <td>
-                  <code>{terminal.address}</code>
-                </td>
-                <td>{terminal.state === "live" ? "Running" : "Finished"}</td>
-              </tr>
-            ))}
+            {terminals.map((terminal) => {
+              const title = terminal.name || terminal.title || terminal.address;
+              return (
+                <tr key={terminal.address}>
+                  <th scope="row">
+                    {terminal.state === "live" ? (
+                      <a
+                        href={terminalHref({
+                          environmentId: directory.environmentId,
+                          coreId,
+                          address: terminal.address,
+                        })}
+                      >
+                        {title}
+                      </a>
+                    ) : (
+                      title
+                    )}
+                  </th>
+                  <td>
+                    <code>{terminal.address}</code>
+                  </td>
+                  <td>{terminal.state === "live" ? "Running" : "Finished"}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
-      )}
+      ))}
     </section>
+  );
+}
+
+function OpenTerminal({
+  directory,
+  reference,
+}: {
+  directory: TerminalDirectory;
+  reference: TerminalReference;
+}) {
+  const terminal =
+    directory.environmentId === reference.environmentId
+      ? directory.cores
+          .find(({ coreId }) => coreId === reference.coreId)
+          ?.terminals.find(({ address }) => address === reference.address)
+      : undefined;
+  return (
+    <TerminalObserver
+      reference={reference}
+      title={terminal?.name || terminal?.title || reference.address}
+    />
   );
 }
 
@@ -103,7 +147,20 @@ function App() {
             </button>
           </section>
         )}
-        {isPaired && !directory.isError && (
+        {isPaired && !directory.isError && target.kind === "invalid" && (
+          <section>
+            <a href="/">All terminals</a>
+            <h1>Terminal unavailable</h1>
+            <p role="alert">This terminal link is unavailable.</p>
+          </section>
+        )}
+        {isPaired && !directory.isError && target.kind === "terminal" && (
+          <OpenTerminal
+            directory={result.directory}
+            reference={target.reference}
+          />
+        )}
+        {isPaired && !directory.isError && target.kind === "directory" && (
           <>
             <TerminalList directory={result.directory} />
             <button

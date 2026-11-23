@@ -4,7 +4,12 @@ const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 export const challengeResponseSchema = z.object({ challenge: token });
 
-export const purposeSchema = z.enum(["pair", "connect", "directory"]);
+export const purposeSchema = z.enum([
+  "pair",
+  "connect",
+  "directory",
+  "observe",
+]);
 export type ProofPurpose = z.infer<typeof purposeSchema>;
 
 export const proofSchema = z.object({

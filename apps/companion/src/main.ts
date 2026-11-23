@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Access } from "@herdbeat/access/server";
-import { loadEnvironmentId } from "@herdbeat/environment/server";
+import { CoreSessions, loadEnvironmentId } from "@herdbeat/environment/server";
 import sirv from "sirv";
 import { handleApi } from "./http.js";
 
@@ -23,6 +23,20 @@ if (command === "invite") {
     throw new Error(
       "Set HC_SOCKET to the absolute path of an existing core socket.",
     );
+
+  const additionalSockets: unknown = JSON.parse(
+    process.env.HERDBEAT_CORE_SOCKETS || "[]",
+  );
+  if (
+    !Array.isArray(additionalSockets) ||
+    !additionalSockets.every(
+      (path): path is string => typeof path === "string" && isAbsolute(path),
+    )
+  )
+    throw new Error(
+      "HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.",
+    );
+  const coreSessions = new CoreSessions([socketPath, ...additionalSockets]);
 
   const port = Number(process.env.HERDBEAT_PORT ?? 8787);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
@@ -56,7 +70,7 @@ if (command === "invite") {
       response.setHeader("Referrer-Policy", "no-referrer");
       response.setHeader(
         "Content-Security-Policy",
-        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       );
       if (request.headers.host !== origin.host) {
         response.writeHead(421).end();
@@ -65,7 +79,7 @@ if (command === "invite") {
       if (request.url?.startsWith("/api/")) {
         void handleApi(request, response, {
           access,
-          socketPath,
+          coreSessions,
           environmentId,
           origin,
         }).catch((error: unknown) => {
@@ -92,8 +106,12 @@ if (command === "invite") {
     console.log(`Listening at ${origin.origin}`);
   });
   server.once("close", () => access.close());
-  process.once("SIGTERM", () => server.close());
-  process.once("SIGINT", () => server.close());
+  function stop() {
+    server.close();
+    server.closeAllConnections();
+  }
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
 } else {
   throw new Error("Usage: herdbeat [invite]");
 }

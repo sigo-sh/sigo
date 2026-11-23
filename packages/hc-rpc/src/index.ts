@@ -1,90 +1,263 @@
 import { createConnection, type Socket } from "node:net";
 
-const MAX_LINE_LENGTH = 4 * 1024 * 1024;
+const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 const RPC_TIMEOUT_MS = 3000;
+const HEADER_BYTES = 9;
+const DATA = 0;
+const CREDIT = 1;
+const CLOSE = 2;
+const RESIZE = 3;
 
-function call(
-  socket: Socket,
-  id: number,
-  method: string,
-  params: object,
-): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    let pending = "";
-    const timeout = setTimeout(
-      () => finish(new Error("Core RPC timed out.")),
-      RPC_TIMEOUT_MS,
+class CoreReader {
+  readonly #chunks: AsyncIterator<Buffer>;
+  #chunk: Buffer = Buffer.alloc(0);
+
+  constructor(socket: Socket) {
+    this.#chunks = socket[Symbol.asyncIterator]();
+  }
+
+  async #fill(): Promise<boolean> {
+    if (!this.#chunk.length) {
+      const next = await this.#chunks.next();
+      if (next.done) return false;
+      this.#chunk = next.value;
+    }
+    return true;
+  }
+
+  async #take(length: number): Promise<Buffer> {
+    const buffer = Buffer.allocUnsafe(length);
+    let offset = 0;
+    while (offset < length) {
+      if (!(await this.#fill())) throw new Error("Incomplete core frame.");
+      const count = this.#chunk.copy(buffer, offset);
+      this.#chunk = this.#chunk.subarray(count);
+      offset += count;
+    }
+    return buffer;
+  }
+
+  async line(): Promise<Buffer> {
+    const parts: Buffer[] = [];
+    let length = 0;
+    while (await this.#fill()) {
+      const newline = this.#chunk.indexOf(10);
+      const count = newline < 0 ? this.#chunk.length : newline;
+      parts.push(this.#chunk.subarray(0, count));
+      length += count;
+      if (length > MAX_MESSAGE_BYTES)
+        throw new Error("Core line exceeds limit.");
+      this.#chunk = this.#chunk.subarray(count + (newline < 0 ? 0 : 1));
+      if (newline >= 0) return Buffer.concat(parts, length);
+    }
+    throw new Error("Incomplete core reply.");
+  }
+
+  async frame() {
+    if (!(await this.#fill())) return undefined;
+    const header = await this.#take(HEADER_BYTES);
+    const length = header.readUInt32LE(5);
+    if (length > MAX_MESSAGE_BYTES)
+      throw new Error("Core frame exceeds limit.");
+    return {
+      channel: header.readUInt32LE(),
+      kind: header.readUInt8(4),
+      data: await this.#take(length),
+    };
+  }
+}
+
+function frame(channel: number, kind: number, data: Buffer): Buffer {
+  const message = Buffer.allocUnsafe(HEADER_BYTES + data.length);
+  message.writeUInt32LE(channel);
+  message.writeUInt8(kind, 4);
+  message.writeUInt32LE(data.length, 5);
+  data.copy(message, HEADER_BYTES);
+  return message;
+}
+
+function request(id: number, method: string, params: object): string {
+  return JSON.stringify({ jsonrpc: "2.0", id, method, params });
+}
+
+class CoreRpcError extends Error {
+  constructor(readonly kind: unknown) {
+    super("Core rejected an RPC request.");
+  }
+}
+
+function readReply(message: Buffer, id: number): unknown {
+  const reply: unknown = JSON.parse(message.toString());
+  if (
+    typeof reply !== "object" ||
+    reply === null ||
+    !("jsonrpc" in reply) ||
+    reply.jsonrpc !== "2.0" ||
+    !("id" in reply) ||
+    reply.id !== id
+  ) {
+    throw new Error("Invalid core RPC reply.");
+  }
+  if ("error" in reply) {
+    const error = reply.error;
+    const data =
+      typeof error === "object" && error && "data" in error
+        ? error.data
+        : undefined;
+    throw new CoreRpcError(
+      typeof data === "object" && data && "kind" in data
+        ? data.kind
+        : undefined,
     );
+  }
+  if (!("result" in reply)) throw new Error("Missing core RPC result.");
+  return reply.result;
+}
 
-    function finish(error?: Error, result?: unknown) {
-      clearTimeout(timeout);
-      socket.off("data", onData);
-      socket.off("error", onError);
-      socket.off("close", onClose);
-      if (error) reject(error);
-      else resolve(result);
-    }
-
-    function onError(error: Error) {
-      finish(error);
-    }
-
-    function onClose() {
-      finish(new Error("Core closed the connection before replying."));
-    }
-
-    function onData(chunk: string) {
-      pending += chunk;
-      const newline = pending.indexOf("\n");
-      if (pending.length > MAX_LINE_LENGTH) {
-        finish(new Error("Core response exceeded the size limit."));
-      } else if (newline !== -1) {
-        try {
-          const response: unknown = JSON.parse(pending.slice(0, newline));
-          if (
-            typeof response !== "object" ||
-            response === null ||
-            !("jsonrpc" in response) ||
-            response.jsonrpc !== "2.0" ||
-            !("id" in response) ||
-            response.id !== id ||
-            !("result" in response) ||
-            "error" in response
-          ) {
-            finish(new Error(`Invalid response to ${method}.`));
-            return;
-          }
-          finish(undefined, response.result);
-        } catch {
-          finish(new Error(`Invalid JSON from core for ${method}.`));
-        }
-      }
-    }
-
-    socket.on("data", onData);
-    socket.once("error", onError);
-    socket.once("close", onClose);
-    socket.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-  });
+async function hello(socket: Socket, reader: CoreReader, framed: boolean) {
+  socket.write(
+    request(1, "hello", { generation: 1, ...(framed && { framed }) }) + "\n",
+  );
+  const result = readReply(await reader.line(), 1);
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("generation" in result) ||
+    result.generation !== 1 ||
+    (framed && (!("framed" in result) || result.framed !== true)) ||
+    !("core" in result) ||
+    typeof result.core !== "object" ||
+    result.core === null ||
+    !("id" in result.core) ||
+    typeof result.core.id !== "string" ||
+    !result.core.id
+  ) {
+    throw new Error("Unsupported core handshake.");
+  }
+  return result.core.id;
 }
 
 export async function readCoreDirectory(
   path: string,
-): Promise<{ hello: unknown; directory: unknown }> {
-  const socket = createConnection(path).setEncoding("utf8");
+  signal?: AbortSignal,
+): Promise<{ coreId: string; directory: unknown }> {
+  const socket = createConnection({
+    path,
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)])
+      : AbortSignal.timeout(RPC_TIMEOUT_MS),
+  });
+  const reader = new CoreReader(socket);
   try {
-    const hello = await call(socket, 1, "hello", { generation: 1 });
-    if (
-      typeof hello !== "object" ||
-      hello === null ||
-      !("generation" in hello) ||
-      hello.generation !== 1
-    ) {
-      throw new Error("Unsupported core protocol generation.");
-    }
-    const directory = await call(socket, 2, "terminal.list", {});
-    return { hello, directory };
+    const coreId = await hello(socket, reader, false);
+    socket.write(request(2, "terminal.list", {}) + "\n");
+    return { coreId, directory: readReply(await reader.line(), 2) };
   } finally {
+    socket.destroy();
+  }
+}
+
+export type CoreObserveEvent =
+  | { kind: "resize"; cols: number; rows: number }
+  | { kind: "data"; data: Uint8Array };
+
+export async function* observeCore(
+  path: string,
+  coreId: string,
+  address: string,
+  signal: AbortSignal,
+): AsyncGenerator<CoreObserveEvent> {
+  const socket = createConnection({ path, signal });
+  const reader = new CoreReader(socket);
+  const timeout = setTimeout(
+    () => socket.destroy(new Error("Core attach timed out.")),
+    RPC_TIMEOUT_MS,
+  );
+  try {
+    // 在实际 attach 的同一条连接上核对身份，防止目录查询后 socket 被替换。
+    if ((await hello(socket, reader, true)) !== coreId) return;
+    socket.write(
+      frame(
+        0,
+        DATA,
+        Buffer.from(
+          request(2, "terminal.attach", {
+            terminal: address,
+            cols: 80,
+            rows: 24,
+            observe: true,
+            resize_notifications: true,
+          }),
+        ),
+      ),
+    );
+    const reply = await reader.frame();
+    if (!reply || reply.channel !== 0 || reply.kind !== DATA) {
+      throw new Error("Missing core attach reply.");
+    }
+    let result: unknown;
+    try {
+      result = readReply(reply.data, 2);
+    } catch (error) {
+      if (
+        error instanceof CoreRpcError &&
+        (error.kind === "not_found" ||
+          error.kind === "finished" ||
+          error.kind === "unavailable")
+      )
+        return;
+      throw error;
+    }
+    if (
+      typeof result !== "object" ||
+      result === null ||
+      !("channel" in result) ||
+      typeof result.channel !== "number" ||
+      !Number.isInteger(result.channel) ||
+      result.channel < 1 ||
+      result.channel > 0xffffffff ||
+      !("resize_notifications" in result) ||
+      result.resize_notifications !== true ||
+      !("terminal" in result) ||
+      typeof result.terminal !== "object" ||
+      result.terminal === null ||
+      !("address" in result.terminal)
+    ) {
+      throw new Error("Unsupported core attach response.");
+    }
+
+    if (result.terminal.address !== address) return;
+    const channel = result.channel;
+    let hasGrid = false;
+    for (
+      let message = await reader.frame();
+      message;
+      message = await reader.frame()
+    ) {
+      if (message.channel !== channel)
+        throw new Error("Unexpected core channel.");
+      if (message.kind === CLOSE) return;
+      if (message.kind === RESIZE && message.data.length === 4) {
+        const cols = message.data.readUInt16LE(0);
+        const rows = message.data.readUInt16LE(2);
+        if (!cols || !rows) throw new Error("Invalid core grid.");
+        clearTimeout(timeout);
+        hasGrid = true;
+        yield { kind: "resize", cols, rows };
+      } else if (message.kind === DATA && hasGrid) {
+        yield { kind: "data", data: message.data };
+        // 下游接收这一帧后才归还 credit，限制慢连接的缓存。
+        if (message.data.length && !socket.destroyed) {
+          const credit = Buffer.allocUnsafe(4);
+          credit.writeUInt32LE(message.data.length);
+          socket.write(frame(channel, CREDIT, credit));
+        }
+      } else {
+        throw new Error("Unsupported core viewer frame.");
+      }
+    }
+  } finally {
+    clearTimeout(timeout);
     socket.destroy();
   }
 }

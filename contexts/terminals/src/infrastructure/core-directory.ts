@@ -1,28 +1,55 @@
-import { readCoreDirectory } from "@herdbeat/hc-rpc";
+import type { CoreSessions } from "@herdbeat/environment/server";
 import {
-  terminalDirectorySchema,
+  coreDirectorySchema,
   type TerminalDirectory,
+  type TerminalReference,
 } from "../contract.js";
 
-export async function listTerminals(
-  socketPath: string,
-  environmentId: string,
-): Promise<TerminalDirectory> {
-  const { hello, directory } = await readCoreDirectory(socketPath);
-  return terminalDirectorySchema.parse({
-    environmentId,
-    coreId: coreIdentity(hello),
-    terminals:
-      typeof directory === "object" && directory && "terminals" in directory
-        ? directory.terminals
-        : undefined,
-  });
+export class TerminalUnavailable extends Error {}
+
+function projectCoreDirectory(coreId: string, directory: unknown) {
+  const terminals =
+    typeof directory === "object" && directory && "terminals" in directory
+      ? directory.terminals
+      : undefined;
+  return coreDirectorySchema.parse({ coreId, terminals });
 }
 
-function coreIdentity(hello: unknown): unknown {
-  if (typeof hello === "object" && hello && "core" in hello) {
-    const core = hello.core;
-    if (typeof core === "object" && core && "id" in core) return core.id;
+export async function listTerminals(
+  coreSessions: CoreSessions,
+  environmentId: string,
+): Promise<TerminalDirectory> {
+  const sessions = await coreSessions.list();
+  return {
+    environmentId,
+    cores: sessions.map(({ coreId, directory }) =>
+      projectCoreDirectory(coreId, directory),
+    ),
+  };
+}
+
+export async function* observeTerminal(
+  coreSessions: CoreSessions,
+  environmentId: string,
+  reference: TerminalReference,
+  signal: AbortSignal,
+) {
+  if (reference.environmentId !== environmentId)
+    throw new TerminalUnavailable();
+  const core = await coreSessions.find(reference.coreId, signal);
+  if (!core) throw new TerminalUnavailable();
+  const { terminals } = projectCoreDirectory(core.coreId, core.directory);
+  if (
+    !terminals.some(
+      ({ address, state }) => address === reference.address && state === "live",
+    )
+  )
+    throw new TerminalUnavailable();
+
+  let attached = false;
+  for await (const event of core.observe(reference.address, signal)) {
+    attached = true;
+    yield event;
   }
-  return undefined;
+  if (!attached) throw new TerminalUnavailable();
 }

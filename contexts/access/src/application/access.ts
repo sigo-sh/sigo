@@ -11,10 +11,18 @@ interface Challenge {
   session: string | undefined;
 }
 
+type SessionPurpose = "directory" | "observe";
+
+export function isSessionPurpose(
+  purpose: ProofPurpose,
+): purpose is SessionPurpose {
+  return purpose === "directory" || purpose === "observe";
+}
+
 export class Access {
   readonly #store: AccessStore;
   readonly #pairingChallenges = new Map<string, Challenge>();
-  readonly #directoryChallenges = new Map<string, Challenge>();
+  readonly #sessionChallenges = new Map<string, Challenge>();
 
   constructor(directory: string) {
     this.#store = new AccessStore(directory);
@@ -25,7 +33,7 @@ export class Access {
   }
 
   issueChallenge(purpose: ProofPurpose, session?: string): string | undefined {
-    if (purpose === "directory" && (!session || !this.hasSession(session)))
+    if (isSessionPurpose(purpose) && (!session || !this.hasSession(session)))
       return undefined;
     const pool = this.#challengePool(purpose);
     const now = Date.now();
@@ -57,11 +65,14 @@ export class Access {
     return this.#store.sessionDevice(session) !== undefined;
   }
 
-  canReadDirectory(session: string, proof: DeviceProof): boolean {
+  authorizeRead(
+    purpose: SessionPurpose,
+    session: string,
+    proof: DeviceProof,
+  ): boolean {
     const device = this.#store.sessionDevice(session);
     return (
-      device !== undefined &&
-      this.#verify("directory", proof, session) === device
+      device !== undefined && this.#verify(purpose, proof, session) === device
     );
   }
 
@@ -74,8 +85,8 @@ export class Access {
   }
 
   #challengePool(purpose: ProofPurpose): Map<string, Challenge> {
-    return purpose === "directory"
-      ? this.#directoryChallenges
+    return isSessionPurpose(purpose)
+      ? this.#sessionChallenges
       : this.#pairingChallenges;
   }
 

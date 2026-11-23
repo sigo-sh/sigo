@@ -12,5 +12,8 @@
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*"
+  },
+  "dependencies": {
+    "@herdbeat/hc-rpc": "workspace:*"
   }
 }

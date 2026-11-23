@@ -1,0 +1,37 @@
+import { observeCore, readCoreDirectory } from "@herdbeat/hc-rpc";
+
+export class CoreSessions {
+  readonly #paths: readonly string[];
+
+  constructor(paths: readonly string[]) {
+    this.#paths = [...new Set(paths)];
+  }
+
+  async list(signal?: AbortSignal) {
+    const results = await Promise.allSettled(
+      this.#paths.map(async (path) => {
+        const { coreId, directory } = await readCoreDirectory(path, signal);
+        return {
+          coreId,
+          directory,
+          observe: (address: string, signal: AbortSignal) =>
+            observeCore(path, coreId, address, signal),
+        };
+      }),
+    );
+    signal?.throwIfAborted();
+    const sessions = results.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    if (!sessions.length) throw new Error("No core is available.");
+    const ids = sessions.map(({ coreId }) => coreId);
+    if (new Set(ids).size !== ids.length)
+      throw new Error("Ambiguous core identity.");
+    return sessions;
+  }
+
+  async find(coreId: string, signal: AbortSignal) {
+    const sessions = await this.list(signal);
+    return sessions.find((session) => session.coreId === coreId);
+  }
+}

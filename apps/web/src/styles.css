@@ -103,3 +103,27 @@ thead th:first-child {
 .core {
   overflow-wrap: anywhere;
 }
+a {
+  color: var(--focus);
+  text-underline-offset: 0.18em;
+}
+caption {
+  text-align: left;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+a + h1 {
+  margin-top: 12px;
+}
+.terminal-viewport {
+  position: relative;
+  max-height: min(70vh, 760px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #101317;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.terminal-viewport:not(:has(canvas)) {
+  display: none;
+}

@@ -1,25 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { terminalDirectorySchema } from "@herdbeat/terminals/contract";
-import {
-  challengeResponseSchema,
-  type ProofPurpose,
-} from "@herdbeat/access/contract";
-import ky, { HTTPError } from "ky";
-import {
-  getOrCreateDeviceKey,
-  loadDeviceKey,
-  signChallenge,
-} from "./device-key.js";
+import { HTTPError } from "ky";
+import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.js";
+import { api, proveDevice } from "./environment-api.js";
 
 const directoryKey = ["directory"];
-const api = ky.create({ retry: 0 });
-
-async function proveDevice(purpose: ProofPurpose, key: CryptoKeyPair) {
-  const reply = await api.post("/api/challenge", { json: { purpose } }).json();
-  const { challenge } = challengeResponseSchema.parse(reply);
-  return signChallenge(key, purpose, challenge);
-}
-
 export function useEnvironment() {
   const client = useQueryClient();
   const directory = useQuery({

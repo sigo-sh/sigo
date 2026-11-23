@@ -1,1 +1,5 @@
-export { listTerminals } from "./infrastructure/core-directory.js";
+export {
+  listTerminals,
+  observeTerminal,
+  TerminalUnavailable,
+} from "./infrastructure/core-directory.js";

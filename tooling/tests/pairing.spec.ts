@@ -1,14 +1,11 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
-const companion = fileURLToPath(
-  new URL("../../apps/companion/dist/main.js", import.meta.url),
-);
+import { runCompanion } from "./companion-fixture.js";
 
 test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async ({
   page,
@@ -64,7 +61,7 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
       timeout: 10_000,
     });
   const other = await browser.newContext();
-  let processHandle: ReturnType<typeof spawn> | undefined;
+  let companion: ReturnType<typeof runCompanion> | undefined;
   let coreStarted = false;
   try {
     if (hc) {
@@ -88,30 +85,9 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
       await once(fixture, "listening");
     }
 
-    processHandle = spawn(process.execPath, [companion], {
-      env,
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    const { stdout } = processHandle;
-    if (!stdout) throw new Error("Companion stdout unavailable");
-    const origin = await new Promise<string>((resolve, reject) => {
-      let output = "";
-      processHandle?.once("error", reject);
-      processHandle?.once("exit", (code) =>
-        reject(new Error(`Companion exited: ${code}`)),
-      );
-      stdout.setEncoding("utf8").on("data", (chunk: string) => {
-        output += chunk;
-        const match = output.match(
-          /Listening at (http:\/\/127\.0\.0\.1:\d+)\n/,
-        );
-        if (match?.[1]) resolve(match[1]);
-      });
-    });
-    const invitation = execFileSync(process.execPath, [companion, "invite"], {
-      env,
-      encoding: "utf8",
-    }).trim();
+    companion = runCompanion(env);
+    const origin = await companion.origin;
+    const invitation = companion.invite();
 
     expect(
       (
@@ -182,15 +158,7 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
     ).toBeVisible();
   } finally {
     await other.close();
-    if (
-      processHandle &&
-      processHandle.exitCode === null &&
-      processHandle.signalCode === null
-    ) {
-      const stopped = once(processHandle, "exit");
-      processHandle.kill();
-      await stopped;
-    }
+    await companion?.stop();
     if (fixture.listening) {
       fixture.close();
       await once(fixture, "close");

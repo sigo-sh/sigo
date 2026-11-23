@@ -1,12 +1,26 @@
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   pairingSchema,
   proofSchema,
   purposeSchema,
 } from "@herdbeat/access/contract";
-import { SESSION_LIFETIME_SECONDS, type Access } from "@herdbeat/access/server";
-import { listTerminals } from "@herdbeat/terminals/server";
+import {
+  isSessionPurpose,
+  SESSION_LIFETIME_SECONDS,
+  type Access,
+} from "@herdbeat/access/server";
+import type { CoreSessions } from "@herdbeat/environment/server";
+import {
+  terminalReferenceSchema,
+  type TerminalReference,
+} from "@herdbeat/terminals/contract";
+import {
+  listTerminals,
+  observeTerminal,
+  TerminalUnavailable,
+} from "@herdbeat/terminals/server";
 
 const MAX_BODY_BYTES = 4096;
 
@@ -44,7 +58,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 
 export interface ApiOptions {
   access: Access;
-  socketPath: string;
+  coreSessions: CoreSessions;
   environmentId: string;
   origin: URL;
 }
@@ -52,8 +66,9 @@ export interface ApiOptions {
 export async function handleApi(
   request: IncomingMessage,
   response: ServerResponse,
-  { access, socketPath, environmentId, origin }: ApiOptions,
+  options: ApiOptions,
 ): Promise<void> {
+  const { access, coreSessions, environmentId, origin } = options;
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST");
     return reject(response, 405, "method_not_allowed");
@@ -92,15 +107,13 @@ export async function handleApi(
           : undefined,
       );
       if (!purpose.success) return reject(response, 400, "invalid_request");
-      if (
-        purpose.data === "directory" &&
-        (!session || !access.hasSession(session))
-      ) {
+      const needsSession = isSessionPurpose(purpose.data);
+      if (needsSession && (!session || !access.hasSession(session))) {
         return reject(response, 401, "session_required");
       }
       const challenge = access.issueChallenge(
         purpose.data,
-        purpose.data === "directory" ? session : undefined,
+        needsSession ? session : undefined,
       );
       if (!challenge) return reject(response, 429, "try_again");
       return send(response, 200, { challenge });
@@ -127,17 +140,31 @@ export async function handleApi(
       if (!session || !access.hasSession(session))
         return reject(response, 401, "session_required");
       const proof = proofSchema.safeParse(await readJson(request));
-      if (!proof.success || !access.canReadDirectory(session, proof.data)) {
+      if (
+        !proof.success ||
+        !access.authorizeRead("directory", session, proof.data)
+      ) {
         return reject(response, 403, "invalid_proof");
       }
       try {
-        const directory = await listTerminals(socketPath, environmentId);
+        const directory = await listTerminals(coreSessions, environmentId);
         if (!access.hasSession(session))
           return reject(response, 401, "session_required");
         return send(response, 200, directory);
       } catch {
         return reject(response, 503, "core_unavailable");
       }
+    }
+    case "/api/observe": {
+      if (!session || !access.hasSession(session))
+        return reject(response, 401, "session_required");
+      const parsed = proofSchema
+        .extend({ reference: terminalReferenceSchema })
+        .safeParse(await readJson(request));
+      if (!parsed.success) return reject(response, 400, "invalid_request");
+      if (!access.authorizeRead("observe", session, parsed.data))
+        return reject(response, 403, "invalid_proof");
+      return streamTerminal(response, options, session, parsed.data.reference);
     }
     case "/api/logout": {
       if (session) access.disconnect(session);
@@ -146,5 +173,61 @@ export async function handleApi(
     }
     default:
       return reject(response, 404, "not_found");
+  }
+}
+
+async function streamTerminal(
+  response: ServerResponse,
+  { access, coreSessions, environmentId }: ApiOptions,
+  session: string,
+  reference: TerminalReference,
+): Promise<void> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const onClose = () => controller.abort();
+  response.once("close", onClose);
+  const checkSession = setInterval(() => {
+    if (!access.hasSession(session)) controller.abort();
+  }, 1000);
+  try {
+    for await (const event of observeTerminal(
+      coreSessions,
+      environmentId,
+      reference,
+      signal,
+    )) {
+      if (signal.aborted || !access.hasSession(session)) break;
+      if (!response.headersSent) {
+        response.writeHead(200, {
+          "Content-Type": "application/x-ndjson",
+          "Cache-Control": "no-store, no-transform",
+          "X-Accel-Buffering": "no",
+        });
+      }
+      const payload =
+        event.kind === "data"
+          ? {
+              kind: event.kind,
+              data: Buffer.from(event.data).toString("base64"),
+            }
+          : event;
+      if (!response.write(JSON.stringify(payload) + "\n")) {
+        await once(response, "drain", { signal });
+      }
+    }
+    if (!response.headersSent && !response.destroyed)
+      reject(response, 401, "session_required");
+  } catch (error) {
+    if (!response.headersSent && !response.destroyed) {
+      if (signal.aborted || !access.hasSession(session))
+        reject(response, 401, "session_required");
+      else if (error instanceof TerminalUnavailable)
+        reject(response, 404, "terminal_unavailable");
+      else reject(response, 503, "core_unavailable");
+    }
+  } finally {
+    clearInterval(checkSession);
+    response.off("close", onClose);
+    response.end();
   }
 }
