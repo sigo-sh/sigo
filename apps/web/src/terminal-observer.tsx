@@ -17,7 +17,7 @@ import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
 import { takeTerminalControl, terminalEvents } from "./environment-api.js";
 import { TerminalReply } from "./terminal-reply.js";
-import { Alert, AlertDescription, Button } from "./ui/index.js";
+import { Alert, AlertDescription, Button, Label, NativeSelect, NativeSelectOption } from "./ui/index.js";
 import { terminalHref } from "@herdbeat/terminals/contract";
 import { environmentHref, remoteEnvironment } from "./relay-route.js";
 import {
@@ -476,19 +476,21 @@ export function TerminalObserver({
         </Alert>
       )}
       {fontKey && status === "viewing" && (
-        <label className="pane-font">
-          Font size
-          <select
+        <div className="pane-font">
+          <Label htmlFor={`${headingId}-font-size`}>Font size</Label>
+          <NativeSelect
+            id={`${headingId}-font-size`}
+            size="sm"
             value={fontSize}
             onChange={(event) => changeFontSize(Number(event.target.value))}
           >
             {[10, 12, 14, 16, 18, 20, 22, 24].map((size) => (
-              <option key={size} value={size}>
+              <NativeSelectOption key={size} value={size}>
                 {size} px
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </div>
       )}
       <div
         ref={viewport}
