@@ -42,8 +42,6 @@ export interface AccountServiceConfig {
   serviceOrigin: string;
   /** 独立托管的 Web 站点 origin：唯一受信的浏览器来源和登录完成后的落点。 */
   webOrigin: string;
-  /** 每个账号能挂的电脑数（Account.environmentQuota）。 */
-  environmentQuota: number;
   providers: Partial<
     Record<Exclude<AccountProvider, "apple">, { clientId: string; clientSecret: string }>
   >;

@@ -14,7 +14,11 @@ import {
   readBootstrapGrantPath,
   RELAY_PROTOCOL,
 } from "@herdbeat/relay/contract";
-import { findEnvironmentLink, unlinkAccountEnvironments } from "@herdbeat/relay/server";
+import {
+  findEnvironmentLink,
+  readEnvironmentQuota,
+  unlinkAccountEnvironments,
+} from "@herdbeat/relay/server";
 
 import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./account-environments.ts";
 import { handleBootstrapGrant } from "./bootstrap-grant.ts";
@@ -109,8 +113,13 @@ export default {
       if (url.pathname === ACCOUNT_ENVIRONMENTS_PATH)
         return (
           (await rateLimited(request, accounts, cors, ENVIRONMENTS_RATE_LIMIT)) ??
-          handleAccountEnvironments(request, accounts, accountConfig, db, (ids) =>
-            environmentStatuses(env, ids),
+          handleAccountEnvironments(
+            request,
+            accounts,
+            accountConfig,
+            db,
+            (ids) => environmentStatuses(env, ids),
+            readEnvironmentQuota(env),
           )
         );
       const grantFor = readBootstrapGrantPath(url.pathname);

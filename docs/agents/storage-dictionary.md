@@ -106,7 +106,7 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 
 - 一行一个环境，主键 `environment_id`。`account_id` 是 `herdbeat login` 登记的 accounts 账号 id（共享发现密钥路径已删除）。仍没有外键：删号由 `unlinkAccountEnvironments` 在 better-auth `beforeDelete` 里显式删行；改为外键（`accounts.id`，级联删除）需要重建表，留给后续迁移。
 - `name` 是「我的电脑」显示名（Companion 主机名，≤64 字符），同账号同 key 重新登记时更新；旧路径为空。
-- 配额：`HERDBEAT_ENVIRONMENT_QUOTA`（默认 3）；`linkEnvironment` 未传配额时的兜底为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）。删除账号时删掉该账号的全部行（`unlinkAccountEnvironments`）；没有单独解绑或轮换路径。
+- 配额：`HERDBEAT_ENVIRONMENT_QUOTA`（默认 3，`contexts/relay` 的 `readEnvironmentQuota` 读取）；`linkEnvironment` 未传配额时的兜底为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）。删除账号时删掉该账号的全部行（`unlinkAccountEnvironments`）；没有单独解绑或轮换路径。
 - 环境用 `POST /v1/environment-link`（`{ environmentId, accountId }` → `{ linked }`）查询自己是否仍挂在账号上，只回答调用方已知的配对是否存在。
 - 账号路径登记要带环境私钥对 `Herdbeat environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>` 的签名（`environmentLinkMessage`），证明不能换账号或换环境重放。
 - `public_key` 是环境公钥，不是秘密；`GET /v1/account/environments` 随列表下发给所属账号，浏览器用它核对端到端握手。

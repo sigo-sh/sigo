@@ -36,6 +36,8 @@ export async function handleAccountEnvironments(
   config: AccountServiceConfig,
   db: Database,
   statuses: (environmentIds: string[]) => Promise<EnvironmentStatus[]>,
+  /** Account.environmentQuota（`readEnvironmentQuota`）。 */
+  quota: number,
 ): Promise<Response> {
   const cors = new WebCors(config.webOrigin);
   const headers = cors.headers(request);
@@ -51,7 +53,7 @@ export async function handleAccountEnvironments(
     const rows = await listAccountEnvironments(db, accountId);
     const relay = await statuses(rows.map((row) => row.environmentId));
     const body: AccountEnvironments = {
-      quota: config.environmentQuota,
+      quota,
       environments: rows.map((row, index) => {
         const status = relay[index];
         return {
@@ -84,10 +86,9 @@ export async function handleAccountEnvironments(
     environmentId,
     publicKey,
     name,
-    quota: config.environmentQuota,
+    quota,
   });
-  if (result === "quota_reached")
-    return failure({ error: "quota_reached", quota: config.environmentQuota }, 403, headers);
+  if (result === "quota_reached") return failure({ error: "quota_reached", quota }, 403, headers);
   if (result === "different_key") return failure({ error: "environment_taken" }, 409, headers);
   return Response.json({ environmentId }, { headers: { ...headers, "Cache-Control": "no-store" } });
 }
