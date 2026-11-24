@@ -1,6 +1,6 @@
 import type { DeviceKind, PendingApproval, TrustedDevice } from "@herdbeat/access/contract";
 import { Access, MIN_DEVICE_PREFIX, type NewDevice } from "@herdbeat/access/server";
-import { Notifications } from "@herdbeat/notifications/server";
+import { PUSH_REGISTRATION_CASCADE } from "@herdbeat/notifications/server";
 
 // `herdbeat devices`：环境本机查看能访问这台电脑的设备，对「新设备已连接」选「是我」或撤销，
 // 核对码一致后批准或拒绝新设备的访问请求，开关「新设备需批准」，以及解除误撤销或误拒绝。
@@ -172,7 +172,7 @@ function decide(access: Access, action: "approve" | "deny", target: string): num
 /** 执行 `herdbeat devices …`，返回进程退出码。 */
 export function runDevicesCommand(stateDirectory: string, args: readonly string[]): number {
   const [action, target, ...rest] = args;
-  const access = new Access(stateDirectory);
+  const access = new Access(stateDirectory, undefined, [PUSH_REGISTRATION_CASCADE]);
   try {
     if (action === undefined) return list(access);
     if (action === "approval" && !rest.length) return changePolicy(access, target);
@@ -184,18 +184,13 @@ export function runDevicesCommand(stateDirectory: string, args: readonly string[
       console.error(USAGE);
       return 1;
     }
-    return confirmOrRevoke(stateDirectory, access, action, target);
+    return confirmOrRevoke(access, action, target);
   } finally {
     access.close();
   }
 }
 
-function confirmOrRevoke(
-  stateDirectory: string,
-  access: Access,
-  action: "confirm" | "revoke",
-  target: string,
-): number {
+function confirmOrRevoke(access: Access, action: "confirm" | "revoke", target: string): number {
   const match = access.findLocalDevice(target);
   if (match === "ambiguous") {
     console.error(`有多台设备以 ${target} 开头，请多输入几位。`);
@@ -214,14 +209,8 @@ function confirmOrRevoke(
     console.log(`已确认 ${name} 是你的设备。`);
     return 0;
   }
+  // 同一事务删会话、设备与推送登记。
   access.revokeLocalDevice(device.id);
-  // 推送登记跟随撤销删除；守护进程的推送轮询也会清掉不再受信设备的登记。
-  const notifications = new Notifications(stateDirectory, undefined);
-  try {
-    notifications.revoke(device.id);
-  } finally {
-    notifications.close();
-  }
   console.log(
     `已撤销 ${name}：它在这台电脑上的会话已断开，账号也不能再让它重新接入（误撤销时运行 herdbeat devices restore 解除）。`,
   );

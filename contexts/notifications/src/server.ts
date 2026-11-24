@@ -61,6 +61,17 @@ function seal(registration: PushRegistration, deliveryId: string) {
   return { registration: registration.registration, sealed };
 }
 
+/**
+ * 推送登记跟随设备撤销删除：Access 在撤销事务里附加 `notifications.sqlite` 删除这台设备的登记，
+ * 未送达的推送随外键级联删除（与 `Notifications.revoke` 同语义）。
+ */
+export const PUSH_REGISTRATION_CASCADE = {
+  name: "notifications",
+  file: "notifications.sqlite",
+  table: "registrations",
+  column: "device",
+} as const;
+
 export class Notifications {
   readonly #db: DatabaseSync;
   readonly #provider: URL;

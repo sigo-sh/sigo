@@ -194,7 +194,6 @@ export async function handleApi(
       const result = access.revokeDevice(session, proof.data, proof.data.deviceId);
       if (result === "invalid_proof") return reject(response, 403, result);
       if (result === "current_device") return reject(response, 409, result);
-      options.notifications.revoke(proof.data.deviceId);
       return send(response, 200, { revoked: true });
     }
     case "/api/inbox":

@@ -94,10 +94,26 @@ function digest(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+/**
+ * 撤销设备时要在同一事务里一并删除的、其他 context 按设备登记的行（例如推送登记）。
+ * 那张表在同一状态目录的另一个 SQLite 文件里：AccessStore 以 `name` 附加该文件，
+ * 撤销事务里执行 `DELETE FROM <name>.<table> WHERE <column> = 设备标识`（表还没建时跳过）。
+ * 两个文件都是回滚日志模式，SQLite 用超级日志保证跨文件提交原子。
+ */
+export interface RevocationCascade {
+  name: string;
+  file: string;
+  table: string;
+  column: string;
+}
+
+const IDENTIFIER = /^[a-z_]+$/;
+
 export class AccessStore {
   readonly #db: DatabaseSync;
+  readonly #cascades: readonly RevocationCascade[];
 
-  constructor(directory: string) {
+  constructor(directory: string, cascades: readonly RevocationCascade[] = []) {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     if ((statSync(directory).mode & 0o077) !== 0) {
       throw new Error("The Herdbeat state directory must be private (mode 0700).");
@@ -123,6 +139,14 @@ export class AccessStore {
         digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, redeemed_at INTEGER, device_id TEXT
       );
     `);
+    for (const { name, table, column } of cascades) {
+      if (![name, table, column].every((part) => IDENTIFIER.test(part)) || name === "main")
+        throw new Error("Invalid revocation cascade.");
+    }
+    this.#cascades = cascades;
+    for (const { name, file } of cascades) {
+      this.#db.prepare(`ATTACH DATABASE ? AS ${name}`).run(join(directory, file));
+    }
     const existing = new Set(
       this.#db
         .prepare("PRAGMA table_info(devices)")
@@ -426,11 +450,21 @@ export class AccessStore {
       .run(now, deviceId, now - ACTIVITY_RESOLUTION_MS);
   }
 
-  /** 撤销设备：同一事务里删全部会话、删设备、记入撤销表。设备本不受信时返回 false（仍记撤销）。 */
+  /**
+   * 撤销设备：同一事务里删全部会话、删设备、记入撤销表，并删除附加库里按设备登记的行（推送登记）。
+   * 设备本不受信时返回 false（仍记撤销）。
+   */
   revokeDevice(deviceId: string): boolean {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       this.#db.prepare("DELETE FROM sessions WHERE device_id = ?").run(deviceId);
+      for (const { name, table, column } of this.#cascades) {
+        const exists = this.#db
+          .prepare(`SELECT 1 FROM ${name}.sqlite_master WHERE type = 'table' AND name = ?`)
+          .get(table);
+        if (exists)
+          this.#db.prepare(`DELETE FROM ${name}.${table} WHERE ${column} = ?`).run(deviceId);
+      }
       const removed =
         this.#db.prepare("DELETE FROM devices WHERE id = ?").run(deviceId).changes === 1;
       this.#db

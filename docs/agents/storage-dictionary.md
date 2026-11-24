@@ -83,7 +83,7 @@
 - `state` 取值来自 `contexts/notifications/src/contract.ts` 的 `deliverySchema`。启动时把所有 `pending` 改为 `unknown`，因为上次进程可能没收到 Expo 回执；之后走 `submitted` -> `provider_accepted` / `failed`，或保持 `unknown`。
 - `read_at` 是用户打开提醒的时间；`handled_at` 由 core 当前 inbox 的核验结果写入，不由客户端推断。
 - `token` 置空表示 Expo 报 `DeviceNotRegistered` 后停止向该设备发新提醒，但保留历史回执。
-- 保留策略：撤销设备删除 `registrations` 并级联删除 `deliveries`；除此之外没有定期清理。`PUSH_TTL_SECONDS` 只限制查询与回执窗口，不删除行。
+- 保留策略：撤销设备删除 `registrations` 并级联删除 `deliveries`（Access 以 `notifications` 别名 ATTACH 本文件，在撤销会话与设备的同一事务里删除，见 `PUSH_REGISTRATION_CASCADE`；改表名或主键列时同步它）；除此之外没有定期清理。`PUSH_TTL_SECONDS` 只限制查询与回执窗口，不删除行。
 - `Notifications` 构造函数不检查状态目录权限；Companion 先构造 `Access`，由后者建立并校验 `0700`。单独使用这个类时要自己保证目录私有。
 
 ## 云端 D1

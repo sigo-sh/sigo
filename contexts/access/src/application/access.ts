@@ -16,7 +16,12 @@ import type {
 import { grantKeyId, verifyBootstrapGrant } from "../domain/bootstrap-grant.ts";
 import { identifyDevice } from "../domain/device-proof.ts";
 import { opensCommitment, verificationCode } from "../domain/verification-code.ts";
-import { AccessStore, newToken, type StoredDevice } from "../infrastructure/access-store.ts";
+import {
+  AccessStore,
+  newToken,
+  type RevocationCascade,
+  type StoredDevice,
+} from "../infrastructure/access-store.ts";
 import { ServiceKeys, ServiceKeysUnavailable } from "../infrastructure/service-keys.ts";
 
 const CHALLENGE_LIFETIME_MS = 60_000;
@@ -85,8 +90,13 @@ export class Access {
   readonly #options: AccessOptions | undefined;
   readonly #serviceKeys = new ServiceKeys();
 
-  constructor(directory: string, options?: AccessOptions) {
-    this.#store = new AccessStore(directory);
+  /** `cascades`：撤销设备时同事务删除的其他按设备登记的行（推送登记），见 `RevocationCascade`。 */
+  constructor(
+    directory: string,
+    options?: AccessOptions,
+    cascades: readonly RevocationCascade[] = [],
+  ) {
+    this.#store = new AccessStore(directory, cascades);
     this.#options = options;
   }
 
@@ -334,8 +344,7 @@ export class Access {
   }
 
   /**
-   * 本机撤销：同事务删会话与设备。另一个进程（守护进程）里打开着的流在下一次会话检查时断开。
-   * 推送登记由调用方删除。
+   * 本机撤销：同事务删会话、设备与推送登记。另一个进程（守护进程）里打开着的流在下一次会话检查时断开。
    */
   revokeLocalDevice(deviceId: string): boolean {
     return this.#revoke(deviceId);

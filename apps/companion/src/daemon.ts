@@ -17,7 +17,7 @@ import {
   loadRelayIdentity,
   runRelayConnector,
 } from "@herdbeat/environment/server";
-import { Notifications } from "@herdbeat/notifications/server";
+import { Notifications, PUSH_REGISTRATION_CASCADE } from "@herdbeat/notifications/server";
 import { readRelayOrigin } from "@herdbeat/relay/contract";
 import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
 
@@ -106,27 +106,31 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   const environmentId = loadEnvironmentId(stateDirectory);
   const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
-  const access = new Access(stateDirectory, {
-    environmentId,
-    environmentKey: identity.publicKey,
-    linkedAccount() {
-      const link = loadAccountLink(stateDirectory);
-      return link && !link.unlinkedAt
-        ? { service: link.service, accountId: link.accountId }
-        : undefined;
+  const access = new Access(
+    stateDirectory,
+    {
+      environmentId,
+      environmentKey: identity.publicKey,
+      linkedAccount() {
+        const link = loadAccountLink(stateDirectory);
+        return link && !link.unlinkedAt
+          ? { service: link.service, accountId: link.accountId }
+          : undefined;
+      },
+      onNewDevice(device) {
+        console.log(newDeviceNotice(device));
+        options.onDevicesChange?.();
+      },
+      onTicketRedeemed() {
+        options.onDevicesChange?.();
+      },
+      onApprovalRequest(request) {
+        console.log(approvalRequestNotice(request));
+        options.onDevicesChange?.();
+      },
     },
-    onNewDevice(device) {
-      console.log(newDeviceNotice(device));
-      options.onDevicesChange?.();
-    },
-    onTicketRedeemed() {
-      options.onDevicesChange?.();
-    },
-    onApprovalRequest(request) {
-      console.log(approvalRequestNotice(request));
-      options.onDevicesChange?.();
-    },
-  });
+    [PUSH_REGISTRATION_CASCADE],
+  );
   const notifications = new Notifications(
     stateDirectory,
     options.pushOrigin,
@@ -238,10 +242,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     }),
     confirm: (deviceId) => access.confirmLocalDevice(deviceId),
     revoke(deviceId) {
-      const revoked = access.revokeLocalDevice(deviceId);
-      // 推送登记跟随撤销删除（与 Web、CLI 撤销相同）。
-      notifications.revoke(deviceId);
-      return revoked;
+      return access.revokeLocalDevice(deviceId);
     },
     approve: (deviceId) => access.approveLocal(deviceId),
     deny: (deviceId) => access.denyLocal(deviceId),
