@@ -31,10 +31,10 @@ export type EnvironmentPost = (
   signal: AbortSignal,
 ) => Promise<EnvironmentReply>;
 
-/** 本设备的签名钥：公钥以 JWK 出示，签名为 P-256 ECDSA（SHA-256，P1363）。 */
+/** 本设备的签名钥：公钥以 JWK 出示，签名为 P-256 ECDSA（SHA-256，P1363），在硬件里完成。 */
 export interface DeviceSigner {
   key: DeviceKey;
-  sign(message: Uint8Array): Uint8Array;
+  sign(message: Uint8Array): Promise<Uint8Array>;
 }
 
 export interface EnvironmentConnection {

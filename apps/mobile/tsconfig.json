@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["src", "nativewind-env.d.ts", "vitest.config.ts"]
+  "include": ["src", "modules", "nativewind-env.d.ts", "vitest.config.ts"]
 }

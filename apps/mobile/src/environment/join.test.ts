@@ -9,7 +9,7 @@ import { AccessRefused, GrantRefused, joinEnvironment } from "./join.ts";
 const CHALLENGE = "c".repeat(43);
 const device: DeviceSigner = {
   key: { kty: "EC", crv: "P-256", x: "x".repeat(43), y: "y".repeat(43) },
-  sign: () => new Uint8Array(64),
+  sign: async () => new Uint8Array(64),
 };
 
 function reply(status: number, body: unknown): EnvironmentReply {

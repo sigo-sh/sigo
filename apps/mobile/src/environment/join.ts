@@ -55,7 +55,7 @@ export async function proveDevice(
 ): Promise<DeviceProof> {
   const reply = await expectOk(await post("/api/challenge", { purpose }, signal));
   const { challenge } = challengeResponseSchema.parse(await readJson(reply));
-  const signature = device.sign(new TextEncoder().encode(proofMessage(purpose, challenge)));
+  const signature = await device.sign(new TextEncoder().encode(proofMessage(purpose, challenge)));
   return { challenge, key: device.key, signature: base64url(signature) };
 }
 

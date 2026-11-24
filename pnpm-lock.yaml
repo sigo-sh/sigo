@@ -156,9 +156,6 @@ importers:
       '@lodev09/react-native-true-sheet':
         specifier: 4.0.1
         version: 4.0.1(2d7c98fc546f6fefcc346115bc2ebaa3)
-      '@noble/curves':
-        specifier: 2.4.0
-        version: 2.4.0
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
@@ -265,6 +262,9 @@ importers:
       '@herdbeat/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@noble/curves':
+        specifier: 2.4.0
+        version: 2.4.0
       '@types/react':
         specifier: ~19.3.0
         version: 19.3.0

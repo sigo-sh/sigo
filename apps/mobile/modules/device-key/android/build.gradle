@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'pro.sigla.herdbeat'
+version = '0.1.0'
+
+android {
+  namespace "pro.sigla.herdbeat.devicekey"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
