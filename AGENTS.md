@@ -1,6 +1,8 @@
 # Herdbeat
 
-Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。使用简体中文交流和写代码注释，称呼用户「大佬」。
+所有回复、提问和代码注释用简体中文，称呼用户「大佬」；套用英文 skill 模板时，标题和问题也译成中文，术语、命令、代码保留原文。
+
+Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 
 - 命名按 [GLOSSARY.md](./GLOSSARY.md)。决定状态归属或跨 context 入口前，读 [领域模型](./docs/domain-model.md)。core 持有终端生命周期，Access 管设备与会话。
 - `apps/` 装配可运行应用，`contexts/` 持有领域约束或投影，`packages/` 提供通用能力，`tooling/` 放质量门和测试配置。

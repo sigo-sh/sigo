@@ -64,7 +64,9 @@ multica issue status <ID> cancelled --duplicate-of <原票>
 ```
 
 - 状态参数是 key，不是显示名；key 以上表为准。
-- 写状态和正文时加 `--no-start`，避免本次操作再触发一个 agent 运行。
+- 写状态和正文时加 `--no-start`，避免本次操作再触发一个 agent 运行。`issue create` 没有 `--no-start`；不传 assignee 就不会启动 agent。
+- 带 description 的 JSON（`issue create/get/list` 等）可能含未转义控制字符，jq 会报 `Invalid string: control characters`。这类输出用宽松解析：`python3 -c 'import json,sys; d=json.loads(sys.stdin.read(), strict=False); ...'`。jq 只用于 `project list`、`label list` 这类不带正文的输出。
+- `issue create` 报错或拿不到 ID 时，先按标题 `issue list` 查重，确认没建成再重试，避免重复开票。
 - 标签命令要标签 UUID，不是名字：`multica label list --output json` 取。
 - `--description-file` 和 `--content-file` 默认只能读当前工作目录内的文件；把临时文件放 `.scratch/`，用相对路径。不要为绕过限制加 `--allow-external-file`。
 - 取消重复票用 `--duplicate-of <原票>`，不要只写一句「重复」。
