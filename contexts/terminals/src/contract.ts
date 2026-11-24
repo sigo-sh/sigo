@@ -130,3 +130,38 @@ export async function* readTerminalEvents(chunks: AsyncIterable<string>) {
   }
   if (pending) throw new Error("Incomplete terminal event.");
 }
+
+export const inboxRequestSchema = z.object({
+  reference: terminalReferenceSchema,
+  createdAt: z.number().int().nonnegative(),
+  turn: z.number().int().nonnegative(),
+  blockedAt: z.number().int().nonnegative(),
+});
+export type InboxRequest = z.infer<typeof inboxRequestSchema>;
+
+const inboxEntrySchema = z.union([
+  z.object({ request: inboxRequestSchema, title: z.string() }),
+  z.object({ terminal: terminalReferenceSchema, title: z.string() }),
+]);
+
+export const terminalInboxSchema = z.object({
+  entries: z.array(inboxEntrySchema),
+});
+export type TerminalInbox = z.infer<typeof terminalInboxSchema>;
+
+export const inboxResolutionSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("current"),
+    reference: terminalReferenceSchema,
+  }),
+  z.object({
+    status: z.enum([
+      "handled",
+      "superseded",
+      "unverifiable",
+      "terminal_unavailable",
+      "core_unavailable",
+    ]),
+  }),
+]);
+export type InboxResolution = z.infer<typeof inboxResolutionSchema>;

@@ -17,7 +17,8 @@
     "@herdbeat/terminals": "workspace:*",
     "@herdbeat/web": "workspace:*",
     "sirv": "^3.0.2",
-    "@herdbeat/relay": "workspace:*"
+    "@herdbeat/relay": "workspace:*",
+    "@herdbeat/notifications": "workspace:*"
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*"

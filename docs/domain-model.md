@@ -71,6 +71,8 @@
 
 > `PresenceSnapshot` 是读模型，不是 context：环境是唯一发布者，云只存密文。字段仅元数据（environmentId、terminalAddress、state、kind、title、turn、reported、updatedAt），**永不含终端字节**。
 
+> 首版由 Companion 运行 Notifications 上下文并保存设备登记与投递记录，Expo 负责转交加密提醒。待处理列表和点开时的核验直接读取环境。后台提醒使用定期快照，云端 PresenceSnapshot 与 core 事件投影仍是目标。Access 先撤销设备信任，Companion 清理登记，并在重启后核对遗留登记。
+
 ### 环境侧 · `apps/companion`（一个 Node 进程，两个 context）
 
 | Context | 聚合 | 不变量 | 依赖 |

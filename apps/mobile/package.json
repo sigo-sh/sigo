@@ -17,11 +17,13 @@
     "expo-build-properties": "~57.0.23",
     "expo-crypto": "~57.0.4",
     "expo-libghostty": "0.8.1",
+    "expo-notifications": "~57.0.26",
     "expo-secure-store": "~57.0.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
-    "react-native-safe-area-context": "^5.11.1"
+    "react-native-safe-area-context": "^5.11.1",
+    "@herdbeat/notifications": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",

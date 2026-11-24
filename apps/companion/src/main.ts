@@ -10,7 +10,8 @@ import {
   runRelayConnector,
 } from "@herdbeat/environment/server";
 import { isAccountKey, readRelayOrigin } from "@herdbeat/relay/contract";
-import { TerminalControl } from "@herdbeat/terminals/server";
+import { Notifications } from "@herdbeat/notifications/server";
+import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
 import sirv from "sirv";
 import { handleApi } from "./http.js";
 
@@ -99,6 +100,11 @@ if (command === "invite") {
   const serveAssets = sirv(assets, { etag: true });
   const access = new Access(stateDirectory);
   const environmentId = loadEnvironmentId(stateDirectory);
+  const notifications = new Notifications(
+    stateDirectory,
+    process.env.HERDBEAT_EXPO_PUSH_ORIGIN,
+    process.env.HERDBEAT_EXPO_ACCESS_TOKEN,
+  );
   const terminalControl = new TerminalControl(coreSessions, environmentId);
   const pendingApi = new Set<Promise<void>>();
   const server = createServer(
@@ -117,6 +123,7 @@ if (command === "invite") {
       if (request.url?.startsWith("/api/")) {
         const handled = handleApi(request, response, {
           access,
+          notifications,
           coreSessions,
           terminalControl,
           environmentId,
@@ -140,6 +147,11 @@ if (command === "invite") {
     },
   );
   const shutdown = new AbortController();
+  const notifying = notifications.run(
+    (signal) => readInbox(coreSessions, environmentId, signal),
+    () => access.trustedDeviceIds(),
+    shutdown.signal,
+  );
   server.listen(port, "127.0.0.1", () => {
     const address = server.address();
     if (!address || typeof address === "string")
@@ -168,7 +180,10 @@ if (command === "invite") {
   }
   server.once("close", () => {
     // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
-    void Promise.allSettled(pendingApi).then(() => access.close());
+    void Promise.allSettled([...pendingApi, notifying]).then(() => {
+      notifications.close();
+      access.close();
+    });
   });
   function stop() {
     shutdown.abort();

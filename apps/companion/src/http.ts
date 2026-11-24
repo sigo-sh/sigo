@@ -17,6 +17,11 @@ import {
   layoutTargetSchema,
 } from "@herdbeat/layout/contract";
 import { editLayout, readLayout } from "@herdbeat/layout/server";
+import {
+  inboxTargetSchema,
+  pushRegistrationSchema,
+} from "@herdbeat/notifications/contract";
+import type { Notifications } from "@herdbeat/notifications/server";
 import type { CoreSessions } from "@herdbeat/environment/server";
 import {
   takeControlSchema,
@@ -27,6 +32,7 @@ import {
 import {
   listTerminals,
   observeTerminal,
+  readInbox,
   type TerminalControl,
   TerminalUnavailable,
 } from "@herdbeat/terminals/server";
@@ -68,6 +74,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 interface ApiOptions extends WorkbenchOptions {
   access: Access;
   origin: URL;
+  notifications: Notifications;
 }
 
 export async function handleApi(
@@ -149,7 +156,64 @@ export async function handleApi(
       );
       if (result === "invalid_proof") return reject(response, 403, result);
       if (result === "current_device") return reject(response, 409, result);
+      options.notifications.revoke(proof.data.deviceId);
       return send(response, 200, { revoked: true });
+    }
+    case "/api/inbox":
+    case "/api/inbox/open":
+    case "/api/push/register": {
+      if (!session || !access.hasSession(session))
+        return reject(response, 401, "session_required");
+      const body = await readJson(request);
+      const proof = proofSchema.safeParse(body);
+      if (!proof.success) return reject(response, 400, "invalid_request");
+      const registering = request.url === "/api/push/register";
+      const device = access.authorizeNotificationDevice(
+        registering ? "push-register" : "inbox",
+        session,
+        proof.data,
+      );
+      if (!device) return reject(response, 403, "invalid_proof");
+      const { notifications, coreSessions, environmentId } = options;
+      if (registering) {
+        const registration = pushRegistrationSchema.safeParse(body);
+        if (!registration.success)
+          return reject(response, 400, "invalid_request");
+        notifications.register(device, registration.data);
+        return send(response, 200, { registered: true });
+      }
+      if (request.url === "/api/inbox") {
+        try {
+          const { entries } = await readInbox(coreSessions, environmentId);
+          if (!access.hasSession(session))
+            return reject(response, 401, "session_required");
+          return send(response, 200, { entries });
+        } catch {
+          return reject(response, 503, "core_unavailable");
+        }
+      }
+      const target = inboxTargetSchema.safeParse(body);
+      if (!target.success) return reject(response, 400, "invalid_request");
+      const deliveryId =
+        "deliveryId" in target.data ? target.data.deliveryId : undefined;
+      const pending =
+        "deliveryId" in target.data
+          ? notifications.open(device, target.data.deliveryId)
+          : "request" in target.data
+            ? target.data.request
+            : target.data.terminal;
+      if (!pending) return reject(response, 404, "delivery_unavailable");
+      const result = await readInbox(coreSessions, environmentId).then(
+        (inbox) => inbox.resolve(pending),
+        () => ({ status: "core_unavailable" }) as const,
+      );
+      if (!access.hasSession(session))
+        return reject(response, 401, "session_required");
+      return send(response, 200, {
+        ...result,
+        delivery:
+          deliveryId && notifications.recordRead(device, deliveryId, result),
+      });
     }
     case "/api/logout": {
       if (session) access.disconnect(session);

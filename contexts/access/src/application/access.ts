@@ -77,6 +77,18 @@ export class Access {
     return this.#authorizeSession(purpose, session, proof) !== undefined;
   }
 
+  authorizeNotificationDevice(
+    purpose: "inbox" | "push-register",
+    accessSession: string,
+    proof: DeviceProof,
+  ): string | undefined {
+    return this.#authorizeSession(purpose, accessSession, proof);
+  }
+
+  trustedDeviceIds(): string[] {
+    return this.#store.trustedDeviceIds();
+  }
+
   trustedDevices(
     session: string,
     proof: DeviceProof,

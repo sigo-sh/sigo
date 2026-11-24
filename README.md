@@ -89,7 +89,7 @@ pnpm --filter @herdbeat/desktop start
 HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 ```
 
-## 手机只读查看
+## 手机查看与接管
 
 iOS 构建需要 Xcode 和 CocoaPods。Android 构建需要 JDK 17、Android SDK 36、NDK 和 CMake，支持 arm64-v8a 和 x86_64。开发构建使用 Expo CLI 生成原生工程，并下载校验和固定的 Ghostty 库。
 
@@ -110,6 +110,14 @@ pnpm --filter @herdbeat/mobile android --device
 
 真机验收时，在 iOS、Android 和浏览器打开隔离 core 中的同一探针。检查多屏中文宽字符、滚动、选区和复制。让两端同时接管，检查成功回执前无法编辑、两端显示当前操作者、读屏可朗读状态。打开中文输入法，确认候选和换行后检查探针没有收到输入，点「发送回复」后核对字节。保持接管并旋转手机，核对软键盘和发送按钮可用、PTY 尺寸随可见区域变化。锁屏后在另一端接管并更新画面，再解锁，核对探针 PID、最新画面、只读状态和输入记录。
 
+## 手机待处理事项与加密推送
+
+配对后，从终端页面打开「待处理事项」。列表读取该环境中由 core 报告为 `blocked` 的当前请求。点击条目或系统通知时，App 会再次向环境核实。旧请求分别显示已处理、被替代或原终端失效。有效请求先进入只读终端，可按需接管。core 缺少请求身份时，列表显示提示并提供终端入口。当前 core 没有可核验请求身份并防止重复执行的结构化提交接口，因此所有请求通过终端回复。
+
+启用后台通知需在 Expo 项目中为 Herdbeat 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。如果 Expo 项目启用了推送访问令牌，在运行 Companion 时设置 `HERDBEAT_EXPO_ACCESS_TOKEN`。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。手机打开提醒时需要访问登记时使用的 HTTPS 环境入口。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
+
+Companion 约每五秒读取一次 core 快照，按设备、终端和轮次去重，并分别保存投递、已读和已处理记录。两次读取之间已经解除的请求可能只出现在终端里。系统通知显示通用提示，Expo 只收到路由所需的 token、随机登记标识和 AES-256-GCM 密文。Expo 票据表示服务已受理，投递回执表示 APNs 或 FCM 已受理。用户点开后记录已读，core 状态变化决定请求是否已处理。发送结果未知时保留去重记录，当前请求仍可从待处理列表打开。撤销设备授权会一并删除其推送登记和投递记录。
+
 ## 验证
 
 ```sh
@@ -119,7 +127,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 python3 docs/prototypes/dual-viewer/replay.py
 ```
 
-`pnpm check` 与 GitHub Actions 使用本地 Unix socket 协议夹具。设置 `HERDBEAT_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。只读验收同时运行两个含 `t7` 的 core，并读取探针 PID、PTY 尺寸和按键。双浏览器接管验收读取同一探针实际收到的字节和尺寸，并用真实 hc attach 验证直连边界。复跑双 viewer 原型和真实 CLI 验收需要 Python 3。
+`pnpm check` 与 GitHub Actions 使用本地 Unix socket 协议夹具。设置 `HERDBEAT_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。只读验收同时运行两个含 `t7` 的 core，并读取探针 PID、PTY 尺寸和按键。双浏览器接管验收读取同一探针实际收到的字节和尺寸，并用真实 hc attach 验证直连边界。复跑双 viewer 原型和真实 CLI 验收需要 Python 3。加密推送验收使用真实隔离 core 和本地 Expo 替身，覆盖回执、重复打开、重启和过期反馈。
 
 - [产品规格](./docs/specs/SPEC.md)和[交付切片](./docs/specs/TICKETS.md)
 - [术语](./CONTEXT.md)和[领域模型](./docs/domain-model.md)

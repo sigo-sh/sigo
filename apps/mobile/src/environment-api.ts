@@ -5,6 +5,12 @@ import {
   type ProofPurpose,
 } from "@herdbeat/access/contract";
 import {
+  inboxOpenResponseSchema,
+  type InboxTarget,
+  type PushRegistration,
+} from "@herdbeat/notifications/contract";
+import {
+  terminalInboxSchema,
   controlReceiptSchema,
   readTerminalEvents,
   type ControlReceipt,
@@ -121,21 +127,72 @@ export async function pairDevice(
   await response.json();
 }
 
+async function postWithDevice(
+  origin: string,
+  path: string,
+  purpose: "inbox" | "push-register" | "observe",
+  body: object,
+  signal: AbortSignal,
+) {
+  const key = await loadDevice(origin);
+  if (!key) throw new EnvironmentError(401);
+  const connection = await prove(origin, key, "connect", signal);
+  const connected = await post(origin, "/api/connect", connection, signal);
+  await connected.json();
+  const proof = await prove(origin, key, purpose, signal);
+  return post(origin, path, { ...body, ...proof }, signal);
+}
+
+export async function listInbox(origin: string, signal: AbortSignal) {
+  const response = await postWithDevice(
+    origin,
+    "/api/inbox",
+    "inbox",
+    {},
+    signal,
+  );
+  return terminalInboxSchema.parse(await response.json()).entries;
+}
+
+export async function openInboxItem(
+  origin: string,
+  target: InboxTarget,
+  signal: AbortSignal,
+) {
+  const response = await postWithDevice(
+    origin,
+    "/api/inbox/open",
+    "inbox",
+    target,
+    signal,
+  );
+  return inboxOpenResponseSchema.parse(await response.json());
+}
+
+export async function registerPush(
+  origin: string,
+  registration: PushRegistration,
+  signal: AbortSignal,
+) {
+  const response = await postWithDevice(
+    origin,
+    "/api/push/register",
+    "push-register",
+    registration,
+    signal,
+  );
+  await response.json();
+}
+
 export async function* observeTerminal(
   link: TerminalLink,
   signal: AbortSignal,
 ) {
-  const key = await loadDevice(link.origin);
-  if (!key) throw new EnvironmentError(401);
-
-  const connection = await prove(link.origin, key, "connect", signal);
-  const connected = await post(link.origin, "/api/connect", connection, signal);
-  await connected.json();
-  const proof = await prove(link.origin, key, "observe", signal);
-  const response = await post(
+  const response = await postWithDevice(
     link.origin,
     "/api/observe",
-    { ...proof, reference: link.reference },
+    "observe",
+    { reference: link.reference },
     signal,
   );
   if (!response.body) throw new Error("Missing terminal stream.");
