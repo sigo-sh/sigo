@@ -1,7 +1,8 @@
+import { GrantRefused } from "@herdbeat/accounts/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { type DeviceSigner, type EnvironmentReply } from "./connection.ts";
-import { AccessRefused, ApprovalPending, GrantRefused, joinEnvironment } from "./join.ts";
+import { AccessRefused, ApprovalPending, joinEnvironment } from "./join.ts";
 
 // 接入环境（ADR-0002）：已受信设备凭自己的密钥 /api/connect；不受信时经中继代签一次性 grant，
 // 在加密隧道里连同 `grant` 用途的持钥证明交给环境兑换。环境替身按 Companion 的 HTTP 契约回复。

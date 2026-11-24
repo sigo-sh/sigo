@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import { Button, Field, FieldError } from "../ui/index.ts";
-import { probeService } from "./account-api.ts";
+import { accountApi } from "./account-api.ts";
 import { isOfficial, officialService } from "./service-choice.ts";
 import type { ServiceProblem } from "./use-account.ts";
 
@@ -37,10 +37,12 @@ export function serviceProblemText(problem: ChoiceProblem): string {
 async function chooseService(input: string): Promise<URL | ChoiceProblem> {
   const service = readServiceAddress(input);
   if (!service) return { ok: false, reason: "invalid_address" };
-  const probe = await probeService(service).catch((): ServiceProblem => ({
-    ok: false,
-    reason: "unreachable",
-  }));
+  const probe = await accountApi(service)
+    .probe()
+    .catch((): ServiceProblem => ({
+      ok: false,
+      reason: "unreachable",
+    }));
   return probe.ok ? service : probe;
 }
 

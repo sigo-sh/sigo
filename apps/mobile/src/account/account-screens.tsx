@@ -1,7 +1,8 @@
 import type { AccountProvider } from "@herdbeat/accounts/contract";
 import type { AccountEnvironments } from "@herdbeat/relay/contract";
+import { useQuery } from "@tanstack/react-query";
 import * as AppleAuthentication from "expo-apple-authentication";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Platform, StyleSheet, Text, useColorScheme, View } from "react-native";
 
 import { FONT_FAMILY } from "../platform/theme/fontFamily.ts";
@@ -19,8 +20,7 @@ import {
   useCopy,
   type IconName,
 } from "../ui/index.ts";
-import { AccountSessionExpired, readAccountEnvironments } from "./account-api.ts";
-import { readBearer } from "./account-client.ts";
+import { accountApi, AccountSessionExpired } from "./account-api.ts";
 import { DeleteAccountGroup } from "./account-deletion.tsx";
 import { computerStatus } from "./computer-status.ts";
 import { isOfficial } from "./service-choice.ts";
@@ -145,42 +145,25 @@ export function WelcomeScreen({
 }
 
 function useComputers(service: URL, onExpired: () => void) {
-  const [computers, setComputers] = useState<AccountEnvironments & { readAt: number }>();
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const expired = useEffectEvent(onExpired);
-
+  const query = useQuery({
+    queryKey: ["account-environments", service.origin],
+    queryFn: ({ signal }) => accountApi(service).readEnvironments(signal),
+    refetchInterval: REFRESH_MS,
+    // 后台刷新失败时保留上次的列表，下一轮再试。
+    retry: false,
+  });
+  const expired = query.error instanceof AccountSessionExpired;
+  const onSessionExpired = useEffectEvent(onExpired);
+  // 会话失效是账号状态的外部变化：通知上层回到登录页。
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    async function load() {
-      try {
-        const bearer = await readBearer(service);
-        if (!bearer) throw new AccountSessionExpired("Signed out.");
-        const next = await readAccountEnvironments(service, bearer, signal);
-        if (signal.aborted) return;
-        setComputers({ ...next, readAt: Date.now() });
-        setFailed(false);
-      } catch (error) {
-        if (signal.aborted) return;
-        if (error instanceof AccountSessionExpired) {
-          expired();
-          return;
-        }
-        // 后台刷新失败时保留上次的列表。
-        setFailed(true);
-      }
-      if (!signal.aborted) timer = setTimeout(() => void load(), REFRESH_MS);
-    }
-    void load();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [attempt, service]);
-
-  return { computers, failed, retry: () => setAttempt((value) => value + 1) };
+    if (expired) onSessionExpired();
+  }, [expired]);
+  return {
+    computers: query.data,
+    readAt: query.dataUpdatedAt,
+    failed: query.isError && !expired,
+    retry: () => void query.refetch(),
+  };
 }
 
 function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: () => void }) {
@@ -257,8 +240,7 @@ export function ComputersScreen({
   onDelete: () => Promise<void>;
   onExpired: () => void;
 }) {
-  const { computers, failed, retry } = useComputers(service, onExpired);
-  const now = computers?.readAt ?? 0;
+  const { computers, readAt: now, failed, retry } = useComputers(service, onExpired);
   return (
     <FormScrollView contentContainerClassName="p-4 gap-6">
       {computers?.environments.length !== 0 && (

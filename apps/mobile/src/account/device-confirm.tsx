@@ -3,8 +3,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { Button, Callout, Card, Field, FormScrollView, IconHero } from "../ui/index.ts";
-import { AccountSessionExpired, decideDevice, readDeviceReview } from "./account-api.ts";
-import { readBearer } from "./account-client.ts";
+import { accountApi, AccountSessionExpired } from "./account-api.ts";
 
 // 在手机上确认 `herdbeat login`：输入电脑终端里显示的短码，核对后批准或拒绝。
 // 没有专门画板（IOSStateNoMachine 的脚注指向这里），沿用 Web 确认页的文案与 iOS 分组样式。
@@ -14,31 +13,39 @@ type Step =
   | { kind: "confirm"; code: string; error?: string }
   | { kind: "done"; approved: boolean };
 
-async function bearer(service: URL) {
-  const token = await readBearer(service);
-  if (!token) throw new AccountSessionExpired("Signed out.");
-  return token;
+const SESSION_EXPIRED = "登录已失效，请返回我的电脑重新登录。";
+
+/** 请求失败的提示：会话失效要重新登录；其他（网络、超时、服务出错）给出 `fallback`。 */
+function failureMessage(error: unknown, fallback: string): string {
+  if (error instanceof AccountSessionExpired) return SESSION_EXPIRED;
+  // fetch 的网络失败、超时和服务错误都是 Error；不是 Error 的异常不是这里能处理的。
+  if (error instanceof Error) return fallback;
+  throw error;
 }
 
 /** 读短码（读取即认领到当前账号）：能确认时进入核对页，否则留在输入页并说明原因。 */
 async function review(service: URL, code: string): Promise<Step> {
   try {
-    const result = await readDeviceReview(service, await bearer(service), code);
+    const result = await accountApi(service).readDeviceReview(code);
     if (!result)
       return { kind: "enter", error: "短码已过期或无效，请在电脑上重新运行 herdbeat login。" };
     if (result.status !== "pending") return { kind: "enter", error: "这个短码已经确认或拒绝过。" };
     return { kind: "confirm", code };
-  } catch {
-    return { kind: "enter", error: "连不上账号服务，请稍后重试。" };
+  } catch (error) {
+    return { kind: "enter", error: failureMessage(error, "连不上账号服务，请稍后重试。") };
   }
 }
 
 async function decide(service: URL, code: string, approve: boolean): Promise<Step> {
   try {
-    await decideDevice(service, await bearer(service), code, approve ? "approve" : "deny");
+    await accountApi(service).decideDevice(code, approve ? "approve" : "deny");
     return { kind: "done", approved: approve };
-  } catch {
-    return { kind: "confirm", code, error: "没有提交成功。短码可能已过期，请重新输入。" };
+  } catch (error) {
+    return {
+      kind: "confirm",
+      code,
+      error: failureMessage(error, "没有提交成功。短码可能已过期，请重新输入。"),
+    };
   }
 }
 

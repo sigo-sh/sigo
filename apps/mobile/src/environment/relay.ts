@@ -1,16 +1,11 @@
 import { MOBILE_APP_ORIGIN } from "@herdbeat/accounts/contract";
 import { requestThroughRelay } from "@herdbeat/relay/client";
 
-import {
-  readAccountEnvironments,
-  readAccountToken,
-  requestBootstrapGrant,
-} from "../account/account-api.ts";
-import { readBearer } from "../account/account-client.ts";
+import { accountApi } from "../account/account-api.ts";
 import type { EnvironmentConnection, EnvironmentReply } from "./connection.ts";
 import { loadOrCreateDevice } from "./device-key.ts";
 import { mobileDeviceLabel } from "./device-label.ts";
-import { AccessRefused, GrantRefused, joinEnvironment } from "./join.ts";
+import { AccessRefused, joinEnvironment } from "./join.ts";
 
 // 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道（与 Web 共用 @herdbeat/relay/client）。
 // 环境公钥（pin）和账号 JWT 来自账号服务；默认模式下 App 信任服务给出的 pin（ADR-0002「后果」）。
@@ -32,12 +27,6 @@ function openSocket(url: URL, protocols: string[]) {
   return new Socket(url.href, protocols, { headers: { Origin: MOBILE_APP_ORIGIN } });
 }
 
-async function bearer(service: URL) {
-  const token = await readBearer(service);
-  if (!token) throw new GrantRefused("Account session required.");
-  return token;
-}
-
 /**
  * `knownPin`：已经核对过的环境公钥（扫码时与二维码里的指纹一致），这条连接只用它，不再向账号服务读取。
  */
@@ -52,15 +41,14 @@ export function relayConnection(
   /** 环境在加密响应头里下发的 AccessSession，只留在内存；冷启动后凭设备钥重新连接。 */
   let session: string | null = null;
   const scope = `relay:${service.origin}|${environmentId}`;
+  const account = accountApi(service);
 
   function readPin(signal: AbortSignal) {
-    pin ??= bearer(service)
-      .then((token) => readAccountEnvironments(service, token, signal))
-      .then(({ environments }) => {
-        const found = environments.find(({ id }) => id === environmentId);
-        if (!found) throw new AccessRefused("not_in_account");
-        return found.publicKey;
-      });
+    pin ??= account.readEnvironments(signal).then(({ environments }) => {
+      const found = environments.find(({ id }) => id === environmentId);
+      if (!found) throw new AccessRefused("not_in_account");
+      return found.publicKey;
+    });
     // 失败不缓存，下次重新读取。
     pin.catch(() => {
       pin = undefined;
@@ -70,7 +58,7 @@ export function relayConnection(
 
   function readCredential(signal: AbortSignal) {
     if (!credential || Date.now() - credential.issuedAt > TOKEN_REFRESH_MS) {
-      const value = bearer(service).then((token) => readAccountToken(service, token, signal));
+      const value = account.readAccountToken(signal);
       credential = { value, issuedAt: Date.now() };
       value.catch(() => {
         if (credential?.value === value) credential = undefined;
@@ -102,8 +90,7 @@ export function relayConnection(
       await joinEnvironment(
         connection.post,
         device,
-        async (key, grantSignal) =>
-          requestBootstrapGrant(service, await bearer(service), environmentId, key, grantSignal),
+        (key, grantSignal) => account.requestBootstrapGrant(environmentId, key, grantSignal),
         signal,
         mobileDeviceLabel(),
         { pin: readPin },

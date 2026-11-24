@@ -7,6 +7,7 @@ import {
   type DeviceProof,
   type ProofPurpose,
 } from "@herdbeat/access/contract";
+import { AccountSessionExpired, GrantRefused } from "@herdbeat/accounts/client";
 import type { DeviceKey } from "@herdbeat/relay/contract";
 import { sha256 } from "@noble/hashes/sha2.js";
 
@@ -58,11 +59,6 @@ export class ApprovalPending extends Error {
 /** 经中继接入时核对码要用的环境公钥。 */
 export interface ApprovalContext {
   pin(signal: AbortSignal): Promise<string>;
-}
-
-/** 账号服务拒绝代签（未登录、电脑不属于本账号或已解除）。 */
-export class GrantRefused extends Error {
-  override name = "GrantRefused";
 }
 
 /** 为本设备公钥申请一次性 BootstrapGrant。 */
@@ -118,7 +114,9 @@ export async function joinEnvironment(
   try {
     grant = await issueGrant(device.key, signal);
   } catch (error) {
-    if (error instanceof GrantRefused) throw new AccessRefused("not_in_account");
+    // 会话失效（已退出或过期）与账号里没有这台电脑一样：回「我的电脑」重新登录或核对。
+    if (error instanceof GrantRefused || error instanceof AccountSessionExpired)
+      throw new AccessRefused("not_in_account");
     throw error;
   }
   let redeemed: EnvironmentReply;

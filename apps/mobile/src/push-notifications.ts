@@ -21,6 +21,7 @@ import {
 } from "expo-notifications";
 import { WHEN_UNLOCKED_THIS_DEVICE_ONLY, getItemAsync, setItemAsync } from "expo-secure-store";
 import { Platform } from "react-native";
+import { z } from "zod";
 
 import { registerPush } from "./environment-api.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
@@ -29,20 +30,23 @@ const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const keySlot = (id: string) => `herdbeat.push-key.${id}`;
 const computerSlot = (id: string) => `herdbeat.push-computer.${id}`;
 
-/** 推送登记属于哪台电脑：点开提醒时据此经中继连回去。 */
-interface PushComputer {
-  service: string;
-  environmentId: string;
-}
+/** 推送登记属于哪台电脑（SecureStore 里的 JSON）：点开提醒时据此经中继连回去。 */
+const pushComputerSchema = z.object({ service: z.string(), environmentId: z.string().min(1) });
+type PushComputer = z.infer<typeof pushComputerSchema>;
 
 function readComputer(stored: string | null) {
   if (!stored) return;
-  const parsed: unknown = JSON.parse(stored);
-  if (typeof parsed !== "object" || !parsed) return;
-  const { service, environmentId } = parsed as Partial<PushComputer>;
-  const origin = readRelayOrigin(service);
-  if (!origin || typeof environmentId !== "string" || !environmentId) return;
-  return { service: origin, environmentId };
+  let json: unknown;
+  try {
+    json = JSON.parse(stored);
+  } catch {
+    // 存储内容损坏：按找不到这条登记处理。
+    return;
+  }
+  const parsed = pushComputerSchema.safeParse(json);
+  const origin = parsed.success ? readRelayOrigin(parsed.data.service) : undefined;
+  if (!parsed.success || !origin) return;
+  return { service: origin, environmentId: parsed.data.environmentId };
 }
 
 /** 向账号下的一台电脑登记加密提醒（经中继，与查看终端同一条连接）。 */

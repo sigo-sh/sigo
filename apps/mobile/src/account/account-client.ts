@@ -1,12 +1,10 @@
 import { expoClient } from "@better-auth/expo/client";
+import { accountDeletionError } from "@herdbeat/accounts/client";
 import {
   ACCOUNT_AUTH_PATH,
   ADD_DEVICE_LOGIN_PATH,
   APPLE_NATIVE_SIGN_IN_PATH,
-  APPLE_REVOKE_FAILED_CODE,
-  authErrorSchema,
   MOBILE_SCHEME,
-  STALE_SESSION_CODE,
   type AccountProvider,
   type AppleNativeSignIn,
 } from "@herdbeat/accounts/contract";
@@ -109,15 +107,7 @@ export async function signInWithAddDeviceLogin(service: URL, token: string): Pro
   return !error && !!(await readBearer(service));
 }
 
-/** 会话签发超过一天：服务要求重新登录后才能删号。 */
-export class StaleSessionError extends Error {
-  override name = "StaleSessionError";
-}
-
-/** 服务暂时撤销不了 Apple 登录授权：账号没有删除，稍后重试。 */
-export class AppleRevokeError extends Error {
-  override name = "AppleRevokeError";
-}
+export { AppleRevokeError, StaleSessionError } from "@herdbeat/accounts/client";
 
 /**
  * 删除账号（App Store 审核指南 5.1.1(v)）：服务撤销 Apple token、解除全部电脑链接并删除账号数据；
@@ -125,13 +115,7 @@ export class AppleRevokeError extends Error {
  */
 export async function deleteAccount(service: URL): Promise<void> {
   const { error } = await client(service).$fetch("/delete-user", { method: "POST", body: {} });
-  if (!error) return;
-  const code = authErrorSchema.safeParse(error);
-  if (error.status === 400 && code.success && code.data.code === STALE_SESSION_CODE)
-    throw new StaleSessionError("Sign in again before deleting the account.");
-  if (error.status === 503 && code.success && code.data.code === APPLE_REVOKE_FAILED_CODE)
-    throw new AppleRevokeError("Apple sign-in could not be revoked.");
-  throw new Error("Account deletion failed.");
+  if (error) throw accountDeletionError(error.status, error);
 }
 
 /** 退出账号：服务端注销会话，本机清掉 cookie。会话已失效时同样视为已退出。 */

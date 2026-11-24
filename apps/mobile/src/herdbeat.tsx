@@ -1,17 +1,9 @@
 import { readAddDeviceLink, type AddDeviceCode } from "@herdbeat/access/contract";
-import type { InboxTarget } from "@herdbeat/notifications/contract";
-import {
-  addNotificationResponseReceivedListener,
-  clearLastNotificationResponse,
-  DEFAULT_ACTION_IDENTIFIER,
-  getLastNotificationResponse,
-  type NotificationResponse,
-} from "expo-notifications";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getLastNotificationResponse } from "expo-notifications";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
-  AppState,
-  Keyboard,
   KeyboardAvoidingView,
   Linking,
   StyleSheet,
@@ -29,13 +21,18 @@ import { PairScreen } from "./account/pair-screen.tsx";
 import { loadServiceChoice } from "./account/service-choice.ts";
 import { ServiceForm } from "./account/service-switch.tsx";
 import { useServiceChoice } from "./account/use-service-choice.ts";
+import {
+  useForeground,
+  useKeyboardVisible,
+  usePushResponses,
+  type PushInbox,
+} from "./app-signals.ts";
 import type { AccessRefusal } from "./environment/join.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import { InboxScreen } from "./inbox.tsx";
 import { useAppFonts } from "./platform/theme/fonts.ts";
 import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
-import { decodePush } from "./push-notifications.ts";
 import { openTerminalLink, terminalLink, type TerminalLink } from "./terminal-link.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import {
@@ -107,20 +104,12 @@ const LAST_TERMINAL_LINK = "herdbeat.last-terminal-link";
 
 function MobileScreen() {
   const { width, height } = useWindowDimensions();
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const keyboardVisible = useKeyboardVisible();
+  const foreground = useForeground();
   const [link, setLink] = useState<TerminalLink>();
   const [fromInbox, setFromInbox] = useState(false);
-  const [inbox, setInbox] = useState<{
-    service: URL;
-    environmentId: string;
-    target?: InboxTarget;
-  }>();
-  const [pushError, setPushError] = useState(false);
-  const [pushResponse, setPushResponse] = useState<NotificationResponse>();
-  const [foreground, setForeground] = useState({
-    active: AppState.currentState !== "background" && AppState.currentState !== "inactive",
-    resume: 0,
-  });
+  const [inbox, setInbox] = useState<PushInbox>();
+  const push = usePushResponses(foreground.active, setInbox);
   const colors = useThemeColors();
   const confirmDestructive = useConfirmDestructive();
   const selected = useRef(false);
@@ -150,8 +139,7 @@ function MobileScreen() {
     setLink(next);
     setFromInbox(viaInbox);
     setInbox(undefined);
-    setPushError(false);
-    setPushResponse(undefined);
+    push.dismiss();
     // 顺序写入，避免快速打开另一个链接时还原到旧引用。
     savingLink.current = savingLink.current
       .then(() =>
@@ -175,20 +163,11 @@ function MobileScreen() {
 
   const openIncoming = useEffectEvent(open);
 
+  // 深链：运行中收到的直接打开；冷启动时打开启动链接，没有则恢复上次的终端（点推送启动时让给推送）。
   useEffect(() => {
     let current = true;
     const urls = Linking.addEventListener("url", ({ url }) => openIncoming(url));
-    let lastResponse: string | undefined;
-    function queuePush(response: NotificationResponse) {
-      const { identifier } = response.notification.request;
-      if (response.actionIdentifier !== DEFAULT_ACTION_IDENTIFIER || lastResponse === identifier)
-        return;
-      lastResponse = identifier;
-      setPushResponse(response);
-    }
-    const notifications = addNotificationResponseReceivedListener(queuePush);
     const initialPush = getLastNotificationResponse();
-    if (initialPush) queuePush(initialPush);
     async function restoreLink() {
       // 中继链接只接受当前服务；启动时服务选择可能还没读完，这里自己读一次。
       const [url, chosen] = await Promise.all([Linking.getInitialURL(), loadServiceChoice()]);
@@ -201,48 +180,11 @@ function MobileScreen() {
       if (current && !selected.current && stored) setLink(openTerminalLink(stored, chosen));
     }
     void restoreLink().catch(() => undefined);
-    const appState = AppState.addEventListener("change", (state) => {
-      const active = state === "active";
-      setForeground((current) =>
-        current.active === active ? current : { active, resume: current.resume + Number(active) },
-      );
-    });
-    const keyboardShown = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
-    const keyboardHidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
     return () => {
       current = false;
       urls.remove();
-      notifications.remove();
-      appState.remove();
-      keyboardShown.remove();
-      keyboardHidden.remove();
     };
   }, []);
-
-  useEffect(() => {
-    if (!foreground.active || !pushResponse) return;
-    let current = true;
-    const { data } = pushResponse.notification.request.content;
-    void decodePush(data)
-      .then(
-        (decoded) => {
-          if (!current) return;
-          setPushError(false);
-          setInbox(decoded);
-        },
-        () => {
-          if (current) setPushError(true);
-        },
-      )
-      .finally(() => {
-        if (!current) return;
-        clearLastNotificationResponse();
-        setPushResponse(undefined);
-      });
-    return () => {
-      current = false;
-    };
-  }, [foreground.active, pushResponse]);
 
   if (pairing)
     return (
@@ -301,7 +243,7 @@ function MobileScreen() {
               : {})}
           />
         )}
-        {pushError && (
+        {push.failed && (
           <View style={styles.alert}>
             <Callout tone="destructive" alert testID="push-decrypt-error">
               无法解密此提醒。请打开这台电脑查看待处理事项。
@@ -313,7 +255,7 @@ function MobileScreen() {
             <TerminalScreen
               key={link.href}
               link={link}
-              active={foreground.active && !inbox && !pushResponse}
+              active={foreground.active && !inbox && !push.pending}
               resume={foreground.resume}
               fromInbox={fromInbox}
             />
@@ -365,16 +307,21 @@ function MobileScreen() {
   );
 }
 
+/** 服务端状态（我的电脑、打开电脑、批准请求）的缓存，与 Web 一样用 React Query。 */
+const queryClient = new QueryClient();
+
 export function Herdbeat() {
   const fontsReady = useAppFonts();
   if (!fontsReady) return null;
   return (
     <GestureHandlerRootView style={styles.root}>
-      <ThemeProvider>
-        <SafeAreaProvider>
-          <MobileScreen />
-        </SafeAreaProvider>
-      </ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <SafeAreaProvider>
+            <MobileScreen />
+          </SafeAreaProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
     </GestureHandlerRootView>
   );
 }

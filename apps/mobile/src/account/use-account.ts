@@ -2,8 +2,8 @@ import type { AccountProvider } from "@herdbeat/accounts/contract";
 import { useEffect, useState } from "react";
 
 import { forgetRelayConnections } from "../environment/relay.ts";
-import { probeService, readAccountSession, type ServiceProbe } from "./account-api.ts";
-import { deleteAccount, readBearer, signIn, signInWithApple, signOut } from "./account-client.ts";
+import { accountApi, type ServiceProbe } from "./account-api.ts";
+import { deleteAccount, signIn, signInWithApple, signOut } from "./account-client.ts";
 
 export type ServiceProblem = Extract<ServiceProbe, { ok: false }>;
 
@@ -15,12 +15,10 @@ export type AccountState =
   | { kind: "signed_in"; name: string; email: string };
 
 async function readAccountState(service: URL, signal: AbortSignal): Promise<AccountState> {
-  const bearer = await readBearer(service);
-  if (bearer) {
-    const session = await readAccountSession(service, bearer, signal);
-    if (session) return { kind: "signed_in", name: session.user.name, email: session.user.email };
-  }
-  const probe = await probeService(service, signal);
+  const api = accountApi(service);
+  const session = await api.readSession(signal);
+  if (session) return { kind: "signed_in", name: session.user.name, email: session.user.email };
+  const probe = await api.probe(signal);
   if (!probe.ok) return { kind: "unavailable", problem: probe };
   return { kind: "signed_out", providers: probe.metadata.providers };
 }
@@ -58,7 +56,9 @@ export function useAccount(service: URL) {
         provider === "apple" ? await signInWithApple(service) : await signIn(service, provider);
       setSignInFailed(!signedIn);
       if (signedIn) setAttempt((value) => value + 1);
-    } catch {
+    } catch (error) {
+      // 系统浏览器、Apple 面板或账号服务失败（都是 Error）：提示「登录没有完成」，由用户重试。
+      if (!(error instanceof Error)) throw error;
       setSignInFailed(true);
     } finally {
       setSigningIn(undefined);

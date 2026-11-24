@@ -6,8 +6,8 @@ import { readJson } from "../environment/connection.ts";
 import { loadOrCreateDevice } from "../environment/device-key.ts";
 import { mobileDeviceLabel } from "../environment/device-label.ts";
 import { pinnedRelayConnection } from "../environment/relay.ts";
-import { readAccountEnvironments } from "./account-api.ts";
-import { readBearer, signInWithAddDeviceLogin } from "./account-client.ts";
+import { accountApi, AccountSessionExpired } from "./account-api.ts";
+import { signInWithAddDeviceLogin } from "./account-client.ts";
 
 // 扫「添加手机」二维码：手机这一侧的平台能力接到共用流程（@herdbeat/access/client）上。
 // 登录交接经 expoClient 存下会话；环境公钥先与二维码里的指纹核对，一致后才用它建中继连接、兑换 ticket。
@@ -22,10 +22,14 @@ export async function addThisPhone(code: AddDeviceCode, signal: AbortSignal): Pr
   const port: AddDevicePort = {
     signIn: (login) => signInWithAddDeviceLogin(service, login),
     async environmentKey(keySignal) {
-      const bearer = await readBearer(service);
-      if (!bearer) return;
-      const { environments } = await readAccountEnvironments(service, bearer, keySignal);
-      return environments.find(({ id }) => id === code.environmentId)?.publicKey;
+      try {
+        const { environments } = await accountApi(service).readEnvironments(keySignal);
+        return environments.find(({ id }) => id === code.environmentId)?.publicKey;
+      } catch (error) {
+        // 刚兑换的会话不在了：按账号里没有这台电脑处理。
+        if (error instanceof AccountSessionExpired) return undefined;
+        throw error;
+      }
     },
     sha256: (bytes) => sha256(bytes),
     async post(pin, path, body, postSignal) {
