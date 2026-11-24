@@ -1,6 +1,6 @@
 ---
 name: coding-standards
-description: Herdbeat 的 TypeScript、React 与跨包架构硬规范。写或修改 .ts/.tsx 前必读，尤其是新建组件、拆分组件、提取 hook、写 useEffect/useState、接 React Query、写 zod 校验、新增包入口、使用 contract/server/headless、处理错误或补测试时。用本 skill 判断代码放哪一层、输入如何校验、包边界是否合法、React Compiler 下哪些写法要避免，以及文件多大该拆。纯文档、纯 CSS、纯配置改动可跳过。
+description: Herdbeat 的 TypeScript、React 与跨包架构硬规范。写或修改 .ts/.tsx 前必读，尤其是新建组件、拆分组件、提取 hook、写 useEffect/useState、接 React Query、写 zod 校验、新增包入口、使用 contract/server/headless、处理错误或补测试时。用本 skill 判断代码放哪一层、输入如何校验、包边界是否合法、React Compiler 下哪些写法要避免，文件多大该拆，以及界面如何对照设计稿。纯文档、纯配置改动可跳过；纯样式改动只需读「设计稿优先」一节。
 ---
 
 # Herdbeat 编码规范
@@ -65,6 +65,15 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 - 包入口由 `package.json` 的 `exports` 声明。不要写 `@herdbeat/terminals/src/...` 或相对跳到别的包；未声明入口会被 `herdbeat/boundaries` 拒绝。
 - 新增线上字段或命令时同时改 schema、服务端解析、客户端调用和测试。不要只改一端。
 - 新增跨包入口时同步 `package.json` 的 `exports`，必要时补 `tooling/tests/boundaries.test.mjs` 的用例。
+
+## 设计稿优先
+
+界面改动（含纯样式）先查 [设计稿索引](../../../docs/design/README.md)。
+
+- 有对应画板时，布局、信息结构、状态、文案和交互以画板为准，同时遵守 README 的「已定的设计决策」。`.dc.html` 依赖画布运行时，浏览器直接打开不渲染，当作可读规格读源码。
+- 画板里的颜色、间距是规格不是代码：通过 `packages/design-tokens` 的语义 token 和 `apps/{web,mobile}/src/ui` 组件库实现，不在壳里硬编码十六进制值。token 或组件库与设计稿不符时，改 token 源或组件，并在报告里写明；不做局部覆盖。
+- 设计稿依赖尚未实现的能力，或与当前领域模型冲突（如邀请码流程），按当前能力实现可做部分，把偏差和未覆盖项记入票。
+- 没有对应画板时，沿用 README 的设计决策与现有组件库，不自创新视觉语言。
 
 ## React 与 React Compiler
 
