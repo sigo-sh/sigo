@@ -52,6 +52,11 @@ type LinkResult = { outcome: LinkOutcome["kind"] | "failed"; quota?: number };
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
+/** 设计稿：桌面只提供 GitHub、Google；Sign in with Apple 只在 iOS（和 Web）上提供。 */
+function onDesktop(provider: AccountProvider) {
+  return provider !== "apple";
+}
+
 function pkce() {
   const verifier = randomBytes(32).toString("base64url");
   return {
@@ -218,12 +223,12 @@ export class DesktopAccount {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       const metadata = serviceMetadataSchema.safeParse(await response.json());
-      if (response.ok && metadata.success && metadata.data.providers.length > 0)
-        return metadata.data.providers;
+      const providers = metadata.success ? metadata.data.providers.filter(onDesktop) : [];
+      if (response.ok && providers.length > 0) return providers;
     } catch {
       // 离线或服务不可用：仍显示默认登录方式，点击后由浏览器显示错误。
     }
-    return [...accountProviderSchema.options];
+    return accountProviderSchema.options.filter(onDesktop);
   }
 
   /** 第一次登录时才把本 App 注册为深链处理程序，不登录的用户不改系统设置。 */
