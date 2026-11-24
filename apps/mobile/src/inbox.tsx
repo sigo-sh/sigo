@@ -8,7 +8,17 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { EnvironmentError, listInbox, openInboxItem } from "./environment-api";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import { enablePush } from "./push-notifications";
-import { Button, Card, Skeleton, SkeletonBlocks, Spinner, Tag } from "./ui";
+import {
+  Button,
+  Callout,
+  Card,
+  EmptyState,
+  LoadingPanel,
+  RetryRow,
+  Screen,
+  SkeletonList,
+  Tag,
+} from "./ui";
 
 const messages = {
   handled: "这项请求已处理。",
@@ -32,6 +42,7 @@ export function InboxScreen({
   const [target, setTarget] = useState(initialTarget);
   const [entries, setEntries] = useState<TerminalInbox["entries"]>();
   const [notice, setNotice] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pushNotice, setPushNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -46,6 +57,7 @@ export function InboxScreen({
     async function load() {
       setLoading(true);
       setNotice("");
+      setLoadFailed(false);
       try {
         if (target) {
           const result = await openInboxItem(origin, target, signal);
@@ -61,6 +73,7 @@ export function InboxScreen({
         if (!signal.aborted) setEntries(inbox);
       } catch (error) {
         if (signal.aborted) return;
+        setLoadFailed(true);
         setNotice(
           error instanceof EnvironmentError && error.status === 401
             ? "此设备需要重新配对。"
@@ -102,34 +115,36 @@ export function InboxScreen({
 
   const busy = loading || !!registration || !active;
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text selectable style={{ color: colors.mutedForeground }}>
-        {origin}
-      </Text>
-      {notice && (
-        <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-          {notice}
+    <Screen surface="plain">
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text selectable style={{ color: colors.mutedForeground }}>
+          {origin}
         </Text>
-      )}
-      {loading && (
-        <View style={styles.loadingRow}>
-          <Spinner tone="neutral" accessibilityLabel="正在读取待处理事项" />
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.mutedForeground }}>
-            {target ? "正在核实请求…" : "正在读取待处理事项…"}
-          </Text>
-        </View>
-      )}
-      {loading && !entries && (
-        <SkeletonBlocks className="gap-3">
-          {[0, 1, 2].map((slot) => (
-            <Skeleton key={slot} className="h-[72px] rounded-card" />
-          ))}
-        </SkeletonBlocks>
-      )}
-      {entries?.length === 0 && (
-        <Text style={{ color: colors.mutedForeground }}>当前没有待处理事项。</Text>
-      )}
-      {entries?.map((entry) => {
+        {notice && (
+          <Callout tone={loadFailed ? "destructive" : "info"} alert={loadFailed} testID="inbox-notice">
+            {notice}
+          </Callout>
+        )}
+        {loading && !entries && (
+          <SkeletonList
+            count={3}
+            accessibilityLabel={target ? "正在核实请求" : "正在读取待处理事项"}
+            itemClassName="h-[72px] w-full rounded-card"
+            className="gap-3"
+          />
+        )}
+        {loading && !!entries && (
+          <LoadingPanel label={target ? "正在核实请求…" : "正在读取待处理事项…"} />
+        )}
+        {entries?.length === 0 && (
+          <EmptyState
+            icon="file-tray-outline"
+            title="当前没有待处理事项"
+            text="新的接管请求会出现在这里。"
+            testID="inbox-empty"
+          />
+        )}
+        {entries?.map((entry) => {
         const opening =
           "request" in entry
             ? { request: entry.request }
@@ -171,6 +186,14 @@ export function InboxScreen({
       <Button variant="secondary" size="regular" full disabled={busy} onPress={reload}>
         刷新待处理事项
       </Button>
+      {loadFailed && (
+        <RetryRow
+          onRetry={reload}
+          isRetrying={busy}
+          accessibilityLabel="重试读取待处理事项"
+          testID="inbox-retry"
+        />
+      )}
       <Button
         size="regular"
         full
@@ -181,11 +204,12 @@ export function InboxScreen({
         登记加密提醒
       </Button>
       {pushNotice && (
-        <Text accessibilityRole="alert" style={{ color: colors.mutedForeground }}>
+        <Callout tone="info" testID="inbox-push-notice">
           {pushNotice}
-        </Text>
+        </Callout>
       )}
-    </ScrollView>
+      </ScrollView>
+    </Screen>
   );
 }
 

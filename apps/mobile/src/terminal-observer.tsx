@@ -34,7 +34,7 @@ import {
 } from "./environment-api";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import type { TerminalLink } from "./terminal-link";
-import { Button, Card, Divider, Spinner, Tag } from "./ui";
+import { Button, Card, Callout, Divider, Spinner, Tag } from "./ui";
 
 interface GridMetrics extends TerminalGrid {
   cellWidth: number;
@@ -467,15 +467,19 @@ export function TerminalObserver({
           )}
         </View>
         {operationError && (
-          <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-            {operationError}
-          </Text>
+          <View style={styles.alertRow}>
+            <Callout tone="destructive" alert testID="terminal-operation-error">
+              {operationError}
+            </Callout>
+          </View>
         )}
         {replyUnconfirmed &&
           (status !== "observing" || operation !== "send") && (
-            <Text accessibilityRole="alert" style={{ color: colors.warning }}>
-              无法确认回复是否送达，请先核对终端画面。
-            </Text>
+            <View style={styles.alertRow}>
+              <Callout tone="warning" alert testID="terminal-reply-unconfirmed">
+                无法确认回复是否送达，请先核对终端画面。
+              </Callout>
+            </View>
           )}
         {!failed && (
           <ScrollView
@@ -578,6 +582,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 6,
   },
+  alertRow: { paddingHorizontal: 16, paddingVertical: 4 },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   viewport: { backgroundColor: theme.background },
   scope: { paddingBottom: 4 },

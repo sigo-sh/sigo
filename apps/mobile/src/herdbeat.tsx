@@ -29,7 +29,15 @@ import { useThemeColors } from "./platform/theme/useThemeColors";
 import { decodePush } from "./push-notifications";
 import { TerminalObserver } from "./terminal-observer";
 import { openTerminalLink, type TerminalLink } from "./terminal-link";
-import { Button, Card, Divider, Tag } from "./ui";
+import {
+  Button,
+  Callout,
+  Card,
+  Divider,
+  Header,
+  Tag,
+  useConfirmDestructive,
+} from "./ui";
 
 function TerminalScreen({
   link,
@@ -117,9 +125,9 @@ function TerminalScreen({
             配对并查看
           </Button>
           {error && (
-            <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
+            <Callout tone="destructive" alert testID="pairing-error">
               {error}
-            </Text>
+            </Callout>
           )}
           <Divider />
           <Button variant="ghost" size="regular" onPress={() => setNeedsPairing(false)}>
@@ -175,7 +183,7 @@ function MobileScreen() {
     resume: 0,
   });
   const colors = useThemeColors();
-
+  const confirmDestructive = useConfirmDestructive();
   const selected = useRef(false);
   const savingLink = useRef(Promise.resolve());
 
@@ -288,36 +296,54 @@ function MobileScreen() {
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
         {(!link || inbox || width <= height || !keyboardVisible) && (
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>
-              {inbox ? "待处理事项" : (link?.reference.address ?? "Herdbeat")}
-            </Text>
-            {inbox ? (
-              <Button size="small" variant="secondary" onPress={() => setInbox(undefined)}>
-                返回
-              </Button>
-            ) : (
-              link && (
-                <View style={styles.headerActions}>
-                  <Button
-                    size="small"
-                    variant="secondary"
-                    onPress={() => setInbox({ origin: link.origin })}
-                  >
-                    待处理事项
-                  </Button>
-                  <Button size="small" variant="ghost" onPress={() => selectLink(undefined)}>
-                    打开其他链接
-                  </Button>
-                </View>
-              )
-            )}
-          </View>
+          <Header
+            title={inbox ? "待处理事项" : (link?.reference.address ?? "Herdbeat")}
+            {...(inbox
+              ? {
+                  left: (
+                    <Button size="small" variant="secondary" onPress={() => setInbox(undefined)}>
+                      返回
+                    </Button>
+                  ),
+                }
+              : {})}
+            {...(!inbox && link
+              ? {
+                  right: (
+                    <View style={styles.headerActions}>
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        onPress={() => setInbox({ origin: link.origin })}
+                      >
+                        待处理事项
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        onPress={() =>
+                          confirmDestructive({
+                            title: "打开其他链接？",
+                            message: "当前终端查看链接会关闭，可用原链接重新打开。",
+                            confirmLabel: "打开其他链接",
+                            onConfirm: () => selectLink(undefined),
+                          })
+                        }
+                      >
+                        打开其他链接
+                      </Button>
+                    </View>
+                  ),
+                }
+              : {})}
+          />
         )}
         {pushError && (
-          <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-            无法解密此提醒。请打开环境查看待处理事项。
-          </Text>
+          <View style={styles.alert}>
+            <Callout tone="destructive" alert testID="push-decrypt-error">
+              无法解密此提醒。请打开环境查看待处理事项。
+            </Callout>
+          </View>
         )}
         {link && (
           <View style={inbox ? styles.hidden : styles.screen}>
@@ -377,9 +403,9 @@ function MobileScreen() {
                   打开终端
                 </Button>
                 {invalid && (
-                  <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
+                  <Callout tone="destructive" alert testID="terminal-link-invalid">
                     终端链接无效，请检查后重试。
-                  </Text>
+                  </Callout>
                 )}
               </Card>
             </View>
@@ -406,14 +432,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   screen: { flex: 1 },
   hidden: { display: "none" },
-  header: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
+  alert: { paddingHorizontal: 16, paddingVertical: 8 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   inboxHint: { paddingHorizontal: 16, paddingBottom: 4 },
   heading: { fontSize: 20, fontWeight: "600" },
