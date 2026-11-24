@@ -160,10 +160,10 @@
 
 | 项 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
 | --- | --- | --- | --- | --- |
-| hitTarget | stable | 通用 | 命中区，iOS/Android 共用 | HERD-15 |
-| radius | stable | 通用 | 圆角，iOS/Android 共用 | HERD-15 |
-| motionTokens | stable | 通用 | 动效 token，iOS/Android 共用 | HERD-15 |
-| toneClass | stable | 通用 | 文字 tone，iOS/Android 共用 | HERD-15 |
+| hitTarget | stable | 通用 | 命中区，iOS/Android 共用 | 已迁入 |
+| radius | stable | 通用 | 圆角，iOS/Android 共用 | 已迁入 |
+| motionTokens | stable | 通用 | 动效 token，iOS/Android 共用 | 已迁入 |
+| toneClass | stable | 通用 | 文字 tone，iOS/Android 共用 | 已迁入（去掉涨跌词） |
 | surfaceFade（内部） | stable | 通用 | RN experimental gradient | HERD-21 |
 | fixedColors | stable | 业务色板 | 奖牌 / 网络 / 币种 / 预测 | 排除；Herdbeat 无对应业务 |
 | liquidGlass | experimental | 平台适配 | iOS 26+ Liquid Glass | HERD-20；Android 需退化方案 |
@@ -176,15 +176,15 @@
 
 | 组件 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
 | --- | --- | --- | --- | --- |
-| Button | stable | 通用 | iOS 原生外观可选 | HERD-15 |
-| Card | stable | 通用 | NativeWind | HERD-15 |
-| Icon | stable | 通用 | iOS SF Symbols / Android Ionicons | HERD-15 |
-| Spinner | stable | 通用 | Reanimated | HERD-15 |
-| Tag | stable | 通用 | 纯展示 | HERD-15 |
-| Divider | stable | 通用 | 纯展示 | HERD-15 |
-| Skeleton | stable | 通用 | Reanimated 4 | HERD-15 |
-| SkeletonBlocks | stable | 通用 | Reanimated 4 | HERD-15 |
-| skeletonSlotKeys | stable | 通用 | 骨架槽位 key 纯函数 | HERD-15 |
+| Button | stable | 通用 | NativeWind | 已迁入 |
+| Card | stable | 通用 | NativeWind | 已迁入 |
+| Icon | stable | 通用 | iOS SF Symbols / Android Ionicons | 已迁入 |
+| Spinner | stable | 通用 | RN ActivityIndicator | 已迁入 |
+| Tag | stable | 通用 | 纯展示 | 已迁入 |
+| Divider | stable | 通用 | 纯展示 | 已迁入 |
+| Skeleton | stable | 通用 | Reanimated 4 | 已迁入 |
+| SkeletonBlocks | stable | 通用 | Reanimated 4 | 已迁入 |
+| skeletonSlotKeys | stable | 通用 | 骨架槽位 key 纯函数 | 已迁入 |
 | Input | stable | 通用 | 输入法 / 键盘 | HERD-19 |
 | Checkbox | stable | 通用 | 纯视觉 | HERD-19 |
 | Chip | stable | 通用 | 纯展示 | HERD-19 |
@@ -325,16 +325,56 @@
 | class-variance-authority / clsx / tailwind-merge | ^0.7.0 / ^2.1.1 / ^3.0.0 | 同左 | 一致 |
 | lucide-react | ^0.294.0 | ^1.78.0 | Berth 版本 peer 不支持 React 19；Herdbeat 用支持 19 的版本，图标 API 不变 |
 | Vite | ^8.0.0 | ^7.3.1 | 大版本差；Herdbeat 现有插件链在 7 上验证，升级另开任务 |
-| Expo | ~58.0.19 | ~57.0.33 | HERD-15 升级 |
-| React Native | 0.88.0 | 0.86.3 | HERD-15 升级 |
-| React（mobile） | 19.3.0 | 19.2.3 | HERD-15 随 Expo 升级 |
-| NativeWind / Reanimated / @expo/ui / TrueSheet / FlashList | 4.2.5 / 4.7.1 / 58.0.24 / 4.0.1 / 2.3.2 | 未安装 | HERD-15 引入并记录原生构建偏差 |
-| 字体（web） | Inter Variable（`@fontsource-variable/inter` 子集，源码内自带） | `@fontsource-variable/inter` ^5.3.0 | 与 Berth web 同字体、同 OFL 来源；mobile 的 Hanken Grotesk 留到 HERD-15 |
+| Expo | ~58.0.19 | ~58.0.26（实际 58.0.26） | HERD-15 升级；`expo install --fix` 选择 SDK 58 最新补丁 |
+| React Native | 0.88.0 | 0.88.1（实际） | 同 minor；SDK 58 要求 0.88.1 补丁，按 `expo install --check` 对齐 |
+| React（mobile） | 19.3.0 | 19.3.0 | 一致 |
+| NativeWind / Tailwind | 4.2.5 / 3.4.17 | 4.2.5 / 3.4.19（css-interop 0.2.5） | NativeWind 与 css-interop 成对锁定，避免 JSX runtime 与样式 registry 分裂；Tailwind 取 3.4 线最新补丁 |
+| Reanimated / worklets | 4.7.1 / 0.13.0 | 4.7.1 / 0.13.0 | 一致 |
+| @expo/ui / expo-symbols / expo-font | 58.0.24 / 58.0.4 / 58.0.10 | 58.0.29 / 58.0.5 / 58.0.12 | 同 SDK 58 线；@expo/ui 本票只装不消费，留给 HERD-20 |
+| gesture-handler / safe-area-context / svg | 3.3.0 / 5.10.1 / 15.16.0 | 3.3.0 / 5.11.1 / 15.16.0 | safe-area-context 取 SDK 58 推荐补丁 |
+| Hanken Grotesk / JetBrains Mono | 0.4.3 / 0.4.1 | 0.4.3 / 0.4.1 | 一致；按 400–800 / 400–700 子集加载 |
+| expo-libghostty | 未使用 | 0.8.1（沿用并重打 patch） | SDK 58 / RN 0.88.1 下重新做原生构建验证 |
+| TrueSheet / FlashList | 4.0.1 / 2.3.2 | 未安装 | 不在 HERD-15 首批组件依赖内，随 HERD-20 / HERD-21 引入 |
+| 字体（web） | Inter Variable（`@fontsource-variable/inter` 子集，源码内自带） | `@fontsource-variable/inter` ^5.3.0 | 与 Berth web 同字体、同 OFL 来源 |
+
+## mobile 首批组件实测（HERD-15）
+
+### 落点与主题
+
+- `apps/mobile/src/ui` 建立 foundation + primitives；唯一公开入口 `apps/mobile/src/ui/index.ts`。
+- `apps/mobile/src/platform/theme` 是从 `packages/design-tokens` 生成的 mobile 适配层：
+  - `pnpm tokens:generate` 同时生成 `palette.generated.ts` / `colors.generated.js` / `borderRadius.generated.js` / `fontSize.generated.js` / `typeRamp.generated.ts` / `shape.generated.ts` / `motion.generated.ts`；
+  - `ThemeProvider` 用 RN `useColorScheme()` 解析 dark / light，默认回落 Herdbeat 深色工作台；`vars()` 打在根 View，`useThemeColors()` 供 imperative 侧；
+  - 不引入 Berth 的 `@sigla/trade-settings`、配色偏好、交易涨跌 / 预测结果槽或屏型 / 层级维度。
+- NativeWind v4 + Tailwind v3：`babel.config.js` 的 `jsxImportSource: "nativewind"`、`metro.config.js` 的 `withNativeWind(input: "./global.css")`、`index.js` 先 import `global.css`；颜色只经 `var(--color-*)`，无 hex 抄写。
+
+### 组件与偏差
+
+| 组件 | 公开 API | 与 Berth 的差异 |
+| --- | --- | --- |
+| Button | `variant` / `size` / `leftIcon` / `rightIcon` / `full` / `disabled` / `loading` / `sub` / `accessibilityLabel` | 变体只保留 Herdbeat 的 primary / secondary / outline / ghost / link / destructive；无 buy / sell / outcomeYes / outcomeNo |
+| Card | `pad` / `radius` / `selected` / `onPress` / `disabled` / `loading` | 保留 iOS grouped 圆角；无屏型 / elevated 参数 |
+| Icon | `name` / `size` / `color` / `accessible` / `accessibilityLabel` | 沿用 Berth 图标映射表；iOS SF Symbols、Android Ionicons |
+| Spinner | `tone` / `accessibilityLabel` | `accent` / `neutral` 两档取主题色 |
+| Tag | `tone` | 通用状态色 accent / success / warning / info / destructive / neutral；去掉 up / down |
+| Divider | `orientation` / `className` | 同源；`bg-hair` |
+| Skeleton / SkeletonBlocks | `className` / `animated` / `matchText` | 去掉 Berth 的 `useScreenDemand` 壳级失焦闸；只跟随系统「减弱动态效果」 |
+| skeletonSlotKeys | `(prefix, count)` | 一致 |
+| foundation | hitTarget / radius / motionTokens / toneClass | toneClass 词表改为通用状态色；其余同源 |
+
+### 现有界面接线
+
+- 配对：`Card` 包住环境地址、邀请码、主按钮、错误和重连；`Button` 的 `loading` 承接配对中状态；`Tag` 标「未配对」；`Divider` 分隔重连动作。
+- 待处理事项：条目改为 `Card` + `Tag` + `Button`；读取中显示 `Spinner` 和 `SkeletonBlocks` 三行骨架。
+- 终端观察：状态改 `Tag` / 连接中 `Spinner`；工具条、重连、接管、发送、返回全部使用 `Button`；回复区用 `Card` + `Divider`；终端画布、core 生命周期、输入字节与 a11y 文案未改。
+- 主题切换沿用 OS appearance；没有新增设置入口或持久化偏好。
+
+
 
 ## 玻璃/平台差异的验证口径
 
 - iOS 专有实现（`@expo/ui` SwiftUI 控件、Liquid Glass、系统 Sheet、系统导航）在 HERD-20 补齐 Android 退化方案后再逐项记录两端证据。
-- 本票只验证 web；mobile 的平台支持列是源仓库事实，不是 Herdbeat 实测结果。
+- HERD-14 只验证 web；HERD-15 起 mobile 逐项实测，结果见下。表中的平台支持列仍是源仓库事实，不等于已实测。
 
 ## 已迁入控件的公开行为证据
 
@@ -374,3 +414,20 @@
 | `pnpm test` | 通过：9 passed、2 skipped（桌面与真实 core 用例按环境跳过） |
 | 浏览器界面 | 配对、设备列表、终端目录、工作台、回复草稿改用迁入控件；证据见 `.scratch/herd-14/` |
 | iOS / Android | 本票未改动 mobile；HERD-15 起验证 |
+
+## 验证记录（HERD-15）
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm --filter @herdbeat/mobile types:check` | 通过 |
+| `pnpm lint` | 通过：ESLint + 包边界 |
+| `pnpm types:check` | 通过：根与全部 workspace |
+| `pnpm test:mobile-ui` | 通过：13 项 pure token / 命中区 / 圆角 / tone / 槽位测试 |
+| `pnpm check` | 通过：design-tokens 12、mobile-ui 13、web 2、Playwright 9 passed / 2 skipped（桌面与真实 core 加密推送按环境跳过） |
+| iOS 构建 | 通过：Xcode 26.5，iPhone 17 Pro（iOS 26.5），`expo run:ios --port 8082` 构建并安装 |
+| iOS 行为 | 通过：配对 Card/Button/Tag/Divider、只读、接管、回复草稿、发送；探针收到 `herd15-ios\r`，PTY `[50,34]` |
+| Android 构建 | 通过：`edgex_api36_arm64`（API 36），Gradle `assembleDebug` 成功；因 8082 被 iOS Metro 占用，沿用已生成 APK 手工安装 |
+| Android 行为 | 通过：配对、只读、接管、回复；探针追加 `herd15-android\r`，PTY `[49,39]` |
+| expo-libghostty | 0.8.1 + 现有 patch 在 SDK 58 / RN 0.88.1 下两端原生编译通过，终端只读画面、选区 / 键盘路径可用 |
+| 通知 | `expo-notifications` 原生模块与登记入口可运行；本机无 `eas.json` / FCM / APNs 配置，登记走到「无法登记提醒」提示，端到端投递未验证 |
+| 未验证 | 真机安装与签名、APNs/FCM 实际投递、真实中文输入法候选、旋转与多设备切换、发布包 / TestFlight |

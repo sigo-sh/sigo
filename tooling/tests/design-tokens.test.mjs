@@ -15,6 +15,7 @@ import {
   WEB_RADIUS,
   WEB_TYPE_RAMP,
   isAbsent,
+  renderMobileThemeArtifacts,
   renderWebThemeCss,
   webRadiusDeclarations,
 } from "../../packages/design-tokens/dist/index.js";
@@ -144,6 +145,14 @@ test("提交的 theme.css 与 token 源同步", () => {
     "utf8",
   );
   assert.equal(committed, renderWebThemeCss());
+});
+
+test("提交的 mobile 生成物与 token 源同步", () => {
+  for (const artifact of renderMobileThemeArtifacts()) {
+    const committed = readFileSync(join(here, "../..", artifact.path), "utf8");
+    assert.equal(committed, artifact.content, artifact.path);
+    assert.ok(artifact.content.length > 0, artifact.path);
+  }
 });
 
 test("theme.css 生成关键 bridge", () => {
