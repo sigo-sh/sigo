@@ -1,14 +1,10 @@
-import {
-  approvalStatusSchema,
-  formatVerificationCode,
-  grantPendingSchema,
-  verificationCodeMessage,
-  type DeviceProof,
-} from "@herdbeat/access/contract";
+import { commitGrant, deviceVerificationCode } from "@herdbeat/access/client";
+import { approvalStatusSchema, grantPendingSchema } from "@herdbeat/access/contract";
 import { HTTPError } from "ky";
 import { z } from "zod";
 
 import { GrantRefusedError, requestBootstrapGrant } from "./account-api.ts";
+import { devicePublicKey } from "./device-key.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 import { api, connection, proveDevice } from "./environment-api.ts";
 import type { RemoteEnvironment } from "./relay-route.ts";
@@ -80,12 +76,8 @@ function saveWaitingApproval(remote: RemoteEnvironment, waiting: WaitingApproval
   }
 }
 
-/** 设备一侧的核对码：账号给出的环境公钥（也是隧道握手的 pin）、本设备公钥和它签过的 grant 挑战。 */
-async function verificationCode(proof: DeviceProof) {
-  if (!connection) throw new Error("Missing remote environment connection.");
-  const message = verificationCodeMessage(await connection.pin(), proof.key, proof.challenge);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(message));
-  return formatVerificationCode(new Uint8Array(digest));
+async function sha256(bytes: Uint8Array) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
 }
 
 /** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态。 */
@@ -110,7 +102,11 @@ export async function joinRemoteEnvironment(
   } catch (error) {
     if (!(error instanceof HTTPError) || error.response.status !== 401) throw error;
   }
-  const proof = await proveDevice("grant", key, signal);
+  // 隧道已按账号给出的环境公钥锁定 pin，这时才生成随机数并交承诺，再取 grant 挑战。
+  if (!connection) throw new Error("Missing remote environment connection.");
+  const pin = await connection.pin();
+  const handshake = await commitGrant(await devicePublicKey(key), sha256);
+  const proof = await proveDevice("grant", key, signal, handshake.commitment);
   let grant: string;
   try {
     grant = await requestBootstrapGrant(remote.service, remote.environmentId, proof.key, signal);
@@ -120,12 +116,13 @@ export async function joinRemoteEnvironment(
   }
   try {
     const response = await api.post("/api/grant", {
-      json: { ...proof, grant, device: browserDeviceLabel() },
+      json: { ...proof, grant, nonce: handshake.nonce, device: browserDeviceLabel() },
       ...(signal && { signal }),
     });
     if (response.status !== 202) return undefined;
     const { pending } = grantPendingSchema.parse(await response.json());
-    const waiting = { code: await verificationCode(proof), expiresAt: pending.expiresAt };
+    const code = await deviceVerificationCode(pin, proof, handshake.nonce, sha256);
+    const waiting = { code, expiresAt: pending.expiresAt };
     saveWaitingApproval(remote, waiting);
     return waiting;
   } catch (error) {

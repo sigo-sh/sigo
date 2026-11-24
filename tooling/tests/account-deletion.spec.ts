@@ -11,7 +11,7 @@ import { runCompanion, runLogin, runStatus } from "./companion-fixture.ts";
 import {
   createDevice,
   environmentRequest,
-  proveDevice,
+  proveGrant,
   type TestDevice,
 } from "./environment-client.ts";
 
@@ -144,7 +144,7 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
     },
     body: JSON.stringify({ key: device.key }),
   });
-  const proof = await proveDevice(target, device, "grant");
+  const proof = await proveGrant(target, device);
   const redeemed = await environmentRequest(target, "/api/grant", {
     ...proof,
     grant: ((await grant.json()) as { grant: string }).grant,

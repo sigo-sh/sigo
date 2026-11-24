@@ -7,7 +7,7 @@ import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
 import {
   environmentRequest,
-  proveDevice,
+  proveGrant,
   type EnvironmentTarget,
   type TestDevice,
 } from "./environment-client.ts";
@@ -145,7 +145,7 @@ export async function startLinkedEnvironment(
         );
         expect(response.status).toBe(200);
         const { grant } = (await response.json()) as { grant: string };
-        const proof = await proveDevice(target, device, "grant");
+        const proof = await proveGrant(target, device);
         const reply = await environmentRequest(target, "/api/grant", {
           ...proof,
           grant,

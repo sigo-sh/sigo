@@ -7,7 +7,7 @@ import {
   decideApprovalSchema,
   grantRedemptionSchema,
   proofSchema,
-  purposeSchema,
+  challengeRequestSchema,
   revokeDeviceSchema,
   ticketRedemptionSchema,
 } from "@herdbeat/access/contract";
@@ -94,16 +94,18 @@ export async function handleApi(
 
   switch (request.url) {
     case "/api/challenge": {
-      const body = await readJson(request);
-      const purpose = purposeSchema.safeParse(
-        typeof body === "object" && body && "purpose" in body ? body.purpose : undefined,
-      );
-      if (!purpose.success) return reject(response, 400, "invalid_request");
-      const needsSession = isSessionPurpose(purpose.data);
+      const parsed = challengeRequestSchema.safeParse(await readJson(request));
+      if (!parsed.success) return reject(response, 400, "invalid_request");
+      const { purpose } = parsed.data;
+      const needsSession = isSessionPurpose(purpose);
       if (needsSession && (!session || !access.hasSession(session))) {
         return reject(response, 401, "session_required");
       }
-      const challenge = access.issueChallenge(purpose.data, needsSession ? session : undefined);
+      const challenge = access.issueChallenge(
+        purpose,
+        needsSession ? session : undefined,
+        "commitment" in parsed.data ? parsed.data.commitment : undefined,
+      );
       if (!challenge) return reject(response, 429, "try_again");
       return send(response, 200, { challenge });
     }

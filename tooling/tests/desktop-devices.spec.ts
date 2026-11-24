@@ -11,7 +11,7 @@ import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import {
   createDevice,
   environmentRequest,
-  proveDevice,
+  proveGrant,
   verificationCode,
   type EnvironmentTarget,
   type TestDevice,
@@ -96,13 +96,13 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
     });
     expect(response.status).toBe(200);
     const { grant } = (await response.json()) as { grant: string };
-    const proof = await proveDevice(target, device, "grant");
+    const proof = await proveGrant(target, device);
     const reply = await environmentRequest(target, "/api/grant", {
       ...proof,
       grant,
       device: label,
     });
-    return { reply, challenge: proof.challenge };
+    return { reply, challenge: proof.challenge, nonce: proof.nonce };
   }
 
   // 从工作台右上的人像按钮进入「账号与设备」。
@@ -142,7 +142,7 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   const ipad = await createDevice();
   const asked = await requestAccess(ipad, { name: "iPad Air", kind: "tablet" });
   expect(asked.reply.status).toBe(202);
-  const code = await verificationCode(target.pin, ipad, asked.challenge);
+  const code = await verificationCode(target.pin, ipad.key, asked.challenge, asked.nonce);
   const request = devices.getByRole("status").filter({ hasText: "iPad Air 请求访问" });
   await expect(request).toBeVisible({ timeout: 10_000 });
   await expect(request).toContainText(code);

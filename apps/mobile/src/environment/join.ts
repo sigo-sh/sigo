@@ -1,9 +1,8 @@
+import { commitGrant, deviceVerificationCode } from "@herdbeat/access/client";
 import {
   challengeResponseSchema,
-  formatVerificationCode,
   grantPendingSchema,
   proofMessage,
-  verificationCodeMessage,
   type DeviceLabel,
   type DeviceProof,
   type ProofPurpose,
@@ -56,15 +55,6 @@ export class ApprovalPending extends Error {
   }
 }
 
-/**
- * 设备一侧的核对码（HERD-44 口径）：账号给出的环境公钥（隧道 pin）、本设备公钥和它签过的 grant 挑战。
- * 绝不采用环境回的码：中间人换了 pin，两侧的码就对不上。
- */
-export function verificationCode(pin: string, proof: DeviceProof): string {
-  const message = verificationCodeMessage(pin, proof.key, proof.challenge);
-  return formatVerificationCode(sha256(new TextEncoder().encode(message)));
-}
-
 /** 经中继接入时核对码要用的环境公钥。 */
 export interface ApprovalContext {
   pin(signal: AbortSignal): Promise<string>;
@@ -84,14 +74,17 @@ function base64url(bytes: Uint8Array) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-/** 取一个用途的挑战并签名，得到持钥证明。 */
+/** 取一个用途的挑战并签名，得到持钥证明。`grant` 用途必须带设备承诺（见 `commitGrant`）。 */
 export async function proveDevice(
   post: EnvironmentPost,
   device: DeviceSigner,
   purpose: ProofPurpose,
   signal: AbortSignal,
+  commitment?: string,
 ): Promise<DeviceProof> {
-  const reply = await expectOk(await post("/api/challenge", { purpose }, signal));
+  const reply = await expectOk(
+    await post("/api/challenge", { purpose, ...(commitment && { commitment }) }, signal),
+  );
   const { challenge } = challengeResponseSchema.parse(await readJson(reply));
   const signature = await device.sign(new TextEncoder().encode(proofMessage(purpose, challenge)));
   return { challenge, key: device.key, signature: base64url(signature) };
@@ -118,7 +111,9 @@ export async function joinEnvironment(
   }
   await connected.discard();
 
-  const proof = await proveDevice(post, device, "grant", signal);
+  // 隧道已按账号给出的环境公钥锁定 pin，这时才生成随机数并交承诺，再取 grant 挑战。
+  const handshake = await commitGrant(device.key, sha256);
+  const proof = await proveDevice(post, device, "grant", signal, handshake.commitment);
   let grant: string;
   try {
     grant = await issueGrant(device.key, signal);
@@ -129,7 +124,11 @@ export async function joinEnvironment(
   let redeemed: EnvironmentReply;
   try {
     redeemed = await expectOk(
-      await post("/api/grant", { ...proof, grant, ...(label && { device: label }) }, signal),
+      await post(
+        "/api/grant",
+        { ...proof, grant, nonce: handshake.nonce, ...(label && { device: label }) },
+        signal,
+      ),
     );
   } catch (error) {
     if (error instanceof EnvironmentError && error.status === 403)
@@ -145,6 +144,11 @@ export async function joinEnvironment(
   const { pending } = grantPendingSchema.parse(await readJson(redeemed));
   // 没有 pin 就算不出可信的码：不显示环境给的码，按 grant 被拒处理。
   if (!approval) throw new AccessRefused("grant_rejected");
-  const code = verificationCode(await approval.pin(signal), proof);
+  const code = await deviceVerificationCode(
+    await approval.pin(signal),
+    proof,
+    handshake.nonce,
+    sha256,
+  );
   throw new ApprovalPending({ code, expiresAt: pending.expiresAt });
 }

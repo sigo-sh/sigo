@@ -29,10 +29,16 @@ export const api = ky.create({
   ...(remoteEnvironment && { fetch: remoteFetch(remoteEnvironment) }),
 });
 
-export async function proveDevice(purpose: ProofPurpose, key: CryptoKeyPair, signal?: AbortSignal) {
+export async function proveDevice(
+  purpose: ProofPurpose,
+  key: CryptoKeyPair,
+  signal?: AbortSignal,
+  /** `grant` 用途必须带设备承诺（见 `commitGrant`）。 */
+  commitment?: string,
+) {
   const reply = await api
     .post("/api/challenge", {
-      json: { purpose },
+      json: { purpose, ...(commitment && { commitment }) },
       ...(signal && { signal }),
     })
     .json();

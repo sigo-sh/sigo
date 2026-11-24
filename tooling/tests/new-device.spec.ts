@@ -12,6 +12,7 @@ import {
   createDevice,
   environmentRequest,
   proveDevice,
+  proveGrant,
   type EnvironmentTarget,
   type TestDevice,
 } from "./environment-client.ts";
@@ -54,7 +55,7 @@ async function joinAs(device: TestDevice, label: { name: string; kind: string })
     },
   );
   const { grant } = (await response.json()) as { grant: string };
-  const proof = await proveDevice(target, device, "grant");
+  const proof = await proveGrant(target, device);
   return environmentRequest(target, "/api/grant", { ...proof, grant, device: label });
 }
 

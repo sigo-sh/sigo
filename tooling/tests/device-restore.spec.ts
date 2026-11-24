@@ -9,6 +9,7 @@ import {
   createDevice,
   environmentRequest,
   proveDevice,
+  proveGrant,
   type TestDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
@@ -38,7 +39,7 @@ async function requestAccess(device: TestDevice) {
     },
   );
   const { grant } = (await response.json()) as { grant: string };
-  const proof = await proveDevice(target, device, "grant");
+  const proof = await proveGrant(target, device);
   return environmentRequest(target, "/api/grant", {
     ...proof,
     grant,

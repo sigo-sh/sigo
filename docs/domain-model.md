@@ -175,34 +175,34 @@
 
 ## 6. 术语（冻结）
 
-| 术语                  | 定义                                                             | 禁用                         |
-| --------------------- | ---------------------------------------------------------------- | ---------------------------- |
-| Environment           | 我们管理的运行时：companion + 它连的 core                        | machine / host / server      |
-| Machine               | herdr-core 内部的远端链接，地址前缀                              | 不要指 Environment           |
-| CoreSession           | `HC_SESSION` 指定的 core 实例                                    | 不要叫 session               |
-| Account               | Herdbeat 服务上的用户身份                                        | 不要叫 user                  |
-| AccountSession        | 设备登录账号的会话（better-auth，Bearer）                        | 永不当 AccessSession 用      |
-| AccessSession         | 设备登录环境的授权会话（DPoP 绑定）                              | 不要叫 session               |
-| AccessPolicy          | 环境的新设备策略：直接信任或需批准                               | 不要存云端                   |
-| PendingApproval       | 等待受信设备核对码并批准的新设备                                 | 不要叫 invite                |
-| VerificationCode      | 由环境公钥、设备公钥和握手记录派生的核对码                       | 不要叫 PIN / 配对码          |
-| AddDeviceTicket       | 环境本机发出的一次性二维码凭据，兑换即视为已批准                 | 不要叫 invite                |
-| DeviceAuthorization   | CLI 设备码登录（RFC 8628）                                       | 不要与 TrustedDevice 混用    |
-| Service               | 提供账号与中继的服务端，官方或自建                               | 不要叫 server / cloud        |
-| AttachSession         | viewer 的瞬态流                                                  | 不要持久化                   |
-| Terminal              | core 的终端记录（我们只投影）                                    | 不要叫 agent                 |
-| Agent                 | 上报过 OSC 7501 的 Terminal 角色                                 | 不要当实体                   |
-| Status / StatusRecord | 根状态与子记录                                                   | 不要本地推导                 |
-| Turn                  | 根状态离开 working 的次数                                        | 不要用时间戳                 |
-| Space / Tab / Pane    | 布局文档层级                                                     | 不要叫 workspace             |
-| LayoutDocument        | 客户端共享的 `herdr-app` 文档                                    | 不要当 core 状态             |
-| TrustedDevice         | 环境信任的公钥设备                                               | 不要与 PushRegistration 混用 |
-| PushRegistration      | 云端推送登记                                                     | 同上                         |
-| PresenceSnapshot      | 环境发布、云存密文的元数据                                       | 不要含终端字节               |
-| EnvironmentLink       | 账号与环境的链接                                                 | 不要叫 relay                 |
-| TunnelAllocation      | 到达环境的传输资源                                               | 不是领域实体                 |
-| BootstrapGrant        | relay 为账号会话签发、绑定设备公钥、只对一个环境有效的一次性凭据 | 不要叫 token                 |
-| Companion             | 环境侧常驻进程                                                   | 不是 context 名              |
+| 术语                  | 定义                                                                        | 禁用                         |
+| --------------------- | --------------------------------------------------------------------------- | ---------------------------- |
+| Environment           | 我们管理的运行时：companion + 它连的 core                                   | machine / host / server      |
+| Machine               | herdr-core 内部的远端链接，地址前缀                                         | 不要指 Environment           |
+| CoreSession           | `HC_SESSION` 指定的 core 实例                                               | 不要叫 session               |
+| Account               | Herdbeat 服务上的用户身份                                                   | 不要叫 user                  |
+| AccountSession        | 设备登录账号的会话（better-auth，Bearer）                                   | 永不当 AccessSession 用      |
+| AccessSession         | 设备登录环境的授权会话（DPoP 绑定）                                         | 不要叫 session               |
+| AccessPolicy          | 环境的新设备策略：直接信任或需批准                                          | 不要存云端                   |
+| PendingApproval       | 等待受信设备核对码并批准的新设备                                            | 不要叫 invite                |
+| VerificationCode      | 由环境公钥、设备公钥和握手记录（grant 挑战 + 设备承诺的随机数）派生的核对码 | 不要叫 PIN / 配对码          |
+| AddDeviceTicket       | 环境本机发出的一次性二维码凭据，兑换即视为已批准                            | 不要叫 invite                |
+| DeviceAuthorization   | CLI 设备码登录（RFC 8628）                                                  | 不要与 TrustedDevice 混用    |
+| Service               | 提供账号与中继的服务端，官方或自建                                          | 不要叫 server / cloud        |
+| AttachSession         | viewer 的瞬态流                                                             | 不要持久化                   |
+| Terminal              | core 的终端记录（我们只投影）                                               | 不要叫 agent                 |
+| Agent                 | 上报过 OSC 7501 的 Terminal 角色                                            | 不要当实体                   |
+| Status / StatusRecord | 根状态与子记录                                                              | 不要本地推导                 |
+| Turn                  | 根状态离开 working 的次数                                                   | 不要用时间戳                 |
+| Space / Tab / Pane    | 布局文档层级                                                                | 不要叫 workspace             |
+| LayoutDocument        | 客户端共享的 `herdr-app` 文档                                               | 不要当 core 状态             |
+| TrustedDevice         | 环境信任的公钥设备                                                          | 不要与 PushRegistration 混用 |
+| PushRegistration      | 云端推送登记                                                                | 同上                         |
+| PresenceSnapshot      | 环境发布、云存密文的元数据                                                  | 不要含终端字节               |
+| EnvironmentLink       | 账号与环境的链接                                                            | 不要叫 relay                 |
+| TunnelAllocation      | 到达环境的传输资源                                                          | 不是领域实体                 |
+| BootstrapGrant        | relay 为账号会话签发、绑定设备公钥、只对一个环境有效的一次性凭据            | 不要叫 token                 |
+| Companion             | 环境侧常驻进程                                                              | 不是 context 名              |
 
 ---
 

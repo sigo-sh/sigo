@@ -16,6 +16,7 @@ import {
   createDevice,
   environmentRequest,
   proveDevice,
+  proveGrant,
   type EnvironmentTarget,
   type TestDevice,
 } from "./environment-client.ts";
@@ -61,7 +62,7 @@ async function grantFor(device: TestDevice, environmentId = target.environmentId
 
 /** 在隧道里出示 grant：先取 grant 用途的挑战并签名。 */
 async function redeem(device: TestDevice, grant: string) {
-  const proof = await proveDevice(target, device, "grant");
+  const proof = await proveGrant(target, device);
   return environmentRequest(target, "/api/grant", { ...proof, grant });
 }
 

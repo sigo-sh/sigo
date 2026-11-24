@@ -15,7 +15,7 @@ import type {
 } from "../contract.ts";
 import { grantKeyId, verifyBootstrapGrant } from "../domain/bootstrap-grant.ts";
 import { identifyDevice } from "../domain/device-proof.ts";
-import { verificationCode } from "../domain/verification-code.ts";
+import { opensCommitment, verificationCode } from "../domain/verification-code.ts";
 import { AccessStore, newToken, type StoredDevice } from "../infrastructure/access-store.ts";
 import { ServiceKeys, ServiceKeysUnavailable } from "../infrastructure/service-keys.ts";
 
@@ -26,6 +26,8 @@ interface Challenge {
   purpose: ProofPurpose;
   expiresAt: number;
   session: string | undefined;
+  /** `grant` 用途：设备取挑战时交的承诺。 */
+  commitment: string | undefined;
 }
 
 type SessionPurpose = Exclude<ProofPurpose, "grant" | "connect" | "ticket">;
@@ -88,7 +90,9 @@ export class Access {
     this.#options = options;
   }
 
-  issueChallenge(purpose: ProofPurpose, session?: string): string | undefined {
+  /** 签发挑战。`grant` 用途必须带设备承诺（`challengeRequestSchema` 已在入口校验）。 */
+  issueChallenge(purpose: ProofPurpose, session?: string, commitment?: string): string | undefined {
+    if ((purpose === "grant") !== (commitment !== undefined)) return undefined;
     if (isSessionPurpose(purpose) && (!session || !this.hasSession(session))) return undefined;
     const pool = this.#challengePool(purpose);
     const now = Date.now();
@@ -102,6 +106,7 @@ export class Access {
       purpose,
       expiresAt: now + CHALLENGE_LIFETIME_MS,
       session,
+      commitment,
     });
     return challenge;
   }
@@ -109,13 +114,17 @@ export class Access {
   /**
    * 兑换中继代签的 BootstrapGrant：先消费 grant 用途的挑战，再用所链接服务的 JWKS 验签，
    * 校验 typ、iss、sub、aud、cnf 与有效期，最后在一个事务里登记 jti，并按 AccessPolicy 信任设备建 AccessSession，
-   * 或建 PendingApproval（核对码由环境公钥、设备公钥与这次 grant 挑战派生）。
+   * 或建 PendingApproval（核对码由环境公钥、设备公钥、这次 grant 挑战与设备揭示的承诺随机数派生）。
+   * 设备钥或随机数对不上取挑战时交的承诺即拒绝：看到挑战后换值碰码的中间人走不到这里之后。
    */
   async redeemGrant(
     redemption: GrantRedemption,
     signal?: AbortSignal,
   ): Promise<GrantOutcome | GrantRejection> {
+    const commitment = this.#deviceChallenges.get(redemption.challenge)?.commitment;
     const deviceId = this.#verify("grant", redemption);
+    if (!commitment || !opensCommitment(commitment, redemption.key, redemption.nonce))
+      return "invalid_grant";
     const linked = this.#options?.linkedAccount();
     const kid = grantKeyId(redemption.grant);
     if (!deviceId || !this.#options || !linked || !kid) return "invalid_grant";
@@ -138,6 +147,7 @@ export class Access {
       this.#options.environmentKey,
       redemption.key,
       redemption.challenge,
+      redemption.nonce,
     );
     const result = this.#store.redeemGrant(accepted, deviceId, redemption.device, code);
     if (result === "replayed") return "invalid_grant";

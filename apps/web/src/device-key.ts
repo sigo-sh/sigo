@@ -57,13 +57,19 @@ export async function getOrCreateDeviceKey(): Promise<CryptoKeyPair> {
   }
 }
 
+/** 设备公钥的 JWK 坐标（证明与 grant 承诺里出示的同一把）。 */
+export async function devicePublicKey(keys: CryptoKeyPair): Promise<DeviceProof["key"]> {
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  if (!jwk.x || !jwk.y) throw new Error("Invalid browser device key.");
+  return { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y };
+}
+
 export async function signChallenge(
   keys: CryptoKeyPair,
   purpose: ProofPurpose,
   challenge: string,
 ): Promise<DeviceProof> {
-  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-  if (!jwk.x || !jwk.y) throw new Error("Invalid browser device key.");
+  const key = await devicePublicKey(keys);
   const signature = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     keys.privateKey,
@@ -75,7 +81,7 @@ export async function signChallenge(
     .replace(/=+$/, "");
   return {
     challenge,
-    key: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y },
+    key,
     signature: encoded,
   };
 }

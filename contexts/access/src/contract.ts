@@ -43,6 +43,22 @@ export const purposeSchema: z.ZodEnum<{
 ]);
 export type ProofPurpose = z.infer<typeof purposeSchema>;
 
+/**
+ * `/api/challenge` 请求体。`grant` 用途必须带设备承诺 `commitment`（见 `grantCommitmentMessage`）：
+ * 设备锁定环境公钥（pin）后先生成随机数并交出承诺，环境才发挑战；兑换时揭示的随机数与设备钥必须对得上承诺，
+ * 这样看到挑战之后，中间人再换设备钥或随机数去碰核对码都会被拒。
+ */
+export const challengeRequestSchema: z.ZodUnion<
+  [
+    z.ZodObject<{ purpose: z.ZodLiteral<"grant">; commitment: z.ZodString }>,
+    z.ZodObject<{ purpose: z.ZodEnum<{ [P in Exclude<ProofPurpose, "grant">]: P }> }>,
+  ]
+> = z.union([
+  z.object({ purpose: z.literal("grant"), commitment: token }),
+  z.object({ purpose: purposeSchema.exclude(["grant"]) }),
+]);
+export type ChallengeRequest = z.infer<typeof challengeRequestSchema>;
+
 export const proofSchema: z.ZodObject<{
   challenge: z.ZodString;
   key: z.ZodObject<{
@@ -93,8 +109,8 @@ export const deviceLabelSchema: z.ZodObject<{
 export type DeviceLabel = z.infer<typeof deviceLabelSchema>;
 
 /**
- * `/api/grant`：设备在端到端加密隧道里出示中继代签的 BootstrapGrant，连同 `grant` 用途的持钥证明，
- * 以及可选的设备名称与类型（`device`）。
+ * `/api/grant`：设备在端到端加密隧道里出示中继代签的 BootstrapGrant，连同 `grant` 用途的持钥证明、
+ * 揭示的承诺随机数 `nonce`，以及可选的设备名称与类型（`device`）。
  * 兑换成功 200 `{ trusted: true }` 并下发 AccessSession；grant 无效、已用过、不属于本环境或不绑定该设备时
  * 403 `invalid_grant`，设备已被本机撤销时 403 `device_revoked`，取不到所链接服务的 JWKS 时 503 `service_unavailable`。
  */
@@ -108,9 +124,11 @@ export const grantRedemptionSchema: z.ZodObject<{
   }>;
   signature: z.ZodString;
   grant: z.ZodString;
+  nonce: z.ZodString;
   device: z.ZodOptional<typeof deviceLabelSchema>;
 }> = proofSchema.extend({
   grant: z.string().max(4096),
+  nonce: token,
   device: deviceLabelSchema.optional(),
 });
 export type GrantRedemption = z.infer<typeof grantRedemptionSchema>;
@@ -253,16 +271,27 @@ export type ApprovalStatus = z.infer<typeof approvalStatusSchema>;
 export const APPROVAL_LIFETIME_MS: number = 10 * 60 * 1000;
 
 /**
+ * 设备承诺的原文：设备公钥坐标与设备在锁定 pin 之后生成的 32 字节随机数（base64url）。
+ * 承诺值是它的 SHA-256（base64url），取 grant 挑战时交给环境。
+ */
+export function grantCommitmentMessage(deviceKey: DeviceProof["key"], nonce: string): string {
+  return `Herdbeat verification commitment v2\n${deviceKey.x}\n${deviceKey.y}\n${nonce}`;
+}
+
+/**
  * VerificationCode（SAS）的输入：环境公钥（raw P-256 base64url，即设备用来核对隧道问候的 pin）、
- * 设备公钥坐标，以及握手记录——设备在 `/api/grant` 里签过的、由环境签发的 grant 挑战。
+ * 设备公钥坐标、环境在收到承诺后才签发的 grant 挑战，以及设备揭示的承诺随机数。
  * 双方各自用自己看到的值计算；中间人替换了环境公钥或设备公钥，两侧的码就对不上。
+ * 挑战发出前设备钥与随机数已被承诺钉住，设备揭示随机数前中间人也已给出自己的挑战，
+ * 所以哪一侧都没法在看到对方输入后再换值碰码，只能 2^-40 碰运气。
  */
 export function verificationCodeMessage(
   environmentKey: string,
   deviceKey: DeviceProof["key"],
   challenge: string,
+  nonce: string,
 ): string {
-  return `Herdbeat verification code v1\n${environmentKey}\n${deviceKey.x}\n${deviceKey.y}\n${challenge}`;
+  return `Herdbeat verification code v2\n${environmentKey}\n${deviceKey.x}\n${deviceKey.y}\n${challenge}\n${nonce}`;
 }
 
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";

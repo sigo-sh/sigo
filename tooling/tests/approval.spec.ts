@@ -9,9 +9,12 @@ import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
 import { startCore } from "./core-fixture.ts";
 import {
+  commitGrant,
   createDevice,
   environmentRequest,
   proveDevice,
+  proveGrant,
+  randomToken,
   verificationCode,
   type EnvironmentTarget,
   type TestDevice,
@@ -60,9 +63,9 @@ async function requestAccess(device: TestDevice, label: { name: string; kind: st
   );
   expect(response.status).toBe(200);
   const { grant } = (await response.json()) as { grant: string };
-  const proof = await proveDevice(target, device, "grant");
+  const proof = await proveGrant(target, device);
   const reply = await environmentRequest(target, "/api/grant", { ...proof, grant, device: label });
-  return { reply, challenge: proof.challenge };
+  return { reply, challenge: proof.challenge, nonce: proof.nonce };
 }
 
 function approvalStatus(session: string | null) {
@@ -199,10 +202,13 @@ test("受信 Web 开启「新设备需批准」；云端代签的 grant 只得�
 
 test("两侧核对码一致；herdbeat devices approve 同事务建立 TrustedDevice 与 AccessSession", async () => {
   const phone = await createDevice();
-  const { reply, challenge } = await requestAccess(phone, { name: "Pixel 8", kind: "phone" });
+  const { reply, challenge, nonce } = await requestAccess(phone, {
+    name: "Pixel 8",
+    kind: "phone",
+  });
   expect(reply.status).toBe(202);
   const session = reply.session ?? null;
-  const code = await verificationCode(target.pin, phone, challenge);
+  const code = await verificationCode(target.pin, phone.key, challenge, nonce);
 
   const waiting = await approvalStatus(session);
   expect(waiting.status).toBe(200);
@@ -264,11 +270,79 @@ test("两侧核对码一致；herdbeat devices approve 同事务建立 TrustedDe
   expect(runDevices(env, "approve", shortId(listed.output, "Pixel 8")).code).toBe(1);
 });
 
+test("攻击者无法预先撞码：grant 挑战要先交设备承诺，看到挑战后换设备钥或随机数都被拒", async () => {
+  // 旧口径下挑战接口不鉴权，被攻破的服务先拿到真挑战，再离线换设备钥去碰 40 位码。
+  // 新口径要求设备在锁定 pin 后先交承诺（设备钥 + 随机数），挑战发出后能变的输入就都被承诺钉死了。
+  const bare = await environmentRequest(target, "/api/challenge", { purpose: "grant" });
+  expect.soft(bare.status).toBe(400);
+
+  async function grantFor(device: TestDevice) {
+    const response = await site.service.fetch(
+      `/v1/account/environments/${target.environmentId}/grant`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${owner.sessionToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ key: device.key }),
+      },
+    );
+    return ((await response.json()) as { grant: string }).grant;
+  }
+
+  // 中间人：先为一把钥交承诺拿到真挑战，再离线换钥，直到环境一侧的码首字符碰上受害设备的码。
+  const victimCode = await verificationCode(
+    randomToken(),
+    (await createDevice()).key,
+    randomToken(),
+    randomToken(),
+  );
+  const committed = await createDevice();
+  const handshake = await commitGrant(committed);
+  const issued = await environmentRequest(target, "/api/challenge", {
+    purpose: "grant",
+    commitment: handshake.commitment,
+  });
+  const { challenge } = issued.body as { challenge: string };
+  let forged: TestDevice | undefined;
+  for (let attempt = 0; attempt < 1024 && !forged; attempt += 1) {
+    const candidate = await createDevice();
+    const code = await verificationCode(target.pin, candidate.key, challenge, handshake.nonce);
+    if (code[0] === victimCode[0]) forged = candidate;
+  }
+  if (!forged) throw new Error("Grinding found no candidate.");
+  const swapped = await environmentRequest(target, "/api/grant", {
+    ...(await forged.prove("grant", challenge)),
+    nonce: handshake.nonce,
+    grant: await grantFor(forged),
+    device: { name: "Grinder", kind: "computer" },
+  });
+  expect.soft(swapped.status).toBe(403);
+  expect.soft(swapped.body).toEqual({ error: "invalid_grant" });
+
+  // 同一把钥，揭示的随机数对不上承诺：同样拒绝。
+  const honest = await createDevice();
+  const proof = await proveGrant(target, honest);
+  const reroll = await environmentRequest(target, "/api/grant", {
+    ...proof,
+    nonce: randomToken(),
+    grant: await grantFor(honest),
+    device: { name: "Reroller", kind: "computer" },
+  });
+  expect.soft(reroll.status).toBe(403);
+  expect.soft(reroll.body).toEqual({ error: "invalid_grant" });
+
+  const listed = runDevices(env).output;
+  expect(listed).not.toContain("Grinder");
+  expect(listed).not.toContain("Reroller");
+});
+
 test("核对码 10 分钟过期：过期后无法批准，重新请求换新码", async () => {
   const tablet = await createDevice();
   const first = await requestAccess(tablet, { name: "iPad Air", kind: "tablet" });
   expect(first.reply.status).toBe(202);
-  const firstCode = await verificationCode(target.pin, tablet, first.challenge);
+  const firstCode = await verificationCode(target.pin, tablet.key, first.challenge, first.nonce);
   const id = shortId(runDevices(env).output, "iPad Air");
 
   expireApprovals();
@@ -283,7 +357,7 @@ test("核对码 10 分钟过期：过期后无法批准，重新请求换新码"
 
   const second = await requestAccess(tablet, { name: "iPad Air", kind: "tablet" });
   expect(second.reply.status).toBe(202);
-  const secondCode = await verificationCode(target.pin, tablet, second.challenge);
+  const secondCode = await verificationCode(target.pin, tablet.key, second.challenge, second.nonce);
   expect(secondCode).not.toBe(firstCode);
   expect(runDevices(env).output).toMatch(new RegExp(`iPad Air\\s+平板\\s+核对码 ${secondCode}`));
   // 旧请求的会话在新请求被批准后也不会生效。

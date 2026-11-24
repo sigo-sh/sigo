@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { type DeviceSigner, type EnvironmentReply } from "./connection.ts";
 import { AccessRefused, ApprovalPending, GrantRefused, joinEnvironment } from "./join.ts";
@@ -39,6 +39,19 @@ function fakeEnvironment(answers: { connect: number; grant?: [number, unknown] }
 
 const signal = new AbortController().signal;
 const PIN = "p".repeat(43);
+// 固定随机数（32 个 0x07 字节），期望的承诺与核对码按 contract 口径用 Python hashlib 独立算出。
+const NONCE = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
+const COMMITMENT = "S3RHnK-pWdAO5nz7K59dIZ4W4Lb6IoE1VqKu6b0xuck";
+
+beforeEach(() => {
+  vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+    if (array instanceof Uint8Array) array.fill(7);
+    return array;
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("joinEnvironment", () => {
   test("已受信设备直接连接，不申请 grant", async () => {
@@ -67,9 +80,11 @@ describe("joinEnvironment", () => {
       "/api/challenge",
       "/api/grant",
     ]);
-    expect(environment.calls[2]?.body).toEqual({ purpose: "grant" });
+    // 取 grant 挑战前先交承诺，兑换时揭示随机数。
+    expect(environment.calls[2]?.body).toEqual({ purpose: "grant", commitment: COMMITMENT });
     expect(environment.calls[3]?.body).toMatchObject({
       grant: "the-grant",
+      nonce: NONCE,
       device: { name: "iPhone 17 Pro", kind: "phone" },
       challenge: CHALLENGE,
       key: device.key,
@@ -100,7 +115,7 @@ describe("joinEnvironment", () => {
     }
   });
 
-  test("电脑开了「新设备需批准」：grant 回 202，本机用 pin、设备公钥和签过的挑战自己算核对码", async () => {
+  test("电脑开了「新设备需批准」：grant 回 202，本机用 pin、设备公钥、签过的挑战和自己的随机数算核对码", async () => {
     const expiresAt = 1_800_000_000_000;
     const environment = fakeEnvironment({
       connect: 401,
@@ -111,7 +126,6 @@ describe("joinEnvironment", () => {
       pin: async () => PIN,
     });
     await expect(joined).rejects.toBeInstanceOf(ApprovalPending);
-    // 期望值按 contract 口径用 Python hashlib 独立算出。
-    await expect(joined).rejects.toMatchObject({ waiting: { code: "JP3L-SJZE", expiresAt } });
+    await expect(joined).rejects.toMatchObject({ waiting: { code: "BFMX-8NUE", expiresAt } });
   });
 });
