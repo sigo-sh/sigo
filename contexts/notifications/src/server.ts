@@ -64,12 +64,10 @@ function seal(registration: PushRegistration, deliveryId: string) {
 export class Notifications {
   readonly #db: DatabaseSync;
   readonly #provider: URL;
+  private readonly accessToken: string | undefined;
 
-  constructor(
-    directory: string,
-    origin: string | undefined,
-    private readonly accessToken?: string,
-  ) {
+  constructor(directory: string, origin: string | undefined, accessToken?: string) {
+    this.accessToken = accessToken;
     this.#provider = new URL(origin ?? "https://exp.host");
     if (
       this.#provider.origin !== "https://exp.host" &&

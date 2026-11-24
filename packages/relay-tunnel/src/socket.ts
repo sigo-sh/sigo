@@ -7,11 +7,10 @@ export class TunnelSocket {
   private pendingBytes = 0;
   private wake: (() => void) | undefined;
   private closed = false;
+  private readonly socket: WebSocket;
 
-  constructor(
-    private readonly socket: WebSocket,
-    signal: AbortSignal,
-  ) {
+  constructor(socket: WebSocket, signal: AbortSignal) {
+    this.socket = socket;
     socket.binaryType = "arraybuffer";
     const close = () => this.close();
     signal.addEventListener("abort", close, { once: true });

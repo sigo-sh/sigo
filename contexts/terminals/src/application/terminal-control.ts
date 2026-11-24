@@ -38,10 +38,13 @@ export class TerminalControl {
   readonly #observers = new Map<string, Observer>();
   readonly #terminals = new Map<string, TerminalObservers>();
 
-  constructor(
-    private readonly coreSessions: CoreSessions,
-    private readonly environmentId: string,
-  ) {}
+  private readonly coreSessions: CoreSessions;
+  private readonly environmentId: string;
+
+  constructor(coreSessions: CoreSessions, environmentId: string) {
+    this.coreSessions = coreSessions;
+    this.environmentId = environmentId;
+  }
 
   watch(reference: TerminalReference, session: string, publish: Observer["publish"]): () => void {
     const key = JSON.stringify([reference.coreId, reference.address]);

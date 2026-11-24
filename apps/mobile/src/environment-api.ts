@@ -26,8 +26,11 @@ import { fetch } from "expo/fetch";
 import type { TerminalLink } from "./terminal-link";
 
 export class EnvironmentError extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+
+  constructor(status: number) {
     super(`Environment returned HTTP ${status}`);
+    this.status = status;
   }
 }
 

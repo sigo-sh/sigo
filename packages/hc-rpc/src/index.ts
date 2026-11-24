@@ -79,8 +79,11 @@ function request(id: number, method: string, params: object): string {
 }
 
 class CoreRpcError extends Error {
-  constructor(readonly kind: unknown) {
+  readonly kind: unknown;
+
+  constructor(kind: unknown) {
     super("Core rejected an RPC request.");
+    this.kind = kind;
   }
 }
 

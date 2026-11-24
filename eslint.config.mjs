@@ -12,6 +12,8 @@ export default tseslint.config(
       "**/.scratch/**",
       "**/test-results/**",
       "**/playwright-report/**",
+      // 过渡期 pnpm hook，HERD-57 删除。
+      ".pnpmfile.cjs",
     ],
   },
   eslint.configs.recommended,
