@@ -2,12 +2,12 @@ import { AddDeviceRefused, type AddDeviceRefusal } from "@herdbeat/access/client
 import { readAddDeviceLink, type AddDeviceCode } from "@herdbeat/access/contract";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { paletteFor } from "../platform/theme/palette.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Button, Callout, GlassIconButton, Icon } from "../ui/index.ts";
+import { Button, Callout, hitSlopFor, Icon, type IconName } from "../ui/index.ts";
 import { isOfficial } from "./service-choice.ts";
 
 // IOSPair 画板「扫码登录」：上半是相机取景（App 内扫码），扫到电脑「添加手机」的二维码后，
@@ -150,6 +150,29 @@ function Camera({
   );
 }
 
+/** 取景区上的圆形按钮：取景区固定深色，图标用深色档前景，不随 App 主题。 */
+function ViewfinderButton({
+  name,
+  label,
+  onPress,
+}: {
+  name: IconName;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={hitSlopFor(BUTTON)}
+      style={[styles.button, { backgroundColor: viewfinder.fill }]}
+    >
+      <Icon name={name} size={18} color={viewfinder.foreground} />
+    </Pressable>
+  );
+}
+
 export function PairScreen({
   initialCode,
   onClose,
@@ -174,16 +197,19 @@ export function PairScreen({
         <Text style={styles.hint}>在电脑的 Herdbeat 里打开「添加手机」</Text>
       </View>
       <View style={[styles.bar, { top: insets.top + 8 }]}>
-        <GlassIconButton name="close" accessibilityLabel="关闭" onPress={onClose} />
+        <ViewfinderButton name="close" label="关闭" onPress={onClose} />
         <Text accessibilityRole="header" style={styles.title}>
           扫码登录
         </Text>
-        <GlassIconButton
-          name={torch ? "flashlight" : "flashlight-outline"}
-          accessibilityLabel={torch ? "关闭手电筒" : "打开手电筒"}
-          onPress={() => setTorch((value) => !value)}
-          disabled={Boolean(code)}
-        />
+        {code ? (
+          <View style={styles.button} />
+        ) : (
+          <ViewfinderButton
+            name={torch ? "flashlight" : "flashlight-outline"}
+            label={torch ? "关闭手电筒" : "打开手电筒"}
+            onPress={() => setTorch((value) => !value)}
+          />
+        )}
       </View>
       {code && (
         <ScannedSheet
@@ -197,6 +223,7 @@ export function PairScreen({
 }
 
 const CORNER = 44;
+const BUTTON = 44;
 /** 相机取景区始终用深色档（与系统相机一致），不随 App 主题。 */
 const viewfinder = paletteFor("dark");
 const styles = StyleSheet.create({
@@ -251,6 +278,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  button: {
+    width: BUTTON,
+    height: BUTTON,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
   },
   title: { fontSize: 17, fontWeight: "600", color: viewfinder.foreground },
   permission: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },

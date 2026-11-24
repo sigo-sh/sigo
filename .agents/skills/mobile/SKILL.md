@@ -141,6 +141,10 @@ EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start -
 - 新设备需批准：手机首次打开前在电脑上 `node apps/companion/dist/main.js devices approval on`。App 停在「等待 … 批准」，
   核对码必须等于 `devices` 列出的码（手机自算，不取环境回的码）；`devices approve <id>` 后 App 自动列出终端。受信手机上，
   另一台新设备的请求以「X 请求访问」卡片出现在电脑的终端列表上方，可直接批准或拒绝。
+- 扫码添加手机（HERD-51）：`mobile-account-site.ts` 挂好电脑后打印 `ADD_PHONE herdbeat://add?…`（与桌面「添加手机」二维码同款内容，
+  5 分钟有效、只能用一次），`kill -USR2 <站点 pid>` 再签一张。模拟器没有相机，用 `xcrun simctl openurl <UDID> "<链接>"` 代替系统相机扫码
+  （iOS 弹「Open in Herdbeat?」，Maestro `tapOn: "Open"`），App 打开「扫码登录」确认页，点「登录并连接」后直接进入那台电脑；
+  `devices` 列出「扫码添加」。开着「新设备需批准」也不出核对码。App 内相机扫码（expo-camera）只能真机验证。
 - 换 Metro 端口而不重新构建 iOS 时，用启动参数 `xcrun simctl launch <UDID> pro.sigla.herdbeat -RCT_jsLocation localhost:<端口>`；
   `simctl spawn … defaults write` 写不进 App 沙盒，会回落到 8081 并可能加载别的项目的 bundle。
 
