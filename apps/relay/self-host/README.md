@@ -39,6 +39,10 @@ GitHub 和 Google 至少配一个。两个地址都不带路径和末尾斜杠�
 3. Authorized redirect URIs 填 `<HERDBEAT_SERVICE_ORIGIN>/api/auth/callback/google`；不需要填 JavaScript origins。
 4. 把 Client ID 和 Client secret 填进 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。同意屏幕处于 Testing 状态时，只有加进测试用户的账号能登录。
 
+### 可选：网页 Sign in with Apple
+
+需要你自己的 Apple Developer 账号：建一个 Services ID，Domains 填 Worker 域名，Return URL 填 `<HERDBEAT_SERVICE_ORIGIN>/api/auth/callback/apple`；再建一把启用 Sign in with Apple 的密钥并下载 `.p8`。把 `APPLE_CLIENT_ID`（Services ID）、`APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY`（`.p8` 全文）以及 `APPLE_APP_BUNDLE_IDENTIFIER`（你自己的 iOS App bundle id；没有自己的 App 时填与 Services ID 相同的值，未实测；不要填官方 App 的 bundle id）填上，五项缺一项就不提供 Apple 登录。官方 App 里的原生 Apple 登录只对官方服务开放，在自建服务上 App 用 GitHub/Google。
+
 ## 用命令行部署
 
 ```sh

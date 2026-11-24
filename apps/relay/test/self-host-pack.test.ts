@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, test } from "vitest";
 // 自建一体包：Deploy to Cloudflare 按钮要求目录自包含。这里从公开入口（打包脚本）生成一次，
 // 断言它与官方 Worker 用同一份 binding / DO 迁移 / D1 迁移，并带齐按钮需要的提示信息。
 
-const relay = fileURLToPath(new URL("..", import.meta.url));
+const relay = fileURLToPath(new URL("..", import.meta.url).href);
 let out = "";
 
 beforeAll(() => {
@@ -66,11 +66,21 @@ describe("自建一体包", () => {
       "GITHUB_CLIENT_SECRET",
       "GOOGLE_CLIENT_ID",
       "GOOGLE_CLIENT_SECRET",
+      "APPLE_CLIENT_ID",
+      "APPLE_APP_BUNDLE_IDENTIFIER",
+      "APPLE_TEAM_ID",
+      "APPLE_KEY_ID",
+      "APPLE_PRIVATE_KEY",
     ]);
     const { cloudflare } = json("package.json") as {
       cloudflare: { bindings: Record<string, string> };
     };
     assert.deepEqual(Object.keys(cloudflare.bindings).toSorted(), [
+      "APPLE_APP_BUNDLE_IDENTIFIER",
+      "APPLE_CLIENT_ID",
+      "APPLE_KEY_ID",
+      "APPLE_PRIVATE_KEY",
+      "APPLE_TEAM_ID",
       "BETTER_AUTH_SECRET",
       "GITHUB_CLIENT_ID",
       "GITHUB_CLIENT_SECRET",

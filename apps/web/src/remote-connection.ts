@@ -13,25 +13,31 @@ export class EnvironmentNotInAccountError extends Error {
 }
 
 export interface RemoteConnection {
+  /** 账号里登记的这台电脑：名称与环境公钥。 */
+  environment(): Promise<{ name: string; publicKey: string }>;
   pin(): Promise<string>;
   credential(): Promise<string>;
 }
 
 export function remoteConnection({ service, environmentId }: RemoteEnvironment): RemoteConnection {
-  let pin: Promise<string> | undefined;
+  let environment: Promise<{ name: string; publicKey: string }> | undefined;
   let token: { value: Promise<string>; issuedAt: number } | undefined;
+  function readEnvironment() {
+    environment ??= readAccountEnvironments(service).then(({ environments }) => {
+      const found = environments.find(({ id }) => id === environmentId);
+      if (!found) throw new EnvironmentNotInAccountError("Environment is not in this account.");
+      return { name: found.name, publicKey: found.publicKey };
+    });
+    // 失败时不缓存，下次重试重新读取。
+    environment.catch(() => {
+      environment = undefined;
+    });
+    return environment;
+  }
   return {
-    pin() {
-      pin ??= readAccountEnvironments(service).then(({ environments }) => {
-        const found = environments.find(({ id }) => id === environmentId);
-        if (!found) throw new EnvironmentNotInAccountError("Environment is not in this account.");
-        return found.publicKey;
-      });
-      // 失败时不缓存，下次重试重新读取。
-      pin.catch(() => {
-        pin = undefined;
-      });
-      return pin;
+    environment: readEnvironment,
+    async pin() {
+      return (await readEnvironment()).publicKey;
     },
     credential() {
       if (!token || Date.now() - token.issuedAt > TOKEN_REFRESH_MS) {

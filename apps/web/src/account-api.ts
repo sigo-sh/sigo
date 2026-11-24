@@ -10,6 +10,7 @@ import {
   readWebHandoff,
   SERVICE_METADATA_PATH,
   STALE_SESSION_CODE,
+  APPLE_REVOKE_FAILED_CODE,
   WEB_SIGN_IN_PATH,
   type AccountProvider,
   type AccountSession,
@@ -283,6 +284,11 @@ export async function decideDevice(
   if (!response.ok) throw new Error("Device decision failed.");
 }
 
+/** 服务暂时撤销不了 Apple 登录授权：账号没有删除，稍后重试。 */
+export class AppleRevokeError extends Error {
+  override name = "AppleRevokeError";
+}
+
 /** 会话签发超过一天：服务要求重新登录后才能删号。 */
 export class StaleSessionError extends Error {
   override name = "StaleSessionError";
@@ -302,6 +308,8 @@ export async function deleteAccount(service: URL): Promise<void> {
     const error = authErrorSchema.safeParse(await response.json().catch(() => undefined));
     if (response.status === 400 && error.success && error.data.code === STALE_SESSION_CODE)
       throw new StaleSessionError("Sign in again before deleting the account.");
+    if (response.status === 503 && error.success && error.data.code === APPLE_REVOKE_FAILED_CODE)
+      throw new AppleRevokeError("Apple sign-in could not be revoked.");
     throw new Error("Account deletion failed.");
   }
   saveToken(service, undefined);

@@ -16,17 +16,17 @@ description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HT
 
 ## 事实地图
 
-| 面               | 事实                                                                                                                                                                                                                                                                                                                                    |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web              | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_HERDBEAT_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务 |
-| Web 入口         | `index.html` 用绝对路径 `/assets/…` ⇒ 必须部署在 origin 根路径，不能挂子目录                                                                                                                                                                                                                                                            |
-| 路由             | 状态全在 query/hash（`?service=`、`?remote=<环境 id>`、`?view=devices`、登录交接的 `#handoff=`），没有 history 路由 ⇒ 不需要 SPA 深链重写                                                                                                                                                                                               |
-| Relay            | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false`                                                                                                                                                                               |
-| DO               | 绑定 `ENVIRONMENT_RELAY` → `EnvironmentRelay`（每环境一个），迁移 `v1` 建 `AccountRelay`、`v2` 删它并建 `EnvironmentRelay`；只在 DO 存储里记上次在线时间                                                                                                                                                                                |
-| D1               | 绑定 `DB` → `database_name` `herdbeat`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成）                                                                                                                                                                                      |
-| Relay 配置       | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里                                                                                                                                                                                            |
-| Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）、`HERDBEAT_SERVICE_ORIGIN`（账号 JWT 与 BootstrapGrant 的 iss）；secrets `BETTER_AUTH_SECRET` 与 GitHub/Google OAuth 凭据。没有任何共享访问密钥：浏览器凭账号 JWT 开隧道、凭代签 grant 接入环境，Companion 用环境私钥应答中继挑战，环境须先经 `herdbeat login` 挂到账号              |
-| 代码内置上限     | 每账号电脑配额 `HERDBEAT_ENVIRONMENT_QUOTA`（默认 3）、每环境 64 条隧道（`MAX_TUNNELS`）；账号路由按 `cf-connecting-ip` 限流，没有 CF 限流/WAF 配置                                                                                                                                                                                     |
+| 面               | 事实                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web              | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_HERDBEAT_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                        |
+| Web 入口         | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_HERDBEAT_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                        |
+| 路由             | 状态全在 query/hash（`?service=`、`?remote=<环境 id>`、`?view=devices`、登录交接的 `#handoff=`），没有 history 路由 ⇒ 不需要 SPA 深链重写                                                                                                                                                                                                                                                      |
+| Relay            | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false`                                                                                                                                                                                                                                      |
+| DO               | 绑定 `ENVIRONMENT_RELAY` → `EnvironmentRelay`（每环境一个），迁移 `v1` 建 `AccountRelay`、`v2` 删它并建 `EnvironmentRelay`；只在 DO 存储里记上次在线时间                                                                                                                                                                                                                                       |
+| D1               | 绑定 `DB` → `database_name` `herdbeat`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成）                                                                                                                                                                                                                                             |
+| Relay 配置       | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里                                                                                                                                                                                                                                                   |
+| Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）、`HERDBEAT_SERVICE_ORIGIN`（账号 JWT 与 BootstrapGrant 的 iss）；secrets `BETTER_AUTH_SECRET`、GitHub/Google OAuth 凭据与可选的 Sign in with Apple 五项（见下文「Apple 登录配置与密钥轮换」）。没有任何共享访问密钥：浏览器凭账号 JWT 开隧道、凭代签 grant 接入环境，Companion 用环境私钥应答中继挑战，环境须先经 `herdbeat login` 挂到账号 |
+| 代码内置上限     | 每账号电脑配额 `HERDBEAT_ENVIRONMENT_QUOTA`（默认 3）、每环境 64 条隧道（`MAX_TUNNELS`）；账号路由按 `cf-connecting-ip` 限流，没有 CF 限流/WAF 配置                                                                                                                                                                                                                                            |
 
 缺 `BETTER_AUTH_SECRET` 或任一 origin 时 `readAccountServiceConfig` 返回空：账号路由、grant 代签和浏览器隧道一律不可用（隧道 401），不会降级成匿名访问。
 
@@ -98,6 +98,31 @@ pnpm check                      # CI 同款门
    ```
 
    更换 `BETTER_AUTH_SECRET` 会让已有会话和 `signing_keys` 里的签名钥失效（需同时清空该表），已签出的 grant 与账号 JWT 也随之作废。
+   它还加密着 `account_identities` 里的第三方 token：更换后 Apple 身份的 refresh token 解不开，这些账号删号时撤销会失败（503），必须先轮换完再上线 Apple，或接受这批账号要重新用 Apple 登录一次。
+
+   **Apple 登录配置与密钥轮换**（可选；iOS 上架时必须，审核指南 4.8 / 5.1.1(v)）：
+
+   - Apple 开发者后台（大佬操作，未验证）：App ID `pro.sigla.herdbeat`（与 `apps/mobile/app.json` 的 `ios.bundleIdentifier` 一致）勾选 Sign in with Apple；
+     新建 Services ID（如 `pro.sigla.herdbeat.web`），Domains 填中继域名，Return URL 填 `${HERDBEAT_SERVICE_ORIGIN}/api/auth/callback/apple`（必须 HTTPS）；
+     Keys 里建一把启用 Sign in with Apple 的密钥，下载 `.p8`（只能下载一次，放仓库外）。
+   - 五项缺一项 Apple 就不出现在 `/.well-known/herdbeat`（Web 与 iOS 都不显示 Apple 按钮）：
+
+     ```
+     APPLE_CLIENT_ID=<Services ID>
+     APPLE_APP_BUNDLE_IDENTIFIER=pro.sigla.herdbeat
+     APPLE_TEAM_ID=<10 位 Team ID>
+     APPLE_KEY_ID=<10 位 Key ID>
+     ```
+
+     私钥是多行 PEM，单独写：`pnpm --filter @herdbeat/relay-worker exec wrangler secret put APPLE_PRIVATE_KEY < /abs/outside/repo/AuthKey_<KEYID>.p8`
+     （写成单行时用字面量 `\n` 分隔也能解析）。
+
+   - **client secret 不需要轮换**：服务不保存 Apple 的 client_secret，每次换 token / 撤销时用 `.p8` 现签一个 10 分钟有效的 ES256 JWT
+     （`contexts/accounts/src/infrastructure/apple.ts` 的 `appleClientSecret`），所以没有「6 个月到期」这回事。
+   - **要轮换的是 `.p8` 密钥**（定期或怀疑泄漏）：后台再建一把新钥（同一 Team 可同时有两把）→ 同一次部署里覆盖 `APPLE_KEY_ID` 与 `APPLE_PRIVATE_KEY`
+     → 用 Web 走一次 Apple 登录、用测试账号删一次号确认撤销成功 → 回后台 Revoke 旧钥。新旧钥不要分两次部署，`KEY_ID` 与私钥不匹配时 Apple 一律回 `invalid_client`。
+   - 撤销失败（Apple 不可用或配置错）时删号返回 503 `APPLE_REVOKE_FAILED`，账号原样保留，客户端提示稍后重试；
+     有 Apple 身份的账号在 Apple 配置缺失时同样删不掉。用户已在 Apple ID 设置里停用 Herdbeat（`invalid_grant`）视为已撤销。
 
 3. 从仓库根部署（先 `pnpm build`）：
 
@@ -222,7 +247,7 @@ pnpm exec vitest run --project relay apps/relay/test/self-host-pack.test.ts
 2. 中继的 HTTPS 域名 / workers.dev 子域；`wrangler.jsonc` 无 `routes`，绑定在仓库外。
 3. Web 静态托管账号、HTTPS 证书、根路径部署方式、自定义响应头能力（`_headers` 之类在仓库中不存在）。
 4. 两个互相独立的 origin 及其各自发布权限。
-5. `BETTER_AUTH_SECRET` 与 OAuth 凭据：由大佬生成保管，仓库与测试只使用临时夹具（固定测试签名钥、替身 GitHub）。
+5. `BETTER_AUTH_SECRET`、OAuth 凭据与 Apple 开发者账号（Services ID、`.p8` 密钥）：由大佬生成保管，仓库与测试只使用临时夹具（固定测试签名钥、替身 GitHub、替身 Apple）。
 6. 部署自动化：无 deploy workflow、无环境、无 CI secret、无版本元数据/健康端点；只能手动部署与人工核验。
 7. 观测与防护：`send_metrics: false`，无 Logpush/Sentry/告警，无限流；并发上限只在代码里。
 8. 非生产环境：没有 staging/mainnet 分层，同一条命令只影响一个 Worker。首次上线前先在无关账号或 `*.workers.dev` 上冒烟。

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { pendingUserCode, probeService, readAccount, signInHref } from "./account-api.ts";
 import { Brand, LaptopIcon, LockIcon } from "./account-chrome.tsx";
-import { GitHubMark, GoogleMark } from "./brand-icons.tsx";
+import { AppleMark, GitHubMark, GoogleMark } from "./brand-icons.tsx";
 import { DeviceConfirmPage } from "./device-confirm.tsx";
 import { EnvironmentsPage } from "./environments-page.tsx";
 import { ServiceFooter, serviceProblemMessage } from "./service-switch.tsx";
@@ -15,6 +15,8 @@ import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 export const PROVIDERS = {
   github: { label: "使用 GitHub 继续", icon: <GitHubMark />, variant: "primary" },
   google: { label: "使用 Google 继续", icon: <GoogleMark />, variant: "outline" },
+  // 服务配置了 Apple 时 Web 也提供（HERD-45）；设计稿 README 只在 iOS 上列 Apple，桌面不提供。
+  apple: { label: "使用 Apple 继续", icon: <AppleMark />, variant: "outline" },
 } as const satisfies Record<
   AccountProvider,
   { label: string; icon: ReactNode; variant: "primary" | "outline" }

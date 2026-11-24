@@ -105,3 +105,25 @@ export async function proveDevice(
   if (reply.status !== 200) throw new Error(`challenge ${reply.status}`);
   return device.prove(purpose, challenge);
 }
+
+/**
+ * 设备一侧独立算核对码（按 HERD-35 / ADR-0002 的口径手写，不调用实现）：
+ * SHA-256(`Herdbeat verification code v1\n<环境公钥>\n<设备公钥 x>\n<设备公钥 y>\n<grant 挑战>`) 的前 40 位，
+ * 每 5 位取 `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` 一个字符，4-4 分组。
+ */
+export async function verificationCode(pin: string, device: TestDevice, challenge: string) {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest(
+      "SHA-256",
+      encoder.encode(
+        `Herdbeat verification code v1\n${pin}\n${device.key.x}\n${device.key.y}\n${challenge}`,
+      ),
+    ),
+  );
+  let bits = 0n;
+  for (const byte of digest.subarray(0, 5)) bits = (bits << 8n) | BigInt(byte);
+  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  let code = "";
+  for (let shift = 35n; shift >= 0n; shift -= 5n) code += alphabet[Number((bits >> shift) & 31n)];
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}

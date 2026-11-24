@@ -7,8 +7,10 @@ import { createRoot } from "react-dom/client";
 
 import { serviceOrigin } from "./account-api.ts";
 import { AccountApp } from "./account-pages.tsx";
+import { ApprovalPolicySwitch, ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { DesktopAccount } from "./desktop-account.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
+import { browserDeviceLabel } from "./device-label.ts";
 import { DeviceList, NewDeviceNotices } from "./device-views.tsx";
 import { TerminalList } from "./environment-views.tsx";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
@@ -72,6 +74,7 @@ const REFUSALS: Record<RemoteRefusal, string> = {
   not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
   grant_rejected: "这台电脑没有接受本次连接凭据，请重试。",
   device_revoked: "这个浏览器已在电脑上被撤销访问，需要在电脑上重新信任后才能打开。",
+  approval_denied: "电脑上拒绝了这个浏览器的访问请求。不是你本人操作时，检查账号是否被盗用。",
 };
 
 /** 「我的电脑」：远程环境所属服务的账号首页。 */
@@ -83,7 +86,7 @@ function accountHome(service: URL) {
 
 function App() {
   const { environment, authorize, logout } = useEnvironment(view);
-  const { confirm, revoke } = useDeviceActions();
+  const { confirm, revoke, approve, deny, policy } = useDeviceActions();
   const [draft, setDraft] = useState("");
   // 终端断线时保留已打开的视图，访问会话恢复期间草稿留在当前页面。
   const terminalPage = view === "terminals" && target.kind === "terminal";
@@ -193,9 +196,29 @@ function App() {
             </section>
           </Card>
         )}
+        {result?.kind === "approval" && (
+          <WaitingForApproval
+            environmentName={result.environmentName}
+            deviceName={browserDeviceLabel().name}
+            waiting={result.waiting}
+            now={environment.dataUpdatedAt}
+            cancelling={logout.isPending}
+            onCancel={() => logout.mutate()}
+          />
+        )}
+        {isPaired && newDevices.data && (
+          <ApprovalRequests
+            requests={newDevices.data.approvals}
+            now={newDevices.dataUpdatedAt}
+            pending={approve.isPending || deny.isPending}
+            failed={approve.isError || deny.isError}
+            onApprove={(deviceId) => approve.mutate(deviceId)}
+            onDeny={(deviceId) => deny.mutate(deviceId)}
+          />
+        )}
         {isPaired && newDevices.data && (
           <NewDeviceNotices
-            devices={newDevices.data}
+            devices={newDevices.data.devices}
             pending={confirm.isPending || revoke.isPending}
             failed={(confirm.isError || revoke.isError) && view !== "devices"}
             onConfirm={(deviceId) => confirm.mutate(deviceId)}
@@ -209,6 +232,14 @@ function App() {
             pending={revoke.isPending}
             failed={revoke.isError}
             onRevoke={(deviceId) => revoke.mutate(deviceId)}
+          />
+        )}
+        {result?.kind === "devices" && (
+          <ApprovalPolicySwitch
+            policy={result.devices.policy}
+            pending={policy.isPending}
+            failed={policy.isError}
+            onChange={(next) => policy.mutate(next)}
           />
         )}
         {result?.kind === "directory" && target.kind === "invalid" && (
@@ -261,7 +292,11 @@ function App() {
               <CardHeader>
                 <CardTitle>
                   <h1 id="remote-heading">
-                    {result.kind === "refused" ? "无法打开这台电脑" : "已退出这台电脑"}
+                    {result.kind === "disconnected"
+                      ? "已退出这台电脑"
+                      : result.reason === "approval_denied"
+                        ? "已拒绝"
+                        : "无法打开这台电脑"}
                   </h1>
                 </CardTitle>
               </CardHeader>

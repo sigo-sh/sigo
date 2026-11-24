@@ -5,9 +5,19 @@ import { HTTPError } from "ky";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.ts";
-import { api, proveDevice } from "./environment-api.ts";
+import { api, connection, proveDevice } from "./environment-api.ts";
 import { remoteEnvironment } from "./relay-route.ts";
-import { joinRemoteEnvironment, remoteRefusal } from "./remote-access.ts";
+import {
+  clearWaitingApproval,
+  joinRemoteEnvironment,
+  loadWaitingApproval,
+  readApprovalStatus,
+  remoteRefusal,
+  type WaitingApproval,
+} from "./remote-access.ts";
+
+/** 等待批准时多久查一次状态：批准后新设备要「自动打开」。 */
+const APPROVAL_POLL_MS = 2_000;
 
 async function readEnvironment(
   view: "terminals" | "devices",
@@ -28,25 +38,47 @@ function isUnauthorized(error: unknown) {
   return error instanceof HTTPError && error.response.status === 401;
 }
 
+async function waitingForApproval(waiting: WaitingApproval) {
+  if (!connection) throw new Error("Missing remote environment connection.");
+  const { name } = await connection.environment();
+  return { kind: "approval", waiting, environmentName: name } as const;
+}
+
 /**
  * 远程环境：没有 AccessSession 时自动接入（已受信设备直接连接，新设备经代签 grant），
- * 用户点开电脑就看到终端，不输入邀请码。
+ * 用户点开电脑就看到终端，不输入邀请码。环境要求批准时显示核对码并轮询，
+ * 批准后自动打开；过期后重新请求换一个新码；被拒绝后停在「已拒绝」。
  */
 async function readRemoteEnvironment(view: "terminals" | "devices", signal: AbortSignal) {
-  if (!remoteEnvironment) throw new Error("Missing remote environment.");
+  const remote = remoteEnvironment;
+  if (!remote) throw new Error("Missing remote environment.");
   const key = await getOrCreateDeviceKey();
   try {
     return await readEnvironment(view, key, signal);
   } catch (error) {
     if (!isUnauthorized(error)) throw error;
   }
+  const waiting = loadWaitingApproval(remote);
+  if (waiting) {
+    const status = await readApprovalStatus(signal);
+    if (status.state === "approved") {
+      clearWaitingApproval(remote);
+      return readEnvironment(view, key, signal);
+    }
+    if (status.state === "pending")
+      return waitingForApproval({ ...waiting, expiresAt: status.expiresAt });
+    if (status.state === "denied") return { kind: "refused", reason: "approval_denied" } as const;
+    clearWaitingApproval(remote);
+  }
+  let joined: WaitingApproval | undefined;
   try {
-    await joinRemoteEnvironment(remoteEnvironment, key, signal);
+    joined = await joinRemoteEnvironment(remote, key, signal);
   } catch (error) {
     const reason = remoteRefusal(error);
     if (reason) return { kind: "refused", reason } as const;
     throw error;
   }
+  if (joined) return waitingForApproval(joined);
   return readEnvironment(view, key, signal);
 }
 
@@ -56,6 +88,9 @@ export function useEnvironment(view: "terminals" | "devices") {
   const environment = useQuery({
     queryKey,
     retry: false,
+    // 参数显式标注：否则 data 的类型要从 queryFn 推断，与本回调循环引用。
+    refetchInterval: ({ state }: { state: { data?: { kind: string } | undefined } }) =>
+      state.data?.kind === "approval" ? APPROVAL_POLL_MS : false,
     queryFn: async ({ signal }) => {
       if (desktopWorkbench)
         return {
@@ -91,7 +126,9 @@ export function useEnvironment(view: "terminals" | "devices") {
   });
   const logout = useMutation({
     mutationFn: async () => {
+      // 等待批准时「取消」也走这里：环境撤回请求。
       await api.post("/api/logout");
+      if (remoteEnvironment) clearWaitingApproval(remoteEnvironment);
     },
     onSuccess: async () => {
       await client.cancelQueries({ queryKey });

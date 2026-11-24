@@ -4,14 +4,21 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import {
+  accessPolicySchema,
+  APPROVAL_LIFETIME_MS,
   deviceAdditionSchema,
   deviceKindSchema,
+  type AccessPolicy,
+  type ApprovalStatus,
   type DeviceAddition,
   type DeviceLabel,
+  type PendingApproval,
 } from "../contract.ts";
 
 export const SESSION_LIFETIME_SECONDS: number = 8 * 60 * 60;
 const INVITATION_LIFETIME_MS = 10 * 60 * 1000;
+/** 已拒绝或过期的批准请求再保留一小时，等待中的设备据此看到「已拒绝」或「已过期」。 */
+const APPROVAL_RETENTION_MS = 60 * 60 * 1000;
 /** 最近活跃时间的写入粒度：同一设备一分钟内的多次请求只写一次。 */
 const ACTIVITY_RESOLUTION_MS = 60 * 1000;
 
@@ -52,6 +59,27 @@ function storedDevice(row: Record<string, unknown>): StoredDevice | undefined {
   };
 }
 
+function pendingApproval(row: Record<string, unknown>): PendingApproval | undefined {
+  const { device_id, name, kind, code, expires_at } = row;
+  if (typeof device_id !== "string" || typeof code !== "string" || typeof expires_at !== "number")
+    return undefined;
+  const parsedKind = deviceKindSchema.safeParse(kind);
+  return {
+    deviceId: device_id,
+    name: typeof name === "string" ? name : null,
+    kind: parsedKind.success ? parsedKind.data : null,
+    code,
+    expiresAt: expires_at,
+  };
+}
+
+/** 兑换 grant 的结果：直接受信（含已受信设备重新取会话）、进入批准、或被拒。 */
+export type GrantRedemptionResult =
+  | { kind: "trusted"; session: string; newDevice: boolean }
+  | { kind: "pending"; session: string; request: PendingApproval }
+  | "replayed"
+  | "revoked";
+
 export function newToken(): string {
   return randomBytes(32).toString("base64url");
 }
@@ -79,6 +107,13 @@ export class AccessStore {
       );
       CREATE TABLE IF NOT EXISTS used_grants (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS revoked_devices (id TEXT PRIMARY KEY, revoked_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS access_policy (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1), policy TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS pending_approvals (
+        device_id TEXT PRIMARY KEY, session_digest TEXT NOT NULL UNIQUE, name TEXT, kind TEXT,
+        code TEXT NOT NULL, requested_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, denied_at INTEGER
+      );
     `);
     const existing = new Set(
       this.#db
@@ -127,20 +162,23 @@ export class AccessStore {
   }
 
   /**
-   * 兑换 BootstrapGrant：记下已用 jti、信任设备、建 AccessSession 在同一事务里。
-   * jti 已用过返回 "replayed"，设备被本机撤销过返回 "revoked"（账号代签不能推翻本机的撤销）。
-   * 首次信任时 `newDevice` 为 true：设备以「未确认」入列，等环境或受信设备选「是我」或撤销。
+   * 兑换 BootstrapGrant：记下已用 jti 与信任设备（或建 PendingApproval）在同一事务里。
+   * jti 已用过返回 "replayed"，设备被本机撤销或拒绝过返回 "revoked"（账号代签不能推翻本机的决定）。
+   * 已受信的设备直接建 AccessSession。新设备按 AccessPolicy：`trust` 时以「未确认」入列并建会话
+   * （`newDevice` 为 true）；`approve` 时建 PendingApproval（同一设备的旧请求被替换），下发的 token
+   * 要等批准事务才登记为 AccessSession。
    */
   redeemGrant(
     grant: { jti: string; expiresAt: number },
     deviceId: string,
     label: DeviceLabel | undefined,
-  ): { session: string; newDevice: boolean } | "replayed" | "revoked" {
+    code: string,
+  ): GrantRedemptionResult {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       const now = Date.now();
       this.#db.prepare("DELETE FROM used_grants WHERE expires_at <= ?").run(now);
-      let result: { session: string; newDevice: boolean } | "replayed" | "revoked";
+      let result: GrantRedemptionResult;
       if (this.#db.prepare("SELECT 1 FROM revoked_devices WHERE id = ?").get(deviceId)) {
         result = "revoked";
       } else if (
@@ -149,6 +187,25 @@ export class AccessStore {
           .run(grant.jti, grant.expiresAt).changes !== 1
       ) {
         result = "replayed";
+      } else if (
+        !this.#db.prepare("SELECT 1 FROM devices WHERE id = ?").get(deviceId) &&
+        this.policy() === "approve"
+      ) {
+        const session = newToken();
+        const request: PendingApproval = {
+          deviceId,
+          name: label?.name ?? null,
+          kind: label?.kind ?? null,
+          code,
+          expiresAt: now + APPROVAL_LIFETIME_MS,
+        };
+        this.#db
+          .prepare("DELETE FROM pending_approvals WHERE expires_at <= ?")
+          .run(now - APPROVAL_RETENTION_MS);
+        this.#db
+          .prepare("INSERT OR REPLACE INTO pending_approvals VALUES (?, ?, ?, ?, ?, ?, ?, NULL)")
+          .run(deviceId, digest(session), request.name, request.kind, code, now, request.expiresAt);
+        result = { kind: "pending", session, request };
       } else {
         const inserted = this.#db
           .prepare(
@@ -157,7 +214,7 @@ export class AccessStore {
           .run(deviceId, label?.name ?? null, label?.kind ?? null, now);
         const session = this.createSession(deviceId);
         if (!session) throw new Error("Could not create an access session.");
-        result = { session, newDevice: inserted.changes === 1 };
+        result = { kind: "trusted", session, newDevice: inserted.changes === 1 };
       }
       this.#db.exec("COMMIT");
       return result;
@@ -165,6 +222,99 @@ export class AccessStore {
       this.#db.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  /** AccessPolicy；从未设置过时为 `trust`（默认直接信任）。 */
+  policy(): AccessPolicy {
+    const parsed = accessPolicySchema.safeParse(
+      this.#db.prepare("SELECT policy FROM access_policy WHERE singleton = 1").get()?.policy,
+    );
+    return parsed.success ? parsed.data : "trust";
+  }
+
+  setPolicy(policy: AccessPolicy): void {
+    this.#db.prepare("INSERT OR REPLACE INTO access_policy VALUES (1, ?)").run(policy);
+  }
+
+  /** 尚未过期、未被拒绝的批准请求，按请求先后排列。 */
+  pendingApprovals(): PendingApproval[] {
+    return this.#db
+      .prepare(
+        "SELECT device_id, name, kind, code, expires_at FROM pending_approvals WHERE denied_at IS NULL AND expires_at > ? ORDER BY requested_at, device_id",
+      )
+      .all(Date.now())
+      .flatMap((row) => pendingApproval(row) ?? []);
+  }
+
+  /**
+   * 批准：同一事务里消费 PendingApproval、建 TrustedDevice（已确认）、把请求时下发的 token 登记为 AccessSession。
+   * 请求不存在、已过期或已被拒绝时返回 false。
+   */
+  approve(deviceId: string): boolean {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const now = Date.now();
+      const row = this.#db
+        .prepare(
+          "SELECT session_digest, name, kind FROM pending_approvals WHERE device_id = ? AND denied_at IS NULL AND expires_at > ?",
+        )
+        .get(deviceId, now);
+      let approved = false;
+      if (row && typeof row.session_digest === "string") {
+        this.#db.prepare("DELETE FROM pending_approvals WHERE device_id = ?").run(deviceId);
+        this.#db
+          .prepare(
+            "INSERT INTO devices (id, name, kind, added_via, added_at, confirmed) VALUES (?, ?, ?, 'account', ?, 1)",
+          )
+          .run(deviceId, row.name ?? null, row.kind ?? null, now);
+        this.#db
+          .prepare("INSERT INTO sessions VALUES (?, ?, ?)")
+          .run(row.session_digest, deviceId, now + SESSION_LIFETIME_SECONDS * 1000);
+        this.touchDevice(deviceId);
+        approved = true;
+      }
+      this.#db.exec("COMMIT");
+      return approved;
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /**
+   * 拒绝：同一事务里把请求标为已拒绝（等待中的设备据此显示「已拒绝」），并记入撤销表，
+   * 账号再代签也不能让它进来。请求不存在、已过期或已处理时返回 false。
+   */
+  deny(deviceId: string): boolean {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const now = Date.now();
+      const denied =
+        this.#db
+          .prepare(
+            "UPDATE pending_approvals SET denied_at = ? WHERE device_id = ? AND denied_at IS NULL AND expires_at > ?",
+          )
+          .run(now, deviceId, now).changes === 1;
+      if (denied)
+        this.#db.prepare("INSERT OR REPLACE INTO revoked_devices VALUES (?, ?)").run(deviceId, now);
+      this.#db.exec("COMMIT");
+      return denied;
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /** 等待中的设备凭请求时下发的 token 查状态；token 已是有效会话即已批准，查不到视为已过期。 */
+  approvalStatus(session: string): ApprovalStatus {
+    if (this.sessionDevice(session)) return { state: "approved" };
+    const row = this.#db
+      .prepare("SELECT expires_at, denied_at FROM pending_approvals WHERE session_digest = ?")
+      .get(digest(session));
+    if (typeof row?.denied_at === "number") return { state: "denied" };
+    if (typeof row?.expires_at === "number" && row.expires_at > Date.now())
+      return { state: "pending", expiresAt: row.expires_at };
+    return { state: "expired" };
   }
 
   trustedDeviceIds(): string[] {
@@ -226,8 +376,12 @@ export class AccessStore {
     return typeof deviceId === "string" ? deviceId : undefined;
   }
 
+  /** 退出：删会话；等待批准的设备取消时一并撤回它的请求。 */
   disconnect(session: string): void {
     this.#db.prepare("DELETE FROM sessions WHERE digest = ?").run(digest(session));
+    this.#db
+      .prepare("DELETE FROM pending_approvals WHERE session_digest = ? AND denied_at IS NULL")
+      .run(digest(session));
   }
 
   close(): void {

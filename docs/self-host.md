@@ -40,18 +40,19 @@ Cloudflare 的「Deploy to Cloudflare」按钮要求按钮指向的仓库或子�
 
 ## 官方 App 的原生 idToken 能否用于自建服务
 
-结论：**技术上能验签，但不应该开放**。官方 App 只应对官方服务用原生 Sign in with Apple / Google 一键登录；切到自建服务时 App 走系统浏览器 OAuth，用自建者自己的 OAuth 凭据。目前 App 还没有原生 idToken 登录（Apple 原生登录在 HERD-45），这一条是给它的约束。以下依据来自源码和公开文档，**没有用真实 Apple/Google 凭据实机验证**。
+结论：**技术上能验签，但不应该开放**。官方 App 只应对官方服务用原生 Sign in with Apple / Google 一键登录；切到自建服务时 App 走系统浏览器 OAuth，用自建者自己的 OAuth 凭据。App 的原生 Apple 登录（HERD-45）已按此只在官方服务上显示（`account-screens.tsx` 用 `isOfficial(service)` 判断）。以下依据来自源码和公开文档，**没有用真实 Apple/Google 凭据实机验证**。
 
 依据：
 
 1. better-auth 1.7.27 的 idToken 登录（`POST /api/auth/sign-in/social` 带 `idToken`）只做离线验签：`@better-auth/core` 的 `social-providers/google.mjs` 用 Google JWKS 验签，`issuer` 为 `accounts.google.com`，`audience` 取 `options.clientId`（可以是数组）；`social-providers/apple.mjs` 用 Apple JWKS 验签，`issuer` 为 `https://appleid.apple.com`，`audience` 依次取 `options.audience`、`appBundleIdentifier`、`clientId`。验签不需要任何密钥。
 2. 官方 App 拿到的 idToken，`aud` 是官方 bundle id（Apple 原生登录，Apple 文档：原生登录的 `aud` 是 App 的 bundle id）或官方 Google iOS/Android client id。这些都是公开标识。自建服务只要把它们配进 `audience`/`clientId`，就能验过官方 App 的 idToken。所以「能不能校验」的答案是能。
 3. 但这样做会让 idToken 变成可跨服务重放的凭据：better-auth 的 `nonce` 由客户端随请求提交（`sign-in.mjs` 的 `idToken.nonce` 可选，服务端只比较 token 里的 nonce 与请求里的是否一致），服务端没有预先签发并绑定 nonce。用户把官方 App 切到一个恶意的「自建服务」并用原生登录时，这个服务拿到的 idToken 在 `maxTokenAge`（Apple 1 小时）内可以原样提交给官方服务，以该用户身份登录官方账号；反过来官方服务也一样。两个服务接受同一个 `aud`，就等于共享一个登录信任域，这和「账号只属于一个服务」相冲突。
-4. 浏览器 OAuth 没有这个问题：授权码只发给 OAuth 客户端注册的回调地址，服务之间拿不到对方的 code。
+4. HERD-45 的原生 Apple 登录（`POST /api/auth/apple/native-sign-in`）在验 idToken 前还要用授权码向 Apple 换 refresh token（`contexts/accounts/src/infrastructure/apple.ts` 的 `signInNatively`）。换码要用 `client_id` = 官方 bundle id、由官方团队私钥签的 client secret，自建者拿不到，所以**自建服务事实上无法完成官方 App 的原生 Apple 登录**。反过来，恶意服务收到 identityToken、授权码和原始 nonce 后自己不换码，原样转交官方服务，仍能在授权码有效期（Apple 文档：5 分钟、一次性）内登录用户的官方账号，第 3 条的风险不因换码而消失。
+5. 浏览器 OAuth 没有这个问题：授权码只发给 OAuth 客户端注册的回调地址，服务之间拿不到对方的 code。
 
 做法：
 
-- App 在非官方服务上不显示原生登录按钮（HERD-45 实现原生登录时按 `isOfficial(service)` 判断），GitHub/Google 走系统浏览器（HERD-43 已有的 `signIn.social` + `herdbeat://` 深链流程），凭据是自建者自己注册的 OAuth App。
+- App 在非官方服务上不显示原生登录按钮（已实现：原生 Apple 按 `isOfficial(service)` 判断），GitHub/Google 走系统浏览器（HERD-43 已有的 `signIn.social` + `herdbeat://` 深链流程），凭据是自建者自己注册的 OAuth App。
 - Apple：自建服务要提供「通过 Apple 登录」，需要自建者自己的 Apple Developer 账号建 Services ID 并走网页流程；没有时就不提供，App Store 审核指南 4.8 只约束官方 App 内置的登录方式（官方服务一直提供 Apple）。
 - 如果以后要让自建服务也支持原生一键登录，前提是服务端签发并消费一次性 nonce（与本服务会话绑定），且只接受由本服务签发的 nonce；在此之前不开放。
 

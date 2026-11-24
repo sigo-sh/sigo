@@ -1,10 +1,17 @@
 import { expoClient } from "@better-auth/expo/client";
 import {
   ACCOUNT_AUTH_PATH,
+  APPLE_NATIVE_SIGN_IN_PATH,
+  APPLE_REVOKE_FAILED_CODE,
+  authErrorSchema,
   MOBILE_SCHEME,
+  STALE_SESSION_CODE,
   type AccountProvider,
+  type AppleNativeSignIn,
 } from "@herdbeat/accounts/contract";
 import { createAuthClient } from "better-auth/client";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 import { officialService } from "./service-choice.ts";
@@ -54,6 +61,64 @@ export async function readBearer(service: URL): Promise<string | undefined> {
 export async function signIn(service: URL, provider: AccountProvider): Promise<boolean> {
   await client(service).signIn.social({ provider, callbackURL: "/auth" });
   return !!(await readBearer(service));
+}
+
+/**
+ * iOS 原生 Sign in with Apple：系统面板授权后，把 identityToken、授权码和原始 nonce 交给服务换会话
+ *（Apple 收到的是 nonce 的 SHA-256）。用户取消时返回 false。响应里的会话 Set-Cookie 由 expoClient 存下。
+ */
+export async function signInWithApple(service: URL): Promise<boolean> {
+  const nonce = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
+      nonce: await digestStringAsync(CryptoDigestAlgorithm.SHA256, nonce),
+    });
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ERR_REQUEST_CANCELED")
+      return false;
+    throw error;
+  }
+  const { identityToken, authorizationCode, fullName } = credential;
+  if (!identityToken || !authorizationCode) return false;
+  const body: AppleNativeSignIn = {
+    identityToken,
+    nonce,
+    authorizationCode,
+    ...(fullName?.givenName && { givenName: fullName.givenName }),
+    ...(fullName?.familyName && { familyName: fullName.familyName }),
+  };
+  await client(service).$fetch(APPLE_NATIVE_SIGN_IN_PATH, { method: "POST", body });
+  return !!(await readBearer(service));
+}
+
+/** 会话签发超过一天：服务要求重新登录后才能删号。 */
+export class StaleSessionError extends Error {
+  override name = "StaleSessionError";
+}
+
+/** 服务暂时撤销不了 Apple 登录授权：账号没有删除，稍后重试。 */
+export class AppleRevokeError extends Error {
+  override name = "AppleRevokeError";
+}
+
+/**
+ * 删除账号（App Store 审核指南 5.1.1(v)）：服务撤销 Apple token、解除全部电脑链接并删除账号数据；
+ * 成功响应会清掉会话 cookie，expoClient 随之把本机会话清空。结果未知时不自动重试。
+ */
+export async function deleteAccount(service: URL): Promise<void> {
+  const { error } = await client(service).$fetch("/delete-user", { method: "POST", body: {} });
+  if (!error) return;
+  const code = authErrorSchema.safeParse(error);
+  if (error.status === 400 && code.success && code.data.code === STALE_SESSION_CODE)
+    throw new StaleSessionError("Sign in again before deleting the account.");
+  if (error.status === 503 && code.success && code.data.code === APPLE_REVOKE_FAILED_CODE)
+    throw new AppleRevokeError("Apple sign-in could not be revoked.");
+  throw new Error("Account deletion failed.");
 }
 
 /** 退出账号：服务端注销会话，本机清掉 cookie。会话已失效时同样视为已退出。 */

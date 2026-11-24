@@ -2,7 +2,7 @@ import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint } from "better-auth/api";
 import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { jwt, signJWT, type JwtOptions } from "better-auth/plugins/jwt";
@@ -14,6 +14,9 @@ import { z } from "zod";
 import {
   ACCOUNT_AUTH_PATH,
   accountProviderSchema,
+  APPLE_NATIVE_SIGN_IN_PATH,
+  APPLE_REVOKE_FAILED_CODE,
+  appleNativeSignInSchema,
   DESKTOP_CALLBACK_URL,
   DESKTOP_CLIENT_ID,
   DESKTOP_HANDOFF_PATH,
@@ -28,6 +31,14 @@ import {
   type AccountProvider,
   type ServiceMetadata,
 } from "../contract.ts";
+import {
+  appleClientSecret,
+  AppleRevokeFailed,
+  revokeAppleTokens,
+  signInNatively,
+  storeAppleRefreshToken,
+  type AppleConfig,
+} from "./apple.ts";
 import {
   accountIdentities,
   accounts,
@@ -49,7 +60,11 @@ export interface AccountServiceConfig {
   webOrigin: string;
   /** 每个账号能挂的电脑数（Account.environmentQuota）。 */
   environmentQuota: number;
-  providers: Partial<Record<AccountProvider, { clientId: string; clientSecret: string }>>;
+  providers: Partial<
+    Record<Exclude<AccountProvider, "apple">, { clientId: string; clientSecret: string }>
+  >;
+  /** Sign in with Apple；client_secret 按请求用开发者密钥现签。 */
+  apple?: AppleConfig;
 }
 
 /** 设备码确认页在 Web 上：`${Web}/?service=<服务 origin>`，better-auth 再追加 `&user_code=`。 */
@@ -140,14 +155,21 @@ function createAuth(
   config: AccountServiceConfig,
   lifecycle: AccountLifecycle,
   created: string[],
+  appleSecret: string | undefined,
 ) {
+  const apple = config.apple;
   return betterAuth({
     appName: "Herdbeat",
     baseURL: config.serviceOrigin,
     basePath: ACCOUNT_AUTH_PATH,
     secret: config.secret,
     // 手机 App 的 scheme：expo 插件把 expo-origin 当来源，登录落点 callbackURL 也只能在它之下。
-    trustedOrigins: [config.webOrigin, MOBILE_APP_ORIGIN],
+    // Apple 的 Web 回调是从 appleid.apple.com 跨站 form_post 过来的。
+    trustedOrigins: [
+      config.webOrigin,
+      MOBILE_APP_ORIGIN,
+      ...(apple ? ["https://appleid.apple.com"] : []),
+    ],
     telemetry: { enabled: false },
     database: drizzleAdapter(db, {
       provider: "sqlite",
@@ -169,7 +191,17 @@ function createAuth(
       // 设备码等 account_id 外键行级联删除。删之前先解除 EnvironmentLink，云端从此不再为该账号签任何凭据。
       deleteUser: {
         enabled: true,
+        // Apple token 先撤销（审核指南 5.1.1(v)）：撤销失败时什么都还没改，账号原样保留、可重试。
         beforeDelete: async (account) => {
+          try {
+            await revokeAppleTokens(db, config.secret, apple, account.id);
+          } catch (error) {
+            if (!(error instanceof AppleRevokeFailed)) throw error;
+            throw new APIError("SERVICE_UNAVAILABLE", {
+              code: APPLE_REVOKE_FAILED_CODE,
+              message: "Apple sign-in could not be revoked. Try again later.",
+            });
+          }
           await lifecycle.beforeDeleteAccount?.(account.id);
         },
       },
@@ -207,6 +239,16 @@ function createAuth(
     socialProviders: {
       ...(config.providers.github && { github: config.providers.github }),
       ...(config.providers.google && { google: config.providers.google }),
+      ...(apple &&
+        appleSecret && {
+          apple: {
+            clientId: apple.servicesId,
+            clientSecret: appleSecret,
+            appBundleIdentifier: apple.bundleId,
+            // Web 回调的 id_token 发给 Services ID，iOS 原生的发给 bundle id。
+            audience: [apple.servicesId, apple.bundleId],
+          },
+        }),
     },
     plugins: [
       bearer(),
@@ -255,33 +297,93 @@ export function createAccountService(
   lifecycle: AccountLifecycle = {},
 ): AccountService {
   const created: string[] = [];
-  const auth = createAuth(db, config, lifecycle, created);
+  // Apple 的 client_secret 要异步现签，better-auth 实例在第一次用到时才建。
+  let ready: Promise<Auth> | undefined;
+  const load = () =>
+    (ready ??= (async () =>
+      createAuth(
+        db,
+        config,
+        lifecycle,
+        created,
+        config.apple && (await appleClientSecret(config.apple, config.apple.servicesId)),
+      ))());
+  const cleanUp = () => removeOrphanAccounts(db, created);
   return {
     handle(request) {
       const { pathname } = new URL(request.url);
       if (pathname === SERVICE_METADATA_PATH) return Promise.resolve(metadata(request, config));
       if (pathname.startsWith(WEB_SIGN_IN_PATH + "/"))
-        return startWebSignIn(auth, request, pathname.slice(WEB_SIGN_IN_PATH.length + 1));
-      if (pathname === WEB_HANDOFF_PATH) return completeWebSignIn(auth, request, config);
+        return load().then((auth) =>
+          startWebSignIn(auth, request, pathname.slice(WEB_SIGN_IN_PATH.length + 1)),
+        );
+      if (pathname === WEB_HANDOFF_PATH)
+        return load().then((auth) => completeWebSignIn(auth, request, config));
       if (pathname.startsWith(DESKTOP_SIGN_IN_PATH + "/"))
-        return startDesktopSignIn(auth, request, pathname.slice(DESKTOP_SIGN_IN_PATH.length + 1));
-      if (pathname === DESKTOP_HANDOFF_PATH) return completeDesktopSignIn(auth, request);
+        return load().then((auth) =>
+          startDesktopSignIn(auth, request, pathname.slice(DESKTOP_SIGN_IN_PATH.length + 1)),
+        );
+      if (pathname === DESKTOP_HANDOFF_PATH)
+        return load().then((auth) => completeDesktopSignIn(auth, request));
+      if (pathname === ACCOUNT_AUTH_PATH + APPLE_NATIVE_SIGN_IN_PATH)
+        return load().then((auth) => signInWithApple(auth, db, request, config, cleanUp));
       if (pathname.startsWith(ACCOUNT_AUTH_PATH + "/"))
-        return handleAuth(auth, request, config, () => removeOrphanAccounts(db, created));
+        return load().then((auth) => handleAuth(auth, request, config, cleanUp));
     },
     async authenticate(request) {
-      const session = await auth.api.getSession({ headers: request.headers });
+      const session = await (await load()).api.getSession({ headers: request.headers });
       return session?.user.id;
     },
     async verifyAccountToken(token) {
-      const payload = await auth.api.verifyJWT({ body: { token } });
+      const payload = await (await load()).api.verifyJWT({ body: { token } });
       return payload.payload?.sub;
     },
     async signTypedToken(input) {
-      const { token } = await auth.api.signTypedToken({ body: input });
+      const { token } = await (await load()).api.signTypedToken({ body: input });
       return token;
     },
   };
+}
+
+/**
+ * iOS 原生 Apple 登录（见 apple.ts 的 signInNatively）。转成 better-auth 的 idToken 登录时仍经 handler，
+ * 受按 IP 的登录限流约束；App 的来源头（expo-origin）原样转交。
+ */
+async function signInWithApple(
+  auth: Auth,
+  db: AccountsDatabase,
+  request: Request,
+  config: AccountServiceConfig,
+  cleanUp: () => Promise<void>,
+) {
+  const apple = config.apple;
+  if (request.method !== "POST" || !apple) return new Response(null, { status: 404 });
+  const input = appleNativeSignInSchema.safeParse(await request.json().catch(() => undefined));
+  if (!input.success) return Response.json({ code: "invalid_request" }, { status: 400 });
+  const headers = new Headers({ "Content-Type": "application/json" });
+  for (const name of ["cf-connecting-ip", "expo-origin", "origin", "user-agent"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  return signInNatively(
+    apple,
+    input.data,
+    (body) =>
+      handleAuth(
+        auth,
+        new Request(new URL(ACCOUNT_AUTH_PATH + "/sign-in/social", request.url), {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        }),
+        config,
+        cleanUp,
+      ),
+    (sub, refreshToken) => storeAppleRefreshToken(db, config.secret, sub, refreshToken),
+    async (token) => {
+      await db.delete(accountSessions).where(eq(accountSessions.token, token));
+    },
+  );
 }
 
 function metadata(request: Request, config: AccountServiceConfig) {
@@ -289,7 +391,9 @@ function metadata(request: Request, config: AccountServiceConfig) {
   const body: ServiceMetadata = {
     service: "herdbeat",
     version: SERVICE_METADATA_VERSION,
-    providers: accountProviderSchema.options.filter((provider) => config.providers[provider]),
+    providers: accountProviderSchema.options.filter((provider) =>
+      provider === "apple" ? !!config.apple : !!config.providers[provider],
+    ),
     jwks: new URL(ACCOUNT_AUTH_PATH + "/jwks", config.serviceOrigin).href,
     web: config.webOrigin,
   };

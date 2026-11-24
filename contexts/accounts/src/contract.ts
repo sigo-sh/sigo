@@ -9,10 +9,11 @@ export const WEB_SIGN_IN_PATH = "/v1/web/sign-in";
 export const WEB_HANDOFF_PATH = "/v1/web/handoff";
 export const SERVICE_METADATA_VERSION = 1;
 
-export const accountProviderSchema: z.ZodEnum<{ github: "github"; google: "google" }> = z.enum([
-  "github",
-  "google",
-]);
+export const accountProviderSchema: z.ZodEnum<{
+  github: "github";
+  google: "google";
+  apple: "apple";
+}> = z.enum(["github", "google", "apple"]);
 export type AccountProvider = z.infer<typeof accountProviderSchema>;
 
 /** `/.well-known/herdbeat`：客户端按它确认服务地址可用、列出登录方式并找到 JWKS。 */
@@ -169,6 +170,36 @@ export const authErrorSchema: z.ZodObject<{ code: z.ZodString }> = z.object({ co
  * 过期时 400 且 code 为它，客户端提示重新登录后再删。
  */
 export const STALE_SESSION_CODE = "SESSION_EXPIRED";
+
+// ---- Sign in with Apple：Web 走 form_post 回调，iOS 原生拿 identityToken 与授权码交给服务。----
+
+/**
+ * iOS 原生 Apple 登录：`POST ${ACCOUNT_AUTH_PATH}${APPLE_NATIVE_SIGN_IN_PATH}`。服务用授权码换 refresh token
+ *（删号时撤销），再按 better-auth 的 idToken 登录建会话；响应与 `/sign-in/social` 的 idToken 分支相同。
+ */
+export const APPLE_NATIVE_SIGN_IN_PATH = "/apple/native-sign-in";
+
+export const appleNativeSignInSchema: z.ZodObject<{
+  identityToken: z.ZodString;
+  nonce: z.ZodString;
+  authorizationCode: z.ZodString;
+  givenName: z.ZodOptional<z.ZodString>;
+  familyName: z.ZodOptional<z.ZodString>;
+}> = z.object({
+  identityToken: z.string().min(1).max(8192),
+  /** App 生成的原始 nonce；交给 Apple 的是它的 SHA-256。 */
+  nonce: z.string().min(16).max(128),
+  authorizationCode: z.string().min(1).max(1024),
+  // Apple 只在首次授权时给姓名，且不放进 identityToken。
+  givenName: z.string().max(128).optional(),
+  familyName: z.string().max(128).optional(),
+});
+export type AppleNativeSignIn = z.infer<typeof appleNativeSignInSchema>;
+
+/**
+ * 删号前撤销 Apple token 失败（Apple 暂时不可用等）：503 且 code 为它，账号保持原样，客户端提示稍后重试。
+ */
+export const APPLE_REVOKE_FAILED_CODE = "APPLE_REVOKE_FAILED";
 
 /** `GET /api/auth/token`（Bearer 会话）：签一个账号 JWT（15 分钟），中继凭它放行浏览器隧道。 */
 export const accountTokenSchema: z.ZodObject<{ token: z.ZodString }> = z.object({

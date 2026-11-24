@@ -81,6 +81,13 @@ const manifest = {
       GOOGLE_CLIENT_ID:
         "Google OAuth 客户端（Web 应用）的 Client ID。重定向 URI 填 `<HERDBEAT_SERVICE_ORIGIN>/api/auth/callback/google`。不用 Google 登录可留空。",
       GOOGLE_CLIENT_SECRET: "Google OAuth 客户端的 Client secret。不用 Google 登录可留空。",
+      APPLE_CLIENT_ID:
+        "可选，网页 Sign in with Apple 的 Services ID（需自己的 Apple Developer 账号）。Return URL 填 `<HERDBEAT_SERVICE_ORIGIN>/api/auth/callback/apple`。五项 Apple 配置缺一项就不提供 Apple 登录。",
+      APPLE_APP_BUNDLE_IDENTIFIER:
+        "可选，你自己的 iOS App bundle id；没有自己的 App 时填与 APPLE_CLIENT_ID 相同的值（未实测）。不要填官方 App 的 bundle id：官方 App 的原生 Apple 登录只对官方服务开放。",
+      APPLE_TEAM_ID: "可选，Apple Developer 的 10 位 Team ID。",
+      APPLE_KEY_ID: "可选，启用 Sign in with Apple 的密钥的 Key ID。",
+      APPLE_PRIVATE_KEY: "可选，该密钥 `.p8` 文件的完整内容（PEM）。",
     },
   },
 };
@@ -92,6 +99,12 @@ GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+# 可选：网页 Sign in with Apple，需要你自己的 Apple Developer 账号，五项缺一项就不提供。
+APPLE_CLIENT_ID=
+APPLE_APP_BUNDLE_IDENTIFIER=
+APPLE_TEAM_ID=
+APPLE_KEY_ID=
+APPLE_PRIVATE_KEY=
 `;
 
 rmSync(target, { recursive: true, force: true });
