@@ -84,3 +84,45 @@ export interface ChatTimeMark {
   readonly iso: string;
   readonly withDay: boolean;
 }
+
+// ── 消息视图：来源把 wire 类型投影成这个形状，界面不认任何 context 类型。
+export type ChatAuthorKind = "human" | "bot" | "system";
+
+export interface ChatAuthor {
+  readonly kind: ChatAuthorKind;
+  readonly id: string;
+  /** 来源给的角色（owner / moderator …）；界面只当徽章文字的选择键，不据此判权限。 */
+  readonly role?: string;
+}
+
+/**
+ * 有序内容块：文字、卡片、附件会交替出现，所以不是「一个正文 + 一张卡」。
+ * 卡片的 `payload` 由来源解释，渲染器自己画占位。
+ */
+export type ChatContent =
+  | { readonly type: "text"; readonly text: RichText }
+  | { readonly type: "card"; readonly kind: string; readonly payload: unknown }
+  | { readonly type: "attachments"; readonly items: readonly ChatAttachment[] };
+
+/**
+ * 本设备上的呈现状态：`sending` 发送中、`failed` 发送失败（可重试）、
+ * `rejected` 策略性拒收（终态）、`streaming` 在途生成、`sent` 已落服务端。
+ */
+export type ChatMessageStatus = "sending" | "failed" | "rejected" | "streaming" | "sent";
+
+export interface ChatMessageView {
+  readonly id: string;
+  /** 来源内的序号；没有序号的来源与乐观消息 = null。 */
+  readonly seq: number | null;
+  readonly author: ChatAuthor;
+  readonly content: readonly ChatContent[];
+  readonly replyTo: ChatReplyRef | null;
+  readonly reactions: readonly ChatReaction[];
+  readonly status: ChatMessageStatus;
+  readonly edited: boolean;
+  /** 已移除：`author` = 作者撤回，`moderator` = 运营处置；界面画墓碑，不画内容与表情。 */
+  readonly removed: "author" | "moderator" | null;
+  /** 待审：`own` = 自己的内容照画并标审核中；`hidden` = 别人的内容折叠成占位。 */
+  readonly underReview: "own" | "hidden" | null;
+  readonly createdAt: string;
+}

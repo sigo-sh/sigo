@@ -1,48 +1,18 @@
-// 原生 sheet 内的列表门：配 `<Sheet size="large">` 用。
-// Herdbeat 尚未接入 @shopify/flash-list（HERD-21），这里先用 RN `FlatList` 提供同样的
-// `data / renderItem / keyExtractor` 用法；FlatList ref 暴露 `getNativeScrollRef()`，
-// TrueSheet 会把它解析成原生 scrollable。HERD-21 接入 FlashList 时只替换本文件实现，调用点不变。
-import type { ComponentType, ReactElement } from "react";
-import {
-  FlatList,
-  type ListRenderItem,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
-
+// 原生 sheet 内的虚拟化长列表门（配 `<Sheet size="large">` 用）。
+// FlashList v2 的 ref 暴露 `getNativeScrollRef()`，登记成原生 sheet 的 scrollable 后
+// 列表到顶继续下拉即关 sheet。底安全区由原生 `contentInsetAdjustment="automatic"` 补。
+import { FlashList, type FlashListProps, type FlashListRef } from "../flash-list/FlashList";
 import { useClaimSheetScrollable } from "./useClaimSheetScrollable";
 
-export interface SheetFlashListProps<T> {
-  readonly data: readonly T[];
-  readonly renderItem: ListRenderItem<T>;
-  readonly keyExtractor?: (item: T, index: number) => string;
-  readonly ListEmptyComponent?: ComponentType | ReactElement | null | undefined;
-  readonly contentContainerStyle?: StyleProp<ViewStyle>;
-  readonly testID?: string;
-  /** 横滑 pager 每页一条列表时只给当前页传 `true`。 */
+export interface SheetFlashListProps<T> extends FlashListProps<T> {
+  /**
+   * 是否作为原生 sheet 当前的 scrollable（默认 `true`）。横滑 pager 每页一条列表时只给当前页传 `true`：
+   * 原生侧同一时刻只交接一条列表，邻页登记会让下拉关闭跟错列表。
+   */
   readonly sheetScrollable?: boolean;
 }
 
-export function SheetFlashList<T>({
-  data,
-  renderItem,
-  keyExtractor,
-  ListEmptyComponent,
-  contentContainerStyle,
-  testID,
-  sheetScrollable = true,
-}: SheetFlashListProps<T>) {
-  const ref = useClaimSheetScrollable<FlatList<T>>(sheetScrollable);
-  return (
-    <FlatList
-      ref={ref}
-      data={data as T[]}
-      renderItem={renderItem}
-      keyExtractor={keyExtractor}
-      ListEmptyComponent={ListEmptyComponent ?? undefined}
-      contentContainerStyle={contentContainerStyle}
-      testID={testID}
-      keyboardShouldPersistTaps="handled"
-    />
-  );
+export function SheetFlashList<T>({ sheetScrollable = true, ...props }: SheetFlashListProps<T>) {
+  const ref = useClaimSheetScrollable<FlashListRef<T>>(sheetScrollable);
+  return <FlashList keyboardShouldPersistTaps="handled" {...props} ref={ref} />;
 }
