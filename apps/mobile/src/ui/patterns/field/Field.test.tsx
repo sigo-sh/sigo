@@ -3,8 +3,8 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { motionDurations } from "../../foundation/motionTokens";
-import { Field } from "./Field";
+import { motionDurations } from "../../foundation/motionTokens.ts";
+import { Field } from "./Field.tsx";
 
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
@@ -17,7 +17,7 @@ vi.mock("react-native-reanimated", () => ({
   default: { Text: "AnimatedText" },
   cubicBezier: (...points: number[]) => points,
 }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ text3: "#6b7280", mutedForeground: "#9ca3af" }),
 }));
 

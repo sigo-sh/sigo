@@ -2,11 +2,11 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AreaCurve } from "./area-curve/AreaCurve";
-import { Blockie } from "./blockie/Blockie";
-import { CopyableAddress } from "./copyable-address/CopyableAddress";
-import { QrCard } from "./qr-card/QrCard";
-import { Sparkline } from "./sparkline/Sparkline";
+import { AreaCurve } from "./area-curve/AreaCurve.tsx";
+import { Blockie } from "./blockie/Blockie.tsx";
+import { CopyableAddress } from "./copyable-address/CopyableAddress.tsx";
+import { QrCard } from "./qr-card/QrCard.tsx";
+import { Sparkline } from "./sparkline/Sparkline.tsx";
 
 const mocks = vi.hoisted(() => ({
   setStringAsync: vi.fn<(value: string) => Promise<boolean>>(),
@@ -29,7 +29,7 @@ vi.mock("react-native-svg", () => ({
   Stop: "Stop",
 }));
 vi.mock("react-native-qrcode-styled", () => ({ default: "QRCodeStyled" }));
-vi.mock("../../platform/theme/useThemeColors", () => ({
+vi.mock("../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ primary: "#ACCENT", text3: "#TEXT3", destructive: "#DANGER" }),
 }));
 

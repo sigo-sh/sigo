@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 
-import { Button } from "./button.js";
+import { Button } from "./button.tsx";
 
 describe("Button", () => {
   test("触发点击并保留可访问名", async () => {

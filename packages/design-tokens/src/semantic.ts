@@ -1,4 +1,4 @@
-import { absent, type ModeValues } from "./modes.js";
+import { absent, type ModeValues } from "./modes.ts";
 /**
  * 语义层：语义 token × mode。token 名 = web 的 CSS 变量名 `--<name>`，
  * mobile 同名的 camelCase 键由生成器机械投影。
@@ -19,7 +19,7 @@ import {
   tinted,
   WEB_DARK_SURFACES as WD,
   WEB_FILLS,
-} from "./primitives.js";
+} from "./primitives.ts";
 
 export interface ColorToken {
   /** 用途说明（英文），随生成产物进入设计系统清单。 */

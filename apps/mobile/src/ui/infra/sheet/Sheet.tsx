@@ -24,16 +24,16 @@ import {
 import { Platform, View, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { supportsLiquidGlass } from "../../foundation/liquidGlass";
-import { nativeSheetCoversScreen, SHEET_CONTENT_BOTTOM_PX } from "./nativeSheetMetrics";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { supportsLiquidGlass } from "../../foundation/liquidGlass.ts";
+import { nativeSheetCoversScreen, SHEET_CONTENT_BOTTOM_PX } from "./nativeSheetMetrics.ts";
 import {
   SheetHeaderSlot,
   SheetScopeContext,
   SheetScrollableClaims,
   useSheetScope,
-} from "./sheetScope";
-import { sessionOf, type SheetController } from "./sheetSession";
+} from "./sheetScope.ts";
+import { sessionOf, type SheetController } from "./sheetSession.ts";
 
 /** 高度档：`content` = 按内容自适应；`large` = 盖满可用高度，body 用列表。 */
 export type SheetSize = "content" | "large";

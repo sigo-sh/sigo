@@ -3,7 +3,7 @@ import { CheckIcon, MinusIcon } from "lucide-react";
 import { Checkbox as CheckboxPrimitive } from "radix-ui";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
+import { cn } from "./lib/utils.ts";
 
 // 未选态 = 透明底 + control-edge 描边；选中态 = primary 实底，勾用 primary-foreground。
 const checkboxVariants = cva(

@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Checkbox } from "./checkbox.js";
-import { Label } from "./label.js";
+import { Checkbox } from "./checkbox.tsx";
+import { Label } from "./label.tsx";
 
 describe("Checkbox", () => {
   test("label 点击切换选中并回传状态", async () => {

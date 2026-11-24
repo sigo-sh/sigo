@@ -4,7 +4,7 @@ import { foregroundStyle, glassEffect } from "@expo/ui/swift-ui/modifiers";
 // 透明 `Rectangle` 挂玻璃——玻璃画在视图背后，内容透明故只剩材质；Rectangle 贪婪撑满 Host。
 import { StyleSheet } from "react-native";
 
-import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost";
+import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost.tsx";
 
 export type GlassBackdropShape = "capsule" | "circle" | { readonly cornerRadius: number };
 

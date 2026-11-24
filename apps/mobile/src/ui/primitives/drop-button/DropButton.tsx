@@ -2,10 +2,10 @@
 // 不给 `onPress` = 纯视觉（作菜单的触发件：点按归菜单，里层不能再有 Pressable）。
 import { Pressable, Text, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { verticalHitSlop } from "../../foundation/hitTarget";
-import { capsuleShape } from "../../foundation/radius";
-import { Icon } from "../icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { verticalHitSlop } from "../../foundation/hitTarget.ts";
+import { capsuleShape } from "../../foundation/radius.ts";
+import { Icon } from "../icon/Icon.tsx";
 
 type DropButtonProps = {
   readonly label: string;

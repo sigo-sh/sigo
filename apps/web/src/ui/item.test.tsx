@@ -10,7 +10,7 @@ import {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
-} from "./item.js";
+} from "./item.tsx";
 
 describe("Item", () => {
   it("组合成列表语义，标题、说明、动作各就位", () => {

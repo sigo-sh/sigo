@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import Animated, { type SharedValue } from "react-native-reanimated";
 
-import { useLineTabsIndicator } from "./useLineTabsIndicator";
+import { useLineTabsIndicator } from "./useLineTabsIndicator.ts";
 
 type LineTabOption<Value extends string> = Value | { value: Value; label: string };
 

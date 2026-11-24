@@ -3,11 +3,11 @@ import { act, type ReactElement } from "react";
 import { createRoot } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { DropButton } from "./DropButton";
+import { DropButton } from "./DropButton.tsx";
 
 vi.mock("react-native", () => ({ Pressable: "Pressable", Text: "Text", View: "View" }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ text3: "#6b7280" }),
 }));
 

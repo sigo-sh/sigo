@@ -3,8 +3,8 @@
 import { Fragment, type ReactNode } from "react";
 import { View } from "react-native";
 
-import { Skeleton, SkeletonBlocks } from "../../primitives/skeleton/Skeleton";
-import { skeletonSlotKeys } from "../../primitives/skeleton/skeletonSlotKeys";
+import { Skeleton, SkeletonBlocks } from "../../primitives/skeleton/Skeleton.tsx";
+import { skeletonSlotKeys } from "../../primitives/skeleton/skeletonSlotKeys.ts";
 
 const SLOT_KEYS_BY_COUNT = new Map<number, readonly string[]>();
 

@@ -1,4 +1,4 @@
-import { iosMetrics } from "../../platform/theme/shape.generated";
+import { iosMetrics } from "../../platform/theme/shape.generated.ts";
 
 // 最小命中区 44×44（HIG，ADR-0203 决策 5）。可点件视觉小于 44 时用 `hitSlop` 补足，不撑大视觉尺寸。
 export const MIN_HIT_TARGET = iosMetrics["hit-target"];

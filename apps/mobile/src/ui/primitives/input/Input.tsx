@@ -7,8 +7,8 @@
 import type { Ref } from "react";
 import { TextInput, type TextInputInstance, type TextInputProps } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { numericDoneLabel } from "./numericKeyboardAccessory";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { numericDoneLabel } from "./numericKeyboardAccessory.ts";
 
 export interface InputProps extends Omit<
   TextInputProps,

@@ -11,8 +11,8 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { iosMetrics } from "../../../platform/theme/shape.generated";
-import { RAD } from "../../foundation/radius";
+import { iosMetrics } from "../../../platform/theme/shape.generated.ts";
+import { RAD } from "../../foundation/radius.ts";
 
 const CARD_PADDING = {
   none: { padding: 0 },

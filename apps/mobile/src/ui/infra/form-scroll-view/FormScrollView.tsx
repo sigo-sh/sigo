@@ -4,7 +4,7 @@
 // 两个默认值收在本件里：键盘在场时按钮一次点中、滚动即收键盘。
 import { Platform, ScrollView } from "react-native";
 
-import type { FormScrollViewProps } from "./formScrollViewProps";
+import type { FormScrollViewProps } from "./formScrollViewProps.ts";
 
 export function FormScrollView({ bottomOffset, ...props }: FormScrollViewProps) {
   // 保留 Berth 公开契约；Herdbeat 没有 keyboard-controller，底部遮挡由壳层处理。

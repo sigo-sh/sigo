@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MIN_HIT_TARGET, hitSlopFor, verticalHitSlop } from "./hitTarget";
+import { MIN_HIT_TARGET, hitSlopFor, verticalHitSlop } from "./hitTarget.ts";
 
 test("最小命中区来自 design-tokens 的 iOS 实测值 44", () => {
   assert.equal(MIN_HIT_TARGET, 44);

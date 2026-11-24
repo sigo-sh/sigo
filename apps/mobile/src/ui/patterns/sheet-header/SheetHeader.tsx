@@ -5,15 +5,15 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
-import { iosMetrics } from "../../../platform/theme/shape.generated";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import type { IconName } from "../../foundation/iconName";
-import { supportsLiquidGlass } from "../../foundation/liquidGlass";
-import { SHEET_HEADER_HEIGHT_PX } from "../../infra/sheet/nativeSheetMetrics";
-import { useSheetScope } from "../../infra/sheet/sheetScope";
-import { GlassIconButton } from "../../primitives/glass-icon-button/GlassIconButton";
-import { Icon } from "../../primitives/icon/Icon";
-import { BackButton } from "../back-button/BackButton";
+import { iosMetrics } from "../../../platform/theme/shape.generated.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { supportsLiquidGlass } from "../../foundation/liquidGlass.ts";
+import { SHEET_HEADER_HEIGHT_PX } from "../../infra/sheet/nativeSheetMetrics.ts";
+import { useSheetScope } from "../../infra/sheet/sheetScope.ts";
+import { GlassIconButton } from "../../primitives/glass-icon-button/GlassIconButton.tsx";
+import { Icon } from "../../primitives/icon/Icon.tsx";
+import { BackButton } from "../back-button/BackButton.tsx";
 
 export interface SheetHeaderAction {
   readonly label: string;

@@ -2,7 +2,7 @@
 // iOS 由 metro 按平台后缀取 Icon.ios.tsx（SF Symbols）。
 import { Ionicons } from "@expo/vector-icons";
 
-import type { IconProps } from "./iconProps";
+import type { IconProps } from "./iconProps.ts";
 
 export function Icon({
   name,

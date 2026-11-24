@@ -2,7 +2,7 @@ import type { TrustedDevices } from "@herdbeat/access/contract";
 import type { TerminalDirectory } from "@herdbeat/terminals/contract";
 import { terminalHref } from "@herdbeat/terminals/contract";
 
-import { environmentHref } from "./relay-route.js";
+import { environmentHref } from "./relay-route.ts";
 import {
   Alert,
   AlertDescription,
@@ -15,7 +15,7 @@ import {
   PageHeader,
   Panel,
   type DataTableColumn,
-} from "./ui/index.js";
+} from "./ui/index.ts";
 
 export function DeviceList({
   devices,

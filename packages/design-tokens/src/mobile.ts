@@ -1,7 +1,7 @@
-import { parseColor, type Rgba } from "./color.js";
-import { resolveTokenValue, type Mode } from "./modes.js";
-import { MOTION_DURATION, MOTION_EASING } from "./motion.js";
-import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_TYPE_RAMP, RADIUS } from "./rules.js";
+import { parseColor, type Rgba } from "./color.ts";
+import { resolveTokenValue, type Mode } from "./modes.ts";
+import { MOTION_DURATION, MOTION_EASING } from "./motion.ts";
+import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_TYPE_RAMP, RADIUS } from "./rules.ts";
 /**
  * mobile 壳的生成产物（React-free）。源仍是本包的 semantic / rules / motion。
  *
@@ -14,8 +14,8 @@ import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_TYPE_RAMP, RADIUS } from "./rules.
  * 与 Berth 的生成器相比，这里不投影交易涨跌、预测结果、屏型 / 层级和配色偏好：
  * Herdbeat 只有一套通用语义槽，移动端跟随 dark / light 两档。
  */
-import type { ColorToken } from "./semantic.js";
-import { COLOR_TOKENS } from "./semantic.js";
+import type { ColorToken } from "./semantic.ts";
+import { COLOR_TOKENS } from "./semantic.ts";
 
 export const MOBILE_MODES = ["mobile-dark", "mobile-light"] as const;
 export type MobileMode = (typeof MOBILE_MODES)[number];

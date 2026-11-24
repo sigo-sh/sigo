@@ -4,7 +4,7 @@
 // 主题跟随 App 外观。本文件之外不要直接 import `@expo/ui/swift-ui` 的 Host。
 import { Host, type HostProps } from "@expo/ui/swift-ui";
 
-import { useResolvedTheme } from "../../../platform/theme/themeState";
+import { useResolvedTheme } from "../../../platform/theme/themeState.ts";
 
 export type SwiftUIHostProps = Omit<HostProps, "ignoreSafeArea" | "colorScheme">;
 

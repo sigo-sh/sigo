@@ -5,7 +5,7 @@
  */
 import { useId, useRef, useState, type ReactNode, type RefCallback } from "react";
 
-import { Field, FieldError, FieldLabel } from "./field.js";
+import { Field, FieldError, FieldLabel } from "./field.tsx";
 import {
   fieldShellVariants,
   FLOATING_FIELD_INPUT_CLASS,
@@ -13,7 +13,7 @@ import {
   FLOATING_FIELD_LABEL_UP_CLASS,
   FLOATING_FIELD_SHELL_CLASS,
   type FieldShellVariants,
-} from "./lib/field-shell.js";
+} from "./lib/field-shell.ts";
 import {
   formatForDisplay,
   isEditAcceptable,
@@ -22,8 +22,8 @@ import {
   sanitizeNumberInput,
   type NumberInputParse,
   type NumberInputRejection,
-} from "./lib/number-input.js";
-import { cn } from "./lib/utils.js";
+} from "./lib/number-input.ts";
+import { cn } from "./lib/utils.ts";
 
 export interface NumberFieldProps extends FieldShellVariants {
   readonly label: string;

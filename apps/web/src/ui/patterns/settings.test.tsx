@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { SettingsGroup, SettingsRow, SettingsSection } from "./settings.js";
+import { SettingsGroup, SettingsRow, SettingsSection } from "./settings.tsx";
 
 describe("Settings 模式", () => {
   it("小节以标题为名成为 region，分组卡与行都在其中", () => {

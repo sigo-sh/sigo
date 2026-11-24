@@ -7,7 +7,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
-import { api, workbenchProof } from "./environment-api.js";
+import { api, workbenchProof } from "./environment-api.ts";
 
 export function useLayout(environmentId: string, coreId: string) {
   const client = useQueryClient();

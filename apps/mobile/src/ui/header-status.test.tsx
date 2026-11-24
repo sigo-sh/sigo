@@ -3,14 +3,14 @@ import { Text } from "react-native";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { BottomActionBar } from "./patterns/bottom-action-bar/BottomActionBar";
-import { Callout } from "./patterns/callout/Callout";
-import { DegradedNotice } from "./patterns/degraded-notice/DegradedNotice";
-import { EmptyState } from "./patterns/empty-state/EmptyState";
-import { ErrorCard } from "./patterns/error-card/ErrorCard";
-import { Header } from "./patterns/header/Header";
-import { LoadingPanel } from "./patterns/loading-panel/LoadingPanel";
-import { StatePanel } from "./patterns/state-panel/StatePanel";
+import { BottomActionBar } from "./patterns/bottom-action-bar/BottomActionBar.tsx";
+import { Callout } from "./patterns/callout/Callout.tsx";
+import { DegradedNotice } from "./patterns/degraded-notice/DegradedNotice.tsx";
+import { EmptyState } from "./patterns/empty-state/EmptyState.tsx";
+import { ErrorCard } from "./patterns/error-card/ErrorCard.tsx";
+import { Header } from "./patterns/header/Header.tsx";
+import { LoadingPanel } from "./patterns/loading-panel/LoadingPanel.tsx";
+import { StatePanel } from "./patterns/state-panel/StatePanel.tsx";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -23,7 +23,7 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
-vi.mock("../platform/theme/useThemeColors", () => ({
+vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
     foreground: "#ffffff",
     mutedForeground: "#999999",

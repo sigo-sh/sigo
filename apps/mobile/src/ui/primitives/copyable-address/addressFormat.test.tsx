@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checksumAddress, shortAddress } from "./addressFormat";
+import { checksumAddress, shortAddress } from "./addressFormat.ts";
 
 // viem `getAddress` 的 EIP-55 已知向量。
 const LOWER = "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed";

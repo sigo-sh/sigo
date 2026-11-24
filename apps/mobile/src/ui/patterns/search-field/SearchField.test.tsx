@@ -3,7 +3,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { SearchField } from "./SearchField";
+import { SearchField } from "./SearchField.tsx";
 
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
@@ -11,7 +11,7 @@ vi.mock("react-native", () => ({
   View: "View",
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ text3: "#6b7280" }),
 }));
 

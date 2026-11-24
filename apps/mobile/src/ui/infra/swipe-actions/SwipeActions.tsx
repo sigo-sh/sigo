@@ -8,9 +8,9 @@ import ReanimatedSwipeable, {
 } from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import type { IconName } from "../../foundation/iconName";
-import { Icon } from "../../primitives/icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { Icon } from "../../primitives/icon/Icon.tsx";
 
 const ACTION_WIDTH = 75;
 

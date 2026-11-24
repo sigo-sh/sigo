@@ -2,8 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { renderWebThemeCss } from "../src/css.js";
-import { renderMobileThemeArtifacts } from "../src/mobile.js";
+import { renderWebThemeCss } from "../src/css.ts";
+import { renderMobileThemeArtifacts } from "../src/mobile.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const repo = dirname(dirname(root));

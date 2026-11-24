@@ -2,12 +2,12 @@ import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 
-import { buttonVariants } from "./button.js";
-import { useCloseDialogOnRouteChange } from "./hooks/use-close-dialog-on-route-change.js";
-import { keepOpenOnToastInteraction } from "./lib/toast-layer.js";
-import { cn } from "./lib/utils.js";
-import { modalStackStore } from "./modal-stack-store.js";
-import { portalScopeId, usePortalContainer } from "./portal-container.js";
+import { buttonVariants } from "./button.tsx";
+import { useCloseDialogOnRouteChange } from "./hooks/use-close-dialog-on-route-change.ts";
+import { keepOpenOnToastInteraction } from "./lib/toast-layer.ts";
+import { cn } from "./lib/utils.ts";
+import { modalStackStore } from "./modal-stack-store.ts";
+import { portalScopeId, usePortalContainer } from "./portal-container.tsx";
 
 // ==================== 宽度档位 ====================
 

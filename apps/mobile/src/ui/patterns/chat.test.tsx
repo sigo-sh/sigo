@@ -3,18 +3,18 @@ import { Text } from "react-native";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { ChatComposer } from "./chat-composer/ChatComposer";
-import { Bubble } from "./chat/Bubble";
-import { CardSlot, ChatCardRegistryProvider } from "./chat/CardSlot";
-import { ChatSurface } from "./chat/ChatSurface";
-import type { ChatMessageView } from "./chat/chatTypes";
-import { DateDivider } from "./chat/DateDivider";
-import { firstEmojiOf, MessageActions } from "./chat/MessageActions";
-import { MessageRow } from "./chat/MessageRow";
-import { ReactionBar } from "./chat/ReactionBar";
-import { ReplyPreview, ReplyQuote } from "./chat/ReplyPreview";
-import { RichText } from "./chat/RichText";
-import { TriggerPicker } from "./chat/TriggerPicker";
+import { ChatComposer } from "./chat-composer/ChatComposer.tsx";
+import { Bubble } from "./chat/Bubble.tsx";
+import { CardSlot, ChatCardRegistryProvider } from "./chat/CardSlot.tsx";
+import { ChatSurface } from "./chat/ChatSurface.tsx";
+import type { ChatMessageView } from "./chat/chatTypes.ts";
+import { DateDivider } from "./chat/DateDivider.tsx";
+import { firstEmojiOf, MessageActions } from "./chat/MessageActions.tsx";
+import { MessageRow } from "./chat/MessageRow.tsx";
+import { ReactionBar } from "./chat/ReactionBar.tsx";
+import { ReplyPreview, ReplyQuote } from "./chat/ReplyPreview.tsx";
+import { RichText } from "./chat/RichText.tsx";
+import { TriggerPicker } from "./chat/TriggerPicker.tsx";
 
 vi.mock("react-native-reanimated", () => ({
   default: {
@@ -40,7 +40,7 @@ vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 20, left: 0 }),
 }));
-vi.mock("../../platform/theme/useThemeColors", () => ({
+vi.mock("../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
     background: "#07070c",
     primary: "#PRIMARY",

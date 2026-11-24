@@ -1,4 +1,4 @@
-import { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "./limits.js";
+import { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "./limits.ts";
 
 const MAX_PENDING_BYTES = 8 * 1024 * 1024;
 

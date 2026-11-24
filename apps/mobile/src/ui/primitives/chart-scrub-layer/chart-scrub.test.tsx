@@ -10,9 +10,9 @@ import {
   ScrubReadout,
   ScrubTimestamp,
   type ScrubTrack,
-} from "./ChartScrubLayer";
-import { NO_HIT } from "./chartScrubMath";
-import { useChartScrubGesture } from "./useChartScrubGesture";
+} from "./ChartScrubLayer.tsx";
+import { NO_HIT } from "./chartScrubMath.ts";
+import { useChartScrubGesture } from "./useChartScrubGesture.ts";
 
 const gesture = vi.hoisted(() => ({
   onStart: undefined as ((event: { x: number }) => void) | undefined,
@@ -58,7 +58,7 @@ vi.mock("react-native-reanimated", () => ({
     modify: () => undefined,
   }),
 }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ card: "#CARD" }),
 }));
 

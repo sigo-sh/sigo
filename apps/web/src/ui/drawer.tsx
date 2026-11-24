@@ -3,9 +3,9 @@
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
-import { keepOpenOnToastInteraction } from "./lib/toast-layer.js";
-import { cn } from "./lib/utils.js";
-import { usePortalContainer } from "./portal-container.js";
+import { keepOpenOnToastInteraction } from "./lib/toast-layer.ts";
+import { cn } from "./lib/utils.ts";
+import { usePortalContainer } from "./portal-container.tsx";
 
 const DrawerParentContext = React.createContext(false);
 

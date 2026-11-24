@@ -31,10 +31,21 @@ import {
   observeTerminal,
   sendTerminalCommand,
   takeTerminalControl,
-} from "./environment-api";
-import { useThemeColors } from "./platform/theme/useThemeColors";
-import type { TerminalLink } from "./terminal-link";
-import { Button, Callout, Card, Divider, Input, Inset, Row, Spinner, Tag, useCopy } from "./ui";
+} from "./environment-api.ts";
+import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import type { TerminalLink } from "./terminal-link.ts";
+import {
+  Button,
+  Callout,
+  Card,
+  Divider,
+  Input,
+  Inset,
+  Row,
+  Spinner,
+  Tag,
+  useCopy,
+} from "./ui/index.ts";
 
 interface GridMetrics extends TerminalGrid {
   cellWidth: number;

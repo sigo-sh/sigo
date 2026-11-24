@@ -2,7 +2,7 @@
 // 在途另起一条 live region 文本，不换按钮文案——按钮的 accessibilityLabel 会盖住子文本。
 import { Text, View } from "react-native";
 
-import { Button } from "../../primitives/button/Button";
+import { Button } from "../../primitives/button/Button.tsx";
 
 export interface RetryRowProps {
   readonly onRetry: () => void;

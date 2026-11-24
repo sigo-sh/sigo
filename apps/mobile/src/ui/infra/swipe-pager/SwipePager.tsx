@@ -4,9 +4,9 @@ import { useState, type ReactNode, type RefObject } from "react";
 import { View } from "react-native";
 import type PagerView from "react-native-pager-view";
 
-import { AnimatedPagerView } from "./animatedPagerView";
-import { isPageMounted } from "./tabPagerMath";
-import type { SwipeTabsPagerBinding } from "./useSwipeTabsPager";
+import { AnimatedPagerView } from "./animatedPagerView.ts";
+import { isPageMounted } from "./tabPagerMath.ts";
+import type { SwipeTabsPagerBinding } from "./useSwipeTabsPager.ts";
 
 const PAGER_STYLE = { flex: 1 } as const;
 const PAGE_STYLE = { flex: 1 } as const;

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Animated, { FadeIn } from "react-native-reanimated";
 
-import { motionDurations } from "../../foundation/motionTokens";
+import { motionDurations } from "../../foundation/motionTokens.ts";
 
 const CONTENT_FADE_IN = FadeIn.duration(motionDurations.fade);
 

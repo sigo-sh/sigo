@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { RAD, capsule, capsuleShape, concentric } from "./radius";
+import { RAD, capsule, capsuleShape, concentric } from "./radius.ts";
 
 test("fixed 圆角档来自 design-tokens RADIUS", () => {
   assert.equal(RAD.xs, 4);

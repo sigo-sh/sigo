@@ -1,5 +1,5 @@
 // 原生 sheet 的度量单点。
-import { iosMetrics } from "../../../platform/theme/shape.generated";
+import { iosMetrics } from "../../../platform/theme/shape.generated.ts";
 
 /** body 底部视觉间距（pt）：原生 insetAdjustment 已把底安全区计入 sheet 高，这里只留呼吸间距。 */
 export const SHEET_CONTENT_BOTTOM_PX = 8;

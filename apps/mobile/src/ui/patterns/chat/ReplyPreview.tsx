@@ -1,7 +1,7 @@
 // 引用回复：气泡上方被引用的摘录（ReplyQuote）+ 输入框上方「正在回复」的可取消条。
 import { Pressable, Text, View } from "react-native";
 
-import type { ChatReplyRef } from "./chatTypes";
+import type { ChatReplyRef } from "./chatTypes.ts";
 
 /** 气泡上方的被引用摘录：目标已撤回 / 没加载到 → 占位文案。 */
 export function ReplyQuote({

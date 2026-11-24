@@ -7,7 +7,7 @@ import {
   type InboxResolution,
   type TerminalInbox,
   type TerminalReference,
-} from "../contract.js";
+} from "../contract.ts";
 
 const coreInboxSchema = z.object({
   terminals: z.array(

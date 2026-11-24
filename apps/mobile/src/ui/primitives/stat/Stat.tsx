@@ -2,8 +2,8 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
-import { toneClass, type TextTone } from "../../foundation/toneClass";
-import { Card } from "../card/Card";
+import { toneClass, type TextTone } from "../../foundation/toneClass.ts";
+import { Card } from "../card/Card.tsx";
 
 /** 数值的语义色：不传 = 主文字色；`neutral` = 弱化（零值 / 无数据）。 */
 export type StatTone = TextTone;

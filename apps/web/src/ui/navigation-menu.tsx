@@ -3,7 +3,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { NavigationMenu as NavigationMenuPrimitive } from "radix-ui";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
+import { cn } from "./lib/utils.ts";
 
 function NavigationMenu({
   className,

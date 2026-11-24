@@ -2,7 +2,7 @@
 // 只在点确认时回调；取消 / 点背景都不回调。删除类不可撤销动作一律走它。
 import { ActionSheetIOS, Alert, Platform } from "react-native";
 
-import { useResolvedTheme } from "../../../platform/theme/themeState";
+import { useResolvedTheme } from "../../../platform/theme/themeState.ts";
 
 export interface ConfirmDestructiveRequest {
   /** 说明句：做什么、连带删什么、能不能撤销。 */

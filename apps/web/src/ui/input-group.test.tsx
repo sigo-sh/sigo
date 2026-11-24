@@ -9,7 +9,7 @@ import {
   InputGroupInput,
   InputGroupText,
   InputGroupTextarea,
-} from "./input-group.js";
+} from "./input-group.tsx";
 
 describe("InputGroup", () => {
   test("组合 addon、input 与按钮并保留分组语义", async () => {

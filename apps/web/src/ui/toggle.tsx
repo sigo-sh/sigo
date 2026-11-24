@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Toggle as TogglePrimitive } from "radix-ui";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
+import { cn } from "./lib/utils.ts";
 
 const toggleVariants = cva(
   "inline-flex w-fit shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-colors outline-none disabled:pointer-events-none disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:shrink-0",

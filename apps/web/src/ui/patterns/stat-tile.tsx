@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 
-import { cn } from "../lib/utils.js";
+import { cn } from "../lib/utils.ts";
 
 /**
  * 统计格一行：等宽一行、1px `--border` 缝、外圈 `container` 圆角。

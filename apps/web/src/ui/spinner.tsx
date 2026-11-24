@@ -1,7 +1,7 @@
 import { Loader2Icon } from "lucide-react";
 import type * as React from "react";
 
-import { cn } from "./lib/utils.js";
+import { cn } from "./lib/utils.ts";
 
 /**
  * 转圈单门。默认装饰性（读屏忽略），随按钮文案一起出现；

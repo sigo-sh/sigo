@@ -2,10 +2,10 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { Input } from "./Input";
+import { Input } from "./Input.tsx";
 
 vi.mock("react-native", () => ({ TextInput: "TextInput" }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ text3: "#6b7280", primary: "#f2f2f2" }),
 }));
 

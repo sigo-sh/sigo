@@ -1,7 +1,7 @@
 import { count, eq, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 
-import { environmentLinks } from "./schema.js";
+import { environmentLinks } from "./schema.ts";
 
 export const MAX_ENVIRONMENTS = 32;
 

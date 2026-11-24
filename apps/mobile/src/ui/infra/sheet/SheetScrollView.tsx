@@ -3,9 +3,9 @@
 // 键盘弹出时滚到聚焦输入框都靠这一登记。不在原生 sheet 内即普通 ScrollView。
 import { ScrollView, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
 
-import { SHEET_HEADER_HEIGHT_PX } from "./nativeSheetMetrics";
-import { useSheetScope } from "./sheetScope";
-import { useClaimSheetScrollable } from "./useClaimSheetScrollable";
+import { SHEET_HEADER_HEIGHT_PX } from "./nativeSheetMetrics.ts";
+import { useSheetScope } from "./sheetScope.ts";
+import { useClaimSheetScrollable } from "./useClaimSheetScrollable.ts";
 
 export interface SheetScrollViewProps extends ScrollViewProps {
   /** 紧跟在 `SheetHeader` 后面时传：滚动区上移伸进浮动顶栏底下、内容顶部垫回同高。 */

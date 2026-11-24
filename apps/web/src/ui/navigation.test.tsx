@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion.js";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion.tsx";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -10,8 +10,8 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "./breadcrumb.js";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible.js";
+} from "./breadcrumb.tsx";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible.tsx";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -19,9 +19,9 @@ import {
   NavigationMenuLink,
   NavigationMenuList,
   NavigationMenuTrigger,
-} from "./navigation-menu.js";
-import { Pagination } from "./pagination.js";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs.js";
+} from "./navigation-menu.tsx";
+import { Pagination } from "./pagination.tsx";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs.tsx";
 
 describe("Tabs", () => {
   test("点击页签切换内容", async () => {

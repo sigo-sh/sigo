@@ -2,9 +2,9 @@
  * 把 `COLOR_TOKENS` 在某个 mode 下落成 sRGB，供对比度闸与面阶梯闸使用。
  * `var(--x)` 按同 mode 重解析。
  */
-import { parseColor, type Rgba } from "./color.js";
-import { resolveTokenValue, type Mode } from "./modes.js";
-import { COLOR_TOKENS, type ColorToken } from "./semantic.js";
+import { parseColor, type Rgba } from "./color.ts";
+import { resolveTokenValue, type Mode } from "./modes.ts";
+import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
 
 function tokenOf(name: string): ColorToken {
   const token = (COLOR_TOKENS as Readonly<Record<string, ColorToken>>)[name];

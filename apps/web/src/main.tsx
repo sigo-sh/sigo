@@ -5,9 +5,9 @@ import { HTTPError } from "ky";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
 
-import { desktopWorkbench } from "./desktop-workbench.js";
-import { DeviceList, TerminalList } from "./environment-views.js";
-import { ConfirmEnvironmentKey, RelayDirectory } from "./relay-directory.js";
+import { desktopWorkbench } from "./desktop-workbench.ts";
+import { DeviceList, TerminalList } from "./environment-views.tsx";
+import { ConfirmEnvironmentKey, RelayDirectory } from "./relay-directory.tsx";
 import {
   accountKey,
   environmentHref,
@@ -17,8 +17,8 @@ import {
   relayHref,
   relayOrigin,
   remoteEnvironment,
-} from "./relay-route.js";
-import { TerminalObserver } from "./terminal-observer.js";
+} from "./relay-route.ts";
+import { TerminalObserver } from "./terminal-observer.tsx";
 import {
   Alert,
   AlertDescription,
@@ -30,9 +30,9 @@ import {
   Input,
   Label,
   Skeleton,
-} from "./ui/index.js";
-import { useEnvironment } from "./use-environment.js";
-import { WorkspaceLayout } from "./workspace-layout.js";
+} from "./ui/index.ts";
+import { useEnvironment } from "./use-environment.ts";
+import { WorkspaceLayout } from "./workspace-layout.tsx";
 
 import "./styles.css";
 

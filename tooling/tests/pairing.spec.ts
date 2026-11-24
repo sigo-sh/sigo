@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { runCompanion } from "./companion-fixture.js";
+import { runCompanion } from "./companion-fixture.ts";
 
 test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async ({ page, browser, request }) => {
   const root = mkdtempSync("/tmp/hb-");

@@ -4,9 +4,9 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 
-import { Button, buttonVariants } from "./button.js";
-import { cn } from "./lib/utils.js";
-import { usePortalContainer } from "./portal-container.js";
+import { Button, buttonVariants } from "./button.tsx";
+import { cn } from "./lib/utils.ts";
+import { usePortalContainer } from "./portal-container.tsx";
 
 function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;

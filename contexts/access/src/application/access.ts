@@ -1,6 +1,6 @@
-import type { DeviceProof, ProofPurpose, TrustedDevices } from "../contract.js";
-import { identifyDevice } from "../domain/device-proof.js";
-import { AccessStore, newToken } from "../infrastructure/access-store.js";
+import type { DeviceProof, ProofPurpose, TrustedDevices } from "../contract.ts";
+import { identifyDevice } from "../domain/device-proof.ts";
+import { AccessStore, newToken } from "../infrastructure/access-store.ts";
 
 const CHALLENGE_LIFETIME_MS = 60_000;
 const MAX_PENDING_CHALLENGES = 2048;

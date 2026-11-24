@@ -3,7 +3,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PercentSlider } from "./PercentSlider";
+import { PercentSlider } from "./PercentSlider.tsx";
 
 type GestureEvent = { readonly x: number };
 type GestureCallback = (event: GestureEvent, success?: boolean) => void;
@@ -64,7 +64,7 @@ vi.mock("react-native-reanimated", () => ({
   }),
   runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
 }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ foreground: "#FILL", border: "#BORDER" }),
 }));
 

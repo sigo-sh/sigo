@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 
-import { ButtonGroup, ButtonGroupSeparator, ButtonGroupText } from "./button-group.js";
-import { Button } from "./button.js";
-import { Kbd, KbdGroup } from "./kbd.js";
-import { Separator } from "./separator.js";
+import { ButtonGroup, ButtonGroupSeparator, ButtonGroupText } from "./button-group.tsx";
+import { Button } from "./button.tsx";
+import { Kbd, KbdGroup } from "./kbd.tsx";
+import { Separator } from "./separator.tsx";
 
 describe("Kbd", () => {
   test("渲染键名并保留 kbd 语义", () => {

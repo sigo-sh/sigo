@@ -1,7 +1,7 @@
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { useDraggable } from "./use-draggable.js";
+import { useDraggable } from "./use-draggable.ts";
 
 function Harness({ enabled = true }: { enabled?: boolean }) {
   const { contentRef } = useDraggable(enabled);

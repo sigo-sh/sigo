@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { COMPACT_VIEWPORT_MAX_WIDTH, useIsCompactViewport } from "./use-is-compact-viewport.js";
+import { COMPACT_VIEWPORT_MAX_WIDTH, useIsCompactViewport } from "./use-is-compact-viewport.ts";
 
 const COMPACT_MEDIA_QUERY = `(max-width: ${COMPACT_VIEWPORT_MAX_WIDTH}px)`;
 

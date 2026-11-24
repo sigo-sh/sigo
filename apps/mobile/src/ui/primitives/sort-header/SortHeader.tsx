@@ -3,15 +3,15 @@
 // 点击后的排序规则归调用方，本件只认 `direction` 与 `onPress`。
 import { Pressable, Text, type Insets } from "react-native";
 
-import { typeRamp } from "../../../platform/theme/typeRamp.generated";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { verticalHitSlop } from "../../foundation/hitTarget";
-import { Icon } from "../icon/Icon";
+import { typeRamp } from "../../../platform/theme/typeRamp.generated.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { verticalHitSlop } from "../../foundation/hitTarget.ts";
+import { Icon } from "../icon/Icon.tsx";
 import {
   SORT_ARROW_ICON,
   sortDirectionLabel,
   type SortDirection,
-} from "../sort-control/sortDirection";
+} from "../sort-control/sortDirection.ts";
 
 export type SortHeaderSize = "xs" | "sm";
 

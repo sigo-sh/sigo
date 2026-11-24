@@ -2,14 +2,14 @@ import { act } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { Toggle } from "./Toggle";
+import { Toggle } from "./Toggle.tsx";
 
 vi.mock("react-native", () => ({ Pressable: "Pressable", View: "View" }));
 vi.mock("react-native-reanimated", () => ({
   default: { View: "AnimatedView" },
   cubicBezier: (...points: number[]) => points,
 }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
     primary: "#PRIMARY",
     primaryForeground: "#ON_PRIMARY",

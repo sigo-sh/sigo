@@ -9,14 +9,14 @@ import {
   YAxis,
 } from "recharts";
 
-import { cn } from "../lib/utils.js";
+import { cn } from "../lib/utils.ts";
 import {
   AXIS_STYLE,
   CHART_COLORS,
   getAreaGradientStops,
   GRID_STYLE,
   TOOLTIP_STYLE,
-} from "./theme.js";
+} from "./theme.ts";
 
 interface AreaSeriesConfig {
   dataKey: string;

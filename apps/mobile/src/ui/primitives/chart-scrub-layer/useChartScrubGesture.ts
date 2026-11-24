@@ -3,7 +3,7 @@
 import { Gesture } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 
-import { hitTestPlotX, NO_HIT, type ScrubPoint } from "./chartScrubMath";
+import { hitTestPlotX, NO_HIT, type ScrubPoint } from "./chartScrubMath.ts";
 
 export function useChartScrubGesture({
   index,

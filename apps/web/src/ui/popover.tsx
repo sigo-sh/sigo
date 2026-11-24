@@ -7,9 +7,9 @@ import {
   OVERLAY_ANIMATION_CLASS,
   overlayContentVariants,
   type OverlayContentVariants,
-} from "./lib/overlay-shell.js";
-import { cn } from "./lib/utils.js";
-import { usePortalContainer } from "./portal-container.js";
+} from "./lib/overlay-shell.ts";
+import { cn } from "./lib/utils.ts";
+import { usePortalContainer } from "./portal-container.tsx";
 
 function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;

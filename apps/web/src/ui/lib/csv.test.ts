@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { downloadCsv } from "./csv.js";
+import { downloadCsv } from "./csv.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();

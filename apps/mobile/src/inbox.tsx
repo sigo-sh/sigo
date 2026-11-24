@@ -3,9 +3,9 @@ import { type TerminalInbox, type TerminalReference } from "@herdbeat/terminals/
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
 
-import { EnvironmentError, listInbox, openInboxItem } from "./environment-api";
-import { useThemeColors } from "./platform/theme/useThemeColors";
-import { enablePush } from "./push-notifications";
+import { EnvironmentError, listInbox, openInboxItem } from "./environment-api.ts";
+import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { enablePush } from "./push-notifications.ts";
 import {
   Button,
   Callout,
@@ -20,7 +20,7 @@ import {
   SkeletonList,
   Tag,
   useCopy,
-} from "./ui";
+} from "./ui/index.ts";
 
 const messages = {
   handled: "这项请求已处理。",

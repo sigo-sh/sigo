@@ -11,8 +11,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { Circle, Line, type CircleProps, type LineProps } from "react-native-svg";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { scrubValueAt, type ScrubPoint } from "./chartScrubMath";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { scrubValueAt, type ScrubPoint } from "./chartScrubMath.ts";
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 const AnimatedLine = Animated.createAnimatedComponent(Line);

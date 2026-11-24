@@ -3,9 +3,9 @@ import { Text } from "react-native";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { SwipeTabs } from "./patterns/swipe-tabs/SwipeTabs";
-import { LineTabs } from "./primitives/line-tabs/LineTabs";
-import { PillTabs } from "./primitives/pill-tabs/PillTabs";
+import { SwipeTabs } from "./patterns/swipe-tabs/SwipeTabs.tsx";
+import { LineTabs } from "./primitives/line-tabs/LineTabs.tsx";
+import { PillTabs } from "./primitives/pill-tabs/PillTabs.tsx";
 
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
@@ -14,7 +14,7 @@ vi.mock("react-native", () => ({
   View: "View",
 }));
 vi.mock("react-native-reanimated", async () =>
-  (await import("../test/reanimated")).createReanimatedMock(),
+  (await import("../test/reanimated.ts")).createReanimatedMock(),
 );
 
 function render(node: ReactElement) {

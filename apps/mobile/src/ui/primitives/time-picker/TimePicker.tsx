@@ -4,10 +4,10 @@ import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/d
 // 时分按设备 locale 格式化，12 / 24 小时制跟随 locale（Android 对话框同源）。
 import { Platform, Pressable, Text } from "react-native";
 
-import { useResolvedTheme } from "../../../platform/theme/themeState";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { verticalHitSlop } from "../../foundation/hitTarget";
-import { capsuleShape } from "../../foundation/radius";
+import { useResolvedTheme } from "../../../platform/theme/themeState.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { verticalHitSlop } from "../../foundation/hitTarget.ts";
+import { capsuleShape } from "../../foundation/radius.ts";
 
 type MinuteInterval = 1 | 2 | 3 | 4 | 5 | 6 | 10 | 12 | 15 | 20 | 30;
 

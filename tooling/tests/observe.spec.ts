@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { Miniflare } from "miniflare";
 
-import { applyMigrations } from "../../apps/relay/test/d1.js";
-import { runCompanion } from "./companion-fixture.js";
+import { applyMigrations } from "../../apps/relay/test/d1.ts";
+import { runCompanion } from "./companion-fixture.ts";
 
 const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
 const hc = process.env.HERDBEAT_TEST_HC;

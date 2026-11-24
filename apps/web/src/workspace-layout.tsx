@@ -2,8 +2,8 @@ import { layoutIds, type LayoutIntent, type LayoutNode } from "@herdbeat/layout/
 import type { TerminalDirectory } from "@herdbeat/terminals/contract";
 import { useState, type FormEvent, type ReactNode, type SetStateAction } from "react";
 
-import { useLayout } from "./layout-api.js";
-import { TerminalObserver, terminalControlScope } from "./terminal-observer.js";
+import { useLayout } from "./layout-api.ts";
+import { TerminalObserver, terminalControlScope } from "./terminal-observer.tsx";
 import {
   Alert,
   AlertDescription,
@@ -13,7 +13,7 @@ import {
   Label,
   NativeSelect,
   NativeSelectOption,
-} from "./ui/index.js";
+} from "./ui/index.ts";
 
 type Core = TerminalDirectory["cores"][number];
 

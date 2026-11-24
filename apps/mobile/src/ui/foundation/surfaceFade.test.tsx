@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { surfaceFade } from "./surfaceFade";
+import { surfaceFade } from "./surfaceFade.ts";
 
 describe("surfaceFade", () => {
   it("顶部实心：从屏底色淡到同色全透明", () => {

@@ -13,13 +13,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
   confirm,
-} from "./alert-dialog.js";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./dialog.js";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "./drawer.js";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card.js";
-import { Popover, PopoverContent, PopoverTrigger } from "./popover.js";
-import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "./sheet.js";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip.js";
+} from "./alert-dialog.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./dialog.tsx";
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "./drawer.tsx";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card.tsx";
+import { Popover, PopoverContent, PopoverTrigger } from "./popover.tsx";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "./sheet.tsx";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip.tsx";
 
 describe("Dialog", () => {
   test("触发器打开弹窗，Escape 关闭并把焦点还给触发器", async () => {

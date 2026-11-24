@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { Progress } from "./progress.js";
+import { Progress } from "./progress.tsx";
 
 describe("Progress", () => {
   it("暴露可访问进度值并移动指示条", () => {

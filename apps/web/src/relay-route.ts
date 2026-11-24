@@ -1,6 +1,6 @@
 import { isEnvironmentKey, isRelayId, readRelayOrigin } from "@herdbeat/relay/contract";
 
-import { desktopWorkbench } from "./desktop-workbench.js";
+import { desktopWorkbench } from "./desktop-workbench.ts";
 
 const location = new URL(window.location.href);
 export const relayOrigin = desktopWorkbench

@@ -1,8 +1,8 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
-import { Label } from "./label.js";
-import { cn } from "./lib/utils.js";
+import { Label } from "./label.tsx";
+import { cn } from "./lib/utils.ts";
 
 function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   return (

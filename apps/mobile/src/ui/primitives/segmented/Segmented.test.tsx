@@ -2,7 +2,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { Segmented } from "./Segmented";
+import { Segmented } from "./Segmented.tsx";
 
 vi.mock("react-native", () => ({ Pressable: "Pressable", Text: "Text", View: "View" }));
 

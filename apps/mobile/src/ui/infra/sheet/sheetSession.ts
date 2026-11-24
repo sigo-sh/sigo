@@ -9,7 +9,7 @@ import {
   acquirePresentationSlot,
   reportSheetPresence,
   type PresentationSlot,
-} from "../sheet-presence/sheetPresence";
+} from "../sheet-presence/sheetPresence.ts";
 
 export type SheetOutcome<T> =
   | { readonly status: "confirmed"; readonly value: T }

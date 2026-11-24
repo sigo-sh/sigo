@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TimePicker } from "./TimePicker";
+import { TimePicker } from "./TimePicker.tsx";
 
 const { platform, openAndroidMock } = vi.hoisted(() => ({
   platform: { OS: "ios" as "ios" | "android" },
@@ -19,8 +19,8 @@ vi.mock("@react-native-community/datetimepicker", () => ({
   default: (props: Record<string, unknown>) => createElement("RNDateTimePicker", props),
   DateTimePickerAndroid: { open: openAndroidMock },
 }));
-vi.mock("../../../platform/theme/themeState", () => ({ useResolvedTheme: () => "dark" }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/themeState.ts", () => ({ useResolvedTheme: () => "dark" }));
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ primary: "#f2f2f2" }),
 }));
 

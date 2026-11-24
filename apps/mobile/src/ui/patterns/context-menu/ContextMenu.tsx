@@ -3,9 +3,9 @@ import type { ReactElement } from "react";
 // Android 没有预览，preview 不渲染；短按若传了 onPress 仍可用。
 import { Pressable } from "react-native";
 
-import { Sheet } from "../../infra/sheet/Sheet";
-import { useSheet } from "../../infra/sheet/useSheet";
-import { ChoiceSheet, type ChoiceOption } from "../choice-sheet/ChoiceSheet";
+import { Sheet } from "../../infra/sheet/Sheet.tsx";
+import { useSheet } from "../../infra/sheet/useSheet.ts";
+import { ChoiceSheet, type ChoiceOption } from "../choice-sheet/ChoiceSheet.tsx";
 
 export interface ContextMenuAction<K extends string> {
   readonly key: K;

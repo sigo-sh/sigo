@@ -2,9 +2,9 @@ import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import * as React from "react";
 
-import { keepOpenOnToastInteraction } from "./lib/toast-layer.js";
-import { cn } from "./lib/utils.js";
-import { usePortalContainer } from "./portal-container.js";
+import { keepOpenOnToastInteraction } from "./lib/toast-layer.ts";
+import { cn } from "./lib/utils.ts";
+import { usePortalContainer } from "./portal-container.tsx";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;

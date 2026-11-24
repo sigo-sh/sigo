@@ -1,6 +1,6 @@
 import { proofMessage, type DeviceProof, type ProofPurpose } from "@herdbeat/access/contract";
 
-import { deviceKeyScope } from "./relay-route.js";
+import { deviceKeyScope } from "./relay-route.ts";
 
 function openDeviceDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

@@ -15,7 +15,7 @@ import { isAccountKey, readRelayOrigin } from "@herdbeat/relay/contract";
 import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
 import sirv from "sirv";
 
-import { handleApi } from "./http.js";
+import { handleApi } from "./http.ts";
 
 const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
 function relaySettings() {

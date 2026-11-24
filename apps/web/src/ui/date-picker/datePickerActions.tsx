@@ -2,9 +2,9 @@ import { Clock3Icon } from "lucide-react";
 import * as React from "react";
 import type { DateRange } from "react-day-picker";
 
-import { Button } from "../button.js";
-import { cn } from "../lib/utils.js";
-import type { ShortcutItem } from "./datePickerShared.js";
+import { Button } from "../button.tsx";
+import { cn } from "../lib/utils.ts";
+import type { ShortcutItem } from "./datePickerShared.ts";
 
 interface DatePickerShortcutsProps {
   shortcuts: ShortcutItem[];

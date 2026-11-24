@@ -3,7 +3,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FormScrollView } from "./FormScrollView";
+import { FormScrollView } from "./FormScrollView.tsx";
 
 const { platform } = vi.hoisted(() => ({
   platform: { OS: "ios" as "ios" | "android" },

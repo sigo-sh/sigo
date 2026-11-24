@@ -3,12 +3,12 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
-import type { ThemePalette } from "../../../platform/theme/palette";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import type { IconName } from "../../foundation/iconName";
-import { Button } from "../../primitives/button/Button";
-import { IconButton } from "../../primitives/icon-button/IconButton";
-import { Icon } from "../../primitives/icon/Icon";
+import type { ThemePalette } from "../../../platform/theme/palette.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { Button } from "../../primitives/button/Button.tsx";
+import { IconButton } from "../../primitives/icon-button/IconButton.tsx";
+import { Icon } from "../../primitives/icon/Icon.tsx";
 
 /** tone 一并决定底色、文字色与图标。 */
 export type CalloutTone = "destructive" | "warning" | "info" | "neutral";

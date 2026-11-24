@@ -1,5 +1,5 @@
-import type { ThemePalette } from "./palette";
-import { generatedThemeClassTokens } from "./palette.generated";
+import { generatedThemeClassTokens } from "./palette.generated.ts";
+import type { ThemePalette } from "./palette.ts";
 
 /** className token → NativeWind CSS 变量名。 */
 export function themeVarName(token: string): string {

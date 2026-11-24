@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { Icon } from "../../primitives/icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { Icon } from "../../primitives/icon/Icon.tsx";
 
 export interface TriggerPickerOption {
   readonly id: string;

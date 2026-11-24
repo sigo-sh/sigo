@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { AreaChart, BarChart, ComposedChart, LineChart } from "./index.js";
-import { RingChart } from "./ring-chart.js";
-import { CHART_COLORS, getAreaGradientStops } from "./theme.js";
-import { TrendChart } from "./trend-chart.js";
+import { AreaChart, BarChart, ComposedChart, LineChart } from "./index.ts";
+import { RingChart } from "./ring-chart.tsx";
+import { CHART_COLORS, getAreaGradientStops } from "./theme.ts";
+import { TrendChart } from "./trend-chart.tsx";
 
 const DATA = [
   { label: "a", value: 1, other: -2 },

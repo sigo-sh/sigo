@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Slot, Separator as SeparatorPrimitive } from "radix-ui";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
+import { cn } from "./lib/utils.ts";
 
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (

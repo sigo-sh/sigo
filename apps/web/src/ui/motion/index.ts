@@ -22,4 +22,4 @@ export {
 
 export type { Variants, Transition, MotionProps, TargetAndTransition } from "motion/react";
 
-export { motionDuration, motionEasing, motionSpring } from "./tokens.js";
+export { motionDuration, motionEasing, motionSpring } from "./tokens.ts";

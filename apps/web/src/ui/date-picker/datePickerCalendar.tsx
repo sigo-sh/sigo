@@ -3,12 +3,12 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import * as React from "react";
 import type { DateRange, DayButton } from "react-day-picker";
 
-import { Button } from "../button.js";
-import { cn } from "../lib/utils.js";
-import { DatePickerShortcuts } from "./datePickerActions.js";
-import { buildMonthLabels, YEAR_PAGE_SIZE } from "./datePickerShared.js";
-import type { ShortcutItem } from "./datePickerShared.js";
-import type { CalendarView } from "./useDatePickerView.js";
+import { Button } from "../button.tsx";
+import { cn } from "../lib/utils.ts";
+import { DatePickerShortcuts } from "./datePickerActions.tsx";
+import { buildMonthLabels, YEAR_PAGE_SIZE } from "./datePickerShared.ts";
+import type { ShortcutItem } from "./datePickerShared.ts";
+import type { CalendarView } from "./useDatePickerView.ts";
 
 /**
  * 日期格不是通用按钮：选中 / 范围中段 / 今天 / 禁用由 react-day-picker 的 modifiers

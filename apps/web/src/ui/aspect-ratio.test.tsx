@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { AspectRatio } from "./aspect-ratio.js";
+import { AspectRatio } from "./aspect-ratio.tsx";
 
 describe("AspectRatio", () => {
   it("保持子内容可见并写出比例样式", () => {

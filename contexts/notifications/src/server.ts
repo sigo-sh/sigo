@@ -15,7 +15,7 @@ import {
   pushAssociatedData,
   pushRegistrationSchema,
   type PushRegistration,
-} from "./contract.js";
+} from "./contract.ts";
 
 const ticketSchema = z.object({
   status: z.enum(["ok", "error"]),

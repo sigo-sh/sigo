@@ -7,7 +7,7 @@
 // 空内容时只有 placeholder 一行可点，外层垫高的空白区点不到 focus。
 import { Text, View } from "react-native";
 
-import { Input } from "../../primitives/input/Input";
+import { Input } from "../../primitives/input/Input.tsx";
 
 export interface TextareaFieldProps {
   readonly value: string;

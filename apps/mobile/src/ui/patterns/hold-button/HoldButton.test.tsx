@@ -3,7 +3,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { HoldButton } from "./HoldButton";
+import { HoldButton } from "./HoldButton.tsx";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -16,7 +16,7 @@ vi.mock("react-native-reanimated", () => ({
   default: { View: "AnimatedView" },
   cubicBezier: (...points: number[]) => points,
 }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ primaryForeground: "#ON_PRIMARY" }),
 }));
 

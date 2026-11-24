@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ChartContainer } from "./chart.js";
+import { ChartContainer } from "./chart.tsx";
 
 describe("ChartContainer", () => {
   it("给每个 series 写 light / dark CSS 变量，并把图表挂进容器", () => {

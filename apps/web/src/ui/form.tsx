@@ -10,8 +10,8 @@ import {
   type FieldValues,
 } from "react-hook-form";
 
-import { Label } from "./label.js";
-import { cn } from "./lib/utils.js";
+import { Label } from "./label.tsx";
+import { cn } from "./lib/utils.ts";
 
 const Form = FormProvider;
 

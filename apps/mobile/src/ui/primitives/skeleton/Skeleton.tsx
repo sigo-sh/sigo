@@ -4,7 +4,7 @@ import { createContext, use, type ReactNode } from "react";
 import { Text } from "react-native";
 import Animated, { css, useReducedMotion } from "react-native-reanimated";
 
-import { motionDurations, motionEasings } from "../../foundation/motionTokens";
+import { motionDurations, motionEasings } from "../../foundation/motionTokens.ts";
 
 const PULSE_KEYFRAMES = css.keyframes({
   from: { opacity: 1 },

@@ -1,7 +1,7 @@
 import { isAccountKey, isRelayId } from "@herdbeat/relay/contract";
 import { useState, type FormEvent } from "react";
 
-import { confirmEnvironmentKey, pinnedKey, relayHref, saveAccountKey } from "./relay-route.js";
+import { confirmEnvironmentKey, pinnedKey, relayHref, saveAccountKey } from "./relay-route.ts";
 import {
   Alert,
   AlertDescription,
@@ -14,7 +14,7 @@ import {
   EmptyState,
   Input,
   Label,
-} from "./ui/index.js";
+} from "./ui/index.ts";
 
 interface Entry {
   id: string;

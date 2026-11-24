@@ -1,7 +1,7 @@
 import { setMonth, setYear, startOfMonth } from "date-fns";
 import * as React from "react";
 
-import { YEAR_PAGE_SIZE } from "./datePickerShared.js";
+import { YEAR_PAGE_SIZE } from "./datePickerShared.ts";
 
 export type CalendarView = "days" | "months" | "years";
 

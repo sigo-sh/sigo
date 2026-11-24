@@ -1,7 +1,7 @@
 import * as React from "react";
 
-import { cn } from "../lib/utils.js";
-import { CHART_COLORS, getAreaGradientStops } from "./theme.js";
+import { cn } from "../lib/utils.ts";
+import { CHART_COLORS, getAreaGradientStops } from "./theme.ts";
 
 interface TrendChartProps {
   data: number[];

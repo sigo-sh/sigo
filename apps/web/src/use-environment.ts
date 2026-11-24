@@ -3,9 +3,9 @@ import { terminalDirectorySchema } from "@herdbeat/terminals/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
-import { desktopWorkbench } from "./desktop-workbench.js";
-import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.js";
-import { api, proveDevice } from "./environment-api.js";
+import { desktopWorkbench } from "./desktop-workbench.ts";
+import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.ts";
+import { api, proveDevice } from "./environment-api.ts";
 
 export function useEnvironment(view: "terminals" | "devices") {
   const client = useQueryClient();

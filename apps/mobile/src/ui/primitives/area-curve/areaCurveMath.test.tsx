@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { areaCurvePoints, pointsToAreaPath, pointsToPolyline } from "./areaCurveMath";
+import { areaCurvePoints, pointsToAreaPath, pointsToPolyline } from "./areaCurveMath.ts";
 
 describe("areaCurvePoints", () => {
   it("空序列 → []", () => {

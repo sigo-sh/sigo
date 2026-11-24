@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dateDividerLabel } from "./dateDividerLabel";
+import { dateDividerLabel } from "./dateDividerLabel.ts";
 
 const NOW = new Date("2026-11-24T12:00:00+08:00").getTime();
 

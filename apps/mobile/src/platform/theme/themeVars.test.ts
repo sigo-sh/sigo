@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { paletteFor, type ThemePalette } from "./palette";
-import { generatedPalettes, generatedThemeClassTokens } from "./palette.generated";
-import { toThemeVars } from "./themeVars";
+import { generatedPalettes, generatedThemeClassTokens } from "./palette.generated.ts";
+import { paletteFor, type ThemePalette } from "./palette.ts";
+import { toThemeVars } from "./themeVars.ts";
 
 test("两档调色板 token 一一对应", () => {
   const darkKeys = Object.keys(generatedPalettes.dark).sort();

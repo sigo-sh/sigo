@@ -2,11 +2,11 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { hitSlopFor } from "../../foundation/hitTarget";
-import type { IconName } from "../../foundation/iconName";
-import { capsule } from "../../foundation/radius";
-import { Icon } from "../icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { hitSlopFor } from "../../foundation/hitTarget.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { capsule } from "../../foundation/radius.ts";
+import { Icon } from "../icon/Icon.tsx";
 
 interface IconButtonBaseProps {
   onPress?: (() => void) | undefined;

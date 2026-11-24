@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Switch } from "./switch.js";
+import { Switch } from "./switch.tsx";
 
 describe("Switch", () => {
   test("label 与开关关联，点击切换状态", async () => {

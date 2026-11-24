@@ -4,7 +4,7 @@ import { Children, isValidElement, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useSheetScope } from "../../infra/sheet/sheetScope";
+import { useSheetScope } from "../../infra/sheet/sheetScope.ts";
 
 type BottomActionBarVariant = "split" | "stack";
 

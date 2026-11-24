@@ -6,8 +6,8 @@
 // 原语再套一层可点节点会让读屏把同一个控件念两遍。
 import { View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { Icon } from "../icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { Icon } from "../icon/Icon.tsx";
 
 const SIZE_STYLES = {
   md: { box: "h-[18px] w-[18px] rounded-xs", icon: 12 },

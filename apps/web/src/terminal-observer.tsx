@@ -16,10 +16,10 @@ import {
   type SetStateAction,
 } from "react";
 
-import { desktopWorkbench } from "./desktop-workbench.js";
-import { takeTerminalControl, terminalEvents } from "./environment-api.js";
-import { environmentHref, remoteEnvironment } from "./relay-route.js";
-import { TerminalReply } from "./terminal-reply.js";
+import { desktopWorkbench } from "./desktop-workbench.ts";
+import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
+import { environmentHref, remoteEnvironment } from "./relay-route.ts";
+import { TerminalReply } from "./terminal-reply.tsx";
 import {
   Alert,
   AlertDescription,
@@ -29,15 +29,15 @@ import {
   NativeSelect,
   NativeSelectOption,
   Separator,
-} from "./ui/index.js";
+} from "./ui/index.ts";
 import {
   canWrite,
   dataCommand,
   enqueueCommand,
   type CommandResult,
   type ViewerCommands,
-} from "./viewer-commands.js";
-import { readViewportPreference, saveViewportPreference } from "./viewport-preferences.js";
+} from "./viewer-commands.ts";
+import { readViewportPreference, saveViewportPreference } from "./viewport-preferences.ts";
 
 async function loadGhostty() {
   const [{ Ghostty, Terminal }, { default: wasmUrl }] = await Promise.all([

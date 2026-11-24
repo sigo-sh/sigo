@@ -12,7 +12,7 @@ import {
   TUNNEL_TIMEOUT_MS,
 } from "@herdbeat/relay/contract";
 
-import { accountKey } from "./relay-route.js";
+import { accountKey } from "./relay-route.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });

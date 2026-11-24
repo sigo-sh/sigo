@@ -2,14 +2,14 @@ import { act, useEffect, type ComponentType, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useConfirmDestructive } from "./infra/confirm-destructive/useConfirmDestructive";
+import { useConfirmDestructive } from "./infra/confirm-destructive/useConfirmDestructive.ts";
 import {
   publishSheetPresence,
   subscribeSheetIdle,
   useIsSheetOccludingScreen,
   useIsSheetOpen,
   withdrawSheetPresence,
-} from "./infra/sheet-presence/sheetPresence";
+} from "./infra/sheet-presence/sheetPresence.ts";
 
 const mocks = vi.hoisted(() => ({
   platform: { OS: "android" as "android" | "ios" },

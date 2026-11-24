@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Info, Loader2, XOctagon } from "lucide-rea
 import * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
-import { TOASTER_SELECTOR } from "./lib/toast-layer.js";
+import { TOASTER_SELECTOR } from "./lib/toast-layer.ts";
 
 /**
  * sonner 布局补丁：

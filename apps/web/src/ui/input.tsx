@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
+import { cn } from "./lib/utils.ts";
 
 // 输入井（底 + 边 + 聚焦边）：描边凹井，聚焦只提亮边色、不画彩色 ring。
 const inputVariants = cva(

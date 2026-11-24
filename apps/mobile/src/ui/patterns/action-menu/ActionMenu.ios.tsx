@@ -7,8 +7,8 @@ import {
 // Android 与测试走 `ActionMenu.tsx` 的 ChoiceSheet 退化实现。
 import type { ComponentProps, ReactElement } from "react";
 
-import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost";
-import type { ActionMenuAction } from "./ActionMenu";
+import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost.tsx";
+import type { ActionMenuAction } from "./ActionMenu.tsx";
 
 export interface IosActionMenuProps<K extends string> {
   readonly title: string;

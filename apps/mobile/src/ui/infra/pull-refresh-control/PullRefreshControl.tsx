@@ -4,7 +4,7 @@
 // clone 成 SwipeRefreshLayout 外壳，丢了 children 内层滚动器就不会挂载。
 import { RefreshControl, type RefreshControlProps } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 
 export function PullRefreshControl({
   refreshing,

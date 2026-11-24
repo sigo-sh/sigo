@@ -12,17 +12,17 @@
  */
 import type { ComponentProps } from "react";
 
-import { AlertDialogContent } from "./alert-dialog.js";
-import { Badge } from "./badge.js";
-import { Button } from "./button.js";
-import { DialogContent } from "./dialog.js";
-import { DropdownMenuContent } from "./dropdown-menu.js";
-import { InputGroup } from "./input-group.js";
-import { cn } from "./lib/utils.js";
-import { NumberField, type NumberFieldProps } from "./number-field.js";
-import { SelectContent, SelectTrigger } from "./select.js";
-import { TabsList } from "./tabs.js";
-import { ToggleGroup } from "./toggle-group.js";
+import { AlertDialogContent } from "./alert-dialog.tsx";
+import { Badge } from "./badge.tsx";
+import { Button } from "./button.tsx";
+import { DialogContent } from "./dialog.tsx";
+import { DropdownMenuContent } from "./dropdown-menu.tsx";
+import { InputGroup } from "./input-group.tsx";
+import { cn } from "./lib/utils.ts";
+import { NumberField, type NumberFieldProps } from "./number-field.tsx";
+import { SelectContent, SelectTrigger } from "./select.tsx";
+import { TabsList } from "./tabs.tsx";
+import { ToggleGroup } from "./toggle-group.tsx";
 
 /** 单元素：直接压字号 / 行高 / 字重（twMerge 让它压过基础组件 size 档里的同类 utility）。 */
 const FLAT_TEXT_CLASS = "text-label leading-4 font-normal";

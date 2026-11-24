@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { m, motionDuration } from "./index.js";
+import { m, motionDuration } from "./index.ts";
 
 describe("motion entry", () => {
   it("导出轻量 m 组件，可直接渲染静态内容", () => {

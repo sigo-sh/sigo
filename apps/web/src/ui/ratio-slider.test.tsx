@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { RatioSlider } from "./ratio-slider.js";
+import { RatioSlider } from "./ratio-slider.tsx";
 
 describe("RatioSlider", () => {
   test("钳制到 0–100 并回传拖动值", async () => {

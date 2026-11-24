@@ -5,14 +5,14 @@ import type { ButtonVariant } from "@herdbeat/design-tokens";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import type { ThemePalette } from "../../../platform/theme/palette";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { BUTTON_SIZE_HEIGHT, type ButtonSize } from "../../foundation/buttonSize";
-import { hitSlopFor } from "../../foundation/hitTarget";
-import type { IconName } from "../../foundation/iconName";
-import { capsule } from "../../foundation/radius";
-import { Icon } from "../icon/Icon";
-import { OnFillSpinner } from "../spinner/Spinner";
+import type { ThemePalette } from "../../../platform/theme/palette.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { BUTTON_SIZE_HEIGHT, type ButtonSize } from "../../foundation/buttonSize.ts";
+import { hitSlopFor } from "../../foundation/hitTarget.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { capsule } from "../../foundation/radius.ts";
+import { Icon } from "../icon/Icon.tsx";
+import { OnFillSpinner } from "../spinner/Spinner.tsx";
 
 type Variant = ButtonVariant;
 type Size = ButtonSize;

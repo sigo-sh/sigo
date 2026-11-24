@@ -9,8 +9,8 @@ import {
   FieldLegend,
   FieldSeparator,
   FieldSet,
-} from "./field.js";
-import { Input } from "./input.js";
+} from "./field.tsx";
+import { Input } from "./input.tsx";
 
 describe("Field", () => {
   test("label、描述与错误提示关联到控件", () => {

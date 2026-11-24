@@ -6,14 +6,14 @@ import { View, type LayoutChangeEvent } from "react-native";
 import type PagerView from "react-native-pager-view";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
-import { AnimatedPagerView } from "../../infra/swipe-pager/animatedPagerView";
+import { AnimatedPagerView } from "../../infra/swipe-pager/animatedPagerView.ts";
 import {
   isPageMounted,
   pageHeightAtPosition,
   pagerBoxHeight,
-} from "../../infra/swipe-pager/tabPagerMath";
-import { useSwipeTabsPager } from "../../infra/swipe-pager/useSwipeTabsPager";
-import { LineTabs, type LineTabSize } from "../../primitives/line-tabs/LineTabs";
+} from "../../infra/swipe-pager/tabPagerMath.ts";
+import { useSwipeTabsPager } from "../../infra/swipe-pager/useSwipeTabsPager.ts";
+import { LineTabs, type LineTabSize } from "../../primitives/line-tabs/LineTabs.tsx";
 
 const PAGER_STYLE = { flex: 1 } as const;
 const CLIP_STYLE = { overflow: "hidden" } as const;

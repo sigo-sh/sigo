@@ -2,8 +2,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
-import { Separator } from "./separator.js";
+import { cn } from "./lib/utils.ts";
+import { Separator } from "./separator.tsx";
 
 const buttonGroupVariants = cva(
   "flex w-fit items-stretch has-[>[data-slot=button-group]]:gap-2 [&>*]:focus-visible:relative [&>*]:focus-visible:z-10 [&>input]:flex-1",

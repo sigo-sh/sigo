@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 
-import { Dialog, DialogContent, DialogTitle } from "./dialog.js";
-import { PortalContainerProvider, portalScopeId } from "./portal-container.js";
+import { Dialog, DialogContent, DialogTitle } from "./dialog.tsx";
+import { PortalContainerProvider, portalScopeId } from "./portal-container.tsx";
 
 afterEach(() => {
   document.querySelectorAll("[data-test-portal]").forEach((node) => node.remove());

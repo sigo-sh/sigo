@@ -3,7 +3,7 @@
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
-import { BLOCKIE_GRID, computeBlockie } from "./blockieMath";
+import { BLOCKIE_GRID, computeBlockie } from "./blockieMath.ts";
 
 interface BlockieProps {
   readonly address: string;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { SheetSession, type SheetController, type SheetOutcome } from "./sheetSession";
+import { SheetSession, type SheetController, type SheetOutcome } from "./sheetSession.ts";
 
 /** 创建功能持有的 sheet 控制器（交给同组件里的 `<Sheet controller>`）；生命周期跟随调用组件。 */
 export function useSheet<T = void>(): SheetController<T> {

@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-import { cn } from "../lib/utils.js";
+import { cn } from "../lib/utils.ts";
 
 interface EmptyStateProps extends React.ComponentProps<"div"> {
   /** 装饰图标（lucide 20），放进 `--fill-2` 圆底 */

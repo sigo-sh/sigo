@@ -3,9 +3,9 @@
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { verticalHitSlop } from "../../foundation/hitTarget";
-import { Icon } from "../icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { verticalHitSlop } from "../../foundation/hitTarget.ts";
+import { Icon } from "../icon/Icon.tsx";
 
 type PillTabOption<Value extends string> =
   | Value

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 
-import { DirectionProvider, useDirection } from "./direction.js";
+import { DirectionProvider, useDirection } from "./direction.tsx";
 
 function DirectionProbe() {
   const direction = useDirection();

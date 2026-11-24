@@ -2,9 +2,9 @@
 // 点列名 ⇒ 调用方开排序面板换列；点箭头 ⇒ 同列翻转升降序。两个触点各自独立可点、各自有读屏名。
 import { Pressable, Text, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { Icon } from "../icon/Icon";
-import { SORT_ARROW_ICON, sortDirectionLabel, type SortDirection } from "./sortDirection";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { Icon } from "../icon/Icon.tsx";
+import { SORT_ARROW_ICON, sortDirectionLabel, type SortDirection } from "./sortDirection.ts";
 
 interface SortControlProps {
   /** 当前排序列名（可见文案）；读屏名 = 「按 {label} 排序」。 */

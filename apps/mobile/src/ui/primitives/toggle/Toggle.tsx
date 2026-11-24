@@ -10,8 +10,8 @@ import { useState } from "react";
 import { Pressable } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { motionDurations, motionEasings } from "../../foundation/motionTokens";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { motionDurations, motionEasings } from "../../foundation/motionTokens.ts";
 
 // 几何全走 style 数值、不走 className 刻度：NativeWind 默认 1rem = 14px，`w-10` 实为 35 而非 40，
 // 位移按常量算就会让滑块冲出轨道。滑块位移 = 轨道内宽 − 滑块当前宽。

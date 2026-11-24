@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Select } from "./select.js";
+import { Select } from "./select.tsx";
 
 const options = [
   { value: "observe", label: "Observe" },

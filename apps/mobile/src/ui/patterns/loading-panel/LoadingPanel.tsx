@@ -1,7 +1,7 @@
 // 居中加载：版式未定时占住内容位的「转圈 + 可选一句说明」。
 import { Text, View } from "react-native";
 
-import { Spinner } from "../../primitives/spinner/Spinner";
+import { Spinner } from "../../primitives/spinner/Spinner.tsx";
 
 interface LoadingPanelProps {
   readonly testID?: string;

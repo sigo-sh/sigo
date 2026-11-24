@@ -5,10 +5,10 @@ import { useSharedValue } from "react-native-reanimated";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PullRefreshControl } from "./pull-refresh-control/PullRefreshControl";
-import { SwipeActions } from "./swipe-actions/SwipeActions";
-import { SwipePager } from "./swipe-pager/SwipePager";
-import { useCopy } from "./use-copy/useCopy";
+import { PullRefreshControl } from "./pull-refresh-control/PullRefreshControl.tsx";
+import { SwipeActions } from "./swipe-actions/SwipeActions.tsx";
+import { SwipePager } from "./swipe-pager/SwipePager.tsx";
+import { useCopy } from "./use-copy/useCopy.ts";
 
 const mocks = vi.hoisted(() => ({
   close: vi.fn(),
@@ -59,7 +59,7 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
     );
   },
 }));
-vi.mock("../../platform/theme/useThemeColors", () => ({
+vi.mock("../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
     primaryForeground: "#ONPRIMARY",
     mutedForeground: "#MUTED",
@@ -177,7 +177,7 @@ describe("SwipePager", () => {
 
 describe("FlashList", () => {
   it("导出原组件并给 FlashList 注册 NativeWind className 映射", async () => {
-    const module = await import("./flash-list/FlashList");
+    const module = await import("./flash-list/FlashList.ts");
     expect(mocks.remapProps).toHaveBeenCalledWith("FlashList", {
       className: "style",
       contentContainerClassName: "contentContainerStyle",

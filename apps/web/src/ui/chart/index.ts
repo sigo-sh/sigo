@@ -1,20 +1,20 @@
-export { LineChart } from "./line-chart.js";
-export type { LineChartProps, LineSeriesConfig } from "./line-chart.js";
+export { LineChart } from "./line-chart.tsx";
+export type { LineChartProps, LineSeriesConfig } from "./line-chart.tsx";
 
-export { AreaChart } from "./area-chart.js";
-export type { AreaChartProps, AreaSeriesConfig } from "./area-chart.js";
+export { AreaChart } from "./area-chart.tsx";
+export type { AreaChartProps, AreaSeriesConfig } from "./area-chart.tsx";
 
-export { BarChart } from "./bar-chart.js";
-export type { BarChartProps } from "./bar-chart.js";
+export { BarChart } from "./bar-chart.tsx";
+export type { BarChartProps } from "./bar-chart.tsx";
 
-export { ComposedChart } from "./composed-chart.js";
-export type { ComposedChartProps, ComposedSeriesConfig } from "./composed-chart.js";
+export { ComposedChart } from "./composed-chart.tsx";
+export type { ComposedChartProps, ComposedSeriesConfig } from "./composed-chart.tsx";
 
-export { TrendChart } from "./trend-chart.js";
-export type { TrendChartProps } from "./trend-chart.js";
+export { TrendChart } from "./trend-chart.tsx";
+export type { TrendChartProps } from "./trend-chart.tsx";
 
-export { RingChart } from "./ring-chart.js";
-export type { RingChartProps } from "./ring-chart.js";
+export { RingChart } from "./ring-chart.tsx";
+export type { RingChartProps } from "./ring-chart.tsx";
 
 export {
   CHART_COLORS,
@@ -22,4 +22,4 @@ export {
   GRID_STYLE,
   TOOLTIP_STYLE,
   getAreaGradientStops,
-} from "./theme.js";
+} from "./theme.ts";

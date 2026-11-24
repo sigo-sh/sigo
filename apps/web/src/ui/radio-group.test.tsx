@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Label } from "./label.js";
-import { RadioGroup, RadioGroupItem, RadioGroupRow } from "./radio-group.js";
+import { Label } from "./label.tsx";
+import { RadioGroup, RadioGroupItem, RadioGroupRow } from "./radio-group.tsx";
 
 describe("RadioGroup", () => {
   test("点击选项切换选中并回传值", async () => {

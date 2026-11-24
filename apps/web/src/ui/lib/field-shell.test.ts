@@ -4,7 +4,7 @@ import {
   FIELD_SUFFIX_TRIGGER_CLASS,
   FLOATING_FIELD_SHELL_CLASS,
   fieldShellVariants,
-} from "./field-shell.js";
+} from "./field-shell.ts";
 
 describe("field-shell", () => {
   test("默认井使用输入井 token 与聚焦边", () => {

@@ -13,13 +13,13 @@ import { useState, type ReactNode, type Ref } from "react";
 import { Pressable, Text, View, type TextInputInstance, type TextInputProps } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { typeRamp } from "../../../platform/theme/typeRamp.generated";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { motionDurations, motionEasings } from "../../foundation/motionTokens";
-import { RAD } from "../../foundation/radius";
-import { Icon } from "../../primitives/icon/Icon";
-import { Input } from "../../primitives/input/Input";
-import { numericDoneLabel } from "../../primitives/input/numericKeyboardAccessory";
+import { typeRamp } from "../../../platform/theme/typeRamp.generated.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { motionDurations, motionEasings } from "../../foundation/motionTokens.ts";
+import { RAD } from "../../foundation/radius.ts";
+import { Icon } from "../../primitives/icon/Icon.tsx";
+import { Input } from "../../primitives/input/Input.tsx";
+import { numericDoneLabel } from "../../primitives/input/numericKeyboardAccessory.ts";
 
 export type FieldSize = "md" | "sm" | "ticket" | "auth";
 

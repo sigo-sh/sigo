@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SORT_ARROW_ICON, sortDirectionLabel } from "./sortDirection";
+import { SORT_ARROW_ICON, sortDirectionLabel } from "./sortDirection.ts";
 
 describe("sortDirection", () => {
   it("升降序各对应上下箭头与读屏名", () => {

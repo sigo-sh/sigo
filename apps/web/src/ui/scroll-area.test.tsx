@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ScrollArea } from "./scroll-area.js";
+import { ScrollArea } from "./scroll-area.tsx";
 
 describe("ScrollArea", () => {
   it("在可聚焦 viewport 内渲染内容", () => {

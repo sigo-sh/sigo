@@ -1,4 +1,4 @@
-export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion.js";
+export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion.tsx";
 export {
   AlertDialog,
   AlertDialogAction,
@@ -13,12 +13,12 @@ export {
   AlertDialogTitle,
   AlertDialogTrigger,
   confirm,
-} from "./alert-dialog.js";
-export type { ConfirmOptions } from "./alert-dialog.js";
-export { Alert, AlertDescription, AlertTitle } from "./alert.js";
-export type { AlertProps } from "./alert.js";
-export { AspectRatio } from "./aspect-ratio.js";
-export { AutoHeight } from "./auto-height.js";
+} from "./alert-dialog.tsx";
+export type { ConfirmOptions } from "./alert-dialog.tsx";
+export { Alert, AlertDescription, AlertTitle } from "./alert.tsx";
+export type { AlertProps } from "./alert.tsx";
+export { AspectRatio } from "./aspect-ratio.tsx";
+export { AutoHeight } from "./auto-height.tsx";
 export {
   Avatar,
   AvatarBadge,
@@ -26,8 +26,8 @@ export {
   AvatarGroup,
   AvatarGroupCount,
   AvatarImage,
-} from "./avatar.js";
-export { Badge, badgeVariants } from "./badge.js";
+} from "./avatar.tsx";
+export { Badge, badgeVariants } from "./badge.tsx";
 export {
   Breadcrumb,
   BreadcrumbEllipsis,
@@ -36,15 +36,15 @@ export {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "./breadcrumb.js";
-export { Button, buttonVariants } from "./button.js";
+} from "./breadcrumb.tsx";
+export { Button, buttonVariants } from "./button.tsx";
 export {
   ButtonGroup,
   ButtonGroupSeparator,
   ButtonGroupText,
   buttonGroupVariants,
-} from "./button-group.js";
-export { Calendar, CalendarDayButton } from "./calendar.js";
+} from "./button-group.tsx";
+export { Calendar, CalendarDayButton } from "./calendar.tsx";
 export {
   Card,
   CardAction,
@@ -53,15 +53,15 @@ export {
   CardFooter,
   CardHeader,
   CardTitle,
-} from "./card.js";
+} from "./card.tsx";
 export {
   Carousel,
   CarouselContent,
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
-} from "./carousel.js";
-export type { CarouselApi } from "./carousel.js";
+} from "./carousel.tsx";
+export type { CarouselApi } from "./carousel.tsx";
 export {
   ChartContainer,
   ChartLegend,
@@ -69,10 +69,10 @@ export {
   ChartStyle,
   ChartTooltip,
   ChartTooltipContent,
-} from "./chart.js";
-export type { ChartConfig } from "./chart.js";
-export { Checkbox, checkboxVariants } from "./checkbox.js";
-export { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible.js";
+} from "./chart.tsx";
+export type { ChartConfig } from "./chart.tsx";
+export { Checkbox, checkboxVariants } from "./checkbox.tsx";
+export { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible.tsx";
 export {
   Command,
   CommandDialog,
@@ -83,7 +83,7 @@ export {
   CommandList,
   CommandSeparator,
   CommandShortcut,
-} from "./command.js";
+} from "./command.tsx";
 export {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -100,19 +100,19 @@ export {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
-} from "./context-menu.js";
+} from "./context-menu.tsx";
 export {
   DatePicker,
   DateRangePicker,
   DatePickerFooter,
   DatePickerShortcuts,
-} from "./date-picker/index.js";
+} from "./date-picker/index.ts";
 export type {
   DatePickerProps,
   DateRange,
   DateRangePickerProps,
   ShortcutItem,
-} from "./date-picker/index.js";
+} from "./date-picker/index.ts";
 export {
   Dialog,
   DialogClose,
@@ -124,9 +124,9 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
-} from "./dialog.js";
-export type { DialogContentProps, DialogSize } from "./dialog.js";
-export { DirectionProvider, useDirection } from "./direction.js";
+} from "./dialog.tsx";
+export type { DialogContentProps, DialogSize } from "./dialog.tsx";
+export { DirectionProvider, useDirection } from "./direction.tsx";
 export {
   Drawer,
   DrawerClose,
@@ -138,7 +138,7 @@ export {
   DrawerPortal,
   DrawerTitle,
   DrawerTrigger,
-} from "./drawer.js";
+} from "./drawer.tsx";
 export {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -155,7 +155,7 @@ export {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "./dropdown-menu.js";
+} from "./dropdown-menu.tsx";
 export {
   Empty,
   EmptyContent,
@@ -163,7 +163,7 @@ export {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "./empty.js";
+} from "./empty.tsx";
 export {
   Field,
   FieldContent,
@@ -175,7 +175,7 @@ export {
   FieldSeparator,
   FieldSet,
   FieldTitle,
-} from "./field.js";
+} from "./field.tsx";
 export {
   FlatAlertDialogContent,
   FlatBadge,
@@ -188,7 +188,7 @@ export {
   FlatSelectTrigger,
   FlatTabsList,
   FlatToggleGroup,
-} from "./flat.js";
+} from "./flat.tsx";
 export {
   Form,
   FormControl,
@@ -198,12 +198,12 @@ export {
   FormLabel,
   FormMessage,
   useFormField,
-} from "./form.js";
-export { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card.js";
-export { Icon } from "./icon.js";
-export type { IconProps } from "./icon.js";
-export { Input, inputVariants } from "./input.js";
-export type { InputProps } from "./input.js";
+} from "./form.tsx";
+export { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card.tsx";
+export { Icon } from "./icon.tsx";
+export type { IconProps } from "./icon.tsx";
+export { Input, inputVariants } from "./input.tsx";
+export type { InputProps } from "./input.tsx";
 export {
   InputGroup,
   InputGroupAddon,
@@ -211,8 +211,8 @@ export {
   InputGroupInput,
   InputGroupText,
   InputGroupTextarea,
-} from "./input-group.js";
-export { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "./input-otp.js";
+} from "./input-group.tsx";
+export { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "./input-otp.tsx";
 export {
   Item,
   ItemActions,
@@ -224,9 +224,9 @@ export {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
-} from "./item.js";
-export { Kbd, KbdGroup } from "./kbd.js";
-export { Label } from "./label.js";
+} from "./item.tsx";
+export { Kbd, KbdGroup } from "./kbd.tsx";
+export { Label } from "./label.tsx";
 export {
   Menubar,
   MenubarCheckboxItem,
@@ -244,9 +244,9 @@ export {
   MenubarSubContent,
   MenubarSubTrigger,
   MenubarTrigger,
-} from "./menubar.js";
-export { createModalStackStore, modalStackStore } from "./modal-stack-store.js";
-export { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "./native-select.js";
+} from "./menubar.tsx";
+export { createModalStackStore, modalStackStore } from "./modal-stack-store.ts";
+export { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "./native-select.tsx";
 export {
   NavigationMenu,
   NavigationMenuContent,
@@ -257,9 +257,9 @@ export {
   NavigationMenuTrigger,
   NavigationMenuViewport,
   navigationMenuTriggerStyle,
-} from "./navigation-menu.js";
-export { NumberField, SuffixDivider } from "./number-field.js";
-export type { NumberFieldProps } from "./number-field.js";
+} from "./navigation-menu.tsx";
+export { NumberField, SuffixDivider } from "./number-field.tsx";
+export type { NumberFieldProps } from "./number-field.tsx";
 export {
   Pagination,
   PaginationContent,
@@ -269,7 +269,7 @@ export {
   PaginationNext,
   PaginationPrevious,
   PaginationRoot,
-} from "./pagination.js";
+} from "./pagination.tsx";
 export {
   Popover,
   PopoverAnchor,
@@ -279,15 +279,15 @@ export {
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
-} from "./popover.js";
-export { PortalContainerProvider, portalScopeId, usePortalContainer } from "./portal-container.js";
-export { Progress } from "./progress.js";
-export { RadioGroup, RadioGroupItem, RadioGroupRow } from "./radio-group.js";
-export { RatioSlider } from "./ratio-slider.js";
-export type { RatioSliderProps } from "./ratio-slider.js";
-export { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./resizable.js";
-export { ScrollArea, ScrollBar } from "./scroll-area.js";
-export { SegmentedToggleGroup, SegmentedToggleGroupItem } from "./segmented-toggle-group.js";
+} from "./popover.tsx";
+export { PortalContainerProvider, portalScopeId, usePortalContainer } from "./portal-container.tsx";
+export { Progress } from "./progress.tsx";
+export { RadioGroup, RadioGroupItem, RadioGroupRow } from "./radio-group.tsx";
+export { RatioSlider } from "./ratio-slider.tsx";
+export type { RatioSliderProps } from "./ratio-slider.tsx";
+export { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./resizable.tsx";
+export { ScrollArea, ScrollBar } from "./scroll-area.tsx";
+export { SegmentedToggleGroup, SegmentedToggleGroupItem } from "./segmented-toggle-group.tsx";
 export {
   Select,
   SelectContent,
@@ -300,9 +300,9 @@ export {
   SelectTrigger,
   SelectValue,
   selectTriggerVariants,
-} from "./select.js";
-export type { SelectOption, SelectProps } from "./select.js";
-export { Separator } from "./separator.js";
+} from "./select.tsx";
+export type { SelectOption, SelectProps } from "./select.tsx";
+export { Separator } from "./separator.tsx";
 export {
   Sheet,
   SheetBody,
@@ -313,7 +313,7 @@ export {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "./sheet.js";
+} from "./sheet.tsx";
 export {
   Sidebar,
   SidebarContent,
@@ -339,20 +339,24 @@ export {
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,
-} from "./sidebar.js";
-export { Skeleton } from "./skeleton.js";
-export { Slider } from "./slider.js";
-export type { SliderProps } from "./slider.js";
-export { toast, Toaster } from "./sonner.js";
-export { Spinner } from "./spinner.js";
-export { submitToast } from "./submit-toast.js";
-export type { SubmitToastOptions, SubmitToastResolution, SubmitToastTone } from "./submit-toast.js";
-export { Switch } from "./switch.js";
-export type { SwitchProps } from "./switch.js";
-export { Tabs, TabsContent, TabsList, TabsTrigger, tabsListVariants } from "./tabs.js";
-export { Textarea } from "./textarea.js";
-export { Toggle, toggleVariants } from "./toggle.js";
-export { ToggleGroup, ToggleGroupItem } from "./toggle-group.js";
+} from "./sidebar.tsx";
+export { Skeleton } from "./skeleton.tsx";
+export { Slider } from "./slider.tsx";
+export type { SliderProps } from "./slider.tsx";
+export { toast, Toaster } from "./sonner.tsx";
+export { Spinner } from "./spinner.tsx";
+export { submitToast } from "./submit-toast.tsx";
+export type {
+  SubmitToastOptions,
+  SubmitToastResolution,
+  SubmitToastTone,
+} from "./submit-toast.tsx";
+export { Switch } from "./switch.tsx";
+export type { SwitchProps } from "./switch.tsx";
+export { Tabs, TabsContent, TabsList, TabsTrigger, tabsListVariants } from "./tabs.tsx";
+export { Textarea } from "./textarea.tsx";
+export { Toggle, toggleVariants } from "./toggle.tsx";
+export { ToggleGroup, ToggleGroupItem } from "./toggle-group.tsx";
 export {
   Tooltip,
   TooltipContent,
@@ -360,8 +364,8 @@ export {
   TooltipProvider,
   TooltipTitle,
   TooltipTrigger,
-} from "./tooltip.js";
-export type { TooltipContentProps } from "./tooltip.js";
+} from "./tooltip.tsx";
+export type { TooltipContentProps } from "./tooltip.tsx";
 
 // 模式组件：无领域逻辑的组合件。
 export {
@@ -380,7 +384,7 @@ export {
   SettingsSection,
   StatTile,
   StatTileGroup,
-} from "./patterns/index.js";
+} from "./patterns/index.ts";
 export type {
   DataTableCardCollapse,
   DataTableCellProps,
@@ -398,7 +402,7 @@ export type {
   SettingsRowProps,
   SettingsSectionProps,
   StatTileProps,
-} from "./patterns/index.js";
+} from "./patterns/index.ts";
 
 // 图表：recharts 封装与纯 SVG 图元。
 export {
@@ -408,7 +412,7 @@ export {
   LineChart,
   RingChart,
   TrendChart,
-} from "./chart/index.js";
+} from "./chart/index.ts";
 export type {
   AreaChartProps,
   AreaSeriesConfig,
@@ -419,25 +423,25 @@ export type {
   LineSeriesConfig,
   RingChartProps,
   TrendChartProps,
-} from "./chart/index.js";
+} from "./chart/index.ts";
 export {
   AXIS_STYLE,
   CHART_COLORS,
   GRID_STYLE,
   TOOLTIP_STYLE,
   getAreaGradientStops,
-} from "./chart/index.js";
+} from "./chart/index.ts";
 
 // 通用 hook：只在 web 壳内使用。
-export { useCloseDialogOnRouteChange } from "./hooks/use-close-dialog-on-route-change.js";
-export { useDraggable } from "./hooks/use-draggable.js";
-export { useIsCompactViewport } from "./hooks/use-is-compact-viewport.js";
-export { useMediaQuery } from "./hooks/use-media-query.js";
-export { useIsMobile } from "./hooks/use-mobile.js";
-export { useResizableHeight } from "./hooks/use-resizable-height.js";
-export { useResizableWidth } from "./hooks/use-resizable-width.js";
+export { useCloseDialogOnRouteChange } from "./hooks/use-close-dialog-on-route-change.ts";
+export { useDraggable } from "./hooks/use-draggable.ts";
+export { useIsCompactViewport } from "./hooks/use-is-compact-viewport.ts";
+export { useMediaQuery } from "./hooks/use-media-query.ts";
+export { useIsMobile } from "./hooks/use-mobile.ts";
+export { useResizableHeight } from "./hooks/use-resizable-height.ts";
+export { useResizableWidth } from "./hooks/use-resizable-width.ts";
 
-export { downloadCsv } from "./lib/csv.js";
+export { downloadCsv } from "./lib/csv.ts";
 export {
   FIELD_SUFFIX_TRIGGER_CLASS,
   FLOATING_FIELD_INPUT_CLASS,
@@ -445,8 +449,8 @@ export {
   FLOATING_FIELD_LABEL_UP_CLASS,
   FLOATING_FIELD_SHELL_CLASS,
   fieldShellVariants,
-} from "./lib/field-shell.js";
-export type { FieldShellVariants } from "./lib/field-shell.js";
+} from "./lib/field-shell.ts";
+export type { FieldShellVariants } from "./lib/field-shell.ts";
 export {
   diffInsertedChunk,
   formatForDisplay,
@@ -455,15 +459,15 @@ export {
   readInsertionHint,
   rejectEdit,
   sanitizeNumberInput,
-} from "./lib/number-input.js";
+} from "./lib/number-input.ts";
 export type {
   EditInsertionHint,
   NumberInputParse,
   NumberInputRejection,
   NumberInputRules,
-} from "./lib/number-input.js";
-export { cn } from "./lib/utils.js";
-export { keepOpenOnToastInteraction, TOASTER_SELECTOR } from "./lib/toast-layer.js";
+} from "./lib/number-input.ts";
+export { cn } from "./lib/utils.ts";
+export { keepOpenOnToastInteraction, TOASTER_SELECTOR } from "./lib/toast-layer.ts";
 export {
   OVERLAY_ANIMATION_CLASS,
   OVERLAY_CHECK_ICON_CLASS,
@@ -476,8 +480,8 @@ export {
   OVERLAY_SEPARATOR_CLASS,
   OVERLAY_SUB_TRIGGER_CLASS,
   overlayContentVariants,
-} from "./lib/overlay-shell.js";
-export type { OverlayContentVariants } from "./lib/overlay-shell.js";
+} from "./lib/overlay-shell.ts";
+export type { OverlayContentVariants } from "./lib/overlay-shell.ts";
 
 // 动画不从这里导出：避免主入口把 `motion` 拉进首屏 bundle。
 // 消费方从 `./ui/motion/index.js` 取 `m` / `LazyMotion` / `motionDuration` 等。

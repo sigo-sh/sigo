@@ -3,13 +3,13 @@ import { Text } from "react-native";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { supportsLiquidGlass } from "./foundation/liquidGlass";
-import { ContentScrollAnchor } from "./infra/content-scroll-anchor/ContentScrollAnchor";
-import { DrawerEdgeHost } from "./infra/drawer-edge/DrawerEdgeHost";
-import { Screen } from "./infra/screen/Screen";
-import { GlassBackdrop } from "./primitives/glass-backdrop/GlassBackdrop";
-import { GlassIconButton } from "./primitives/glass-icon-button/GlassIconButton";
-import { HeaderCapsuleButton } from "./primitives/header-capsule-button/HeaderCapsuleButton";
+import { supportsLiquidGlass } from "./foundation/liquidGlass.ts";
+import { ContentScrollAnchor } from "./infra/content-scroll-anchor/ContentScrollAnchor.tsx";
+import { DrawerEdgeHost } from "./infra/drawer-edge/DrawerEdgeHost.tsx";
+import { Screen } from "./infra/screen/Screen.tsx";
+import { GlassBackdrop } from "./primitives/glass-backdrop/GlassBackdrop.tsx";
+import { GlassIconButton } from "./primitives/glass-icon-button/GlassIconButton.tsx";
+import { HeaderCapsuleButton } from "./primitives/header-capsule-button/HeaderCapsuleButton.tsx";
 
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
@@ -19,7 +19,7 @@ vi.mock("react-native", () => ({
     absoluteFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   },
 }));
-vi.mock("../platform/theme/useThemeColors", () => ({
+vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
     foreground: "#ffffff",
     primaryForeground: "#000000",

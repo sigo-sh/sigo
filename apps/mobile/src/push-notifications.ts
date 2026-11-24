@@ -21,7 +21,7 @@ import {
 import { WHEN_UNLOCKED_THIS_DEVICE_ONLY, getItemAsync, setItemAsync } from "expo-secure-store";
 import { Platform } from "react-native";
 
-import { registerPush } from "./environment-api";
+import { registerPush } from "./environment-api.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const keySlot = (id: string) => `herdbeat.push-key.${id}`;

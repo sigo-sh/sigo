@@ -1,10 +1,10 @@
 // 终态失败卡：断网图标 + 红字说明 + 可选提示语 + 重试（带在途态）。
 import { Text, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { Card } from "../../primitives/card/Card";
-import { Icon } from "../../primitives/icon/Icon";
-import { RetryRow } from "../retry-row/RetryRow";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { Card } from "../../primitives/card/Card.tsx";
+import { Icon } from "../../primitives/icon/Icon.tsx";
+import { RetryRow } from "../retry-row/RetryRow.tsx";
 
 type ErrorCardVariant = "plain" | "card";
 

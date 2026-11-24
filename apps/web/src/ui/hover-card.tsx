@@ -3,9 +3,9 @@
 import { HoverCard as HoverCardPrimitive } from "radix-ui";
 import * as React from "react";
 
-import { OVERLAY_ANIMATION_CLASS, overlayContentVariants } from "./lib/overlay-shell.js";
-import { cn } from "./lib/utils.js";
-import { usePortalContainer } from "./portal-container.js";
+import { OVERLAY_ANIMATION_CLASS, overlayContentVariants } from "./lib/overlay-shell.ts";
+import { cn } from "./lib/utils.ts";
+import { usePortalContainer } from "./portal-container.tsx";
 
 function HoverCard({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
   return <HoverCardPrimitive.Root data-slot="hover-card" {...props} />;

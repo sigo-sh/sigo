@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPageMounted, pageHeightAtPosition, pagerBoxHeight } from "./tabPagerMath";
+import { isPageMounted, pageHeightAtPosition, pagerBoxHeight } from "./tabPagerMath.ts";
 
 describe("pageHeightAtPosition", () => {
   it("整数位 = 该页实测高；中途线性插值", () => {

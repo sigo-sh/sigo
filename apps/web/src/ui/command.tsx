@@ -2,9 +2,9 @@ import { Command as CommandPrimitive } from "cmdk";
 import { SearchIcon } from "lucide-react";
 import * as React from "react";
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog.js";
-import { OVERLAY_ITEM_BASE_CLASS } from "./lib/overlay-shell.js";
-import { cn } from "./lib/utils.js";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog.tsx";
+import { OVERLAY_ITEM_BASE_CLASS } from "./lib/overlay-shell.ts";
+import { cn } from "./lib/utils.ts";
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (

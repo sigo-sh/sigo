@@ -9,7 +9,7 @@ import {
 import { linkEnvironment, listEnvironmentLinks } from "@herdbeat/relay/server";
 import { DurableObject } from "cloudflare:workers";
 
-import { openDatabase } from "./database.js";
+import { openDatabase } from "./database.ts";
 
 interface Env {
   ACCOUNT_RELAY: DurableObjectNamespace<AccountRelay>;

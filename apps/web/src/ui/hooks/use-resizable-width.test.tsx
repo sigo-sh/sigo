@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { useResizableWidth } from "./use-resizable-width.js";
+import { useResizableWidth } from "./use-resizable-width.ts";
 
 interface Props {
   readonly value: string | null;

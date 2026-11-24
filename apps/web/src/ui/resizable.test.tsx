@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./resizable.js";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./resizable.tsx";
 
 describe("Resizable", () => {
   it("分组、面板与分隔条按可访问分隔语义渲染", () => {

@@ -10,12 +10,12 @@ import {
 } from "@herdbeat/terminals/contract";
 import ky from "ky";
 
-import { desktopWorkbench } from "./desktop-workbench.js";
-import { loadDeviceKey, signChallenge } from "./device-key.js";
-import { environmentKey, relayOrigin, remoteEnvironment } from "./relay-route.js";
+import { desktopWorkbench } from "./desktop-workbench.ts";
+import { loadDeviceKey, signChallenge } from "./device-key.ts";
+import { environmentKey, relayOrigin, remoteEnvironment } from "./relay-route.ts";
 
 function remoteFetch(relay: URL, environment: string, pin: string): typeof fetch {
-  const transport = import("./relay-api.js").then(({ createRelayFetch }) =>
+  const transport = import("./relay-api.ts").then(({ createRelayFetch }) =>
     createRelayFetch(relay, environment, pin),
   );
   return async (input, init) => (await transport)(input, init);

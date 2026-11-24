@@ -3,8 +3,8 @@
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
-import { usePortalContainer } from "./portal-container.js";
+import { cn } from "./lib/utils.ts";
+import { usePortalContainer } from "./portal-container.tsx";
 
 function TooltipProvider({
   delayDuration = 0,

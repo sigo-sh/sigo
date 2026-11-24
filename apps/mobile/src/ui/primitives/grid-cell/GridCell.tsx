@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { toneClass, type TextTone } from "../../foundation/toneClass";
+import { toneClass, type TextTone } from "../../foundation/toneClass.ts";
 
 /** 值文本的语义色：不传 = 主文字色；`neutral` = 三级弱化色（零值 / 无数据）。 */
 export type GridCellTone = TextTone;

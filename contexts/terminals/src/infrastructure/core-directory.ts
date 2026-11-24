@@ -4,7 +4,7 @@ import {
   coreDirectorySchema,
   type TerminalDirectory,
   type TerminalReference,
-} from "../contract.js";
+} from "../contract.ts";
 
 export class TerminalUnavailable extends Error {}
 

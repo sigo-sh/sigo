@@ -8,8 +8,8 @@ import {
 import { useState, type ComponentProps, type ReactElement } from "react";
 import { Pressable, View } from "react-native";
 
-import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost";
-import type { ContextMenuAction } from "./ContextMenu";
+import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost.tsx";
+import type { ContextMenuAction } from "./ContextMenu.tsx";
 
 interface IosContextMenuProps<K extends string> {
   readonly title: string;

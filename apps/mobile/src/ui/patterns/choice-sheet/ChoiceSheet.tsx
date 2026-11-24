@@ -3,12 +3,12 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { toneClass, type TextTone } from "../../foundation/toneClass";
-import { sheetBodyListMaxHeight } from "../../infra/sheet/nativeSheetMetrics";
-import { SheetScrollView } from "../../infra/sheet/SheetScrollView";
-import { Icon } from "../../primitives/icon/Icon";
-import { SheetHeader } from "../sheet-header/SheetHeader";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { toneClass, type TextTone } from "../../foundation/toneClass.ts";
+import { sheetBodyListMaxHeight } from "../../infra/sheet/nativeSheetMetrics.ts";
+import { SheetScrollView } from "../../infra/sheet/SheetScrollView.tsx";
+import { Icon } from "../../primitives/icon/Icon.tsx";
+import { SheetHeader } from "../sheet-header/SheetHeader.tsx";
 
 export interface ChoiceOption<T extends string> {
   readonly value: T;

@@ -2,11 +2,11 @@
 // iOS 26+ 由 metro 取 `GlassIconButton.ios.tsx` 的系统玻璃按钮。
 import { Pressable } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { hitSlopFor } from "../../foundation/hitTarget";
-import type { IconName } from "../../foundation/iconName";
-import { capsule } from "../../foundation/radius";
-import { Icon } from "../icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { hitSlopFor } from "../../foundation/hitTarget.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { capsule } from "../../foundation/radius.ts";
+import { Icon } from "../icon/Icon.tsx";
 
 interface GlassIconButtonProps {
   readonly name: IconName;

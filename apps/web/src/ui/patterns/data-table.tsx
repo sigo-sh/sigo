@@ -2,8 +2,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown } from "lucide-react";
 import * as React from "react";
 
-import { useIsMobile } from "../hooks/use-mobile.js";
-import { cn } from "../lib/utils.js";
+import { useIsMobile } from "../hooks/use-mobile.ts";
+import { cn } from "../lib/utils.ts";
 
 interface DataTableColumn<T> {
   id: string;

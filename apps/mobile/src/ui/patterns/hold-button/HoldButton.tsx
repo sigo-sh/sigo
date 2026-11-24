@@ -8,10 +8,10 @@ import { useEffect, useEffectEvent, useState, type ComponentProps } from "react"
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { BUTTON_SIZE_HEIGHT } from "../../foundation/buttonSize";
-import { motionEasings } from "../../foundation/motionTokens";
-import { capsule } from "../../foundation/radius";
-import { Button } from "../../primitives/button/Button";
+import { BUTTON_SIZE_HEIGHT } from "../../foundation/buttonSize.ts";
+import { motionEasings } from "../../foundation/motionTokens.ts";
+import { capsule } from "../../foundation/radius.ts";
+import { Button } from "../../primitives/button/Button.tsx";
 
 /** 长按确认时长（ms）；调用方可用 `duration` 覆盖。 */
 const HOLD_DURATION_MS = 900;

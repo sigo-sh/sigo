@@ -8,7 +8,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "./empty.js";
+} from "./empty.tsx";
 
 describe("Empty", () => {
   it("标题、说明与动作组成一个居中空态", () => {

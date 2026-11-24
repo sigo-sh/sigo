@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { EmptyState } from "./empty-state.js";
+import { EmptyState } from "./empty-state.tsx";
 
 describe("EmptyState", () => {
   it("一句说明 + 可选动作；图标是装饰，不进无障碍树", () => {

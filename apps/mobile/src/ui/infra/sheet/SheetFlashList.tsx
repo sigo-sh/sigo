@@ -1,8 +1,8 @@
 // 原生 sheet 内的虚拟化长列表门（配 `<Sheet size="large">` 用）。
 // FlashList v2 的 ref 暴露 `getNativeScrollRef()`，登记成原生 sheet 的 scrollable 后
 // 列表到顶继续下拉即关 sheet。底安全区由原生 `contentInsetAdjustment="automatic"` 补。
-import { FlashList, type FlashListProps, type FlashListRef } from "../flash-list/FlashList";
-import { useClaimSheetScrollable } from "./useClaimSheetScrollable";
+import { FlashList, type FlashListProps, type FlashListRef } from "../flash-list/FlashList.ts";
+import { useClaimSheetScrollable } from "./useClaimSheetScrollable.ts";
 
 export interface SheetFlashListProps<T> extends FlashListProps<T> {
   /**

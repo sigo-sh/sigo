@@ -4,20 +4,25 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import * as React from "react";
 import type { DateRange } from "react-day-picker";
 
-import { Button } from "../button.js";
-import { Calendar } from "../calendar.js";
-import { cn } from "../lib/utils.js";
-import { DatePickerFooter } from "./datePickerActions.js";
-import { DatePickerDayButton, DatePickerPanel, MonthGrid, YearGrid } from "./datePickerCalendar.js";
+import { Button } from "../button.tsx";
+import { Calendar } from "../calendar.tsx";
+import { cn } from "../lib/utils.ts";
+import { DatePickerFooter } from "./datePickerActions.tsx";
+import {
+  DatePickerDayButton,
+  DatePickerPanel,
+  MonthGrid,
+  YearGrid,
+} from "./datePickerCalendar.tsx";
 import {
   buildDisabledMatcher,
   buildMonthLabels,
   darkCalendarClassNames,
   handleKeyboardActivation,
   POPOVER_CONTENT_CLASS,
-} from "./datePickerShared.js";
-import type { ShortcutItem } from "./datePickerShared.js";
-import { useDatePickerView } from "./useDatePickerView.js";
+} from "./datePickerShared.ts";
+import type { ShortcutItem } from "./datePickerShared.ts";
+import { useDatePickerView } from "./useDatePickerView.ts";
 
 export interface DateRangePickerProps {
   value?: DateRange | undefined;

@@ -2,10 +2,10 @@
 // Herdbeat 版不引入 Berth 的 IconHero / SwiftUI ContentUnavailableView，双端同一份 JS 版式。
 import { Text, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import type { IconName } from "../../foundation/iconName";
-import { Button } from "../../primitives/button/Button";
-import { Icon } from "../../primitives/icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { Button } from "../../primitives/button/Button.tsx";
+import { Icon } from "../../primitives/icon/Icon.tsx";
 
 export interface EmptyStateAction {
   readonly label: string;

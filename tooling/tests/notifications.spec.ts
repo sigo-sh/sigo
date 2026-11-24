@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-import { runCompanion } from "./companion-fixture.js";
+import { runCompanion } from "./companion-fixture.ts";
 
 function deviceAt(request: APIRequestContext, currentOrigin: () => string) {
   const { publicKey, privateKey } = generateKeyPairSync("ec", {

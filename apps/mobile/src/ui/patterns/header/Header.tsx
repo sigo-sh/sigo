@@ -4,9 +4,9 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import type { IconName } from "../../foundation/iconName";
-import { IconButton } from "../../primitives/icon-button/IconButton";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { IconButton } from "../../primitives/icon-button/IconButton.tsx";
 
 export interface HeaderBarIcon {
   readonly name: IconName;

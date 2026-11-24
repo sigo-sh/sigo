@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import QRCodeStyled from "react-native-qrcode-styled";
 
-import { RAD } from "../../foundation/radius";
+import { RAD } from "../../foundation/radius.ts";
 
 // 二维码识别约束，不是品牌 / 装饰色。
 const QR_SURFACE = "#FFFFFF";

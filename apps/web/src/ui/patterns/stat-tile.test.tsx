@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { StatTile, StatTileGroup } from "./stat-tile.js";
+import { StatTile, StatTileGroup } from "./stat-tile.tsx";
 
 describe("StatTile", () => {
   it("标签是术语、大数与副值是它的定义", () => {

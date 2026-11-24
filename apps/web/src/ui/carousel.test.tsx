@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Carousel, CarouselNext, CarouselPrevious } from "./carousel.js";
+import { Carousel, CarouselNext, CarouselPrevious } from "./carousel.tsx";
 
 const emblaMock = vi.hoisted(() => {
   type CarouselEvent = "select" | "reInit";

@@ -9,8 +9,8 @@ import type {
   TerminalControlEvent,
   TerminalGrid,
   TerminalReference,
-} from "../contract.js";
-import { findLiveTerminal } from "../infrastructure/core-directory.js";
+} from "../contract.ts";
+import { findLiveTerminal } from "../infrastructure/core-directory.ts";
 
 type ActiveViewer = Awaited<ReturnType<Awaited<ReturnType<typeof findLiveTerminal>>["openActive"]>>;
 

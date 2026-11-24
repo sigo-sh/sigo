@@ -2,7 +2,7 @@
 // 空态、文案式加载、读失败 + 重试共用；fill 撑满父容器给整屏级。
 import { Text, View } from "react-native";
 
-import { RetryRow } from "../retry-row/RetryRow";
+import { RetryRow } from "../retry-row/RetryRow.tsx";
 
 type StatePanelSize = "md" | "sm";
 type StatePanelTone = "neutral" | "destructive";

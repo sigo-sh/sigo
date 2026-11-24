@@ -1,8 +1,8 @@
 // 转圈的唯一出处；颜色只按 tone 取主题色，调用点不传色值。
 import { ActivityIndicator } from "react-native";
 
-import type { ThemePalette } from "../../../platform/theme/palette";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
+import type { ThemePalette } from "../../../platform/theme/palette.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 
 export type SpinnerTone = "accent" | "neutral";
 

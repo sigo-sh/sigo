@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { toneClass } from "./toneClass";
+import { toneClass } from "./toneClass.ts";
 
 test("tone 映射到通用状态色", () => {
   assert.equal(toneClass("success"), "text-success");

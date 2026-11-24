@@ -3,9 +3,9 @@
 import type { ReactElement } from "react";
 import { Pressable } from "react-native";
 
-import { Sheet } from "../../infra/sheet/Sheet";
-import { useSheet } from "../../infra/sheet/useSheet";
-import { ChoiceSheet } from "../choice-sheet/ChoiceSheet";
+import { Sheet } from "../../infra/sheet/Sheet.tsx";
+import { useSheet } from "../../infra/sheet/useSheet.ts";
+import { ChoiceSheet } from "../choice-sheet/ChoiceSheet.tsx";
 
 export interface ActionMenuAction<K extends string> {
   readonly key: K;

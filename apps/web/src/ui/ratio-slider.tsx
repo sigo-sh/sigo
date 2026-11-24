@@ -1,5 +1,5 @@
-import { cn } from "./lib/utils.js";
-import { Slider } from "./slider.js";
+import { cn } from "./lib/utils.ts";
+import { Slider } from "./slider.tsx";
 
 const MIN = 0;
 const MAX = 100;

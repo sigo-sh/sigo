@@ -2,9 +2,9 @@
 // iOS 26+ 走系统玻璃圆；旧系统 / Android 退回 36×36 无底圆形直箭头 JS 件（hitSlop 补到 44）。
 import { Platform } from "react-native";
 
-import { supportsLiquidGlass } from "../../foundation/liquidGlass";
-import { GlassIconButton } from "../../primitives/glass-icon-button/GlassIconButton";
-import { IconButton } from "../../primitives/icon-button/IconButton";
+import { supportsLiquidGlass } from "../../foundation/liquidGlass.ts";
+import { GlassIconButton } from "../../primitives/glass-icon-button/GlassIconButton.tsx";
+import { IconButton } from "../../primitives/icon-button/IconButton.tsx";
 
 interface BackButtonProps {
   onPress?: (() => void) | undefined;

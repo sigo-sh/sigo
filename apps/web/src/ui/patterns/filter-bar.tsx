@@ -1,7 +1,7 @@
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
 import type * as React from "react";
 
-import { cn } from "../lib/utils.js";
+import { cn } from "../lib/utils.ts";
 
 interface FilterBarProps extends Omit<React.ComponentProps<"div">, "onChange"> {
   /** 当前筛选值（恒有一个选中，再点已选中项不会清空） */

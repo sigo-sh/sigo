@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BLOCKIE_GRID, computeBlockie, oklchToRgb } from "./blockieMath";
+import { BLOCKIE_GRID, computeBlockie, oklchToRgb } from "./blockieMath.ts";
 
 const ADDR_A = "0x0f47b8d0a1c2e3f4a5b6c7d8e9f0a1b2c3d4e5f6";
 const ADDR_B = "0x7fea1234567890abcdef1234567890abcdef1234";

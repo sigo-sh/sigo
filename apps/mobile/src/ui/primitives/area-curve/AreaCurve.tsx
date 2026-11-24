@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 
-import { areaCurvePoints, pointsToAreaPath, pointsToPolyline } from "./areaCurveMath";
+import { areaCurvePoints, pointsToAreaPath, pointsToPolyline } from "./areaCurveMath.ts";
 
 interface AreaCurveProps {
   /** 图表数值序列。 */

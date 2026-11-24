@@ -5,7 +5,7 @@ import {
   isEditAcceptable,
   isInsertedChunkAcceptable,
   sanitizeNumberInput,
-} from "./number-input.js";
+} from "./number-input.ts";
 
 describe("number-input", () => {
   test("sanitizeNumberInput 只留合法编辑态", () => {

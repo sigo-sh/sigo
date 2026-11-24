@@ -1,5 +1,5 @@
 // 排序方向与箭头字形 / 读屏名（`SortControl` / `SortHeader` 共用）。
-import type { IconName } from "../../foundation/iconName";
+import type { IconName } from "../../foundation/iconName.ts";
 
 /** 排序方向。 */
 export type SortDirection = "asc" | "desc";

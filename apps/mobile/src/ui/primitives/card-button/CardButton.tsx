@@ -2,14 +2,14 @@
 // 两档 `size`：md = 卡底满宽动作行（放在 flex-row 容器里均分宽）· sm = 卡头小按钮。
 import { Pressable, Text } from "react-native";
 
-import type { ThemePalette } from "../../../platform/theme/palette";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { BUTTON_SIZE_HEIGHT } from "../../foundation/buttonSize";
-import { verticalHitSlop } from "../../foundation/hitTarget";
-import type { IconName } from "../../foundation/iconName";
-import { capsuleShape } from "../../foundation/radius";
-import { Icon } from "../icon/Icon";
-import { OnFillSpinner } from "../spinner/Spinner";
+import type { ThemePalette } from "../../../platform/theme/palette.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { BUTTON_SIZE_HEIGHT } from "../../foundation/buttonSize.ts";
+import { verticalHitSlop } from "../../foundation/hitTarget.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { capsuleShape } from "../../foundation/radius.ts";
+import { Icon } from "../icon/Icon.tsx";
+import { OnFillSpinner } from "../spinner/Spinner.tsx";
 
 export type CardButtonSize = "md" | "sm";
 /** 不传 = 次要文字色；`destructive` = 删除 / 终止类动作。 */

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { PageHeader } from "./page-header.js";
+import { PageHeader } from "./page-header.tsx";
 
 describe("PageHeader", () => {
   it("标题是页面唯一的 h1，动作与副行都在页头 banner 内", () => {

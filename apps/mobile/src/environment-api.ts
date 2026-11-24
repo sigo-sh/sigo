@@ -23,7 +23,7 @@ import { getRandomBytesAsync, digestStringAsync, CryptoDigestAlgorithm } from "e
 import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "expo-secure-store";
 import { fetch } from "expo/fetch";
 
-import type { TerminalLink } from "./terminal-link";
+import type { TerminalLink } from "./terminal-link.ts";
 
 export class EnvironmentError extends Error {
   readonly status: number;

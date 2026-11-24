@@ -4,9 +4,9 @@
 import type { ReactElement } from "react";
 import { Pressable } from "react-native";
 
-import { Sheet } from "../../infra/sheet/Sheet";
-import { useSheet } from "../../infra/sheet/useSheet";
-import { ChoiceSheet, type ChoiceOption } from "../choice-sheet/ChoiceSheet";
+import { Sheet } from "../../infra/sheet/Sheet.tsx";
+import { useSheet } from "../../infra/sheet/useSheet.ts";
+import { ChoiceSheet, type ChoiceOption } from "../choice-sheet/ChoiceSheet.tsx";
 
 /** 菜单项：只有标签——系统菜单行装不下 ChoiceSheet 那种说明句。 */
 export type MenuOption<T extends string> = Pick<ChoiceOption<T>, "value" | "label" | "testID">;

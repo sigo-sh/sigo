@@ -6,9 +6,9 @@ import type { ReactNode } from "react";
 import { Pressable, Text, TextInput, View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { surfaceFade } from "../../foundation/surfaceFade";
-import { Icon } from "../../primitives/icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { surfaceFade } from "../../foundation/surfaceFade.ts";
+import { Icon } from "../../primitives/icon/Icon.tsx";
 
 /** 无 home indicator（或键盘弹起时宿主扣掉安全区）时的最小底距。 */
 const MIN_BOTTOM = 12;

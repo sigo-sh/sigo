@@ -5,10 +5,10 @@
 import type { ReactNode } from "react";
 import { Pressable, Text } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { verticalHitSlop } from "../../foundation/hitTarget";
-import type { IconName } from "../../foundation/iconName";
-import { Icon } from "../icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { verticalHitSlop } from "../../foundation/hitTarget.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { Icon } from "../icon/Icon.tsx";
 
 type ChipVariant = "filter" | "suggestion";
 

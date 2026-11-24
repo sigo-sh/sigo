@@ -6,7 +6,7 @@ import {
 } from "@herdbeat/terminals/contract";
 import { HTTPError } from "ky";
 
-import { sendTerminalCommand } from "./environment-api.js";
+import { sendTerminalCommand } from "./environment-api.ts";
 
 export type CommandResult = "accepted" | "unsent" | "unknown";
 

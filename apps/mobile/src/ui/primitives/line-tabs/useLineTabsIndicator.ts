@@ -17,7 +17,7 @@ import {
   type SharedValue,
 } from "react-native-reanimated";
 
-import { motionDurations } from "../../foundation/motionTokens";
+import { motionDurations } from "../../foundation/motionTokens.ts";
 import {
   contentExtent,
   indicatorAtPosition,
@@ -26,7 +26,7 @@ import {
   sameOrderedMetrics,
   scrollOffsetToReveal,
   type LineTabMetrics,
-} from "./lineTabsMath";
+} from "./lineTabsMath.ts";
 
 const INDICATOR_TIMING = { duration: motionDurations.indicator };
 

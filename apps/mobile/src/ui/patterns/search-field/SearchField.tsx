@@ -10,11 +10,11 @@
 import type { ReactNode } from "react";
 import { Pressable, View, type TextInputProps } from "react-native";
 
-import { iosMetrics } from "../../../platform/theme/shape.generated";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { capsuleShape } from "../../foundation/radius";
-import { Icon } from "../../primitives/icon/Icon";
-import { Input } from "../../primitives/input/Input";
+import { iosMetrics } from "../../../platform/theme/shape.generated.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { capsuleShape } from "../../foundation/radius.ts";
+import { Icon } from "../../primitives/icon/Icon.tsx";
+import { Input } from "../../primitives/input/Input.tsx";
 
 // 44pt 搜索框：胶囊，高度与圆角同源。
 const SEARCH_BOX_SHAPE = capsuleShape(iosMetrics["search-field"]);

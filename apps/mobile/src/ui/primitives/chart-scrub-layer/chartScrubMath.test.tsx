@@ -7,7 +7,7 @@ import {
   scrubValueAt,
   stackReadoutY,
   stackReadoutYByAnchor,
-} from "./chartScrubMath";
+} from "./chartScrubMath.ts";
 
 const points = [{ x: 0 }, { x: 30 }, { x: 60 }, { x: 90 }];
 

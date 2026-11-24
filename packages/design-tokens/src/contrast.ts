@@ -2,7 +2,7 @@
  * 对比度元数据：文字类 token 声明自己画在哪些面、按什么角色量阈值。
  * 通用对比度闸会枚举 mode × token × 承载面断言。
  */
-import type { Mode, Platform } from "./modes.js";
+import type { Mode, Platform } from "./modes.ts";
 
 /**
  * WCAG 2.x：正文 4.5:1；大字 / 图标 / 控件边界 3:1。

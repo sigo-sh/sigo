@@ -2,7 +2,7 @@
 // Image / 裸 URL 打开：链接是带 onPress 的 Text，点开交给壳。
 import { Text, View } from "react-native";
 
-import type { Entity, RichBlock, RichInline, RichText as RichTextAst } from "./chatTypes";
+import type { Entity, RichBlock, RichInline, RichText as RichTextAst } from "./chatTypes.ts";
 
 type Tone = "mine" | "theirs";
 

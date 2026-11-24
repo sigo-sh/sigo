@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Toggle } from "./toggle.js";
+import { Toggle } from "./toggle.tsx";
 
 describe("Toggle", () => {
   test("点击切换 aria-pressed", async () => {

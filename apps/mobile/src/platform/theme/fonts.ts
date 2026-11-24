@@ -11,7 +11,7 @@ import JetBrainsMono_600SemiBold from "@expo-google-fonts/jetbrains-mono/600Semi
 import JetBrainsMono_700Bold from "@expo-google-fonts/jetbrains-mono/700Bold/JetBrainsMono_700Bold.ttf";
 import { useFonts } from "expo-font";
 
-import { FONT_FAMILY } from "./fontFamily";
+import { FONT_FAMILY } from "./fontFamily.ts";
 
 export function useAppFonts(): boolean {
   const [loaded, error] = useFonts({

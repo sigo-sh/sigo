@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Label } from "./label.js";
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "./native-select.js";
+import { Label } from "./label.tsx";
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "./native-select.tsx";
 
 describe("NativeSelect", () => {
   test("label 关联原生 select 并回传选中值", async () => {

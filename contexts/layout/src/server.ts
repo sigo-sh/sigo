@@ -7,7 +7,7 @@ import {
   type LayoutIntent,
   type LayoutNode,
   type LayoutSnapshot,
-} from "./contract.js";
+} from "./contract.ts";
 
 const DOCUMENT = "herdr-app";
 

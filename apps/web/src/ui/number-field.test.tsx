@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 
-import { rejectEdit } from "./lib/number-input.js";
-import { NumberField } from "./number-field.js";
+import { rejectEdit } from "./lib/number-input.ts";
+import { NumberField } from "./number-field.tsx";
 
 describe("NumberField", () => {
   test("否决非法编辑时保留受控值并关联可访问错误", () => {

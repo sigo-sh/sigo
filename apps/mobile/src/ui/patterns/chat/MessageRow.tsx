@@ -5,15 +5,15 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { SwipeActions } from "../../infra/swipe-actions/SwipeActions";
-import { Button } from "../../primitives/button/Button";
-import { Bubble } from "./Bubble";
-import { CardSlot } from "./CardSlot";
-import { hasMenuActions } from "./chatActions";
-import type { ChatAction, ChatAttachment, ChatMessageView, Entity } from "./chatTypes";
-import { ReactionBar } from "./ReactionBar";
-import { ReplyQuote } from "./ReplyPreview";
-import { RichText } from "./RichText";
+import { SwipeActions } from "../../infra/swipe-actions/SwipeActions.tsx";
+import { Button } from "../../primitives/button/Button.tsx";
+import { Bubble } from "./Bubble.tsx";
+import { CardSlot } from "./CardSlot.tsx";
+import { hasMenuActions } from "./chatActions.ts";
+import type { ChatAction, ChatAttachment, ChatMessageView, Entity } from "./chatTypes.ts";
+import { ReactionBar } from "./ReactionBar.tsx";
+import { ReplyQuote } from "./ReplyPreview.tsx";
+import { RichText } from "./RichText.tsx";
 
 /**
  * 内容块 key：消息内容只追加、不重排，用块内容签名；

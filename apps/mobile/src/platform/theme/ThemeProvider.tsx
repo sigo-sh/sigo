@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { useColorScheme, View } from "react-native";
 
-import { paletteFor } from "./palette";
-import { resolveTheme } from "./themePreference";
-import { ThemeContext } from "./themeState";
-import { themeVarStyles } from "./themeVarStyles";
+import { paletteFor } from "./palette.ts";
+import { resolveTheme } from "./themePreference.ts";
+import { ThemeContext } from "./themeState.ts";
+import { themeVarStyles } from "./themeVarStyles.ts";
 
 /**
  * 主题根：把 OS appearance 解析成 dark / light，并给子树打上对应档的 CSS 变量。

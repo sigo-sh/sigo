@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import type * as React from "react";
 import { describe, expect, it } from "vitest";
 
-import { ListRow, ListRowGroup } from "./list-row.js";
+import { ListRow, ListRowGroup } from "./list-row.tsx";
 
 function Link({ children, ...props }: React.ComponentProps<"a">) {
   return <a {...props}>{children}</a>;

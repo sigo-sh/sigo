@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { cn } from "../lib/utils.js";
+import { cn } from "../lib/utils.ts";
 
 interface PanelProps extends Omit<React.ComponentProps<"section">, "title"> {
   /** 标题栏标题（`title` 600，h2）；不传则无标题栏 */

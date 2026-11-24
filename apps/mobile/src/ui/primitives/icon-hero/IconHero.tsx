@@ -2,10 +2,10 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
-import type { ThemePalette } from "../../../platform/theme/palette";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import type { IconName } from "../../foundation/iconName";
-import { Icon } from "../icon/Icon";
+import type { ThemePalette } from "../../../platform/theme/palette.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { Icon } from "../icon/Icon.tsx";
 
 /**
  * tone 决定图标块底色与图标色：

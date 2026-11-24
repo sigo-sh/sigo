@@ -5,8 +5,8 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { linkEnvironment, listEnvironmentLinks, MAX_ENVIRONMENTS } from "@herdbeat/relay/server";
 import { Miniflare } from "miniflare";
 
-import { openDatabase, type Database } from "../src/database.js";
-import { applyMigrations } from "./d1.js";
+import { openDatabase, type Database } from "../src/database.ts";
+import { applyMigrations } from "./d1.ts";
 
 const key = (seed: string) => seed.padEnd(87, "k");
 

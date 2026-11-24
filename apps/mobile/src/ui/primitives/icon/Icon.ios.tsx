@@ -2,8 +2,8 @@
 // Android 与测试解析到同目录 Icon.tsx。
 import { SymbolView } from "expo-symbols";
 
-import { ICON_SF_SYMBOLS } from "../../foundation/iconName";
-import type { IconProps } from "./iconProps";
+import { ICON_SF_SYMBOLS } from "../../foundation/iconName.ts";
+import type { IconProps } from "./iconProps.ts";
 
 export function Icon({
   name,

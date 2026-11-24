@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { Gesture } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue, type SharedValue } from "react-native-reanimated";
 
-import { clampPercent, positionToPercent, snapToNotch } from "./percentSliderMath";
+import { clampPercent, positionToPercent, snapToNotch } from "./percentSliderMath.ts";
 
 interface PercentSliderInteractionInput {
   readonly value: number;

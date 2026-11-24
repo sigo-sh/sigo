@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { Panel } from "./panel.js";
+import { Panel } from "./panel.tsx";
 
 describe("Panel", () => {
   it("有标题时成为以标题为名的 region，动作在标题栏里", () => {

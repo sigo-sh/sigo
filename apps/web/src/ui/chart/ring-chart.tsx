@@ -1,7 +1,7 @@
 import * as React from "react";
 
-import { cn } from "../lib/utils.js";
-import { CHART_COLORS } from "./theme.js";
+import { cn } from "../lib/utils.ts";
+import { CHART_COLORS } from "./theme.ts";
 
 interface RingChartProps {
   /** 0–1 之间的进度值 */

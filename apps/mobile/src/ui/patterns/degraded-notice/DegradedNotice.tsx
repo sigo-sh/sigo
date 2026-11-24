@@ -1,9 +1,9 @@
 // 降级提示：一行「图标 + 说明 + 重试」，内容照常在，只是有一部分没刷上 / 暂不可用。
 import { Text, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { Icon } from "../../primitives/icon/Icon";
-import { RetryRow } from "../retry-row/RetryRow";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { Icon } from "../../primitives/icon/Icon.tsx";
+import { RetryRow } from "../retry-row/RetryRow.tsx";
 
 interface DegradedNoticeProps {
   readonly testID: string;

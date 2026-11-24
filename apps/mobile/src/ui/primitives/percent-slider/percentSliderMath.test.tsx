@@ -8,7 +8,7 @@ import {
   PERCENT_NOTCHES,
   positionToPercent,
   snapToNotch,
-} from "./percentSliderMath";
+} from "./percentSliderMath.ts";
 
 describe("positionToPercent — px → 百分比", () => {
   // 轨道：width=200，gestureX 相对轨道左缘（原点 0）→ 每 2px = 1%。

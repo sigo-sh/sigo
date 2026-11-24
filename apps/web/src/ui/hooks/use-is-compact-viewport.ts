@@ -1,4 +1,4 @@
-import { useMediaQuery } from "./use-media-query.js";
+import { useMediaQuery } from "./use-media-query.ts";
 
 /** 窄视口断点：≤1000px 时弹窗在居中 Dialog 与贴底 Drawer 间切换。 */
 export const COMPACT_VIEWPORT_MAX_WIDTH = 1000;

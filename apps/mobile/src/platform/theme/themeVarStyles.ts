@@ -2,9 +2,9 @@
 // 两档各建一次，切换主题只是换根 View 的 style 引用。
 import { vars } from "nativewind";
 
-import { generatedPalettes } from "./palette.generated";
-import type { ResolvedTheme } from "./themePreference";
-import { toThemeVars } from "./themeVars";
+import { generatedPalettes } from "./palette.generated.ts";
+import type { ResolvedTheme } from "./themePreference.ts";
+import { toThemeVars } from "./themeVars.ts";
 
 export const themeVarStyles: Record<ResolvedTheme, ReturnType<typeof vars>> = {
   dark: vars(toThemeVars(generatedPalettes.dark)),

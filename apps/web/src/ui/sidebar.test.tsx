@@ -8,7 +8,7 @@ import {
   SidebarMenuSkeleton,
   SidebarProvider,
   SidebarTrigger,
-} from "./sidebar.js";
+} from "./sidebar.tsx";
 
 function sidebarState() {
   return document.querySelector('[data-slot="sidebar"]')?.getAttribute("data-state");

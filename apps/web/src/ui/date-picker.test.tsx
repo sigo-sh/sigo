@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { DatePicker, DatePickerShortcuts, DateRangePicker } from "./date-picker/index.js";
+import { DatePicker, DatePickerShortcuts, DateRangePicker } from "./date-picker/index.ts";
 
 const JANUARY_15 = new Date(2026, 0, 15);
 

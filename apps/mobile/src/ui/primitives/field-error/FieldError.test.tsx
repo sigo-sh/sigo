@@ -2,7 +2,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { FieldError } from "./FieldError";
+import { FieldError } from "./FieldError.tsx";
 
 vi.mock("react-native", () => ({ Text: "Text" }));
 

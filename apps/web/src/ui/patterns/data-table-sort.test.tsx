@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { DataTableSortButton, dataTableAriaSort } from "./data-table.js";
+import { DataTableSortButton, dataTableAriaSort } from "./data-table.tsx";
 
 describe("DataTableSortButton", () => {
   it("aria-sort 只标当前排序列", () => {

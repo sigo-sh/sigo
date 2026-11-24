@@ -1,7 +1,7 @@
 import { Slot } from "radix-ui";
 import * as React from "react";
 
-import { cn } from "../lib/utils.js";
+import { cn } from "../lib/utils.ts";
 
 interface SettingsSectionProps extends Omit<React.ComponentProps<"section">, "title"> {
   /** 小节标题（`title` 600，h2） */

@@ -3,10 +3,10 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { TextareaField } from "./TextareaField";
+import { TextareaField } from "./TextareaField.tsx";
 
 vi.mock("react-native", () => ({ Text: "Text", TextInput: "TextInput", View: "View" }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ text3: "#6b7280" }),
 }));
 

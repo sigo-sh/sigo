@@ -9,9 +9,9 @@ import { View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { clampPercent, PERCENT_NOTCHES } from "./percentSliderMath";
-import { usePercentSliderInteraction } from "./usePercentSliderInteraction";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { clampPercent, PERCENT_NOTCHES } from "./percentSliderMath.ts";
+import { usePercentSliderInteraction } from "./usePercentSliderInteraction.ts";
 
 interface PercentSliderProps {
   /** 当前百分比 [0,100]（受控）。 */

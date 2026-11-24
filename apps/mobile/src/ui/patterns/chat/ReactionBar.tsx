@@ -1,7 +1,7 @@
 // 消息下的表情聚合条：点一个 = 加 / 取消同款；不能回应时只展示。
 import { Pressable, Text, View } from "react-native";
 
-import type { ChatReaction } from "./chatTypes";
+import type { ChatReaction } from "./chatTypes.ts";
 
 export function ReactionBar({
   reactions,

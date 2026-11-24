@@ -2,9 +2,9 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { toneClass, type TextTone } from "../../foundation/toneClass";
-import { Icon } from "../icon/Icon";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { toneClass, type TextTone } from "../../foundation/toneClass.ts";
+import { Icon } from "../icon/Icon.tsx";
 
 /** 数值的语义色：不传 = 前景色；`neutral` = 三级弱化色（无值 / 恒弱化 / 不可用）。 */
 export type RowTone = TextTone;

@@ -10,7 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
-import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost";
+import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost.tsx";
 
 interface HeaderCapsuleButtonProps {
   readonly accessibilityLabel: string;

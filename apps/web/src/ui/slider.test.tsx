@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Slider } from "./slider.js";
+import { Slider } from "./slider.tsx";
 
 describe("Slider", () => {
   test("键盘方向键调整值并回传", async () => {

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { DataTable } from "./data-table.js";
+import { DataTable } from "./data-table.tsx";
 
 // jsdom 无布局，窗口为空；换成固定窗口验证「只渲染窗口内的行 + 上下占位」的接线。
 vi.mock("@tanstack/react-virtual", () => ({

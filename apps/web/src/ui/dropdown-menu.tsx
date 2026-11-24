@@ -15,9 +15,9 @@ import {
   OVERLAY_SEPARATOR_CLASS,
   OVERLAY_SUB_TRIGGER_CLASS,
   overlayContentVariants,
-} from "./lib/overlay-shell.js";
-import { cn } from "./lib/utils.js";
-import { usePortalContainer } from "./portal-container.js";
+} from "./lib/overlay-shell.ts";
+import { cn } from "./lib/utils.ts";
+import { usePortalContainer } from "./portal-container.tsx";
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;

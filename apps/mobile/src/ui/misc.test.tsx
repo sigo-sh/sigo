@@ -2,13 +2,13 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { BackButton } from "./patterns/back-button/BackButton";
-import { InfoSheet } from "./patterns/info-sheet/InfoSheet";
-import { LoadMoreButton } from "./patterns/load-more-button/LoadMoreButton";
-import { SettingsGroup } from "./patterns/settings-group/SettingsGroup";
-import { SettingsRow } from "./patterns/settings-row/SettingsRow";
-import { SheetHeader } from "./patterns/sheet-header/SheetHeader";
-import { SkeletonList } from "./patterns/skeleton-list/SkeletonList";
+import { BackButton } from "./patterns/back-button/BackButton.tsx";
+import { InfoSheet } from "./patterns/info-sheet/InfoSheet.tsx";
+import { LoadMoreButton } from "./patterns/load-more-button/LoadMoreButton.tsx";
+import { SettingsGroup } from "./patterns/settings-group/SettingsGroup.tsx";
+import { SettingsRow } from "./patterns/settings-row/SettingsRow.tsx";
+import { SheetHeader } from "./patterns/sheet-header/SheetHeader.tsx";
+import { SkeletonList } from "./patterns/skeleton-list/SkeletonList.tsx";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -23,9 +23,9 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
 vi.mock("react-native-reanimated", async () =>
-  (await import("../test/reanimated")).createReanimatedMock(),
+  (await import("../test/reanimated.ts")).createReanimatedMock(),
 );
-vi.mock("../platform/theme/useThemeColors", () => ({
+vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
     background: "#000000",
     foreground: "#ffffff",

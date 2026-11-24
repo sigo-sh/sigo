@@ -2,11 +2,11 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { Checkbox } from "./Checkbox";
+import { Checkbox } from "./Checkbox.tsx";
 
 vi.mock("react-native", () => ({ View: "View" }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
-vi.mock("../../../platform/theme/useThemeColors", () => ({
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ primaryForeground: "#ON_PRIMARY" }),
 }));
 

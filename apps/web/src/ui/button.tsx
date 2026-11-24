@@ -2,8 +2,8 @@ import type { ButtonSize, ButtonVariant } from "@herdbeat/design-tokens";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
-import { Spinner } from "./spinner.js";
+import { cn } from "./lib/utils.ts";
+import { Spinner } from "./spinner.tsx";
 
 function ButtonSpinner() {
   return <Spinner className="size-4" />;

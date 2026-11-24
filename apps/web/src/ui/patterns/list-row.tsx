@@ -1,7 +1,7 @@
 import { Slot } from "radix-ui";
 import type * as React from "react";
 
-import { cn } from "../lib/utils.js";
+import { cn } from "../lib/utils.ts";
 
 /**
  * 列表行的容器：描边 + `container` 圆角、内边距 4，行圆角同心 10 − 4 = 6（`control`）。

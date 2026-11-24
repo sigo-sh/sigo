@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { Calendar } from "./calendar.js";
+import { Calendar } from "./calendar.tsx";
 
 const JANUARY_2026 = new Date(2026, 0, 1);
 

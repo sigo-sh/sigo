@@ -1,7 +1,7 @@
 /**
  * 规则层：派生函数与非颜色刻度。两壳从这里取数，而不是各自写死。
  */
-import { absent, type ModeValues } from "./modes.js";
+import { absent, type ModeValues } from "./modes.ts";
 
 /**
  * 圆角三类（对齐 iOS 27）：

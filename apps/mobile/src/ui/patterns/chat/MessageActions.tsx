@@ -4,10 +4,10 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import type { IconName } from "../../foundation/iconName";
-import { Icon } from "../../primitives/icon/Icon";
-import type { ChatAction, ChatReaction } from "./chatTypes";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import type { IconName } from "../../foundation/iconName.ts";
+import { Icon } from "../../primitives/icon/Icon.tsx";
+import type { ChatAction, ChatReaction } from "./chatTypes.ts";
 
 /** 完整表情面板 = 系统表情键盘：一个只收首个表情字符的输入框，输入即反应并收起 sheet。 */
 export function firstEmojiOf(text: string): string | null {

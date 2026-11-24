@@ -2,10 +2,10 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View, type PressableProps } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { toneClass } from "../../foundation/toneClass";
-import { Icon } from "../../primitives/icon/Icon";
-import { Menu, type MenuOption } from "../menu/Menu";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { toneClass } from "../../foundation/toneClass.ts";
+import { Icon } from "../../primitives/icon/Icon.tsx";
+import { Menu, type MenuOption } from "../menu/Menu.tsx";
 
 /** 右侧 pull-down 菜单：触发件 = 当前档标签 + 上下箭头。 */
 export interface SettingsRowMenu<T extends string> {

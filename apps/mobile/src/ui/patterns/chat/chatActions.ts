@@ -1,5 +1,5 @@
 // 菜单里会出现的操作：`retry` 走气泡下的状态行，不进菜单。
-import type { ChatAction } from "./chatTypes";
+import type { ChatAction } from "./chatTypes.ts";
 
 export const CHAT_MENU_ACTIONS: readonly ChatAction[] = [
   "copy",

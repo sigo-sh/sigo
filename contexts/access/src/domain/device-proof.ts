@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 
-import { proofMessage, type DeviceProof, type ProofPurpose } from "../contract.js";
+import { proofMessage, type DeviceProof, type ProofPurpose } from "../contract.ts";
 
 export function identifyDevice(purpose: ProofPurpose, proof: DeviceProof): string | undefined {
   try {

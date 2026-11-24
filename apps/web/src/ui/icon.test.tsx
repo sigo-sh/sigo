@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { Star } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
-import { Icon } from "./icon.js";
+import { Icon } from "./icon.tsx";
 
 describe("Icon", () => {
   it("接受 SVG 组件并透传 aria-label", () => {

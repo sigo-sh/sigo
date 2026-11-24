@@ -3,7 +3,11 @@
 import { useId } from "react";
 import Svg, { Defs, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 
-import { areaCurvePoints, pointsToAreaPath, pointsToPolyline } from "../area-curve/areaCurveMath";
+import {
+  areaCurvePoints,
+  pointsToAreaPath,
+  pointsToPolyline,
+} from "../area-curve/areaCurveMath.ts";
 
 interface SparklineProps {
   /** 图表数值序列。 */

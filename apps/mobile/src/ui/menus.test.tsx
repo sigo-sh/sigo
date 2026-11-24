@@ -3,11 +3,11 @@ import { Text } from "react-native";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeSheetFake } from "../test/trueSheetFake";
-import { ActionMenu } from "./patterns/action-menu/ActionMenu";
-import { ChoiceSheet } from "./patterns/choice-sheet/ChoiceSheet";
-import { ContextMenu } from "./patterns/context-menu/ContextMenu";
-import { Menu } from "./patterns/menu/Menu";
+import { nativeSheetFake } from "../test/trueSheetFake.ts";
+import { ActionMenu } from "./patterns/action-menu/ActionMenu.tsx";
+import { ChoiceSheet } from "./patterns/choice-sheet/ChoiceSheet.tsx";
+import { ContextMenu } from "./patterns/context-menu/ContextMenu.tsx";
+import { Menu } from "./patterns/menu/Menu.tsx";
 
 vi.mock("react-native", () => ({
   Platform: { OS: "android" },
@@ -20,7 +20,7 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
-vi.mock("../platform/theme/useThemeColors", () => ({
+vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ background: "#000000", primary: "#ffffff", text3: "#999999" }),
 }));
 

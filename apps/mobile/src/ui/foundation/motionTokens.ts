@@ -7,7 +7,7 @@ import { cubicBezier } from "react-native-reanimated";
 import {
   generatedMotionDurations as D,
   generatedMotionEasings as E,
-} from "../../platform/theme/motion.generated";
+} from "../../platform/theme/motion.generated.ts";
 
 export const motionDurations = {
   /** 远端 logo 交叉淡入（expo-image transition） */

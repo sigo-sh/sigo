@@ -3,8 +3,8 @@
  */
 import type { ComponentProps } from "react";
 
-import { cn } from "./lib/utils.js";
-import { ToggleGroup, ToggleGroupItem } from "./toggle-group.js";
+import { cn } from "./lib/utils.ts";
+import { ToggleGroup, ToggleGroupItem } from "./toggle-group.tsx";
 
 export function SegmentedToggleGroup({ className, ...props }: ComponentProps<typeof ToggleGroup>) {
   return (

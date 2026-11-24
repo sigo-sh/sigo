@@ -3,10 +3,10 @@
 // 容器（底色 / 圆角 / 内边距）归调用方。
 import { Pressable, Text } from "react-native";
 
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { useCopy } from "../../infra/use-copy/useCopy";
-import { Icon } from "../icon/Icon";
-import { checksumAddress } from "./addressFormat";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { useCopy } from "../../infra/use-copy/useCopy.ts";
+import { Icon } from "../icon/Icon.tsx";
+import { checksumAddress } from "./addressFormat.ts";
 
 /** `0x` + 首 4 位 / 末 4 位 = 短地址 `0x6098…4012` 露出的那几位。 */
 const HEAD_LENGTH = 6;

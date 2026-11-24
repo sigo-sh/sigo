@@ -10,8 +10,8 @@ import {
   YAxis,
 } from "recharts";
 
-import { cn } from "../lib/utils.js";
-import { AXIS_STYLE, CHART_COLORS, GRID_STYLE, TOOLTIP_STYLE } from "./theme.js";
+import { cn } from "../lib/utils.ts";
+import { AXIS_STYLE, CHART_COLORS, GRID_STYLE, TOOLTIP_STYLE } from "./theme.ts";
 
 interface BarChartProps {
   data: Record<string, unknown>[];

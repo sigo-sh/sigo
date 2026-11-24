@@ -2,11 +2,11 @@ import { act, useEffect, type ComponentType, type ReactElement, type ReactNode }
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeSheetFake } from "../test/trueSheetFake";
-import { Sheet } from "./infra/sheet/Sheet";
-import { SheetScrollView } from "./infra/sheet/SheetScrollView";
-import type { SheetController, SheetOutcome } from "./infra/sheet/sheetSession";
-import { useSheet, useSheetWith } from "./infra/sheet/useSheet";
+import { nativeSheetFake } from "../test/trueSheetFake.ts";
+import { Sheet } from "./infra/sheet/Sheet.tsx";
+import { SheetScrollView } from "./infra/sheet/SheetScrollView.tsx";
+import type { SheetController, SheetOutcome } from "./infra/sheet/sheetSession.ts";
+import { useSheet, useSheetWith } from "./infra/sheet/useSheet.ts";
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
@@ -19,7 +19,7 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
-vi.mock("../platform/theme/useThemeColors", () => ({
+vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({ background: "#000000" }),
 }));
 

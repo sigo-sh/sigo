@@ -3,8 +3,8 @@
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { Card } from "../../primitives/card/Card";
-import { SettingsRow, type SettingsRowProps } from "../settings-row/SettingsRow";
+import { Card } from "../../primitives/card/Card.tsx";
+import { SettingsRow, type SettingsRowProps } from "../settings-row/SettingsRow.tsx";
 
 interface SettingsGroupProps {
   title?: ReactNode;

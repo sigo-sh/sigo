@@ -3,7 +3,7 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
+import { cn } from "./lib/utils.ts";
 
 // 浮层面与行的样式来自 overlay 契约；Herdbeat 先在本文件内联，等 HERD-17 迁入完整浮层组件后复用它。
 const OVERLAY_CONTENT_CLASS =

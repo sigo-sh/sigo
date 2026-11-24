@@ -1,8 +1,8 @@
 import { MAX_TERMINAL_INPUT_BYTES } from "@herdbeat/terminals/contract";
 import { useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
-import { Button, Label, Textarea } from "./ui/index.js";
-import type { CommandResult } from "./viewer-commands.js";
+import { Button, Label, Textarea } from "./ui/index.ts";
+import type { CommandResult } from "./viewer-commands.ts";
 
 // 每个 UTF-16 单元最多占 3 个 UTF-8 字节，额外预留一个回车。
 const MAX_DRAFT_LENGTH = Math.floor((MAX_TERMINAL_INPUT_BYTES - 1) / 3);

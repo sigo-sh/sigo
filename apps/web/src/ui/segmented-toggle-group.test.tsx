@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { SegmentedToggleGroup, SegmentedToggleGroupItem } from "./segmented-toggle-group.js";
+import { SegmentedToggleGroup, SegmentedToggleGroupItem } from "./segmented-toggle-group.tsx";
 
 describe("SegmentedToggleGroup", () => {
   test("分段切换选中项", async () => {

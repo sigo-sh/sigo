@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-import { cn } from "../lib/utils.js";
+import { cn } from "../lib/utils.ts";
 
 interface PageHeaderProps extends Omit<React.ComponentProps<"header">, "title"> {
   /** 页面标题：渲染为页面唯一的 h1（`title-lg` 600） */

@@ -22,14 +22,14 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { EnvironmentError, pairDevice } from "./environment-api";
-import { InboxScreen } from "./inbox";
-import { useAppFonts } from "./platform/theme/fonts";
-import { ThemeProvider } from "./platform/theme/ThemeProvider";
-import { useThemeColors } from "./platform/theme/useThemeColors";
-import { decodePush } from "./push-notifications";
-import { openTerminalLink, type TerminalLink } from "./terminal-link";
-import { TerminalObserver } from "./terminal-observer";
+import { EnvironmentError, pairDevice } from "./environment-api.ts";
+import { InboxScreen } from "./inbox.tsx";
+import { useAppFonts } from "./platform/theme/fonts.ts";
+import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
+import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { decodePush } from "./push-notifications.ts";
+import { openTerminalLink, type TerminalLink } from "./terminal-link.ts";
+import { TerminalObserver } from "./terminal-observer.tsx";
 import {
   Button,
   Callout,
@@ -41,7 +41,7 @@ import {
   Header,
   Tag,
   useConfirmDestructive,
-} from "./ui";
+} from "./ui/index.ts";
 
 function TerminalScreen({
   link,

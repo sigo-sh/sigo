@@ -3,17 +3,17 @@ import { Text } from "react-native";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { CardButton } from "./card-button/CardButton";
-import { GridCell } from "./grid-cell/GridCell";
-import { IconHero } from "./icon-hero/IconHero";
-import { Inset } from "./inset/Inset";
-import { KeyedFadeIn } from "./keyed-fade-in/KeyedFadeIn";
-import { ListEmpty } from "./list-empty/ListEmpty";
-import { Row } from "./row/Row";
-import { SectionTitle } from "./section-title/SectionTitle";
-import { SortControl } from "./sort-control/SortControl";
-import { SortHeader } from "./sort-header/SortHeader";
-import { Stat } from "./stat/Stat";
+import { CardButton } from "./card-button/CardButton.tsx";
+import { GridCell } from "./grid-cell/GridCell.tsx";
+import { IconHero } from "./icon-hero/IconHero.tsx";
+import { Inset } from "./inset/Inset.tsx";
+import { KeyedFadeIn } from "./keyed-fade-in/KeyedFadeIn.tsx";
+import { ListEmpty } from "./list-empty/ListEmpty.tsx";
+import { Row } from "./row/Row.tsx";
+import { SectionTitle } from "./section-title/SectionTitle.tsx";
+import { SortControl } from "./sort-control/SortControl.tsx";
+import { SortHeader } from "./sort-header/SortHeader.tsx";
+import { Stat } from "./stat/Stat.tsx";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -28,7 +28,7 @@ vi.mock("react-native-reanimated", () => ({
   FadeIn: { duration: (duration: number) => ({ name: "FadeIn", duration }) },
   cubicBezier: () => "ease",
 }));
-vi.mock("../../platform/theme/useThemeColors", () => ({
+vi.mock("../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
     mutedForeground: "#MUTED",
     text3: "#TEXT3",

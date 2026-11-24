@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { DataTable, type DataTableColumn } from "./data-table.js";
+import { DataTable, type DataTableColumn } from "./data-table.tsx";
 
 interface Terminal {
   name: string;

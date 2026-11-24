@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { AlertDialog } from "./alert-dialog.js";
-import { Dialog, DialogTrigger } from "./dialog.js";
+import { AlertDialog } from "./alert-dialog.tsx";
+import { Dialog, DialogTrigger } from "./dialog.tsx";
 import {
   FlatAlertDialogContent,
   FlatBadge,
@@ -13,10 +13,10 @@ import {
   FlatNumberField,
   FlatTabsList,
   FlatToggleGroup,
-} from "./flat.js";
-import { InputGroupInput } from "./input-group.js";
-import { Tabs, TabsTrigger } from "./tabs.js";
-import { ToggleGroupItem } from "./toggle-group.js";
+} from "./flat.tsx";
+import { InputGroupInput } from "./input-group.tsx";
+import { Tabs, TabsTrigger } from "./tabs.tsx";
+import { ToggleGroupItem } from "./toggle-group.tsx";
 
 describe("flat wrappers", () => {
   it("FlatButton 保留按钮行为并压成 12 / 400 扁平静排", async () => {

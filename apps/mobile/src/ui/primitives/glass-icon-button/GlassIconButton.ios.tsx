@@ -14,10 +14,10 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 
-import { iosMetrics } from "../../../platform/theme/shape.generated";
-import { useThemeColors } from "../../../platform/theme/useThemeColors";
-import { ICON_SF_SYMBOLS, type IconName } from "../../foundation/iconName";
-import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost";
+import { iosMetrics } from "../../../platform/theme/shape.generated.ts";
+import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { ICON_SF_SYMBOLS, type IconName } from "../../foundation/iconName.ts";
+import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost.tsx";
 
 const GLASS_LABEL_PAD = 7;
 const LABEL_FRAME = iosMetrics["bar-button"] - 2 * GLASS_LABEL_PAD;

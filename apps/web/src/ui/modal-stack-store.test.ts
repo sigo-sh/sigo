@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { createModalStackStore } from "./modal-stack-store.js";
+import { createModalStackStore } from "./modal-stack-store.ts";
 
 describe("modal stack store", () => {
   test("按登记顺序发布快照，栈顶是最后登记项", () => {

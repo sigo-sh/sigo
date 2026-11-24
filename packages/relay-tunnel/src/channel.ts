@@ -1,6 +1,6 @@
 import { Aes128Gcm, CipherSuite, DhkemP256HkdfSha256, HkdfSha256 } from "@hpke/core";
 
-import { MAX_TUNNEL_FRAME } from "./limits.js";
+import { MAX_TUNNEL_FRAME } from "./limits.ts";
 
 const suite = new CipherSuite({
   kem: new DhkemP256HkdfSha256(),

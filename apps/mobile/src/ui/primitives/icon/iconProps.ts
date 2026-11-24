@@ -1,7 +1,7 @@
 // Icon 两份平台实现共用的 props 契约。
 import type { StyleProp, ViewStyle } from "react-native";
 
-import type { IconName } from "../../foundation/iconName";
+import type { IconName } from "../../foundation/iconName.ts";
 
 export interface IconProps {
   readonly name: IconName;

@@ -2,8 +2,8 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
-import { Button } from "../../primitives/button/Button";
-import { SheetHeader } from "../sheet-header/SheetHeader";
+import { Button } from "../../primitives/button/Button.tsx";
+import { SheetHeader } from "../sheet-header/SheetHeader.tsx";
 
 export interface InfoSheetProps {
   readonly title: string;
