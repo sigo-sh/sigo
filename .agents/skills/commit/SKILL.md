@@ -92,7 +92,7 @@ bash .agents/skills/commit/scan-staged.sh
 git commit -m "docs: add worktree, commit and push skills (HERD-30)"
 ```
 
-不使用 `--no-verify`、`--no-gpg-sign` 或 `--amend`（用户明确要求改写上一次提交时另行处理）。仓库当前没有 `.husky`/`core.hooksPath`；若以后出现 hook，按 hook 提示修复，不绕过。
+不使用 `--no-verify`、`--no-gpg-sign` 或 `--amend`（用户明确要求改写上一次提交时另行处理）。仓库当前没有提交钩子；若以后出现 hook，按 hook 提示修复，不绕过。
 
 ## 5. 验证
 
@@ -105,6 +105,16 @@ git status --short
 - 若 hook 或格式化工具改了文件，重新检查 diff；只把本次任务相关改动再次暂存并补提交，不把生成物带进去。
 - 有残留的无关改动就保持未暂存，在报告中说明；不要为了「干净」提交它们。
 
-## 6. 停止
+## 6. 失败处理
+
+| 现象 | 处理 |
+|---|---|
+| 扫描退出码 `1` | 停止；报告命中文件和模式，不提交。由用户决定删除、改成占位符或移出仓库；不要把已暂存的密钥留在 index 里继续操作 |
+| 工作区没有授权改动 | 停止，报告「没有可提交的任务变更」；不要为满足提交要求而扩大范围 |
+| 暂存后发现无关文件 | 先 `git restore --staged <path>` 撤回该路径；若已经 commit，不要自行 amend/reset，停下让用户决定 |
+| hook/格式化失败 | 读输出修到通过；不 `--no-verify`。hook 修改文件后重新检查 diff，只补暂存任务路径 |
+| 提交信息被拒 | 按仓库要求修正后重试；不要用空信息或跳过校验 |
+
+## 7. 停止
 
 提交完成后停在这里，不 push；推送走 `push` skill。报告：提交 sha、提交信息、包含的路径、敏感检查结果、仍未提交的无关改动。

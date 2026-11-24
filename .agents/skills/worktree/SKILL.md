@@ -16,7 +16,7 @@ description: 在用户要创建、列出、识别或清理 Herdbeat 的隔离 gi
 ## 固定约定
 
 - worktree 只放在主仓库根的 `.scratch/worktrees/<拍平分支名>/`。分支名的 `/` 拍平成 `-`，例如 `feat/herd-30-workflow` → `.scratch/worktrees/feat-herd-30-workflow`，分支名本身不变。
-- `.scratch/` 已被仓库根 `.gitignore` 忽略；不再新增 `.worktrees/` 目录或修改 `.gitignore`。
+- `.scratch/` 已被仓库根 `.gitignore` 忽略；不再另建 worktree 根目录或修改 `.gitignore`。
 - 脚本：`.agents/skills/worktree/worktree-manager.sh`（`.claude/skills` 是指向 `.agents/skills` 的链接，两个路径等价）。
 - 从任意检出执行都行，脚本通过 `git rev-parse --git-common-dir` 定位主仓库；建出的目录始终在主检出的 `.scratch/worktrees/` 下。
 
@@ -93,7 +93,7 @@ bash .agents/skills/worktree/worktree-manager.sh remove feat/herd-30-workflow --
 - 只接受 `.scratch/worktrees/` 下的链接 worktree；主检出一律拒绝。
 - 默认用 `git status --porcelain` 拒绝任何未提交或未跟踪文件（ignored 的 env 不算脏）；不自动 `rm -rf`，走 `git worktree remove` 更新 git 元数据。
 - 分支不会被自动删除。确认已合并后显式执行 `git branch -d <branch>`；`git branch -D` 只在用户明确要求丢弃分支时使用。
-- 不杀进程、不按端口或 PID 批量清理。worktree 里可能有别人启动的 dev server、core 或 Companion；只停自己启动且能由 PID/socket 锁定的进程。删除目录前若不确定，先 `lsof +D <path>` 查占用并询问归属。
+- 不杀进程、不按端口或 PID 批量清理。worktree 里可能有别人启动的 dev server、core 或 Companion；只停自己启动且能由 PID/socket 锁定的进程。隔离 core/Companion 的临时 `HOME`、XDG 目录、`HC_SOCKET` 和清理边界按 [docs/agents/acceptance.md](../../../docs/agents/acceptance.md)。删除目录前若不确定，先 `lsof +D <path>` 查占用并询问归属。
 - 删除失败先看原因：有改动 → 在该 worktree 提交或征求丢弃授权；被 lock → 确认没有活跃使用者后再由用户决定 `git worktree unlock`；路径已消失 → 用 `prune`。
 
 完成判据：目标路径消失，`git worktree list` 不再含该条目，主检出和其它 worktree 的路径、文件、分支不变，目标分支仍存在（除非用户另行要求删分支）。
