@@ -35,49 +35,98 @@ export function ApprovalRequests({
           <AlertDescription>操作没有完成，请求可能已过期，请重试。</AlertDescription>
         </Alert>
       )}
-      {requests.map((request) => {
-        const name = request.name ?? "未命名设备";
-        const kind = request.kind ? KIND_LABELS[request.kind] : "设备";
-        return (
-          <div
-            key={request.deviceId}
-            role="status"
-            className="flex items-center gap-3 bg-primary/10 px-4 py-3 text-[13px] not-first:border-t not-first:border-border"
-          >
-            <span className="flex-none text-primary">
-              <DeviceIcon kind={request.kind} />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="font-medium text-foreground">{name} 请求访问</span>
-              <span className="text-[12px] text-muted-foreground">
-                核对{kind}上显示的码{" "}
-                <span className="font-mono font-semibold tracking-wider text-foreground">
-                  {request.code}
-                </span>{" "}
-                · {minutesLeft(request.expiresAt, now)} 分钟后失效
-              </span>
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="small"
-              disabled={pending}
-              onClick={() => onDeny(request.deviceId)}
-            >
-              拒绝
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="small"
-              disabled={pending}
-              onClick={() => onApprove(request.deviceId)}
-            >
-              批准
-            </Button>
-          </div>
-        );
-      })}
+      {requests.map((request) => (
+        <ApprovalBanner
+          key={request.deviceId}
+          request={request}
+          now={now}
+          pending={pending}
+          onApprove={onApprove}
+          onDeny={onDeny}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** 一条「X 请求访问」横幅（DeskDevices 画板 showRequest）：琥珀底，核对码等宽显示。 */
+export function ApprovalBanner({
+  request,
+  now,
+  pending,
+  onApprove,
+  onDeny,
+}: {
+  request: PendingApproval;
+  now: number;
+  pending: boolean;
+  onApprove: (deviceId: string) => void;
+  onDeny: (deviceId: string) => void;
+}) {
+  const name = request.name ?? "未命名设备";
+  const kind = request.kind ? KIND_LABELS[request.kind] : "设备";
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-3.5 bg-warning/10 px-4 py-3.5 text-[13px] not-first:border-t not-first:border-border"
+    >
+      <span className="grid size-8 flex-none place-items-center rounded-lg bg-fill-2 text-warning">
+        <DeviceIcon kind={request.kind} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="font-medium text-foreground">{name} 请求访问</span>
+        <span className="text-[12px] text-muted-foreground">
+          核对{kind}上显示的码{" "}
+          <span className="font-mono tracking-wider text-foreground">{request.code}</span> ·{" "}
+          {minutesLeft(request.expiresAt, now)} 分钟后失效
+        </span>
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="small"
+        disabled={pending}
+        onClick={() => onDeny(request.deviceId)}
+      >
+        拒绝
+      </Button>
+      <Button
+        type="button"
+        variant="primary"
+        size="small"
+        disabled={pending}
+        onClick={() => onApprove(request.deviceId)}
+      >
+        批准
+      </Button>
+    </div>
+  );
+}
+
+/** 开关这一行：标题、说明与 role=switch。 */
+export function ApprovalPolicyRow({
+  policy,
+  pending,
+  onChange,
+}: {
+  policy: AccessPolicy;
+  pending: boolean;
+  onChange: (policy: AccessPolicy) => void;
+}) {
+  return (
+    <div className="flex items-center gap-3.5">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[14px] font-medium text-foreground">新设备需批准</span>
+        <span className="text-[12px] text-muted-foreground">
+          关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。
+        </span>
+      </span>
+      <Switch
+        aria-label="新设备需批准"
+        checked={policy === "approve"}
+        disabled={pending}
+        onCheckedChange={(checked) => onChange(checked ? "approve" : "trust")}
+      />
     </div>
   );
 }
@@ -101,20 +150,7 @@ export function ApprovalPolicySwitch({
           <AlertDescription>开关没有改成，请重试。</AlertDescription>
         </Alert>
       )}
-      <div className="flex items-center gap-3.5">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[14px] font-medium text-foreground">新设备需批准</span>
-          <span className="text-[12px] text-muted-foreground">
-            关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。
-          </span>
-        </span>
-        <Switch
-          aria-label="新设备需批准"
-          checked={policy === "approve"}
-          disabled={pending}
-          onCheckedChange={(checked) => onChange(checked ? "approve" : "trust")}
-        />
-      </div>
+      <ApprovalPolicyRow policy={policy} pending={pending} onChange={onChange} />
     </div>
   );
 }

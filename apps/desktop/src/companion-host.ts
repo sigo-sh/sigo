@@ -1,6 +1,14 @@
 import { utilityProcess, type UtilityProcess } from "electron";
 
+import {
+  companionMessageSchema,
+  type DeviceAction,
+  type DeviceResult,
+  type HostMessage,
+} from "./companion-messages.ts";
+
 const STOP_TIMEOUT_MS = 5_000;
+const DEVICE_REQUEST_TIMEOUT_MS = 10_000;
 const MAX_RESTART_DELAY_MS = 30_000;
 
 /**
@@ -13,9 +21,13 @@ export class CompanionHost {
   #stopping = false;
   #restartDelay = 1_000;
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
+  #nextRequest = 1;
+  readonly #requests = new Map<number, (result: DeviceResult | undefined) => void>();
+  readonly #onDevicesChange: () => void;
 
-  constructor(entry: string) {
+  constructor(entry: string, options: { onDevicesChange: () => void }) {
     this.#entry = entry;
+    this.#onDevicesChange = options.onDevicesChange;
   }
 
   start(): void {
@@ -25,11 +37,17 @@ export class CompanionHost {
       stdio: "inherit",
     });
     this.#child = child;
-    child.on("message", (message: unknown) => {
-      if (message === "ready") this.#restartDelay = 1_000;
+    child.on("message", (data: unknown) => {
+      const message = companionMessageSchema.safeParse(data);
+      if (!message.success) return;
+      if (message.data === "ready") this.#restartDelay = 1_000;
+      else if (message.data === "devices-changed") this.#onDevicesChange();
+      else this.#requests.get(message.data.id)?.(message.data.result);
     });
     child.once("exit", (code) => {
       this.#child = undefined;
+      // 进行中的设备操作结果未知：按失败交回，由用户在页面上核对后重试。
+      for (const settle of this.#requests.values()) settle(undefined);
       if (this.#stopping) return;
       console.error(`Companion exited (${code}); restarting in ${this.#restartDelay} ms.`);
       this.#restartTimer = setTimeout(() => this.start(), this.#restartDelay);
@@ -39,7 +57,33 @@ export class CompanionHost {
 
   /** 账号链接变了：让 Companion 按新链接重连中继。 */
   refreshRelay(): void {
-    this.#child?.postMessage("refresh-relay");
+    this.#post("refresh-relay");
+  }
+
+  /**
+   * 请 Companion 在环境本机执行设备操作。Companion 未运行、超时或本地存储出错时抛错；
+   * 结果未知的操作不自动重试。
+   */
+  devices(request: DeviceAction): Promise<DeviceResult> {
+    const id = this.#nextRequest++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => settle(undefined), DEVICE_REQUEST_TIMEOUT_MS);
+      const settle = (result: DeviceResult | undefined) => {
+        clearTimeout(timer);
+        this.#requests.delete(id);
+        if (result) resolve(result);
+        else reject(new Error("Companion device request failed."));
+      };
+      this.#requests.set(id, settle);
+      if (!this.#post({ kind: "devices", id, request })) settle(undefined);
+    });
+  }
+
+  #post(message: HostMessage): boolean {
+    if (!this.#child) return false;
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
+    this.#child.postMessage(message);
+    return true;
   }
 
   async stop(): Promise<void> {

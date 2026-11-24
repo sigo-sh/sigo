@@ -1,13 +1,32 @@
+import {
+  accessPolicySchema,
+  pendingApprovalSchema,
+  trustedDeviceSchema,
+  type AccessPolicy,
+} from "@herdbeat/access/contract";
 import { accountProviderSchema } from "@herdbeat/accounts/contract";
+import { accountEnvironmentsSchema } from "@herdbeat/relay/contract";
 import { z } from "zod";
+
+/** 「账号与设备」页上的本机设备操作；由主进程转给本机 Companion 执行。 */
+export type DesktopDeviceAction =
+  | { action: "list" }
+  | { action: "confirm" | "revoke" | "approve" | "deny"; deviceId: string }
+  | { action: "policy"; policy: AccessPolicy };
 
 interface DesktopWorkbench {
   discover(): Promise<unknown>;
   account(): Promise<unknown>;
   signIn(provider: string): Promise<void>;
   cancelSignIn(): Promise<void>;
+  signOut(): Promise<void>;
+  /** 「我的电脑」；未登录时为 undefined。 */
+  environments(): Promise<unknown>;
+  devices(request: DesktopDeviceAction): Promise<unknown>;
   /** 主进程账号状态变化时回调；返回取消订阅。 */
   onAccountChange(listener: () => void): () => void;
+  /** 有新设备、新请求或设备操作完成时回调；返回取消订阅。 */
+  onDevicesChange(listener: () => void): () => void;
 }
 
 declare global {
@@ -30,8 +49,31 @@ export const desktopAccountSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("signed_in"),
     account: z.object({ name: z.string(), email: z.string() }),
+    provider: accountProviderSchema.optional(),
+    server: z.string(),
     link: z.enum(["linked", "quota_reached", "environment_taken", "failed"]),
     quota: z.number().int().positive().optional(),
   }),
 ]);
 export type DesktopAccountState = z.infer<typeof desktopAccountSchema>;
+
+/** 「我的电脑」：账号下的电脑与配额，`self` 是这台电脑。 */
+export const desktopEnvironmentsSchema = accountEnvironmentsSchema
+  .extend({
+    environments: z.array(
+      accountEnvironmentsSchema.shape.environments.element.extend({ self: z.boolean() }),
+    ),
+  })
+  .optional();
+export type DesktopEnvironments = NonNullable<z.infer<typeof desktopEnvironmentsSchema>>;
+
+/** 环境本机的设备视图：开关、等待批准的请求与能访问这台电脑的设备。 */
+export const localDevicesSchema = z.object({
+  policy: accessPolicySchema,
+  approvals: z.array(pendingApprovalSchema),
+  devices: z.array(trustedDeviceSchema),
+});
+export type LocalDevices = z.infer<typeof localDevicesSchema>;
+
+/** 设备操作的结果：设备或请求已不存在、已过期时 done 为 false。 */
+export const deviceActionResultSchema = z.object({ done: z.boolean() });
