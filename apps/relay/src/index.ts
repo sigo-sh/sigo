@@ -8,9 +8,11 @@ import {
   RELAY_PROTOCOL,
 } from "@herdbeat/relay/contract";
 import { linkEnvironment, listEnvironmentLinks } from "@herdbeat/relay/server";
+import { openDatabase } from "./database.js";
 
 interface Env {
   ACCOUNT_RELAY: DurableObjectNamespace<AccountRelay>;
+  DB: D1Database;
   HERDBEAT_ACCOUNTS: string;
   HERDBEAT_WEB_ORIGIN: string;
 }
@@ -147,15 +149,34 @@ export default {
         status: 401,
         ...(discovery && { headers: cors }),
       });
-    const response = await env.ACCOUNT_RELAY.getByName(account).fetch(request);
-    if (!discovery) return response;
-    return new Response(response.body, {
-      status: response.status,
-      headers: {
-        ...cors,
-        "Content-Type": "application/json",
-      },
-    });
+    // 链接存 D1，由 Worker 读写；DO 只持有连接与隧道。
+    const db = openDatabase(env.DB);
+    const relay = env.ACCOUNT_RELAY.getByName(account);
+    if (route.role === "discovery") {
+      if (request.method !== "GET")
+        return new Response(null, { status: 405, headers: cors });
+      const ids = await listEnvironmentLinks(db, account);
+      const online = new Set(await relay.onlineEnvironments(ids));
+      return Response.json(
+        ids.map((id) => ({ id, online: online.has(id) })),
+        { headers: cors },
+      );
+    }
+    if (route.role === "companion") {
+      const publicKey = url.searchParams.get("key");
+      if (!isEnvironmentKey(publicKey))
+        return new Response(null, { status: 400 });
+      const result = await linkEnvironment(db, {
+        accountId: account,
+        environmentId: route.id,
+        publicKey,
+      });
+      if (result !== "linked")
+        return new Response(null, {
+          status: result === "different_key" ? 409 : 429,
+        });
+    }
+    return relay.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -197,30 +218,18 @@ export class AccountRelay extends DurableObject<Env> {
     });
   }
 
-  async fetch(request: Request) {
-    const url = new URL(request.url);
-    const route = matchRoute(url);
-    if (!route) return new Response(null, { status: 404 });
-    if (route.role === "discovery") {
-      if (request.method !== "GET") return new Response(null, { status: 405 });
-      const ids = await listEnvironmentLinks(this.ctx.storage);
-      return Response.json(
-        ids.map((id) => ({ id, online: this.sockets(id).length > 0 })),
-      );
-    }
+  onlineEnvironments(ids: string[]) {
+    return ids.filter((id) => this.sockets(id).length > 0);
+  }
+
+  // Worker 已完成鉴权与 D1 链接登记，这里只处理 WebSocket 连接。
+  fetch(request: Request) {
+    const route = matchRoute(new URL(request.url));
+    if (!route || route.role === "discovery")
+      return new Response(null, { status: 404 });
 
     const { id } = route;
     if (route.role === "companion") {
-      const publicKey = url.searchParams.get("key");
-      if (!isEnvironmentKey(publicKey))
-        return new Response(null, { status: 400 });
-      const result = await this.ctx.storage.transaction((storage) =>
-        linkEnvironment(storage, id, publicKey),
-      );
-      if (result !== "linked")
-        return new Response(null, {
-          status: result === "different_key" ? 409 : 429,
-        });
       this.sockets(id).forEach((socket) =>
         socket.close(1012, "Companion reconnected"),
       );

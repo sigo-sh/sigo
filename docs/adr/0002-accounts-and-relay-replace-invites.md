@@ -8,7 +8,7 @@ status: accepted
 
 ## 决定
 
-1. **部署**：better-auth 与中继放在同一个 Cloudflare Worker。账号、会话、设备码和 `EnvironmentLink` 存在 D1；每个环境对应一个 `EnvironmentRelay` Durable Object，只管连接与隧道，用 JWKS 在本地验证账号 JWT。所有客户端（Web、桌面、手机、CLI）都用 Bearer 会话，不用跨源 cookie。Web 站点与 Worker 分开托管，Worker 不下发前端代码：否则中继一旦被攻破，就能换掉持有设备密钥的脚本。
+1. **部署**：better-auth 与中继放在同一个 Cloudflare Worker。账号、会话、设备码和 `EnvironmentLink` 存在 D1（经 Drizzle 访问，见 [ADR-0003](./0003-drizzle-on-d1.md)）；每个环境对应一个 `EnvironmentRelay` Durable Object，只管连接与隧道，用 JWKS 在本地验证账号 JWT。所有客户端（Web、桌面、手机、CLI）都用 Bearer 会话，不用跨源 cookie。Web 站点与 Worker 分开托管，Worker 不下发前端代码：否则中继一旦被攻破，就能换掉持有设备密钥的脚本。
 2. **信任域**：账号会话永远不能直接当 `AccessSession` 用。账号只能换取 `BootstrapGrant`（JWT，`typ` 专用，60 秒有效，`aud` 为某个 environmentId，`cnf` 绑定设备公钥指纹，带 `jti`）。环境用所链接服务的 JWKS 验签后，按本机的 `AccessPolicy` 决定是否信任。`AccessPolicy` 和撤销记录都只存在环境里，云端改不了。
 3. **环境挂账号**：桌面 App 登录或 `herdbeat login`（设备码）之后，Companion 用环境身份密钥登记 `EnvironmentLink`。之后它连中继时，用环境私钥签名挑战来证明身份。`HERDBEAT_ACCOUNTS`、discovery/connector 共享密钥和 `relay-link` 全部删除。
 4. **代签流程**：

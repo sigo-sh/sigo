@@ -6,7 +6,7 @@
 
 - **目标**：中继 Worker 里能跑 better-auth，Web 能登录、退出、删除账号。
 - **范围**：
-  - 落地 `contexts/accounts`，依赖 better-auth 与 D1 方言，迁移通过 `getMigrations` 执行。
+  - 落地 `contexts/accounts`：better-auth 经 `drizzleAdapter` 接入 D1，表用 auth CLI `generate` 生成到 accounts 的 Drizzle schema，迁移走 `db:generate` / `wrangler d1 migrations apply`（[ADR-0003](../adr/0003-drizzle-on-d1.md)）。`environment_links.account_id` 改为外键。
   - 登录方式：GitHub、Google 和 Apple（Apple 的 Web 回调与原生 idToken 两种）。
   - 插件：Bearer、JWT/JWKS、`deviceAuthorization`；限流按 `cf-connecting-ip`。
   - 服务元数据接口 `/.well-known/herdbeat`。

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./contract": "./dist/contract.js",
+    "./schema": "./dist/schema.js",
     "./server": "./dist/server.js"
   },
   "scripts": {
@@ -12,7 +13,8 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
-    "@herdbeat/relay-tunnel": "workspace:*"
+    "@herdbeat/relay-tunnel": "workspace:*",
+    "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*"

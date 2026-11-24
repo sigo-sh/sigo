@@ -9,6 +9,7 @@ import { Miniflare } from "miniflare";
 import { expect, test, type Page } from "@playwright/test";
 
 import { runCompanion } from "./companion-fixture.js";
+import { applyMigrations } from "../../apps/relay/test/d1.js";
 
 const probe = fileURLToPath(
   new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url),
@@ -1312,6 +1313,8 @@ test("跨网浏览器经独立中继观察、恢复并失去被撤销的访问",
           ACCOUNT_RELAY: { className: "AccountRelay", useSQLite: true },
         },
         durableObjectsPersist: join(root, "relay-storage"),
+        d1Databases: { DB: "herdbeat" },
+        d1Persist: join(root, "relay-d1"),
         bindings: {
           HERDBEAT_WEB_ORIGIN: webOrigin,
           HERDBEAT_ACCOUNTS: JSON.stringify({
@@ -1324,6 +1327,7 @@ test("跨网浏览器经独立中继观察、恢复并失去被撤销的访问",
     }
     relay = runRelay(0);
     const relayOrigin = await relay.ready;
+    await applyMigrations(await relay.getD1Database("DB"));
     companion = runCompanion({
       ...process.env,
       HC_SOCKET: core.socketPath,

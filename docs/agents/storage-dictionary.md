@@ -16,19 +16,20 @@
 | `access.sqlite` | `access` / `AccessStore` | `$HERDBEAT_STATE_DIR/access.sqlite` | `contexts/access/src/infrastructure/access-store.ts` 构造函数 | `createInvitation`、`redeem`、`createSession`、`revokeDevice`、`disconnect` |
 | `environment.sqlite` | `environment` 身份 | `$HERDBEAT_STATE_DIR/environment.sqlite` | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts` | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读 |
 | `notifications.sqlite` | `notifications` / `Notifications` | `$HERDBEAT_STATE_DIR/notifications.sqlite` | `contexts/notifications/src/server.ts` 构造函数 | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法 |
-| 中继 Durable Object | `relay`（云端） | 每个账号一个 `AccountRelay` 的 `ctx.storage` | `contexts/relay/src/server.ts`；绑定见 `apps/relay/wrangler.jsonc` | `linkEnvironment`；连接状态只在内存与 WebSocket attachment |
+| 云端 D1 `herdbeat` | 云侧 context（当前只有 `relay`） | Worker binding `DB`；本地由 Miniflare / wrangler 持久化 | 各 context 的 `src/infrastructure/schema.ts`（Drizzle）；迁移 `apps/relay/migrations/` | `linkEnvironment`、`listEnvironmentLinks` |
+| 中继 Durable Object | `relay`（云端） | 每个账号一个 `AccountRelay` | 无持久化数据；绑定见 `apps/relay/wrangler.jsonc` | 连接状态只在内存与 WebSocket attachment |
 | 浏览器 IndexedDB | `web` | 当前 origin 的 `herdbeat-device` v1 | `apps/web/src/device-key.ts` | `getOrCreateDeviceKey` |
 | 浏览器 Web Storage | `web` | 当前 origin 的 `localStorage` / `sessionStorage` | `apps/web/src/relay-route.ts`、`relay-api.ts`、`viewport-preferences.ts` | 见下方 key 清单 |
 | 浏览器 Cookie | `web` | 当前 origin 的 `sidebar_state` | `apps/web/src/ui/sidebar.tsx` | `SidebarProvider` 切换侧栏时写入；7 天过期，见下方 cookie 清单 |
 | 移动端 SecureStore | `mobile` | iOS Keychain / Android Keystore（`expo-secure-store`） | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx` | 见下方 key 清单 |
 | core 布局文档 | herdr-core | core 自己的 document store，不在 `HERDBEAT_STATE_DIR` | `contexts/layout/src/contract.ts`、`server.ts` | `editLayout` 经 core 的 version CAS 写入 |
 
-`wrangler.jsonc` 的 `new_sqlite_classes` 只声明 DO 的部署形态，不是应用表结构。当前中继代码没有使用 `ctx.storage.sql`。
+`wrangler.jsonc` 的 `new_sqlite_classes` 只声明 DO 的部署形态，不是应用表结构。DO 不写 `ctx.storage`。
 
 结构变化来源与代价：
 
 - 服务端表结构只来自 4 个构造函数里的 DDL 字符串。没有迁移目录、`schema` 版本或 `PRAGMA user_version`；`CREATE TABLE IF NOT EXISTS` 不会给已有库加列，改列必须另写迁移或重建状态目录。
-- 中继结构来自 `environment:` key 与 JSON value 的形状；没有解绑路径，改动必须兼容已有 DO 数据。
+- D1 结构来自 Drizzle schema，迁移由 `drizzle-kit generate` 生成、`wrangler d1 migrations apply` 应用；`pnpm db:check` 拦截 schema 与已提交迁移不一致。决策见 [ADR-0003](../adr/0003-drizzle-on-d1.md)。
 - 浏览器和移动端的 key scope 参与查找旧凭据；改 scope 等于让旧数据失效，需要兼容或重配对。
 
 ## access.sqlite
@@ -71,11 +72,17 @@
 - 保留策略：撤销设备删除 `registrations` 并级联删除 `deliveries`；除此之外没有定期清理。`PUSH_TTL_SECONDS` 只限制查询与回执窗口，不删除行。
 - `Notifications` 构造函数不检查状态目录权限；Companion 先构造 `Access`，由后者建立并校验 `0700`。单独使用这个类时要自己保证目录私有。
 
+## 云端 D1
+
+`environment_links`（relay）：
+
+- 一行一个环境，主键 `environment_id`；`account_id` 暂为 `HERDBEAT_ACCOUNTS` 里的账号名，accounts context 落地后改为外键。
+- 配额 `MAX_ENVIRONMENTS` 为 32/账号：配额判断与插入是同一条 `INSERT … SELECT … WHERE count < 32 ON CONFLICT DO NOTHING`，与回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`；没有解绑、轮换或删除路径。
+- `public_key` 是环境公钥，不是秘密。
+
 ## 中继 Durable Object
 
-- key：`environment:<environmentId>`；value：`{ "publicKey": "<环境公钥>" }`。`MAX_ENVIRONMENTS` 为 32。
-- 首次链接经 `ctx.storage.transaction` 写入；同一环境换 key 返回 `different_key`，没有解绑、轮换或删除路径。
-- 在线状态、隧道与 WebSocket 归属不落存储；进程重启后由 Companion 重连重建。
+- 不持久化任何数据。在线状态、隧道与 WebSocket 归属只在内存与 attachment；进程重启后由 Companion 重连重建。Worker 经 RPC `onlineEnvironments` 查询在线状态。
 - 账号发现密钥来自 Worker secret `HERDBEAT_ACCOUNTS`，是部署配置，不在存储清单内。
 
 ## 浏览器
@@ -119,7 +126,7 @@ Cookie（跨会话保留）：
 
 - **herdr-core**：终端、status、turn、父子关系、屏幕字节、转录和 `herdr-app` 布局文档都归 core。Herdbeat 只经协议读写；`contexts/layout` 的 schema 是访问契约，不是本地表。
 - **未实现的云侧模型**：领域模型中的云端 `PresenceSnapshot` 与 `Delivery` 仍是目标，当前没有对应表或迁移，不要按领域模型补写。本文件的 `deliveries` 是 Companion 本地投递记录，不是那个云端聚合。
-- **其他后端**：仓库没有 D1、Postgres、Redis、对象存储或消息队列。初始提交里的 D1 代码已删除，不作为参考。
+- **其他后端**：除云端 D1 外，仓库没有 Postgres、Redis、对象存储或消息队列。
 - **配置与外部服务**：`HERDBEAT_ACCOUNTS`、中继密钥、Expo/APNs/FCM、Electron/Chromium profile、OS 缓存都不在数据字典内。
 - **线上契约**：`/contract` 的 zod schema 约束线上形状，不约束 SQLite 列。两者改动都需要各自复核。
 - **移动端物理格式**：Keychain/Keystore 的加密与备份行为由系统决定，本仓库只验证了调用参数，未在真机读取底层文件。
@@ -151,7 +158,7 @@ rm -rf "$STATE"
 
 核对 `PRAGMA table_info`、`PRAGMA foreign_key_list`、`PRAGMA index_list` 与上文字段、外键、唯一约束一致。语义要读实际写路径，不能只看列名；例如 `notifications.sqlite` 的 `handled_at` 只有在 `run` 核对 core inbox 后才写。
 
-中继存储用真实 Miniflare DO 验证：按 `tooling/tests/observe.spec.ts` 的跨网用例启动 `apps/relay/dist/index.js`，建立一次 Companion 链接，再确认持久化 SQLite 的应用可见表只有内部 `_cf_KV`（另有 `_cf_ALARM`），行 key 为 `environment:<uuid>`，value 是 `{publicKey}`。
+云端 D1 用 Miniflare 验证：`pnpm --filter @herdbeat/relay-worker test` 把 `apps/relay/migrations/` 套到全新 D1 上跑写路径；结构以 `wrangler d1 migrations apply DB --local --persist-to <临时目录>` 后的 `.schema` 为准。
 
 ## 更新触发
 
@@ -162,7 +169,8 @@ rm -rf "$STATE"
 3. 改过期、清理、撤销、级联或保留策略。
 4. 改加密字段、密钥保存位置或敏感数据边界。
 5. 改 `InboxRequest`、`PushRegistration` 等会落库的 contract 形状。
-6. 引入迁移框架、schema 版本、ORM 或生成器：重新评估本文开头「不生成」的结论。
+6. 改 D1 schema：同一提交带上 `db:generate` 生成的迁移。
+7. 引入新的迁移框架、schema 版本或生成器：重新评估本文开头「不生成」的结论。
 
 不要在本文件复制完整 DDL 或逐列类型；类型以 `.schema` 输出和构造函数为准，本文件只保留语义与非显然边界。
 

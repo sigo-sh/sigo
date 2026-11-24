@@ -22,7 +22,8 @@ description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HT
 | Web 入口 | `index.html` 用绝对路径 `/assets/…` ⇒ 必须部署在 origin 根路径，不能挂子目录 |
 | 路由 | 工作台状态全在 query/hash（`?relay=`、`?remote=`、`?view=devices`、`#pin=`），没有 history 路由 ⇒ 不需要 SPA 深链重写 |
 | Relay | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false` |
-| DO | 绑定 `ACCOUNT_RELAY` → `AccountRelay`，迁移 `v1` / `new_sqlite_classes` |
+| DO | 绑定 `ACCOUNT_RELAY` → `AccountRelay`，迁移 `v1` / `new_sqlite_classes`；不持久化数据 |
+| D1 | 绑定 `DB` → `database_name` `herdbeat`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成） |
 | Relay 配置 | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里 |
 | Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）和 secret `HERDBEAT_ACCOUNTS`（账号 → `{discovery, connector}` 两把 43 位 base64url 密钥） |
 | 代码内置上限 | 每账号最多 32 个环境（`MAX_ENVIRONMENTS`）、每环境 64 条隧道（`MAX_TUNNELS`）；没有 CF 限流/WAF 配置 |
@@ -110,9 +111,14 @@ pnpm check                      # CI 同款门
    - `--var` 只对本次部署生效。wrangler 部署时默认删掉配置里没有的明文变量，所以**每次部署都要带 `--var`**，或把它写进 `wrangler.jsonc` 的 `vars`；在 dashboard 手改明文变量会被下次部署静默覆盖。
    - 部署输出会打印 `Current Version ID` 与实际绑定，逐条核对 `ACCOUNT_RELAY`。**别把 secret 值贴进报告**。
 
-4. DO 迁移：首次部署由配置里的 `v1`（`new_sqlite_classes: ["AccountRelay"]`）创建 SQLite 类。之后**改类名或存储后端必须新增迁移 tag**；把本地迁移列表改回旧状态再部署会被 wrangler 以「远端有未知迁移」拒绝（Cloudflare 侧行为，未实测）。迁移只前进，不能用回退撤销。
+4. D1 迁移（远端行为均未实测）：
+   - 首次部署：上一步的 `wrangler deploy` 按 `database_name` 自动创建 D1；随后立刻执行
+     `pnpm --filter @herdbeat/relay-worker db:migrate:remote`。建表前中继的链接与 discovery 会 500。
+   - 之后：**先** `db:migrate:remote` **再** `wrangler deploy`，迁移只做加法（加表、加可空列），保证旧版本 Worker 仍能跑在新结构上。
+   - 迁移只前进；Worker 回退不会撤销 D1 迁移。删列、改名要拆成「加新结构 → 部署 → 再删旧结构」两次发布。
+5. DO 迁移：首次部署由配置里的 `v1`（`new_sqlite_classes: ["AccountRelay"]`）创建 SQLite 类。之后**改类名或存储后端必须新增迁移 tag**；把本地迁移列表改回旧状态再部署会被 wrangler 以「远端有未知迁移」拒绝（Cloudflare 侧行为，未实测）。迁移只前进，不能用回退撤销。
 
-5. 域名：`wrangler.jsonc` 没有 `routes`，部署只发布 `*.workers.dev` 地址。要让 Companion 用自有域名，需在 Cloudflare 侧单独绑定（未验证）；绑前先确认 Web origin 与中继 origin 不同且都已启用 HTTPS。
+6. 域名：`wrangler.jsonc` 没有 `routes`，部署只发布 `*.workers.dev` 地址。要让 Companion 用自有域名，需在 Cloudflare 侧单独绑定（未验证）；绑前先确认 Web origin 与中继 origin 不同且都已启用 HTTPS。
 
 ## 本地可验证检查（本 skill 的完成判据）
 
@@ -189,7 +195,7 @@ pnpm --filter @herdbeat/relay-worker exec wrangler versions list
 pnpm --filter @herdbeat/relay-worker exec wrangler rollback <version-id> -m "回退原因"
 ```
 
-- 回退只换 Worker 版本，**不撤销 DO 存储与迁移**；回退前确认旧版本能读当前存储布局（本仓库只有 `v1`，改过迁移就不能靠回退解决）。
+- 回退只换 Worker 版本，**不撤销 DO 存储、DO 迁移与 D1 迁移**；回退前确认旧版本能读当前存储布局（本仓库只有 `v1`，改过迁移就不能靠回退解决）。
 - 回退后再跑一次上面的 curl 矩阵和 `wrangler versions view <version-id>`，核对 `HERDBEAT_WEB_ORIGIN` 是否随版本变化；secret 不随版本回退。
 - 删除 Worker 不会自动清空 DO 存储；彻底下线前按 Cloudflare 侧实际保留策略处理（未验证）。
 - 轮换 connector 密钥后必须重启 Companion 并重建 `relay-link`；轮换 discovery 密钥会让已持有旧密钥的浏览器立即 401。

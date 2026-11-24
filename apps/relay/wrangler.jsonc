@@ -3,6 +3,14 @@
   "send_metrics": false,
   "main": "src/index.ts",
   "compatibility_date": "2026-02-01",
+  // 不提交 database_id：首次部署由 wrangler 按 database_name 自动创建，自建部署同样适用。
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "herdbeat",
+      "migrations_dir": "migrations",
+    },
+  ],
   "durable_objects": {
     "bindings": [{ "name": "ACCOUNT_RELAY", "class_name": "AccountRelay" }],
   },
