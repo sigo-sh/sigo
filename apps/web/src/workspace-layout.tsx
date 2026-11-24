@@ -11,7 +11,16 @@ import {
 } from "@herdbeat/layout/contract";
 import type { TerminalDirectory } from "@herdbeat/terminals/contract";
 import { useLayout } from "./layout-api.js";
-import { Button, Input, Label, NativeSelect, NativeSelectOption } from "./ui/index.js";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  ButtonGroup,
+  Input,
+  Label,
+  NativeSelect,
+  NativeSelectOption,
+} from "./ui/index.js";
 import { TerminalObserver, terminalControlScope } from "./terminal-observer.js";
 
 type Core = TerminalDirectory["cores"][number];
@@ -139,21 +148,25 @@ function CoreLayout({
     <>
       {layout.isPending && <p role="status">Loading shared layout…</p>}
       {layout.isError && (
-        <p role="alert">Could not load the shared layout. Retrying…</p>
+        <Alert variant="destructive">
+          <AlertDescription>Could not load the shared layout. Retrying…</AlertDescription>
+        </Alert>
       )}
       {edit.isError && (
-        <p role="alert">
-          Could not confirm the layout change.{" "}
-          <Button
-            type="button"
-            variant="secondary"
-            size="small"
-            disabled={disabled}
-            onClick={() => edit.variables && submit(edit.variables.intent)}
-          >
-            Retry change
-          </Button>
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>
+            <span>Could not confirm the layout change.</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="small"
+              disabled={disabled}
+              onClick={() => edit.variables && submit(edit.variables.intent)}
+            >
+              Retry change
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
       {edit.data?.obsolete && (
         <p role="status">
@@ -281,47 +294,49 @@ function CoreLayout({
                 return (
                   <div className="layout-pane">
                     <div className="pane-actions">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="small"
-                        onClick={() => expand(expanded ? undefined : node.id)}
-                      >
-                        {expanded ? "Show all panes" : "Expand pane"}
-                      </Button>
-                      {node.type === "block" && (
-                        <>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="small"
-                            disabled={disabled || !terminal}
-                            onClick={() => split("right")}
-                          >
-                            Split right
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="small"
-                            disabled={disabled || !terminal}
-                            onClick={() => split("down")}
-                          >
-                            Split down
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="small"
-                            disabled={disabled}
-                            onClick={() =>
-                              submit({ ...target, kind: "close-pane" })
-                            }
-                          >
-                            Close pane
-                          </Button>
-                        </>
-                      )}
+                      <ButtonGroup>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="small"
+                          onClick={() => expand(expanded ? undefined : node.id)}
+                        >
+                          {expanded ? "Show all panes" : "Expand pane"}
+                        </Button>
+                        {node.type === "block" && (
+                          <>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="small"
+                              disabled={disabled || !terminal}
+                              onClick={() => split("right")}
+                            >
+                              Split right
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="small"
+                              disabled={disabled || !terminal}
+                              onClick={() => split("down")}
+                            >
+                              Split down
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="small"
+                              disabled={disabled}
+                              onClick={() =>
+                                submit({ ...target, kind: "close-pane" })
+                              }
+                            >
+                              Close pane
+                            </Button>
+                          </>
+                        )}
+                      </ButtonGroup>
                     </div>
                     {entry?.state === "live" && address ? (
                       <TerminalObserver
