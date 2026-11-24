@@ -59,10 +59,11 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 - 多个客户端共享的 hook 放 `contexts/<name>/src/headless/`，并在该 context 的 `package.json` 声明入口后才能跨包导入。只在单一壳使用的 hook 留在壳内，例如当前的 `apps/web/src/use-environment.ts` 和 `apps/web/src/layout-api.ts`。
 - React-free 代码不能反向依赖本 context 的 `src/headless/`；边界测试已覆盖这条规则。
 
-## contract 与 server
+## contract、client 与 server
 
 - `/contract` 只发布线上形状、zod schema、纯函数和类型。不能有 Node/Worker API、I/O、React、可变单例。客户端可以 import。
 - `/server` 发布非渲染运行时服务，允许 Node 或 Worker API，仍然 React-free。客户端应用 `apps/web`、`apps/mobile` 不能 import `/server`；Companion、relay、桌面主进程等服务器运行时可以。参考 `contexts/access/src/server.ts` 只做 re-export。
+- `/client` 发布设备一侧共用的 React-free 流程：只用 `fetch`、WebSocket、WebCrypto 等 Web、RN、Node 都有的 API，平台差异（存储、哈希实现、签名钥）由调用方以参数或 port 传入。Web、手机、桌面主进程都可以 import；服务器运行时不需要它。现有入口：`@herdbeat/access/client`（扫码添加设备、grant 承诺与核对码）、`@herdbeat/accounts/client`（`AccountApi`：账号会话、我的电脑、代签与删号，会话缺失或 401 一律抛 `AccountSessionExpired`）、`@herdbeat/relay/client`（经中继的端到端加密请求）。两个客户端出现同一段请求或协议逻辑时收进对应 context 的 `/client`，不要各写一份。
 - 包入口由 `package.json` 的 `exports` 声明。不要写 `@herdbeat/terminals/src/...` 或相对跳到别的包；未声明入口会被 `herdbeat/boundaries` 拒绝。
 - 新增线上字段或命令时同时改 schema、服务端解析、客户端调用和测试。不要只改一端。
 - 新增跨包入口时同步 `package.json` 的 `exports`，必要时补 `tooling/tests/boundaries.test.mjs` 的用例。
