@@ -1,0 +1,172 @@
+# 存储数据字典
+
+本文件回答两个问题：Herdbeat 真正持久化了什么，以及改哪里时必须回来更新这份清单。它是手工维护的语义索引，不是从代码生成的产物。
+
+**评估结论：手工数据字典有实际收益，生成式工具链没有。** 现有文档只讲状态归属和产品行为，不记录物理文件、key 形状、删除时机与明文/密文边界；这些信息能直接减少误改。现有持久化规模小、结构以内联 DDL 和 KV key 表达、没有迁移目录；生成器要解析 TypeScript 字符串或 import 带副作用的构造函数，维护成本高于结构本身。因此保留这份短清单，不引入 `schema-docs` skill，也不提交生成器。复核记录与依据见下文。
+
+- 复核日期：2026-11-24
+- 现有文档：状态所有权与一致性边界见 [领域模型](../domain-model.md) §3、§4；产品行为见 [README](../../README.md)；验收隔离方式见 [acceptance](./acceptance.md)。
+
+## 当前存储与权威源
+
+`HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`，Companion 和桌面共用。`AccessStore` 与两个环境身份构造函数要求目录为 `0700`；`Notifications` 不自行检查（见下）。
+
+| 存储 | 所有者 | 物理位置 | 结构权威源 | 写入边界 |
+|---|---|---|---|---|
+| `access.sqlite` | `access` / `AccessStore` | `$HERDBEAT_STATE_DIR/access.sqlite` | `contexts/access/src/infrastructure/access-store.ts` 构造函数 | `createInvitation`、`redeem`、`createSession`、`revokeDevice`、`disconnect` |
+| `environment.sqlite` | `environment` 身份 | `$HERDBEAT_STATE_DIR/environment.sqlite` | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts` | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读 |
+| `notifications.sqlite` | `notifications` / `Notifications` | `$HERDBEAT_STATE_DIR/notifications.sqlite` | `contexts/notifications/src/server.ts` 构造函数 | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法 |
+| 中继 Durable Object | `relay`（云端） | 每个账号一个 `AccountRelay` 的 `ctx.storage` | `contexts/relay/src/server.ts`；绑定见 `apps/relay/wrangler.jsonc` | `linkEnvironment`；连接状态只在内存与 WebSocket attachment |
+| 浏览器 IndexedDB | `web` | 当前 origin 的 `herdbeat-device` v1 | `apps/web/src/device-key.ts` | `getOrCreateDeviceKey` |
+| 浏览器 Web Storage | `web` | 当前 origin 的 `localStorage` / `sessionStorage` | `apps/web/src/relay-route.ts`、`relay-api.ts`、`viewport-preferences.ts` | 见下方 key 清单 |
+| 移动端 SecureStore | `mobile` | iOS Keychain / Android Keystore（`expo-secure-store`） | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx` | 见下方 key 清单 |
+| core 布局文档 | herdr-core | core 自己的 document store，不在 `HERDBEAT_STATE_DIR` | `contexts/layout/src/contract.ts`、`server.ts` | `editLayout` 经 core 的 version CAS 写入 |
+
+`wrangler.jsonc` 的 `new_sqlite_classes` 只声明 DO 的部署形态，不是应用表结构。当前中继代码没有使用 `ctx.storage.sql`。
+
+结构变化来源与代价：
+
+- 服务端表结构只来自 4 个构造函数里的 DDL 字符串。没有迁移目录、`schema` 版本或 `PRAGMA user_version`；`CREATE TABLE IF NOT EXISTS` 不会给已有库加列，改列必须另写迁移或重建状态目录。
+- 中继结构来自 `environment:` key 与 JSON value 的形状；没有解绑路径，改动必须兼容已有 DO 数据。
+- 浏览器和移动端的 key scope 参与查找旧凭据；改 scope 等于让旧数据失效，需要兼容或重配对。
+
+## access.sqlite
+
+| 表 | 字段 | 语义 |
+|---|---|---|
+| `invites` | `digest` PK、`expires_at` | 邀请 token 的 SHA-256 十六进制摘要；创建时 10 分钟过期，兑换即删除，创建邀请时顺手清理过期行 |
+| `devices` | `id` PK | 已批准设备的标识：SPKI DER 公钥的 SHA-256 十六进制。不存公钥、名称或撤销标记 |
+| `sessions` | `digest` PK、`device_id`、`expires_at` | 访问会话 token 的摘要；8 小时过期；`createSession` 顺手清理过期行 |
+
+- 设备身份由 `contexts/access/src/domain/device-proof.ts` 从 DPoP 证明的公钥推导，不是客户端自报 ID。
+- `sessions.device_id` 外键没有级联。撤销设备必须在同一事务里先删 `sessions` 再删 `devices`，由 `AccessStore.revokeDevice` 保证。
+- 库内没有原始邀请、会话或设备私钥，泄露这份 SQLite 不能直接重放登录。
+
+## environment.sqlite
+
+两个模块用各自连接打开同一个文件，只共享 `busy_timeout`，没有统一 schema 入口。
+
+| 表 | 字段 | 语义 |
+|---|---|---|
+| `environment` | `singleton`（固定 1）、`id` | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值 |
+| `relay_identity` | `singleton`（固定 1）、`secret`、`public` | ECDSA P-256 私钥的 PKCS#8 BLOB 与 raw 公钥的 base64url；首次创建后不变 |
+
+- `loadRelayIdentity` 在检查库之前先生成密钥对，只在行不存在时写入；没有轮换或删除路径。
+- `public` 是 65 字节未压缩点，编码函数在 `packages/relay-tunnel/src/channel.ts`；中继与环境公钥校验共用同一形状。
+- 两张表都有 `CHECK (singleton = 1)`，不写 `PRAGMA foreign_keys`，因为没有外键。
+
+## notifications.sqlite
+
+| 表 | 字段 | 语义 |
+|---|---|---|
+| `registrations` | `device` PK、`registration`、`key`、`token` | 设备 ID、随机 UUID 登记标识、AES-256-GCM 密钥的 base64、Expo push token |
+| `deliveries` | `id` PK、`device`、`request_key`、`request`、`state`、`ticket`、`receipt_due`、`sent_to`、`sent_at`、`read_at`、`handled_at` | 每次待处理事项投递的去重与回执记录 |
+
+- `request_key` 是 `[environmentId, coreId, address, createdAt, turn]` 的 JSON；`UNIQUE (device, request_key)` 保证同一设备对同一轮请求只建一条投递。
+- `request` 是 `InboxRequest` 的 JSON 明文，只含终端引用、时间戳和 turn，不含终端字节或请求正文。Expo 实际收到的是 `sealed`（AES-GCM 密文 + IV + tag）；解密密钥只在环境侧与手机 SecureStore，Expo 不持有。
+- `state` 取值来自 `contexts/notifications/src/contract.ts` 的 `deliverySchema`。启动时把所有 `pending` 改为 `unknown`，因为上次进程可能没收到 Expo 回执；之后走 `submitted` -> `provider_accepted` / `failed`，或保持 `unknown`。
+- `read_at` 是用户打开提醒的时间；`handled_at` 由 core 当前 inbox 的核验结果写入，不由客户端推断。
+- `token` 置空表示 Expo 报 `DeviceNotRegistered` 后停止向该设备发新提醒，但保留历史回执。
+- 保留策略：撤销设备删除 `registrations` 并级联删除 `deliveries`；除此之外没有定期清理。`PUSH_TTL_SECONDS` 只限制查询与回执窗口，不删除行。
+- `Notifications` 构造函数不检查状态目录权限；Companion 先构造 `Access`，由后者建立并校验 `0700`。单独使用这个类时要自己保证目录私有。
+
+## 中继 Durable Object
+
+- key：`environment:<environmentId>`；value：`{ "publicKey": "<环境公钥>" }`。`MAX_ENVIRONMENTS` 为 32。
+- 首次链接经 `ctx.storage.transaction` 写入；同一环境换 key 返回 `different_key`，没有解绑、轮换或删除路径。
+- 在线状态、隧道与 WebSocket 归属不落存储；进程重启后由 Companion 重连重建。
+- 账号发现密钥来自 Worker secret `HERDBEAT_ACCOUNTS`，是部署配置，不在存储清单内。
+
+## 浏览器
+
+IndexedDB：
+
+- 数据库 `herdbeat-device`，版本 1，object store `keys`（无 `keyPath`）。
+- key 为 `deviceKeyScope()`：直连是 `device`；跨网是 `device:<relay origin>:<environmentId>:<环境公钥>`。
+- value 是不可导出的 `CryptoKeyPair`。关闭页面或刷新不清除；清理站点数据会丢失，只能重新配对。
+
+`localStorage`（跨会话保留）：
+
+- `herdbeat-pin:<relay origin>:<environmentId>` -> 环境公钥。公钥不是秘密，但决定浏览器信任哪个环境。
+- `herdbeat:viewport:<JSON [environmentId, coreId, tabId, paneId, address]>` 及其 `:font`、`:scroll`（`:x` / `:y` 子键）、`:history` 后缀 -> 字号、滚动位置与历史偏移。
+
+`sessionStorage`（标签页内保留）：
+
+- `herdbeat-cloud:<relay origin>` -> 账号 discovery 密钥。
+- `herdbeat-relay-session:<relay origin>:<environmentId>:<环境公钥>` -> 环境访问会话 token。
+
+后两项是凭据，关闭标签页即消失；不要写入 `localStorage`。
+
+## 移动端 SecureStore
+
+均存放在 `expo-secure-store`：
+
+- 设备私钥、推送登记、推送密钥和登记 origin 使用 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`。
+- 最近打开的终端链接未显式传 `keychainAccessible`，使用平台默认。
+
+- `herdbeat.device.<sha256(origin)>` -> P-256 私钥标量的 base64。
+- `herdbeat.push-registration.<sha256(origin)>` -> 推送登记 UUID。
+- `herdbeat.push-key.<registration>` -> 推送 AES-256 密钥。
+- `herdbeat.push-origin.<registration>` -> 登记时的环境 origin。
+- `herdbeat.last-terminal-link` -> 最近打开的终端链接，不是秘密但同库保存。
+
+## 外部与不覆盖
+
+- **herdr-core**：终端、status、turn、父子关系、屏幕字节、转录和 `herdr-app` 布局文档都归 core。Herdbeat 只经协议读写；`contexts/layout` 的 schema 是访问契约，不是本地表。
+- **未实现的云侧模型**：领域模型中的云端 `PresenceSnapshot` 与 `Delivery` 仍是目标，当前没有对应表或迁移，不要按领域模型补写。本文件的 `deliveries` 是 Companion 本地投递记录，不是那个云端聚合。
+- **其他后端**：仓库没有 D1、Postgres、Redis、对象存储或消息队列。初始提交里的 D1 代码已删除，不作为参考。
+- **配置与外部服务**：`HERDBEAT_ACCOUNTS`、中继密钥、Expo/APNs/FCM、Electron/Chromium profile、OS 缓存都不在数据字典内。
+- **线上契约**：`/contract` 的 zod schema 约束线上形状，不约束 SQLite 列。两者改动都需要各自复核。
+- **移动端物理格式**：Keychain/Keystore 的加密与备份行为由系统决定，本仓库只验证了调用参数，未在真机读取底层文件。
+
+## 验证方法
+
+结构以真实实例为准。下面的命令只写临时目录，不读写 `~/.herdbeat`：
+
+```sh
+pnpm build
+STATE=$(mktemp -d)
+STATE="$STATE" node --input-type=module <<'JS'
+const state = process.env.STATE;
+const { Access } = await import("./contexts/access/dist/server.js");
+const { loadEnvironmentId, loadRelayIdentity } = await import("./contexts/environment/dist/server.js");
+const { Notifications } = await import("./contexts/notifications/dist/server.js");
+const access = new Access(state);
+access.createInvitation();
+access.close();
+loadEnvironmentId(state);
+await loadRelayIdentity(state);
+new Notifications(state, "https://exp.host").close();
+JS
+sqlite3 "$STATE/access.sqlite" ".schema"
+sqlite3 "$STATE/environment.sqlite" ".schema"
+sqlite3 "$STATE/notifications.sqlite" ".schema"
+rm -rf "$STATE"
+```
+
+核对 `PRAGMA table_info`、`PRAGMA foreign_key_list`、`PRAGMA index_list` 与上文字段、外键、唯一约束一致。语义要读实际写路径，不能只看列名；例如 `notifications.sqlite` 的 `handled_at` 只有在 `run` 核对 core inbox 后才写。
+
+中继存储用真实 Miniflare DO 验证：按 `tooling/tests/observe.spec.ts` 的跨网用例启动 `apps/relay/dist/index.js`，建立一次 Companion 链接，再确认持久化 SQLite 的应用可见表只有内部 `_cf_KV`（另有 `_cf_ALARM`），行 key 为 `environment:<uuid>`，value 是 `{publicKey}`。
+
+## 更新触发
+
+出现以下任一变更，必须在同一个提交里更新本文件，并重跑「验证方法」：
+
+1. 改任一 `CREATE TABLE`、列、唯一约束、外键或 `PRAGMA`。
+2. 新增或删除存储文件、Durable Object、IndexedDB 数据库或 Web Storage key 前缀。
+3. 改过期、清理、撤销、级联或保留策略。
+4. 改加密字段、密钥保存位置或敏感数据边界。
+5. 改 `InboxRequest`、`PushRegistration` 等会落库的 contract 形状。
+6. 引入迁移框架、schema 版本、ORM 或生成器：重新评估本文开头「不生成」的结论。
+
+不要在本文件复制完整 DDL 或逐列类型；类型以 `.schema` 输出和构造函数为准，本文件只保留语义与非显然边界。
+
+## 为什么不采纳生成式数据字典
+
+- **规模**：3 个 SQLite 文件、7 张表、26 列、6 个唯一索引；中继是 1 个 KV 前缀。人工清单可以在一屏内读完。
+- **没有可提取的迁移源**：DDL 内联在 4 个 TypeScript 文件的构造函数里，没有 migration 目录、`user_version` 或 schema 版本表。生成器只能解析模板字符串，或 import 模块触发建库副作用；两者都比结构本身更难维护。
+- **变化慢**：截至复核时只有 3 次建表提交（HERD-3 的 access/environment、HERD-11 的 relay identity 与中继 KV、HERD-12 的 notifications）；HERD-5 只改了撤销与会话写路径，没有改 DDL。为这个频率维护提取器、渲染器和一致性门不划算。
+- **自动生成不解决主要问题**：价值在「谁写、何时删、密钥在哪、明文还是密文」；这些只能读写路径和测试。生成器仍要人工注解，还会多一份需要守门的产物。
+- **守门成本**：要防字典落后，就得接入 `pnpm check` 或 CI；当前 `pnpm check` 的 lint、类型、构建和 Playwright 都不检查列清单。与其新增一个只为 26 列服务的门，不如在改动 DDL 的提交里按「更新触发」复核，并用真实实例输出作证据。
+
+因此不新增 `.agents/skills/schema-docs/`，不提交 `schema.json`、`annotations.json`、渲染脚本或 HTML 产物。
