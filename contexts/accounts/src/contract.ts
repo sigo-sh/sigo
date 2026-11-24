@@ -109,3 +109,12 @@ export function normalizeUserCode(input: string): string | undefined {
   const code = input.replace(/[\s-]/g, "").toUpperCase();
   return /^[A-Z0-9]{8}$/.test(code) ? code : undefined;
 }
+
+/** better-auth 端点失败时的响应体：稳定错误码 `code`（文案 `message` 不用于判断）。 */
+export const authErrorSchema: z.ZodObject<{ code: z.ZodString }> = z.object({ code: z.string() });
+
+/**
+ * 删除账号（`POST ${ACCOUNT_AUTH_PATH}/delete-user`）要求会话在一天内签发；
+ * 过期时 400 且 code 为它，客户端提示重新登录后再删。
+ */
+export const STALE_SESSION_CODE = "SESSION_EXPIRED";

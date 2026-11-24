@@ -99,3 +99,30 @@ export function listAccountEnvironments(
     .where(eq(environmentLinks.accountId, accountId))
     .orderBy(environmentLinks.linkedAt);
 }
+
+/** 解除账号的全部 EnvironmentLink（删号时）。环境上已有的 TrustedDevice 不在云端，不受影响。 */
+export async function unlinkAccountEnvironments(
+  db: RelayDatabase,
+  accountId: string,
+): Promise<void> {
+  await db.delete(environmentLinks).where(eq(environmentLinks.accountId, accountId));
+}
+
+/** 环境是否仍挂在这个账号上。 */
+export async function isEnvironmentLinked(
+  db: RelayDatabase,
+  environmentId: string,
+  accountId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ environmentId: environmentLinks.environmentId })
+    .from(environmentLinks)
+    .where(
+      and(
+        eq(environmentLinks.environmentId, environmentId),
+        eq(environmentLinks.accountId, accountId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}

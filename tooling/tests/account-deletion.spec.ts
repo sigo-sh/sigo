@@ -1,0 +1,133 @@
+import { generateKeyPairSync, sign } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:net";
+import { join } from "node:path";
+
+import { expect, test, type APIRequestContext } from "@playwright/test";
+
+import { createTestAccount } from "../../apps/relay/test/accounts.ts";
+import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
+import { runCompanion, runLogin, runStatus } from "./companion-fixture.ts";
+
+// 删除账号：Web 上删号后云端解除全部 EnvironmentLink；环境本机 `herdbeat status` 显示「账号已解除」，
+// 环境上已信任的设备不受云端影响，仍能凭自己的密钥建立 AccessSession。
+// 服务是本地 Worker（Miniflare + 已提交迁移），账号由夹具直接写入；Companion 与 CLI 都是真实进程。
+
+let site: AccountSite | undefined;
+let root: string | undefined;
+let core: Server | undefined;
+let companion: ReturnType<typeof runCompanion> | undefined;
+let login: ReturnType<typeof runLogin> | undefined;
+
+test.afterEach(async () => {
+  login?.stop();
+  await companion?.stop();
+  core?.close();
+  await site?.dispose();
+  if (root) rmSync(root, { recursive: true, force: true });
+  site = undefined;
+  root = undefined;
+  core = undefined;
+  companion = undefined;
+  login = undefined;
+});
+
+/** 只应答 hello 与空目录的 core 夹具；本用例不涉及终端。 */
+async function startCore(socketPath: string) {
+  const server = createServer((socket) => {
+    let pending = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk: string) => {
+      pending += chunk;
+      for (let newline = pending.indexOf("\n"); newline >= 0; newline = pending.indexOf("\n")) {
+        const { id, method } = JSON.parse(pending.slice(0, newline));
+        pending = pending.slice(newline + 1);
+        const result =
+          method === "hello" ? { core: { id: "fixture-core" }, generation: 1 } : { terminals: [] };
+        socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
+      }
+    });
+  });
+  server.listen(socketPath);
+  await once(server, "listening");
+  return server;
+}
+
+/** 一台设备：自己的 P-256 密钥，按 Access 的挑战-签名协议调用 Companion。 */
+function deviceAt(request: APIRequestContext, origin: string) {
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const post = (path: string, data: object) =>
+    request.post(origin + path, { headers: { origin }, data });
+  return async function proved(path: string, purpose: string, data: object = {}) {
+    const response = await post("/api/challenge", { purpose });
+    expect(response.ok()).toBeTruthy();
+    const { challenge } = await response.json();
+    return post(path, {
+      ...data,
+      challenge,
+      key: publicKey.export({ format: "jwk" }),
+      signature: sign("sha256", Buffer.from(`Herdbeat device proof v1\n${purpose}\n${challenge}`), {
+        key: privateKey,
+        dsaEncoding: "ieee-p1363",
+      }).toString("base64url"),
+    });
+  };
+}
+
+test.setTimeout(60_000);
+
+test("Web 删除账号后环境显示「账号已解除」，已信任的设备仍能连接", async ({ page, request }) => {
+  site = await startAccountSite();
+  const account = await createTestAccount(await site.service.d1(), { name: "Ada Lovelace" });
+  root = mkdtempSync("/tmp/hb-delete-");
+  const socketPath = join(root, "core.sock");
+  core = await startCore(socketPath);
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH,
+    HOME: root,
+    HC_SOCKET: socketPath,
+    HERDBEAT_PORT: "0",
+    HERDBEAT_STATE_DIR: join(root, "state"),
+    HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
+  };
+
+  // 环境上先有一台受信设备（环境本机的 TrustedDevice，与账号无关）。
+  companion = runCompanion(env);
+  const device = deviceAt(request, await companion.origin);
+  expect((await device("/api/pair", "pair", { invitation: companion.invite() })).ok()).toBe(true);
+
+  expect(runStatus(env)).toEqual({
+    code: 0,
+    output: expect.stringContaining("这台电脑还没有挂到账号"),
+  });
+
+  // `herdbeat login` 把环境挂到账号。
+  await signInAs(page, site.service, account.sessionToken);
+  login = runLogin(env);
+  await page.goto((await login.verification).href);
+  await page.getByRole("button", { name: "确认登录" }).click();
+  expect((await login.exit).code).toBe(0);
+  expect(runStatus(env)).toEqual({
+    code: 0,
+    output: expect.stringContaining("这台电脑挂在账号上"),
+  });
+
+  // Web「我的电脑」里删号。
+  await page.goto(site.entry);
+  await expect(page.getByRole("list", { name: "电脑列表" }).getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "删除账号…" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "删除账号 Ada Lovelace？" });
+  await expect(dialog).toContainText("1 台电脑会解除链接");
+  await dialog.getByRole("button", { name: "删除账号" }).click();
+  await expect(page.getByRole("heading", { name: "登录 Herdbeat" })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("账号已删除");
+
+  const status = runStatus(env);
+  expect(status.code, status.output).toBe(0);
+  expect(status.output).toContain("账号已解除");
+  expect(status.output).toContain("已信任的 1 台设备仍能访问这台电脑");
+
+  // 云端没有碰环境上的 TrustedDevice：设备仍凭自己的密钥建立会话。
+  expect((await device("/api/connect", "connect")).ok()).toBe(true);
+});

@@ -1,10 +1,13 @@
 import type { AccountService, AccountServiceConfig } from "@herdbeat/accounts/server";
 import {
   environmentLinkRequestSchema,
+  environmentLinkStatusRequestSchema,
   type AccountEnvironments,
   type EnvironmentLinkError,
+  type EnvironmentLinkStatus,
 } from "@herdbeat/relay/contract";
 import {
+  isEnvironmentLinked,
   linkEnvironment,
   listAccountEnvironments,
   verifyEnvironmentLinkProof,
@@ -98,4 +101,21 @@ export async function handleAccountEnvironments(
     return failure({ error: "quota_reached", quota: config.environmentQuota }, 403, headers);
   if (result === "different_key") return failure({ error: "environment_taken" }, 409, headers);
   return Response.json({ environmentId }, { headers: { ...headers, "Cache-Control": "no-store" } });
+}
+
+/**
+ * ENVIRONMENT_LINK_STATUS_PATH：环境本机查询自己是否仍挂在账号上。
+ * 只给 Companion 用，不开 CORS；回答的是调用方已知的（环境, 账号）是否仍配对。
+ */
+export async function handleEnvironmentLinkStatus(
+  request: Request,
+  db: Database,
+): Promise<Response> {
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  const parsed = environmentLinkStatusRequestSchema.safeParse(await readBody(request));
+  if (!parsed.success) return failure({ error: "invalid_request" }, 400, {});
+  const body: EnvironmentLinkStatus = {
+    linked: await isEnvironmentLinked(db, parsed.data.environmentId, parsed.data.accountId),
+  };
+  return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }

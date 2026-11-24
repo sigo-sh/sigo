@@ -4,6 +4,7 @@ import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { jwt } from "better-auth/plugins/jwt";
 import { oneTimeToken } from "better-auth/plugins/one-time-token";
+import { and, eq, inArray, notExists } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { z } from "zod";
 
@@ -49,6 +50,15 @@ function deviceVerificationUri(config: AccountServiceConfig) {
   return url.href;
 }
 
+/** 账号服务之外、随账号生命周期变化的数据；由装配方（Worker）接上别的 context。 */
+export interface AccountLifecycle {
+  /**
+   * 删除账号前调用：解除账号拥有的跨 context 数据（EnvironmentLink 等）。
+   * 抛错会中止删号，账号与会话保持原样，用户可以重试。
+   */
+  beforeDeleteAccount?(accountId: string): Promise<void>;
+}
+
 /** 账号 JWT 有效期。中继用 JWKS 本地验签，期内无法撤销，所以保持短。 */
 const ACCOUNT_JWT_TTL = "15m";
 
@@ -56,7 +66,12 @@ const ACCOUNT_JWT_TTL = "15m";
  * 按请求构造 better-auth 实例。D1 不支持交互式事务，drizzleAdapter 关闭 transaction（ADR-0003），
  * 多步写入不原子，失败路径留下的行见 apps/relay/test/accounts.test.ts 的孤儿行用例。
  */
-function createAuth(db: AccountsDatabase, config: AccountServiceConfig) {
+function createAuth(
+  db: AccountsDatabase,
+  config: AccountServiceConfig,
+  lifecycle: AccountLifecycle,
+  created: string[],
+) {
   return betterAuth({
     appName: "Herdbeat",
     baseURL: config.serviceOrigin,
@@ -78,7 +93,17 @@ function createAuth(db: AccountsDatabase, config: AccountServiceConfig) {
       },
     }),
     // 领域里 better-auth 的 user 是 Account；身份表用 ownerAccountId 指向账号，第三方 id 存 providerAccountId。
-    user: { modelName: "accounts" },
+    user: {
+      modelName: "accounts",
+      // 删号：会话按默认 freshAge（1 天）内签发才能删；better-auth 依次删会话、登录身份、账号，
+      // 设备码等 account_id 外键行级联删除。删之前先解除 EnvironmentLink，云端从此不再为该账号签任何凭据。
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (account) => {
+          await lifecycle.beforeDeleteAccount?.(account.id);
+        },
+      },
+    },
     session: { modelName: "accountSessions", fields: { userId: "accountId" } },
     account: {
       modelName: "accountIdentities",
@@ -86,6 +111,17 @@ function createAuth(db: AccountsDatabase, config: AccountServiceConfig) {
       encryptOAuthTokens: true,
     },
     verification: { modelName: "authVerifications" },
+    // 记下本请求新建的账号；首次登录写身份失败时据此删掉孤儿账号（见 removeOrphanAccounts）。
+    databaseHooks: {
+      user: {
+        create: {
+          after: (account) => {
+            created.push(account.id);
+            return Promise.resolve();
+          },
+        },
+      },
+    },
     rateLimit: {
       enabled: true,
       storage: "database",
@@ -142,8 +178,10 @@ export interface AccountService {
 export function createAccountService(
   db: AccountsDatabase,
   config: AccountServiceConfig,
+  lifecycle: AccountLifecycle = {},
 ): AccountService {
-  const auth = createAuth(db, config);
+  const created: string[] = [];
+  const auth = createAuth(db, config, lifecycle, created);
   return {
     handle(request) {
       const { pathname } = new URL(request.url);
@@ -151,7 +189,8 @@ export function createAccountService(
       if (pathname.startsWith(WEB_SIGN_IN_PATH + "/"))
         return startWebSignIn(auth, request, pathname.slice(WEB_SIGN_IN_PATH.length + 1));
       if (pathname === WEB_HANDOFF_PATH) return completeWebSignIn(auth, request, config);
-      if (pathname.startsWith(ACCOUNT_AUTH_PATH + "/")) return handleAuth(auth, request, config);
+      if (pathname.startsWith(ACCOUNT_AUTH_PATH + "/"))
+        return handleAuth(auth, request, config, () => removeOrphanAccounts(db, created));
     },
     async authenticate(request) {
       const session = await auth.api.getSession({ headers: request.headers });
@@ -235,8 +274,35 @@ async function completeWebSignIn(auth: Auth, request: Request, config: AccountSe
   return new Response(null, { status: 302, headers });
 }
 
+/**
+ * 首次登录依次写账号、登录身份、会话（D1 上不原子，ADR-0003）。写身份失败会留下没有身份的孤儿账号：
+ * 没人能登录它，而 email 唯一约束让同一邮箱（未验证时 better-auth 不自动关联）的重试永远失败。
+ * 所以本请求新建、却没有任何登录身份的账号在请求结束时删掉，会话级联删除。
+ */
+async function removeOrphanAccounts(db: AccountsDatabase, created: string[]) {
+  if (created.length === 0) return;
+  await db
+    .delete(accounts)
+    .where(
+      and(
+        inArray(accounts.id, created),
+        notExists(
+          db
+            .select({ id: accountIdentities.id })
+            .from(accountIdentities)
+            .where(eq(accountIdentities.ownerAccountId, accounts.id)),
+        ),
+      ),
+    );
+}
+
 /** better-auth 端点；只给配置的 Web origin 开 CORS，客户端统一用 Bearer，不带 cookie。 */
-async function handleAuth(auth: Auth, request: Request, config: AccountServiceConfig) {
+async function handleAuth(
+  auth: Auth,
+  request: Request,
+  config: AccountServiceConfig,
+  cleanUp: () => Promise<void>,
+) {
   const fromWeb = request.headers.get("Origin") === config.webOrigin;
   if (request.method === "OPTIONS") {
     if (!fromWeb) return new Response(null, { status: 403 });
@@ -252,6 +318,7 @@ async function handleAuth(auth: Auth, request: Request, config: AccountServiceCo
     });
   }
   const response = await auth.handler(request);
+  await cleanUp();
   // OAuth 回调是浏览器顶层跳转：服务端写库失败时 better-auth 回 500，改为经交接页落回 Web 的错误提示。
   if (response.status >= 500 && new URL(request.url).pathname.startsWith(CALLBACK_PATH))
     return new Response(null, {

@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
@@ -70,4 +70,14 @@ export function runLogin(env: NodeJS.ProcessEnv) {
       if (child.exitCode === null && child.signalCode === null) child.kill();
     },
   };
+}
+
+/** 运行 `herdbeat status`，返回退出码与合并后的 stdout、stderr。 */
+export function runStatus(env: NodeJS.ProcessEnv) {
+  const result = spawnSync(process.execPath, [companion, "status"], {
+    env,
+    encoding: "utf8",
+    timeout: 15_000,
+  });
+  return { code: result.status, output: result.stdout + result.stderr };
 }

@@ -6,11 +6,13 @@ import { fileURLToPath } from "node:url";
 import { Access } from "@herdbeat/access/server";
 import { formatUserCode } from "@herdbeat/accounts/contract";
 import {
+  checkAccountLink,
   CoreSessions,
   loadEnvironmentId,
   loadRelayIdentity,
   loginEnvironment,
   runRelayConnector,
+  type AccountLinkState,
   type LoginOutcome,
 } from "@herdbeat/environment/server";
 import { Notifications } from "@herdbeat/notifications/server";
@@ -56,6 +58,32 @@ function reportLogin(outcome: LoginOutcome): number {
   }
 }
 
+/** 「账号已解除」提示：云端不再为任何设备签凭据，环境上已信任的设备由用户自己决定去留。 */
+function unlinkedNotice(service: string, trustedDevices: number) {
+  return [
+    `账号已解除：这台电脑已不在 ${service} 的账号里，账号不会再为任何设备签发访问凭据。`,
+    `已信任的 ${trustedDevices} 台设备仍能访问这台电脑；不再需要时在设备列表里撤销，或运行 herdbeat login 挂到新账号。`,
+  ].join("\n");
+}
+
+/** `herdbeat status` 的文案；无法确认链接时返回 1。 */
+function reportAccountLink(state: AccountLinkState, trustedDevices: number): number {
+  switch (state.kind) {
+    case "not_linked":
+      console.log("这台电脑还没有挂到账号。运行 herdbeat login 登录。");
+      return 0;
+    case "linked":
+      console.log(`这台电脑挂在账号上（${state.link.service}）。已信任 ${trustedDevices} 台设备。`);
+      return 0;
+    case "unlinked":
+      console.log(unlinkedNotice(state.link.service, trustedDevices));
+      return 0;
+    case "unknown":
+      console.error(`暂时连不上 ${state.link.service}，无法确认这台电脑是否仍挂在账号上。`);
+      return 1;
+  }
+}
+
 const command = process.argv[2];
 if (command === "login") {
   const service = readRelayOrigin(process.env.HERDBEAT_SERVICE_ORIGIN);
@@ -71,6 +99,14 @@ if (command === "login") {
     },
   });
   process.exitCode = reportLogin(outcome);
+} else if (command === "status") {
+  const state = await checkAccountLink(stateDirectory);
+  const access = new Access(stateDirectory);
+  try {
+    process.exitCode = reportAccountLink(state, access.trustedDeviceIds().length);
+  } finally {
+    access.close();
+  }
 } else if (command === "invite") {
   const access = new Access(stateDirectory);
   try {
@@ -182,10 +218,17 @@ if (command === "login") {
     if (!address || typeof address === "string") throw new Error("Missing TCP listener.");
     if (!configuredOrigin) origin = new URL(`http://127.0.0.1:${address.port}`);
     console.log(`Listening at ${origin.origin}`);
+    void announceUnlinked().catch((error: unknown) => console.error(error));
     if (process.env.HERDBEAT_RELAY_ORIGIN) {
       void startRelay(address.port).catch((error: unknown) => console.error(error));
     }
   });
+  /** 启动时确认账号链接；已解除时在本机提示一次。 */
+  async function announceUnlinked() {
+    const state = await checkAccountLink(stateDirectory, { signal: shutdown.signal });
+    if (state.kind === "unlinked")
+      console.log(unlinkedNotice(state.link.service, access.trustedDeviceIds().length));
+  }
   async function startRelay(localPort: number) {
     const { relay, connectorKey } = relaySettings();
     const identity = await loadRelayIdentity(stateDirectory);
@@ -215,5 +258,5 @@ if (command === "login") {
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 } else {
-  throw new Error("Usage: herdbeat [login|invite|relay-link]");
+  throw new Error("Usage: herdbeat [login|status|invite|relay-link]");
 }

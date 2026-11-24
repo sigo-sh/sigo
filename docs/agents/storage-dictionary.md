@@ -48,11 +48,11 @@
 
 三个模块（`environment-identity.ts`、`relay-identity.ts`、`account-login.ts`）用各自连接打开同一个文件，只共享 `busy_timeout`，没有统一 schema 入口。
 
-| 表               | 字段                                                        | 语义                                                                                      |
-| ---------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `environment`    | `singleton`（固定 1）、`id`                                 | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值                                   |
-| `relay_identity` | `singleton`（固定 1）、`secret`、`public`                   | ECDSA P-256 私钥的 PKCS#8 BLOB 与 raw 公钥的 base64url；首次创建后不变                    |
-| `account_link`   | `singleton`（固定 1）、`service`、`account_id`、`linked_at` | `herdbeat login` 成功后环境挂在哪个服务（origin）的哪个账号上；再次登录覆盖。不存账号会话 |
+| 表               | 字段                                                                       | 语义                                                                                                                                                                                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment`    | `singleton`（固定 1）、`id`                                                | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值                                                                                                                                                                                                                            |
+| `relay_identity` | `singleton`（固定 1）、`secret`、`public`                                  | ECDSA P-256 私钥的 PKCS#8 BLOB 与 raw 公钥的 base64url；首次创建后不变                                                                                                                                                                                                             |
+| `account_link`   | `singleton`（固定 1）、`service`、`account_id`、`linked_at`、`unlinked_at` | `herdbeat login` 成功后环境挂在哪个服务（origin）的哪个账号上；再次登录覆盖并清空 `unlinked_at`。`herdbeat status` 或 Companion 启动时向服务确认（`checkAccountLink`），服务答复已解除时写 `unlinked_at`，之后不再查询，本机提示「账号已解除」。旧表缺该列时启动补列。不存账号会话 |
 
 - `loadRelayIdentity` 在检查库之前先生成密钥对，只在行不存在时写入；没有轮换或删除路径。
 - `public` 是 65 字节未压缩点，编码函数在 `packages/relay-tunnel/src/channel.ts`；中继与环境公钥校验共用同一形状。
@@ -76,7 +76,9 @@
 
 ## 云端 D1
 
-accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的映射在 `contexts/accounts/src/infrastructure/account-service.ts`。`transaction` 关闭，多步写入不原子，失败路径留下的行见 `apps/relay/test/accounts.test.ts` 的孤儿行用例。
+accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的映射在 `contexts/accounts/src/infrastructure/account-service.ts`。`transaction` 关闭，多步写入不原子，失败路径留下的行见 `apps/relay/test/accounts.test.ts` 的孤儿行用例。首次登录写身份失败时，请求结束前删掉本请求新建、却没有任何登录身份的账号（`removeOrphanAccounts`），避免 email 唯一约束锁死重试。
+
+删除账号（`POST /api/auth/delete-user`，会话须 1 天内签发）：先删该账号的全部 `environment_links`，再由 better-auth 依次删会话、登录身份、账号，`device_authorizations` 随账号级联删除。各步不在同一事务；中途失败时账号仍在，可重试。已签出的账号 JWT 在 15 分钟有效期内仍可验签，但不再有链接可用。
 
 | 表                      | better-auth 模型 | 语义                                                                                                                                                                                         |
 | ----------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -92,7 +94,8 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 
 - 一行一个环境，主键 `environment_id`。`account_id` 两种来源并存：`herdbeat login` 登记的是 accounts 的账号 id；旧的 `HERDBEAT_ACCOUNTS` 路径是账号名。删掉 `HERDBEAT_ACCOUNTS` 时改为外键（`accounts.id`，级联删除）。
 - `name` 是「我的电脑」显示名（Companion 主机名，≤64 字符），同账号同 key 重新登记时更新；旧路径为空。
-- 配额：账号路径为 `HERDBEAT_ENVIRONMENT_QUOTA`（默认 3），旧路径为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）；没有解绑、轮换或删除路径。
+- 配额：账号路径为 `HERDBEAT_ENVIRONMENT_QUOTA`（默认 3），旧路径为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）。删除账号时删掉该账号的全部行（`unlinkAccountEnvironments`）；没有单独解绑或轮换路径。
+- 环境用 `POST /v1/environment-link`（`{ environmentId, accountId }` → `{ linked }`）查询自己是否仍挂在账号上，只回答调用方已知的配对是否存在。
 - 账号路径登记要带环境私钥对 `Herdbeat environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>` 的签名（`environmentLinkMessage`），证明不能换账号或换环境重放。
 - `public_key` 是环境公钥，不是秘密。
 

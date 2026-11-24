@@ -1,6 +1,3 @@
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-
 import {
   ACCOUNT_AUTH_PATH,
   accountSessionSchema,
@@ -18,6 +15,7 @@ import {
   environmentLinkedSchema,
 } from "@herdbeat/relay/contract";
 
+import { saveAccountLink } from "./account-link.ts";
 import { loadEnvironmentId } from "./environment-identity.ts";
 import { loadRelayIdentity } from "./relay-identity.ts";
 
@@ -220,56 +218,5 @@ export async function loginEnvironment(options: LoginOptions): Promise<LoginOutc
     return await linkEnvironment(service, token, account, options);
   } finally {
     await signOut(service, token);
-  }
-}
-
-export interface AccountLink {
-  /** 环境挂在哪个 Herdbeat 服务上（origin）。 */
-  service: string;
-  accountId: string;
-  linkedAt: Date;
-}
-
-function openLinkDatabase(directory: string) {
-  const database = new DatabaseSync(join(directory, "environment.sqlite"));
-  database.exec(`
-    PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS account_link (
-      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-      service TEXT NOT NULL, account_id TEXT NOT NULL, linked_at INTEGER NOT NULL
-    );
-  `);
-  return database;
-}
-
-function saveAccountLink(directory: string, link: { service: string; accountId: string }) {
-  const database = openLinkDatabase(directory);
-  try {
-    database
-      .prepare("INSERT OR REPLACE INTO account_link VALUES (1, ?, ?, ?)")
-      .run(link.service, link.accountId, Date.now());
-  } finally {
-    database.close();
-  }
-}
-
-/** 环境当前挂在哪个服务的哪个账号上；没有 `herdbeat login` 过时返回 undefined。 */
-export function loadAccountLink(directory: string): AccountLink | undefined {
-  loadEnvironmentId(directory);
-  const database = openLinkDatabase(directory);
-  try {
-    const row = database
-      .prepare("SELECT service, account_id, linked_at FROM account_link WHERE singleton = 1")
-      .get();
-    if (
-      !row ||
-      typeof row.service !== "string" ||
-      typeof row.account_id !== "string" ||
-      typeof row.linked_at !== "number"
-    )
-      return undefined;
-    return { service: row.service, accountId: row.account_id, linkedAt: new Date(row.linked_at) };
-  } finally {
-    database.close();
   }
 }

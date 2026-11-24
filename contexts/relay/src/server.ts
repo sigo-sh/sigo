@@ -1,8 +1,10 @@
 export {
+  isEnvironmentLinked,
   linkEnvironment,
   listAccountEnvironments,
   listEnvironmentLinks,
   MAX_ENVIRONMENTS,
+  unlinkAccountEnvironments,
   type AccountEnvironment,
   type LinkResult,
   type RelayDatabase,

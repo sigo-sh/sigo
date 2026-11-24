@@ -1,6 +1,7 @@
 import { createAccountService, readAccountServiceConfig } from "@herdbeat/accounts/server";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
+  ENVIRONMENT_LINK_STATUS_PATH,
   isAccountKey,
   isEnvironmentKey,
   isRelayId,
@@ -8,11 +9,15 @@ import {
   MAX_TUNNELS,
   RELAY_PROTOCOL,
 } from "@herdbeat/relay/contract";
-import { linkEnvironment, listEnvironmentLinks } from "@herdbeat/relay/server";
+import {
+  linkEnvironment,
+  listEnvironmentLinks,
+  unlinkAccountEnvironments,
+} from "@herdbeat/relay/server";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
-import { handleAccountEnvironments } from "./account-environments.ts";
+import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./account-environments.ts";
 import { openDatabase } from "./database.ts";
 
 interface Env {
@@ -92,11 +97,15 @@ export default {
     const url = new URL(request.url);
     if (accountConfig) {
       const db = openDatabase(env.DB);
-      const accounts = createAccountService(db, accountConfig);
+      const accounts = createAccountService(db, accountConfig, {
+        beforeDeleteAccount: (accountId) => unlinkAccountEnvironments(db, accountId),
+      });
       const accountResponse = accounts.handle(request);
       if (accountResponse) return accountResponse;
       if (url.pathname === ACCOUNT_ENVIRONMENTS_PATH)
         return handleAccountEnvironments(request, accounts, accountConfig, db);
+      if (url.pathname === ENVIRONMENT_LINK_STATUS_PATH)
+        return handleEnvironmentLinkStatus(request, db);
     }
 
     const route = matchRoute(url);
