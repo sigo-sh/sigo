@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createDecipheriv, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
+import { createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -7,35 +7,40 @@ import { createServer as createSocketServer } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { runCompanion } from "./companion-fixture.ts";
+import {
+  createDevice,
+  environmentRequest,
+  proveDevice,
+  type TestDevice,
+} from "./environment-client.ts";
+import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-function deviceAt(request: APIRequestContext, currentOrigin: () => string) {
-  const { publicKey, privateKey } = generateKeyPairSync("ec", {
-    namedCurve: "prime256v1",
-  });
-  async function post(path: string, data: object) {
-    const origin = currentOrigin();
-    return request.post(origin + path, { headers: { origin }, data });
+// 待处理事项与加密提醒：设备经账号代签接入后，经中继的端到端加密隧道读取和登记（与手机同一路径）。
+
+/** 受信设备在隧道里带会话和持钥证明调用环境；返回状态码与 JSON 体。 */
+function deviceOn(linked: LinkedEnvironment, device: TestDevice, session: string) {
+  const state = { session };
+  async function proved(path: string, purpose: string, data: object = {}) {
+    const proof = await proveDevice(linked.target, device, purpose, state.session);
+    const reply = await environmentRequest(
+      linked.target,
+      path,
+      { ...data, ...proof },
+      state.session,
+    );
+    return {
+      ok: reply.status >= 200 && reply.status < 300,
+      status: reply.status,
+      body: reply.body as any,
+    };
   }
-  return async function proved(path: string, purpose: string, data: object = {}) {
-    const response = await post("/api/challenge", { purpose });
-    expect(response.ok()).toBeTruthy();
-    const { challenge } = await response.json();
-    return post(path, {
-      ...data,
-      challenge,
-      key: publicKey.export({ format: "jwk" }),
-      signature: sign("sha256", Buffer.from(`Herdbeat device proof v1\n${purpose}\n${challenge}`), {
-        key: privateKey,
-        dsaEncoding: "ieee-p1363",
-      }).toString("base64url"),
-    });
-  };
+  return { state, proved };
 }
 
-test("请求缺少身份时提示核对，并提供仍有效的真实终端", async ({ request }) => {
+test("请求缺少身份时提示核对，并提供仍有效的真实终端", async ({ browser }) => {
+  test.setTimeout(90_000);
   const root = mkdtempSync("/tmp/herd-inbox-");
   const socketPath = join(root, "hc.sock");
   const terminal = {
@@ -57,21 +62,14 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
   });
   fixture.listen(socketPath);
   await once(fixture, "listening");
-  const companion = runCompanion({
-    PATH: process.env.PATH,
-    HERDBEAT_PORT: "0",
-    HERDBEAT_STATE_DIR: join(root, "companion"),
-    HC_SOCKET: socketPath,
-  });
+  let linked: LinkedEnvironment | undefined;
   try {
-    const origin = await companion.origin;
-    const proved = deviceAt(request, () => origin);
-    expect(
-      (await proved("/api/pair", "pair", { invitation: companion.invite() })).ok(),
-    ).toBeTruthy();
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: socketPath });
+    const device = await createDevice();
+    const { proved } = deviceOn(linked, device, await linked.trust(device));
     const response = await proved("/api/inbox", "inbox");
-    expect(response.ok()).toBeTruthy();
-    const { entries } = await response.json();
+    expect(response.ok).toBeTruthy();
+    const { entries } = response.body;
     expect(entries).toEqual([
       {
         title: "t1",
@@ -84,16 +82,16 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
     ]);
     const target = { terminal: entries[0].terminal };
     const open = await proved("/api/inbox/open", "inbox", target);
-    expect(await open.json()).toEqual({
+    expect(open.body).toEqual({
       status: "current",
       reference: target.terminal,
     });
     terminal.status.state = "working";
     const cleared = await proved("/api/inbox/open", "inbox", target);
-    expect(await cleared.json()).toEqual({ status: "handled" });
+    expect(cleared.body).toEqual({ status: "handled" });
   } finally {
     try {
-      await companion.stop();
+      await linked?.dispose();
     } finally {
       fixture.close();
       rmSync(root, { recursive: true, force: true });
@@ -101,7 +99,8 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
   }
 });
 
-test("加密提醒可重复打开，且每次以真实 core 核实当前事项", async ({ request }) => {
+test("加密提醒可重复打开，且每次以真实 core 核实当前事项", async ({ browser }) => {
+  test.setTimeout(120_000);
   const hc = process.env.HERDBEAT_TEST_HC;
   test.skip(!hc, "需要隔离的真实 hc");
   const root = mkdtempSync("/tmp/herd-inbox-");
@@ -140,13 +139,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
   await once(provider, "listening");
   const binding = provider.address();
   if (!binding || typeof binding === "string") throw new Error("Missing provider");
-  const companionEnvironment = {
-    ...environment,
-    HERDBEAT_PORT: "0",
-    HERDBEAT_STATE_DIR: join(root, "companion"),
-    HERDBEAT_EXPO_PUSH_ORIGIN: `http://127.0.0.1:${binding.port}`,
-  };
-  let companion: ReturnType<typeof runCompanion> | undefined;
+  let linked: LinkedEnvironment | undefined;
   let coreStarted = false;
   try {
     core("server", "start");
@@ -172,17 +165,18 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
         ].join("\n"),
       ),
     );
-    companion = runCompanion(companionEnvironment);
-    let origin = await companion.origin;
-    const proved = deviceAt(request, () => origin);
-
-    expect(
-      (await proved("/api/pair", "pair", { invitation: companion.invite() })).ok(),
-    ).toBeTruthy();
+    linked = await startLinkedEnvironment({
+      browser,
+      root,
+      coreSocket: environment.HC_SOCKET,
+      env: { ...environment, HERDBEAT_EXPO_PUSH_ORIGIN: `http://127.0.0.1:${binding.port}` },
+    });
+    const device = await createDevice();
+    const { state, proved } = deviceOn(linked, device, await linked.trust(device));
     async function list() {
       const response = await proved("/api/inbox", "inbox");
-      expect(response.ok()).toBeTruthy();
-      return (await response.json()).entries;
+      expect(response.ok).toBeTruthy();
+      return response.body.entries;
     }
     await expect.poll(async () => (await list()).length).toBe(1);
     const entries = await list();
@@ -200,7 +194,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
           encryptionKey: key.toString("base64"),
           token: "ExpoPushToken[test-token]",
         })
-      ).ok(),
+      ).ok,
     ).toBeTruthy();
     await expect.poll(() => messages.length, { timeout: 10_000 }).toBe(1);
     expect(messages[0]).not.toContain("private-agent");
@@ -215,8 +209,8 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     );
     async function open(target: object) {
       const response = await proved("/api/inbox/open", "inbox", target);
-      expect(response.ok()).toBeTruthy();
-      return response.json();
+      expect(response.ok).toBeTruthy();
+      return response.body;
     }
     expect(await open({ request: entries[0].request })).toMatchObject({
       status: "current",
@@ -234,10 +228,15 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     });
     expect(await open(notification)).toEqual(first);
 
-    await companion.stop();
-    companion = runCompanion(companionEnvironment);
-    origin = await companion.origin;
-    expect((await proved("/api/connect", "connect")).ok()).toBeTruthy();
+    // Companion 重启后投递记录仍在；设备凭自己的密钥重新连接，不再需要 grant。
+    await linked.restartCompanion();
+    const reconnected = await environmentRequest(
+      linked.target,
+      "/api/connect",
+      await proveDevice(linked.target, device, "connect"),
+    );
+    expect(reconnected.status).toBe(200);
+    state.session = reconnected.session ?? "";
     expect((await open(notification)).delivery).toEqual(first.delivery);
     core("keys", address, "w", "enter");
     await expect.poll(async () => (await open(notification)).status).toBe("handled");
@@ -253,7 +252,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
       .toBe("terminal_unavailable");
   } finally {
     try {
-      await companion?.stop();
+      await linked?.dispose();
     } finally {
       provider.closeAllConnections();
       provider.close();

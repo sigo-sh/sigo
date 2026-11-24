@@ -31,7 +31,7 @@ function signer(secret: Uint8Array): DeviceSigner {
   };
 }
 
-/** 读某个作用域（直连 origin 或中继环境）的设备钥；没有时返回 undefined。 */
+/** 读某个作用域（服务与环境）的设备钥；没有时返回 undefined。 */
 export async function loadDevice(scope: string): Promise<DeviceSigner | undefined> {
   const stored = await getItemAsync(await storageKey(scope));
   return stored ? signer(Uint8Array.from(atob(stored), (char) => char.charCodeAt(0))) : undefined;

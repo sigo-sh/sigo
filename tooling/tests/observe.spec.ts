@@ -6,64 +6,59 @@ import { basename, join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { createTestAccount } from "../../apps/relay/test/accounts.ts";
-import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
-import { runCompanion, runLogin } from "./companion-fixture.ts";
+import { signInAs } from "./account-fixture.ts";
 import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
+import { environmentRequest } from "./environment-client.ts";
+import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { installTunnelProbe, pageAccessSession } from "./tunnel-probe.ts";
 
-test("撤销设备关闭已打开的终端流，其他设备和 core 继续工作", async ({ page, browser, request }) => {
+// 浏览器工作台的观察、接管与布局：所有浏览器都经账号与中继打开电脑（与线上同一路径），
+// 环境是 `herdbeat login` 挂到账号的真实 Companion + 隔离 core。
+
+/** 以账号所有者打开这台电脑，等目录出现。 */
+async function openComputer(linked: LinkedEnvironment, page: Page, href = linked.remoteHref) {
+  await linked.signIn(page);
+  await page.goto(href);
+}
+
+test.setTimeout(120_000);
+
+test("撤销设备关闭已打开的终端流，其他设备和 core 继续工作", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/hb-rv-");
   const other = await browser.newContext();
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let companion: ReturnType<typeof runCompanion> | undefined;
+  let linked: LinkedEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "revocation-probe");
-    companion = runCompanion({
-      ...process.env,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_PORT: "0",
-      HERDBEAT_ORIGIN: "",
-      HC_SOCKET: core.socketPath,
-      HERDBEAT_CORE_SOCKETS: "[]",
-    });
-    const origin = await companion.origin;
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const revoked = await other.newPage();
     const revokedScreen = await captureScreen(revoked);
-    for (const device of [page, revoked]) {
-      await device.goto(origin);
-      await device.getByLabel("Invitation code").fill(companion.invite());
-      await device.getByRole("button", { name: "Pair browser" }).click();
-    }
+    for (const device of [page, revoked]) await openComputer(linked, device);
     const link = revoked.getByRole("link", { name: "revocation-probe" });
     await link.click();
     await expect.poll(revokedScreen).toContain("KEYS[]");
     const terminalUrl = revoked.url();
     const retained = await page.context().newPage();
     const retainedScreen = await captureScreen(retained);
-    await retained.goto(terminalUrl);
+    await openComputer(linked, retained, terminalUrl);
     await expect.poll(retainedScreen).toContain("KEYS[]");
-    const cookie = (await other.cookies(origin))
-      .map(({ name, value }) => `${name}=${value}`)
-      .join("; ");
+    await linked.confirmDevices(page, revoked, retained);
+    const revokedSession = (await pageAccessSession(revoked)) ?? null;
     const before = core.monitor && (await readProbe(core.monitor));
 
     await page.getByRole("link", { name: "设备", exact: true }).click();
     await expect(page.getByText("这个浏览器", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "撤销", exact: true }).click();
     await expect(page.getByRole("button", { name: "撤销", exact: true })).toHaveCount(0);
-    await expect(revoked.getByRole("heading", { name: "Pair this browser" })).toBeVisible();
+    await expect(revoked.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible();
     await expect(revoked.locator("canvas")).toHaveCount(0);
     expect(
-      (
-        await request.post(origin + "/api/observe", {
-          headers: { origin, cookie },
-          data: {},
-        })
-      ).status(),
+      (await environmentRequest(linked.target, "/api/observe", {}, revokedSession)).status,
     ).toBe(401);
     await revoked.reload();
-    await revoked.getByRole("button", { name: "Reconnect this browser" }).click();
-    await expect(revoked.getByRole("alert")).toContainText("This browser is not paired.");
+    await expect(revoked.getByText("已在电脑上被撤销")).toBeVisible();
+    await revoked.getByRole("button", { name: "重新连接" }).click();
+    await expect(revoked.getByText("已在电脑上被撤销")).toBeVisible();
 
     await page.getByRole("link", { name: "全部终端" }).click();
     await expect(page.getByRole("link", { name: "revocation-probe" })).toBeVisible();
@@ -80,11 +75,14 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     }
     await expect(retained.getByRole("status")).toHaveText("Read only");
     await expect(retained.getByRole("alert")).toHaveCount(0);
+    // AccessSession 按标签页保存：退出这一页不影响同一浏览器另一页的查看。
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(retained.getByRole("heading", { name: "Pair this browser" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
+    core.update("s");
+    await expect.poll(retainedScreen).toContain("KEYS[7273]");
   } finally {
     await other.close();
-    await companion?.stop();
+    await linked?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -93,10 +91,10 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
   }
 });
 
-test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序", async ({ page, browser, request }) => {
+test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/hb-ob-");
   const cores: Awaited<ReturnType<typeof startCore>>[] = [];
-  let companion: ReturnType<typeof runCompanion> | undefined;
+  let linked: LinkedEnvironment | undefined;
   try {
     const a = await startCore(join(root, basename(root) + "-a"), "probe-a");
     cores.push(a);
@@ -118,21 +116,16 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     a.update("a");
     b.update("b");
 
-    const env = {
-      ...process.env,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_PORT: "0",
-      HERDBEAT_ORIGIN: "",
-      HC_SOCKET: a.socketPath,
-      HERDBEAT_CORE_SOCKETS: JSON.stringify([b.socketPath]),
-    };
-    companion = runCompanion(env);
-    const origin = await companion.origin;
-    const invitation = companion.invite();
+    linked = await startLinkedEnvironment({
+      browser,
+      root,
+      coreSocket: a.socketPath,
+      coreSockets: [b.socketPath],
+    });
+    const { target } = linked;
+    const origin = new URL(linked.remoteHref).origin;
     const screen = await captureScreen(page);
-    await page.goto(origin);
-    await page.getByLabel("Invitation code").fill(invitation);
-    await page.getByRole("button", { name: "Pair browser" }).click();
+    await openComputer(linked, page);
     const linkA = page.getByRole("link", { name: "probe-a" });
     const linkB = page.getByRole("link", { name: "probe-b" });
     await expect(linkA).toBeVisible();
@@ -146,36 +139,33 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     expect(pathA.searchParams.get("terminal")).toBe("t7");
     expect(pathB.searchParams.get("terminal")).toBe("t7");
 
-    const unpaired = await browser.newPage();
+    // 没登录账号的浏览器打开深链看不到终端；隧道里没有会话的观察请求被拒。
+    const anonymous = await browser.newPage();
     try {
-      await unpaired.goto(pathB.href);
-      await expect(unpaired.getByRole("heading", { name: "Pair this browser" })).toBeVisible();
-      await expect(unpaired.locator("canvas")).toHaveCount(0);
-      expect(
-        (
-          await request.post(origin + "/api/observe", {
-            headers: { origin },
-            data: {},
-          })
-        ).status(),
-      ).toBe(401);
+      await anonymous.goto(pathB.href);
+      await expect(
+        anonymous.getByRole("heading", { name: "Environment unavailable" }),
+      ).toBeVisible();
+      await expect(anonymous.locator("canvas")).toHaveCount(0);
+      expect((await environmentRequest(target, "/api/observe", {}, null)).status).toBe(401);
     } finally {
-      await unpaired.close();
+      await anonymous.close();
     }
 
-    const cookie = (await page.context().cookies(origin))
-      .map(({ name, value }) => `${name}=${value}`)
-      .join("; ");
-    const headers = { origin, cookie };
-    const challenge = await request.post(origin + "/api/challenge", {
-      headers,
-      data: { purpose: "observe" },
-    });
-    expect(challenge.ok()).toBe(true);
-    const { challenge: token } = await challenge.json();
-    const forgery = await request.post(origin + "/api/observe", {
-      headers,
-      data: {
+    // 拿着本页的 AccessSession 伪造持钥证明也不能观察。
+    const session = (await pageAccessSession(page)) ?? null;
+    const challenge = await environmentRequest(
+      target,
+      "/api/challenge",
+      { purpose: "observe" },
+      session,
+    );
+    expect(challenge.status).toBe(200);
+    const { challenge: token } = challenge.body as { challenge: string };
+    const forgery = await environmentRequest(
+      target,
+      "/api/observe",
+      {
         challenge: token,
         key: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "A".repeat(43) },
         signature: "A".repeat(86),
@@ -185,8 +175,9 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
           address: "t7",
         },
       },
-    });
-    expect(forgery.status()).toBe(403);
+      session,
+    );
+    expect(forgery.status).toBe(403);
 
     await linkA.click();
     await expect(page.getByRole("status")).toHaveText("Read only");
@@ -226,10 +217,10 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[6263]");
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("button", { name: "Reconnect this browser" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     await expect(page.locator("canvas")).toHaveCount(0);
   } finally {
-    await companion?.stop();
+    await linked?.dispose();
     try {
       await Promise.all(cores.map((core) => core.stop()));
     } finally {
@@ -245,28 +236,12 @@ interface CapturedInput {
   command: { kind: "data"; data: string } | { kind: "resize"; cols: number; rows: number };
 }
 
-async function captureInput(page: Page, loseFirstReply = false) {
-  await page.addInitScript((loseReply) => {
-    const originalFetch = window.fetch.bind(window);
-    const observed: CapturedInput[] = [];
-    Object.defineProperty(window, "terminalInputs", { value: observed });
-    window.fetch = async (input, init) => {
-      const request = new Request(input, init);
-      if (new URL(request.url).pathname !== "/api/terminal/input") return originalFetch(request);
-      const sent: CapturedInput = await request.clone().json();
-      observed.push(sent);
-      const response = await originalFetch(request);
-      if (loseReply && sent.command.kind === "data") {
-        loseReply = false;
-        if (response.ok) throw new TypeError("模拟丢失输入回执");
-      }
-      return response;
-    };
-  }, loseFirstReply);
-  return () =>
-    page.evaluate(
-      () => (window as Window & { terminalInputs?: CapturedInput[] }).terminalInputs ?? [],
-    );
+/** 记下页面经隧道发出的终端输入（加密前的请求体）。 */
+async function captureInput(page: Page) {
+  const probe = await installTunnelProbe(page);
+  const inputs = async () =>
+    (await probe.requests("/api/terminal/input")).map(({ body }) => body as CapturedInput);
+  return { probe, inputs };
 }
 
 test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸", async ({ page, browser }) => {
@@ -275,71 +250,54 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     viewport: { width: 420, height: 700 },
   });
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let companion: ReturnType<typeof runCompanion> | undefined;
+  let linked: LinkedEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "control-probe");
-    companion = runCompanion({
-      ...process.env,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_PORT: "0",
-      HERDBEAT_ORIGIN: "",
-      HC_SOCKET: core.socketPath,
-      HERDBEAT_CORE_SOCKETS: "[]",
-    });
-    const origin = await companion.origin;
-    const [firstScreen, secondScreen, firstInput, secondInput] = await Promise.all([
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const [firstScreen, secondScreen, first, second] = await Promise.all([
       captureScreen(page),
       captureScreen(other),
       captureInput(page),
       captureInput(other),
     ]);
     for (const device of [page, other]) {
-      await device.goto(origin);
-      await device.getByLabel("Invitation code").fill(companion.invite());
-      await device.getByRole("button", { name: "Pair browser" }).click();
+      await openComputer(linked, device);
       await device.getByRole("link", { name: "control-probe" }).click();
-      await expect(device.getByRole("status")).toHaveText("Read only");
     }
+    await linked.confirmDevices(page, other);
+    for (const device of [page, other])
+      await expect(device.getByRole("status")).toHaveText("Read only");
     const original = core.monitor ? await readProbe(core.monitor) : undefined;
-    const controlPath = "**/api/terminal/control";
+    const controlPath = "/api/terminal/control";
     const take = (device: Page) => device.getByRole("button", { name: "Take control" });
     const draft = (device: Page) => device.getByRole("textbox", { name: "Reply draft" });
-    let arrived = 0;
-    let release!: () => void;
-    const bothArrived = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    for (const device of [page, other]) {
-      await device.route(controlPath, async (route) => {
-        if (++arrived === 2) release();
-        await bothArrived;
-        await route.continue();
-      });
-    }
-    const results = Promise.all(
-      [page, other].map((device) =>
-        device.waitForResponse((response) => response.url().endsWith("/api/terminal/control")),
-      ),
-    );
+    // 两边的接管请求都扣在页面里，凑齐后同时放行：它们带着同一代次，只能有一个成功。
+    await Promise.all([first.probe.hold(controlPath), second.probe.hold(controlPath)]);
     await Promise.all([take(page).click(), take(other).click()]);
-    const responses = await results;
-    expect(responses.map((response) => response.status()).sort((a, b) => a - b)).toEqual([
-      200, 409,
-    ]);
-    const firstWon = responses[0]?.ok() === true;
+    await expect.poll(async () => (await first.probe.held()) + (await second.probe.held())).toBe(2);
+    const sent = [
+      ...(await first.probe.requests(controlPath)),
+      ...(await second.probe.requests(controlPath)),
+    ].map(({ body }) => body as { generation: string });
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.generation).toBe(sent[1]?.generation);
+    await Promise.all([first.probe.release(), second.probe.release()]);
+    const states = async () =>
+      (await Promise.all([page, other].map((device) => device.getByRole("status").textContent())))
+        .map((state) => state ?? "")
+        .toSorted((a, b) => a.localeCompare(b));
+    await expect.poll(states).toEqual(["Another device has control", "You have control"]);
+    const firstWon = (await page.getByRole("status").textContent()) === "You have control";
     const winner = firstWon ? page : other;
     const loser = firstWon ? other : page;
-    await expect(winner.getByRole("status")).toHaveText("You have control");
-    await expect(loser.getByRole("status")).toHaveText("Another device has control");
     for (const device of [page, other]) {
-      await device.unroute(controlPath);
       await expect(
         device.getByText(/Direct CLI clients can still send input and resize/),
       ).toBeVisible();
     }
 
-    const winnerInputs = firstWon ? firstInput : secondInput;
-    const loserInputs = firstWon ? secondInput : firstInput;
+    const winnerInputs = (firstWon ? first : second).inputs;
+    const loserInputs = (firstWon ? second : first).inputs;
     await draft(winner).fill("A");
     await draft(winner).press("Enter");
     await expect.poll(firstScreen).toContain("KEYS[410d]");
@@ -354,18 +312,21 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     await take(loser).click();
     await expect(loser.getByRole("status")).toHaveText("You have control");
     await expect(winner.getByRole("status")).toHaveText("Another device has control");
-    const stale = await winner.evaluate(async (body) => {
-      return Promise.all(
-        [body.command, { kind: "resize", cols: 17, rows: 9 }].map(async (command) => {
-          const reply = await fetch("/api/terminal/input", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...body, command }),
-          });
-          return reply.status;
-        }),
-      );
-    }, oldInput);
+    // 被接走后，旧回执连同本页的 AccessSession 也不能再发输入或改尺寸。
+    const winnerSession = (await pageAccessSession(winner)) ?? null;
+    const stale = await Promise.all(
+      [oldInput.command, { kind: "resize", cols: 17, rows: 9 }].map(
+        async (command) =>
+          (
+            await environmentRequest(
+              linked!.target,
+              "/api/terminal/input",
+              { ...oldInput, command },
+              winnerSession,
+            )
+          ).status,
+      ),
+    );
     expect(stale).toEqual([409, 409]);
     await draft(loser).fill("B");
     await draft(loser).press("Enter");
@@ -421,7 +382,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     }
   } finally {
     await other.close();
-    await companion?.stop();
+    await linked?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -430,30 +391,22 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
   }
 });
 
-test("中文候选回车不提交，断线保留草稿并以只读恢复", async ({ page }) => {
+test("中文候选回车不提交，断线保留草稿并以只读恢复", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/hb-rr-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let companion: ReturnType<typeof runCompanion> | undefined;
+  let linked: LinkedEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "reconnect-probe");
-    const env = {
-      ...process.env,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_PORT: "0",
-      HERDBEAT_ORIGIN: "",
-      HC_SOCKET: core.socketPath,
-      HERDBEAT_CORE_SOCKETS: "[]",
-    };
-    companion = runCompanion(env);
-    const origin = await companion.origin;
-    const [screen, inputs] = await Promise.all([captureScreen(page), captureInput(page, true)]);
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const [screen, { probe, inputs }] = await Promise.all([
+      captureScreen(page),
+      captureInput(page),
+    ]);
     const typed = async () =>
       (await inputs()).flatMap(({ command }) =>
         command.kind === "data" ? [Buffer.from(command.data, "base64").toString()] : [],
       );
-    await page.goto(origin);
-    await page.getByLabel("Invitation code").fill(companion.invite());
-    await page.getByRole("button", { name: "Pair browser" }).click();
+    await openComputer(linked, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
     const take = page.getByRole("button", { name: "Take control" });
@@ -486,17 +439,18 @@ test("中文候选回车不提交，断线保留草稿并以只读恢复", async
     expect(await typed()).toEqual([]);
     await expect.poll(screen).toContain("KEYS[]");
 
+    // 环境收到第一条文字输入后丢掉它的回复：页面不知道是否送达。
+    await probe.lose("/api/terminal/input", '"kind":"data"');
     await draft.press("Enter");
     await expect(page.getByText(/Input delivery is unknown/)).toBeVisible();
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
     await draft.fill("保留草稿");
-    await companion.stop();
+    await linked.companion.stop();
     await expect(page.getByRole("button", { name: "Reconnect viewer" })).toBeVisible();
     await expect(draft).toHaveValue("保留草稿");
     await expect(send).toBeDisabled();
 
-    companion = runCompanion({ ...env, HERDBEAT_PORT: new URL(origin).port });
-    expect(await companion.origin).toBe(origin);
+    await linked.restartCompanion();
     core.update("d");
     await page.getByRole("button", { name: "Reconnect viewer" }).click();
     await expect(page.getByRole("status")).toHaveText("Read only");
@@ -525,16 +479,15 @@ test("中文候选回车不提交，断线保留草稿并以只读恢复", async
     await expect(draft).toBeFocused();
 
     await draft.fill("会话恢复草稿");
-    // 从页面之外结束访问会话，触发浏览器重新认证。
-    expect((await page.request.post(origin + "/api/logout", { headers: { origin } })).ok()).toBe(
-      true,
-    );
-    await page.getByRole("button", { name: "Reconnect this browser" }).click();
+    // 从页面之外结束访问会话，浏览器凭设备钥重新接入后以只读恢复。
+    const session = (await pageAccessSession(page)) ?? null;
+    expect((await environmentRequest(linked.target, "/api/logout", {}, session)).status).toBe(200);
+    await page.getByRole("button", { name: "Reconnect viewer" }).click();
     await expect(page.getByRole("status")).toHaveText("Read only");
     await expect(draft).toHaveValue("会话恢复草稿");
     await expect(send).toBeDisabled();
   } finally {
-    await companion?.stop();
+    await linked?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -549,23 +502,15 @@ test("两个浏览器共享空间，关闭窗格后可从目录找回同一程�
     viewport: { width: 360, height: 800 },
   });
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let companion: ReturnType<typeof runCompanion> | undefined;
+  let linked: LinkedEnvironment | undefined;
   try {
     core = await startCore(join(root, basename(root)), "layout-probe");
-    companion = runCompanion({
-      ...process.env,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_PORT: "0",
-      HERDBEAT_ORIGIN: "",
-      HC_SOCKET: core.socketPath,
-      HERDBEAT_CORE_SOCKETS: "[]",
-    });
-    const origin = await companion.origin;
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     for (const client of [page, phone]) {
-      await client.goto(origin);
-      await client.getByLabel("Invitation code").fill(companion.invite());
-      await client.getByRole("button", { name: "Pair browser" }).click();
+      await openComputer(linked, client);
+      await expect(client.getByRole("link", { name: "layout-probe" })).toBeVisible();
     }
+    await linked.confirmDevices(page, phone);
 
     await page.getByLabel("Layout name").fill("Engineering");
     await page.getByRole("button", { name: "New space" }).click();
@@ -584,7 +529,7 @@ test("两个浏览器共享空间，关闭窗格后可从目录找回同一程�
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {
     await phone.close();
-    await companion?.stop();
+    await linked?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -635,7 +580,7 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
     viewport: { width: 360, height: 800 },
   });
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let companion: ReturnType<typeof runCompanion> | undefined;
+  let linked: LinkedEnvironment | undefined;
   try {
     core = await startCore(join(root, basename(root)), "layout-probe");
     const existingPane = {
@@ -682,57 +627,37 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
       version: 1,
     });
 
-    companion = runCompanion({
-      ...process.env,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_PORT: "0",
-      HERDBEAT_ORIGIN: "",
-      HC_SOCKET: core.socketPath,
-      HERDBEAT_CORE_SOCKETS: "[]",
-    });
-    const origin = await companion.origin;
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const desktopScreen = await captureScreen(page);
     const phoneScreen = await captureScreen(phone);
+    const phoneProbe = await installTunnelProbe(phone);
     await page.setViewportSize({ width: 1280, height: 900 });
     for (const client of [page, phone]) {
-      await client.goto(origin);
-      await client.getByLabel("Invitation code").fill(companion.invite());
-      await client.getByRole("button", { name: "Pair browser" }).click();
+      await openComputer(linked, client);
       await expect(client.getByText("Terminal unavailable (t99999)")).toBeVisible();
     }
+    await linked.confirmDevices(page, phone);
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
     await page.getByRole("textbox", { name: "Reply draft" }).fill("Keep this draft");
 
-    // 固定两个设备提交同一版本的顺序，避免依赖请求碰巧重叠。
-    const editPath = "**/api/layout/edit";
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await phone.route(
-      editPath,
-      async (route) => {
-        await held;
-        await route.continue();
-      },
-      { times: 1 },
-    );
+    // 固定两个设备提交同一版本的顺序，避免依赖请求碰巧重叠：手机的修改先扣在页面里。
+    const editPath = "/api/layout/edit";
+    const lastEdit = async () =>
+      (await phoneProbe.requests(editPath)).at(-1)?.body as { version: number } | undefined;
+    await phoneProbe.hold(editPath);
     await phone.getByLabel("Layout name").fill("Follow-up");
-    const received = phone.waitForRequest(editPath);
-    const conflictResponse = phone.waitForResponse(
-      (response) => response.url().endsWith("/api/layout/edit") && response.status() === 409,
-    );
     await phone.getByRole("button", { name: "New tab" }).click();
     try {
-      expect((await received).postDataJSON().version).toBe(1);
+      await expect.poll(phoneProbe.held).toBe(1);
+      expect((await lastEdit())?.version).toBe(1);
       await page.getByRole("button", { name: "Split right" }).first().click();
       await expect(page.getByRole("region", { name: "Terminal output" })).toHaveCount(2);
     } finally {
-      release();
+      await phoneProbe.release();
     }
-    const conflict = await conflictResponse;
-    expect(await conflict.json()).toMatchObject({ version: 2 });
+    // 版本 1 的修改撞上版本 2：页面按新快照重放，再以版本 2 提交。
+    await expect.poll(async () => (await lastEdit())?.version).toBe(2);
     await expect(phone.getByRole("button", { name: "Follow-up" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -823,26 +748,15 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
       )
       .toBe(120);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(3);
-    let releaseObsolete!: () => void;
-    const heldObsolete = new Promise<void>((resolve) => {
-      releaseObsolete = resolve;
-    });
-    await phone.route(
-      editPath,
-      async (route) => {
-        await heldObsolete;
-        await route.continue();
-      },
-      { times: 1 },
-    );
-    const obsoleteRequest = phone.waitForRequest(editPath);
+    await phoneProbe.hold(editPath);
     await phone.getByRole("button", { name: "Split down" }).last().click();
     try {
-      expect((await obsoleteRequest).postDataJSON().version).toBe(3);
+      await expect.poll(phoneProbe.held).toBe(1);
+      expect((await lastEdit())?.version).toBe(3);
       await page.getByRole("button", { name: "Close pane" }).last().click();
       await expect(page.getByText("Terminal unavailable (t99999)")).toHaveCount(0);
     } finally {
-      releaseObsolete();
+      await phoneProbe.release();
     }
     await expect(
       phone.getByText("The item changed on another device.", { exact: false }),
@@ -852,7 +766,7 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {
     await phone.close();
-    await companion?.stop();
+    await linked?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -868,33 +782,18 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
   test.setTimeout(90_000);
   const root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "herdbeat-relay-"));
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let companion: ReturnType<typeof runCompanion> | undefined;
-  let site: AccountSite | undefined;
+  let linked: LinkedEnvironment | undefined;
   const other = await browser.newContext();
   const untrusted = await browser.newContext();
 
   try {
     core = await startCore(join(root, "core"), "relay-probe");
-    site = await startAccountSite({ persistRoot: join(root, "service") });
-    const { service } = site;
-    const account = await createTestAccount(await service.d1(), { name: "ada" });
-    await signInAs(page, service, account.sessionToken);
-
     // 环境经 `herdbeat login` 挂到账号；Companion 凭环境密钥应答中继挑战，没有任何共享密钥。
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      HERDBEAT_STATE_DIR: join(root, "companion"),
-      HERDBEAT_SERVICE_ORIGIN: service.origin.origin,
-    };
-    delete env.HERDBEAT_RELAY_ORIGIN;
-    delete env.HERDBEAT_ORIGIN;
-    const login = runLogin(env);
-    await page.goto((await login.verification).href);
-    await page.getByRole("button", { name: "确认登录" }).click();
-    const linked = await login.exit;
-    expect(linked.code, linked.output).toBe(0);
-    companion = runCompanion({ ...env, HC_SOCKET: core.socketPath, HERDBEAT_PORT: "0" });
-    const directOrigin = await companion.origin;
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const { site, owner: account } = linked;
+    const { service } = site;
+    await linked.signIn(page);
+    const localOrigin = await linked.companion.origin;
     async function environments() {
       const response = await fetch(new URL("/v1/account/environments", service.origin), {
         headers: { Authorization: `Bearer ${account.sessionToken}` },
@@ -926,16 +825,15 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/grant"))
         grantRequests++;
     });
-    // 检查远程工作台没有回退到本地 HTTP API。
-    await page.route(`${directOrigin}/**`, (request) => request.abort());
+    // 检查远程工作台没有回退到 Companion 的本机监听。
+    await page.route(`${localOrigin}/**`, (request) => request.abort());
 
-    await direct.goto(directOrigin);
-    await direct.getByLabel("Invitation code").fill(companion.invite());
-    await direct.getByRole("button", { name: "Pair browser" }).click();
+    // 另一台受信浏览器先打开，作为对照和之后撤销本页的一方。
+    await openComputer(linked, direct);
     await direct.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(directScreen).toContain("KEYS[]");
 
-    // 登录 → 我的电脑 → 打开：新设备经中继代签的 grant 接入，不输入邀请码。
+    // 登录 → 我的电脑 → 打开：新设备经中继代签的 grant 接入。
     await page.goto(site.entry);
     await page.getByRole("listitem", { name: hostname() }).getByRole("link").click();
     await page.getByRole("link", { name: "relay-probe" }).click();
@@ -967,8 +865,8 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     let offline: Awaited<ReturnType<typeof readProbe>> | undefined;
     await service.restart(async () => {
       await expect(page.getByRole("button", { name: "Reconnect viewer" })).toBeVisible();
+      // 中继不在时两台浏览器都断开，core 照常运行。
       core?.update("z");
-      await expect.poll(directScreen).toContain("KEYS[610d7a]");
       offline = core?.monitor ? await readProbe(core.monitor) : undefined;
       if (resized && offline) {
         expect(offline.pid).toBe(resized.pid);
@@ -1050,13 +948,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await direct.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(directScreen).toContain("KEYS[610d7a]");
   } finally {
-    await Promise.all([
-      other.close(),
-      untrusted.close(),
-      companion?.stop(),
-      site?.dispose(),
-      core?.stop(),
-    ]);
+    await Promise.allSettled([other.close(), untrusted.close(), linked?.dispose(), core?.stop()]);
     rmSync(root, { recursive: true, force: true });
   }
 });

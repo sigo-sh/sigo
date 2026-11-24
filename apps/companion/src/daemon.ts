@@ -1,6 +1,4 @@
 import { createServer } from "node:http";
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { Access } from "@herdbeat/access/server";
 import {
@@ -14,7 +12,6 @@ import {
 import { Notifications } from "@herdbeat/notifications/server";
 import { readRelayOrigin } from "@herdbeat/relay/contract";
 import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
-import sirv from "sirv";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
@@ -23,10 +20,8 @@ export interface CompanionOptions {
   stateDirectory: string;
   /** 固定的 core socket 列表，或每次连接前重新发现（桌面托管时）。 */
   coreSockets: ConstructorParameters<typeof CoreSessions>[0];
-  /** 本机监听端口；0 由系统分配。 */
+  /** 本机回环监听端口（只供中继隧道转入 API）；0 由系统分配。 */
   port: number;
-  /** 对外 origin（HTTPS 反代）；不设时用本机回环监听地址。 */
-  origin?: URL;
   /** 显式中继地址；不设时用 `herdbeat login` 或桌面登录挂上的服务。 */
   relayOrigin?: URL;
   /** Expo 推送网关配置，原样交给 Notifications。 */
@@ -58,8 +53,6 @@ export function unlinkedNotice(service: string, trustedDevices: number): string 
 export async function startCompanion(options: CompanionOptions): Promise<Companion> {
   const { stateDirectory } = options;
   const coreSessions = new CoreSessions(options.coreSockets);
-  const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
-  const serveAssets = sirv(assets, { etag: true });
   const environmentId = loadEnvironmentId(stateDirectory);
   const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除或桌面退出登录后不再接受任何 grant。
@@ -86,16 +79,13 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   );
   const terminalControl = new TerminalControl(coreSessions, environmentId);
   const pendingApi = new Set<Promise<void>>();
-  let origin = options.origin ?? new URL(`http://127.0.0.1:${options.port}`);
+  let origin = new URL(`http://127.0.0.1:${options.port}`);
   const server = createServer(
     { requestTimeout: 10_000, headersTimeout: 5_000 },
     (request, response) => {
       response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader("Referrer-Policy", "no-referrer");
-      response.setHeader(
-        "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-      );
+      response.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
       if (request.headers.host !== origin.host) {
         response.writeHead(421).end();
         return;
@@ -117,13 +107,8 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
         void handled.then(() => pendingApi.delete(handled));
         return;
       }
-      if (request.method === "GET" || request.method === "HEAD") {
-        serveAssets(request, response, () => {
-          response.writeHead(404).end();
-        });
-        return;
-      }
-      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+      // 不再提供本机 Web 页面：浏览器和手机都经账号与中继打开这台电脑。
+      response.writeHead(404).end();
     },
   );
   const shutdown = new AbortController();
@@ -152,7 +137,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       else resolve(address.port);
     });
   });
-  if (!options.origin) origin = new URL(`http://127.0.0.1:${port}`);
+  origin = new URL(`http://127.0.0.1:${port}`);
   console.log(`Listening at ${origin.origin}`);
 
   /** 中继地址：显式配置优先，否则用账号链接的服务（中继与账号服务同一个 Worker）。 */

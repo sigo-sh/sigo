@@ -12,12 +12,12 @@ describe("Input", () => {
     const onChange = vi.fn();
     render(
       <div>
-        <Label htmlFor="invite">Invitation code</Label>
-        <Input id="invite" onChange={onChange} />
+        <Label htmlFor="layout-name">Layout name</Label>
+        <Input id="layout-name" onChange={onChange} />
       </div>,
     );
 
-    const input = screen.getByLabelText("Invitation code");
+    const input = screen.getByLabelText("Layout name");
     await user.type(input, "abc");
 
     expect(onChange).toHaveBeenCalled();

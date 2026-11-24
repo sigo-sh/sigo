@@ -101,6 +101,8 @@ export async function startCore(root: string, name: string) {
   }
   const fixture = createServer((socket) => {
     sockets.add(socket);
+    // 客户端（例如中继隧道被关掉后的 Companion）可能在回复前断开；写入失败不是夹具的错误。
+    socket.on("error", () => socket.destroy());
     socket.once("close", () => {
       sockets.delete(socket);
       viewers.delete(socket);

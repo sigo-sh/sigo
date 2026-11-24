@@ -1,0 +1,162 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { expect, test } from "@playwright/test";
+
+import { runDevices } from "./companion-fixture.ts";
+import {
+  createDevice,
+  environmentRequest,
+  proveDevice,
+  type TestDevice,
+} from "./environment-client.ts";
+import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+
+// 撤销与拒绝之后的恢复路径（取代旧的本机邀请）：只有环境本机的 `herdbeat devices restore` 能解除，
+// 解除只删撤销记录，设备仍要经账号代签重新接入，并照常受「新设备需批准」约束。
+// 另验证旧版本机配对留下的数据在启动时被清掉。
+
+test.describe.configure({ mode: "serial" });
+test.setTimeout(90_000);
+
+let root: string;
+let linked: LinkedEnvironment;
+
+/** 请中继代签 grant 并在隧道里出示，返回环境的答复。 */
+async function requestAccess(device: TestDevice) {
+  const { site, owner, target } = linked;
+  const response = await site.service.fetch(
+    `/v1/account/environments/${target.environmentId}/grant`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${owner.sessionToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ key: device.key }),
+    },
+  );
+  const { grant } = (await response.json()) as { grant: string };
+  const proof = await proveDevice(target, device, "grant");
+  return environmentRequest(target, "/api/grant", {
+    ...proof,
+    grant,
+    device: { name: "Pixel 8", kind: "phone" },
+  });
+}
+
+/** 设备在 `herdbeat devices` 里的 12 位短标识。 */
+async function shortId(device: TestDevice) {
+  const jwk = { crv: device.key.crv, kty: device.key.kty, x: device.key.x, y: device.key.y };
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["verify"],
+  );
+  const spki = await crypto.subtle.exportKey("spki", key);
+  return Buffer.from(await crypto.subtle.digest("SHA-256", spki))
+    .toString("hex")
+    .slice(0, 12);
+}
+
+test.beforeAll(async ({ browser }) => {
+  root = mkdtempSync("/tmp/hb-rs-");
+  // 旧版本机配对留下的库：只有 id 列的 devices、配对表和一条会话。
+  mkdirSync(join(root, "state"), { recursive: true, mode: 0o700 });
+  const legacy = new DatabaseSync(join(root, "state", "access.sqlite"));
+  legacy.exec(`
+    CREATE TABLE invites (digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+    CREATE TABLE devices (id TEXT PRIMARY KEY);
+    CREATE TABLE sessions (
+      digest TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id), expires_at INTEGER NOT NULL
+    );
+    INSERT INTO invites VALUES ('${"a".repeat(64)}', 0);
+    INSERT INTO devices VALUES ('${"b".repeat(64)}');
+    INSERT INTO sessions VALUES ('${"c".repeat(64)}', '${"b".repeat(64)}', 9999999999999);
+  `);
+  legacy.close();
+  linked = await startLinkedEnvironment({
+    browser,
+    root,
+    coreSocket: join(root, "missing-core.sock"),
+  });
+});
+
+test.afterAll(async () => {
+  await linked?.dispose();
+  if (root) rmSync(root, { recursive: true, force: true });
+});
+
+test("旧版本机配对的数据在启动时清掉：配对表、那样加入的设备和它的会话", () => {
+  const db = new DatabaseSync(join(root, "state", "access.sqlite"), { readOnly: true });
+  try {
+    expect(
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'invites'").get(),
+    ).toBeUndefined();
+    expect(db.prepare("SELECT count(*) AS count FROM devices").get()?.count).toBe(0);
+    expect(db.prepare("SELECT count(*) AS count FROM sessions").get()?.count).toBe(0);
+  } finally {
+    db.close();
+  }
+  expect(runDevices(linked.env).output).toContain("还没有设备能访问这台电脑");
+});
+
+test("撤销后账号代签被拒；本机 restore 解除后可再经账号接入", async () => {
+  const phone = await createDevice();
+  expect((await requestAccess(phone)).status).toBe(200);
+  const id = await shortId(phone);
+  expect(runDevices(linked.env, "revoke", id).code).toBe(0);
+  const refused = await requestAccess(phone);
+  expect(refused.status).toBe(403);
+  expect(refused.body).toEqual({ error: "device_revoked" });
+
+  const listed = runDevices(linked.env);
+  expect(listed.output).toContain("已撤销或拒绝（1 台）");
+  expect(listed.output).toMatch(new RegExp(`^\\s+${id}\\s+.*撤销$`, "m"));
+
+  expect(runDevices(linked.env, "restore", "ffffffff").code).toBe(1);
+  const restored = runDevices(linked.env, "restore", id.slice(0, 8));
+  expect(restored.code, restored.output).toBe(0);
+  expect(restored.output).toContain(`已解除撤销 ${id}`);
+  expect(runDevices(linked.env).output).not.toContain("已撤销或拒绝");
+  // 撤销记录已经删掉，再解除一次找不到。
+  expect(runDevices(linked.env, "restore", id).code).toBe(1);
+
+  const rejoined = await requestAccess(phone);
+  expect(rejoined.status).toBe(200);
+  expect(runDevices(linked.env).output).toMatch(new RegExp(`^\\s+${id}\\s+Pixel 8\\s+手机`, "m"));
+});
+
+test("「新设备需批准」时，被拒绝的设备解除后仍要核对码、经批准才能访问", async () => {
+  expect(runDevices(linked.env, "approval", "on").code).toBe(0);
+  try {
+    const tablet = await createDevice();
+    const id = await shortId(tablet);
+    expect((await requestAccess(tablet)).status).toBe(202);
+    expect(runDevices(linked.env, "deny", id).code).toBe(0);
+    expect((await requestAccess(tablet)).body).toEqual({ error: "device_revoked" });
+
+    const restored = runDevices(linked.env, "restore", id);
+    expect(restored.code, restored.output).toBe(0);
+    expect(restored.output).toContain("核对码一致并批准后才能访问");
+    // 解除撤销不等于信任：重新请求仍进入等待批准，拿不到访问会话。
+    const pending = await requestAccess(tablet);
+    expect(pending.status).toBe(202);
+    const session = pending.session ?? null;
+    const connect = await environmentRequest(
+      linked.target,
+      "/api/connect",
+      await proveDevice(linked.target, tablet, "connect"),
+    );
+    expect(connect.status).toBe(401);
+    expect(
+      (await environmentRequest(linked.target, "/api/challenge", { purpose: "devices" }, session))
+        .status,
+    ).toBe(401);
+  } finally {
+    runDevices(linked.env, "approval", "off");
+  }
+});

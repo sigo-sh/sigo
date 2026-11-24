@@ -73,7 +73,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 
 - 有对应画板时，布局、信息结构、状态、文案和交互以画板为准，同时遵守 README 的「已定的设计决策」。`.dc.html` 依赖画布运行时，浏览器直接打开不渲染，当作可读规格读源码。
 - 画板里的颜色、间距是规格不是代码：通过 `packages/design-tokens` 的语义 token 和 `apps/{web,mobile}/src/ui` 组件库实现，不在壳里硬编码十六进制值。token 或组件库与设计稿不符时，改 token 源或组件，并在报告里写明；不做局部覆盖。
-- 设计稿依赖尚未实现的能力，或与当前领域模型冲突（如邀请码流程），按当前能力实现可做部分，把偏差和未覆盖项记入票。
+- 设计稿依赖尚未实现的能力，或与当前领域模型冲突（如画板里的旧流程），按当前能力实现可做部分，把偏差和未覆盖项记入票。
 - 没有对应画板时，沿用 README 的设计决策与现有组件库，不自创新视觉语言。
 
 ## React 与 React Compiler
@@ -92,7 +92,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 - 预期内的领域失败用有类型的错误或判别联合表达，例如 `TerminalUnavailable`、`CoreRpcError`、`"conflict" | "unavailable"`。不要靠解析错误字符串判断类型。
 - `catch` 参数按 `unknown` 处理，用 `instanceof` 收窄。只捕获能处理的错误；不能处理的继续抛。
 - `catch {}` 只用于清理、取消、可选探测等确实无需上报的路径，并在旁边写明原因。
-- HTTP 边界返回稳定错误码；日志和 UI 不泄露 token、邀请码、设备密钥或 core 内部路径。
+- HTTP 边界返回稳定错误码；日志和 UI 不泄露 token、grant、设备密钥或 core 内部路径。
 - 安全边界失败要 fail closed：签名、proof、来源、会话校验失败立即拒绝，不要降级成匿名访问。
 - 并发写入用事务或 CAS。布局写入带 version，冲突返回当前快照；设备撤销在同一事务里删除会话，并中止相关连接。
 

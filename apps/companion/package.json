@@ -11,7 +11,6 @@
     "build": "tsdown",
     "types:check": "tsc --noEmit",
     "start": "node dist/main.js",
-    "invite": "node dist/main.js invite",
     "login": "node dist/main.js login",
     "status": "node dist/main.js status",
     "devices": "node dist/main.js devices"
@@ -23,9 +22,7 @@
     "@herdbeat/layout": "workspace:*",
     "@herdbeat/notifications": "workspace:*",
     "@herdbeat/relay": "workspace:*",
-    "@herdbeat/terminals": "workspace:*",
-    "@herdbeat/web": "workspace:*",
-    "sirv": "^3.0.2"
+    "@herdbeat/terminals": "workspace:*"
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*"

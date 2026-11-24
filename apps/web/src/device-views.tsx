@@ -72,7 +72,7 @@ function deviceName(device: TrustedDevice) {
 
 function describe(device: TrustedDevice, now: number) {
   const kind = device.kind ? KIND_LABELS[device.kind] : "设备";
-  const via = device.addedVia === "account" ? "账号登录" : "邀请码";
+  const via = "账号登录";
   return {
     meta: `${kind} · ${via}${device.addedAt === null ? "" : ` · ${day(device.addedAt)}`}`,
     activity: device.online

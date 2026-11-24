@@ -70,7 +70,7 @@ bash .agents/skills/commit/scan-staged.sh
 扫描范围与限制：
 
 - 只看暂存区（`git diff --cached`），不看未暂存内容；文件名覆盖 `.env*`（`.env.example` 除外）、私钥/证书（含 `.p8`、`.mobileprovision`、`.provisionprofile`）、SQLite、keystore、`id_rsa*`、`google-services.json` 等；内容启发式覆盖 AWS/GitHub/Slack/Stripe 风格令牌、私钥头和长 Bearer 令牌。
-- 这是启发式，不替代人工读 diff。涉及认证、加密、中继密钥、设备配对、邀请码的改动必须逐行确认；不确定时停下问。
+- 这是启发式，不替代人工读 diff。涉及认证、加密、中继密钥、设备信任与 grant 的改动必须逐行确认；不确定时停下问。
 - 已经提交或推送过的凭据不能靠删文件修复；立即报告并让用户轮换。
 
 ## 4. 生成提交信息

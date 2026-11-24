@@ -60,13 +60,13 @@ export async function proveDevice(
 }
 
 /**
- * 接入环境（ADR-0002）：已受信设备凭自己的密钥连接；连接被拒且有代签途径时，申请 grant 并在
+ * 接入环境（ADR-0002）：已受信设备凭自己的密钥连接；连接被拒时向账号服务申请 grant 并在
  * 端到端加密隧道里兑换，之后这台设备就是受信设备，下次直接连接。
  */
 export async function joinEnvironment(
   post: EnvironmentPost,
   device: DeviceSigner,
-  issueGrant: GrantIssuer | undefined,
+  issueGrant: GrantIssuer,
   signal: AbortSignal,
   /** 兑换 grant 时自报的名称与类型，只用于电脑上的设备列表辨认。 */
   label?: DeviceLabel,
@@ -78,7 +78,6 @@ export async function joinEnvironment(
     return;
   }
   await connected.discard();
-  if (!issueGrant) throw new EnvironmentError(401);
 
   const proof = await proveDevice(post, device, "grant", signal);
   let grant: string;

@@ -38,7 +38,7 @@ ROOT=/tmp/herdbeat-accept.XXXXXX   # 换成共享块实际创建的路径
 
 平台差异只追加在共享块之后：
 
-- **web**：本地直连时 `unset` 可能继承的 `HERDBEAT_ORIGIN`、relay 和 Web origin 变量。
+- **web**：`unset` 可能继承的 `HERDBEAT_RELAY_ORIGIN`、`HERDBEAT_WEB_ORIGIN` 变量。
 - **desktop**：把 `HC_SOCKET` 覆盖为 `$ROOT/herdr-core/$HC_SESSION.sock`，并 `mkdir -m 700 "$ROOT/herdr-core"`，用于验证本机 core 发现。
 - **mobile**：共享块即可；`adb reverse` 和模拟器设置按 `mobile` skill 追加。
 
@@ -60,37 +60,30 @@ hc run --bg --no-parent --no-notify --name acceptance-probe \
 hc run --bg --no-parent --no-notify --name shell /bin/sh
 ```
 
-## 启动 Companion 与 Web
+## 启动账号服务、Web 与 Companion
 
-先构建，再后台启动 Companion。`COMPANION_PID` 直接来自后台任务，不要用 `lsof` 反查，也不要按端口杀进程。
+浏览器和手机只经账号与中继打开电脑，Companion 不提供页面，也没有本机配对入口。本地验收用一个脚本起齐账号路径：本地 Worker（账号服务 + 中继）、独立端口的 Web 静态站、GitHub 替身（不走真实 OAuth），并用 `herdbeat login` 把真实 Companion 挂到同一个账号。`SITE_PID` 直接来自后台任务，不要按端口或进程名杀进程。
 
 ```sh
 pnpm build
-HERDBEAT_PORT=0 pnpm start > "$ROOT/companion.log" 2>&1 &
-COMPANION_PID=$!
+MOBILE_SERVICE_PORT=0 WEB_PORT=0 node tooling/tests/mobile-account-site.ts > "$ROOT/site.log" 2>&1 &
+SITE_PID=$!
 
-for _ in $(seq 1 100); do
-  grep -q '^Listening at http://127\.0\.0\.1:[0-9][0-9]*$' "$ROOT/companion.log" && break
-  sleep 0.1
+until grep -q '^READY ' "$ROOT/site.log"; do
+  kill -0 "$SITE_PID" 2>/dev/null || { cat "$ROOT/site.log"; break; }
+  sleep 1
 done
-ORIGIN=$(sed -n 's/^Listening at \(http:\/\/127\.0\.0\.1:[0-9][0-9]*\)$/\1/p' "$ROOT/companion.log" | head -1)
-test -n "$ORIGIN"
+SERVICE=$(sed -n 's/^READY service=\([^ ]*\) .*/\1/p' "$ROOT/site.log")
+WEB=$(sed -n 's/^READY .* web=\([^ ]*\) .*/\1/p' "$ROOT/site.log")
+test -n "$WEB"
 ```
 
-等日志出现 `Listening at` 且 `$ORIGIN` 非空，才继续。邀请在第二个 shell 生成，避免前台阻塞或环境变量丢失；先加载同一组变量：
-
-```sh
-ROOT=/tmp/herdbeat-accept.XXXXXX   # 换成启动 Companion 时的 $ROOT
-. "$ROOT/env.sh"
-pnpm --silent invite
-```
-
-邀请码有效期 10 分钟且只能使用一次。需要多 core 时用 `HERDBEAT_CORE_SOCKETS='["/abs/other.sock"]'`，每个 socket 都必须属于本次隔离环境。跨网验收需要单独的中继和 Web origin，按 README「浏览器跨网连接」准备；没有这些外部条件时如实标为未验证。
+`READY` 行给出服务地址、已带 `?service=` 的 Web 入口和 Companion 本机监听。浏览器在 `$WEB` 点「使用 GitHub 继续」即以同一个替身账号登录，「我的电脑」里能看到这台电脑。手机端口需要固定时（App 构建期写死服务地址），按 mobile skill 设 `MOBILE_SERVICE_PORT`。需要多 core 时用 `HERDBEAT_CORE_SOCKETS='["/abs/other.sock"]'`，每个 socket 都必须属于本次隔离环境。真实部署（Cloudflare Worker、HTTPS 静态站、OAuth）按 README「浏览器跨网连接」准备；没有这些外部条件时如实标为未验证。
 
 ## 清理
 
 ```sh
-kill "$COMPANION_PID" 2>/dev/null || true   # 只停本次启动的 Companion
+kill "$SITE_PID" 2>/dev/null || true       # 只停本次启动的脚本（连同它起的 Companion 与本地 Worker）
 hc server stop                              # 只停 $HC_SOCKET 指向的 core
 rm -rf "$ROOT"
 unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
@@ -106,7 +99,7 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 每次验收至少记录：
 
 1. 结论：通过 / 不通过 / 部分通过。
-2. 执行环境：`hc --version`、`git rev-parse HEAD`、Companion URL、core socket、设备或浏览器。
+2. 执行环境：`hc --version`、`git rev-parse HEAD`、服务与 Web 地址、core socket、设备或浏览器。
 3. 操作与可观察结果：点击/输入/旋转等动作，以及页面、探针、日志或截图看到的结果。
 4. 未验证项：缺设备、缺凭据、缺图形会话、缺外部服务时逐条写明缺口和下一步，不把文档推断写成实测通过。
 

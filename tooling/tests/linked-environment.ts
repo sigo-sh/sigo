@@ -1,0 +1,190 @@
+import { join } from "node:path";
+
+import { expect, type Browser, type Page } from "@playwright/test";
+
+import { createTestAccount, type TestAccount } from "../../apps/relay/test/accounts.ts";
+import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
+import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
+import {
+  environmentRequest,
+  proveDevice,
+  type EnvironmentTarget,
+  type TestDevice,
+} from "./environment-client.ts";
+
+// 账号夹具上的环境：本地 Worker（账号 + 中继）+ `herdbeat login` 挂到账号的真实 Companion。
+// 浏览器和 Node 侧设备都只经中继的端到端加密隧道访问环境，与线上一致；没有本机配对入口。
+
+export interface LinkedEnvironmentOptions {
+  browser: Browser;
+  /** 测试根目录：Companion 状态放在 `<root>/state`，服务数据放在 `<root>/service`。 */
+  root: string;
+  /** Companion 的 HC_SOCKET；不涉及终端的协议测试可指向不存在的 socket。 */
+  coreSocket: string;
+  /** 额外的 core socket（HERDBEAT_CORE_SOCKETS）。 */
+  coreSockets?: string[];
+  /** 透传给 Companion 的额外环境变量（例如推送网关）。 */
+  env?: NodeJS.ProcessEnv;
+  /** 账号显示名。 */
+  accountName?: string;
+}
+
+export interface LinkedEnvironment {
+  site: AccountSite;
+  owner: TestAccount;
+  /** Companion 与 CLI 共用的环境变量（含状态目录与服务地址）。 */
+  env: NodeJS.ProcessEnv;
+  companion: ReturnType<typeof runCompanion>;
+  target: EnvironmentTarget;
+  /** Web 上经中继打开这台电脑的地址（`?service=…&remote=…`）。 */
+  remoteHref: string;
+  /** 让页面以账号所有者登录（打开 remoteHref 前调用）。 */
+  signIn(page: Page): Promise<void>;
+  /** Node 侧设备：请中继代签 grant 并在隧道里兑换，返回 AccessSession。 */
+  trust(device: TestDevice, label?: { name: string; kind: string }): Promise<string>;
+  /**
+   * 在环境本机对所有「新设备已连接」选「是我」（`herdbeat devices confirm`），并等这些页面收起提示，
+   * 让只关心终端的测试不被提示横幅打扰。
+   */
+  confirmDevices(...pages: Page[]): Promise<void>;
+  /** 重启 Companion（同一状态目录），等它重新接入中继。 */
+  restartCompanion(): Promise<void>;
+  dispose(): Promise<void>;
+}
+
+async function readEnvironments(site: AccountSite, owner: TestAccount) {
+  const response = await site.service.fetch("/v1/account/environments", {
+    headers: { Authorization: `Bearer ${owner.sessionToken}` },
+  });
+  const body = (await response.json()) as {
+    environments: { id: string; publicKey: string; online: boolean }[];
+  };
+  return body.environments;
+}
+
+async function readAccountToken(site: AccountSite, owner: TestAccount) {
+  const response = await site.service.fetch("/api/auth/token", {
+    headers: { Authorization: `Bearer ${owner.sessionToken}` },
+  });
+  return ((await response.json()) as { token: string }).token;
+}
+
+export async function startLinkedEnvironment(
+  options: LinkedEnvironmentOptions,
+): Promise<LinkedEnvironment> {
+  const { browser, root } = options;
+  const site = await startAccountSite({ persistRoot: join(root, "service") });
+  try {
+    const owner = await createTestAccount(await site.service.d1(), {
+      name: options.accountName ?? "ada",
+    });
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      ...options.env,
+      HOME: root,
+      HERDBEAT_STATE_DIR: join(root, "state"),
+      HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
+      HC_SOCKET: options.coreSocket,
+      HERDBEAT_CORE_SOCKETS: JSON.stringify(options.coreSockets ?? []),
+      HERDBEAT_PORT: "0",
+    };
+    delete env.HERDBEAT_RELAY_ORIGIN;
+
+    const confirm = await browser.newPage();
+    try {
+      await signInAs(confirm, site.service, owner.sessionToken);
+      const login = runLogin(env);
+      await confirm.goto((await login.verification).href);
+      await confirm.getByRole("button", { name: "确认登录" }).click();
+      const linked = await login.exit;
+      expect(linked.code, linked.output).toBe(0);
+    } finally {
+      await confirm.close();
+    }
+
+    let companion = runCompanion(env);
+    await companion.origin;
+    let environment: { id: string; publicKey: string } | undefined;
+    await expect(async () => {
+      const [first] = await readEnvironments(site, owner);
+      expect(first?.online).toBe(true);
+      environment = first;
+    }).toPass({ timeout: 20_000 });
+    if (!environment) throw new Error("Missing environment.");
+    const target: EnvironmentTarget = {
+      service: site.service.origin,
+      webOrigin: site.service.webOrigin,
+      environmentId: environment.id,
+      pin: environment.publicKey,
+      accountToken: await readAccountToken(site, owner),
+    };
+    const remote = new URL(site.entry);
+    remote.searchParams.set("remote", environment.id);
+
+    return {
+      site,
+      owner,
+      env,
+      get companion() {
+        return companion;
+      },
+      target,
+      remoteHref: remote.href,
+      signIn: (page) => signInAs(page, site.service, owner.sessionToken),
+      async trust(device, label) {
+        const response = await site.service.fetch(
+          `/v1/account/environments/${target.environmentId}/grant`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${owner.sessionToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ key: device.key }),
+          },
+        );
+        expect(response.status).toBe(200);
+        const { grant } = (await response.json()) as { grant: string };
+        const proof = await proveDevice(target, device, "grant");
+        const reply = await environmentRequest(target, "/api/grant", {
+          ...proof,
+          grant,
+          ...(label && { device: label }),
+        });
+        expect(reply.status).toBe(200);
+        if (!reply.session) throw new Error("Missing access session.");
+        return reply.session;
+      },
+      async confirmDevices(...pages) {
+        const listed = runDevices(env);
+        expect(listed.code, listed.output).toBe(0);
+        for (const [, id] of listed.output.matchAll(/^\s*([0-9a-f]{12})\s.*新设备，待确认$/gm)) {
+          if (!id) continue;
+          const confirmed = runDevices(env, "confirm", id);
+          expect(confirmed.code, confirmed.output).toBe(0);
+        }
+        for (const page of pages)
+          await expect(page.getByText("刚通过你的账号连上这台电脑")).toHaveCount(0, {
+            timeout: 15_000,
+          });
+      },
+      async restartCompanion() {
+        await companion.stop();
+        companion = runCompanion(env);
+        await companion.origin;
+        // 中继的在线状态可能还停在上一条连接上：以隧道里能拿到挑战为准。
+        await expect(async () => {
+          const reply = await environmentRequest(target, "/api/challenge", { purpose: "connect" });
+          expect(reply.status).toBe(200);
+        }).toPass({ timeout: 20_000 });
+      },
+      async dispose() {
+        await companion.stop();
+        await site.dispose();
+      },
+    };
+  } catch (error) {
+    await site.dispose();
+    throw error;
+  }
+}

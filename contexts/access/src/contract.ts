@@ -7,7 +7,6 @@ export const challengeResponseSchema: z.ZodObject<{
 }> = z.object({ challenge: token });
 
 export const purposeSchema: z.ZodEnum<{
-  pair: "pair";
   grant: "grant";
   connect: "connect";
   directory: "directory";
@@ -23,7 +22,6 @@ export const purposeSchema: z.ZodEnum<{
   approve: "approve";
   deny: "deny";
 }> = z.enum([
-  "pair",
   "grant",
   "connect",
   "directory",
@@ -61,17 +59,6 @@ export const proofSchema: z.ZodObject<{
   signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 });
 export type DeviceProof = z.infer<typeof proofSchema>;
-export const pairingSchema: z.ZodObject<{
-  challenge: z.ZodString;
-  key: z.ZodObject<{
-    kty: z.ZodLiteral<"EC">;
-    crv: z.ZodLiteral<"P-256">;
-    x: z.ZodString;
-    y: z.ZodString;
-  }>;
-  signature: z.ZodString;
-  invitation: z.ZodString;
-}> = proofSchema.extend({ invitation: z.string() });
 /** 设备类型：决定列表里的图标与「手机 / 平板 / 电脑 / 浏览器」文案。 */
 export const deviceKindSchema: z.ZodEnum<{
   phone: "phone";
@@ -125,15 +112,12 @@ export const grantRedemptionSchema: z.ZodObject<{
 export type GrantRedemption = z.infer<typeof grantRedemptionSchema>;
 export type GrantRejection = "invalid_grant" | "device_revoked" | "service_unavailable";
 const deviceIdSchema = z.string().regex(/^[a-f0-9]{64}$/);
-/** 设备怎么成为受信设备的：经账号代签的 grant，或本机邀请码（HERD-47 删除）。 */
-export const deviceAdditionSchema: z.ZodEnum<{ account: "account"; invite: "invite" }> = z.enum([
-  "account",
-  "invite",
-]);
+/** 设备怎么成为受信设备的：经账号代签的 grant（直接信任或经批准）。 */
+export const deviceAdditionSchema: z.ZodEnum<{ account: "account" }> = z.enum(["account"]);
 export type DeviceAddition = z.infer<typeof deviceAdditionSchema>;
 
 /**
- * 设备列表里的一台受信设备。名称、类型、添加时间在旧库或邀请配对的设备上可能缺失（null）。
+ * 设备列表里的一台受信设备。名称、类型、添加时间在旧库的设备上可能缺失（null）。
  * `confirmed` 为 false 表示经账号自动信任、还没人在环境或受信设备上选「是我」，即「新设备已连接」待处理。
  * `online` 表示它此刻有打开着的终端流或布局请求；最近活跃时间按毫秒时间戳。
  */

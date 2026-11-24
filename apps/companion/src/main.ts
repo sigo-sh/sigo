@@ -91,13 +91,6 @@ if (command === "login") {
   }
 } else if (command === "devices") {
   process.exitCode = runDevicesCommand(stateDirectory, process.argv.slice(3));
-} else if (command === "invite") {
-  const access = new Access(stateDirectory);
-  try {
-    console.log(access.createInvitation());
-  } finally {
-    access.close();
-  }
 } else if (command === undefined) {
   const socketPath = process.env.HC_SOCKET;
   if (!socketPath || !isAbsolute(socketPath))
@@ -110,28 +103,15 @@ if (command === "login") {
   )
     throw new Error("HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.");
 
-  const port = Number(process.env.HERDBEAT_PORT ?? 8787);
+  // 本机回环端口只供中继隧道转入 API，默认由系统分配。
+  const port = Number(process.env.HERDBEAT_PORT || 0);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new Error("Invalid HERDBEAT_PORT.");
-  const configuredOrigin = process.env.HERDBEAT_ORIGIN;
-  const origin = configuredOrigin ? new URL(configuredOrigin) : undefined;
-  if (
-    origin &&
-    ((origin.protocol !== "https:" && origin.origin !== `http://127.0.0.1:${port}`) ||
-      origin.pathname !== "/" ||
-      origin.search ||
-      origin.hash ||
-      origin.username ||
-      origin.password)
-  ) {
-    throw new Error("HERDBEAT_ORIGIN must be an HTTPS origin or the loopback listener origin.");
-  }
   const relayOrigin = configuredRelayOrigin();
   const companion = await startCompanion({
     stateDirectory,
     coreSockets: [socketPath, ...additionalSockets],
     port,
-    ...(origin && { origin }),
     ...(relayOrigin && { relayOrigin }),
     ...(process.env.HERDBEAT_EXPO_PUSH_ORIGIN && {
       pushOrigin: process.env.HERDBEAT_EXPO_PUSH_ORIGIN,
@@ -146,5 +126,5 @@ if (command === "login") {
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 } else {
-  throw new Error("Usage: herdbeat [login|status|devices|invite]");
+  throw new Error("Usage: herdbeat [login|status|devices]");
 }

@@ -95,4 +95,3 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 - 桌面系统通知、Android 富通知、折叠屏、按键栏自定义页。
 - 依赖尚未实现的能力：core 的 agent 状态上报（OSC 7501）、请求有效性与处理者（过期提醒用）、内置演示环境（「先看演示」用）。
-- 现有 [README](../../README.md)、[领域模型](../domain-model.md) 和 [SPEC](../specs/SPEC.md) 仍描述邀请码配对流程，实现账号 + relay 方案时需要同步更新。

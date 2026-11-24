@@ -18,7 +18,8 @@ import {
 export const refusalMessages: Record<AccessRefusal, string> = {
   not_in_account: "这台电脑已不在你的账号里。",
   grant_rejected: "这台电脑没有接受本机的接入凭据，请返回后重试。",
-  device_revoked: "这台手机已在电脑上被撤销，需要在电脑上恢复后才能再打开。",
+  device_revoked:
+    "这台手机已在电脑上被撤销。是误操作的话，在电脑上运行 herdbeat devices restore 解除后再打开。",
 };
 
 type Directory =

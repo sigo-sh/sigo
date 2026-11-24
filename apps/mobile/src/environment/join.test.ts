@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { EnvironmentError, type DeviceSigner, type EnvironmentReply } from "./connection.ts";
+import { type DeviceSigner, type EnvironmentReply } from "./connection.ts";
 import { AccessRefused, GrantRefused, joinEnvironment } from "./join.ts";
 
 // 接入环境（ADR-0002）：已受信设备凭自己的密钥 /api/connect；不受信时经中继代签一次性 grant，
@@ -73,13 +73,6 @@ describe("joinEnvironment", () => {
       challenge: CHALLENGE,
       key: device.key,
     });
-  });
-
-  test("直连没有代签途径：连接被拒就要求配对（401）", async () => {
-    const environment = fakeEnvironment({ connect: 401 });
-    await expect(joinEnvironment(environment.post, device, undefined, signal)).rejects.toEqual(
-      new EnvironmentError(401),
-    );
   });
 
   test("账号服务不肯代签：这台电脑不在账号里", async () => {

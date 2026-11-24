@@ -11,7 +11,6 @@ describe("经中继的终端链接", () => {
     const href = relayTerminalHref(SERVICE, ENVIRONMENT, reference);
     expect(href.startsWith("herdbeat://remote?")).toBe(true);
     expect(openTerminalLink(href, SERVICE)).toEqual({
-      kind: "relay",
       service: SERVICE,
       environmentId: ENVIRONMENT,
       reference,
@@ -35,12 +34,12 @@ describe("经中继的终端链接", () => {
   });
 });
 
-describe("直连终端链接", () => {
-  test("HTTPS 环境地址照旧直连", () => {
-    const link = openTerminalLink(
-      `https://env.example/?environment=${ENVIRONMENT}&core=core-1&terminal=t7`,
-      SERVICE,
-    );
-    expect(link).toMatchObject({ kind: "direct", origin: "https://env.example", reference });
+describe("直连地址", () => {
+  test("HTTPS 环境地址和旧的 observe 深链都不再打开：电脑只经账号与中继打开", () => {
+    const direct = `https://env.example/?environment=${ENVIRONMENT}&core=core-1&terminal=t7`;
+    expect(openTerminalLink(direct, SERVICE)).toBeUndefined();
+    expect(
+      openTerminalLink(`herdbeat://observe?link=${encodeURIComponent(direct)}`, SERVICE),
+    ).toBeUndefined();
   });
 });

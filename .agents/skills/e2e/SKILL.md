@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: Herdbeat 端到端验收编写与审查工作流。在编写、修复或审查 `tooling/tests/*.spec.ts`，或需要决定用协议夹具、浏览器、真实隔离 core 还是桌面/真机验收时激活。覆盖配对、观察、接管、探针字节与 PTY 尺寸的断言选择、红绿证明、假绿识别、证据记录和未验证项声明。
+description: Herdbeat 端到端验收编写与审查工作流。在编写、修复或审查 `tooling/tests/*.spec.ts`，或需要决定用协议夹具、浏览器、真实隔离 core 还是桌面/真机验收时激活。覆盖账号接入、观察、接管、探针字节与 PTY 尺寸的断言选择、红绿证明、假绿识别、证据记录和未验证项声明。
 ---
 
 # Herdbeat E2E 编写与验收
@@ -15,7 +15,7 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 | 层        | 入口                                                                                                      | 适合抓                                                                            | 不能证明                           |
 | --------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
-| 协议夹具  | `tooling/tests/*.spec.ts` 内的 `createServer` / `startCore` 夹具分支、`notifications.spec.ts` 内联 socket | 邀请单次、API 鉴权、布局版本冲突、通知去重、中继密文与重放拒绝、UI 状态流转       | hc 线协议兼容、真实 PTY 字节和尺寸 |
+| 协议夹具  | `tooling/tests/*.spec.ts` 内的 `createServer` / `startCore` 夹具分支、`notifications.spec.ts` 内联 socket | grant 单次、API 鉴权、布局版本冲突、通知去重、中继密文与重放拒绝、UI 状态流转     | hc 线协议兼容、真实 PTY 字节和尺寸 |
 | 浏览器    | Playwright `page` + `runCompanion` + 协议夹具                                                             | 跨 UI↔网络边界的用户旅程、DOM 角色、canvas 画面、输入法、断线恢复                 | 生产 core 的实际行为               |
 | 真实 core | 同一套 Playwright 用例 + `HERDBEAT_TEST_HC`                                                               | hc `hello` / `terminal.attach` / `doc.*` 兼容、真实 PTY、接管、CLI 直连、通知状态 | 真机、外部中继和推送服务           |
 | 桌面      | `_electron` + 真实 core（`HERDBEAT_TEST_DESKTOP=1`）                                                      | Electron 桥、离线发现、窗口生命周期、桌面键盘路径                                 | 无图形会话时不可执行               |
@@ -23,28 +23,29 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 选择顺序：
 
-1. 只涉及 API 状态、邀请、密文、版本冲突：放协议夹具，用 `request` 或页面驱动，不启真实 core。
+1. 只涉及 API 状态、grant、密文、版本冲突：放协议夹具，用 `request` 或页面驱动，不启真实 core。
 2. 涉及页面可见结果或跨页面流程：加浏览器层，仍优先夹具。
 3. 涉及 hc 线协议、PTY 输出/尺寸、`hc attach`、真实终端状态：必须跑真实 core。
 4. 只有 Electron 壳、离线发现、窗口关闭/重开：用桌面层。
 5. 只有真机能力（触摸、系统输入法、旋转、读屏、推送到达）：手工验收，明确标未验证。
 
-反向自查：改了 `contexts/terminals` 的 attach/尺寸/输入、`contexts/access` 的配对与设备校验、`contexts/layout` 的文档版本、`contexts/environment` 的中继或 `contexts/notifications` 的投递状态时，问一句「现有 spec 里哪条会红」。没有就补一条，不要只跑绿。
+反向自查：改了 `contexts/terminals` 的 attach/尺寸/输入、`contexts/access` 的 grant 兑换与设备校验、`contexts/layout` 的文档版本、`contexts/environment` 的中继或 `contexts/notifications` 的投递状态时，问一句「现有 spec 里哪条会红」。没有就补一条，不要只跑绿。
 
 ## 断言目标
 
 一条用例只守一个回归。断言放在最强边界，不断言内部字段或实现细节。
 
-### 配对
+### 账号接入
 
-断言外部结果，不读配对存储：
+浏览器和设备只经账号与中继接入，没有本机配对入口。断言外部结果，不读 Access 存储：
 
-- 未配对或已登出的请求：`POST /api/terminals`、`/api/challenge` 返回 401。
-- 邀请只能用一次：第二个浏览器收到 `This invitation is invalid or has already been used.`，且看不到终端行。
-- 配对后刷新仍可读目录；`Sign out` 后旧 cookie 请求返回 401，`Reconnect this browser` 恢复。
-- 只断言 cookie 数量为 1，不解析 cookie 内容。
+- 未受信设备凭密钥 `POST /api/connect` 返回 401；没有会话的 `/api/terminals`、会话用途的 `/api/challenge` 返回 401。
+- 浏览器第一次打开电脑只申请一次 grant（数 `POST …/grant` 请求），刷新和「重新连接」不再申请。
+- 拿到别人的 AccessSession 但没有设备钥：会话用途请求 403。
+- `Sign out` 后旧会话请求 401，「重新连接」凭设备钥恢复。
+- Companion 本机监听没有页面（`GET /` 404），也没有 `/api/pair`。
 
-参考 `tooling/tests/pairing.spec.ts`。
+参考 `tooling/tests/pairing.spec.ts`、`bootstrap-grant.spec.ts`。
 
 ### 观察与只读
 
@@ -98,10 +99,12 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 不要重写启动逻辑。
 
-- `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：启动已构建的 `apps/companion/dist/main.js`，返回 `origin`、`invite()`、`stop()`；`runLogin(env)` 跑 `herdbeat login` 并给出确认地址。测试里不要 `pnpm start`。
+- `tooling/tests/linked-environment.ts` 的 `startLinkedEnvironment({ browser, root, coreSocket, coreSockets?, env? })`：本地 Worker + `herdbeat login` 挂到账号的真实 Companion，一步到位；返回 `target`（给 `environment-client.ts` 的隧道请求用）、`remoteHref`、`signIn(page)`、`trust(device)`（Node 侧设备经 grant 接入，返回 AccessSession）、`confirmDevices(...pages)`（多浏览器用例先收起「新设备已连接」横幅，避免 `getByRole("status")` 撞车）、`restartCompanion()`、`dispose()`。浏览器、手机和推送相关的新用例默认用它。
+- `tooling/tests/tunnel-probe.ts` 的 `installTunnelProbe(page)`：浏览器经中继的请求走加密隧道，`page.route` 拦不到；它在页面里记下加密前的请求体，能按路径扣住下一条请求（`hold`/`release`，固定并发顺序）或在环境处理后丢掉回复（`lose`，模拟回执丢失）。`pageAccessSession(page)` 读本标签页的 AccessSession，配合 `environmentRequest` 从 Node 侧重放或伪造请求。
+- `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：启动已构建的 `apps/companion/dist/main.js`，返回 `origin`（本机监听，只给中继隧道转入）、`output()`、`stop()`；`runLogin(env)` 跑 `herdbeat login` 并给出确认地址。测试里不要 `pnpm start`。
 - 账号夹具：`tooling/tests/account-fixture.ts` 的 `startAccountSite({ persistRoot? })`（Web 静态站 + 本地 Worker，`service.restart(whileDown)` 模拟中继重启）、`signInAs`；`apps/relay/test/accounts.ts` 的 `createTestAccount`、`seedSigningKey`（须在服务签第一个 JWT 前调用）、`signWithTestKey`（伪造服务签的 JWT）。跨网用例一律经账号夹具，不再有共享发现密钥。
 - `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `HERDBEAT_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
-- 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` 必须在 `page.goto` 前通过 `addInitScript` 安装。
+- 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` / `installTunnelProbe` 必须在 `page.goto` 前安装。
 - `tooling/tests/direct-viewer.py` 用独立 PTY 起真实 `hc attach`，发送 `C` 并等待探针画面出现 `43`，打印 `ready`；结束时发送 `0x1c`。
 - 新 spec 需要 `startCore` 时，先把它提升为 `tooling/tests/core-fixture.ts` 再共用；不要复制第三份。
 - 新文件必须放在 `tooling/tests/` 且以 `.spec.ts` 结尾，才能被 `playwright.config.ts` 的 `testMatch` 收集；本地相对导入写 `.js` 后缀。
@@ -161,14 +164,14 @@ pnpm check
 
 按出现频率排序，写新用例前逐条对照。
 
-1. **默认套件没跑真实 core。** `pairing.spec.ts`、`observe.spec.ts`、`notifications.spec.ts` 用 `HERDBEAT_TEST_HC` 分支；未设置时真实 core 断言被 `if (core.monitor)` 静默跳过。默认绿只证明夹具，证明不了 hc 兼容。
+1. **默认套件没跑真实 core。** `pairing.spec.ts`、`observe.spec.ts`、`notifications.spec.ts`、`new-device.spec.ts` 用 `HERDBEAT_TEST_HC` 分支；未设置时真实 core 断言被 `if (core.monitor)` 静默跳过。默认绿只证明夹具，证明不了 hc 兼容。
 2. **skip 不是 pass。** `desktop.spec.ts` 缺 `HERDBEAT_TEST_DESKTOP=1` 或缺 hc 时 skip；通知的真实 core 用例缺 hc 时 skip。读总结行里的 passed / skipped 数量，不只看退出码。
 3. **条件断言永远不执行。** `if (core.monitor && before)` 之类的守卫在夹具模式直接跳过。新用例要么两条分支都断言，要么显式 `test.skip` 并说明；不要复制静默守卫。
 4. **canvas 不是 PTY。** `captureScreen` 拦截 `fillText` 并按坐标拼接，清屏、滚屏和绘制顺序都会影响结果。字节和尺寸只信探针。
 5. **夹具自证。** `observe.spec.ts` 的夹具用 `update(value)` 自己累加 `keys` 再画回页面，页面和夹具天然一致。这只证明 Companion 转发，不证明真实 hc。
 6. **编码错位。** 把 `keys` 当 UTF-8 断言，或把十六进制写成大写。统一用小写十六进制精确比较。
 7. **旧构建。** 改源码后直接 `playwright test` 会跑上一次 `dist`。先 `pnpm build`，或用会构建的 `pnpm test`。
-8. **状态目录复用。** 固定 `HERDBEAT_STATE_DIR` 或端口会让旧设备、旧配对让用例假通过。每个用例新建临时根目录并断言资源都在其下。
+8. **状态目录复用。** 固定 `HERDBEAT_STATE_DIR` 或端口会让旧设备、旧会话让用例假通过。每个用例新建临时根目录并断言资源都在其下。
 9. **并发没真正并发。** 不卡住两个 `/api/terminal/control` 请求，就只测到先后调用；200/409 可能因为时序偶然通过。
 10. **只断言 UI 文案。** 页面说 `You have control` 不代表输入送达。同时断言 API 状态或探针字节。
 11. **超时掩盖问题。** 把 `expect.poll` 或 `test.setTimeout` 一味加大，会把泄漏、死锁和未启动的 core 变成慢绿。先定位哪一步没收敛。
@@ -187,7 +190,7 @@ pnpm check
 
 可以只用夹具：
 
-- 邀请单次、会话与设备鉴权、401/403/409 状态。
+- grant 单次、会话与设备鉴权、401/403/409 状态。
 - 布局文档版本冲突、未知字段保留、失效窗格处理。
 - 中继加密、篡改拒绝、重放拒绝；中继传输本身可由 Miniflare 复现，真实 core 仍用于确认端到端联通。
 - 纯 CSS、字号、滚动位置等浏览器本地状态。
@@ -217,9 +220,9 @@ pnpm check
 
 - Companion 没有打印 `Listening at`：`pnpm build` 是否跑过、`HERDBEAT_PORT` 是否被占用、`HC_SOCKET` 是否指向本次临时目录、Companion 是否已退出。`runCompanion` 会把退出码包进错误。
 - 探针连接失败或一直超时：core 是否 `server start`、`HC_SOCKET` 是否一致、探针是否在 `t7`、前 6 个占位终端是否创建成功。
-- 401 / 403：请求是否带 `Origin`、cookie 是否属于当前 origin、邀请是否超过 10 分钟、设备签名 purpose 是否匹配。
+- 401 / 403：隧道请求是否带了当前 AccessSession、grant 是否过期或已用、设备是否被撤销、设备签名 purpose 是否匹配。
 - 接管两个都 200：请求没有同时到达，或被路由放行两次；检查 `page.route` 的 `times` 和释放顺序，以及服务端代次比较。
-- canvas 一直为空：`captureScreen` 是否在 `goto` 前安装、canvas 是否真的绘制、页面是否停在配对页。
+- canvas 一直为空：`captureScreen` 是否在 `goto` 前安装、canvas 是否真的绘制、页面是否停在「无法打开这台电脑」或「Environment unavailable」。
 - `direct-viewer.py` 报「直连 CLI 未收到探针画面」：`hc attach` 地址是否 `t7`、hc 版本是否支持 framed attach、探针是否已启动。
 - 只有真实 core 红、夹具绿：优先怀疑线协议或 PTY 行为变化，不要改夹具来迁就实现。
 - 已知并行抖动：`布局冲突重放有效修改` 在 4 worker 下曾于 `Follow-up` 可见性 10s 超时，`--workers=1` 重跑通过。先复跑并保留输出，不要直接加大超时；能稳定复现时按布局同步问题排查。

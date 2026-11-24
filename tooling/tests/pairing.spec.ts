@@ -6,10 +6,19 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { runCompanion } from "./companion-fixture.ts";
+import { createDevice, environmentRequest, proveDevice } from "./environment-client.ts";
+import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { pageAccessSession } from "./tunnel-probe.ts";
 
-test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async ({ page, browser, request }) => {
-  const root = mkdtempSync("/tmp/hb-");
+// 设备接入：账号所有者的浏览器经中继打开电脑，代签 grant 只用一次就成为受信设备，之后凭设备钥读取隔离 core 的目录。
+// Companion 不再提供本机页面和配对入口；拿到别人的 AccessSession 也不能代替设备钥。
+
+test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 core 的目录", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/hb-pair-");
   const socketPath = join(root, "core.sock");
   const terminal = {
     address: "t1",
@@ -24,18 +33,18 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
     socket.setEncoding("utf8");
     socket.on("data", (chunk: string) => {
       pending += chunk;
-      const newline = pending.indexOf("\n");
-      if (newline < 0) return;
-      const { id, method } = JSON.parse(pending.slice(0, newline));
-      pending = pending.slice(newline + 1);
-      const result =
-        method === "hello"
-          ? { core: { id: "fixture-core" }, generation: 1 }
-          : { terminals: [terminal] };
-      socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
+      for (let newline = pending.indexOf("\n"); newline >= 0; newline = pending.indexOf("\n")) {
+        const { id, method } = JSON.parse(pending.slice(0, newline));
+        pending = pending.slice(newline + 1);
+        const result =
+          method === "hello"
+            ? { core: { id: "fixture-core" }, generation: 1 }
+            : { terminals: [terminal] };
+        socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
+      }
     });
   });
-  const env: NodeJS.ProcessEnv = {
+  const coreEnv: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: root,
     HC_SESSION: "herdbeat-test",
@@ -45,20 +54,12 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
     XDG_STATE_HOME: root,
     XDG_DATA_HOME: root,
     XDG_CACHE_HOME: root,
-    HERDBEAT_STATE_DIR: join(root, "state"),
-    HERDBEAT_PORT: "0",
-    HERDBEAT_ORIGIN: "",
   };
-  delete env.HC_TERMINAL_ID;
+  delete coreEnv.HC_TERMINAL_ID;
   const runCore = (...args: string[]) =>
-    execFileSync(hc ?? "hc", args, {
-      env,
-      cwd: root,
-      encoding: "utf8",
-      timeout: 10_000,
-    });
+    execFileSync(hc ?? "hc", args, { env: coreEnv, cwd: root, encoding: "utf8", timeout: 10_000 });
   const other = await browser.newContext();
-  let companion: ReturnType<typeof runCompanion> | undefined;
+  let linked: LinkedEnvironment | undefined;
   let coreStarted = false;
   try {
     if (hc) {
@@ -82,62 +83,88 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
       await once(fixture, "listening");
     }
 
-    companion = runCompanion(env);
-    const origin = await companion.origin;
-    const invitation = companion.invite();
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: socketPath });
+    const { target } = linked;
 
+    // Companion 的本机监听只给中继隧道转入 API：没有页面，也不接受没有会话的请求。
+    const local = await linked.companion.origin;
+    expect((await fetch(local)).status).toBe(404);
+    const unauthenticated = await fetch(`${local}/api/terminals`, {
+      method: "POST",
+      headers: { Origin: local, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(unauthenticated.status).toBe(401);
     expect(
       (
-        await request.post(`${origin}/api/terminals`, {
-          headers: { origin },
-          data: {},
+        await fetch(`${local}/api/pair`, {
+          method: "POST",
+          headers: { Origin: local, "Content-Type": "application/json" },
+          body: "{}",
         })
-      ).status(),
+      ).status,
+    ).toBe(404);
+
+    // 未受信的设备凭密钥连接被拒，不能跳过 grant。
+    const stranger = await createDevice();
+    expect(
+      (
+        await environmentRequest(
+          target,
+          "/api/connect",
+          await proveDevice(target, stranger, "connect"),
+        )
+      ).status,
     ).toBe(401);
-    await page.goto(origin);
-    await expect(page.getByRole("heading", { name: "Pair this browser" })).toBeVisible();
-    await page.getByLabel("Invitation code").fill(invitation);
-    await page.getByRole("button", { name: "Pair browser" }).click();
+
+    let grants = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/grant"))
+        grants++;
+    });
+    await linked.signIn(page);
+    await page.goto(linked.remoteHref);
     await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toContainText(
       terminal.address,
     );
+    expect(grants).toBe(1);
     await page.reload();
     await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toBeVisible();
+    expect(grants).toBe(1);
 
-    const unpaired = await other.newPage();
-    await unpaired.goto(origin);
-    await unpaired.getByLabel("Invitation code").fill(invitation);
-    await unpaired.getByRole("button", { name: "Pair browser" }).click();
-    await expect(unpaired.getByRole("alert")).toHaveText(
-      "This invitation is invalid or has already been used.",
+    // 拿到这个浏览器的 AccessSession 也不够：会话用途的请求还要设备钥签名。
+    const session = (await pageAccessSession(page)) ?? null;
+    expect(session).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const forged = await environmentRequest(
+      target,
+      "/api/terminals",
+      await proveDevice(target, stranger, "directory", session),
+      session,
     );
-    await expect(unpaired.getByRole("row", { name: new RegExp(terminal.name) })).toHaveCount(0);
+    expect(forged.status).toBe(403);
 
-    const cookies = await page.context().cookies(origin);
-    expect(cookies).toHaveLength(1);
-    const cookieHeader = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
-    await other.addCookies(cookies);
-    await unpaired.reload();
-    await expect(unpaired.getByRole("heading", { name: "Environment unavailable" })).toBeVisible();
-    await expect(unpaired.getByRole("row", { name: new RegExp(terminal.name) })).toHaveCount(0);
+    // 另一个没登录账号的浏览器打开同一地址看不到终端。
+    const anonymous = await other.newPage();
+    await anonymous.goto(linked.remoteHref);
+    await expect(anonymous.getByRole("heading", { name: "Environment unavailable" })).toBeVisible();
+    await expect(anonymous.getByRole("row", { name: new RegExp(terminal.name) })).toHaveCount(0);
 
+    // 退出后会话失效；重新连接凭设备钥直接接入，不再申请 grant。
     await page.getByRole("button", { name: "Sign out" }).click();
-    expect(
-      (
-        await request.post(`${origin}/api/challenge`, {
-          headers: { origin, cookie: cookieHeader },
-          data: { purpose: "directory" },
-        })
-      ).status(),
-    ).toBe(401);
-    await expect(page.getByRole("button", { name: "Reconnect this browser" })).toBeVisible();
-    await page.reload();
-    await expect(page.getByRole("button", { name: "Reconnect this browser" })).toBeVisible();
-    await page.getByRole("button", { name: "Reconnect this browser" }).click();
+    await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
+    const challenge = await environmentRequest(
+      target,
+      "/api/challenge",
+      { purpose: "directory" },
+      session,
+    );
+    expect(challenge.status).toBe(401);
+    await page.getByRole("button", { name: "重新连接" }).click();
     await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toBeVisible();
+    expect(grants).toBe(1);
   } finally {
     await other.close();
-    await companion?.stop();
+    await linked?.dispose();
     if (fixture.listening) {
       fixture.close();
       await once(fixture, "close");

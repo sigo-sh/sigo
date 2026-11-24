@@ -34,14 +34,12 @@ export function WelcomeScreen({
   signingIn,
   signInFailed,
   onSignIn,
-  onOpenLink,
 }: {
   service: URL;
   providers: AccountProvider[];
   signingIn: AccountProvider | undefined;
   signInFailed: boolean;
   onSignIn: (provider: AccountProvider) => void;
-  onOpenLink: () => void;
 }) {
   const colors = useThemeColors();
   return (
@@ -76,9 +74,6 @@ export function WelcomeScreen({
             登录没有完成，请重试。
           </Callout>
         )}
-        <Button variant="ghost" onPress={onOpenLink}>
-          用终端链接打开
-        </Button>
         <Text style={[styles.server, { color: colors.text3 }]}>服务器 · {service.host}</Text>
       </View>
     </FormScrollView>

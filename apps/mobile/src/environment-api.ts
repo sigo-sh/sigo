@@ -22,8 +22,6 @@ import {
   readJson,
   type EnvironmentConnection,
 } from "./environment/connection.ts";
-import { loadOrCreateDevice } from "./environment/device-key.ts";
-import { directConnection } from "./environment/direct.ts";
 import { proveDevice } from "./environment/join.ts";
 
 export { EnvironmentError };
@@ -35,15 +33,6 @@ async function post(
   signal: AbortSignal,
 ) {
   return expectOk(await environment.post(path, body, signal));
-}
-
-/** 直连：用邀请码把本设备配对到环境（经中继的电脑改由账号代签 grant，见 environment/join.ts）。 */
-export async function pairDevice(origin: string, invitation: string, signal: AbortSignal) {
-  const environment = directConnection(origin);
-  // 先保存密钥，配对回执丢失时仍可使用同一台已登记的设备。
-  const device = await loadOrCreateDevice(origin);
-  const proof = await proveDevice(environment.post, device, "pair", signal);
-  await (await post(environment, "/api/pair", { ...proof, invitation }, signal)).discard();
 }
 
 /**
