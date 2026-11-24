@@ -141,7 +141,7 @@ pnpm check
 | 同上 + `Origin: https://evil.example` | 403（Origin 闸生效，不是 CORS 报错） |
 | 同上 + `Origin: $WEB` + `Authorization: Bearer <connector>` | 401（connector 只给 Companion，不能列环境） |
 | 同上 + `Origin: $WEB` + `Authorization: Bearer <discovery>` | 200 JSON 数组（首次为空 `[]`） |
-| `OPTIONS $RELAY/v1/environments`（`Origin: $WEB`，请求方法是 GET、请求头 Authorization） | 204 + ACAO |
+| `OPTIONS $RELAY/v1/environments`（`Origin: $WEB`，声明方法 GET、请求头 Authorization） | 204 + ACAO |
 | `GET $RELAY/` | 404 |
 | `POST $RELAY/v1/environments`（无密钥） | **401**（密钥检查先于方法检查，不是 405） |
 | `GET $RELAY/v1/environments/<uuid>/browser`（非 WebSocket 升级） | 426 |
