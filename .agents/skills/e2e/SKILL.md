@@ -1,0 +1,223 @@
+---
+name: e2e
+description: Herdbeat 端到端验收编写与审查工作流。在编写、修复或审查 `tooling/tests/*.spec.ts`，或需要决定用协议夹具、浏览器、真实隔离 core 还是桌面/真机验收时激活。覆盖配对、观察、接管、探针字节与 PTY 尺寸的断言选择、红绿证明、假绿识别、证据记录和未验证项声明。
+---
+
+# Herdbeat E2E 编写与验收
+
+先选最低能抓住回归的层，再把断言钉在外部可观察结果上。代码生成是中间步；判断层、断言和假绿才是成本所在。
+
+隔离 core、清理和证据格式的共用事实在 [docs/agents/acceptance.md](../../../docs/agents/acceptance.md)，本 skill 不复述 recipe，只说明测试怎么选层、怎么证红绿、哪些绿不算数。
+
+## 测试分层
+
+仓库没有独立的单元测试层。`tooling/tests/` 下只有 Playwright 套件，包边界检查挂在 lint；最低层是 Unix socket 协议夹具。
+
+| 层 | 入口 | 适合抓 | 不能证明 |
+|---|---|---|---|
+| 协议夹具 | `tooling/tests/*.spec.ts` 内的 `createServer` / `startCore` 夹具分支、`notifications.spec.ts` 内联 socket | 邀请单次、API 鉴权、布局版本冲突、通知去重、中继密文与重放拒绝、UI 状态流转 | hc 线协议兼容、真实 PTY 字节和尺寸 |
+| 浏览器 | Playwright `page` + `runCompanion` + 协议夹具 | 跨 UI↔网络边界的用户旅程、DOM 角色、canvas 画面、输入法、断线恢复 | 生产 core 的实际行为 |
+| 真实 core | 同一套 Playwright 用例 + `HERDBEAT_TEST_HC` | hc `hello` / `terminal.attach` / `doc.*` 兼容、真实 PTY、接管、CLI 直连、通知状态 | 真机、外部中继和推送服务 |
+| 桌面 | `_electron` + 真实 core（`HERDBEAT_TEST_DESKTOP=1`） | Electron 桥、离线发现、窗口生命周期、桌面键盘路径 | 无图形会话时不可执行 |
+| 真机 | 无自动化入口，按 README 手工验收 | iOS/Android 触摸、输入法、旋转、读屏 | 不在 CI 覆盖范围 |
+
+选择顺序：
+
+1. 只涉及 API 状态、邀请、密文、版本冲突：放协议夹具，用 `request` 或页面驱动，不启真实 core。
+2. 涉及页面可见结果或跨页面流程：加浏览器层，仍优先夹具。
+3. 涉及 hc 线协议、PTY 输出/尺寸、`hc attach`、真实终端状态：必须跑真实 core。
+4. 只有 Electron 壳、离线发现、窗口关闭/重开：用桌面层。
+5. 只有真机能力（触摸、系统输入法、旋转、读屏、推送到达）：手工验收，明确标未验证。
+
+反向自查：改了 `contexts/terminals` 的 attach/尺寸/输入、`contexts/access` 的配对与设备校验、`contexts/layout` 的文档版本、`contexts/environment` 的中继或 `contexts/notifications` 的投递状态时，问一句「现有 spec 里哪条会红」。没有就补一条，不要只跑绿。
+
+## 断言目标
+
+一条用例只守一个回归。断言放在最强边界，不断言内部字段或实现细节。
+
+### 配对
+
+断言外部结果，不读配对存储：
+
+- 未配对或已登出的请求：`POST /api/terminals`、`/api/challenge` 返回 401。
+- 邀请只能用一次：第二个浏览器收到 `This invitation is invalid or has already been used.`，且看不到终端行。
+- 配对后刷新仍可读目录；`Sign out` 后旧 cookie 请求返回 401，`Reconnect this browser` 恢复。
+- 只断言 cookie 数量为 1，不解析 cookie 内容。
+
+参考 `tooling/tests/pairing.spec.ts`。
+
+### 观察与只读
+
+画面断言用 `captureScreen` 读 canvas 的 `fillText` 记录，形如 `KEYS[<hex>]`。这是 UI 投影，不是 PTY 真相：
+
+- 页面只读状态断言 `role="status"` 文案 `Read only`。
+- 刷新或重新进入终端后 PID 不变、画面仍是最新内容。
+- 真正的字节以探针为准；canvas 只用于确认页面看到了同一内容。
+
+### 接管
+
+接管的价值在「谁有权输入」和「旧代次不能写」：
+
+- 两个浏览器同时点 `Take control`，响应必须恰好是 200 和 409 各一个，状态文案分别为 `You have control` / `Another device has control`。
+- 交接后，旧流直接 `fetch("/api/terminal/input")` 发送数据和尺寸都返回 409。
+- 新控制者的输入出现在探针 `keys`，尺寸出现在 `grid`；PID 不变。
+- 用 `direct-viewer.py` 起真实 `hc attach`，同时验证直连 CLI 仍可输入和调整尺寸，浏览器状态仍是 `You have control`。
+
+参考 `两台浏览器争抢同一代次，过期流无法发送输入或尺寸`。并发用例必须用 `page.route` 卡住两个控制请求，确认它们同时到达；否则可能只测到顺序调用。
+
+### 探针字节与尺寸
+
+`docs/prototypes/dual-viewer/probe.py` 在真实 PTY 内运行，旁路 socket 返回：
+
+```json
+{ "pid": 123, "grid": [80, 24], "keys": "410d" }
+```
+
+- `keys` 是收到的原始字节的十六进制，不是文本。`A` 是 `41`，回车是 `0d`，`Control+c` 是 `03`，「你好」是 `e4bda0e5a5bd`。
+- `grid` 是 `[cols, rows]`，用数组比较，不比较字符串。
+- `pid` 用于证明刷新、断线、重连、关窗后还是同一个程序。
+- 读取方式：`readProbe(monitorSocket)` 连接 `probe.sock`，等 JSON 结束。
+- 断言用 `expect.poll(() => readProbe(monitor))` 等状态收敛，再整体比较对象；不要先 sleep 再读一次。
+
+尺寸断言必须来自探针，不从截图、canvas 宽度或视口推算。输入法用例还要证明候选阶段的回车没有发给 PTY：探针 `keys` 为空，提交后才出现完整 UTF-8 加 `0d`。
+
+### 布局
+
+- 用 `layoutRpc(coreSocketPath, "doc.get")` 读 core 的文档版本和值。
+- 冲突重放后断言版本递增、未知字段和失效窗格按规则保留、有效窗格仍在。
+- 两个设备各自的字号和滚动位置是浏览器本地状态，刷新后仍保留；不要把它混进 core 文档断言。
+
+### 中继与通知
+
+- 中继：捕获 WebSocket 帧和请求，断言明文 `KEYS[`、其 base64、邀请码都没有出现；篡改帧和重放旧请求必须被拒绝。
+- 推送：`HERDBEAT_EXPO_PUSH_ORIGIN` 指向本地 HTTP 替身，断言请求体不含终端名，`sealed` 可用测试私钥按 `Herdbeat push v1\n<registration>` AAD 解开，再断言投递、已读、已处理、被替代、终端失效状态。
+- 推送回执是替身收到请求，不是 APNs/FCM 真实送达；报告里写清。
+
+## 复用现有夹具
+
+不要重写启动逻辑。
+
+- `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：启动已构建的 `apps/companion/dist/main.js`，返回 `origin`、`invite()`、`relayLink()`、`stop()`。测试里不要 `pnpm start`。
+- `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `HERDBEAT_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
+- 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` 必须在 `page.goto` 前通过 `addInitScript` 安装。
+- `tooling/tests/direct-viewer.py` 用独立 PTY 起真实 `hc attach`，发送 `C` 并等待探针画面出现 `43`，打印 `ready`；结束时发送 `0x1c`。
+- 新 spec 需要 `startCore` 时，先把它提升为 `tooling/tests/core-fixture.ts` 再共用；不要复制第三份。
+- 新文件必须放在 `tooling/tests/` 且以 `.spec.ts` 结尾，才能被 `playwright.config.ts` 的 `testMatch` 收集；本地相对导入写 `.js` 后缀。
+
+每个用例自建 `mkdtempSync` 根目录，`finally` 里按顺序停 Companion、停 core、关夹具、删目录。端口用 `HERDBEAT_PORT=0`。不要读写 `~/.herdbeat`。
+
+## 流程
+
+### 1. 先写命令与预期结果
+
+在改代码前写下三行，作为后续判断依据：
+
+```
+层：真实 core
+命令：HERDBEAT_TEST_HC="$(command -v hc)" pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/tests/observe.spec.ts -g "用例名"
+预期：1 passed；探针 keys=410d420d、grid 随接管变化、pid 不变
+```
+
+命令和预期写不出来，说明断言目标还没定，先停下。
+
+### 2. 选层并确认断言目标
+
+按上文分层表选最低层；在测试里写中文场景名，文件头注释说明守什么回归。外部行为至少有一条，探针/API 状态至少有一条。不要只断言「页面没崩」。
+
+### 3. 写最小用例
+
+一个用例一条路径，单一根目录，所有资源在 `finally` 释放。不要写条件分支掩盖缺失证据；真实 core 分支必须有独立断言，夹具分支模拟同一外部行为。
+
+### 4. 红证
+
+先证明测试会失败：
+
+- 行为断言：临时破坏被测行为，或把期望值改成与实现无关的错值。例如把期望 `200/409` 改成 `[200, 200]`，或把探针期望 `keys` 改错一位。
+- 跑同一条命令，确认失败信息指向断言目标，不是超时、选择器或启动错误。
+- 立刻复原：`git checkout -- tooling/tests/<file>.spec.ts`，再跑一次确认绿。
+- 纯渲染冒烟可以只做绿证，但要在报告里注明豁免理由。
+
+红证失败在启动阶段不算红证，只是环境错。超时或 locator 找不到也不算断言生效。
+
+### 5. 绿证与全套
+
+```sh
+pnpm exec playwright install chromium   # 首次
+pnpm build && pnpm exec playwright test --config tooling/tests/playwright.config.ts
+HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+pnpm check
+```
+
+- 只跑单文件或单用例时加路径和 `-g`；`pnpm test` 会先构建，直接 `playwright test` 不会。
+- 桌面：`HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test`。
+- 观察交互：加 `--headed`；调试：`--ui` 或 `--debug`；固定单 worker：`--workers=1`；保留轨迹：`--trace=on`。
+- 指定本机浏览器通道：`HERDBEAT_TEST_BROWSER=chrome`（值传给 Playwright `channel`）。
+
+完成标准：目标用例在其适用层绿；跨协议行为在夹具和真实 core 两种模式下都绿；红证已记录并复原；`pnpm check` 通过；证据落到 `.scratch/<任务名>/`。
+
+## 假绿陷阱
+
+按出现频率排序，写新用例前逐条对照。
+
+1. **默认套件没跑真实 core。** `pairing.spec.ts`、`observe.spec.ts`、`notifications.spec.ts` 用 `HERDBEAT_TEST_HC` 分支；未设置时真实 core 断言被 `if (core.monitor)` 静默跳过。默认绿只证明夹具，证明不了 hc 兼容。
+2. **skip 不是 pass。** `desktop.spec.ts` 缺 `HERDBEAT_TEST_DESKTOP=1` 或缺 hc 时 skip；通知的真实 core 用例缺 hc 时 skip。读总结行里的 passed / skipped 数量，不只看退出码。
+3. **条件断言永远不执行。** `if (core.monitor && before)` 之类的守卫在夹具模式直接跳过。新用例要么两条分支都断言，要么显式 `test.skip` 并说明；不要复制静默守卫。
+4. **canvas 不是 PTY。** `captureScreen` 拦截 `fillText` 并按坐标拼接，清屏、滚屏和绘制顺序都会影响结果。字节和尺寸只信探针。
+5. **夹具自证。** `observe.spec.ts` 的夹具用 `update(value)` 自己累加 `keys` 再画回页面，页面和夹具天然一致。这只证明 Companion 转发，不证明真实 hc。
+6. **编码错位。** 把 `keys` 当 UTF-8 断言，或把十六进制写成大写。统一用小写十六进制精确比较。
+7. **旧构建。** 改源码后直接 `playwright test` 会跑上一次 `dist`。先 `pnpm build`，或用会构建的 `pnpm test`。
+8. **状态目录复用。** 固定 `HERDBEAT_STATE_DIR` 或端口会让旧设备、旧配对让用例假通过。每个用例新建临时根目录并断言资源都在其下。
+9. **并发没真正并发。** 不卡住两个 `/api/terminal/control` 请求，就只测到先后调用；200/409 可能因为时序偶然通过。
+10. **只断言 UI 文案。** 页面说 `You have control` 不代表输入送达。同时断言 API 状态或探针字节。
+11. **超时掩盖问题。** 把 `expect.poll` 或 `test.setTimeout` 一味加大，会把泄漏、死锁和未启动的 core 变成慢绿。先定位哪一步没收敛。
+12. **清理泄漏。** 没停的 Companion 或 core 会影响下一轮端口和 socket，制造随机绿/红。`finally` 里逐个释放，不按进程名批量杀。
+
+## 什么时候必须真实 core
+
+必须设置 `HERDBEAT_TEST_HC`：
+
+- 改动或验证 `hello`、`terminal.list`、framed `terminal.attach`、`resize_notifications`、`doc.get` / `doc.set` 的线协议。
+- 断言 PTY 收到的字节、`grid` 尺寸、PID 稳定、`hc attach` 直连互操作。
+- 验证接管时的尺寸调整真正作用到 PTY，而不是只改了浏览器状态。
+- 验证通知所依赖的终端 `blocked` 状态和终端失效。
+- 验证桌面从本机目录发现真实 core。
+- 新增或修改任何会在 README 里写成「已验证 hc x.y.z」的行为。
+
+可以只用夹具：
+
+- 邀请单次、会话与设备鉴权、401/403/409 状态。
+- 布局文档版本冲突、未知字段保留、失效窗格处理。
+- 中继加密、篡改拒绝、重放拒绝；中继传输本身可由 Miniflare 复现，真实 core 仍用于确认端到端联通。
+- 纯 CSS、字号、滚动位置等浏览器本地状态。
+
+真实 core 的边界：
+
+- 本机 `hc` 版本与 README 记录可能不同（当前本机 0.1.22，README 记录 0.1.21）。报告写实际 `hc --version`，不把版本差异藏起来。
+- 桌面需要图形会话，CI 的 Linux 无显示时只能 skip。
+- 真机、真实 APNs/FCM、真实 Cloudflare 中继和外部 HTTPS origin 都不在自动化范围。
+
+## 证据
+
+按 [docs/agents/acceptance.md](../../../docs/agents/acceptance.md) 的格式记录，至少包含：
+
+1. 结论：通过 / 不通过 / 部分通过。
+2. 环境：`git rev-parse HEAD`、`hc --version`、`node --version`、Playwright 版本、浏览器或 `HERDBEAT_TEST_BROWSER`、Companion origin、core socket、是否设置 `HERDBEAT_TEST_HC` / `HERDBEAT_TEST_DESKTOP`。
+3. 命令与结果：完整命令、退出码、passed / failed / skipped 数量。真实 core 用例贴探针 JSON 样本，例如 `{ pid, grid, keys }`。
+4. 操作与可观察结果：点击、输入、旋转等动作，对应的页面状态、API 状态和探针变化。
+5. 红证：改了什么、失败信息、复原后哪条命令转绿。
+6. 未验证项：逐条写缺口和下一步，例如「仅夹具验证，未跑 `HERDBEAT_TEST_HC`」「桌面因无图形会话 skip」「真机未测」「中继使用 Miniflare，未连真实 Cloudflare」。
+
+失败产物在 `test-results/` 和 `playwright-report/`，两者都 gitignore。需要长期保留的截图、trace、日志复制到仓库根 `.scratch/<任务名>/`，报告写绝对路径。
+
+不要写「应该可以」「理论上通过」。没跑就是未验证。
+
+## 失败诊断
+
+- Companion 没有打印 `Listening at`：`pnpm build` 是否跑过、`HERDBEAT_PORT` 是否被占用、`HC_SOCKET` 是否指向本次临时目录、Companion 是否已退出。`runCompanion` 会把退出码包进错误。
+- 探针连接失败或一直超时：core 是否 `server start`、`HC_SOCKET` 是否一致、探针是否在 `t7`、前 6 个占位终端是否创建成功。
+- 401 / 403：请求是否带 `Origin`、cookie 是否属于当前 origin、邀请是否超过 10 分钟、设备签名 purpose 是否匹配。
+- 接管两个都 200：请求没有同时到达，或被路由放行两次；检查 `page.route` 的 `times` 和释放顺序，以及服务端代次比较。
+- canvas 一直为空：`captureScreen` 是否在 `goto` 前安装、canvas 是否真的绘制、页面是否停在配对页。
+- `direct-viewer.py` 报「直连 CLI 未收到探针画面」：`hc attach` 地址是否 `t7`、hc 版本是否支持 framed attach、探针是否已启动。
+- 只有真实 core 红、夹具绿：优先怀疑线协议或 PTY 行为变化，不要改夹具来迁就实现。
+- 已知并行抖动：`布局冲突重放有效修改` 在 4 worker 下曾于 `Follow-up` 可见性 10s 超时，`--workers=1` 重跑通过。先复跑并保留输出，不要直接加大超时；能稳定复现时按布局同步问题排查。
