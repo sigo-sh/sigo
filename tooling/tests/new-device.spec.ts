@@ -84,7 +84,6 @@ test.beforeAll(async ({ browser }) => {
     HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
   };
   delete env.HERDBEAT_RELAY_ORIGIN;
-  delete env.HERDBEAT_ORIGIN;
   trusted = await browser.newPage();
   await signInAs(trusted, site.service, owner.sessionToken);
   const login = runLogin(env);

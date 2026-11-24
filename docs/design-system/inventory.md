@@ -264,7 +264,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | SheetHeader                         | stable       | 通用             | TrueSheet header 槽                                | 已迁入（接口）                                       |
 | BackButton / Header                 | experimental | 通用             | iOS 原生导航；Herdbeat 无导航栈，两端 in-page JS   | 已迁入（Header 用于应用页头）                        |
 | BottomActionBar                     | stable       | 通用             | 安全区                                             | 已迁入（接口）                                       |
-| Callout                             | stable       | 通用             | 纯展示                                             | 已迁入（配对 / 终端错误提示）                        |
+| Callout                             | stable       | 通用             | 纯展示                                             | 已迁入（接入 / 终端错误提示）                        |
 | StatePanel                          | stable       | 通用             | 状态                                               | 已迁入（接口）                                       |
 | ErrorCard                           | stable       | 通用             | 状态                                               | 已迁入（接口）                                       |
 | DegradedNotice                      | stable       | 通用             | 状态                                               | 已迁入（接口）                                       |
@@ -413,7 +413,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 ### 现有界面接线
 
-- 配对：`Card` 包住环境地址、邀请码、主按钮、错误和重连；`Button` 的 `loading` 承接配对中状态；`Tag` 标「未配对」；`Divider` 分隔重连动作。
+- 账号与电脑：欢迎与登录、「我的电脑」和电脑终端目录用 `Card`、`Button`、`Callout`；本机邀请码配对页已随 HERD-47 删除。
 - 待处理事项：条目改为 `Card` + `Tag` + `Button`；读取中显示 `Spinner` 和 `SkeletonBlocks` 三行骨架。
 - 终端观察：状态改 `Tag` / 连接中 `Spinner`；工具条、重连、接管、发送、返回全部使用 `Button`；回复区用 `Card` + `Divider`；终端画布、core 生命周期、输入字节与 a11y 文案未改。
 - 主题切换沿用 OS appearance；没有新增设置入口或持久化偏好。
@@ -427,12 +427,12 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 | 控件                                                                         | 现有消费点                                        | 证据                                                                                             |
 | ---------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Button                                                                       | 配对、重连、退出、刷新、接管、新建空间/标签、分屏 | `pairing.spec.ts`、`observe.spec.ts`、`desktop.spec.ts` 点击/禁用路径                            |
-| Input                                                                        | 邀请码、云账号密钥、布局名                        | `getByLabel` 填充路径；浏览器截图                                                                |
-| Label                                                                        | 邀请码、布局名、回复草稿                          | 上述测试的 `getByLabel` / `getByRole("textbox", …)`                                              |
+| Button                                                                       | 登录、重连、退出、刷新、接管、新建空间/标签、分屏 | `pairing.spec.ts`、`observe.spec.ts`、`desktop.spec.ts` 点击/禁用路径                            |
+| Input                                                                        | 云账号密钥、布局名                                | `getByLabel` 填充路径；浏览器截图                                                                |
+| Label                                                                        | 布局名、回复草稿                                  | 上述测试的 `getByLabel` / `getByRole("textbox", …)`                                              |
 | Textarea                                                                     | 回复草稿                                          | `observe.spec.ts` 中文候选、断线保草稿                                                           |
-| Alert                                                                        | 邀请失败、环境不可用、终端不可用                  | `pairing.spec.ts`、`observe.spec.ts` 的 `getByRole("alert")`                                     |
-| Card                                                                         | 配对、设备、终端目录、不可用态                    | 截图与目录/设备测试                                                                              |
+| Alert                                                                        | 接入被拒、环境不可用、终端不可用                  | `pairing.spec.ts`、`observe.spec.ts` 的 `getByRole("alert")`                                     |
+| Card                                                                         | 远程接入、设备、终端目录、不可用态                | 截图与目录/设备测试                                                                              |
 | Badge                                                                        | Running / Finished / This browser / Online        | `pairing.spec.ts`、`observe.spec.ts` 的设备与目录断言                                            |
 | Spinner                                                                      | Button loading                                    | 接管与查找环境时的 `aria-busy` + 可见文案；截图                                                  |
 | `cn`                                                                         | 所有控件                                          | 由上述交互测试覆盖                                                                               |
@@ -452,7 +452,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | Field / Form                                                                 | 暂无现有页面消费点                                | `field.test.tsx`、`form.test.tsx`：label/描述/错误关联、重复错误去重、react-hook-form 校验与提交 |
 | InputGroup / InputOTP / Select / Slider / NumberField                        | 暂无现有页面消费点                                | 对应 `*.test.tsx`：组合件角色、输入值、键盘选择、数值键盘调整、否决/错误接线                     |
 | NativeSelect                                                                 | 布局 core、终端选择、字体大小                     | `observe.spec.ts` 的 `combobox`/`selectOption` 与 `getByLabel` 路径；`native-select.test.tsx`    |
-| Input（扩展字段）                                                            | 邀请码、云账号密钥、布局名                        | 原填充路径 + `input.test.tsx` 的 label/hint/error/禁用路径                                       |
+| Input（扩展字段）                                                            | 云账号密钥、布局名                                | 原填充路径 + `input.test.tsx` 的 label/hint/error/禁用路径                                       |
 | 数字输入纯规则                                                               | NumberField                                       | `lib/number-input.test.ts`：清洗、插入块闸、diff                                                 |
 
 未用于现有界面的能力（`AlertTitle`、`Button` 图标槽、`Badge` 其余变体、`Input` 的 `leftIcon`/`suffix` 组合）仍只有静态样式 API 证据；HERD-16 已补齐表单与输入组件的公开接口测试，HERD-17 已补齐浮层、菜单、反馈与导航的公开行为。
@@ -502,7 +502,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 ### 现有界面接线
 
-- 配对：邀请码改用 `Field`（浮动 label + 遮显眼睛 + 清除接线），错误改用 `FieldError`；配对表单外包 `FormScrollView`。
+- 配对：邀请码改用 `Field`（浮动 label + 遮显眼睛 + 清除接线），错误改用 `FieldError`；配对表单外包 `FormScrollView`。（HERD-47 已删除该页，`Field` 仍由组件测试覆盖。）
 - 打开终端：终端链接改用 `Field`（`mono={false}`、URL 键盘、提交即打开）；无效链接错误改用 `FieldError`；解密失败提示同样走 `FieldError`。
 - 终端回复：草稿改用 `Input`（多行、`submitBehavior="newline"`、`editable` 跟随发送态），无障碍名「回复草稿」、占位文案与发送语义未变；操作错误改用 `FieldError`，未确认送达仍保留 warning 色提醒。
 - 待处理事项：内容容器使用 `Screen` + RN `ScrollView`（不是 `FormScrollView`），读取 / 打开失败改用 `FieldError`；加载行、骨架、按钮禁用与刷新行为不变。`FormScrollView` 用于配对 / 打开终端等表单页。

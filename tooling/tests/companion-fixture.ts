@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
@@ -27,11 +27,6 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
     origin,
     /** 守护进程至今的 stdout（本机提示，如「新设备已连接」）。 */
     output: () => printed,
-    invite: () =>
-      execFileSync(process.execPath, [companion, "invite"], {
-        env,
-        encoding: "utf8",
-      }).trim(),
     async stop() {
       if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
       const stopped = once(child, "exit");

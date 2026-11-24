@@ -202,7 +202,7 @@ curl -sS -m 20 "$R/.well-known/herdbeat"                                   # 版
 curl -sS -m 20 -o /dev/null -w "grant=%{http_code}\n" -X POST "$R/v1/account/environments/00000000-0000-4000-8000-000000000000/grant"   # 401
 ```
 
-- 端到端：Companion 先 `herdbeat login` 挂到账号，再启动（自动连登录时的服务，或设 `HERDBEAT_RELAY_ORIGIN=$R`）；浏览器登录同一账号，「我的电脑」显示在线，点「打开 →」直接看到终端（首次经 grant 接入，之后凭设备钥直连）；重启中继后 Companion 自动重连、浏览器 **Reconnect viewer** 恢复；本机撤销设备后该浏览器显示「无法打开这台电脑」。
+- 端到端：Companion 先 `herdbeat login` 挂到账号，再启动（自动连登录时的服务，或设 `HERDBEAT_RELAY_ORIGIN=$R`）；浏览器登录同一账号，「我的电脑」显示在线，点「打开 →」直接看到终端（首次经 grant 接入，之后凭设备钥直接连接）；重启中继后 Companion 自动重连、浏览器 **Reconnect viewer** 恢复；本机撤销设备后该浏览器显示「无法打开这台电脑」。
 - 中继查不到环境（`online: false`）先看 Companion 日志里的连接错误：升级 404 = 环境没挂到账号（先 `herdbeat login`），409 = 本机环境密钥与登记的不一致（状态目录被重建），1008 = 挑战签名不对；再看 Origin 闸（403）、账号 JWT（隧道 401）、Worker 是否换了 URL。
 - 打开电脑失败：「账号里没有这台电脑」= grant 代签 404（不是所属账号或已解除）；「没有接受本次连接凭据」= 环境拒绝 grant（Companion 取不到 `$R/.well-known/herdbeat` 的 JWKS 时是 503，查 Companion 到服务的网络；时钟偏差超过 30 秒也会被拒）。
 

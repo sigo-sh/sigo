@@ -12,9 +12,10 @@ import { Icon } from "../icon/Icon.tsx";
  * - `destructive` —— 危险 / 不可逆；
  * - `success` —— 成功回执；
  * - `info` —— 说明类提示；
+ * - `warning` —— 等你处理（琥珀，如等待批准）；
  * - `neutral` —— 空态 / 占位（底是 `fill-3`，只铺在页面底上）。
  */
-export type IconHeroTone = "success" | "destructive" | "info" | "neutral";
+export type IconHeroTone = "success" | "destructive" | "info" | "warning" | "neutral";
 
 /**
  * 尺寸档：`sm` = 44 图标块 · `md` = 56 图标块（默认）· `lg` = 56 图标块 + headline 标题。
@@ -28,6 +29,7 @@ const TONE_STYLE: Record<
   destructive: { bg: "bg-destructive/10", iconColor: "destructive" },
   success: { bg: "bg-success/10", iconColor: "success" },
   info: { bg: "bg-info/10", iconColor: "info" },
+  warning: { bg: "bg-warning/10", iconColor: "warning" },
   neutral: { bg: "bg-fill-3", iconColor: "text3" },
 };
 

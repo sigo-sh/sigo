@@ -156,17 +156,17 @@ describe("反馈状态族", () => {
       <Callout
         tone="destructive"
         alert
-        title="配对失败"
+        title="连接失败"
         onDismiss={onDismiss}
-        dismissLabel="关闭配对错误"
-        testID="pairing-error"
+        dismissLabel="关闭连接错误"
+        testID="connect-error"
       >
-        邀请码无效或已过期。
+        这台电脑没有接受本次连接凭据。
       </Callout>,
     );
-    expect(byTestID(renderer.container, "pairing-error").props.accessibilityRole).toBe("alert");
+    expect(byTestID(renderer.container, "connect-error").props.accessibilityRole).toBe("alert");
     act(() =>
-      (byTestID(renderer.container, "pairing-error-dismiss").props.onPress as () => void)(),
+      (byTestID(renderer.container, "connect-error-dismiss").props.onPress as () => void)(),
     );
     expect(onDismiss).toHaveBeenCalledTimes(1);
     await act(async () => renderer.unmount());

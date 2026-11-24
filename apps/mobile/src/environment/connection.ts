@@ -1,6 +1,6 @@
 import type { DeviceKey } from "@herdbeat/relay/contract";
 
-// 手机到环境的连接：直连（终端链接里的 HTTPS origin）或经中继（账号下的电脑）。
+// 手机到环境的连接：经中继打开账号下的电脑（端到端加密隧道）。
 // 上层的环境 API（证明、观察、接管）只认这个接口，不关心字节走哪条路。
 
 /** 环境以非 2xx 回复；code 是响应体里的稳定错误码（没有时为 undefined）。 */
@@ -38,13 +38,13 @@ export interface DeviceSigner {
 }
 
 export interface EnvironmentConnection {
-  /** 连接身份：直连为 origin，中继为服务与环境 id；用于设备钥和推送登记的存储键。 */
+  /** 连接身份：服务与环境 id；用于设备钥的存储键。 */
   readonly id: string;
   post: EnvironmentPost;
-  /** 本设备在这台环境上的签名钥；直连未配对时为 undefined。 */
+  /** 本设备在这台环境上的签名钥。 */
   device(): Promise<DeviceSigner | undefined>;
   /**
-   * 建立 AccessSession：已受信设备凭自己的密钥连接；经中继的新设备先请账号服务代签 grant。
+   * 建立 AccessSession：已受信设备凭自己的密钥连接；新设备先请账号服务代签 grant。
    * 无法接入时抛 EnvironmentError(401) 或 AccessRefused。
    */
   join(signal: AbortSignal): Promise<void>;

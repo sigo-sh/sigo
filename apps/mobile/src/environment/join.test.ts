@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { EnvironmentError, type DeviceSigner, type EnvironmentReply } from "./connection.ts";
-import { AccessRefused, GrantRefused, joinEnvironment } from "./join.ts";
+import { type DeviceSigner, type EnvironmentReply } from "./connection.ts";
+import { AccessRefused, ApprovalPending, GrantRefused, joinEnvironment } from "./join.ts";
 
 // 接入环境（ADR-0002）：已受信设备凭自己的密钥 /api/connect；不受信时经中继代签一次性 grant，
 // 在加密隧道里连同 `grant` 用途的持钥证明交给环境兑换。环境替身按 Companion 的 HTTP 契约回复。
@@ -38,6 +38,7 @@ function fakeEnvironment(answers: { connect: number; grant?: [number, unknown] }
 }
 
 const signal = new AbortController().signal;
+const PIN = "p".repeat(43);
 
 describe("joinEnvironment", () => {
   test("已受信设备直接连接，不申请 grant", async () => {
@@ -75,13 +76,6 @@ describe("joinEnvironment", () => {
     });
   });
 
-  test("直连没有代签途径：连接被拒就要求配对（401）", async () => {
-    const environment = fakeEnvironment({ connect: 401 });
-    await expect(joinEnvironment(environment.post, device, undefined, signal)).rejects.toEqual(
-      new EnvironmentError(401),
-    );
-  });
-
   test("账号服务不肯代签：这台电脑不在账号里", async () => {
     const environment = fakeEnvironment({ connect: 401 });
     const refused = joinEnvironment(
@@ -104,5 +98,20 @@ describe("joinEnvironment", () => {
         joinEnvironment(environment.post, device, async () => "g", signal),
       ).rejects.toMatchObject({ reason });
     }
+  });
+
+  test("电脑开了「新设备需批准」：grant 回 202，本机用 pin、设备公钥和签过的挑战自己算核对码", async () => {
+    const expiresAt = 1_800_000_000_000;
+    const environment = fakeEnvironment({
+      connect: 401,
+      // 环境回的体里即使带了码也不能用（防中间人），这里故意给一个错的。
+      grant: [202, { pending: { expiresAt }, code: "AAAA-AAAA" }],
+    });
+    const joined = joinEnvironment(environment.post, device, async () => "g", signal, undefined, {
+      pin: async () => PIN,
+    });
+    await expect(joined).rejects.toBeInstanceOf(ApprovalPending);
+    // 期望值按 contract 口径用 Python hashlib 独立算出。
+    await expect(joined).rejects.toMatchObject({ waiting: { code: "JP3L-SJZE", expiresAt } });
   });
 });

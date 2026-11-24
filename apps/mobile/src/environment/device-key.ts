@@ -5,11 +5,11 @@ import { DeviceKeyNative, type NativeDeviceKey } from "../../modules/device-key/
 import type { DeviceSigner } from "./connection.ts";
 
 // 设备钥（ADR-0002）：P-256 私钥在 iOS Secure Enclave / Android Keystore（优先 StrongBox）里生成，
-// 不可导出；签名在硬件里完成，JS 只拿到公钥和签名。每个作用域（直连 origin 或中继环境）一把。
+// 不可导出；签名在硬件里完成，JS 只拿到公钥和签名。每个作用域（服务与环境，即每台电脑）一把。
 //
 // 旧版本（HERD-43 及以前）把 noble 生成的软件私钥存在 SecureStore 的同名键下。迁移不延续旧钥：
-// 读到旧钥时直接删除，下次接入用新的硬件钥。中继电脑凭账号代签的 grant 自动重新受信（电脑上会多出
-// 一条新设备记录，旧记录可在设备列表撤销）；直连电脑要重新配对。
+// 读到旧钥时直接删除，下次接入用新的硬件钥：电脑凭账号代签的 grant 自动重新受信（电脑上会多出
+// 一条新设备记录，旧记录可在设备列表撤销；电脑开了批准模式时按批准流程等待）。
 
 const LEVELS = new Set<string>([
   "secureEnclave",
@@ -88,7 +88,7 @@ function signer(alias: string, native: NativeDeviceKey): DeviceSigner {
   };
 }
 
-/** 读某个作用域（直连 origin 或中继环境）的设备钥；没有时返回 undefined，不新建。 */
+/** 读某个作用域（服务与环境）的设备钥；没有时返回 undefined，不新建。 */
 export async function loadDevice(scope: string): Promise<DeviceSigner | undefined> {
   const alias = await aliasFor(scope);
   const existing = await DeviceKeyNative.getKey(alias);

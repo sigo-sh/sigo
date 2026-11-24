@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
-import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.ts";
+import { getOrCreateDeviceKey } from "./device-key.ts";
 import { api, connection, proveDevice } from "./environment-api.ts";
 import { remoteEnvironment } from "./relay-route.ts";
 import {
@@ -46,7 +46,7 @@ async function waitingForApproval(waiting: WaitingApproval) {
 
 /**
  * 远程环境：没有 AccessSession 时自动接入（已受信设备直接连接，新设备经代签 grant），
- * 用户点开电脑就看到终端，不输入邀请码。环境要求批准时显示核对码并轮询，
+ * 用户点开电脑就看到终端。环境要求批准时显示核对码并轮询，
  * 批准后自动打开；过期后重新请求换一个新码；被拒绝后停在「已拒绝」。
  */
 async function readRemoteEnvironment(view: "terminals" | "devices", signal: AbortSignal) {
@@ -82,6 +82,17 @@ async function readRemoteEnvironment(view: "terminals" | "devices", signal: Abor
   return readEnvironment(view, key, signal);
 }
 
+/** 工作台读到的环境状态；「已退出」只由退出操作写入。 */
+type EnvironmentState =
+  | Awaited<ReturnType<typeof readRemoteEnvironment>>
+  | { readonly kind: "disconnected" };
+
+/**
+ * 本页用户点了退出：在点「重新连接」之前不自动接入。否则退出时断开的终端流会触发重新读取，
+ * 悄悄再连一次，并和「重新连接」的那次互相顶掉会话。
+ */
+let signedOut = false;
+
 export function useEnvironment(view: "terminals" | "devices") {
   const client = useQueryClient();
   const queryKey = ["environment", view];
@@ -91,42 +102,28 @@ export function useEnvironment(view: "terminals" | "devices") {
     // 参数显式标注：否则 data 的类型要从 queryFn 推断，与本回调循环引用。
     refetchInterval: ({ state }: { state: { data?: { kind: string } | undefined } }) =>
       state.data?.kind === "approval" ? APPROVAL_POLL_MS : false,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<EnvironmentState> => {
       if (desktopWorkbench)
         return {
           kind: "directory",
           directory: terminalDirectorySchema.parse(await desktopWorkbench.discover()),
         } as const;
-      if (remoteEnvironment) return readRemoteEnvironment(view, signal);
-      const key = await loadDeviceKey();
-      if (!key) return { kind: "unpaired" } as const;
-      try {
-        return await readEnvironment(view, key, signal);
-      } catch (error) {
-        if (isUnauthorized(error)) return { kind: "disconnected" } as const;
-        throw error;
-      }
+      if (signedOut) return { kind: "disconnected" } as const;
+      return readRemoteEnvironment(view, signal);
     },
   });
   const authorize = useMutation({
-    mutationFn: async (invitation: string | undefined) => {
-      const key = await getOrCreateDeviceKey();
-      if (remoteEnvironment) {
-        await joinRemoteEnvironment(remoteEnvironment, key);
-      } else if (invitation === undefined) {
-        await api.post("/api/connect", {
-          json: await proveDevice("connect", key),
-        });
-      } else {
-        const proof = await proveDevice("pair", key);
-        await api.post("/api/pair", { json: { ...proof, invitation } });
-      }
+    mutationFn: async () => {
+      if (!remoteEnvironment) throw new Error("Missing remote environment.");
+      signedOut = false;
+      await joinRemoteEnvironment(remoteEnvironment, await getOrCreateDeviceKey());
     },
     onSuccess: () => client.invalidateQueries({ queryKey }),
   });
   const logout = useMutation({
     mutationFn: async () => {
       // 等待批准时「取消」也走这里：环境撤回请求。
+      signedOut = true;
       await api.post("/api/logout");
       if (remoteEnvironment) clearWaitingApproval(remoteEnvironment);
     },

@@ -72,7 +72,7 @@ function deviceName(device: TrustedDevice) {
 
 function describe(device: TrustedDevice, now: number) {
   const kind = device.kind ? KIND_LABELS[device.kind] : "设备";
-  const via = device.addedVia === "account" ? "账号登录" : "邀请码";
+  const via = "账号登录";
   return {
     meta: `${kind} · ${via}${device.addedAt === null ? "" : ` · ${day(device.addedAt)}`}`,
     activity: device.online
@@ -83,7 +83,7 @@ function describe(device: TrustedDevice, now: number) {
   };
 }
 
-function DeviceRow({
+export function DeviceRow({
   device,
   current,
   now,
@@ -206,35 +206,57 @@ export function NewDeviceNotices({
         </Alert>
       )}
       {devices.map((device) => (
-        <div
+        <NewDeviceBanner
           key={device.id}
-          role="status"
-          className="flex items-center gap-3 bg-primary/10 px-4 py-3 text-[13px] not-first:border-t not-first:border-border"
-        >
-          <span className="flex-none text-primary">
-            <DeviceIcon kind={device.kind} />
-          </span>
-          <span className="flex-1">{deviceName(device)} 刚通过你的账号连上这台电脑。</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="small"
-            disabled={pending}
-            onClick={() => onConfirm(device.id)}
-          >
-            是我
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="small"
-            disabled={pending}
-            onClick={() => onRevoke(device.id)}
-          >
-            不是我，撤销
-          </Button>
-        </div>
+          device={device}
+          pending={pending}
+          onConfirm={onConfirm}
+          onRevoke={onRevoke}
+        />
       ))}
+    </div>
+  );
+}
+
+/** 一条「新设备已连接」横幅。 */
+export function NewDeviceBanner({
+  device,
+  pending,
+  onConfirm,
+  onRevoke,
+}: {
+  device: TrustedDevice;
+  pending: boolean;
+  onConfirm: (deviceId: string) => void;
+  onRevoke: (deviceId: string) => void;
+}) {
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-3 bg-primary/10 px-4 py-3 text-[13px] not-first:border-t not-first:border-border"
+    >
+      <span className="flex-none text-primary">
+        <DeviceIcon kind={device.kind} />
+      </span>
+      <span className="flex-1">{deviceName(device)} 刚通过你的账号连上这台电脑。</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="small"
+        disabled={pending}
+        onClick={() => onConfirm(device.id)}
+      >
+        是我
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="small"
+        disabled={pending}
+        onClick={() => onRevoke(device.id)}
+      >
+        不是我，撤销
+      </Button>
     </div>
   );
 }

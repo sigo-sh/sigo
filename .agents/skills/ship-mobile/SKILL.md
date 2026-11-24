@@ -134,7 +134,7 @@ APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 - 设备列表为空：开「开发者选项 → USB 调试」，换数据线，USB 模式选「传输文件」；重插后点手机上的 RSA 授权弹窗。
 - 小米/MIUI：还要单独开「USB 安装」。
 - `INSTALL_FAILED_UPDATE_INCOMPATIBLE`：设备上有不同 keystore 签的同包名应用，先 `adb uninstall pro.sigla.herdbeat` 再装。
-- 装完打开后连不上环境：按 README 配置 HTTPS 反向代理并设置 `HERDBEAT_ORIGIN`，或在 App 中粘贴浏览器终端链接并输入一次性邀请码。
+- 装完打开后连不上电脑：构建时的 `EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN` 必须是手机能访问的 HTTPS 账号服务，电脑已 `herdbeat login` 挂到同一账号且在线。
 
 ## 4. iOS：开发构建与侧载边界
 

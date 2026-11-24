@@ -6,7 +6,6 @@ import {
   confirmDeviceSchema,
   decideApprovalSchema,
   grantRedemptionSchema,
-  pairingSchema,
   proofSchema,
   purposeSchema,
   revokeDeviceSchema,
@@ -107,15 +106,6 @@ export async function handleApi(
       if (!challenge) return reject(response, 429, "try_again");
       return send(response, 200, { challenge });
     }
-    case "/api/pair": {
-      const pairing = pairingSchema.safeParse(await readJson(request));
-      if (!pairing.success) return reject(response, 400, "invalid_request");
-      const token = access.pair(pairing.data.invitation, pairing.data);
-      if (!token) return reject(response, 403, "invalid_invitation");
-      if (session) access.disconnect(session);
-      setSession(token, SESSION_LIFETIME_SECONDS);
-      return send(response, 200, { paired: true });
-    }
     case "/api/grant": {
       const redemption = grantRedemptionSchema.safeParse(await readJson(request));
       if (!redemption.success) return reject(response, 400, "invalid_request");
@@ -163,7 +153,7 @@ export async function handleApi(
       const proof = proofSchema.safeParse(await readJson(request));
       if (!proof.success) return reject(response, 400, "invalid_request");
       const token = access.connect(proof.data);
-      if (!token) return reject(response, 401, "unpaired_device");
+      if (!token) return reject(response, 401, "untrusted_device");
       if (session) access.disconnect(session);
       setSession(token, SESSION_LIFETIME_SECONDS);
       return send(response, 200, { connected: true });

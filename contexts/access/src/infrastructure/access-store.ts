@@ -16,7 +16,6 @@ import {
 } from "../contract.ts";
 
 export const SESSION_LIFETIME_SECONDS: number = 8 * 60 * 60;
-const INVITATION_LIFETIME_MS = 10 * 60 * 1000;
 /** 已拒绝或过期的批准请求再保留一小时，等待中的设备据此看到「已拒绝」或「已过期」。 */
 const APPROVAL_RETENTION_MS = 60 * 60 * 1000;
 /** 最近活跃时间的写入粒度：同一设备一分钟内的多次请求只写一次。 */
@@ -33,11 +32,14 @@ export interface StoredDevice {
   confirmed: boolean;
 }
 
+/** 旧版本机配对加入的设备在 added_via 里的取值；启动时清理。 */
+const LEGACY_ADDITION = "invite";
+
 /** 旧库的 devices 只有 id：补上名称、类型、添加方式与时间、最近活跃、是否已确认。旧行视为已确认。 */
 const DEVICE_COLUMNS = {
   name: "name TEXT",
   kind: "kind TEXT",
-  added_via: "added_via TEXT NOT NULL DEFAULT 'invite'",
+  added_via: `added_via TEXT NOT NULL DEFAULT '${LEGACY_ADDITION}'`,
   added_at: "added_at INTEGER",
   last_active_at: "last_active_at INTEGER",
   confirmed: "confirmed INTEGER NOT NULL DEFAULT 1",
@@ -100,7 +102,6 @@ export class AccessStore {
     this.#db.exec(`
       PRAGMA busy_timeout = 5000;
       PRAGMA foreign_keys = ON;
-      CREATE TABLE IF NOT EXISTS invites (digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS sessions (
         digest TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id), expires_at INTEGER NOT NULL
@@ -124,41 +125,13 @@ export class AccessStore {
     for (const [column, definition] of Object.entries(DEVICE_COLUMNS)) {
       if (!existing.has(column)) this.#db.exec(`ALTER TABLE devices ADD COLUMN ${definition}`);
     }
-  }
-
-  createInvitation(): string {
-    const token = newToken();
-    const now = Date.now();
-    this.#db.prepare("DELETE FROM invites WHERE expires_at <= ?").run(now);
-    this.#db
-      .prepare("INSERT INTO invites VALUES (?, ?)")
-      .run(digest(token), now + INVITATION_LIFETIME_MS);
-    return token;
-  }
-
-  redeem(invitation: string, deviceId: string): string | undefined {
-    this.#db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = this.#db
-        .prepare("DELETE FROM invites WHERE digest = ? AND expires_at > ?")
-        .run(digest(invitation), Date.now());
-      let session: string | undefined;
-      if (result.changes === 1) {
-        // 本机签发的邀请是所有者的明确操作，可以重新信任此前撤销过的设备。
-        this.#db.prepare("DELETE FROM revoked_devices WHERE id = ?").run(deviceId);
-        this.#db
-          .prepare(
-            "INSERT OR IGNORE INTO devices (id, added_via, added_at, confirmed) VALUES (?, 'invite', ?, 1)",
-          )
-          .run(deviceId, Date.now());
-        session = this.createSession(deviceId);
-      }
-      this.#db.exec("COMMIT");
-      return session;
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
+    // 旧版本机配对留下的数据：配对表直接删；那样加入的设备，设备钥所在的本机直连入口已经不存在，
+    // 连同会话一起清掉（之后它们经账号重新接入）。
+    this.#db.exec(`
+      DROP TABLE IF EXISTS invites;
+      DELETE FROM sessions WHERE device_id IN (SELECT id FROM devices WHERE added_via = '${LEGACY_ADDITION}');
+      DELETE FROM devices WHERE added_via = '${LEGACY_ADDITION}';
+    `);
   }
 
   /**
@@ -363,6 +336,38 @@ export class AccessStore {
         .run(deviceId, Date.now());
       this.#db.exec("COMMIT");
       return removed;
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /** 本机撤销或拒绝过的设备，最近的在前。 */
+  revokedDevices(): { id: string; revokedAt: number }[] {
+    return this.#db
+      .prepare("SELECT id, revoked_at FROM revoked_devices ORDER BY revoked_at DESC, id")
+      .all()
+      .flatMap(({ id, revoked_at }) =>
+        typeof id === "string" && typeof revoked_at === "number"
+          ? [{ id, revokedAt: revoked_at }]
+          : [],
+      );
+  }
+
+  /**
+   * 解除撤销（本机所有者的明确操作）：删撤销记录和已拒绝的批准请求，设备之后可以再经账号接入，
+   * 仍按当前 AccessPolicy 决定直接信任还是要核对码。没有该撤销记录时返回 false。
+   */
+  restoreDevice(deviceId: string): boolean {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const restored =
+        this.#db.prepare("DELETE FROM revoked_devices WHERE id = ?").run(deviceId).changes === 1;
+      this.#db
+        .prepare("DELETE FROM pending_approvals WHERE device_id = ? AND denied_at IS NOT NULL")
+        .run(deviceId);
+      this.#db.exec("COMMIT");
+      return restored;
     } catch (error) {
       this.#db.exec("ROLLBACK");
       throw error;

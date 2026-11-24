@@ -23,6 +23,7 @@
 | 浏览器 Cookie          | `web`                               | 当前 origin 的 `sidebar_state`                                       | `apps/web/src/ui/sidebar.tsx`                                                          | `SidebarProvider` 切换侧栏时写入；7 天过期，见下方 cookie 清单                                                                                             |
 | 移动端设备钥           | `mobile`                            | iOS Secure Enclave（钥串存引用）/ Android Keystore（优先 StrongBox） | `apps/mobile/modules/device-key/`、`apps/mobile/src/environment/device-key.ts`         | `getOrCreateKey`（原生加锁查找或新建）；旧软件钥在 `loadDevice` 时删除                                                                                     |
 | 移动端 SecureStore     | `mobile`                            | iOS Keychain / Android Keystore（`expo-secure-store`）               | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx`          | 见下方 key 清单                                                                                                                                            |
+| 桌面账号会话           | `desktop` / `DesktopAccount`        | Electron `userData/account-session.bin`                              | `apps/desktop/src/account.ts` 的 `storedSessionSchema`                                 | 登录兑换成功后写入（`safeStorage` 加密，`{service, token, account, provider?}`；不可加密时只在内存）；退出登录或 `/v1/account/environments` 回 401 时删除  |
 | core 布局文档          | herdr-core                          | core 自己的 document store，不在 `HERDBEAT_STATE_DIR`                | `contexts/layout/src/contract.ts`、`server.ts`                                         | `editLayout` 经 core 的 version CAS 写入                                                                                                                   |
 
 `wrangler.jsonc` 的 `new_sqlite_classes` 只声明 DO 的部署形态，不是应用表结构。DO 不写 `ctx.storage`。
@@ -31,28 +32,27 @@
 
 - 服务端表结构只来自 4 个构造函数里的 DDL 字符串。没有迁移目录、`schema` 版本或 `PRAGMA user_version`；`CREATE TABLE IF NOT EXISTS` 不会给已有库加列，改列必须另写迁移或重建状态目录。
 - D1 结构来自 Drizzle schema，迁移由 `drizzle-kit generate` 生成、`wrangler d1 migrations apply` 应用；`pnpm db:check` 拦截 schema 与已提交迁移不一致。决策见 [ADR-0003](../adr/0003-drizzle-on-d1.md)。
-- 浏览器和移动端的 key scope 参与查找旧凭据；改 scope 等于让旧数据失效，需要兼容或重配对。
+- 浏览器和移动端的 key scope 参与查找旧凭据；改 scope 等于让旧数据失效，需要兼容或让设备经账号重新接入。
 
 ## access.sqlite
 
-| 表                  | 字段                                                                                                       | 语义                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invites`           | `digest` PK、`expires_at`                                                                                  | 邀请 token 的 SHA-256 十六进制摘要；创建时 10 分钟过期，兑换即删除，创建邀请时顺手清理过期行                                                                                                                                                                                                                                                            |
-| `devices`           | `id` PK、`name`、`kind`、`added_via`、`added_at`、`last_active_at`、`confirmed`                            | 受信设备。`id` 是 SPKI DER 公钥的 SHA-256 十六进制，不存公钥。`name`/`kind`（phone、tablet、computer、browser）是设备在兑换 grant 时自报的，可为 NULL；`added_via` 为 `account`（grant）或 `invite`；`added_at`、`last_active_at` 为毫秒时间戳，最近活跃按分钟粒度写入；`confirmed` 为 0 表示经账号自动信任、还没人选「是我」（「新设备已连接」待处理） |
-| `sessions`          | `digest` PK、`device_id`、`expires_at`                                                                     | 访问会话 token 的摘要；8 小时过期；`createSession` 顺手清理过期行                                                                                                                                                                                                                                                                                       |
-| `used_grants`       | `jti` PK、`expires_at`                                                                                     | 已兑换的 BootstrapGrant 的 `jti`；保留到 grant 过期后 30 秒（时钟偏差），兑换时顺手清理过期行                                                                                                                                                                                                                                                           |
-| `revoked_devices`   | `id` PK、`revoked_at`                                                                                      | 本机撤销过的设备标识；账号代签的 grant 不能让它重新受信，本机邀请（所有者的明确操作）会移除该行                                                                                                                                                                                                                                                         |
-| `access_policy`     | `singleton`（固定 1）、`policy`                                                                            | AccessPolicy：`trust`（直接信任）或 `approve`（新设备需批准）；没有行即 `trust`。只由本机 CLI（`setLocalPolicy`）或受信设备（`/api/policy`，要 AccessSession 加 `policy` 证明）写入                                                                                                                                                                     |
-| `pending_approvals` | `device_id` PK、`session_digest` UNIQUE、`name`、`kind`、`code`、`requested_at`、`expires_at`、`denied_at` | PendingApproval。`session_digest` 是 `/api/grant` 回 202 时下发的 token 摘要，批准前不是会话；`code` 是环境一侧算出的核对码；`expires_at` = 请求时 + 10 分钟；`denied_at` 非空即已拒绝。同一设备再请求时整行替换（旧 token 失效）；兑换时顺手删除到期超过 1 小时的行                                                                                    |
+| 表                  | 字段                                                                                                       | 语义                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `devices`           | `id` PK、`name`、`kind`、`added_via`、`added_at`、`last_active_at`、`confirmed`                            | 受信设备。`id` 是 SPKI DER 公钥的 SHA-256 十六进制，不存公钥。`name`/`kind`（phone、tablet、computer、browser）是设备在兑换 grant 时自报的，可为 NULL；`added_via` 为 `account`（grant，直接信任或经批准）；`added_at`、`last_active_at` 为毫秒时间戳，最近活跃按分钟粒度写入；`confirmed` 为 0 表示经账号自动信任、还没人选「是我」（「新设备已连接」待处理） |
+| `sessions`          | `digest` PK、`device_id`、`expires_at`                                                                     | 访问会话 token 的摘要；8 小时过期；`createSession` 顺手清理过期行                                                                                                                                                                                                                                                                                              |
+| `used_grants`       | `jti` PK、`expires_at`                                                                                     | 已兑换的 BootstrapGrant 的 `jti`；保留到 grant 过期后 30 秒（时钟偏差），兑换时顺手清理过期行                                                                                                                                                                                                                                                                  |
+| `revoked_devices`   | `id` PK、`revoked_at`                                                                                      | 本机撤销或拒绝过的设备标识；账号代签的 grant 不能让它重新受信，只有本机 `herdbeat devices restore`（所有者的明确操作）会移除该行                                                                                                                                                                                                                               |
+| `access_policy`     | `singleton`（固定 1）、`policy`                                                                            | AccessPolicy：`trust`（直接信任）或 `approve`（新设备需批准）；没有行即 `trust`。只由本机 CLI 或桌面「账号与设备」页（都经 `setLocalPolicy`，桌面由托管的 Companion 执行）或受信设备（`/api/policy`，要 AccessSession 加 `policy` 证明）写入                                                                                                                   |
+| `pending_approvals` | `device_id` PK、`session_digest` UNIQUE、`name`、`kind`、`code`、`requested_at`、`expires_at`、`denied_at` | PendingApproval。`session_digest` 是 `/api/grant` 回 202 时下发的 token 摘要，批准前不是会话；`code` 是环境一侧算出的核对码；`expires_at` = 请求时 + 10 分钟；`denied_at` 非空即已拒绝。同一设备再请求时整行替换（旧 token 失效）；兑换时顺手删除到期超过 1 小时的行                                                                                           |
 
 - 设备身份由 `contexts/access/src/domain/device-proof.ts` 从 DPoP 证明的公钥推导，不是客户端自报 ID。
 - `sessions.device_id` 外键没有级联。撤销设备必须在同一事务里先删 `sessions` 再删 `devices` 并记入 `revoked_devices`，由 `AccessStore.revokeDevice` 保证。
 - 兑换 grant 在同一事务里检查撤销记录、登记 `jti`、写 `devices`、建 `sessions`（`AccessStore.redeemGrant`）；`jti` 主键冲突即重放。
 - 旧库启动时由 `CREATE TABLE IF NOT EXISTS` 补上 `used_grants`、`revoked_devices`；补表前撤销的设备没有记录。
-- 旧库的 `devices` 只有 `id`，启动时按 `PRAGMA table_info` 用 `ALTER TABLE ADD COLUMN` 补列；旧行 `added_via='invite'`、`confirmed=1`，名称、类型、时间为 NULL。
+- 旧库的 `devices` 只有 `id`，启动时按 `PRAGMA table_info` 用 `ALTER TABLE ADD COLUMN` 补列（旧行 `added_via` 记为旧版本机配对 `invite`）。随后启动迁移删除旧版本机配对留下的 `invites` 表，以及 `added_via='invite'` 的设备与其会话：它们的设备钥属于已删除的本机直连入口，之后经账号重新接入。
 - 「新设备需批准」时 `redeemGrant` 在同一事务里登记 `jti` 并写 `pending_approvals`（已受信设备不受影响，直接建会话）。批准（`approve`）同一事务删请求、写 `devices`（`confirmed=1`）、把 `session_digest` 插入 `sessions`；拒绝（`deny`）同一事务写 `denied_at` 并记入 `revoked_devices`。`disconnect`（退出或取消等待）一并删除该 token 未处理的请求。
-- 写入方：`redeem`（邀请，已确认）、`redeemGrant`（账号，未确认，或建批准请求）、`approve`（批准，已确认）、`deny`、`setPolicy`、`confirmDevice`（「是我」）、`touchDevice`（建会话和每次带会话的证明）、`revokeDevice`。
-- 库内没有原始邀请、会话或设备私钥，泄露这份 SQLite 不能直接重放登录。
+- 写入方：`redeemGrant`（账号，未确认，或建批准请求）、`approve`（批准，已确认）、`deny`、`setPolicy`、`confirmDevice`（「是我」）、`touchDevice`（建会话和每次带会话的证明）、`revokeDevice`、`restoreDevice`（删撤销记录与已拒绝的请求）。
+- 库内没有原始会话 token 或设备私钥，泄露这份 SQLite 不能直接重放登录。
 
 ## environment.sqlite
 
@@ -119,7 +119,7 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 IndexedDB：
 
 - 数据库 `herdbeat-device`，版本 1，object store `keys`（无 `keyPath`）。
-- key 为 `deviceKeyScope()`：直连是 `device`；跨网是 `device:<服务 origin>:<environmentId>`。
+- key 为 `deviceKeyScope()`：`device:<服务 origin>:<environmentId>`（每台电脑一把钥）。旧版本机直连留下的 `device` 键不再读取。
 - value 是不可导出的 `CryptoKeyPair`。关闭页面或刷新不清除；清理站点数据会丢失，只能重新配对。
 
 `localStorage`（跨会话保留）：
@@ -143,20 +143,20 @@ Cookie（跨会话保留）：
 
 均存放在 `expo-secure-store`：
 
-- 推送登记、推送密钥和登记 origin 使用 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`。
+- 推送登记、推送密钥和登记的电脑使用 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`。
 - 最近打开的终端链接未显式传 `keychainAccessible`，使用平台默认。
 
-- `herdbeat.device.<sha256(作用域)>` -> **已废弃**：HERD-43 及以前的 P-256 软件私钥标量（base64）。HERD-46 起 `loadDevice` 读不到硬件钥时删除同名项，不迁入硬件。
-- `herdbeat.push-registration.<sha256(origin)>` -> 推送登记 UUID。
+- `herdbeat.device.<sha256(scope)>` -> **已废弃**：HERD-43 及以前的 P-256 软件私钥标量（base64），scope 为 `relay:<服务 origin>|<environmentId>`。HERD-46 起 `loadDevice` 读不到硬件钥时删除同名项，不迁入硬件；设备钥见「移动端设备钥」。
+- `herdbeat.push-registration.<sha256({"service","environmentId"} JSON)>` -> 该电脑的推送登记 UUID。
 - `herdbeat.push-key.<registration>` -> 推送 AES-256 密钥。
-- `herdbeat.push-origin.<registration>` -> 登记时的环境 origin。
-- `herdbeat.last-terminal-link` -> 最近打开的终端链接，不是秘密但同库保存。
+- `herdbeat.push-computer.<registration>` -> 登记时的电脑 `{"service":<服务 origin>,"environmentId":…}`；点开提醒时据此经中继连回。旧版 `herdbeat.push-origin.<registration>` 不再读取，需在待处理页重新登记。
+- `herdbeat.last-terminal-link` -> 最近打开的终端链接（`herdbeat://remote?…`），不是秘密但同库保存。
 - `herdbeat.service` -> 用户在登录页选的自定义服务 origin（`account/service-choice.ts`）。切回官方时删除；读回值按 `readRelayOrigin` 校验，不合法时回到官方服务。不是秘密。
 - `<前缀>_cookie`、`<前缀>_session_data` -> expoClient 保存的账号会话 cookie 与缓存（`account/account-client.ts`）。前缀按服务分开（`account/service-storage.ts`）：官方服务 `herdbeat`，其他服务 `herdbeat_<scheme>_<host>[_<port>]`。是凭据；退出登录时 expoClient 清掉。
 
 ## 移动端设备钥
 
-原生模块 `HerdbeatDeviceKey`（`apps/mobile/modules/device-key`）。别名 = `herdbeat.device.<sha256(作用域)>`，作用域为直连 origin 或 `relay:<服务 origin>|<环境 id>`，与旧 SecureStore 键同名。
+原生模块 `HerdbeatDeviceKey`（`apps/mobile/modules/device-key`）。别名 = `herdbeat.device.<sha256(作用域)>`，作用域为 `relay:<服务 origin>|<环境 id>`（每台电脑一把），与旧 SecureStore 键同名。
 
 - iOS：`kSecClassKey`，`kSecAttrApplicationTag` = 别名，`kSecAttrTokenIDSecureEnclave`，访问控制 `WhenUnlockedThisDeviceOnly` + `privateKeyUsage`。钥串只存 Secure Enclave 包裹的引用，私钥不可导出。只有模拟器回退为钥串里的软件钥（`simulatorKeychain`），真机拿不到 Secure Enclave 直接失败。
 - Android：`AndroidKeyStore` 别名，`PURPOSE_SIGN`、`secp256r1`、`SHA-256`；设备声明 StrongBox 时优先 StrongBox，分配失败退回 TEE。

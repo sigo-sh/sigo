@@ -1,6 +1,6 @@
 # Herdbeat
 
-在浏览器、iOS 和 Android 上配对 Herdbeat 环境、查看终端并接管操作。
+登录 Herdbeat 账号后，在浏览器、iOS 和 Android 上打开自己的电脑，查看终端并接管操作。
 
 ## 安装
 
@@ -11,38 +11,31 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-## 配对
+## 启动 Companion
 
-1. 在运行 core 的机器上，用该 core 的 Unix socket 绝对路径启动 Companion。
+1. 先按下文「把电脑挂到账号」用 `herdbeat login` 把这台电脑挂到你的 Herdbeat 账号。
+2. 在运行 core 的机器上，用该 core 的 Unix socket 绝对路径启动 Companion。它出站连接账号所在服务的中继，不对外监听。
 
    ```sh
    HC_SOCKET=/path/to/core.sock pnpm start
    ```
 
-2. 在同一台机器上另开一个终端，生成一条 10 分钟内有效的邀请。
-
-   ```sh
-   pnpm --silent invite
-   ```
-
-3. 在浏览器中打开 Companion 打印的地址，默认是 `http://127.0.0.1:8787`。粘贴邀请码并配对。配对完成后，页面会显示 core、终端名称和地址。
-4. 点击运行中的终端名称即可进入只读画面。地址栏链接标识环境、core 实例和终端地址。已授权浏览器刷新同一链接时会重新读取 core 当前画面。窄屏可滚动查看，PTY 尺寸由 core 持有。
+3. 在浏览器或手机上登录同一账号，在「我的电脑」打开这台电脑（见「从浏览器打开」与「手机查看与接管」）。没有邀请码或本机配对页面，浏览器和手机都经账号与中继接入。
+4. 点击运行中的终端名称即可进入只读画面。地址栏链接标识服务、电脑、core 实例和终端地址。已授权浏览器刷新同一链接时会重新读取 core 当前画面。窄屏可滚动查看，PTY 尺寸由 core 持有。
 5. 选择 **Take control** 开启输入并按当前浏览器视口调整 PTY。可直接在终端中键入，也可在 **Reply draft** 编辑后按回车或点 **Send reply**。中文候选确认后可继续编辑，使用 Shift+Enter 可在草稿中换行。
 6. 同一 Companion 下的其他浏览器会收到控制权变更。直连 core 的 CLI 仍可输入和调整 PTY。断线时，同一页面保留未发送草稿。使用 **Reconnect viewer** 恢复只读画面，需要输入时再接管。
-7. 使用 **Refresh terminals** 重新读取目录。使用 **Sign out** 结束当前会话。已配对的浏览器可用本地设备密钥重新连接。
-8. 在 **设备** 页按名称、类型和添加方式识别设备，选择 **撤销** 收回另一设备的访问。该设备的会话和活动终端流会关闭，再次访问需要新的邀请。
+7. 使用 **Refresh terminals** 重新读取目录。使用 **Sign out** 结束本页在这台电脑上的访问会话，**重新连接** 凭本浏览器的设备钥恢复。
+8. 在 **设备** 页按名称、类型和添加日期识别设备，选择 **撤销** 收回另一设备的访问。该设备的会话和活动终端流会关闭，账号也不能再让它接入；误撤销时在电脑上运行 `devices restore`（见下文）。
 
-在 **Workspace** 选择终端并命名，可创建空间或在当前空间新建标签。用 **Split right** 或 **Split down** 将所选终端加入当前标签。多 core 环境可用 **Layout core** 切换布局。每个 core 的布局更新会同步给其他已配对浏览器。窄屏可以展开一个窗格，字号和滚动位置保存在当前浏览器。关闭窗格后，仍可在 **Terminals** 找回程序。
+在 **Workspace** 选择终端并命名，可创建空间或在当前空间新建标签。用 **Split right** 或 **Split down** 将所选终端加入当前标签。多 core 环境可用 **Layout core** 切换布局。每个 core 的布局更新会同步给其他已接入的浏览器。窄屏可以展开一个窗格，字号和滚动位置保存在当前浏览器。关闭窗格后，仍可在 **Terminals** 找回程序。
 
-`HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`。如果自定义，启动和签发邀请时使用同一目录，且目录仅允许当前用户访问。监听端口可用 `HERDBEAT_PORT` 修改。
+`HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`。如果自定义，`login`、`devices` 和启动时使用同一目录，且目录仅允许当前用户访问。Companion 只在回环地址上监听一个系统分配的端口，供中继隧道转入 API，不提供页面；需要固定端口时设置 `HERDBEAT_PORT`。
 
 单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `HERDBEAT_CORE_SOCKETS`，例如 `HERDBEAT_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。
 
-Companion 绑定回环地址。如果需要从另一台设备直连，在回环监听前配置受信任的 HTTPS 反向代理，保留客户端的 `Host` 和 `Origin` 请求头，并将 `HERDBEAT_ORIGIN` 设为该 HTTPS origin。浏览器将设备密钥绑定到该 origin，访问需要浏览器可用的 Web Crypto 和 IndexedDB。反向代理需持续转发 `POST /api/observe` 的流式响应。
-
 ## 浏览器跨网连接
 
-跨网连接统一走 Herdbeat 账号和中继（ADR-0002）。同一个 Cloudflare Worker 提供账号服务（better-auth，数据在 D1 `herdbeat`）和中继。Companion 出站连接中继，用环境私钥签中继下发的挑战证明身份，不需要任何共享密钥；只有已挂到账号的环境能接入，换了密钥的环境会被拒。浏览器通过独立托管的 Herdbeat Web 工作台登录账号，在「我的电脑」点开在线的电脑即可查看和接管终端，不输入邀请码。
+跨网连接统一走 Herdbeat 账号和中继（ADR-0002）。同一个 Cloudflare Worker 提供账号服务（better-auth，数据在 D1 `herdbeat`）和中继。Companion 出站连接中继，用环境私钥签中继下发的挑战证明身份，不需要任何共享密钥；只有已挂到账号的环境能接入，换了密钥的环境会被拒。浏览器通过独立托管的 Herdbeat Web 工作台登录账号，在「我的电脑」点开在线的电脑即可查看和接管终端。
 
 ### 部署
 
@@ -72,18 +65,18 @@ Companion 绑定回环地址。如果需要从另一台设备直连，在回环�
 HERDBEAT_SERVICE_ORIGIN=https://<Worker> pnpm --filter @herdbeat/companion login
 ```
 
-终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `HERDBEAT_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文的 `HC_SOCKET` 步骤启动 Companion，它会自动连到登录时的服务（也可用 `HERDBEAT_RELAY_ORIGIN` 显式指定）。
+终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `HERDBEAT_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文「启动 Companion」用 `HC_SOCKET` 启动 Companion，它会自动连到登录时的服务（也可用 `HERDBEAT_RELAY_ORIGIN` 显式指定）。
 
 ### 从浏览器打开
 
 1. 打开 `https://<Web 站点>/?service=https://<Worker>`，用 GitHub 或 Google 登录，看到「我的电脑」：每台电脑的在线状态、Companion 到中继的延迟，离线时显示上次在线时间。
 2. 在线的电脑点「打开 →」。新浏览器第一次打开时，中继为本浏览器的设备公钥代签一次性 BootstrapGrant（60 秒、只对这台电脑和这把设备钥有效）；浏览器与 Companion 经中继完成端到端握手，在加密通道里出示 grant 和持钥证明，环境兑换后信任这台浏览器并建立访问会话。之后再打开时浏览器凭自己的设备钥直接连接，不再申请 grant。
-3. 终端的查看、接管、草稿和 **Reconnect viewer** 与本地直连相同。中继重启后 Companion 自动重连。**Sign out** 只结束本浏览器在这台电脑上的访问会话，**重新连接** 凭设备钥恢复。
-4. 本地工作台仍可通过 Companion 的原有地址直连，在 **设备** 页撤销跨网设备。撤销后该浏览器的会话立即关闭，账号也不能再为它代签，页面显示「无法打开这台电脑」。
+3. 中继重启后 Companion 自动重连，页面用 **Reconnect viewer** 恢复查看。**Sign out** 只结束本浏览器在这台电脑上的访问会话，**重新连接** 凭设备钥恢复。
+4. 任一受信浏览器都能在 **设备** 页撤销其他设备。撤销后该浏览器的会话立即关闭，账号也不能再为它代签，页面显示「无法打开这台电脑」。
 
 ### 新设备已连接与设备列表
 
-新设备经账号第一次接入时，Companion 在本机输出「新设备已连接」，已受信的浏览器在工作台顶部看到「<设备名> 刚通过你的账号连上这台电脑」，可选 **是我** 或 **不是我，撤销**。**设备** 页列出能访问这台电脑的设备：名称、类型、添加方式（账号登录或邀请码）、添加日期和最近活跃时间。设备名由设备自报（浏览器按 User-Agent 写成「Chrome · macOS」），只用来辨认，不参与信任判断。
+新设备经账号第一次接入时，Companion 在本机输出「新设备已连接」，已受信的浏览器在工作台顶部看到「<设备名> 刚通过你的账号连上这台电脑」，可选 **是我** 或 **不是我，撤销**。**设备** 页列出能访问这台电脑的设备：名称、类型、添加方式、添加日期和最近活跃时间。设备名由设备自报（浏览器按 User-Agent 写成「Chrome · macOS」），只用来辨认，不参与信任判断。
 
 环境本机用 CLI 做同样的事（设备用列表里的前 8 位以上标识指定）：
 
@@ -91,9 +84,10 @@ HERDBEAT_SERVICE_ORIGIN=https://<Worker> pnpm --filter @herdbeat/companion login
 pnpm --filter @herdbeat/companion devices                    # 列出设备，未确认的标「新设备，待确认」
 pnpm --filter @herdbeat/companion devices confirm <设备>     # 是我
 pnpm --filter @herdbeat/companion devices revoke <设备>      # 撤销：会话立即断开、推送登记删除
+pnpm --filter @herdbeat/companion devices restore <设备>     # 解除撤销或拒绝：设备可以再经账号接入
 ```
 
-撤销在同一事务里删除该设备的全部访问会话，正在打开的终端流一秒内断开；账号之后也不能再为它代签 grant。
+撤销在同一事务里删除该设备的全部访问会话，正在打开的终端流一秒内断开；账号之后也不能再为它代签 grant。`devices` 列表末尾列出撤销或拒绝过的设备；`restore` 只删撤销记录，设备下次经账号打开这台电脑时重新接入，开着「新设备需批准」时仍要核对码。
 
 ### 新设备需批准与核对码
 
@@ -107,7 +101,7 @@ pnpm --filter @herdbeat/companion devices deny <设备>          # 拒绝：新�
 
 核对码由环境公钥、设备公钥和本次 grant 挑战派生，10 分钟内有效；过期后等待页自动重新请求，换一个新码。云端代签的 grant 在批准前拿不到访问会话，也改不了开关。
 
-默认模式下环境信任它所链接的服务：服务被攻破时，攻击者能签发 grant，也能给浏览器换环境公钥做中间人（ADR-0002「后果」）。开启「新设备需批准」后，这两种情况都要过核对码这一关。中继可见环境 ID、在线状态、流量大小和时序，看不到终端内容，也拿不到访问会话。浏览器的本地直连与跨网站点各自保管设备密钥。
+默认模式下环境信任它所链接的服务：服务被攻破时，攻击者能签发 grant，也能给浏览器换环境公钥做中间人（ADR-0002「后果」）。开启「新设备需批准」后，这两种情况都要过核对码这一关。中继可见环境 ID、在线状态、流量大小和时序，看不到终端内容，也拿不到访问会话。浏览器按服务与电脑分别保管设备密钥。
 
 ### 账号与删除
 
@@ -152,7 +146,7 @@ pnpm --filter @herdbeat/mobile ios --device
 pnpm --filter @herdbeat/mobile android --device
 ```
 
-连接真机时，使用手机信任的 HTTPS 反向代理和上文的 `HERDBEAT_ORIGIN` 设置。在手机浏览器打开终端页面并选择 **Open in Herdbeat mobile**，或将浏览器的终端链接粘贴到 App。首次连接该环境需在 App 中输入一次性邀请码。App 使用本设备保存的配对密钥恢复访问。
+构建时用 `EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN` 指定服务地址。App 登录同一账号后在「我的电脑」打开电脑：首次打开时中继为本机设备钥代签一次性 grant，之后凭设备钥直接连接。冷启动恢复上次打开的终端。
 
 终端默认只读，可横向或纵向平移当前画面。选择「滚动终端历史」后，纵向手势滚动 Ghostty 的历史。长按可选择文字，也可用「读取屏幕文字」打开供 VoiceOver 或 TalkBack 朗读的可选文本。
 
@@ -164,9 +158,9 @@ pnpm --filter @herdbeat/mobile android --device
 
 ## 手机待处理事项与加密推送
 
-配对后，从终端页面打开「待处理事项」。列表读取该环境中由 core 报告为 `blocked` 的当前请求。点击条目或系统通知时，App 会再次向环境核实。旧请求分别显示已处理、被替代或原终端失效。有效请求先进入只读终端，可按需接管。core 缺少请求身份时，列表显示提示并提供终端入口。当前 core 没有可核验请求身份并防止重复执行的结构化提交接口，因此所有请求通过终端回复。
+打开电脑上的终端后，从终端页面打开「待处理事项」。列表读取该环境中由 core 报告为 `blocked` 的当前请求。点击条目或系统通知时，App 会再次向环境核实。旧请求分别显示已处理、被替代或原终端失效。有效请求先进入只读终端，可按需接管。core 缺少请求身份时，列表显示提示并提供终端入口。当前 core 没有可核验请求身份并防止重复执行的结构化提交接口，因此所有请求通过终端回复。
 
-启用后台通知需在 Expo 项目中为 Herdbeat 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。如果 Expo 项目启用了推送访问令牌，在运行 Companion 时设置 `HERDBEAT_EXPO_ACCESS_TOKEN`。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。手机打开提醒时需要访问登记时使用的 HTTPS 环境入口。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
+启用后台通知需在 Expo 项目中为 Herdbeat 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。如果 Expo 项目启用了推送访问令牌，在运行 Companion 时设置 `HERDBEAT_EXPO_ACCESS_TOKEN`。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。提醒登记在某台电脑上；点开提醒时 App 经中继连回这台电脑核实请求。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
 
 Companion 约每五秒读取一次 core 快照，按设备、终端和轮次去重，并分别保存投递、已读和已处理记录。两次读取之间已经解除的请求可能只出现在终端里。系统通知显示通用提示，Expo 只收到路由所需的 token、随机登记标识和 AES-256-GCM 密文。Expo 票据表示服务已受理，投递回执表示 APNs 或 FCM 已受理。用户点开后记录已读，core 状态变化决定请求是否已处理。发送结果未知时保留去重记录，当前请求仍可从待处理列表打开。撤销设备授权会一并删除其推送登记和投递记录。
 

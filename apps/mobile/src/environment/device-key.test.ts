@@ -88,7 +88,9 @@ describe("硬件设备钥", () => {
     const first = await loadOrCreateDevice(SCOPE);
     expect((await loadDevice(SCOPE))?.key).toEqual(first.key);
     expect((await loadOrCreateDevice(SCOPE)).key).toEqual(first.key);
-    expect((await loadOrCreateDevice("https://192.168.1.9:8765")).key).not.toEqual(first.key);
+    expect((await loadOrCreateDevice("relay:https://herdbeat.example|env-2")).key).not.toEqual(
+      first.key,
+    );
   });
 
   test("没有设备钥时 loadDevice 不会新建", async () => {

@@ -1,4 +1,8 @@
-import type { ProofPurpose } from "@herdbeat/access/contract";
+import {
+  approvalStatusSchema,
+  trustedDevicesSchema,
+  type ProofPurpose,
+} from "@herdbeat/access/contract";
 import {
   inboxOpenResponseSchema,
   type InboxTarget,
@@ -22,8 +26,6 @@ import {
   readJson,
   type EnvironmentConnection,
 } from "./environment/connection.ts";
-import { loadOrCreateDevice } from "./environment/device-key.ts";
-import { directConnection } from "./environment/direct.ts";
 import { proveDevice } from "./environment/join.ts";
 
 export { EnvironmentError };
@@ -35,15 +37,6 @@ async function post(
   signal: AbortSignal,
 ) {
   return expectOk(await environment.post(path, body, signal));
-}
-
-/** 直连：用邀请码把本设备配对到环境（经中继的电脑改由账号代签 grant，见 environment/join.ts）。 */
-export async function pairDevice(origin: string, invitation: string, signal: AbortSignal) {
-  const environment = directConnection(origin);
-  // 先保存密钥，配对回执丢失时仍可使用同一台已登记的设备。
-  const device = await loadOrCreateDevice(origin);
-  const proof = await proveDevice(environment.post, device, "pair", signal);
-  await (await post(environment, "/api/pair", { ...proof, invitation }, signal)).discard();
 }
 
 /**
@@ -76,6 +69,40 @@ async function postWithDevice(
 export async function listTerminals(environment: EnvironmentConnection, signal: AbortSignal) {
   const reply = await postWithDevice(environment, "/api/terminals", "directory", {}, signal);
   return terminalDirectorySchema.parse(await readJson(reply));
+}
+
+/** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态（这个 token 还不是 AccessSession，不带证明）。 */
+export async function readApprovalStatus(environment: EnvironmentConnection, signal: AbortSignal) {
+  const reply = await post(environment, "/api/approval", {}, signal);
+  return approvalStatusSchema.parse(await readJson(reply));
+}
+
+/** 等待页「取消」：环境撤回这个 token 未处理的批准请求。 */
+export async function cancelApproval(environment: EnvironmentConnection, signal: AbortSignal) {
+  await (await post(environment, "/api/logout", {}, signal)).discard();
+}
+
+/** 受信设备读设备列表、AccessPolicy 与等待批准的请求。 */
+export async function listDevices(environment: EnvironmentConnection, signal: AbortSignal) {
+  const reply = await postWithDevice(environment, "/api/devices", "devices", {}, signal);
+  return trustedDevicesSchema.parse(await readJson(reply));
+}
+
+/** 受信设备批准或拒绝一台新设备（核对码一致才批准）。 */
+export async function decideApproval(
+  environment: EnvironmentConnection,
+  deviceId: string,
+  decision: "approve" | "deny",
+  signal: AbortSignal,
+) {
+  const reply = await postWithDevice(
+    environment,
+    `/api/approvals/${decision}`,
+    decision,
+    { deviceId },
+    signal,
+  );
+  await reply.discard();
 }
 
 export async function listInbox(environment: EnvironmentConnection, signal: AbortSignal) {

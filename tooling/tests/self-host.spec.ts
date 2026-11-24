@@ -148,7 +148,6 @@ test("切到自建服务后登录、看到电脑并打开终端", async ({ page 
     HERDBEAT_SERVICE_ORIGIN: own.address.origin,
   };
   delete env.HERDBEAT_RELAY_ORIGIN;
-  delete env.HERDBEAT_ORIGIN;
   const login = runLogin(env);
   cleanups.push(() => login.stop());
   await page.goto((await login.verification).href);

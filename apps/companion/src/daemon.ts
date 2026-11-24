@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
+import type { AccessPolicy, PendingApproval, TrustedDevice } from "@herdbeat/access/contract";
 import { Access } from "@herdbeat/access/server";
 import {
   checkAccountLink,
@@ -14,7 +13,6 @@ import {
 import { Notifications } from "@herdbeat/notifications/server";
 import { readRelayOrigin } from "@herdbeat/relay/contract";
 import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
-import sirv from "sirv";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
@@ -23,15 +21,36 @@ export interface CompanionOptions {
   stateDirectory: string;
   /** 固定的 core socket 列表，或每次连接前重新发现（桌面托管时）。 */
   coreSockets: ConstructorParameters<typeof CoreSessions>[0];
-  /** 本机监听端口；0 由系统分配。 */
+  /** 本机回环监听端口（只供中继隧道转入 API）；0 由系统分配。 */
   port: number;
-  /** 对外 origin（HTTPS 反代）；不设时用本机回环监听地址。 */
-  origin?: URL;
   /** 显式中继地址；不设时用 `herdbeat login` 或桌面登录挂上的服务。 */
   relayOrigin?: URL;
   /** Expo 推送网关配置，原样交给 Notifications。 */
   pushOrigin?: string;
   pushAccessToken?: string;
+  /** 有新设备接入或新的批准请求时调用（桌面据此刷新「账号与设备」页）。 */
+  onDevicesChange?(): void;
+}
+
+/** 环境本机看到的设备视图：本机持有状态目录即所有者，不需要设备证明。 */
+export interface LocalDevices {
+  policy: AccessPolicy;
+  approvals: PendingApproval[];
+  /** online 来自本守护进程里打开着的连接。 */
+  devices: TrustedDevice[];
+}
+
+/**
+ * 环境所有者在本机对设备的操作（桌面「账号与设备」页经主进程调用）。
+ * 在守护进程里执行，撤销能立即中止本进程里该设备打开着的连接；返回 false 表示设备或请求已不存在/已过期。
+ */
+export interface DeviceOwner {
+  list(): LocalDevices;
+  confirm(deviceId: string): boolean;
+  revoke(deviceId: string): boolean;
+  approve(deviceId: string): boolean;
+  deny(deviceId: string): boolean;
+  setPolicy(policy: AccessPolicy): void;
 }
 
 export interface Companion {
@@ -42,6 +61,8 @@ export interface Companion {
    * 仍没有中继地址时只在本机提供服务。
    */
   refreshRelay(): void;
+  /** 本机所有者的设备管理。 */
+  devices: DeviceOwner;
   /** 停止监听和中继连接；已开始的 API 处理完后关闭本地存储。 */
   stop(): Promise<void>;
 }
@@ -58,11 +79,9 @@ export function unlinkedNotice(service: string, trustedDevices: number): string 
 export async function startCompanion(options: CompanionOptions): Promise<Companion> {
   const { stateDirectory } = options;
   const coreSessions = new CoreSessions(options.coreSockets);
-  const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
-  const serveAssets = sirv(assets, { etag: true });
   const environmentId = loadEnvironmentId(stateDirectory);
   const identity = await loadRelayIdentity(stateDirectory);
-  // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除或桌面退出登录后不再接受任何 grant。
+  // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
   const access = new Access(stateDirectory, {
     environmentId,
     environmentKey: identity.publicKey,
@@ -74,9 +93,11 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     },
     onNewDevice(device) {
       console.log(newDeviceNotice(device));
+      options.onDevicesChange?.();
     },
     onApprovalRequest(request) {
       console.log(approvalRequestNotice(request));
+      options.onDevicesChange?.();
     },
   });
   const notifications = new Notifications(
@@ -86,16 +107,13 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   );
   const terminalControl = new TerminalControl(coreSessions, environmentId);
   const pendingApi = new Set<Promise<void>>();
-  let origin = options.origin ?? new URL(`http://127.0.0.1:${options.port}`);
+  let origin = new URL(`http://127.0.0.1:${options.port}`);
   const server = createServer(
     { requestTimeout: 10_000, headersTimeout: 5_000 },
     (request, response) => {
       response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader("Referrer-Policy", "no-referrer");
-      response.setHeader(
-        "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-      );
+      response.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
       if (request.headers.host !== origin.host) {
         response.writeHead(421).end();
         return;
@@ -117,13 +135,8 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
         void handled.then(() => pendingApi.delete(handled));
         return;
       }
-      if (request.method === "GET" || request.method === "HEAD") {
-        serveAssets(request, response, () => {
-          response.writeHead(404).end();
-        });
-        return;
-      }
-      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+      // 不再提供本机 Web 页面：浏览器和手机都经账号与中继打开这台电脑。
+      response.writeHead(404).end();
     },
   );
   const shutdown = new AbortController();
@@ -152,7 +165,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       else resolve(address.port);
     });
   });
-  if (!options.origin) origin = new URL(`http://127.0.0.1:${port}`);
+  origin = new URL(`http://127.0.0.1:${port}`);
   console.log(`Listening at ${origin.origin}`);
 
   /** 中继地址：显式配置优先，否则用账号链接的服务（中继与账号服务同一个 Worker）。 */
@@ -190,9 +203,28 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     });
   refreshRelay();
 
+  const devices: DeviceOwner = {
+    list: () => ({
+      policy: access.policy(),
+      approvals: access.pendingApprovals(),
+      devices: access.listDevices(),
+    }),
+    confirm: (deviceId) => access.confirmLocalDevice(deviceId),
+    revoke(deviceId) {
+      const revoked = access.revokeLocalDevice(deviceId);
+      // 推送登记跟随撤销删除（与 Web、CLI 撤销相同）。
+      notifications.revoke(deviceId);
+      return revoked;
+    },
+    approve: (deviceId) => access.approveLocal(deviceId),
+    deny: (deviceId) => access.denyLocal(deviceId),
+    setPolicy: (policy) => access.setLocalPolicy(policy),
+  };
+
   return {
     port,
     refreshRelay,
+    devices,
     stop() {
       if (!shutdown.signal.aborted) {
         shutdown.abort();

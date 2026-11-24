@@ -131,7 +131,7 @@ export function TerminalObserver({
   setDraft: Dispatch<SetStateAction<string>>;
   replyUnconfirmed: boolean;
   setReplyUnconfirmed: (unconfirmed: boolean) => void;
-  /** 环境不再接受本设备：直连需要重新配对（无 reason），经中继时带拒绝原因。 */
+  /** 环境不再接受本设备：带拒绝原因；没有原因（只有 401）时按「凭据未被接受」处理。 */
   onAccessRequired: (reason?: AccessRefusal) => void;
   onRetry: () => void;
 }) {

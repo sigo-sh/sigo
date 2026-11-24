@@ -25,11 +25,11 @@ interface Challenge {
   session: string | undefined;
 }
 
-type SessionPurpose = Exclude<ProofPurpose, "pair" | "grant" | "connect">;
+type SessionPurpose = Exclude<ProofPurpose, "grant" | "connect">;
 type DeviceAdminPurpose = "devices" | "confirm" | "revoke" | "policy" | "approve" | "deny";
 
 export function isSessionPurpose(purpose: ProofPurpose): purpose is SessionPurpose {
-  return purpose !== "pair" && purpose !== "grant" && purpose !== "connect";
+  return purpose !== "grant" && purpose !== "connect";
 }
 
 /** 环境当前所链接的服务与账号（`herdbeat login` 写下）；没挂账号或已解除时为 undefined。 */
@@ -72,7 +72,7 @@ export const MIN_DEVICE_PREFIX = 8;
 
 export class Access {
   readonly #store: AccessStore;
-  readonly #pairingChallenges = new Map<string, Challenge>();
+  readonly #deviceChallenges = new Map<string, Challenge>();
   readonly #sessionChallenges = new Map<string, Challenge>();
   readonly #activeConnections = new Map<AbortController, { session: string; deviceId: string }>();
   readonly #options: AccessOptions | undefined;
@@ -81,10 +81,6 @@ export class Access {
   constructor(directory: string, options?: AccessOptions) {
     this.#store = new AccessStore(directory);
     this.#options = options;
-  }
-
-  createInvitation(): string {
-    return this.#store.createInvitation();
   }
 
   issueChallenge(purpose: ProofPurpose, session?: string): string | undefined {
@@ -103,11 +99,6 @@ export class Access {
       session,
     });
     return challenge;
-  }
-
-  pair(invitation: string, proof: DeviceProof): string | undefined {
-    const device = this.#verify("pair", proof);
-    return device && this.#store.redeem(invitation, device);
   }
 
   /**
@@ -308,6 +299,26 @@ export class Access {
     return this.#revoke(deviceId);
   }
 
+  /** 本机撤销或拒绝过的设备（账号代签不能让它们再接入）。 */
+  revokedDevices(): { id: string; revokedAt: number }[] {
+    return this.#store.revokedDevices();
+  }
+
+  /** 本机按标识前缀找撤销过的设备，前缀至少 MIN_DEVICE_PREFIX 位。 */
+  findRevokedDevice(prefix: string): { id: string } | "not_found" | "ambiguous" {
+    const normalized = prefix.toLowerCase();
+    if (!new RegExp(`^[0-9a-f]{${MIN_DEVICE_PREFIX},64}$`).test(normalized)) return "not_found";
+    const matches = this.#store.revokedDevices().filter(({ id }) => id.startsWith(normalized));
+    if (matches.length > 1) return "ambiguous";
+    const [device] = matches;
+    return device ? { id: device.id } : "not_found";
+  }
+
+  /** 本机解除撤销：设备之后可以再经账号接入，仍受 AccessPolicy 约束。 */
+  restoreLocalDevice(deviceId: string): boolean {
+    return this.#store.restoreDevice(deviceId);
+  }
+
   watchAccessSession(session: string, connection: AbortController): () => void {
     const deviceId = this.#store.sessionDevice(session);
     if (deviceId) this.#activeConnections.set(connection, { session, deviceId });
@@ -346,7 +357,7 @@ export class Access {
   }
 
   #challengePool(purpose: ProofPurpose): Map<string, Challenge> {
-    return isSessionPurpose(purpose) ? this.#sessionChallenges : this.#pairingChallenges;
+    return isSessionPurpose(purpose) ? this.#sessionChallenges : this.#deviceChallenges;
   }
 
   #verify(purpose: ProofPurpose, proof: DeviceProof, session?: string): string | undefined {

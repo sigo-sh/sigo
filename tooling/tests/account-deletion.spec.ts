@@ -1,14 +1,19 @@
-import { generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { createTestAccount } from "../../apps/relay/test/accounts.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runLogin, runStatus } from "./companion-fixture.ts";
+import {
+  createDevice,
+  environmentRequest,
+  proveDevice,
+  type TestDevice,
+} from "./environment-client.ts";
 
 // 删除账号：Web 上删号后云端解除全部 EnvironmentLink；环境本机 `herdbeat status` 显示「账号已解除」，
 // 环境上已信任的设备不受云端影响，仍能凭自己的密钥建立 AccessSession。
@@ -54,30 +59,26 @@ async function startCore(socketPath: string) {
   return server;
 }
 
-/** 一台设备：自己的 P-256 密钥，按 Access 的挑战-签名协议调用 Companion。 */
-function deviceAt(request: APIRequestContext, origin: string) {
-  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-  const post = (path: string, data: object) =>
-    request.post(origin + path, { headers: { origin }, data });
-  return async function proved(path: string, purpose: string, data: object = {}) {
-    const response = await post("/api/challenge", { purpose });
-    expect(response.ok()).toBeTruthy();
-    const { challenge } = await response.json();
-    return post(path, {
-      ...data,
-      challenge,
-      key: publicKey.export({ format: "jwk" }),
-      signature: sign("sha256", Buffer.from(`Herdbeat device proof v1\n${purpose}\n${challenge}`), {
-        key: privateKey,
-        dsaEncoding: "ieee-p1363",
-      }).toString("base64url"),
+/**
+ * 账号解除后中继不再为这台电脑转发；已受信设备仍凭自己的密钥向 Access 证明身份。
+ * 这里直接打 Companion 的本机监听（中继隧道最终转入的同一个 API）验证 Access 的判断。
+ */
+async function connectLocally(origin: string, device: TestDevice) {
+  const post = (path: string, body: object) =>
+    fetch(origin + path, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     });
+  const { challenge } = (await (await post("/api/challenge", { purpose: "connect" })).json()) as {
+    challenge: string;
   };
+  return post("/api/connect", await device.prove("connect", challenge));
 }
 
 test.setTimeout(60_000);
 
-test("Web 删除账号后环境显示「账号已解除」，已信任的设备仍能连接", async ({ page, request }) => {
+test("Web 删除账号后环境显示「账号已解除」，已信任的设备仍能连接", async ({ page }) => {
   site = await startAccountSite();
   const account = await createTestAccount(await site.service.d1(), { name: "Ada Lovelace" });
   root = mkdtempSync("/tmp/hb-delete-");
@@ -91,11 +92,6 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
     HERDBEAT_STATE_DIR: join(root, "state"),
     HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
   };
-
-  // 环境上先有一台受信设备（环境本机的 TrustedDevice，与账号无关）。
-  companion = runCompanion(env);
-  const device = deviceAt(request, await companion.origin);
-  expect((await device("/api/pair", "pair", { invitation: companion.invite() })).ok()).toBe(true);
 
   expect(runStatus(env)).toEqual({
     code: 0,
@@ -113,6 +109,48 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
     output: expect.stringContaining("这台电脑挂在账号上"),
   });
 
+  // 一台设备经账号代签接入，成为环境本机的 TrustedDevice。
+  companion = runCompanion(env);
+  const origin = await companion.origin;
+  const listed = async () => {
+    const response = await site!.service.fetch("/v1/account/environments", {
+      headers: { Authorization: `Bearer ${account.sessionToken}` },
+    });
+    return (
+      (await response.json()) as {
+        environments: { id: string; publicKey: string; online: boolean }[];
+      }
+    ).environments[0];
+  };
+  await expect.poll(async () => (await listed())?.online, { timeout: 20_000 }).toBe(true);
+  const environment = await listed();
+  if (!environment) throw new Error("Missing environment.");
+  const tokenResponse = await site.service.fetch("/api/auth/token", {
+    headers: { Authorization: `Bearer ${account.sessionToken}` },
+  });
+  const target = {
+    service: site.service.origin,
+    webOrigin: site.service.webOrigin,
+    environmentId: environment.id,
+    pin: environment.publicKey,
+    accountToken: ((await tokenResponse.json()) as { token: string }).token,
+  };
+  const device = await createDevice();
+  const grant = await site.service.fetch(`/v1/account/environments/${environment.id}/grant`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${account.sessionToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ key: device.key }),
+  });
+  const proof = await proveDevice(target, device, "grant");
+  const redeemed = await environmentRequest(target, "/api/grant", {
+    ...proof,
+    grant: ((await grant.json()) as { grant: string }).grant,
+  });
+  expect(redeemed.status).toBe(200);
+
   // Web「我的电脑」里删号。
   await page.goto(site.entry);
   await expect(page.getByRole("list", { name: "电脑列表" }).getByRole("listitem")).toHaveCount(1);
@@ -129,5 +167,5 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
   expect(status.output).toContain("已信任的 1 台设备仍能访问这台电脑");
 
   // 云端没有碰环境上的 TrustedDevice：设备仍凭自己的密钥建立会话。
-  expect((await device("/api/connect", "connect")).ok()).toBe(true);
+  expect((await connectLocally(origin, device)).status).toBe(200);
 });

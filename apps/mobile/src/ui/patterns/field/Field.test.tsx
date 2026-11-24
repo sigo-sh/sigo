@@ -91,7 +91,7 @@ describe("Field", () => {
 
     it("auth：高 56 · 圆角 14 · 内距 18 · 值 16", async () => {
       const renderer = render(
-        <Field label="邀请码" value="a" onChangeText={vi.fn()} size="auth" />,
+        <Field label="布局名" value="a" onChangeText={vi.fn()} size="auth" />,
       );
 
       const box = getBox(renderer.container).props.style;
@@ -105,15 +105,15 @@ describe("Field", () => {
 
   describe("浮动 label 两态", () => {
     it("空且未聚焦：label 居中充当占位（零位移、不缩放）", async () => {
-      const renderer = render(<Field label="邀请码" value="" onChangeText={vi.fn()} />);
+      const renderer = render(<Field label="布局名" value="" onChangeText={vi.fn()} />);
 
-      expect(getLabel(renderer.container).props.children).toBe("邀请码");
+      expect(getLabel(renderer.container).props.children).toBe("布局名");
       expect(labelTransform(renderer.container)).toEqual({ translateY: 0, scale: 1 });
       await act(async () => renderer.unmount());
     });
 
     it("有值：label 上移并缩小，失焦也不回落", async () => {
-      const renderer = render(<Field label="邀请码" value="1" onChangeText={vi.fn()} />);
+      const renderer = render(<Field label="布局名" value="1" onChangeText={vi.fn()} />);
 
       const { translateY, scale } = labelTransform(renderer.container);
       expect(translateY).toBeLessThan(0);
@@ -125,7 +125,7 @@ describe("Field", () => {
       const onFocus = vi.fn();
       const onBlur = vi.fn();
       const renderer = render(
-        <Field label="邀请码" value="" onChangeText={vi.fn()} onFocus={onFocus} onBlur={onBlur} />,
+        <Field label="布局名" value="" onChangeText={vi.fn()} onFocus={onFocus} onBlur={onBlur} />,
       );
 
       await act(async () => getInput(renderer.container).props.onFocus());
@@ -139,11 +139,11 @@ describe("Field", () => {
     });
 
     it("过渡走 CSS transitions 的 transform，时长取 token，且不改 fontSize", async () => {
-      const empty = render(<Field label="邀请码" value="" onChangeText={vi.fn()} />);
+      const empty = render(<Field label="布局名" value="" onChangeText={vi.fn()} />);
       const emptyStyle = getLabel(empty.container).props.style;
       await act(async () => empty.unmount());
 
-      const filled = render(<Field label="邀请码" value="1" onChangeText={vi.fn()} />);
+      const filled = render(<Field label="布局名" value="1" onChangeText={vi.fn()} />);
       const filledStyle = getLabel(filled.container).props.style;
       await act(async () => filled.unmount());
 
@@ -156,9 +156,9 @@ describe("Field", () => {
 
   describe("无障碍名", () => {
     it("默认派生自 label —— 消费点不必把同一句文案写两遍", async () => {
-      const renderer = render(<Field label="邀请码" value="" onChangeText={vi.fn()} />);
+      const renderer = render(<Field label="布局名" value="" onChangeText={vi.fn()} />);
 
-      expect(getInput(renderer.container).props.accessibilityLabel).toBe("邀请码");
+      expect(getInput(renderer.container).props.accessibilityLabel).toBe("布局名");
       await act(async () => renderer.unmount());
     });
 
@@ -177,7 +177,7 @@ describe("Field", () => {
       const onClear = vi.fn();
       const empty = render(
         <Field
-          label="邀请码"
+          label="布局名"
           value=""
           onChangeText={vi.fn()}
           onClear={onClear}
@@ -191,7 +191,7 @@ describe("Field", () => {
 
       const filled = render(
         <Field
-          label="邀请码"
+          label="布局名"
           value="abc"
           onChangeText={vi.fn()}
           onClear={onClear}
@@ -207,7 +207,7 @@ describe("Field", () => {
 
     it("secure：默认遮显，眼睛按钮切换显示 / 隐藏并改 secureTextEntry", async () => {
       const renderer = render(
-        <Field label="邀请码" secure value="secret" onChangeText={vi.fn()} />,
+        <Field label="布局名" secure value="secret" onChangeText={vi.fn()} />,
       );
       expect(getInput(renderer.container).props.secureTextEntry).toBe(true);
 

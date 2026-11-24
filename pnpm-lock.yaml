@@ -70,12 +70,6 @@ importers:
       '@herdbeat/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
-      '@herdbeat/web':
-        specifier: workspace:*
-        version: link:../web
-      sirv:
-        specifier: ^3.0.2
-        version: 3.0.2
     devDependencies:
       '@herdbeat/typescript-config':
         specifier: workspace:*
@@ -83,6 +77,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@herdbeat/access':
+        specifier: workspace:*
+        version: link:../../contexts/access
       '@herdbeat/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts

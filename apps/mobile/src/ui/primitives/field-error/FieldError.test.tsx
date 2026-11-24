@@ -22,7 +22,7 @@ describe("FieldError", () => {
   });
 
   it("出现即被读屏播报：alert 角色 + polite live region", () => {
-    const text = errorText(<FieldError>邀请码无效或已过期。</FieldError>);
+    const text = errorText(<FieldError>布局名不能为空。</FieldError>);
     expect(text.props.accessibilityRole).toBe("alert");
     expect(text.props.accessibilityLiveRegion).toBe("polite");
   });

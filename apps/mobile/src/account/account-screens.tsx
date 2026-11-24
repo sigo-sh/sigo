@@ -10,10 +10,14 @@ import {
   Button,
   Callout,
   FormScrollView,
+  Icon,
+  IconHero,
   SettingsGroup,
   SettingsRow,
   SkeletonList,
+  Spinner,
   useCopy,
+  type IconName,
 } from "../ui/index.ts";
 import { AccountSessionExpired, readAccountEnvironments } from "./account-api.ts";
 import { readBearer } from "./account-client.ts";
@@ -22,7 +26,8 @@ import { computerStatus } from "./computer-status.ts";
 import { isOfficial } from "./service-choice.ts";
 import { ServiceSwitch } from "./service-switch.tsx";
 
-// 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine。
+// 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine
+// （「把下载链接发到电脑」缺下载页、右上角设置缺设置页，暂不做；短码确认入口见 device-confirm.tsx）。
 // 扫码（HERD-51）、「先看演示」不在本票。
 
 const PROVIDER_LABELS: Record<AccountProvider, string> = {
@@ -58,6 +63,8 @@ function AppleSignInButton({ disabled, onPress }: { disabled: boolean; onPress: 
   );
 }
 
+const PHONE_NAME = Platform.OS === "ios" ? " iPhone " : "手机";
+
 /** 「我的电脑」后台刷新间隔：电脑上线后自动出现在列表里。 */
 const REFRESH_MS = 10_000;
 
@@ -70,7 +77,6 @@ export function WelcomeScreen({
   signInFailed,
   accountDeleted,
   onSignIn,
-  onOpenLink,
   onChangeService,
 }: {
   service: URL;
@@ -79,7 +85,6 @@ export function WelcomeScreen({
   signInFailed: boolean;
   accountDeleted: boolean;
   onSignIn: (provider: AccountProvider) => void;
-  onOpenLink: () => void;
   onChangeService: (service: URL) => void;
 }) {
   const colors = useThemeColors();
@@ -121,9 +126,6 @@ export function WelcomeScreen({
             登录没有完成，请重试。
           </Callout>
         )}
-        <Button variant="ghost" onPress={onOpenLink}>
-          用终端链接打开
-        </Button>
         <ServiceSwitch service={service} onChange={onChangeService} />
       </View>
     </FormScrollView>
@@ -169,35 +171,56 @@ function useComputers(service: URL, onExpired: () => void) {
   return { computers, failed, retry: () => setAttempt((value) => value + 1) };
 }
 
-function NoComputer({ name }: { name: string }) {
+function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: () => void }) {
   const colors = useThemeColors();
   const { copy, isCopied } = useCopy();
+  const copied = isCopied("herdbeat login");
   return (
     <View style={styles.empty} testID="no-computer">
-      <Text accessibilityRole="header" style={[styles.emptyTitle, { color: colors.foreground }]}>
-        还没有电脑
-      </Text>
-      <Text style={[styles.lead, { color: colors.mutedForeground }]}>
-        在电脑上装 Herdbeat，用 {name} 登录。电脑上线后会自动出现在这里。
-      </Text>
-      <SettingsGroup caption="服务器没有图形界面">
+      <IconHero icon="laptop-outline" tone="info" size="lg" title="还没有电脑" className="px-3">
+        在电脑上装 Herdbeat，用 {name} 登录。{"\n"}电脑上线后会自动出现在这里。
+      </IconHero>
+      <SettingsGroup footer={`命令行登录会显示一个短码，在这台${PHONE_NAME}上确认即可。`}>
         <SettingsRow
-          label={<Text style={[styles.command, { color: colors.foreground }]}>herdbeat login</Text>}
-          sub="命令行登录会显示一个短码，在浏览器上确认即可。"
+          label="服务器没有图形界面"
+          sub={
+            <Text style={[styles.command, { color: colors.mutedForeground }]}>herdbeat login</Text>
+          }
+          leading={<RowIcon name="terminal-outline" />}
           control={
             <Button
               size="small"
               variant="ghost"
-              leftIcon={isCopied("herdbeat login") ? "checkmark" : "copy-outline"}
+              leftIcon={copied ? "checkmark" : "copy-outline"}
               accessibilityLabel="复制命令"
               onPress={() => copy("herdbeat login")}
             >
-              {isCopied("herdbeat login") ? "已复制" : "复制"}
+              {copied ? "已复制" : "复制"}
             </Button>
           }
         />
+        <SettingsRow
+          label="输入电脑上的短码"
+          leading={<RowIcon name="key-outline" />}
+          chevron
+          accessibilityRole="button"
+          onPress={onConfirmDevice}
+          testID="confirm-device-code"
+        />
       </SettingsGroup>
-      <Text style={[styles.waiting, { color: colors.text3 }]}>等待电脑上线…</Text>
+      <View accessibilityLiveRegion="polite" style={styles.waiting}>
+        <Spinner tone="neutral" />
+        <Text style={[styles.waitingText, { color: colors.mutedForeground }]}>等待电脑上线…</Text>
+      </View>
+    </View>
+  );
+}
+
+function RowIcon({ name }: { name: IconName }) {
+  const colors = useThemeColors();
+  return (
+    <View style={[styles.rowIcon, { backgroundColor: colors.fill2 }]}>
+      <Icon name={name} size={18} color={colors.foreground} />
     </View>
   );
 }
@@ -207,6 +230,7 @@ export function ComputersScreen({
   name,
   email,
   onOpen,
+  onConfirmDevice,
   onSignOut,
   onDelete,
   onExpired,
@@ -215,6 +239,8 @@ export function ComputersScreen({
   name: string;
   email: string;
   onOpen: (computer: Computer) => void;
+  /** 在手机上确认 `herdbeat login` 的短码。 */
+  onConfirmDevice: () => void;
   onSignOut: () => void;
   onDelete: () => Promise<void>;
   onExpired: () => void;
@@ -223,9 +249,19 @@ export function ComputersScreen({
   const now = computers?.readAt ?? 0;
   return (
     <FormScrollView contentContainerClassName="p-4 gap-6">
-      <SettingsGroup caption="账号">
-        <SettingsRow label={name} sub={`${email} · ${service.host}`} />
-      </SettingsGroup>
+      {computers?.environments.length !== 0 && (
+        <SettingsGroup caption="账号">
+          <SettingsRow label={name} sub={`${email} · ${service.host}`} />
+          <SettingsRow
+            label="确认电脑登录"
+            sub="输入 herdbeat login 显示的短码"
+            chevron
+            accessibilityRole="button"
+            onPress={onConfirmDevice}
+            testID="confirm-device-code"
+          />
+        </SettingsGroup>
+      )}
       {failed && (
         <Callout tone="destructive" action={{ label: "重试", onPress: retry }}>
           暂时连不上服务器，列表可能不是最新的。
@@ -239,7 +275,14 @@ export function ComputersScreen({
           className="gap-2"
         />
       )}
-      {computers && computers.environments.length === 0 && <NoComputer name={name} />}
+      {computers && computers.environments.length === 0 && (
+        <>
+          <NoComputer name={name} onConfirmDevice={onConfirmDevice} />
+          <SettingsGroup caption="账号">
+            <SettingsRow label={name} sub={`${email} · ${service.host}`} />
+          </SettingsGroup>
+        </>
+      )}
       {computers && computers.environments.length > 0 && (
         <SettingsGroup caption="我的电脑" footer="在电脑上装 Herdbeat 并登录同一账号即可添加。">
           {computers.environments.map((computer) => (
@@ -284,10 +327,17 @@ const styles = StyleSheet.create({
   actions: { gap: 10, marginTop: 32 },
   appleButton: { height: 52, width: "100%" },
   disabled: { opacity: 0.5 },
-  empty: { gap: 16 },
-  emptyTitle: { fontSize: 22, fontWeight: "700" },
-  command: { fontFamily: FONT_FAMILY.mono[400], fontSize: 15 },
-  waiting: { textAlign: "center", fontSize: 13 },
+  empty: { gap: 28, paddingTop: 24 },
+  command: { fontFamily: FONT_FAMILY.mono[400], fontSize: 13 },
+  waiting: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  waitingText: { fontSize: 15 },
+  rowIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   dotBox: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   dot: { width: 9, height: 9, borderRadius: 999 },
 });

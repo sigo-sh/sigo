@@ -3,8 +3,10 @@ import { type TerminalInbox, type TerminalReference } from "@herdbeat/terminals/
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
 
+import { refusalMessages } from "./account/computer-screen.tsx";
 import { EnvironmentError, listInbox, openInboxItem } from "./environment-api.ts";
-import { directConnection } from "./environment/direct.ts";
+import { AccessRefused } from "./environment/join.ts";
+import { relayConnectionFor } from "./environment/relay.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { enablePush } from "./push-notifications.ts";
 import {
@@ -20,7 +22,6 @@ import {
   SectionTitle,
   SkeletonList,
   Tag,
-  useCopy,
 } from "./ui/index.ts";
 
 const messages = {
@@ -32,12 +33,14 @@ const messages = {
 };
 
 export function InboxScreen({
-  origin,
+  service,
+  environmentId,
   initialTarget,
   active,
   openTerminal,
 }: {
-  origin: string;
+  service: URL;
+  environmentId: string;
   initialTarget?: InboxTarget;
   active: boolean;
   openTerminal: (reference: TerminalReference) => void;
@@ -52,19 +55,19 @@ export function InboxScreen({
   const [registration, setRegistration] = useState<AbortController>();
   const navigate = useEffectEvent(openTerminal);
   const colors = useThemeColors();
-  const { copy, isCopied } = useCopy();
 
   useEffect(() => {
     if (!active || registration) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const connection = relayConnectionFor(service, environmentId);
     async function load() {
       setLoading(true);
       setNotice("");
       setLoadFailed(false);
       try {
         if (target) {
-          const result = await openInboxItem(directConnection(origin), target, signal);
+          const result = await openInboxItem(connection, target, signal);
           if (signal.aborted) return;
           if (result.status === "current") {
             navigate(result.reference);
@@ -73,14 +76,14 @@ export function InboxScreen({
           setNotice(messages[result.status]);
           if (result.status === "core_unavailable") return;
         }
-        const inbox = await listInbox(directConnection(origin), signal);
+        const inbox = await listInbox(connection, signal);
         if (!signal.aborted) setEntries(inbox);
       } catch (error) {
         if (signal.aborted) return;
         setLoadFailed(true);
         setNotice(
-          error instanceof EnvironmentError && error.status === 401
-            ? "此设备需要重新配对。"
+          error instanceof AccessRefused
+            ? refusalMessages[error.reason]
             : error instanceof EnvironmentError && error.status === 404
               ? "此提醒已失效。"
               : "暂时无法读取待处理事项，请重试。",
@@ -91,7 +94,7 @@ export function InboxScreen({
     }
     void load();
     return () => controller.abort();
-  }, [active, attempt, origin, registration, target]);
+  }, [active, attempt, environmentId, registration, service, target]);
 
   useEffect(() => () => registration?.abort(), [registration]);
 
@@ -101,11 +104,11 @@ export function InboxScreen({
     setRegistration(controller);
     setPushNotice("");
     try {
-      const result = await enablePush(origin, controller.signal);
+      const result = await enablePush(service, environmentId, controller.signal);
       if (!controller.signal.aborted)
         setPushNotice(result === "enabled" ? "已登记加密提醒。" : "此设备未允许通知。");
     } catch {
-      if (!controller.signal.aborted) setPushNotice("无法登记提醒，请检查设备通知设置和环境连接。");
+      if (!controller.signal.aborted) setPushNotice("无法登记提醒，请检查设备通知设置和网络连接。");
     } finally {
       setRegistration(undefined);
     }
@@ -123,23 +126,11 @@ export function InboxScreen({
         <Inset className="gap-3">
           <Row
             size="sm"
-            label="环境"
-            mono={false}
+            label="电脑"
             value={
               <Text selectable style={{ color: colors.mutedForeground }}>
-                {origin}
+                {environmentId}
               </Text>
-            }
-            trailing={
-              <Button
-                size="small"
-                variant="ghost"
-                leftIcon={isCopied(origin) ? "checkmark" : "copy-outline"}
-                accessibilityLabel={isCopied(origin) ? "环境地址已复制" : "复制环境地址"}
-                onPress={() => copy(origin)}
-              >
-                {isCopied(origin) ? "已复制" : "复制"}
-              </Button>
             }
           />
           {notice && (

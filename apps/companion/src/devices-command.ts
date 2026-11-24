@@ -3,7 +3,7 @@ import { Access, MIN_DEVICE_PREFIX, type NewDevice } from "@herdbeat/access/serv
 import { Notifications } from "@herdbeat/notifications/server";
 
 // `herdbeat devices`：环境本机查看能访问这台电脑的设备，对「新设备已连接」选「是我」或撤销，
-// 核对码一致后批准或拒绝新设备的访问请求，开关「新设备需批准」。
+// 核对码一致后批准或拒绝新设备的访问请求，开关「新设备需批准」，以及解除误撤销或误拒绝。
 // 本机持有状态目录即为所有者，不需要设备证明；撤销、批准与 Web 上的同一事务语义，撤销时删除推送登记。
 
 const KIND_LABELS: Record<DeviceKind, string> = {
@@ -14,7 +14,7 @@ const KIND_LABELS: Record<DeviceKind, string> = {
 };
 const SHORT_ID = 12;
 const USAGE =
-  "用法：herdbeat devices [confirm <设备> | revoke <设备> | approve <设备> | deny <设备> | approval on|off]";
+  "用法：herdbeat devices [confirm <设备> | revoke <设备> | restore <设备> | approve <设备> | deny <设备> | approval on|off]";
 
 function kindLabel(kind: DeviceKind | null) {
   return kind ? KIND_LABELS[kind] : "设备";
@@ -35,7 +35,7 @@ function ago(at: number, now: number) {
 }
 
 function describe(device: Omit<TrustedDevice, "online">, now: number) {
-  const via = device.addedVia === "account" ? "账号登录" : "邀请码";
+  const via = "账号登录";
   return [
     device.id.slice(0, SHORT_ID),
     device.name ?? "未命名设备",
@@ -91,10 +91,40 @@ function list(access: Access): number {
   const devices = access.listDevices();
   if (devices.length === 0) {
     console.log("还没有设备能访问这台电脑。登录同一账号的设备打开这台电脑后会出现在这里。");
-    return 0;
+  } else {
+    console.log(`能访问这台电脑的设备（${devices.length} 台）：`);
+    for (const device of devices) console.log(`  ${describe(device, now)}`);
   }
-  console.log(`能访问这台电脑的设备（${devices.length} 台）：`);
-  for (const device of devices) console.log(`  ${describe(device, now)}`);
+  const revoked = access.revokedDevices();
+  if (revoked.length) {
+    console.log(
+      `已撤销或拒绝（${revoked.length} 台），账号不能让它们再接入；误操作时运行 herdbeat devices restore <设备>：`,
+    );
+    for (const { id, revokedAt } of revoked)
+      console.log(`  ${id.slice(0, SHORT_ID)}  ${day(revokedAt)}撤销`);
+  }
+  return 0;
+}
+
+/** 解除撤销：设备之后能再经账号接入，开着「新设备需批准」时仍要核对码。 */
+function restore(access: Access, target: string): number {
+  const match = access.findRevokedDevice(target);
+  if (match === "ambiguous") {
+    console.error(`有多台撤销过的设备以 ${target} 开头，请多输入几位。`);
+    return 1;
+  }
+  if (match === "not_found") {
+    console.error(
+      `没有找到撤销过的设备 ${target}（至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 herdbeat devices 查看。`,
+    );
+    return 1;
+  }
+  access.restoreLocalDevice(match.id);
+  console.log(
+    `已解除撤销 ${match.id.slice(0, SHORT_ID)}：它可以再登录你的账号打开这台电脑${
+      access.policy() === "approve" ? "，核对码一致并批准后才能访问" : ""
+    }。`,
+  );
   return 0;
 }
 
@@ -146,6 +176,8 @@ export function runDevicesCommand(stateDirectory: string, args: readonly string[
   try {
     if (action === undefined) return list(access);
     if (action === "approval" && !rest.length) return changePolicy(access, target);
+    if (action === "restore" && target !== undefined && !rest.length)
+      return restore(access, target);
     if ((action === "approve" || action === "deny") && target !== undefined && !rest.length)
       return decide(access, action, target);
     if ((action !== "confirm" && action !== "revoke") || target === undefined || rest.length) {
@@ -190,6 +222,8 @@ function confirmOrRevoke(
   } finally {
     notifications.close();
   }
-  console.log(`已撤销 ${name}：它在这台电脑上的会话已断开，账号也不能再让它重新接入。`);
+  console.log(
+    `已撤销 ${name}：它在这台电脑上的会话已断开，账号也不能再让它重新接入（误撤销时运行 herdbeat devices restore 解除）。`,
+  );
   return 0;
 }
