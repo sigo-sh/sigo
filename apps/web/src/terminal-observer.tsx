@@ -17,7 +17,16 @@ import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
 import { takeTerminalControl, terminalEvents } from "./environment-api.js";
 import { TerminalReply } from "./terminal-reply.js";
-import { Alert, AlertDescription, Button } from "./ui/index.js";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Kbd,
+  Label,
+  NativeSelect,
+  NativeSelectOption,
+  Separator,
+} from "./ui/index.js";
 import { terminalHref } from "@herdbeat/terminals/contract";
 import { environmentHref, remoteEnvironment } from "./relay-route.js";
 import {
@@ -412,9 +421,13 @@ export function TerminalObserver({
               Open in Herdbeat mobile
             </a>
           )}
-          <p className="core">
-            <code>{address}</code> · Core <code>{coreId}</code>
-          </p>
+          <div className="core flex items-center gap-2">
+            <code>{address}</code>
+            <Separator orientation="vertical" className="h-3!" />
+            <span>
+              Core <code>{coreId}</code>
+            </span>
+          </div>
         </>
       )}
       <p role="status">
@@ -464,31 +477,37 @@ export function TerminalObserver({
           {!viewportKey && <p>{terminalControlScope}</p>}
           {writable && (
             <p id={keyboardHelpId}>
-              Press Enter from the output to focus terminal input. Press
-              Shift+Escape to return to the output.
+              Press <Kbd>Enter</Kbd> from the output to focus terminal input.
+              Press <Kbd>Shift</Kbd>+<Kbd>Escape</Kbd> to return to the output.
             </p>
           )}
         </div>
       )}
       {operationError && (
-        <Alert variant="destructive">
+        <Alert
+          variant="destructive"
+          dismissLabel="Dismiss terminal error"
+          onDismiss={() => setOperationError("")}
+        >
           <AlertDescription>{operationError}</AlertDescription>
         </Alert>
       )}
       {fontKey && status === "viewing" && (
-        <label className="pane-font">
-          Font size
-          <select
+        <div className="pane-font">
+          <Label htmlFor={`${headingId}-font-size`}>Font size</Label>
+          <NativeSelect
+            id={`${headingId}-font-size`}
+            size="sm"
             value={fontSize}
             onChange={(event) => changeFontSize(Number(event.target.value))}
           >
             {[10, 12, 14, 16, 18, 20, 22, 24].map((size) => (
-              <option key={size} value={size}>
+              <NativeSelectOption key={size} value={size}>
                 {size} px
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </div>
       )}
       <div
         ref={viewport}

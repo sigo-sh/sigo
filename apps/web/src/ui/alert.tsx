@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { XIcon } from "lucide-react";
 
 import { cn } from "./lib/utils.js";
 
@@ -23,16 +24,42 @@ const alertVariants = cva(
   },
 );
 
-type AlertProps = React.ComponentProps<"div"> & VariantProps<typeof alertVariants>;
+type AlertProps = React.ComponentProps<"div"> &
+  VariantProps<typeof alertVariants> & {
+    /** 传了即显示关闭按钮；调用点负责把状态清掉。 */
+    onDismiss?: () => void;
+    /** 关闭按钮的可访问名。 */
+    dismissLabel?: string;
+  };
 
-function Alert({ className, variant, ...props }: AlertProps) {
+function Alert({
+  className,
+  variant,
+  onDismiss,
+  dismissLabel = "Dismiss",
+  children,
+  ...props
+}: AlertProps) {
   return (
     <div
       data-slot="alert"
       role="alert"
-      className={cn(alertVariants({ variant }), className)}
+      className={cn(alertVariants({ variant }), onDismiss && "pr-10", className)}
       {...props}
-    />
+    >
+      {children}
+      {onDismiss && (
+        <button
+          type="button"
+          data-slot="alert-dismiss"
+          aria-label={dismissLabel}
+          onClick={onDismiss}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 absolute top-2 right-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-control outline-none focus-visible:ring-[3px]"
+        >
+          <XIcon className="size-4" aria-hidden="true" />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -60,3 +87,4 @@ function AlertDescription({ className, ...props }: React.ComponentProps<"div">) 
 }
 
 export { Alert, AlertTitle, AlertDescription };
+export type { AlertProps };
