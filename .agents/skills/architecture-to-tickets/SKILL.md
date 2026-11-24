@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 **输入**是当前对话里的候选清单，或用户给的报告路径（放 `.scratch/architecture-to-tickets/<timestamp>/`）。没有候选就停下，让用户先跑 `code-review`、`diagnosing-bugs` 或直接给出清单。不要凭印象补候选。
 
-**事实源**：仓库当前 HEAD、[CONTEXT.md](../../../CONTEXT.md)、[领域模型](../../../docs/domain-model.md)、[ADR](../../../docs/adr/)、Multica 实际配置。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；只用那里列出的状态和标签，不要发明。
+**事实源**：仓库当前 HEAD、[GLOSSARY.md](../../../GLOSSARY.md)、[领域模型](../../../docs/domain-model.md)、[ADR](../../../docs/adr/)、Multica 实际配置。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；只用那里列出的状态和标签，不要发明。
 
 ## 1. 核实候选
 

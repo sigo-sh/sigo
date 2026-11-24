@@ -102,7 +102,7 @@ multica issue status <ID> in_progress --no-start
 
 ### 3.3 实现与自测
 
-按 [AGENTS.md](../../../AGENTS.md)、[CONTEXT.md](../../../CONTEXT.md) 和领域模型实现，只改本票范围。先跑最小可观察命令，再跑适用质量门：
+按 [AGENTS.md](../../../AGENTS.md)、[GLOSSARY.md](../../../GLOSSARY.md) 和领域模型实现，只改本票范围。先跑最小可观察命令，再跑适用质量门：
 
 ```sh
 pnpm lint

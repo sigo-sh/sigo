@@ -2,7 +2,7 @@
 
 Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。使用简体中文交流和写代码注释，称呼用户「大佬」。
 
-- 命名按 [CONTEXT.md](./CONTEXT.md)。决定状态归属或跨 context 入口前，读 [领域模型](./docs/domain-model.md)。core 持有终端生命周期，Access 管设备与会话。
+- 命名按 [GLOSSARY.md](./GLOSSARY.md)。决定状态归属或跨 context 入口前，读 [领域模型](./docs/domain-model.md)。core 持有终端生命周期，Access 管设备与会话。
 - `apps/` 装配可运行应用，`contexts/` 持有领域约束或投影，`packages/` 提供通用能力，`tooling/` 放质量门和测试配置。
 - 跨包依赖只经声明的 `exports`。Context 的 `/contract` 发布线上结构，`/server` 发布 React-free 服务。React 渲染在客户端壳内，context 共享 hook 进入 `src/headless/`。
 - 域和基础设施保持 React-free。TypeScript 使用严格检查、具名导出与明确的外部输入校验。React Compiler 管理渲染优化。
@@ -38,3 +38,17 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 - [Multica 约定](./docs/agents/multica.md)：项目、状态、标签和 tracker 命令约定，三个票务 skill 共用。
 - [React 诊断评估](./docs/agents/react-diagnostics.md)：为何暂不接入 react-doctor，手工试用的固定版本和重评条件。
 - [存储数据字典](./docs/agents/storage-dictionary.md)：持久化文件、key 形状、删除时机，以及改 schema 时必须同步更新的位置。
+
+## Agent skills
+
+### Issue tracker
+
+HERD 票在 Multica，父票 + 带 stage 的子票。See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+五个默认分诊角色，标签名与角色同名，配套状态按 Multica 约定。See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+单 context：根目录 `GLOSSARY.md` + `docs/adr/`，上下文图见 `docs/domain-model.md`。See `docs/agents/domain.md`.

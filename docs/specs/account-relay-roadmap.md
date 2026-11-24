@@ -1,6 +1,6 @@
 # 账号 + 中继：分阶段路线（草案，待大佬确认）
 
-决策见 [ADR-0002](../adr/0002-accounts-and-relay-replace-invites.md)，词汇见 [CONTEXT.md](../../CONTEXT.md) 和 [领域模型 v3](../domain-model.md)，外部事实见 [better-auth 调研](../research/better-auth-cloudflare.md)。每个阶段结束时 `pnpm check` 都要通过，main 上不留半成品配对路径。
+决策见 [ADR-0002](../adr/0002-accounts-and-relay-replace-invites.md)，词汇见 [GLOSSARY.md](../../GLOSSARY.md) 和 [领域模型 v3](../domain-model.md)，外部事实见 [better-auth 调研](../research/better-auth-cloudflare.md)。每个阶段结束时 `pnpm check` 都要通过，main 上不留半成品配对路径。
 
 ## 阶段 1：云账号服务
 

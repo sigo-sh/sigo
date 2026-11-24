@@ -5,7 +5,7 @@ description: 批量分诊 Multica HERD 票。用户说「分诊 backlog」「tri
 
 你是**编排者**：拉清单、逐票核实、核对结果、汇总。分诊本身一次一张；需要并行时由用户另开会话，把票号分给各会话，不假设存在 pane 或子会话工具。
 
-**事实源**是 Multica 实际配置和仓库当前 HEAD。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；分诊只用其中列出的状态和标签。没有 `needs-triage`、`needs-info`、`ready-for-human`、`bug` 标签，不要创建或引用它们。没有负责人变更，负责人保持原样。
+**事实源**是 Multica 实际配置和仓库当前 HEAD。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；分诊只用其中列出的状态和标签。分诊角色到标签和状态的映射见 [triage-labels.md](../../../docs/agents/triage-labels.md)；没有 `bug` 标签，不要创建新标签。没有负责人变更，负责人保持原样。
 
 ## 1. 拉清单
 

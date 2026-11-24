@@ -5,7 +5,7 @@ description: Herdbeat 的 TypeScript、React 与跨包架构硬规范。写或�
 
 # Herdbeat 编码规范
 
-先读 [AGENTS.md](../../../AGENTS.md)、[CONTEXT.md](../../../CONTEXT.md) 和[领域模型](../../../docs/domain-model.md)。术语按 CONTEXT.md，状态归属按领域模型。本 skill 只讲代码约束。
+先读 [AGENTS.md](../../../AGENTS.md)、[GLOSSARY.md](../../../GLOSSARY.md) 和[领域模型](../../../docs/domain-model.md)。术语按 GLOSSARY.md，状态归属按领域模型。本 skill 只讲代码约束。
 
 ## 质量门
 

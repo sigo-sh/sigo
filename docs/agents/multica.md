@@ -29,14 +29,18 @@ PROJECT=$(multica project list --output json \
 
 ## 标签
 
-2026-11-24 用 `multica label list --output json` 核实。当前只有这两个标签，不要创建或引用其它标签：
+2026-11-24 用 `multica label list --output json` 核实。只用下表六个标签，不要创建或引用其它标签：
 
-| 标签              | 用途                                 |
-| ----------------- | ------------------------------------ |
-| `feat`            | 工作性质；当前唯一性质标签           |
-| `ready-for-agent` | 已具备独立开工条件；允许 agent 执行 |
+| 标签              | 用途                                                   | 配套状态 |
+| ----------------- | ------------------------------------------------------ | -------- |
+| `feat`            | 工作性质；当前唯一性质标签                             | —        |
+| `needs-triage`    | 需要维护者评估                                         | `backlog` |
+| `needs-info`      | 等待报告者补充信息                                     | `blocked` |
+| `ready-for-agent` | 已具备独立开工条件；允许 agent 执行                    | `todo`   |
+| `ready-for-human` | 需要人工实现、决策或验收                               | `blocked` 或 `in_review` |
+| `wontfix`         | 不予处理                                               | `cancelled` |
 
-没有 `ready-for-human`、`needs-triage`、`needs-info`、`bug` 等标签。需要人工验收时用 `in_review`，需要人工解除阻塞时用 `blocked`。
+分诊角色与标签的对应见 [triage-labels.md](./triage-labels.md)。没有 `bug` 标签。
 
 ## 子票与 stage
 
