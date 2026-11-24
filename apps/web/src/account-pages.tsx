@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { pendingUserCode, probeService, readAccount, signInHref } from "./account-api.ts";
 import { Brand, LaptopIcon, LockIcon } from "./account-chrome.tsx";
+import type { AccountLaunch } from "./account-launch.ts";
 import { AppleMark, GitHubMark, GoogleMark } from "./brand-icons.tsx";
 import { DeviceConfirmPage } from "./device-confirm.tsx";
 import { EnvironmentsPage } from "./environments-page.tsx";
@@ -101,12 +102,12 @@ function SignInPage({
   );
 }
 
-export function AccountApp({ service }: { service: URL }) {
+export function AccountApp({ service, launch }: { service: URL; launch: AccountLaunch }) {
   // 带短码打开时先确认；确认页处理完会清掉短码，刷新或「查看我的电脑」回到列表。
-  const [userCode] = useState(() => pendingUserCode(service));
+  const [userCode] = useState(() => pendingUserCode(service, launch.userCode));
   const state = useQuery({
     queryKey: ["account", service.origin],
-    queryFn: ({ signal }) => readAccount(service, signal),
+    queryFn: ({ signal }) => readAccount(service, launch.handoff, signal),
     retry: false,
   });
   if (state.isPending)

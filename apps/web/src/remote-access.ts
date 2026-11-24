@@ -3,7 +3,7 @@ import { approvalStatusSchema, grantPendingSchema } from "@herdbeat/access/contr
 import { HTTPError } from "ky";
 import { z } from "zod";
 
-import { GrantRefusedError, requestBootstrapGrant } from "./account-api.ts";
+import { AccountSessionExpired, GrantRefused, requestBootstrapGrant } from "./account-api.ts";
 import { devicePublicKey } from "./device-key.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 import { api, connection, proveDevice } from "./environment-api.ts";
@@ -111,7 +111,9 @@ export async function joinRemoteEnvironment(
   try {
     grant = await requestBootstrapGrant(remote.service, remote.environmentId, proof.key, signal);
   } catch (error) {
-    if (error instanceof GrantRefusedError) throw new RemoteAccessRefused("not_in_account");
+    // 会话失效（已退出或过期）与账号里没有这台电脑一样：回「我的电脑」重新登录或核对。
+    if (error instanceof GrantRefused || error instanceof AccountSessionExpired)
+      throw new RemoteAccessRefused("not_in_account");
     throw error;
   }
   try {

@@ -3,18 +3,15 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 
+import { AccountApi, AccountSessionExpired } from "@herdbeat/accounts/client";
 import {
   ACCOUNT_AUTH_PATH,
-  ADD_DEVICE_LOGIN_PATH,
-  addDeviceLoginSchema,
   accountProviderSchema,
   DESKTOP_PROTOCOL,
   DESKTOP_SIGN_IN_PATH,
   DESKTOP_TOKEN_PATH,
   desktopTokenSchema,
   readDesktopHandoff,
-  SERVICE_METADATA_PATH,
-  serviceMetadataSchema,
   type AccountProvider,
   type AddDeviceLogin,
 } from "@herdbeat/accounts/contract";
@@ -23,11 +20,7 @@ import {
   loadAccountLink,
   type LinkOutcome,
 } from "@herdbeat/environment/server";
-import {
-  ACCOUNT_ENVIRONMENTS_PATH,
-  accountEnvironmentsSchema,
-  type AccountEnvironments,
-} from "@herdbeat/relay/contract";
+import type { AccountEnvironments } from "@herdbeat/relay/contract";
 import { app, safeStorage, shell } from "electron";
 import { z } from "zod";
 
@@ -193,23 +186,11 @@ export class DesktopAccount {
    * 会话已失效（401）时清掉本地会话回到未登录，其他失败抛错。
    */
   async environments(): Promise<DesktopEnvironments | undefined> {
-    const { service } = this.#options;
-    const session = this.#session;
-    if (!service || !session) return;
-    const response = await fetch(new URL(ACCOUNT_ENVIRONMENTS_PATH, service), {
-      redirect: "error",
-      headers: { Authorization: `Bearer ${session.token}` },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (response.status === 401) {
-      if (this.#session === session) this.#forgetSession();
-      return;
-    }
-    const body = accountEnvironmentsSchema.safeParse(await response.json().catch(() => undefined));
-    if (!response.ok || !body.success) throw new Error("Account environments unavailable.");
+    const body = await this.#withSession((api) => api.readEnvironments());
+    if (!body) return;
     return {
-      quota: body.data.quota,
-      environments: body.data.environments.map((environment) =>
+      quota: body.quota,
+      environments: body.environments.map((environment) =>
         Object.assign(environment, { self: environment.id === this.#options.environmentId }),
       ),
     };
@@ -234,42 +215,16 @@ export class DesktopAccount {
    * 「添加手机」：凭账号会话请服务签一张一次性登录交接凭据（5 分钟）。未登录返回 undefined；
    * 会话已失效时清掉本地会话回到未登录。
    */
-  async issueAddDeviceLogin(): Promise<AddDeviceLogin | undefined> {
-    const { service } = this.#options;
-    const session = this.#session;
-    if (!service || !session) return;
-    const response = await fetch(
-      new URL(ACCOUNT_AUTH_PATH + ADD_DEVICE_LOGIN_PATH + "/issue", service),
-      {
-        method: "POST",
-        redirect: "error",
-        headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
-        body: "{}",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      },
-    );
-    if (response.status === 401) {
-      if (this.#session === session) this.#forgetSession();
-      return;
-    }
-    const body = addDeviceLoginSchema.safeParse(await response.json().catch(() => undefined));
-    if (!response.ok || !body.success) throw new Error("Add-device login unavailable.");
-    return body.data;
+  issueAddDeviceLogin(): Promise<AddDeviceLogin | undefined> {
+    return this.#withSession((api) => api.issueAddDeviceLogin());
   }
 
   /** 关掉二维码或换新码时作废没用上的登录交接凭据（尽力而为，凭据 5 分钟后也会自然失效）。 */
   async cancelAddDeviceLogin(token: string): Promise<void> {
-    const { service } = this.#options;
-    const session = this.#session;
-    if (!service || !session) return;
+    const api = this.#api();
+    if (!api) return;
     try {
-      await fetch(new URL(ACCOUNT_AUTH_PATH + ADD_DEVICE_LOGIN_PATH + "/cancel", service), {
-        method: "POST",
-        redirect: "error",
-        headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      await api.cancelAddDeviceLogin(token);
     } catch (error: unknown) {
       console.error(error);
     }
@@ -280,22 +235,38 @@ export class DesktopAccount {
    * 这台电脑仍挂在账号上（和 `herdbeat login` 过的服务器一样，环境链接不依赖登录会话），手机照常能打开它。
    */
   async signOut(): Promise<void> {
-    const { service } = this.#options;
     const session = this.#session;
-    if (!service || !session) return;
+    const api = this.#api();
+    if (!api) return;
     try {
-      await fetch(new URL(ACCOUNT_AUTH_PATH + "/sign-out", service), {
-        method: "POST",
-        redirect: "error",
-        headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
-        body: "{}",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      await api.signOut();
     } catch (error: unknown) {
       // 服务不可达：会话 7 天后自然过期，本机照样退出。
       console.error(error);
     }
     if (this.#session === session) this.#forgetSession();
+  }
+
+  /** 用本机保存的账号会话请求账号服务；未登录时为 undefined。 */
+  #api(): AccountApi | undefined {
+    const { service } = this.#options;
+    const token = this.#session?.token;
+    if (!service || !token) return;
+    return new AccountApi(service, { bearer: () => token, redirect: "error" });
+  }
+
+  /** 带会话的请求：未登录返回 undefined；会话已失效时清掉本地会话回到未登录，其他失败抛错。 */
+  async #withSession<T>(run: (api: AccountApi) => Promise<T>): Promise<T | undefined> {
+    const session = this.#session;
+    const api = this.#api();
+    if (!api) return;
+    try {
+      return await run(api);
+    } catch (error) {
+      if (!(error instanceof AccountSessionExpired)) throw error;
+      if (this.#session === session) this.#forgetSession();
+      return;
+    }
   }
 
   #forgetSession() {
@@ -361,18 +332,15 @@ export class DesktopAccount {
   }
 
   async #readProviders(service: URL): Promise<AccountProvider[]> {
-    try {
-      const response = await fetch(new URL(SERVICE_METADATA_PATH, service), {
-        redirect: "error",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    // 离线或服务不可用（probe 不抛错，回报连不上）：仍显示默认登录方式，点击后由浏览器显示错误。
+    const probe = await new AccountApi(service, { bearer: () => undefined, redirect: "error" })
+      .probe()
+      .catch((error: unknown) => {
+        console.error(error);
+        return undefined;
       });
-      const metadata = serviceMetadataSchema.safeParse(await response.json());
-      const providers = metadata.success ? metadata.data.providers.filter(onDesktop) : [];
-      if (response.ok && providers.length > 0) return providers;
-    } catch {
-      // 离线或服务不可用：仍显示默认登录方式，点击后由浏览器显示错误。
-    }
-    return accountProviderSchema.options.filter(onDesktop);
+    const providers = probe?.ok ? probe.metadata.providers.filter(onDesktop) : [];
+    return providers.length > 0 ? providers : accountProviderSchema.options.filter(onDesktop);
   }
 
   /** 第一次登录时才把本 App 注册为深链处理程序，不登录的用户不改系统设置。 */

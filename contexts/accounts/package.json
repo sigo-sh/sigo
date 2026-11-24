@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./client": "./dist/client.js",
     "./contract": "./dist/contract.js",
     "./schema": "./dist/schema.js",
     "./server": "./dist/server.js"
@@ -15,6 +16,7 @@
   "dependencies": {
     "@better-auth/electron": "1.7.27",
     "@better-auth/expo": "1.7.27",
+    "@herdbeat/relay": "workspace:*",
     "better-auth": "1.7.27",
     "drizzle-orm": "0.45.4",
     "zod": "^4.6.7"

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
 
-import { serviceOrigin } from "./account-api.ts";
+import { readAccountLaunch } from "./account-launch.ts";
 import { AccountApp } from "./account-pages.tsx";
 import { ApprovalPolicySwitch, ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { DesktopAccount } from "./desktop-account.tsx";
@@ -340,6 +340,9 @@ function MissingService() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root.");
+// 账号路径的启动入口：读地址里的服务、登录交接与短码（桌面工作台和远程环境页不走账号路径）。
+const launch = desktopWorkbench || remoteEnvironment ? undefined : readAccountLaunch();
+const serviceOrigin = launch?.service;
 // 没带服务参数时去官方服务的账号首页（构建时配置了官方服务才有）。
 const missingService = !desktopWorkbench && !remoteEnvironment && !serviceOrigin;
 if (missingService && officialService) window.location.replace(serviceHome(officialService));
@@ -350,8 +353,8 @@ createRoot(root).render(
       <DesktopSettings />
     ) : desktopWorkbench || remoteEnvironment ? (
       <App />
-    ) : serviceOrigin ? (
-      <AccountApp service={serviceOrigin} />
+    ) : launch && serviceOrigin ? (
+      <AccountApp service={serviceOrigin} launch={launch} />
     ) : officialService ? null : (
       <MissingService />
     )}
