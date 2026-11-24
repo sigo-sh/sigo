@@ -7,3 +7,4 @@ export {
 } from "./infrastructure/auth.ts";
 export { readAccountServiceConfig } from "./infrastructure/config.ts";
 export { readJsonBody, WebCors, type CorsPreflight } from "./infrastructure/http.ts";
+export { type RateLimitRule } from "./infrastructure/rate-limit.ts";

@@ -100,7 +100,7 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 | `auth_verifications`    | `verification`   | 短期凭据：OAuth state（10 分钟）、Web 登录交接的一次性 token（存 SHA-256，3 分钟，兑换即删）、「添加手机」二维码的一次性登录交接（identifier `add-device-login:<SHA-256 base64url>`，value 为账号 id，5 分钟，兑换或桌面作废即删）                                                                                              |
 | `signing_keys`          | `jwks`           | 账号 JWT 的 Ed25519 签名钥；`private_key` 用服务密钥 AES-GCM 加密。换 `BETTER_AUTH_SECRET` 会让已有私钥无法解密，需同时清空此表                                                                                                                                                                                                 |
 | `device_authorizations` | `deviceCode`     | `herdbeat login` 的设备码（RFC 8628）：`device_code`、`user_code` 唯一；10 分钟过期，轮询间隔 5 秒；`account_id` 是 Web 确认页认领短码的账号（级联删除）；兑换、拒绝后轮询或过期后轮询时删行                                                                                                                                    |
-| `rate_limits`           | `rateLimit`      | 限流计数：`key` 为 `cf-connecting-ip` 与路径；条件更新保证并发不超额，过期行在窗口重置时清理                                                                                                                                                                                                                                    |
+| `rate_limits`           | `rateLimit`      | 限流计数：better-auth 的 `key` 为 `cf-connecting-ip` 与路径；中继端点的 `key` 为 `herdbeat:<桶>:<IP>`（`grant`、`environments`，`rate-limit.ts` 固定窗口，`last_request` 存窗口起点）；条件更新保证并发不超额，过期行在窗口重置时清理                                                                                           |
 
 `environment_links`（relay）：
 

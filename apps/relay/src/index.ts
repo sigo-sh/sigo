@@ -2,7 +2,9 @@ import { MOBILE_APP_ORIGIN } from "@herdbeat/accounts/contract";
 import {
   createAccountService,
   readAccountServiceConfig,
+  WebCors,
   type AccountService,
+  type RateLimitRule,
 } from "@herdbeat/accounts/server";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
@@ -59,6 +61,32 @@ function webSocketProtocols(request: Request) {
   return protocols;
 }
 
+/** 代签：每次打开新电脑才需要一张，正常使用远低于此。 */
+const GRANT_RATE_LIMIT: RateLimitRule = { bucket: "grant", max: 20, windowSeconds: 60 };
+/** 「我的电脑」列表与 Companion 登记：Web、手机、桌面会轮询列表。 */
+const ENVIRONMENTS_RATE_LIMIT: RateLimitRule = {
+  bucket: "environments",
+  max: 120,
+  windowSeconds: 60,
+};
+
+/** 同一 IP 超过限额：429，Web 仍能读到错误码。 */
+async function rateLimited(
+  request: Request,
+  accounts: AccountService,
+  cors: WebCors,
+  rule: RateLimitRule,
+) {
+  if (request.method === "OPTIONS" || (await accounts.consumeRateLimit(request, rule))) return;
+  return Response.json(
+    { error: "rate_limited" },
+    {
+      status: 429,
+      headers: { ...cors.headers(request), "Cache-Control": "no-store", "Retry-After": "60" },
+    },
+  );
+}
+
 async function environmentStatuses(env: Env, ids: string[]) {
   return Promise.all(ids.map((id) => env.ENVIRONMENT_RELAY.getByName(id).status()));
 }
@@ -77,12 +105,20 @@ export default {
     if (accountConfig && accounts) {
       const accountResponse = accounts.handle(request);
       if (accountResponse) return accountResponse;
+      const cors = new WebCors(accountConfig.webOrigin);
       if (url.pathname === ACCOUNT_ENVIRONMENTS_PATH)
-        return handleAccountEnvironments(request, accounts, accountConfig, db, (ids) =>
-          environmentStatuses(env, ids),
+        return (
+          (await rateLimited(request, accounts, cors, ENVIRONMENTS_RATE_LIMIT)) ??
+          handleAccountEnvironments(request, accounts, accountConfig, db, (ids) =>
+            environmentStatuses(env, ids),
+          )
         );
       const grantFor = readBootstrapGrantPath(url.pathname);
-      if (grantFor) return handleBootstrapGrant(request, grantFor, accounts, accountConfig, db);
+      if (grantFor)
+        return (
+          (await rateLimited(request, accounts, cors, GRANT_RATE_LIMIT)) ??
+          handleBootstrapGrant(request, grantFor, accounts, accountConfig, db)
+        );
       if (url.pathname === ENVIRONMENT_LINK_STATUS_PATH)
         return handleEnvironmentLinkStatus(request, db);
     }

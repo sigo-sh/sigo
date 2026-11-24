@@ -139,7 +139,8 @@ export const environmentLinkedSchema: z.ZodObject<{ environmentId: z.ZodString }
 
 /**
  * 登记失败的稳定错误码：`session_required`（401）、`invalid_request` / `invalid_proof`（400）、
- * `quota_reached`（403，带账号的电脑配额）、`environment_taken`（409，环境已属于其他账号或换了密钥）。
+ * `quota_reached`（403，带账号的电脑配额）、`environment_taken`（409，环境已属于其他账号或换了密钥）、
+ * `rate_limited`（429，同一 IP 请求过于频繁；GET 列表同样适用）。
  */
 export const environmentLinkErrorSchema: z.ZodDiscriminatedUnion<
   [
@@ -150,6 +151,7 @@ export const environmentLinkErrorSchema: z.ZodDiscriminatedUnion<
         invalid_request: "invalid_request";
         invalid_proof: "invalid_proof";
         environment_taken: "environment_taken";
+        rate_limited: "rate_limited";
       }>;
     }>,
   ],
@@ -157,7 +159,13 @@ export const environmentLinkErrorSchema: z.ZodDiscriminatedUnion<
 > = z.discriminatedUnion("error", [
   z.object({ error: z.literal("quota_reached"), quota: z.number().int().nonnegative() }),
   z.object({
-    error: z.enum(["session_required", "invalid_request", "invalid_proof", "environment_taken"]),
+    error: z.enum([
+      "session_required",
+      "invalid_request",
+      "invalid_proof",
+      "environment_taken",
+      "rate_limited",
+    ]),
   }),
 ]);
 export type EnvironmentLinkError = z.infer<typeof environmentLinkErrorSchema>;
@@ -267,9 +275,12 @@ export const bootstrapGrantResponseSchema: z.ZodObject<{ grant: z.ZodString }> =
   grant: z.string().max(4096),
 });
 
-/** 失败：`session_required`（401）、`invalid_request`（400）、`unknown_environment`（404）。 */
+/**
+ * 失败：`session_required`（401）、`invalid_request`（400）、`unknown_environment`（404）、
+ * `rate_limited`（429，同一 IP 代签过于频繁）。
+ */
 export type BootstrapGrantError = {
-  error: "session_required" | "invalid_request" | "unknown_environment";
+  error: "session_required" | "invalid_request" | "unknown_environment" | "rate_limited";
 };
 
 /** grant 的声明；`aud` 只能是单个环境 id。 */

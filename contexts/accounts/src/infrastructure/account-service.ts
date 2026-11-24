@@ -21,6 +21,7 @@ import {
   type TypedTokenInput,
 } from "./auth.ts";
 import { WebCors } from "./http.ts";
+import { consumeRateLimit, type RateLimitRule } from "./rate-limit.ts";
 import {
   completeDesktopSignIn,
   completeWebSignIn,
@@ -43,6 +44,11 @@ export interface AccountService {
   verifyAccountToken(token: string): Promise<string | undefined>;
   /** 用服务签名钥签带专用 `typ`、随机 `jti` 的短期 JWT；验签方按 JWKS 校验。 */
   signTypedToken(input: TypedTokenInput): Promise<string>;
+  /**
+   * 给 accounts 之外的端点按客户端 IP（cf-connecting-ip）记一次请求；超过规则的限额时返回 false。
+   * better-auth 自己的端点已由它的限流覆盖。
+   */
+  consumeRateLimit(request: Request, rule: RateLimitRule): Promise<boolean>;
 }
 
 interface RouteContext {
@@ -130,6 +136,7 @@ export function createAccountService(
     authenticate: async (request) => (await load()).sessionAccount(request.headers),
     verifyAccountToken: async (token) => (await load()).verifyAccountToken(token),
     signTypedToken: async (input) => (await load()).signTypedToken(input),
+    consumeRateLimit: (request, rule) => consumeRateLimit(db, request, rule),
   };
 }
 

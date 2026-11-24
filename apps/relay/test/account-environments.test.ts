@@ -118,6 +118,24 @@ describe("账号下的环境", () => {
     assert.deepEqual((await list(service, account)).environments, []);
   });
 
+  test("「我的电脑」按 cf-connecting-ip 限流：同一 IP 一分钟内超过 120 次被拒（429），其他 IP 不受影响", async () => {
+    service = await startService();
+    const owner = await createTestAccount(await service.d1());
+    const attempt = (ip: string) =>
+      service!.fetch(PATH, {
+        ip,
+        headers: { Origin: WEB, Authorization: `Bearer ${owner.sessionToken}` },
+      });
+    const statuses = new Set<number>();
+    for (let index = 0; index < 120; index++) statuses.add((await attempt("203.0.113.7")).status);
+    assert.deepEqual([...statuses], [200]);
+    const limited = await attempt("203.0.113.7");
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("access-control-allow-origin"), WEB);
+    assert.deepEqual(await limited.json(), { error: "rate_limited" });
+    assert.equal((await attempt("203.0.113.8")).status, 200);
+  });
+
   test("只给 Web origin 开 CORS 预检", async () => {
     service = await startService();
     const preflight = (origin: string) =>

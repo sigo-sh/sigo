@@ -122,6 +122,34 @@ describe("BootstrapGrant 代签", () => {
     assert.deepEqual(await invalid.json(), { error: "invalid_request" });
   });
 
+  test("代签按 cf-connecting-ip 限流：同一 IP 一分钟内超过 20 次被拒（429，Web 仍能读到），其他 IP 不受影响", async () => {
+    service = await startService();
+    const d1 = await service.d1();
+    await seedSigningKey(d1);
+    const owner = await createTestAccount(d1);
+    const environment = createEnvironment();
+    await link(service, owner, environment);
+    const attempt = (ip: string) =>
+      service!.fetch(`/v1/account/environments/${environment.id}/grant`, {
+        method: "POST",
+        ip,
+        headers: {
+          Origin: WEB,
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${owner.sessionToken}`,
+        },
+        body: JSON.stringify({ key: deviceKey() }),
+      });
+    const statuses = [];
+    for (let index = 0; index < 21; index++) statuses.push((await attempt("203.0.113.7")).status);
+    assert.deepEqual(statuses, [...Array.from({ length: 20 }, () => 200), 429]);
+    const limited = await attempt("203.0.113.7");
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("access-control-allow-origin"), WEB);
+    assert.deepEqual(await limited.json(), { error: "rate_limited" });
+    assert.equal((await attempt("203.0.113.8")).status, 200);
+  });
+
   test("Web 预检只放行 Web origin 的 POST", async () => {
     service = await startService();
     const environment = createEnvironment();
