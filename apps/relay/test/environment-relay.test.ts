@@ -282,7 +282,10 @@ describe("浏览器用账号 JWT 接入环境", () => {
       await accountJwt(service, other),
     ]);
     assert.equal(stranger.status, 403);
-    const forged = ownerJwt.slice(0, -2) + (ownerJwt.endsWith("A") ? "BB" : "AA");
+    // 改签名中段的一个字符：末尾字符只有高 2 位有效，改它可能不改变签名字节（偶发假通过）。
+    const at = ownerJwt.length - 20;
+    const forged =
+      ownerJwt.slice(0, at) + (ownerJwt[at] === "A" ? "B" : "A") + ownerJwt.slice(at + 1);
     assert.equal((await openSocket(service, path, [RELAY_PROTOCOL, forged])).status, 401);
   });
 });
