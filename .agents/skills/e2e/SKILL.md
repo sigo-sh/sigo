@@ -11,7 +11,7 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 ## 测试分层
 
-仓库没有独立的单元测试层。`tooling/tests/` 下只有 Playwright 套件，包边界检查挂在 lint；最低层是 Unix socket 协议夹具。
+仓库没有独立的单元测试层。`tooling/tests/` 下是 Playwright 套件（`*.spec.ts`），另有 `boundaries.test.mjs` 用 `node --test` 检查包边界，挂在 `pnpm lint`；最低的协议层是 Unix socket 夹具。
 
 | 层 | 入口 | 适合抓 | 不能证明 |
 |---|---|---|---|

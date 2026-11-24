@@ -46,12 +46,16 @@ evidence=$(
 if [ -z "$evidence" ]; then
   missing '## 证据 至少一条 “- /绝对路径”'
 else
+  tmp=$(mktemp "${TMPDIR:-/tmp}/dogfood-report-check.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT HUP INT TERM
   printf '%s\n' "$evidence" | while IFS= read -r line; do
     path=${line#- }
-    path=${path%% *}
-    [ -e "$path" ] || echo "missing: 证据路径不存在 $path"
-  done | tee /tmp/dogfood-report-check.$$ | grep . && failed=1
-  rm -f /tmp/dogfood-report-check.$$
+    [ -e "$path" ] || printf 'missing: 证据路径不存在 %s\n' "$path"
+  done > "$tmp"
+  if [ -s "$tmp" ]; then
+    cat "$tmp"
+    failed=1
+  fi
 fi
 
 cleanup=$(

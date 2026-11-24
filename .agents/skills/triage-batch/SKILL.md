@@ -5,24 +5,7 @@ description: 批量分诊 Multica HERD 票。用户说「分诊 backlog」「tri
 
 你是**编排者**：拉清单、逐票核实、核对结果、汇总。分诊本身一次一张；需要并行时由用户另开会话，把票号分给各会话，不假设存在 pane 或子会话工具。
 
-**事实源**是 Multica 实际配置和仓库当前 HEAD。票号前缀 `HERD`，项目 `Herdbeat`。工作区当前只有这些状态和标签，不要发明：
-
-| 状态 key      | 分诊用途                                     |
-| ------------- | -------------------------------------------- |
-| `backlog`     | 未排期，可作为输入                           |
-| `todo`        | ready-for-agent 的落点                       |
-| `in_progress` | 已有人开工，不再分诊                         |
-| `in_review`   | 实现完成，等人工验收                         |
-| `blocked`     | 缺决策、凭据、设备或上游；人工卡点用这个状态 |
-| `done`        | 已完成                                       |
-| `cancelled`   | 重复、已实现或过时                           |
-
-| 标签              | 用途                       |
-| ----------------- | -------------------------- |
-| `feat`            | 工作性质；当前唯一性质标签 |
-| `ready-for-agent` | 已具备独立开工条件         |
-
-没有 `needs-triage`、`needs-info`、`ready-for-human`、`bug` 标签，不要创建或引用它们。没有负责人变更，负责人保持原样。
+**事实源**是 Multica 实际配置和仓库当前 HEAD。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；分诊只用其中列出的状态和标签。没有 `needs-triage`、`needs-info`、`ready-for-human`、`bug` 标签，不要创建或引用它们。没有负责人变更，负责人保持原样。
 
 ## 1. 拉清单
 
@@ -215,6 +198,6 @@ multica issue comment list <ID> --output json --compact \
 
 - 队列为空但用户说有待定票：先查 `--status` 是否用错，再查项目 ID；当前工作区新票通常已带 `ready-for-agent`。
 - `label add` 找不到标签：命令要标签 UUID，不是名字；用 `multica label list --output json` 取。
-- `status` 参数报未知状态：它要 key，不是显示名；用本文开头的状态表。
+- `status` 参数报未知状态：它要 key，不是显示名；用 [Multica 约定](../../../docs/agents/multica.md) 的状态表。
 - 评论没有出现：检查 `--content-file` 路径是否在当前目录内，文件是否为空。
 - 判定为 ready 但依赖未完成：回到 2.2 核对「阻塞于」，改成 `blocked` 或把上游写进正文。

@@ -27,7 +27,7 @@ while IFS= read -r file; do
   [ -n "$file" ] || continue
   base="${file##*/}"
   case "$base" in
-    .env | .dev.vars | .npmrc | id_rsa | id_rsa.* | id_dsa | id_dsa.* | id_ecdsa | id_ecdsa.* | id_ed25519 | id_ed25519.* | *.pem | *.key | *.p12 | *.pfx | *.jks | *.keystore | *.sqlite | *.sqlite3 | *secrets.env | *secret.env | credentials.json | credentials.yaml | credentials.yml)
+    .env | .dev.vars | .npmrc | id_rsa | id_rsa.* | id_dsa | id_dsa.* | id_ecdsa | id_ecdsa.* | id_ed25519 | id_ed25519.* | *.pem | *.key | *.p8 | *.p12 | *.pfx | *.jks | *.keystore | *.mobileprovision | *.provisionprofile | *.sqlite | *.sqlite3 | *secrets.env | *secret.env | credentials.json | credentials.yaml | credentials.yml | google-services.json)
       emit "敏感文件名: $file"
       FINDINGS=$((FINDINGS + 1))
       ;;

@@ -8,22 +8,7 @@ disable-model-invocation: true
 
 **输入**是当前对话里的候选清单，或用户给的报告路径（放 `.scratch/architecture-to-tickets/<timestamp>/`）。没有候选就停下，让用户先跑 `code-review`、`diagnosing-bugs` 或直接给出清单。不要凭印象补候选。
 
-**事实源**：仓库当前 HEAD、[CONTEXT.md](../../../CONTEXT.md)、[领域模型](../../../docs/domain-model.md)、[ADR](../../../docs/adr/)、Multica 实际配置。tracker 是 Multica，票号前缀 `HERD`，项目 `Herdbeat`。工作区当前只有这些状态和标签，不要发明：
-
-| 状态 key      | 用途                     |
-| ------------- | ------------------------ |
-| `backlog`     | 未排期                   |
-| `todo`        | 可开工或待认领           |
-| `in_progress` | 正在实现                 |
-| `in_review`   | 实现完成，等人工验收     |
-| `blocked`     | 缺决策、凭据、设备或上游 |
-| `done`        | 验收标准与证据齐全       |
-| `cancelled`   | 重复、已实现或过时       |
-
-| 标签              | 用途                       |
-| ----------------- | -------------------------- |
-| `feat`            | 工作性质；当前唯一性质标签 |
-| `ready-for-agent` | 已具备独立开工条件         |
+**事实源**：仓库当前 HEAD、[CONTEXT.md](../../../CONTEXT.md)、[领域模型](../../../docs/domain-model.md)、[ADR](../../../docs/adr/)、Multica 实际配置。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；只用那里列出的状态和标签，不要发明。
 
 ## 1. 核实候选
 
@@ -101,7 +86,7 @@ multica issue label add "$CHILD" "$FEAT"
 
 `stage` 是顺序屏障：同一 stage 内的子票可并行，stage 全部完成（`done` / `cancelled` / `in_review`）后才放行下一 stage。子票正文也自包含，开头写 `## 父票` 和父票号。
 
-**完成**：每个确认项都有父票；性质标签是 `feat`；拆出的子票都有 `parent_issue_id` 和 `stage`；正文五段齐全。
+**完成**：每个确认项都有父票；性质标签是 `feat`；拆出的子票都有 `parent_issue_id` 和 `stage`；正文六段齐全。
 
 ## 4. 自检与放行
 
@@ -115,7 +100,7 @@ git status --short
 ```
 
 - 验收标准至少一条，全部是 `- [ ]`，能由 agent 跑命令或读可观察结果判断。
-- 票面引用的文件必须已在当前分支，或票面明确写出所在分支；否则新检出里的 agent 看不到。本仓库当前只有本地 `main`、没有远端，不执行 push；引用文件未提交就不放行。
+- 票面引用的文件必须已在当前分支，或票面明确写出所在分支；否则新检出里的 agent 看不到。先看 `git remote -v` 和 `git branch -vv`：本仓库有 `origin`，但不要假设远端已有该分支或存在 PR 流程；推送走 `push` skill，需要用户明确授权。引用文件未提交就不放行。
 - 票面没有未决的设计分叉；有分叉就写决定和理由，或标 `blocked` 交人。
 - 依赖已满足，或在「阻塞于」中列出未完成的 `HERD-<n>`。
 
@@ -153,4 +138,4 @@ multica issue label add <ID> "$READY"
 - `label add` 报找不到标签：它要标签 UUID，不是名字；用 `multica label list --output json` 取。
 - `--description-file` 被拒绝：文件必须在当前工作目录内；放 `.scratch/` 并使用相对路径。
 - 子票没有出现在父票下：`multica issue children <PARENT> --output json` 核对；补 `--parent <父票 id>`。
-- 票面引用的文件在新检出不存在：先提交到 `main`，或在票面写明分支；不要留悬空指针。
+- 票面引用的文件在新检出不存在：先提交到当前分支，或在票面写明分支；不要留悬空指针。

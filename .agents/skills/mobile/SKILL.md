@@ -42,24 +42,13 @@ export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetool
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 ```
 
-本机已装的 AVD 可用 `emulator -list-avds` 查看；示例为 `edgex_api36_arm64`。`apps/mobile/app.json` 的 `buildArchs` 只有 `arm64-v8a` 和 `x86_64`。
+本机可用 `emulator -list-avds` 列出已装 AVD，选本次要用的 arm64 AVD 占位为 `<AVD>`。`apps/mobile/app.json` 的 `buildArchs` 只有 `arm64-v8a` 和 `x86_64`。
 
 ## 1. 启动隔离 core、探针和 Companion
 
-在仓库根目录执行。不要连接日常 core，也不要用 `pkill hc`。
+在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)。不要连接日常 core，也不要用 `pkill hc`。
 
 ```sh
-ROOT=$(mktemp -d /tmp/herdbeat-mobile.XXXXXX)
-export HOME="$ROOT"
-export HC_SESSION="herdbeat-mobile-$(date +%s)"
-export HC_SOCKET="$ROOT/core.sock"
-export XDG_RUNTIME_DIR="$ROOT"
-export XDG_CONFIG_HOME="$ROOT"
-export XDG_STATE_HOME="$ROOT"
-export XDG_DATA_HOME="$ROOT"
-export XDG_CACHE_HOME="$ROOT"
-export HERDBEAT_STATE_DIR="$ROOT/companion-state"
-
 hc server start
 hc run --bg --no-parent --no-notify --name mobile-probe \
   python3 docs/prototypes/dual-viewer/probe.py "$ROOT/probe.sock"
@@ -67,20 +56,13 @@ hc run --bg --no-parent --no-notify --name mobile-probe \
 
 `hc run` 输出里的 `address`（通常 `t7`）就是 App 里要打开的终端地址。探针读取真实 PTY，`grid` 是 `[cols, rows]`，`keys` 是累计收到的字节十六进制。
 
-构建完成后启动 Companion，并记下 URL 和监听进程 PID：
+构建完成后，按验收约定「启动 Companion 与 Web」后台启动 Companion，等到 `$ORIGIN` 并记下 `COMPANION_PID`。再从 origin 取端口：
 
 ```sh
-pnpm build
-HERDBEAT_PORT=0 pnpm start > "$ROOT/companion.log" 2>&1 &
-COMPANION_JOB=$!
-for i in $(seq 1 30); do grep -q 'Listening at' "$ROOT/companion.log" && break; sleep 1; done
-COMPANION_URL=$(grep -o 'http://127.0.0.1:[0-9]*' "$ROOT/companion.log" | head -1)
-PORT=${COMPANION_URL##*:}
-COMPANION_PID=$(lsof -t -iTCP:"$PORT" -sTCP:LISTEN)
-pnpm --silent invite        # 10 分钟内有效，App 首次配对时输入
+PORT=${ORIGIN##*:}
 ```
 
-`COMPANION_PID` 必须由端口和本次日志确认；只杀记录下来的 PID，不要按端口批量清理。
+邀请在第二个 shell 按验收约定生成；`COMPANION_PID` 来自本次后台任务，只杀记录下来的 PID，不要按端口批量清理。
 
 Android 模拟器要访问宿主回环，必须做端口反向；每次重装或重启 App 后检查一次：
 
@@ -139,9 +121,10 @@ pnpm --filter @herdbeat/mobile ios --device "<设备名或 UDID>"
 ```sh
 adb devices -l
 emulator -list-avds
-emulator -avd edgex_api36_arm64 &      # 只启动本次需要的 AVD
+AVD=$(emulator -list-avds | head -1)   # 或显式换成要用的 arm64 AVD
+emulator -avd "$AVD" &                 # 只启动本次需要的 AVD
 adb wait-for-device
-pnpm --filter @herdbeat/mobile android --device edgex_api36_arm64
+pnpm --filter @herdbeat/mobile android --device "$AVD"
 ```
 
 `--device` 取 Expo 认识的设备名，不是 `adb devices` 的 serial：模拟器用 `adb -s <serial> emu avd name` 输出的 AVD 名，真机用设备型号。`adb` 命令仍用 serial（例如 `emulator-5554`）。连接多台设备时必须显式传 `--device`；传 serial 会报 `Could not find device with name`。真机先开启开发者选项和 USB 调试，并在手机上确认授权。
@@ -152,7 +135,7 @@ App 标识：iOS 为 `pro.sigla.herdbeat`，Android 包名同为 `pro.sigla.herd
 
 推荐用手机浏览器走完整路径：
 
-1. iOS 模拟器：`xcrun simctl openurl <UDID> "$COMPANION_URL"`；Android：在 Chrome 打开 `http://127.0.0.1:$PORT`（先确认 `adb reverse`）。
+1. iOS 模拟器：`xcrun simctl openurl <UDID> "$ORIGIN"`；Android：在 Chrome 打开 `http://127.0.0.1:$PORT`（先确认 `adb reverse`）。
 2. 在页面中用 `pnpm --silent invite` 的邀请码配对浏览器，进入只读终端。
 3. 点 **Open in Herdbeat mobile**。App 首次会显示「配对此环境」，再次运行 `pnpm --silent invite` 生成只给 App 用的邀请码并输入；成功后进入终端。
 
@@ -250,7 +233,7 @@ adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActi
 
 ## 5. 证据
 
-证据放仓库根 `.scratch/herd-26/<时间或场景>/`，报告写绝对路径。至少记录：
+证据放仓库根 `.scratch/<任务名>/<时间或场景>/`，报告写绝对路径。至少记录：
 
 1. 结论：通过 / 不通过 / 部分通过。
 2. 环境：`git rev-parse HEAD`、`hc --version`、Companion URL、core socket、设备型号/UDID/serial、OS 版本、`pnpm --filter @herdbeat/mobile exec expo --version`。
@@ -282,7 +265,7 @@ adb shell settings put system accelerometer_rotation 1 2>/dev/null || true
 adb shell settings put system user_rotation 0 2>/dev/null || true
 adb emu kill 2>/dev/null || true          # 仅当 Android 模拟器由本次任务启动
 xcrun simctl terminate <UDID> pro.sigla.herdbeat 2>/dev/null || true
-kill "$COMPANION_PID" "$COMPANION_JOB" 2>/dev/null || true
+kill "$COMPANION_PID" 2>/dev/null || true
 kill "$METRO_PID" 2>/dev/null || true     # 只杀本任务启动的 Metro
 hc server stop                            # 只停本次 $HC_SOCKET 指向的 core
 xcrun simctl shutdown <UDID> 2>/dev/null || true   # 仅当模拟器由本次任务启动

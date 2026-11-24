@@ -38,19 +38,9 @@ description: 启动隔离 core、Companion 和浏览器 Web，定向验收配对
 
 ## 1. 启动隔离环境
 
-在仓库根目录、同一组环境变量下执行。`ROOT` 用短临时路径，避免 Unix socket 路径过长。
+在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)，然后在同一 shell 追加 Web 差异：本地直连不设置 relay/HTTPS 变量，并清掉可能从日常 shell 继承的残留。
 
 ```sh
-ROOT=$(mktemp -d /tmp/herdbeat-web.XXXXXX)
-export HOME="$ROOT"
-export HC_SESSION="herdbeat-web-$(date +%s)"
-export HC_SOCKET="$ROOT/core.sock"
-export XDG_RUNTIME_DIR="$ROOT"
-export XDG_CONFIG_HOME="$ROOT"
-export XDG_STATE_HOME="$ROOT"
-export XDG_DATA_HOME="$ROOT"
-export XDG_CACHE_HOME="$ROOT"
-export HERDBEAT_STATE_DIR="$ROOT/herdbeat-state"
 unset HERDBEAT_ORIGIN HERDBEAT_RELAY_ORIGIN HERDBEAT_WEB_ORIGIN \
   HERDBEAT_RELAY_CONNECTOR_KEY HERDBEAT_CORE_SOCKETS HC_TERMINAL_ID
 
@@ -64,19 +54,7 @@ hc run --bg --no-parent --no-notify --name acceptance-probe \
 - 等 `$ROOT/probe.sock` 变成 socket 再读探针，进程启动与绑定之间有短暂间隔。
 - 需要多 core 时用 `HERDBEAT_CORE_SOCKETS`，每个 socket 都必须属于本次隔离环境。
 
-启动 Companion 并等它打印监听地址：
-
-```sh
-HERDBEAT_PORT=0 pnpm start > "$ROOT/companion.log" 2>&1 &
-COMPANION_PID=$!
-
-for _ in $(seq 1 100); do
-  grep -q '^Listening at http://127\.0\.0\.1:[0-9][0-9]*$' "$ROOT/companion.log" && break
-  sleep 0.1
-done
-ORIGIN=$(sed -n 's/^Listening at \(http:\/\/127\.0\.0\.1:[0-9][0-9]*\)$/\1/p' "$ROOT/companion.log" | head -1)
-test -n "$ORIGIN"
-```
+启动 Companion 与 Web：按验收约定「启动 Companion 与 Web」在同一 shell 后台启动并等待 `$ORIGIN`。Web 没有额外启动参数，Companion 直接托管 `apps/web/dist`。
 
 生成邀请并做启动检查：
 

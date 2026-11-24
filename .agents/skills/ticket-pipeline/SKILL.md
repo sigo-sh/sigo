@@ -10,24 +10,7 @@ disable-model-invocation: true
 
 ## 事实源
 
-tracker 是 Multica，项目 `Herdbeat`。只用实际存在的状态和标签：
-
-| 状态 key      | 用途                                       |
-| ------------- | ------------------------------------------ |
-| `backlog`     | 未排期                                     |
-| `todo`        | 可开工                                     |
-| `in_progress` | 本次执行中                                 |
-| `in_review`   | 实现完成，等人工验收；阶段屏障视为实现完成 |
-| `blocked`     | 缺决策、凭据、设备或上游；流水线停         |
-| `done`        | 验收标准与证据齐全                         |
-| `cancelled`   | 重复、已实现或过时；不阻塞下游             |
-
-| 标签              | 用途                       |
-| ----------------- | -------------------------- |
-| `feat`            | 工作性质；当前唯一性质标签 |
-| `ready-for-agent` | 允许 agent 独立开工        |
-
-没有 `ready-for-human` 或其他分诊标签。人工验收用 `in_review`，人工阻塞用 `blocked`。
+tracker 是 Multica。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；本 skill 只使用其中列出的状态和标签。人工验收用 `in_review`，人工阻塞用 `blocked`。
 
 ## 0. 实现 worktree
 
@@ -37,16 +20,15 @@ tracker 是 Multica，项目 `Herdbeat`。只用实际存在的状态和标签�
 multica issue get <PARENT> --output json
 ```
 
-用 `worktree` skill 创建或复用隔离检出（HERD-30 交付）。该 skill 尚不存在时，用本仓库当前约定兜底：
+用 `worktree` skill 创建或复用隔离检出。分支按本次父票命名，例如 `feat/herd-<n>-pipeline`：
 
 ```sh
-mkdir -p .scratch/worktrees
-git worktree add .scratch/worktrees/herd-<n> -b feat/herd-<n>-pipeline main
-cd .scratch/worktrees/herd-<n>
+bash .agents/skills/worktree/worktree-manager.sh create feat/herd-<n>-pipeline
+cd <脚本最后一行输出的绝对路径>
 pnpm install --frozen-lockfile
 ```
 
-已存在同名 worktree 或分支就复用，不重复创建（`git worktree list`、`git branch --list`）。
+已存在同名 worktree 或分支就复用：先 `bash .agents/skills/worktree/worktree-manager.sh list`，再按实际路径进入；必要时用 `git branch --list` 核对。不要删除、重置或覆盖别人的检出。
 
 之后所有命令都在实现 worktree 里跑。不要在主检出直接改子票代码。
 
@@ -61,7 +43,7 @@ node .agents/skills/ticket-pipeline/scripts/plan.mjs \
   .scratch/ticket-pipeline/<PARENT>.children.json
 ```
 
-`plan.mjs` 只读输入，不写 tracker。判定含义：
+`plan.mjs` 只读输入，不写 tracker。这个规划器存在的原因：Multica 只提供父子票和 `stage` 字段，不计算依赖放行或阶段屏障，所以需要在本地把子票排成可开工顺序。判定含义：
 
 | 判定      | 动作                                                   |
 | --------- | ------------------------------------------------------ |
@@ -132,14 +114,13 @@ pnpm test
 
 ### 3.4 提交
 
+按 `commit` skill 提交：先 `git status --short`，只列本票文件，用 `git add -- <路径>` 显式暂存，再跑 `.agents/skills/commit/scan-staged.sh` 做敏感扫描。禁止 `git add -A`、`git add .`、`git commit -a`。提交信息按仓库风格，例如 `<type>: <结果> (HERD-<n>)`；提交后核对：
+
 ```sh
-git status --short
-git add <本票文件>
-git commit -m "<type>: <结果> (HERD-<n>)"
 git show --stat --oneline HEAD
 ```
 
-只提交本票改动；用户已有改动、无关文件、调试产物不进提交。不 push。本仓库当前只有本地 `main`，没有远端；合入 `main` 需要用户明确要求。
+只提交本票改动；用户已有改动、无关文件、调试产物不进提交。不 push。先看 `git remote -v` 和 `git branch -vv`，不要假设存在远端分支或 PR 流程；推送和合入 `main` 都需要用户明确要求。
 
 ### 3.5 验收证据
 

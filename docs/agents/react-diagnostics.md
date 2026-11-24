@@ -4,7 +4,7 @@
 
 ## 实测环境
 
-- 仓库：`/Users/leen/repos/github/herdbeat/.scratch/worktrees/herd-29`
+- 仓库：Herdbeat；本评估在 HERD-29 的隔离 worktree 中执行，具体路径随机器和 worktree 变化，不写入文档
 - 基线：`16fb56b`（`feat/herd-23-project-skills`）
 - React Doctor：`0.9.23`，通过 `pnpm dlx` 临时运行，未写入依赖或 lockfile
 - React：Web 19.2，Mobile 19.2.3；两端均已启用 React Compiler
@@ -33,6 +33,16 @@ pnpm dlx react-doctor@latest --no-telemetry --json --yes > /tmp/herd29-doctor.js
 | `only-export-components`                  | 1 warning | 真实但属于 HMR 风格问题，非行为缺陷                                 |
 
 至少 8/26 条与仓库现有且正确的模式冲突；真实高价值的新信号主要是 Compiler bailout，但它要求改动多处移动端异步代码。
+
+## 代表性验证
+
+2026-11-24 用两个临时文件模拟典型改动，只跑现有 lint 的对应规则，验证后删除，不提交：
+
+| 临时改动 | 结果 |
+| --- | --- |
+| `apps/web/src/__herd29-probe.tsx` 在 `if` 内调用 `useState`；`apps/web/src/__herd29-boundary.ts` 从客户端 import `@herdbeat/access/server` | `pnpm exec eslint <两个临时文件>` 报 2 个 error：`react-hooks/rules-of-hooks` 和 `herdbeat/boundaries`，退出码 1 |
+
+这两类代表性改动都由 `pnpm check` 的 lint 阶段拦截，不需要 react-doctor 才能发现；临时文件已删除。干净树上 `pnpm check` 通过：lint、类型、构建和 Playwright 共 9 passed / 2 skipped，跳过的是未设置 `HERDBEAT_TEST_HC` / `HERDBEAT_TEST_DESKTOP` 的真实 core 与桌面用例。
 
 ## 与 `pnpm check` 的覆盖对比
 
