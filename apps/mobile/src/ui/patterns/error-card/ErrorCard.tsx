@@ -1,0 +1,67 @@
+// 终态失败卡：断网图标 + 红字说明 + 可选提示语 + 重试（带在途态）。
+import { Text, View } from "react-native";
+
+import { useThemeColors } from "../../../platform/theme/useThemeColors";
+import { Card } from "../../primitives/card/Card";
+import { Icon } from "../../primitives/icon/Icon";
+import { RetryRow } from "../retry-row/RetryRow";
+
+type ErrorCardVariant = "plain" | "card";
+
+interface ErrorCardProps {
+  readonly testID: string;
+  readonly message: string;
+  readonly hint?: string | undefined;
+  readonly onRetry: () => void;
+  readonly isRetrying?: boolean | undefined;
+  readonly retryLabel?: string | undefined;
+  readonly variant?: ErrorCardVariant;
+  readonly className?: string | undefined;
+}
+
+export function ErrorCard({
+  testID,
+  message,
+  hint,
+  onRetry,
+  isRetrying,
+  retryLabel,
+  variant = "plain",
+  className,
+}: ErrorCardProps) {
+  const colors = useThemeColors();
+  const body = (
+    <>
+      <Icon name="cloud-offline-outline" size={22} color={colors.text3} />
+      <Text
+        accessibilityRole="alert"
+        accessibilityLiveRegion="assertive"
+        className="font-normal text-center text-body text-destructive"
+      >
+        {message}
+      </Text>
+      {hint === undefined ? null : (
+        <Text className="font-normal text-center text-label text-text-3">{hint}</Text>
+      )}
+      <RetryRow
+        testID={`${testID}-retry`}
+        onRetry={onRetry}
+        isRetrying={isRetrying}
+        accessibilityLabel={retryLabel}
+      />
+    </>
+  );
+
+  if (variant === "card") {
+    return (
+      <Card testID={testID} className={className ?? ""}>
+        <View className="items-center gap-2 py-2">{body}</View>
+      </Card>
+    );
+  }
+  return (
+    <View testID={testID} className={`items-center gap-2 py-10 ${className ?? ""}`}>
+      {body}
+    </View>
+  );
+}

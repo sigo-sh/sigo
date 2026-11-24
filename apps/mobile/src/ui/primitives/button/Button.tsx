@@ -20,25 +20,25 @@ type Size = ButtonSize;
 
 interface ButtonProps {
   children: ReactNode;
-  onPress?: () => void;
+  onPress?: (() => void) | undefined;
   /** 按下 / 松手（长按交互用）。 */
-  onPressIn?: () => void;
-  onPressOut?: () => void;
+  onPressIn?: (() => void) | undefined;
+  onPressOut?: (() => void) | undefined;
   variant?: Variant;
   size?: Size;
   /** 文案左侧图标；颜色与尺寸随 variant / size，调用点不选色。loading 时让位给转圈。 */
-  leftIcon?: IconName;
+  leftIcon?: IconName | undefined;
   /** 文案右侧图标。 */
-  rightIcon?: IconName;
+  rightIcon?: IconName | undefined;
   full?: boolean;
   disabled?: boolean;
   /** 异步动作在途：文案前加转圈、不响应点按、读屏报 busy；底色仍保持变体本色。 */
-  loading?: boolean;
+  loading?: boolean | undefined;
   /** 只收布局类（外边距 / 对齐 / flex），颜色 / 字号 / 圆角归变体。 */
-  className?: string;
+  className?: string | undefined;
   style?: StyleProp<ViewStyle>;
-  testID?: string;
-  accessibilityLabel?: string;
+  testID?: string | undefined;
+  accessibilityLabel?: string | undefined;
   /** 主文案下的一行小字；按钮高仍由档位钉死。 */
   sub?: string | null;
 }

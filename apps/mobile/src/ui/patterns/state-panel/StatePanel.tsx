@@ -1,0 +1,78 @@
+// 状态面板：列表 / 区块「没有行可画」时占住内容位的居中文字。
+// 空态、文案式加载、读失败 + 重试共用；fill 撑满父容器给整屏级。
+import { Text, View } from "react-native";
+
+import { RetryRow } from "../retry-row/RetryRow";
+
+type StatePanelSize = "md" | "sm";
+type StatePanelTone = "neutral" | "destructive";
+
+interface StatePanelProps {
+  readonly testID: string;
+  readonly message: string;
+  readonly title?: string | undefined;
+  readonly tone?: StatePanelTone;
+  readonly size?: StatePanelSize;
+  readonly fill?: boolean;
+  readonly onRetry?: (() => void) | undefined;
+  readonly isRetrying?: boolean | undefined;
+  readonly retryLabel?: string | undefined;
+}
+
+const SIZE_FRAME: Record<StatePanelSize, string> = {
+  md: "gap-3 px-4 py-10",
+  sm: "gap-2 px-4 py-6",
+};
+const SIZE_MESSAGE: Record<StatePanelSize, string> = {
+  md: "text-body",
+  sm: "text-label",
+};
+const TONE_MESSAGE: Record<StatePanelTone, string> = {
+  neutral: "text-muted-foreground",
+  destructive: "text-destructive",
+};
+
+export function StatePanel({
+  testID,
+  message,
+  title,
+  tone = "neutral",
+  size = "md",
+  fill = false,
+  onRetry,
+  isRetrying,
+  retryLabel,
+}: StatePanelProps) {
+  const alerting = onRetry !== undefined || tone === "destructive";
+  return (
+    <View
+      testID={testID}
+      className={`items-center ${fill ? "flex-1 justify-center gap-3 px-8 py-16" : SIZE_FRAME[size]}`}
+    >
+      {title === undefined ? null : (
+        <Text
+          accessibilityRole={alerting ? "alert" : undefined}
+          accessibilityLiveRegion={alerting ? "assertive" : undefined}
+          className="text-center text-title font-bold text-foreground"
+        >
+          {title}
+        </Text>
+      )}
+      <Text
+        accessibilityRole={alerting && title === undefined ? "alert" : undefined}
+        accessibilityLiveRegion={alerting && title === undefined ? "assertive" : undefined}
+        className={`font-normal text-center ${SIZE_MESSAGE[size]} ${TONE_MESSAGE[tone]}`}
+      >
+        {message}
+      </Text>
+      {onRetry === undefined ? null : (
+        <RetryRow
+          testID={`${testID}-retry`}
+          onRetry={onRetry}
+          isRetrying={isRetrying}
+          accessibilityLabel={retryLabel}
+        />
+      )}
+    </View>
+  );
+}

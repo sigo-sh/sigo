@@ -167,8 +167,8 @@
 | toneClass | stable | 通用 | 文字 tone，iOS/Android 共用 | 已迁入（去掉涨跌词） |
 | surfaceFade（内部） | stable | 通用 | RN experimental gradient | HERD-21 |
 | fixedColors | stable | 业务色板 | 奖牌 / 网络 / 币种 / 预测 | 排除；Herdbeat 无对应业务 |
-| liquidGlass | experimental | 平台适配 | iOS 26+ Liquid Glass | HERD-20；Android 需退化方案 |
-| iconName | experimental | 平台适配 | SF Symbols 映射 | HERD-20；Android 需退化方案 |
+| liquidGlass | experimental | 平台适配 | iOS 26+ Liquid Glass | 已迁入（接口）；Android / 旧 iOS 退化实色 |
+| iconName | experimental | 平台适配 | SF Symbols 映射 | 已迁入（沿用 Berth 表；Android 用 Ionicons） |
 | gallery-kit | stable | 开发工具 | 组件 Gallery | 排除（开发工具，不进产品） |
 | gallery | stable | 开发工具 | Gallery 页面 | 排除（开发工具，不进产品） |
 | testing | stable | 开发工具 | 测试替身 | 排除（开发工具，不进产品） |
@@ -195,13 +195,13 @@
 | Segmented | stable | 通用 | iOS 原生分段 / Android JS 退化 | HERD-19 |
 | TimePicker | stable | 通用 | iOS / Android 原生日期控件 | HERD-19 |
 | Toggle | stable | 通用 | iOS SwiftUI / Android JS | HERD-19 |
-| LineTabs | stable | 通用 | 横向手势 | HERD-20 |
-| PillTabs | stable | 通用 | 横向手势 | HERD-20 |
-| useLineTabsIndicator | stable | 通用 | 横向手势 | HERD-20 |
-| IconButton | stable | 通用 | Pressable | HERD-20 |
-| GlassIconButton | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
-| HeaderCapsuleButton | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
-| GlassBackdrop | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
+| LineTabs | stable | 通用 | 横向手势 / Reanimated | 已迁入（接口） |
+| PillTabs | stable | 通用 | 横向滚动 | 已迁入（接口） |
+| useLineTabsIndicator | stable | 通用 | 横向手势 / Reanimated | 已迁入（接口） |
+| IconButton | stable | 通用 | Pressable | 已迁入（接口） |
+| GlassIconButton | experimental | 通用 | iOS 26+ Liquid Glass；Android 实底圆退化 | 已迁入（接口） |
+| HeaderCapsuleButton | experimental | 通用 | iOS 26+ Liquid Glass；Android 无底 Pressable | 已迁入（接口） |
+| GlassBackdrop | experimental | 通用 | iOS 26+ Liquid Glass；Android `float` 实色 | 已迁入（接口） |
 | Inset | stable | 通用 | 布局 | HERD-21 |
 | Row | stable | 通用 | 纯展示 | HERD-21 |
 | SectionTitle | stable | 通用 | 纯展示 | HERD-21 |
@@ -235,26 +235,26 @@
 | --- | --- | --- | --- | --- |
 | Field / SearchField / TextareaField | stable | 通用 | 输入法、键盘避让 | HERD-19 |
 | HoldButton | stable | 通用交互 | 长按确认；去 Berth trade-settings | HERD-19 |
-| ActionMenu | stable | 通用 | iOS SwiftUI / Android ChoiceSheet 退化 | HERD-20 |
-| Menu | stable | 通用 | iOS SwiftUI / Android ChoiceSheet 退化 | HERD-20 |
-| ContextMenu | stable | 通用 | iOS SwiftUI / Android ChoiceSheet 退化 | HERD-20 |
-| ChoiceSheet | stable | 通用 | 单选 sheet | HERD-20 |
-| InfoSheet | stable | 通用 | TrueSheet | HERD-20 |
-| SheetHeader | stable | 通用 | TrueSheet | HERD-20 |
-| BackButton / Header | experimental | 通用 | iOS 原生导航 / Android 退化 | HERD-20 |
-| BottomActionBar | stable | 通用 | 安全区 | HERD-20 |
-| Callout | stable | 通用 | 纯展示 | HERD-20 |
-| StatePanel | stable | 通用 | 状态 | HERD-20 |
-| ErrorCard | stable | 通用 | 状态 | HERD-20 |
-| DegradedNotice | stable | 通用 | 状态 | HERD-20 |
-| RetryRow | stable | 通用 | 状态 | HERD-20 |
-| LoadingPanel | stable | 通用 | 状态 | HERD-20 |
-| EmptyState | stable | 通用 | 状态 | HERD-20 |
-| SkeletonList | stable | 通用 | 状态 | HERD-20 |
-| LoadMoreButton | stable | 通用 | 列表 | HERD-20 |
-| SettingsGroup | stable | 通用 | 布局 | HERD-20 |
-| SettingsRow | stable | 通用 | 布局 | HERD-20 |
-| SwipeTabs | stable | 通用 | pager-view | HERD-20 |
+| ActionMenu | stable | 通用 | iOS SwiftUI Menu / Android ChoiceSheet 退化 | 已迁入（接口） |
+| Menu | stable | 通用 | iOS SwiftUI Menu / Android ChoiceSheet 退化 | 已迁入（接口；设置行菜单） |
+| ContextMenu | stable | 通用 | iOS SwiftUI ContextMenu / Android 长按 ChoiceSheet | 已迁入（接口） |
+| ChoiceSheet | stable | 通用 | 单选 / 动作列表 sheet | 已迁入（接口；Menu / ActionMenu / ContextMenu 复用） |
+| InfoSheet | stable | 通用 | TrueSheet | 已迁入（接口） |
+| SheetHeader | stable | 通用 | TrueSheet header 槽 | 已迁入（接口） |
+| BackButton / Header | experimental | 通用 | iOS 原生导航；Herdbeat 无导航栈，两端 in-page JS | 已迁入（Header 用于应用页头） |
+| BottomActionBar | stable | 通用 | 安全区 | 已迁入（接口） |
+| Callout | stable | 通用 | 纯展示 | 已迁入（配对 / 终端错误提示） |
+| StatePanel | stable | 通用 | 状态 | 已迁入（接口） |
+| ErrorCard | stable | 通用 | 状态 | 已迁入（接口） |
+| DegradedNotice | stable | 通用 | 状态 | 已迁入（接口） |
+| RetryRow | stable | 通用 | 状态 | 已迁入（待处理事项重试） |
+| LoadingPanel | stable | 通用 | 状态 | 已迁入（待处理事项加载） |
+| EmptyState | stable | 通用 | 状态 | 已迁入（待处理事项空态） |
+| SkeletonList | stable | 通用 | 状态 | 已迁入（待处理事项骨架） |
+| LoadMoreButton | stable | 通用 | 列表 | 已迁入（接口） |
+| SettingsGroup | stable | 通用 | 布局 | 已迁入（接口） |
+| SettingsRow | stable | 通用 | 布局 / Menu | 已迁入（接口） |
+| SwipeTabs | stable | 通用 | pager-view | 已迁入（接口） |
 | Bubble | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
 | ChatSurface | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
 | ChatComposer | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
@@ -269,27 +269,27 @@
 
 | 组件 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
 | --- | --- | --- | --- | --- |
-| Screen | stable | 通用 | iOS 原生导航 / 屏型 | HERD-20 |
-| ContentScrollAnchor | stable | 通用 | iOS 原生导航 | HERD-20 |
-| DrawerEdgeHost | stable | 通用 | iOS 原生手势 | HERD-20 |
-| Sheet | stable | 通用 | TrueSheet；iOS / Android 原生差异 | HERD-20 |
-| useSheet | stable | 通用 | TrueSheet | HERD-20 |
-| useSheetWith | stable | 通用 | TrueSheet | HERD-20 |
-| useSheetBodyAlive | stable | 通用 | TrueSheet | HERD-20 |
-| SheetScrollView | stable | 通用 | TrueSheet | HERD-20 |
-| SheetFlashList | stable | 通用 | TrueSheet + FlashList | HERD-20 |
-| sheetPresence（dismissAllSheets / isSheetOpen / subscribeSheetIdle / useIsSheetOpen / useIsSheetOccludingScreen） | stable | 通用 | 原生 sheet 观察信号 | HERD-20 |
-| sheetBodyListMaxHeight | stable | 通用 | TrueSheet | HERD-20 |
+| Screen | stable | 通用 | 屏型；Herdbeat 无 ThemeScope | 已迁入（待处理事项屏） |
+| ContentScrollAnchor | stable | 通用 | iOS 原生导航；Herdbeat 两端直通 | 已迁入（接口） |
+| DrawerEdgeHost | stable | 通用 | iOS 原生手势；Herdbeat 两端直通 | 已迁入（接口，原生识别器待接抽屉） |
+| Sheet | stable | 通用 | TrueSheet；iOS / Android 原生差异 | 已迁入（接口；Android 实底退化） |
+| useSheet | stable | 通用 | TrueSheet | 已迁入（接口） |
+| useSheetWith | stable | 通用 | TrueSheet | 已迁入（接口） |
+| useSheetBodyAlive | stable | 通用 | TrueSheet | 已迁入（接口） |
+| SheetScrollView | stable | 通用 | TrueSheet | 已迁入（接口） |
+| SheetFlashList | stable | 通用 | TrueSheet + 列表；暂用 FlatList，HERD-21 换 FlashList | 已迁入（接口） |
+| sheetPresence（dismissAllSheets / isSheetOpen / subscribeSheetIdle / useIsSheetOpen / useIsSheetOccludingScreen） | stable | 通用 | 自建外部 store（无 zustand） | 已迁入（接口） |
+| sheetBodyListMaxHeight | stable | 通用 | TrueSheet | 已迁入（接口） |
 | FormScrollView | stable | 通用 | 键盘避让 | HERD-19 |
 | KEYBOARD_BOTTOM_OFFSET | stable | 通用 | 键盘呼吸位常量 | HERD-19 |
 | FlashList | stable | 通用 | @shopify/flash-list | HERD-21 |
 | SwipePager | stable | 通用 | RNGH / pager-view | HERD-21 |
 | SwipeActions | stable | 通用 | RNGH | HERD-21 |
 | PullRefreshControl | stable | 通用 | 刷新控件 | HERD-21 |
-| confirm-destructive（useConfirmDestructive） | stable | 通用 | 系统 ActionSheet / Alert | HERD-20 |
+| confirm-destructive（useConfirmDestructive） | stable | 通用 | 系统 ActionSheet / Alert | 已迁入（打开其他链接确认） |
 | useCopy | stable | 通用 | expo-clipboard | HERD-21 |
 | useLongPressCopyAddress | business | 地址业务 | 账户地址复制 | 排除；通用长按复制可另提取 |
-| swift-ui-host | experimental | 平台适配 | @expo/ui，iOS 17+ | HERD-20；Android 退化 |
+| swift-ui-host | experimental | 平台适配 | @expo/ui，iOS 17+ | 已迁入（玻璃 / iOS 菜单内部；Android 走 JS 退化） |
 
 ### trading
 
@@ -348,7 +348,8 @@
 | gesture-handler / safe-area-context / svg | 3.3.0 / 5.10.1 / 15.16.0 | 3.3.0 / 5.11.1 / 15.16.0 | safe-area-context 取 SDK 58 推荐补丁 |
 | Hanken Grotesk / JetBrains Mono | 0.4.3 / 0.4.1 | 0.4.3 / 0.4.1 | 一致；按 400–800 / 400–700 子集加载 |
 | expo-libghostty | 未使用 | 0.8.1（沿用并重打 patch） | SDK 58 / RN 0.88.1 下重新做原生构建验证 |
-| TrueSheet / FlashList | 4.0.1 / 2.3.2 | 未安装 | 不在 HERD-15 首批组件依赖内，随 HERD-20 / HERD-21 引入 |
+| TrueSheet / FlashList | 4.0.1 / 2.3.2 | TrueSheet 4.0.1；FlashList 未安装 | TrueSheet 随 HERD-20 引入；`SheetFlashList` 暂用 RN `FlatList` 提供相同数据接口，HERD-21 接 FlashList 时只换实现 |
+| react-native-pager-view | 9.0.7 | 9.0.7 | 一致；`SwipeTabs` 复用 |
 | 字体（web） | Inter Variable（`@fontsource-variable/inter` 子集，源码内自带） | `@fontsource-variable/inter` ^5.3.0 | 与 Berth web 同字体、同 OFL 来源 |
 
 ## mobile 首批组件实测（HERD-15）
@@ -447,6 +448,14 @@
 | `DatePicker` 移动端覆盖层 | `useIsMobile` + 底部覆盖层 | 固定 popover | 同上；公开 props 不变，后续响应式票可补 |
 | `Input` business variants | `inside` / `order` | 保留同名视觉变体 | 只有底色/边框差异，不含交易规则；保留以兼容 Berth 公开 API |
 | `FieldSeparator` | 复用 Separator 组件 | 内联 `role=separator` 线段 | Separator 属 HERD-17；先保持 Field 组合件可用 |
+| mobile `Header` | expo-router `Stack.Screen` 原生导航栏 | 两端 in-page JS 页头 | Herdbeat 没有导航栈 / expo-router；保留同名 props，系统返回键由宿主屏负责 |
+| mobile `Screen` | ThemeScope 屏型作用域 | 根 View 直接铺 background / card | 没有 ThemeScope；`grouped` 用 `bg-card`，`underHeader` 保留字段暂不消费 |
+| mobile `ContentScrollAnchor` / `DrawerEdgeHost` | 自家原生模块 | 两端直通渲染 | 仓库没有对应 native module；接入原生抽屉 / 导航时只替换实现 |
+| mobile `GlassIconButton` | `symbol: SFSymbol` | `name: IconName` | 单一图标映射源；Android 退化件不需要 SF Symbol，iOS 内部再映射 |
+| mobile `Callout` / `ChoiceSheet` / `StatePanel` / `ErrorCard` tone | `short` | `destructive` | 去掉交易涨跌词汇，沿用 Herdbeat 通用状态色 |
+| mobile `SheetFlashList` | `@shopify/flash-list` | RN `FlatList`（同 data / renderItem / keyExtractor） | 避免跨票提前引入 HERD-21 的 FlashList；Sheet 内已登记 native scrollable |
+| mobile `sheetPresence` | zustand | 自建外部 store + `useSyncExternalStore` | 只有一个观察信号，不为它增加依赖 |
+| mobile `Menu` / `ActionMenu` / `ContextMenu` | `Platform.OS` 运行时分支 | Metro 平台后缀（`.ios.tsx`）+ Android JS 退化 | 测试默认解析 JS 退化实现，iOS 原生菜单需设备实测 |
 
 ## 验证记录（HERD-16）
 
@@ -519,4 +528,28 @@
 | 真实 core | 未额外运行 `HERDBEAT_TEST_HC`；本票验证为协议夹具 + 组件公开 API |
 | iOS / Android | 本票未改动 mobile；HERD-15 起验证 |
 | 未迁移 | Dialog 拖拽与 `use-draggable` / 通用 `use-mobile` 留 HERD-18；Tabs `trade` 变体未迁入 |
+
+## 验证记录（HERD-20）
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm --filter @herdbeat/mobile test` | 通过：8 个测试文件、33 项公开行为测试（tabs / menus / choice sheet / header / 状态族 / empty / sheet 状态机 / 在场信号 / 破坏性确认 / 平台退化 / 设置行 / 列表骨架 / 释义与顶栏） |
+| `pnpm --filter @herdbeat/mobile types:check` | 通过 |
+| `pnpm lint` | 通过：ESLint + 包边界 |
+| `pnpm types:check` | 通过：根与全部 workspace |
+| `pnpm check` | 通过：lint + 全 workspace types + token 12 项 + mobile-ui 13 项 + mobile 33 项 + web 201 项 + Playwright 9 passed / 2 skipped（桌面与真实 core 加密推送按环境跳过） |
+| iOS 构建 | 通过：Xcode 26.5，iPhone 17e（iOS 26.5），`expo run:ios --port 8085`；`Build Succeeded`、安装并启动 |
+| iOS 界面 | 通过：应用页头用 `Header`，打开终端卡片与非法链接 `Callout` 正常渲染；截图 `.scratch/herd-20/ios-launch.png` |
+| Android 构建 | 通过：`edgex_api36_arm64`（API 36），`expo run:android --port 8085` → `assembleDebug` + 安装启动；`topResumedActivity=pro.sigla.herdbeat/.MainActivity` |
+| Android 界面 | 通过：同一页头与非法链接 `Callout` 正常渲染，logcat 无 JS error / FATAL；截图 `.scratch/herd-20/android-launch.png` |
+| 未验证 | iOS / Android 上的原生 sheet 手势、SwiftUI Menu / ContextMenu 弹层、Liquid Glass 外观与按压反馈未做视觉实测（现有产品界面没有 sheet / 菜单入口，公开行为由测试替身与组件测试覆盖）；`ContentScrollAnchor` / `DrawerEdgeHost` 原生手势未接；真实中文输入法与终端接管回归沿用 HERD-15 记录 |
+
+### HERD-20 偏差与未验证项
+
+- `Menu` / `ActionMenu` / `ContextMenu` 的 iOS 原生实现走 `.ios.tsx`，Android 与测试走 ChoiceSheet 退化实现；原生菜单弹层未在设备上点开。
+- `Header` 是 in-page JS 实现，不接 expo-router / native-stack；系统返回键与透明玻璃导航栏未迁入。
+- `SheetFlashList` 暂用 RN `FlatList`，公开数据接口与将来 FlashList 版本一致；HERD-21 换实现。
+- `sheetPresence` 用自建外部 store，行为与 Berth 的 zustand 版对齐；没有为它新增依赖。
+- Liquid Glass 只在 iOS 26+ 走 `@expo/ui`；Android / 旧 iOS 使用 `float` / `fill` 实底，不会渲染空白。
+
 
