@@ -35,7 +35,7 @@ pnpm --filter @herdbeat/desktop start
 ```
 
 - `pnpm build` 必须先跑：主进程从 `@herdbeat/web/assets` 解析静态资源，未构建时窗口加载失败或空白。
-- `start` 等价于在 `apps/desktop` 执行 `electron .`，读取同目录 `dist/main.js`。
+- `start` 等价于在 `apps/desktop` 执行 `electron .`，读取同目录 `dist/main.js`。桌面由 tsdown 构建（`apps/desktop/tsdown.config.ts`）：主进程输出 ESM 的 `dist/main.js`，sandbox preload 单独输出 CommonJS 的 `dist/preload.cjs`；`tsc` 只做 `--noEmit` 类型检查。
 - 日常桌面就是这条命令，可直接连本机已有 core。**做验收时不要用它**，改用下一节的隔离环境。
 - 退出用 Cmd+Q 或关窗（macOS 关窗后 app 仍在，可从 Dock 恢复）。关闭窗口或退出只断开查看连接，core 里的程序继续运行。
 
@@ -140,7 +140,7 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 | spec 被跳过                                         | 两个变量都要设：`HERDBEAT_TEST_DESKTOP=1` 和绝对路径的 `HERDBEAT_TEST_HC`；再确认图形会话                                                       |
 | `_electron.launch` 超时或退出                       | Electron 运行时未下载（见前置条件）；Linux 无 `DISPLAY`/`WAYLAND_DISPLAY`；在 `apps/desktop` 前台跑 `./node_modules/.bin/electron .` 读 stderr  |
 | 窗口报 `ERR_FAILED ... herdbeat-local://workbench/` | 确认已 `pnpm build`（`apps/web/dist` 和 `apps/desktop/dist` 都在）；关掉本次 Electron 后重启一次。持续出现时看主进程 stderr                     |
-| 窗口空白或 404                                      | `@herdbeat/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsc`                                                                     |
+| 窗口空白或 404                                      | `@herdbeat/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsdown`                                                                     |
 | 终端列表为空                                        | `HC_SOCKET` 不是绝对路径、`HC_SESSION` 与 socket 文件名不匹配、socket 不在 XDG 目录下，或 core 没起；点 `Refresh terminals` 或 `Retry` 重新发现 |
 | 列表里出现日常 core                                 | 临时 `HOME` / `XDG_*` 没传进 Electron；确认启动命令的环境，并检查 `HERDBEAT_STATE_DIR`                                                          |
 | 停在 `Taking control…` 或拿不到控制                 | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再接管                                                                                   |
@@ -154,7 +154,7 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 - **Windows**：README 只声明 macOS 和 Linux；本 skill 未覆盖。
 - **Linux 图形会话**：步骤按通用 X11/Wayland 写，本机实测在 macOS；Linux 的 Electron 启动、截图工具和焦点行为需要另测。
-- **打包与分发**：`@herdbeat/desktop` 只有 `tsc` 构建和 `electron .` 启动，没有打包配置；安装包、签名、自动更新未验证（见 HERD-33）。
+- **打包与分发**：`@herdbeat/desktop` 只有 tsdown 构建和 `electron .` 启动，没有打包配置；安装包、签名、自动更新未验证（见 HERD-33）。
 - **Windows/Linux 的 app 生命周期**：`window-all-closed` 和重新启动分支与 macOS 的 `activate` 不同，只做代码核对，未实机验证。
 - **多 core 布局切换**：`Layout core` 需要两个隔离 core，自动用例只起一个。
 - **视觉回归**：用例断言角色和文本，不做像素比对；样式问题需人工看截图。

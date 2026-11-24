@@ -14,9 +14,9 @@ const pointLength = 65;
 const signatureLength = 64;
 const tagLength = 16;
 const responseContext = encoder.encode("Herdbeat relay v1 response");
-export const MAX_RESPONSE_CHUNK = MAX_TUNNEL_FRAME - tagLength - 1;
+export const MAX_RESPONSE_CHUNK: number = MAX_TUNNEL_FRAME - tagLength - 1;
 
-export function joinBytes(first: Uint8Array, second: Uint8Array) {
+export function joinBytes(first: Uint8Array, second: Uint8Array): Uint8Array<ArrayBuffer> {
   const result = new Uint8Array(first.length + second.length);
   result.set(first);
   result.set(second, first.length);
@@ -27,7 +27,7 @@ function tunnelInfo(environmentId: string, ephemeral: Uint8Array) {
   return joinBytes(encoder.encode(`Herdbeat relay v1 environment ${environmentId}\0`), ephemeral);
 }
 
-export function encodeEnvironmentKey(key: ArrayBuffer) {
+export function encodeEnvironmentKey(key: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(key)))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
@@ -39,7 +39,10 @@ export async function openBrowserChannel(
   encodedKey: string,
   greeting: Uint8Array<ArrayBuffer>,
   request: Uint8Array<ArrayBuffer>,
-) {
+): Promise<{
+  encrypted: Uint8Array<ArrayBuffer>;
+  decrypt: (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array<ArrayBuffer>>;
+}> {
   if (greeting.length !== pointLength + signatureLength)
     throw new Error("Invalid environment greeting.");
   const pinned = await crypto.subtle.importKey(
@@ -65,7 +68,16 @@ export async function openBrowserChannel(
   };
 }
 
-export async function openCompanionChannel(environmentId: string, signingKey: CryptoKey) {
+export async function openCompanionChannel(
+  environmentId: string,
+  signingKey: CryptoKey,
+): Promise<{
+  greeting: Uint8Array<ArrayBuffer>;
+  accept(encrypted: Uint8Array<ArrayBuffer>): Promise<{
+    request: Uint8Array<ArrayBuffer>;
+    encrypt: (data: Uint8Array<ArrayBuffer>) => Promise<Uint8Array<ArrayBuffer>>;
+  }>;
+}> {
   const ephemeral = await suite.kem.generateKeyPair();
   const point = new Uint8Array(await suite.kem.serializePublicKey(ephemeral.publicKey));
   const info = tunnelInfo(environmentId, point);

@@ -91,7 +91,7 @@ export class Notifications {
     `);
   }
 
-  register(device: string, registration: PushRegistration) {
+  register(device: string, registration: PushRegistration): void {
     this.#db
       .prepare(
         `
@@ -102,11 +102,25 @@ export class Notifications {
       .run(device, registration.registration, registration.encryptionKey, registration.token);
   }
 
-  revoke(device: string) {
+  revoke(device: string): void {
     this.#db.prepare("DELETE FROM registrations WHERE device = ?").run(device);
   }
 
-  open(device: string, deliveryId: string) {
+  open(
+    device: string,
+    deliveryId: string,
+  ):
+    | {
+        reference: {
+          environmentId: string;
+          coreId: string;
+          address: string;
+        };
+        createdAt: number;
+        turn: number;
+        blockedAt: number;
+      }
+    | undefined {
     const stored = this.#db
       .prepare("SELECT request FROM deliveries WHERE id = ? AND device = ?")
       .get(deliveryId, device);
@@ -114,7 +128,15 @@ export class Notifications {
       return inboxRequestSchema.parse(JSON.parse(stored.request));
   }
 
-  recordRead(device: string, deliveryId: string, resolution: InboxResolution) {
+  recordRead(
+    device: string,
+    deliveryId: string,
+    resolution: InboxResolution,
+  ): {
+    state: "unknown" | "pending" | "submitted" | "provider_accepted" | "failed";
+    readAt: number | null;
+    handledAt: number | null;
+  } {
     const now = Date.now();
     this.#db
       .prepare(
@@ -140,7 +162,7 @@ export class Notifications {
     ) => Promise<TerminalInbox & { resolve(request: InboxRequest): InboxResolution }>,
     trustedDeviceIds: () => readonly string[],
     signal: AbortSignal,
-  ) {
+  ): Promise<void> {
     // 上次进程在收到 Expo 回执前退出时，发送结果未知，保留去重记录。
     this.#db.prepare("UPDATE deliveries SET state = 'unknown' WHERE state = 'pending'").run();
     while (!signal.aborted) {
@@ -325,7 +347,7 @@ export class Notifications {
     return response.json();
   }
 
-  close() {
+  close(): void {
     this.#db.close();
   }
 }

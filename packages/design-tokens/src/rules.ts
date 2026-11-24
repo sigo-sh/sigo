@@ -1,7 +1,7 @@
 /**
  * 规则层：派生函数与非颜色刻度。两壳从这里取数，而不是各自写死。
  */
-import { absent, type ModeValues } from "./modes.ts";
+import { absent, type Absent, type ModeValues } from "./modes.ts";
 
 /**
  * 圆角三类（对齐 iOS 27）：
@@ -20,7 +20,7 @@ export const RADIUS = {
   full: 999,
 } as const;
 
-export const RADIUS_USAGE = {
+export const RADIUS_USAGE: Readonly<Record<keyof typeof RADIUS, string>> = {
   xs: "Fixed: small marks, inner tiles of tight nests.",
   sm: "Fixed: small inline containers.",
   md: "Fixed: compact containers and compact input shells.",
@@ -52,7 +52,7 @@ export const WEB_RADIUS = {
   full: 999,
 } as const;
 
-export const WEB_RADIUS_USAGE = {
+export const WEB_RADIUS_USAGE: Readonly<Record<keyof typeof WEB_RADIUS, string>> = {
   control: "Buttons, inputs, chips, segmented tracks, tags.",
   container: "Cards, grouped cards inside a panel, menu and select overlays.",
   surface: "Dialogs, panel-sized overlays, the AppShell inset content panel.",
@@ -101,7 +101,7 @@ export const WEB_LAYOUT = {
   "row-comfy": 44,
 } as const;
 
-export const WEB_LAYOUT_USAGE = {
+export const WEB_LAYOUT_USAGE: Readonly<Record<keyof typeof WEB_LAYOUT, string>> = {
   "shell-gap":
     "Gap between the shell inset panel and the window / sidebar; between workspace panes.",
   "page-x": "Page content inline padding.",
@@ -119,7 +119,19 @@ export const CONTROL_HEIGHTS = {
   mobile: { small: 28, regular: 34.33, large: 50.33 },
 } as const;
 
-export const CONTROL_HEIGHTS_USAGE = {
+export const CONTROL_HEIGHTS_USAGE: {
+  readonly web: {
+    readonly sm: "sm button, icon-sm, sm field shell (h-6.5).";
+    readonly default: "Default button (h-8.5).";
+    readonly lg: "lg button (h-10).";
+    readonly xl: "xl button (h-12).";
+  };
+  readonly mobile: {
+    readonly small: "Button size small: inline text actions, compact row actions. iOS controlSize .small.";
+    readonly regular: "Button size regular: in-card and secondary sheet actions. iOS controlSize .regular.";
+    readonly large: "Button size large: primary CTAs. iOS controlSize .large.";
+  };
+} = {
   web: {
     sm: "sm button, icon-sm, sm field shell (h-6.5).",
     default: "Default button (h-8.5).",
@@ -174,7 +186,7 @@ export const IOS_METRICS = {
   "tab-bar-inset": 21,
 } as const;
 
-export const IOS_METRICS_USAGE = {
+export const IOS_METRICS_USAGE: Readonly<Record<keyof typeof IOS_METRICS, string>> = {
   "hit-target": "Minimum tappable area (HIG): visuals under 44 pad with hitSlop.",
   "bar-height": "Navigation bar height, inline title.",
   "bar-height-large": "Navigation bar height with a large title.",
@@ -229,7 +241,58 @@ export interface TypeStep {
 }
 
 /** web 字号阶梯：按角色命名、px 档、每档带行高，正文基准 13。 */
-export const WEB_TYPE_RAMP = {
+export const WEB_TYPE_RAMP: {
+  readonly caption: {
+    readonly size: 11;
+    readonly lineHeight: 16;
+    readonly usage: "Column headers, dense table rows, footnotes, tags.";
+  };
+  readonly label: {
+    readonly size: 12;
+    readonly lineHeight: 16;
+    readonly usage: "Field labels, chips, meta lines.";
+  };
+  readonly body: {
+    readonly size: 13;
+    readonly lineHeight: 18;
+    readonly usage: "Default UI text: list rows, table rows, navigation, tabs, buttons.";
+  };
+  readonly "body-lg": {
+    readonly size: 14;
+    readonly lineHeight: 20;
+    readonly usage: "Form and dialog body copy, paragraphs.";
+  };
+  readonly title: {
+    readonly size: 16;
+    readonly lineHeight: 22;
+    readonly usage: "Card, dialog and section titles.";
+  };
+  readonly "title-lg": {
+    readonly size: 18;
+    readonly lineHeight: 24;
+    readonly usage: "Page header titles.";
+  };
+  readonly headline: {
+    readonly size: 20;
+    readonly lineHeight: 28;
+    readonly usage: "Secondary hero figures.";
+  };
+  readonly "display-sm": {
+    readonly size: 24;
+    readonly lineHeight: 32;
+    readonly usage: "Large numeric figures.";
+  };
+  readonly display: {
+    readonly size: 30;
+    readonly lineHeight: 36;
+    readonly usage: "Overview hero numbers.";
+  };
+  readonly "display-lg": {
+    readonly size: 36;
+    readonly lineHeight: 44;
+    readonly usage: "The single primary figure of a screen.";
+  };
+} = {
   caption: {
     size: 11,
     lineHeight: 16,
@@ -288,7 +351,53 @@ export function webRem(px: number): string {
 }
 
 /** mobile 字号阶梯：px 档、按角色命名、每档带行高。 */
-export const MOBILE_TYPE_RAMP = {
+export const MOBILE_TYPE_RAMP: {
+  readonly caption: {
+    readonly size: 11;
+    readonly lineHeight: 14;
+    readonly usage: "Footnotes, table column headers, badges and tags, chart axis ticks.";
+  };
+  readonly label: {
+    readonly size: 12;
+    readonly lineHeight: 16;
+    readonly usage: "Secondary labels, chips and filter pills, meta lines, small buttons.";
+  };
+  readonly body: {
+    readonly size: 14;
+    readonly lineHeight: 18;
+    readonly usage: "Default UI text: list rows, key-value values, inputs, tabs.";
+  };
+  readonly title: {
+    readonly size: 16;
+    readonly lineHeight: 21;
+    readonly usage: "Sheet, dialog, card and section titles.";
+  };
+  readonly "title-lg": {
+    readonly size: 18;
+    readonly lineHeight: 23;
+    readonly usage: "Screen-header titles and prominent in-card figures.";
+  };
+  readonly headline: {
+    readonly size: 20;
+    readonly lineHeight: 26;
+    readonly usage: "Page headlines and secondary hero figures.";
+  };
+  readonly "display-sm": {
+    readonly size: 24;
+    readonly lineHeight: 30;
+    readonly usage: "Large numeric figures.";
+  };
+  readonly display: {
+    readonly size: 30;
+    readonly lineHeight: 36;
+    readonly usage: "Overview hero numbers.";
+  };
+  readonly "display-lg": {
+    readonly size: 36;
+    readonly lineHeight: 44;
+    readonly usage: "The single primary figure of a screen.";
+  };
+} = {
   caption: {
     size: 11,
     lineHeight: 14,
@@ -342,7 +451,7 @@ export const MOBILE_TYPE_RAMP = {
  */
 export const Z_INDEX = { modal: 60, overlay: 70, tooltip: 80 } as const;
 
-export const Z_INDEX_USAGE = {
+export const Z_INDEX_USAGE: Readonly<Record<keyof typeof Z_INDEX, string>> = {
   modal: "Dialog, alert-dialog, sheet, drawer.",
   overlay: "Popover, dropdown, select, context menu. Overlays always sit above modals.",
   tooltip: "Tooltips, above overlays. Toasts are outside this scale.",
@@ -352,7 +461,26 @@ export const Z_INDEX_USAGE = {
  * 抬升阴影（按 mode）。web 生成 `--elevation-*`，经 `@theme inline` 桥成 `shadow-*`；
  * mobile 是 RN `boxShadow` 串。dark 的层级主要靠 elevated 面色，阴影只收边。
  */
-export const ELEVATION = {
+export const ELEVATION: {
+  readonly overlay: {
+    readonly "web-dark": "0 10px 30px -6px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.45)";
+    readonly "web-light": "0 8px 24px -6px rgba(0, 0, 0, 0.14), 0 2px 6px -2px rgba(0, 0, 0, 0.1)";
+    readonly "mobile-dark": "0px 4px 16px rgba(0,0,0,0.4)";
+    readonly "mobile-light": "0px 4px 16px rgba(0,0,0,0.1)";
+  };
+  readonly modal: {
+    readonly "web-dark": "0 24px 70px -12px rgba(0, 0, 0, 0.55), 0 8px 22px -8px rgba(0, 0, 0, 0.4)";
+    readonly "web-light": "0 24px 70px -18px rgba(0, 0, 0, 0.22)";
+    readonly "mobile-dark": "none";
+    readonly "mobile-light": "0px -2px 24px rgba(0,0,0,0.12)";
+  };
+  readonly "card-hover": {
+    readonly "web-dark": "none";
+    readonly "web-light": "0 6px 18px rgba(20, 40, 35, 0.1)";
+    readonly "mobile-dark": Absent;
+    readonly "mobile-light": Absent;
+  };
+} = {
   overlay: {
     "web-dark": "0 10px 30px -6px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.45)",
     "web-light": "0 8px 24px -6px rgba(0, 0, 0, 0.14), 0 2px 6px -2px rgba(0, 0, 0, 0.1)",
@@ -373,7 +501,7 @@ export const ELEVATION = {
   },
 } as const satisfies Readonly<Record<string, ModeValues>>;
 
-export const ELEVATION_USAGE = {
+export const ELEVATION_USAGE: Readonly<Record<keyof typeof ELEVATION, string>> = {
   overlay: "Popover, dropdown, tooltip, toast.",
   modal: "Dialog, sheet. One step above overlay.",
   "card-hover": "Card hover. Web dark relies on the card-hover surface lift instead.",

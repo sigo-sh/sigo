@@ -157,7 +157,16 @@ export async function callCoreDocument(
   method: "doc.get" | "doc.set",
   params: { name: string } | { name: string; version: number; value: object },
   signal: AbortSignal,
-) {
+): Promise<
+  | {
+      readonly kind: "result";
+      readonly value: unknown;
+    }
+  | {
+      readonly kind: "conflict";
+      readonly value?: never;
+    }
+> {
   const socket = createConnection({
     path,
     signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
@@ -189,7 +198,12 @@ type Grid = { cols: number; rows: number };
 type ViewerCommand = { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
 type SendViewerCommand = (command: ViewerCommand) => boolean;
 
-export function observeCore(path: string, coreId: string, address: string, signal: AbortSignal) {
+export function observeCore(
+  path: string,
+  coreId: string,
+  address: string,
+  signal: AbortSignal,
+): AsyncGenerator<CoreObserveEvent> {
   return readViewer(path, coreId, address, signal);
 }
 
@@ -199,7 +213,10 @@ export async function openActiveCore(
   address: string,
   grid: Grid,
   signal: AbortSignal,
-) {
+): Promise<{
+  send: SendViewerCommand;
+  closed: Promise<void | undefined>;
+}> {
   let send: SendViewerCommand | undefined;
   const viewer = readViewer(path, coreId, address, signal, {
     grid,

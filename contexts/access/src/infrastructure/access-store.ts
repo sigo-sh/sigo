@@ -3,7 +3,7 @@ import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-export const SESSION_LIFETIME_SECONDS = 8 * 60 * 60;
+export const SESSION_LIFETIME_SECONDS: number = 8 * 60 * 60;
 const INVITATION_LIFETIME_MS = 10 * 60 * 1000;
 
 export function newToken(): string {

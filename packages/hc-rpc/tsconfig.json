@@ -1,10 +1,10 @@
 {
   "extends": "@herdbeat/typescript-config/base.json",
   "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist",
-    "declaration": true,
-    "types": ["node"]
+    "types": ["node"],
+    "isolatedDeclarations": true,
+    "noEmit": true,
+    "declaration": true
   },
-  "include": ["src"]
+  "include": ["src", "tsdown.config.ts"]
 }

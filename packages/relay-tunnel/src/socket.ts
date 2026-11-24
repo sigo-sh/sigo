@@ -41,7 +41,7 @@ export class TunnelSocket {
     if (signal.aborted) this.close();
   }
 
-  async read(signal?: AbortSignal) {
+  async read(signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
     // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- frames、closed 由 socket 事件回调在 await 期间修改。
     while (!this.frames.length && !this.closed && !signal?.aborted) {
       let resume: (() => void) | undefined;
@@ -60,7 +60,7 @@ export class TunnelSocket {
     return new Uint8Array(frame);
   }
 
-  async send(frame: Uint8Array<ArrayBuffer>, signal: AbortSignal) {
+  async send(frame: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<void> {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(TUNNEL_TIMEOUT_MS)]);
     while (this.socket.bufferedAmount > MAX_TUNNEL_FRAME && !this.closed) {
       timeout.throwIfAborted();
@@ -71,14 +71,14 @@ export class TunnelSocket {
     this.socket.send(frame);
   }
 
-  close() {
+  close(): void {
     this.closed = true;
     if (this.socket.readyState < WebSocket.CLOSING) this.socket.close();
     this.wake?.();
   }
 }
 
-export function waitForTunnel(socket: WebSocket, signal: AbortSignal) {
+export function waitForTunnel(socket: WebSocket, signal: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const listening = new AbortController();
     function cleanup() {

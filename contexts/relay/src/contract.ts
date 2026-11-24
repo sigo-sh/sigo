@@ -3,7 +3,7 @@ export const MAX_TUNNELS = 64;
 export const MAX_RELAY_REQUEST_BODY = 4096;
 export { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "@herdbeat/relay-tunnel/limits";
 export const TUNNEL_HEARTBEAT_MS = 10_000;
-export const TUNNEL_IDLE_MS = 3 * TUNNEL_HEARTBEAT_MS;
+export const TUNNEL_IDLE_MS: number = 3 * TUNNEL_HEARTBEAT_MS;
 export const responseFrame = {
   headers: 1,
   data: 2,
@@ -37,7 +37,7 @@ export function isEnvironmentKey(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{87}$/.test(value);
 }
 
-export function readRelayOrigin(value: string | null | undefined) {
+export function readRelayOrigin(value: string | null | undefined): URL | undefined {
   if (!value) return;
   try {
     const url = new URL(value);
@@ -56,7 +56,7 @@ export function readRelayOrigin(value: string | null | undefined) {
   }
 }
 
-export function relaySocketUrl(origin: URL, path: string) {
+export function relaySocketUrl(origin: URL, path: string): URL {
   const url = new URL(path, origin);
   url.protocol = origin.protocol === "https:" ? "wss:" : "ws:";
   return url;

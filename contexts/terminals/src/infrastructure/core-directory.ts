@@ -1,4 +1,4 @@
-import type { CoreSessions } from "@herdbeat/environment/server";
+import type { CoreSession, CoreSessions } from "@herdbeat/environment/server";
 
 import {
   coreDirectorySchema,
@@ -32,7 +32,7 @@ export async function findLiveTerminal(
   environmentId: string,
   reference: TerminalReference,
   signal: AbortSignal,
-) {
+): Promise<CoreSession> {
   if (reference.environmentId !== environmentId) throw new TerminalUnavailable();
   const core = await coreSessions.find(reference.coreId, signal);
   if (!core) throw new TerminalUnavailable();
@@ -48,7 +48,7 @@ export async function* observeTerminal(
   environmentId: string,
   reference: TerminalReference,
   signal: AbortSignal,
-) {
+): ReturnType<CoreSession["observe"]> {
   const core = await findLiveTerminal(coreSessions, environmentId, reference, signal);
   let attached = false;
   for await (const event of core.observe(reference.address, signal)) {

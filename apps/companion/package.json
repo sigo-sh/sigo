@@ -7,7 +7,7 @@
     "./workbench": "./dist/http.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsdown",
     "types:check": "tsc --noEmit",
     "start": "node dist/main.js",
     "invite": "node dist/main.js invite",

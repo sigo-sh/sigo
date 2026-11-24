@@ -11,7 +11,7 @@ description: 评估并准备 Herdbeat 桌面（Electron）安装包、macOS dmg�
 
 | 项目                 | 现状         | 证据                                                                                                               |
 | -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
-| TypeScript 编译      | 可用         | `apps/desktop/package.json` 的 `build: tsc`                                                                        |
+| TypeScript 编译      | 可用         | `apps/desktop/package.json` 的 `build: tsdown`（main.js 为 ESM，preload.cjs 为 CommonJS；依赖不打包，运行时从 node_modules 解析） |
 | 本地启动             | 可用         | `electron .` 读取 `dist/main.js`，渲染层解析 `@herdbeat/web/assets`                                                |
 | 打包器               | **没有**     | 依赖里没有 electron-builder/electron-forge；`pnpm exec electron-builder` 报 `Command "electron-builder" not found` |
 | 打包配置             | **没有**     | 无 `build` 段、无 `files`/`extraResources`/`asar` 配置、无 `electron-builder.yml`                                  |

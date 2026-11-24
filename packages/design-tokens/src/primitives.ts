@@ -41,7 +41,13 @@ export function foregroundWash(percent: number): string {
  * web dark 四级不透明面：bg .13 < card .18 < modal .22 < popover .25。
  * border = fill 叠 card 的明度。
  */
-export const WEB_DARK_SURFACES = {
+export const WEB_DARK_SURFACES: {
+  readonly background: string;
+  readonly card: string;
+  readonly modal: string;
+  readonly popover: string;
+  readonly border: string;
+} = {
   background: tinted(0.13, SURFACE_CHROMA),
   card: tinted(0.18, SURFACE_CHROMA),
   modal: tinted(0.22, SURFACE_CHROMA),
@@ -94,7 +100,10 @@ export const MOBILE_FILLS = {
  */
 export const CHART_HUES = [250, 55, 90, 25, 150] as const;
 
-export const CHART_RAMP = {
+export const CHART_RAMP: {
+  readonly light: readonly [string, string, string, string, string];
+  readonly dark: readonly [string, string, string, string, string];
+} = {
   light: [
     oklch(0.58, 0.15, 250),
     oklch(0.625, 0.15, 55),
@@ -112,7 +121,24 @@ export const CHART_RAMP = {
 } as const;
 
 /** 状态色（非交易语义提示），对白底 / 深底过 AA。 */
-export const STATUS = {
+export const STATUS: {
+  readonly success: {
+    readonly light: string;
+    readonly dark: string;
+  };
+  readonly warning: {
+    readonly light: string;
+    readonly dark: string;
+  };
+  readonly info: {
+    readonly light: string;
+    readonly dark: string;
+  };
+  readonly destructive: {
+    readonly light: string;
+    readonly dark: string;
+  };
+} = {
   success: { light: oklch(0.48, 0.121, 154), dark: oklch(0.6776, 0.1593, 153.93) },
   warning: { light: oklch(0.447, 0.11, 55), dark: oklch(0.7573, 0.1671, 54.84) },
   info: { light: oklch(0.54, 0.102, 225), dark: oklch(0.78, 0.12, 225) },

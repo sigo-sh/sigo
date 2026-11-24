@@ -5,7 +5,10 @@ import { encodeEnvironmentKey } from "@herdbeat/relay-tunnel";
 
 const algorithm = { name: "ECDSA", namedCurve: "P-256" };
 
-export async function loadRelayIdentity(directory: string) {
+export async function loadRelayIdentity(directory: string): Promise<{
+  publicKey: string;
+  signingKey: CryptoKey;
+}> {
   const generated = await crypto.subtle.generateKey(algorithm, true, ["sign", "verify"]);
   const privateKey = await crypto.subtle.exportKey("pkcs8", generated.privateKey);
   const publicKey = await crypto.subtle.exportKey("raw", generated.publicKey);

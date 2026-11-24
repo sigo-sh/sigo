@@ -78,7 +78,67 @@ function chart(index: 0 | 1 | 2 | 3 | 4, usage: string): ColorToken {
   };
 }
 
-export const COLOR_TOKENS = {
+/** 语义色 token 名，也是 web 的 CSS 变量名 `--<name>`。 */
+export type ColorTokenName =
+  | "background"
+  | "foreground"
+  | "card"
+  | "card-foreground"
+  | "popover"
+  | "popover-foreground"
+  | "primary"
+  | "primary-foreground"
+  | "primary-dim"
+  | "muted-foreground"
+  | "destructive"
+  | "destructive-foreground"
+  | "border"
+  | "input"
+  | "ring"
+  | "input-well-edge"
+  | "input-well-edge-focus"
+  | "control-edge"
+  | "modal"
+  | "scrollbar-thumb"
+  | "scrollbar-thumb-hover"
+  | "chart-1"
+  | "chart-2"
+  | "chart-3"
+  | "chart-4"
+  | "chart-5"
+  | "sidebar"
+  | "sidebar-foreground"
+  | "sidebar-primary"
+  | "sidebar-primary-foreground"
+  | "sidebar-accent"
+  | "sidebar-accent-foreground"
+  | "sidebar-border"
+  | "sidebar-ring"
+  | "tooltip"
+  | "tooltip-foreground"
+  | "success"
+  | "warning"
+  | "info"
+  | "chart-cursor-fill"
+  | "card-edge"
+  | "overlay-ring"
+  | "overlay-border"
+  | "fill"
+  | "fill-2"
+  | "fill-3"
+  | "chip"
+  | "float"
+  | "hair"
+  | "text-3"
+  | "disabled-text"
+  | "scrim"
+  | "switch-track-off"
+  | "switch-track-on"
+  | "switch-thumb-off"
+  | "chart-grid"
+  | "chart-axis-text";
+
+export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   background: {
     usage:
       "Page canvas, the lowest surface. Web dark is a violet-tinted near-black; web light is a grey ground under white cards. Mobile follows the screen type.",
@@ -383,6 +443,4 @@ export const COLOR_TOKENS = {
     usage: "Chart price and time axis labels on background.",
     values: all(ref("muted-foreground"), ref("muted-foreground"), "#97979e", "#666666"),
   },
-} as const satisfies Readonly<Record<string, ColorToken>>;
-
-export type ColorTokenName = keyof typeof COLOR_TOKENS;
+};

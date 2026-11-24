@@ -20,7 +20,15 @@ export type CubicBezier = readonly [x1: number, y1: number, x2: number, y2: numb
 
 const ms = (value: number): Duration => ({ value, unit: "ms" });
 
-export const MOTION_DURATION = {
+export const MOTION_DURATION: {
+  readonly instant: Duration;
+  readonly fast: Duration;
+  readonly base: Duration;
+  readonly moderate: Duration;
+  readonly slow: Duration;
+  readonly surface: Duration;
+  readonly pulse: Duration;
+} = {
   instant: ms(100),
   fast: ms(150),
   base: ms(200),
@@ -30,7 +38,7 @@ export const MOTION_DURATION = {
   pulse: ms(2000),
 } as const satisfies Readonly<Record<string, Duration>>;
 
-export const MOTION_DURATION_USAGE = {
+export const MOTION_DURATION_USAGE: Readonly<Record<keyof typeof MOTION_DURATION, string>> = {
   instant: "Cross-fades the eye should barely notice (remote logo swap, hover tint).",
   fast: "Small fades and press feedback: content fade, popover content.",
   base: "Default for small elements: indicators, chevrons, expand/collapse of a row, label float.",
@@ -40,7 +48,18 @@ export const MOTION_DURATION_USAGE = {
   pulse: "One cycle of an infinite loop (skeleton breathing). Not for state changes.",
 } as const satisfies Readonly<Record<keyof typeof MOTION_DURATION, string>>;
 
-export const MOTION_EASING = {
+export const MOTION_EASING: {
+  /** 元素留在屏上、只是换状态（Tailwind 默认 `ease-in-out` 同值）。 */
+  readonly standard: readonly [0.4, 0, 0.2, 1];
+  /** 进场 / 展开：快出、软停（CSS `ease-out` 与 motion `"easeOut"` 同值）。 */
+  readonly enter: readonly [0, 0, 0.58, 1];
+  /** 退场 / 收起：慢起、快走（CSS `ease-in`）。 */
+  readonly exit: readonly [0.42, 0, 1, 1];
+  /** 强调进场：比 `enter` 更早到位，给浮动 label、滑块这类要「立刻跟手」的位移。 */
+  readonly emphasized: readonly [0.22, 0.7, 0.24, 1];
+  /** 循环呼吸（Tailwind `animate-pulse` 原值）。 */
+  readonly pulse: readonly [0.4, 0, 0.6, 1];
+} = {
   /** 元素留在屏上、只是换状态（Tailwind 默认 `ease-in-out` 同值）。 */
   standard: [0.4, 0, 0.2, 1],
   /** 进场 / 展开：快出、软停（CSS `ease-out` 与 motion `"easeOut"` 同值）。 */
@@ -53,7 +72,7 @@ export const MOTION_EASING = {
   pulse: [0.4, 0, 0.6, 1],
 } as const satisfies Readonly<Record<string, CubicBezier>>;
 
-export const MOTION_EASING_USAGE = {
+export const MOTION_EASING_USAGE: Readonly<Record<keyof typeof MOTION_EASING, string>> = {
   standard: "State change of an element that stays on screen (color, position within its track).",
   enter: "Elements appearing or expanding.",
   exit: "Elements leaving or collapsing.",
@@ -69,11 +88,18 @@ export interface Spring {
 }
 
 /** motion（web）的物理弹簧档；可被打断的位移（拨动切换器）用弹簧，不用时长 + 缓动。 */
-export const MOTION_SPRING = {
+export const MOTION_SPRING: {
+  /** 阻尼比 ≈ 0.88，过冲约 0.3%（肉眼不可见）、约 250ms 结算——对应 mobile `moderate` + `emphasized`。 */
+  readonly snappy: {
+    readonly stiffness: 400;
+    readonly damping: 35;
+    readonly mass: 1;
+  };
+} = {
   /** 阻尼比 ≈ 0.88，过冲约 0.3%（肉眼不可见）、约 250ms 结算——对应 mobile `moderate` + `emphasized`。 */
   snappy: { stiffness: 400, damping: 35, mass: 1 },
 } as const satisfies Readonly<Record<string, Spring>>;
 
-export const MOTION_SPRING_USAGE = {
+export const MOTION_SPRING_USAGE: Readonly<Record<keyof typeof MOTION_SPRING, string>> = {
   snappy: "Interruptible slides on web: buy/sell pill, segmented indicator.",
 } as const satisfies Readonly<Record<keyof typeof MOTION_SPRING, string>>;

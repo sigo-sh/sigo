@@ -1,7 +1,106 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  SQLiteColumn,
+  sqliteTable,
+  text,
+  type SQLiteTableWithColumns,
+} from "drizzle-orm/sqlite-core";
 
 // 列名显式写 snake_case，运行时与 drizzle-kit 都不依赖 casing 配置。
-export const environmentLinks = sqliteTable(
+export const environmentLinks: SQLiteTableWithColumns<{
+  name: "environment_links";
+  schema: undefined;
+  columns: {
+    environmentId: SQLiteColumn<
+      {
+        name: "environment_id";
+        tableName: "environment_links";
+        dataType: "string";
+        columnType: "SQLiteText";
+        data: string;
+        driverParam: string;
+        notNull: true;
+        hasDefault: false;
+        isPrimaryKey: true;
+        isAutoincrement: false;
+        hasRuntimeDefault: false;
+        enumValues: [string, ...string[]];
+        baseColumn: never;
+        identity: undefined;
+        generated: undefined;
+      },
+      {},
+      {
+        length: number | undefined;
+      }
+    >;
+    accountId: SQLiteColumn<
+      {
+        name: "account_id";
+        tableName: "environment_links";
+        dataType: "string";
+        columnType: "SQLiteText";
+        data: string;
+        driverParam: string;
+        notNull: true;
+        hasDefault: false;
+        isPrimaryKey: false;
+        isAutoincrement: false;
+        hasRuntimeDefault: false;
+        enumValues: [string, ...string[]];
+        baseColumn: never;
+        identity: undefined;
+        generated: undefined;
+      },
+      {},
+      {
+        length: number | undefined;
+      }
+    >;
+    publicKey: SQLiteColumn<
+      {
+        name: "public_key";
+        tableName: "environment_links";
+        dataType: "string";
+        columnType: "SQLiteText";
+        data: string;
+        driverParam: string;
+        notNull: true;
+        hasDefault: false;
+        isPrimaryKey: false;
+        isAutoincrement: false;
+        hasRuntimeDefault: false;
+        enumValues: [string, ...string[]];
+        baseColumn: never;
+        identity: undefined;
+        generated: undefined;
+      },
+      {},
+      {
+        length: number | undefined;
+      }
+    >;
+    linkedAt: SQLiteColumn<{
+      name: "linked_at";
+      tableName: "environment_links";
+      dataType: "date";
+      columnType: "SQLiteTimestamp";
+      data: Date;
+      driverParam: number;
+      notNull: true;
+      hasDefault: false;
+      isPrimaryKey: false;
+      isAutoincrement: false;
+      hasRuntimeDefault: false;
+      enumValues: undefined;
+      baseColumn: never;
+      identity: undefined;
+      generated: undefined;
+    }>;
+  };
+  dialect: "sqlite";
+}> = sqliteTable(
   "environment_links",
   {
     environmentId: text("environment_id").primaryKey(),

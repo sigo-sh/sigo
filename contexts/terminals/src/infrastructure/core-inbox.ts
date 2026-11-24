@@ -32,7 +32,32 @@ export async function readInbox(
   coreSessions: CoreSessions,
   environmentId: string,
   signal?: AbortSignal,
-) {
+): Promise<{
+  entries: (
+    | {
+        request: {
+          reference: {
+            environmentId: string;
+            coreId: string;
+            address: string;
+          };
+          createdAt: number;
+          turn: number;
+          blockedAt: number;
+        };
+        title: string;
+      }
+    | {
+        terminal: {
+          environmentId: string;
+          coreId: string;
+          address: string;
+        };
+        title: string;
+      }
+  )[];
+  resolve(target: InboxRequest | TerminalReference): InboxResolution;
+}> {
   const entries: TerminalInbox["entries"] = [];
   const liveTerminals = new Map<string, Map<string, InboxTerminal>>();
   for (const { coreId, directory } of await coreSessions.list(signal)) {

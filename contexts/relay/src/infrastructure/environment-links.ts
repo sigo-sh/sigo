@@ -16,7 +16,7 @@ export type LinkResult = "linked" | "different_key" | "quota_reached";
 export async function linkEnvironment(
   db: RelayDatabase,
   input: { accountId: string; environmentId: string; publicKey: string },
-  now = new Date(),
+  now: Date = new Date(),
 ): Promise<LinkResult> {
   const { accountId, environmentId, publicKey } = input;
   const quota = db

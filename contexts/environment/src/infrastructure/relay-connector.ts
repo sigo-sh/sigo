@@ -81,7 +81,7 @@ function requestLocalApi(
   });
 }
 
-export async function runRelayConnector(options: Options, signal: AbortSignal) {
+export async function runRelayConnector(options: Options, signal: AbortSignal): Promise<void> {
   const { relay, connectorKey, environmentId, identity, local } = options;
   const path = relayEnvironmentPath(environmentId);
   const accessCookie = accessSessionCookie(local.origin);
