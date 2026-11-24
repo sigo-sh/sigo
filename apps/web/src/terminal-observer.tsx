@@ -17,6 +17,7 @@ import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
 import { takeTerminalControl, terminalEvents } from "./environment-api.js";
 import { TerminalReply } from "./terminal-reply.js";
+import { Alert, AlertDescription, Button } from "./ui/index.js";
 import { terminalHref } from "@herdbeat/terminals/contract";
 import { environmentHref, remoteEnvironment } from "./relay-route.js";
 import {
@@ -428,28 +429,38 @@ export function TerminalObserver({
               : "Read only"}
       </p>
       {status === "unavailable" && (
-        <p role="alert">This terminal link is unavailable.</p>
+        <Alert variant="destructive">
+          <AlertDescription>This terminal link is unavailable.</AlertDescription>
+        </Alert>
       )}
-      {status === "closed" && <p role="alert">The terminal stream ended.</p>}
+      {status === "closed" && (
+        <Alert variant="destructive">
+          <AlertDescription>The terminal stream ended.</AlertDescription>
+        </Alert>
+      )}
       {status === "error" && (
-        <p role="alert">
-          Could not open this terminal. Check the environment and try again.
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>
+            Could not open this terminal. Check the environment and try again.
+          </AlertDescription>
+        </Alert>
       )}
       {(status === "closed" || status === "error") && (
-        <button type="button" className="secondary" onClick={retry}>
+        <Button type="button" variant="secondary" onClick={retry}>
           Reconnect viewer
-        </button>
+        </Button>
       )}
       {status === "viewing" && (
         <div className="terminal-control">
-          <button
+          <Button
             type="button"
+            variant="primary"
             onClick={() => void takeControl()}
             disabled={writable || taking}
+            loading={taking}
           >
-            {taking ? "Taking control…" : "Take control"}
-          </button>
+            Take control
+          </Button>
           {!viewportKey && <p>{terminalControlScope}</p>}
           {writable && (
             <p id={keyboardHelpId}>
@@ -459,7 +470,11 @@ export function TerminalObserver({
           )}
         </div>
       )}
-      {operationError && <p role="alert">{operationError}</p>}
+      {operationError && (
+        <Alert variant="destructive">
+          <AlertDescription>{operationError}</AlertDescription>
+        </Alert>
+      )}
       {fontKey && status === "viewing" && (
         <label className="pane-font">
           Font size

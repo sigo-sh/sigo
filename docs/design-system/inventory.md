@@ -1,0 +1,335 @@
+# Berth 通用组件迁移清单（HERD-13）
+
+源仓库：`/Users/leen/repos/github/berth`
+源提交：`818b2e903ff94726182b143463e26e44b62ee5e1`（2026-11-23）
+盘点日期：2026-11-24
+本清单由 HERD-14 建立；后续子票逐项更新「结果」列，HERD-22 做完整性核对。
+
+## 结果图例
+
+| 结果 | 含义 |
+| --- | --- |
+| `已迁入` | 已进入 Herdbeat，现有界面实际使用 |
+| `HERD-15` | mobile 升级与首批跨平台控件 |
+| `HERD-16` | web 表单与输入组件 |
+| `HERD-17` | web 导航、反馈与浮层组件 |
+| `HERD-18` | web 数据展示与复杂组件 |
+| `HERD-19` | mobile 表单与输入组件 |
+| `HERD-20` | mobile 导航、反馈与浮层组件 |
+| `HERD-21` | mobile 数据展示与复杂组件 |
+| `排除` | 不迁入，原因见「排除项」 |
+
+成熟度取自源仓库状态：`stable` = 正常维护；`legacy` = 源注释明确为旧版式；`experimental` = 平台新能力或实验接口；`app-specific` = 与 Berth 应用装配绑定。源仓库没有标 `@deprecated` 的通用组件。
+
+## 迁移落点
+
+- 设计基础：`packages/design-tokens`（React-free）。
+- web 组件：`apps/web/src/ui`（Web 客户端壳）。
+- mobile 组件：后续落在 `apps/mobile/src/ui`（Mobile 客户端壳，HERD-15 建立）。
+
+`packages/` 在 Herdbeat 禁止 React；因此 web / mobile 组件库各自留在客户端壳内，跨端只共享 React-free 的 token 与类型契约。
+
+## web 组件
+
+来源：`berth/packages/uikit/src`。下表按源文件逐项列出生产组件；`*.card.tsx` 是 Storybook / Gallery 展示卡，不是组件，统一排除。
+
+| 组件 | 层 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
+| --- | --- | --- | --- | --- | --- |
+| accordion | ui | stable | 通用 | Radix | HERD-17 |
+| alert | ui | stable | 通用 | Radix 无；lucide `XIcon` | 已迁入 |
+| alert-dialog | ui | stable | 通用 | Radix | HERD-17 |
+| aspect-ratio | ui | stable | 通用 | Radix | HERD-18 |
+| asset-avatar | ui | stable | 业务 | 资产符号与涨跌配色 | 排除 |
+| auto-height | ui | stable | 通用 | React 测量 | HERD-18 |
+| avatar | ui | stable | 通用 | Radix | HERD-18 |
+| badge | ui | stable | 通用 | CVA、Radix Slot | 已迁入 |
+| breadcrumb | ui | stable | 通用 | Radix Slot | HERD-17 |
+| button | ui | stable | 通用 | CVA、Radix Slot、token 词表 | 已迁入 |
+| button-group | ui | stable | 通用 | CVA、Slot | HERD-17 |
+| buy-sell-button | ui | stable | 业务 | 涨跌色与交易动作 | 排除 |
+| calendar | ui | stable | 通用 | react-day-picker | HERD-16 |
+| card | ui | stable | 通用 | Radix Slot（`asChild`） | 已迁入 |
+| carousel | ui | stable | 通用 | embla-carousel | HERD-18 |
+| chart | ui | stable | 通用 | recharts 容器 | HERD-18 |
+| checkbox | ui | stable | 通用 | Radix | HERD-16 |
+| collapsible | ui | stable | 通用 | Radix | HERD-17 |
+| command | ui | stable | 通用 | cmdk、Dialog | HERD-17 |
+| context-menu | ui | stable | 通用 | Radix | HERD-17 |
+| date-picker | ui | stable | 通用 | Calendar + Popover | HERD-16 |
+| dialog | ui | stable | 通用 | Radix | HERD-17 |
+| direction | ui | app-specific | 应用装配 | i18n / RTL provider | 排除 |
+| drawer | ui | stable | 通用 | vaul | HERD-17 |
+| dropdown-menu | ui | stable | 通用 | Radix | HERD-17 |
+| empty | ui | stable | 通用 | 纯展示 | HERD-18 |
+| field | ui | stable | 通用 | 表单组合件 | HERD-16 |
+| flat | ui | legacy | 通用 | 旧版扁平静排封装 | HERD-18 |
+| form | ui | stable | 通用 | react-hook-form | HERD-16 |
+| hold-button | ui | stable | 业务耦合 | 依赖 `@sigla/trade-settings` 长按确认 | 排除；通用长按交互可在 HERD-16 重写 |
+| hover-card | ui | stable | 通用 | Radix | HERD-17 |
+| icon | ui | stable | 通用 | lucide | HERD-18 |
+| input | ui | stable | 通用 | CVA、输入井 token | 已迁入 |
+| input-group | ui | stable | 通用 | 输入组合件 | HERD-16 |
+| input-otp | ui | stable | 通用 | input-otp | HERD-16 |
+| item | ui | stable | 通用 | 纯展示 | HERD-18 |
+| kbd | ui | stable | 通用 | 纯展示 | HERD-17 |
+| label | ui | stable | 通用 | Radix | 已迁入 |
+| locale-provider | ui | app-specific | 应用装配 | i18n 文案注入 | 排除 |
+| logo-loading | ui | app-specific | 品牌 | Sigla Depth Bars 动画 | 排除；Herdbeat 需要自己的品牌加载件 |
+| menubar | ui | stable | 通用 | Radix | HERD-17 |
+| native-select | ui | stable | 通用 | 原生 select 封装 | HERD-16 |
+| navigation-menu | ui | stable | 通用 | Radix | HERD-17 |
+| number-field | ui | stable | 通用 | 数字输入、步进 | HERD-16 |
+| pagination | ui | stable | 通用 | 导航组合件 | HERD-17 |
+| popover | ui | stable | 通用 | Radix | HERD-17 |
+| portal-container | ui | stable | 通用 | 浮层挂载点 | HERD-17 |
+| progress | ui | stable | 通用 | Radix | HERD-18 |
+| radio-group | ui | stable | 通用 | Radix | HERD-16 |
+| resizable | ui | stable | 通用 | react-resizable-panels | HERD-18 |
+| scroll-area | ui | stable | 通用 | Radix | HERD-18 |
+| segmented-toggle-group | ui | stable | 通用 | 分段选择 | HERD-16 |
+| select | ui | stable | 通用 | Radix | HERD-16 |
+| separator | ui | stable | 通用 | Radix | 已迁入 |
+| sheet | ui | stable | 通用 | Radix Dialog | HERD-17 |
+| side-badge | ui | business | 业务 | BUY / SELL / LONG / SHORT | 排除 |
+| sidebar | ui | stable | 通用 | 导航组合件 | HERD-17 |
+| skeleton | ui | stable | 通用 | 纯展示 | 已迁入 |
+| slider | ui | stable | 通用 | Radix | HERD-16 |
+| sonner | ui | stable | 通用 | sonner | HERD-17 |
+| spinner | ui | stable | 通用 | lucide `Loader2Icon` | 已迁入 |
+| submit-toast | ui | stable | 通用 | sonner 生命周期原语 | HERD-17 |
+| switch | ui | stable | 通用 | Radix | HERD-16 |
+| tabs | ui | stable | 通用 | Radix | HERD-17 |
+| textarea | ui | stable | 通用 | 输入井 token | 已迁入 |
+| toggle | ui | stable | 通用 | Radix | HERD-16 |
+| toggle-group | ui | stable | 通用 | Radix | HERD-16 |
+| tooltip | ui | stable | 通用 | Radix | HERD-17 |
+
+### web patterns
+
+| 组件 | 层 | 成熟度 | 归属 | 依赖 | 结果 |
+| --- | --- | --- | --- | --- | --- |
+| data-table | patterns | stable | 通用 | TanStack Virtual、排序 | HERD-18 |
+| empty-state | patterns | stable | 通用 | 纯展示 | HERD-18 |
+| filter-bar | patterns | stable | 通用 | 表单控件 | HERD-18 |
+| list-row | patterns | stable | 通用 | 纯展示 | HERD-18 |
+| page-header | patterns | stable | 通用 | 纯展示 | HERD-18 |
+| panel | patterns | stable | 通用 | Card | HERD-18 |
+| settings | patterns | stable | 通用 | 表单控件 | HERD-18 |
+| stat-tile | patterns | stable | 通用 | 纯展示 | HERD-18 |
+| templates | patterns | stable | 展示卡 | Storybook 组合示例 | 排除（非组件） |
+
+### web chart / motion / hooks / lib
+
+| 项 | 层 | 成熟度 | 归属 | 依赖 | 结果 |
+| --- | --- | --- | --- | --- | --- |
+| area-chart | chart | stable | 通用 | recharts | HERD-18 |
+| bar-chart | chart | stable | 通用 | recharts | HERD-18 |
+| composed-chart | chart | stable | 通用 | recharts | HERD-18 |
+| line-chart | chart | stable | 通用 | recharts | HERD-18 |
+| ring-chart | chart | stable | 通用 | recharts | HERD-18 |
+| trend-chart | chart | stable | 通用 | recharts | HERD-18 |
+| chart theme | chart | stable | 通用 | token | HERD-18 |
+| motion | motion | stable | 通用 | `motion` 包、token | HERD-18 |
+| use-close-dialog-on-route-change | hooks | stable | 通用 | router | HERD-17 |
+| use-draggable | hooks | stable | 通用 | pointer | HERD-18 |
+| use-is-compact-viewport | hooks | stable | 通用 | matchMedia | HERD-18 |
+| use-media-query | hooks | stable | 通用 | matchMedia | HERD-18 |
+| use-mobile | hooks | stable | 通用 | matchMedia | HERD-18 |
+| use-resizable-height | hooks | stable | 通用 | pointer | HERD-18 |
+| use-resizable-width | hooks | stable | 通用 | pointer | HERD-18 |
+| csv | lib | stable | 通用 | `@sigla/shared-kernel` | HERD-18；去掉 Berth kernel 依赖 |
+| field-shell | lib | stable | 通用 | CVA、输入井 token | HERD-16 |
+| number-input | lib | stable | 通用 | 纯函数 | HERD-16 |
+| overlay-shell | lib | stable | 通用 | 浮层 | HERD-17 |
+| toast-layer | lib | stable | 通用 | sonner | HERD-17 |
+| utils（`cn`） | lib | stable | 通用 | clsx、tailwind-merge | 已迁入 |
+
+### web 未迁移样式与资源
+
+| 项 | 说明 | 结果 |
+| --- | --- | --- |
+| `styles/theme.css` | token 生成产物 | 已由 `packages/design-tokens` 重新生成 |
+| `styles/base.css` | autofill 与品牌 keyframes | autofill 已迁入；品牌 keyframes 排除 |
+| Storybook / Gallery 展示卡 | `*.card.tsx`、`stories/` | 排除（开发展示，不是产品组件） |
+
+## mobile 组件
+
+来源：`berth/apps/mobile/src/ui`。Berth 的单一公开入口是 `ui/index.ts`；下表按入口和层列出，未在入口导出的实现细节随组件一起迁移。
+
+### foundation
+
+| 项 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
+| --- | --- | --- | --- | --- |
+| hitTarget | stable | 通用 | 命中区，iOS/Android 共用 | HERD-15 |
+| radius | stable | 通用 | 圆角，iOS/Android 共用 | HERD-15 |
+| motionTokens | stable | 通用 | 动效 token，iOS/Android 共用 | HERD-15 |
+| toneClass | stable | 通用 | 文字 tone，iOS/Android 共用 | HERD-15 |
+| fixedColors | stable | 业务色板 | 奖牌 / 网络 / 币种 / 预测 | 排除；Herdbeat 无对应业务 |
+| liquidGlass | experimental | 平台适配 | iOS 26+ Liquid Glass | HERD-20；Android 需退化方案 |
+| iconName | experimental | 平台适配 | SF Symbols 映射 | HERD-20；Android 需退化方案 |
+| gallery-kit | stable | 开发工具 | 组件 Gallery | 排除（开发工具，不进产品） |
+| gallery | stable | 开发工具 | Gallery 页面 | 排除（开发工具，不进产品） |
+| testing | stable | 开发工具 | 测试替身 | 排除（开发工具，不进产品） |
+
+### primitives
+
+| 组件 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
+| --- | --- | --- | --- | --- |
+| Button | stable | 通用 | iOS 原生外观可选 | HERD-15 |
+| Card | stable | 通用 | NativeWind | HERD-15 |
+| Icon | stable | 通用 | iOS SF Symbols / Android Ionicons | HERD-15 |
+| Spinner | stable | 通用 | Reanimated | HERD-15 |
+| Tag | stable | 通用 | 纯展示 | HERD-15 |
+| Divider | stable | 通用 | 纯展示 | HERD-15 |
+| Skeleton | stable | 通用 | Reanimated 4 | HERD-15 |
+| SkeletonBlocks | stable | 通用 | Reanimated 4 | HERD-15 |
+| Input | stable | 通用 | 输入法 / 键盘 | HERD-19 |
+| Checkbox | stable | 通用 | 纯视觉 | HERD-19 |
+| Chip | stable | 通用 | 纯展示 | HERD-19 |
+| DropButton | stable | 通用 | 下拉触发 | HERD-19 |
+| FieldError | stable | 通用 | 错误文案 | HERD-19 |
+| PercentSlider | stable | 通用 | 手势 | HERD-19 |
+| Segmented | stable | 通用 | iOS 原生分段 / Android JS 退化 | HERD-19 |
+| TimePicker | stable | 通用 | iOS / Android 原生日期控件 | HERD-19 |
+| Toggle | stable | 通用 | iOS SwiftUI / Android JS | HERD-19 |
+| LineTabs | stable | 通用 | 横向手势 | HERD-20 |
+| PillTabs | stable | 通用 | 横向手势 | HERD-20 |
+| useLineTabsIndicator | stable | 通用 | 横向手势 | HERD-20 |
+| IconButton | stable | 通用 | Pressable | HERD-20 |
+| GlassIconButton | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
+| HeaderCapsuleButton | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
+| GlassBackdrop | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
+| Inset | stable | 通用 | 布局 | HERD-21 |
+| Row | stable | 通用 | 纯展示 | HERD-21 |
+| SectionTitle | stable | 通用 | 纯展示 | HERD-21 |
+| GridCell | stable | 通用 | 纯展示 | HERD-21 |
+| Stat | stable | 交易展示 | 只认 props | HERD-21（只取通用标签/数值部分） |
+| IconHero | stable | 通用 | 纯展示 | HERD-21 |
+| KeyedFadeIn | stable | 通用 | Reanimated entering | HERD-21 |
+| AreaCurve | stable | 通用 | SVG / 手势 | HERD-21 |
+| Sparkline | stable | 通用 | SVG / 手势 | HERD-21 |
+| ChartScrubLayer | stable | 通用 | 手势图层 | HERD-21 |
+| useChartScrubGesture | stable | 通用 | 手势图层 | HERD-21 |
+| CardButton | stable | 通用 | Pressable | HERD-21 |
+| CopyableAddress | stable | 通用 | 剪贴板 / toast | HERD-21 |
+| Blockie | stable | 通用 | 地址可视化 | HERD-21 |
+| QrCard | stable | 通用 | react-native-qrcode-styled | HERD-21 |
+| MarketListEmpty | stable | 行情命名 | 空态 | HERD-21（改名通用空态） |
+| SortControl | stable | 通用 | 列表排序 | HERD-21 |
+| SortHeader | stable | 通用 | 列表排序 | HERD-21 |
+| SortDirection | stable | 通用 | 列表排序类型 | HERD-21 |
+| NavIcons / TradeIcon | app-specific | 应用导航 | Berth 交易导航图标 | 排除；Herdbeat 用自己的导航图标 |
+| chart 原生依赖 | n/a | 通用 | react-native-svg | 随组件 |
+
+### patterns
+
+| 组件 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
+| --- | --- | --- | --- | --- |
+| Field / SearchField / TextareaField | stable | 通用 | 输入法、键盘避让 | HERD-19 |
+| HoldButton | stable | 通用交互 | 长按确认；去 Berth trade-settings | HERD-19 |
+| ActionMenu | stable | 通用 | iOS SwiftUI / Android ChoiceSheet 退化 | HERD-20 |
+| Menu | stable | 通用 | iOS SwiftUI / Android ChoiceSheet 退化 | HERD-20 |
+| ContextMenu | stable | 通用 | iOS SwiftUI / Android ChoiceSheet 退化 | HERD-20 |
+| ChoiceSheet | stable | 通用 | 单选 sheet | HERD-20 |
+| InfoSheet | stable | 通用 | TrueSheet | HERD-20 |
+| SheetHeader | stable | 通用 | TrueSheet | HERD-20 |
+| BackButton / Header | experimental | 通用 | iOS 原生导航 / Android 退化 | HERD-20 |
+| BottomActionBar | stable | 通用 | 安全区 | HERD-20 |
+| Callout | stable | 通用 | 纯展示 | HERD-20 |
+| StatePanel | stable | 通用 | 状态 | HERD-20 |
+| ErrorCard | stable | 通用 | 状态 | HERD-20 |
+| DegradedNotice | stable | 通用 | 状态 | HERD-20 |
+| RetryRow | stable | 通用 | 状态 | HERD-20 |
+| LoadingPanel | stable | 通用 | 状态 | HERD-20 |
+| EmptyState | stable | 通用 | 状态 | HERD-20 |
+| SkeletonList | stable | 通用 | 状态 | HERD-20 |
+| LoadMoreButton | stable | 通用 | 列表 | HERD-20 |
+| SettingsGroup | stable | 通用 | 布局 | HERD-20 |
+| SettingsRow | stable | 通用 | 布局 | HERD-20 |
+| SwipeTabs | stable | 通用 | pager-view | HERD-20 |
+| Bubble | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| ChatSurface | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| ChatComposer | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| DateDivider | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| TriggerPicker | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| MessageActions | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| ReactionBar | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| ReplyPreview / ReplyQuote | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| RichText | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+
+### infra
+
+| 组件 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
+| --- | --- | --- | --- | --- |
+| Screen | stable | 通用 | iOS 原生导航 / 屏型 | HERD-20 |
+| ContentScrollAnchor | stable | 通用 | iOS 原生导航 | HERD-20 |
+| DrawerEdgeHost | stable | 通用 | iOS 原生手势 | HERD-20 |
+| Sheet | stable | 通用 | TrueSheet；iOS / Android 原生差异 | HERD-20 |
+| useSheet | stable | 通用 | TrueSheet | HERD-20 |
+| useSheetWith | stable | 通用 | TrueSheet | HERD-20 |
+| useSheetBodyAlive | stable | 通用 | TrueSheet | HERD-20 |
+| SheetScrollView | stable | 通用 | TrueSheet | HERD-20 |
+| SheetFlashList | stable | 通用 | TrueSheet + FlashList | HERD-20 |
+| sheetBodyListMaxHeight | stable | 通用 | TrueSheet | HERD-20 |
+| FormScrollView | stable | 通用 | 键盘避让 | HERD-19 |
+| FlashList | stable | 通用 | @shopify/flash-list | HERD-21 |
+| SwipePager | stable | 通用 | RNGH / pager-view | HERD-21 |
+| SwipeActions | stable | 通用 | RNGH | HERD-21 |
+| PullRefreshControl | stable | 通用 | 刷新控件 | HERD-21 |
+| confirm-destructive（useConfirmDestructive） | stable | 通用 | 系统 ActionSheet / Alert | HERD-20 |
+| useCopy | stable | 通用 | expo-clipboard | HERD-21 |
+| useLongPressCopyAddress | business | 地址业务 | 账户地址复制 | 排除；通用长按复制可另提取 |
+| swift-ui-host | experimental | 平台适配 | @expo/ui，iOS 17+ | HERD-20；Android 退化 |
+
+### trading
+
+| 组件 | 成熟度 | 归属 | 平台差异 | 结果 |
+| --- | --- | --- | --- | --- |
+| ArrowPair | stable | 交易业务 | 涨跌方向 | 排除 |
+| CandlePreview | stable | 交易业务 | 涨跌配色预览 | 排除 |
+| ChangeBadge | stable | 交易业务 | 行情涨跌幅 | 排除 |
+| ChatAssetCard | stable | 交易业务 | 持仓 / 挂单 / 行情卡 | 排除 |
+| Coin | stable | 资产业务 | 币种图标 | 排除；通用资产头像可按需另建 |
+| SideToggle | stable | 交易业务 | 买卖方向 | 排除 |
+| SignedText | stable | 交易业务 | 盈亏 / 涨跌符号色 | 排除；通用带符号数值可在 HERD-21 重写 |
+| Stat | stable | 通用展示 | 标签 + 数值 | HERD-21（提取通用部分） |
+
+## 排除项与理由
+
+| 项 | 理由 |
+| --- | --- |
+| Berth 交易业务组件（buy-sell-button、side-badge、asset-avatar、hold-button、mobile trading 全组、chat-asset-card 等） | 携带 Berth 涨跌、资产、下单业务规则与命名，父票明确排除；只提取可复用交互 |
+| Berth 品牌资源（logo-loading、`sigla-wave` keyframes、share-card 色板） | Herdbeat 不能把 Berth 品牌标当自有品牌 |
+| locale-provider / direction / i18n 装配 | 与 Berth 应用装配和文案目录绑定；Herdbeat 目前没有同构 i18n 层 |
+| nav-icons / TradeIcon / fixedColors | Berth 导航与业务色板专属 |
+| Storybook / Gallery / `*.card.tsx` / `stories/` / gallery-kit | 开发展示与测试工具，不是产品组件 |
+| use-long-press-copy-address | 账户地址业务；通用长按复制可后续另建 |
+| 交易终端画布（ghostty-web / expo-libghostty） | 父票明确保留 Herdbeat 终端专用实现，不替换 |
+
+## 依赖版本与偏差
+
+| 依赖 | Berth | Herdbeat（本票后） | 偏差与处理 |
+| --- | --- | --- | --- |
+| React（web） | ^19.2.6 | ^19.2.0（锁到 19.3.x） | 主版本一致；小版本随 pnpm 解析，暂不强行对齐 |
+| Tailwind CSS | ^4.2.1 | ^4.2.1 | 一致 |
+| Radix UI | ^1.0.0（统一包） | ^1.0.0 | 一致 |
+| class-variance-authority / clsx / tailwind-merge | ^0.7.0 / ^2.1.1 / ^3.0.0 | 同左 | 一致 |
+| lucide-react | ^0.294.0 | ^1.78.0 | Berth 版本 peer 不支持 React 19；Herdbeat 用支持 19 的版本，图标 API 不变 |
+| Vite | ^8.0.0 | ^7.3.1 | 大版本差；Herdbeat 现有插件链在 7 上验证，升级另开任务 |
+| Expo | ~58.0.19 | ~57.0.33 | HERD-15 升级 |
+| React Native | 0.88.0 | 0.86.3 | HERD-15 升级 |
+| React（mobile） | 19.3.0 | 19.2.3 | HERD-15 随 Expo 升级 |
+| NativeWind / Reanimated / @expo/ui / TrueSheet / FlashList | 4.2.5 / 4.7.1 / 58.0.24 / 4.0.1 / 2.3.2 | 未安装 | HERD-15 引入并记录原生构建偏差 |
+| 字体（web） | Inter Variable（`@fontsource-variable/inter` 子集，源码内自带） | `@fontsource-variable/inter` ^5.3.0 | 与 Berth web 同字体、同 OFL 来源；mobile 的 Hanken Grotesk 留到 HERD-15 |
+
+## 验证记录（HERD-14）
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm tokens:check` | 通过：`theme.css` 与 token 源同步 |
+| `pnpm test:tokens` | 通过：11 项 token / 对比度 / 动效 / 生成物测试 |
+| `pnpm lint` | 通过：ESLint + 包边界 |
+| `pnpm types:check` | 通过：根与全部 workspace |
+| `pnpm test` | 通过：9 passed、2 skipped（桌面与真实 core 用例按环境跳过） |
+| 浏览器界面 | 配对、设备列表、终端目录、工作台、回复草稿改用迁入控件；证据见 `.scratch/herd-14/` |
+| iOS / Android | 本票未改动 mobile；HERD-15 起验证 |

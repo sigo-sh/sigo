@@ -1,0 +1,16 @@
+/**
+ * uikit 手写的非 token CSS：`packages/design-tokens/src/theme.css` 是生成产物，只装 token。
+ * 这里放选择器级规则与 keyframes，由 apps/web/src/styles.css 一并 import。
+ */
+
+/* autofill：文字/光标用前景色，底色透明（避免浏览器蓝底覆盖 token）。 */
+[data-slot="input-control"]:-webkit-autofill,
+[data-slot="input-control"]:-webkit-autofill:hover,
+[data-slot="input-control"]:-webkit-autofill:focus,
+[data-slot="input-control"]:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--color-foreground) !important;
+  caret-color: var(--color-foreground) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--input-autofill-bg, transparent) inset !important;
+  box-shadow: 0 0 0 1000px var(--input-autofill-bg, transparent) inset !important;
+  transition: background-color 5000s ease-in-out 0s;
+}

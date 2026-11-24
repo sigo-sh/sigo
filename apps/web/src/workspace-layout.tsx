@@ -11,6 +11,7 @@ import {
 } from "@herdbeat/layout/contract";
 import type { TerminalDirectory } from "@herdbeat/terminals/contract";
 import { useLayout } from "./layout-api.js";
+import { Button, Input, Label } from "./ui/index.js";
 import { TerminalObserver, terminalControlScope } from "./terminal-observer.js";
 
 type Core = TerminalDirectory["cores"][number];
@@ -142,14 +143,15 @@ function CoreLayout({
       {edit.isError && (
         <p role="alert">
           Could not confirm the layout change.{" "}
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
+            size="small"
             disabled={disabled}
             onClick={() => edit.variables && submit(edit.variables.intent)}
           >
             Retry change
-          </button>
+          </Button>
         </p>
       )}
       {edit.data?.obsolete && (
@@ -175,41 +177,45 @@ function CoreLayout({
                 ))}
               </select>
             </label>
-            <label>
-              Layout name
-              <input
+            <div className="grid w-56 gap-1">
+              <Label htmlFor="layout-name">Layout name</Label>
+              <Input
+                id="layout-name"
                 name="name"
                 maxLength={100}
                 required
                 disabled={!terminal}
               />
-            </label>
-            <button
+            </div>
+            <Button
               name="action"
               value="space"
               type="submit"
+              variant="primary"
               disabled={disabled || !terminal}
             >
               New space
-            </button>
+            </Button>
             {space && (
-              <button
+              <Button
                 name="action"
                 value="tab"
                 type="submit"
+                variant="secondary"
                 disabled={disabled || !terminal}
               >
                 New tab
-              </button>
+              </Button>
             )}
           </form>
           {spaces.length > 0 && (
             <nav className="layout-picker" aria-label="Spaces">
               {spaces.map(({ id, name }, index) => (
-                <button
+                <Button
                   key={id}
                   type="button"
-                  className="secondary"
+                  variant="secondary"
+                  size="small"
                   aria-pressed={id === space?.id}
                   onClick={() => {
                     select({ spaceId: id });
@@ -217,17 +223,18 @@ function CoreLayout({
                   }}
                 >
                   {name || `Space ${index + 1}`}
-                </button>
+                </Button>
               ))}
             </nav>
           )}
           {space && (
             <nav className="layout-picker" aria-label="Tabs">
               {space.tabs.map(({ id, name }, index) => (
-                <button
+                <Button
                   key={id}
                   type="button"
-                  className="secondary"
+                  variant="secondary"
+                  size="small"
                   aria-pressed={id === tab?.id}
                   onClick={() => {
                     select({ spaceId: space.id, tabId: id });
@@ -235,7 +242,7 @@ function CoreLayout({
                   }}
                 >
                   {name || `Tab ${index + 1}`}
-                </button>
+                </Button>
               ))}
             </nav>
           )}
@@ -270,41 +277,45 @@ function CoreLayout({
                 return (
                   <div className="layout-pane">
                     <div className="pane-actions">
-                      <button
+                      <Button
                         type="button"
-                        className="secondary"
+                        variant="secondary"
+                        size="small"
                         onClick={() => expand(expanded ? undefined : node.id)}
                       >
                         {expanded ? "Show all panes" : "Expand pane"}
-                      </button>
+                      </Button>
                       {node.type === "block" && (
                         <>
-                          <button
+                          <Button
                             type="button"
-                            className="secondary"
+                            variant="secondary"
+                            size="small"
                             disabled={disabled || !terminal}
                             onClick={() => split("right")}
                           >
                             Split right
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
-                            className="secondary"
+                            variant="secondary"
+                            size="small"
                             disabled={disabled || !terminal}
                             onClick={() => split("down")}
                           >
                             Split down
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
-                            className="secondary"
+                            variant="secondary"
+                            size="small"
                             disabled={disabled}
                             onClick={() =>
                               submit({ ...target, kind: "close-pane" })
                             }
                           >
                             Close pane
-                          </button>
+                          </Button>
                         </>
                       )}
                     </div>

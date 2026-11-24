@@ -1,6 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { isAccountKey, isRelayId } from "@herdbeat/relay/contract";
 import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  Label,
+} from "./ui/index.js";
+import {
   confirmEnvironmentKey,
   pinnedKey,
   relayHref,
@@ -28,23 +40,35 @@ export function ConfirmEnvironmentKey() {
     <>
       <header>Herdbeat</header>
       <main>
-        <section>
-          <h1>Environment key changed</h1>
-          <p>
-            Use the new key only if you received this connection link directly
-            from your Companion. You will need to pair again.
-          </p>
-          <button type="button" onClick={() => confirmEnvironmentKey(true)}>
-            Use new environment key
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => confirmEnvironmentKey(false)}
-          >
-            Keep saved key
-          </button>
-        </section>
+        <Card asChild>
+          <section>
+            <CardHeader>
+              <CardTitle>
+                <h1>Environment key changed</h1>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col items-start gap-3">
+              <p>
+                Use the new key only if you received this connection link
+                directly from your Companion. You will need to pair again.
+              </p>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => confirmEnvironmentKey(true)}
+              >
+                Use new environment key
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => confirmEnvironmentKey(false)}
+              >
+                Keep saved key
+              </Button>
+            </CardContent>
+          </section>
+        </Card>
       </main>
     </>
   );
@@ -98,45 +122,59 @@ export function RelayDirectory({ relay }: { relay: URL | undefined }) {
             Relay <code>{relay.host}</code>
           </p>
         )}
-        <section>
-          {relay ? (
-            <form onSubmit={find}>
-              <label htmlFor="account">Cloud account key</label>
-              <input
-                id="account"
-                name="account"
-                type="password"
-                required
-                autoComplete="off"
-              />
-              <button disabled={pending}>Find environments</button>
-            </form>
-          ) : (
-            <p role="alert">Open the connection link from your Companion.</p>
-          )}
-          {error && <p role="alert">{error}</p>}
-          {relay &&
-            entries &&
-            (entries.length ? (
-              <ul>
-                {entries.map(({ id, online }) => (
-                  <li key={id}>
-                    <code>{id}</code>
-                    {" · "}
-                    {online ? "Online" : "Offline"}
-                    {" · "}
-                    {pinnedKey(relay, id) ? (
-                      <a href={relayHref(relay, id)}>Open environment</a>
-                    ) : (
-                      "Open the connection link from your Companion to verify this environment."
-                    )}
-                  </li>
-                ))}
-              </ul>
+        <Card>
+          <CardContent>
+            {relay ? (
+              <form onSubmit={find}>
+                <Label htmlFor="account">Cloud account key</Label>
+                <Input
+                  id="account"
+                  name="account"
+                  type="password"
+                  required
+                  autoComplete="off"
+                />
+                <Button type="submit" variant="primary" loading={pending}>
+                  Find environments
+                </Button>
+              </form>
             ) : (
-              <p>No environments have connected to this account.</p>
-            ))}
-        </section>
+              <Alert variant="destructive">
+                <AlertDescription>
+                  Open the connection link from your Companion.
+                </AlertDescription>
+              </Alert>
+            )}
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            {relay &&
+              entries &&
+              (entries.length ? (
+                <ul>
+                  {entries.map(({ id, online }) => (
+                    <li key={id}>
+                      <code>{id}</code>
+                      {" · "}
+                      <Badge color={online ? "green" : "default"}>
+                        {online ? "Online" : "Offline"}
+                      </Badge>
+                      {" · "}
+                      {pinnedKey(relay, id) ? (
+                        <a href={relayHref(relay, id)}>Open environment</a>
+                      ) : (
+                        "Open the connection link from your Companion to verify this environment."
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No environments have connected to this account.</p>
+              ))}
+          </CardContent>
+        </Card>
       </main>
     </>
   );

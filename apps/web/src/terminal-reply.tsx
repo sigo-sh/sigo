@@ -6,6 +6,7 @@ import {
   type SetStateAction,
 } from "react";
 import { MAX_TERMINAL_INPUT_BYTES } from "@herdbeat/terminals/contract";
+import { Button, Label, Textarea } from "./ui/index.js";
 import type { CommandResult } from "./viewer-commands.js";
 
 // 每个 UTF-16 单元最多占 3 个 UTF-8 字节，额外预留一个回车。
@@ -46,8 +47,8 @@ export function TerminalReply({
         if (!composing.current) void send();
       }}
     >
-      <label htmlFor={draftId}>Reply draft</label>
-      <textarea
+      <Label htmlFor={draftId}>Reply draft</Label>
+      <Textarea
         id={draftId}
         rows={3}
         maxLength={MAX_DRAFT_LENGTH}
@@ -78,13 +79,13 @@ export function TerminalReply({
           }
         }}
       />
-      <button
+      <Button
         type="submit"
-        className="secondary"
+        variant="primary"
         disabled={!writable || !draft || sending}
       >
         Send reply
-      </button>
+      </Button>
     </form>
   );
 }
