@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { forgetRelayConnections } from "../environment/relay.ts";
 import { readAccountSession, readServiceMetadata } from "./account-api.ts";
-import { readBearer, signIn, signOut } from "./account-client.ts";
+import { deleteAccount, readBearer, signIn, signInWithApple, signOut } from "./account-client.ts";
 
 export type AccountState =
   | { kind: "loading" }
@@ -28,6 +28,7 @@ export function useAccount(service: URL) {
   const [attempt, setAttempt] = useState(0);
   const [signingIn, setSigningIn] = useState<AccountProvider>();
   const [signInFailed, setSignInFailed] = useState(false);
+  const [accountDeleted, setAccountDeleted] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -46,8 +47,11 @@ export function useAccount(service: URL) {
     if (signingIn) return;
     setSigningIn(provider);
     setSignInFailed(false);
+    setAccountDeleted(false);
     try {
-      const signedIn = await signIn(service, provider);
+      // iOS 上 Apple 走原生授权面板（idToken），其他方式走系统浏览器。
+      const signedIn =
+        provider === "apple" ? await signInWithApple(service) : await signIn(service, provider);
       setSignInFailed(!signedIn);
       if (signedIn) setAttempt((value) => value + 1);
     } catch {
@@ -66,8 +70,18 @@ export function useAccount(service: URL) {
     }
   }
 
+  /** 删除账号；失败时抛出（StaleSessionError / AppleRevokeError / 其他），由界面提示。 */
+  async function removeAccount() {
+    await deleteAccount(service);
+    forgetRelayConnections();
+    setAccountDeleted(true);
+    setAttempt((value) => value + 1);
+  }
+
   return {
     state,
+    accountDeleted,
+    deleteAccount: removeAccount,
     signingIn,
     signInFailed,
     signIn: startSignIn,

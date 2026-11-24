@@ -37,6 +37,7 @@ export function AccountHome({
         providers={state.providers}
         signingIn={account.signingIn}
         signInFailed={account.signInFailed}
+        accountDeleted={account.accountDeleted}
         onSignIn={(provider) => void account.signIn(provider)}
       />
     );
@@ -62,6 +63,7 @@ export function AccountHome({
       email={state.email}
       onOpen={setComputer}
       onSignOut={() => void account.signOut()}
+      onDelete={account.deleteAccount}
       onExpired={account.reload}
     />
   );

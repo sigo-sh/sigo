@@ -1,7 +1,8 @@
 import type { AccountProvider } from "@herdbeat/accounts/contract";
 import type { AccountEnvironments } from "@herdbeat/relay/contract";
+import * as AppleAuthentication from "expo-apple-authentication";
 import { useEffect, useEffectEvent, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, useColorScheme, View } from "react-native";
 
 import { FONT_FAMILY } from "../platform/theme/fontFamily.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
@@ -16,12 +17,44 @@ import {
 } from "../ui/index.ts";
 import { AccountSessionExpired, readAccountEnvironments } from "./account-api.ts";
 import { readBearer } from "./account-client.ts";
+import { DeleteAccountGroup } from "./account-deletion.tsx";
 import { computerStatus } from "./computer-status.ts";
 
 // 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine。
-// Apple 登录（HERD-45）、扫码（HERD-51）、服务器切换（HERD-48）、「先看演示」不在本票。
+// 扫码（HERD-51）、服务器切换（HERD-48）、「先看演示」不在本票。
 
-const PROVIDER_LABELS: Record<AccountProvider, string> = { github: "GitHub", google: "Google" };
+const PROVIDER_LABELS: Record<AccountProvider, string> = {
+  github: "GitHub",
+  google: "Google",
+  apple: "Apple",
+};
+
+/**
+ * Sign in with Apple 只在 iOS 上用原生授权面板提供（设计稿与审核指南 4.8）；Android 不显示。
+ * 按 IOSStateEmpty 画板放在第一位，用系统按钮保证符合 Apple 的按钮规范。
+ */
+function AppleSignInButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
+  const scheme = useColorScheme();
+  return (
+    <View
+      pointerEvents={disabled ? "none" : "auto"}
+      style={disabled && styles.disabled}
+      accessibilityState={{ disabled }}
+    >
+      <AppleAuthentication.AppleAuthenticationButton
+        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+        buttonStyle={
+          scheme === "dark"
+            ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+            : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+        }
+        cornerRadius={26}
+        style={styles.appleButton}
+        onPress={onPress}
+      />
+    </View>
+  );
+}
 
 /** 「我的电脑」后台刷新间隔：电脑上线后自动出现在列表里。 */
 const REFRESH_MS = 10_000;
@@ -33,15 +66,19 @@ export function WelcomeScreen({
   providers,
   signingIn,
   signInFailed,
+  accountDeleted,
   onSignIn,
 }: {
   service: URL;
   providers: AccountProvider[];
   signingIn: AccountProvider | undefined;
   signInFailed: boolean;
+  accountDeleted: boolean;
   onSignIn: (provider: AccountProvider) => void;
 }) {
   const colors = useThemeColors();
+  const apple = Platform.OS === "ios" && providers.includes("apple");
+  const browserProviders = providers.filter((provider) => provider !== "apple");
   return (
     <FormScrollView contentContainerClassName="p-6 gap-10">
       <View style={styles.hero}>
@@ -53,12 +90,14 @@ export function WelcomeScreen({
         </Text>
       </View>
       <View style={styles.actions}>
-        {providers.map((provider, index) => (
+        {accountDeleted && <Callout tone="neutral">账号已删除。</Callout>}
+        {apple && <AppleSignInButton disabled={!!signingIn} onPress={() => onSignIn("apple")} />}
+        {browserProviders.map((provider, index) => (
           <Button
             key={provider}
             full
             size="large"
-            variant={index === 0 ? "primary" : "secondary"}
+            variant={index === 0 && !apple ? "primary" : "secondary"}
             loading={signingIn === provider}
             disabled={!!signingIn}
             onPress={() => onSignIn(provider)}
@@ -66,7 +105,7 @@ export function WelcomeScreen({
             {PROVIDER_LABELS[provider]}
           </Button>
         ))}
-        {providers.length === 0 && (
+        {!apple && browserProviders.length === 0 && (
           <Callout tone="destructive">这个服务器没有开放登录方式。</Callout>
         )}
         {signInFailed && (
@@ -158,6 +197,7 @@ export function ComputersScreen({
   email,
   onOpen,
   onSignOut,
+  onDelete,
   onExpired,
 }: {
   service: URL;
@@ -165,6 +205,7 @@ export function ComputersScreen({
   email: string;
   onOpen: (computer: Computer) => void;
   onSignOut: () => void;
+  onDelete: () => Promise<void>;
   onExpired: () => void;
 }) {
   const { computers, failed, retry } = useComputers(service, onExpired);
@@ -207,6 +248,11 @@ export function ComputersScreen({
       <SettingsGroup>
         <SettingsRow label="退出登录" destructive onPress={onSignOut} accessibilityRole="button" />
       </SettingsGroup>
+      <DeleteAccountGroup
+        name={name}
+        computers={computers?.environments.length}
+        onDelete={onDelete}
+      />
     </FormScrollView>
   );
 }
@@ -226,6 +272,8 @@ const styles = StyleSheet.create({
   lead: { fontSize: 15, lineHeight: 21 },
   actions: { gap: 10, marginTop: 32 },
   server: { textAlign: "center", fontSize: 13 },
+  appleButton: { height: 52, width: "100%" },
+  disabled: { opacity: 0.5 },
   empty: { gap: 16 },
   emptyTitle: { fontSize: 22, fontWeight: "700" },
   command: { fontFamily: FONT_FAMILY.mono[400], fontSize: 15 },
