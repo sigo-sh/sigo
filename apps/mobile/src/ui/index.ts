@@ -15,7 +15,7 @@ export { Button } from "./primitives/button/Button";
 export { Card, type CardPadding, type CardRadius } from "./primitives/card/Card";
 export { Icon } from "./primitives/icon/Icon";
 export type { IconProps } from "./primitives/icon/iconProps";
-export type { IconName } from "./foundation/iconName";
+export { ICON_SF_SYMBOLS, type IconName } from "./foundation/iconName";
 export { Spinner, type SpinnerTone } from "./primitives/spinner/Spinner";
 export { Tag, type TagTone } from "./primitives/tag/Tag";
 export { Divider } from "./primitives/divider/Divider";
@@ -160,21 +160,38 @@ export { SwipeTabs, type SwipeTabSpec } from "./patterns/swipe-tabs/SwipeTabs";
 
 // 聊天组合件：只认结构类型，不 import 业务 context；卡片渲染由壳注册。
 export { Bubble } from "./patterns/chat/Bubble";
+export {
+  CardSlot,
+  ChatCardRegistryProvider,
+  type ChatCardRegistry,
+  type ChatCardRenderer,
+} from "./patterns/chat/CardSlot";
 export { ChatSurface } from "./patterns/chat/ChatSurface";
 export { DateDivider } from "./patterns/chat/DateDivider";
 export { dateDividerLabel } from "./patterns/chat/dateDividerLabel";
+export { CHAT_MENU_ACTIONS, hasMenuActions } from "./patterns/chat/chatActions";
 export { TriggerPicker, type TriggerPickerOption } from "./patterns/chat/TriggerPicker";
 export {
   MessageActions,
   firstEmojiOf,
   type ChatMessageActionLabels,
 } from "./patterns/chat/MessageActions";
+export {
+  MessageRow,
+  type MessageRowLabels,
+  type MessageRowProps,
+} from "./patterns/chat/MessageRow";
 export { ReactionBar } from "./patterns/chat/ReactionBar";
 export { ReplyPreview, ReplyQuote } from "./patterns/chat/ReplyPreview";
 export { RichText } from "./patterns/chat/RichText";
 export type {
   ChatAction,
   ChatAttachment,
+  ChatAuthor,
+  ChatAuthorKind,
+  ChatContent,
+  ChatMessageStatus,
+  ChatMessageView,
   ChatReaction,
   ChatReplyRef,
   ChatTimeMark,

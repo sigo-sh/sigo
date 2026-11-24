@@ -1,17 +1,39 @@
-import { act, type ReactElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { Text } from "react-native";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
 import { ChatComposer } from "./chat-composer/ChatComposer";
 import { Bubble } from "./chat/Bubble";
+import { CardSlot, ChatCardRegistryProvider } from "./chat/CardSlot";
 import { ChatSurface } from "./chat/ChatSurface";
 import { DateDivider } from "./chat/DateDivider";
 import { firstEmojiOf, MessageActions } from "./chat/MessageActions";
+import { MessageRow } from "./chat/MessageRow";
+import type { ChatMessageView } from "./chat/chatTypes";
 import { ReactionBar } from "./chat/ReactionBar";
 import { ReplyPreview, ReplyQuote } from "./chat/ReplyPreview";
 import { RichText } from "./chat/RichText";
 import { TriggerPicker } from "./chat/TriggerPicker";
+
+vi.mock("react-native-reanimated", () => ({
+  default: {
+    View: "AnimatedView",
+    createAnimatedComponent: (component: unknown) => component,
+  },
+  useAnimatedStyle: (read: () => object) => ({ read }),
+}));
+vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
+  default: function Swipeable({
+    children,
+    testID,
+  }: {
+    children: ReactElement;
+    testID?: string;
+  }) {
+    return createElement("Swipeable", { testID }, children);
+  },
+}));
 
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
@@ -363,5 +385,127 @@ describe("ChatComposer", () => {
     act(() => (byTestID(renderer, "composer-upload-pick").props.onPress as () => void)());
     expect(onPickUpload).toHaveBeenCalledTimes(1);
     expect(textOf(byTestID(renderer, "composer-upload-note"))).toBe("将随消息发送");
+  });
+});
+
+function messageView(overrides: Partial<ChatMessageView> = {}): ChatMessageView {
+  return {
+    id: "m1",
+    seq: 1,
+    author: { kind: "human", id: "u1" },
+    content: [
+      { type: "text", text: [{ kind: "paragraph", inlines: [{ kind: "text", text: "你好" }] }] },
+    ],
+    replyTo: null,
+    reactions: [],
+    status: "sent",
+    edited: false,
+    removed: null,
+    underReview: null,
+    createdAt: "2026-11-24T09:00:00+08:00",
+    ...overrides,
+  };
+}
+
+describe("CardSlot", () => {
+  it("按 kind 取注册渲染器；未注册的 kind 走兜底，缺省不画", () => {
+    const renderer = render(
+      <ChatCardRegistryProvider
+        registry={{
+          renderers: {
+            "terminal/info": (payload) => (
+              <Text testID="card-info">{JSON.stringify(payload)}</Text>
+            ),
+          },
+          fallback: (kind) => <Text testID="card-fallback">{kind}</Text>,
+        }}
+      >
+        <CardSlot kind="terminal/info" payload={{ terminal: "t1" }} />
+        <CardSlot kind="other/kind" payload={null} />
+      </ChatCardRegistryProvider>,
+    );
+    expect(textOf(byTestID(renderer, "card-info"))).toBe('{"terminal":"t1"}');
+    expect(textOf(byTestID(renderer, "card-fallback"))).toBe("other/kind");
+
+    const bare = render(<CardSlot kind="other/kind" payload={null} />);
+    expect(bare.container.queryAll((element) => element.props.testID === "card-fallback")).toHaveLength(0);
+  });
+});
+
+describe("MessageRow", () => {
+  it("自己的消息靠右；有菜单动作时长按开动作菜单", () => {
+    const onOpenActions = vi.fn();
+    const onReact = vi.fn();
+    const renderer = render(
+      <MessageRow
+        message={messageView()}
+        mine
+        actions={["reply", "react"]}
+        onAction={vi.fn()}
+        onReact={onReact}
+        onOpenActions={onOpenActions}
+      />,
+    );
+    expect(byTestID(renderer, "chat-message-m1").props.className).toContain("items-end");
+    expect(textOf(byTestID(renderer, "chat-bubble"))).toBe("你好");
+    const longPress = renderer.container.queryAll(
+      (element) => element.props.accessibilityLabel === "消息操作",
+    );
+    expect(longPress).toHaveLength(1);
+    act(() => (longPress[0]?.props.onLongPress as () => void)());
+    expect(onOpenActions).toHaveBeenCalledTimes(1);
+  });
+
+  it("只有 retry 时不挂长按菜单；失败与撤回、待审各有状态行", () => {
+    const onlyRetry = render(
+      <MessageRow
+        message={messageView({ status: "failed" })}
+        mine={false}
+        actions={["retry"]}
+        onAction={vi.fn()}
+        onReact={vi.fn()}
+      />,
+    );
+    expect(
+      onlyRetry.container.queryAll((element) => element.props.accessibilityLabel === "消息操作"),
+    ).toHaveLength(0);
+    expect(textOf(byTestID(onlyRetry, "chat-message-retry"))).toBe("未发送，点按重试");
+
+    const rejected = render(
+      <MessageRow
+        message={messageView({ status: "rejected" })}
+        mine={false}
+        actions={[]}
+        onAction={vi.fn()}
+        onReact={vi.fn()}
+      />,
+    );
+    expect(textOf(byTestID(rejected, "chat-message-rejected"))).toBe("未送达，此消息无法发送。");
+
+    const removed = render(
+      <MessageRow
+        message={messageView({ removed: "author" })}
+        mine
+        actions={[]}
+        onAction={vi.fn()}
+        onReact={vi.fn()}
+      />,
+    );
+    expect(textOf(byTestID(removed, "chat-message-removed"))).toBe("消息已撤回");
+
+    const hidden = render(
+      <MessageRow
+        message={messageView({ underReview: "hidden" })}
+        mine={false}
+        actions={[]}
+        onAction={vi.fn()}
+        onReact={vi.fn()}
+      />,
+    );
+    expect(
+      hidden.container.queryAll((element) =>
+        element.children.includes("此消息正在审核中。"),
+      ),
+    ).toHaveLength(1);
   });
 });

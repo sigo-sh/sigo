@@ -2,31 +2,34 @@
 
 源仓库：`/Users/leen/repos/github/berth`
 源提交：`818b2e903ff94726182b143463e26e44b62ee5e1`（2026-11-23）
-盘点日期：2026-11-24
-本清单由 HERD-14 建立；后续子票逐项更新「结果」列，HERD-22 做完整性核对。
+盘点日期：2026-11-24（HERD-22 最终核对）
+本清单由 HERD-14 建立，子票逐项实现；HERD-22 已按源文件重新核对并给出最终结果。核对脚本：
+
+```sh
+BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
+# 或 pnpm audit:design --source /Users/leen/repos/github/berth
+```
+
+脚本遍历源仓库 web `packages/uikit/src/{ui,patterns,chart,motion,hooks,lib}` 与 mobile
+`apps/mobile/src/ui/{foundation,primitives,patterns,infra,trading}` 的生产文件，
+逐项要求 Herdbeat 有实现与公开导出，或在脚本的排除表中登记理由。源提交、计数和
+本轮发现见文末「HERD-22 完整性审计」。
 
 ## 结果图例
 
 | 结果 | 含义 |
 | --- | --- |
-| `已迁入` | 已进入 Herdbeat，现有界面实际使用 |
+| `已迁入` | 已进入 Herdbeat，且现有界面实际使用 |
 | `已迁入（接口）` | 已进入 Herdbeat，通过公开接口测试；暂无产品界面消费 |
-| `HERD-15` | mobile 升级与首批跨平台控件 |
-| `HERD-16` | web 表单与输入组件 |
-| `HERD-17` | web 导航、反馈与浮层组件 |
-| `HERD-18` | web 数据展示与复杂组件 |
-| `HERD-19` | mobile 表单与输入组件 |
-| `HERD-20` | mobile 导航、反馈与浮层组件 |
-| `HERD-21` | mobile 数据展示与复杂组件 |
-| `排除` | 不迁入，原因见「排除项」 |
+| `排除` | 不迁入，原因见「排除项与理由」或该行说明 |
 
-成熟度取自源仓库状态：`stable` = 正常维护；`legacy` = 源注释明确为旧版式；`experimental` = 平台新能力或实验接口；`app-specific` = 与 Berth 应用装配绑定。源仓库没有标 `@deprecated` 的通用组件。
+历史子票的验证记录保留在文末；结果列不再保留「待某票」占位。成熟度取自源仓库状态：`stable` = 正常维护；`legacy` = 源注释明确为旧版式；`experimental` = 平台新能力或实验接口；`app-specific` = 与 Berth 应用装配绑定。源仓库没有标 `@deprecated` 的通用组件。
 
 ## 迁移落点
 
 - 设计基础：`packages/design-tokens`（React-free）。
-- web 组件：`apps/web/src/ui`（Web 客户端壳）。
-- mobile 组件：后续落在 `apps/mobile/src/ui`（Mobile 客户端壳，HERD-15 建立）。
+- web 组件：`apps/web/src/ui`（Web 客户端壳），公开入口 `apps/web/src/ui/index.ts`。
+- mobile 组件：`apps/mobile/src/ui`（Mobile 客户端壳），公开入口 `apps/mobile/src/ui/index.ts`。
 
 `packages/` 在 Herdbeat 禁止 React；因此 web / mobile 组件库各自留在客户端壳内，跨端只共享 React-free 的 token 与类型契约。
 
@@ -56,16 +59,16 @@
 | collapsible | ui | stable | 通用 | Radix | 已迁入 |
 | command | ui | stable | 通用 | cmdk、Dialog | 已迁入 |
 | context-menu | ui | stable | 通用 | Radix | 已迁入 |
-| date-picker | ui | stable | 通用 | Calendar + Radix Popover（内置） | 已迁入；本票补齐完整 Popover 公开 API |
+| date-picker | ui | stable | 通用 | Calendar + Radix Popover（内置） | 已迁入；含完整 Popover 公开 API |
 | dialog | ui | stable | 通用 | Radix | 已迁入 |
 | direction | ui | app-specific | 应用装配 | i18n / RTL provider | 排除 |
 | drawer | ui | stable | 通用 | vaul | 已迁入 |
 | dropdown-menu | ui | stable | 通用 | Radix | 已迁入 |
 | empty | ui | stable | 通用 | 纯展示 | 已迁入（接口） |
 | field | ui | stable | 通用 | 表单组合件 | 已迁入 |
-| flat | ui | legacy | 通用 | 旧版扁平静排封装 | 已迁入（接口，部分：Button / Badge；其余待 HERD-17） |
+| flat | ui | legacy | 通用 | 旧版扁平静排封装 | 已迁入；除买卖按钮外的全部封装，见 `flat.test.tsx` |
 | form | ui | stable | 通用 | react-hook-form | 已迁入 |
-| hold-button | ui | stable | 业务耦合 | 依赖 `@sigla/trade-settings` 长按确认 | 排除；通用长按交互可在后续票重写 |
+| hold-button | ui | stable | 业务耦合 | 依赖 `@sigla/trade-settings` 长按确认 | 排除；通用长按交互已在 mobile 重写 |
 | hover-card | ui | stable | 通用 | Radix | 已迁入 |
 | icon | ui | stable | 通用 | lucide | 已迁入（接口） |
 | input | ui | stable | 通用 | CVA、输入井 token | 已迁入 |
@@ -139,11 +142,11 @@
 | use-resizable-height | hooks | stable | 通用 | pointer | 已迁入（接口） |
 | use-resizable-width | hooks | stable | 通用 | pointer | 已迁入（接口） |
 | csv | lib | stable | 通用 | 浏览器 Blob（无 kernel） | 已迁入（接口） |
-| field-shell | lib | stable | 通用 | CVA、输入井 token | 已迁入 |
-| number-input | lib | stable | 通用 | 纯函数 | 已迁入 |
+| field-shell | lib | stable | 通用 | CVA、输入井 token | 已迁入；`fieldShellVariants` 等从公开入口导出 |
+| number-input | lib | stable | 通用 | 纯函数 | 已迁入；清洗 / 插入闸 / diff 纯函数从公开入口导出 |
 | overlay-shell | lib | stable | 通用 | 浮层 | 已迁入 |
 | toast-layer | lib | stable | 通用 | sonner | 已迁入 |
-| utils（`cn`） | lib | stable | 通用 | clsx、tailwind-merge | 已迁入 |
+| utils（`cn`） | lib | stable | 通用 | clsx、tailwind-merge | 已迁入；`cn` 从公开入口导出 |
 
 ### web 未迁移样式与资源
 
@@ -164,11 +167,12 @@
 | hitTarget | stable | 通用 | 命中区，iOS/Android 共用 | 已迁入 |
 | radius | stable | 通用 | 圆角，iOS/Android 共用 | 已迁入 |
 | motionTokens | stable | 通用 | 动效 token，iOS/Android 共用 | 已迁入 |
+| buttonSize | stable | 通用 | 按钮三档高，iOS/Android 共用 | 已迁入（`BUTTON_SIZE_HEIGHT`） |
 | toneClass | stable | 通用 | 文字 tone，iOS/Android 共用 | 已迁入（去掉涨跌词） |
 | surfaceFade（内部） | stable | 通用 | RN experimental gradient | 已迁入（接口） |
 | fixedColors | stable | 业务色板 | 奖牌 / 网络 / 币种 / 预测 | 排除；Herdbeat 无对应业务 |
 | liquidGlass | experimental | 平台适配 | iOS 26+ Liquid Glass | 已迁入（接口）；Android / 旧 iOS 退化实色 |
-| iconName | experimental | 平台适配 | SF Symbols 映射 | 已迁入（沿用 Berth 表；Android 用 Ionicons） |
+| iconName | experimental | 平台适配 | SF Symbols 映射 | 已迁入（`ICON_SF_SYMBOLS` 与 `IconName` 均公开；Android 用 Ionicons） |
 | gallery-kit | stable | 开发工具 | 组件 Gallery | 排除（开发工具，不进产品） |
 | gallery | stable | 开发工具 | Gallery 页面 | 排除（开发工具，不进产品） |
 | testing | stable | 开发工具 | 测试替身 | 排除（开发工具，不进产品） |
@@ -206,7 +210,7 @@
 | Row | stable | 通用 | 纯展示 | 已迁入 |
 | SectionTitle | stable | 通用 | 纯展示 | 已迁入 |
 | GridCell | stable | 通用 | 纯展示 | 已迁入（接口） |
-| Stat | stable | 通用展示 | 只认 props | 已迁入（接口，只取通用标签/数值部分） |
+| Stat | stable | 通用展示 | 只认 props | 已迁入；通用部分落在 `primitives/stat`，含 5 档尺寸 / tone / card 变体 |
 | IconHero | stable | 通用 | 纯展示 | 已迁入（接口） |
 | KeyedFadeIn | stable | 通用 | Reanimated entering | 已迁入（接口） |
 | AreaCurve | stable | 通用 | SVG / 手势 | 已迁入（接口） |
@@ -258,11 +262,13 @@
 | SettingsRow | stable | 通用 | 布局 / Menu | 已迁入（接口） |
 | SwipeTabs | stable | 通用 | pager-view | 已迁入（接口） |
 | Bubble | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
+| CardSlot / ChatCardRegistryProvider | stable | 通用但暂无消费面 | 壳按 kind 注册卡片渲染器；缺省不画 | 已迁入（接口） |
 | ChatSurface | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
 | ChatComposer | stable | 通用但暂无消费面 | Herdbeat 无会话界面；无 Liquid Glass | 已迁入（接口） |
 | DateDivider | stable | 通用但暂无消费面 | Herdbeat 无会话界面；本地日期文案 | 已迁入（接口） |
 | TriggerPicker | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
 | MessageActions | stable | 通用但暂无消费面 | Herdbeat 无会话界面；不依赖 SheetHeader / Input | 已迁入（接口） |
+| MessageRow | stable | 通用但暂无消费面 | Herdbeat 无会话界面；本地中文状态文案 | 已迁入（接口） |
 | ReactionBar | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
 | ReplyPreview / ReplyQuote | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
 | RichText | stable | 通用但暂无消费面 | Herdbeat 无会话界面；本地 RichText 类型 | 已迁入（接口） |
@@ -279,7 +285,7 @@
 | useSheetWith | stable | 通用 | TrueSheet | 已迁入（接口） |
 | useSheetBodyAlive | stable | 通用 | TrueSheet | 已迁入（接口） |
 | SheetScrollView | stable | 通用 | TrueSheet | 已迁入（接口） |
-| SheetFlashList | stable | 通用 | TrueSheet + 列表；暂用 FlatList，HERD-21 换 FlashList | 已迁入（接口） |
+| SheetFlashList | stable | 通用 | TrueSheet + `@shopify/flash-list` | 已迁入（接口；直接使用 FlashList，与 Berth 同实现） |
 | sheetPresence（dismissAllSheets / isSheetOpen / subscribeSheetIdle / useIsSheetOpen / useIsSheetOccludingScreen） | stable | 通用 | 自建外部 store（无 zustand） | 已迁入（接口） |
 | sheetBodyListMaxHeight | stable | 通用 | TrueSheet | 已迁入（接口） |
 | FormScrollView | stable | 通用 | 键盘避让；RN 原生 inset / 窗口 resize | 已迁入 |
@@ -292,6 +298,8 @@
 | useCopy | stable | 通用 | expo-clipboard | 已迁入 |
 | useLongPressCopyAddress | business | 地址业务 | 账户地址复制 | 排除；通用长按复制可另提取 |
 | swift-ui-host | experimental | 平台适配 | @expo/ui，iOS 17+ | 已迁入（玻璃 / iOS 菜单内部；Android 走 JS 退化） |
+| Screen headerOverlap（`PUSH_HEADER_BASE_OPTIONS` / `useHeaderOverlap`） | stable | 应用导航 | expo-router 原生导航头 | 排除；Herdbeat 没有原生导航栈 / 原生头遮挡 |
+| 原生 sheet / 列表 / 选择测试替身（`nativeSheetFake`、`pullRefreshTestUtils` 等） | stable | 开发工具 | 组件测试夹具 | 排除（开发工具，不进产品） |
 
 ### trading
 
@@ -303,19 +311,20 @@
 | ChatAssetCard | stable | 交易业务 | 持仓 / 挂单 / 行情卡 | 排除 |
 | Coin | stable | 资产业务 | 币种图标 | 排除；通用资产头像可按需另建 |
 | SideToggle | stable | 交易业务 | 买卖方向 | 排除 |
-| SignedText | stable | 交易业务 | 盈亏 / 涨跌符号色 | 排除；通用带符号数值可在 HERD-21 重写 |
-| Stat | stable | 通用展示 | 标签 + 数值 | HERD-21（提取通用部分） |
+| SignedText | stable | 交易业务 | 盈亏 / 涨跌符号色 | 排除；通用带符号数值不在迁移范围 |
+| Stat | stable | 通用展示 | 标签 + 数值 | 已迁入；提取到 `primitives/stat`（`trading/stat` 只保留交易语义，未单独建目录） |
 
 ## 排除项与理由
 
 | 项 | 理由 |
 | --- | --- |
-| Berth 交易业务组件（buy-sell-button、side-badge、asset-avatar、hold-button、mobile trading 全组、chat-asset-card 等） | 携带 Berth 涨跌、资产、下单业务规则与命名，父票明确排除；只提取可复用交互 |
+| Berth 交易业务组件（buy-sell-button、side-badge、asset-avatar、hold-button、mobile trading 的 ArrowPair / CandlePreview / ChangeBadge / ChatAssetCard / Coin / SideToggle / SignedText 等） | 携带 Berth 涨跌、资产、下单业务规则与命名，父票明确排除；`Stat` 已提取通用部分到 `primitives/stat`，`flat` 的买卖按钮同样排除 |
 | Berth 品牌资源（logo-loading、`sigla-wave` keyframes、share-card 色板） | Herdbeat 不能把 Berth 品牌标当自有品牌 |
 | locale-provider / direction / i18n 装配 | 与 Berth 应用装配和文案目录绑定；Herdbeat 目前没有同构 i18n 层 |
 | nav-icons / TradeIcon / fixedColors | Berth 导航与业务色板专属 |
-| Storybook / Gallery / `*.card.tsx` / `stories/` / gallery-kit | 开发展示与测试工具，不是产品组件 |
-| use-long-press-copy-address | 账户地址业务；通用长按复制可后续另建 |
+| Screen `headerOverlap` / `PUSH_HEADER_BASE_OPTIONS` | 绑定 expo-router 原生导航头；Herdbeat 两端都是 in-page JS 页头 |
+| Storybook / Gallery / `*.card.tsx` / `stories/` / gallery-kit / testing / 各 `*TestFake`、`*TestUtils` | 开发展示与测试工具，不是产品组件 |
+| use-long-press-copy-address | 账户地址业务；通用 `useCopy` 已迁入 |
 | 交易终端画布（ghostty-web / expo-libghostty） | 父票明确保留 Herdbeat 终端专用实现，不替换 |
 
 ## 依赖版本与偏差
@@ -350,7 +359,7 @@
 | gesture-handler / safe-area-context / svg | 3.3.0 / 5.10.1 / 15.16.0 | 3.3.0 / 5.11.1 / 15.16.0 | safe-area-context 取 SDK 58 推荐补丁 |
 | Hanken Grotesk / JetBrains Mono | 0.4.3 / 0.4.1 | 0.4.3 / 0.4.1 | 一致；按 400–800 / 400–700 子集加载 |
 | expo-libghostty | 未使用 | 0.8.1（沿用并重打 patch） | SDK 58 / RN 0.88.1 下重新做原生构建验证 |
-| TrueSheet / FlashList | 4.0.1 / 2.3.2 | 4.0.1 / 2.3.2 | TrueSheet 随 HERD-20 引入，FlashList 随 HERD-21 引入；`SheetFlashList` 暂用 RN `FlatList` 提供相同数据接口，接 FlashList 时只换实现 |
+| TrueSheet / FlashList | 4.0.1 / 2.3.2 | 4.0.1 / 2.3.2 | 一致；`SheetFlashList` 在 HERD-22 改为直接使用 FlashList |
 | @react-native-community/datetimepicker | 9.2.1 | 9.2.1 | HERD-19 引入；与 Berth 声明一致，且在 SDK 58 `bundledNativeModules` 内，autolinking + config plugin，无自写配置 |
 | react-native-pager-view | 9.0.7 | 9.0.7 | 一致；`SwipeTabs` / `SwipePager` 复用 |
 | react-native-keyboard-controller | 1.22.7 | 未安装 | HERD-19 的 `FormScrollView` 不引入：iOS 用 RN 原生 `automaticallyAdjustKeyboardInsets`，Android 沿用窗口 `adjustResize` 与壳层 KeyboardAvoidingView |
@@ -443,7 +452,7 @@
 | 图表正负色 | `--long` / `--short` | `--success` / `--destructive` | 去掉交易涨跌词汇，保留通用状态语义；`CHART_COLORS.long/short` 改名为 `positive/negative` |
 | StatTile `tone` | `long` / `short` | `success` / `destructive` | 同上；调用方仍决定正负含义，组件不判符号 |
 | Item 分隔线 | 复用 `ui/separator` | 内联 Radix Separator 原语 | Separator 归 HERD-17，避免提前占用该票文件；外观与将来组件一致 |
-| Dialog 拖拽 | 桌面端可拖动标题栏 | 未迁入 | 依赖 `use-draggable` / `use-mobile`（HERD-18）；保留响应式移动端底部弹出，Herdbeat 暂无消费点 |
+| Dialog 拖拽 | 桌面端可拖动标题栏 | 未迁入 | `useDraggable` 已单独迁入并测试；Herdbeat 弹窗用 translate 居中，接线需重排定位，暂不改变现有交互 |
 | Tooltip API | Provider + 快捷包装（title/content、移动端点击开关） | Provider / Root / Trigger / Content / Title / Description | 不用 Berth 快捷包装，去掉移动端点击开关；Radix 公开 API 更小、可测试 |
 | Tabs 变体 | default / line / big / secondary / third / trade | default / line / big / secondary / third | 不迁 Berth 交易专用 `trade`（含横向溢出箭头）与 `font-playfair` 品牌字体；big 变体用 Inter |
 | Sidebar 依赖 | Skeleton、`use-mobile`、Tooltip 快捷包装 | 内联骨架占位、私有视口判断、Radix Tooltip | 保持独立实现，不改为 HERD-18 的 `Skeleton` / `use-mobile`；公开组件与 `useSidebar` 保持一致 |
@@ -460,7 +469,7 @@
 | mobile `ContentScrollAnchor` / `DrawerEdgeHost` | 自家原生模块 | 两端直通渲染 | 仓库没有对应 native module；接入原生抽屉 / 导航时只替换实现 |
 | mobile `GlassIconButton` | `symbol: SFSymbol` | `name: IconName` | 单一图标映射源；Android 退化件不需要 SF Symbol，iOS 内部再映射 |
 | mobile `Callout` / `ChoiceSheet` / `StatePanel` / `ErrorCard` tone | `short` | `destructive` | 去掉交易涨跌词汇，沿用 Herdbeat 通用状态色 |
-| mobile `SheetFlashList` | `@shopify/flash-list` | RN `FlatList`（同 data / renderItem / keyExtractor） | 避免跨票提前引入 HERD-21 的 FlashList；Sheet 内已登记 native scrollable |
+| mobile `SheetFlashList` | `@shopify/flash-list` | 同左 | HERD-22 已把中间层从 `FlatList` 换成 FlashList；props / scrollable 登记不变 |
 | mobile `sheetPresence` | zustand | 自建外部 store + `useSyncExternalStore` | 只有一个观察信号，不为它增加依赖 |
 | mobile `Menu` / `ActionMenu` / `ContextMenu` | `Platform.OS` 运行时分支 | Metro 平台后缀（`.ios.tsx`）+ Android JS 退化 | 测试默认解析 JS 退化实现，iOS 原生菜单需设备实测 |
 
@@ -569,7 +578,7 @@
 
 ### HERD-18 偏差与未验证项
 
-- `flat` 只迁入 `FlatButton` / `FlatBadge`：其余封装依赖 HERD-16 / HERD-17 的 Select、Tabs、Dialog、InputGroup、NumberField 等，等对应票落地后再补，避免跨票提前建文件。
+- `flat` 在 HERD-18 只迁入 `FlatButton` / `FlatBadge`；HERD-22 已补齐其余通用封装（买卖按钮仍排除）。
 - `ItemSeparator` 直接使用 Radix Separator 原语，未 import `ui/separator`（该文件归 HERD-17）；外观与将来组件一致。
 - `motion` 不进入 `ui/index.ts` 主入口，消费方从 `apps/web/src/ui/motion/index.ts` 取，避免首屏 bundle 拉入 `motion`。
 - 图表布局与像素未做截图验收：jsdom 无布局，只验证外框、空数据、主题变量、环形 / 趋势 SVG 路径。真实浏览器中的 recharts 尺寸需后续页面接入时验证。
@@ -607,7 +616,7 @@
 
 - `Menu` / `ActionMenu` / `ContextMenu` 的 iOS 原生实现走 `.ios.tsx`，Android 与测试走 ChoiceSheet 退化实现；原生菜单弹层未在设备上点开。
 - `Header` 是 in-page JS 实现，不接 expo-router / native-stack；系统返回键与透明玻璃导航栏未迁入。
-- `SheetFlashList` 暂用 RN `FlatList`，公开数据接口与将来 FlashList 版本一致；HERD-21 换实现。
+- `SheetFlashList` 在 HERD-20 暂用 RN `FlatList`；HERD-22 已改为直接使用 FlashList。
 - `sheetPresence` 用自建外部 store，行为与 Berth 的 zustand 版对齐；没有为它新增依赖。
 - Liquid Glass 只在 iOS 26+ 走 `@expo/ui`；Android / 旧 iOS 使用 `float` / `fill` 实底，不会渲染空白。
 
@@ -623,8 +632,10 @@
 | `useCopy` | 失败走 `notify` toast | 返回 `error`，由消费方呈现 | Herdbeat 移动端尚无反馈层（HERD-20）；不伪造 toast |
 | `DateDivider` | `@sigla/chat-kernel` 的 `chatTimeMarkLabel` | 本地 `dateDividerLabel`（zh-CN，今天 / 昨天 / 日期） | 不依赖 chat-kernel；日期规则可单测 |
 | `RichText` | 认 chat-kernel AST，含 cashtag | 本地结构类型，去掉 cashtag | 保留安全 Markdown-ish 块渲染，不带资产 / 行情业务 |
-| `MessageActions` | 内置 `SheetHeader` + `Input` | 本地菜单头 + 裸 `TextInput` | SheetHeader / Input 属 HERD-20 / HERD-19，避免跨票提前占文件 |
-| `ChatComposer` | iOS 26+ Liquid Glass；浮起阴影 | 恒为 `bg-float`，无玻璃 | Liquid Glass 属 HERD-20；Android 同形 |
+| `MessageActions` | 内置 `SheetHeader` + `Input` | 本地菜单头 + 裸 `TextInput` | 保留独立实现，避免菜单件反向依赖 Sheet / 输入组件 |
+| `MessageRow` | lingui 文案 + `@sigla/chat-kernel` 的 `hasMenuActions` | 中文常量 + 本地 `chatActions.hasMenuActions` | 去业务包与 i18n 依赖；操作词表与 Berth 对齐 |
+| `CardSlot` | 同源 | 同源（本地 `ChatCardRegistry` 类型） | 无业务依赖，按 kind 注册 |
+| `ChatComposer` | iOS 26+ Liquid Glass；浮起阴影 | 恒为 `bg-float`，无玻璃 | 玻璃只在导航 / 控件层使用，聊天输入栏不上玻璃；Android 同形 |
 | `ChatComposer` 附件移除文案 | `Remove ${fileName}` | `移除 ${fileName}` | 中文界面；读屏名仍描述动作 |
 | `PullRefreshControl` | 触发刷新时 Light haptic | 无触觉 | Herdbeat 尚未建立平台触觉白名单 |
 | `QrCard` | 0.4.0 + exports patch | 0.4.0，暂未打 patch | 当前 Expo Metro 能解析包入口；原生构建若失败再补 patch |
@@ -645,9 +656,102 @@
 
 - 交易业务件继续排除：`ArrowPair`、`CandlePreview`、`ChangeBadge`、`ChatAssetCard`、`Coin`、`SideToggle`、`SignedText`、`NavIcons` / `TradeIcon`；`Stat` 只提取标签 + 数值的通用部分。
 - `useLongPressCopyAddress` 仍排除（账户地址业务）；通用 `useCopy` 已迁入。
-- Berth 的 `MessageRow` / `CardSlot` 未纳入本票清单；它们依赖聊天壳的卡片注册与状态文案，等有会话界面时按 HERD-22 完整性核对决定是否迁入。
+- Berth 的 `MessageRow` / `CardSlot` 未纳入 HERD-21 清单；HERD-22 完整性核对后已迁入，见聊天公开行为证据。
 
 ### HERD-21 合并说明（与 HERD-20 合并后）
 
 - 待处理事项空态沿用 HERD-20 的 `EmptyState`（图标 + 标题 + 说明），HERD-21 的 `ListEmpty` 保留为通用列表内空态；其余接线（`Inset` + `Row` 环境 / 终端地址、`SectionTitle`、`useCopy` 复制）保留。
 - 终端视口工具栏按 HERD-21 改为 `Inset` + `Row`（终端 / core + 复制链接）；HERD-20 的 `Callout` 错误 / 未确认提示保留。
+
+## HERD-22 完整性审计
+
+### 范围与计数
+
+源提交 `818b2e903ff94726182b143463e26e44b62ee5e1`。审计脚本按生产文件逐项比对，
+排除 `*.test.*`、`*.gallery.*`、`*.card.tsx`、stories、index、测试替身和 gallery-kit。
+
+| 范围 | 源项 | 已迁入 | 排除 | 缺口 |
+| --- | --- | --- | --- | --- |
+| web `ui` / `patterns` / `chart` / `motion` / `hooks` / `lib` | 98 | 91 | 7 | 0 |
+| mobile `foundation` / `primitives` / `patterns` / `infra` / `trading` | 141 | 126 | 15 | 0 |
+| mobile 公开导出（源 `ui/index.ts`） | 211 | 211（含改名/合并） | 18 个导出名有登记排除 | 0 |
+
+排除项逐条带理由，见审计脚本 `tooling/design-system/audit.mjs` 与本文「排除项与理由」。
+
+### 本轮发现并修复的缺口
+
+| 缺口 | 类别 | 处理 |
+| --- | --- | --- |
+| mobile `patterns/chat/CardSlot.tsx` 未迁入 | 遗漏组件 | 补 `CardSlot` / `ChatCardRegistryProvider` / `ChatCardRegistry` / `ChatCardRenderer` |
+| mobile `patterns/chat/MessageRow.tsx` 未迁入 | 遗漏组件 | 补 `MessageRow` + 本地 `chatActions.hasMenuActions`（去 chat-kernel / lingui）；补 `ChatMessageView` / `ChatContent` / `ChatAuthor` 结构类型 |
+| mobile `SheetFlashList` 仍用 RN `FlatList` | 实现偏差 | 改为直接使用 `infra/flash-list` 的 `FlashList`，props / scrollable 登记不变 |
+| web `flat` 只迁入 Button / Badge | 遗漏封装 | 补齐除买卖按钮外的全部封装（Select / Dropdown / Tabs / ToggleGroup / NumberField / InputGroup / Dialog / AlertDialog） |
+| `cn`、`fieldShellVariants`、`number-input` 纯函数、`ICON_SF_SYMBOLS` 未从公开入口导出 | 公开导出 | 已补进对应 `index.ts` |
+| `trading/Stat` 只有清单行、无明确去向 | 清单占位 | 通用部分确认落在 `primitives/stat`，源 `trading/stat` 交易外壳不单独建目录 |
+| `infra/screen/headerOverlap`、测试替身未登记 | 清单缺口 | 在排除表与审计脚本登记理由 |
+| `@sigla` 残留 | 依赖检查 | 生产代码零运行时 import；仅 `HoldButton` 注释提到源依赖 |
+
+### 平台支持矩阵
+
+| 能力 | web | iOS | Android | 证据 |
+| --- | --- | --- | --- | --- |
+| token / 主题 | Tailwind v4 + `theme.css` | NativeWind `vars()` | 同 iOS | token 测试、两端构建 |
+| 原语 / 表单 / 展示 | Radix + CVA | JS 自绘 + 原生控件 | JS 自绘 / 系统控件 | 组件公开接口测试 + 现有界面 |
+| 浮层 / Sheet / 菜单 | Radix / vaul / sonner | TrueSheet + SwiftUI Menu / ContextMenu | Android 实底 Sheet + ChoiceSheet 退化 | 组件测试；原生弹层手势见未验证 |
+| Liquid Glass | 不适用 | iOS 26+ `@expo/ui` | 实色退化 | 平台退化测试 |
+| 聊天组合件 | 不适用（web 无聊天壳） | 同 JS 实现 | 同 JS 实现 | `chat.test.tsx`；无产品会话面 |
+| 图表 | recharts + 纯 SVG | react-native-svg | 同 iOS | 组件测试；无产品消费点 |
+| 终端画布 | ghostty-web | expo-libghostty | expo-libghostty | 真实 core 探针 + 设备实测，未被组件库替换 |
+
+### 逐项证据索引
+
+证据以公开入口或现有产品界面为准；同一测试文件覆盖的项列在一起。
+
+| 范围 | 覆盖项 | 证据类型与文件 |
+| --- | --- | --- |
+| web 基础原语 | Accordion / Badge / Breadcrumb / ButtonGroup / Card / Empty / Item / Kbd / Separator / Skeleton / Spinner / Progress / Avatar / AspectRatio / AutoHeight | `primitives.test.tsx`、`skeleton.test.tsx`、`progress.test.tsx`、`item.test.tsx`、`empty.test.tsx`、`icon.test.tsx`、`avatar.test.tsx`、`aspect-ratio.test.tsx`、`auto-height.test.tsx` |
+| web 浮层 / 菜单 | Dialog / AlertDialog / Sheet / Drawer / Popover / Tooltip / HoverCard / DropdownMenu / ContextMenu / Menubar / Command | `overlay.test.tsx`、`menu.test.tsx` |
+| web 导航 / 反馈 | Tabs / NavigationMenu / Collapsible / Pagination / Sidebar / Alert / Sonner / submitToast | `navigation.test.tsx`、`sidebar.test.tsx`、`feedback.test.tsx` |
+| web 表单 | Calendar / DatePicker / Checkbox / RadioGroup / Switch / Toggle / ToggleGroup / SegmentedToggleGroup / Field / Form / Input / Textarea / InputGroup / InputOTP / Select / NativeSelect / Slider / NumberField | 对应 `*.test.tsx`、`field.test.tsx`、`form.test.tsx`、`select.test.tsx`、`native-select.test.tsx`、`calendar.test.tsx`、`date-picker.test.tsx` |
+| web 扁平静排 | FlatButton / FlatBadge / FlatSelect* / FlatDropdownMenuContent / FlatTabsList / FlatToggleGroup / FlatNumberField / FlatInputGroup / FlatDialogContent / FlatAlertDialogContent | `flat.test.tsx` |
+| web 数据展示 | DataTable / FilterBar / ListRow / PageHeader / Panel / Settings / StatTile / EmptyState | `patterns/*.test.tsx`；`observe.spec.ts`、`desktop.spec.ts` |
+| web 图表 / 动效 / hooks / lib | 全部 chart / motion / hooks / lib 项 | `chart.test.tsx`、`chart/*.test.tsx`、`motion/*.test.tsx`、`hooks/*.test.tsx`、`lib/*.test.ts` |
+| web 产品回归 | 配对 / 只读 / 接管 / 输入 / 断线 / 撤销 / 布局 | `pairing.spec.ts`、`observe.spec.ts`、桌面用例；真实 core 见 HERD-22 验证记录 |
+| mobile foundation / 原语 | hitTarget / radius / motionTokens / toneClass / Button / Card / Icon / Spinner / Tag / Divider / Skeleton / Input / Checkbox / Chip / DropButton / FieldError / PercentSlider / Segmented / TimePicker / Toggle / LineTabs / PillTabs / IconButton / Inset / Row / SectionTitle / GridCell / Stat / IconHero / KeyedFadeIn / CardButton | `foundation/*.test.ts`、`button/Button.test.tsx`、`display.test.tsx`、`data-display.test.tsx`、`tabs.test.tsx` 及各自 `*.test.tsx` |
+| mobile 地址 / 图表 | CopyableAddress / Blockie / QrCard / AreaCurve / Sparkline / ChartScrubLayer 家族 | `data-display.test.tsx`、`chart-scrub.test.tsx`、`chartScrubMath.test.tsx`、`areaCurveMath.test.tsx`、`blockieMath.test.tsx` |
+| mobile 浮层 / 菜单 / 状态 | Sheet / SheetFlashList / SheetPresence / Menu / ActionMenu / ContextMenu / ChoiceSheet / InfoSheet / SheetHeader / BackButton / Header / Callout / StatePanel / ErrorCard / DegradedNotice / RetryRow / LoadingPanel / EmptyState / SkeletonList | `sheet.test.tsx`、`menus.test.tsx`、`misc.test.tsx`、`header-status.test.tsx`、`presence.test.tsx` |
+| mobile 输入 / 布局 | Field / SearchField / TextareaField / HoldButton / FormScrollView / BottomActionBar / Settings* / SwipeTabs | `field/*.test.tsx`、`search-field`、`textarea-field`、`hold-button`、`FormScrollView.test.tsx`、`flags.test.tsx`（misc） |
+| mobile 列表 / 手势 / 平台退化 | FlashList / SwipePager / SwipeActions / PullRefreshControl / useCopy / Glass* / Screen / ContentScrollAnchor / DrawerEdgeHost | `infra.test.tsx`、`platform-fallbacks.test.tsx` |
+| mobile 聊天 | Bubble / CardSlot / ChatSurface / DateDivider / TriggerPicker / MessageActions / MessageRow / ReactionBar / ReplyPreview / ReplyQuote / RichText / ChatComposer | `chat.test.tsx`、`dateDividerLabel.test.tsx`；无产品会话面 |
+| mobile 产品回归 | 配对 / 只读 / 接管 / 回复 / 旋转 / 系统返回 | iOS / Android 真机或模拟器实测，见下方 HERD-22 验证记录 |
+
+### 平台专用文件与审计口径
+
+- `ContentScrollAnchor.ios.tsx`、`DrawerEdgeHost.native.tsx`、`FormScrollView.ios.tsx` 未单独迁入：Herdbeat 的
+  无后缀实现已覆盖两端行为（直通渲染 / RN 原生键盘 inset），审计以无后缀文件为有效实现，差异见「API / 视觉偏差」。
+- `Icon.ios.tsx` 由 `primitives/icon/Icon.tsx` + `ICON_SF_SYMBOLS` 覆盖；Android 走 Ionicons。
+- Gallery、`testing`、`nativeSheetFake`、`pullRefreshTestUtils`、`choiceSheetTestFake`、`skeletonListTestFake`
+  是开发 / 测试工具，登记为排除。
+- `motion/tokens.generated.ts` 对应 Herdbeat 的 `motion/tokens.ts`（生成物由 design-tokens 维护）。
+
+## 验证记录（HERD-22）
+
+| 检查 | 结果 |
+| --- | --- |
+| `node tooling/design-system/audit.mjs --source /Users/leen/repos/github/berth` | 通过：web 98 项（91 迁入 / 7 排除 / 0 缺口）；mobile 141 项（126 迁入 / 15 排除 / 0 缺口）；mobile 公开导出 211 个全部覆盖 |
+| `pnpm --filter @herdbeat/mobile test` | 通过：36 文件 / 194 项（新增 CardSlot / MessageRow 公开行为） |
+| `pnpm --filter @herdbeat/mobile types:check` | 通过 |
+| `pnpm lint` | 通过：ESLint + 2 项包边界 |
+| `pnpm check` | 通过：token 12、mobile-ui 13、mobile 194、web 61 文件 / 204 项、Playwright 9 passed / 2 skipped（host load 7.27） |
+| `HERDBEAT_TEST_HC="$(command -v hc)" pnpm test` | 通过：真实 core；Playwright 10 passed / 1 skipped |
+| 真实 core 探针 | 接管 `[200,120]` → `[39,37]`、`keys ""` → `"410d"`；再输入后 `"410d420d"`；窄屏 `[57,19]` 后 `"410d420d43"`；中文 `"e4bda0e5a5bd0d64"`；跨网恢复 `"610d7a"` |
+| iOS 构建 | 通过：Xcode 26.5，iPhone 17 Pro（iOS 26.5，UDID `B8683BF5-…`），`expo run:ios --port 8087`，`Build Succeeded` 并安装启动 |
+| iOS 已验证 | 启动、深链 `herdbeat://observe?link=…` 打开、配对页显示 origin / 邀请码 / 错误态；`未配对` Tag、`打开其他链接` |
+| iOS 未验证 | 配对未完成（本轮 macOS 鼠标 / FGA 自动化无法稳定输入邀请码）；只读、接管、回复 / 中文输入、旋转均未实测 |
+| Android 构建 | 已执行到 `expo run:android --port 8088`：prebuild + `assembleDebug` + 安装 + 启动 + JS bundle（1925 modules）成功；随后按用户决定停止，未做任何交互验收 |
+| Android 未验证 | 配对、只读、接管、回复 / 输入、系统返回、旋转、logcat 断言全部未验证；不声明 Android 通过 |
+| 通知 / 真机 | APNs / FCM、`eas.json`、`googleServicesFile`、真机签名与 TestFlight 均未验证 |
+| 原生弹层 | 原生 sheet 手势、SwiftUI Menu / ContextMenu 弹层、Liquid Glass 外观未在设备上逐项点开 |
+
+证据目录：`/Users/leen/repos/github/herdbeat/.scratch/herd-22/`（`notes.md`、`ios-*.png`、`ios-build.log`、
+`android-build.log`、`mobile-link.txt`、`probe.sh`）。

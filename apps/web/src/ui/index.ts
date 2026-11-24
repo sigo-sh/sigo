@@ -170,7 +170,19 @@ export {
   FieldSet,
   FieldTitle,
 } from "./field.js";
-export { FlatBadge, FlatButton } from "./flat.js";
+export {
+  FlatAlertDialogContent,
+  FlatBadge,
+  FlatButton,
+  FlatDialogContent,
+  FlatDropdownMenuContent,
+  FlatInputGroup,
+  FlatNumberField,
+  FlatSelectContent,
+  FlatSelectTrigger,
+  FlatTabsList,
+  FlatToggleGroup,
+} from "./flat.js";
 export {
   Form,
   FormControl,
@@ -414,6 +426,31 @@ export { useResizableHeight } from "./hooks/use-resizable-height.js";
 export { useResizableWidth } from "./hooks/use-resizable-width.js";
 
 export { downloadCsv } from "./lib/csv.js";
+export {
+  FIELD_SUFFIX_TRIGGER_CLASS,
+  FLOATING_FIELD_INPUT_CLASS,
+  FLOATING_FIELD_LABEL_CLASS,
+  FLOATING_FIELD_LABEL_UP_CLASS,
+  FLOATING_FIELD_SHELL_CLASS,
+  fieldShellVariants,
+} from "./lib/field-shell.js";
+export type { FieldShellVariants } from "./lib/field-shell.js";
+export {
+  diffInsertedChunk,
+  formatForDisplay,
+  isEditAcceptable,
+  isInsertedChunkAcceptable,
+  readInsertionHint,
+  rejectEdit,
+  sanitizeNumberInput,
+} from "./lib/number-input.js";
+export type {
+  EditInsertionHint,
+  NumberInputParse,
+  NumberInputRejection,
+  NumberInputRules,
+} from "./lib/number-input.js";
+export { cn } from "./lib/utils.js";
 export { keepOpenOnToastInteraction, TOASTER_SELECTOR } from "./lib/toast-layer.js";
 export {
   OVERLAY_ANIMATION_CLASS,
