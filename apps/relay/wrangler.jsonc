@@ -14,7 +14,15 @@
     },
   ],
   "durable_objects": {
-    "bindings": [{ "name": "ACCOUNT_RELAY", "class_name": "AccountRelay" }],
+    "bindings": [{ "name": "ENVIRONMENT_RELAY", "class_name": "EnvironmentRelay" }],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountRelay"] }],
+  // v2：中继从按账号一个 DO 改为按环境一个 DO（HERD-38）；旧实例只有连接，没有要迁移的数据。
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AccountRelay"] },
+    {
+      "tag": "v2",
+      "deleted_classes": ["AccountRelay"],
+      "new_sqlite_classes": ["EnvironmentRelay"],
+    },
+  ],
 }

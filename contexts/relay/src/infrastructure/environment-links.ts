@@ -99,3 +99,16 @@ export function listAccountEnvironments(
     .where(eq(environmentLinks.accountId, accountId))
     .orderBy(environmentLinks.linkedAt);
 }
+
+/** 按环境 id 读链接：归属账号与登记的环境公钥。中继据此认 Companion 的密钥和浏览器的账号。 */
+export async function findEnvironmentLink(
+  db: RelayDatabase,
+  environmentId: string,
+): Promise<{ accountId: string; publicKey: string } | undefined> {
+  const [row] = await db
+    .select({ accountId: environmentLinks.accountId, publicKey: environmentLinks.publicKey })
+    .from(environmentLinks)
+    .where(eq(environmentLinks.environmentId, environmentId))
+    .limit(1);
+  return row;
+}

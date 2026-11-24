@@ -137,6 +137,11 @@ export interface AccountService {
   handle(request: Request): Promise<Response> | undefined;
   /** 读请求里的 Bearer 账号会话，返回账号 id；没有会话或已过期时返回 undefined。 */
   authenticate(request: Request): Promise<string | undefined>;
+  /**
+   * 用本服务的 JWKS 在本地验签账号 JWT（iss、aud 为服务 origin，未过期），返回账号 id；
+   * 不查会话表，签名、声明或格式不对都返回 undefined。
+   */
+  verifyAccountToken(token: string): Promise<string | undefined>;
 }
 
 export function createAccountService(
@@ -156,6 +161,10 @@ export function createAccountService(
     async authenticate(request) {
       const session = await auth.api.getSession({ headers: request.headers });
       return session?.user.id;
+    },
+    async verifyAccountToken(token) {
+      const payload = await auth.api.verifyJWT({ body: { token } });
+      return payload.payload?.sub;
     },
   };
 }

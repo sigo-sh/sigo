@@ -42,14 +42,14 @@ Companion 绑定回环地址。如果需要从另一台设备直连，在回环�
 
 ## 浏览器跨网连接
 
-Companion 出站连接 Cloudflare Worker。浏览器通过独立托管的 Herdbeat Web 工作台连接中继，用环境公钥验证 Companion，再将环境 API 请求和终端流端到端加密。云账号密钥用于列出环境和建立隧道，环境继续校验一次性邀请、设备签名和访问会话。
+Companion 出站连接 Cloudflare Worker，用环境私钥签中继下发的挑战证明身份，不需要任何共享密钥；只有已挂到账号（见下文「账号登录」）的环境能接入，换了密钥的环境会被拒。浏览器通过独立托管的 Herdbeat Web 工作台连接中继，用环境公钥验证 Companion，再将环境 API 请求和终端流端到端加密。浏览器的发现密钥用于列出环境和建立隧道（后续改为账号代签凭据），环境继续校验一次性邀请、设备签名和访问会话。
 
 1. 运行 `pnpm build`。将 `apps/web/dist` 部署到你信任的 HTTPS 静态站点。这个站点的来源必须独立于中继，且由你控制发布权限。设置响应头 `Referrer-Policy: no-referrer`；如配置 CSP，将中继的 HTTPS 和 WSS 地址加入 `connect-src`。
-2. 用 Wrangler 发布 `apps/relay` 中的 Worker 和 Durable Object。将 `HERDBEAT_WEB_ORIGIN` 配置为静态站点的 origin，将以下格式的账号配置设为 Worker secret `HERDBEAT_ACCOUNTS`。`discovery` 和 `connector` 各是一把独立的 32 字节随机密钥，使用无填充 base64url 编码。可用 `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` 生成。
+2. 用 Wrangler 发布 `apps/relay` 中的 Worker 和 Durable Object。将 `HERDBEAT_WEB_ORIGIN` 配置为静态站点的 origin，将以下格式的账号配置设为 Worker secret `HERDBEAT_ACCOUNTS`。键是该账号在服务里的账号 id（登录后 `GET https://<Worker>/api/auth/get-session` 带 Bearer 会话返回的 `user.id`），`discovery` 是一把 32 字节随机密钥，使用无填充 base64url 编码，只给浏览器用。可用 `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` 生成。
 
    ```json
    {
-     "owner": { "discovery": "<浏览器使用>", "connector": "<Companion 使用>" }
+     "<账号 id>": { "discovery": "<浏览器使用>" }
    }
    ```
 
@@ -61,7 +61,7 @@ Companion 出站连接 Cloudflare Worker。浏览器通过独立托管的 Herdbe
      --secrets-file /absolute/path/to/relay-secrets.env
    ```
 
-3. 在 Companion 启动环境中设置 `HERDBEAT_RELAY_ORIGIN` 为 Worker 的 HTTPS origin，`HERDBEAT_WEB_ORIGIN` 为静态站点的 HTTPS origin，`HERDBEAT_RELAY_CONNECTOR_KEY` 为该账号的 `connector` 密钥。按上文的 `HC_SOCKET` 步骤启动 Companion。
+3. 在同一状态目录下运行 `herdbeat login` 把环境挂到该账号（见下文）。之后按上文的 `HC_SOCKET` 步骤启动 Companion，它会自动连到登录时的服务；也可用 `HERDBEAT_RELAY_ORIGIN` 显式指定中继 origin。运行 `relay-link` 时还需 `HERDBEAT_RELAY_ORIGIN` 和静态站点的 `HERDBEAT_WEB_ORIGIN`。
 4. 在同一配置和状态目录下运行 `pnpm --silent relay-link`。通过你信任的渠道把链接交给浏览器用户。链接片段带有环境公钥，浏览器保存后会删除 URL 中的片段。输入账号的 `discovery` 密钥，选择 **Open environment**。首次在该 Web origin 上连接时，用 `pnpm --silent invite` 生成邀请码并完成配对。
 5. 中继重启后，Companion 会重新接入；浏览器可用 **Reconnect viewer** 恢复只读画面，未发送的草稿保留在当前页面。需要输入时再次选择 **Take control**。本地工作台仍可通过 Companion 的原有地址直连，并可撤销跨网设备。
 
@@ -81,7 +81,7 @@ Companion 出站连接 Cloudflare Worker。浏览器通过独立托管的 Herdbe
 HERDBEAT_SERVICE_ORIGIN=https://<Worker> pnpm --filter @herdbeat/companion login
 ```
 
-终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `HERDBEAT_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。「我的电脑」目前只列出环境并显示离线，经中继在线与打开终端由后续阶段接入。
+终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `HERDBEAT_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。挂上之后启动 Companion，它用环境私钥接入同一个 Worker 的中继；「我的电脑」显示每台电脑在线与否、Companion 到中继的延迟，离线时显示上次在线时间。中继重启后 Companion 自动重连。经「我的电脑」打开终端由后续阶段接入。
 
 `https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式和 JWKS 地址。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
 

@@ -11,6 +11,7 @@ import {
 } from "@herdbeat/relay/server";
 
 import type { Database } from "./database.ts";
+import type { EnvironmentStatus } from "./environment-relay.ts";
 
 // 账号下的环境（ACCOUNT_ENVIRONMENTS_PATH）：accounts 认出 Bearer 会话的账号，relay 持有 EnvironmentLink。
 // Companion（`herdbeat login` 之后）POST 登记；Web「我的电脑」GET 列出。
@@ -43,6 +44,7 @@ export async function handleAccountEnvironments(
   accounts: AccountService,
   config: AccountServiceConfig,
   db: Database,
+  statuses: (environmentIds: string[]) => Promise<EnvironmentStatus[]>,
 ): Promise<Response> {
   const headers = cors(config, request);
   if (request.method === "OPTIONS") {
@@ -65,13 +67,20 @@ export async function handleAccountEnvironments(
 
   if (request.method === "GET") {
     const rows = await listAccountEnvironments(db, accountId);
+    const relay = await statuses(rows.map((row) => row.environmentId));
     const body: AccountEnvironments = {
       quota: config.environmentQuota,
-      environments: rows.map((row) => ({
-        id: row.environmentId,
-        name: row.name ?? row.environmentId.slice(0, 8),
-        linkedAt: row.linkedAt,
-      })),
+      environments: rows.map((row, index) => {
+        const status = relay[index];
+        return {
+          id: row.environmentId,
+          name: row.name ?? row.environmentId.slice(0, 8),
+          linkedAt: row.linkedAt,
+          online: status?.online ?? false,
+          latencyMs: status?.latencyMs ?? null,
+          lastSeenAt: status?.lastSeenAt === null || !status ? null : new Date(status.lastSeenAt),
+        };
+      }),
     };
     return Response.json(body, { headers: { ...headers, "Cache-Control": "no-store" } });
   }

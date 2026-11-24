@@ -10,12 +10,18 @@ import {
   waitForTunnel,
 } from "@herdbeat/relay-tunnel";
 import {
+  companionChallengeMessage,
   isRelayId,
+  MAX_RELAY_LATENCY_MS,
   MAX_RELAY_REQUEST_BODY,
   MAX_TUNNELS,
   relayEnvironmentPath,
   relaySocketUrl,
+  RELAY_CHALLENGE,
+  RELAY_LATENCY,
+  RELAY_PROOF,
   RELAY_PROTOCOL,
+  RELAY_READY,
   responseFrame,
   type TunnelRequest,
   type TunnelResponseHead,
@@ -25,7 +31,6 @@ import {
 
 interface Options {
   relay: URL;
-  connectorKey: string;
   environmentId: string;
   identity: { publicKey: string; signingKey: CryptoKey };
   local: { port: number; origin: URL };
@@ -81,11 +86,50 @@ function requestLocalApi(
   });
 }
 
+function encodeBase64Url(bytes: ArrayBuffer) {
+  return Buffer.from(bytes).toString("base64url");
+}
+
+/** 用环境私钥应答中继的挑战（ECDSA P-256、SHA-256；WebCrypto 输出即 P1363）。 */
+async function answerChallenge(
+  environmentId: string,
+  nonce: string,
+  signingKey: CryptoKey,
+): Promise<string> {
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    signingKey,
+    encoder.encode(companionChallengeMessage(environmentId, nonce)),
+  );
+  return RELAY_PROOF + encodeBase64Url(signature);
+}
+
+const HEARTBEAT_MS = 10_000;
+
+function ignore() {
+  // 占位：Promise 构造器会同步替换掉它。
+}
+
+/** 等中继确认挑战：resolve 于 `ready`，reject 于连接关闭。 */
+function deferred() {
+  let resolve: () => void = ignore;
+  let reject: (reason: Error) => void = ignore;
+  const promise = new Promise<void>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
+/**
+ * Companion 出站接入中继：环境私钥应答挑战证明身份（不再用共享 connector 密钥），之后按心跳上报往返时间，
+ * 并为中继转来的每个隧道 id 开一条端到端加密的隧道。中继断开或重启后按退避自动重连。
+ */
 export async function runRelayConnector(options: Options, signal: AbortSignal): Promise<void> {
-  const { relay, connectorKey, environmentId, identity, local } = options;
+  const { relay, environmentId, identity, local } = options;
   const path = relayEnvironmentPath(environmentId);
   const accessCookie = accessSessionCookie(local.origin);
-  const protocols = [RELAY_PROTOCOL, connectorKey];
+  const protocols = [RELAY_PROTOCOL];
   const registration = relaySocketUrl(relay, path + "/companion");
   registration.searchParams.set("key", identity.publicKey);
   let backoff = 500;
@@ -156,36 +200,74 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
     const disconnected = new AbortController();
     const connected = AbortSignal.any([disconnected.signal, signal]);
     const tunnels = new Set<string>();
-    socket.addEventListener("close", () => disconnected.abort(), {
-      once: true,
-    });
+    let ready = false;
+    const accepted = deferred();
+    let pingSentAt: number | undefined;
+    let lastPong = Date.now();
+    socket.addEventListener(
+      "close",
+      () => {
+        disconnected.abort();
+        accepted.reject(new Error("Relay closed the connection."));
+      },
+      { once: true },
+    );
     socket.addEventListener("error", () => disconnected.abort(), {
       once: true,
     });
     socket.addEventListener("message", ({ data }) => {
-      if (data === "pong") {
-        lastPong = Date.now();
+      if (typeof data !== "string" || connected.aborted) return;
+      if (!ready) {
+        if (data.startsWith(RELAY_CHALLENGE))
+          void answerChallenge(
+            environmentId,
+            data.slice(RELAY_CHALLENGE.length),
+            identity.signingKey,
+          )
+            .then((proof) => socket.send(proof))
+            .catch(() => disconnected.abort());
+        else if (data === RELAY_READY) {
+          ready = true;
+          accepted.resolve();
+        }
         return;
       }
-      if (connected.aborted || !isRelayId(data) || tunnels.has(data) || tunnels.size >= MAX_TUNNELS)
+      if (data === "pong") {
+        lastPong = Date.now();
+        if (pingSentAt !== undefined) {
+          const latency = Math.min(
+            Math.round(performance.now() - pingSentAt),
+            MAX_RELAY_LATENCY_MS,
+          );
+          pingSentAt = undefined;
+          socket.send(RELAY_LATENCY + latency);
+        }
         return;
+      }
+      if (!isRelayId(data) || tunnels.has(data) || tunnels.size >= MAX_TUNNELS) return;
       tunnels.add(data);
       void serveTunnel(data, connected)
         .catch(() => undefined)
         .finally(() => tunnels.delete(data));
     });
-    let lastPong = Date.now();
+    // 未等到 ready 就断开时 accepted 会 reject；先挂上处理，避免未处理的拒绝。
+    accepted.promise.catch(() => undefined);
     try {
-      await waitForTunnel(
-        socket,
-        AbortSignal.any([connected, AbortSignal.timeout(TUNNEL_TIMEOUT_MS)]),
-      );
+      const handshake = AbortSignal.any([connected, AbortSignal.timeout(TUNNEL_TIMEOUT_MS)]);
+      await waitForTunnel(socket, handshake);
+      await Promise.race([
+        accepted.promise,
+        new Promise<never>((_, reject) => {
+          handshake.addEventListener("abort", () => reject(handshake.reason), { once: true });
+        }),
+      ]);
       backoff = 500;
       lastPong = Date.now();
       while (!connected.aborted) {
-        if (Date.now() - lastPong > 30_000 || socket.readyState !== WebSocket.OPEN) break;
+        if (Date.now() - lastPong > 3 * HEARTBEAT_MS || socket.readyState !== WebSocket.OPEN) break;
+        pingSentAt = performance.now();
         socket.send("ping");
-        await delay(10_000, undefined, { signal: connected });
+        await delay(HEARTBEAT_MS, undefined, { signal: connected });
       }
     } catch {
       // 中继重连独立于 Companion 的本地监听。

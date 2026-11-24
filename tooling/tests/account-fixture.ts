@@ -49,7 +49,11 @@ export interface AccountSite {
 }
 
 export async function startAccountSite(
-  options: { github?: ReturnType<typeof fakeGitHub>; bindings?: Record<string, string> } = {},
+  options: {
+    github?: ReturnType<typeof fakeGitHub>;
+    bindings?: Record<string, string>;
+    persistRoot?: string;
+  } = {},
 ): Promise<AccountSite> {
   const webHost = new Miniflare({
     modules: true,
@@ -68,6 +72,7 @@ export async function startAccountSite(
     webOrigin,
     ...(options.github && { outbound: options.github.outbound }),
     ...(options.bindings && { bindings: options.bindings }),
+    ...(options.persistRoot && { persistRoot: options.persistRoot }),
   });
   const entry = new URL("/", webOrigin);
   entry.searchParams.set("service", service.origin.origin);

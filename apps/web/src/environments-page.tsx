@@ -3,18 +3,53 @@ import { useQuery } from "@tanstack/react-query";
 
 import { readAccountEnvironments } from "./account-api.ts";
 import { AccountHeader, LaptopIcon } from "./account-chrome.tsx";
-import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
+import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
 
-// 「我的电脑」：WebEnvironments 画板。环境经中继的在线状态由 Companion 连中继后提供（HERD-38），
-// 在那之前每台电脑都按离线行显示。
+// 「我的电脑」：WebEnvironments 画板。在线、延迟和上次在线来自中继：Companion 用环境密钥接入
+// EnvironmentRelay 后在线，延迟是 Companion 到中继的往返时间。打开终端由代签凭据票（HERD-40）接上。
+
+type Environment = AccountEnvironments["environments"][0];
+
+/** 状态刷新间隔：Companion 心跳 10 秒上报一次延迟。 */
+const STATUS_REFRESH_MS = 10_000;
 
 function day(date: Date) {
   return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
 }
 
-function EnvironmentRow({ environment }: { environment: AccountEnvironments["environments"][0] }) {
+function offlineFor(since: Date, now: number) {
+  const minutes = Math.max(0, Math.floor((now - since.getTime()) / 60_000));
+  if (minutes < 60) return minutes < 1 ? "离线" : `离线 ${minutes} 分钟`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `离线 ${hours} 小时`;
+  return `离线 ${Math.floor(hours / 24)} 天`;
+}
+
+function describe(environment: Environment, now: number) {
+  if (environment.online)
+    return {
+      status: environment.latencyMs === null ? "在线" : `在线 · ${environment.latencyMs} ms`,
+      meta: `${day(environment.linkedAt)}挂到账号`,
+    };
+  const { lastSeenAt } = environment;
+  return {
+    status: lastSeenAt ? offlineFor(lastSeenAt, now) : "离线",
+    meta: lastSeenAt
+      ? `电脑关机或 Herdbeat 没在运行 · 上次在线 ${day(lastSeenAt)}`
+      : `电脑关机或 Herdbeat 没在运行 · ${day(environment.linkedAt)}挂到账号`,
+  };
+}
+
+function EnvironmentRow({ environment, now }: { environment: Environment; now: number }) {
+  const { status, meta } = describe(environment, now);
   return (
-    <li className="flex items-center gap-3.5 px-[18px] py-4 opacity-60 not-first:border-t not-first:border-border">
+    <li
+      aria-label={environment.name}
+      className={cn(
+        "flex items-center gap-3.5 px-[18px] py-4 not-first:border-t not-first:border-border",
+        !environment.online && "opacity-60",
+      )}
+    >
       <span className="grid size-9 flex-none place-items-center rounded-lg bg-fill-2 text-muted-foreground">
         <LaptopIcon size={18} />
       </span>
@@ -25,13 +60,14 @@ function EnvironmentRow({ environment }: { environment: AccountEnvironments["env
           </span>
           <span
             aria-hidden="true"
-            className="size-[7px] flex-none rounded-full border-[1.5px] border-muted-foreground"
+            className={cn(
+              "size-[7px] flex-none rounded-full",
+              environment.online ? "bg-success" : "border-[1.5px] border-muted-foreground",
+            )}
           />
-          <span className="text-[12px] text-muted-foreground">离线</span>
+          <span className="text-[12px] text-muted-foreground">{status}</span>
         </span>
-        <span className="text-[12px] text-muted-foreground">
-          电脑关机或 Herdbeat 没在运行 · {day(environment.linkedAt)}挂到账号
-        </span>
+        <span className="text-[12px] text-muted-foreground">{meta}</span>
       </span>
     </li>
   );
@@ -42,6 +78,7 @@ function EnvironmentList({ service }: { service: URL }) {
     queryKey: ["account-environments", service.origin],
     queryFn: ({ signal }) => readAccountEnvironments(service, signal),
     retry: false,
+    refetchInterval: STATUS_REFRESH_MS,
   });
   if (environments.isPending)
     return (
@@ -50,7 +87,8 @@ function EnvironmentList({ service }: { service: URL }) {
         <span className="sr-only">正在读取电脑…</span>
       </div>
     );
-  if (environments.isError)
+  // 后台刷新失败时保留上一次的列表，只有从未读到时才显示错误。
+  if (!environments.data)
     return (
       <div className="flex flex-col items-start gap-3">
         <Alert variant="destructive">
@@ -87,7 +125,11 @@ function EnvironmentList({ service }: { service: URL }) {
           className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-border p-0"
         >
           {list.map((environment) => (
-            <EnvironmentRow key={environment.id} environment={environment} />
+            <EnvironmentRow
+              key={environment.id}
+              environment={environment}
+              now={environments.dataUpdatedAt}
+            />
           ))}
         </ul>
       )}

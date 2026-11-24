@@ -42,7 +42,7 @@ description: 启动隔离 core、Companion 和浏览器 Web，定向验收配对
 
 ```sh
 unset HERDBEAT_ORIGIN HERDBEAT_RELAY_ORIGIN HERDBEAT_WEB_ORIGIN \
-  HERDBEAT_RELAY_CONNECTOR_KEY HERDBEAT_CORE_SOCKETS HC_TERMINAL_ID
+  HERDBEAT_CORE_SOCKETS HC_TERMINAL_ID
 
 hc server start
 hc run --bg --no-parent --no-notify --name acceptance-probe \
@@ -72,7 +72,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 `200` + `401` 才说明 Companion、静态 Web 和鉴权入口都起来了。`401` 不是故障。邀请码有效期 10 分钟且只能使用一次。
 
-跨网 Web 需要独立 HTTPS 静态站点、已部署 relay 和 connector/discovery 密钥；本仓库未提交可用部署，缺这些条件时只验本地直连，并把跨网列未验证。
+跨网 Web 需要独立 HTTPS 静态站点、已部署 relay、`herdbeat login` 挂到账号的环境和 discovery 密钥；本仓库未提交可用部署，缺这些条件时只验本地直连，并把跨网列未验证。
 
 ## 2. 配对
 
@@ -179,29 +179,29 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 ## 8. 失败诊断
 
-| 现象                                                                                       | 处理                                                                                                                        |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm start` 立即退出，报 `Set HC_SOCKET to the absolute path of an existing core socket.` | 当前 shell 没有导出 `HC_SOCKET`，或 core 未启动。回到同一组环境变量，先 `hc server start`。                                 |
-| `HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.`                     | 额外 socket 必须是 JSON 数组且为绝对路径，只能指向本次隔离环境。                                                            |
-| `Invalid HERDBEAT_PORT.`                                                                   | `HERDBEAT_PORT` 不是 0–65535 的整数。验收用 `0` 让系统分配。                                                                |
-| `HERDBEAT_ORIGIN must be an HTTPS origin or the loopback listener origin.`                 | 本地直连不要设置它；反向代理场景必须与监听 origin 一致。                                                                    |
-| 日志没有 `Listening at`                                                                    | 读 `$ROOT/companion.log`。常见原因是未 `pnpm build`、`HC_SOCKET` 不存在或状态目录不可写。                                   |
-| `GET /` 为 404 或空白                                                                      | 缺 `apps/web/dist`。执行 `pnpm build`，刷新页面；Companion 未重启也可重新读取静态文件。                                     |
-| HTTP 421                                                                                   | 访问的 `Host` 与 Companion origin 不一致。使用它打印的地址，不要换用 `localhost` 或别名。                                   |
-| API 401/403                                                                                | 浏览器未配对、会话过期或换了 origin。重新配对；不要绕过鉴权直接调接口。                                                     |
-| 配对提示 `This invitation is invalid or has already been used.`                            | 邀请超过 10 分钟或已被使用。用同一状态目录执行 `pnpm --silent invite` 生成新邀请。                                          |
-| 刷新后回到 `Pair this browser`                                                             | 当前 origin 的会话或设备密钥丢失。重新配对；确认没有清空浏览器存储。                                                        |
-| 页面显示 `Environment unavailable`                                                         | Companion 已停止、状态目录不一致，或 cookie 来自其他环境。恢复本次 Companion 后重新连接。                                   |
-| 终端页显示 `This terminal link is unavailable.`                                            | 链接中的 environment/core/terminal 已失效。回目录点 `Refresh terminals`，用 `hc get "$ADDRESS"` 核对地址。                  |
-| 显示 `The terminal stream ended.` 或 `Could not open this terminal.`                       | 程序结束、core 断开或观察流中断。查 `hc ls --all`、`hc get "$ADDRESS"` 和 Companion 日志；仍在运行则点 `Reconnect viewer`。 |
-| 状态为 `Another device has control`                                                        | 其他已配对设备持有控制权。这是预期并发行为；需要时由另一端释放或在另一端接管。                                              |
-| 接管提示 `Could not take control. Try again.`                                              | 常见为并发接管被拒绝（409）或连接中断。重新读状态后再试，不要连续盲点。                                                     |
-| 探针 socket 不存在或连接被拒                                                               | 探针进程未起来、路径不对或已退出。读 `probe-run.json` 与 `hc read "$ADDRESS"`；确认 `$ROOT/probe.sock` 是本次路径。         |
-| 输入后探针 `keys` 不变                                                                     | 没有控制权、输入法候选未提交，或连到了别的 core。先看状态是否为 `You have control`，再用草稿发送并核对 `pid`。              |
-| 接管后探针 `grid` 不变                                                                     | 接管未成功或视口尺寸为 0。看状态和错误提示；直接 CLI 可能仍是更近的活跃查看者。                                             |
-| 提示 `Could not confirm the terminal size. Take control to try again.`                     | 尺寸回执未确认。重新接管；仍失败时记录探针 `grid` 与浏览器视口，按缺陷处理。                                                |
-| 提示 `Input delivery is unknown. Check the terminal before sending again.`                 | 回执丢失，不能假定已送达。先看终端画面/探针 `keys`，再决定是否重发。                                                        |
-| 跨网站点空白或找不到环境                                                                   | 缺 relay/Web origin、connector key 或部署。按 README 准备独立 origin；本轮标未验证，不以本地结果代替。                      |
+| 现象                                                                                       | 处理                                                                                                                                     |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm start` 立即退出，报 `Set HC_SOCKET to the absolute path of an existing core socket.` | 当前 shell 没有导出 `HC_SOCKET`，或 core 未启动。回到同一组环境变量，先 `hc server start`。                                              |
+| `HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.`                     | 额外 socket 必须是 JSON 数组且为绝对路径，只能指向本次隔离环境。                                                                         |
+| `Invalid HERDBEAT_PORT.`                                                                   | `HERDBEAT_PORT` 不是 0–65535 的整数。验收用 `0` 让系统分配。                                                                             |
+| `HERDBEAT_ORIGIN must be an HTTPS origin or the loopback listener origin.`                 | 本地直连不要设置它；反向代理场景必须与监听 origin 一致。                                                                                 |
+| 日志没有 `Listening at`                                                                    | 读 `$ROOT/companion.log`。常见原因是未 `pnpm build`、`HC_SOCKET` 不存在或状态目录不可写。                                                |
+| `GET /` 为 404 或空白                                                                      | 缺 `apps/web/dist`。执行 `pnpm build`，刷新页面；Companion 未重启也可重新读取静态文件。                                                  |
+| HTTP 421                                                                                   | 访问的 `Host` 与 Companion origin 不一致。使用它打印的地址，不要换用 `localhost` 或别名。                                                |
+| API 401/403                                                                                | 浏览器未配对、会话过期或换了 origin。重新配对；不要绕过鉴权直接调接口。                                                                  |
+| 配对提示 `This invitation is invalid or has already been used.`                            | 邀请超过 10 分钟或已被使用。用同一状态目录执行 `pnpm --silent invite` 生成新邀请。                                                       |
+| 刷新后回到 `Pair this browser`                                                             | 当前 origin 的会话或设备密钥丢失。重新配对；确认没有清空浏览器存储。                                                                     |
+| 页面显示 `Environment unavailable`                                                         | Companion 已停止、状态目录不一致，或 cookie 来自其他环境。恢复本次 Companion 后重新连接。                                                |
+| 终端页显示 `This terminal link is unavailable.`                                            | 链接中的 environment/core/terminal 已失效。回目录点 `Refresh terminals`，用 `hc get "$ADDRESS"` 核对地址。                               |
+| 显示 `The terminal stream ended.` 或 `Could not open this terminal.`                       | 程序结束、core 断开或观察流中断。查 `hc ls --all`、`hc get "$ADDRESS"` 和 Companion 日志；仍在运行则点 `Reconnect viewer`。              |
+| 状态为 `Another device has control`                                                        | 其他已配对设备持有控制权。这是预期并发行为；需要时由另一端释放或在另一端接管。                                                           |
+| 接管提示 `Could not take control. Try again.`                                              | 常见为并发接管被拒绝（409）或连接中断。重新读状态后再试，不要连续盲点。                                                                  |
+| 探针 socket 不存在或连接被拒                                                               | 探针进程未起来、路径不对或已退出。读 `probe-run.json` 与 `hc read "$ADDRESS"`；确认 `$ROOT/probe.sock` 是本次路径。                      |
+| 输入后探针 `keys` 不变                                                                     | 没有控制权、输入法候选未提交，或连到了别的 core。先看状态是否为 `You have control`，再用草稿发送并核对 `pid`。                           |
+| 接管后探针 `grid` 不变                                                                     | 接管未成功或视口尺寸为 0。看状态和错误提示；直接 CLI 可能仍是更近的活跃查看者。                                                          |
+| 提示 `Could not confirm the terminal size. Take control to try again.`                     | 尺寸回执未确认。重新接管；仍失败时记录探针 `grid` 与浏览器视口，按缺陷处理。                                                             |
+| 提示 `Input delivery is unknown. Check the terminal before sending again.`                 | 回执丢失，不能假定已送达。先看终端画面/探针 `keys`，再决定是否重发。                                                                     |
+| 跨网站点空白或找不到环境                                                                   | 缺 relay/Web origin、环境未 `herdbeat login` 挂到账号、discovery 密钥或部署。按 README 准备独立 origin；本轮标未验证，不以本地结果代替。 |
 
 ## 9. 未实测范围
 

@@ -26,6 +26,7 @@ export interface ServiceOptions {
   outbound?: (request: Request) => Response | Promise<Response>;
   /** 追加或覆盖 Worker 变量，例如去掉某个登录方式的凭据。 */
   bindings?: Record<string, string>;
+  /** 把 D1 与 DO 落盘到这里；给了才能 `restart()` 并保留数据。 */
   persistRoot?: string;
 }
 
@@ -43,7 +44,9 @@ export interface TestService {
   /** 以指定客户端 IP（cf-connecting-ip）请求 Worker，不跟随重定向。 */
   fetch(path: string, init?: ServiceRequest): Promise<Response>;
   d1(): ReturnType<Miniflare["getD1Database"]>;
-  miniflare: Miniflare;
+  readonly miniflare: Miniflare;
+  /** 模拟中继重启：停掉 workerd 再在同一端口、同一份落盘数据上重新起，所有 WebSocket 都会断开。 */
+  restart(): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -76,7 +79,8 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
   const webOrigin = options.webOrigin ?? "https://web.test";
   const config: MiniflareOptions = {
     ...relayWorkerOptions(),
-    d1Databases: { DB: randomUUID() },
+    // 落盘时库名固定，重启后读回同一份数据。
+    d1Databases: { DB: options.persistRoot ? "herdbeat" : randomUUID() },
     bindings: {
       HERDBEAT_SERVICE_ORIGIN: origin.origin,
       HERDBEAT_WEB_ORIGIN: webOrigin,
@@ -94,7 +98,7 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
       durableObjectsPersist: `${options.persistRoot}/do`,
     }),
   };
-  const miniflare = new Miniflare(config);
+  let miniflare = new Miniflare(config);
   await miniflare.ready;
   await applyMigrations(await miniflare.getD1Database("DB"));
   return {
@@ -115,7 +119,15 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
       });
     },
     d1: () => miniflare.getD1Database("DB"),
-    miniflare,
+    get miniflare() {
+      return miniflare;
+    },
+    async restart() {
+      if (!options.persistRoot) throw new Error("restart() needs persistRoot.");
+      await miniflare.dispose();
+      miniflare = new Miniflare(config);
+      await miniflare.ready;
+    },
     dispose: () => miniflare.dispose(),
   };
 }

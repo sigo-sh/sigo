@@ -7,6 +7,7 @@ import { Access } from "@herdbeat/access/server";
 import { formatUserCode } from "@herdbeat/accounts/contract";
 import {
   CoreSessions,
+  loadAccountLink,
   loadEnvironmentId,
   loadRelayIdentity,
   loginEnvironment,
@@ -14,22 +15,35 @@ import {
   type LoginOutcome,
 } from "@herdbeat/environment/server";
 import { Notifications } from "@herdbeat/notifications/server";
-import { isAccountKey, readRelayOrigin } from "@herdbeat/relay/contract";
+import { readRelayOrigin } from "@herdbeat/relay/contract";
 import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
 import sirv from "sirv";
 
 import { handleApi } from "./http.ts";
 
 const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
-function relaySettings() {
+function relayLinkSettings() {
   const relay = readRelayOrigin(process.env.HERDBEAT_RELAY_ORIGIN);
   const web = readRelayOrigin(process.env.HERDBEAT_WEB_ORIGIN);
-  const connectorKey = process.env.HERDBEAT_RELAY_CONNECTOR_KEY;
-  if (!relay || !web || relay.origin === web.origin || !isAccountKey(connectorKey))
-    throw new Error(
-      "Set distinct HERDBEAT_RELAY_ORIGIN and HERDBEAT_WEB_ORIGIN origins, and HERDBEAT_RELAY_CONNECTOR_KEY.",
-    );
-  return { relay, web, connectorKey };
+  if (!relay || !web || relay.origin === web.origin)
+    throw new Error("Set distinct HERDBEAT_RELAY_ORIGIN and HERDBEAT_WEB_ORIGIN origins.");
+  return { relay, web };
+}
+
+/**
+ * 中继地址：显式的 HERDBEAT_RELAY_ORIGIN 优先，否则用 `herdbeat login` 挂上的服务（中继与账号服务同一个 Worker）。
+ * 都没有时不连中继，只在本机提供服务。
+ */
+function relayOrigin(): URL | undefined {
+  const configured = process.env.HERDBEAT_RELAY_ORIGIN;
+  if (configured) {
+    const relay = readRelayOrigin(configured);
+    if (!relay)
+      throw new Error("HERDBEAT_RELAY_ORIGIN must be an HTTPS origin or http://127.0.0.1.");
+    return relay;
+  }
+  const link = loadAccountLink(stateDirectory);
+  return link && readRelayOrigin(link.service);
 }
 
 /** `herdbeat login` 的结果文案；成功返回 0，其余都让进程以 1 退出。 */
@@ -79,7 +93,7 @@ if (command === "login") {
     access.close();
   }
 } else if (command === "relay-link") {
-  const { relay, web } = relaySettings();
+  const { relay, web } = relayLinkSettings();
   const access = new Access(stateDirectory);
   try {
     const id = loadEnvironmentId(stateDirectory);
@@ -182,17 +196,14 @@ if (command === "login") {
     if (!address || typeof address === "string") throw new Error("Missing TCP listener.");
     if (!configuredOrigin) origin = new URL(`http://127.0.0.1:${address.port}`);
     console.log(`Listening at ${origin.origin}`);
-    if (process.env.HERDBEAT_RELAY_ORIGIN) {
-      void startRelay(address.port).catch((error: unknown) => console.error(error));
-    }
+    const relay = relayOrigin();
+    if (relay) void startRelay(relay, address.port).catch((error: unknown) => console.error(error));
   });
-  async function startRelay(localPort: number) {
-    const { relay, connectorKey } = relaySettings();
+  async function startRelay(relay: URL, localPort: number) {
     const identity = await loadRelayIdentity(stateDirectory);
     await runRelayConnector(
       {
         relay,
-        connectorKey,
         environmentId,
         identity,
         local: { port: localPort, origin },

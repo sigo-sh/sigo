@@ -1122,7 +1122,6 @@ test("跨网浏览器经独立中继观察、恢复并失去被撤销的访问",
   let webHost: Miniflare | undefined;
   let relay: Miniflare | undefined;
   const accountKey = randomBytes(32).toString("base64url");
-  const connectorKey = randomBytes(32).toString("base64url");
   const other = await browser.newContext();
   const unpaired = await browser.newContext();
 
@@ -1147,7 +1146,7 @@ test("跨网浏览器经独立中继观察、恢复并失去被撤销的访问",
         bindings: {
           HERDBEAT_WEB_ORIGIN: webOrigin,
           HERDBEAT_ACCOUNTS: JSON.stringify({
-            owner: { discovery: accountKey, connector: connectorKey },
+            owner: { discovery: accountKey },
           }),
         },
         host: "127.0.0.1",
@@ -1156,26 +1155,38 @@ test("跨网浏览器经独立中继观察、恢复并失去被撤销的访问",
     }
     relay = runRelay(0);
     const relayOrigin = await relay.ready;
-    await applyMigrations(await relay.getD1Database("DB"));
+    const d1 = await relay.getD1Database("DB");
+    await applyMigrations(d1);
     companion = runCompanion({
       ...process.env,
       HC_SOCKET: core.socketPath,
       HERDBEAT_PORT: "0",
       HERDBEAT_STATE_DIR: join(root, "companion"),
       HERDBEAT_RELAY_ORIGIN: relayOrigin.origin,
-      HERDBEAT_RELAY_CONNECTOR_KEY: connectorKey,
       HERDBEAT_WEB_ORIGIN: webOrigin,
     });
-    const directOrigin = await companion.origin;
     const remoteLink = companion.relayLink();
     const remoteId = new URL(remoteLink).searchParams.get("remote");
+    // 环境挂到发现密钥对应的账号（等同 herdbeat login 完成）；Companion 凭环境密钥应答挑战接入，没有 connector 密钥。
+    await d1
+      .prepare(
+        "INSERT INTO environment_links (environment_id, account_id, public_key, linked_at) VALUES (?, ?, ?, ?)",
+      )
+      .bind(
+        remoteId,
+        "owner",
+        new URLSearchParams(new URL(remoteLink).hash.slice(1)).get("pin"),
+        Date.now(),
+      )
+      .run();
+    const directOrigin = await companion.origin;
     async function discover() {
       const response = await fetch(new URL("/v1/environments", relayOrigin), {
         headers: { Authorization: `Bearer ${accountKey}`, Origin: webOrigin },
       });
       return response.json() as Promise<unknown>;
     }
-    await expect.poll(discover).toEqual([{ id: remoteId, online: true }]);
+    await expect.poll(discover, { timeout: 15_000 }).toEqual([{ id: remoteId, online: true }]);
     const direct = await other.newPage();
     const untrusted = await unpaired.newPage();
     const directScreen = await captureScreen(direct);
@@ -1256,7 +1267,7 @@ test("跨网浏览器经独立中继观察、恢复并失去被撤销的访问",
     }
     relay = runRelay(Number(relayOrigin.port));
     await relay.ready;
-    await expect.poll(discover).toEqual([{ id: remoteId, online: true }]);
+    await expect.poll(discover, { timeout: 15_000 }).toEqual([{ id: remoteId, online: true }]);
     await page.getByRole("button", { name: "Reconnect viewer" }).click();
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     await expect(draft).toHaveValue("保留跨网草稿");

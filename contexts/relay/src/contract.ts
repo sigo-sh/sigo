@@ -68,6 +68,32 @@ export function relayEnvironmentPath(id: string) {
   return `/v1/environments/${id}`;
 }
 
+// ---- Companion 接入 EnvironmentRelay：环境私钥签中继下发的一次性挑战，不再用共享 connector 密钥。----
+// 升级请求：`/v1/environments/<id>/companion?key=<环境公钥>`，子协议只有 RELAY_PROTOCOL。
+// 中继 → Companion：`challenge <nonce>`；Companion → 中继：`proof <签名>`；中继 → Companion：`ready`。
+// 之后 Companion 按心跳上报到中继的往返时间：`latency <毫秒>`。签名错误时中继以 1008 关闭连接。
+
+export const RELAY_CHALLENGE = "challenge ";
+export const RELAY_PROOF = "proof ";
+export const RELAY_READY = "ready";
+export const RELAY_LATENCY = "latency ";
+/** 上报延迟的上限；超出按非法帧处理。 */
+export const MAX_RELAY_LATENCY_MS = 60_000;
+
+/** 挑战签名内容：ECDSA P-256、SHA-256、P1363。绑定环境与中继下发的 nonce，签名不能换环境或重放。 */
+export function companionChallengeMessage(environmentId: string, nonce: string): string {
+  return `Herdbeat relay v1 companion\0${environmentId}\0${nonce}`;
+}
+
+/** 账号 JWT（compact JWS）的外形检查；验签由账号服务用 JWKS 完成。 */
+export function isAccountToken(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 4096 &&
+    /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value)
+  );
+}
+
 // ---- 账号下的环境（EnvironmentLink）：Companion 用账号会话登记，Web 按账号列出。----
 
 export const ACCOUNT_ENVIRONMENTS_PATH = "/v1/account/environments";
@@ -130,14 +156,34 @@ export const environmentLinkErrorSchema: z.ZodDiscriminatedUnion<
 ]);
 export type EnvironmentLinkError = z.infer<typeof environmentLinkErrorSchema>;
 
-/** `GET ACCOUNT_ENVIRONMENTS_PATH`：账号的电脑配额与已挂的环境（按挂上时间排序）。 */
+/**
+ * `GET ACCOUNT_ENVIRONMENTS_PATH`：账号的电脑配额与已挂的环境（按挂上时间排序）。
+ * `online` 表示 Companion 此刻接在中继上；`latencyMs` 是 Companion 到中继的往返时间（离线时为 null）；
+ * `lastSeenAt` 是最近一次在中继上在线的时间（从未接入为 null）。
+ */
 export const accountEnvironmentsSchema: z.ZodObject<{
   quota: z.ZodNumber;
   environments: z.ZodArray<
-    z.ZodObject<{ id: z.ZodString; name: z.ZodString; linkedAt: z.ZodCoercedDate }>
+    z.ZodObject<{
+      id: z.ZodString;
+      name: z.ZodString;
+      linkedAt: z.ZodCoercedDate;
+      online: z.ZodBoolean;
+      latencyMs: z.ZodNullable<z.ZodNumber>;
+      lastSeenAt: z.ZodNullable<z.ZodCoercedDate>;
+    }>
   >;
 }> = z.object({
   quota: z.number().int().nonnegative(),
-  environments: z.array(z.object({ id: z.string(), name: z.string(), linkedAt: z.coerce.date() })),
+  environments: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      linkedAt: z.coerce.date(),
+      online: z.boolean(),
+      latencyMs: z.number().int().nonnegative().nullable(),
+      lastSeenAt: z.coerce.date().nullable(),
+    }),
+  ),
 });
 export type AccountEnvironments = z.infer<typeof accountEnvironmentsSchema>;

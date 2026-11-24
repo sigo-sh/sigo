@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HTTPS 托管/Cloudflare，并做部署后核验与回退。触发场景：大佬明确要求上线或更新 Web 站点/中继、配置 HERDBEAT_WEB_ORIGIN 或 HERDBEAT_ACCOUNTS、设置 connector/discovery 密钥、排查「跨网连不上/403/401/426」、准备回退到上一版，或核对当前仓库到底具备哪些部署前置条件。仅覆盖 Web 与 Relay；Companion、桌面、手机打包和 core 运维不在本 skill。
+description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HTTPS 托管/Cloudflare，并做部署后核验与回退。触发场景：大佬明确要求上线或更新 Web 站点/中继、配置 HERDBEAT_WEB_ORIGIN 或 HERDBEAT_ACCOUNTS、设置 discovery 密钥、排查「跨网连不上/403/401/426」、准备回退到上一版，或核对当前仓库到底具备哪些部署前置条件。仅覆盖 Web 与 Relay；Companion、桌面、手机打包和 core 运维不在本 skill。
 ---
 
 # /deploy — Web 与 Relay 上线、核验、回退
@@ -16,19 +16,19 @@ description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HT
 
 ## 事实地图
 
-| 面               | 事实                                                                                                                                                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web              | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`，**无构建期环境变量**；中继地址来自页面 URL 参数 `?relay=<origin>`，同一份产物可对接任意中继 |
-| Web 入口         | `index.html` 用绝对路径 `/assets/…` ⇒ 必须部署在 origin 根路径，不能挂子目录                                                                                                                                                          |
-| 路由             | 工作台状态全在 query/hash（`?relay=`、`?remote=`、`?view=devices`、`#pin=`），没有 history 路由 ⇒ 不需要 SPA 深链重写                                                                                                                 |
-| Relay            | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false`                                                                             |
-| DO               | 绑定 `ACCOUNT_RELAY` → `AccountRelay`，迁移 `v1` / `new_sqlite_classes`；不持久化数据                                                                                                                                                 |
-| D1               | 绑定 `DB` → `database_name` `herdbeat`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成）                                                                                    |
-| Relay 配置       | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里                                                                                          |
-| Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）和 secret `HERDBEAT_ACCOUNTS`（账号 → `{discovery, connector}` 两把 43 位 base64url 密钥）                                                                                          |
-| 代码内置上限     | 每账号最多 32 个环境（`MAX_ENVIRONMENTS`）、每环境 64 条隧道（`MAX_TUNNELS`）；没有 CF 限流/WAF 配置                                                                                                                                  |
+| 面               | 事实                                                                                                                                                                                                                                      |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web              | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`，**无构建期环境变量**；中继地址来自页面 URL 参数 `?relay=<origin>`，同一份产物可对接任意中继     |
+| Web 入口         | `index.html` 用绝对路径 `/assets/…` ⇒ 必须部署在 origin 根路径，不能挂子目录                                                                                                                                                              |
+| 路由             | 工作台状态全在 query/hash（`?relay=`、`?remote=`、`?view=devices`、`#pin=`），没有 history 路由 ⇒ 不需要 SPA 深链重写                                                                                                                     |
+| Relay            | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false`                                                                                 |
+| DO               | 绑定 `ENVIRONMENT_RELAY` → `EnvironmentRelay`（每环境一个），迁移 `v1` 建 `AccountRelay`、`v2` 删它并建 `EnvironmentRelay`；只在 DO 存储里记上次在线时间                                                                                  |
+| D1               | 绑定 `DB` → `database_name` `herdbeat`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成）                                                                                        |
+| Relay 配置       | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里                                                                                              |
+| Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）和 secret `HERDBEAT_ACCOUNTS`（账号 id → `{discovery}`，一把 43 位 base64url 密钥，只给浏览器）。Companion 不用任何共享密钥：环境私钥应答中继挑战，环境须先经 `herdbeat login` 挂到账号 |
+| 代码内置上限     | 每账号最多 32 个环境（`MAX_ENVIRONMENTS`）、每环境 64 条隧道（`MAX_TUNNELS`）；没有 CF 限流/WAF 配置                                                                                                                                      |
 
-`readAccounts` 对格式极其严格：账号名 `^[a-zA-Z0-9_-]{1,64}$`，两把密钥各 43 位 base64url、互不相同、跨账号也不重复；任一条件不满足，请求直接 500，不会降级成 401。
+`readAccounts` 对格式极其严格：账号名 `^[a-zA-Z0-9_-]{1,64}$`，discovery 密钥 43 位 base64url、跨账号不重复；任一条件不满足，请求直接 500，不会降级成 401。键必须是账号服务里的账号 id，环境才会出现在该密钥的列表里。
 
 ## 前置核对（本地，先跑）
 
@@ -78,14 +78,14 @@ pnpm check                      # CI 同款门
 
 ## Relay 部署
 
-前置（外部，全部未验证）：Cloudflare 账号 + 已 `wrangler login`（或 `CLOUDFLARE_API_TOKEN`）、`herdbeat-relay` 这个名字的归属、Web 站点已确定 HTTPS origin、大佬已生成两把密钥并放在仓库外。
+前置（外部，全部未验证）：Cloudflare 账号 + 已 `wrangler login`（或 `CLOUDFLARE_API_TOKEN`）、`herdbeat-relay` 这个名字的归属、Web 站点已确定 HTTPS origin、大佬已生成 discovery 密钥并放在仓库外。
 
 1. 准备 `HERDBEAT_WEB_ORIGIN`：就是 Web 站点的 origin，不带路径、查询或末尾斜杠（对照 `readRelayOrigin` 的校验）。**它同时决定 CORS 和 Origin 闸**，配错的表现是浏览器端 403，`curl` 不带 `Origin` 时也是 403。
 
 2. 准备 secrets 文件（仓库外，`chmod 600`）。`HERDBEAT_ACCOUNTS` 是一行压缩 JSON：
 
    ```json
-   { "owner": { "discovery": "<浏览器使用>", "connector": "<Companion 使用>" } }
+   { "<账号 id>": { "discovery": "<浏览器使用>" } }
    ```
 
    ```sh
@@ -96,7 +96,7 @@ pnpm check                      # CI 同款门
    写进 `/abs/outside/repo/relay-secrets.env`：
 
    ```
-   HERDBEAT_ACCOUNTS='{"owner":{"discovery":"…","connector":"…"}}'
+   HERDBEAT_ACCOUNTS='{"<账号 id>":{"discovery":"…"}}'
    ```
 
 3. 从仓库根部署（先 `pnpm build`）：
@@ -107,16 +107,16 @@ pnpm check                      # CI 同款门
      --secrets-file /abs/outside/repo/relay-secrets.env
    ```
 
-   - `--secrets-file` 是**追加**语义：文件里没有的旧 secret 不会被删。轮换密钥要显式覆盖同名 secret，并同步改 Companion。
+   - `--secrets-file` 是**追加**语义：文件里没有的旧 secret 不会被删。轮换密钥要显式覆盖同名 secret。
    - `--var` 只对本次部署生效。wrangler 部署时默认删掉配置里没有的明文变量，所以**每次部署都要带 `--var`**，或把它写进 `wrangler.jsonc` 的 `vars`；在 dashboard 手改明文变量会被下次部署静默覆盖。
-   - 部署输出会打印 `Current Version ID` 与实际绑定，逐条核对 `ACCOUNT_RELAY`。**别把 secret 值贴进报告**。
+   - 部署输出会打印 `Current Version ID` 与实际绑定，逐条核对 `ENVIRONMENT_RELAY`。**别把 secret 值贴进报告**。
 
 4. D1 迁移（远端行为均未实测）：
    - 首次部署：上一步的 `wrangler deploy` 按 `database_name` 自动创建 D1；随后立刻执行
      `pnpm --filter @herdbeat/relay-worker db:migrate:remote`。建表前中继的链接与 discovery 会 500。
    - 之后：**先** `db:migrate:remote` **再** `wrangler deploy`，迁移只做加法（加表、加可空列），保证旧版本 Worker 仍能跑在新结构上。
    - 迁移只前进；Worker 回退不会撤销 D1 迁移。删列、改名要拆成「加新结构 → 部署 → 再删旧结构」两次发布。
-5. DO 迁移：首次部署由配置里的 `v1`（`new_sqlite_classes: ["AccountRelay"]`）创建 SQLite 类。之后**改类名或存储后端必须新增迁移 tag**；把本地迁移列表改回旧状态再部署会被 wrangler 以「远端有未知迁移」拒绝（Cloudflare 侧行为，未实测）。迁移只前进，不能用回退撤销。
+5. DO 迁移：配置里 `v1` 建 `AccountRelay`，`v2` 删掉它并建 `EnvironmentRelay`（旧实例只有连接，无数据可迁）。之后**改类名或存储后端必须新增迁移 tag**；把本地迁移列表改回旧状态再部署会被 wrangler 以「远端有未知迁移」拒绝（Cloudflare 侧行为，未实测）。迁移只前进，不能用回退撤销。
 
 6. 域名：`wrangler.jsonc` 没有 `routes`，部署只发布 `*.workers.dev` 地址。要让 Companion 用自有域名，需在 Cloudflare 侧单独绑定（未验证）；绑前先确认 Web origin 与中继 origin 不同且都已启用 HTTPS。
 
@@ -134,8 +134,8 @@ pnpm check
 判据：
 
 - `pnpm build` 通过，且 `apps/web/dist/index.html`、`apps/web/dist/assets/*.wasm` 存在。
-- wrangler dry-run 打印 `env.ACCOUNT_RELAY (AccountRelay)` 与 `env.HERDBEAT_WEB_ORIGIN`，且不需要账号凭据。**dry-run 不校验 secret 是否存在，也不应用 DO 迁移**，别拿它当部署成功。
-- Playwright「跨网浏览器经独立中继观察、恢复并失去被撤销的访问」1 passed：它用 miniflare 跑真实 `apps/relay/dist` + DO + `apps/web/dist` 静态资源，覆盖 discovery、密钥校验、隧道、重连和撤销。默认 core 是协议夹具；设 `HERDBEAT_TEST_HC="$(command -v hc)"` 才验证真实 core，报告中要区分。
+- wrangler dry-run 打印 `env.ENVIRONMENT_RELAY (EnvironmentRelay)` 与 `env.HERDBEAT_WEB_ORIGIN`，且不需要账号凭据。**dry-run 不校验 secret 是否存在，也不应用 DO 迁移**，别拿它当部署成功。
+- Playwright「跨网浏览器经独立中继观察、恢复并失去被撤销的访问」1 passed：它用 miniflare 跑真实 `apps/relay/dist` + DO + `apps/web/dist` 静态资源，覆盖 discovery、环境密钥挑战、隧道、重连和撤销；`environment-relay.spec.ts` 覆盖 `herdbeat login` 后自动接入、「我的电脑」在线/延迟/离线和中继重启重连。默认 core 是协议夹具；设 `HERDBEAT_TEST_HC="$(command -v hc)"` 才验证真实 core，报告中要区分。
 - `pnpm check` 全绿。
 
 响应断言也可脱离浏览器核对；下表是本地 miniflare 实测（`$WEB=https://<web>`、`$RELAY=https://<relay>`，密钥从文件读，不回显）：
@@ -145,7 +145,6 @@ pnpm check
 | `GET $RELAY/v1/environments`（无 `Origin`）                                            | 403                                                                      |
 | 同上 + `Origin: $WEB`（无密钥）                                                        | 401，含 `Access-Control-Allow-Origin: $WEB` 与 `Cache-Control: no-store` |
 | 同上 + `Origin: https://evil.example`                                                  | 403（Origin 闸生效，不是 CORS 报错）                                     |
-| 同上 + `Origin: $WEB` + `Authorization: Bearer <connector>`                            | 401（connector 只给 Companion，不能列环境）                              |
 | 同上 + `Origin: $WEB` + `Authorization: Bearer <discovery>`                            | 200 JSON 数组（首次为空 `[]`）                                           |
 | `OPTIONS $RELAY/v1/environments`（`Origin: $WEB`，声明方法 GET、请求头 Authorization） | 204 + ACAO                                                               |
 | `GET $RELAY/`                                                                          | 404                                                                      |
@@ -176,8 +175,8 @@ curl -sS -m 20 -o /dev/null -w "web-origin=%{http_code}\n" -H "Origin: $W" "$R/v
 ```
 
 - 带 discovery 密钥的真实请求返回 200 和当前环境列表；Companion 上线后 `online: true` 出现。
-- 端到端：Companion 设 `HERDBEAT_RELAY_ORIGIN=$R`、`HERDBEAT_WEB_ORIGIN=$W`、`HERDBEAT_RELAY_CONNECTOR_KEY=<connector>`，`pnpm --silent relay-link` 产出 `$W/?relay=…&remote=…#pin=…`，浏览器输入 discovery 密钥、配对、看到终端；重启中继后 Companion 自动重连、浏览器 **Reconnect viewer** 恢复；撤销设备后该设备会话关闭。
-- 中继查不到环境（`online: false`）先看 Companion 日志里的连接错误，再看 Origin 闸（403）、密钥（401）、Worker 是否换了 URL。
+- 端到端：Companion 先 `herdbeat login` 挂到账号，再启动（自动连登录时的服务，或设 `HERDBEAT_RELAY_ORIGIN=$R`）；设 `HERDBEAT_RELAY_ORIGIN=$R`、`HERDBEAT_WEB_ORIGIN=$W` 后 `pnpm --silent relay-link` 产出 `$W/?relay=…&remote=…#pin=…`，浏览器输入 discovery 密钥、配对、看到终端；重启中继后 Companion 自动重连、浏览器 **Reconnect viewer** 恢复；撤销设备后该设备会话关闭。
+- 中继查不到环境（`online: false`）先看 Companion 日志里的连接错误：升级 404 = 环境没挂到账号（先 `herdbeat login`），409 = 本机环境密钥与登记的不一致（状态目录被重建），1008 = 挑战签名不对；再看 Origin 闸（403）、密钥（401）、Worker 是否换了 URL。
 
 ## 回退
 
@@ -195,10 +194,10 @@ pnpm --filter @herdbeat/relay-worker exec wrangler versions list
 pnpm --filter @herdbeat/relay-worker exec wrangler rollback <version-id> -m "回退原因"
 ```
 
-- 回退只换 Worker 版本，**不撤销 DO 存储、DO 迁移与 D1 迁移**；回退前确认旧版本能读当前存储布局（本仓库只有 `v1`，改过迁移就不能靠回退解决）。
+- 回退只换 Worker 版本，**不撤销 DO 存储、DO 迁移与 D1 迁移**；回退前确认旧版本能读当前存储布局（本仓库已有 `v2`（删 `AccountRelay`），回退到 HERD-38 之前的版本会因找不到 `AccountRelay` 失败，只能前滚）。
 - 回退后再跑一次上面的 curl 矩阵和 `wrangler versions view <version-id>`，核对 `HERDBEAT_WEB_ORIGIN` 是否随版本变化；secret 不随版本回退。
 - 删除 Worker 不会自动清空 DO 存储；彻底下线前按 Cloudflare 侧实际保留策略处理（未验证）。
-- 轮换 connector 密钥后必须重启 Companion 并重建 `relay-link`；轮换 discovery 密钥会让已持有旧密钥的浏览器立即 401。
+- 轮换 discovery 密钥会让已持有旧密钥的浏览器立即 401。
 
 ## 缺失的外部前置（当前仓库无法自证）
 

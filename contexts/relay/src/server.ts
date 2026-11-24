@@ -1,4 +1,5 @@
 export {
+  findEnvironmentLink,
   linkEnvironment,
   listAccountEnvironments,
   listEnvironmentLinks,
@@ -7,4 +8,7 @@ export {
   type LinkResult,
   type RelayDatabase,
 } from "./infrastructure/environment-links.ts";
-export { verifyEnvironmentLinkProof } from "./infrastructure/link-proof.ts";
+export {
+  verifyCompanionChallenge,
+  verifyEnvironmentLinkProof,
+} from "./infrastructure/link-proof.ts";
