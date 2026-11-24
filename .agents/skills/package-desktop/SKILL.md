@@ -9,18 +9,18 @@ description: 评估并准备 Herdbeat 桌面（Electron）安装包、macOS dmg�
 
 ## 1. 当前状态
 
-| 项目                 | 现状         | 证据                                                                                                               |
-| -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| 项目                 | 现状         | 证据                                                                                                                              |
+| -------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | TypeScript 编译      | 可用         | `apps/desktop/package.json` 的 `build: tsdown`（main.js 为 ESM，preload.cjs 为 CommonJS；依赖不打包，运行时从 node_modules 解析） |
-| 本地启动             | 可用         | `electron .` 读取 `dist/main.js`，渲染层解析 `@herdbeat/web/assets`                                                |
-| 打包器               | **没有**     | 依赖里没有 electron-builder/electron-forge；`pnpm exec electron-builder` 报 `Command "electron-builder" not found` |
-| 打包配置             | **没有**     | 无 `build` 段、无 `files`/`extraResources`/`asar` 配置、无 `electron-builder.yml`                                  |
-| 应用图标             | **没有**     | `apps/desktop` 下没有 `.icns`/`.png` 资源                                                                          |
-| macOS 签名           | **没有**     | 本机 `security find-identity -v -p codesigning` 没有 `Developer ID Application` 证书                               |
-| 公证                 | **没有凭据** | `xcrun notarytool` 可用（1.1.2），但没有 ASC API Key/Issuer                                                        |
-| 自动更新             | **没有**     | 无 electron-updater、无更新源                                                                                      |
-| 发布 CI              | **没有**     | `.github/workflows/` 只有 `ci.yml`，运行 `pnpm check`；没有 release workflow、没有 secrets                         |
-| Windows/Linux 安装包 | **没有配置** | 只在 macOS/Linux 桌面按 README 从源码启动                                                                          |
+| 本地启动             | 可用         | `electron .` 读取 `dist/main.js`，渲染层解析 `@herdbeat/web/assets`                                                               |
+| 打包器               | **没有**     | 依赖里没有 electron-builder/electron-forge；`pnpm exec electron-builder` 报 `Command "electron-builder" not found`                |
+| 打包配置             | **没有**     | 无 `build` 段、无 `files`/`extraResources`/`asar` 配置、无 `electron-builder.yml`                                                 |
+| 应用图标             | **没有**     | `apps/desktop` 下没有 `.icns`/`.png` 资源                                                                                         |
+| macOS 签名           | **没有**     | 本机 `security find-identity -v -p codesigning` 没有 `Developer ID Application` 证书                                              |
+| 公证                 | **没有凭据** | `xcrun notarytool` 可用（1.1.2），但没有 ASC API Key/Issuer                                                                       |
+| 自动更新             | **没有**     | 无 electron-updater、无更新源                                                                                                     |
+| 发布 CI              | **没有**     | `.github/workflows/` 只有 `ci.yml`，运行 `pnpm check`；没有 release workflow、没有 secrets                                        |
+| Windows/Linux 安装包 | **没有配置** | 只在 macOS/Linux 桌面按 README 从源码启动                                                                                         |
 
 身份相关：
 
