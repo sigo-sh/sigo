@@ -12,7 +12,7 @@
     "lint": "eslint . --max-warnings 0 && node --test tooling/tests/boundaries.test.mjs",
     "tokens:generate": "tsx packages/design-tokens/scripts/generate.ts",
     "tokens:check": "tsx packages/design-tokens/scripts/generate.ts --check",
-    "test": "pnpm tokens:check && pnpm build && pnpm test:tokens && playwright test --config tooling/tests/playwright.config.ts",
+    "test": "pnpm tokens:check && pnpm build && pnpm test:tokens && pnpm --filter @herdbeat/web test && playwright test --config tooling/tests/playwright.config.ts",
     "check": "pnpm lint && pnpm types:check && pnpm test",
     "start": "pnpm --filter @herdbeat/companion start",
     "invite": "pnpm --filter @herdbeat/companion invite",
