@@ -1,204 +1,79 @@
 ---
 name: ticket-pipeline
-description: 按依赖顺序执行一张 HERD 父票下的全部子票。用户给出父票号并要求「逐张做完」「按子票依赖执行」「跑完这个父票」「推进 done」时使用。编排者排序、核对、记录验收证据和偏差、勾验收标准、通过 Multica 推进状态；不擅自改真实票做工作流自测。
+description: 编排一张父票下的全部子票：每张子票在独立会话里实现，编排者负责排序、放行、核对、交接、统一 review 与收口。
 disable-model-invocation: true
 ---
 
-你是**编排者**：排序、执行、核对、收尾。每一张票在当前会话完成实现与验收；需要并行时由用户另开会话，不假设存在 pane、spawn 或子代理工具。
+你是**编排者**：排序、派活、放行、核对、交接、拍板，不写业务代码。每张子票由一个**新会话**用 `implement-ticket` skill 实现；跑完的会话不接下一张票，避免上下文串票。
 
-父票号是唯一入口：`ticket-pipeline HERD-<n>`。开工前读 [AGENTS.md](../../../AGENTS.md)、[README.md](../../../README.md)、[领域模型](../../../docs/domain-model.md) 和 [验收约定](../../../docs/agents/acceptance.md)。
+调用参数是父票号：`ticket-pipeline HERD-<n>`。开工前读 [AGENTS.md](../../../AGENTS.md)、[README.md](../../../README.md)、[Multica 约定](../../../docs/agents/multica.md) 和 [验收约定](../../../docs/agents/acceptance.md)。
 
-## 事实源
-
-tracker 是 Multica。项目、状态、标签和命令约定见 [Multica 约定](../../../docs/agents/multica.md)；本 skill 只使用其中列出的状态和标签。人工验收用 `in_review`，人工阻塞用 `blocked`。
+`S=<实现 worktree>/.agents/skills/ticket-pipeline/scripts`。**状态文件**是唯一事实源：`<git common dir>/ticket-pipeline/<PARENT>.json`，所有 worktree 共用。每步先 `node $S/state.mjs show <PARENT>`，做完立刻 `set`；会话被压缩后从 `show` 续跑，不翻历史。
 
 ## 0. 实现 worktree
 
-先读父票：
-
 ```sh
 multica issue get <PARENT> --output json
-```
-
-用 `worktree` skill 创建或复用隔离检出。分支按本次父票命名，例如 `feat/herd-<n>-pipeline`：
-
-```sh
-bash .agents/skills/worktree/worktree-manager.sh create feat/herd-<n>-pipeline
+bash .agents/skills/worktree/worktree-manager.sh list
+bash .agents/skills/worktree/worktree-manager.sh create feat/herd-<n>-pipeline   # 已有就复用
 cd <脚本最后一行输出的绝对路径>
 pnpm install --frozen-lockfile
 ```
 
-已存在同名 worktree 或分支就复用：先 `bash .agents/skills/worktree/worktree-manager.sh list`，再按实际路径进入；必要时用 `git branch --list` 核对。不要删除、重置或覆盖别人的检出。
+新检出先预热已知环境坑，见 [failure-modes.md](references/failure-modes.md)「新 worktree」。之后编排者的命令都在实现 worktree 里跑，子会话也开在这里。
 
-之后所有命令都在实现 worktree 里跑。不要在主检出直接改子票代码。
-
-**完成**：`git rev-parse --show-toplevel` 指向实现 worktree，依赖已安装。
+**完成**：`git rev-parse --show-toplevel` 指向实现 worktree，依赖已装。
 
 ## 1. 规划
 
 ```sh
-mkdir -p .scratch/ticket-pipeline
-multica issue children <PARENT> --output json > .scratch/ticket-pipeline/<PARENT>.children.json
-node .agents/skills/ticket-pipeline/scripts/plan.mjs \
-  .scratch/ticket-pipeline/<PARENT>.children.json
+node $S/state.mjs plan <PARENT>
 ```
 
-`plan.mjs` 只读输入，不写 tracker。这个规划器存在的原因：Multica 只提供父子票和 `stage` 字段，不计算依赖放行或阶段屏障，所以需要在本地把子票排成可开工顺序。判定含义：
+它从 Multica 读子票，按 stage 与票号排序，给出 tracker 判定（ready / waiting / triage / blocked / review / done），并在首次运行时记下 base（当前 HEAD）。票面「阻塞于」引用父票之外的票：先 `multica issue get` 核实它是 `done` / `cancelled` / `in_review`，再 `plan <PARENT> --resolved HERD-<x>`。
 
-| 判定      | 动作                                                   |
-| --------- | ------------------------------------------------------ |
-| `ready`   | 按顺序执行                                             |
-| `waiting` | 等更早 stage 或票面「阻塞于」里的票；不要抢跑          |
-| `triage`  | 缺 `ready-for-agent`；先用 `triage-batch` 分诊，不执行 |
-| `blocked` | 票面或状态已阻塞；停下问用户                           |
-| `review`  | 已交人工验收；跳过，记入待验收清单                     |
-| `done`    | 已完成；跳过                                           |
+然后逐张定两件事，用 `set` 写进状态：
 
-排序规则：`stage` 升序，同 stage 按票号；没有 stage 的票排在有 stage 的票之后。`done`、`cancelled`、`in_review` 满足阶段屏障；`blocked`、`todo`、`in_progress` 不满足。
+- **线**（`line=`）：默认全部 `main`，在同一个实现 worktree 里串行。只有同 stage、改动文件不相交的票才另开一条线并行；会动根 `package.json`、`pnpm-lock.yaml`、`tooling/typescript-config`、`.oxlintrc.json` 或同一个 context 的票必须同线。拿不准就同线。
+- **模型**（`model=`）：按 [models.md](references/models.md)。
 
-票面「阻塞于」引用父票之外的票时，先核实：
+流水线外的票（人工 QA 等）记 `status=skip note=<原因>`；缺 `ready-for-agent` 的先用 `triage-batch` 分诊。
 
-```sh
-multica issue get HERD-<n> --output json | jq -r '.status'
-```
-
-只有确认是 `done` / `cancelled` / `in_review` 才用 `--resolved HERD-<n>` 放行；否则保持等待。不要凭印象传 `--resolved`。
-
-**完成**：每张子票都有判定；`ready` 的顺序已记录；`waiting` / `triage` / `blocked` 的停点已知。
+**完成**：每张非 done 票都有线和模型；跳过的有原因。
 
 ## 2. 确认
 
-把 plan 表和停点给用户确认：顺序、哪些会停、哪些交人工验收、哪些缺分诊。用户改顺序或范围后重跑 plan，不手工维护第二份状态。
+把 `show` 的表给用户：顺序、分线（另开线的写理由）、模型、会停在哪几张、哪几张要真机或模拟器、哪几张缺分诊。用户改了什么就 `set` 进去。
 
-**完成**：用户确认本次执行范围。这是流水线唯一的人工门；之后按最佳实践代用户拍板，并在汇报里列出。
+**完成**：用户确认本次范围。这是唯一的人工门；之后按最佳实践代用户拍板，并在汇报里列出。
 
-## 3. 逐张执行
+## 3. 派会话
 
-每次只处理一张。每张票一个循环：
+在 Claude 桌面按 [desktop.md](references/desktop.md) 做：**在用户确认的同一轮**，给每张 pending 票和统一 review 的修复轮各预开一个会话。每条线的第一张直接开工，其余排队等放行。开完 `set <PARENT> <ID> session=<会话名>`，开工的那张再加 `status=running`。
 
-### 3.1 读票与前置
+**完成**：每张 pending 票都有会话，首张已开工。
 
-```sh
-multica issue get <ID> --output json
-multica issue comment list <ID> --output json --compact
-```
+## 4. 逐张收
 
-确认：
+子会话停下时，app 会叫醒编排者。每张票一个循环：
 
-- 状态是 `todo` 或 `backlog`；`in_progress` 只用于中断后续跑。
-- 标签含 `ready-for-agent`。
-- 票面「阻塞于」已满足。
-- 验收标准是 `- [ ]` 且可观察。
+1. **读汇报**：子会话的最后一条消息（提交、`pnpm check`、偏差、过渡物、未验证）。子会话提问就按最佳实践作答（`SendMessage`），属于暂停条件的转给用户。
+2. **核对**：`node $S/audit.mjs <PARENT> <ID>`。有 ✗ → 把输出里的「补发」原样 `SendMessage` 给该会话，等它再停下，回到 1。全 ✓ → 下一步；⚠ in_review 记进人工验收清单（还要验什么、为什么 agent 验不了）。
+3. **交接**：audit 打出的偏差和过渡物逐条判断归属。影响后续子票的写到那张票的评论里：「上游 <ID>（<sha>）遗留：…」或「上游 <ID>（<sha>）过渡物：…，由本票删除」。只影响用户决策的记进待拍板清单。轮到接收过渡物的票收尾时，确认过渡物确实已删除。
+4. **放行**：`set <PARENT> <ID> status=done commit=<sha>`（in_review 的记 `status=review`）。这就是下一张的开工信号。随后 `SendMessage` 给同一条线的下一张：「<ID> 已放行，现在开工」。排队循环可能已经丢了，叫醒不能省。
+5. `node $S/state.mjs next <PARENT>` 看还有什么可开、什么在等。
 
-任一不满足 → 不写代码，回到规划或先分诊。不要在流水线里替票补一个没人确认的范围。
+升级、卡住、会话失联的处理见 [models.md](references/models.md)「升级」和 [failure-modes.md](references/failure-modes.md)。
 
-### 3.2 开工
+**完成（每张）**：audit 全 ✓，遗留和过渡物都有去处，状态已放行，下一张已叫醒。`next` 报「全部完成」时进入第 5 步。
 
-```sh
-multica issue status <ID> in_progress --no-start
-```
+## 5. 统一 review
 
-`--no-start` 防止状态变更再触发一个 agent 运行；当前会话就是执行者。
+对 `<base>..HEAD` 跑 `code-review` skill（base 是 `show` 第二行）。结论写成 `.scratch/ticket-pipeline/<PARENT>/review.md`：每条发现标「要修」或「不修：<理由>」。写完文件即放行修复会话，再补一条 `SendMessage` 叫醒；它停下后用 `audit.mjs` 只看提交与工作区两项，确认修复提交带 `<PARENT>` 且工作区干净。
 
-### 3.3 实现与自测
+**完成**：每条发现要么已修，要么写明不修的理由。
 
-按 [AGENTS.md](../../../AGENTS.md)、[GLOSSARY.md](../../../GLOSSARY.md) 和领域模型实现，只改本票范围。先跑最小可观察命令，再跑适用质量门：
-
-```sh
-pnpm lint
-pnpm types:check
-pnpm test
-```
-
-票面要求完整质量门时跑 `pnpm check`。票面只要求定向验收时，记录实际跑了哪条，不要写成跑过全部。真实 core 验收用 [验收约定](../../../docs/agents/acceptance.md) 的隔离步骤，并只清理本次启动的资源。
-
-### 3.4 提交
-
-按 `commit` skill 提交：先 `git status --short`，只列本票文件，用 `git add -- <路径>` 显式暂存，再跑 `.agents/skills/commit/scan-staged.sh` 做敏感扫描。禁止 `git add -A`、`git add .`、`git commit -a`。提交信息按仓库风格，例如 `<type>: <结果> (HERD-<n>)`；提交后核对：
-
-```sh
-git show --stat --oneline HEAD
-```
-
-只提交本票改动；用户已有改动、无关文件、调试产物不进提交。不 push。先看 `git remote -v` 和 `git branch -vv`，不要假设存在远端分支或 PR 流程；推送和合入 `main` 都需要用户明确要求。
-
-### 3.5 验收证据
-
-写 `$RUN/<ID>-evidence.md`（`RUN=.scratch/ticket-pipeline/<PARENT>`），至少包含：
-
-```md
-## 验收证据 HERD-<n>
-
-- 提交：<sha>（`<commit title>`）
-- 分支：<branch>
-- 质量门：`<命令>` → 通过 / 失败
-- 命令与结果：
-  - `<命令>` → <实际输出摘要>
-- 验收对照：
-  - `<AC 原文>` → <结果和证据路径>
-- 偏差：
-  1. <没做到或只做到一部分的项；没有写「无」>
-- 未验证：
-  - <缺设备、凭据、外部服务、未跑的真实 core 等；没有写「无」>
-```
-
-```sh
-multica issue comment add <ID> --content-file ".scratch/ticket-pipeline/<PARENT>/<ID>-evidence.md"
-```
-
-证据必须是实际命令和结果，不抄票面推断。编排者亲手重跑的写「已复核」；只来自实现过程的写「本次执行自报」。
-
-### 3.6 勾验收标准
-
-取最新正文，只勾已验证的项：
-
-```sh
-multica issue get <ID> --output json | jq -r '.description' \
-  > ".scratch/ticket-pipeline/<PARENT>/<ID>-description.md"
-```
-
-- 全部验证 → `- [ ]` 改 `- [x]`。
-- 部分验证 → 勾成 `- [x] <原文>（部分：见偏差 N）`，偏差小节写同一编号。
-- 完全没验证 → 保持 `- [ ]`，并把票移到 `in_review` 或 `blocked`。
-- 不假勾；空框和假勾都不可接受。
-
-```sh
-multica issue update <ID> \
-  --description-file ".scratch/ticket-pipeline/<PARENT>/<ID>-description.md" \
-  --no-start
-```
-
-### 3.7 推进状态
-
-```sh
-# 全部验收标准已验证，且有证据评论与提交
-multica issue status <ID> done --no-start
-
-# 实现完成但需要人验（真机、图形会话、人工判断）
-multica issue status <ID> in_review --no-start
-
-# 依赖或外部条件卡住
-multica issue status <ID> blocked --no-start
-```
-
-`in_review` 的票在阶段屏障里视为实现完成，但汇报里必须列「还要验什么」。
-
-### 3.8 只读复核
-
-```sh
-multica issue get <ID> --output json \
-  | jq '{identifier,status,labels:[.labels[].name],description}'
-multica issue comment list <ID> --output json --compact \
-  | jq -r 'sort_by(.created_at) | last | .content' | head -5
-```
-
-状态、验收框、证据评论三者一致才进入下一张。然后重跑 plan，以 tracker 为唯一进度源；不要维护手工完成表。
-
-**完成（每张）**：有提交、有证据评论、验收框与实际一致、状态已推进、plan 已刷新。
-
-## 4. 收口
-
-全部子票处理完后：
+## 6. 收口
 
 ```sh
 pnpm check
@@ -206,58 +81,30 @@ git status --short
 git log --oneline main..HEAD
 ```
 
-- `pnpm check` 红 → 修一轮；同一症状仍红就停下问用户，不把红树报成完成。
-- 需要时对 `main..HEAD` 跑 `code-review` skill；每条发现要么修，要么写不修的理由。
-- 工作区必须干净；残留文件要么属于本票并提交，要么清除，不偷偷留下。
+- `pnpm check` 红 → 修一轮（修复提交带 `<PARENT>`）；同一症状仍红就停下问用户。
+- 工作区必须干净。
 - 父票验收标准逐条核对：能由本次执行证明的勾上，其余写偏差或留空并置 `in_review`。
-- 父票也写一条证据评论，汇总子票提交、质量门、人工验收项和偏差；然后 `done` 或 `in_review`。
-
-不 push，不合并 `main`，不改其他票。需要发布或合入时交给对应 skill，并按实际配置说明前置条件。
+- 父票写一条证据评论，汇总子票提交、质量门、人工验收项、偏差、review 结论；然后 `done` 或 `in_review`。
+- 合入 `main` 前停下问用户。用户同意后在主检出 `git merge --ff-only`，再在主检出跑一次 `pnpm check`（主检出可能有本机文件）。不 push，除非用户明确要求。
+- 合入后用 `worktree` skill 清理实现 worktree 与分支，并删除状态文件。
 
 **完成**：`pnpm check` 绿、工作区干净、子票与父票状态和验收框一致、证据评论齐全。
 
-## 5. 汇报
+## 7. 汇报
 
-给用户一张表：
+| 票  | 模型 | 提交 | 状态 | 验收 | 证据 |
+| --- | ---- | ---- | ---- | ---- | ---- |
 
-| 票       | 提交  | 状态                       | 验收                 | 证据         |
-| -------- | ----- | -------------------------- | -------------------- | ------------ |
-| HERD-<n> | <sha> | done / in_review / blocked | 全部 / 部分 / 未验证 | <评论或文件> |
-
-另列：
-
-- **待人工验收**：逐条写还要验什么、为什么 agent 验不了。
-- **偏差**：每条的编号和影响；没有写「无」。
-- **外部限制**：缺设备、凭据、服务、真实 core、远端或 CI 时逐条写，不把文档推断写成实测。
-- **代拍板**：编排者替用户定的范围或实现选择。
-- **未验证**：开发阶段没有实测的 tracker 写操作、发布路径等。
-
-## 工作流自身验证禁区
-
-开发和验证本 skill（含 `plan.mjs` 与其测试）时：
-
-- 只允许 `multica issue get/list/children/comment list`、`jq`、`git` 和本地 fixture。
-- **禁止**对任何真实票执行 `create`、`update`、`comment add`、`label add/remove`、`status`；不得用真实 `HERD-<n>` 演练写操作。
-- `plan.mjs` 只读输入；用 `scripts/fixtures/` 或 `.scratch/` 下的只读快照验证规划和状态判断。
-- 用 `pnpm exec vitest run .agents/skills/ticket-pipeline/scripts/plan.test.mjs` 验证排序、阶段屏障、阻塞判断和只读 CLI。
-- 外部写操作在开发阶段一律标为未实测；只有用户明确要求跑某张父票的流水线时，才可对目标票写入。
+另列：待人工验收、偏差、过渡物去向、外部限制、代拍板、未验证。每条结论标出处：编排者亲手重跑的写「已复核」，audit 通过写「形式核对」，只来自子会话的写「子会话自报」。
 
 ## 暂停问用户
 
 - 子票缺 `ready-for-agent`、缺验收标准或票面前提被证伪。
-- 遇到 `blocked` / `waiting`，或依赖票在父票之外且无法核实。
-- 不可逆操作、需要真实凭据/设备/外部服务、涉及人工产品决定。
-- 同一张票的同一验证连续两轮不过。
-- 最终 `pnpm check` 同一症状修一轮仍红。
-- 合入 `main` 出现非机械冲突，或用户已有改动会被覆盖。
+- 依赖票在父票之外且无法核实；tracker 状态 `blocked`。
+- 不可逆操作；需要真实凭据、设备或外部服务。
+- 同一张票升到 opus 后，验证仍连续两轮不过。
+- 收口 `pnpm check` 同一症状修一轮仍红；合入 `main` 有非机械冲突或会覆盖用户改动。
 
-其余实现选择按最佳实践代用户拍板，并在汇报里列出。
+## 工作流自身的验证禁区
 
-## 失败诊断
-
-- `plan.mjs` 报「没有子票」：确认父票号正确，且输入来自 `multica issue children --output json`。
-- plan 全是 `triage`：子票还没分诊；先跑 `triage-batch`，不要绕过标签直接开工。
-- plan 一直 `waiting`：检查更早 stage 是否有 `blocked`/`in_progress`，或「阻塞于」引用了外部票未用 `--resolved` 核实。
-- 状态改不动：`multica issue status` 要状态 key；项目/票号写错时先 `multica issue get` 确认。
-- 评论或正文更新被拒绝：文件必须在当前工作目录内；用 `.scratch/` 下的相对路径。
-- 验收框勾错：用 `multica issue get --output json | jq -r .description` 重新取正文再改，不凭记忆重写整段。
+开发或修改本 skill、`implement-ticket` 和 `scripts/` 时，只用 `multica issue get/list/children/comment list`、`git` 和 `scripts/fixtures/`；不对任何真实票执行 `create`、`update`、`comment add`、`label`、`status`。脚本只读 tracker，测试用 `pnpm exec vitest run .agents/skills/ticket-pipeline/scripts`。外部写操作在开发阶段一律标为未实测；只有用户明确要求跑某张父票的流水线时，才对目标票写入。

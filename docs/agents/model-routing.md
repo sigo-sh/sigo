@@ -1,6 +1,6 @@
 # implement-spec 模型路由
 
-`/implement-spec` 编排 HERD 子票时，按本文件给每个 subagent 选模型、建 worktree、收尾。`ticket-pipeline` 在当前会话内逐票执行，不派 subagent，不适用本文件。
+`/implement-spec` 编排 HERD 子票时，按本文件给每个 subagent 选模型、建 worktree、收尾。`ticket-pipeline` 给每张子票开独立会话，选模型同样按本文件的「路由表」「Implementer 判据」「升级」；派会话、worktree 与收尾按它自己的 skill。
 
 ## 派发前：路由表
 

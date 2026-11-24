@@ -15,7 +15,7 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 
 ## 项目 skill
 
-任务开始前按触发条件加载 `.agents/skills/<name>/SKILL.md`；`.claude/skills` 是同一目录的符号链接。`architecture-to-tickets` 和 `ticket-pipeline` 带 `disable-model-invocation: true`，只能由用户显式点名或调用，agent 不因触发词自行加载；其余 skill 按触发条件加载。验收共用约定见 [docs/agents/acceptance.md](./docs/agents/acceptance.md)。
+任务开始前按触发条件加载 `.agents/skills/<name>/SKILL.md`；`.claude/skills` 是同一目录的符号链接。`architecture-to-tickets`、`ticket-pipeline` 和 `implement-ticket` 带 `disable-model-invocation: true`，只能由用户显式点名或调用，agent 不因触发词自行加载；其余 skill 按触发条件加载。验收共用约定见 [docs/agents/acceptance.md](./docs/agents/acceptance.md)。
 
 | 任务                                                                      | skill                     |
 | ------------------------------------------------------------------------- | ------------------------- |
@@ -30,15 +30,16 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 | 按实际远端和 `pnpm check` 推送当前分支                                    | `push`                    |
 | 把已核实架构候选整理为 HERD 票                                            | `architecture-to-tickets` |
 | 批量分诊 HERD 票                                                          | `triage-batch`            |
-| 按依赖执行子票并记录验收、偏差，推进 `done`                               | `ticket-pipeline`         |
+| 编排父票：每张子票开独立会话，核对、交接、统一 review、收口               | `ticket-pipeline`         |
+| 在独立会话里实现一张子票（编排者开会话时的首条 prompt）                   | `implement-ticket`        |
 | 部署 Web 静态站与 Relay Worker，做上线核验和回退                          | `deploy`                  |
 | 出 Android APK、iOS 真机构建、评估 TestFlight                             | `ship-mobile`             |
 | 评估和准备桌面 dmg、签名、公证、分发                                      | `package-desktop`         |
 
 ## 其他 agent 文档
 
-- [Multica 约定](./docs/agents/multica.md)：项目、状态、标签和 tracker 命令约定，三个票务 skill 共用。
-- [模型路由](./docs/agents/model-routing.md)：`/implement-spec` 派 subagent 前必读；给每张子票选 opus 或 sonnet 并先列路由表，含升级、worktree 与收尾。
+- [Multica 约定](./docs/agents/multica.md)：项目、状态、标签和 tracker 命令约定，票务 skill 共用。
+- [模型路由](./docs/agents/model-routing.md)：`/implement-spec` 派 subagent、`ticket-pipeline` 开子会话前必读；给每张子票选 opus 或 sonnet 并先列路由表。
 - [React 诊断评估](./docs/agents/react-diagnostics.md)：为何暂不接入 react-doctor，手工试用的固定版本和重评条件。
 - [存储数据字典](./docs/agents/storage-dictionary.md)：持久化文件、key 形状、删除时机，以及改 schema 时必须同步更新的位置。
 
