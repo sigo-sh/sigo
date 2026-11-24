@@ -38,6 +38,7 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 ## 其他 agent 文档
 
 - [Multica 约定](./docs/agents/multica.md)：项目、状态、标签和 tracker 命令约定，三个票务 skill 共用。
+- [模型路由](./docs/agents/model-routing.md)：`/implement-spec` 派 subagent 前必读；给每张子票选 opus 或 sonnet 并先列路由表，含升级、worktree 与收尾。
 - [React 诊断评估](./docs/agents/react-diagnostics.md)：为何暂不接入 react-doctor，手工试用的固定版本和重评条件。
 - [存储数据字典](./docs/agents/storage-dictionary.md)：持久化文件、key 形状、删除时机，以及改 schema 时必须同步更新的位置。
 
