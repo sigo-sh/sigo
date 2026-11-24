@@ -12,12 +12,33 @@ HERD-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和�
   - `src/css.ts`：web `theme.css` 生成器。
   - `src/theme.css`：生成产物，已提交；不要手改。
 - `apps/web/src/ui`：web 组件库，基于 React + Radix + Tailwind v4。
+  - 根目录 `*.tsx`：单文件原语（button、dialog、sidebar 等）；多文件组件用同名目录并在 `index.ts` 汇总（当前为 `date-picker/`）。
+  - `patterns/`：组合件（DataTable、Panel、EmptyState 等）。
+  - `chart/`：recharts 封装与纯 SVG 图元。
+  - `motion/`：`motion` 包的独立入口，不进主入口。
+  - `hooks/`、`lib/`：通用 hook 与纯工具 / 样式常量。
   - `styles/base.css`：非 token 的手写 CSS。
   - `index.ts`：公开入口。
 - `apps/mobile/src/ui`：mobile 组件库，HERD-15 起建立。
+  - `foundation/`：token 消费面（命中区、圆角、动效、tone）。
+  - `primitives/`：纯视觉原语与数据展示件。
+  - `patterns/`：组合件，含聊天结构件。
+  - `infra/`：底座与门（Sheet、pager、滑动、键盘容器）。
+  - `index.ts`：唯一公开入口；壳内不要深 import 子目录。
 - `apps/mobile/src/platform/theme`：mobile 主题适配层，`*.generated.*` 由 `pnpm tokens:generate` 从 `packages/design-tokens` 生成。
 
 Herdbeat 的 `packages/` 约束为 React-free，所以 web / mobile 组件不放进 `packages/`；跨端只共享 token 和类型契约。
+
+## 可选迁移审计
+
+`pnpm audit:design` 需要本地 Berth 源码，因此不接入 `pnpm check`；按需运行：
+
+```sh
+BERTH_SOURCE=/path/to/berth pnpm audit:design
+# 或 pnpm audit:design --source /path/to/berth
+```
+
+审计只核对源文件是否有实现和公开导出，不证明行为一致，也不替代视觉 / 真机验收；平台缺口仍以 [inventory.md](./inventory.md) 的验证记录为准。
 
 ## 改 token
 

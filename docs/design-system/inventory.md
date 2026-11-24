@@ -10,10 +10,12 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 # 或 pnpm audit:design --source /Users/leen/repos/github/berth
 ```
 
-脚本遍历源仓库 web `packages/uikit/src/{ui,patterns,chart,motion,hooks,lib}` 与 mobile
-`apps/mobile/src/ui/{foundation,primitives,patterns,infra,trading}` 的生产文件，
-逐项要求 Herdbeat 有实现与公开导出，或在脚本的排除表中登记理由。源提交、计数和
-本轮发现见文末「HERD-22 完整性审计」。
+脚本遍历源仓库 web `packages/uikit/src/{ui,patterns,chart,motion,hooks,lib}`、
+`packages/widgets/src` 与 mobile `apps/mobile/src/ui/{foundation,primitives,patterns,infra,trading}`
+的生产文件，逐项要求 Herdbeat 有实现与公开导出，或在脚本的排除表中登记理由。
+源提交、计数和本轮发现见文末「HERD-22 完整性审计」。审计只核对存在性与导出，
+不证明行为或视觉一致；行为证据和平台缺口分别见「已迁入控件的公开行为证据」与
+各轮验证记录。
 
 ## 结果图例
 
@@ -61,7 +63,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | context-menu | ui | stable | 通用 | Radix | 已迁入 |
 | date-picker | ui | stable | 通用 | Calendar + Radix Popover（内置） | 已迁入；含完整 Popover 公开 API |
 | dialog | ui | stable | 通用 | Radix | 已迁入 |
-| direction | ui | app-specific | 应用装配 | i18n / RTL provider | 排除 |
+| direction | ui | app-specific | 应用装配 | Radix DirectionProvider | 已迁入（接口）；通用 `DirectionProvider` / `useDirection`，暂无 RTL 消费面 |
 | drawer | ui | stable | 通用 | vaul | 已迁入 |
 | dropdown-menu | ui | stable | 通用 | Radix | 已迁入 |
 | empty | ui | stable | 通用 | 纯展示 | 已迁入（接口） |
@@ -147,6 +149,19 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | overlay-shell | lib | stable | 通用 | 浮层 | 已迁入 |
 | toast-layer | lib | stable | 通用 | sonner | 已迁入 |
 | utils（`cn`） | lib | stable | 通用 | clsx、tailwind-merge | 已迁入；`cn` 从公开入口导出 |
+
+### web widgets
+
+来源：`berth/packages/widgets/src`。审计逐文件列出，聊天与交易组件按应用 / 业务边界排除。
+
+| 组件 | 成熟度 | 归属 | 依赖 | 结果 |
+| --- | --- | --- | --- | --- |
+| ratio-slider | stable | 通用 | 适配 uikit `Slider` / token | 已迁入（接口）；`RatioSlider` 只回传 0–100 |
+| chat（Bubble / ChatSurface / MessageRow / Composer 等） | stable | 应用装配 | Berth `@sigla/chat-kernel` AST、web 会话壳 | 排除；Herdbeat web 无聊天消费面，mobile 等价通用件已迁入 |
+| buy-sell-toggle | stable | 交易业务 | 买卖方向与涨跌色 | 排除 |
+| order-book | stable | 交易业务 | 盘口 / 成交深度 | 排除 |
+| tradingview | stable | 交易业务 | TradingView 集成 | 排除 |
+| MarketStatCell | stable | 交易业务 | 行情统计单元格 | 排除 |
 
 ### web 未迁移样式与资源
 
@@ -319,8 +334,11 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | 项 | 理由 |
 | --- | --- |
 | Berth 交易业务组件（buy-sell-button、side-badge、asset-avatar、hold-button、mobile trading 的 ArrowPair / CandlePreview / ChangeBadge / ChatAssetCard / Coin / SideToggle / SignedText 等） | 携带 Berth 涨跌、资产、下单业务规则与命名，父票明确排除；`Stat` 已提取通用部分到 `primitives/stat`，`flat` 的买卖按钮同样排除 |
+| SignedText / ChangeBadge / Coin（与 asset-avatar） | 只保留 `Stat` 的可复用展示部分：它只认 label / value / tone，不判断正负。`SignedText` 把涨跌方向与符号配色绑进文本，`ChangeBadge` 绑定行情涨跌幅，`Coin` 绑定资产身份与品牌图标；强行抽通用件等于把交易语义塞进原语，故不另建通用组件 |
 | Berth 品牌资源（logo-loading、`sigla-wave` keyframes、share-card 色板） | Herdbeat 不能把 Berth 品牌标当自有品牌 |
-| locale-provider / direction / i18n 装配 | 与 Berth 应用装配和文案目录绑定；Herdbeat 目前没有同构 i18n 层 |
+| locale-provider / i18n 文案装配 | 与 Berth 应用装配和文案目录绑定；Herdbeat 目前没有同构 i18n 层。通用 `direction` provider 已单独迁入（接口） |
+| web widgets chat | 依赖 Berth `@sigla/chat-kernel` AST 与 web 会话壳；Herdbeat web 无聊天消费面，mobile 的通用聊天结构件已迁移 |
+| web widgets 交易件（buy-sell-toggle / order-book / tradingview / MarketStatCell） | 买卖方向、盘口、行情图表与统计，均为 Berth 交易业务 |
 | nav-icons / TradeIcon / fixedColors | Berth 导航与业务色板专属 |
 | Screen `headerOverlap` / `PUSH_HEADER_BASE_OPTIONS` | 绑定 expo-router 原生导航头；Herdbeat 两端都是 in-page JS 页头 |
 | Storybook / Gallery / `*.card.tsx` / `stories/` / gallery-kit / testing / 各 `*TestFake`、`*TestUtils` | 开发展示与测试工具，不是产品组件 |
@@ -355,7 +373,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | React（mobile） | 19.3.0 | 19.3.0 | 一致 |
 | NativeWind / Tailwind | 4.2.5 / 3.4.17 | 4.2.5 / 3.4.19（css-interop 0.2.5） | NativeWind 与 css-interop 成对锁定，避免 JSX runtime 与样式 registry 分裂；Tailwind 取 3.4 线最新补丁 |
 | Reanimated / worklets | 4.7.1 / 0.13.0 | 4.7.1 / 0.13.0 | 一致 |
-| @expo/ui / expo-symbols / expo-font | 58.0.24 / 58.0.4 / 58.0.10 | 58.0.29 / 58.0.5 / 58.0.12 | 同 SDK 58 线；@expo/ui 本票只装不消费，留给 HERD-20 |
+| @expo/ui / expo-symbols / expo-font | 58.0.24 / 58.0.4 / 58.0.10 | 58.0.29 / 58.0.5 / 58.0.12 | 同 SDK 58 线；@expo/ui 自 HERD-20 起用于 iOS 原生菜单与 Liquid Glass，Android / 旧 iOS 走 JS 退化 |
 | gesture-handler / safe-area-context / svg | 3.3.0 / 5.10.1 / 15.16.0 | 3.3.0 / 5.11.1 / 15.16.0 | safe-area-context 取 SDK 58 推荐补丁 |
 | Hanken Grotesk / JetBrains Mono | 0.4.3 / 0.4.1 | 0.4.3 / 0.4.1 | 一致；按 400–800 / 400–700 子集加载 |
 | expo-libghostty | 未使用 | 0.8.1（沿用并重打 patch） | SDK 58 / RN 0.88.1 下重新做原生构建验证 |
@@ -487,7 +505,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 - 配对：邀请码改用 `Field`（浮动 label + 遮显眼睛 + 清除接线），错误改用 `FieldError`；配对表单外包 `FormScrollView`。
 - 打开终端：终端链接改用 `Field`（`mono={false}`、URL 键盘、提交即打开）；无效链接错误改用 `FieldError`；解密失败提示同样走 `FieldError`。
 - 终端回复：草稿改用 `Input`（多行、`submitBehavior="newline"`、`editable` 跟随发送态），无障碍名「回复草稿」、占位文案与发送语义未变；操作错误改用 `FieldError`，未确认送达仍保留 warning 色提醒。
-- 待处理事项：内容容器改用 `FormScrollView`，读取 / 打开失败改用 `FieldError`；加载行、骨架、按钮禁用与刷新行为不变。
+- 待处理事项：内容容器使用 `Screen` + RN `ScrollView`（不是 `FormScrollView`），读取 / 打开失败改用 `FieldError`；加载行、骨架、按钮禁用与刷新行为不变。`FormScrollView` 用于配对 / 打开终端等表单页。
 - 终端画布、core 生命周期、输入字节与 PTY 尺寸逻辑未改。
 
 ### 偏差与未验证
@@ -672,10 +690,12 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 | 范围 | 源项 | 已迁入 | 排除 | 缺口 |
 | --- | --- | --- | --- | --- |
-| web `ui` / `patterns` / `chart` / `motion` / `hooks` / `lib` | 98 | 91 | 7 | 0 |
+| web `ui` / `patterns` / `chart` / `motion` / `hooks` / `lib` | 98 | 92 | 6 | 0 |
+| web `widgets`（`packages/widgets/src`） | 51 | 1（ratio-slider） | 50（chat 与交易件） | 0 |
 | mobile `foundation` / `primitives` / `patterns` / `infra` / `trading` | 141 | 126 | 15 | 0 |
-| mobile 公开导出（源 `ui/index.ts`） | 211 | 211（含改名/合并） | 18 个导出名有登记排除 | 0 |
+| mobile 公开导出（源 `ui/index.ts`） | 211 | 194（含改名 `MarketListEmpty` → `ListEmpty`） | 17 | 0 |
 
+每行都按「已迁入 + 排除 + 缺口 = 源项」核对；mobile 公开导出的 211 = 194 + 17。
 排除项逐条带理由，见审计脚本 `tooling/design-system/audit.mjs` 与本文「排除项与理由」。
 
 ### 本轮发现并修复的缺口
@@ -701,7 +721,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | Liquid Glass | 不适用 | iOS 26+ `@expo/ui` | 实色退化 | 平台退化测试 |
 | 聊天组合件 | 不适用（web 无聊天壳） | 同 JS 实现 | 同 JS 实现 | `chat.test.tsx`；无产品会话面 |
 | 图表 | recharts + 纯 SVG | react-native-svg | 同 iOS | 组件测试；无产品消费点 |
-| 终端画布 | ghostty-web | expo-libghostty | expo-libghostty | 真实 core 探针 + 设备实测，未被组件库替换 |
+| 终端画布 | ghostty-web | expo-libghostty | expo-libghostty | web 真实 core 探针；两端构建通过（HERD-19/20/21），HERD-22 的 Android 交互按用户决定未验收 |
 
 ### 逐项证据索引
 
@@ -716,6 +736,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | web 扁平静排 | FlatButton / FlatBadge / FlatSelect* / FlatDropdownMenuContent / FlatTabsList / FlatToggleGroup / FlatNumberField / FlatInputGroup / FlatDialogContent / FlatAlertDialogContent | `flat.test.tsx` |
 | web 数据展示 | DataTable / FilterBar / ListRow / PageHeader / Panel / Settings / StatTile / EmptyState | `patterns/*.test.tsx`；`observe.spec.ts`、`desktop.spec.ts` |
 | web 图表 / 动效 / hooks / lib | 全部 chart / motion / hooks / lib 项 | `chart.test.tsx`、`chart/*.test.tsx`、`motion/*.test.tsx`、`hooks/*.test.tsx`、`lib/*.test.ts` |
+| web widgets | DirectionProvider / RatioSlider | `direction.test.tsx`、`ratio-slider.test.tsx` |
 | web 产品回归 | 配对 / 只读 / 接管 / 输入 / 断线 / 撤销 / 布局 | `pairing.spec.ts`、`observe.spec.ts`、桌面用例；真实 core 见 HERD-22 验证记录 |
 | mobile foundation / 原语 | hitTarget / radius / motionTokens / toneClass / Button / Card / Icon / Spinner / Tag / Divider / Skeleton / Input / Checkbox / Chip / DropButton / FieldError / PercentSlider / Segmented / TimePicker / Toggle / LineTabs / PillTabs / IconButton / Inset / Row / SectionTitle / GridCell / Stat / IconHero / KeyedFadeIn / CardButton | `foundation/*.test.ts`、`button/Button.test.tsx`、`display.test.tsx`、`data-display.test.tsx`、`tabs.test.tsx` 及各自 `*.test.tsx` |
 | mobile 地址 / 图表 | CopyableAddress / Blockie / QrCard / AreaCurve / Sparkline / ChartScrubLayer 家族 | `data-display.test.tsx`、`chart-scrub.test.tsx`、`chartScrubMath.test.tsx`、`areaCurveMath.test.tsx`、`blockieMath.test.tsx` |
@@ -723,13 +744,14 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | mobile 输入 / 布局 | Field / SearchField / TextareaField / HoldButton / FormScrollView / BottomActionBar / Settings* / SwipeTabs | `field/*.test.tsx`、`search-field`、`textarea-field`、`hold-button`、`FormScrollView.test.tsx`、`flags.test.tsx`（misc） |
 | mobile 列表 / 手势 / 平台退化 | FlashList / SwipePager / SwipeActions / PullRefreshControl / useCopy / Glass* / Screen / ContentScrollAnchor / DrawerEdgeHost | `infra.test.tsx`、`platform-fallbacks.test.tsx` |
 | mobile 聊天 | Bubble / CardSlot / ChatSurface / DateDivider / TriggerPicker / MessageActions / MessageRow / ReactionBar / ReplyPreview / ReplyQuote / RichText / ChatComposer | `chat.test.tsx`、`dateDividerLabel.test.tsx`；无产品会话面 |
-| mobile 产品回归 | 配对 / 只读 / 接管 / 回复 / 旋转 / 系统返回 | iOS / Android 真机或模拟器实测，见下方 HERD-22 验证记录 |
+| mobile 产品回归 | 仅启动 / 配对页渲染 | web 真实 core 通过；iOS 仅启动与配对页已验证；配对、只读、接管、回复 / 中文输入、旋转、系统返回均未完成；Android 按用户决定未做任何交互验收 |
 
 ### 平台专用文件与审计口径
 
+- 审计只检查「有实现 + 有公开导出」，不检查行为、像素或真机平台差异；行为证据见「已迁入控件的公开行为证据」与各轮验证记录，未验证项保持原样，不因审计通过而消失。
 - `ContentScrollAnchor.ios.tsx`、`DrawerEdgeHost.native.tsx`、`FormScrollView.ios.tsx` 未单独迁入：Herdbeat 的
   无后缀实现已覆盖两端行为（直通渲染 / RN 原生键盘 inset），审计以无后缀文件为有效实现，差异见「API / 视觉偏差」。
-- `Icon.ios.tsx` 由 `primitives/icon/Icon.tsx` + `ICON_SF_SYMBOLS` 覆盖；Android 走 Ionicons。
+- `Icon.ios.tsx` 已迁入为 `primitives/icon/Icon.ios.tsx`：Metro 平台后缀在 iOS 用 `expo-symbols` 的 `SymbolView`；Android 与测试解析到 `Icon.tsx` 的 Ionicons。两者共用 `ICON_SF_SYMBOLS` 映射。
 - Gallery、`testing`、`nativeSheetFake`、`pullRefreshTestUtils`、`choiceSheetTestFake`、`skeletonListTestFake`
   是开发 / 测试工具，登记为排除。
 - `motion/tokens.generated.ts` 对应 Herdbeat 的 `motion/tokens.ts`（生成物由 design-tokens 维护）。
@@ -738,7 +760,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 | 检查 | 结果 |
 | --- | --- |
-| `node tooling/design-system/audit.mjs --source /Users/leen/repos/github/berth` | 通过：web 98 项（91 迁入 / 7 排除 / 0 缺口）；mobile 141 项（126 迁入 / 15 排除 / 0 缺口）；mobile 公开导出 211 个全部覆盖 |
+| `node tooling/design-system/audit.mjs --source /Users/leen/repos/github/berth` | 通过：web 98 项（92 迁入 / 6 排除 / 0 缺口）；widgets 51 项（1 迁入 / 50 排除 / 0 缺口）；mobile 141 项（126 迁入 / 15 排除 / 0 缺口）；mobile 公开导出 211 = 194 覆盖 + 17 登记排除 |
 | `pnpm --filter @herdbeat/mobile test` | 通过：36 文件 / 194 项（新增 CardSlot / MessageRow 公开行为） |
 | `pnpm --filter @herdbeat/mobile types:check` | 通过 |
 | `pnpm lint` | 通过：ESLint + 2 项包边界 |
@@ -755,3 +777,15 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 证据目录：`/Users/leen/repos/github/herdbeat/.scratch/herd-22/`（`notes.md`、`ios-*.png`、`ios-build.log`、
 `android-build.log`、`mobile-link.txt`、`probe.sh`）。
+
+## 验证记录（HERD-13 代码审查修正）
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm check` | 通过：tokens 12、mobile-ui 13、mobile 36 文件 / 194 项、web 63 文件 / 209 项、Playwright 9 passed / 2 skipped |
+| `pnpm audit:design --source /Users/leen/repos/github/berth` | 通过：web 98（92/6/0）、widgets 51（1/50/0）、mobile 141（126/15/0）、公开导出 211 = 194 + 17 |
+| `expo export --platform ios` | 通过：iOS JS bundle，1849 modules |
+| 新增接口测试 | `direction.test.tsx`、`ratio-slider.test.tsx`、`date-picker.test.tsx` 时间标签 / 配色用例 |
+| 未验证 | GestureHandlerRootView 的 Android / iOS 原生手势；LogBox 删除后的实际开发端 warning；DatePicker 与 Berth 的像素对比；本次未重跑真实 core |
+
+证据：`.scratch/herd-13-review/evidence.md`。

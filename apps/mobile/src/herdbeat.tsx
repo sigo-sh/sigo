@@ -19,6 +19,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { EnvironmentError, pairDevice } from "./environment-api";
 import { InboxScreen } from "./inbox";
@@ -146,7 +147,9 @@ function TerminalScreen({
       />
     </>
   ) : (
-    <Text style={styles.form}>返回应用后恢复终端画面。</Text>
+    <View style={styles.form}>
+      <Text style={{ color: colors.mutedForeground }}>返回应用后恢复终端画面。</Text>
+    </View>
   );
 }
 
@@ -401,11 +404,13 @@ export function Herdbeat() {
   const fontsReady = useAppFonts();
   if (!fontsReady) return null;
   return (
-    <ThemeProvider>
-      <SafeAreaProvider>
-        <MobileScreen />
-      </SafeAreaProvider>
-    </ThemeProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <ThemeProvider>
+        <SafeAreaProvider>
+          <MobileScreen />
+        </SafeAreaProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 

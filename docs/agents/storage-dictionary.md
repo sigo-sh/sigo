@@ -19,6 +19,7 @@
 | 中继 Durable Object | `relay`（云端） | 每个账号一个 `AccountRelay` 的 `ctx.storage` | `contexts/relay/src/server.ts`；绑定见 `apps/relay/wrangler.jsonc` | `linkEnvironment`；连接状态只在内存与 WebSocket attachment |
 | 浏览器 IndexedDB | `web` | 当前 origin 的 `herdbeat-device` v1 | `apps/web/src/device-key.ts` | `getOrCreateDeviceKey` |
 | 浏览器 Web Storage | `web` | 当前 origin 的 `localStorage` / `sessionStorage` | `apps/web/src/relay-route.ts`、`relay-api.ts`、`viewport-preferences.ts` | 见下方 key 清单 |
+| 浏览器 Cookie | `web` | 当前 origin 的 `sidebar_state` | `apps/web/src/ui/sidebar.tsx` | `SidebarProvider` 切换侧栏时写入；7 天过期，见下方 cookie 清单 |
 | 移动端 SecureStore | `mobile` | iOS Keychain / Android Keystore（`expo-secure-store`） | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx` | 见下方 key 清单 |
 | core 布局文档 | herdr-core | core 自己的 document store，不在 `HERDBEAT_STATE_DIR` | `contexts/layout/src/contract.ts`、`server.ts` | `editLayout` 经 core 的 version CAS 写入 |
 
@@ -96,6 +97,10 @@ IndexedDB：
 - `herdbeat-relay-session:<relay origin>:<environmentId>:<环境公钥>` -> 环境访问会话 token。
 
 后两项是凭据，关闭标签页即消失；不要写入 `localStorage`。
+
+Cookie（跨会话保留）：
+
+- `sidebar_state` -> `true` / `false`。`apps/web/src/ui/sidebar.tsx` 的 `SidebarProvider` 在用户切换侧栏时用 `document.cookie` 写入：`path=/; max-age=604800`（7 天），无 `HttpOnly` / `Secure` / `SameSite` 属性。只是 UI 偏好，不是凭据；损坏或缺失时按 `defaultOpen` 处理。
 
 ## 移动端 SecureStore
 

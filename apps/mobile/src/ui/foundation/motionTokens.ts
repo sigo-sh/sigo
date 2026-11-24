@@ -16,12 +16,6 @@ export const motionDurations = {
   fade: D.fast,
   /** tab 指示条位移 */
   indicator: D.base,
-  /**
-   * 方向切换器（`SideToggle`）滑动 pill 的位移过渡。对齐 web `BuySellToggle` 的
-   * `motionSpring.snappy`（约 250ms 结算），配 `motionEasings.sideToggle` 一起用——
-   * CSS transition 没有物理弹簧，时长 + 强调缓动是对它的近似。
-   */
-  sideToggle: D.moderate,
   /** 盒式输入框浮动 label 的两态过渡（ADR-0136 决策 2）。 */
   fieldLabel: D.base,
   /** 开关（`Toggle`）滑块位移 / 按下拉长 / 轨道换色的过渡，配 `motionEasings.toggle`。 */
@@ -41,9 +35,7 @@ export const motionDurations = {
 export const motionEasings = {
   /** 浮动 label 的两态过渡曲线（设计稿 `cubic-bezier(.22,.7,.24,1)`，ADR-0136 决策 2）。 */
   fieldLabel: cubicBezier(...E.emphasized),
-  /** `SideToggle` 滑动 pill：快出、软停，不回弹。 */
-  sideToggle: cubicBezier(...E.emphasized),
-  /** `Toggle` 滑块：同上，iOS 开关「快出、软停」。 */
+  /** `Toggle` 滑块：快出、软停。 */
   toggle: cubicBezier(...E.emphasized),
   /** 全局抽屉「减少动态效果」下的淡入淡出：元素留在屏上换状态。 */
   drawerFade: cubicBezier(...E.standard),

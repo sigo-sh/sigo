@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
-import { DatePicker, DatePickerShortcuts, DateRangePicker } from "./date-picker.js";
+import { DatePicker, DatePickerShortcuts, DateRangePicker } from "./date-picker/index.js";
 
 const JANUARY_15 = new Date(2026, 0, 15);
 
@@ -42,6 +42,17 @@ describe("DatePicker", () => {
     expect(trigger).toBeDisabled();
     await user.click(trigger);
     expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+  });
+
+  test("时间输入有显式 label，不锁死深色配色", async () => {
+    const user = userEvent.setup();
+    render(<DatePicker value={JANUARY_15} showFooter showTime />);
+
+    await user.click(screen.getByRole("button", { name: /January 15/ }));
+
+    const input = screen.getByLabelText("Time");
+    expect(input).toHaveValue("00:00");
+    expect(input.className).not.toContain("color-scheme");
   });
 });
 

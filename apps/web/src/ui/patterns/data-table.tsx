@@ -296,13 +296,10 @@ function DataTableGrid<T>({
   const dense = density === "dense";
   const hasSticky = columns.some((col) => col.sticky);
   const parentRef = React.useRef<HTMLDivElement | null>(null);
-  const setContainerRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      parentRef.current = node;
-      assignRef(containerRef, node);
-    },
-    [containerRef],
-  );
+  function setContainerRef(node: HTMLDivElement | null) {
+    parentRef.current = node;
+    assignRef(containerRef, node);
+  }
 
   const virtualOptions = virtualize === undefined || virtualize === true ? {} : virtualize;
   const virtualized = virtualize !== undefined;
