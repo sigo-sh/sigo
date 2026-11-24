@@ -3,6 +3,7 @@
 export { hitSlopFor, verticalHitSlop, MIN_HIT_TARGET } from "./foundation/hitTarget";
 export { capsule, capsuleShape, concentric, RAD } from "./foundation/radius";
 export { motionDurations, motionEasings } from "./foundation/motionTokens";
+export { surfaceFade } from "./foundation/surfaceFade";
 export { toneClass, type TextTone } from "./foundation/toneClass";
 export {
   supportsLiquidGlass,
@@ -36,6 +37,60 @@ export {
   GlassBackdrop,
   type GlassBackdropShape,
 } from "./primitives/glass-backdrop/GlassBackdrop";
+
+// 数据展示：布局、键值行、统计格、空态、排序。
+export { Inset } from "./primitives/inset/Inset";
+export { Row, type RowSize, type RowTone } from "./primitives/row/Row";
+export { SectionTitle } from "./primitives/section-title/SectionTitle";
+export { GridCell, type GridCellTone } from "./primitives/grid-cell/GridCell";
+export { Stat, type StatSize, type StatTone, type StatVariant } from "./primitives/stat/Stat";
+export {
+  IconHero,
+  type IconHeroSize,
+  type IconHeroTone,
+} from "./primitives/icon-hero/IconHero";
+export { KeyedFadeIn } from "./primitives/keyed-fade-in/KeyedFadeIn";
+export { CardButton, type CardButtonSize, type CardButtonTone } from "./primitives/card-button/CardButton";
+export { ListEmpty } from "./primitives/list-empty/ListEmpty";
+export { SortControl } from "./primitives/sort-control/SortControl";
+export { SortHeader, type SortHeaderSize } from "./primitives/sort-header/SortHeader";
+export type { SortDirection } from "./primitives/sort-control/sortDirection";
+
+// 地址 / 地址可视化 / 二维码。
+export { CopyableAddress } from "./primitives/copyable-address/CopyableAddress";
+export { checksumAddress, shortAddress } from "./primitives/copyable-address/addressFormat";
+export { Blockie } from "./primitives/blockie/Blockie";
+export { QrCard, type QrCardSize } from "./primitives/qr-card/QrCard";
+
+// 图表：面积曲线、迷你走势、scrub（拖动读数）视觉件 + 手势 + 命中数学。
+export { AreaCurve } from "./primitives/area-curve/AreaCurve";
+export {
+  areaCurvePoints,
+  pointsToAreaPath,
+  pointsToPolyline,
+  type CurvePoint,
+} from "./primitives/area-curve/areaCurveMath";
+export { Sparkline } from "./primitives/sparkline/Sparkline";
+export {
+  ScrubCrosshair,
+  ScrubDot,
+  ScrubReadout,
+  ScrubTimestamp,
+  type ScrubTrack,
+  type ScrubTrackPoint,
+} from "./primitives/chart-scrub-layer/ChartScrubLayer";
+export { useChartScrubGesture } from "./primitives/chart-scrub-layer/useChartScrubGesture";
+export {
+  NO_HIT,
+  hitTestPlotX,
+  nearestPointIndexByX,
+  scrubValueAt,
+  stackReadoutY,
+  stackReadoutYByAnchor,
+  type ScrubPlotBox,
+  type ScrubPoint,
+  type ScrubStackLimits,
+} from "./primitives/chart-scrub-layer/chartScrubMath";
 
 // patterns：组合其他原语、仍零业务。
 export {
@@ -80,6 +135,37 @@ export {
 } from "./patterns/settings-row/SettingsRow";
 export { SwipeTabs, type SwipeTabSpec } from "./patterns/swipe-tabs/SwipeTabs";
 
+// 聊天组合件：只认结构类型，不 import 业务 context；卡片渲染由壳注册。
+export { Bubble } from "./patterns/chat/Bubble";
+export { ChatSurface } from "./patterns/chat/ChatSurface";
+export { DateDivider } from "./patterns/chat/DateDivider";
+export { dateDividerLabel } from "./patterns/chat/dateDividerLabel";
+export { TriggerPicker, type TriggerPickerOption } from "./patterns/chat/TriggerPicker";
+export {
+  MessageActions,
+  firstEmojiOf,
+  type ChatMessageActionLabels,
+} from "./patterns/chat/MessageActions";
+export { ReactionBar } from "./patterns/chat/ReactionBar";
+export { ReplyPreview, ReplyQuote } from "./patterns/chat/ReplyPreview";
+export { RichText } from "./patterns/chat/RichText";
+export type {
+  ChatAction,
+  ChatAttachment,
+  ChatReaction,
+  ChatReplyRef,
+  ChatTimeMark,
+  Entity,
+  RichBlock,
+  RichInline,
+} from "./patterns/chat/chatTypes";
+export {
+  ChatComposer,
+  type ChatComposerAttachment,
+  type ChatComposerAttachmentAction,
+  type ChatComposerProps,
+} from "./patterns/chat-composer/ChatComposer";
+
 // infra：底座与门（原生 sheet、pager、平台退化、破坏性确认）。
 export {
   Sheet,
@@ -117,3 +203,19 @@ export type {
   DrawerEdgePanState,
 } from "./infra/drawer-edge/drawerEdgeHostProps";
 export { Screen, type ScreenSurface } from "./infra/screen/Screen";
+
+// 底座：虚拟化列表、横滑页身、滑动动作、下拉刷新、剪贴板。
+export { FlashList, type FlashListRef, type ListRenderItemInfo } from "./infra/flash-list/FlashList";
+export { SwipePager } from "./infra/swipe-pager/SwipePager";
+export {
+  useSwipeTabsPager,
+  type SwipeTabsPagerBinding,
+} from "./infra/swipe-pager/useSwipeTabsPager";
+export {
+  isPageMounted,
+  pageHeightAtPosition,
+  pagerBoxHeight,
+} from "./infra/swipe-pager/tabPagerMath";
+export { SwipeActions, type SwipeAction } from "./infra/swipe-actions/SwipeActions";
+export { PullRefreshControl } from "./infra/pull-refresh-control/PullRefreshControl";
+export { useCopy, type CopyApi } from "./infra/use-copy/useCopy";

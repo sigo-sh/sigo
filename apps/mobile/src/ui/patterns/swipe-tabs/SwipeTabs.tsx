@@ -87,7 +87,7 @@ export function SwipeTabs<Value extends string>({
             ref={pagerRef}
             style={PAGER_STYLE}
             initialPage={initialPage}
-            onPageScroll={onPageScroll}
+            {...(onPageScroll === undefined ? {} : { onPageScroll })}
             onPageSelected={onPageSelected}
             testID={testID === undefined ? undefined : `${testID}-pager`}
           >

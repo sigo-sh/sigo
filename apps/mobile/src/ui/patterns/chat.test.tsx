@@ -1,0 +1,367 @@
+import { act, type ReactElement } from "react";
+import { Text } from "react-native";
+import { createRoot, type Root, type TestInstance } from "test-renderer";
+import { describe, expect, it, vi } from "vitest";
+
+import { ChatComposer } from "./chat-composer/ChatComposer";
+import { Bubble } from "./chat/Bubble";
+import { ChatSurface } from "./chat/ChatSurface";
+import { DateDivider } from "./chat/DateDivider";
+import { firstEmojiOf, MessageActions } from "./chat/MessageActions";
+import { ReactionBar } from "./chat/ReactionBar";
+import { ReplyPreview, ReplyQuote } from "./chat/ReplyPreview";
+import { RichText } from "./chat/RichText";
+import { TriggerPicker } from "./chat/TriggerPicker";
+
+vi.mock("react-native", () => ({
+  Pressable: "Pressable",
+  ScrollView: "ScrollView",
+  Text: "Text",
+  TextInput: "TextInput",
+  View: "View",
+}));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 20, left: 0 }),
+}));
+vi.mock("../../platform/theme/useThemeColors", () => ({
+  useThemeColors: () => ({
+    background: "#07070c",
+    primary: "#PRIMARY",
+    primaryForeground: "#ONPRIMARY",
+    foreground: "#FG",
+    mutedForeground: "#MUTED",
+    text3: "#TEXT3",
+    destructive: "#DANGER",
+    disabledText: "#DISABLED",
+  }),
+}));
+
+const NOW = new Date("2026-11-24T12:00:00+08:00").getTime();
+
+function render(node: ReactElement): Root {
+  const renderer = createRoot({ textComponentTypes: ["Text"] });
+  act(() => renderer.render(node));
+  return renderer;
+}
+
+function byTestID(renderer: Root, testID: string): TestInstance {
+  const matches = renderer.container.queryAll((element) => element.props.testID === testID);
+  expect(matches).toHaveLength(1);
+  return matches[0] as TestInstance;
+}
+
+function textOf(node: TestInstance): string {
+  return node.children.map((child) => (typeof child === "string" ? child : textOf(child))).join("");
+}
+
+describe("Bubble / ChatSurface", () => {
+  it("Bubble 自己靠右主色、对方靠左卡色；发送中半透明", () => {
+    const mine = render(
+      <Bubble mine testID="bubble">
+        <Text>我</Text>
+      </Bubble>,
+    );
+    const mineNode = byTestID(mine, "bubble");
+    expect(mineNode.props.className).toContain("self-end");
+    expect(mineNode.props.className).toContain("bg-primary");
+
+    const theirs = render(
+      <Bubble mine={false} dimmed testID="bubble">
+        <Text>对方</Text>
+      </Bubble>,
+    );
+    const theirsNode = byTestID(theirs, "bubble");
+    expect(theirsNode.props.className).toContain("self-start");
+    expect(theirsNode.props.className).toContain("opacity-60");
+  });
+
+  it("ChatSurface 先把估算尾部高度交给列表，量到真实高度后更新", () => {
+    const renderer = render(
+      <ChatSurface footer={<Text>输入</Text>}>
+        {(footerHeight) => <Text testID="height">{String(footerHeight)}</Text>}
+      </ChatSurface>,
+    );
+    expect(textOf(byTestID(renderer, "height"))).toBe("102");
+    const footerBox = renderer.container.queryAll(
+      (element) => element.type === "View" && element.props.onLayout !== undefined,
+    )[0];
+    act(() =>
+      (footerBox?.props.onLayout as (event: unknown) => void)({
+        nativeEvent: { layout: { height: 140 } },
+      }),
+    );
+    expect(textOf(byTestID(renderer, "height"))).toBe("140");
+  });
+});
+
+describe("DateDivider", () => {
+  it("按 now 显示今天", () => {
+    const renderer = render(
+      <DateDivider mark={{ messageId: "m1", iso: "2026-11-24T09:00:00+08:00", withDay: true }} now={NOW} />,
+    );
+    expect(textOf(byTestID(renderer, "chat-date-divider"))).toBe("今天");
+  });
+});
+
+describe("ReactionBar", () => {
+  it("点表情回调；mine 是 selected；readOnly 按不动", () => {
+    const onReact = vi.fn();
+    const renderer = render(
+      <ReactionBar
+        reactions={[{ emoji: "👍", count: 2, mine: true }]}
+        readOnly={false}
+        onReact={onReact}
+      />,
+    );
+    const reaction = byTestID(renderer, "chat-reaction-👍");
+    expect(reaction.props.accessibilityLabel).toBe("用 👍 回应");
+    expect(reaction.props.accessibilityState).toMatchObject({ selected: true });
+    act(() => (reaction.props.onPress as () => void)());
+    expect(onReact).toHaveBeenCalledWith("👍");
+
+    const readOnly = render(
+      <ReactionBar reactions={[{ emoji: "👍", count: 2, mine: false }]} readOnly onReact={vi.fn()} />,
+    );
+    expect(byTestID(readOnly, "chat-reaction-👍").props.disabled).toBe(true);
+  });
+});
+
+describe("TriggerPicker", () => {
+  it("加载态 / 空态 / 选项点按与选中标记", () => {
+    const onPick = vi.fn();
+    const loading = render(
+      <TriggerPicker testID="picker" options={[]} loading onPick={onPick} />,
+    );
+    expect(textOf(byTestID(loading, "picker-loading"))).toBe("加载中…");
+
+    const empty = render(
+      <TriggerPicker testID="picker" options={[]} emptyText="没有匹配项" onPick={onPick} />,
+    );
+    expect(textOf(byTestID(empty, "picker-empty"))).toBe("没有匹配项");
+
+    const option = render(
+      <TriggerPicker
+        testID="picker"
+        options={[{ id: "a", label: "Alice", hint: "@alice", selected: true }]}
+        onPick={onPick}
+      />,
+    );
+    const row = byTestID(option, "picker-option-a");
+    expect(row.props.accessibilityState).toMatchObject({ selected: true });
+    act(() => (row.props.onPress as () => void)());
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
+  });
+});
+
+describe("ReplyPreview / ReplyQuote", () => {
+  it("引用摘录在目标不可用时给占位", () => {
+    const renderer = render(
+      <ReplyQuote reply={{ id: null, authorId: "u", excerpt: null, removed: true }} mine={false} />,
+    );
+    expect(textOf(byTestID(renderer, "chat-reply-quote"))).toBe("消息不可用");
+  });
+
+  it("回复条显示作者与摘录，取消回调", () => {
+    const onCancel = vi.fn();
+    const renderer = render(
+      <ReplyPreview authorName="Alice" excerpt="你好" onCancel={onCancel} />,
+    );
+    expect(textOf(byTestID(renderer, "chat-reply-preview"))).toContain("回复 Alice：你好");
+    act(() => (byTestID(renderer, "chat-reply-cancel").props.onPress as () => void)());
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RichText", () => {
+  it("段落 / 标题 / 列表 / 表格都按块渲染", () => {
+    const renderer = render(
+      <RichText
+        text={[
+          { kind: "paragraph", inlines: [{ kind: "text", text: "正文" }] },
+          { kind: "heading", inlines: [{ kind: "bold", text: "标题" }] },
+          {
+            kind: "list",
+            ordered: true,
+            items: [{ marker: "1", inlines: [{ kind: "text", text: "第一项" }] }],
+          },
+          {
+            kind: "table",
+            align: ["left"],
+            header: [[{ kind: "text", text: "列" }]],
+            rows: [[[{ kind: "text", text: "值" }]]],
+          },
+        ]}
+      />,
+    );
+    const text = textOf(byTestID(renderer, "chat-rich-text"));
+    expect(text).toContain("正文");
+    expect(text).toContain("标题");
+    expect(text).toContain("1.");
+    expect(text).toContain("第一项");
+    expect(text).toContain("列");
+    expect(text).toContain("值");
+  });
+
+  it("可点 entity 只在允许时渲染为按钮并回调；self mention 有独立锚点", () => {
+    const onOpenEntity = vi.fn();
+    const renderer = render(
+      <RichText
+        text={[
+          {
+            kind: "paragraph",
+            inlines: [
+              {
+                kind: "entity",
+                text: "链接",
+                entity: { kind: "link", start: 0, end: 2, href: "https://example.test" },
+              },
+              {
+                kind: "entity",
+                text: "@me",
+                entity: {
+                  kind: "mention",
+                  start: 3,
+                  end: 6,
+                  target: { kind: "user", id: "me" },
+                  self: true,
+                },
+              },
+            ],
+          },
+        ]}
+        onOpenEntity={onOpenEntity}
+      />,
+    );
+    const link = byTestID(renderer, "chat-entity-link");
+    expect(link.props.accessibilityRole).toBe("link");
+    act(() => (link.props.onPress as () => void)());
+    expect(onOpenEntity).toHaveBeenCalledWith(expect.objectContaining({ kind: "link" }));
+    expect(byTestID(renderer, "chat-mention-self")).toBeDefined();
+  });
+});
+
+describe("MessageActions", () => {
+  it("动作行先关闭再回调；快捷表情走 onReact", () => {
+    const onAction = vi.fn();
+    const onReact = vi.fn();
+    const onClose = vi.fn();
+    const renderer = render(
+      <MessageActions
+        actions={["copy", "reply", "react"]}
+        reactions={[]}
+        quickReactions={["👍"]}
+        onAction={onAction}
+        onReact={onReact}
+        onClose={onClose}
+      />,
+    );
+    act(() => (byTestID(renderer, "chat-action-copy").props.onPress as () => void)());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenCalledWith("copy");
+    act(() => (byTestID(renderer, "chat-react-👍").props.onPress as () => void)());
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onReact).toHaveBeenCalledWith("👍");
+  });
+
+  it("只有 discard 时只显示删除", () => {
+    const renderer = render(
+      <MessageActions
+        actions={["discard"]}
+        reactions={[]}
+        quickReactions={["👍"]}
+        onAction={vi.fn()}
+        onReact={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(byTestID(renderer, "chat-action-discard")).toBeDefined();
+    expect(
+      renderer.container.queryAll((element) => element.props.testID === "chat-react-👍"),
+    ).toHaveLength(0);
+  });
+});
+
+describe("firstEmojiOf", () => {
+  it("取首个表情簇（含变体 / 肤色 / ZWJ）", () => {
+    expect(firstEmojiOf("👍🏽ok")).toBe("👍🏽");
+    expect(firstEmojiOf("👨‍👩‍👧x")).toBe("👨‍👩‍👧");
+    expect(firstEmojiOf("  ")).toBeNull();
+  });
+});
+
+describe("ChatComposer", () => {
+  it("空草稿禁用发送；有内容可发送并回调", () => {
+    const onSend = vi.fn();
+    const renderer = render(
+      <ChatComposer
+        testID="composer"
+        value=""
+        onChangeText={vi.fn()}
+        placeholder="输入消息"
+        onSend={onSend}
+        onStop={vi.fn()}
+        busy={false}
+        ready
+        sendLabel="发送"
+        stopLabel="停止"
+      />,
+    );
+    const input = byTestID(renderer, "composer-input");
+    expect(input.props.accessibilityLabel).toBe("输入消息");
+    expect(byTestID(renderer, "composer-send").props).toMatchObject({
+      accessibilityState: { disabled: true },
+    });
+
+    act(() =>
+      renderer.render(
+        <ChatComposer
+          testID="composer"
+          value="你好"
+          onChangeText={vi.fn()}
+          placeholder="输入消息"
+          onSend={onSend}
+          onStop={vi.fn()}
+          busy={false}
+          ready
+          sendLabel="发送"
+          stopLabel="停止"
+        />,
+      ),
+    );
+    act(() => (byTestID(renderer, "composer-send").props.onPress as () => void)());
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("busy 时发送键让位给停止键；附件 chip 可移除", () => {
+    const onStop = vi.fn();
+    const onRemove = vi.fn();
+    const onPickUpload = vi.fn();
+    const renderer = render(
+      <ChatComposer
+        testID="composer"
+        value="进行中"
+        onChangeText={vi.fn()}
+        placeholder="输入消息"
+        onSend={vi.fn()}
+        onStop={onStop}
+        busy
+        ready
+        attachment={{ fileName: "log.txt", detail: "2 KB", note: "将随消息发送", onRemove }}
+        onPickUpload={{ label: "添加附件", onPress: onPickUpload }}
+        sendLabel="发送"
+        stopLabel="停止"
+      />,
+    );
+    expect(
+      renderer.container.queryAll((element) => element.props.testID === "composer-send"),
+    ).toHaveLength(0);
+    act(() => (byTestID(renderer, "composer-stop").props.onPress as () => void)());
+    expect(onStop).toHaveBeenCalledTimes(1);
+    act(() => (byTestID(renderer, "composer-upload-remove").props.onPress as () => void)());
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    act(() => (byTestID(renderer, "composer-upload-pick").props.onPress as () => void)());
+    expect(onPickUpload).toHaveBeenCalledTimes(1);
+    expect(textOf(byTestID(renderer, "composer-upload-note"))).toBe("将随消息发送");
+  });
+});

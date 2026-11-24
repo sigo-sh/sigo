@@ -1,12 +1,16 @@
-// SwipeTabs 里 pager 的几何——React-free 纯函数，与渲染解耦、可单测。
+// SwipeTabs / SwipePager 的 pager 几何 — React-free 纯函数，可单测。
+// 都是布局 px：pager 不会被内容撑开，高度得由外面按分数 tab 位给。
 
 /**
- * 还没量到高度时给 pager 的兜底高，不能是 0：pager 高为 0 时整棵页子树都被量成 0，
- * 页高又只能由页实测高喂回来，这个环永远解不开。1pt 只用来启动首帧。
+ * 还没量到高度时给 pager 的兜底高，不能是 0：0 高的 pager 会把页子树全量成 0，
+ * 页高只能由页实测高喂回来 ⇒ 从 0 起步的环永远解不开。
  */
 const BOOTSTRAP_HEIGHT = 1;
 
-/** 分数 tab 位 → 裁剪窗高度：相邻两页实测高之间线性插值。`0` 视作还没量到。 */
+/**
+ * 分数 tab 位 → 裁剪窗该有的高度：相邻两页实测高之间线性插值。
+ * `0` 视作还没量到——退回另一页的高度；两页都没量到给 BOOTSTRAP_HEIGHT。
+ */
 export function pageHeightAtPosition(heights: readonly number[], position: number): number {
   "worklet";
   const count = heights.length;
@@ -20,7 +24,10 @@ export function pageHeightAtPosition(heights: readonly number[], position: numbe
   return low + (high - low) * (clamped - lowIndex);
 }
 
-/** pager 盒高：所有量到的页里最高的那个（整段横滑期间恒定，避免打断原生拖拽）。 */
+/**
+ * pager 自己这只盒子该有多高：所有量到的页里最高的那个。
+ * 与插值高分工：插值高给外层裁剪窗（每帧变），本函数给 pager 盒（横滑期间恒定）。
+ */
 export function pagerBoxHeight(heights: readonly number[]): number {
   let tallest = BOOTSTRAP_HEIGHT;
   for (const height of heights) {
