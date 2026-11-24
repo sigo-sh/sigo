@@ -4,11 +4,20 @@ import {
   type TerminalReference,
 } from "@herdbeat/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { EnvironmentError, listInbox, openInboxItem } from "./environment-api";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import { enablePush } from "./push-notifications";
-import { Button, Card, Skeleton, SkeletonBlocks, Spinner, Tag } from "./ui";
+import {
+  Button,
+  Card,
+  FieldError,
+  FormScrollView,
+  Skeleton,
+  SkeletonBlocks,
+  Spinner,
+  Tag,
+} from "./ui";
 
 const messages = {
   handled: "这项请求已处理。",
@@ -102,15 +111,11 @@ export function InboxScreen({
 
   const busy = loading || !!registration || !active;
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <FormScrollView contentContainerStyle={styles.content}>
       <Text selectable style={{ color: colors.mutedForeground }}>
         {origin}
       </Text>
-      {notice && (
-        <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-          {notice}
-        </Text>
-      )}
+      {notice && <FieldError>{notice}</FieldError>}
       {loading && (
         <View style={styles.loadingRow}>
           <Spinner tone="neutral" accessibilityLabel="正在读取待处理事项" />
@@ -185,7 +190,7 @@ export function InboxScreen({
           {pushNotice}
         </Text>
       )}
-    </ScrollView>
+    </FormScrollView>
   );
 }
 

@@ -15,7 +15,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type ViewStyle,
 } from "react-native";
@@ -34,7 +33,7 @@ import {
 } from "./environment-api";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import type { TerminalLink } from "./terminal-link";
-import { Button, Card, Divider, Spinner, Tag } from "./ui";
+import { Button, Card, Divider, FieldError, Input, Spinner, Tag } from "./ui";
 
 interface GridMetrics extends TerminalGrid {
   cellWidth: number;
@@ -466,11 +465,7 @@ export function TerminalObserver({
             </>
           )}
         </View>
-        {operationError && (
-          <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-            {operationError}
-          </Text>
-        )}
+        {operationError && <FieldError>{operationError}</FieldError>}
         {replyUnconfirmed &&
           (status !== "observing" || operation !== "send") && (
             <Text accessibilityRole="alert" style={{ color: colors.warning }}>
@@ -516,7 +511,7 @@ export function TerminalObserver({
           <>
             <Divider />
             <Card pad="sm" className="flex-row items-center gap-2">
-              <TextInput
+              <Input
                 style={[
                   styles.draft,
                   {
@@ -525,7 +520,6 @@ export function TerminalObserver({
                     borderColor: colors.inputWellEdge,
                   },
                 ]}
-                placeholderTextColor={colors.mutedForeground}
                 accessibilityLabel="回复草稿"
                 placeholder="回复草稿"
                 multiline

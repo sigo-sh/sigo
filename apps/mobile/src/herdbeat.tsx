@@ -16,7 +16,6 @@ import {
   Linking,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -29,7 +28,15 @@ import { useThemeColors } from "./platform/theme/useThemeColors";
 import { decodePush } from "./push-notifications";
 import { TerminalObserver } from "./terminal-observer";
 import { openTerminalLink, type TerminalLink } from "./terminal-link";
-import { Button, Card, Divider, Tag } from "./ui";
+import {
+  Button,
+  Card,
+  Divider,
+  Field,
+  FieldError,
+  FormScrollView,
+  Tag,
+} from "./ui";
 
 function TerminalScreen({
   link,
@@ -80,7 +87,7 @@ function TerminalScreen({
 
   if (needsPairing) {
     return (
-      <View style={styles.form}>
+      <FormScrollView contentContainerClassName="p-4 gap-3">
         <Card className="gap-3">
           <View className="flex-row items-center justify-between">
             <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>
@@ -91,23 +98,14 @@ function TerminalScreen({
           <Text selectable style={{ color: colors.mutedForeground }}>
             {link.origin}
           </Text>
-          <TextInput
+          <Field
+            label="邀请码"
             accessibilityLabel="邀请码"
-            placeholder="邀请码"
-            placeholderTextColor={colors.mutedForeground}
-            secureTextEntry
+            secure
             autoCapitalize="none"
             autoCorrect={false}
             value={invitation}
             onChangeText={setInvitation}
-            style={[
-              styles.field,
-              {
-                color: colors.foreground,
-                backgroundColor: colors.fill2,
-                borderColor: colors.inputWellEdge,
-              },
-            ]}
           />
           <Button
             loading={!!pairing}
@@ -116,17 +114,13 @@ function TerminalScreen({
           >
             配对并查看
           </Button>
-          {error && (
-            <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-              {error}
-            </Text>
-          )}
+          {error && <FieldError>{error}</FieldError>}
           <Divider />
           <Button variant="ghost" size="regular" onPress={() => setNeedsPairing(false)}>
             已配对？重新连接
           </Button>
         </Card>
-      </View>
+      </FormScrollView>
     );
   }
 
@@ -315,9 +309,7 @@ function MobileScreen() {
           </View>
         )}
         {pushError && (
-          <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-            无法解密此提醒。请打开环境查看待处理事项。
-          </Text>
+          <FieldError>无法解密此提醒。请打开环境查看待处理事项。</FieldError>
         )}
         {link && (
           <View style={inbox ? styles.hidden : styles.screen}>
@@ -349,40 +341,28 @@ function MobileScreen() {
           />
         ) : (
           !link && (
-            <View style={styles.form}>
+            <FormScrollView contentContainerClassName="p-4 gap-3">
               <Card className="gap-3">
                 <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>
                   打开终端
                 </Text>
-                <TextInput
+                <Field
+                  label="终端链接"
                   accessibilityLabel="终端链接"
-                  placeholder="粘贴终端链接"
-                  placeholderTextColor={colors.mutedForeground}
+                  mono={false}
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="url"
                   value={address}
                   onChangeText={setAddress}
                   onSubmitEditing={() => open(address)}
-                  style={[
-                    styles.field,
-                    {
-                      color: colors.foreground,
-                      backgroundColor: colors.fill2,
-                      borderColor: colors.inputWellEdge,
-                    },
-                  ]}
                 />
                 <Button disabled={!address.trim()} onPress={() => open(address)}>
                   打开终端
                 </Button>
-                {invalid && (
-                  <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-                    终端链接无效，请检查后重试。
-                  </Text>
-                )}
+                {invalid && <FieldError>终端链接无效，请检查后重试。</FieldError>}
               </Card>
-            </View>
+            </FormScrollView>
           )
         )}
       </KeyboardAvoidingView>
@@ -418,9 +398,4 @@ const styles = StyleSheet.create({
   inboxHint: { paddingHorizontal: 16, paddingBottom: 4 },
   heading: { fontSize: 20, fontWeight: "600" },
   form: { padding: 16, gap: 12 },
-  field: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-  },
 });
