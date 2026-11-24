@@ -7,7 +7,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "types:check": "tsc --noEmit && turbo run types:check",
-    "lint": "oxlint",
+    "lint": "turbo run build && oxlint",
     "tokens:generate": "node packages/design-tokens/scripts/generate.ts",
     "tokens:check": "node packages/design-tokens/scripts/generate.ts --check",
     "test": "pnpm tokens:check && pnpm build && pnpm db:check && vitest run && playwright test --config tooling/tests/playwright.config.ts",
