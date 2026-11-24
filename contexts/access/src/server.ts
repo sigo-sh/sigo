@@ -9,5 +9,8 @@ export {
   type LocalDeviceMatch,
   type NewDevice,
 } from "./application/access.ts";
-export { SESSION_LIFETIME_SECONDS, type RevocationCascade } from "./infrastructure/access-store.ts";
+export {
+  SESSION_LIFETIME_SECONDS,
+  type RevocationCascade,
+} from "./infrastructure/access-database.ts";
 export { accessSessionCookie } from "./infrastructure/access-session-cookie.ts";

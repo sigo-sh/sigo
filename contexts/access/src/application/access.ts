@@ -16,24 +16,13 @@ import type {
 import { grantKeyId, verifyBootstrapGrant } from "../domain/bootstrap-grant.ts";
 import { identifyDevice } from "../domain/device-proof.ts";
 import { opensCommitment, verificationCode } from "../domain/verification-code.ts";
-import {
-  AccessStore,
-  newToken,
-  type RevocationCascade,
-  type StoredDevice,
-} from "../infrastructure/access-store.ts";
+import type { RevocationCascade } from "../infrastructure/access-database.ts";
+import { AccessStore, type StoredDevice } from "../infrastructure/access-store.ts";
 import { ServiceKeys, ServiceKeysUnavailable } from "../infrastructure/service-keys.ts";
+import { Challenges } from "./challenges.ts";
+import { matchDevicePrefix } from "./device-prefix.ts";
 
-const CHALLENGE_LIFETIME_MS = 60_000;
-const MAX_PENDING_CHALLENGES = 2048;
-
-interface Challenge {
-  purpose: ProofPurpose;
-  expiresAt: number;
-  session: string | undefined;
-  /** `grant` 用途：设备取挑战时交的承诺。 */
-  commitment: string | undefined;
-}
+export { MIN_DEVICE_PREFIX } from "./device-prefix.ts";
 
 type SessionPurpose = Exclude<ProofPurpose, "grant" | "connect" | "ticket">;
 type DeviceAdminPurpose = "devices" | "confirm" | "revoke" | "policy" | "approve" | "deny";
@@ -79,13 +68,9 @@ export type LocalApprovalMatch = { request: PendingApproval } | "not_found" | "a
 /** 本机（持有状态目录的所有者）按设备标识前缀找设备的结果。 */
 export type LocalDeviceMatch = { device: StoredDevice } | "not_found" | "ambiguous";
 
-/** 本机按前缀找设备时至少要输入的十六进制位数。 */
-export const MIN_DEVICE_PREFIX = 8;
-
 export class Access {
   readonly #store: AccessStore;
-  readonly #deviceChallenges = new Map<string, Challenge>();
-  readonly #sessionChallenges = new Map<string, Challenge>();
+  readonly #challenges = new Challenges(isSessionPurpose);
   readonly #activeConnections = new Map<AbortController, { session: string; deviceId: string }>();
   readonly #options: AccessOptions | undefined;
   readonly #serviceKeys = new ServiceKeys();
@@ -104,21 +89,7 @@ export class Access {
   issueChallenge(purpose: ProofPurpose, session?: string, commitment?: string): string | undefined {
     if ((purpose === "grant") !== (commitment !== undefined)) return undefined;
     if (isSessionPurpose(purpose) && (!session || !this.hasSession(session))) return undefined;
-    const pool = this.#challengePool(purpose);
-    const now = Date.now();
-    for (const [token, challenge] of pool) {
-      if (challenge.expiresAt > now) break;
-      pool.delete(token);
-    }
-    if (pool.size >= MAX_PENDING_CHALLENGES) return undefined;
-    const challenge = newToken();
-    pool.set(challenge, {
-      purpose,
-      expiresAt: now + CHALLENGE_LIFETIME_MS,
-      session,
-      commitment,
-    });
-    return challenge;
+    return this.#challenges.issue(purpose, session, commitment);
   }
 
   /**
@@ -131,9 +102,12 @@ export class Access {
     redemption: GrantRedemption,
     signal?: AbortSignal,
   ): Promise<GrantOutcome | GrantRejection> {
-    const commitment = this.#deviceChallenges.get(redemption.challenge)?.commitment;
-    const deviceId = this.#verify("grant", redemption);
-    if (!commitment || !opensCommitment(commitment, redemption.key, redemption.nonce))
+    const challenge = this.#challenges.consume("grant", redemption.challenge);
+    const deviceId = challenge && identifyDevice("grant", redemption);
+    if (
+      !challenge?.commitment ||
+      !opensCommitment(challenge.commitment, redemption.key, redemption.nonce)
+    )
       return "invalid_grant";
     const linked = this.#options?.linkedAccount();
     const kid = grantKeyId(redemption.grant);
@@ -172,7 +146,7 @@ export class Access {
 
   /** 环境本机签发 AddDeviceTicket（「添加手机」二维码）。 */
   issueTicket(): { ticket: string; expiresAt: number } {
-    return this.#store.issueTicket();
+    return this.#store.tickets.issue();
   }
 
   /**
@@ -182,7 +156,7 @@ export class Access {
   redeemTicket(redemption: TicketRedemption): { session: string } | TicketRejection {
     const deviceId = this.#verify("ticket", redemption);
     if (!deviceId) return "invalid_ticket";
-    const result = this.#store.redeemTicket(redemption.ticket, deviceId, redemption.device);
+    const result = this.#store.tickets.redeem(redemption.ticket, deviceId, redemption.device);
     if (result === "invalid") return "invalid_ticket";
     if (result === "revoked") return "device_revoked";
     this.#options?.onTicketRedeemed?.();
@@ -190,11 +164,11 @@ export class Access {
   }
 
   ticketStatus(ticket: string): TicketStatus {
-    return this.#store.ticketStatus(ticket);
+    return this.#store.tickets.status(ticket);
   }
 
   cancelTicket(ticket: string): void {
-    this.#store.cancelTicket(ticket);
+    this.#store.tickets.cancel(ticket);
   }
 
   /** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态。 */
@@ -238,14 +212,8 @@ export class Access {
 
   /** 本机按标识前缀找尚未过期的批准请求，前缀至少 MIN_DEVICE_PREFIX 位。 */
   findLocalApproval(prefix: string): LocalApprovalMatch {
-    const normalized = prefix.toLowerCase();
-    if (!new RegExp(`^[0-9a-f]{${MIN_DEVICE_PREFIX},64}$`).test(normalized)) return "not_found";
-    const matches = this.#store
-      .pendingApprovals()
-      .filter(({ deviceId }) => deviceId.startsWith(normalized));
-    if (matches.length > 1) return "ambiguous";
-    const [request] = matches;
-    return request ? { request } : "not_found";
+    const found = matchDevicePrefix(this.#store.pendingApprovals(), prefix, (r) => r.deviceId);
+    return typeof found === "string" ? found : { request: found.match };
   }
 
   /** 本机批准：与受信设备批准同一事务语义。 */
@@ -330,12 +298,8 @@ export class Access {
 
   /** 本机（`herdbeat devices`）按标识前缀找设备，前缀至少 MIN_DEVICE_PREFIX 位。 */
   findLocalDevice(prefix: string): LocalDeviceMatch {
-    const normalized = prefix.toLowerCase();
-    if (!new RegExp(`^[0-9a-f]{${MIN_DEVICE_PREFIX},64}$`).test(normalized)) return "not_found";
-    const matches = this.#store.devices().filter(({ id }) => id.startsWith(normalized));
-    if (matches.length > 1) return "ambiguous";
-    const [device] = matches;
-    return device ? { device } : "not_found";
+    const found = matchDevicePrefix(this.#store.devices(), prefix, (device) => device.id);
+    return typeof found === "string" ? found : { device: found.match };
   }
 
   /** 本机「是我」。 */
@@ -357,12 +321,8 @@ export class Access {
 
   /** 本机按标识前缀找撤销过的设备，前缀至少 MIN_DEVICE_PREFIX 位。 */
   findRevokedDevice(prefix: string): { id: string } | "not_found" | "ambiguous" {
-    const normalized = prefix.toLowerCase();
-    if (!new RegExp(`^[0-9a-f]{${MIN_DEVICE_PREFIX},64}$`).test(normalized)) return "not_found";
-    const matches = this.#store.revokedDevices().filter(({ id }) => id.startsWith(normalized));
-    if (matches.length > 1) return "ambiguous";
-    const [device] = matches;
-    return device ? { id: device.id } : "not_found";
+    const found = matchDevicePrefix(this.#store.revokedDevices(), prefix, (device) => device.id);
+    return typeof found === "string" ? found : { id: found.match.id };
   }
 
   /** 本机解除撤销：设备之后可以再经账号接入，仍受 AccessPolicy 约束。 */
@@ -407,17 +367,9 @@ export class Access {
     return deviceId;
   }
 
-  #challengePool(purpose: ProofPurpose): Map<string, Challenge> {
-    return isSessionPurpose(purpose) ? this.#sessionChallenges : this.#deviceChallenges;
-  }
-
   #verify(purpose: ProofPurpose, proof: DeviceProof, session?: string): string | undefined {
-    const pool = this.#challengePool(purpose);
-    const challenge = pool.get(proof.challenge);
-    if (!challenge || challenge.purpose !== purpose || challenge.session !== session)
-      return undefined;
-    pool.delete(proof.challenge);
-    if (challenge.expiresAt <= Date.now()) return undefined;
-    return identifyDevice(purpose, proof);
+    return this.#challenges.consume(purpose, proof.challenge, session)
+      ? identifyDevice(purpose, proof)
+      : undefined;
   }
 }
