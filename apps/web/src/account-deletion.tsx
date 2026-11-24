@@ -1,6 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { deleteAccount, StaleSessionError, type AccountState } from "./account-api.ts";
+import {
+  AppleRevokeError,
+  deleteAccount,
+  StaleSessionError,
+  type AccountState,
+} from "./account-api.ts";
 import {
   Alert,
   AlertDescription,
@@ -74,7 +79,9 @@ export function DeleteAccountSection({
               <AlertDescription>
                 {removal.error instanceof StaleSessionError
                   ? "为确认是你本人，请退出后重新登录，再删除账号。"
-                  : "删除没有成功，请重试。"}
+                  : removal.error instanceof AppleRevokeError
+                    ? "暂时无法撤销 Apple 登录授权，账号没有删除，请稍后重试。"
+                    : "删除没有成功，请重试。"}
               </AlertDescription>
             </Alert>
           )}

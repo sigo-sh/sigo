@@ -1,7 +1,8 @@
 import type { AccountProvider } from "@herdbeat/accounts/contract";
 import type { AccountEnvironments } from "@herdbeat/relay/contract";
+import * as AppleAuthentication from "expo-apple-authentication";
 import { useEffect, useEffectEvent, useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, useColorScheme, View } from "react-native";
 
 import { FONT_FAMILY } from "../platform/theme/fontFamily.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
@@ -20,13 +21,47 @@ import {
 } from "../ui/index.ts";
 import { AccountSessionExpired, readAccountEnvironments } from "./account-api.ts";
 import { readBearer } from "./account-client.ts";
+import { DeleteAccountGroup } from "./account-deletion.tsx";
 import { computerStatus } from "./computer-status.ts";
+import { isOfficial } from "./service-choice.ts";
+import { ServiceSwitch } from "./service-switch.tsx";
 
 // 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine
 // （「把下载链接发到电脑」缺下载页、右上角设置缺设置页，暂不做；短码确认入口见 device-confirm.tsx）。
-// Apple 登录（HERD-45）、扫码（HERD-51）、服务器切换（HERD-48）、「先看演示」不在本票。
+// 扫码（HERD-51）、「先看演示」不在本票。
 
-const PROVIDER_LABELS: Record<AccountProvider, string> = { github: "GitHub", google: "Google" };
+const PROVIDER_LABELS: Record<AccountProvider, string> = {
+  github: "GitHub",
+  google: "Google",
+  apple: "Apple",
+};
+
+/**
+ * Sign in with Apple 只在 iOS 上用原生授权面板提供（设计稿与审核指南 4.8）；Android 不显示。
+ * 按 IOSStateEmpty 画板放在第一位，用系统按钮保证符合 Apple 的按钮规范。
+ */
+function AppleSignInButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
+  const scheme = useColorScheme();
+  return (
+    <View
+      pointerEvents={disabled ? "none" : "auto"}
+      style={disabled && styles.disabled}
+      accessibilityState={{ disabled }}
+    >
+      <AppleAuthentication.AppleAuthenticationButton
+        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+        buttonStyle={
+          scheme === "dark"
+            ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+            : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+        }
+        cornerRadius={26}
+        style={styles.appleButton}
+        onPress={onPress}
+      />
+    </View>
+  );
+}
 
 const PHONE_NAME = Platform.OS === "ios" ? " iPhone " : "手机";
 
@@ -40,17 +75,25 @@ export function WelcomeScreen({
   providers,
   signingIn,
   signInFailed,
+  accountDeleted,
   onSignIn,
   onOpenLink,
+  onChangeService,
 }: {
   service: URL;
   providers: AccountProvider[];
   signingIn: AccountProvider | undefined;
   signInFailed: boolean;
+  accountDeleted: boolean;
   onSignIn: (provider: AccountProvider) => void;
   onOpenLink: () => void;
+  onChangeService: (service: URL) => void;
 }) {
   const colors = useThemeColors();
+  // 原生 Apple 登录只对官方服务开放：nonce 由 App 生成，交给别的服务的 identityToken 能被拿去
+  // 官方服务重放（docs/self-host.md）。自建服务的 Apple 登录走浏览器流程，另行支持。
+  const apple = Platform.OS === "ios" && providers.includes("apple") && isOfficial(service);
+  const browserProviders = providers.filter((provider) => provider !== "apple");
   return (
     <FormScrollView contentContainerClassName="p-6 gap-10">
       <View style={styles.hero}>
@@ -62,12 +105,14 @@ export function WelcomeScreen({
         </Text>
       </View>
       <View style={styles.actions}>
-        {providers.map((provider, index) => (
+        {accountDeleted && <Callout tone="neutral">账号已删除。</Callout>}
+        {apple && <AppleSignInButton disabled={!!signingIn} onPress={() => onSignIn("apple")} />}
+        {browserProviders.map((provider, index) => (
           <Button
             key={provider}
             full
             size="large"
-            variant={index === 0 ? "primary" : "secondary"}
+            variant={index === 0 && !apple ? "primary" : "secondary"}
             loading={signingIn === provider}
             disabled={!!signingIn}
             onPress={() => onSignIn(provider)}
@@ -75,7 +120,7 @@ export function WelcomeScreen({
             {PROVIDER_LABELS[provider]}
           </Button>
         ))}
-        {providers.length === 0 && (
+        {!apple && browserProviders.length === 0 && (
           <Callout tone="destructive">这个服务器没有开放登录方式。</Callout>
         )}
         {signInFailed && (
@@ -86,7 +131,7 @@ export function WelcomeScreen({
         <Button variant="ghost" onPress={onOpenLink}>
           用终端链接打开
         </Button>
-        <Text style={[styles.server, { color: colors.text3 }]}>服务器 · {service.host}</Text>
+        <ServiceSwitch service={service} onChange={onChangeService} />
       </View>
     </FormScrollView>
   );
@@ -192,6 +237,7 @@ export function ComputersScreen({
   onOpen,
   onConfirmDevice,
   onSignOut,
+  onDelete,
   onExpired,
 }: {
   service: URL;
@@ -201,6 +247,7 @@ export function ComputersScreen({
   /** 在手机上确认 `herdbeat login` 的短码。 */
   onConfirmDevice: () => void;
   onSignOut: () => void;
+  onDelete: () => Promise<void>;
   onExpired: () => void;
 }) {
   const { computers, failed, retry } = useComputers(service, onExpired);
@@ -260,6 +307,11 @@ export function ComputersScreen({
       <SettingsGroup>
         <SettingsRow label="退出登录" destructive onPress={onSignOut} accessibilityRole="button" />
       </SettingsGroup>
+      <DeleteAccountGroup
+        name={name}
+        computers={computers?.environments.length}
+        onDelete={onDelete}
+      />
     </FormScrollView>
   );
 }
@@ -278,7 +330,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 34, lineHeight: 40, fontWeight: "700" },
   lead: { fontSize: 15, lineHeight: 21 },
   actions: { gap: 10, marginTop: 32 },
-  server: { textAlign: "center", fontSize: 13 },
+  appleButton: { height: 52, width: "100%" },
+  disabled: { opacity: 0.5 },
   empty: { gap: 28, paddingTop: 24 },
   command: { fontFamily: FONT_FAMILY.mono[400], fontSize: 13 },
   waiting: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },

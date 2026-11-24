@@ -147,6 +147,7 @@ EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start -
 - Android 另需 `adb reverse tcp:8788 tcp:8788`（系统浏览器登录页和 App 的中继隧道都走它）以及 Metro 端口的反向。Metro 不在 8081 时，`RCT_METRO_PORT` 不会写进 debug APK，用 Dev Settings 或 `run-as pro.sigla.herdbeat` 写 `shared_prefs/pro.sigla.herdbeat_preferences.xml` 的 `debug_http_host`（如 `127.0.0.1:8083`）。
 - Android 模拟器的 Chrome 首次运行要接受服务条款，Custom Tabs 登录页才会出现；条款由大佬本人确认，agent 不代点。
 - 在 App 点「GitHub」→ 系统浏览器自动回到 App（替身用户 Ada Lovelace）→「我的电脑」出现在线的电脑 → 点开列出终端 → 点探针终端进入只读，后续按第 4 节验收。
+- 自建服务切换（HERD-48）：`EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN` 是「官方」服务；欢迎页底部「使用自建服务器」/「更换服务器」填 `http://127.0.0.1:8788` 即切到替身服务（选择存 SecureStore `herdbeat.service`）。验切换时可把官方设成连不上的地址（如 `https://official.herdbeat.invalid`），首页显示「连不上这个地址」并保留切换入口。复用别的 worktree 的 iOS 构建时，App 按 Info.plist 的 `RCTMetroPort` 找 Metro，连不上会回落到 8081（可能是别的项目）：复制 `.app` 后 `plutil -replace RCTMetroPort -string <端口>` 再 `codesign -f -s - --deep` 安装。
 - 首次打开某台电脑走代签 grant，之后凭设备钥直连；电脑上 `herdbeat devices` 能看到这台手机（名称为机型）。
 - 真实 GitHub/Google 登录、真机都需要可信 HTTPS 服务地址和 OAuth 凭据，没有时标「未验证」。
 - 空状态与手机确认短码：`MOBILE_SITE_COMPUTER=none` 只起服务不挂电脑，App 登录后是「还没有电脑」。再用同一组隔离变量跑

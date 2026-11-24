@@ -89,15 +89,15 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 
 删除账号（`POST /api/auth/delete-user`，会话须 1 天内签发）：先删该账号的全部 `environment_links`，再由 better-auth 依次删会话、登录身份、账号，`device_authorizations` 随账号级联删除。各步不在同一事务；中途失败时账号仍在，可重试。已签出的账号 JWT 在 15 分钟有效期内仍可验签，但不再有链接可用。
 
-| 表                      | better-auth 模型 | 语义                                                                                                                                                                                         |
-| ----------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accounts`              | `user`           | 账号（Account）：名称、邮箱（唯一）、邮箱是否已验证、头像                                                                                                                                    |
-| `account_sessions`      | `session`        | 账号会话（AccountSession）。`token` 原文就是 Bearer 凭据（明文存放，better-auth 的做法）；7 天过期，使用满 1 天顺延；`account_id` 级联删除                                                   |
-| `account_identities`    | `account`        | 第三方登录身份：`provider_id` + `provider_account_id` 唯一；`access_token` / `refresh_token` / `id_token` 用服务密钥加密（`encryptOAuthTokens`）；`password` 恒为空；`account_id` 级联删除   |
-| `auth_verifications`    | `verification`   | 短期凭据：OAuth state（10 分钟）、Web 登录交接的一次性 token（存 SHA-256，3 分钟，兑换即删）                                                                                                 |
-| `signing_keys`          | `jwks`           | 账号 JWT 的 Ed25519 签名钥；`private_key` 用服务密钥 AES-GCM 加密。换 `BETTER_AUTH_SECRET` 会让已有私钥无法解密，需同时清空此表                                                              |
-| `device_authorizations` | `deviceCode`     | `herdbeat login` 的设备码（RFC 8628）：`device_code`、`user_code` 唯一；10 分钟过期，轮询间隔 5 秒；`account_id` 是 Web 确认页认领短码的账号（级联删除）；兑换、拒绝后轮询或过期后轮询时删行 |
-| `rate_limits`           | `rateLimit`      | 限流计数：`key` 为 `cf-connecting-ip` 与路径；条件更新保证并发不超额，过期行在窗口重置时清理                                                                                                 |
+| 表                      | better-auth 模型 | 语义                                                                                                                                                                                                                                                                                                                            |
+| ----------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`              | `user`           | 账号（Account）：名称、邮箱（唯一）、邮箱是否已验证、头像                                                                                                                                                                                                                                                                       |
+| `account_sessions`      | `session`        | 账号会话（AccountSession）。`token` 原文就是 Bearer 凭据（明文存放，better-auth 的做法）；7 天过期，使用满 1 天顺延；`account_id` 级联删除                                                                                                                                                                                      |
+| `account_identities`    | `account`        | 第三方登录身份：`provider_id` + `provider_account_id` 唯一；`access_token` / `refresh_token` / `id_token` 用服务密钥加密（`encryptOAuthTokens`）；Apple 身份的 `refresh_token` 删号时用于调 Apple 撤销（iOS 原生登录由服务用授权码换来写入，撤销用的 client_id 取 `id_token` 的 aud）；`password` 恒为空；`account_id` 级联删除 |
+| `auth_verifications`    | `verification`   | 短期凭据：OAuth state（10 分钟）、Web 登录交接的一次性 token（存 SHA-256，3 分钟，兑换即删）                                                                                                                                                                                                                                    |
+| `signing_keys`          | `jwks`           | 账号 JWT 的 Ed25519 签名钥；`private_key` 用服务密钥 AES-GCM 加密。换 `BETTER_AUTH_SECRET` 会让已有私钥无法解密，需同时清空此表                                                                                                                                                                                                 |
+| `device_authorizations` | `deviceCode`     | `herdbeat login` 的设备码（RFC 8628）：`device_code`、`user_code` 唯一；10 分钟过期，轮询间隔 5 秒；`account_id` 是 Web 确认页认领短码的账号（级联删除）；兑换、拒绝后轮询或过期后轮询时删行                                                                                                                                    |
+| `rate_limits`           | `rateLimit`      | 限流计数：`key` 为 `cf-connecting-ip` 与路径；条件更新保证并发不超额，过期行在窗口重置时清理                                                                                                                                                                                                                                    |
 
 `environment_links`（relay）：
 
@@ -150,6 +150,8 @@ Cookie（跨会话保留）：
 - `herdbeat.push-key.<registration>` -> 推送 AES-256 密钥。
 - `herdbeat.push-origin.<registration>` -> 登记时的环境 origin。
 - `herdbeat.last-terminal-link` -> 最近打开的终端链接，不是秘密但同库保存。
+- `herdbeat.service` -> 用户在登录页选的自定义服务 origin（`account/service-choice.ts`）。切回官方时删除；读回值按 `readRelayOrigin` 校验，不合法时回到官方服务。不是秘密。
+- `<前缀>_cookie`、`<前缀>_session_data` -> expoClient 保存的账号会话 cookie 与缓存（`account/account-client.ts`）。前缀按服务分开（`account/service-storage.ts`）：官方服务 `herdbeat`，其他服务 `herdbeat_<scheme>_<host>[_<port>]`。是凭据；退出登录时 expoClient 清掉。
 
 ## 外部与不覆盖
 

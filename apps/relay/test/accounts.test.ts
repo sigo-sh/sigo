@@ -84,6 +84,7 @@ describe("accounts 服务入口", () => {
       version: 1,
       providers: ["github"],
       jwks: "https://service.test/api/auth/jwks",
+      web: "https://web.test",
     });
   });
 

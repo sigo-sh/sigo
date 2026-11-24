@@ -37,6 +37,6 @@ status: accepted
 
 - 默认模式下，环境信任它所链接的服务。服务被攻破时，攻击者可以签发 grant，也可以替换环境公钥做中间人。用户能看到「新设备已连接」并撤销；需要更强保证时，开启「新设备需批准」或改用扫码。
 - iOS 提供 GitHub/Google 登录，所以按审核指南 4.8 必须同时提供 Sign in with Apple；按 5.1.1(v) 还要支持在 App 内删除账号，并调用 Apple 接口撤销 token。better-auth 没有实现后者，需要自己补。
-- 自建服务能否直接校验官方 App 的 Apple/Google 原生 idToken（`aud` 是官方的 bundle id 或 client id），还没有验证；GitHub 登录需要自建者自己注册 OAuth App。
+- 自建服务能验过官方 App 的 Apple/Google 原生 idToken（`aud` 是公开的 bundle id 或 client id），但客户端提交的 nonce 挡不住跨服务重放，所以原生一键登录只对官方服务开放，自建服务走浏览器 OAuth（结论与依据见 [自建服务](../self-host.md)，未实机验证）。GitHub/Google 登录需要自建者自己注册 OAuth App。
 - 中继能看到环境 ID、在线状态、流量大小和时序，看不到终端内容。
 - 推送经官方网关转发、agent 状态等问题不在本 ADR 范围内。
