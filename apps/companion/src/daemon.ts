@@ -16,7 +16,7 @@ import { readRelayOrigin } from "@herdbeat/relay/contract";
 import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
 import sirv from "sirv";
 
-import { newDeviceNotice } from "./devices-command.ts";
+import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
 
 export interface CompanionOptions {
@@ -61,9 +61,11 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
   const environmentId = loadEnvironmentId(stateDirectory);
+  const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除或桌面退出登录后不再接受任何 grant。
   const access = new Access(stateDirectory, {
     environmentId,
+    environmentKey: identity.publicKey,
     linkedAccount() {
       const link = loadAccountLink(stateDirectory);
       return link && !link.unlinkedAt
@@ -72,6 +74,9 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     },
     onNewDevice(device) {
       console.log(newDeviceNotice(device));
+    },
+    onApprovalRequest(request) {
+      console.log(approvalRequestNotice(request));
     },
   });
   const notifications = new Notifications(
@@ -166,16 +171,12 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     const current = new AbortController();
     relay = current;
     const signal = AbortSignal.any([shutdown.signal, current.signal]);
-    void loadRelayIdentity(stateDirectory)
-      .then((identity) =>
-        runRelayConnector(
-          { relay: target, environmentId, identity, local: { port, origin } },
-          signal,
-        ),
-      )
-      .catch((error: unknown) => {
-        if (!signal.aborted) console.error(error);
-      });
+    void runRelayConnector(
+      { relay: target, environmentId, identity, local: { port, origin } },
+      signal,
+    ).catch((error: unknown) => {
+      if (!signal.aborted) console.error(error);
+    });
   }
 
   /** 启动时确认账号链接；已解除时在本机提示一次。 */

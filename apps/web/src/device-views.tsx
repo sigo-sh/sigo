@@ -5,7 +5,7 @@ import { Alert, AlertDescription, Button, cn } from "./ui/index.ts";
 
 // 设备列表与「新设备已连接」提示，对照 DeskDevices 画板「能访问这台电脑的设备」一节。
 
-const KIND_LABELS: Record<DeviceKind, string> = {
+export const KIND_LABELS: Record<DeviceKind, string> = {
   phone: "手机",
   tablet: "平板",
   computer: "电脑",
@@ -46,7 +46,7 @@ function BrowserIcon() {
   );
 }
 
-function DeviceIcon({ kind }: { kind: DeviceKind | null }) {
+export function DeviceIcon({ kind }: { kind: DeviceKind | null }) {
   if (kind === "browser") return <BrowserIcon />;
   if (kind === "computer") return <LaptopIcon size={16} />;
   return <PhoneIcon />;

@@ -2,7 +2,9 @@ import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import {
+  changePolicySchema,
   confirmDeviceSchema,
+  decideApprovalSchema,
   grantRedemptionSchema,
   pairingSchema,
   proofSchema,
@@ -121,8 +123,41 @@ export async function handleApi(
       if (result === "service_unavailable") return reject(response, 503, result);
       if (typeof result === "string") return reject(response, 403, result);
       if (session) access.disconnect(session);
+      if ("pending" in result) {
+        // 「新设备需批准」：token 先交给设备，批准事务才把它登记为 AccessSession。
+        setSession(result.pending.session, SESSION_LIFETIME_SECONDS);
+        return send(response, 202, { pending: { expiresAt: result.pending.expiresAt } });
+      }
       setSession(result.session, SESSION_LIFETIME_SECONDS);
       return send(response, 200, { trusted: true });
+    }
+    case "/api/approval": {
+      if (!session) return reject(response, 401, "session_required");
+      return send(response, 200, access.approvalStatus(session));
+    }
+    case "/api/policy": {
+      if (!session || !access.hasSession(session)) return reject(response, 401, "session_required");
+      const change = changePolicySchema.safeParse(await readJson(request));
+      if (!change.success) return reject(response, 400, "invalid_request");
+      if (!access.changePolicy(session, change.data, change.data.policy))
+        return reject(response, 403, "invalid_proof");
+      return send(response, 200, { policy: change.data.policy });
+    }
+    case "/api/approvals/approve":
+    case "/api/approvals/deny": {
+      if (!session || !access.hasSession(session)) return reject(response, 401, "session_required");
+      const decision = decideApprovalSchema.safeParse(await readJson(request));
+      if (!decision.success) return reject(response, 400, "invalid_request");
+      const approving = request.url === "/api/approvals/approve";
+      const result = access.decideApproval(
+        session,
+        decision.data,
+        decision.data.deviceId,
+        approving ? "approve" : "deny",
+      );
+      if (result === "invalid_proof") return reject(response, 403, result);
+      if (result === "unknown_request") return reject(response, 404, result);
+      return send(response, 200, approving ? { approved: true } : { denied: true });
     }
     case "/api/connect": {
       const proof = proofSchema.safeParse(await readJson(request));

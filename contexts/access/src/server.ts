@@ -3,6 +3,8 @@ export {
   isSessionPurpose,
   MIN_DEVICE_PREFIX,
   type AccessOptions,
+  type GrantOutcome,
+  type LocalApprovalMatch,
   type LinkedAccount,
   type LocalDeviceMatch,
   type NewDevice,
