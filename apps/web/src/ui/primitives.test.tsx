@@ -1,0 +1,61 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, test } from "vitest";
+
+import { Button } from "./button.js";
+import { ButtonGroup, ButtonGroupSeparator, ButtonGroupText } from "./button-group.js";
+import { Kbd, KbdGroup } from "./kbd.js";
+import { Separator } from "./separator.js";
+
+describe("Kbd", () => {
+  test("渲染键名并保留 kbd 语义", () => {
+    render(
+      <KbdGroup>
+        <Kbd>Shift</Kbd>+<Kbd>Escape</Kbd>
+      </KbdGroup>,
+    );
+    const group = document.querySelector('[data-slot="kbd-group"]');
+    expect(group).toHaveTextContent("Shift+Escape");
+    const keys = document.querySelectorAll('[data-slot="kbd"]');
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toHaveTextContent("Shift");
+    expect(keys[1]).toHaveTextContent("Escape");
+  });
+});
+
+describe("Separator", () => {
+  test("非装饰分隔线暴露 separator 角色与方向", () => {
+    render(<Separator decorative={false} orientation="vertical" />);
+    expect(screen.getByRole("separator")).toHaveAttribute("aria-orientation", "vertical");
+  });
+
+  test("装饰分隔线不进入可访问树", () => {
+    render(<Separator />);
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="separator"]')).toHaveAttribute("role", "none");
+  });
+});
+
+describe("ButtonGroup", () => {
+  test("组合按钮暴露 group 角色与方向", () => {
+    render(
+      <ButtonGroup orientation="vertical" aria-label="Pane actions">
+        <Button>Split right</Button>
+        <Button>Close pane</Button>
+      </ButtonGroup>,
+    );
+    const group = screen.getByRole("group", { name: "Pane actions" });
+    expect(group).toHaveAttribute("data-orientation", "vertical");
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+  });
+
+  test("支持说明文本与竖向分隔线", () => {
+    render(
+      <ButtonGroup>
+        <ButtonGroupText>Layout</ButtonGroupText>
+        <ButtonGroupSeparator />
+      </ButtonGroup>,
+    );
+    expect(screen.getByText("Layout")).toBeVisible();
+    expect(document.querySelector('[data-slot="button-group-separator"]')).not.toBeNull();
+  });
+});

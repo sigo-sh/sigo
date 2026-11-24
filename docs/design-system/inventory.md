@@ -35,74 +35,74 @@
 
 | 组件 | 层 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
 | --- | --- | --- | --- | --- | --- |
-| accordion | ui | stable | 通用 | Radix | HERD-17 |
+| accordion | ui | stable | 通用 | Radix | 已迁入 |
 | alert | ui | stable | 通用 | CVA | 已迁入 |
-| alert-dialog | ui | stable | 通用 | Radix | HERD-17 |
+| alert-dialog | ui | stable | 通用 | Radix | 已迁入 |
 | aspect-ratio | ui | stable | 通用 | Radix | HERD-18 |
 | asset-avatar | ui | stable | 业务 | 资产符号与涨跌配色 | 排除 |
 | auto-height | ui | stable | 通用 | React 测量 | HERD-18 |
 | avatar | ui | stable | 通用 | Radix | HERD-18 |
 | badge | ui | stable | 通用 | CVA | 已迁入 |
-| breadcrumb | ui | stable | 通用 | Radix Slot | HERD-17 |
+| breadcrumb | ui | stable | 通用 | Radix Slot | 已迁入 |
 | button | ui | stable | 通用 | CVA、token 词表 | 已迁入 |
-| button-group | ui | stable | 通用 | CVA、Slot | HERD-17 |
+| button-group | ui | stable | 通用 | CVA、Slot | 已迁入 |
 | buy-sell-button | ui | stable | 业务 | 涨跌色与交易动作 | 排除 |
 | calendar | ui | stable | 通用 | react-day-picker | HERD-16 |
 | card | ui | stable | 通用 | Radix Slot（`asChild`） | 已迁入 |
 | carousel | ui | stable | 通用 | embla-carousel | HERD-18 |
 | chart | ui | stable | 通用 | recharts 容器 | HERD-18 |
 | checkbox | ui | stable | 通用 | Radix | HERD-16 |
-| collapsible | ui | stable | 通用 | Radix | HERD-17 |
-| command | ui | stable | 通用 | cmdk、Dialog | HERD-17 |
-| context-menu | ui | stable | 通用 | Radix | HERD-17 |
+| collapsible | ui | stable | 通用 | Radix | 已迁入 |
+| command | ui | stable | 通用 | cmdk、Dialog | 已迁入 |
+| context-menu | ui | stable | 通用 | Radix | 已迁入 |
 | date-picker | ui | stable | 通用 | Calendar + Popover | HERD-16 |
-| dialog | ui | stable | 通用 | Radix | HERD-17 |
+| dialog | ui | stable | 通用 | Radix | 已迁入 |
 | direction | ui | app-specific | 应用装配 | i18n / RTL provider | 排除 |
-| drawer | ui | stable | 通用 | vaul | HERD-17 |
-| dropdown-menu | ui | stable | 通用 | Radix | HERD-17 |
+| drawer | ui | stable | 通用 | vaul | 已迁入 |
+| dropdown-menu | ui | stable | 通用 | Radix | 已迁入 |
 | empty | ui | stable | 通用 | 纯展示 | HERD-18 |
 | field | ui | stable | 通用 | 表单组合件 | HERD-16 |
 | flat | ui | legacy | 通用 | 旧版扁平静排封装 | HERD-18 |
 | form | ui | stable | 通用 | react-hook-form | HERD-16 |
 | hold-button | ui | stable | 业务耦合 | 依赖 `@sigla/trade-settings` 长按确认 | 排除；通用长按交互可在 HERD-16 重写 |
-| hover-card | ui | stable | 通用 | Radix | HERD-17 |
+| hover-card | ui | stable | 通用 | Radix | 已迁入 |
 | icon | ui | stable | 通用 | lucide | HERD-18 |
 | input | ui | stable | 通用 | CVA、输入井 token | 已迁入 |
 | input-group | ui | stable | 通用 | 输入组合件 | HERD-16 |
 | input-otp | ui | stable | 通用 | input-otp | HERD-16 |
 | item | ui | stable | 通用 | 纯展示 | HERD-18 |
-| kbd | ui | stable | 通用 | 纯展示 | HERD-17 |
+| kbd | ui | stable | 通用 | 纯展示 | 已迁入 |
 | label | ui | stable | 通用 | Radix | 已迁入 |
 | locale-provider | ui | app-specific | 应用装配 | i18n 文案注入 | 排除 |
 | logo-loading | ui | app-specific | 品牌 | Sigla Depth Bars 动画 | 排除；Herdbeat 需要自己的品牌加载件 |
-| menubar | ui | stable | 通用 | Radix | HERD-17 |
+| menubar | ui | stable | 通用 | Radix | 已迁入 |
 | native-select | ui | stable | 通用 | 原生 select 封装 | HERD-16 |
-| navigation-menu | ui | stable | 通用 | Radix | HERD-17 |
+| navigation-menu | ui | stable | 通用 | Radix | 已迁入 |
 | number-field | ui | stable | 通用 | 数字输入、步进 | HERD-16 |
-| pagination | ui | stable | 通用 | 导航组合件 | HERD-17 |
-| popover | ui | stable | 通用 | Radix | HERD-17 |
-| portal-container | ui | stable | 通用 | 浮层挂载点 | HERD-17 |
+| pagination | ui | stable | 通用 | 导航组合件 | 已迁入 |
+| popover | ui | stable | 通用 | Radix | 已迁入 |
+| portal-container | ui | stable | 通用 | 浮层挂载点 | 已迁入 |
 | progress | ui | stable | 通用 | Radix | HERD-18 |
 | radio-group | ui | stable | 通用 | Radix | HERD-16 |
 | resizable | ui | stable | 通用 | react-resizable-panels | HERD-18 |
 | scroll-area | ui | stable | 通用 | Radix | HERD-18 |
 | segmented-toggle-group | ui | stable | 通用 | 分段选择 | HERD-16 |
 | select | ui | stable | 通用 | Radix | HERD-16 |
-| separator | ui | stable | 通用 | Radix | HERD-17 |
-| sheet | ui | stable | 通用 | Radix Dialog | HERD-17 |
+| separator | ui | stable | 通用 | Radix | 已迁入 |
+| sheet | ui | stable | 通用 | Radix Dialog | 已迁入 |
 | side-badge | ui | business | 业务 | BUY / SELL / LONG / SHORT | 排除 |
-| sidebar | ui | stable | 通用 | 导航组合件 | HERD-17 |
+| sidebar | ui | stable | 通用 | 导航组合件 | 已迁入 |
 | skeleton | ui | stable | 通用 | 纯展示 | HERD-18 |
 | slider | ui | stable | 通用 | Radix | HERD-16 |
-| sonner | ui | stable | 通用 | sonner | HERD-17 |
+| sonner | ui | stable | 通用 | sonner | 已迁入 |
 | spinner | ui | stable | 通用 | lucide `Loader2Icon` | 已迁入 |
-| submit-toast | ui | stable | 通用 | sonner 生命周期原语 | HERD-17 |
+| submit-toast | ui | stable | 通用 | sonner 生命周期原语 | 已迁入 |
 | switch | ui | stable | 通用 | Radix | HERD-16 |
-| tabs | ui | stable | 通用 | Radix | HERD-17 |
+| tabs | ui | stable | 通用 | Radix | 已迁入 |
 | textarea | ui | stable | 通用 | 输入井 token | 已迁入 |
 | toggle | ui | stable | 通用 | Radix | HERD-16 |
 | toggle-group | ui | stable | 通用 | Radix | HERD-16 |
-| tooltip | ui | stable | 通用 | Radix | HERD-17 |
+| tooltip | ui | stable | 通用 | Radix | 已迁入 |
 
 ### web patterns
 
@@ -130,7 +130,7 @@
 | trend-chart | chart | stable | 通用 | recharts | HERD-18 |
 | chart theme | chart | stable | 通用 | token | HERD-18 |
 | motion | motion | stable | 通用 | `motion` 包、token | HERD-18 |
-| use-close-dialog-on-route-change | hooks | stable | 通用 | router | HERD-17 |
+| use-close-dialog-on-route-change | hooks | stable | 通用 | router | 已迁入 |
 | use-draggable | hooks | stable | 通用 | pointer | HERD-18 |
 | use-is-compact-viewport | hooks | stable | 通用 | matchMedia | HERD-18 |
 | use-media-query | hooks | stable | 通用 | matchMedia | HERD-18 |
@@ -140,8 +140,9 @@
 | csv | lib | stable | 通用 | `@sigla/shared-kernel` | HERD-18；去掉 Berth kernel 依赖 |
 | field-shell | lib | stable | 通用 | CVA、输入井 token | HERD-16 |
 | number-input | lib | stable | 通用 | 纯函数 | HERD-16 |
-| overlay-shell | lib | stable | 通用 | 浮层 | HERD-17 |
-| toast-layer | lib | stable | 通用 | sonner | HERD-17 |
+| overlay-shell | lib | stable | 通用 | 浮层 | 已迁入 |
+| toast-layer | lib | stable | 通用 | sonner | 已迁入 |
+| modal-stack-store | ui | stable | 通用 | 弹窗栈，`useSyncExternalStore` | 已迁入 |
 | utils（`cn`） | lib | stable | 通用 | clsx、tailwind-merge | 已迁入 |
 
 ### web 未迁移样式与资源
@@ -324,6 +325,10 @@
 | Radix UI | ^1.0.0（统一包） | ^1.0.0 | 一致 |
 | class-variance-authority / clsx / tailwind-merge | ^0.7.0 / ^2.1.1 / ^3.0.0 | 同左 | 一致 |
 | lucide-react | ^0.294.0 | ^1.78.0 | Berth 版本 peer 不支持 React 19；Herdbeat 用支持 19 的版本，图标 API 不变 |
+| cmdk | ^1.0.0 | ^1.1.1 | 小版本新于 Berth 声明范围；命令面板 API 未变 |
+| sonner | ^2.0.0 | ^2.0.8 | 小版本新于 Berth 声明范围；`containerAriaLabel` 已自带，移除旧的 ref 覆盖 |
+| vaul | ^1.0.0 | ^1.1.2 | 小版本新于 Berth 声明范围；Drawer 公开 API 未变 |
+| tw-animate-css | ^1.4.0 | ^1.4.0 | 提供浮层 `animate-in` / `accordion-*` 工具类；已在 `apps/web/src/styles.css` 引入 |
 | Vite | ^8.0.0 | ^7.3.1 | 大版本差；Herdbeat 现有插件链在 7 上验证，升级另开任务 |
 | Expo | ~58.0.19 | ~57.0.33 | HERD-15 升级 |
 | React Native | 0.88.0 | 0.86.3 | HERD-15 升级 |
@@ -349,8 +354,19 @@
 | Badge | Running / Finished / This browser / Online | `pairing.spec.ts`、`observe.spec.ts` 的设备与目录断言 |
 | Spinner | Button loading | 接管与查找环境时的 `aria-busy` + 可见文案；截图 |
 | `cn` | 所有控件 | 由上述交互测试覆盖 |
+| Separator | 终端地址与 core 元信息之间 | `observe.spec.ts` 终端页加载；`primitives.test.tsx` 角色与方向 |
+| Kbd | 接管后的键盘提示 | `desktop.spec.ts` 的 `Shift+Escape` 流程；`primitives.test.tsx` |
+| ButtonGroup | 工作台窗格操作组 | `desktop.spec.ts`、`observe.spec.ts` 的窗格按钮路径；`primitives.test.tsx` |
+| Alert（可关闭） | 终端操作错误反馈 | `feedback.test.tsx` 关闭回调与命名按钮 |
+| Dialog / AlertDialog / Sheet / Drawer / Popover / Tooltip / HoverCard | 暂无产品消费点 | `overlay.test.tsx`：打开、Escape / 遮罩关闭、焦点归还、路由关闭 |
+| DropdownMenu / ContextMenu / Menubar / Command | 暂无产品消费点 | `menu.test.tsx`：点选、方向键、Escape、checkbox/radio、过滤与空态 |
+| Tabs / NavigationMenu / Accordion / Collapsible / Breadcrumb / Pagination | 暂无产品消费点 | `navigation.test.tsx`：页签键盘切换、链接语义、翻页回调与键盘激活 |
+| Sidebar | 暂无产品消费点 | `sidebar.test.tsx`：触发器与 Cmd/Ctrl+B、骨架占位 |
+| Sonner / submitToast / keepOpenOnToastInteraction | 暂无产品消费点 | `feedback.test.tsx`：toast 文案、关闭按钮、tone 落地、弹窗外部点击拦截 |
+| modal-stack-store | Dialog 层级 | `modal-stack-store.test.ts`：登记顺序、延迟注销、重复注销 |
+| PortalContainer | 所有浮层默认挂载点 | `portal-container.test.tsx`：指定容器挂载、scope 标识 |
 
-未用于现有界面的能力（`AlertTitle`、`Input` 的 `variant/size/align/destructive`、`Button` 图标槽、`Badge` 其余变体）是静态样式 API，按 HERD-16/17 的公开接口测试补齐；本票不声称已验证。
+未用于现有界面的能力（`AlertTitle`、`Input` 的 `variant/size/align/destructive`、`Button` 图标槽、`Badge` 其余变体）是静态样式 API，按 HERD-16/17 的公开接口测试补齐；HERD-17 已覆盖浮层、菜单、反馈与导航的公开行为，其余静态变体仍不声称已验证。
 
 ## API / 视觉偏差
 
@@ -359,8 +375,14 @@
 | Button `link` | `text-primary` | `text-info` | Herdbeat 全局链接色是 info cyan，保持链接一致 |
 | Button `asChild` | 支持 | 暂不提供 | asChild 分支会丢 disabled/loading；未使用前不迁入错误行为 |
 | Badge 状态色 | 由调用点决定 | 目录与设备用 green / default | 用统一状态色，避免各页手写 |
-| Alert 可关闭 | `onDismiss` + `dismissLabel` | 暂不提供 | 现有界面没有可关闭提示；HERD-17 补齐并测试 |
-| Skeleton / Separator | 通用 | 暂未迁入 | 现有界面无消费点；分别放 HERD-18 / HERD-17 |
+| Alert 可关闭 | `onDismiss` + `dismissLabel` | `onDismiss` + `dismissLabel` | 已补齐；终端操作错误告警使用并可清除，见 `terminal-observer.tsx` |
+| Skeleton / Separator | 通用 | Separator 已迁入；Skeleton 未迁入 | Separator 用于终端元信息分隔；Skeleton 留 HERD-18 |
+| Dialog 拖拽 | 桌面端可拖动标题栏 | 未迁入 | 依赖 `use-draggable` / `use-mobile`（HERD-18）；保留响应式移动端底部弹出，Herdbeat 暂无消费点 |
+| Tooltip API | Provider + 快捷包装（title/content、移动端点击开关） | Provider / Root / Trigger / Content / Title / Description | 不用 Berth 快捷包装，去掉移动端点击开关；Radix 公开 API 更小、可测试 |
+| Tabs 变体 | default / line / big / secondary / third / trade | default / line / big / secondary / third | 不迁 Berth 交易专用 `trade`（含横向溢出箭头）与 `font-playfair` 品牌字体；big 变体用 Inter |
+| Sidebar 依赖 | Skeleton、`use-mobile`、Tooltip 快捷包装 | 内联骨架占位、私有视口判断、Radix Tooltip | 不提前迁入 HERD-18 的 Skeleton / use-mobile；公开组件与 `useSidebar` 保持一致 |
+| AlertDialog 按钮 | `Button asChild` 包 Radix Action/Cancel | `buttonVariants` 直接给 Radix Action/Cancel | Herdbeat Button 无 asChild，直接套样式保留 Radix 关闭语义 |
+| Pagination 页码 | 无 href 的 `<a>`（不可聚焦） | 无 href 时 `role="link"` + `tabIndex=0` + Enter/Space 激活 | 无障碍改进；有 href 时保持原生链接语义 |
 | 主题 | light 基准 + dark | app 固定 `.dark` | 保持现有深色工作台；light token 已生成并人工截图验证，用户切换 UI 未做 |
 
 ## 验证记录（HERD-14）
@@ -374,3 +396,16 @@
 | `pnpm test` | 通过：9 passed、2 skipped（桌面与真实 core 用例按环境跳过） |
 | 浏览器界面 | 配对、设备列表、终端目录、工作台、回复草稿改用迁入控件；证据见 `.scratch/herd-14/` |
 | iOS / Android | 本票未改动 mobile；HERD-15 起验证 |
+
+## 验证记录（HERD-17）
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm --filter @herdbeat/web test` | 通过：10 个测试文件、49 项公开行为测试 |
+| `pnpm lint` | 通过：ESLint + 包边界 |
+| `pnpm types:check` | 通过：根与全部 workspace |
+| `pnpm check` | 通过：构建、token、Web 单测与 Playwright 协议夹具（首次并行运行布局冲突用例出现夹具 EPIPE 抖动，单测重跑与随后全量均通过） |
+| 浏览器界面 | 终端接管键盘提示改用 Kbd、终端元信息改用 Separator、窗格操作改用 ButtonGroup、布局错误改用 Alert、终端操作错误可关闭；既有配对、查看、接管流程仍通过 |
+| 真实 core | 未额外运行 `HERDBEAT_TEST_HC`；本票验证为协议夹具 + 组件公开 API |
+| iOS / Android | 本票未改动 mobile；HERD-15 起验证 |
+| 未迁移 | Dialog 拖拽与 `use-draggable` / 通用 `use-mobile` 留 HERD-18；Tabs `trade` 变体未迁入 |
