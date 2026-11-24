@@ -12,7 +12,7 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 
 ## 项目 skill
 
-任务开始前按触发条件加载 `.agents/skills/<name>/SKILL.md`；`.claude/skills` 是同一目录的符号链接。验收共用约定见 [docs/agents/acceptance.md](./docs/agents/acceptance.md)。
+任务开始前按触发条件加载 `.agents/skills/<name>/SKILL.md`；`.claude/skills` 是同一目录的符号链接。`architecture-to-tickets` 和 `ticket-pipeline` 带 `disable-model-invocation: true`，只能由用户显式点名或调用，agent 不因触发词自行加载；其余 skill 按触发条件加载。验收共用约定见 [docs/agents/acceptance.md](./docs/agents/acceptance.md)。
 
 | 任务 | skill |
 | --- | --- |
@@ -31,3 +31,9 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 | 部署 Web 静态站与 Relay Worker，做上线核验和回退 | `deploy` |
 | 出 Android APK、iOS 真机构建、评估 TestFlight | `ship-mobile` |
 | 评估和准备桌面 dmg、签名、公证、分发 | `package-desktop` |
+
+## 其他 agent 文档
+
+- [Multica 约定](./docs/agents/multica.md)：项目、状态、标签和 tracker 命令约定，三个票务 skill 共用。
+- [React 诊断评估](./docs/agents/react-diagnostics.md)：为何暂不接入 react-doctor，手工试用的固定版本和重评条件。
+- [存储数据字典](./docs/agents/storage-dictionary.md)：持久化文件、key 形状、删除时机，以及改 schema 时必须同步更新的位置。

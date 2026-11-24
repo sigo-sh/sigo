@@ -4,6 +4,10 @@
 //
 //   node .agents/skills/ticket-pipeline/scripts/plan.mjs <children.json> [--resolved HERD-N]...
 //
+// 输入形状以 tracker 实际输出为准：
+//   {stages: [{stage, total, done, issues}], total, unstaged: [issue]}
+// issue 至少包含 identifier、number、status、description、labels。
+//
 // 判定：done / review / blocked / triage / waiting / ready。
 // stage 是顺序屏障；同 stage 内按票号排序。没有 stage 的票排在有 stage 的票之后。
 import { readFileSync } from "node:fs";
@@ -15,8 +19,7 @@ const KEY = /\b[A-Z][A-Z0-9]+-\d+\b/g;
 const HEADING = /^##\s*(?:阻塞于|直接前置能力|依赖)\s*$/;
 
 function numberOf(issue) {
-  if (typeof issue.number === "number") return issue.number;
-  return Number(String(issue.identifier).split("-").at(-1)) || 0;
+  return issue.number;
 }
 
 function blockerText(description) {
@@ -39,22 +42,19 @@ export function blockersOf(issue) {
 }
 
 function normalize(data) {
-  if (Array.isArray(data))
-    return data.map((issue) => ({ ...issue, stage: issue.stage ?? null }));
-  if (Array.isArray(data.issues)) {
-    return data.issues.map((issue) => ({
-      ...issue,
-      stage: issue.stage ?? null,
-    }));
+  if (!Array.isArray(data?.stages) || !Array.isArray(data?.unstaged)) {
+    throw new Error(
+      "输入不是 multica issue children JSON：需要 stages 和 unstaged 数组",
+    );
   }
   const out = [];
-  for (const group of data.stages ?? []) {
-    for (const issue of group.issues ?? []) {
-      out.push({ ...issue, stage: group.stage ?? issue.stage ?? null });
+  for (const group of data.stages) {
+    for (const issue of group.issues) {
+      out.push({ ...issue, stage: group.stage });
     }
   }
-  for (const issue of data.unstaged ?? []) {
-    out.push({ ...issue, stage: issue.stage ?? null });
+  for (const issue of data.unstaged) {
+    out.push({ ...issue, stage: null });
   }
   return out;
 }
@@ -84,7 +84,7 @@ function satisfied(issue) {
 }
 
 function labelsOf(issue) {
-  return (issue.labels ?? []).map((label) => label.name ?? label);
+  return issue.labels.map((label) => label.name);
 }
 
 export function buildPlan(data, options = {}) {

@@ -41,21 +41,12 @@ pnpm --filter @herdbeat/desktop start
 
 ## 3. 隔离 core 与本机发现
 
-按 `docs/agents/acceptance.md` 启动本次专用的 core，并把桌面状态也放进临时目录。在仓库根目录执行：
+按 `docs/agents/acceptance.md` 的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)建立临时 HOME、XDG 目录和 `HERDBEAT_STATE_DIR`，再追加桌面差异：把 `HC_SOCKET` 指向 `herdr-core` 目录，用于验证本机发现。在仓库根目录执行：
 
 ```sh
-ROOT=$(mktemp -d /tmp/herdbeat-desktop.XXXXXX)
-export HOME="$ROOT"
-export HC_SESSION="herdbeat-desktop-$(date +%s)"
-export XDG_RUNTIME_DIR="$ROOT"
-export XDG_CONFIG_HOME="$ROOT"
-export XDG_STATE_HOME="$ROOT"
-export XDG_DATA_HOME="$ROOT"
-export XDG_CACHE_HOME="$ROOT"
-export HERDBEAT_STATE_DIR="$ROOT/herdbeat-state"
 export HC_SOCKET="$ROOT/herdr-core/$HC_SESSION.sock"
-
 mkdir -m 700 "$ROOT/herdr-core"
+
 hc server start
 hc run --bg --no-parent --no-notify --name desktop-probe \
   python3 docs/prototypes/dual-viewer/probe.py "$ROOT/probe.sock"
@@ -99,7 +90,7 @@ unset HC_SOCKET
 7. **直连边界**：桌面接管期间，用真实 hc 直连同一终端（`hc attach <address>`，或用 `tooling/tests/direct-viewer.py`）仍能输入和改尺寸；桌面仍显示 `You have control`。
 8. **关窗找回**：关闭窗口（Linux 需重新启动 app，macOS 从 Dock 恢复），布局保留，`Terminals` 仍能找到同一程序，重新打开后回到只读，探针 `pid` 不变。
 
-第 1、2、3、4、5、7、8 步由桌面验收自动覆盖；布局的 `Split down` 和纯键盘 Tab 导航需要手测。
+自动覆盖：第 1 步（离线发现）、第 3 步（接管、`pid` 不变与 `grid` 变化）、第 5 步（中文草稿与候选回车不提交）、第 7 步（直连 CLI 输入和尺寸）、第 8 步（关窗找回）。第 4 步只自动覆盖 `Control+c` 的键盘路径，普通字符输入需手测；第 2 步只自动确认只读状态，画面 `KEYS[...]` 与探针 `keys` 一致需手测；第 6 步只自动覆盖 `Split right`，`Split down` 和纯键盘 Tab 导航需手测。
 
 ## 5. 自动验收命令
 

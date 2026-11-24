@@ -34,6 +34,7 @@ test("阶段屏障：下一阶段在上一阶段完成后放行，in_review 视�
       { stage: 1, issues: [issue("HERD-101", "in_review")] },
       { stage: 2, issues: [issue("HERD-102", "todo")] },
     ],
+    unstaged: [],
   });
 
   assert.equal(verdict(plan, "HERD-101"), "review");
@@ -46,6 +47,7 @@ test("阶段屏障：上一阶段仍有 blocked 时，下一阶段等待", () =>
       { stage: 1, issues: [issue("HERD-201", "blocked")] },
       { stage: 2, issues: [issue("HERD-202", "todo")] },
     ],
+    unstaged: [],
   });
 
   assert.equal(verdict(plan, "HERD-201"), "blocked");
@@ -66,6 +68,7 @@ test("票面阻塞：同阶段内引用未完成的 HERD 票时等待", () => {
         ],
       },
     ],
+    unstaged: [],
   });
 
   assert.equal(verdict(plan, "HERD-301"), "ready");
@@ -83,6 +86,7 @@ test("外部依赖：未核实则等待，--resolved 只放行显式核实的票
         ],
       },
     ],
+    unstaged: [],
   };
 
   assert.equal(verdict(buildPlan(data), "HERD-401"), "waiting");

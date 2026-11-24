@@ -23,9 +23,9 @@ git log --oneline --decorate -10
 本票实测（2026-11-24，之后必须重查）：
 
 - `origin` 为 `git@github.com:forsigner/herdbeat.git`。
-- 本地有 `main`；`git ls-remote --heads origin` 返回空，即远端当前没有分支。
+- 本地有 `main` 和多个 `feat/*` 工作分支；`git ls-remote --heads origin` 返回空，即远端当前没有分支。
 - `.github/workflows/ci.yml` 在 `push` 和 `pull_request` 上跑 `pnpm check`。
-- 仓库当前只有本地 `main`，没有额外集成分支、发布/部署 job、PR 模板或自动上线流程。
+- 仓库没有长期集成分支、发布/部署 job、PR 模板或自动上线流程。
 
 因此：
 
@@ -48,9 +48,10 @@ git log --oneline --decorate -10
 1. **授权清楚**：用户确认了 remote 和目标分支。当前分支与目标分支不一致时先停。
 2. **分支正常**：`git branch --show-current` 有输出（不是 detached HEAD），至少有 1 个提交。
 3. **工作区干净**：`git status --porcelain` 为空。仅 ignored 文件（`.env*`、`.scratch/`）不算脏。
-4. **质量门通过**：在新 worktree 里先 `pnpm install --frozen-lockfile`；浏览器缺失时按 README 执行 `pnpm exec playwright install chromium`；然后：
+4. **质量门通过**：在包含这些提交的检出里跑 `pnpm check`。该检出还没装依赖时先 `pnpm install --frozen-lockfile`；浏览器缺失时按 README 执行 `pnpm exec playwright install chromium`。不要另开一个不含提交的 worktree 来检查。
 
    ```sh
+   pnpm install --frozen-lockfile   # 仅当该检出还没装依赖
    pnpm check
    ```
 
@@ -113,5 +114,5 @@ git rev-list --left-right --count "$BRANCH@{upstream}...HEAD"
 
 ## 边界
 
-- 本仓库当前没有远端分支，本 skill 未在真实仓库执行 push；推送命令和 fast-forward 判据在隔离临时裸仓库验证。真实推送需要用户授权、有效凭据和实际远端状态。
+- 本仓库远端当前没有分支，本地有 `main` 和 `feat/*` 工作分支。本 skill 未在真实远端执行 push；推送命令和 fast-forward 判据在隔离临时裸仓库验证。真实推送需要用户授权、有效凭据和实际远端状态。
 - 推送不等于部署。Web 静态站点、relay Worker、桌面/手机打包按 README 各自手动执行，和本流程无关。

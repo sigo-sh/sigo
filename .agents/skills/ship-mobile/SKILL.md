@@ -18,7 +18,7 @@ description: 为 Herdbeat 出 Android APK 并装真机、在 iPhone 上跑原生
 | Android 开发构建 | `pnpm --filter @herdbeat/mobile android --device`（debug，需 Metro） | 需要设备和 adb | 未实测 |
 | iOS 模拟器 | `expo run:ios` 生成工程并用模拟器运行 | 当前未跑模拟器构建 | 未实测 |
 | iOS 真机开发构建 | `expo run:ios --device` 直接编译并安装到 USB 设备 | 需要 Apple 开发团队、设备 UDID/信任、Xcode 登录；本机未实测 | 未实测 |
-| iOS `.ipa` 侧载 | `xcrun devicectl device install app` 可安装现成 `.ipa` | 仓库没有 archive/export 脚本，也没有 distribution provisioning profile，**产不出可分发的 `.ipa`** | 仅有装机命令 |
+| iOS `.ipa` 侧载 | 解包 `.ipa` 的 `Payload/*.app` 后，`xcrun devicectl device install app` 可安装该 `.app` bundle | `devicectl` 不接受 `.ipa`；仓库也没有 archive/export 脚本或 distribution provisioning profile，**产不出可分发的 `.ipa`** | 仅有解包加装机命令 |
 | TestFlight | 无 | 无 eas.json、无 EAS 项目、无 App Store Connect App 记录、无 ASC API Key、无 distribution 证书 | **不可发布** |
 
 固定身份（来自 `apps/mobile/app.json` 和 prebuild 结果）：
@@ -171,12 +171,18 @@ pnpm --filter @herdbeat/mobile exec expo run:ios \
 
 ### 4.2 有 `.ipa` 时的侧载
 
-仓库目前**不产出 `.ipa`**。如果用户手上有已签名的 `.ipa`：
+仓库目前**不产出 `.ipa`**。`xcrun devicectl device install app --help` 明确只接受 `.app` bundle；如果用户手上有已签名的 `.ipa`，先解包再装 `Payload` 里的 `.app`：
 
 ```sh
 xcrun devicectl list devices
-xcrun devicectl device install app --device <Identifier> /absolute/path/app.ipa
+WORK=$(mktemp -d /tmp/herdbeat-ipa.XXXXXX)
+unzip -q /absolute/path/app.ipa -d "$WORK"
+APP=$(find "$WORK/Payload" -maxdepth 1 -name '*.app' -print -quit)
+test -n "$APP"
+xcrun devicectl device install app --device <Identifier> "$APP"
 ```
+
+完成后删除 `$WORK`。直接对 `.ipa` 运行 `devicectl` 会报路径/包类型错误，不要把 `.ipa` 当作可安装 bundle。
 
 完成判据：`devicectl` 输出 `App installed` 和 bundle id。以下条件缺一不可，缺任何一项都会装不上或启动即失败：
 
@@ -238,7 +244,7 @@ README 要求为 Herdbeat 应用标识配置 APNs/FCM，并把项目 ID 写入 `
 | `xcodebuild -list -project Herdbeat.xcodeproj` | 通过；scheme `Herdbeat`，Debug/Release |
 | `xcrun devicectl list devices` | 列出 1 台已配对 iPhone；未尝试构建或安装 |
 
-日志保留在 `/Users/leen/repos/github/herdbeat/.scratch/herd-33/android-release.log`、`android-release2.log`、`pnpm-build.log`。
+日志保留在 `.scratch/herd-33/android-release.log`、`android-release2.log`、`pnpm-build.log`。
 
 未验证：Android 真机安装与启动、iOS 真机/模拟器编译与安装、`.ipa` 生成、TestFlight 上传、推送投递。原因分别是无 Android 设备、未在本轮授权 Apple 签名/设备安装、仓库缺少分发配置。
 
