@@ -1,5 +1,7 @@
 # Triage Labels
 
+Multica 标签与配套状态的唯一事实源。除下表五个分诊标签外，还有性质标签 `feat`（当前唯一性质标签）；没有 `bug` 标签，不要新建标签。2026-11-24 用 `multica label list --output json` 核实。
+
 工程 skill 用五个标准分诊角色。Multica 里的标签名与角色同名；每个角色还有一个配套状态，标签和状态一起改。
 
 | Label in mattpocock/skills | Label in our tracker | 配套状态（Multica key） | Meaning |

@@ -9,7 +9,7 @@
   "scripts": {
     "build": "turbo run build",
     "types:check": "tsc --noEmit && turbo run types:check",
-    "lint": "eslint . --max-warnings 0 && node --test tooling/tests/boundaries.test.mjs",
+    "lint": "eslint . --max-warnings 0 && node --test tooling/tests/boundaries.test.mjs tooling/tests/docs.test.mjs",
     "tokens:generate": "tsx packages/design-tokens/scripts/generate.ts",
     "tokens:check": "tsx packages/design-tokens/scripts/generate.ts --check",
     "test": "pnpm tokens:check && pnpm build && pnpm db:check && pnpm --filter @herdbeat/relay-worker test && pnpm test:tokens && pnpm test:mobile-ui && pnpm --filter @herdbeat/web test && playwright test --config tooling/tests/playwright.config.ts",
