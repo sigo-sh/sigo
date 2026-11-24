@@ -5,5 +5,5 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true
   },
-  "include": ["src", "nativewind-env.d.ts"]
+  "include": ["src", "nativewind-env.d.ts", "vitest.config.ts"]
 }
