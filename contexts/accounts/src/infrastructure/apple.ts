@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { z } from "zod";
 
+import { parseJson } from "./http.ts";
 import { accountIdentities } from "./schema.ts";
 
 // Sign in with Apple 中 better-auth 没覆盖的部分：
@@ -165,7 +166,7 @@ export async function signInNatively(
     idToken: { token: input.identityToken, nonce: input.nonce, ...(name && { user: name }) },
   });
   const text = await response.text();
-  const signedIn = response.ok ? signInResponseSchema.safeParse(safeJson(text)) : undefined;
+  const signedIn = response.ok ? signInResponseSchema.safeParse(parseJson(text)) : undefined;
   const stored = signedIn?.success && (await store(claimed.sub, exchanged.refreshToken));
   if (!stored) {
     await discard(config, exchanged.refreshToken);
@@ -186,14 +187,6 @@ async function discard(config: AppleConfig, refreshToken: string) {
 }
 
 const signInResponseSchema = z.object({ token: z.string().min(1) });
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
 
 /** 把原生登录换到的 refresh token 写进对应的 Apple 登录身份（与 better-auth 同样按密钥加密）。 */
 export async function storeAppleRefreshToken(

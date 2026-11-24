@@ -1,4 +1,9 @@
-import type { AccountService, AccountServiceConfig } from "@herdbeat/accounts/server";
+import {
+  readJsonBody,
+  WebCors,
+  type AccountService,
+  type AccountServiceConfig,
+} from "@herdbeat/accounts/server";
 import {
   BOOTSTRAP_GRANT_LIFETIME_SECONDS,
   BOOTSTRAP_GRANT_TYPE,
@@ -16,25 +21,8 @@ import type { Database } from "./database.ts";
 
 const MAX_BODY = 1024;
 
-function cors(config: AccountServiceConfig, request: Request): Record<string, string> {
-  return request.headers.get("Origin") === config.webOrigin
-    ? { "Access-Control-Allow-Origin": config.webOrigin, Vary: "Origin" }
-    : {};
-}
-
 function reply(body: BootstrapGrantError | { grant: string }, status: number, headers: object) {
   return Response.json(body, { status, headers: { ...headers, "Cache-Control": "no-store" } });
-}
-
-async function readBody(request: Request): Promise<unknown> {
-  const text = await request.text();
-  if (text.length > MAX_BODY) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    // 不是 JSON：交给 schema 判定为 invalid_request。
-    return undefined;
-  }
 }
 
 async function thumbprint(key: DeviceKey) {
@@ -54,24 +42,15 @@ export async function handleBootstrapGrant(
   config: AccountServiceConfig,
   db: Database,
 ): Promise<Response> {
-  const headers = cors(config, request);
-  if (request.method === "OPTIONS") {
-    if (!headers["Access-Control-Allow-Origin"]) return new Response(null, { status: 403 });
-    return new Response(null, {
-      status: 204,
-      headers: {
-        ...headers,
-        "Access-Control-Allow-Methods": "POST",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-        "Access-Control-Max-Age": "600",
-      },
-    });
-  }
+  const cors = new WebCors(config.webOrigin);
+  const headers = cors.headers(request);
+  if (request.method === "OPTIONS")
+    return cors.preflight(request, { methods: "POST", headers: "Authorization, Content-Type" });
   if (request.method !== "POST") return new Response(null, { status: 405, headers });
 
   const accountId = await accounts.authenticate(request);
   if (!accountId) return reply({ error: "session_required" }, 401, headers);
-  const parsed = bootstrapGrantRequestSchema.safeParse(await readBody(request));
+  const parsed = bootstrapGrantRequestSchema.safeParse(await readJsonBody(request, MAX_BODY));
   if (!parsed.success) return reply({ error: "invalid_request" }, 400, headers);
   // 只给链接所属账号签；环境不存在与属于别人同样回 404，不透露归属。
   if (!(await isEnvironmentLinked(db, environmentId, accountId)))

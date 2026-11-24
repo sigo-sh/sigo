@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import type { AccountServiceConfig } from "./account-service.ts";
 import type { AppleConfig } from "./apple.ts";
+import type { AccountServiceConfig } from "./auth.ts";
 
 const origin = z
   .url()
