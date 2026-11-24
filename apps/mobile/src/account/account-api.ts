@@ -2,9 +2,12 @@ import {
   ACCOUNT_AUTH_PATH,
   accountSessionSchema,
   accountTokenSchema,
+  DEVICE_USER_CODE_PARAM,
+  deviceReviewSchema,
   serviceMetadataSchema,
   SERVICE_METADATA_PATH,
   type AccountSession,
+  type DeviceReview,
   type ServiceMetadata,
 } from "@herdbeat/accounts/contract";
 import {
@@ -117,4 +120,35 @@ export async function requestBootstrapGrant(
     throw new GrantRefused("The service refused to sign a grant.");
   if (!response.ok) throw new Error("Grant unavailable.");
   return bootstrapGrantResponseSchema.parse(await response.json()).grant;
+}
+
+/** `herdbeat login` 短码的当前状态；读取即把短码认领到当前账号。短码过期或无效时返回 undefined。 */
+export async function readDeviceReview(
+  service: URL,
+  bearer: string,
+  userCode: string,
+  signal?: AbortSignal,
+): Promise<DeviceReview | undefined> {
+  const url = new URL(ACCOUNT_AUTH_PATH + "/device", service);
+  url.searchParams.set(DEVICE_USER_CODE_PARAM, userCode);
+  const response = await request(url, { headers: authorized(bearer), signal });
+  if (response.status === 400) return undefined;
+  if (response.status === 401) throw new AccountSessionExpired("Account session expired.");
+  if (!response.ok) throw new Error("Device code unavailable.");
+  return deviceReviewSchema.parse(await response.json());
+}
+
+/** 批准或拒绝短码。结果未知时不自动重试，由用户重新操作。 */
+export async function decideDevice(
+  service: URL,
+  bearer: string,
+  userCode: string,
+  decision: "approve" | "deny",
+): Promise<void> {
+  const response = await request(new URL(`${ACCOUNT_AUTH_PATH}/device/${decision}`, service), {
+    method: "POST",
+    headers: authorized(bearer, true),
+    body: JSON.stringify({ userCode }),
+  });
+  if (!response.ok) throw new Error("Device decision failed.");
 }

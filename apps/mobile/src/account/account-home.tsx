@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { Button, Callout, FormScrollView, LoadingPanel } from "../ui/index.ts";
 import { ComputersScreen, WelcomeScreen, type Computer } from "./account-screens.tsx";
 import { ComputerScreen } from "./computer-screen.tsx";
+import { DeviceConfirmScreen } from "./device-confirm.tsx";
 import { useAccount } from "./use-account.ts";
 
 /**
@@ -23,6 +24,7 @@ export function AccountHome({
   const account = useAccount(service);
   const [computer, setComputer] = useState<Computer>();
   const [showLinkForm, setShowLinkForm] = useState(false);
+  const [confirmingDevice, setConfirmingDevice] = useState(false);
 
   if (showLinkForm)
     return (
@@ -60,6 +62,21 @@ export function AccountHome({
         onOpenLink={() => setShowLinkForm(true)}
       />
     );
+  if (confirmingDevice)
+    return (
+      <View style={styles.screen}>
+        <View style={styles.back}>
+          <Button size="small" variant="secondary" onPress={() => setConfirmingDevice(false)}>
+            我的电脑
+          </Button>
+        </View>
+        <DeviceConfirmScreen
+          service={service}
+          accountName={state.name}
+          onDone={() => setConfirmingDevice(false)}
+        />
+      </View>
+    );
   if (computer)
     return (
       <View style={styles.screen}>
@@ -71,6 +88,8 @@ export function AccountHome({
         <ComputerScreen
           service={service}
           environmentId={computer.id}
+          computerName={computer.name}
+          onLeave={() => setComputer(undefined)}
           onOpenTerminal={(reference) => onOpenTerminal(computer, reference)}
         />
       </View>
@@ -81,6 +100,7 @@ export function AccountHome({
       name={state.name}
       email={state.email}
       onOpen={setComputer}
+      onConfirmDevice={() => setConfirmingDevice(true)}
       onSignOut={() => void account.signOut()}
       onExpired={account.reload}
     />

@@ -149,6 +149,14 @@ EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start -
 - 在 App 点「GitHub」→ 系统浏览器自动回到 App（替身用户 Ada Lovelace）→「我的电脑」出现在线的电脑 → 点开列出终端 → 点探针终端进入只读，后续按第 4 节验收。
 - 首次打开某台电脑走代签 grant，之后凭设备钥直连；电脑上 `herdbeat devices` 能看到这台手机（名称为机型）。
 - 真实 GitHub/Google 登录、真机都需要可信 HTTPS 服务地址和 OAuth 凭据，没有时标「未验证」。
+- 空状态与手机确认短码：`MOBILE_SITE_COMPUTER=none` 只起服务不挂电脑，App 登录后是「还没有电脑」。再用同一组隔离变量跑
+  `HERDBEAT_SERVICE_ORIGIN=<服务> node apps/companion/dist/main.js login`，在 App「输入电脑上的短码」里输入终端显示的码并确认，
+  CLI 打印「这台电脑已挂到账号 …」；之后后台启动 Companion，电脑自动出现在列表里。
+- 新设备需批准：手机首次打开前在电脑上 `node apps/companion/dist/main.js devices approval on`。App 停在「等待 … 批准」，
+  核对码必须等于 `devices` 列出的码（手机自算，不取环境回的码）；`devices approve <id>` 后 App 自动列出终端。受信手机上，
+  另一台新设备的请求以「X 请求访问」卡片出现在电脑的终端列表上方，可直接批准或拒绝。
+- 换 Metro 端口而不重新构建 iOS 时，用启动参数 `xcrun simctl launch <UDID> pro.sigla.herdbeat -RCT_jsLocation localhost:<端口>`；
+  `simctl spawn … defaults write` 写不进 App 沙盒，会回落到 8081 并可能加载别的项目的 bundle。
 
 ## 3. 打开终端并配对（旧直连路径，HERD-47 删除）
 

@@ -98,6 +98,7 @@ export function relayConnection(service: URL, environmentId: string): Environmen
           requestBootstrapGrant(service, await bearer(service), environmentId, key, grantSignal),
         signal,
         mobileDeviceLabel(),
+        { pin: readPin },
       );
     },
   };

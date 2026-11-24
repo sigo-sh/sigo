@@ -1,8 +1,9 @@
-import type { TerminalDirectory, TerminalReference } from "@herdbeat/terminals/contract";
-import { useEffect, useState } from "react";
+import type { TerminalReference } from "@herdbeat/terminals/contract";
+import { useState } from "react";
 
-import { listTerminals } from "../environment-api.ts";
-import { AccessRefused, type AccessRefusal } from "../environment/join.ts";
+import { cancelApproval } from "../environment-api.ts";
+import { mobileDeviceLabel } from "../environment/device-label.ts";
+import type { ComputerRefusal } from "../environment/open-computer.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 import {
   Callout,
@@ -12,56 +13,50 @@ import {
   SettingsRow,
   SkeletonList,
 } from "../ui/index.ts";
+import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
+import { useApprovalRequests, useComputerAccess } from "./use-computer.ts";
 
 // 打开一台电脑：经中继接入（已受信设备直接连接，首次打开由账号代签 grant），列出它的终端。
+// 电脑开了「新设备需批准」时先停在等待批准页；本机已受信时顺带显示其他设备的批准请求。
 
-export const refusalMessages: Record<AccessRefusal, string> = {
+export const refusalMessages: Record<ComputerRefusal, string> = {
   not_in_account: "这台电脑已不在你的账号里。",
   grant_rejected: "这台电脑没有接受本机的接入凭据，请返回后重试。",
   device_revoked: "这台手机已在电脑上被撤销，需要在电脑上恢复后才能再打开。",
+  approval_denied: "电脑上拒绝了这台手机的访问请求。",
 };
-
-type Directory =
-  | { kind: "loading" }
-  | { kind: "ready"; directory: TerminalDirectory }
-  | { kind: "refused"; reason: AccessRefusal }
-  | { kind: "failed" };
-
-function describeFailure(error: unknown): Directory {
-  if (error instanceof AccessRefused) return { kind: "refused", reason: error.reason };
-  return { kind: "failed" };
-}
 
 export function ComputerScreen({
   service,
   environmentId,
+  computerName,
   onOpenTerminal,
+  onLeave,
 }: {
   service: URL;
   environmentId: string;
+  computerName: string;
   onOpenTerminal: (reference: TerminalReference) => void;
+  /** 等待页「取消」后回到「我的电脑」。 */
+  onLeave: () => void;
 }) {
+  const connection = relayConnectionFor(service, environmentId);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ attempt: number; directory: Directory }>();
-  // 重试时旧结果作废，在结果回来前显示加载中。
-  const directory: Directory = result?.attempt === attempt ? result.directory : { kind: "loading" };
+  const [cancelling, setCancelling] = useState(false);
+  const { state, readAt } = useComputerAccess(connection, attempt);
+  const requests = useApprovalRequests(connection, state.kind === "ready");
 
-  useEffect(() => {
-    const controller = new AbortController();
-    listTerminals(relayConnectionFor(service, environmentId), controller.signal).then(
-      (next) => {
-        if (!controller.signal.aborted)
-          setResult({ attempt, directory: { kind: "ready", directory: next } });
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) setResult({ attempt, directory: describeFailure(error) });
-      },
-    );
-    return () => controller.abort();
-  }, [attempt, environmentId, service]);
+  function cancel() {
+    if (cancelling) return;
+    setCancelling(true);
+    // 撤回失败也离开：请求 10 分钟后自然过期，下次打开会换新码。
+    cancelApproval(connection, AbortSignal.timeout(10_000))
+      .catch(() => undefined)
+      .then(onLeave, onLeave);
+  }
 
   const retry = { label: "重试", onPress: () => setAttempt((value) => value + 1) };
-  if (directory.kind === "loading")
+  if (state.kind === "loading")
     return (
       <FormScrollView contentContainerClassName="p-4">
         <SkeletonList
@@ -72,15 +67,26 @@ export function ComputerScreen({
         />
       </FormScrollView>
     );
-  if (directory.kind === "refused")
+  if (state.kind === "waiting")
+    return (
+      <WaitingForApproval
+        computerName={computerName}
+        deviceName={mobileDeviceLabel().name}
+        waiting={state.waiting}
+        now={readAt}
+        cancelling={cancelling}
+        onCancel={cancel}
+      />
+    );
+  if (state.kind === "refused")
     return (
       <FormScrollView contentContainerClassName="p-4">
         <Callout tone="destructive" alert testID="computer-refused">
-          {refusalMessages[directory.reason]}
+          {refusalMessages[state.reason]}
         </Callout>
       </FormScrollView>
     );
-  if (directory.kind === "failed")
+  if (state.kind === "failed")
     return (
       <FormScrollView contentContainerClassName="p-4">
         <Callout tone="destructive" alert action={retry} testID="computer-failed">
@@ -89,13 +95,26 @@ export function ComputerScreen({
       </FormScrollView>
     );
 
-  const cores = directory.directory.cores.filter(({ terminals }) => terminals.length > 0);
+  const approvals = (
+    <ApprovalRequests
+      requests={requests.approvals}
+      now={requests.readAt}
+      pending={requests.pending}
+      failed={requests.failed}
+      onDecide={requests.onDecide}
+    />
+  );
+  const cores = state.directory.cores.filter(({ terminals }) => terminals.length > 0);
   if (cores.length === 0)
     return (
-      <EmptyState icon="laptop-outline" title="没有终端" text="这台电脑上还没有打开的终端。" />
+      <FormScrollView contentContainerClassName="p-4 gap-6">
+        {approvals}
+        <EmptyState icon="laptop-outline" title="没有终端" text="这台电脑上还没有打开的终端。" />
+      </FormScrollView>
     );
   return (
     <FormScrollView contentContainerClassName="p-4 gap-6">
+      {approvals}
       {cores.map((core) => (
         <SettingsGroup key={core.coreId} caption={core.coreId}>
           {core.terminals.map((terminal) => (
@@ -107,7 +126,7 @@ export function ComputerScreen({
               accessibilityRole="button"
               onPress={() =>
                 onOpenTerminal({
-                  environmentId: directory.directory.environmentId,
+                  environmentId: state.directory.environmentId,
                   coreId: core.coreId,
                   address: terminal.address,
                 })
