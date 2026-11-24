@@ -1,11 +1,13 @@
 import {
   ACCOUNT_AUTH_PATH,
   accountSessionSchema,
+  authErrorSchema,
   DEVICE_USER_CODE_PARAM,
   deviceReviewSchema,
   normalizeUserCode,
   readWebHandoff,
   serviceMetadataSchema,
+  STALE_SESSION_CODE,
   WEB_SIGN_IN_PATH,
   type AccountProvider,
   type AccountSession,
@@ -151,6 +153,8 @@ export interface AccountState {
   account: AccountSession;
   /** 刚从服务回来但登录没有完成（第三方拒绝、写库失败或 token 失效）。 */
   signInFailed: boolean;
+  /** 刚在本页删除了账号，登录页显示「账号已删除」。 */
+  accountDeleted?: boolean;
 }
 
 export async function readAccount(service: URL, signal?: AbortSignal): Promise<AccountState> {
@@ -227,4 +231,28 @@ export async function decideDevice(
     body: JSON.stringify({ userCode }),
   });
   if (!response.ok) throw new Error("Device decision failed.");
+}
+
+/** 会话签发超过一天：服务要求重新登录后才能删号。 */
+export class StaleSessionError extends Error {
+  override name = "StaleSessionError";
+}
+
+/**
+ * 删除账号：服务解除账号下全部电脑的链接，删除会话与登录身份，然后清掉本地 token。
+ * 结果未知时不自动重试，由用户在页面上重新操作。
+ */
+export async function deleteAccount(service: URL): Promise<void> {
+  const response = await request(authUrl(service, "/delete-user"), {
+    method: "POST",
+    headers: { ...bearer(service), "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!response.ok) {
+    const error = authErrorSchema.safeParse(await response.json().catch(() => undefined));
+    if (response.status === 400 && error.success && error.data.code === STALE_SESSION_CODE)
+      throw new StaleSessionError("Sign in again before deleting the account.");
+    throw new Error("Account deletion failed.");
+  }
+  saveToken(service, undefined);
 }

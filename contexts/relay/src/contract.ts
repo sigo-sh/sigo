@@ -187,3 +187,25 @@ export const accountEnvironmentsSchema: z.ZodObject<{
   ),
 });
 export type AccountEnvironments = z.infer<typeof accountEnvironmentsSchema>;
+
+/**
+ * 环境本机查询自己是否仍挂在账号上（`herdbeat status`、Companion 启动时）。
+ * 账号删除或解除链接后得到 `linked: false`，环境提示「账号已解除」。
+ * 只回答调用方已知的环境与账号是否仍配对，不透露环境属于谁；无需凭据，链接解除后环境也无从证明身份。
+ */
+export const ENVIRONMENT_LINK_STATUS_PATH = "/v1/environment-link";
+
+export const environmentLinkStatusRequestSchema: z.ZodObject<{
+  environmentId: z.ZodString;
+  accountId: z.ZodString;
+}> = z.object({
+  environmentId: z.string().regex(uuid),
+  accountId: z.string().min(1).max(128),
+});
+export type EnvironmentLinkStatusRequest = z.infer<typeof environmentLinkStatusRequestSchema>;
+
+/** 200 `{ linked }`；请求体不合法时 400 `{ error: "invalid_request" }`。 */
+export const environmentLinkStatusSchema: z.ZodObject<{ linked: z.ZodBoolean }> = z.object({
+  linked: z.boolean(),
+});
+export type EnvironmentLinkStatus = z.infer<typeof environmentLinkStatusSchema>;

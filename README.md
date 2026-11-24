@@ -83,6 +83,8 @@ HERDBEAT_SERVICE_ORIGIN=https://<Worker> pnpm --filter @herdbeat/companion login
 
 终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `HERDBEAT_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。挂上之后启动 Companion，它用环境私钥接入同一个 Worker 的中继；「我的电脑」显示每台电脑在线与否、Companion 到中继的延迟，离线时显示上次在线时间。中继重启后 Companion 自动重连。经「我的电脑」打开终端由后续阶段接入。
 
+「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份。电脑上运行 `pnpm --filter @herdbeat/companion status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
+
 `https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式和 JWKS 地址。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
 
 ## 桌面本机工作台

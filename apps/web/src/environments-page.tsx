@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { readAccountEnvironments } from "./account-api.ts";
 import { AccountHeader, LaptopIcon } from "./account-chrome.tsx";
+import { DeleteAccountSection } from "./account-deletion.tsx";
 import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
 
 // 「我的电脑」：WebEnvironments 画板。在线、延迟和上次在线来自中继：Companion 用环境密钥接入
@@ -73,13 +74,17 @@ function EnvironmentRow({ environment, now }: { environment: Environment; now: n
   );
 }
 
-function EnvironmentList({ service }: { service: URL }) {
-  const environments = useQuery({
+function useAccountEnvironments(service: URL) {
+  return useQuery({
     queryKey: ["account-environments", service.origin],
     queryFn: ({ signal }) => readAccountEnvironments(service, signal),
     retry: false,
     refetchInterval: STATUS_REFRESH_MS,
   });
+}
+
+function EnvironmentList({ service }: { service: URL }) {
+  const environments = useAccountEnvironments(service);
   if (environments.isPending)
     return (
       <div role="status" className="flex flex-col gap-2">
@@ -138,6 +143,7 @@ function EnvironmentList({ service }: { service: URL }) {
 }
 
 export function EnvironmentsPage({ service, name }: { service: URL; name: string }) {
+  const environments = useAccountEnvironments(service);
   return (
     <>
       <AccountHeader service={service} name={name} />
@@ -151,6 +157,11 @@ export function EnvironmentsPage({ service, name }: { service: URL; name: string
           在电脑上装 Herdbeat 并登录 {name}，它会自动出现在这里。没有图形界面的服务器运行{" "}
           <code className="font-mono">herdbeat login</code>。
         </p>
+        <DeleteAccountSection
+          service={service}
+          name={name}
+          environments={environments.data?.environments.length}
+        />
       </main>
     </>
   );

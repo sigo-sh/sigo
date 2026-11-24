@@ -19,7 +19,15 @@ const PROVIDERS = {
   { label: string; icon: ReactNode; variant: "primary" | "outline" }
 >;
 
-function SignInPage({ service, signInFailed }: { service: URL; signInFailed: boolean }) {
+function SignInPage({
+  service,
+  signInFailed,
+  accountDeleted,
+}: {
+  service: URL;
+  signInFailed: boolean;
+  accountDeleted: boolean;
+}) {
   const metadata = useQuery({
     queryKey: ["service-metadata", service.origin],
     queryFn: ({ signal }) => readServiceMetadata(service, signal),
@@ -37,6 +45,13 @@ function SignInPage({ service, signInFailed }: { service: URL; signInFailed: boo
             登录后能看到你账号里的所有电脑，打开终端接着干活。
           </p>
         </div>
+        {accountDeleted && (
+          <Alert role="status">
+            <AlertDescription>
+              账号已删除。电脑上已信任的设备仍能访问，可以在电脑上撤销。
+            </AlertDescription>
+          </Alert>
+        )}
         {signInFailed && (
           <Alert variant="destructive">
             <AlertDescription>登录没有完成，请重试。</AlertDescription>
@@ -109,7 +124,7 @@ export function AccountApp({ service }: { service: URL }) {
         </Button>
       </main>
     );
-  const { account, signInFailed } = state.data;
+  const { account, signInFailed, accountDeleted = false } = state.data;
   if (account && userCode)
     return (
       <DeviceConfirmPage service={service} userCode={userCode} accountName={account.user.name} />
@@ -117,6 +132,6 @@ export function AccountApp({ service }: { service: URL }) {
   return account ? (
     <EnvironmentsPage service={service} name={account.user.name} />
   ) : (
-    <SignInPage service={service} signInFailed={signInFailed} />
+    <SignInPage service={service} signInFailed={signInFailed} accountDeleted={accountDeleted} />
   );
 }

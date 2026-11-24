@@ -1,5 +1,6 @@
 export {
   createAccountService,
+  type AccountLifecycle,
   type AccountService,
   type AccountServiceConfig,
   type AccountsDatabase,

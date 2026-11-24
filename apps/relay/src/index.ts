@@ -5,14 +5,19 @@ import {
 } from "@herdbeat/accounts/server";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
+  ENVIRONMENT_LINK_STATUS_PATH,
   isAccountKey,
   isAccountToken,
   isEnvironmentKey,
   RELAY_PROTOCOL,
 } from "@herdbeat/relay/contract";
-import { findEnvironmentLink, listEnvironmentLinks } from "@herdbeat/relay/server";
+import {
+  findEnvironmentLink,
+  listEnvironmentLinks,
+  unlinkAccountEnvironments,
+} from "@herdbeat/relay/server";
 
-import { handleAccountEnvironments } from "./account-environments.ts";
+import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./account-environments.ts";
 import { openDatabase } from "./database.ts";
 import { ENVIRONMENT_KEY_HEADER, type EnvironmentRelay } from "./environment-relay.ts";
 import { matchRoute } from "./routes.ts";
@@ -101,7 +106,11 @@ export default {
     const accountConfig = readAccountServiceConfig(env);
     const url = new URL(request.url);
     const db = openDatabase(env.DB);
-    const accounts = accountConfig ? createAccountService(db, accountConfig) : undefined;
+    const accounts = accountConfig
+      ? createAccountService(db, accountConfig, {
+          beforeDeleteAccount: (accountId) => unlinkAccountEnvironments(db, accountId),
+        })
+      : undefined;
     if (accountConfig && accounts) {
       const accountResponse = accounts.handle(request);
       if (accountResponse) return accountResponse;
@@ -109,6 +118,8 @@ export default {
         return handleAccountEnvironments(request, accounts, accountConfig, db, (ids) =>
           environmentStatuses(env, ids),
         );
+      if (url.pathname === ENVIRONMENT_LINK_STATUS_PATH)
+        return handleEnvironmentLinkStatus(request, db);
     }
 
     const route = matchRoute(url);

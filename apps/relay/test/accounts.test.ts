@@ -230,18 +230,18 @@ describe("accounts 服务入口", () => {
       retry: { accounts: 1, account_identities: 1, account_sessions: 1 },
     },
     {
-      // 孤儿账号：没有登录身份也没有会话。重试时按已验证邮箱关联回这个账号，自愈。
+      // 写身份失败会先留下没有登录身份的孤儿账号；回调失败后服务删掉本次新建的孤儿账号，重试正常新建。
       table: "account_identities",
       emailVerified: true,
-      left: { accounts: 1, account_identities: 0, account_sessions: 0 },
+      left: { accounts: 0, account_identities: 0, account_sessions: 0 },
       retry: { accounts: 1, account_identities: 1, account_sessions: 1 },
     },
     {
-      // 同上，但 GitHub 邮箱未验证：better-auth 不自动关联，email 唯一约束又挡住新建，重试一直失败。
+      // 同上，GitHub 邮箱未验证时 better-auth 不自动关联已有账号；若孤儿账号留下，email 唯一约束会让重试永远失败。
       table: "account_identities",
       emailVerified: false,
-      left: { accounts: 1, account_identities: 0, account_sessions: 0 },
-      retry: { accounts: 1, account_identities: 0, account_sessions: 0 },
+      left: { accounts: 0, account_identities: 0, account_sessions: 0 },
+      retry: { accounts: 1, account_identities: 1, account_sessions: 1 },
     },
     {
       // 账号与身份完整、只缺会话；重试走已有账号路径，正常登录。
