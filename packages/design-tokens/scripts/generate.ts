@@ -1,26 +1,40 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { renderWebThemeCss } from "../src/css.js";
+import { renderMobileThemeArtifacts } from "../src/mobile.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const target = join(root, "src", "theme.css");
-const expected = renderWebThemeCss();
+const repo = dirname(dirname(root));
+const targets = [
+  { path: "packages/design-tokens/src/theme.css", content: renderWebThemeCss() },
+  ...renderMobileThemeArtifacts(),
+];
 
 if (process.argv.includes("--check")) {
-  let actual = "";
-  try {
-    actual = readFileSync(target, "utf8");
-  } catch {
-    // 文件缺失按不同步处理，下面统一报错。
+  const stale: string[] = [];
+  for (const target of targets) {
+    let actual = "";
+    try {
+      actual = readFileSync(join(repo, target.path), "utf8");
+    } catch {
+      // 文件缺失按不同步处理。
+    }
+    if (actual !== target.content) stale.push(target.path);
   }
-  if (actual !== expected) {
-    console.error("theme.css 与 token 源不同步，运行 pnpm tokens:generate。");
+  if (stale.length > 0) {
+    console.error(
+      `生成物与 token 源不同步，运行 pnpm tokens:generate：\n${stale.join("\n")}`,
+    );
     process.exit(1);
   }
-  console.log("theme.css 与 token 源同步。");
+  console.log("生成物与 token 源同步。");
 } else {
-  writeFileSync(target, expected);
-  console.log(`已生成 ${target}`);
+  for (const target of targets) {
+    const path = join(repo, target.path);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, target.content);
+    console.log(`已生成 ${target.path}`);
+  }
 }

@@ -11,7 +11,6 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 import {
   AppState,
-  Button,
   Keyboard,
   KeyboardAvoidingView,
   Linking,
@@ -24,9 +23,13 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { EnvironmentError, pairDevice } from "./environment-api";
 import { InboxScreen } from "./inbox";
+import { ThemeProvider } from "./platform/theme/ThemeProvider";
+import { useAppFonts } from "./platform/theme/fonts";
+import { useThemeColors } from "./platform/theme/useThemeColors";
 import { decodePush } from "./push-notifications";
 import { TerminalObserver } from "./terminal-observer";
 import { openTerminalLink, type TerminalLink } from "./terminal-link";
+import { Button, Card, Divider, Tag } from "./ui";
 
 function TerminalScreen({
   link,
@@ -46,6 +49,7 @@ function TerminalScreen({
   const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
+  const colors = useThemeColors();
 
   useEffect(() => () => pairing?.abort(), [pairing]);
   useEffect(() => {
@@ -77,30 +81,51 @@ function TerminalScreen({
   if (needsPairing) {
     return (
       <View style={styles.form}>
-        <Text style={styles.heading}>配对此环境</Text>
-        <Text selectable>{link.origin}</Text>
-        <TextInput
-          accessibilityLabel="邀请码"
-          placeholder="邀请码"
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={invitation}
-          onChangeText={setInvitation}
-          style={styles.field}
-        />
-        <Button
-          title="配对并查看"
-          disabled={!active || !!pairing || !invitation.trim()}
-          onPress={() => void pair()}
-        />
-        {error && <Text accessibilityRole="alert">{error}</Text>}
-        {!pairing && (
-          <Button
-            title="已配对？重新连接"
-            onPress={() => setNeedsPairing(false)}
+        <Card className="gap-3">
+          <View className="flex-row items-center justify-between">
+            <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>
+              配对此环境
+            </Text>
+            <Tag tone="warning">未配对</Tag>
+          </View>
+          <Text selectable style={{ color: colors.mutedForeground }}>
+            {link.origin}
+          </Text>
+          <TextInput
+            accessibilityLabel="邀请码"
+            placeholder="邀请码"
+            placeholderTextColor={colors.mutedForeground}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={invitation}
+            onChangeText={setInvitation}
+            style={[
+              styles.field,
+              {
+                color: colors.foreground,
+                backgroundColor: colors.fill2,
+                borderColor: colors.inputWellEdge,
+              },
+            ]}
           />
-        )}
+          <Button
+            loading={!!pairing}
+            disabled={!active || !invitation.trim()}
+            onPress={() => void pair()}
+          >
+            配对并查看
+          </Button>
+          {error && (
+            <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
+              {error}
+            </Text>
+          )}
+          <Divider />
+          <Button variant="ghost" size="regular" onPress={() => setNeedsPairing(false)}>
+            已配对？重新连接
+          </Button>
+        </Card>
       </View>
     );
   }
@@ -108,7 +133,9 @@ function TerminalScreen({
   return active ? (
     <>
       {fromInbox && (
-        <Text style={styles.inboxHint}>请在终端核对请求，再接管回复。</Text>
+        <Text style={[styles.inboxHint, { color: colors.mutedForeground }]}>
+          请在终端核对请求，再接管回复。
+        </Text>
       )}
       <TerminalObserver
         key={`${resume}:${attempt}`}
@@ -147,6 +174,7 @@ function MobileScreen() {
       AppState.currentState !== "inactive",
     resume: 0,
   });
+  const colors = useThemeColors();
 
   const selected = useRef(false);
   const savingLink = useRef(Promise.resolve());
@@ -261,29 +289,33 @@ function MobileScreen() {
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
         {(!link || inbox || width <= height || !keyboardVisible) && (
           <View style={styles.header}>
-            <Text accessibilityRole="header" style={styles.heading}>
+            <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>
               {inbox ? "待处理事项" : (link?.reference.address ?? "Herdbeat")}
             </Text>
             {inbox ? (
-              <Button title="返回" onPress={() => setInbox(undefined)} />
+              <Button size="small" variant="secondary" onPress={() => setInbox(undefined)}>
+                返回
+              </Button>
             ) : (
               link && (
-                <View>
+                <View style={styles.headerActions}>
                   <Button
-                    title="待处理事项"
+                    size="small"
+                    variant="secondary"
                     onPress={() => setInbox({ origin: link.origin })}
-                  />
-                  <Button
-                    title="打开其他链接"
-                    onPress={() => selectLink(undefined)}
-                  />
+                  >
+                    待处理事项
+                  </Button>
+                  <Button size="small" variant="ghost" onPress={() => selectLink(undefined)}>
+                    打开其他链接
+                  </Button>
                 </View>
               )
             )}
           </View>
         )}
         {pushError && (
-          <Text accessibilityRole="alert">
+          <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
             无法解密此提醒。请打开环境查看待处理事项。
           </Text>
         )}
@@ -318,27 +350,38 @@ function MobileScreen() {
         ) : (
           !link && (
             <View style={styles.form}>
-              <TextInput
-                accessibilityLabel="终端链接"
-                placeholder="粘贴终端链接"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                value={address}
-                onChangeText={setAddress}
-                onSubmitEditing={() => open(address)}
-                style={styles.field}
-              />
-              <Button
-                title="打开终端"
-                disabled={!address.trim()}
-                onPress={() => open(address)}
-              />
-              {invalid && (
-                <Text accessibilityRole="alert">
-                  终端链接无效，请检查后重试。
+              <Card className="gap-3">
+                <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>
+                  打开终端
                 </Text>
-              )}
+                <TextInput
+                  accessibilityLabel="终端链接"
+                  placeholder="粘贴终端链接"
+                  placeholderTextColor={colors.mutedForeground}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  value={address}
+                  onChangeText={setAddress}
+                  onSubmitEditing={() => open(address)}
+                  style={[
+                    styles.field,
+                    {
+                      color: colors.foreground,
+                      backgroundColor: colors.fill2,
+                      borderColor: colors.inputWellEdge,
+                    },
+                  ]}
+                />
+                <Button disabled={!address.trim()} onPress={() => open(address)}>
+                  打开终端
+                </Button>
+                {invalid && (
+                  <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
+                    终端链接无效，请检查后重试。
+                  </Text>
+                )}
+              </Card>
             </View>
           )
         )}
@@ -348,15 +391,19 @@ function MobileScreen() {
 }
 
 export function Herdbeat() {
+  const fontsReady = useAppFonts();
+  if (!fontsReady) return null;
   return (
-    <SafeAreaProvider>
-      <MobileScreen />
-    </SafeAreaProvider>
+    <ThemeProvider>
+      <SafeAreaProvider>
+        <MobileScreen />
+      </SafeAreaProvider>
+    </ThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#f5f7fa" },
+  root: { flex: 1 },
   screen: { flex: 1 },
   hidden: { display: "none" },
   header: {
@@ -365,16 +412,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
-  inboxHint: { paddingHorizontal: 16, paddingBottom: 4, color: "#172033" },
-  heading: { color: "#172033", fontSize: 20, fontWeight: "600" },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  inboxHint: { paddingHorizontal: 16, paddingBottom: 4 },
+  heading: { fontSize: 20, fontWeight: "600" },
   form: { padding: 16, gap: 12 },
   field: {
-    color: "#172033",
-    backgroundColor: "#fff",
-    borderColor: "#8993a5",
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: 12,
     padding: 12,
   },
 });
