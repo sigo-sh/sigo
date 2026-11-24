@@ -52,3 +52,60 @@ export function readWebHandoff(hash: string): WebHandoff | undefined {
   if (token && /^[A-Za-z0-9_-]{16,128}$/.test(token)) return { kind: "token", token };
   if (params.has("handoff") || params.has("error")) return { kind: "error" };
 }
+
+// ---- 设备码登录（RFC 8628）：`herdbeat login` 在终端显示短码，用户在 Web 确认页批准。----
+
+/** `herdbeat login` 申请设备码时使用的 client_id；服务只接受它。 */
+export const DEVICE_CLIENT_ID = "herdbeat-cli";
+export const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
+/** Web 确认页的查询参数：服务签出的 verification_uri_complete 是 `${Web}/?service=…&user_code=…`。 */
+export const DEVICE_USER_CODE_PARAM = "user_code";
+
+/** `POST /api/auth/device/code` 的响应（RFC 8628 §3.2）。 */
+export const deviceCodeSchema: z.ZodObject<{
+  device_code: z.ZodString;
+  user_code: z.ZodString;
+  verification_uri: z.ZodURL;
+  verification_uri_complete: z.ZodURL;
+  expires_in: z.ZodNumber;
+  interval: z.ZodNumber;
+}> = z.object({
+  device_code: z.string().min(1),
+  user_code: z.string().min(1),
+  verification_uri: z.url(),
+  verification_uri_complete: z.url(),
+  expires_in: z.number().int().positive(),
+  interval: z.number().int().positive(),
+});
+export type DeviceCode = z.infer<typeof deviceCodeSchema>;
+
+/** `POST /api/auth/device/token` 成功时的响应：独立模式下 access_token 是 Bearer 会话 token。 */
+export const deviceTokenSchema: z.ZodObject<{
+  access_token: z.ZodString;
+  token_type: z.ZodLiteral<"Bearer">;
+}> = z.object({ access_token: z.string().min(1), token_type: z.literal("Bearer") });
+
+/** `POST /api/auth/device/token` 的错误响应（RFC 8628 §3.5）；未知错误码按失败处理。 */
+export const deviceTokenErrorSchema: z.ZodObject<{ error: z.ZodString }> = z.object({
+  error: z.string(),
+});
+
+/** `GET /api/auth/device?user_code=` 的响应：短码当前状态，认领账号可见 client_id。 */
+export const deviceReviewSchema: z.ZodObject<{
+  status: z.ZodEnum<{ pending: "pending"; approved: "approved"; denied: "denied" }>;
+  client_id: z.ZodOptional<z.ZodString>;
+}> = z.object({
+  status: z.enum(["pending", "approved", "denied"]),
+  client_id: z.string().optional(),
+});
+export type DeviceReview = z.infer<typeof deviceReviewSchema>;
+
+/** 短码在终端里按 `XXXX-XXXX` 显示；Web 输入时容忍空格、连字符和小写。 */
+export function formatUserCode(code: string): string {
+  return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+}
+
+export function normalizeUserCode(input: string): string | undefined {
+  const code = input.replace(/[\s-]/g, "").toUpperCase();
+  return /^[A-Z0-9]{8}$/.test(code) ? code : undefined;
+}

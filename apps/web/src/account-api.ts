@@ -1,14 +1,23 @@
 import {
   ACCOUNT_AUTH_PATH,
   accountSessionSchema,
+  DEVICE_USER_CODE_PARAM,
+  deviceReviewSchema,
+  normalizeUserCode,
   readWebHandoff,
   serviceMetadataSchema,
   WEB_SIGN_IN_PATH,
   type AccountProvider,
   type AccountSession,
+  type DeviceReview,
   type ServiceMetadata,
 } from "@herdbeat/accounts/contract";
-import { readRelayOrigin } from "@herdbeat/relay/contract";
+import {
+  ACCOUNT_ENVIRONMENTS_PATH,
+  accountEnvironmentsSchema,
+  readRelayOrigin,
+  type AccountEnvironments,
+} from "@herdbeat/relay/contract";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
 
@@ -23,6 +32,41 @@ export const serviceOrigin: URL | undefined = desktopWorkbench
 // 登录完成后服务把一次性 token 放在片段里交回；读到后立刻从地址栏抹掉，避免留在历史和截图里。
 const handoff = serviceOrigin ? readWebHandoff(location.hash) : undefined;
 if (handoff) history.replaceState(null, "", location.pathname + location.search);
+
+// `herdbeat login` 的确认链接带 `&user_code=`。先存进本标签页的 sessionStorage 再从地址栏抹掉：
+// 未登录时要先跳去第三方登录，回来后仍能接着确认；刷新确认页也不丢。
+const DEVICE_CODE_KEY = "herdbeat-device-code:";
+const linkedUserCode = serviceOrigin
+  ? normalizeUserCode(location.searchParams.get(DEVICE_USER_CODE_PARAM) ?? "")
+  : undefined;
+if (serviceOrigin && location.searchParams.has(DEVICE_USER_CODE_PARAM)) {
+  if (linkedUserCode) writeSession(DEVICE_CODE_KEY + serviceOrigin.origin, linkedUserCode);
+  location.searchParams.delete(DEVICE_USER_CODE_PARAM);
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+function writeSession(key: string, value: string | undefined) {
+  try {
+    if (value) sessionStorage.setItem(key, value);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // 存储被禁用：本页仍可确认，只是跳转登录后需要重新打开链接。
+  }
+}
+
+/** 等待确认的短码；没有时返回 undefined。 */
+export function pendingUserCode(service: URL): string | undefined {
+  try {
+    return normalizeUserCode(sessionStorage.getItem(DEVICE_CODE_KEY + service.origin) ?? "");
+  } catch {
+    return linkedUserCode;
+  }
+}
+
+/** 短码已处理（确认、拒绝或失效）后清掉，回到「我的电脑」。 */
+export function clearPendingUserCode(service: URL) {
+  writeSession(DEVICE_CODE_KEY + service.origin, undefined);
+}
 
 const TIMEOUT_MS = 10_000;
 
@@ -136,4 +180,51 @@ export async function signOut(service: URL) {
     if (!response.ok && response.status !== 401) throw new Error("Sign out failed.");
   }
   saveToken(service, undefined);
+}
+
+function bearer(service: URL) {
+  const token = loadToken(service);
+  if (!token) throw new Error("Account session required.");
+  return { Authorization: `Bearer ${token}` };
+}
+
+/** 账号的电脑配额与已挂的环境（「我的电脑」）。 */
+export async function readAccountEnvironments(
+  service: URL,
+  signal?: AbortSignal,
+): Promise<AccountEnvironments> {
+  const response = await request(new URL(ACCOUNT_ENVIRONMENTS_PATH, service), {
+    headers: bearer(service),
+    signal,
+  });
+  if (!response.ok) throw new Error("Environments unavailable.");
+  return accountEnvironmentsSchema.parse(await response.json());
+}
+
+/** 短码的当前状态；读取时服务把短码认领到当前账号。短码过期或无效时返回 undefined。 */
+export async function readDeviceReview(
+  service: URL,
+  userCode: string,
+  signal?: AbortSignal,
+): Promise<DeviceReview | undefined> {
+  const url = authUrl(service, "/device");
+  url.searchParams.set(DEVICE_USER_CODE_PARAM, userCode);
+  const response = await request(url, { headers: bearer(service), signal });
+  if (response.status === 400) return undefined;
+  if (!response.ok) throw new Error("Device code unavailable.");
+  return deviceReviewSchema.parse(await response.json());
+}
+
+/** 批准或拒绝短码。结果未知时不自动重试，由用户在页面上重新操作。 */
+export async function decideDevice(
+  service: URL,
+  userCode: string,
+  decision: "approve" | "deny",
+): Promise<void> {
+  const response = await request(authUrl(service, `/device/${decision}`), {
+    method: "POST",
+    headers: { ...bearer(service), "Content-Type": "application/json" },
+    body: JSON.stringify({ userCode }),
+  });
+  if (!response.ok) throw new Error("Device decision failed.");
 }

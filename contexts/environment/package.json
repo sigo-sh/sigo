@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@herdbeat/access": "workspace:*",
+    "@herdbeat/accounts": "workspace:*",
     "@herdbeat/hc-rpc": "workspace:*",
     "@herdbeat/relay": "workspace:*",
     "@herdbeat/relay-tunnel": "workspace:*"

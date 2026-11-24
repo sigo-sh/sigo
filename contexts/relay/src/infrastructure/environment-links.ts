@@ -1,4 +1,4 @@
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 
 import { environmentLinks } from "./schema.ts";
@@ -11,19 +11,32 @@ export type LinkResult = "linked" | "different_key" | "quota_reached";
 
 /**
  * 登记环境与账号的链接。配额判断与插入在同一条语句里完成，
- * 并和回读放进同一个 D1 batch（隐式事务），并发登记不会超配额。
+ * 并和改名、回读放进同一个 D1 batch（隐式事务），并发登记不会超配额。
+ * 已挂在本账号、同一 key 的环境重新登记只更新名字，不占新配额。
  */
 export async function linkEnvironment(
   db: RelayDatabase,
-  input: { accountId: string; environmentId: string; publicKey: string },
+  input: {
+    accountId: string;
+    environmentId: string;
+    publicKey: string;
+    name?: string;
+    quota?: number;
+  },
   now: Date = new Date(),
 ): Promise<LinkResult> {
-  const { accountId, environmentId, publicKey } = input;
-  const quota = db
+  const { accountId, environmentId, publicKey, name = null, quota = MAX_ENVIRONMENTS } = input;
+  const used = db
     .select({ value: count() })
     .from(environmentLinks)
     .where(eq(environmentLinks.accountId, accountId));
-  const [, rows] = await db.batch([
+  const owned = and(
+    eq(environmentLinks.environmentId, environmentId),
+    eq(environmentLinks.accountId, accountId),
+    eq(environmentLinks.publicKey, publicKey),
+  );
+  const [, , rows] = await db.batch([
+    db.update(environmentLinks).set({ name }).where(owned),
     db
       .insert(environmentLinks)
       .select(
@@ -32,10 +45,11 @@ export async function linkEnvironment(
             environmentId: sql`${environmentId}`.as("environment_id"),
             accountId: sql`${accountId}`.as("account_id"),
             publicKey: sql`${publicKey}`.as("public_key"),
+            name: sql`${name}`.as("name"),
             linkedAt: sql`${now.getTime()}`.as("linked_at"),
           })
           .from(sql`(select 1)`)
-          .where(sql`(${quota}) < ${MAX_ENVIRONMENTS}`),
+          .where(sql`(${used}) < ${quota}`),
       )
       .onConflictDoNothing({ target: environmentLinks.environmentId }),
     db
@@ -62,4 +76,26 @@ export async function listEnvironmentLinks(
     .where(eq(environmentLinks.accountId, accountId))
     .orderBy(environmentLinks.linkedAt);
   return rows.map((row) => row.environmentId);
+}
+
+export interface AccountEnvironment {
+  environmentId: string;
+  name: string | null;
+  linkedAt: Date;
+}
+
+/** 按账号列出已挂的环境，按挂上时间排序。 */
+export function listAccountEnvironments(
+  db: RelayDatabase,
+  accountId: string,
+): Promise<AccountEnvironment[]> {
+  return db
+    .select({
+      environmentId: environmentLinks.environmentId,
+      name: environmentLinks.name,
+      linkedAt: environmentLinks.linkedAt,
+    })
+    .from(environmentLinks)
+    .where(eq(environmentLinks.accountId, accountId))
+    .orderBy(environmentLinks.linkedAt);
 }

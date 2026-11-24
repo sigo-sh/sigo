@@ -190,3 +190,32 @@ export const rateLimits: Table<
   count: integer("count").notNull(),
   lastRequest: integer("last_request").notNull(),
 });
+
+/** `herdbeat login` 的设备码（RFC 8628，DeviceAuthorization）。better-auth 称为 deviceCode。 */
+export const deviceAuthorizations: Table<
+  "device_authorizations",
+  {
+    id: Id;
+    deviceCode: NotNull<Text<"device_code">>;
+    userCode: NotNull<Text<"user_code">>;
+    accountId: Text<"account_id">;
+    expiresAt: NotNull<Timestamp<"expires_at">>;
+    status: NotNull<Text<"status">>;
+    lastPolledAt: Timestamp<"last_polled_at">;
+    pollingInterval: SQLiteIntegerBuilderInitial<"polling_interval">;
+    clientId: Text<"client_id">;
+    scope: Text<"scope">;
+  }
+> = sqliteTable("device_authorizations", {
+  id: text("id").primaryKey(),
+  deviceCode: text("device_code").notNull().unique(),
+  userCode: text("user_code").notNull().unique(),
+  // Web 确认页认领短码的账号；确认前为空。
+  accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at").notNull(),
+  status: text("status").notNull(),
+  lastPolledAt: timestamp("last_polled_at"),
+  pollingInterval: integer("polling_interval"),
+  clientId: text("client_id"),
+  scope: text("scope"),
+});

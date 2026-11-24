@@ -21,7 +21,16 @@ const environmentSchema = z.object({
   GITHUB_CLIENT_SECRET: optional,
   GOOGLE_CLIENT_ID: optional,
   GOOGLE_CLIENT_SECRET: optional,
+  // 每个账号能挂的电脑数；计费出现前用静态配置（领域模型 §8）。手机和浏览器不占配额。
+  HERDBEAT_ENVIRONMENT_QUOTA: z
+    .string()
+    .regex(/^\d{1,4}$/)
+    .transform(Number)
+    .optional(),
 });
+
+/** 未配置时每个账号最多挂 3 台电脑。 */
+export const DEFAULT_ENVIRONMENT_QUOTA = 3;
 
 function provider(clientId: string | undefined, clientSecret: string | undefined) {
   return clientId && clientSecret ? { clientId, clientSecret } : undefined;
@@ -41,6 +50,7 @@ export function readAccountServiceConfig(env: unknown): AccountServiceConfig | u
     secret: value.BETTER_AUTH_SECRET,
     serviceOrigin: value.HERDBEAT_SERVICE_ORIGIN,
     webOrigin: value.HERDBEAT_WEB_ORIGIN,
+    environmentQuota: value.HERDBEAT_ENVIRONMENT_QUOTA ?? DEFAULT_ENVIRONMENT_QUOTA,
     providers: { ...(github && { github }), ...(google && { google }) },
   };
 }

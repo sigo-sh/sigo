@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins/bearer";
+import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { jwt } from "better-auth/plugins/jwt";
 import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
@@ -9,6 +10,7 @@ import { z } from "zod";
 import {
   ACCOUNT_AUTH_PATH,
   accountProviderSchema,
+  DEVICE_CLIENT_ID,
   SERVICE_METADATA_PATH,
   SERVICE_METADATA_VERSION,
   WEB_HANDOFF_PATH,
@@ -21,6 +23,7 @@ import {
   accounts,
   accountSessions,
   authVerifications,
+  deviceAuthorizations,
   rateLimits,
   signingKeys,
 } from "./schema.ts";
@@ -34,7 +37,16 @@ export interface AccountServiceConfig {
   serviceOrigin: string;
   /** 独立托管的 Web 站点 origin：唯一受信的浏览器来源和登录完成后的落点。 */
   webOrigin: string;
+  /** 每个账号能挂的电脑数（Account.environmentQuota）。 */
+  environmentQuota: number;
   providers: Partial<Record<AccountProvider, { clientId: string; clientSecret: string }>>;
+}
+
+/** 设备码确认页在 Web 上：`${Web}/?service=<服务 origin>`，better-auth 再追加 `&user_code=`。 */
+function deviceVerificationUri(config: AccountServiceConfig) {
+  const url = new URL("/", config.webOrigin);
+  url.searchParams.set("service", config.serviceOrigin);
+  return url.href;
 }
 
 /** 账号 JWT 有效期。中继用 JWKS 本地验签，期内无法撤销，所以保持短。 */
@@ -60,6 +72,7 @@ function createAuth(db: AccountsDatabase, config: AccountServiceConfig) {
         accountSessions,
         accountIdentities,
         authVerifications,
+        deviceAuthorizations,
         signingKeys,
         rateLimits,
       },
@@ -103,6 +116,16 @@ function createAuth(db: AccountsDatabase, config: AccountServiceConfig) {
       }),
       // Web 与服务跨源：OAuth 回调先在服务域落 cookie 会话，再用一次性 token 交给 Web 换 Bearer。
       oneTimeToken({ storeToken: "hashed", disableClientRequest: true, expiresIn: 3 }),
+      // `herdbeat login`：终端显示短码，用户在独立托管的 Web 确认页批准（RFC 8628）。
+      deviceAuthorization({
+        verificationUri: deviceVerificationUri(config),
+        expiresIn: "10m",
+        interval: "5s",
+        validateClient: (clientId) => clientId === DEVICE_CLIENT_ID,
+        schema: {
+          deviceCode: { modelName: "deviceAuthorizations", fields: { userId: "accountId" } },
+        },
+      }),
     ],
   });
 }
@@ -112,6 +135,8 @@ type Auth = ReturnType<typeof createAuth>;
 export interface AccountService {
   /** 处理 accounts 拥有的路径；不属于它的请求返回 undefined，交给中继路由。 */
   handle(request: Request): Promise<Response> | undefined;
+  /** 读请求里的 Bearer 账号会话，返回账号 id；没有会话或已过期时返回 undefined。 */
+  authenticate(request: Request): Promise<string | undefined>;
 }
 
 export function createAccountService(
@@ -127,6 +152,10 @@ export function createAccountService(
         return startWebSignIn(auth, request, pathname.slice(WEB_SIGN_IN_PATH.length + 1));
       if (pathname === WEB_HANDOFF_PATH) return completeWebSignIn(auth, request, config);
       if (pathname.startsWith(ACCOUNT_AUTH_PATH + "/")) return handleAuth(auth, request, config);
+    },
+    async authenticate(request) {
+      const session = await auth.api.getSession({ headers: request.headers });
+      return session?.user.id;
     },
   };
 }

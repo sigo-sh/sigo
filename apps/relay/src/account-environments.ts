@@ -1,0 +1,101 @@
+import type { AccountService, AccountServiceConfig } from "@herdbeat/accounts/server";
+import {
+  environmentLinkRequestSchema,
+  type AccountEnvironments,
+  type EnvironmentLinkError,
+} from "@herdbeat/relay/contract";
+import {
+  linkEnvironment,
+  listAccountEnvironments,
+  verifyEnvironmentLinkProof,
+} from "@herdbeat/relay/server";
+
+import type { Database } from "./database.ts";
+
+// 账号下的环境（ACCOUNT_ENVIRONMENTS_PATH）：accounts 认出 Bearer 会话的账号，relay 持有 EnvironmentLink。
+// Companion（`herdbeat login` 之后）POST 登记；Web「我的电脑」GET 列出。
+
+const MAX_BODY = 1024;
+
+function cors(config: AccountServiceConfig, request: Request): Record<string, string> {
+  return request.headers.get("Origin") === config.webOrigin
+    ? { "Access-Control-Allow-Origin": config.webOrigin, Vary: "Origin" }
+    : {};
+}
+
+function failure(error: EnvironmentLinkError, status: number, headers: Record<string, string>) {
+  return Response.json(error, { status, headers: { ...headers, "Cache-Control": "no-store" } });
+}
+
+async function readBody(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (text.length > MAX_BODY) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // 不是 JSON：交给 schema 判定为 invalid_request。
+    return undefined;
+  }
+}
+
+export async function handleAccountEnvironments(
+  request: Request,
+  accounts: AccountService,
+  config: AccountServiceConfig,
+  db: Database,
+): Promise<Response> {
+  const headers = cors(config, request);
+  if (request.method === "OPTIONS") {
+    if (!headers["Access-Control-Allow-Origin"]) return new Response(null, { status: 403 });
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...headers,
+        "Access-Control-Allow-Methods": "GET",
+        "Access-Control-Allow-Headers": "Authorization",
+        "Access-Control-Max-Age": "600",
+      },
+    });
+  }
+  if (request.method !== "GET" && request.method !== "POST")
+    return new Response(null, { status: 405, headers });
+
+  const accountId = await accounts.authenticate(request);
+  if (!accountId) return failure({ error: "session_required" }, 401, headers);
+
+  if (request.method === "GET") {
+    const rows = await listAccountEnvironments(db, accountId);
+    const body: AccountEnvironments = {
+      quota: config.environmentQuota,
+      environments: rows.map((row) => ({
+        id: row.environmentId,
+        name: row.name ?? row.environmentId.slice(0, 8),
+        linkedAt: row.linkedAt,
+      })),
+    };
+    return Response.json(body, { headers: { ...headers, "Cache-Control": "no-store" } });
+  }
+
+  const parsed = environmentLinkRequestSchema.safeParse(await readBody(request));
+  if (!parsed.success) return failure({ error: "invalid_request" }, 400, headers);
+  const { environmentId, publicKey, name, proof } = parsed.data;
+  const proven = await verifyEnvironmentLinkProof({
+    serviceOrigin: config.serviceOrigin,
+    accountId,
+    environmentId,
+    publicKey,
+    proof,
+  });
+  if (!proven) return failure({ error: "invalid_proof" }, 400, headers);
+  const result = await linkEnvironment(db, {
+    accountId,
+    environmentId,
+    publicKey,
+    name,
+    quota: config.environmentQuota,
+  });
+  if (result === "quota_reached")
+    return failure({ error: "quota_reached", quota: config.environmentQuota }, 403, headers);
+  if (result === "different_key") return failure({ error: "environment_taken" }, 409, headers);
+  return Response.json({ environmentId }, { headers: { ...headers, "Cache-Control": "no-store" } });
+}

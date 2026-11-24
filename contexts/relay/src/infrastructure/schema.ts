@@ -81,6 +81,29 @@ export const environmentLinks: SQLiteTableWithColumns<{
         length: number | undefined;
       }
     >;
+    name: SQLiteColumn<
+      {
+        name: "name";
+        tableName: "environment_links";
+        dataType: "string";
+        columnType: "SQLiteText";
+        data: string;
+        driverParam: string;
+        notNull: false;
+        hasDefault: false;
+        isPrimaryKey: false;
+        isAutoincrement: false;
+        hasRuntimeDefault: false;
+        enumValues: [string, ...string[]];
+        baseColumn: never;
+        identity: undefined;
+        generated: undefined;
+      },
+      {},
+      {
+        length: number | undefined;
+      }
+    >;
     linkedAt: SQLiteColumn<{
       name: "linked_at";
       tableName: "environment_links";
@@ -107,6 +130,8 @@ export const environmentLinks: SQLiteTableWithColumns<{
     // accounts context 落地后补外键；现在先存账号标识文本。
     accountId: text("account_id").notNull(),
     publicKey: text("public_key").notNull(),
+    // 「我的电脑」里显示的名字，由环境登记时上报（主机名）；旧的 HERDBEAT_ACCOUNTS 链接为空。
+    name: text("name"),
     linkedAt: integer("linked_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [index("environment_links_account_id_idx").on(table.accountId)],

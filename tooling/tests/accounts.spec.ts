@@ -1,73 +1,24 @@
-import { createServer } from "node:net";
-import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
 
-import { expect, test, type Page } from "@playwright/test";
-import { Miniflare } from "miniflare";
-
-import { fakeGitHub, GITHUB_AUTHORIZE_URL } from "../../apps/relay/test/fake-github.ts";
-import { startService, type TestService } from "../../apps/relay/test/service.ts";
+import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
+import type { TestService } from "../../apps/relay/test/service.ts";
+import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 
 // Web 账号登录：独立托管的 Web 站点 + 本地 Worker（账号服务），GitHub 由替身扮演，不走真实 OAuth。
 
-async function freePort() {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  if (!address || typeof address === "string") throw new Error("No free port.");
-  return address.port;
-}
-
-/**
- * 模拟用户在 GitHub 授权页点「授权」或「取消」。Playwright 不拦截重定向链里的后续请求，
- * 所以在服务的登录入口处取到它的响应（含 OAuth state cookie），把去 GitHub 的跳转直接改写成回调。
- */
-async function routeGitHub(page: Page, github: ReturnType<typeof fakeGitHub>, approve = true) {
-  await page.route("**/v1/web/sign-in/github", async (route) => {
-    const response = await route.fetch({ maxRedirects: 0 });
-    const authorize = new URL(response.headers()["location"] ?? "");
-    expect(authorize.origin + authorize.pathname).toBe(GITHUB_AUTHORIZE_URL);
-    const callback = new URL(authorize.searchParams.get("redirect_uri") ?? "");
-    callback.searchParams.set("state", authorize.searchParams.get("state") ?? "");
-    if (approve) callback.searchParams.set("code", github.authorize());
-    else callback.searchParams.set("error", "access_denied");
-    await route.fulfill({ response, headers: { ...response.headers(), location: callback.href } });
-  });
-  // 兜底：任何真实 GitHub 请求都视为测试失误。
-  await page.route("https://github.com/**", (route) => route.abort());
-}
-
-let webHost: Miniflare | undefined;
+let site: AccountSite | undefined;
 let service: TestService | undefined;
 
 test.afterEach(async () => {
-  await service?.dispose();
-  await webHost?.dispose();
+  await site?.dispose();
+  site = undefined;
   service = undefined;
-  webHost = undefined;
 });
 
 async function start(github: ReturnType<typeof fakeGitHub>) {
-  webHost = new Miniflare({
-    modules: true,
-    script: "export default { fetch(request, env) { return env.ASSETS.fetch(request); } };",
-    assets: {
-      directory: fileURLToPath(new URL("../../apps/web/dist", import.meta.url)),
-      binding: "ASSETS",
-    },
-    host: "127.0.0.1",
-  });
-  const webOrigin = (await webHost.ready).origin;
-  const port = await freePort();
-  service = await startService({
-    origin: `http://127.0.0.1:${port}`,
-    port,
-    webOrigin,
-    outbound: github.outbound,
-  });
-  const entry = new URL("/", webOrigin);
-  entry.searchParams.set("service", service.origin.origin);
-  return entry.href;
+  site = await startAccountSite({ github });
+  service = site.service;
+  return site.entry;
 }
 
 test("Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持登录，退出后会话失效", async ({

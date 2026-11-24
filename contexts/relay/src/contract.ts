@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const RELAY_PROTOCOL = "herdbeat-v1";
 export const MAX_TUNNELS = 64;
 export const MAX_RELAY_REQUEST_BODY = 4096;
@@ -65,3 +67,77 @@ export function relaySocketUrl(origin: URL, path: string): URL {
 export function relayEnvironmentPath(id: string) {
   return `/v1/environments/${id}`;
 }
+
+// ---- 账号下的环境（EnvironmentLink）：Companion 用账号会话登记，Web 按账号列出。----
+
+export const ACCOUNT_ENVIRONMENTS_PATH = "/v1/account/environments";
+export const MAX_ENVIRONMENT_NAME = 64;
+
+/**
+ * 登记 EnvironmentLink 时的持钥证明内容：环境私钥（ECDSA P-256、SHA-256、P1363）对它签名。
+ * 绑定服务、账号和环境，证明不能拿去别的账号或别的环境重放。
+ */
+export function environmentLinkMessage(
+  serviceOrigin: string,
+  accountId: string,
+  environmentId: string,
+): string {
+  return `Herdbeat environment link v1\0${serviceOrigin}\0${accountId}\0${environmentId}`;
+}
+
+/** `POST ACCOUNT_ENVIRONMENTS_PATH`（Bearer 账号会话）的请求体。 */
+export const environmentLinkRequestSchema: z.ZodObject<{
+  environmentId: z.ZodString;
+  publicKey: z.ZodString;
+  name: z.ZodString;
+  proof: z.ZodString;
+}> = z.object({
+  environmentId: z.string().regex(uuid),
+  publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/),
+  name: z.string().trim().min(1).max(MAX_ENVIRONMENT_NAME),
+  // 64 字节 P1363 签名的 base64url。
+  proof: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+});
+export type EnvironmentLinkRequest = z.infer<typeof environmentLinkRequestSchema>;
+
+/** 登记成功：200 `{ environmentId }`。 */
+export const environmentLinkedSchema: z.ZodObject<{ environmentId: z.ZodString }> = z.object({
+  environmentId: z.string(),
+});
+
+/**
+ * 登记失败的稳定错误码：`session_required`（401）、`invalid_request` / `invalid_proof`（400）、
+ * `quota_reached`（403，带账号的电脑配额）、`environment_taken`（409，环境已属于其他账号或换了密钥）。
+ */
+export const environmentLinkErrorSchema: z.ZodDiscriminatedUnion<
+  [
+    z.ZodObject<{ error: z.ZodLiteral<"quota_reached">; quota: z.ZodNumber }>,
+    z.ZodObject<{
+      error: z.ZodEnum<{
+        session_required: "session_required";
+        invalid_request: "invalid_request";
+        invalid_proof: "invalid_proof";
+        environment_taken: "environment_taken";
+      }>;
+    }>,
+  ],
+  "error"
+> = z.discriminatedUnion("error", [
+  z.object({ error: z.literal("quota_reached"), quota: z.number().int().nonnegative() }),
+  z.object({
+    error: z.enum(["session_required", "invalid_request", "invalid_proof", "environment_taken"]),
+  }),
+]);
+export type EnvironmentLinkError = z.infer<typeof environmentLinkErrorSchema>;
+
+/** `GET ACCOUNT_ENVIRONMENTS_PATH`：账号的电脑配额与已挂的环境（按挂上时间排序）。 */
+export const accountEnvironmentsSchema: z.ZodObject<{
+  quota: z.ZodNumber;
+  environments: z.ZodArray<
+    z.ZodObject<{ id: z.ZodString; name: z.ZodString; linkedAt: z.ZodCoercedDate }>
+  >;
+}> = z.object({
+  quota: z.number().int().nonnegative(),
+  environments: z.array(z.object({ id: z.string(), name: z.string(), linkedAt: z.coerce.date() })),
+});
+export type AccountEnvironments = z.infer<typeof accountEnvironmentsSchema>;

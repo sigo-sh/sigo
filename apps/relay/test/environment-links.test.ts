@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-import { linkEnvironment, listEnvironmentLinks, MAX_ENVIRONMENTS } from "@herdbeat/relay/server";
+import {
+  linkEnvironment,
+  listAccountEnvironments,
+  listEnvironmentLinks,
+  MAX_ENVIRONMENTS,
+} from "@herdbeat/relay/server";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 
@@ -89,6 +94,38 @@ describe("environment_links on D1", () => {
         publicKey: key("b"),
       }),
       "linked",
+    );
+  });
+
+  test("账号配额由调用方传入，并发登记同样不超额；重新登记更新名字", async () => {
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        linkEnvironment(db, {
+          accountId: "c",
+          environmentId: randomUUID(),
+          publicKey: key("c"),
+          name: "box",
+          quota: 3,
+        }),
+      ),
+    );
+    assert.equal(results.filter((r) => r === "linked").length, 3);
+    const [first] = await listAccountEnvironments(db, "c");
+    assert.ok(first);
+    assert.equal(
+      await linkEnvironment(db, {
+        accountId: "c",
+        environmentId: first.environmentId,
+        publicKey: key("c"),
+        name: "renamed",
+        quota: 3,
+      }),
+      "linked",
+    );
+    const names = (await listAccountEnvironments(db, "c")).map(({ name }) => name);
+    assert.deepEqual(
+      names.toSorted((a, b) => String(a).localeCompare(String(b))),
+      ["box", "box", "renamed"],
     );
   });
 });

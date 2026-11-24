@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+
+import { afterEach, describe, test } from "vitest";
+
+import { createTestAccount, type TestAccount } from "./accounts.ts";
+import { startService, type TestService } from "./service.ts";
+
+const WEB = "https://web.test";
+const CLIENT_ID = "herdbeat-cli";
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+interface DeviceCode {
+  device_code: string;
+  user_code: string;
+  verification_uri: string;
+  verification_uri_complete: string;
+  expires_in: number;
+  interval: number;
+}
+
+function json(body: unknown) {
+  return { "Content-Type": "application/json", body: JSON.stringify(body) };
+}
+
+/** CLI（`herdbeat login`）申请设备码：不带 Origin，也没有会话。 */
+async function requestCode(service: TestService, clientId = CLIENT_ID) {
+  const { body, ...headers } = json({ client_id: clientId });
+  return service.fetch("/api/auth/device/code", { method: "POST", headers, body });
+}
+
+/** CLI 轮询一次。 */
+async function poll(service: TestService, deviceCode: string) {
+  const { body, ...headers } = json({
+    grant_type: DEVICE_GRANT,
+    device_code: deviceCode,
+    client_id: CLIENT_ID,
+  });
+  const response = await service.fetch("/api/auth/device/token", {
+    method: "POST",
+    headers,
+    body,
+  });
+  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+}
+
+/** Web 确认页：带 Bearer 读取短码状态（同时把短码认领到当前账号），再批准或拒绝。 */
+function webRequest(service: TestService, account: TestAccount, path: string, payload?: unknown) {
+  return service.fetch(path, {
+    method: payload === undefined ? "GET" : "POST",
+    headers: {
+      Origin: WEB,
+      Authorization: `Bearer ${account.sessionToken}`,
+      ...(payload !== undefined && { "Content-Type": "application/json" }),
+    },
+    ...(payload !== undefined && { body: JSON.stringify(payload) }),
+  });
+}
+
+function review(service: TestService, account: TestAccount, userCode: string) {
+  return webRequest(service, account, `/api/auth/device?user_code=${userCode}`);
+}
+
+function decide(
+  service: TestService,
+  account: TestAccount,
+  decision: "approve" | "deny",
+  userCode: string,
+) {
+  return webRequest(service, account, `/api/auth/device/${decision}`, { userCode });
+}
+
+/** 跳过轮询间隔：把上次轮询时间往前拨，代替真实等待 5 秒。 */
+async function skipInterval(service: TestService, deviceCode: string) {
+  const d1 = await service.d1();
+  await d1
+    .prepare("UPDATE device_authorizations SET last_polled_at = ? WHERE device_code = ?")
+    .bind(Date.now() - 60_000, deviceCode)
+    .run();
+}
+
+// Seam 1：`herdbeat login` 的设备码（RFC 8628）完整轮询，全部经 Worker 的 HTTP 入口。
+describe("设备码登录", () => {
+  let service: TestService | undefined;
+  afterEach(async () => {
+    await service?.dispose();
+    service = undefined;
+  });
+
+  test("短码指向 Web 确认页；待确认时轮询得到 authorization_pending，过快轮询得到 slow_down", async () => {
+    service = await startService();
+    const response = await requestCode(service);
+    assert.equal(response.status, 200);
+    const code = (await response.json()) as DeviceCode;
+    assert.match(code.user_code, /^[A-Z2-9]{8}$/);
+    assert.equal(code.verification_uri, `${WEB}/?service=https%3A%2F%2Fservice.test`);
+    assert.equal(
+      code.verification_uri_complete,
+      `${WEB}/?service=https%3A%2F%2Fservice.test&user_code=${code.user_code}`,
+    );
+    assert.equal(code.interval, 5);
+    assert.equal(code.expires_in, 600);
+
+    assert.deepEqual((await poll(service, code.device_code)).body.error, "authorization_pending");
+    assert.deepEqual((await poll(service, code.device_code)).body.error, "slow_down");
+  });
+
+  test("只接受 herdbeat CLI 的 client_id", async () => {
+    service = await startService();
+    const response = await requestCode(service, "someone-else");
+    assert.equal(response.status, 400);
+    assert.equal(((await response.json()) as { error: string }).error, "invalid_client");
+  });
+
+  test("Web 确认后，轮询拿到确认账号的 Bearer 会话，设备码只能兑换一次", async () => {
+    service = await startService();
+    const account = await createTestAccount(await service.d1(), { name: "ada" });
+    const code = (await (await requestCode(service)).json()) as DeviceCode;
+
+    const pending = await review(service, account, code.user_code);
+    assert.equal(pending.status, 200);
+    assert.equal(pending.headers.get("access-control-allow-origin"), WEB);
+    const reviewed = (await pending.json()) as { status: string; client_id: string };
+    assert.deepEqual([reviewed.status, reviewed.client_id], ["pending", CLIENT_ID]);
+
+    assert.equal((await decide(service, account, "approve", code.user_code)).status, 200);
+    await skipInterval(service, code.device_code);
+    const approved = await poll(service, code.device_code);
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.token_type, "Bearer");
+    const session = await service.fetch("/api/auth/get-session", {
+      headers: { Authorization: `Bearer ${String(approved.body.access_token)}` },
+    });
+    const body = (await session.json()) as { user: { id: string } };
+    assert.equal(body.user.id, account.accountId);
+
+    await skipInterval(service, code.device_code);
+    assert.equal((await poll(service, code.device_code)).body.error, "invalid_grant");
+  });
+
+  test("Web 拒绝后轮询得到 access_denied，之后设备码失效", async () => {
+    service = await startService();
+    const account = await createTestAccount(await service.d1());
+    const code = (await (await requestCode(service)).json()) as DeviceCode;
+    await review(service, account, code.user_code);
+    assert.equal((await decide(service, account, "deny", code.user_code)).status, 200);
+
+    const denied = await poll(service, code.device_code);
+    assert.deepEqual([denied.status, denied.body.error], [400, "access_denied"]);
+    await skipInterval(service, code.device_code);
+    assert.equal((await poll(service, code.device_code)).body.error, "invalid_grant");
+  });
+
+  test("过期后轮询得到 expired_token，Web 也无法再确认", async () => {
+    service = await startService();
+    const account = await createTestAccount(await service.d1());
+    const code = (await (await requestCode(service)).json()) as DeviceCode;
+    const d1 = await service.d1();
+    await d1
+      .prepare("UPDATE device_authorizations SET expires_at = ? WHERE device_code = ?")
+      .bind(Date.now() - 1000, code.device_code)
+      .run();
+
+    const reviewed = await review(service, account, code.user_code);
+    assert.equal(reviewed.status, 400);
+    assert.equal(((await reviewed.json()) as { error: string }).error, "expired_token");
+    const expired = await poll(service, code.device_code);
+    assert.deepEqual([expired.status, expired.body.error], [400, "expired_token"]);
+  });
+
+  test("短码被一个账号认领后，其他账号不能批准", async () => {
+    service = await startService();
+    const d1 = await service.d1();
+    const owner = await createTestAccount(d1);
+    const other = await createTestAccount(d1);
+    const code = (await (await requestCode(service)).json()) as DeviceCode;
+    await review(service, owner, code.user_code);
+    assert.equal((await decide(service, other, "approve", code.user_code)).status, 403);
+    assert.equal((await poll(service, code.device_code)).body.error, "authorization_pending");
+  });
+});

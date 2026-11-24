@@ -1,5 +1,6 @@
 import { createAccountService, readAccountServiceConfig } from "@herdbeat/accounts/server";
 import {
+  ACCOUNT_ENVIRONMENTS_PATH,
   isAccountKey,
   isEnvironmentKey,
   isRelayId,
@@ -11,6 +12,7 @@ import { linkEnvironment, listEnvironmentLinks } from "@herdbeat/relay/server";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
+import { handleAccountEnvironments } from "./account-environments.ts";
 import { openDatabase } from "./database.ts";
 
 interface Env {
@@ -25,6 +27,7 @@ interface Env {
   GITHUB_CLIENT_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  HERDBEAT_ENVIRONMENT_QUOTA?: string;
 }
 
 interface Accounts {
@@ -86,11 +89,16 @@ export default {
   async fetch(request, env) {
     // 账号服务与中继同一个 Worker、同一个 D1（ADR-0002/0003）；accounts 拥有的路径先交给它。
     const accountConfig = readAccountServiceConfig(env);
-    const accountResponse =
-      accountConfig && createAccountService(openDatabase(env.DB), accountConfig).handle(request);
-    if (accountResponse) return accountResponse;
-
     const url = new URL(request.url);
+    if (accountConfig) {
+      const db = openDatabase(env.DB);
+      const accounts = createAccountService(db, accountConfig);
+      const accountResponse = accounts.handle(request);
+      if (accountResponse) return accountResponse;
+      if (url.pathname === ACCOUNT_ENVIRONMENTS_PATH)
+        return handleAccountEnvironments(request, accounts, accountConfig, db);
+    }
+
     const route = matchRoute(url);
     if (!route) return new Response(null, { status: 404 });
     const fromWeb = route.role === "discovery" || route.role === "browser";

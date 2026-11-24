@@ -39,3 +39,35 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
     },
   };
 }
+
+/**
+ * 运行 `herdbeat login`：从输出里读到确认地址后交给测试，进程结束时给出退出码和全部输出。
+ * stdout、stderr 合在一起读，CLI 的提示走哪一路都能断言。
+ */
+export function runLogin(env: NodeJS.ProcessEnv) {
+  const child = spawn(process.execPath, [companion, "login"], {
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  const verification = new Promise<URL>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", () => reject(new Error(`login exited early:\n${output}`)));
+    const read = (chunk: string) => {
+      output += chunk;
+      const match = /^(https?:\/\/\S+user_code=\S+)$/m.exec(output);
+      if (match?.[1]) resolve(new URL(match[1]));
+    };
+    child.stdout.setEncoding("utf8").on("data", read);
+    child.stderr.setEncoding("utf8").on("data", read);
+  });
+  const exit = once(child, "exit").then(([code]) => ({ code: code as number | null, output }));
+  return {
+    verification,
+    exit,
+    output: () => output,
+    stop() {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+    },
+  };
+}

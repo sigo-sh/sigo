@@ -52,6 +52,9 @@ importers:
       '@herdbeat/access':
         specifier: workspace:*
         version: link:../../contexts/access
+      '@herdbeat/accounts':
+        specifier: workspace:*
+        version: link:../../contexts/accounts
       '@herdbeat/environment':
         specifier: workspace:*
         version: link:../../contexts/environment
@@ -446,6 +449,9 @@ importers:
       '@herdbeat/access':
         specifier: workspace:*
         version: link:../access
+      '@herdbeat/accounts':
+        specifier: workspace:*
+        version: link:../accounts
       '@herdbeat/hc-rpc':
         specifier: workspace:*
         version: link:../../packages/hc-rpc
@@ -491,6 +497,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20260730.1)(kysely@0.29.9)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@herdbeat/typescript-config':
         specifier: workspace:*

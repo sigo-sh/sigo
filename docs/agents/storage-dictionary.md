@@ -46,16 +46,18 @@
 
 ## environment.sqlite
 
-两个模块用各自连接打开同一个文件，只共享 `busy_timeout`，没有统一 schema 入口。
+三个模块（`environment-identity.ts`、`relay-identity.ts`、`account-login.ts`）用各自连接打开同一个文件，只共享 `busy_timeout`，没有统一 schema 入口。
 
-| 表               | 字段                                      | 语义                                                                   |
-| ---------------- | ----------------------------------------- | ---------------------------------------------------------------------- |
-| `environment`    | `singleton`（固定 1）、`id`               | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值                |
-| `relay_identity` | `singleton`（固定 1）、`secret`、`public` | ECDSA P-256 私钥的 PKCS#8 BLOB 与 raw 公钥的 base64url；首次创建后不变 |
+| 表               | 字段                                                        | 语义                                                                                      |
+| ---------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `environment`    | `singleton`（固定 1）、`id`                                 | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值                                   |
+| `relay_identity` | `singleton`（固定 1）、`secret`、`public`                   | ECDSA P-256 私钥的 PKCS#8 BLOB 与 raw 公钥的 base64url；首次创建后不变                    |
+| `account_link`   | `singleton`（固定 1）、`service`、`account_id`、`linked_at` | `herdbeat login` 成功后环境挂在哪个服务（origin）的哪个账号上；再次登录覆盖。不存账号会话 |
 
 - `loadRelayIdentity` 在检查库之前先生成密钥对，只在行不存在时写入；没有轮换或删除路径。
 - `public` 是 65 字节未压缩点，编码函数在 `packages/relay-tunnel/src/channel.ts`；中继与环境公钥校验共用同一形状。
-- 两张表都有 `CHECK (singleton = 1)`，不写 `PRAGMA foreign_keys`，因为没有外键。
+- `herdbeat login` 用设备码换到的账号会话只用于登记 EnvironmentLink，登记后立即退出，不落盘。
+- 三张表都有 `CHECK (singleton = 1)`，不写 `PRAGMA foreign_keys`，因为没有外键。
 
 ## notifications.sqlite
 
@@ -76,19 +78,22 @@
 
 accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的映射在 `contexts/accounts/src/infrastructure/account-service.ts`。`transaction` 关闭，多步写入不原子，失败路径留下的行见 `apps/relay/test/accounts.test.ts` 的孤儿行用例。
 
-| 表                   | better-auth 模型 | 语义                                                                                                                                                                                       |
-| -------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `accounts`           | `user`           | 账号（Account）：名称、邮箱（唯一）、邮箱是否已验证、头像                                                                                                                                  |
-| `account_sessions`   | `session`        | 账号会话（AccountSession）。`token` 原文就是 Bearer 凭据（明文存放，better-auth 的做法）；7 天过期，使用满 1 天顺延；`account_id` 级联删除                                                 |
-| `account_identities` | `account`        | 第三方登录身份：`provider_id` + `provider_account_id` 唯一；`access_token` / `refresh_token` / `id_token` 用服务密钥加密（`encryptOAuthTokens`）；`password` 恒为空；`account_id` 级联删除 |
-| `auth_verifications` | `verification`   | 短期凭据：OAuth state（10 分钟）、Web 登录交接的一次性 token（存 SHA-256，3 分钟，兑换即删）                                                                                               |
-| `signing_keys`       | `jwks`           | 账号 JWT 的 Ed25519 签名钥；`private_key` 用服务密钥 AES-GCM 加密。换 `BETTER_AUTH_SECRET` 会让已有私钥无法解密，需同时清空此表                                                            |
-| `rate_limits`        | `rateLimit`      | 限流计数：`key` 为 `cf-connecting-ip` 与路径；条件更新保证并发不超额，过期行在窗口重置时清理                                                                                               |
+| 表                      | better-auth 模型 | 语义                                                                                                                                                                                         |
+| ----------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`              | `user`           | 账号（Account）：名称、邮箱（唯一）、邮箱是否已验证、头像                                                                                                                                    |
+| `account_sessions`      | `session`        | 账号会话（AccountSession）。`token` 原文就是 Bearer 凭据（明文存放，better-auth 的做法）；7 天过期，使用满 1 天顺延；`account_id` 级联删除                                                   |
+| `account_identities`    | `account`        | 第三方登录身份：`provider_id` + `provider_account_id` 唯一；`access_token` / `refresh_token` / `id_token` 用服务密钥加密（`encryptOAuthTokens`）；`password` 恒为空；`account_id` 级联删除   |
+| `auth_verifications`    | `verification`   | 短期凭据：OAuth state（10 分钟）、Web 登录交接的一次性 token（存 SHA-256，3 分钟，兑换即删）                                                                                                 |
+| `signing_keys`          | `jwks`           | 账号 JWT 的 Ed25519 签名钥；`private_key` 用服务密钥 AES-GCM 加密。换 `BETTER_AUTH_SECRET` 会让已有私钥无法解密，需同时清空此表                                                              |
+| `device_authorizations` | `deviceCode`     | `herdbeat login` 的设备码（RFC 8628）：`device_code`、`user_code` 唯一；10 分钟过期，轮询间隔 5 秒；`account_id` 是 Web 确认页认领短码的账号（级联删除）；兑换、拒绝后轮询或过期后轮询时删行 |
+| `rate_limits`           | `rateLimit`      | 限流计数：`key` 为 `cf-connecting-ip` 与路径；条件更新保证并发不超额，过期行在窗口重置时清理                                                                                                 |
 
 `environment_links`（relay）：
 
-- 一行一个环境，主键 `environment_id`；`account_id` 暂为 `HERDBEAT_ACCOUNTS` 里的账号名，accounts context 落地后改为外键。
-- 配额 `MAX_ENVIRONMENTS` 为 32/账号：配额判断与插入是同一条 `INSERT … SELECT … WHERE count < 32 ON CONFLICT DO NOTHING`，与回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`；没有解绑、轮换或删除路径。
+- 一行一个环境，主键 `environment_id`。`account_id` 两种来源并存：`herdbeat login` 登记的是 accounts 的账号 id；旧的 `HERDBEAT_ACCOUNTS` 路径是账号名。删掉 `HERDBEAT_ACCOUNTS` 时改为外键（`accounts.id`，级联删除）。
+- `name` 是「我的电脑」显示名（Companion 主机名，≤64 字符），同账号同 key 重新登记时更新；旧路径为空。
+- 配额：账号路径为 `HERDBEAT_ENVIRONMENT_QUOTA`（默认 3），旧路径为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）；没有解绑、轮换或删除路径。
+- 账号路径登记要带环境私钥对 `Herdbeat environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>` 的签名（`environmentLinkMessage`），证明不能换账号或换环境重放。
 - `public_key` 是环境公钥，不是秘密。
 
 ## 中继 Durable Object
@@ -114,6 +119,7 @@ IndexedDB：
 
 - `herdbeat-cloud:<relay origin>` -> 账号 discovery 密钥。
 - `herdbeat-relay-session:<relay origin>:<environmentId>:<环境公钥>` -> 环境访问会话 token。
+- `herdbeat-device-code:<服务 origin>` -> `herdbeat login` 等待确认的短码（`account-api.ts`）。跳去第三方登录再回来时用；确认、拒绝或短码失效后删除。短码本身不能换会话，只是待办标记。
 
 后两项是凭据，关闭标签页即消失；不要写入 `localStorage`。账号 Bearer token 是唯一放在 `localStorage` 的凭据，理由见上。
 

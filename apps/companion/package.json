@@ -11,10 +11,12 @@
     "types:check": "tsc --noEmit",
     "start": "node dist/main.js",
     "invite": "node dist/main.js invite",
-    "relay-link": "node dist/main.js relay-link"
+    "relay-link": "node dist/main.js relay-link",
+    "login": "node dist/main.js login"
   },
   "dependencies": {
     "@herdbeat/access": "workspace:*",
+    "@herdbeat/accounts": "workspace:*",
     "@herdbeat/environment": "workspace:*",
     "@herdbeat/layout": "workspace:*",
     "@herdbeat/notifications": "workspace:*",
