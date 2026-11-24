@@ -5,7 +5,7 @@ import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 
 /**
  * 官方服务，构建时由 EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN 注入；开发构建可用 http://127.0.0.1。
- * 没有配置时只能用自建服务（或终端链接直连）。
+ * 没有配置时只能用自建服务。
  */
 export const officialService: URL | undefined = readRelayOrigin(
   process.env.EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN,

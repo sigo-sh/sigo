@@ -4,7 +4,8 @@
 //   node tooling/tests/mobile-account-site.ts
 //
 // 环境变量：HC_SOCKET（隔离 core，必填）、HERDBEAT_STATE_DIR（Companion 状态目录，必填）、
-// MOBILE_SERVICE_PORT（对 App 暴露的端口，默认 8788）、WEB_PORT（Web 静态站端口，默认 8789），给 0 时自动挑空闲端口。App 构建时设
+// MOBILE_SERVICE_PORT（对 App 暴露的端口，默认 8788）、WEB_PORT（Web 静态站端口，默认 8789），给 0 时自动挑空闲端口；
+// MOBILE_SITE_COMPUTER=none（不预先挂电脑，验「还没有电脑」空状态，再在手机上确认 `herdbeat login` 的短码）。App 构建时设
 // EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN=http://127.0.0.1:<端口>；Android 另需 adb reverse 该端口。
 //
 // 系统浏览器里去 GitHub 授权那一跳由本脚本的前置代理改写：服务把浏览器送去 github.com 授权页时，
@@ -90,6 +91,8 @@ function rewriteLocation(location: string | undefined) {
   return callback.href;
 }
 
+let stopCompanion: () => Promise<unknown> = async () => undefined;
+
 const proxy = createServer((incoming, outgoing) => {
   const forward = httpRequest(
     {
@@ -155,34 +158,48 @@ async function signInAsGitHubUser() {
   return match[1];
 }
 
-const bearer = await signInAsGitHubUser();
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   HERDBEAT_STATE_DIR: stateDir,
   HERDBEAT_SERVICE_ORIGIN: front,
 };
 delete env.HERDBEAT_RELAY_ORIGIN;
-const login = runLogin(env);
-const userCode = (await login.verification).searchParams.get("user_code") ?? "";
-const authorization = { Authorization: `Bearer ${bearer}` };
-await fetch(`${front}/api/auth/device?user_code=${userCode}`, { headers: authorization });
-const approved = await fetch(`${front}/api/auth/device/approve`, {
-  method: "POST",
-  headers: { ...authorization, "Content-Type": "application/json" },
-  body: JSON.stringify({ userCode }),
-});
-if (!approved.ok) throw new Error(`Device approval failed: ${approved.status}`);
-const result = await login.exit;
-if (result.code !== 0) throw new Error(`herdbeat login failed:\n${result.output}`);
+/** Web 入口：独立托管的工作台，带上服务地址。 */
+function webEntry() {
+  const entry = new URL("/", webOrigin);
+  entry.searchParams.set("service", front);
+  return entry.href;
+}
+if (process.env.MOBILE_SITE_COMPUTER === "none") {
+  console.log(`READY service=${front} web=${webEntry()} computer=none`);
+} else {
+  await linkComputer();
+}
 
-const companion = runCompanion({ ...env, HC_SOCKET: coreSocket, HERDBEAT_PORT: "0" });
-await companion.origin;
-const entry = new URL("/", webOrigin);
-entry.searchParams.set("service", front);
-console.log(`READY service=${front} web=${entry.href} companion=${await companion.origin}`);
+/** `herdbeat login` 挂到替身账号并启动 Companion，「我的电脑」里出现一台在线的电脑。 */
+async function linkComputer() {
+  const bearer = await signInAsGitHubUser();
+  const login = runLogin(env);
+  const userCode = (await login.verification).searchParams.get("user_code") ?? "";
+  const authorization = { Authorization: `Bearer ${bearer}` };
+  await fetch(`${front}/api/auth/device?user_code=${userCode}`, { headers: authorization });
+  const approved = await fetch(`${front}/api/auth/device/approve`, {
+    method: "POST",
+    headers: { ...authorization, "Content-Type": "application/json" },
+    body: JSON.stringify({ userCode }),
+  });
+  if (!approved.ok) throw new Error(`Device approval failed: ${approved.status}`);
+  const result = await login.exit;
+  if (result.code !== 0) throw new Error(`herdbeat login failed:\n${result.output}`);
+
+  const companion = runCompanion({ ...env, HC_SOCKET: coreSocket, HERDBEAT_PORT: "0" });
+  await companion.origin;
+  console.log(`READY service=${front} web=${webEntry()} companion=${await companion.origin}`);
+  stopCompanion = () => companion.stop();
+}
 
 async function stop() {
-  await companion.stop();
+  await stopCompanion();
   proxy.close();
   web.close();
   await service.dispose();

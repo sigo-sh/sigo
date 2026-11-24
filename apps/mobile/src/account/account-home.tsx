@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { Button, Callout, FormScrollView, LoadingPanel } from "../ui/index.ts";
 import { ComputersScreen, WelcomeScreen, type Computer } from "./account-screens.tsx";
 import { ComputerScreen } from "./computer-screen.tsx";
+import { DeviceConfirmScreen } from "./device-confirm.tsx";
 import { serviceProblemText, ServiceSwitch } from "./service-switch.tsx";
 import { useAccount } from "./use-account.ts";
 
@@ -22,6 +23,7 @@ export function AccountHome({
 }) {
   const account = useAccount(service);
   const [computer, setComputer] = useState<Computer>();
+  const [confirmingDevice, setConfirmingDevice] = useState(false);
 
   const { state } = account;
   if (state.kind === "loading") return <LoadingPanel label="正在读取账号" />;
@@ -51,6 +53,21 @@ export function AccountHome({
         onChangeService={onChangeService}
       />
     );
+  if (confirmingDevice)
+    return (
+      <View style={styles.screen}>
+        <View style={styles.back}>
+          <Button size="small" variant="secondary" onPress={() => setConfirmingDevice(false)}>
+            我的电脑
+          </Button>
+        </View>
+        <DeviceConfirmScreen
+          service={service}
+          accountName={state.name}
+          onDone={() => setConfirmingDevice(false)}
+        />
+      </View>
+    );
   if (computer)
     return (
       <View style={styles.screen}>
@@ -62,6 +79,8 @@ export function AccountHome({
         <ComputerScreen
           service={service}
           environmentId={computer.id}
+          computerName={computer.name}
+          onLeave={() => setComputer(undefined)}
           onOpenTerminal={(reference) => onOpenTerminal(computer, reference)}
         />
       </View>
@@ -72,6 +91,7 @@ export function AccountHome({
       name={state.name}
       email={state.email}
       onOpen={setComputer}
+      onConfirmDevice={() => setConfirmingDevice(true)}
       onSignOut={() => void account.signOut()}
       onDelete={account.deleteAccount}
       onExpired={account.reload}
