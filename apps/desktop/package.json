@@ -10,6 +10,7 @@
     "start": "electron ."
   },
   "dependencies": {
+    "@herdbeat/access": "workspace:*",
     "@herdbeat/accounts": "workspace:*",
     "@herdbeat/companion": "workspace:*",
     "@herdbeat/environment": "workspace:*",

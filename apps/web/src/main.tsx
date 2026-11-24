@@ -9,6 +9,8 @@ import { serviceOrigin } from "./account-api.ts";
 import { AccountApp } from "./account-pages.tsx";
 import { ApprovalPolicySwitch, ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { DesktopAccount } from "./desktop-account.tsx";
+import { DesktopDeviceNotices } from "./desktop-devices.tsx";
+import { AccountIcon, DesktopSettings } from "./desktop-settings.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 import { DeviceList, NewDeviceNotices } from "./device-views.tsx";
@@ -35,6 +37,9 @@ import { WorkspaceLayout } from "./workspace-layout.tsx";
 import "./styles.css";
 
 const target = readTerminalLink(window.location.search);
+// 桌面「账号与设备」设置页（DeskDevices 画板）。
+const desktopSettings =
+  desktopWorkbench && new URLSearchParams(window.location.search).get("view") === "account";
 const view =
   !desktopWorkbench && new URLSearchParams(window.location.search).get("view") === "devices"
     ? "devices"
@@ -124,7 +129,21 @@ function App() {
       <header>
         <span>Herdbeat</span>
         {remoteEnvironment && <a href={accountHome(remoteEnvironment.service)}>我的电脑</a>}
-        {desktopWorkbench && <span>Local core</span>}
+        {desktopWorkbench && (
+          <nav aria-label="Desktop">
+            <span>Local core</span>
+            <a
+              href="/?view=account"
+              aria-label="账号与设备"
+              title="账号与设备"
+              className="grid size-[30px] place-items-center rounded-md hover:bg-fill"
+            >
+              <span className="text-muted-foreground">
+                <AccountIcon />
+              </span>
+            </a>
+          </nav>
+        )}
         {!desktopWorkbench && (isPaired || environment.isError) && (
           <nav aria-label="Environment">
             {view === "devices" ? (
@@ -150,6 +169,7 @@ function App() {
         }
       >
         {desktopWorkbench && <DesktopAccount />}
+        {desktopWorkbench && <DesktopDeviceNotices />}
         {desktopWorkbench && (
           <p>Closing this window keeps terminals running. Reopen Herdbeat to find them.</p>
         )}
@@ -365,6 +385,12 @@ if (!root) throw new Error("Missing application root.");
 
 createRoot(root).render(
   <QueryClientProvider client={new QueryClient()}>
-    {!remoteEnvironment && serviceOrigin ? <AccountApp service={serviceOrigin} /> : <App />}
+    {desktopSettings ? (
+      <DesktopSettings />
+    ) : !remoteEnvironment && serviceOrigin ? (
+      <AccountApp service={serviceOrigin} />
+    ) : (
+      <App />
+    )}
   </QueryClientProvider>,
 );

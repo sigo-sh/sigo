@@ -1,0 +1,111 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+
+import {
+  desktopAccountSchema,
+  desktopEnvironmentsSchema,
+  desktopWorkbench,
+  deviceActionResultSchema,
+  localDevicesSchema,
+  type DesktopAccountState,
+  type DesktopDeviceAction,
+} from "./desktop-workbench.ts";
+
+// 桌面主进程经 IPC 提供的账号、「我的电脑」与本机设备。凭据留在主进程；设备操作由主进程交给本机 Companion。
+
+const accountKey = ["desktop-account"] as const;
+const environmentsKey = ["desktop-environments"] as const;
+const devicesKey = ["desktop-devices"] as const;
+
+/** 设备列表多久重读一次：在线状态与最近活跃只能轮询得到。 */
+const DEVICES_REFRESH_MS = 5_000;
+/** 「我的电脑」的在线状态来自中继，Companion 心跳 10 秒一次。 */
+const ENVIRONMENTS_REFRESH_MS = 10_000;
+
+async function readAccount(): Promise<DesktopAccountState> {
+  if (!desktopWorkbench) return { kind: "unavailable" };
+  const state = desktopAccountSchema.safeParse(await desktopWorkbench.account());
+  if (!state.success) throw new Error("Invalid desktop account state.");
+  return state.data;
+}
+
+/** 桌面账号状态；主进程通知变化时重读。 */
+export function useDesktopAccount() {
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      desktopWorkbench?.onAccountChange(() => {
+        void queryClient.invalidateQueries({ queryKey: accountKey });
+        void queryClient.invalidateQueries({ queryKey: environmentsKey });
+      }),
+    [queryClient],
+  );
+  return useQuery({ queryKey: accountKey, queryFn: readAccount });
+}
+
+export function useDesktopSignOut() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      await desktopWorkbench?.signOut();
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: accountKey }),
+  });
+}
+
+async function readEnvironments() {
+  const environments = desktopEnvironmentsSchema.safeParse(await desktopWorkbench?.environments());
+  if (!environments.success) throw new Error("Invalid desktop environments.");
+  return environments.data ?? null;
+}
+
+/** 「我的电脑」：已登录时轮询；会话失效时主进程回到未登录并通知账号变化。 */
+export function useDesktopEnvironments(enabled: boolean) {
+  return useQuery({
+    queryKey: environmentsKey,
+    queryFn: readEnvironments,
+    enabled: enabled && Boolean(desktopWorkbench),
+    retry: false,
+    refetchInterval: ENVIRONMENTS_REFRESH_MS,
+  });
+}
+
+async function readDevices() {
+  const devices = localDevicesSchema.safeParse(await desktopWorkbench?.devices({ action: "list" }));
+  if (!devices.success) throw new Error("Invalid local devices.");
+  return devices.data;
+}
+
+/** 环境本机的设备、批准请求与开关；Companion 报告新设备或新请求时立即重读。 */
+export function useLocalDevices() {
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      desktopWorkbench?.onDevicesChange(() => {
+        void queryClient.invalidateQueries({ queryKey: devicesKey });
+      }),
+    [queryClient],
+  );
+  return useQuery({
+    queryKey: devicesKey,
+    queryFn: readDevices,
+    enabled: Boolean(desktopWorkbench),
+    retry: false,
+    refetchInterval: DEVICES_REFRESH_MS,
+  });
+}
+
+async function runDeviceAction(request: DesktopDeviceAction) {
+  const result = deviceActionResultSchema.safeParse(await desktopWorkbench?.devices(request));
+  // 设备或请求已不存在（例如请求刚过期）：按失败提示，由用户看过最新列表后再操作。
+  if (!result.success || !result.data.done) throw new Error("Device action not applied.");
+}
+
+/** 「是我」、撤销、批准、拒绝与开关：只写环境本地。结果未知时不自动重试。 */
+export function useLocalDeviceAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: runDeviceAction,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: devicesKey }),
+  });
+}

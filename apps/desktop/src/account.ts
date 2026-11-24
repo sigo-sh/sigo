@@ -20,6 +20,11 @@ import {
   loadAccountLink,
   type LinkOutcome,
 } from "@herdbeat/environment/server";
+import {
+  ACCOUNT_ENVIRONMENTS_PATH,
+  accountEnvironmentsSchema,
+  type AccountEnvironments,
+} from "@herdbeat/relay/contract";
 import { app, safeStorage, shell } from "electron";
 import { z } from "zod";
 
@@ -35,6 +40,10 @@ export type DesktopAccountState =
   | {
       kind: "signed_in";
       account: { name: string; email: string };
+      /** 登录方式；升级前保存的会话没有记录。 */
+      provider?: AccountProvider;
+      /** 账号服务的主机名（「服务器」）。 */
+      server: string;
       link: "linked" | "quota_reached" | "environment_taken" | "failed";
       quota?: number;
     };
@@ -45,10 +54,16 @@ const storedSessionSchema = z.object({
   service: z.string(),
   token: z.string().min(1),
   account: z.object({ id: z.string(), name: z.string(), email: z.string() }),
+  provider: accountProviderSchema.optional(),
 });
 type StoredSession = z.infer<typeof storedSessionSchema>;
 
 type LinkResult = { outcome: LinkOutcome["kind"] | "failed"; quota?: number };
+
+/** 「我的电脑」：账号下的电脑与配额，`self` 标出这台电脑。 */
+export type DesktopEnvironments = Omit<AccountEnvironments, "environments"> & {
+  environments: (AccountEnvironments["environments"][number] & { self: boolean })[];
+};
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -70,6 +85,8 @@ export interface DesktopAccountOptions {
   /** 账号服务 origin；未配置时桌面只在本机使用，不提供登录。 */
   service: URL | undefined;
   stateDirectory: string;
+  /** 这台电脑的环境标识，用来在「我的电脑」里标出自己。 */
+  environmentId: string;
   /** 环境挂到账号后调用：让 Companion 重新确定中继地址。 */
   onLinked(): void;
   /** 状态变化时调用，用于通知窗口刷新。 */
@@ -102,6 +119,8 @@ export class DesktopAccount {
       return {
         kind: "signed_in",
         account: { name: this.#session.account.name, email: this.#session.account.email },
+        ...(this.#session.provider && { provider: this.#session.provider }),
+        server: service.host,
         link: link.outcome,
         ...(link.quota !== undefined && { quota: link.quota }),
       };
@@ -166,10 +185,67 @@ export class DesktopAccount {
     }
   }
 
+  /**
+   * 「我的电脑」：用账号会话读账号下的电脑与配额。未登录返回 undefined；
+   * 会话已失效（401）时清掉本地会话回到未登录，其他失败抛错。
+   */
+  async environments(): Promise<DesktopEnvironments | undefined> {
+    const { service } = this.#options;
+    const session = this.#session;
+    if (!service || !session) return;
+    const response = await fetch(new URL(ACCOUNT_ENVIRONMENTS_PATH, service), {
+      redirect: "error",
+      headers: { Authorization: `Bearer ${session.token}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.status === 401) {
+      if (this.#session === session) this.#forgetSession();
+      return;
+    }
+    const body = accountEnvironmentsSchema.safeParse(await response.json().catch(() => undefined));
+    if (!response.ok || !body.success) throw new Error("Account environments unavailable.");
+    return {
+      quota: body.data.quota,
+      environments: body.data.environments.map((environment) =>
+        Object.assign(environment, { self: environment.id === this.#options.environmentId }),
+      ),
+    };
+  }
+
+  /**
+   * 退出登录：在服务上注销会话（尽力而为，离线时也清本地），删掉本机保存的会话。
+   * 这台电脑仍挂在账号上（和 `herdbeat login` 过的服务器一样，环境链接不依赖登录会话），手机照常能打开它。
+   */
+  async signOut(): Promise<void> {
+    const { service } = this.#options;
+    const session = this.#session;
+    if (!service || !session) return;
+    try {
+      await fetch(new URL(ACCOUNT_AUTH_PATH + "/sign-out", service), {
+        method: "POST",
+        redirect: "error",
+        headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error: unknown) {
+      // 服务不可达：会话 7 天后自然过期，本机照样退出。
+      console.error(error);
+    }
+    if (this.#session === session) this.#forgetSession();
+  }
+
+  #forgetSession() {
+    this.#session = undefined;
+    this.#link = undefined;
+    rmSync(this.#sessionFile, { force: true });
+    this.#options.onChange();
+  }
+
   async #exchange(
     service: URL,
     code: string,
-    pending: { state: string; verifier: string },
+    pending: { provider: AccountProvider; state: string; verifier: string },
   ): Promise<StoredSession | undefined> {
     const response = await fetch(new URL(ACCOUNT_AUTH_PATH + DESKTOP_TOKEN_PATH, service), {
       method: "POST",
@@ -180,7 +256,12 @@ export class DesktopAccount {
     });
     const body = desktopTokenSchema.safeParse(await response.json().catch(() => undefined));
     if (!response.ok || !body.success) return;
-    return { service: service.origin, token: body.data.token, account: body.data.user };
+    return {
+      service: service.origin,
+      token: body.data.token,
+      account: body.data.user,
+      provider: pending.provider,
+    };
   }
 
   async #linkEnvironment(service: URL, session: StoredSession) {

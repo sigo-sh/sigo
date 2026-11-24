@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { AccessPolicy, PendingApproval, TrustedDevice } from "@herdbeat/access/contract";
 import { Access } from "@herdbeat/access/server";
 import {
   checkAccountLink,
@@ -32,6 +33,29 @@ export interface CompanionOptions {
   /** Expo 推送网关配置，原样交给 Notifications。 */
   pushOrigin?: string;
   pushAccessToken?: string;
+  /** 有新设备接入或新的批准请求时调用（桌面据此刷新「账号与设备」页）。 */
+  onDevicesChange?(): void;
+}
+
+/** 环境本机看到的设备视图：本机持有状态目录即所有者，不需要设备证明。 */
+export interface LocalDevices {
+  policy: AccessPolicy;
+  approvals: PendingApproval[];
+  /** online 来自本守护进程里打开着的连接。 */
+  devices: TrustedDevice[];
+}
+
+/**
+ * 环境所有者在本机对设备的操作（桌面「账号与设备」页经主进程调用）。
+ * 在守护进程里执行，撤销能立即中止本进程里该设备打开着的连接；返回 false 表示设备或请求已不存在/已过期。
+ */
+export interface DeviceOwner {
+  list(): LocalDevices;
+  confirm(deviceId: string): boolean;
+  revoke(deviceId: string): boolean;
+  approve(deviceId: string): boolean;
+  deny(deviceId: string): boolean;
+  setPolicy(policy: AccessPolicy): void;
 }
 
 export interface Companion {
@@ -42,6 +66,8 @@ export interface Companion {
    * 仍没有中继地址时只在本机提供服务。
    */
   refreshRelay(): void;
+  /** 本机所有者的设备管理。 */
+  devices: DeviceOwner;
   /** 停止监听和中继连接；已开始的 API 处理完后关闭本地存储。 */
   stop(): Promise<void>;
 }
@@ -62,7 +88,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   const serveAssets = sirv(assets, { etag: true });
   const environmentId = loadEnvironmentId(stateDirectory);
   const identity = await loadRelayIdentity(stateDirectory);
-  // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除或桌面退出登录后不再接受任何 grant。
+  // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
   const access = new Access(stateDirectory, {
     environmentId,
     environmentKey: identity.publicKey,
@@ -74,9 +100,11 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     },
     onNewDevice(device) {
       console.log(newDeviceNotice(device));
+      options.onDevicesChange?.();
     },
     onApprovalRequest(request) {
       console.log(approvalRequestNotice(request));
+      options.onDevicesChange?.();
     },
   });
   const notifications = new Notifications(
@@ -190,9 +218,28 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     });
   refreshRelay();
 
+  const devices: DeviceOwner = {
+    list: () => ({
+      policy: access.policy(),
+      approvals: access.pendingApprovals(),
+      devices: access.listDevices(),
+    }),
+    confirm: (deviceId) => access.confirmLocalDevice(deviceId),
+    revoke(deviceId) {
+      const revoked = access.revokeLocalDevice(deviceId);
+      // 推送登记跟随撤销删除（与 Web、CLI 撤销相同）。
+      notifications.revoke(deviceId);
+      return revoked;
+    },
+    approve: (deviceId) => access.approveLocal(deviceId),
+    deny: (deviceId) => access.denyLocal(deviceId),
+    setPolicy: (policy) => access.setLocalPolicy(policy),
+  };
+
   return {
     port,
     refreshRelay,
+    devices,
     stop() {
       if (!shutdown.signal.aborted) {
         shutdown.abort();

@@ -96,6 +96,8 @@ unset HC_SOCKET
 
 账号登录与 Companion 生命周期另有 `tooling/tests/desktop-companion.spec.ts`（只需 `HERDBEAT_TEST_DESKTOP=1`，不需要 hc）：本地 Worker 当账号服务，登录后 Web「我的电脑」显示在线，关窗等过一次刷新仍在线，退出 App 后 Companion 进程消失、转为离线。手动验收登录时给桌面加 `HERDBEAT_SERVICE_ORIGIN=<服务 origin>`；不设时工作台不显示登录入口。
 
+「账号与设备」页（DeskDevices 画板，工作台顶栏人像按钮，`?view=account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `HERDBEAT_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `herdbeat devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
+
 ```sh
 # 全量：lint + 类型 + 构建 + Playwright 夹具；桌面真实 core 用例需下面两个变量才执行
 HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
