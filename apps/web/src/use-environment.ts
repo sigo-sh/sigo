@@ -87,6 +87,12 @@ type EnvironmentState =
   | Awaited<ReturnType<typeof readRemoteEnvironment>>
   | { readonly kind: "disconnected" };
 
+/**
+ * 本页用户点了退出：在点「重新连接」之前不自动接入。否则退出时断开的终端流会触发重新读取，
+ * 悄悄再连一次，并和「重新连接」的那次互相顶掉会话。
+ */
+let signedOut = false;
+
 export function useEnvironment(view: "terminals" | "devices") {
   const client = useQueryClient();
   const queryKey = ["environment", view];
@@ -102,12 +108,14 @@ export function useEnvironment(view: "terminals" | "devices") {
           kind: "directory",
           directory: terminalDirectorySchema.parse(await desktopWorkbench.discover()),
         } as const;
+      if (signedOut) return { kind: "disconnected" } as const;
       return readRemoteEnvironment(view, signal);
     },
   });
   const authorize = useMutation({
     mutationFn: async () => {
       if (!remoteEnvironment) throw new Error("Missing remote environment.");
+      signedOut = false;
       await joinRemoteEnvironment(remoteEnvironment, await getOrCreateDeviceKey());
     },
     onSuccess: () => client.invalidateQueries({ queryKey }),
@@ -115,6 +123,7 @@ export function useEnvironment(view: "terminals" | "devices") {
   const logout = useMutation({
     mutationFn: async () => {
       // 等待批准时「取消」也走这里：环境撤回请求。
+      signedOut = true;
       await api.post("/api/logout");
       if (remoteEnvironment) clearWaitingApproval(remoteEnvironment);
     },
