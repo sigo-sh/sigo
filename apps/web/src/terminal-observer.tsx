@@ -51,7 +51,7 @@ function terminalEmulator() {
 
 export const terminalControlScope = desktopWorkbench
   ? "Control applies within this Herdbeat desktop window. Other direct clients and Companion connections can still send input and resize the terminal."
-  : "Control applies to browsers connected through this Companion. Direct CLI clients can still send input and resize the terminal.";
+  : "Control applies to devices connected through this Companion. Direct CLI clients can still send input and resize the terminal.";
 
 type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 interface ViewerConnection extends ViewerCommands {
@@ -424,7 +424,7 @@ export function TerminalObserver({
             : owner === "other"
               ? desktopWorkbench
                 ? "Another pane has control"
-                : "Another browser has control"
+                : "Another device has control"
               : "Read only"}
       </p>
       {status === "unavailable" && (

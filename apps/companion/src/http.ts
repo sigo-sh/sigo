@@ -277,7 +277,7 @@ export async function handleWorkbenchApi(
       if (!access.active()) return reject(response, 401, "session_required");
       const body = await readJson(request);
       if (!access.active()) return reject(response, 401, "session_required");
-      // 浏览器的流绑定访问会话，桌面的流绑定本机窗口。
+      // 通过 Companion 的流绑定访问会话，直连桌面的流绑定本机窗口。
       if (request.url === "/api/terminal/control") {
         const control = takeControlSchema.safeParse(body);
         if (!control.success) return reject(response, 400, "invalid_request");

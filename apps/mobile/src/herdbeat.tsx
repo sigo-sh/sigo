@@ -3,11 +3,14 @@ import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 import {
   AppState,
   Button,
+  Keyboard,
+  KeyboardAvoidingView,
   Linking,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { EnvironmentError, pairDevice } from "./environment-api";
@@ -17,15 +20,19 @@ import { openTerminalLink, type TerminalLink } from "./terminal-link";
 function TerminalScreen({
   link,
   active,
+  resume,
 }: {
   link: TerminalLink;
   active: boolean;
+  resume: number;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [needsPairing, setNeedsPairing] = useState(false);
   const [invitation, setInvitation] = useState("");
   const [pairing, setPairing] = useState<AbortController>();
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
 
   useEffect(() => () => pairing?.abort(), [pairing]);
   useEffect(() => {
@@ -87,8 +94,12 @@ function TerminalScreen({
 
   return active ? (
     <TerminalObserver
-      key={attempt}
+      key={`${resume}:${attempt}`}
       link={link}
+      draft={draft}
+      setDraft={setDraft}
+      replyUnconfirmed={replyUnconfirmed}
+      setReplyUnconfirmed={setReplyUnconfirmed}
       onPairingRequired={() => setNeedsPairing(true)}
       onRetry={() => setAttempt((current) => current + 1)}
     />
@@ -100,13 +111,17 @@ function TerminalScreen({
 const LAST_TERMINAL_LINK = "herdbeat.last-terminal-link";
 
 function MobileScreen() {
+  const { width, height } = useWindowDimensions();
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [address, setAddress] = useState("");
   const [link, setLink] = useState<TerminalLink>();
   const [invalid, setInvalid] = useState(false);
-  const [active, setActive] = useState(
-    AppState.currentState !== "background" &&
+  const [foreground, setForeground] = useState({
+    active:
+      AppState.currentState !== "background" &&
       AppState.currentState !== "inactive",
-  );
+    resume: 0,
+  });
 
   const selected = useRef(false);
   const savingLink = useRef(Promise.resolve());
@@ -149,51 +164,78 @@ function MobileScreen() {
         setLink(openTerminalLink(stored));
     }
     void restoreLink().catch(() => undefined);
-    const appState = AppState.addEventListener("change", (state) =>
-      setActive(state === "active"),
+    const appState = AppState.addEventListener("change", (state) => {
+      const active = state === "active";
+      setForeground((current) =>
+        current.active === active
+          ? current
+          : { active, resume: current.resume + Number(active) },
+      );
+    });
+    const keyboardShown = Keyboard.addListener("keyboardDidShow", () =>
+      setKeyboardVisible(true),
+    );
+    const keyboardHidden = Keyboard.addListener("keyboardDidHide", () =>
+      setKeyboardVisible(false),
     );
     return () => {
       current = false;
       urls.remove();
       appState.remove();
+      keyboardShown.remove();
+      keyboardHidden.remove();
     };
   }, []);
 
   return (
     <SafeAreaView style={styles.root}>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.heading}>
-          {link ? link.reference.address : "Herdbeat"}
-        </Text>
-        {link && (
-          <Button title="打开其他链接" onPress={() => selectLink(undefined)} />
+      <KeyboardAvoidingView behavior="padding" style={styles.screen}>
+        {!(link && width > height && keyboardVisible) && (
+          <View style={styles.header}>
+            <Text accessibilityRole="header" style={styles.heading}>
+              {link ? link.reference.address : "Herdbeat"}
+            </Text>
+            {link && (
+              <Button
+                title="打开其他链接"
+                onPress={() => selectLink(undefined)}
+              />
+            )}
+          </View>
         )}
-      </View>
-      {link ? (
-        <TerminalScreen key={link.href} link={link} active={active} />
-      ) : (
-        <View style={styles.form}>
-          <TextInput
-            accessibilityLabel="终端链接"
-            placeholder="粘贴终端链接"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            value={address}
-            onChangeText={setAddress}
-            onSubmitEditing={() => open(address)}
-            style={styles.field}
+        {link ? (
+          <TerminalScreen
+            key={link.href}
+            link={link}
+            active={foreground.active}
+            resume={foreground.resume}
           />
-          <Button
-            title="打开终端"
-            disabled={!address.trim()}
-            onPress={() => open(address)}
-          />
-          {invalid && (
-            <Text accessibilityRole="alert">终端链接无效，请检查后重试。</Text>
-          )}
-        </View>
-      )}
+        ) : (
+          <View style={styles.form}>
+            <TextInput
+              accessibilityLabel="终端链接"
+              placeholder="粘贴终端链接"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              value={address}
+              onChangeText={setAddress}
+              onSubmitEditing={() => open(address)}
+              style={styles.field}
+            />
+            <Button
+              title="打开终端"
+              disabled={!address.trim()}
+              onPress={() => open(address)}
+            />
+            {invalid && (
+              <Text accessibilityRole="alert">
+                终端链接无效，请检查后重试。
+              </Text>
+            )}
+          </View>
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -208,6 +250,7 @@ export function Herdbeat() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#f5f7fa" },
+  screen: { flex: 1 },
   header: {
     paddingHorizontal: 16,
     paddingVertical: 8,

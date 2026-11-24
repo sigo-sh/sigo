@@ -665,7 +665,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     const loser = firstWon ? other : page;
     await expect(winner.getByRole("status")).toHaveText("You have control");
     await expect(loser.getByRole("status")).toHaveText(
-      "Another browser has control",
+      "Another device has control",
     );
     for (const device of [page, other]) {
       await device.unroute(controlPath);
@@ -694,7 +694,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     await take(loser).click();
     await expect(loser.getByRole("status")).toHaveText("You have control");
     await expect(winner.getByRole("status")).toHaveText(
-      "Another browser has control",
+      "Another device has control",
     );
     const stale = await winner.evaluate(async (body) => {
       return Promise.all(

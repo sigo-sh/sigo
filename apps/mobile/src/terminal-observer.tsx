@@ -1,16 +1,38 @@
 import { requireNativeView } from "expo";
-import { useEffect, useEffectEvent, useRef, useState, type Ref } from "react";
 import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type Dispatch,
+  type Ref,
+  type SetStateAction,
+} from "react";
+import {
+  AccessibilityInfo,
+  AppState,
   BackHandler,
   Button,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   type ViewStyle,
 } from "react-native";
-import type { TerminalGrid } from "@herdbeat/terminals/contract";
-import { EnvironmentError, observeTerminal } from "./environment-api";
+import {
+  MAX_TERMINAL_INPUT_BYTES,
+  type ControlReceipt,
+  type TerminalCommand,
+  type TerminalControlEvent,
+  type TerminalGrid,
+} from "@herdbeat/terminals/contract";
+import {
+  EnvironmentError,
+  observeTerminal,
+  sendTerminalCommand,
+  takeTerminalControl,
+} from "./environment-api";
 import type { TerminalLink } from "./terminal-link";
 
 interface GridMetrics extends TerminalGrid {
@@ -22,6 +44,24 @@ interface GridMetrics extends TerminalGrid {
 interface TerminalSurface {
   write(data: string): Promise<void>;
   viewportText(): Promise<string>;
+}
+
+type Operation = "take" | "resize" | "send";
+
+interface Viewer {
+  signal: AbortSignal;
+  control?: TerminalControlEvent;
+  receipt?: ControlReceipt;
+  targetGrid?: TerminalGrid;
+  pending?: Operation;
+}
+
+function writable(viewer: Viewer) {
+  return (
+    !viewer.signal.aborted &&
+    viewer.control?.owner === "self" &&
+    viewer.control.generation === viewer.receipt?.generation
+  );
 }
 
 const NativeTerminal = requireNativeView<{
@@ -43,8 +83,8 @@ const statusLabels = {
   failed: "无法打开终端，请检查连接后重试。",
 };
 
-function fitsGrid(metrics: GridMetrics | undefined, grid: TerminalGrid) {
-  return metrics?.cols === grid.cols && metrics.rows === grid.rows;
+function fitsGrid(current: TerminalGrid | undefined, grid: TerminalGrid) {
+  return current?.cols === grid.cols && current.rows === grid.rows;
 }
 
 function viewportSize(grid: TerminalGrid, metrics: GridMetrics) {
@@ -63,26 +103,201 @@ function viewportSize(grid: TerminalGrid, metrics: GridMetrics) {
 
 export function TerminalObserver({
   link,
+  draft,
+  setDraft,
+  replyUnconfirmed,
+  setReplyUnconfirmed,
   onPairingRequired,
   onRetry,
 }: {
   link: TerminalLink;
+  draft: string;
+  setDraft: Dispatch<SetStateAction<string>>;
+  replyUnconfirmed: boolean;
+  setReplyUnconfirmed: (unconfirmed: boolean) => void;
   onPairingRequired: () => void;
   onRetry: () => void;
 }) {
   const terminal = useRef<TerminalSurface>(null);
+  const viewer = useRef<Viewer | undefined>(undefined);
   const metrics = useRef<GridMetrics | undefined>(undefined);
+  const bounds = useRef<{ width: number; height: number }>(undefined);
   const waiting = useRef<((metrics: GridMetrics) => void) | undefined>(
     undefined,
   );
   const [ready, setReady] = useState(false);
   const [viewport, setViewport] = useState(initialViewport);
   const [status, setStatus] = useState<keyof typeof statusLabels>("connecting");
+  const [control, setControl] = useState<{
+    owner: TerminalControlEvent["owner"];
+    writable: boolean;
+  }>();
+  const [operation, setOperation] = useState<Operation>();
+  const [operationError, setOperationError] = useState("");
+  const [preferredGrid, setPreferredGrid] = useState<TerminalGrid>();
   const [scrollHistory, setScrollHistory] = useState(false);
   const failed = status !== "connecting" && status !== "observing";
   const [screenText, setScreenText] = useState<string>();
   const pairingRequired = useEffectEvent(onPairingRequired);
   const readingText = !failed && screenText !== undefined;
+  const controlling = status === "observing" && control?.writable;
+  const controlLabel =
+    control?.owner === "self"
+      ? controlling
+        ? "此设备正在操作"
+        : "此设备持有操作权，输入尚未开放"
+      : control?.owner === "other"
+        ? "另一台设备正在操作"
+        : statusLabels.observing;
+
+  function measureGrid() {
+    const frame = bounds.current;
+    const cells = metrics.current;
+    if (
+      !frame ||
+      !cells ||
+      frame.width < cells.cellWidth ||
+      frame.height < cells.cellHeight
+    ) {
+      setPreferredGrid(undefined);
+      return;
+    }
+    const grid = {
+      cols: Math.floor(frame.width / cells.cellWidth),
+      rows: Math.floor(frame.height / cells.cellHeight),
+    };
+    setPreferredGrid((current) => (fitsGrid(current, grid) ? current : grid));
+  }
+
+  function syncControl(connection: Viewer) {
+    if (connection.control)
+      setControl({
+        owner: connection.control.owner,
+        writable: writable(connection),
+      });
+  }
+
+  async function takeControl() {
+    const connection = viewer.current;
+    if (
+      !connection?.control ||
+      connection.signal.aborted ||
+      writable(connection) ||
+      connection.pending ||
+      !preferredGrid
+    )
+      return;
+
+    connection.pending = "take";
+    setOperation("take");
+    setOperationError("");
+    try {
+      const receipt = await takeTerminalControl(
+        link.origin,
+        connection.control,
+        preferredGrid,
+        connection.signal,
+      );
+      if (connection.signal.aborted) return;
+      connection.receipt = receipt;
+      connection.targetGrid = preferredGrid;
+      syncControl(connection);
+    } catch (error) {
+      if (connection.signal.aborted) return;
+      setOperationError(
+        error instanceof EnvironmentError && error.status === 409
+          ? "接管未成功，请查看当前操作者后重试。"
+          : "无法确认接管结果，请重试。",
+      );
+    } finally {
+      delete connection.pending;
+      if (!connection.signal.aborted) setOperation(undefined);
+    }
+  }
+
+  async function runCommand(command: TerminalCommand, submittedDraft?: string) {
+    const connection = viewer.current;
+    if (
+      !connection?.control ||
+      !connection.receipt ||
+      !writable(connection) ||
+      connection.pending
+    )
+      return;
+
+    const receipt = connection.receipt;
+    connection.pending = command.kind === "data" ? "send" : "resize";
+    setOperation(connection.pending);
+    if (submittedDraft !== undefined) {
+      setOperationError("");
+      setReplyUnconfirmed(true);
+    }
+    try {
+      await sendTerminalCommand(
+        link.origin,
+        { ...connection.control, ...receipt },
+        command,
+        connection.signal,
+      );
+      if (connection.signal.aborted) return;
+      if (submittedDraft !== undefined) {
+        setReplyUnconfirmed(false);
+        setDraft((current) => (current === submittedDraft ? "" : current));
+      }
+      if (command.kind === "resize") connection.targetGrid = command;
+    } catch (error) {
+      if (connection.signal.aborted) return;
+      delete connection.receipt;
+      syncControl(connection);
+      const rejected =
+        error instanceof EnvironmentError && [401, 409].includes(error.status);
+      if (submittedDraft !== undefined && rejected) setReplyUnconfirmed(false);
+      setOperationError(
+        command.kind === "resize"
+          ? "无法确认终端尺寸，请重新接管。"
+          : rejected
+            ? "回复未发送，请重新接管。"
+            : "",
+      );
+    } finally {
+      delete connection.pending;
+      if (!connection.signal.aborted) setOperation(undefined);
+    }
+  }
+
+  const resizeToFit = useEffectEvent((grid: TerminalGrid) => {
+    if (!fitsGrid(viewer.current?.targetGrid, grid))
+      void runCommand({ kind: "resize", ...grid });
+  });
+
+  useEffect(() => {
+    if (!controlling || !preferredGrid || operation) return;
+    const timer = setTimeout(() => resizeToFit(preferredGrid), 150);
+    return () => clearTimeout(timer);
+  }, [controlling, preferredGrid, operation]);
+
+  useEffect(() => {
+    if (status === "observing" && AppState.currentState === "active")
+      AccessibilityInfo.announceForAccessibility(controlLabel);
+  }, [status, controlLabel]);
+
+  function sendDraft() {
+    if (!draft) return;
+    const bytes = new TextEncoder().encode(
+      draft.replace(/\r?\n/g, "\r") + "\r",
+    );
+    if (bytes.length > MAX_TERMINAL_INPUT_BYTES) {
+      setOperationError("回复过长，请缩短后重试。");
+      return;
+    }
+    void runCommand(
+      {
+        kind: "data",
+        data: btoa(String.fromCharCode(...bytes)),
+      },
+      draft,
+    );
+  }
 
   useEffect(() => {
     if (!readingText) return;
@@ -97,6 +312,11 @@ export function TerminalObserver({
     if (!ready) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const connection: Viewer = { signal };
+    viewer.current = connection;
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state !== "active") controller.abort();
+    });
 
     async function resize(grid: TerminalGrid) {
       const current = metrics.current;
@@ -130,7 +350,10 @@ export function TerminalObserver({
         let sized = false;
         for await (const event of observeTerminal(link, signal)) {
           if (signal.aborted) return;
-          if (event.kind === "resize") {
+          if (event.kind === "control") {
+            connection.control = event;
+            syncControl(connection);
+          } else if (event.kind === "resize") {
             await resize(event);
             sized = true;
           } else if (event.kind === "data") {
@@ -164,7 +387,11 @@ export function TerminalObserver({
     }
 
     void connect();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      appState.remove();
+      viewer.current = undefined;
+    };
   }, [link, ready]);
 
   async function readScreen() {
@@ -184,8 +411,8 @@ export function TerminalObserver({
         importantForAccessibility={readingText ? "no-hide-descendants" : "auto"}
       >
         <View style={styles.toolbar}>
-          <Text accessibilityRole="text" accessibilityLiveRegion="polite">
-            {statusLabels[status]}
+          <Text accessibilityRole="text">
+            {status === "observing" ? controlLabel : statusLabels[status]}
           </Text>
           {failed && <Button title="重新连接" onPress={onRetry} />}
           <Button
@@ -194,14 +421,43 @@ export function TerminalObserver({
             onPress={() => void readScreen()}
           />
           {status === "observing" && (
-            <Button
-              title={scrollHistory ? "平移当前画面" : "滚动终端历史"}
-              onPress={() => setScrollHistory((current) => !current)}
-            />
+            <>
+              <Button
+                title={scrollHistory ? "平移当前画面" : "滚动终端历史"}
+                onPress={() => setScrollHistory((current) => !current)}
+              />
+              <Button
+                title={operation === "take" ? "正在接管…" : "接管终端"}
+                disabled={
+                  controlling || !!operation || !control || !preferredGrid
+                }
+                onPress={() => void takeControl()}
+              />
+              <Text style={styles.scope}>
+                接管仅限同一 Companion，直连 core 仍可操作。
+              </Text>
+            </>
           )}
         </View>
+        {operationError && (
+          <Text accessibilityRole="alert">{operationError}</Text>
+        )}
+        {replyUnconfirmed &&
+          (status !== "observing" || operation !== "send") && (
+            <Text accessibilityRole="alert">
+              无法确认回复是否送达，请先核对终端画面。
+            </Text>
+          )}
         {!failed && (
-          <ScrollView style={styles.viewport} horizontal nestedScrollEnabled>
+          <ScrollView
+            style={styles.viewport}
+            horizontal
+            nestedScrollEnabled
+            onLayout={({ nativeEvent }) => {
+              bounds.current = nativeEvent.layout;
+              measureGrid();
+            }}
+          >
             <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
               <NativeTerminal
                 readOnly
@@ -217,6 +473,7 @@ export function TerminalObserver({
                     return;
                   metrics.current = nativeEvent;
                   waiting.current?.(nativeEvent);
+                  measureGrid();
                   setReady(true);
                 }}
                 onTextSelection={({ nativeEvent }) =>
@@ -225,6 +482,28 @@ export function TerminalObserver({
               />
             </ScrollView>
           </ScrollView>
+        )}
+        {controlling && (
+          <View style={styles.reply}>
+            <TextInput
+              style={styles.draft}
+              accessibilityLabel="回复草稿"
+              placeholder="回复草稿"
+              multiline
+              submitBehavior="newline"
+              disableFullscreenUI
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={operation !== "send"}
+              value={draft}
+              onChangeText={setDraft}
+            />
+            <Button
+              title={operation === "send" ? "正在发送…" : "发送回复"}
+              disabled={!!operation || !draft}
+              onPress={sendDraft}
+            />
+          </View>
         )}
       </View>
       {readingText && (
@@ -251,6 +530,19 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   viewport: { backgroundColor: theme.background },
+  scope: { paddingBottom: 4, color: "#38465a" },
+  reply: { padding: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+  draft: {
+    flex: 1,
+    color: "#172033",
+    backgroundColor: "#fff",
+    borderColor: "#8993a5",
+    borderWidth: 1,
+    borderRadius: 6,
+    minHeight: 44,
+    maxHeight: 96,
+    padding: 8,
+  },
   textPanel: { backgroundColor: "#f5f7fa" },
   textContent: { padding: 16 },
 });

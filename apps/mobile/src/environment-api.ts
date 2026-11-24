@@ -4,7 +4,14 @@ import {
   type DeviceProof,
   type ProofPurpose,
 } from "@herdbeat/access/contract";
-import { readTerminalEvents } from "@herdbeat/terminals/contract";
+import {
+  controlReceiptSchema,
+  readTerminalEvents,
+  type ControlReceipt,
+  type ControlVersion,
+  type TerminalCommand,
+  type TerminalGrid,
+} from "@herdbeat/terminals/contract";
 import { p256 } from "@noble/curves/nist.js";
 import {
   getRandomBytesAsync,
@@ -149,4 +156,34 @@ export async function* observeTerminal(
     }
   }
   yield* readTerminalEvents(chunks());
+}
+
+export async function takeTerminalControl(
+  origin: string,
+  { streamId, generation }: ControlVersion,
+  grid: TerminalGrid,
+  signal: AbortSignal,
+) {
+  const response = await post(
+    origin,
+    "/api/terminal/control",
+    { streamId, generation, grid },
+    signal,
+  );
+  return controlReceiptSchema.parse(await response.json());
+}
+
+export async function sendTerminalCommand(
+  origin: string,
+  { streamId, generation, receipt }: ControlVersion & ControlReceipt,
+  command: TerminalCommand,
+  signal: AbortSignal,
+) {
+  const response = await post(
+    origin,
+    "/api/terminal/input",
+    { streamId, generation, receipt, command },
+    signal,
+  );
+  await response.body?.cancel().catch(() => undefined);
 }
