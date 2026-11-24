@@ -194,9 +194,10 @@ export type CoreObserveEvent =
   | { kind: "resize"; cols: number; rows: number }
   | { kind: "data"; data: Uint8Array };
 
-type Grid = { cols: number; rows: number };
-type ViewerCommand = { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
-type SendViewerCommand = (command: ViewerCommand) => boolean;
+/** PTY 尺寸：列数和行数。 */
+export type Grid = { cols: number; rows: number };
+export type ViewerCommand = { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
+export type SendViewerCommand = (command: ViewerCommand) => boolean;
 
 export function observeCore(
   path: string,

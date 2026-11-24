@@ -8,6 +8,7 @@ import {
 } from "@herdbeat/relay/contract";
 import { linkEnvironment, listEnvironmentLinks } from "@herdbeat/relay/server";
 import { DurableObject } from "cloudflare:workers";
+import { z } from "zod";
 
 import { openDatabase } from "./database.ts";
 
@@ -158,14 +159,21 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-type Connection =
-  | { role: "companion"; environmentId: string; generation: string }
-  | {
-      role: "browser" | "tunnel";
-      environmentId: string;
-      generation: string;
-      tunnelId: string;
-    };
+// WebSocket attachment 跨休眠持久化，恢复后按 schema 收窄，不直接断言。
+const connectionSchema = z.discriminatedUnion("role", [
+  z.object({ role: z.literal("companion"), environmentId: z.string(), generation: z.string() }),
+  z.object({
+    role: z.enum(["browser", "tunnel"]),
+    environmentId: z.string(),
+    generation: z.string(),
+    tunnelId: z.string(),
+  }),
+]);
+type Connection = z.infer<typeof connectionSchema>;
+
+function connectionOf(socket: WebSocket): Connection {
+  return connectionSchema.parse(socket.deserializeAttachment());
+}
 
 export class AccountRelay extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -215,7 +223,7 @@ export class AccountRelay extends DurableObject<Env> {
 
     const companion = this.sockets(id)[0];
     if (!companion) return new Response(null, { status: 503 });
-    const { generation } = companion.deserializeAttachment() as Connection;
+    const { generation } = connectionOf(companion);
     if (route.role === "browser") {
       if (this.sockets("browser:" + generation).length >= MAX_TUNNELS)
         return new Response(null, { status: 429 });
@@ -235,7 +243,7 @@ export class AccountRelay extends DurableObject<Env> {
     if (route.role !== "tunnel") return new Response(null, { status: 404 });
     const { tunnelId } = route;
     const sockets = this.sockets(tunnelId);
-    const waiting = sockets[0]?.deserializeAttachment() as Connection | undefined;
+    const waiting = sockets[0] ? connectionOf(sockets[0]) : undefined;
     if (
       sockets.length !== 1 ||
       waiting?.role !== "browser" ||
@@ -247,7 +255,7 @@ export class AccountRelay extends DurableObject<Env> {
   }
 
   webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
-    const connection = socket.deserializeAttachment() as Connection;
+    const connection = connectionOf(socket);
     if (
       connection.role === "companion" ||
       typeof message === "string" ||
@@ -275,7 +283,7 @@ export class AccountRelay extends DurableObject<Env> {
   }
 
   private closePeers(socket: WebSocket) {
-    const connection = socket.deserializeAttachment() as Connection;
+    const connection = connectionOf(socket);
     const peers = this.sockets(
       connection.role === "companion" ? connection.generation : connection.tunnelId,
     );

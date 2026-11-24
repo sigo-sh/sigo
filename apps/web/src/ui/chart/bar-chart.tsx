@@ -11,9 +11,7 @@ import {
 } from "recharts";
 
 import { cn } from "../lib/utils.ts";
-import { AXIS_STYLE, CHART_COLORS, GRID_STYLE, TOOLTIP_STYLE } from "./theme.ts";
-
-const DEFAULT_MARGIN = { top: 10, right: 10, bottom: 0, left: 0 };
+import { AXIS_STYLE, CHART_COLORS, GRID_STYLE, TOOLTIP_STYLE, DEFAULT_MARGIN } from "./theme.ts";
 
 interface BarChartProps {
   data: Record<string, unknown>[];

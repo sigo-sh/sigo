@@ -50,3 +50,6 @@ export const TOOLTIP_STYLE = {
   labelStyle: { color: "var(--chart-axis-text)", marginBottom: "4px" },
   cursor: { stroke: "none", fill: "var(--chart-cursor-fill, rgba(255, 255, 255, 0.06))" },
 } as const;
+
+/** 图表默认外边距；模块级常量，默认参数引用稳定。 */
+export const DEFAULT_MARGIN = { top: 10, right: 10, bottom: 0, left: 0 };

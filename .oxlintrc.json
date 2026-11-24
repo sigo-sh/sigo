@@ -53,6 +53,16 @@
     "eslint/no-shadow": "off",
     // 关闭原因：排序对象都是 map/keys 新建的数组，不会改到共享状态；toSorted 在 Hermes 上的支持未统一核实。
     "unicorn/no-array-sort": "off",
+    // 同步回调的 act() 也返回 thenable，测试里按惯例不 await；其余未处理的 Promise 仍报错。
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "allowForKnownSafeCalls": [
+          { "from": "package", "name": "act", "package": "react" },
+          { "from": "package", "name": "act", "package": "@testing-library/react" }
+        ]
+      }
+    ],
     "herdbeat/boundaries": "error",
     "herdbeat/disable-reason": "error",
     "react/exhaustive-deps": "error",
@@ -67,13 +77,22 @@
   },
   "overrides": [
     {
+      // 服务端运行时直接接触网络、存储和 core 回复，断言必须改成 schema 收窄。
+      "files": [
+        "apps/relay/src/**",
+        "apps/companion/src/**",
+        "contexts/*/src/**",
+        "packages/hc-rpc/src/**",
+        "packages/relay-tunnel/src/**"
+      ],
+      "rules": { "typescript/no-unsafe-type-assertion": "error" }
+    },
+    {
       // 测试里用部分对象构造替身和夹具，断言只服务于测试装配；生产代码的外部输入仍须 zod 收窄。
       "files": ["**/*.test.{ts,tsx,mjs}", "**/test/**", "tooling/tests/**", "**/testing/**"],
       "rules": {
         "typescript/no-unsafe-type-assertion": "off",
         "unicorn/consistent-function-scoping": "off",
-        // 同步 act() 也返回 thenable，测试里不需要 await；被测代码仍开启该规则。
-        "typescript/no-floating-promises": "off",
         // 测试按已渲染的元素树取 props 调用，元素不存在时测试本身就失败。
         "eslint/no-unsafe-optional-chaining": "off",
         // 测试读取渲染树的字符串子节点拼接文本。

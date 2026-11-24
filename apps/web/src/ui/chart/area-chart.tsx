@@ -16,9 +16,8 @@ import {
   getAreaGradientStops,
   GRID_STYLE,
   TOOLTIP_STYLE,
+  DEFAULT_MARGIN,
 } from "./theme.ts";
-
-const DEFAULT_MARGIN = { top: 10, right: 10, bottom: 0, left: 0 };
 
 interface AreaSeriesConfig {
   dataKey: string;

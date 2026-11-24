@@ -1,9 +1,13 @@
-import { callCoreDocument, observeCore, openActiveCore, readCoreDirectory } from "@herdbeat/hc-rpc";
+import {
+  callCoreDocument,
+  type Grid,
+  observeCore,
+  openActiveCore,
+  readCoreDirectory,
+} from "@herdbeat/hc-rpc";
 
-export interface CoreGrid {
-  readonly cols: number;
-  readonly rows: number;
-}
+/** PTY 尺寸，直接沿用 hc-rpc 的线上形状。 */
+export type CoreGrid = Grid;
 
 /** 一个 core 上的共享文档读写，返回值沿用 hc-rpc 的线上回复形状。 */
 export interface CoreDocuments {
