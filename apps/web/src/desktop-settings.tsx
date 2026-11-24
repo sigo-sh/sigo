@@ -9,6 +9,7 @@ import {
   type DesktopAccountState,
   type DesktopEnvironments,
 } from "./desktop-workbench.ts";
+import { officialService } from "./service-choice.ts";
 import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
 import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "./use-desktop.ts";
 
@@ -18,6 +19,7 @@ import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "./
 const PROVIDER_NAMES: Partial<Record<AccountProvider, string>> = {
   github: "GitHub",
   google: "Google",
+  apple: "Apple",
 };
 
 type Environment = DesktopEnvironments["environments"][number];
@@ -167,7 +169,8 @@ function SignedInAccount({
         <span className="flex min-w-[200px] flex-1 flex-col gap-0.5">
           <span className="text-[16px] font-semibold">{state.account.name}</span>
           <span className="text-[12px] text-muted-foreground">
-            {provider ? `${provider} 登录` : state.account.email} · {state.server} · 端到端加密
+            {provider ? `${provider} 登录` : state.account.email} ·{" "}
+            {officialService?.host === state.server ? "官方服务器" : state.server} · 端到端加密
           </span>
         </span>
         <Button
