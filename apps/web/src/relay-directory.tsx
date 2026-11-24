@@ -9,6 +9,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  EmptyState,
   Input,
   Label,
 } from "./ui/index.js";
@@ -171,7 +172,7 @@ export function RelayDirectory({ relay }: { relay: URL | undefined }) {
                   ))}
                 </ul>
               ) : (
-                <p>No environments have connected to this account.</p>
+                <EmptyState>No environments have connected to this account.</EmptyState>
               ))}
           </CardContent>
         </Card>

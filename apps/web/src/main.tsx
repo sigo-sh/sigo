@@ -38,6 +38,7 @@ import {
   CardTitle,
   Input,
   Label,
+  Skeleton,
 } from "./ui/index.js";
 import "./styles.css";
 
@@ -152,11 +153,14 @@ function App() {
           </p>
         )}
         {environment.isPending && (
-          <p role="status">
-            {desktopWorkbench
-              ? "Discovering local cores…"
-              : "Checking this browser…"}
-          </p>
+          <div role="status" className="flex items-center gap-3">
+            <Skeleton className="h-4 w-48" />
+            <span className="sr-only">
+              {desktopWorkbench
+                ? "Discovering local cores…"
+                : "Checking this browser…"}
+            </span>
+          </div>
         )}
         {errorText && (
           <Alert variant="destructive">
