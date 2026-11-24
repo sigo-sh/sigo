@@ -1,6 +1,8 @@
 import {
   accessPolicySchema,
   pendingApprovalSchema,
+  readAddDeviceLink,
+  ticketStatusSchema,
   trustedDeviceSchema,
   type AccessPolicy,
 } from "@herdbeat/access/contract";
@@ -23,6 +25,8 @@ interface DesktopWorkbench {
   /** 「我的电脑」；未登录时为 undefined。 */
   environments(): Promise<unknown>;
   devices(request: DesktopDeviceAction): Promise<unknown>;
+  /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
+  addPhone: { start(): Promise<unknown>; status(): Promise<unknown>; stop(): Promise<void> };
   /** 主进程账号状态变化时回调；返回取消订阅。 */
   onAccountChange(listener: () => void): () => void;
   /** 有新设备、新请求或设备操作完成时回调；返回取消订阅。 */
@@ -77,3 +81,16 @@ export type LocalDevices = z.infer<typeof localDevicesSchema>;
 
 /** 设备操作的结果：设备或请求已不存在、已过期时 done 为 false。 */
 export const deviceActionResultSchema = z.object({ done: z.boolean() });
+
+/** 「添加手机」二维码：要画出来的链接（必须是合法的添加设备链接）与毫秒到期时间；未登录时不可用。 */
+export const addPhoneCodeSchema = z.union([
+  z.object({
+    link: z.string().refine((link) => readAddDeviceLink(link) !== undefined),
+    expiresAt: z.number().int(),
+  }),
+  z.object({ unavailable: z.literal("signed_out") }),
+]);
+export type AddPhoneCode = z.infer<typeof addPhoneCodeSchema>;
+
+/** 当前二维码的状态；主进程没有码时为 undefined。 */
+export const addPhoneStatusSchema = ticketStatusSchema.optional();

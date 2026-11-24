@@ -105,6 +105,25 @@ export const MOBILE_SCHEME = "herdbeat";
  */
 export const MOBILE_APP_ORIGIN: string = `${MOBILE_SCHEME}://`;
 
+// ---- 「添加手机」：二维码里的一次性账号登录交接凭据。----
+
+/**
+ * better-auth 下的路径（前面加 ACCOUNT_AUTH_PATH）：桌面凭 Bearer 会话 `issue` 一张 5 分钟、一次性的凭据，
+ * 手机 `redeem` 后得到同一账号的一条新会话（Set-Cookie + set-auth-token），桌面关掉二维码时 `cancel`。
+ */
+export const ADD_DEVICE_LOGIN_PATH = "/add-device-login";
+export const ADD_DEVICE_LOGIN_LIFETIME_MS: number = 5 * 60 * 1000;
+
+/** 登录交接凭据：32 字节随机数的 base64url。 */
+export const addDeviceLoginTokenSchema: z.ZodString = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/** `issue` 的响应：凭据与毫秒到期时间。 */
+export const addDeviceLoginSchema: z.ZodObject<{
+  token: z.ZodString;
+  expiresAt: z.ZodNumber;
+}> = z.object({ token: addDeviceLoginTokenSchema, expiresAt: z.number().int() });
+export type AddDeviceLogin = z.infer<typeof addDeviceLoginSchema>;
+
 // ---- 设备码登录（RFC 8628）：`herdbeat login` 在终端显示短码，用户在 Web 确认页批准。----
 
 /** `herdbeat login` 申请设备码时使用的 client_id；服务只接受它。 */

@@ -18,6 +18,7 @@ import { app, BrowserWindow, ipcMain, protocol, session, type IpcMainInvokeEvent
 import sirv from "sirv";
 
 import { DesktopAccount } from "./account.ts";
+import { AddPhone } from "./add-phone.ts";
 import { CompanionHost } from "./companion-host.ts";
 import { deviceActionSchema } from "./companion-messages.ts";
 import { createTray } from "./tray.ts";
@@ -37,6 +38,11 @@ const accountChannels = {
 const devicesChannels = {
   request: "devices-request",
   changed: "devices-changed",
+} as const;
+const addPhoneChannels = {
+  start: "add-phone-start",
+  status: "add-phone-status",
+  stop: "add-phone-stop",
 } as const;
 
 function isWorkbench(url: string) {
@@ -315,6 +321,21 @@ async function start() {
     return result;
   });
 
+  // 「添加手机」：ticket 由本机 Companion 签发，登录交接凭据由账号服务签发，二维码内容在主进程拼好。
+  const addPhone = new AddPhone(companion, account);
+  ipcMain.handle(addPhoneChannels.start, (event) => {
+    assertWorkbench(event);
+    return addPhone.start();
+  });
+  ipcMain.handle(addPhoneChannels.status, (event) => {
+    assertWorkbench(event);
+    return addPhone.status();
+  });
+  ipcMain.handle(addPhoneChannels.stop, (event) => {
+    assertWorkbench(event);
+    return addPhone.stop();
+  });
+
   function openWindow() {
     const view = new BrowserWindow({
       title: "Herdbeat",
@@ -337,6 +358,8 @@ async function start() {
     view.once("closed", () => {
       lifetime.abort();
       window = undefined;
+      // 窗口关了二维码也就不在屏幕上：作废还没用上的码。
+      void addPhone.stop();
     });
     void view.loadURL(workbenchUrl).catch((error: unknown) => {
       if (!lifetime.signal.aborted) console.error(error);

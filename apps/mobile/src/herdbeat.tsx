@@ -1,3 +1,4 @@
+import { readAddDeviceLink, type AddDeviceCode } from "@herdbeat/access/contract";
 import type { InboxTarget } from "@herdbeat/notifications/contract";
 import {
   addNotificationResponseReceivedListener,
@@ -21,8 +22,10 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { AccountHome } from "./account/account-home.tsx";
+import { AccountHome, type OpenedComputer } from "./account/account-home.tsx";
+import { addThisPhone } from "./account/add-device.ts";
 import { refusalMessages } from "./account/computer-screen.tsx";
+import { PairScreen } from "./account/pair-screen.tsx";
 import { loadServiceChoice } from "./account/service-choice.ts";
 import { ServiceForm } from "./account/service-switch.tsx";
 import { useServiceChoice } from "./account/use-service-choice.ts";
@@ -124,6 +127,23 @@ function MobileScreen() {
   const savingLink = useRef(Promise.resolve());
   const serviceChoice = useServiceChoice();
   const service = serviceChoice.service;
+  /** 扫码页：undefined 表示没打开；code 是系统相机经深链带进来的二维码内容。 */
+  const [pairing, setPairing] = useState<{ code?: AddDeviceCode }>();
+  /** 扫码添加后直接打开的电脑；nonce 让「我的电脑」重新挂载并打开它。 */
+  const [paired, setPaired] = useState<{ computer: OpenedComputer; nonce: number }>();
+
+  /** 登录并连接：二维码属于别的服务时先切过去，再登录、核对公钥、兑换 ticket。 */
+  async function confirmPairing(code: AddDeviceCode) {
+    const target = new URL(code.service);
+    if (service?.origin !== target.origin) serviceChoice.choose(target);
+    await addThisPhone(code, AbortSignal.timeout(60_000));
+    selectLink(undefined);
+    setPairing(undefined);
+    setPaired((current) => ({
+      computer: { id: code.environmentId, name: code.computer },
+      nonce: (current?.nonce ?? 0) + 1,
+    }));
+  }
 
   function selectLink(next: TerminalLink | undefined, viaInbox = false) {
     selected.current = true;
@@ -141,6 +161,13 @@ function MobileScreen() {
   }
 
   function open(input: string, current: URL | undefined = service) {
+    // 系统相机扫到桌面「添加手机」的二维码：打开扫码确认页（服务以二维码为准，确认时再切换）。
+    const code = readAddDeviceLink(input);
+    if (code) {
+      selected.current = true;
+      setPairing({ code });
+      return;
+    }
     // 深链不属于当前服务或不完整时不打开，保持当前页面。
     const parsed = openTerminalLink(input, current);
     if (parsed) selectLink(parsed);
@@ -216,6 +243,15 @@ function MobileScreen() {
       current = false;
     };
   }, [foreground.active, pushResponse]);
+
+  if (pairing)
+    return (
+      <PairScreen
+        initialCode={pairing.code}
+        onClose={() => setPairing(undefined)}
+        onConfirm={confirmPairing}
+      />
+    );
 
   return (
     <SafeAreaView style={styles.root}>
@@ -299,8 +335,10 @@ function MobileScreen() {
           serviceChoice.ready &&
           (service ? (
             <AccountHome
-              key={service.origin}
+              key={`${service.origin}:${paired?.nonce ?? 0}`}
               service={service}
+              initialComputer={paired?.computer}
+              onScan={() => setPairing({})}
               onChangeService={serviceChoice.choose}
               onOpenTerminal={(computer, reference) =>
                 selectLink(terminalLink(service, computer.id, reference))

@@ -4,6 +4,9 @@ import { StyleSheet, View } from "react-native";
 
 import { Button, Callout, FormScrollView, LoadingPanel } from "../ui/index.ts";
 import { ComputersScreen, WelcomeScreen, type Computer } from "./account-screens.tsx";
+
+/** 打开着的电脑：列表里点开的，或扫码添加后直接打开的。 */
+export type OpenedComputer = Pick<Computer, "id" | "name">;
 import { ComputerScreen } from "./computer-screen.tsx";
 import { DeviceConfirmScreen } from "./device-confirm.tsx";
 import { serviceProblemText, ServiceSwitch } from "./service-switch.tsx";
@@ -14,15 +17,21 @@ import { useAccount } from "./use-account.ts";
  */
 export function AccountHome({
   service,
+  initialComputer,
   onOpenTerminal,
   onChangeService,
+  onScan,
 }: {
   service: URL;
-  onOpenTerminal: (computer: Computer, reference: TerminalReference) => void;
+  /** 扫码添加完成后直接打开的那台电脑。 */
+  initialComputer?: OpenedComputer | undefined;
+  onOpenTerminal: (computer: OpenedComputer, reference: TerminalReference) => void;
   onChangeService: (service: URL) => void;
+  /** 欢迎页「扫描电脑上的二维码」。 */
+  onScan: () => void;
 }) {
   const account = useAccount(service);
-  const [computer, setComputer] = useState<Computer>();
+  const [computer, setComputer] = useState<OpenedComputer | undefined>(initialComputer);
   const [confirmingDevice, setConfirmingDevice] = useState(false);
 
   const { state } = account;
@@ -51,6 +60,7 @@ export function AccountHome({
         accountDeleted={account.accountDeleted}
         onSignIn={(provider) => void account.signIn(provider)}
         onChangeService={onChangeService}
+        onScan={onScan}
       />
     );
   if (confirmingDevice)

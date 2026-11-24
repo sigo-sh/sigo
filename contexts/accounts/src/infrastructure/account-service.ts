@@ -31,6 +31,7 @@ import {
   type AccountProvider,
   type ServiceMetadata,
 } from "../contract.ts";
+import { addDeviceLogin } from "./add-device-login.ts";
 import {
   appleClientSecret,
   AppleRevokeFailed,
@@ -261,6 +262,8 @@ function createAuth(
       typedTokens(config),
       // Web 与服务跨源：OAuth 回调先在服务域落 cookie 会话，再用一次性 token 交给 Web 换 Bearer。
       oneTimeToken({ storeToken: "hashed", disableClientRequest: true, expiresIn: 3 }),
+      // 桌面「添加手机」二维码：手机兑换一次性凭据，拿到同一账号的一条新会话。
+      addDeviceLogin(),
       // `herdbeat login`：终端显示短码，用户在独立托管的 Web 确认页批准（RFC 8628）。
       deviceAuthorization({
         verificationUri: deviceVerificationUri(config),

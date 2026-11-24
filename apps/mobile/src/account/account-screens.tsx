@@ -28,7 +28,7 @@ import { ServiceSwitch } from "./service-switch.tsx";
 
 // 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine
 // （「把下载链接发到电脑」缺下载页、右上角设置缺设置页，暂不做；短码确认入口见 device-confirm.tsx）。
-// 扫码（HERD-51）、「先看演示」不在本票。
+// 「扫描电脑上的二维码」进入 pair-screen.tsx（IOSPair）；「先看演示」暂不做。
 
 const PROVIDER_LABELS: Record<AccountProvider, string> = {
   github: "GitHub",
@@ -78,6 +78,7 @@ export function WelcomeScreen({
   accountDeleted,
   onSignIn,
   onChangeService,
+  onScan,
 }: {
   service: URL;
   providers: AccountProvider[];
@@ -86,6 +87,8 @@ export function WelcomeScreen({
   accountDeleted: boolean;
   onSignIn: (provider: AccountProvider) => void;
   onChangeService: (service: URL) => void;
+  /** 「扫描电脑上的二维码」：IOSPair，扫桌面「添加手机」一步登录并连接。 */
+  onScan: () => void;
 }) {
   const colors = useThemeColors();
   // 原生 Apple 登录只对官方服务开放：nonce 由 App 生成，交给别的服务的 identityToken 能被拿去
@@ -126,6 +129,15 @@ export function WelcomeScreen({
             登录没有完成，请重试。
           </Callout>
         )}
+        <Button
+          full
+          variant="link"
+          leftIcon="qr-code-outline"
+          onPress={onScan}
+          testID="scan-computer-code"
+        >
+          扫描电脑上的二维码
+        </Button>
         <ServiceSwitch service={service} onChange={onChangeService} />
       </View>
     </FormScrollView>

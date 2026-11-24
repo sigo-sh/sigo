@@ -9,6 +9,7 @@ import {
   proofSchema,
   purposeSchema,
   revokeDeviceSchema,
+  ticketRedemptionSchema,
 } from "@herdbeat/access/contract";
 import {
   accessSessionCookie,
@@ -118,6 +119,15 @@ export async function handleApi(
         setSession(result.pending.session, SESSION_LIFETIME_SECONDS);
         return send(response, 202, { pending: { expiresAt: result.pending.expiresAt } });
       }
+      setSession(result.session, SESSION_LIFETIME_SECONDS);
+      return send(response, 200, { trusted: true });
+    }
+    case "/api/ticket": {
+      const redemption = ticketRedemptionSchema.safeParse(await readJson(request));
+      if (!redemption.success) return reject(response, 400, "invalid_request");
+      const result = access.redeemTicket(redemption.data);
+      if (typeof result === "string") return reject(response, 403, result);
+      if (session) access.disconnect(session);
       setSession(result.session, SESSION_LIFETIME_SECONDS);
       return send(response, 200, { trusted: true });
     }

@@ -1,7 +1,8 @@
 import { ApprovalBanner, ApprovalPolicyRow, ApprovalRequests } from "./approval-views.tsx";
+import { AddPhoneButton } from "./desktop-add-phone.tsx";
 import { DeviceRow, NewDeviceBanner, NewDeviceNotices } from "./device-views.tsx";
 import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
-import { useLocalDeviceAction, useLocalDevices } from "./use-desktop.ts";
+import { useDesktopAccount, useLocalDeviceAction, useLocalDevices } from "./use-desktop.ts";
 
 // 桌面上的「能访问这台电脑的设备」：DeskDevices 画板的设备一节。数据与操作都在环境本机，
 // 横幅、设备行和「新设备需批准」开关放在同一个框里。
@@ -10,13 +11,17 @@ import { useLocalDeviceAction, useLocalDevices } from "./use-desktop.ts";
 export function DesktopDevices() {
   const devices = useLocalDevices();
   const act = useLocalDeviceAction();
+  const account = useDesktopAccount().data;
   const data = devices.data;
   const unconfirmed = data?.devices.filter(({ confirmed }) => !confirmed) ?? [];
   return (
     <section aria-labelledby="local-devices-heading" className="flex flex-col gap-2.5">
-      <h2 id="local-devices-heading" className="m-0 text-[13px] font-semibold">
-        能访问这台电脑的设备
-      </h2>
+      <div className="flex items-center gap-3">
+        <h2 id="local-devices-heading" className="m-0 flex-1 text-[13px] font-semibold">
+          能访问这台电脑的设备
+        </h2>
+        {account?.kind === "signed_in" && <AddPhoneButton account={account} />}
+      </div>
       {act.isError && (
         <Alert variant="destructive">
           <AlertDescription>

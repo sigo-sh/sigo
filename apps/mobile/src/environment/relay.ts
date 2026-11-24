@@ -38,8 +38,16 @@ async function bearer(service: URL) {
   return token;
 }
 
-export function relayConnection(service: URL, environmentId: string): EnvironmentConnection {
-  let pin: Promise<string> | undefined;
+/**
+ * `knownPin`：已经核对过的环境公钥（扫码时与二维码里的指纹一致），这条连接只用它，不再向账号服务读取。
+ */
+export function relayConnection(
+  service: URL,
+  environmentId: string,
+  knownPin?: string,
+): EnvironmentConnection {
+  let pin: Promise<string> | undefined =
+    knownPin === undefined ? undefined : Promise.resolve(knownPin);
   let credential: { value: Promise<string>; issuedAt: number } | undefined;
   /** 环境在加密响应头里下发的 AccessSession，只留在内存；冷启动后凭设备钥重新连接。 */
   let session: string | null = null;
@@ -115,6 +123,19 @@ export function relayConnectionFor(service: URL, environmentId: string): Environ
     connection = relayConnection(service, environmentId);
     connections.set(key, connection);
   }
+  return connection;
+}
+
+/**
+ * 扫码添加：用与二维码指纹核对过的环境公钥建这台电脑的连接并替换缓存，之后本次运行里打开它都用这把公钥。
+ */
+export function pinnedRelayConnection(
+  service: URL,
+  environmentId: string,
+  pin: string,
+): EnvironmentConnection {
+  const connection = relayConnection(service, environmentId, pin);
+  connections.set(`${service.origin}|${environmentId}`, connection);
   return connection;
 }
 

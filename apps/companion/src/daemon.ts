@@ -1,6 +1,13 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
-import type { AccessPolicy, PendingApproval, TrustedDevice } from "@herdbeat/access/contract";
+import {
+  environmentKeyFingerprint,
+  type AccessPolicy,
+  type PendingApproval,
+  type TicketStatus,
+  type TrustedDevice,
+} from "@herdbeat/access/contract";
 import { Access } from "@herdbeat/access/server";
 import {
   checkAccountLink,
@@ -28,7 +35,7 @@ export interface CompanionOptions {
   /** Expo 推送网关配置，原样交给 Notifications。 */
   pushOrigin?: string;
   pushAccessToken?: string;
-  /** 有新设备接入或新的批准请求时调用（桌面据此刷新「账号与设备」页）。 */
+  /** 有新设备接入、扫码兑换或新的批准请求时调用（桌面据此刷新「账号与设备」页）。 */
   onDevicesChange?(): void;
 }
 
@@ -53,6 +60,22 @@ export interface DeviceOwner {
   setPolicy(policy: AccessPolicy): void;
 }
 
+/** 本机签出的 AddDeviceTicket，连同放进二维码的环境身份。 */
+export interface IssuedTicket {
+  ticket: string;
+  expiresAt: number;
+  environmentId: string;
+  /** 环境公钥指纹（`environmentKeyFingerprint`）。 */
+  fingerprint: string;
+}
+
+/** 「添加手机」：环境本机签发、查看、作废 AddDeviceTicket。 */
+export interface TicketIssuer {
+  issue(): Promise<IssuedTicket>;
+  status(ticket: string): TicketStatus;
+  cancel(ticket: string): void;
+}
+
 export interface Companion {
   /** 实际监听端口。 */
   port: number;
@@ -63,6 +86,7 @@ export interface Companion {
   refreshRelay(): void;
   /** 本机所有者的设备管理。 */
   devices: DeviceOwner;
+  tickets: TicketIssuer;
   /** 停止监听和中继连接；已开始的 API 处理完后关闭本地存储。 */
   stop(): Promise<void>;
 }
@@ -93,6 +117,9 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     },
     onNewDevice(device) {
       console.log(newDeviceNotice(device));
+      options.onDevicesChange?.();
+    },
+    onTicketRedeemed() {
       options.onDevicesChange?.();
     },
     onApprovalRequest(request) {
@@ -221,10 +248,22 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     setPolicy: (policy) => access.setLocalPolicy(policy),
   };
 
+  const tickets: TicketIssuer = {
+    async issue() {
+      const fingerprint = await environmentKeyFingerprint(identity.publicKey, (bytes) =>
+        createHash("sha256").update(bytes).digest(),
+      );
+      return { ...access.issueTicket(), environmentId, fingerprint };
+    },
+    status: (ticket) => access.ticketStatus(ticket),
+    cancel: (ticket) => access.cancelTicket(ticket),
+  };
+
   return {
     port,
     refreshRelay,
     devices,
+    tickets,
     stop() {
       if (!shutdown.signal.aborted) {
         shutdown.abort();

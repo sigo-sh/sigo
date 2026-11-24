@@ -1,6 +1,7 @@
 import {
   accessPolicySchema,
   pendingApprovalSchema,
+  ticketStatusSchema,
   trustedDeviceSchema,
 } from "@herdbeat/access/contract";
 import { z } from "zod";
@@ -28,10 +29,33 @@ export const localDevicesSchema = z.object({
   devices: z.array(trustedDeviceSchema),
 });
 
+const ticketSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/** 「添加手机」：在环境本机签发、查看、作废 AddDeviceTicket。 */
+export const ticketActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("issue") }),
+  z.object({ action: z.enum(["status", "cancel"]), ticket: ticketSchema }),
+]);
+export type TicketAction = z.infer<typeof ticketActionSchema>;
+
+/** ticket 操作的结果：issue 返回 ticket 与放进二维码的环境身份，status 返回状态，cancel 返回 done。 */
+export const ticketResultSchema = z.union([
+  z.object({
+    ticket: ticketSchema,
+    expiresAt: z.number().int(),
+    environmentId: z.string(),
+    fingerprint: z.string(),
+  }),
+  ticketStatusSchema,
+  z.object({ done: z.literal(true) }),
+]);
+export type TicketResult = z.infer<typeof ticketResultSchema>;
+
 /** 主进程 → Companion。 */
 export const hostMessageSchema = z.union([
   z.enum(["refresh-relay", "stop"]),
   z.object({ kind: z.literal("devices"), id: z.number().int(), request: deviceActionSchema }),
+  z.object({ kind: z.literal("tickets"), id: z.number().int(), request: ticketActionSchema }),
 ]);
 export type HostMessage = z.infer<typeof hostMessageSchema>;
 
@@ -46,5 +70,10 @@ export const companionMessageSchema = z.union([
     kind: z.literal("devices"),
     id: z.number().int(),
     result: deviceResultSchema.optional(),
+  }),
+  z.object({
+    kind: z.literal("tickets"),
+    id: z.number().int(),
+    result: ticketResultSchema.optional(),
   }),
 ]);

@@ -1,6 +1,7 @@
 import { expoClient } from "@better-auth/expo/client";
 import {
   ACCOUNT_AUTH_PATH,
+  ADD_DEVICE_LOGIN_PATH,
   APPLE_NATIVE_SIGN_IN_PATH,
   APPLE_REVOKE_FAILED_CODE,
   authErrorSchema,
@@ -94,6 +95,18 @@ export async function signInWithApple(service: URL): Promise<boolean> {
   };
   await client(service).$fetch(APPLE_NATIVE_SIGN_IN_PATH, { method: "POST", body });
   return !!(await readBearer(service));
+}
+
+/**
+ * 扫码登录：兑换「添加手机」二维码里的一次性登录交接凭据，得到同一账号的一条新会话；
+ * 响应里的会话 Set-Cookie 由 expoClient 存下。凭据无效、已用过或已过期时返回 false。
+ */
+export async function signInWithAddDeviceLogin(service: URL, token: string): Promise<boolean> {
+  const { error } = await client(service).$fetch(`${ADD_DEVICE_LOGIN_PATH}/redeem`, {
+    method: "POST",
+    body: { token },
+  });
+  return !error && !!(await readBearer(service));
 }
 
 /** 会话签发超过一天：服务要求重新登录后才能删号。 */

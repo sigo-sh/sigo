@@ -5,11 +5,14 @@
 //
 // 环境变量：HC_SOCKET（隔离 core，必填）、HERDBEAT_STATE_DIR（Companion 状态目录，必填）、
 // MOBILE_SERVICE_PORT（对 App 暴露的端口，默认 8788）、WEB_PORT（Web 静态站端口，默认 8789），给 0 时自动挑空闲端口；
-// MOBILE_SITE_COMPUTER=none（不预先挂电脑，验「还没有电脑」空状态，再在手机上确认 `herdbeat login` 的短码）。App 构建时设
+// MOBILE_SITE_COMPUTER=none（不预先挂电脑，验「还没有电脑」空状态，再在手机上确认 `herdbeat login` 的短码）。
+// 挂了电脑时还会打印一行 `ADD_PHONE herdbeat://add?…`：桌面「添加手机」二维码的同款内容（环境本机签发的 ticket +
+// 替身账号的一次性登录交接），模拟器没有相机时用 `xcrun simctl openurl` 注入；`kill -USR2 <pid>` 再签一张新的。App 构建时设
 // EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN=http://127.0.0.1:<端口>；Android 另需 adb reverse 该端口。
 //
 // 系统浏览器里去 GitHub 授权那一跳由本脚本的前置代理改写：服务把浏览器送去 github.com 授权页时，
 // 直接改成带授权码的回调，相当于用户在 GitHub 点了「授权」。其余请求和 WebSocket 原样转给 Worker。
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { connect, createServer as createTcpServer } from "node:net";
@@ -18,6 +21,8 @@ import { fileURLToPath } from "node:url";
 
 import { fakeGitHub, GITHUB_AUTHORIZE_URL } from "../../apps/relay/test/fake-github.ts";
 import { CookieJar, startService } from "../../apps/relay/test/service.ts";
+import { Access } from "../../contexts/access/src/application/access.ts";
+import { addDeviceLink } from "../../contexts/access/src/contract.ts";
 import { runCompanion, runLogin } from "./companion-fixture.ts";
 
 const MOBILE_ORIGIN = "herdbeat://";
@@ -196,6 +201,42 @@ async function linkComputer() {
   await companion.origin;
   console.log(`READY service=${front} web=${webEntry()} companion=${await companion.origin}`);
   stopCompanion = () => companion.stop();
+  await printAddPhoneLink(bearer);
+  process.on("SIGUSR2", () => void printAddPhoneLink(bearer));
+}
+
+/** 桌面「添加手机」二维码的同款内容：本机签 ticket，替身账号签一次性登录交接。 */
+async function printAddPhoneLink(bearer: string) {
+  const authorization = { Authorization: `Bearer ${bearer}` };
+  const listed = (await (
+    await fetch(`${front}/v1/account/environments`, { headers: authorization })
+  ).json()) as { environments: { id: string; name: string; publicKey: string }[] };
+  const [computer] = listed.environments;
+  if (!computer) throw new Error("Missing linked computer.");
+  const login = (await (
+    await fetch(`${front}/api/auth/add-device-login/issue`, {
+      method: "POST",
+      headers: { ...authorization, "Content-Type": "application/json" },
+      body: "{}",
+    })
+  ).json()) as { token: string };
+  const access = new Access(stateDir);
+  const { ticket } = access.issueTicket();
+  access.close();
+  const link = addDeviceLink({
+    service: front,
+    environmentId: computer.id,
+    fingerprint: createHash("sha256")
+      .update(Buffer.from(computer.publicKey, "base64url"))
+      .digest("base64url"),
+    ticket,
+    login: login.token,
+    account: "Ada Lovelace",
+    provider: "github",
+    computer: computer.name.slice(0, 64),
+    computers: listed.environments.length,
+  });
+  console.log(`ADD_PHONE ${link}`);
 }
 
 async function stop() {

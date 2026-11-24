@@ -2,9 +2,13 @@ import { utilityProcess, type UtilityProcess } from "electron";
 
 import {
   companionMessageSchema,
+  deviceResultSchema,
+  ticketResultSchema,
   type DeviceAction,
   type DeviceResult,
   type HostMessage,
+  type TicketAction,
+  type TicketResult,
 } from "./companion-messages.ts";
 
 const STOP_TIMEOUT_MS = 5_000;
@@ -22,7 +26,7 @@ export class CompanionHost {
   #restartDelay = 1_000;
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
   #nextRequest = 1;
-  readonly #requests = new Map<number, (result: DeviceResult | undefined) => void>();
+  readonly #requests = new Map<number, (result: DeviceResult | TicketResult | undefined) => void>();
   readonly #onDevicesChange: () => void;
 
   constructor(entry: string, options: { onDevicesChange: () => void }) {
@@ -64,18 +68,32 @@ export class CompanionHost {
    * 请 Companion 在环境本机执行设备操作。Companion 未运行、超时或本地存储出错时抛错；
    * 结果未知的操作不自动重试。
    */
-  devices(request: DeviceAction): Promise<DeviceResult> {
+  async devices(request: DeviceAction): Promise<DeviceResult> {
+    return deviceResultSchema.parse(
+      await this.#request((id) => ({ kind: "devices", id, request })),
+    );
+  }
+
+  /** 请 Companion 在环境本机签发、查看或作废 AddDeviceTicket；失败方式同 devices()。 */
+  async tickets(request: TicketAction): Promise<TicketResult> {
+    return ticketResultSchema.parse(
+      await this.#request((id) => ({ kind: "tickets", id, request })),
+    );
+  }
+
+  // 应答按 id 配对；调用方再按各自的结果 schema 收窄。
+  #request(message: (id: number) => HostMessage): Promise<DeviceResult | TicketResult> {
     const id = this.#nextRequest++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => settle(undefined), DEVICE_REQUEST_TIMEOUT_MS);
-      const settle = (result: DeviceResult | undefined) => {
+      const settle = (result: DeviceResult | TicketResult | undefined) => {
         clearTimeout(timer);
         this.#requests.delete(id);
         if (result) resolve(result);
-        else reject(new Error("Companion device request failed."));
+        else reject(new Error("Companion request failed."));
       };
       this.#requests.set(id, settle);
-      if (!this.#post({ kind: "devices", id, request })) settle(undefined);
+      if (!this.#post(message(id))) settle(undefined);
     });
   }
 

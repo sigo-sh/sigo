@@ -35,7 +35,7 @@ function ago(at: number, now: number) {
 }
 
 function describe(device: Omit<TrustedDevice, "online">, now: number) {
-  const via = "账号登录";
+  const via = device.addedVia === "ticket" ? "扫码添加" : "账号登录";
   return [
     device.id.slice(0, SHORT_ID),
     device.name ?? "未命名设备",

@@ -5,11 +5,17 @@ import { startCompanion, type Companion } from "@herdbeat/companion/daemon";
 import { discoverLocalCoreSockets } from "@herdbeat/environment/server";
 import { readRelayOrigin } from "@herdbeat/relay/contract";
 
-import { hostMessageSchema, type DeviceAction, type DeviceResult } from "./companion-messages.ts";
+import {
+  hostMessageSchema,
+  type DeviceAction,
+  type DeviceResult,
+  type TicketAction,
+  type TicketResult,
+} from "./companion-messages.ts";
 
 // 桌面托管的 Companion：在 Electron utility process 里运行，关窗后继续在线，退出 App 时由主进程要求停止。
 // core 每次连接前重新发现，和桌面工作台看到的是同一组本机 core。
-// 「账号与设备」页的设备操作由主进程转来，在这里直接改本机 Access（不经云端）。
+// 「账号与设备」页的设备操作和「添加手机」的 ticket 由主进程转来，在这里直接改本机 Access（不经云端）。
 
 function post(message: unknown) {
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron ParentPort 不是 window.postMessage，没有 targetOrigin 参数。
@@ -38,6 +44,21 @@ function runDeviceAction({ devices }: Companion, request: DeviceAction): DeviceR
   }
 }
 
+async function runTicketAction(
+  { tickets }: Companion,
+  request: TicketAction,
+): Promise<TicketResult> {
+  switch (request.action) {
+    case "issue":
+      return tickets.issue();
+    case "status":
+      return tickets.status(request.ticket);
+    case "cancel":
+      tickets.cancel(request.ticket);
+      return { done: true };
+  }
+}
+
 process.parentPort.on("message", ({ data }: { data: unknown }) => {
   const message = hostMessageSchema.safeParse(data);
   if (!message.success) return;
@@ -46,7 +67,16 @@ process.parentPort.on("message", ({ data }: { data: unknown }) => {
     void companion.stop().then(() => {
       process.exit(0);
     });
-  else {
+  else if (message.data.kind === "tickets") {
+    const { id, request } = message.data;
+    runTicketAction(companion, request).then(
+      (result) => post({ kind: "tickets", id, result }),
+      (error: unknown) => {
+        console.error(error);
+        post({ kind: "tickets", id });
+      },
+    );
+  } else {
     const { id, request } = message.data;
     try {
       post({ kind: "devices", id, result: runDeviceAction(companion, request) });

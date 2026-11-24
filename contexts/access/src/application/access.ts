@@ -8,6 +8,9 @@ import type {
   PendingApproval,
   ProofPurpose,
   TrustedDevice,
+  TicketRedemption,
+  TicketRejection,
+  TicketStatus,
   TrustedDevices,
 } from "../contract.ts";
 import { grantKeyId, verifyBootstrapGrant } from "../domain/bootstrap-grant.ts";
@@ -25,11 +28,11 @@ interface Challenge {
   session: string | undefined;
 }
 
-type SessionPurpose = Exclude<ProofPurpose, "grant" | "connect">;
+type SessionPurpose = Exclude<ProofPurpose, "grant" | "connect" | "ticket">;
 type DeviceAdminPurpose = "devices" | "confirm" | "revoke" | "policy" | "approve" | "deny";
 
 export function isSessionPurpose(purpose: ProofPurpose): purpose is SessionPurpose {
-  return purpose !== "grant" && purpose !== "connect";
+  return purpose !== "grant" && purpose !== "connect" && purpose !== "ticket";
 }
 
 /** 环境当前所链接的服务与账号（`herdbeat login` 写下）；没挂账号或已解除时为 undefined。 */
@@ -52,6 +55,8 @@ export interface AccessOptions {
   linkedAccount: () => LinkedAccount | undefined;
   /** 新设备首次经账号接入后调用（事务已提交），环境本机据此提示。 */
   onNewDevice?: (device: NewDevice) => void;
+  /** 扫码的设备兑换了 AddDeviceTicket 后调用（事务已提交），桌面据此显示「已连接」。 */
+  onTicketRedeemed?: () => void;
   /** 「新设备需批准」时新设备发来请求后调用（事务已提交），环境本机据此提示核对码。 */
   onApprovalRequest?: (request: PendingApproval) => void;
 }
@@ -143,6 +148,33 @@ export class Access {
     }
     if (result.newDevice) this.#options.onNewDevice?.({ id: deviceId, label: redemption.device });
     return { session: result.session };
+  }
+
+  /** 环境本机签发 AddDeviceTicket（「添加手机」二维码）。 */
+  issueTicket(): { ticket: string; expiresAt: number } {
+    return this.#store.issueTicket();
+  }
+
+  /**
+   * 兑换 AddDeviceTicket：先消费 `ticket` 用途的挑战，再在一个事务里消费 ticket、建受信设备与 AccessSession。
+   * 扫码时所有者就在电脑前，所以等同已批准，不看 AccessPolicy、不走核对码。
+   */
+  redeemTicket(redemption: TicketRedemption): { session: string } | TicketRejection {
+    const deviceId = this.#verify("ticket", redemption);
+    if (!deviceId) return "invalid_ticket";
+    const result = this.#store.redeemTicket(redemption.ticket, deviceId, redemption.device);
+    if (result === "invalid") return "invalid_ticket";
+    if (result === "revoked") return "device_revoked";
+    this.#options?.onTicketRedeemed?.();
+    return result;
+  }
+
+  ticketStatus(ticket: string): TicketStatus {
+    return this.#store.ticketStatus(ticket);
+  }
+
+  cancelTicket(ticket: string): void {
+    this.#store.cancelTicket(ticket);
   }
 
   /** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态。 */

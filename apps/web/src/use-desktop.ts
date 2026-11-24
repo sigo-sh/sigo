@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import {
+  addPhoneCodeSchema,
+  addPhoneStatusSchema,
   desktopAccountSchema,
   desktopEnvironmentsSchema,
   desktopWorkbench,
@@ -108,4 +110,64 @@ export function useLocalDeviceAction() {
     mutationFn: runDeviceAction,
     onSettled: () => queryClient.invalidateQueries({ queryKey: devicesKey }),
   });
+}
+
+const addPhoneKey = ["desktop-add-phone"] as const;
+/** 等待扫码时多久查一次这张码有没有被兑换（Companion 也会推送设备变化）。 */
+const ADD_PHONE_STATUS_MS = 2_000;
+
+async function startAddPhone() {
+  const code = addPhoneCodeSchema.safeParse(await desktopWorkbench?.addPhone.start());
+  if (!code.success) throw new Error("Invalid add-phone code.");
+  return code.data;
+}
+
+async function readAddPhoneStatus() {
+  const status = addPhoneStatusSchema.safeParse(await desktopWorkbench?.addPhone.status());
+  if (!status.success) throw new Error("Invalid add-phone status.");
+  return status.data ?? null;
+}
+
+/**
+ * 「添加手机」对话框打开期间的二维码：打开时签一张码，`attempt` 变化（过期刷新、再添加一台）时换新码，
+ * 关掉时由调用方 stop。码本身不缓存、不重试：每张都是一次性的。
+ */
+export function useAddPhoneCode(attempt: number) {
+  return useQuery({
+    queryKey: [...addPhoneKey, "code", attempt],
+    queryFn: startAddPhone,
+    enabled: Boolean(desktopWorkbench),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** 当前二维码的状态：等待中轮询，兑换后（「已连接」）或过期后停止。 */
+export function useAddPhoneStatus(attempt: number, enabled: boolean) {
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      desktopWorkbench?.onDevicesChange(() => {
+        void queryClient.invalidateQueries({ queryKey: [...addPhoneKey, "status"] });
+      }),
+    [queryClient],
+  );
+  return useQuery({
+    queryKey: [...addPhoneKey, "status", attempt],
+    queryFn: readAddPhoneStatus,
+    enabled: enabled && Boolean(desktopWorkbench),
+    retry: false,
+    gcTime: 0,
+    refetchInterval: (query) =>
+      query.state.data?.state === "waiting" || query.state.data === undefined
+        ? ADD_PHONE_STATUS_MS
+        : false,
+  });
+}
+
+/** 关掉对话框：作废还没被兑换的码。 */
+export function stopAddPhone(): void {
+  void desktopWorkbench?.addPhone.stop();
 }

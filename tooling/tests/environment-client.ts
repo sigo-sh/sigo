@@ -80,6 +80,16 @@ export async function createDevice() {
   const key = { kty: "EC" as const, crv: "P-256" as const, x: jwk.x ?? "", y: jwk.y ?? "" };
   return {
     key,
+    /** 用设备私钥签任意消息（P1363），给按协议自己拼证明的客户端（如扫码流程）用。 */
+    async sign(message: Uint8Array) {
+      return new Uint8Array(
+        await crypto.subtle.sign(
+          { name: "ECDSA", hash: "SHA-256" },
+          keys.privateKey,
+          new Uint8Array(message),
+        ),
+      );
+    },
     /** 设备证明：签 `Herdbeat device proof v1\n<用途>\n<挑战>`（P1363）。 */
     async prove(purpose: string, challenge: string) {
       const signature = await crypto.subtle.sign(

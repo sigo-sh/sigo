@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 
 import {
   ACCOUNT_AUTH_PATH,
+  ADD_DEVICE_LOGIN_PATH,
+  addDeviceLoginSchema,
   accountProviderSchema,
   DESKTOP_PROTOCOL,
   DESKTOP_SIGN_IN_PATH,
@@ -14,6 +16,7 @@ import {
   SERVICE_METADATA_PATH,
   serviceMetadataSchema,
   type AccountProvider,
+  type AddDeviceLogin,
 } from "@herdbeat/accounts/contract";
 import {
   linkEnvironmentToAccount,
@@ -210,6 +213,66 @@ export class DesktopAccount {
         Object.assign(environment, { self: environment.id === this.#options.environmentId }),
       ),
     };
+  }
+
+  /** 已登录且这台电脑已挂到该账号时，放进「添加手机」二维码的账号信息。 */
+  addDeviceAccount():
+    | { service: URL; name: string; provider: AccountProvider | undefined }
+    | undefined {
+    const { service } = this.#options;
+    const session = this.#session;
+    if (!service || !session) return;
+    if ((this.#link ?? this.#storedLink()).outcome !== "linked") return;
+    return {
+      service,
+      name: session.account.name.trim() || session.account.email,
+      provider: session.provider,
+    };
+  }
+
+  /**
+   * 「添加手机」：凭账号会话请服务签一张一次性登录交接凭据（5 分钟）。未登录返回 undefined；
+   * 会话已失效时清掉本地会话回到未登录。
+   */
+  async issueAddDeviceLogin(): Promise<AddDeviceLogin | undefined> {
+    const { service } = this.#options;
+    const session = this.#session;
+    if (!service || !session) return;
+    const response = await fetch(
+      new URL(ACCOUNT_AUTH_PATH + ADD_DEVICE_LOGIN_PATH + "/issue", service),
+      {
+        method: "POST",
+        redirect: "error",
+        headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+    );
+    if (response.status === 401) {
+      if (this.#session === session) this.#forgetSession();
+      return;
+    }
+    const body = addDeviceLoginSchema.safeParse(await response.json().catch(() => undefined));
+    if (!response.ok || !body.success) throw new Error("Add-device login unavailable.");
+    return body.data;
+  }
+
+  /** 关掉二维码或换新码时作废没用上的登录交接凭据（尽力而为，凭据 5 分钟后也会自然失效）。 */
+  async cancelAddDeviceLogin(token: string): Promise<void> {
+    const { service } = this.#options;
+    const session = this.#session;
+    if (!service || !session) return;
+    try {
+      await fetch(new URL(ACCOUNT_AUTH_PATH + ADD_DEVICE_LOGIN_PATH + "/cancel", service), {
+        method: "POST",
+        redirect: "error",
+        headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error: unknown) {
+      console.error(error);
+    }
   }
 
   /**
