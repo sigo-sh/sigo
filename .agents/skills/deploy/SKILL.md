@@ -1,0 +1,213 @@
+---
+name: deploy
+description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HTTPS 托管/Cloudflare，并做部署后核验与回退。触发场景：大佬明确要求上线或更新 Web 站点/中继、配置 HERDBEAT_WEB_ORIGIN 或 HERDBEAT_ACCOUNTS、设置 connector/discovery 密钥、排查「跨网连不上/403/401/426」、准备回退到上一版，或核对当前仓库到底具备哪些部署前置条件。仅覆盖 Web 与 Relay；Companion、桌面、手机打包和 core 运维不在本 skill。
+---
+
+# /deploy — Web 与 Relay 上线、核验、回退
+
+事实源是 `README.md`「浏览器跨网连接」、`apps/web`、`apps/relay`、`contexts/relay`、`packages/relay-tunnel`。本 skill 只补部署操作与判据，不重复跨网协议细节。
+
+## 硬约束
+
+- **默认不执行任何远端动作。** 只有大佬在本轮对话里明确说「部署 / 上线 / 回退」才动远端；否则只跑本地检查并报告缺口。
+- 密钥由大佬持有。不生成、不读取、不回显、不写进对话、日志、提交或构建产物；secrets 文件放在仓库外，权限 `600`。
+- 仓库里**没有**部署工作流、环境或发布密钥。CI 只有 `.github/workflows/ci.yml` 跑 `pnpm check`，通过不等于已上线。
+- 外部服务一步都不可本地证明。未实测的步骤按 `docs/agents/acceptance.md` 写成「未验证 + 缺口 + 下一步」。
+
+## 事实地图
+
+| 面 | 事实 |
+|---|---|
+| Web | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`，**无构建期环境变量**；中继地址来自页面 URL 参数 `?relay=<origin>`，同一份产物可对接任意中继 |
+| Web 入口 | `index.html` 用绝对路径 `/assets/…` ⇒ 必须部署在 origin 根路径，不能挂子目录 |
+| 路由 | 工作台状态全在 query/hash（`?relay=`、`?remote=`、`?view=devices`、`#pin=`），没有 history 路由 ⇒ 不需要 SPA 深链重写 |
+| Relay | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false` |
+| DO | 绑定 `ACCOUNT_RELAY` → `AccountRelay`，迁移 `v1` / `new_sqlite_classes` |
+| Relay 配置 | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里 |
+| Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）和 secret `HERDBEAT_ACCOUNTS`（账号 → `{discovery, connector}` 两把 43 位 base64url 密钥） |
+| 代码内置上限 | 每账号最多 32 个环境（`MAX_ENVIRONMENTS`）、每环境 64 条隧道（`MAX_TUNNELS`）；没有 CF 限流/WAF 配置 |
+
+`readAccounts` 对格式极其严格：账号名 `^[a-zA-Z0-9_-]{1,64}$`，两把密钥各 43 位 base64url、互不相同、跨账号也不重复；任一条件不满足，请求直接 500，不会降级成 401。
+
+## 前置核对（本地，先跑）
+
+```sh
+node --version                  # .nvmrc 要求 24；本机 26 已能构建与跑测试
+pnpm install --frozen-lockfile
+pnpm build                      # 必须整仓构建，不能只建单个包
+git status --porcelain          # 空 = 发布的是已提交内容
+pnpm exec playwright install chromium   # 首次跑浏览器验收
+pnpm check                      # CI 同款门
+```
+
+**为什么必须整仓 `pnpm build`**：`apps/web` 和 `apps/relay` 通过 `exports` 指向 `contexts/relay`、`packages/*` 的 `dist`。只跑 `pnpm --filter @herdbeat/web build` 会报 `Rollup failed to resolve import "@herdbeat/terminals/contract"`；只跑 relay 的 wrangler 会报 `Could not resolve "@herdbeat/relay/contract"`。这不是配置坏了。
+
+## Web 部署
+
+1. 本地构建并核对产物：
+
+   ```sh
+   pnpm build
+   test -f apps/web/dist/index.html
+   ls apps/web/dist/assets/*.wasm
+   grep -o '/assets/[^"]*' apps/web/dist/index.html | head
+   ```
+
+2. 静态站点的前置条件（缺一即不可用）：
+
+   - **HTTPS origin**。设备密钥用 `crypto.subtle` + IndexedDB，终端 Wasm 也要求 secure context；`http://127.0.0.1` 只在本地 Companion 场景被豁免。
+   - **origin 独立于中继**。Companion 启动时强制 `HERDBEAT_RELAY_ORIGIN !== HERDBEAT_WEB_ORIGIN`（否则直接抛错）。
+   - **发布权限由站点所有者控制**，不与 Relay 共用一套凭据。
+   - 根路径托管 `apps/web/dist`，`/assets/*.js` 返回 JavaScript、`/assets/*.wasm` 原样返回二进制（`fetch` + `WebAssembly.compile`，不依赖 `application/wasm`，但不要被 SPA 回退成 HTML）。
+   - 响应头 `Referrer-Policy: no-referrer`。邀请码、`#pin=` 片段和查询参数都带敏感值。
+   - 如配置 CSP，至少要保留：
+
+     ```
+     default-src 'self';
+     script-src 'self' 'wasm-unsafe-eval';
+     connect-src 'self' https://<relay> wss://<relay>;
+     base-uri 'none'; frame-ancestors 'none'
+     ```
+
+     `'wasm-unsafe-eval'` 给终端 Wasm；`connect-src` 必须同时保留 `'self'`，否则页面自身拉取 `ghostty-vt-*.wasm`（走 `fetch`，受 `connect-src` 管）会被拦；中继的 HTTPS 与 WSS 两个 scheme 都要列。
+
+3. 上传 `apps/web/dist` 到站点根路径。仓库里没有 `_headers`/`_redirects` 或任何上传脚本，header 与发布方式由托管平台配置；不要把密钥或 `.env*` 放进产物目录。
+
+4. 没有可用站点时不要临时找公共托管凑数：跨网工作台会接收账号密钥和终端画面。
+
+## Relay 部署
+
+前置（外部，全部未验证）：Cloudflare 账号 + 已 `wrangler login`（或 `CLOUDFLARE_API_TOKEN`）、`herdbeat-relay` 这个名字的归属、Web 站点已确定 HTTPS origin、大佬已生成两把密钥并放在仓库外。
+
+1. 准备 `HERDBEAT_WEB_ORIGIN`：就是 Web 站点的 origin，不带路径、查询或末尾斜杠（对照 `readRelayOrigin` 的校验）。**它同时决定 CORS 和 Origin 闸**，配错的表现是浏览器端 403，`curl` 不带 `Origin` 时也是 403。
+
+2. 准备 secrets 文件（仓库外，`chmod 600`）。`HERDBEAT_ACCOUNTS` 是一行压缩 JSON：
+
+   ```json
+   {"owner":{"discovery":"<浏览器使用>","connector":"<Companion 使用>"}}
+   ```
+
+   ```sh
+   # 生成一把 32 字节无填充 base64url 密钥；输出即密钥，别贴进对话
+   node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+   ```
+
+   写进 `/abs/outside/repo/relay-secrets.env`：
+
+   ```
+   HERDBEAT_ACCOUNTS='{"owner":{"discovery":"…","connector":"…"}}'
+   ```
+
+3. 从仓库根部署（先 `pnpm build`）：
+
+   ```sh
+   pnpm --filter @herdbeat/relay-worker exec wrangler deploy \
+     --var HERDBEAT_WEB_ORIGIN:https://workbench.example.com \
+     --secrets-file /abs/outside/repo/relay-secrets.env
+   ```
+
+   - `--secrets-file` 是**追加**语义：文件里没有的旧 secret 不会被删。轮换密钥要显式覆盖同名 secret，并同步改 Companion。
+   - `--var` 只对本次部署生效。wrangler 部署时默认删掉配置里没有的明文变量，所以**每次部署都要带 `--var`**，或把它写进 `wrangler.jsonc` 的 `vars`；在 dashboard 手改明文变量会被下次部署静默覆盖。
+   - 部署输出会打印 `Current Version ID` 与实际绑定，逐条核对 `ACCOUNT_RELAY`。**别把 secret 值贴进报告**。
+
+4. DO 迁移：首次部署由配置里的 `v1`（`new_sqlite_classes: ["AccountRelay"]`）创建 SQLite 类。之后**改类名或存储后端必须新增迁移 tag**；把本地迁移列表改回旧状态再部署会被 wrangler 以「远端有未知迁移」拒绝（Cloudflare 侧行为，未实测）。迁移只前进，不能用回退撤销。
+
+5. 域名：`wrangler.jsonc` 没有 `routes`，部署只发布 `*.workers.dev` 地址。要让 Companion 用自有域名，需在 Cloudflare 侧单独绑定（未验证）；绑前先确认 Web origin 与中继 origin 不同且都已启用 HTTPS。
+
+## 本地可验证检查（本 skill 的完成判据）
+
+```sh
+pnpm build
+pnpm --filter @herdbeat/relay-worker exec wrangler deploy \
+  --dry-run --outdir "$(mktemp -d)" \
+  --var HERDBEAT_WEB_ORIGIN:https://workbench.example.com
+pnpm exec playwright test --config tooling/tests/playwright.config.ts -g "跨网浏览器"
+pnpm check
+```
+
+判据：
+
+- `pnpm build` 通过，且 `apps/web/dist/index.html`、`apps/web/dist/assets/*.wasm` 存在。
+- wrangler dry-run 打印 `env.ACCOUNT_RELAY (AccountRelay)` 与 `env.HERDBEAT_WEB_ORIGIN`，且不需要账号凭据。**dry-run 不校验 secret 是否存在，也不应用 DO 迁移**，别拿它当部署成功。
+- Playwright「跨网浏览器经独立中继观察、恢复并失去被撤销的访问」1 passed：它用 miniflare 跑真实 `apps/relay/dist` + DO + `apps/web/dist` 静态资源，覆盖 discovery、密钥校验、隧道、重连和撤销。默认 core 是协议夹具；设 `HERDBEAT_TEST_HC="$(command -v hc)"` 才验证真实 core，报告中要区分。
+- `pnpm check` 全绿。
+
+响应断言也可脱离浏览器核对；下表是本地 miniflare 实测（`$WEB=https://<web>`、`$RELAY=https://<relay>`，密钥从文件读，不回显）：
+
+| 请求 | 期望 |
+|---|---|
+| `GET $RELAY/v1/environments`（无 `Origin`） | 403 |
+| 同上 + `Origin: $WEB`（无密钥） | 401，含 `Access-Control-Allow-Origin: $WEB` 与 `Cache-Control: no-store` |
+| 同上 + `Origin: https://evil.example` | 403（Origin 闸生效，不是 CORS 报错） |
+| 同上 + `Origin: $WEB` + `Authorization: Bearer <connector>` | 401（connector 只给 Companion，不能列环境） |
+| 同上 + `Origin: $WEB` + `Authorization: Bearer <discovery>` | 200 JSON 数组（首次为空 `[]`） |
+| `OPTIONS $RELAY/v1/environments`（`Origin: $WEB`，请求方法是 GET、请求头 Authorization） | 204 + ACAO |
+| `GET $RELAY/` | 404 |
+| `POST $RELAY/v1/environments`（无密钥） | **401**（密钥检查先于方法检查，不是 405） |
+| `GET $RELAY/v1/environments/<uuid>/browser`（非 WebSocket 升级） | 426 |
+
+## 部署后核验（外部，需大佬授权与真实资源）
+
+Web：
+
+```sh
+W=https://workbench.example.com
+curl -sS -m 20 -o /dev/null -w "root=%{http_code}\n" "$W/"
+curl -sS -m 20 -D - -o /dev/null "$W/" | grep -i referrer-policy
+asset=$(curl -sS -m 20 "$W/" | grep -o '/assets/[^"]*\.js' | head -1)
+curl -sS -m 20 -o /dev/null -w "asset=%{http_code} type=%{content_type}\n" "$W$asset"
+```
+
+- `root=200`、`referrer-policy: no-referrer`、asset 为 JavaScript 且 200。
+- 浏览器打开 `$W/`：能输入 cloud account key；控制台无 CSP/CORS 报错；Enter environment 后终端画面能渲染（Wasm 加载成功）。
+
+Relay：
+
+```sh
+R=https://<relay>
+curl -sS -m 20 -o /dev/null -w "no-origin=%{http_code}\n" "$R/v1/environments"      # 403
+curl -sS -m 20 -o /dev/null -w "web-origin=%{http_code}\n" -H "Origin: $W" "$R/v1/environments"   # 401
+```
+
+- 带 discovery 密钥的真实请求返回 200 和当前环境列表；Companion 上线后 `online: true` 出现。
+- 端到端：Companion 设 `HERDBEAT_RELAY_ORIGIN=$R`、`HERDBEAT_WEB_ORIGIN=$W`、`HERDBEAT_RELAY_CONNECTOR_KEY=<connector>`，`pnpm --silent relay-link` 产出 `$W/?relay=…&remote=…#pin=…`，浏览器输入 discovery 密钥、配对、看到终端；重启中继后 Companion 自动重连、浏览器 **Reconnect viewer** 恢复；撤销设备后该设备会话关闭。
+- 中继查不到环境（`online: false`）先看 Companion 日志里的连接错误，再看 Origin 闸（403）、密钥（401）、Worker 是否换了 URL。
+
+## 回退
+
+Web（无版本机制，靠产物）：
+
+1. 回到上一版提交，`pnpm install --frozen-lockfile && pnpm build`，重新上传 `apps/web/dist`。
+2. 若托管平台有版本/回滚能力，优先用它；仓库不保存历史产物，删掉 `dist` 后必须能重建。
+3. 页面按 origin 缓存设备密钥与 sessionStorage 的账号密钥；同一 origin 回退到旧代码不影响已配对设备（协议未变时）。
+
+Relay：
+
+```sh
+pnpm --filter @herdbeat/relay-worker exec wrangler deployments list
+pnpm --filter @herdbeat/relay-worker exec wrangler versions list
+pnpm --filter @herdbeat/relay-worker exec wrangler rollback <version-id> -m "回退原因"
+```
+
+- 回退只换 Worker 版本，**不撤销 DO 存储与迁移**；回退前确认旧版本能读当前存储布局（本仓库只有 `v1`，改过迁移就不能靠回退解决）。
+- 回退后再跑一次上面的 curl 矩阵和 `wrangler versions view <version-id>`，核对 `HERDBEAT_WEB_ORIGIN` 是否随版本变化；secret 不随版本回退。
+- 删除 Worker 不会自动清空 DO 存储；彻底下线前按 Cloudflare 侧实际保留策略处理（未验证）。
+- 轮换 connector 密钥后必须重启 Companion 并重建 `relay-link`；轮换 discovery 密钥会让已持有旧密钥的浏览器立即 401。
+
+## 缺失的外部前置（当前仓库无法自证）
+
+1. Cloudflare 账号、`wrangler login`/API token、`herdbeat-relay` 名称归属与配额。仓库只有 pinned wrangler 版本。
+2. 中继的 HTTPS 域名 / workers.dev 子域；`wrangler.jsonc` 无 `routes`，绑定在仓库外。
+3. Web 静态托管账号、HTTPS 证书、根路径部署方式、自定义响应头能力（`_headers` 之类在仓库中不存在）。
+4. 两个互相独立的 origin 及其各自发布权限；Companion 会在启动时拒绝同源配置。
+5. `HERDBEAT_ACCOUNTS` 的两把密钥：由大佬生成保管，仓库与测试只使用临时夹具。
+6. 部署自动化：无 deploy workflow、无环境、无 CI secret、无版本元数据/健康端点；只能手动部署与人工核验。
+7. 观测与防护：`send_metrics: false`，无 Logpush/Sentry/告警，无限流；并发上限只在代码里。
+8. 非生产环境：没有 staging/mainnet 分层，同一条命令只影响一个 Worker。首次上线前先在无关账号或 `*.workers.dev` 上冒烟。
+9. 真机/真实浏览器跨网验收：需真实中继 + 真实 Web origin + 真实 Companion + core，本 skill 只做了本地 miniflare 与协议夹具验证。
+
+## 完成判据
+
+- 本地四项检查全绿，且报告写清哪些是夹具验证。
+- 若已授权部署：贴出 `Current Version ID`、Web/Relay 的 HTTPS origin、curl 矩阵结果与浏览器端到端结论；任一项缺失即未完成。
+- 未验证项逐条列出，不把「curl 401/403 符合预期」写成「跨网已可用」。
