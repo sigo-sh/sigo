@@ -130,7 +130,7 @@ export const environmentLinks: SQLiteTableWithColumns<{
     // accounts context 落地后补外键；现在先存账号标识文本。
     accountId: text("account_id").notNull(),
     publicKey: text("public_key").notNull(),
-    // 「我的电脑」里显示的名字，由环境登记时上报（主机名）；旧的 HERDBEAT_ACCOUNTS 链接为空。
+    // 「我的电脑」里显示的名字，由环境登记时上报（主机名）；更早登记的行可能为空。
     name: text("name"),
     linkedAt: integer("linked_at", { mode: "timestamp_ms" }).notNull(),
   },

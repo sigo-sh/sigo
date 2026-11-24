@@ -78,6 +78,7 @@ export async function handleAccountEnvironments(
         return {
           id: row.environmentId,
           name: row.name ?? row.environmentId.slice(0, 8),
+          publicKey: row.publicKey,
           linkedAt: row.linkedAt,
           online: status?.online ?? false,
           latencyMs: status?.latencyMs ?? null,

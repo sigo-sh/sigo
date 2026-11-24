@@ -89,7 +89,8 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 ### 中继与通知
 
-- 中继：捕获 WebSocket 帧和请求，断言明文 `KEYS[`、其 base64、邀请码都没有出现；篡改帧和重放旧请求必须被拒绝。
+- 中继：捕获 WebSocket 帧和请求，断言明文 `KEYS[`、其 base64 和 AccessSession 都没有出现；篡改帧和重放旧请求必须被拒绝。
+- BootstrapGrant：拒绝场景（重放、错 aud、错 cnf、其他账号）用 `tooling/tests/environment-client.ts` 在 Node 侧直接开隧道，打真实 Companion，断言 403 `invalid_grant`；安全拒绝要有红绿证明（放开实现看到失败）。
 - 推送：`HERDBEAT_EXPO_PUSH_ORIGIN` 指向本地 HTTP 替身，断言请求体不含终端名，`sealed` 可用测试私钥按 `Herdbeat push v1\n<registration>` AAD 解开，再断言投递、已读、已处理、被替代、终端失效状态。
 - 推送回执是替身收到请求，不是 APNs/FCM 真实送达；报告里写清。
 
@@ -97,7 +98,8 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 不要重写启动逻辑。
 
-- `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：启动已构建的 `apps/companion/dist/main.js`，返回 `origin`、`invite()`、`relayLink()`、`stop()`。测试里不要 `pnpm start`。
+- `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：启动已构建的 `apps/companion/dist/main.js`，返回 `origin`、`invite()`、`stop()`；`runLogin(env)` 跑 `herdbeat login` 并给出确认地址。测试里不要 `pnpm start`。
+- 账号夹具：`tooling/tests/account-fixture.ts` 的 `startAccountSite({ persistRoot? })`（Web 静态站 + 本地 Worker，`service.restart(whileDown)` 模拟中继重启）、`signInAs`；`apps/relay/test/accounts.ts` 的 `createTestAccount`、`seedSigningKey`（须在服务签第一个 JWT 前调用）、`signWithTestKey`（伪造服务签的 JWT）。跨网用例一律经账号夹具，不再有共享发现密钥。
 - `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `HERDBEAT_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
 - 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` 必须在 `page.goto` 前通过 `addInitScript` 安装。
 - `tooling/tests/direct-viewer.py` 用独立 PTY 起真实 `hc attach`，发送 `C` 并等待探针画面出现 `43`，打印 `ready`；结束时发送 `0x1c`。

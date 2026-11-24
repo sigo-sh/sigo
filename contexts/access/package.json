@@ -12,6 +12,8 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
+    "@herdbeat/accounts": "workspace:*",
+    "@herdbeat/relay": "workspace:*",
     "zod": "^4.3.6"
   },
   "devDependencies": {

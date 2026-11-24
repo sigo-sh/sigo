@@ -14,7 +14,6 @@
     "check": "pnpm format:check && pnpm lint && pnpm types:check && pnpm test",
     "start": "pnpm --filter @herdbeat/companion start",
     "invite": "pnpm --filter @herdbeat/companion invite",
-    "relay-link": "pnpm --filter @herdbeat/companion relay-link",
     "audit:design": "node tooling/design-system/audit.mjs",
     "db:check": "pnpm --filter @herdbeat/relay-worker db:check"
   },

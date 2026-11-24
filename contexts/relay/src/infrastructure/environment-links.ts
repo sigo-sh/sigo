@@ -81,6 +81,7 @@ export async function listEnvironmentLinks(
 export interface AccountEnvironment {
   environmentId: string;
   name: string | null;
+  publicKey: string;
   linkedAt: Date;
 }
 
@@ -93,6 +94,7 @@ export function listAccountEnvironments(
     .select({
       environmentId: environmentLinks.environmentId,
       name: environmentLinks.name,
+      publicKey: environmentLinks.publicKey,
       linkedAt: environmentLinks.linkedAt,
     })
     .from(environmentLinks)

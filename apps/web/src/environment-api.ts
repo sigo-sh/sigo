@@ -12,22 +12,21 @@ import ky from "ky";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { loadDeviceKey, signChallenge } from "./device-key.ts";
-import { environmentKey, relayOrigin, remoteEnvironment } from "./relay-route.ts";
+import { remoteEnvironment, type RemoteEnvironment } from "./relay-route.ts";
+import { remoteConnection } from "./remote-connection.ts";
 
-function remoteFetch(relay: URL, environment: string, pin: string): typeof fetch {
+export const connection = remoteEnvironment && remoteConnection(remoteEnvironment);
+
+function remoteFetch(remote: RemoteEnvironment): typeof fetch {
   const transport = import("./relay-api.ts").then(({ createRelayFetch }) =>
-    createRelayFetch(relay, environment, pin),
+    createRelayFetch(remote, connection ?? remoteConnection(remote)),
   );
   return async (input, init) => (await transport)(input, init);
 }
 
 export const api = ky.create({
   retry: 0,
-  ...(relayOrigin &&
-    remoteEnvironment &&
-    environmentKey && {
-      fetch: remoteFetch(relayOrigin, remoteEnvironment, environmentKey),
-    }),
+  ...(remoteEnvironment && { fetch: remoteFetch(remoteEnvironment) }),
 });
 
 export async function proveDevice(purpose: ProofPurpose, key: CryptoKeyPair, signal?: AbortSignal) {

@@ -18,7 +18,7 @@ async function list(service: TestService, account: TestAccount) {
   assert.equal(response.headers.get("access-control-allow-origin"), WEB);
   return (await response.json()) as {
     quota: number;
-    environments: { id: string; name: string; linkedAt: string }[];
+    environments: { id: string; name: string; publicKey: string; linkedAt: string }[];
   };
 }
 
@@ -41,9 +41,10 @@ describe("账号下的环境", () => {
     assert.deepEqual(linked, { status: 200, body: { environmentId: environment.id } });
     const listed = await list(service, owner);
     assert.equal(listed.quota, 3);
+    // 环境公钥随列表下发，设备打开环境时用它核对端到端握手。
     assert.deepEqual(
-      listed.environments.map(({ id, name }) => ({ id, name })),
-      [{ id: environment.id, name: "vps-tokyo" }],
+      listed.environments.map(({ id, name, publicKey }) => ({ id, name, publicKey })),
+      [{ id: environment.id, name: "vps-tokyo", publicKey: environment.publicKey }],
     );
     assert.ok(Math.abs(Date.parse(listed.environments[0]?.linkedAt ?? "") - Date.now()) < 60_000);
     assert.deepEqual((await list(service, other)).environments, []);

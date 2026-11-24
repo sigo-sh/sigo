@@ -2,6 +2,7 @@ import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import {
+  grantRedemptionSchema,
   pairingSchema,
   proofSchema,
   purposeSchema,
@@ -111,6 +112,16 @@ export async function handleApi(
       if (session) access.disconnect(session);
       setSession(token, SESSION_LIFETIME_SECONDS);
       return send(response, 200, { paired: true });
+    }
+    case "/api/grant": {
+      const redemption = grantRedemptionSchema.safeParse(await readJson(request));
+      if (!redemption.success) return reject(response, 400, "invalid_request");
+      const result = await access.redeemGrant(redemption.data);
+      if (result === "service_unavailable") return reject(response, 503, result);
+      if (typeof result === "string") return reject(response, 403, result);
+      if (session) access.disconnect(session);
+      setSession(result.session, SESSION_LIFETIME_SECONDS);
+      return send(response, 200, { trusted: true });
     }
     case "/api/connect": {
       const proof = proofSchema.safeParse(await readJson(request));

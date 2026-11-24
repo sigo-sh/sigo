@@ -109,7 +109,7 @@ export class EnvironmentRelay extends DurableObject<object> {
 
   async fetch(request: Request) {
     const route = matchRoute(new URL(request.url));
-    if (!route || route.role === "discovery") return new Response(null, { status: 404 });
+    if (!route) return new Response(null, { status: 404 });
 
     if (route.role === "companion") {
       const publicKey = request.headers.get(ENVIRONMENT_KEY_HEADER);

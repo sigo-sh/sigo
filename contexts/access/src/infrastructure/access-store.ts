@@ -31,6 +31,8 @@ export class AccessStore {
       CREATE TABLE IF NOT EXISTS sessions (
         digest TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id), expires_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS used_grants (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS revoked_devices (id TEXT PRIMARY KEY, revoked_at INTEGER NOT NULL);
     `);
   }
 
@@ -52,11 +54,48 @@ export class AccessStore {
         .run(digest(invitation), Date.now());
       let session: string | undefined;
       if (result.changes === 1) {
+        // 本机签发的邀请是所有者的明确操作，可以重新信任此前撤销过的设备。
+        this.#db.prepare("DELETE FROM revoked_devices WHERE id = ?").run(deviceId);
         this.#db.prepare("INSERT OR IGNORE INTO devices VALUES (?)").run(deviceId);
         session = this.createSession(deviceId);
       }
       this.#db.exec("COMMIT");
       return session;
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /**
+   * 兑换 BootstrapGrant：记下已用 jti、信任设备、建 AccessSession 在同一事务里。
+   * jti 已用过返回 "replayed"，设备被本机撤销过返回 "revoked"（账号代签不能推翻本机的撤销）。
+   */
+  redeemGrant(
+    grant: { jti: string; expiresAt: number },
+    deviceId: string,
+  ): { session: string } | "replayed" | "revoked" {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const now = Date.now();
+      this.#db.prepare("DELETE FROM used_grants WHERE expires_at <= ?").run(now);
+      let result: { session: string } | "replayed" | "revoked";
+      if (this.#db.prepare("SELECT 1 FROM revoked_devices WHERE id = ?").get(deviceId)) {
+        result = "revoked";
+      } else if (
+        this.#db
+          .prepare("INSERT OR IGNORE INTO used_grants VALUES (?, ?)")
+          .run(grant.jti, grant.expiresAt).changes !== 1
+      ) {
+        result = "replayed";
+      } else {
+        this.#db.prepare("INSERT OR IGNORE INTO devices VALUES (?)").run(deviceId);
+        const session = this.createSession(deviceId);
+        if (!session) throw new Error("Could not create an access session.");
+        result = { session };
+      }
+      this.#db.exec("COMMIT");
+      return result;
     } catch (error) {
       this.#db.exec("ROLLBACK");
       throw error;
@@ -75,6 +114,9 @@ export class AccessStore {
     try {
       this.#db.prepare("DELETE FROM sessions WHERE device_id = ?").run(deviceId);
       this.#db.prepare("DELETE FROM devices WHERE id = ?").run(deviceId);
+      this.#db
+        .prepare("INSERT OR REPLACE INTO revoked_devices VALUES (?, ?)")
+        .run(deviceId, Date.now());
       this.#db.exec("COMMIT");
     } catch (error) {
       this.#db.exec("ROLLBACK");

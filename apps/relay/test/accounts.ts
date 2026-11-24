@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { symmetricEncrypt } from "better-auth/crypto";
-import { importJWK, type JWK } from "jose";
+import { importJWK, SignJWT, type JWK, type JWTPayload } from "jose";
 
 import { TEST_AUTH_SECRET } from "./service.ts";
 
@@ -30,6 +30,16 @@ export const TEST_SIGNING_PUBLIC_JWK: JWK = {
 
 export function testSigningPublicKey() {
   return importJWK({ ...TEST_SIGNING_PUBLIC_JWK, alg: "EdDSA" }, "EdDSA");
+}
+
+/**
+ * 用固定签名钥直接签 JWT，模拟「服务被攻破或签错」时才会出现的凭据（如给别的账号签的 grant）。
+ * 只有先 seedSigningKey 的服务的 JWKS 才认这把钥。
+ */
+export async function signWithTestKey(payload: JWTPayload, typ: string) {
+  return new SignJWT(payload)
+    .setProtectedHeader({ alg: "EdDSA", kid: TEST_SIGNING_KEY_ID, typ })
+    .sign(await importJWK({ ...privateJwk, alg: "EdDSA" }, "EdDSA"));
 }
 
 /** 预置固定签名钥；需在服务首次签 JWT 之前调用，否则服务会自己生成一把随机钥。 */

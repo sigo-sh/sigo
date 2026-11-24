@@ -118,3 +118,8 @@ export const authErrorSchema: z.ZodObject<{ code: z.ZodString }> = z.object({ co
  * 过期时 400 且 code 为它，客户端提示重新登录后再删。
  */
 export const STALE_SESSION_CODE = "SESSION_EXPIRED";
+
+/** `GET /api/auth/token`（Bearer 会话）：签一个账号 JWT（15 分钟），中继凭它放行浏览器隧道。 */
+export const accountTokenSchema: z.ZodObject<{ token: z.ZodString }> = z.object({
+  token: z.string().max(4096),
+});

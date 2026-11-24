@@ -1,6 +1,6 @@
 import { openBrowserChannel, TunnelSocket, waitForTunnel } from "@herdbeat/relay-tunnel";
 import {
-  isAccountKey,
+  isAccountToken,
   MAX_RELAY_REQUEST_BODY,
   relayEnvironmentPath,
   relaySocketUrl,
@@ -12,7 +12,8 @@ import {
   TUNNEL_TIMEOUT_MS,
 } from "@herdbeat/relay/contract";
 
-import { accountKey } from "./relay-route.ts";
+import type { RemoteEnvironment } from "./relay-route.ts";
+import type { RemoteConnection } from "./remote-connection.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -42,20 +43,27 @@ function readHeaders(bytes: Uint8Array<ArrayBuffer>): TunnelResponseHead {
   };
 }
 
-export function createRelayFetch(relay: URL, environment: string, pin: string): typeof fetch {
-  const socketUrl = relaySocketUrl(relay, relayEnvironmentPath(environment) + "/browser");
+/**
+ * 远程环境的 fetch：每个 `/api/*` 请求开一条经中继的端到端加密隧道。中继凭账号 JWT 放行，只见密文；
+ * AccessSession 在加密响应头里下发，存在本标签页，不经过中继明文。
+ */
+export function createRelayFetch(
+  { service, environmentId: environment }: RemoteEnvironment,
+  connection: RemoteConnection,
+): typeof fetch {
+  const socketUrl = relaySocketUrl(service, relayEnvironmentPath(environment) + "/browser");
   return async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    const credential = accountKey(relay);
     if (
       request.method !== "POST" ||
       url.origin !== window.location.origin ||
       !url.pathname.startsWith("/api/") ||
-      url.search ||
-      !isAccountKey(credential)
+      url.search
     )
       throw new Error("Missing remote environment connection.");
+    const [pin, credential] = await Promise.all([connection.pin(), connection.credential()]);
+    if (!isAccountToken(credential)) throw new Error("Invalid account token.");
 
     const body = await request.text();
     if (encoder.encode(body).byteLength > MAX_RELAY_REQUEST_BODY)
@@ -67,7 +75,7 @@ export function createRelayFetch(relay: URL, environment: string, pin: string): 
     const tunnel = new TunnelSocket(socket, lifetime);
     try {
       await waitForTunnel(socket, handshake);
-      const sessionKey = `herdbeat-relay-session:${relay.origin}:${environment}:${pin}`;
+      const sessionKey = `herdbeat-relay-session:${service.origin}:${environment}`;
       const payload: TunnelRequest = {
         path: url.pathname,
         body,

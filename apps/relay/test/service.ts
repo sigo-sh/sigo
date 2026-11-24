@@ -45,8 +45,11 @@ export interface TestService {
   fetch(path: string, init?: ServiceRequest): Promise<Response>;
   d1(): ReturnType<Miniflare["getD1Database"]>;
   readonly miniflare: Miniflare;
-  /** 模拟中继重启：停掉 workerd 再在同一端口、同一份落盘数据上重新起，所有 WebSocket 都会断开。 */
-  restart(): Promise<void>;
+  /**
+   * 模拟中继重启：停掉 workerd 再在同一端口、同一份落盘数据上重新起，所有 WebSocket 都会断开。
+   * `whileDown` 在停机期间执行，用来断言中继不在时的行为。
+   */
+  restart(whileDown?: () => Promise<void>): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -84,7 +87,6 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
     bindings: {
       HERDBEAT_SERVICE_ORIGIN: origin.origin,
       HERDBEAT_WEB_ORIGIN: webOrigin,
-      HERDBEAT_ACCOUNTS: "{}",
       BETTER_AUTH_SECRET: TEST_AUTH_SECRET,
       ...TEST_PROVIDER_BINDINGS,
       ...options.bindings,
@@ -122,9 +124,10 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
     get miniflare() {
       return miniflare;
     },
-    async restart() {
+    async restart(whileDown) {
       if (!options.persistRoot) throw new Error("restart() needs persistRoot.");
       await miniflare.dispose();
+      await whileDown?.();
       miniflare = new Miniflare(config);
       await miniflare.ready;
     },

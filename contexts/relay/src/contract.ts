@@ -31,10 +31,6 @@ export function isRelayId(value: unknown): value is string {
   return typeof value === "string" && uuid.test(value);
 }
 
-export function isAccountKey(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
-}
-
 export function isEnvironmentKey(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{87}$/.test(value);
 }
@@ -160,6 +156,7 @@ export type EnvironmentLinkError = z.infer<typeof environmentLinkErrorSchema>;
  * `GET ACCOUNT_ENVIRONMENTS_PATH`：账号的电脑配额与已挂的环境（按挂上时间排序）。
  * `online` 表示 Companion 此刻接在中继上；`latencyMs` 是 Companion 到中继的往返时间（离线时为 null）；
  * `lastSeenAt` 是最近一次在中继上在线的时间（从未接入为 null）。
+ * `publicKey` 是登记的环境公钥：设备打开环境时用它核对端到端握手里的环境签名（默认信任所链接的服务）。
  */
 export const accountEnvironmentsSchema: z.ZodObject<{
   quota: z.ZodNumber;
@@ -167,6 +164,7 @@ export const accountEnvironmentsSchema: z.ZodObject<{
     z.ZodObject<{
       id: z.ZodString;
       name: z.ZodString;
+      publicKey: z.ZodString;
       linkedAt: z.ZodCoercedDate;
       online: z.ZodBoolean;
       latencyMs: z.ZodNullable<z.ZodNumber>;
@@ -179,6 +177,7 @@ export const accountEnvironmentsSchema: z.ZodObject<{
     z.object({
       id: z.string(),
       name: z.string(),
+      publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/),
       linkedAt: z.coerce.date(),
       online: z.boolean(),
       latencyMs: z.number().int().nonnegative().nullable(),
@@ -209,3 +208,76 @@ export const environmentLinkStatusSchema: z.ZodObject<{ linked: z.ZodBoolean }> 
   linked: z.boolean(),
 });
 export type EnvironmentLinkStatus = z.infer<typeof environmentLinkStatusSchema>;
+
+// ---- BootstrapGrant：中继为账号会话代签、绑定设备公钥、只对一个环境有效的一次性凭据（ADR-0002）。----
+// 设备 POST `bootstrapGrantPath(环境 id)`（Bearer 账号会话，body `{ key: 设备公钥 JWK }`），
+// 只有会话账号就是 EnvironmentLink 的所属账号时才签发，否则 404 `unknown_environment`（不透露环境归属）。
+// grant 是服务签名钥（JWKS 公开）签的 JWT：header `typ` 为 BOOTSTRAP_GRANT_TYPE；`iss` 服务 origin、
+// `sub` 账号 id、`aud` 环境 id、`cnf.jkt` 设备公钥的 RFC 7638 指纹、`jti` 随机、`exp - iat` 为 60 秒。
+// 设备在端到端加密隧道里把 grant 连同持钥证明交给环境（`/api/grant`），Access 验签并只兑换一次。
+
+export const BOOTSTRAP_GRANT_TYPE = "herdbeat-grant+jwt";
+export const BOOTSTRAP_GRANT_LIFETIME_SECONDS = 60;
+
+export function bootstrapGrantPath(environmentId: string): string {
+  return `${ACCOUNT_ENVIRONMENTS_PATH}/${environmentId}/grant`;
+}
+
+/** `bootstrapGrantPath` 里的环境 id；路径不符时返回 undefined。 */
+export function readBootstrapGrantPath(pathname: string): string | undefined {
+  const prefix = ACCOUNT_ENVIRONMENTS_PATH + "/";
+  if (!pathname.startsWith(prefix) || !pathname.endsWith("/grant")) return;
+  const id = pathname.slice(prefix.length, -"/grant".length);
+  return isRelayId(id) ? id : undefined;
+}
+
+const coordinate = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/** 设备公钥：ECDSA P-256 公钥 JWK（与 Access 设备证明里的 key 同形）。 */
+export const deviceKeySchema: z.ZodObject<{
+  kty: z.ZodLiteral<"EC">;
+  crv: z.ZodLiteral<"P-256">;
+  x: z.ZodString;
+  y: z.ZodString;
+}> = z.object({ kty: z.literal("EC"), crv: z.literal("P-256"), x: coordinate, y: coordinate });
+export type DeviceKey = z.infer<typeof deviceKeySchema>;
+
+/** RFC 7638 指纹的哈希输入（必需成员按字典序、无空白）；SHA-256 后 base64url 即 `cnf.jkt`。 */
+export function deviceKeyThumbprintInput(key: DeviceKey): string {
+  return `{"crv":"${key.crv}","kty":"${key.kty}","x":"${key.x}","y":"${key.y}"}`;
+}
+
+export const bootstrapGrantRequestSchema: z.ZodObject<{
+  key: typeof deviceKeySchema;
+}> = z.object({ key: deviceKeySchema });
+export type BootstrapGrantRequest = z.infer<typeof bootstrapGrantRequestSchema>;
+
+/** 200 `{ grant }`。 */
+export const bootstrapGrantResponseSchema: z.ZodObject<{ grant: z.ZodString }> = z.object({
+  grant: z.string().max(4096),
+});
+
+/** 失败：`session_required`（401）、`invalid_request`（400）、`unknown_environment`（404）。 */
+export type BootstrapGrantError = {
+  error: "session_required" | "invalid_request" | "unknown_environment";
+};
+
+/** grant 的声明；`aud` 只能是单个环境 id。 */
+export const bootstrapGrantClaimsSchema: z.ZodObject<{
+  iss: z.ZodString;
+  sub: z.ZodString;
+  aud: z.ZodString;
+  jti: z.ZodString;
+  iat: z.ZodNumber;
+  exp: z.ZodNumber;
+  cnf: z.ZodObject<{ jkt: z.ZodString }>;
+}> = z.object({
+  iss: z.string(),
+  sub: z.string().min(1).max(128),
+  aud: z.string().regex(uuid),
+  jti: z.string().min(16).max(128),
+  iat: z.number().int(),
+  exp: z.number().int(),
+  cnf: z.object({ jkt: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
+});
+export type BootstrapGrantClaims = z.infer<typeof bootstrapGrantClaimsSchema>;

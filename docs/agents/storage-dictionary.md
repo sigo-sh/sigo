@@ -11,18 +11,18 @@
 
 `HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`，Companion 和桌面共用。`AccessStore` 与两个环境身份构造函数要求目录为 `0700`；`Notifications` 不自行检查（见下）。
 
-| 存储                   | 所有者                              | 物理位置                                                | 结构权威源                                                                                 | 写入边界                                                                       |
-| ---------------------- | ----------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `access.sqlite`        | `access` / `AccessStore`            | `$HERDBEAT_STATE_DIR/access.sqlite`                     | `contexts/access/src/infrastructure/access-store.ts` 构造函数                              | `createInvitation`、`redeem`、`createSession`、`revokeDevice`、`disconnect`    |
-| `environment.sqlite`   | `environment` 身份                  | `$HERDBEAT_STATE_DIR/environment.sqlite`                | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts`     | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读                        |
-| `notifications.sqlite` | `notifications` / `Notifications`   | `$HERDBEAT_STATE_DIR/notifications.sqlite`              | `contexts/notifications/src/server.ts` 构造函数                                            | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法                   |
-| 云端 D1 `herdbeat`     | 云侧 context（`accounts`、`relay`） | Worker binding `DB`；本地由 Miniflare / wrangler 持久化 | 各 context 的 `src/infrastructure/schema.ts`（Drizzle）；迁移 `apps/relay/migrations/`     | better-auth（经 `drizzleAdapter`）；`linkEnvironment`、`listEnvironmentLinks`  |
-| 中继 Durable Object    | `relay`（云端）                     | 每个环境一个 `EnvironmentRelay`（按环境 id 命名）       | DO KV `lastSeenAt`（毫秒时间戳）；绑定见 `apps/relay/wrangler.jsonc`                       | Companion 通过挑战和断开时写 `lastSeenAt`；连接、延迟只在 WebSocket attachment |
-| 浏览器 IndexedDB       | `web`                               | 当前 origin 的 `herdbeat-device` v1                     | `apps/web/src/device-key.ts`                                                               | `getOrCreateDeviceKey`                                                         |
-| 浏览器 Web Storage     | `web`                               | 当前 origin 的 `localStorage` / `sessionStorage`        | `apps/web/src/relay-route.ts`、`relay-api.ts`、`viewport-preferences.ts`、`account-api.ts` | 见下方 key 清单                                                                |
-| 浏览器 Cookie          | `web`                               | 当前 origin 的 `sidebar_state`                          | `apps/web/src/ui/sidebar.tsx`                                                              | `SidebarProvider` 切换侧栏时写入；7 天过期，见下方 cookie 清单                 |
-| 移动端 SecureStore     | `mobile`                            | iOS Keychain / Android Keystore（`expo-secure-store`）  | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx`              | 见下方 key 清单                                                                |
-| core 布局文档          | herdr-core                          | core 自己的 document store，不在 `HERDBEAT_STATE_DIR`   | `contexts/layout/src/contract.ts`、`server.ts`                                             | `editLayout` 经 core 的 version CAS 写入                                       |
+| 存储                   | 所有者                              | 物理位置                                                | 结构权威源                                                                             | 写入边界                                                                                   |
+| ---------------------- | ----------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `access.sqlite`        | `access` / `AccessStore`            | `$HERDBEAT_STATE_DIR/access.sqlite`                     | `contexts/access/src/infrastructure/access-store.ts` 构造函数                          | `createInvitation`、`redeem`、`redeemGrant`、`createSession`、`revokeDevice`、`disconnect` |
+| `environment.sqlite`   | `environment` 身份                  | `$HERDBEAT_STATE_DIR/environment.sqlite`                | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts` | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读                                    |
+| `notifications.sqlite` | `notifications` / `Notifications`   | `$HERDBEAT_STATE_DIR/notifications.sqlite`              | `contexts/notifications/src/server.ts` 构造函数                                        | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法                               |
+| 云端 D1 `herdbeat`     | 云侧 context（`accounts`、`relay`） | Worker binding `DB`；本地由 Miniflare / wrangler 持久化 | 各 context 的 `src/infrastructure/schema.ts`（Drizzle）；迁移 `apps/relay/migrations/` | better-auth（经 `drizzleAdapter`）；`linkEnvironment`、`listEnvironmentLinks`              |
+| 中继 Durable Object    | `relay`（云端）                     | 每个环境一个 `EnvironmentRelay`（按环境 id 命名）       | DO KV `lastSeenAt`（毫秒时间戳）；绑定见 `apps/relay/wrangler.jsonc`                   | Companion 通过挑战和断开时写 `lastSeenAt`；连接、延迟只在 WebSocket attachment             |
+| 浏览器 IndexedDB       | `web`                               | 当前 origin 的 `herdbeat-device` v1                     | `apps/web/src/device-key.ts`                                                           | `getOrCreateDeviceKey`                                                                     |
+| 浏览器 Web Storage     | `web`                               | 当前 origin 的 `localStorage` / `sessionStorage`        | `apps/web/src/relay-api.ts`、`viewport-preferences.ts`、`account-api.ts`               | 见下方 key 清单                                                                            |
+| 浏览器 Cookie          | `web`                               | 当前 origin 的 `sidebar_state`                          | `apps/web/src/ui/sidebar.tsx`                                                          | `SidebarProvider` 切换侧栏时写入；7 天过期，见下方 cookie 清单                             |
+| 移动端 SecureStore     | `mobile`                            | iOS Keychain / Android Keystore（`expo-secure-store`）  | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx`          | 见下方 key 清单                                                                            |
+| core 布局文档          | herdr-core                          | core 自己的 document store，不在 `HERDBEAT_STATE_DIR`   | `contexts/layout/src/contract.ts`、`server.ts`                                         | `editLayout` 经 core 的 version CAS 写入                                                   |
 
 `wrangler.jsonc` 的 `new_sqlite_classes` 只声明 DO 的部署形态，不是应用表结构。DO 不写 `ctx.storage`。
 
@@ -34,14 +34,18 @@
 
 ## access.sqlite
 
-| 表         | 字段                                   | 语义                                                                                         |
-| ---------- | -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `invites`  | `digest` PK、`expires_at`              | 邀请 token 的 SHA-256 十六进制摘要；创建时 10 分钟过期，兑换即删除，创建邀请时顺手清理过期行 |
-| `devices`  | `id` PK                                | 已批准设备的标识：SPKI DER 公钥的 SHA-256 十六进制。不存公钥、名称或撤销标记                 |
-| `sessions` | `digest` PK、`device_id`、`expires_at` | 访问会话 token 的摘要；8 小时过期；`createSession` 顺手清理过期行                            |
+| 表                | 字段                                   | 语义                                                                                            |
+| ----------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `invites`         | `digest` PK、`expires_at`              | 邀请 token 的 SHA-256 十六进制摘要；创建时 10 分钟过期，兑换即删除，创建邀请时顺手清理过期行    |
+| `devices`         | `id` PK                                | 已批准设备的标识：SPKI DER 公钥的 SHA-256 十六进制。不存公钥、名称或撤销标记                    |
+| `sessions`        | `digest` PK、`device_id`、`expires_at` | 访问会话 token 的摘要；8 小时过期；`createSession` 顺手清理过期行                               |
+| `used_grants`     | `jti` PK、`expires_at`                 | 已兑换的 BootstrapGrant 的 `jti`；保留到 grant 过期后 30 秒（时钟偏差），兑换时顺手清理过期行   |
+| `revoked_devices` | `id` PK、`revoked_at`                  | 本机撤销过的设备标识；账号代签的 grant 不能让它重新受信，本机邀请（所有者的明确操作）会移除该行 |
 
 - 设备身份由 `contexts/access/src/domain/device-proof.ts` 从 DPoP 证明的公钥推导，不是客户端自报 ID。
-- `sessions.device_id` 外键没有级联。撤销设备必须在同一事务里先删 `sessions` 再删 `devices`，由 `AccessStore.revokeDevice` 保证。
+- `sessions.device_id` 外键没有级联。撤销设备必须在同一事务里先删 `sessions` 再删 `devices` 并记入 `revoked_devices`，由 `AccessStore.revokeDevice` 保证。
+- 兑换 grant 在同一事务里检查撤销记录、登记 `jti`、写 `devices`、建 `sessions`（`AccessStore.redeemGrant`）；`jti` 主键冲突即重放。
+- 旧库启动时由 `CREATE TABLE IF NOT EXISTS` 补上 `used_grants`、`revoked_devices`；补表前撤销的设备没有记录。
 - 库内没有原始邀请、会话或设备私钥，泄露这份 SQLite 不能直接重放登录。
 
 ## environment.sqlite
@@ -92,39 +96,37 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 
 `environment_links`（relay）：
 
-- 一行一个环境，主键 `environment_id`。`account_id` 两种来源并存：`herdbeat login` 登记的是 accounts 的账号 id；旧的 `HERDBEAT_ACCOUNTS` 路径是账号名。删掉 `HERDBEAT_ACCOUNTS` 时改为外键（`accounts.id`，级联删除）。
+- 一行一个环境，主键 `environment_id`。`account_id` 是 `herdbeat login` 登记的 accounts 账号 id（共享发现密钥路径已删除）。仍没有外键：删号由 `unlinkAccountEnvironments` 在 better-auth `beforeDelete` 里显式删行；改为外键（`accounts.id`，级联删除）需要重建表，留给后续迁移。
 - `name` 是「我的电脑」显示名（Companion 主机名，≤64 字符），同账号同 key 重新登记时更新；旧路径为空。
-- 配额：账号路径为 `HERDBEAT_ENVIRONMENT_QUOTA`（默认 3），旧路径为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）。删除账号时删掉该账号的全部行（`unlinkAccountEnvironments`）；没有单独解绑或轮换路径。
+- 配额：`HERDBEAT_ENVIRONMENT_QUOTA`（默认 3）；`linkEnvironment` 未传配额时的兜底为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）。删除账号时删掉该账号的全部行（`unlinkAccountEnvironments`）；没有单独解绑或轮换路径。
 - 环境用 `POST /v1/environment-link`（`{ environmentId, accountId }` → `{ linked }`）查询自己是否仍挂在账号上，只回答调用方已知的配对是否存在。
 - 账号路径登记要带环境私钥对 `Herdbeat environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>` 的签名（`environmentLinkMessage`），证明不能换账号或换环境重放。
-- `public_key` 是环境公钥，不是秘密。
+- `public_key` 是环境公钥，不是秘密；`GET /v1/account/environments` 随列表下发给所属账号，浏览器用它核对端到端握手。
+- BootstrapGrant 不落库：中继签完即返回，一次性由环境的 `used_grants` 保证。
 
 ## 中继 Durable Object
 
 - 不持久化任何数据。在线状态、隧道与 WebSocket 归属只在内存与 attachment；进程重启后由 Companion 重连重建。Worker 经 RPC `onlineEnvironments` 查询在线状态。
-- 账号发现密钥来自 Worker secret `HERDBEAT_ACCOUNTS`，是部署配置，不在存储清单内。
 
 ## 浏览器
 
 IndexedDB：
 
 - 数据库 `herdbeat-device`，版本 1，object store `keys`（无 `keyPath`）。
-- key 为 `deviceKeyScope()`：直连是 `device`；跨网是 `device:<relay origin>:<environmentId>:<环境公钥>`。
+- key 为 `deviceKeyScope()`：直连是 `device`；跨网是 `device:<服务 origin>:<environmentId>`。
 - value 是不可导出的 `CryptoKeyPair`。关闭页面或刷新不清除；清理站点数据会丢失，只能重新配对。
 
 `localStorage`（跨会话保留）：
 
-- `herdbeat-pin:<relay origin>:<environmentId>` -> 环境公钥。公钥不是秘密，但决定浏览器信任哪个环境。
 - `herdbeat-account:<服务 origin>` -> 账号 Bearer 会话 token（`account-api.ts`）。是凭据，但要跨标签页和重启保持登录，所以放 `localStorage`；退出或服务判定会话失效时删除。
 - `herdbeat:viewport:<JSON [environmentId, coreId, tabId, paneId, address]>` 及其 `:font`、`:scroll`（`:x` / `:y` 子键）、`:history` 后缀 -> 字号、滚动位置与历史偏移。
 
 `sessionStorage`（标签页内保留）：
 
-- `herdbeat-cloud:<relay origin>` -> 账号 discovery 密钥。
-- `herdbeat-relay-session:<relay origin>:<environmentId>:<环境公钥>` -> 环境访问会话 token。
+- `herdbeat-relay-session:<服务 origin>:<environmentId>` -> 环境访问会话 token（AccessSession，只在加密响应头里下发，中继看不到）。
 - `herdbeat-device-code:<服务 origin>` -> `herdbeat login` 等待确认的短码（`account-api.ts`）。跳去第三方登录再回来时用；确认、拒绝或短码失效后删除。短码本身不能换会话，只是待办标记。
 
-后两项是凭据，关闭标签页即消失；不要写入 `localStorage`。账号 Bearer token 是唯一放在 `localStorage` 的凭据，理由见上。
+前一项是凭据，关闭标签页即消失；不要写入 `localStorage`。账号 Bearer token 是唯一放在 `localStorage` 的凭据，理由见上。
 
 Cookie（跨会话保留）：
 
@@ -148,7 +150,7 @@ Cookie（跨会话保留）：
 - **herdr-core**：终端、status、turn、父子关系、屏幕字节、转录和 `herdr-app` 布局文档都归 core。Herdbeat 只经协议读写；`contexts/layout` 的 schema 是访问契约，不是本地表。
 - **未实现的云侧模型**：领域模型中的云端 `PresenceSnapshot` 与 `Delivery` 仍是目标，当前没有对应表或迁移，不要按领域模型补写。本文件的 `deliveries` 是 Companion 本地投递记录，不是那个云端聚合。
 - **其他后端**：除云端 D1 外，仓库没有 Postgres、Redis、对象存储或消息队列。
-- **配置与外部服务**：`HERDBEAT_ACCOUNTS`、中继密钥、Expo/APNs/FCM、Electron/Chromium profile、OS 缓存都不在数据字典内。
+- **配置与外部服务**：`BETTER_AUTH_SECRET`、OAuth 凭据、Expo/APNs/FCM、Electron/Chromium profile、OS 缓存都不在数据字典内。
 - **线上契约**：`/contract` 的 zod schema 约束线上形状，不约束 SQLite 列。两者改动都需要各自复核。
 - **移动端物理格式**：Keychain/Keystore 的加密与备份行为由系统决定，本仓库只验证了调用参数，未在真机读取底层文件。
 

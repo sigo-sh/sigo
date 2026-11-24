@@ -42,38 +42,23 @@ Companion 绑定回环地址。如果需要从另一台设备直连，在回环�
 
 ## 浏览器跨网连接
 
-Companion 出站连接 Cloudflare Worker，用环境私钥签中继下发的挑战证明身份，不需要任何共享密钥；只有已挂到账号（见下文「账号登录」）的环境能接入，换了密钥的环境会被拒。浏览器通过独立托管的 Herdbeat Web 工作台连接中继，用环境公钥验证 Companion，再将环境 API 请求和终端流端到端加密。浏览器的发现密钥用于列出环境和建立隧道（后续改为账号代签凭据），环境继续校验一次性邀请、设备签名和访问会话。
+跨网连接统一走 Herdbeat 账号和中继（ADR-0002）。同一个 Cloudflare Worker 提供账号服务（better-auth，数据在 D1 `herdbeat`）和中继。Companion 出站连接中继，用环境私钥签中继下发的挑战证明身份，不需要任何共享密钥；只有已挂到账号的环境能接入，换了密钥的环境会被拒。浏览器通过独立托管的 Herdbeat Web 工作台登录账号，在「我的电脑」点开在线的电脑即可查看和接管终端，不输入邀请码。
 
-1. 运行 `pnpm build`。将 `apps/web/dist` 部署到你信任的 HTTPS 静态站点。这个站点的来源必须独立于中继，且由你控制发布权限。设置响应头 `Referrer-Policy: no-referrer`；如配置 CSP，将中继的 HTTPS 和 WSS 地址加入 `connect-src`。
-2. 用 Wrangler 发布 `apps/relay` 中的 Worker 和 Durable Object。将 `HERDBEAT_WEB_ORIGIN` 配置为静态站点的 origin，将以下格式的账号配置设为 Worker secret `HERDBEAT_ACCOUNTS`。键是该账号在服务里的账号 id（登录后 `GET https://<Worker>/api/auth/get-session` 带 Bearer 会话返回的 `user.id`），`discovery` 是一把 32 字节随机密钥，使用无填充 base64url 编码，只给浏览器用。可用 `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` 生成。
+### 部署
 
-   ```json
-   {
-     "<账号 id>": { "discovery": "<浏览器使用>" }
-   }
-   ```
-
-   在工作区之外创建 secrets 文件，将上述 JSON 压缩为一行并写为 `HERDBEAT_ACCOUNTS='…'`。从仓库根目录部署。
+1. 运行 `pnpm build`。将 `apps/web/dist` 部署到你信任的 HTTPS 静态站点。这个站点的来源必须独立于 Worker，且由你控制发布权限。设置响应头 `Referrer-Policy: no-referrer`；如配置 CSP，将 Worker 的 HTTPS 和 WSS 地址加入 `connect-src`。
+2. 应用 D1 迁移：`pnpm --filter @herdbeat/relay-worker db:migrate:remote`（本地 `db:migrate:local`）。
+3. 在 GitHub 注册 OAuth App，Authorization callback URL 填 `https://<Worker>/api/auth/callback/github`；在 Google Cloud 建 Web 应用类型的 OAuth 客户端，已授权的重定向 URI 填 `https://<Worker>/api/auth/callback/google`。只配其中一个时，登录页只显示该方式。
+4. Worker 变量：`HERDBEAT_WEB_ORIGIN` 设为静态站点的 origin，`HERDBEAT_SERVICE_ORIGIN` 设为 Worker 的 HTTPS origin。Secrets：`BETTER_AUTH_SECRET`（至少 32 字节随机值，可用 `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` 生成；更换会使已有会话和签名钥失效）、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。缺 `BETTER_AUTH_SECRET` 或 origin 时账号路由与浏览器隧道都不可用。在工作区之外创建 secrets 文件，从仓库根目录部署：
 
    ```sh
    pnpm --filter @herdbeat/relay-worker exec wrangler deploy \
      --var HERDBEAT_WEB_ORIGIN:https://workbench.example.com \
+     --var HERDBEAT_SERVICE_ORIGIN:https://relay.example.com \
      --secrets-file /absolute/path/to/relay-secrets.env
    ```
 
-3. 在同一状态目录下运行 `herdbeat login` 把环境挂到该账号（见下文）。之后按上文的 `HC_SOCKET` 步骤启动 Companion，它会自动连到登录时的服务；也可用 `HERDBEAT_RELAY_ORIGIN` 显式指定中继 origin。运行 `relay-link` 时还需 `HERDBEAT_RELAY_ORIGIN` 和静态站点的 `HERDBEAT_WEB_ORIGIN`。
-4. 在同一配置和状态目录下运行 `pnpm --silent relay-link`。通过你信任的渠道把链接交给浏览器用户。链接片段带有环境公钥，浏览器保存后会删除 URL 中的片段。输入账号的 `discovery` 密钥，选择 **Open environment**。首次在该 Web origin 上连接时，用 `pnpm --silent invite` 生成邀请码并完成配对。
-5. 中继重启后，Companion 会重新接入；浏览器可用 **Reconnect viewer** 恢复只读画面，未发送的草稿保留在当前页面。需要输入时再次选择 **Take control**。本地工作台仍可通过 Companion 的原有地址直连，并可撤销跨网设备。
-
-浏览器的本地直连与跨网站点各自保管设备密钥。中继可见环境 ID、在线状态、流量大小和时序。环境继续持有信任与撤销记录。
-
-### 账号登录（逐步替换上面的共享密钥）
-
-同一个 Worker 也提供 Herdbeat 账号服务（better-auth，数据在 D1 `herdbeat`）。Web 打开 `https://<Web 站点>/?service=https://<Worker>` 进入登录页，用 GitHub 或 Google 登录后看到「我的电脑」。
-
-1. 先应用 D1 迁移：`pnpm --filter @herdbeat/relay-worker db:migrate:remote`（本地 `db:migrate:local`）。
-2. 在 GitHub 注册 OAuth App，Authorization callback URL 填 `https://<Worker>/api/auth/callback/github`；在 Google Cloud 建 Web 应用类型的 OAuth 客户端，已授权的重定向 URI 填 `https://<Worker>/api/auth/callback/google`。只配其中一个时，登录页只显示该方式。
-3. Worker 变量 `HERDBEAT_SERVICE_ORIGIN` 设为 Worker 的 HTTPS origin，`HERDBEAT_WEB_ORIGIN` 同上文。Secrets：`BETTER_AUTH_SECRET`（至少 32 字节随机值，可用上文命令生成；更换会使已有会话和签名钥失效）、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。缺 `BETTER_AUTH_SECRET` 或 origin 时账号路由不可用。
+### 把电脑挂到账号
 
 没有图形界面的服务器用设备码把环境挂到账号：
 
@@ -81,11 +66,22 @@ Companion 出站连接 Cloudflare Worker，用环境私钥签中继下发的挑�
 HERDBEAT_SERVICE_ORIGIN=https://<Worker> pnpm --filter @herdbeat/companion login
 ```
 
-终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `HERDBEAT_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。挂上之后启动 Companion，它用环境私钥接入同一个 Worker 的中继；「我的电脑」显示每台电脑在线与否、Companion 到中继的延迟，离线时显示上次在线时间。中继重启后 Companion 自动重连。经「我的电脑」打开终端由后续阶段接入。
+终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `HERDBEAT_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文的 `HC_SOCKET` 步骤启动 Companion，它会自动连到登录时的服务（也可用 `HERDBEAT_RELAY_ORIGIN` 显式指定）。
 
-「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份。电脑上运行 `pnpm --filter @herdbeat/companion status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
+### 从浏览器打开
 
-`https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式和 JWKS 地址。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
+1. 打开 `https://<Web 站点>/?service=https://<Worker>`，用 GitHub 或 Google 登录，看到「我的电脑」：每台电脑的在线状态、Companion 到中继的延迟，离线时显示上次在线时间。
+2. 在线的电脑点「打开 →」。新浏览器第一次打开时，中继为本浏览器的设备公钥代签一次性 BootstrapGrant（60 秒、只对这台电脑和这把设备钥有效）；浏览器与 Companion 经中继完成端到端握手，在加密通道里出示 grant 和持钥证明，环境兑换后信任这台浏览器并建立访问会话。之后再打开时浏览器凭自己的设备钥直接连接，不再申请 grant。
+3. 终端的查看、接管、草稿和 **Reconnect viewer** 与本地直连相同。中继重启后 Companion 自动重连。**Sign out** 只结束本浏览器在这台电脑上的访问会话，**重新连接** 凭设备钥恢复。
+4. 本地工作台仍可通过 Companion 的原有地址直连，在 **Trusted devices** 撤销跨网设备。撤销后该浏览器的会话立即关闭，账号也不能再为它代签，页面显示「无法打开这台电脑」。
+
+默认模式下环境信任它所链接的服务：服务被攻破时，攻击者能签发 grant，也能给浏览器换环境公钥做中间人（ADR-0002「后果」）。中继可见环境 ID、在线状态、流量大小和时序，看不到终端内容，也拿不到访问会话。浏览器的本地直连与跨网站点各自保管设备密钥。
+
+### 账号与删除
+
+「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份，此后不再为任何设备代签。电脑上运行 `pnpm --filter @herdbeat/companion status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
+
+`https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式和 JWKS 地址；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
 
 ## 桌面本机工作台
 

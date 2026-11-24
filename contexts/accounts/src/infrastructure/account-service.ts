@@ -1,8 +1,9 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthEndpoint } from "better-auth/api";
 import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
-import { jwt } from "better-auth/plugins/jwt";
+import { jwt, signJWT, type JwtOptions } from "better-auth/plugins/jwt";
 import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { and, eq, inArray, notExists } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
@@ -61,6 +62,62 @@ export interface AccountLifecycle {
 
 /** 账号 JWT 有效期。中继用 JWKS 本地验签，期内无法撤销，所以保持短。 */
 const ACCOUNT_JWT_TTL = "15m";
+
+/** 账号 JWT 与代签凭据共用的签名设置：同一把 JWKS 钥，iss 为服务 origin。 */
+function jwtOptions(config: AccountServiceConfig): JwtOptions {
+  return {
+    schema: { jwks: { modelName: "signingKeys" } },
+    jwt: {
+      issuer: config.serviceOrigin,
+      audience: config.serviceOrigin,
+      expirationTime: ACCOUNT_JWT_TTL,
+      // 只放 sub（账号 id）等标准声明，不把邮箱、头像带给中继。
+      definePayload: () => ({}),
+    },
+  };
+}
+
+const typedTokenSchema = z.object({
+  typ: z.string().min(1),
+  sub: z.string().min(1),
+  aud: z.string().min(1),
+  ttlSeconds: z.number().int().positive().max(3600),
+  claims: z.record(z.string(), z.unknown()),
+});
+export interface TypedTokenInput {
+  /** JWS header `typ`。 */
+  typ: string;
+  sub: string;
+  aud: string;
+  ttlSeconds: number;
+  /** 追加的私有声明（如 `cnf`）；标准声明以上面的字段为准。 */
+  claims: Record<string, unknown>;
+}
+
+/**
+ * 服务端专用端点：用账号 JWT 同一把 JWKS 钥签带专用 `typ` 的短期 JWT（BootstrapGrant 等）。
+ * better-auth 的 signJWT 端点不能设 header，这里直接调用插件的 signJWT 并带上 typ（RFC 8725 §3.11）。
+ */
+function typedTokens(config: AccountServiceConfig) {
+  return {
+    id: "herdbeat-typed-tokens",
+    endpoints: {
+      signTypedToken: createAuthEndpoint.serverOnly(
+        { method: "POST", body: typedTokenSchema },
+        async (ctx) => {
+          const { typ, sub, aud, ttlSeconds, claims } = ctx.body;
+          const iat = Math.floor(Date.now() / 1000);
+          const token = await signJWT(ctx, {
+            options: jwtOptions(config),
+            header: { typ },
+            payload: { ...claims, sub, aud, iat, exp: iat + ttlSeconds, jti: crypto.randomUUID() },
+          });
+          return ctx.json({ token });
+        },
+      ),
+    },
+  } as const;
+}
 
 /**
  * 按请求构造 better-auth 实例。D1 不支持交互式事务，drizzleAdapter 关闭 transaction（ADR-0003），
@@ -140,16 +197,8 @@ function createAuth(
     },
     plugins: [
       bearer(),
-      jwt({
-        schema: { jwks: { modelName: "signingKeys" } },
-        jwt: {
-          issuer: config.serviceOrigin,
-          audience: config.serviceOrigin,
-          expirationTime: ACCOUNT_JWT_TTL,
-          // 只放 sub（账号 id）等标准声明，不把邮箱、头像带给中继。
-          definePayload: () => ({}),
-        },
-      }),
+      jwt(jwtOptions(config)),
+      typedTokens(config),
       // Web 与服务跨源：OAuth 回调先在服务域落 cookie 会话，再用一次性 token 交给 Web 换 Bearer。
       oneTimeToken({ storeToken: "hashed", disableClientRequest: true, expiresIn: 3 }),
       // `herdbeat login`：终端显示短码，用户在独立托管的 Web 确认页批准（RFC 8628）。
@@ -178,6 +227,8 @@ export interface AccountService {
    * 不查会话表，签名、声明或格式不对都返回 undefined。
    */
   verifyAccountToken(token: string): Promise<string | undefined>;
+  /** 用服务签名钥签带专用 `typ`、随机 `jti` 的短期 JWT；验签方按 JWKS 校验。 */
+  signTypedToken(input: TypedTokenInput): Promise<string>;
 }
 
 export function createAccountService(
@@ -204,6 +255,10 @@ export function createAccountService(
     async verifyAccountToken(token) {
       const payload = await auth.api.verifyJWT({ body: { token } });
       return payload.payload?.sub;
+    },
+    async signTypedToken(input) {
+      const { token } = await auth.api.signTypedToken({ body: input });
+      return token;
     },
   };
 }

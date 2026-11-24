@@ -23,8 +23,13 @@ export function createEnvironment(): TestEnvironment {
 }
 
 /** 持钥证明：环境私钥签 `Herdbeat environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>`（P1363）。 */
-export function prove(environment: TestEnvironment, accountId: string, environmentId?: string) {
-  const message = `Herdbeat environment link v1\0https://service.test\0${accountId}\0${environmentId ?? environment.id}`;
+export function prove(
+  environment: TestEnvironment,
+  accountId: string,
+  environmentId?: string,
+  serviceOrigin = "https://service.test",
+) {
+  const message = `Herdbeat environment link v1\0${serviceOrigin}\0${accountId}\0${environmentId ?? environment.id}`;
   return sign("sha256", Buffer.from(message), {
     key: environment.signingKey,
     dsaEncoding: "ieee-p1363",
@@ -49,7 +54,7 @@ export async function link(
       environmentId: environment.id,
       publicKey: environment.publicKey,
       name,
-      proof: proof ?? prove(environment, account.accountId),
+      proof: proof ?? prove(environment, account.accountId, undefined, service.origin.origin),
     }),
   });
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };

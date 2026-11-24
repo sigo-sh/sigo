@@ -9,17 +9,8 @@ import { serviceOrigin } from "./account-api.ts";
 import { AccountApp } from "./account-pages.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { DeviceList, TerminalList } from "./environment-views.tsx";
-import { ConfirmEnvironmentKey, RelayDirectory } from "./relay-directory.tsx";
-import {
-  accountKey,
-  environmentHref,
-  isRelayPage,
-  offeredKey,
-  environmentKey,
-  relayHref,
-  relayOrigin,
-  remoteEnvironment,
-} from "./relay-route.ts";
+import { environmentHref, remoteEnvironment } from "./relay-route.ts";
+import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import {
   Alert,
@@ -74,6 +65,19 @@ function OpenTerminal({
   );
 }
 
+const REFUSALS: Record<RemoteRefusal, string> = {
+  not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
+  grant_rejected: "这台电脑没有接受本次连接凭据，请重试。",
+  device_revoked: "这个浏览器已在电脑上被撤销访问，需要在电脑上重新信任后才能打开。",
+};
+
+/** 「我的电脑」：远程环境所属服务的账号首页。 */
+function accountHome(service: URL) {
+  const url = new URL("/", window.location.origin);
+  url.searchParams.set("service", service.origin);
+  return url.pathname + url.search;
+}
+
 function App() {
   const { environment, authorize, logout, revoke } = useEnvironment(view);
   const [draft, setDraft] = useState("");
@@ -82,11 +86,16 @@ function App() {
   const result = !environment.isError || terminalPage ? environment.data : undefined;
   const isPaired = result?.kind === "directory" || result?.kind === "devices";
   const canReconnect = result?.kind === "disconnected";
-  const canPair = result?.kind === "unpaired" || canReconnect;
+  const canPair = !remoteEnvironment && (result?.kind === "unpaired" || canReconnect);
+  const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
   const authorizationStatus =
     authorize.error instanceof HTTPError && authorize.error.response.status;
   let errorText = "";
-  if (authorize.isError) {
+  if (authorize.isError && remoteEnvironment) {
+    errorText = refusal
+      ? REFUSALS[refusal]
+      : "Could not connect. Check that the environment is available and try again.";
+  } else if (authorize.isError) {
     if (authorizationStatus === 403)
       errorText = "This invitation is invalid or has already been used.";
     else if (authorizationStatus === 401)
@@ -105,7 +114,7 @@ function App() {
     <>
       <header>
         <span>Herdbeat</span>
-        {relayOrigin && <a href={relayHref(relayOrigin)}>Remote environments</a>}
+        {remoteEnvironment && <a href={accountHome(remoteEnvironment.service)}>我的电脑</a>}
         {desktopWorkbench && <span>Local core</span>}
         {!desktopWorkbench && (isPaired || environment.isError) && (
           <nav aria-label="Environment">
@@ -229,6 +238,34 @@ function App() {
             </Button>
           </>
         )}
+        {remoteEnvironment && (result?.kind === "disconnected" || result?.kind === "refused") && (
+          <Card asChild>
+            <section aria-labelledby="remote-heading">
+              <CardHeader>
+                <CardTitle>
+                  <h1 id="remote-heading">
+                    {result.kind === "refused" ? "无法打开这台电脑" : "已退出这台电脑"}
+                  </h1>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col items-start gap-3">
+                {result.kind === "refused" && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{REFUSALS[result.reason]}</AlertDescription>
+                  </Alert>
+                )}
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={authorize.isPending}
+                  onClick={() => authorize.mutate(undefined)}
+                >
+                  重新连接
+                </Button>
+              </CardContent>
+            </section>
+          </Card>
+        )}
         {canPair && (
           <Card asChild>
             <section aria-labelledby="pair-heading">
@@ -276,15 +313,6 @@ if (!root) throw new Error("Missing application root.");
 
 createRoot(root).render(
   <QueryClientProvider client={new QueryClient()}>
-    {serviceOrigin ? (
-      <AccountApp service={serviceOrigin} />
-    ) : offeredKey ? (
-      <ConfirmEnvironmentKey />
-    ) : !isRelayPage ||
-      (relayOrigin && remoteEnvironment && accountKey(relayOrigin) && environmentKey) ? (
-      <App />
-    ) : (
-      <RelayDirectory relay={relayOrigin} />
-    )}
+    {!remoteEnvironment && serviceOrigin ? <AccountApp service={serviceOrigin} /> : <App />}
   </QueryClientProvider>,
 );

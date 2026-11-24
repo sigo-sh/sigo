@@ -4,10 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { readAccountEnvironments } from "./account-api.ts";
 import { AccountHeader, LaptopIcon } from "./account-chrome.tsx";
 import { DeleteAccountSection } from "./account-deletion.tsx";
+import { remoteEnvironmentHref } from "./relay-route.ts";
 import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
 
 // 「我的电脑」：WebEnvironments 画板。在线、延迟和上次在线来自中继：Companion 用环境密钥接入
-// EnvironmentRelay 后在线，延迟是 Companion 到中继的往返时间。打开终端由代签凭据票（HERD-40）接上。
+// EnvironmentRelay 后在线，延迟是 Companion 到中继的往返时间。在线的电脑可以「打开 →」：经中继代签凭据、
+// 端到端加密打开它的终端。
 
 type Environment = AccountEnvironments["environments"][0];
 
@@ -41,16 +43,18 @@ function describe(environment: Environment, now: number) {
   };
 }
 
-function EnvironmentRow({ environment, now }: { environment: Environment; now: number }) {
+function EnvironmentRow({
+  service,
+  environment,
+  now,
+}: {
+  service: URL;
+  environment: Environment;
+  now: number;
+}) {
   const { status, meta } = describe(environment, now);
-  return (
-    <li
-      aria-label={environment.name}
-      className={cn(
-        "flex items-center gap-3.5 px-[18px] py-4 not-first:border-t not-first:border-border",
-        !environment.online && "opacity-60",
-      )}
-    >
+  const content = (
+    <>
       <span className="grid size-9 flex-none place-items-center rounded-lg bg-fill-2 text-muted-foreground">
         <LaptopIcon size={18} />
       </span>
@@ -70,6 +74,30 @@ function EnvironmentRow({ environment, now }: { environment: Environment; now: n
         </span>
         <span className="text-[12px] text-muted-foreground">{meta}</span>
       </span>
+    </>
+  );
+  const row = "flex items-center gap-3.5 px-[18px] py-4";
+  return (
+    <li
+      aria-label={environment.name}
+      className={cn(
+        "not-first:border-t not-first:border-border",
+        !environment.online && "opacity-60",
+      )}
+    >
+      {environment.online ? (
+        <a
+          href={remoteEnvironmentHref(service, environment.id)}
+          className={cn(row, "text-foreground no-underline hover:bg-fill")}
+        >
+          {content}
+          <span className="w-[90px] flex-none text-right text-[12px] text-muted-foreground">
+            打开 →
+          </span>
+        </a>
+      ) : (
+        <div className={row}>{content}</div>
+      )}
     </li>
   );
 }
@@ -132,6 +160,7 @@ function EnvironmentList({ service }: { service: URL }) {
           {list.map((environment) => (
             <EnvironmentRow
               key={environment.id}
+              service={service}
               environment={environment}
               now={environments.dataUpdatedAt}
             />

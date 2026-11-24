@@ -24,14 +24,6 @@ import sirv from "sirv";
 import { handleApi } from "./http.ts";
 
 const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
-function relayLinkSettings() {
-  const relay = readRelayOrigin(process.env.HERDBEAT_RELAY_ORIGIN);
-  const web = readRelayOrigin(process.env.HERDBEAT_WEB_ORIGIN);
-  if (!relay || !web || relay.origin === web.origin)
-    throw new Error("Set distinct HERDBEAT_RELAY_ORIGIN and HERDBEAT_WEB_ORIGIN origins.");
-  return { relay, web };
-}
-
 /**
  * 中继地址：显式的 HERDBEAT_RELAY_ORIGIN 优先，否则用 `herdbeat login` 挂上的服务（中继与账号服务同一个 Worker）。
  * 都没有时不连中继，只在本机提供服务。
@@ -128,19 +120,6 @@ if (command === "login") {
   } finally {
     access.close();
   }
-} else if (command === "relay-link") {
-  const { relay, web } = relayLinkSettings();
-  const access = new Access(stateDirectory);
-  try {
-    const id = loadEnvironmentId(stateDirectory);
-    const identity = await loadRelayIdentity(stateDirectory);
-    web.searchParams.set("relay", relay.origin);
-    web.searchParams.set("remote", id);
-    web.hash = "pin=" + identity.publicKey;
-    console.log(web.href);
-  } finally {
-    access.close();
-  }
 } else if (command === undefined) {
   const socketPath = process.env.HC_SOCKET;
   if (!socketPath || !isAbsolute(socketPath))
@@ -173,8 +152,17 @@ if (command === "login") {
 
   const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
-  const access = new Access(stateDirectory);
   const environmentId = loadEnvironmentId(stateDirectory);
+  // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant。
+  const access = new Access(stateDirectory, {
+    environmentId,
+    linkedAccount() {
+      const link = loadAccountLink(stateDirectory);
+      return link && !link.unlinkedAt
+        ? { service: link.service, accountId: link.accountId }
+        : undefined;
+    },
+  });
   const notifications = new Notifications(
     stateDirectory,
     process.env.HERDBEAT_EXPO_PUSH_ORIGIN,
@@ -269,5 +257,5 @@ if (command === "login") {
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 } else {
-  throw new Error("Usage: herdbeat [login|status|invite|relay-link]");
+  throw new Error("Usage: herdbeat [login|status|invite]");
 }

@@ -1,6 +1,7 @@
 import {
   ACCOUNT_AUTH_PATH,
   accountSessionSchema,
+  accountTokenSchema,
   authErrorSchema,
   DEVICE_USER_CODE_PARAM,
   deviceReviewSchema,
@@ -17,8 +18,11 @@ import {
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
   accountEnvironmentsSchema,
+  bootstrapGrantPath,
+  bootstrapGrantResponseSchema,
   readRelayOrigin,
   type AccountEnvironments,
+  type DeviceKey,
 } from "@herdbeat/relay/contract";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
@@ -203,6 +207,37 @@ export async function readAccountEnvironments(
   });
   if (!response.ok) throw new Error("Environments unavailable.");
   return accountEnvironmentsSchema.parse(await response.json());
+}
+
+/** 账号 JWT（15 分钟）：中继凭它放行浏览器隧道，只证明账号，不能当 AccessSession 用。 */
+export async function readAccountToken(service: URL, signal?: AbortSignal): Promise<string> {
+  const response = await request(authUrl(service, "/token"), { headers: bearer(service), signal });
+  if (!response.ok) throw new Error("Account token unavailable.");
+  return accountTokenSchema.parse(await response.json()).token;
+}
+
+/** 中继拒绝代签：账号里没有这台电脑（或属于别的账号）、会话失效。 */
+export class GrantRefusedError extends Error {
+  override name = "GrantRefusedError";
+}
+
+/** 为本设备公钥申请一次性 BootstrapGrant（60 秒、只对这台电脑有效）。 */
+export async function requestBootstrapGrant(
+  service: URL,
+  environmentId: string,
+  key: DeviceKey,
+  signal?: AbortSignal,
+): Promise<string> {
+  const response = await request(new URL(bootstrapGrantPath(environmentId), service), {
+    method: "POST",
+    headers: { ...bearer(service), "Content-Type": "application/json" },
+    body: JSON.stringify({ key }),
+    signal,
+  });
+  if (response.status === 401 || response.status === 404)
+    throw new GrantRefusedError("The service refused to sign a grant.");
+  if (!response.ok) throw new Error("Grant unavailable.");
+  return bootstrapGrantResponseSchema.parse(await response.json()).grant;
 }
 
 /** 短码的当前状态；读取时服务把短码认领到当前账号。短码过期或无效时返回 undefined。 */
