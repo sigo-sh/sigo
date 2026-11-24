@@ -2,6 +2,7 @@ import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import {
+  confirmDeviceSchema,
   grantRedemptionSchema,
   pairingSchema,
   proofSchema,
@@ -139,6 +140,15 @@ export async function handleApi(
       const devices = access.trustedDevices(session, proof.data);
       if (!devices) return reject(response, 403, "invalid_proof");
       return send(response, 200, devices);
+    }
+    case "/api/devices/confirm": {
+      if (!session || !access.hasSession(session)) return reject(response, 401, "session_required");
+      const proof = confirmDeviceSchema.safeParse(await readJson(request));
+      if (!proof.success) return reject(response, 400, "invalid_request");
+      const result = access.confirmDevice(session, proof.data, proof.data.deviceId);
+      if (result === "invalid_proof") return reject(response, 403, result);
+      if (result === "unknown_device") return reject(response, 404, result);
+      return send(response, 200, { confirmed: true });
     }
     case "/api/devices/revoke": {
       if (!session || !access.hasSession(session)) return reject(response, 401, "session_required");

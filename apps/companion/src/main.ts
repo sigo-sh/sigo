@@ -12,6 +12,7 @@ import {
 import { readRelayOrigin } from "@herdbeat/relay/contract";
 
 import { startCompanion, unlinkedNotice } from "./daemon.ts";
+import { runDevicesCommand } from "./devices-command.ts";
 
 const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
 /** 显式的 HERDBEAT_RELAY_ORIGIN；不设时 Companion 用账号链接的服务。 */
@@ -88,6 +89,8 @@ if (command === "login") {
   } finally {
     access.close();
   }
+} else if (command === "devices") {
+  process.exitCode = runDevicesCommand(stateDirectory, process.argv.slice(3));
 } else if (command === "invite") {
   const access = new Access(stateDirectory);
   try {
@@ -143,5 +146,5 @@ if (command === "login") {
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 } else {
-  throw new Error("Usage: herdbeat [login|status|invite]");
+  throw new Error("Usage: herdbeat [login|status|devices|invite]");
 }

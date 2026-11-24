@@ -1,74 +1,15 @@
-import type { TrustedDevices } from "@herdbeat/access/contract";
 import type { TerminalDirectory } from "@herdbeat/terminals/contract";
 import { terminalHref } from "@herdbeat/terminals/contract";
 
 import { environmentHref } from "./relay-route.ts";
 import {
-  Alert,
-  AlertDescription,
   Badge,
-  Button,
   DataTable,
   EmptyState,
-  ListRow,
-  ListRowGroup,
   PageHeader,
   Panel,
   type DataTableColumn,
 } from "./ui/index.ts";
-
-export function DeviceList({
-  devices,
-  pending,
-  failed,
-  onRevoke,
-}: {
-  devices: TrustedDevices;
-  pending: boolean;
-  failed: boolean;
-  onRevoke: (deviceId: string) => void;
-}) {
-  return (
-    <section aria-label="Trusted devices" className="flex flex-col gap-4">
-      <PageHeader title="Trusted devices" />
-      <Panel flush>
-        {failed && (
-          <div className="p-panel-p">
-            <Alert variant="destructive">
-              <AlertDescription>Could not revoke access. Try again.</AlertDescription>
-            </Alert>
-          </div>
-        )}
-        <div className="p-panel-p">
-          <ListRowGroup>
-            {devices.deviceIds.map((deviceId) => (
-              <ListRow
-                key={deviceId}
-                title={<code id={`device-${deviceId}`}>{deviceId}</code>}
-                trailing={
-                  deviceId === devices.currentDeviceId ? (
-                    <Badge color="green">This browser</Badge>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="small"
-                      aria-describedby={`device-${deviceId}`}
-                      disabled={pending}
-                      onClick={() => onRevoke(deviceId)}
-                    >
-                      Revoke access
-                    </Button>
-                  )
-                }
-              />
-            ))}
-          </ListRowGroup>
-        </div>
-      </Panel>
-    </section>
-  );
-}
 
 type Terminal = TerminalDirectory["cores"][number]["terminals"][number];
 

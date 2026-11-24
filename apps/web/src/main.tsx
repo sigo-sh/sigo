@@ -9,7 +9,8 @@ import { serviceOrigin } from "./account-api.ts";
 import { AccountApp } from "./account-pages.tsx";
 import { DesktopAccount } from "./desktop-account.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
-import { DeviceList, TerminalList } from "./environment-views.tsx";
+import { DeviceList, NewDeviceNotices } from "./device-views.tsx";
+import { TerminalList } from "./environment-views.tsx";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
@@ -25,6 +26,7 @@ import {
   Label,
   Skeleton,
 } from "./ui/index.ts";
+import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
 import { WorkspaceLayout } from "./workspace-layout.tsx";
 
@@ -80,12 +82,15 @@ function accountHome(service: URL) {
 }
 
 function App() {
-  const { environment, authorize, logout, revoke } = useEnvironment(view);
+  const { environment, authorize, logout } = useEnvironment(view);
+  const { confirm, revoke } = useDeviceActions();
   const [draft, setDraft] = useState("");
   // 终端断线时保留已打开的视图，访问会话恢复期间草稿留在当前页面。
   const terminalPage = view === "terminals" && target.kind === "terminal";
   const result = !environment.isError || terminalPage ? environment.data : undefined;
   const isPaired = result?.kind === "directory" || result?.kind === "devices";
+  // 受信设备在工作台各页都能看到「新设备已连接」；桌面直接连本机 core，不经 Access。
+  const newDevices = useNewDevices(isPaired && !desktopWorkbench);
   const canReconnect = result?.kind === "disconnected";
   const canPair = !remoteEnvironment && (result?.kind === "unpaired" || canReconnect);
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
@@ -120,9 +125,9 @@ function App() {
         {!desktopWorkbench && (isPaired || environment.isError) && (
           <nav aria-label="Environment">
             {view === "devices" ? (
-              <a href={environmentHref("/")}>All terminals</a>
+              <a href={environmentHref("/")}>全部终端</a>
             ) : (
-              <a href={environmentHref("/?view=devices")}>Trusted devices</a>
+              <a href={environmentHref("/?view=devices")}>设备</a>
             )}
             <Button
               type="button"
@@ -188,12 +193,22 @@ function App() {
             </section>
           </Card>
         )}
+        {isPaired && newDevices.data && (
+          <NewDeviceNotices
+            devices={newDevices.data}
+            pending={confirm.isPending || revoke.isPending}
+            failed={(confirm.isError || revoke.isError) && view !== "devices"}
+            onConfirm={(deviceId) => confirm.mutate(deviceId)}
+            onRevoke={(deviceId) => revoke.mutate(deviceId)}
+          />
+        )}
         {result?.kind === "devices" && (
           <DeviceList
             devices={result.devices}
+            now={environment.dataUpdatedAt}
             pending={revoke.isPending}
             failed={revoke.isError}
-            onRevoke={revoke.mutate}
+            onRevoke={(deviceId) => revoke.mutate(deviceId)}
           />
         )}
         {result?.kind === "directory" && target.kind === "invalid" && (

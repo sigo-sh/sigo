@@ -1,6 +1,7 @@
 import { HTTPError } from "ky";
 
 import { GrantRefusedError, requestBootstrapGrant } from "./account-api.ts";
+import { browserDeviceLabel } from "./device-label.ts";
 import { api, proveDevice } from "./environment-api.ts";
 import type { RemoteEnvironment } from "./relay-route.ts";
 import { EnvironmentNotInAccountError } from "./remote-connection.ts";
@@ -53,7 +54,10 @@ export async function joinRemoteEnvironment(
     throw error;
   }
   try {
-    await api.post("/api/grant", { json: { ...proof, grant }, ...(signal && { signal }) });
+    await api.post("/api/grant", {
+      json: { ...proof, grant, device: browserDeviceLabel() },
+      ...(signal && { signal }),
+    });
   } catch (error) {
     if (error instanceof HTTPError && error.response.status === 403)
       throw new RemoteAccessRefused(

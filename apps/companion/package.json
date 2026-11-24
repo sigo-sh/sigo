@@ -13,7 +13,8 @@
     "start": "node dist/main.js",
     "invite": "node dist/main.js invite",
     "login": "node dist/main.js login",
-    "status": "node dist/main.js status"
+    "status": "node dist/main.js status",
+    "devices": "node dist/main.js devices"
   },
   "dependencies": {
     "@herdbeat/access": "workspace:*",

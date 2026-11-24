@@ -1,8 +1,11 @@
 export {
   Access,
   isSessionPurpose,
+  MIN_DEVICE_PREFIX,
   type AccessOptions,
   type LinkedAccount,
+  type LocalDeviceMatch,
+  type NewDevice,
 } from "./application/access.ts";
 export { SESSION_LIFETIME_SECONDS } from "./infrastructure/access-store.ts";
 export { accessSessionCookie } from "./infrastructure/access-session-cookie.ts";

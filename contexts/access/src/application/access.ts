@@ -1,13 +1,15 @@
 import type {
+  DeviceLabel,
   DeviceProof,
   GrantRedemption,
   GrantRejection,
   ProofPurpose,
+  TrustedDevice,
   TrustedDevices,
 } from "../contract.ts";
 import { grantKeyId, verifyBootstrapGrant } from "../domain/bootstrap-grant.ts";
 import { identifyDevice } from "../domain/device-proof.ts";
-import { AccessStore, newToken } from "../infrastructure/access-store.ts";
+import { AccessStore, newToken, type StoredDevice } from "../infrastructure/access-store.ts";
 import { ServiceKeys, ServiceKeysUnavailable } from "../infrastructure/service-keys.ts";
 
 const CHALLENGE_LIFETIME_MS = 60_000;
@@ -31,11 +33,25 @@ export interface LinkedAccount {
   accountId: string;
 }
 
+/** 「新设备已连接」：设备经账号代签的 grant 首次被信任。 */
+export interface NewDevice {
+  id: string;
+  label: DeviceLabel | undefined;
+}
+
 export interface AccessOptions {
   environmentId: string;
   /** 每次兑换时读取，账号解除后立即不再接受 grant。 */
   linkedAccount: () => LinkedAccount | undefined;
+  /** 新设备首次经账号接入后调用（事务已提交），环境本机据此提示。 */
+  onNewDevice?: (device: NewDevice) => void;
 }
+
+/** 本机（持有状态目录的所有者）按设备标识前缀找设备的结果。 */
+export type LocalDeviceMatch = { device: StoredDevice } | "not_found" | "ambiguous";
+
+/** 本机按前缀找设备时至少要输入的十六进制位数。 */
+export const MIN_DEVICE_PREFIX = 8;
 
 export class Access {
   readonly #store: AccessStore;
@@ -104,10 +120,11 @@ export class Access {
       now: Math.floor(Date.now() / 1000),
     });
     if (!accepted) return "invalid_grant";
-    const result = this.#store.redeemGrant(accepted, deviceId);
+    const result = this.#store.redeemGrant(accepted, deviceId, redemption.device);
     if (result === "replayed") return "invalid_grant";
     if (result === "revoked") return "device_revoked";
-    return result;
+    if (result.newDevice) this.#options.onNewDevice?.({ id: deviceId, label: redemption.device });
+    return { session: result.session };
   }
 
   connect(proof: DeviceProof): string | undefined {
@@ -120,7 +137,7 @@ export class Access {
   }
 
   authorizeSession(
-    purpose: Exclude<SessionPurpose, "devices" | "revoke">,
+    purpose: Exclude<SessionPurpose, "devices" | "confirm" | "revoke">,
     session: string,
     proof: DeviceProof,
   ): boolean {
@@ -142,7 +159,17 @@ export class Access {
   trustedDevices(session: string, proof: DeviceProof): TrustedDevices | undefined {
     const currentDeviceId = this.#authorizeSession("devices", session, proof);
     if (!currentDeviceId) return undefined;
-    return { currentDeviceId, deviceIds: this.#store.trustedDeviceIds() };
+    return { currentDeviceId, devices: this.listDevices() };
+  }
+
+  /** 受信设备对「新设备已连接」选「是我」。 */
+  confirmDevice(
+    session: string,
+    proof: DeviceProof,
+    deviceId: string,
+  ): "confirmed" | "invalid_proof" | "unknown_device" {
+    if (!this.#authorizeSession("confirm", session, proof)) return "invalid_proof";
+    return this.#store.confirmDevice(deviceId) ? "confirmed" : "unknown_device";
   }
 
   revokeDevice(
@@ -153,11 +180,39 @@ export class Access {
     const currentDeviceId = this.#authorizeSession("revoke", session, proof);
     if (!currentDeviceId) return "invalid_proof";
     if (currentDeviceId === deviceId) return "current_device";
-    this.#store.revokeDevice(deviceId);
-    for (const [connection, active] of this.#activeConnections) {
-      if (active.deviceId === deviceId) connection.abort();
-    }
+    this.#revoke(deviceId);
     return "revoked";
+  }
+
+  /** 能访问这台电脑的设备。online 只反映本进程里打开着的连接（CLI 进程里恒为 false）。 */
+  listDevices(): TrustedDevice[] {
+    const online = new Set([...this.#activeConnections.values()].map(({ deviceId }) => deviceId));
+    return this.#store
+      .devices()
+      .map((device) => Object.assign(device, { online: online.has(device.id) }));
+  }
+
+  /** 本机（`herdbeat devices`）按标识前缀找设备，前缀至少 MIN_DEVICE_PREFIX 位。 */
+  findLocalDevice(prefix: string): LocalDeviceMatch {
+    const normalized = prefix.toLowerCase();
+    if (!new RegExp(`^[0-9a-f]{${MIN_DEVICE_PREFIX},64}$`).test(normalized)) return "not_found";
+    const matches = this.#store.devices().filter(({ id }) => id.startsWith(normalized));
+    if (matches.length > 1) return "ambiguous";
+    const [device] = matches;
+    return device ? { device } : "not_found";
+  }
+
+  /** 本机「是我」。 */
+  confirmLocalDevice(deviceId: string): boolean {
+    return this.#store.confirmDevice(deviceId);
+  }
+
+  /**
+   * 本机撤销：同事务删会话与设备。另一个进程（守护进程）里打开着的流在下一次会话检查时断开。
+   * 推送登记由调用方删除。
+   */
+  revokeLocalDevice(deviceId: string): boolean {
+    return this.#revoke(deviceId);
   }
 
   watchAccessSession(session: string, connection: AbortController): () => void {
@@ -178,14 +233,23 @@ export class Access {
     this.#store.close();
   }
 
+  #revoke(deviceId: string): boolean {
+    const removed = this.#store.revokeDevice(deviceId);
+    for (const [connection, active] of this.#activeConnections) {
+      if (active.deviceId === deviceId) connection.abort();
+    }
+    return removed;
+  }
+
   #authorizeSession(
     purpose: SessionPurpose,
     session: string,
     proof: DeviceProof,
   ): string | undefined {
     const deviceId = this.#store.sessionDevice(session);
-    if (deviceId && this.#verify(purpose, proof, session) === deviceId) return deviceId;
-    return undefined;
+    if (!deviceId || this.#verify(purpose, proof, session) !== deviceId) return undefined;
+    this.#store.touchDevice(deviceId);
+    return deviceId;
   }
 
   #challengePool(purpose: ProofPurpose): Map<string, Challenge> {

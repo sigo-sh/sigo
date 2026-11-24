@@ -99,15 +99,5 @@ export function useEnvironment(view: "terminals" | "devices") {
       authorize.reset();
     },
   });
-  const revoke = useMutation({
-    mutationFn: async (deviceId: string) => {
-      const key = await loadDeviceKey();
-      if (!key) throw new Error("Missing device key.");
-      await api.post("/api/devices/revoke", {
-        json: { ...(await proveDevice("revoke", key)), deviceId },
-      });
-    },
-    onSettled: () => client.invalidateQueries({ queryKey }),
-  });
-  return { environment, authorize, logout, revoke };
+  return { environment, authorize, logout };
 }

@@ -1,267 +1,15 @@
-import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { createConnection, createServer, type Socket } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createConnection } from "node:net";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
 import { createTestAccount } from "../../apps/relay/test/accounts.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runLogin } from "./companion-fixture.ts";
-
-const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
-const hc = process.env.HERDBEAT_TEST_HC;
-const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
-
-function fixtureFrame(channel: number, kind: number, data: Buffer) {
-  const header = Buffer.alloc(9);
-  header.writeUInt32LE(channel);
-  header[4] = kind;
-  header.writeUInt32LE(data.length, 5);
-  return Buffer.concat([header, data]);
-}
-
-async function startCore(root: string, name: string) {
-  mkdirSync(root, { mode: 0o700 });
-  const socketPath = join(root, "core.sock");
-  const monitor = join(root, "probe.sock");
-  const env = {
-    PATH: process.env.PATH,
-    HOME: root,
-    HC_SESSION: basename(root),
-    HC_SOCKET: socketPath,
-    XDG_RUNTIME_DIR: root,
-    XDG_CONFIG_HOME: root,
-    XDG_STATE_HOME: root,
-    XDG_DATA_HOME: root,
-    XDG_CACHE_HOME: root,
-  };
-  const run = (...args: string[]) =>
-    execFileSync(hc ?? "hc", args, {
-      env,
-      cwd: root,
-      encoding: "utf8",
-      timeout: 10_000,
-    });
-
-  if (hc) {
-    run("server", "start");
-    try {
-      for (let index = 1; index < 7; index++) {
-        run("run", "--bg", "--no-parent", "--no-notify", "/usr/bin/true");
-      }
-      const { address } = JSON.parse(
-        run("run", "--bg", "--no-parent", "--no-notify", "--name", name, "python3", probe, monitor),
-      );
-      expect(address).toBe("t7");
-      return {
-        socketPath,
-        monitor,
-        writeOutput: undefined,
-        update: (value: string) => run("keys", "t7", value),
-        direct: (cols: number, rows: number) =>
-          spawn("python3", [directViewer, hc, "t7", String(cols), String(rows)], {
-            env,
-            cwd: root,
-            stdio: ["pipe", "pipe", "inherit"],
-          }),
-        stop: async () => {
-          run("server", "stop");
-        },
-      };
-    } catch (error) {
-      run("server", "stop");
-      throw error;
-    }
-  }
-
-  let keys = "";
-  let document = { version: 0, value: null as unknown };
-  let size = { cols: 80, rows: 24 };
-  const viewers = new Set<Socket>();
-  function resizeViewers(grid: typeof size) {
-    size = grid;
-    const payload = Buffer.alloc(4);
-    payload.writeUInt16LE(grid.cols);
-    payload.writeUInt16LE(grid.rows, 2);
-    for (const viewer of viewers) {
-      viewer.write(fixtureFrame(1, 3, payload));
-      paint(viewer);
-    }
-  }
-  const sockets = new Set<Socket>();
-  function paint(socket: Socket) {
-    socket.write(
-      fixtureFrame(
-        1,
-        0,
-        Buffer.from("\x1b[2J\x1b[HKEYS[" + Buffer.from(keys).toString("hex") + "]"),
-      ),
-    );
-  }
-  const fixture = createServer((socket) => {
-    sockets.add(socket);
-    socket.once("close", () => {
-      sockets.delete(socket);
-      viewers.delete(socket);
-    });
-    let framed = false;
-    let observing = true;
-    let pending = Buffer.alloc(0);
-    socket.on("data", (chunk) => {
-      pending = Buffer.concat([pending, chunk]);
-      while (pending.length) {
-        const newline = framed ? -1 : pending.indexOf(10);
-        if (framed && pending.length < 9) return;
-        const length = framed ? pending.readUInt32LE(5) : newline;
-        if (length < 0 || pending.length < length + (framed ? 9 : 1)) return;
-        const payload = pending.subarray(framed ? 9 : 0, framed ? 9 + length : length);
-        const channel = framed ? pending.readUInt32LE() : 0;
-        const kind = framed ? pending[4] : 0;
-        pending = pending.subarray(length + (framed ? 9 : 1));
-        if (channel !== 0) {
-          if (!observing && kind === 0) {
-            keys += payload.toString();
-            viewers.forEach(paint);
-          } else if (!observing && kind === 3) {
-            resizeViewers({
-              cols: payload.readUInt16LE(),
-              rows: payload.readUInt16LE(2),
-            });
-          } else {
-            expect(kind).toBe(1);
-          }
-          continue;
-        }
-        const { id, method, params } = JSON.parse(payload.toString());
-        const reply = (result: object) => {
-          const json = JSON.stringify({ jsonrpc: "2.0", id, result });
-          socket.write(framed ? fixtureFrame(0, 0, Buffer.from(json)) : json + "\n");
-        };
-        if (method === "hello") {
-          reply({
-            core: { id: name },
-            generation: 1,
-            framed: params.framed === true,
-          });
-          framed = params.framed === true;
-        } else if (method === "terminal.list") {
-          reply({ terminals: [{ address: "t7", name, state: "live" }] });
-        } else if (method === "doc.get") {
-          expect(params.name).toBe("herdr-app");
-          reply(document);
-        } else if (method === "doc.set") {
-          expect(params.name).toBe("herdr-app");
-          if (params.version !== document.version) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "conflict" } },
-              }) + "\n",
-            );
-          } else {
-            document = { version: document.version + 1, value: params.value };
-            reply({ version: document.version });
-          }
-        } else {
-          expect(method).toBe("terminal.attach");
-          expect(params).toMatchObject({
-            terminal: "t7",
-            resize_notifications: params.observe,
-          });
-          reply({
-            channel: 1,
-            resize_notifications: params.observe,
-            terminal: { address: "t7" },
-          });
-          const grid = Buffer.alloc(4);
-          observing = params.observe;
-          if (!observing) resizeViewers({ cols: params.cols, rows: params.rows });
-          grid.writeUInt16LE(size.cols);
-          grid.writeUInt16LE(size.rows, 2);
-          if (observing) socket.write(fixtureFrame(1, 3, grid));
-          viewers.add(socket);
-          paint(socket);
-        }
-      }
-    });
-  });
-  fixture.listen(socketPath);
-  await once(fixture, "listening");
-  return {
-    socketPath,
-    monitor: undefined,
-    direct: undefined,
-    writeOutput(value: string) {
-      for (const viewer of viewers) viewer.write(fixtureFrame(1, 0, Buffer.from(value)));
-    },
-    update(value: string) {
-      keys += value;
-      viewers.forEach(paint);
-    },
-    async stop() {
-      for (const socket of sockets) socket.destroy();
-      const closed = once(fixture, "close");
-      fixture.close();
-      await closed;
-    },
-  };
-}
-
-async function readProbe(path: string) {
-  const socket = createConnection(path).setEncoding("utf8");
-  let json = "";
-  for await (const chunk of socket) json += chunk;
-  return JSON.parse(json) as {
-    pid: number;
-    grid: [number, number];
-    keys: string;
-  };
-}
-
-async function captureScreen(page: Page) {
-  await page.addInitScript(() => {
-    const paints = new WeakMap<HTMLCanvasElement, Map<string, string>>();
-    const queued = new WeakSet<HTMLCanvasElement>();
-    const fillText = CanvasRenderingContext2D.prototype.fillText;
-    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
-      if (maxWidth === undefined) fillText.call(this, text, x, y);
-      else fillText.call(this, text, x, y, maxWidth);
-      const canvas = this.canvas;
-      let cells = paints.get(canvas);
-      if (!cells) {
-        cells = new Map();
-        paints.set(canvas, cells);
-      }
-      cells.set(`${y},${x}`, text);
-      if (!queued.has(canvas)) {
-        queued.add(canvas);
-        queueMicrotask(() => {
-          queued.delete(canvas);
-          canvas.dataset.painted = JSON.stringify([...cells.entries()]);
-        });
-      }
-    };
-  });
-  return (canvas = page.locator("canvas")) =>
-    canvas
-      .evaluate(
-        (canvas) => {
-          const cells: [string, string][] = JSON.parse(canvas.dataset.painted ?? "[]");
-          return cells
-            .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-            .map(([, text]) => text)
-            .join("");
-        },
-        undefined,
-        { timeout: 1000 },
-      )
-      .catch(() => "");
-}
+import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
 
 test("撤销设备关闭已打开的终端流，其他设备和 core 继续工作", async ({ page, browser, request }) => {
   const root = mkdtempSync("/tmp/hb-rv-");
@@ -299,10 +47,10 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
       .join("; ");
     const before = core.monitor && (await readProbe(core.monitor));
 
-    await page.getByRole("link", { name: "Trusted devices" }).click();
-    await expect(page.getByText("This browser", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Revoke access" }).click();
-    await expect(page.getByRole("button", { name: "Revoke access" })).toHaveCount(0);
+    await page.getByRole("link", { name: "设备", exact: true }).click();
+    await expect(page.getByText("这个浏览器", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "撤销", exact: true }).click();
+    await expect(page.getByRole("button", { name: "撤销", exact: true })).toHaveCount(0);
     await expect(revoked.getByRole("heading", { name: "Pair this browser" })).toBeVisible();
     await expect(revoked.locator("canvas")).toHaveCount(0);
     expect(
@@ -317,7 +65,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     await revoked.getByRole("button", { name: "Reconnect this browser" }).click();
     await expect(revoked.getByRole("alert")).toContainText("This browser is not paired.");
 
-    await page.getByRole("link", { name: "All terminals" }).click();
+    await page.getByRole("link", { name: "全部终端" }).click();
     await expect(page.getByRole("link", { name: "revocation-probe" })).toBeVisible();
     core.update("r");
     await expect.poll(retainedScreen).toContain("KEYS[72]");
@@ -1291,14 +1039,14 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     }
 
     // 本机撤销后远程浏览器立即失去访问，账号也不能再为它代签。
-    await direct.getByRole("link", { name: "Trusted devices" }).click();
-    await direct.getByRole("button", { name: "Revoke access" }).click();
+    await direct.getByRole("link", { name: "设备", exact: true }).click();
+    await direct.getByRole("button", { name: "撤销", exact: true }).click();
     await expect(page.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible();
     await expect(page.getByText("已在电脑上被撤销")).toBeVisible();
     await expect(page.locator("canvas")).toHaveCount(0);
     await page.getByRole("button", { name: "重新连接" }).click();
     await expect(page.getByText("已在电脑上被撤销")).toBeVisible();
-    await direct.getByRole("link", { name: "All terminals" }).click();
+    await direct.getByRole("link", { name: "全部终端" }).click();
     await direct.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(directScreen).toContain("KEYS[610d7a]");
   } finally {
