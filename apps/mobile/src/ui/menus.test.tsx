@@ -61,7 +61,9 @@ describe("ChoiceSheet", () => {
 
     expect(byTestID(container, "theme-sheet").props.accessibilityRole).toBe("radiogroup");
     expect(byTestID(container, "theme-dark").props.accessibilityState).toEqual({ selected: true });
-    expect(byTestID(container, "theme-light").props.accessibilityState).toEqual({ selected: false });
+    expect(byTestID(container, "theme-light").props.accessibilityState).toEqual({
+      selected: false,
+    });
 
     act(() => (byTestID(container, "theme-light").props.onPress as () => void)());
     expect(onSelect).toHaveBeenCalledExactlyOnceWith("light");

@@ -1,7 +1,4 @@
-import {
-  generatedPalettes,
-  type GeneratedThemePalette,
-} from "./palette.generated";
+import { generatedPalettes, type GeneratedThemePalette } from "./palette.generated";
 import type { ResolvedTheme } from "./themePreference";
 
 /** 调色板键 = className token 的 camelCase（`fill-2` → `fill2`）。 */

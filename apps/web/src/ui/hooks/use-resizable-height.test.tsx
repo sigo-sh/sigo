@@ -60,7 +60,12 @@ describe("useResizableHeight", () => {
     const container = document.createElement("div");
     result.current.containerRef.current = container;
 
-    act(() => result.current.handleMouseDown({ clientY: 20, preventDefault: () => undefined } as unknown as React.MouseEvent));
+    act(() =>
+      result.current.handleMouseDown({
+        clientY: 20,
+        preventDefault: () => undefined,
+      } as unknown as React.MouseEvent),
+    );
     expect(result.current.isDragging).toBe(true);
     expect(document.body.style.cursor).toBe("row-resize");
 

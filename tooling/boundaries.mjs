@@ -13,9 +13,7 @@ function memberOf(root, file) {
   const [tier, name] = relative(root, file).split(sep);
   if (!tiers.has(tier) || !name) return null;
   const path = resolve(root, tier, name);
-  return existsSync(resolve(path, "package.json"))
-    ? { tier, name, path }
-    : null;
+  return existsSync(resolve(path, "package.json")) ? { tier, name, path } : null;
 }
 
 function findPackage(root, name) {
@@ -65,19 +63,10 @@ export function checkBoundary(root, file, specifier) {
   if (!destination || !allowedTiers[source.tier].has(destination.tier)) {
     return "This dependency crosses a forbidden workspace boundary.";
   }
-  if (
-    !Object.hasOwn(
-      destination.manifest.exports ?? {},
-      entry ? `.${entry}` : ".",
-    )
-  ) {
+  if (!Object.hasOwn(destination.manifest.exports ?? {}, entry ? `.${entry}` : ".")) {
     return "Use a declared package export.";
   }
-  if (
-    source.tier === "apps" &&
-    ["web", "mobile"].includes(source.name) &&
-    entry === "/server"
-  ) {
+  if (source.tier === "apps" && ["web", "mobile"].includes(source.name) && entry === "/server") {
     return "Client code may import the contract entry, not the server entry.";
   }
   return null;
@@ -89,16 +78,14 @@ export const boundaryRule = {
     function check(node) {
       if (typeof node?.value !== "string") return;
       const reason = checkBoundary(context.cwd, context.filename, node.value);
-      if (reason)
-        context.report({ node, messageId: "boundary", data: { reason } });
+      if (reason) context.report({ node, messageId: "boundary", data: { reason } });
     }
     return {
       ImportDeclaration: (node) => check(node.source),
       ExportNamedDeclaration: (node) => check(node.source),
       ExportAllDeclaration: (node) => check(node.source),
       ImportExpression: (node) => check(node.source),
-      TSImportType: (node) =>
-        check(node.source?.literal ?? node.argument?.literal),
+      TSImportType: (node) => check(node.source?.literal ?? node.argument?.literal),
       TSExternalModuleReference: (node) => check(node.expression),
     };
   },

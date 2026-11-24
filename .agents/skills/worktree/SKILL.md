@@ -108,15 +108,15 @@ bash .agents/skills/worktree/worktree-manager.sh prune
 
 ## 故障诊断
 
-| 现象 | 处理 |
-|---|---|
-| `目录已存在` | 先 `list`，确认是同一分支的遗留检出；需要清理走 `remove`，不要直接覆盖 |
-| `分支已在检出中` | 分支被另一个 worktree 占用；去那边处理，或换分支名，不要删别人的检出 |
-| `.scratch/ 未被 git 忽略` | 停下来让用户确认 `.gitignore`；不要自动改文件或用 `git add -f` 把 worktree 加进索引 |
-| 删除被拒绝（有改动） | 在该 worktree 里按 `commit` skill 提交，或让用户明确授权 `--force` 丢弃 |
-| 删除提示 locked | 先确认没有活跃进程/会话；`git worktree unlock` 必须由用户决定 |
-| 手工删目录后仍出现在 list | 用 `prune`；不要手工编辑 `.git/worktrees` |
-| 环境文件缺失 | 确认 create 是否用了 `--no-env`，或主检出是否有对应 ignored 文件；只补该 worktree，不要覆盖已有文件 |
+| 现象                      | 处理                                                                                                |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| `目录已存在`              | 先 `list`，确认是同一分支的遗留检出；需要清理走 `remove`，不要直接覆盖                              |
+| `分支已在检出中`          | 分支被另一个 worktree 占用；去那边处理，或换分支名，不要删别人的检出                                |
+| `.scratch/ 未被 git 忽略` | 停下来让用户确认 `.gitignore`；不要自动改文件或用 `git add -f` 把 worktree 加进索引                 |
+| 删除被拒绝（有改动）      | 在该 worktree 里按 `commit` skill 提交，或让用户明确授权 `--force` 丢弃                             |
+| 删除提示 locked           | 先确认没有活跃进程/会话；`git worktree unlock` 必须由用户决定                                       |
+| 手工删目录后仍出现在 list | 用 `prune`；不要手工编辑 `.git/worktrees`                                                           |
+| 环境文件缺失              | 确认 create 是否用了 `--no-env`，或主检出是否有对应 ignored 文件；只补该 worktree，不要覆盖已有文件 |
 
 未验证范围：脚本只在隔离临时仓库里验证了 create/list/remove/prune、重复目标、已检出分支、脏工作区拒绝、env 不覆盖、越界删除拒绝和 prune；真实主仓库的删除仍需执行前确认归属。
 

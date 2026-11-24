@@ -1,7 +1,4 @@
-export function readViewportPreference(
-  key: string | undefined,
-  fallback: number,
-) {
+export function readViewportPreference(key: string | undefined, fallback: number) {
   if (!key) return fallback;
   try {
     const stored = localStorage.getItem(key);

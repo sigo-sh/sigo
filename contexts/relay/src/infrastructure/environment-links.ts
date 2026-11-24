@@ -1,5 +1,6 @@
 import { count, eq, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
+
 import { environmentLinks } from "./schema.js";
 
 export const MAX_ENVIRONMENTS = 32;
@@ -48,9 +49,7 @@ export async function linkEnvironment(
   const link = rows[0];
   if (!link) return "quota_reached";
   // 一个环境只属于一个账号，且不能换 key 重链。
-  return link.accountId === accountId && link.publicKey === publicKey
-    ? "linked"
-    : "different_key";
+  return link.accountId === accountId && link.publicKey === publicKey ? "linked" : "different_key";
 }
 
 export async function listEnvironmentLinks(

@@ -58,7 +58,7 @@ const MOBILE_EXPORT_EXCLUSIONS = {
   SignedTone: "涨跌方向 tone 词表，已改为通用状态色",
   MarketListEmpty: "已改名 ListEmpty 迁入",
   TradeIcon: "Berth 交易导航图标，Herdbeat 用自己的图标",
-  "NavIconProps": "仅 TradeIcon 使用",
+  NavIconProps: "仅 TradeIcon 使用",
   ArrowPair: "涨跌方向箭头对，交易业务",
   CandlePreview: "涨跌配色蜡烛预览，交易业务",
   ChangeBadge: "行情涨跌幅徽标，交易业务",
@@ -76,8 +76,8 @@ const MOBILE_EXPORT_EXCLUSIONS = {
 /** mobile 路径排除（目录 / 文件相对 apps/mobile/src/ui）。 */
 const MOBILE_PATH_EXCLUSIONS = {
   "gallery-kit": "组件 Gallery 开发工具，不进产品",
-  "gallery": "Gallery 页面开发工具，不进产品",
-  "testing": "测试替身开发工具，不进产品",
+  gallery: "Gallery 页面开发工具，不进产品",
+  testing: "测试替身开发工具，不进产品",
   "foundation/fixedColors": "固定业务色板，Herdbeat 无对应业务",
   "infra/use-long-press-copy-address": "账户地址业务；通用 useCopy 已迁入",
   "infra/screen/headerOverlap": "原生导航头遮挡测量，Herdbeat 无导航栈",
@@ -135,7 +135,10 @@ function exportNames(text) {
   for (const match of text.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)) {
     for (const part of match[1].split(",")) {
       const cleaned = part.trim().replace(/^type\s+/, "");
-      const name = cleaned.split(/\s+as\s+/).pop()?.trim();
+      const name = cleaned
+        .split(/\s+as\s+/)
+        .pop()
+        ?.trim();
       if (name) names.add(name);
     }
   }
@@ -179,9 +182,7 @@ function webExported(item) {
     return read(join(ROOT, "apps/web/src/ui/patterns/index.ts")).includes(`"./${name}.js"`);
   }
   if (layer === "chart" || layer === "motion") {
-    return read(join(ROOT, "apps/web/src/ui", layer, "index.ts")).includes(
-      `"./${name}.js"`,
-    );
+    return read(join(ROOT, "apps/web/src/ui", layer, "index.ts")).includes(`"./${name}.js"`);
   }
   if (layer === "hooks" || layer === "lib") {
     return read(join(ROOT, "apps/web/src/ui/index.ts")).includes(`/${layer}/${name}.js"`);
@@ -351,7 +352,8 @@ if (JSON_OUT) {
   for (const entry of webMissing) console.log(`  缺口 web ${entry.item} → ${entry.target ?? ""}`);
   for (const entry of widgetsMissing)
     console.log(`  缺口 widgets ${entry.item} → ${entry.target ?? ""}`);
-  for (const entry of mobileMissing) console.log(`  缺口 mobile ${entry.item} → ${entry.target ?? ""}`);
+  for (const entry of mobileMissing)
+    console.log(`  缺口 mobile ${entry.item} → ${entry.target ?? ""}`);
   for (const name of missingExports) console.log(`  缺口 mobile export ${name}`);
   for (const name of undocumentedExports)
     console.log(`  多余排除 ${name}：Herdbeat 已导出，应删除排除项`);

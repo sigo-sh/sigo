@@ -1,8 +1,4 @@
-import {
-  proofMessage,
-  type DeviceProof,
-  type ProofPurpose,
-} from "@herdbeat/access/contract";
+import { proofMessage, type DeviceProof, type ProofPurpose } from "@herdbeat/access/contract";
 
 import { deviceKeyScope } from "./relay-route.js";
 
@@ -15,14 +11,9 @@ function openDeviceDatabase(): Promise<IDBDatabase> {
   });
 }
 
-function readDeviceKey(
-  database: IDBDatabase,
-): Promise<CryptoKeyPair | undefined> {
+function readDeviceKey(database: IDBDatabase): Promise<CryptoKeyPair | undefined> {
   return new Promise((resolve, reject) => {
-    const request = database
-      .transaction("keys")
-      .objectStore("keys")
-      .get(deviceKeyScope());
+    const request = database.transaction("keys").objectStore("keys").get(deviceKeyScope());
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });

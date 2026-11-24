@@ -5,17 +5,15 @@
 //   2. `accessibilityLabel` 必填：输入框多半只有一个外框、没有可见 label，缺了读屏只念得到当前值。
 // 键盘避让归容器层（`FormScrollView`），输入本体不注册任何东西。
 import type { Ref } from "react";
-import {
-  TextInput,
-  type TextInputInstance,
-  type TextInputProps,
-} from "react-native";
+import { TextInput, type TextInputInstance, type TextInputProps } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors";
 import { numericDoneLabel } from "./numericKeyboardAccessory";
 
-export interface InputProps
-  extends Omit<TextInputProps, "accessibilityLabel" | "placeholderTextColor"> {
+export interface InputProps extends Omit<
+  TextInputProps,
+  "accessibilityLabel" | "placeholderTextColor"
+> {
   /** 必填：框通常不带可见 label，缺它读屏只念得到当前值。 */
   readonly accessibilityLabel: string;
   /** 接到原生 TextInput，供表单在提交拦截时程序化 focus。 */
@@ -32,9 +30,7 @@ export function Input({ accessibilityLabel, inputRef, ...rest }: InputProps) {
       placeholderTextColor={colors.text3}
       // 光标与选区走 `--primary`（中性），不把品牌色铺进输入控件。
       selectionColor={colors.primary}
-      {...(doneLabel === undefined
-        ? {}
-        : { inputAccessoryViewButtonLabel: doneLabel })}
+      {...(doneLabel === undefined ? {} : { inputAccessoryViewButtonLabel: doneLabel })}
       {...rest}
     />
   );

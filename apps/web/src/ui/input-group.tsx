@@ -1,8 +1,8 @@
-import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import * as React from "react";
 
-import { cn } from "./lib/utils.js";
 import { Button } from "./button.js";
+import { cn } from "./lib/utils.js";
 import { Textarea } from "./textarea.js";
 
 function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
@@ -11,7 +11,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="input-group"
       role="group"
       className={cn(
-        "group/input-group bg-fill-2 border-input-well-edge rounded-control relative flex w-full items-center border transition-colors outline-none",
+        "group/input-group relative flex w-full items-center rounded-control border border-input-well-edge bg-fill-2 transition-colors outline-none",
         "h-9 min-w-0 has-[>textarea]:h-auto",
         "has-[>[data-align=inline-start]]:[&>input]:pl-2",
         "has-[>[data-align=inline-end]]:[&>input]:pr-2",
@@ -98,7 +98,7 @@ function InputGroupText({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
       className={cn(
-        "text-muted-foreground text-body flex items-center gap-2 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
+        "flex items-center gap-2 text-body text-muted-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -111,7 +111,7 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<"input">)
     <input
       data-slot="input-group-control"
       className={cn(
-        "text-foreground placeholder:text-muted-foreground text-body min-w-0 flex-1 bg-transparent px-3 leading-[22px] outline-none disabled:opacity-50",
+        "min-w-0 flex-1 bg-transparent px-3 text-body leading-[22px] text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-50",
         className,
       )}
       {...props}

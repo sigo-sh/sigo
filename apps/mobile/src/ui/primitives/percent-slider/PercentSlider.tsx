@@ -7,10 +7,7 @@
 // 与 SwiftUIHost，属于 HERD-20 的导航/浮层范围）；两端 API 与行为一致。
 import { View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, {
-  useAnimatedStyle,
-  type SharedValue,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors";
 import { clampPercent, PERCENT_NOTCHES } from "./percentSliderMath";
@@ -49,29 +46,22 @@ function SliderNotch({
   );
 }
 
-export function PercentSlider({
-  value,
-  onChange,
-  interactionIdentity,
-  color,
-}: PercentSliderProps) {
+export function PercentSlider({ value, onChange, interactionIdentity, color }: PercentSliderProps) {
   const colors = useThemeColors();
   const fill = color ?? colors.foreground;
   // 必须解构出 `visualPercent` 再进 worklet：worklet 闭包按成员表达式的根标识符捕获。
-  const { visualPercent, gesture, setTrackWidth } =
-    usePercentSliderInteraction({
-      value,
-      onChange,
-      interactionIdentity,
-    });
+  const { visualPercent, gesture, setTrackWidth } = usePercentSliderInteraction({
+    value,
+    onChange,
+    interactionIdentity,
+  });
   const fillStyle = useAnimatedStyle(() => ({
     width: `${visualPercent.value}%`,
   }));
   const handleStyle = useAnimatedStyle(() => ({
     left: `${visualPercent.value}%`,
   }));
-  const onTrackLayout = (event: LayoutChangeEvent) =>
-    setTrackWidth(event.nativeEvent.layout.width);
+  const onTrackLayout = (event: LayoutChangeEvent) => setTrackWidth(event.nativeEvent.layout.width);
 
   return (
     <View className="px-0.5 py-1.5">
@@ -88,7 +78,7 @@ export function PercentSlider({
           }}
         >
           {/* 轨道底 */}
-          <View className="absolute right-0.5 left-0.5 h-0.5 rounded-full bg-fill" />
+          <View className="absolute left-0.5 right-0.5 h-0.5 rounded-full bg-fill" />
           {/* 已填充 */}
           <Animated.View
             testID="percent-slider-fill"

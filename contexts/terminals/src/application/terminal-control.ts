@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+
 import type { CoreSessions } from "@herdbeat/environment/server";
+
 import type {
   ControlReceipt,
   ControlVersion,
@@ -10,9 +12,7 @@ import type {
 } from "../contract.js";
 import { findLiveTerminal } from "../infrastructure/core-directory.js";
 
-type ActiveViewer = Awaited<
-  ReturnType<Awaited<ReturnType<typeof findLiveTerminal>>["openActive"]>
->;
+type ActiveViewer = Awaited<ReturnType<Awaited<ReturnType<typeof findLiveTerminal>>["openActive"]>>;
 
 interface Observer {
   reference: TerminalReference;
@@ -43,11 +43,7 @@ export class TerminalControl {
     private readonly environmentId: string,
   ) {}
 
-  watch(
-    reference: TerminalReference,
-    session: string,
-    publish: Observer["publish"],
-  ): () => void {
+  watch(reference: TerminalReference, session: string, publish: Observer["publish"]): () => void {
     const key = JSON.stringify([reference.coreId, reference.address]);
     const group = this.#terminals.get(key) ?? {
       generation: randomUUID(),
@@ -73,8 +69,7 @@ export class TerminalControl {
     grid: TerminalGrid,
   ): Promise<ControlReceipt | "conflict" | "unavailable"> {
     const observer = this.#authorizedObserver(session, reference);
-    if (!observer || (observer.group.lease && !observer.group.lease.active))
-      return "conflict";
+    if (!observer || (observer.group.lease && !observer.group.lease.active)) return "conflict";
     const { group } = observer;
     const previous = group.lease;
     const lease: ControlLease = {
@@ -91,12 +86,7 @@ export class TerminalControl {
     try {
       const { signal } = lease.controller;
       const terminal = observer.reference;
-      const core = await findLiveTerminal(
-        this.coreSessions,
-        this.environmentId,
-        terminal,
-        signal,
-      );
+      const core = await findLiveTerminal(this.coreSessions, this.environmentId, terminal, signal);
       const active = await core.openActive(terminal.address, grid, signal);
       if (group.lease !== lease) return "conflict";
       lease.active = active;
@@ -131,10 +121,7 @@ export class TerminalControl {
 
   #authorizedObserver(session: string, version: ControlVersion) {
     const observer = this.#observers.get(version.streamId);
-    if (
-      observer?.session === session &&
-      observer.group.generation === version.generation
-    )
+    if (observer?.session === session && observer.group.generation === version.generation)
       return observer;
     return undefined;
   }
@@ -159,11 +146,7 @@ export class TerminalControl {
       kind: "control",
       streamId,
       generation: group.generation,
-      owner: !lease?.active
-        ? "none"
-        : lease.streamId === streamId
-          ? "self"
-          : "other",
+      owner: !lease?.active ? "none" : lease.streamId === streamId ? "self" : "other",
     };
   }
 }

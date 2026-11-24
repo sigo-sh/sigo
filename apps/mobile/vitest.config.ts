@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+
 import { defineConfig } from "vitest/config";
 
 /**
@@ -11,10 +12,7 @@ export default defineConfig({
   resolve: {
     alias: {
       nativewind: resolve(import.meta.dirname, "src/test/nativewind.ts"),
-      "@lodev09/react-native-true-sheet": resolve(
-        import.meta.dirname,
-        "src/test/trueSheetFake.ts",
-      ),
+      "@lodev09/react-native-true-sheet": resolve(import.meta.dirname, "src/test/trueSheetFake.ts"),
       "react-native-pager-view": resolve(import.meta.dirname, "src/test/pagerViewFake.tsx"),
     },
   },

@@ -1,12 +1,12 @@
-// 长按上下文菜单（iOS）：原生 SwiftUI `ContextMenu`（Trigger / Preview / Items 三槽）。
-// Android 与测试走 `ContextMenu.tsx` 的 ChoiceSheet 退化实现。
-import { useState, type ComponentProps, type ReactElement } from "react";
-import { Pressable, View } from "react-native";
 import {
   RNHostView,
   Button as SwiftButton,
   ContextMenu as SwiftContextMenu,
 } from "@expo/ui/swift-ui";
+// 长按上下文菜单（iOS）：原生 SwiftUI `ContextMenu`（Trigger / Preview / Items 三槽）。
+// Android 与测试走 `ContextMenu.tsx` 的 ChoiceSheet 退化实现。
+import { useState, type ComponentProps, type ReactElement } from "react";
+import { Pressable, View } from "react-native";
 
 import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost";
 import type { ContextMenuAction } from "./ContextMenu";
@@ -46,10 +46,9 @@ export function ContextMenu<K extends string>({
                   ...(action.systemImage === undefined
                     ? {}
                     : {
-                        systemImage:
-                          action.systemImage as unknown as ComponentProps<
-                            typeof SwiftButton
-                          >["systemImage"],
+                        systemImage: action.systemImage as unknown as ComponentProps<
+                          typeof SwiftButton
+                        >["systemImage"],
                       }),
                   ...(action.tone === "destructive" ? { role: "destructive" as const } : {}),
                 } as ComponentProps<typeof SwiftButton>)}

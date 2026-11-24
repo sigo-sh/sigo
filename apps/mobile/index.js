@@ -1,5 +1,6 @@
 import "react-native-gesture-handler";
 import { registerRootComponent } from "expo";
+
 import "./global.css";
 import { Herdbeat } from "./src/herdbeat";
 

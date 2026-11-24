@@ -28,11 +28,7 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-function ratio(
-  foreground,
-  background,
-  mode = "web-dark",
-) {
+function ratio(foreground, background, mode = "web-dark") {
   const fg = tokenColor(foreground, mode);
   const bg = tokenColor(background, mode);
   assert.ok(fg);
@@ -68,10 +64,7 @@ test("主文字在 background / card 上达到 7:1", () => {
 test("次要文字在 background / card 上达到 4.5:1", () => {
   for (const mode of ["web-dark", "web-light"]) {
     for (const surface of ["background", "card"]) {
-      assert.ok(
-        ratio("muted-foreground", surface, mode) >= 4.5,
-        `${mode} ${surface}`,
-      );
+      assert.ok(ratio("muted-foreground", surface, mode) >= 4.5, `${mode} ${surface}`);
     }
   }
 });
@@ -93,10 +86,7 @@ test("半透明 fill-2 叠 card 后，次要文字仍达到 4.5:1", () => {
     assert.ok(card);
     assert.ok(text);
     const composited = composite(withAlpha(fill, 1), card);
-    assert.ok(
-      contrastRatio(composite(text, composited), composited) >= 4.5,
-      mode,
-    );
+    assert.ok(contrastRatio(composite(text, composited), composited) >= 4.5, mode);
   }
 });
 
@@ -119,7 +109,10 @@ test("web 圆角与布局 token 固定", () => {
 test("web 字号阶梯顺序与行高", () => {
   const steps = Object.values(WEB_TYPE_RAMP);
   const sizes = steps.map(({ size }) => size);
-  assert.deepEqual(sizes, [...sizes].sort((a, b) => a - b));
+  assert.deepEqual(
+    sizes,
+    [...sizes].sort((a, b) => a - b),
+  );
   for (const step of steps) assert.ok(step.lineHeight >= step.size, step.usage);
 });
 
@@ -133,17 +126,13 @@ test("动效不过冲且状态时长不超过 400ms", () => {
   }
   for (const [name, spring] of Object.entries(MOTION_SPRING)) {
     const zeta = spring.damping / (2 * Math.sqrt(spring.stiffness * spring.mass));
-    const overshoot =
-      zeta >= 1 ? 0 : Math.exp((-zeta * Math.PI) / Math.sqrt(1 - zeta * zeta));
+    const overshoot = zeta >= 1 ? 0 : Math.exp((-zeta * Math.PI) / Math.sqrt(1 - zeta * zeta));
     assert.ok(overshoot <= 0.01, name);
   }
 });
 
 test("提交的 theme.css 与 token 源同步", () => {
-  const committed = readFileSync(
-    join(here, "../../packages/design-tokens/src/theme.css"),
-    "utf8",
-  );
+  const committed = readFileSync(join(here, "../../packages/design-tokens/src/theme.css"), "utf8");
   assert.equal(committed, renderWebThemeCss());
 });
 

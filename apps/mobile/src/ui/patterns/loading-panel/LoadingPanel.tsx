@@ -22,7 +22,7 @@ export function LoadingPanel({ testID, label, fill = false }: LoadingPanelProps)
     >
       <Spinner />
       {label === undefined ? null : (
-        <Text className="font-normal text-center text-label text-muted-foreground">{label}</Text>
+        <Text className="text-center text-label font-normal text-muted-foreground">{label}</Text>
       )}
     </View>
   );

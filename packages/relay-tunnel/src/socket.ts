@@ -61,17 +61,13 @@ export class TunnelSocket {
   }
 
   async send(frame: Uint8Array<ArrayBuffer>, signal: AbortSignal) {
-    const timeout = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(TUNNEL_TIMEOUT_MS),
-    ]);
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(TUNNEL_TIMEOUT_MS)]);
     while (this.socket.bufferedAmount > MAX_TUNNEL_FRAME && !this.closed) {
       timeout.throwIfAborted();
       await new Promise<void>((resolve) => setTimeout(resolve, 10));
     }
     timeout.throwIfAborted();
-    if (this.socket.readyState !== WebSocket.OPEN)
-      throw new Error("The relay connection closed.");
+    if (this.socket.readyState !== WebSocket.OPEN) throw new Error("The relay connection closed.");
     this.socket.send(frame);
   }
 
@@ -91,9 +87,7 @@ export function waitForTunnel(socket: WebSocket, signal: AbortSignal) {
     }
     function fail() {
       cleanup();
-      reject(
-        signal.reason ?? new Error("Could not open the relay connection."),
-      );
+      reject(signal.reason ?? new Error("Could not open the relay connection."));
     }
     if (signal.aborted) return fail();
     signal.addEventListener("abort", fail, { once: true });

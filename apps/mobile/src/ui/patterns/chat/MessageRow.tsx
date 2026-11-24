@@ -100,7 +100,7 @@ export function MessageRow({
       <View testID={testID} className={`gap-1.5 ${align}`}>
         <View
           testID="chat-message-removed"
-          className="border-hair max-w-[80%] rounded-card border border-dashed px-3 py-2"
+          className="max-w-[80%] rounded-card border border-dashed border-hair px-3 py-2"
         >
           <Text className="text-body italic text-text-3">{labels?.removed ?? "消息已撤回"}</Text>
         </View>

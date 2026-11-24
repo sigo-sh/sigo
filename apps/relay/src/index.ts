@@ -1,4 +1,3 @@
-import { DurableObject } from "cloudflare:workers";
 import {
   isAccountKey,
   isEnvironmentKey,
@@ -8,6 +7,8 @@ import {
   RELAY_PROTOCOL,
 } from "@herdbeat/relay/contract";
 import { linkEnvironment, listEnvironmentLinks } from "@herdbeat/relay/server";
+import { DurableObject } from "cloudflare:workers";
+
 import { openDatabase } from "./database.js";
 
 interface Env {
@@ -44,10 +45,7 @@ function readAccounts(json: string): Accounts {
       throw new Error("Invalid HERDBEAT_ACCOUNTS.");
     keys.add(config.discovery);
     keys.add(config.connector);
-    entries.push([
-      account,
-      { discovery: config.discovery, connector: config.connector },
-    ]);
+    entries.push([account, { discovery: config.discovery, connector: config.connector }]);
   }
   return Object.fromEntries(entries);
 }
@@ -58,29 +56,18 @@ type Route =
   | { role: "tunnel"; id: string; tunnelId: string };
 
 function matchRoute(url: URL): Route | undefined {
-  if (url.pathname === "/v1/environments")
-    return { role: "discovery" } as const;
-  const [, version, collection, id, role, tunnelId, extra] =
-    url.pathname.split("/");
-  if (
-    version !== "v1" ||
-    collection !== "environments" ||
-    !isRelayId(id) ||
-    extra !== undefined
-  )
+  if (url.pathname === "/v1/environments") return { role: "discovery" } as const;
+  const [, version, collection, id, role, tunnelId, extra] = url.pathname.split("/");
+  if (version !== "v1" || collection !== "environments" || !isRelayId(id) || extra !== undefined)
     return;
-  if ((role === "browser" || role === "companion") && tunnelId === undefined)
-    return { role, id };
-  if (role === "tunnel" && isRelayId(tunnelId))
-    return { role, id, tunnelId } as const;
+  if ((role === "browser" || role === "companion") && tunnelId === undefined) return { role, id };
+  if (role === "tunnel" && isRelayId(tunnelId)) return { role, id, tunnelId } as const;
 }
 
 async function sameCredential(presented: string, expected: string) {
   const encoder = new TextEncoder();
   const digests = await Promise.all(
-    [presented, expected].map((key) =>
-      crypto.subtle.digest("SHA-256", encoder.encode(key)),
-    ),
+    [presented, expected].map((key) => crypto.subtle.digest("SHA-256", encoder.encode(key))),
   );
   const [one, two] = digests;
   return one && two && crypto.subtle.timingSafeEqual(one, two);
@@ -133,15 +120,8 @@ export default {
       });
 
     let account: string | undefined;
-    for (const [name, keys] of Object.entries(
-      readAccounts(env.HERDBEAT_ACCOUNTS),
-    )) {
-      if (
-        await sameCredential(
-          credential,
-          fromWeb ? keys.discovery : keys.connector,
-        )
-      )
+    for (const [name, keys] of Object.entries(readAccounts(env.HERDBEAT_ACCOUNTS))) {
+      if (await sameCredential(credential, fromWeb ? keys.discovery : keys.connector))
         account = name;
     }
     if (!account)
@@ -153,8 +133,7 @@ export default {
     const db = openDatabase(env.DB);
     const relay = env.ACCOUNT_RELAY.getByName(account);
     if (route.role === "discovery") {
-      if (request.method !== "GET")
-        return new Response(null, { status: 405, headers: cors });
+      if (request.method !== "GET") return new Response(null, { status: 405, headers: cors });
       const ids = await listEnvironmentLinks(db, account);
       const online = new Set(await relay.onlineEnvironments(ids));
       return Response.json(
@@ -164,8 +143,7 @@ export default {
     }
     if (route.role === "companion") {
       const publicKey = url.searchParams.get("key");
-      if (!isEnvironmentKey(publicKey))
-        return new Response(null, { status: 400 });
+      if (!isEnvironmentKey(publicKey)) return new Response(null, { status: 400 });
       const result = await linkEnvironment(db, {
         accountId: account,
         environmentId: route.id,
@@ -192,23 +170,18 @@ type Connection =
 export class AccountRelay extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    ctx.setWebSocketAutoResponse(
-      new WebSocketRequestResponsePair("ping", "pong"),
-    );
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   private sockets(tag: string) {
-    return this.ctx
-      .getWebSockets(tag)
-      .filter((socket) => socket.readyState === WebSocket.OPEN);
+    return this.ctx.getWebSockets(tag).filter((socket) => socket.readyState === WebSocket.OPEN);
   }
 
   private upgrade(connection: Connection, tag: string) {
     const [client, server] = Object.values(new WebSocketPair());
     if (!client || !server) throw new Error("WebSocket pair unavailable.");
     const tags = [tag, connection.generation];
-    if (connection.role === "browser")
-      tags.push("browser:" + connection.generation);
+    if (connection.role === "browser") tags.push("browser:" + connection.generation);
     this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment(connection);
     return new Response(null, {
@@ -225,14 +198,11 @@ export class AccountRelay extends DurableObject<Env> {
   // Worker 已完成鉴权与 D1 链接登记，这里只处理 WebSocket 连接。
   fetch(request: Request) {
     const route = matchRoute(new URL(request.url));
-    if (!route || route.role === "discovery")
-      return new Response(null, { status: 404 });
+    if (!route || route.role === "discovery") return new Response(null, { status: 404 });
 
     const { id } = route;
     if (route.role === "companion") {
-      this.sockets(id).forEach((socket) =>
-        socket.close(1012, "Companion reconnected"),
-      );
+      this.sockets(id).forEach((socket) => socket.close(1012, "Companion reconnected"));
       return this.upgrade(
         {
           role: "companion",
@@ -265,8 +235,7 @@ export class AccountRelay extends DurableObject<Env> {
     if (route.role !== "tunnel") return new Response(null, { status: 404 });
     const { tunnelId } = route;
     const sockets = this.sockets(tunnelId);
-    const waiting = sockets[0]?.deserializeAttachment() as
-      Connection | undefined;
+    const waiting = sockets[0]?.deserializeAttachment() as Connection | undefined;
     if (
       sockets.length !== 1 ||
       waiting?.role !== "browser" ||
@@ -274,10 +243,7 @@ export class AccountRelay extends DurableObject<Env> {
       waiting.generation !== generation
     )
       return new Response(null, { status: 404 });
-    return this.upgrade(
-      { role: "tunnel", environmentId: id, generation, tunnelId },
-      tunnelId,
-    );
+    return this.upgrade({ role: "tunnel", environmentId: id, generation, tunnelId }, tunnelId);
   }
 
   webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
@@ -291,9 +257,7 @@ export class AccountRelay extends DurableObject<Env> {
       socket.close(1008, "Invalid relay frame");
       return;
     }
-    const peer = this.sockets(connection.tunnelId).find(
-      (candidate) => candidate !== socket,
-    );
+    const peer = this.sockets(connection.tunnelId).find((candidate) => candidate !== socket);
     if (!peer) {
       socket.close(1011, "Tunnel peer unavailable");
       return;
@@ -307,16 +271,13 @@ export class AccountRelay extends DurableObject<Env> {
 
   webSocketClose(socket: WebSocket) {
     this.closePeers(socket);
-    if (socket.readyState !== WebSocket.CLOSED)
-      socket.close(1000, "Relay connection closed");
+    if (socket.readyState !== WebSocket.CLOSED) socket.close(1000, "Relay connection closed");
   }
 
   private closePeers(socket: WebSocket) {
     const connection = socket.deserializeAttachment() as Connection;
     const peers = this.sockets(
-      connection.role === "companion"
-        ? connection.generation
-        : connection.tunnelId,
+      connection.role === "companion" ? connection.generation : connection.tunnelId,
     );
     peers.forEach((peer) => {
       if (peer !== socket) peer.close(1000, "Relay connection closed");
@@ -325,7 +286,6 @@ export class AccountRelay extends DurableObject<Env> {
 
   webSocketError(socket: WebSocket) {
     this.closePeers(socket);
-    if (socket.readyState !== WebSocket.CLOSED)
-      socket.close(1011, "Relay connection failed");
+    if (socket.readyState !== WebSocket.CLOSED) socket.close(1011, "Relay connection failed");
   }
 }

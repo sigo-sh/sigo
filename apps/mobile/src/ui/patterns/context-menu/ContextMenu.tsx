@@ -1,7 +1,7 @@
+import type { ReactElement } from "react";
 // 长按上下文菜单（Android / 非 iOS 退化）：长按开动作列表 ChoiceSheet，选中即关。
 // Android 没有预览，preview 不渲染；短按若传了 onPress 仍可用。
 import { Pressable } from "react-native";
-import type { ReactElement } from "react";
 
 import { Sheet } from "../../infra/sheet/Sheet";
 import { useSheet } from "../../infra/sheet/useSheet";

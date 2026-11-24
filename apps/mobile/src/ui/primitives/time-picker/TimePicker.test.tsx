@@ -98,9 +98,7 @@ describe("TimePicker · Android 退化", () => {
   it("点胶囊开系统时间对话框，选定即回调", () => {
     const onChange = vi.fn();
     const container = render(onChange);
-    act(() =>
-      (one(container, (n) => n.props.testID === "run-time").props.onPress as () => void)(),
-    );
+    act(() => (one(container, (n) => n.props.testID === "run-time").props.onPress as () => void)());
 
     expect(openAndroidMock).toHaveBeenCalledOnce();
     const args = openAndroidMock.mock.calls[0]?.[0] as {

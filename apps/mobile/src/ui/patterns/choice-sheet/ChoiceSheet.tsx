@@ -77,7 +77,7 @@ export function ChoiceSheet<T extends string>({
                   {item.label}
                 </Text>
                 {item.description !== undefined && (
-                  <Text className="font-normal mt-0.5 text-label leading-relaxed text-text-3">
+                  <Text className="mt-0.5 text-label font-normal leading-relaxed text-text-3">
                     {item.description}
                   </Text>
                 )}
@@ -88,7 +88,7 @@ export function ChoiceSheet<T extends string>({
         })}
       </SheetScrollView>
       {footer !== undefined && (
-        <Text className="font-normal px-5 pt-1.5 text-label leading-[18px] text-text-3">
+        <Text className="px-5 pt-1.5 text-label font-normal leading-[18px] text-text-3">
           {footer}
         </Text>
       )}

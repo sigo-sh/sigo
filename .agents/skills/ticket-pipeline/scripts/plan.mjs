@@ -35,17 +35,13 @@ function blockerText(description) {
 }
 
 export function blockersOf(issue) {
-  const keys = [...blockerText(issue.description).matchAll(KEY)].map(
-    (match) => match[0],
-  );
+  const keys = [...blockerText(issue.description).matchAll(KEY)].map((match) => match[0]);
   return [...new Set(keys)].filter((key) => key !== issue.identifier);
 }
 
 function normalize(data) {
   if (!Array.isArray(data?.stages) || !Array.isArray(data?.unstaged)) {
-    throw new Error(
-      "输入不是 multica issue children JSON：需要 stages 和 unstaged 数组",
-    );
+    throw new Error("输入不是 multica issue children JSON：需要 stages 和 unstaged 数组");
   }
   const out = [];
   for (const group of data.stages) {
@@ -60,11 +56,7 @@ function normalize(data) {
 }
 
 function groupsOf(issues) {
-  const stages = [
-    ...new Set(
-      issues.map((issue) => issue.stage).filter((stage) => stage != null),
-    ),
-  ];
+  const stages = [...new Set(issues.map((issue) => issue.stage).filter((stage) => stage != null))];
   stages.sort((left, right) => left - right);
   const groups = stages.map((stage) => ({
     stage,
@@ -90,8 +82,7 @@ function labelsOf(issue) {
 export function buildPlan(data, options = {}) {
   const resolved = new Set(options.resolved ?? []);
   const issues = normalize(data);
-  if (issues.length === 0)
-    throw new Error("没有子票：检查输入是否来自 multica issue children");
+  if (issues.length === 0) throw new Error("没有子票：检查输入是否来自 multica issue children");
 
   const byId = new Map(issues.map((issue) => [issue.identifier, issue]));
   const rows = [];
@@ -101,9 +92,7 @@ export function buildPlan(data, options = {}) {
     for (const issue of group.issues) {
       const blockers = blockersOf(issue);
       const internal = blockers.filter((key) => byId.has(key));
-      const external = blockers.filter(
-        (key) => !byId.has(key) && !resolved.has(key),
-      );
+      const external = blockers.filter((key) => !byId.has(key) && !resolved.has(key));
       const unmet = internal.filter((key) => !satisfied(byId.get(key)));
       const notes = [];
 

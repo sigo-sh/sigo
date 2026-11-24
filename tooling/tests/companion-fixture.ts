@@ -2,9 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
-const companion = fileURLToPath(
-  new URL("../../apps/companion/dist/main.js", import.meta.url),
-);
+const companion = fileURLToPath(new URL("../../apps/companion/dist/main.js", import.meta.url));
 
 export function runCompanion(env: NodeJS.ProcessEnv) {
   const child = spawn(process.execPath, [companion], {
@@ -13,9 +11,7 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
   });
   const origin = new Promise<string>((resolve, reject) => {
     child.once("error", reject);
-    child.once("exit", (code) =>
-      reject(new Error(`Companion exited: ${code}`)),
-    );
+    child.once("exit", (code) => reject(new Error(`Companion exited: ${code}`)));
     let output = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       output += chunk;
@@ -36,12 +32,7 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
         encoding: "utf8",
       }).trim(),
     async stop() {
-      if (
-        child.exitCode !== null ||
-        child.signalCode !== null ||
-        child.pid === undefined
-      )
-        return;
+      if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
       const stopped = once(child, "exit");
       child.kill();
       await stopped;

@@ -1,7 +1,7 @@
 {
   "name": "@herdbeat/relay",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "exports": {
     "./contract": "./dist/contract.js",

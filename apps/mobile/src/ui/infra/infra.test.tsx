@@ -1,10 +1,9 @@
 import { act, createElement, type ReactElement, useRef } from "react";
 import { Text } from "react-native";
-import { createRoot, type Root, type TestInstance } from "test-renderer";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import type PagerView from "react-native-pager-view";
 import { useSharedValue } from "react-native-reanimated";
+import { createRoot, type Root, type TestInstance } from "test-renderer";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PullRefreshControl } from "./pull-refresh-control/PullRefreshControl";
 import { SwipeActions } from "./swipe-actions/SwipeActions";

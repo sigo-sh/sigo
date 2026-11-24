@@ -1,6 +1,6 @@
-import * as React from "react";
 import { format, type Locale } from "date-fns";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import * as React from "react";
 import type { DateRange, DayButton } from "react-day-picker";
 
 import { Button } from "../button.js";
@@ -39,12 +39,12 @@ export function DatePickerDayButton({
       type="button"
       data-day={day.date.toLocaleDateString()}
       className={cn(
-        "text-foreground text-body relative z-10 flex size-10 cursor-pointer items-center justify-center rounded-full font-normal transition-colors outline-none",
+        "relative z-10 flex size-10 cursor-pointer items-center justify-center rounded-full text-body font-normal text-foreground transition-colors outline-none",
         isTodayOnly && "bg-fill",
         !(isSelectedSingle || isRangeStart || isRangeEnd) && "hover:bg-fill hover:text-foreground",
         (isSelectedSingle || isRangeStart || isRangeEnd) &&
-          "bg-foreground text-background font-medium",
-        isRangeMiddle && "text-foreground bg-transparent font-medium",
+          "bg-foreground font-medium text-background",
+        isRangeMiddle && "bg-transparent font-medium text-foreground",
         className,
       )}
       {...props}
@@ -83,7 +83,7 @@ export function MonthGrid({ year, currentMonth, onSelect, isMobile, labels }: Mo
                 onClick={() => onSelect(monthIndex)}
                 aria-label={`${resolvedLabels[monthIndex]} ${year}`}
                 className={cn(
-                  "rounded-container text-body h-auto flex-1 px-0 py-1.5 font-medium",
+                  "h-auto flex-1 rounded-container px-0 py-1.5 text-body font-medium",
                   isActive
                     ? "bg-fill text-foreground hover:bg-fill"
                     : "text-foreground hover:bg-fill",
@@ -128,7 +128,7 @@ export function YearGrid({ startYear, currentYear, onSelect, isMobile }: YearGri
                 onClick={() => onSelect(year)}
                 aria-current={isActive ? "date" : undefined}
                 className={cn(
-                  "rounded-container text-body h-auto flex-1 px-0 py-1.5 font-medium",
+                  "h-auto flex-1 rounded-container px-0 py-1.5 text-body font-medium",
                   isActive
                     ? "bg-fill text-foreground hover:bg-fill"
                     : "text-muted-foreground hover:bg-fill hover:text-foreground",
@@ -177,14 +177,14 @@ export function DatePickerCalendarHeader({
         iconOnly
         aria-label="Previous month"
         onClick={onPrev}
-        className="rounded-container size-[34px]"
+        className="size-[34px] rounded-container"
       >
         <ChevronLeftIcon className="size-5" />
       </Button>
 
       <div className="flex items-center gap-2">
         {view === "years" ? (
-          <span className="text-foreground text-body font-medium">
+          <span className="text-body font-medium text-foreground">
             {yearPageStart} – {yearPageEnd}
           </span>
         ) : view === "months" ? (
@@ -193,7 +193,7 @@ export function DatePickerCalendarHeader({
             variant="ghost"
             size="regular"
             onClick={onClickYear}
-            className="rounded-container text-body px-2 py-1.5 font-medium"
+            className="rounded-container px-2 py-1.5 text-body font-medium"
           >
             {format(displayMonth, "yyyy", formatOptions)}
           </Button>
@@ -204,7 +204,7 @@ export function DatePickerCalendarHeader({
               variant="ghost"
               size="regular"
               onClick={onClickMonth}
-              className="rounded-container text-body px-2 py-1.5 font-medium"
+              className="rounded-container px-2 py-1.5 text-body font-medium"
             >
               {format(displayMonth, "MMMM", formatOptions)}
             </Button>
@@ -213,7 +213,7 @@ export function DatePickerCalendarHeader({
               variant="ghost"
               size="regular"
               onClick={onClickYear}
-              className="rounded-container text-body px-2 py-1.5 font-medium"
+              className="rounded-container px-2 py-1.5 text-body font-medium"
             >
               {format(displayMonth, "yyyy", formatOptions)}
             </Button>
@@ -228,7 +228,7 @@ export function DatePickerCalendarHeader({
         iconOnly
         aria-label="Next month"
         onClick={onNext}
-        className="rounded-container size-[34px]"
+        className="size-[34px] rounded-container"
       >
         <ChevronRightIcon className="size-5" />
       </Button>

@@ -27,7 +27,10 @@ function RatioSlider({
 }: RatioSliderProps) {
   const adjusted = Math.min(MAX, Math.max(MIN, value));
   const step = trackStep > 0 ? trackStep : 25;
-  const marks = Array.from({ length: Math.floor((MAX - MIN) / step) + 1 }, (_, i) => i * step + MIN);
+  const marks = Array.from(
+    { length: Math.floor((MAX - MIN) / step) + 1 },
+    (_, i) => i * step + MIN,
+  );
 
   return (
     <Slider
@@ -47,10 +50,7 @@ function RatioSlider({
       trackExtra={marks.map((mark) => (
         <span
           key={mark}
-          className={cn(
-            "h-1.5 w-1.5 rounded-full",
-            adjusted >= mark ? "bg-foreground" : "bg-fill",
-          )}
+          className={cn("h-1.5 w-1.5 rounded-full", adjusted >= mark ? "bg-foreground" : "bg-fill")}
         />
       ))}
     />

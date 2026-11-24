@@ -1,3 +1,10 @@
+import {
+  MAX_TERMINAL_INPUT_BYTES,
+  type ControlReceipt,
+  type TerminalCommand,
+  type TerminalControlEvent,
+  type TerminalGrid,
+} from "@herdbeat/terminals/contract";
 import { requireNativeView } from "expo";
 import {
   useEffect,
@@ -18,13 +25,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import {
-  MAX_TERMINAL_INPUT_BYTES,
-  type ControlReceipt,
-  type TerminalCommand,
-  type TerminalControlEvent,
-  type TerminalGrid,
-} from "@herdbeat/terminals/contract";
+
 import {
   EnvironmentError,
   observeTerminal,
@@ -122,9 +123,7 @@ export function TerminalObserver({
   const viewer = useRef<Viewer | undefined>(undefined);
   const metrics = useRef<GridMetrics | undefined>(undefined);
   const bounds = useRef<{ width: number; height: number }>(undefined);
-  const waiting = useRef<((metrics: GridMetrics) => void) | undefined>(
-    undefined,
-  );
+  const waiting = useRef<((metrics: GridMetrics) => void) | undefined>(undefined);
   const [ready, setReady] = useState(false);
   const [viewport, setViewport] = useState(initialViewport);
   const [status, setStatus] = useState<keyof typeof statusLabels>("connecting");
@@ -162,12 +161,7 @@ export function TerminalObserver({
   function measureGrid() {
     const frame = bounds.current;
     const cells = metrics.current;
-    if (
-      !frame ||
-      !cells ||
-      frame.width < cells.cellWidth ||
-      frame.height < cells.cellHeight
-    ) {
+    if (!frame || !cells || frame.width < cells.cellWidth || frame.height < cells.cellHeight) {
       setPreferredGrid(undefined);
       return;
     }
@@ -226,12 +220,7 @@ export function TerminalObserver({
 
   async function runCommand(command: TerminalCommand, submittedDraft?: string) {
     const connection = viewer.current;
-    if (
-      !connection?.control ||
-      !connection.receipt ||
-      !writable(connection) ||
-      connection.pending
-    )
+    if (!connection?.control || !connection.receipt || !writable(connection) || connection.pending)
       return;
 
     const receipt = connection.receipt;
@@ -258,8 +247,7 @@ export function TerminalObserver({
       if (connection.signal.aborted) return;
       delete connection.receipt;
       syncControl(connection);
-      const rejected =
-        error instanceof EnvironmentError && [401, 409].includes(error.status);
+      const rejected = error instanceof EnvironmentError && [401, 409].includes(error.status);
       if (submittedDraft !== undefined && rejected) setReplyUnconfirmed(false);
       setOperationError(
         command.kind === "resize"
@@ -275,8 +263,7 @@ export function TerminalObserver({
   }
 
   const resizeToFit = useEffectEvent((grid: TerminalGrid) => {
-    if (!fitsGrid(viewer.current?.targetGrid, grid))
-      void runCommand({ kind: "resize", ...grid });
+    if (!fitsGrid(viewer.current?.targetGrid, grid)) void runCommand({ kind: "resize", ...grid });
   });
 
   useEffect(() => {
@@ -292,9 +279,7 @@ export function TerminalObserver({
 
   function sendDraft() {
     if (!draft) return;
-    const bytes = new TextEncoder().encode(
-      draft.replace(/\r?\n/g, "\r") + "\r",
-    );
+    const bytes = new TextEncoder().encode(draft.replace(/\r?\n/g, "\r") + "\r");
     if (bytes.length > MAX_TERMINAL_INPUT_BYTES) {
       setOperationError("回复过长，请缩短后重试。");
       return;
@@ -342,10 +327,7 @@ export function TerminalObserver({
           else resolve();
         };
         const abort = () => done(new Error("终端连接已关闭。"));
-        const timeout = setTimeout(
-          () => done(new Error("设备无法显示当前终端尺寸。")),
-          5000,
-        );
+        const timeout = setTimeout(() => done(new Error("设备无法显示当前终端尺寸。")), 5000);
         signal.addEventListener("abort", abort, { once: true });
         waiting.current = (next) => {
           if (fitsGrid(next, grid)) done();
@@ -386,9 +368,7 @@ export function TerminalObserver({
           return;
         }
         setStatus(
-          cause instanceof EnvironmentError && cause.status === 404
-            ? "unavailable"
-            : "failed",
+          cause instanceof EnvironmentError && cause.status === 404 ? "unavailable" : "failed",
         );
       } finally {
         controller.abort();
@@ -437,15 +417,9 @@ export function TerminalObserver({
               </Button>
             }
           />
-          <Row
-            size="xs"
-            label="core"
-            mono={false}
-            value={link.reference.coreId}
-            divider
-          />
+          <Row size="xs" label="core" mono={false} value={link.reference.coreId} divider />
         </Inset>
-        <Inset className="flex-row items-center flex-wrap gap-[6px]">
+        <Inset className="flex-row flex-wrap items-center gap-[6px]">
           {status === "connecting" ? (
             <View style={styles.statusRow}>
               <Spinner tone="neutral" accessibilityLabel="正在打开只读终端" />
@@ -499,14 +473,13 @@ export function TerminalObserver({
             </Callout>
           </View>
         )}
-        {replyUnconfirmed &&
-          (status !== "observing" || operation !== "send") && (
-            <View style={styles.alertRow}>
-              <Callout tone="warning" alert testID="terminal-reply-unconfirmed">
-                无法确认回复是否送达，请先核对终端画面。
-              </Callout>
-            </View>
-          )}
+        {replyUnconfirmed && (status !== "observing" || operation !== "send") && (
+          <View style={styles.alertRow}>
+            <Callout tone="warning" alert testID="terminal-reply-unconfirmed">
+              无法确认回复是否送达，请先核对终端画面。
+            </Callout>
+          </View>
+        )}
         {!failed && (
           <ScrollView
             style={styles.viewport}
@@ -524,20 +497,20 @@ export function TerminalObserver({
                 style={viewport}
                 ref={terminal}
                 onResize={({ nativeEvent }) => {
-                  if (!(
-                    nativeEvent.cellWidth > 0 &&
-                    nativeEvent.cellHeight > 0 &&
-                    nativeEvent.pixel > 0
-                  ))
+                  if (
+                    !(
+                      nativeEvent.cellWidth > 0 &&
+                      nativeEvent.cellHeight > 0 &&
+                      nativeEvent.pixel > 0
+                    )
+                  )
                     return;
                   metrics.current = nativeEvent;
                   waiting.current?.(nativeEvent);
                   measureGrid();
                   setReady(true);
                 }}
-                onTextSelection={({ nativeEvent }) =>
-                  setScreenText(nativeEvent.text)
-                }
+                onTextSelection={({ nativeEvent }) => setScreenText(nativeEvent.text)}
               />
             </ScrollView>
           </ScrollView>
@@ -580,7 +553,11 @@ export function TerminalObserver({
       </View>
       {readingText && (
         <View
-          style={[StyleSheet.absoluteFill, styles.textPanel, { backgroundColor: colors.background }]}
+          style={[
+            StyleSheet.absoluteFill,
+            styles.textPanel,
+            { backgroundColor: colors.background },
+          ]}
           accessibilityViewIsModal
         >
           <Button size="regular" variant="secondary" onPress={() => setScreenText(undefined)}>

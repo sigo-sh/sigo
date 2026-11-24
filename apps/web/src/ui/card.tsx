@@ -1,5 +1,5 @@
-import * as React from "react";
 import { Slot } from "radix-ui";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
@@ -13,7 +13,7 @@ function Card({
     <Comp
       data-slot="card"
       className={cn(
-        "border-border bg-card text-card-foreground rounded-container flex flex-col gap-6 border py-6 shadow-sm",
+        "flex flex-col gap-6 rounded-container border border-border bg-card py-6 text-card-foreground shadow-sm",
         className,
       )}
       {...props}
@@ -48,7 +48,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-muted-foreground text-body-lg", className)}
+      className={cn("text-body-lg text-muted-foreground", className)}
       {...props}
     />
   );

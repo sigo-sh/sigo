@@ -26,9 +26,7 @@ const nodeSchema: z.ZodType<LayoutNode> = z.union([
       return z.array(nodeSchema);
     },
   }),
-  nodeBase.refine(
-    ({ type }) => type !== "block" && type !== "row" && type !== "column",
-  ),
+  nodeBase.refine(({ type }) => type !== "block" && type !== "row" && type !== "column"),
 ]);
 
 const tab = z.looseObject({ id, name: z.string().nullish(), root: nodeSchema });

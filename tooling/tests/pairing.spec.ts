@@ -1,17 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { createServer } from "node:net";
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+
 import { expect, test } from "@playwright/test";
 
 import { runCompanion } from "./companion-fixture.js";
 
-test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async ({
-  page,
-  browser,
-  request,
-}) => {
+test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async ({ page, browser, request }) => {
   const root = mkdtempSync("/tmp/hb-");
   const socketPath = join(root, "core.sock");
   const terminal = {
@@ -98,18 +95,14 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
       ).status(),
     ).toBe(401);
     await page.goto(origin);
-    await expect(
-      page.getByRole("heading", { name: "Pair this browser" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pair this browser" })).toBeVisible();
     await page.getByLabel("Invitation code").fill(invitation);
     await page.getByRole("button", { name: "Pair browser" }).click();
-    await expect(
-      page.getByRole("row", { name: new RegExp(terminal.name) }),
-    ).toContainText(terminal.address);
+    await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toContainText(
+      terminal.address,
+    );
     await page.reload();
-    await expect(
-      page.getByRole("row", { name: new RegExp(terminal.name) }),
-    ).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toBeVisible();
 
     const unpaired = await other.newPage();
     await unpaired.goto(origin);
@@ -118,23 +111,15 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
     await expect(unpaired.getByRole("alert")).toHaveText(
       "This invitation is invalid or has already been used.",
     );
-    await expect(
-      unpaired.getByRole("row", { name: new RegExp(terminal.name) }),
-    ).toHaveCount(0);
+    await expect(unpaired.getByRole("row", { name: new RegExp(terminal.name) })).toHaveCount(0);
 
     const cookies = await page.context().cookies(origin);
     expect(cookies).toHaveLength(1);
-    const cookieHeader = cookies
-      .map(({ name, value }) => `${name}=${value}`)
-      .join("; ");
+    const cookieHeader = cookies.map(({ name, value }) => `${name}=${value}`).join("; ");
     await other.addCookies(cookies);
     await unpaired.reload();
-    await expect(
-      unpaired.getByRole("heading", { name: "Environment unavailable" }),
-    ).toBeVisible();
-    await expect(
-      unpaired.getByRole("row", { name: new RegExp(terminal.name) }),
-    ).toHaveCount(0);
+    await expect(unpaired.getByRole("heading", { name: "Environment unavailable" })).toBeVisible();
+    await expect(unpaired.getByRole("row", { name: new RegExp(terminal.name) })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Sign out" }).click();
     expect(
@@ -145,17 +130,11 @@ test("邀请只配对一次，设备凭密钥读取隔离 core 的目录", async
         })
       ).status(),
     ).toBe(401);
-    await expect(
-      page.getByRole("button", { name: "Reconnect this browser" }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reconnect this browser" })).toBeVisible();
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Reconnect this browser" }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reconnect this browser" })).toBeVisible();
     await page.getByRole("button", { name: "Reconnect this browser" }).click();
-    await expect(
-      page.getByRole("row", { name: new RegExp(terminal.name) }),
-    ).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toBeVisible();
   } finally {
     await other.close();
     await companion?.stop();

@@ -18,8 +18,7 @@ export function openTerminalLink(input: string): TerminalLink | undefined {
       if (links.length !== 1 || !links[0]) return;
       url = new URL(links[0]);
     }
-    const local =
-      __DEV__ && url.protocol === "http:" && url.hostname === "127.0.0.1";
+    const local = __DEV__ && url.protocol === "http:" && url.hostname === "127.0.0.1";
     if (
       (!local && url.protocol !== "https:") ||
       url.username ||

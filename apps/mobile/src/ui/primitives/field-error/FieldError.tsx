@@ -41,7 +41,7 @@ export function FieldError({
       testID={testID}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
-      className={`text-destructive font-normal ${SIZE_TEXT[size]} ${centered ? "text-center" : ""} ${className ?? ""}`}
+      className={`font-normal text-destructive ${SIZE_TEXT[size]} ${centered ? "text-center" : ""} ${className ?? ""}`}
     >
       {children}
     </Text>

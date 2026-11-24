@@ -20,9 +20,7 @@ export class AccessStore {
   constructor(directory: string) {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     if ((statSync(directory).mode & 0o077) !== 0) {
-      throw new Error(
-        "The Herdbeat state directory must be private (mode 0700).",
-      );
+      throw new Error("The Herdbeat state directory must be private (mode 0700).");
     }
     this.#db = new DatabaseSync(join(directory, "access.sqlite"));
     this.#db.exec(`
@@ -54,9 +52,7 @@ export class AccessStore {
         .run(digest(invitation), Date.now());
       let session: string | undefined;
       if (result.changes === 1) {
-        this.#db
-          .prepare("INSERT OR IGNORE INTO devices VALUES (?)")
-          .run(deviceId);
+        this.#db.prepare("INSERT OR IGNORE INTO devices VALUES (?)").run(deviceId);
         session = this.createSession(deviceId);
       }
       this.#db.exec("COMMIT");
@@ -77,9 +73,7 @@ export class AccessStore {
   revokeDevice(deviceId: string): void {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
-      this.#db
-        .prepare("DELETE FROM sessions WHERE device_id = ?")
-        .run(deviceId);
+      this.#db.prepare("DELETE FROM sessions WHERE device_id = ?").run(deviceId);
       this.#db.prepare("DELETE FROM devices WHERE id = ?").run(deviceId);
       this.#db.exec("COMMIT");
     } catch (error) {
@@ -90,17 +84,13 @@ export class AccessStore {
 
   sessionDevice(session: string): string | undefined {
     const deviceId = this.#db
-      .prepare(
-        "SELECT device_id FROM sessions WHERE digest = ? AND expires_at > ?",
-      )
+      .prepare("SELECT device_id FROM sessions WHERE digest = ? AND expires_at > ?")
       .get(digest(session), Date.now())?.device_id;
     return typeof deviceId === "string" ? deviceId : undefined;
   }
 
   disconnect(session: string): void {
-    this.#db
-      .prepare("DELETE FROM sessions WHERE digest = ?")
-      .run(digest(session));
+    this.#db.prepare("DELETE FROM sessions WHERE digest = ?").run(digest(session));
   }
 
   close(): void {

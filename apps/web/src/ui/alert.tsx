@@ -1,6 +1,6 @@
-import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { XIcon } from "lucide-react";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
@@ -11,11 +11,11 @@ const alertVariants = cva(
       variant: {
         default: "bg-card text-card-foreground",
         banner:
-          "bg-primary text-primary-foreground block rounded-none border-0 text-center *:data-[slot=alert-description]:justify-items-center *:data-[slot=alert-description]:text-primary-foreground",
+          "block rounded-none border-0 bg-primary text-center text-primary-foreground *:data-[slot=alert-description]:justify-items-center *:data-[slot=alert-description]:text-primary-foreground",
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 [&>svg]:text-current",
         "destructive-banner":
-          "bg-destructive/10 text-destructive block rounded-none border-0 border-b border-destructive/20 text-center *:data-[slot=alert-description]:justify-items-center *:data-[slot=alert-description]:text-destructive",
+          "block rounded-none border-0 border-b border-destructive/20 bg-destructive/10 text-center text-destructive *:data-[slot=alert-description]:justify-items-center *:data-[slot=alert-description]:text-destructive",
       },
     },
     defaultVariants: {
@@ -54,7 +54,7 @@ function Alert({
           data-slot="alert-dismiss"
           aria-label={dismissLabel}
           onClick={onDismiss}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 absolute top-2 right-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-control outline-none focus-visible:ring-[3px]"
+          className="absolute top-2 right-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-control text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <XIcon className="size-4" aria-hidden="true" />
         </button>
@@ -78,7 +78,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<"div">) 
     <div
       data-slot="alert-description"
       className={cn(
-        "text-muted-foreground text-body-lg col-start-2 grid justify-items-start gap-1 [&_p]:leading-relaxed",
+        "col-start-2 grid justify-items-start gap-1 text-body-lg text-muted-foreground [&_p]:leading-relaxed",
         className,
       )}
       {...props}

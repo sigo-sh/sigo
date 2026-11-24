@@ -29,7 +29,9 @@ describe("Slider", () => {
   test("禁用态不可调整", async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
-    render(<Slider defaultValue={[50]} disabled thumbAriaLabel="Scale" onValueChange={onValueChange} />);
+    render(
+      <Slider defaultValue={[50]} disabled thumbAriaLabel="Scale" onValueChange={onValueChange} />,
+    );
 
     const thumb = screen.getByRole("slider", { name: "Scale" });
     expect(thumb).toHaveAttribute("data-disabled");

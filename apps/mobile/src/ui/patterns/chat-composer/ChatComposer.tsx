@@ -102,7 +102,7 @@ export function ChatComposer({
         <View testID={`${testID}-upload`} className="gap-[6px] px-[4px]">
           <View
             testID={`${testID}-upload-chip`}
-            className={`h-[36px] max-w-full flex-row items-center gap-[8px] self-start rounded-full bg-card pr-[4px] pl-[12px] ${
+            className={`h-[36px] max-w-full flex-row items-center gap-[8px] self-start rounded-full bg-card pl-[12px] pr-[4px] ${
               attachment.invalid ? "border border-destructive" : ""
             }`}
           >
@@ -166,7 +166,7 @@ export function ChatComposer({
               onChangeText={onChangeText}
               editable={!locked}
               multiline
-              className="max-h-[128px] min-h-[36px] flex-1 py-[6px] font-normal text-title text-foreground"
+              className="max-h-[128px] min-h-[36px] flex-1 py-[6px] text-title font-normal text-foreground"
             />
           )}
           {!busy && (

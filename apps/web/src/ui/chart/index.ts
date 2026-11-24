@@ -16,4 +16,10 @@ export type { TrendChartProps } from "./trend-chart.js";
 export { RingChart } from "./ring-chart.js";
 export type { RingChartProps } from "./ring-chart.js";
 
-export { CHART_COLORS, AXIS_STYLE, GRID_STYLE, TOOLTIP_STYLE, getAreaGradientStops } from "./theme.js";
+export {
+  CHART_COLORS,
+  AXIS_STYLE,
+  GRID_STYLE,
+  TOOLTIP_STYLE,
+  getAreaGradientStops,
+} from "./theme.js";

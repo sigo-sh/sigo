@@ -1,5 +1,5 @@
-import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 
 import { rejectEdit } from "./lib/number-input.js";

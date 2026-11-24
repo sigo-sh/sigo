@@ -1,18 +1,14 @@
 import { execFileSync } from "node:child_process";
-import {
-  createDecipheriv,
-  generateKeyPairSync,
-  randomBytes,
-  randomUUID,
-  sign,
-} from "node:crypto";
+import { createDecipheriv, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+
 import { expect, test, type APIRequestContext } from "@playwright/test";
+
 import { runCompanion } from "./companion-fixture.js";
 
 function deviceAt(request: APIRequestContext, currentOrigin: () => string) {
@@ -23,11 +19,7 @@ function deviceAt(request: APIRequestContext, currentOrigin: () => string) {
     const origin = currentOrigin();
     return request.post(origin + path, { headers: { origin }, data });
   }
-  return async function proved(
-    path: string,
-    purpose: string,
-    data: object = {},
-  ) {
+  return async function proved(path: string, purpose: string, data: object = {}) {
     const response = await post("/api/challenge", { purpose });
     expect(response.ok()).toBeTruthy();
     const { challenge } = await response.json();
@@ -35,14 +27,10 @@ function deviceAt(request: APIRequestContext, currentOrigin: () => string) {
       ...data,
       challenge,
       key: publicKey.export({ format: "jwk" }),
-      signature: sign(
-        "sha256",
-        Buffer.from(`Herdbeat device proof v1\n${purpose}\n${challenge}`),
-        {
-          key: privateKey,
-          dsaEncoding: "ieee-p1363",
-        },
-      ).toString("base64url"),
+      signature: sign("sha256", Buffer.from(`Herdbeat device proof v1\n${purpose}\n${challenge}`), {
+        key: privateKey,
+        dsaEncoding: "ieee-p1363",
+      }).toString("base64url"),
     });
   };
 }
@@ -79,9 +67,7 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
     const origin = await companion.origin;
     const proved = deviceAt(request, () => origin);
     expect(
-      (
-        await proved("/api/pair", "pair", { invitation: companion.invite() })
-      ).ok(),
+      (await proved("/api/pair", "pair", { invitation: companion.invite() })).ok(),
     ).toBeTruthy();
     const response = await proved("/api/inbox", "inbox");
     expect(response.ok()).toBeTruthy();
@@ -115,9 +101,7 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
   }
 });
 
-test("加密提醒可重复打开，且每次以真实 core 核实当前事项", async ({
-  request,
-}) => {
+test("加密提醒可重复打开，且每次以真实 core 核实当前事项", async ({ request }) => {
   const hc = process.env.HERDBEAT_TEST_HC;
   test.skip(!hc, "需要隔离的真实 hc");
   const root = mkdtempSync("/tmp/herd-inbox-");
@@ -155,8 +139,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
   provider.listen(0, "127.0.0.1");
   await once(provider, "listening");
   const binding = provider.address();
-  if (!binding || typeof binding === "string")
-    throw new Error("Missing provider");
+  if (!binding || typeof binding === "string") throw new Error("Missing provider");
   const companionEnvironment = {
     ...environment,
     HERDBEAT_PORT: "0",
@@ -194,9 +177,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     const proved = deviceAt(request, () => origin);
 
     expect(
-      (
-        await proved("/api/pair", "pair", { invitation: companion.invite() })
-      ).ok(),
+      (await proved("/api/pair", "pair", { invitation: companion.invite() })).ok(),
     ).toBeTruthy();
     async function list() {
       const response = await proved("/api/inbox", "inbox");
@@ -226,18 +207,11 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     const { data } = JSON.parse(messages[0]!);
     expect(data).toEqual({ registration, sealed: expect.any(String) });
     const packet = Buffer.from(data.sealed, "base64");
-    const decipher = createDecipheriv(
-      "aes-256-gcm",
-      key,
-      packet.subarray(0, 12),
-    );
+    const decipher = createDecipheriv("aes-256-gcm", key, packet.subarray(0, 12));
     decipher.setAAD(Buffer.from(`Herdbeat push v1\n${registration}`));
     decipher.setAuthTag(packet.subarray(-16));
     const notification = JSON.parse(
-      Buffer.concat([
-        decipher.update(packet.subarray(12, -16)),
-        decipher.final(),
-      ]).toString(),
+      Buffer.concat([decipher.update(packet.subarray(12, -16)), decipher.final()]).toString(),
     );
     async function open(target: object) {
       const response = await proved("/api/inbox/open", "inbox", target);
@@ -266,12 +240,8 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     expect((await proved("/api/connect", "connect")).ok()).toBeTruthy();
     expect((await open(notification)).delivery).toEqual(first.delivery);
     core("keys", address, "w", "enter");
-    await expect
-      .poll(async () => (await open(notification)).status)
-      .toBe("handled");
-    expect((await open(notification)).delivery.handledAt).toEqual(
-      expect.any(Number),
-    );
+    await expect.poll(async () => (await open(notification)).status).toBe("handled");
+    expect((await open(notification)).delivery.handledAt).toEqual(expect.any(Number));
     core("keys", address, "b", "enter");
     await expect.poll(() => messages.length, { timeout: 10_000 }).toBe(2);
     expect((await open(notification)).status).toBe("superseded");

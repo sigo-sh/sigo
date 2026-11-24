@@ -1,7 +1,7 @@
 {
   "name": "@herdbeat/environment",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "exports": {
     "./server": "./dist/server.js"
@@ -10,13 +10,13 @@
     "build": "tsc",
     "types:check": "tsc --noEmit"
   },
-  "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
-  },
   "dependencies": {
     "@herdbeat/access": "workspace:*",
     "@herdbeat/hc-rpc": "workspace:*",
     "@herdbeat/relay": "workspace:*",
     "@herdbeat/relay-tunnel": "workspace:*"
+  },
+  "devDependencies": {
+    "@herdbeat/typescript-config": "workspace:*"
   }
 }

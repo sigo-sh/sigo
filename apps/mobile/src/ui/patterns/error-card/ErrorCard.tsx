@@ -36,12 +36,12 @@ export function ErrorCard({
       <Text
         accessibilityRole="alert"
         accessibilityLiveRegion="assertive"
-        className="font-normal text-center text-body text-destructive"
+        className="text-center text-body font-normal text-destructive"
       >
         {message}
       </Text>
       {hint === undefined ? null : (
-        <Text className="font-normal text-center text-label text-text-3">{hint}</Text>
+        <Text className="text-center text-label font-normal text-text-3">{hint}</Text>
       )}
       <RetryRow
         testID={`${testID}-retry`}

@@ -1,10 +1,4 @@
-export {
-  MODES,
-  absent,
-  isAbsent,
-  modeOf,
-  resolveTokenValue,
-} from "./modes.js";
+export { MODES, absent, isAbsent, modeOf, resolveTokenValue } from "./modes.js";
 export type { Absent, Mode, ModeValues, Platform, Scheme, TokenValue } from "./modes.js";
 export { BUTTON_SIZES, BUTTON_VARIANTS } from "./controls.js";
 export type { ButtonSize, ButtonVariant } from "./controls.js";
@@ -14,12 +8,7 @@ export type { ColorToken, ColorTokenName } from "./semantic.js";
 export { parseColor } from "./color.js";
 export type { RefResolver, Rgba } from "./color.js";
 export { CONTRAST_MIN } from "./contrast.js";
-export type {
-  ContrastRequirement,
-  ContrastRole,
-  ContrastWaiver,
-  Surface,
-} from "./contrast.js";
+export type { ContrastRequirement, ContrastRole, ContrastWaiver, Surface } from "./contrast.js";
 export {
   CONTROL_HEIGHTS,
   CONTROL_HEIGHTS_USAGE,

@@ -19,9 +19,7 @@ const external = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i;
 
 // 去掉围栏代码块和行内代码，代码里的方括号不是链接。
 function proseOf(text) {
-  return text
-    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "")
-    .replace(/`[^`\n]*`/g, "");
+  return text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "").replace(/`[^`\n]*`/g, "");
 }
 
 export function brokenLinks(file, text) {
@@ -30,13 +28,9 @@ export function brokenLinks(file, text) {
     const target = match[1];
     if (external.test(target)) continue;
     // 去掉锚点、查询和编辑器行号后缀（`file.ts:42`）。
-    const path = decodeURIComponent(
-      target.replace(/[#?].*$/, "").replace(/:\d+(?:-\d+)?$/, ""),
-    );
+    const path = decodeURIComponent(target.replace(/[#?].*$/, "").replace(/:\d+(?:-\d+)?$/, ""));
     if (!path) continue;
-    const absolute = path.startsWith("/")
-      ? join(root, path)
-      : resolve(root, dirname(file), path);
+    const absolute = path.startsWith("/") ? join(root, path) : resolve(root, dirname(file), path);
     if (!existsSync(absolute)) broken.push(`${file} → ${target}`);
   }
   return broken;
@@ -60,9 +54,7 @@ test("链接检查跳过代码、外链和锚点，识别行号后缀", () => {
 });
 
 test("ADR 文件名为 NNNN-slug.md 且编号不重复", () => {
-  const names = readdirSync(join(root, "docs/adr")).filter((name) =>
-    name.endsWith(".md"),
-  );
+  const names = readdirSync(join(root, "docs/adr")).filter((name) => name.endsWith(".md"));
   const malformed = names.filter((name) => !/^\d{4}-[a-z0-9-]+\.md$/.test(name));
   assert.deepEqual(malformed, []);
   const seen = new Map();

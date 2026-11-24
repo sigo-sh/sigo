@@ -1,6 +1,6 @@
-import * as React from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown } from "lucide-react";
+import * as React from "react";
 
 import { useIsMobile } from "../hooks/use-mobile.js";
 import { cn } from "../lib/utils.js";
@@ -167,7 +167,7 @@ function DataTableSortButton({
       type="button"
       data-slot="data-table-sort-button"
       className={cn(
-        "hover:text-foreground focus-visible:ring-ring/50 rounded-control inline-flex cursor-pointer items-center gap-0.5 outline-none focus-visible:ring-3",
+        "inline-flex cursor-pointer items-center gap-0.5 rounded-control outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
         align === "end" && "justify-end",
         direction === null ? "text-muted-foreground" : "text-foreground",
         className,
@@ -333,7 +333,7 @@ function DataTableGrid<T>({
         {...(measure ? { ref: measure, "data-index": rowIndex } : {})}
         className={cn(
           dense ? "h-row-dense" : "h-row",
-          "border-hair [@media(hover:hover)]:hover:bg-fill-3 border-b transition-colors last:border-b-0",
+          "border-b border-hair transition-colors last:border-b-0 [@media(hover:hover)]:hover:bg-fill-3",
           resolveRowClassName(rowClassName, row, rowIndex),
           rowProps?.className,
         )}
@@ -377,14 +377,15 @@ function DataTableGrid<T>({
           "w-full border-collapse text-left",
           dense ? "text-caption" : "text-body",
           INSET[inset],
-          (stickyHeader || virtualized) && "[&_thead_tr]:sticky [&_thead_tr]:top-0 [&_thead_tr]:z-2",
+          (stickyHeader || virtualized) &&
+            "[&_thead_tr]:sticky [&_thead_tr]:top-0 [&_thead_tr]:z-2",
           hasSticky && PIN_COLS,
           className,
         )}
         {...props}
       >
         <thead className={cn((stickyHeader || virtualized) && "bg-card")}>
-          <tr className={cn("border-border h-row-dense border-b", headerRowClassName)}>
+          <tr className={cn("h-row-dense border-b border-border", headerRowClassName)}>
             {columns.map((col) => {
               const Tag = hasSticky && !col.sticky ? "td" : "th";
               const headerProps = col.headerProps;
@@ -394,7 +395,7 @@ function DataTableGrid<T>({
                   scope={Tag === "th" ? "col" : undefined}
                   {...headerProps}
                   className={cn(
-                    "text-caption text-muted-foreground px-2 font-normal whitespace-nowrap",
+                    "px-2 text-caption font-normal whitespace-nowrap text-muted-foreground",
                     col.numeric && "text-right",
                     col.className,
                     headerProps?.className,
@@ -478,7 +479,7 @@ function DataTableCards<T>({
   return (
     <div
       data-slot="data-table-cards"
-      className={cn("divide-border text-body divide-y empty:hidden", className)}
+      className={cn("divide-y divide-border text-body empty:hidden", className)}
     >
       {data.length === 0 && emptyState}
       {data.map((row, rowIndex) => {
@@ -527,7 +528,7 @@ function DataTableCards<T>({
               <div className={cn("flex justify-center", COL_SPAN[cardColumns])}>
                 <button
                   type="button"
-                  className="text-muted-foreground hover:text-foreground flex min-h-6 min-w-6 items-center justify-center"
+                  className="flex min-h-6 min-w-6 items-center justify-center text-muted-foreground hover:text-foreground"
                   aria-expanded={expanded}
                   aria-label={expanded ? cardCollapse.collapseLabel : cardCollapse.expandLabel}
                   onClick={() => cardCollapse.onToggle(rowKey)}

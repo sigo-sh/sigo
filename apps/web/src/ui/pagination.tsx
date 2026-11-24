@@ -1,5 +1,5 @@
-import * as React from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
@@ -53,9 +53,9 @@ function PaginationLink({ className, isActive, href, onKeyDown, ...props }: Pagi
         }
       }}
       className={cn(
-        "bg-fill-2 rounded-control text-body inline-flex size-9 cursor-pointer items-center justify-center font-medium transition-colors",
+        "inline-flex size-9 cursor-pointer items-center justify-center rounded-control bg-fill-2 text-body font-medium transition-colors",
         isActive
-          ? "border-foreground text-foreground border-[1.5px]"
+          ? "border-[1.5px] border-foreground text-foreground"
           : "text-muted-foreground hover:text-foreground",
         className,
       )}
@@ -86,7 +86,7 @@ function PaginationEllipsis({ className, ...props }: React.ComponentProps<"span"
       aria-hidden
       data-slot="pagination-ellipsis"
       className={cn(
-        "bg-fill-2 text-muted-foreground rounded-control text-body inline-flex size-9 items-center justify-center font-medium",
+        "inline-flex size-9 items-center justify-center rounded-control bg-fill-2 text-body font-medium text-muted-foreground",
         className,
       )}
       {...props}

@@ -8,7 +8,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 export const fieldShellVariants = cva(
   [
-    "bg-fill-2 border-input-well-edge box-border flex w-full min-w-0 items-center overflow-hidden border transition-colors",
+    "box-border flex w-full min-w-0 items-center overflow-hidden border border-input-well-edge bg-fill-2 transition-colors",
     "focus-within:border-input-well-edge-focus",
     "data-[invalid=true]:border-destructive data-[invalid=true]:focus-within:border-destructive",
     "data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50",

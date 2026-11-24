@@ -1,6 +1,14 @@
 import { request, type IncomingMessage } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
+
 import { accessSessionCookie } from "@herdbeat/access/server";
+import {
+  joinBytes,
+  MAX_RESPONSE_CHUNK,
+  openCompanionChannel,
+  TunnelSocket,
+  waitForTunnel,
+} from "@herdbeat/relay-tunnel";
 import {
   isRelayId,
   MAX_RELAY_REQUEST_BODY,
@@ -14,13 +22,6 @@ import {
   TUNNEL_HEARTBEAT_MS,
   TUNNEL_TIMEOUT_MS,
 } from "@herdbeat/relay/contract";
-import {
-  joinBytes,
-  MAX_RESPONSE_CHUNK,
-  openCompanionChannel,
-  TunnelSocket,
-  waitForTunnel,
-} from "@herdbeat/relay-tunnel";
 
 interface Options {
   relay: URL;
@@ -90,41 +91,24 @@ export async function runRelayConnector(options: Options, signal: AbortSignal) {
   let backoff = 500;
 
   async function serveTunnel(id: string, owner: AbortSignal) {
-    const socket = new WebSocket(
-      relaySocketUrl(relay, path + "/tunnel/" + id),
-      protocols,
-    );
+    const socket = new WebSocket(relaySocketUrl(relay, path + "/tunnel/" + id), protocols);
     const disconnected = new AbortController();
     socket.addEventListener("close", () => disconnected.abort(), {
       once: true,
     });
     const connected = AbortSignal.any([disconnected.signal, owner]);
     const tunnel = new TunnelSocket(socket, connected);
-    const handshake = AbortSignal.any([
-      connected,
-      AbortSignal.timeout(TUNNEL_TIMEOUT_MS),
-    ]);
+    const handshake = AbortSignal.any([connected, AbortSignal.timeout(TUNNEL_TIMEOUT_MS)]);
     try {
       await waitForTunnel(socket, handshake);
-      const channel = await openCompanionChannel(
-        environmentId,
-        identity.signingKey,
-      );
+      const channel = await openCompanionChannel(environmentId, identity.signingKey);
       await tunnel.send(channel.greeting, handshake);
-      const { request: plaintext, encrypt } = await channel.accept(
-        await tunnel.read(handshake),
-      );
+      const { request: plaintext, encrypt } = await channel.accept(await tunnel.read(handshake));
 
       let sending = Promise.resolve();
-      function send(
-        kind: number,
-        content: Uint8Array<ArrayBuffer> = new Uint8Array(),
-      ) {
+      function send(kind: number, content: Uint8Array<ArrayBuffer> = new Uint8Array()) {
         sending = sending.then(async () => {
-          await tunnel.send(
-            await encrypt(joinBytes(Uint8Array.of(kind), content)),
-            connected,
-          );
+          await tunnel.send(await encrypt(joinBytes(Uint8Array.of(kind), content)), connected);
         });
         return sending;
       }
@@ -151,16 +135,9 @@ export async function runRelayConnector(options: Options, signal: AbortSignal) {
       }, TUNNEL_HEARTBEAT_MS);
       try {
         for await (const chunk of reply) {
-          if (!Buffer.isBuffer(chunk))
-            throw new Error("Invalid local response.");
-          for (
-            let offset = 0;
-            offset < chunk.length;
-            offset += MAX_RESPONSE_CHUNK
-          ) {
-            const bytes = Uint8Array.from(
-              chunk.subarray(offset, offset + MAX_RESPONSE_CHUNK),
-            );
+          if (!Buffer.isBuffer(chunk)) throw new Error("Invalid local response.");
+          for (let offset = 0; offset < chunk.length; offset += MAX_RESPONSE_CHUNK) {
+            const bytes = Uint8Array.from(chunk.subarray(offset, offset + MAX_RESPONSE_CHUNK));
             await send(responseFrame.data, bytes);
           }
         }
@@ -190,12 +167,7 @@ export async function runRelayConnector(options: Options, signal: AbortSignal) {
         lastPong = Date.now();
         return;
       }
-      if (
-        connected.aborted ||
-        !isRelayId(data) ||
-        tunnels.has(data) ||
-        tunnels.size >= MAX_TUNNELS
-      )
+      if (connected.aborted || !isRelayId(data) || tunnels.has(data) || tunnels.size >= MAX_TUNNELS)
         return;
       tunnels.add(data);
       void serveTunnel(data, connected)
@@ -211,11 +183,7 @@ export async function runRelayConnector(options: Options, signal: AbortSignal) {
       backoff = 500;
       lastPong = Date.now();
       while (!connected.aborted) {
-        if (
-          Date.now() - lastPong > 30_000 ||
-          socket.readyState !== WebSocket.OPEN
-        )
-          break;
+        if (Date.now() - lastPong > 30_000 || socket.readyState !== WebSocket.OPEN) break;
         socket.send("ping");
         await delay(10_000, undefined, { signal: connected });
       }

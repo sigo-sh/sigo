@@ -15,11 +15,7 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
   const theme = resolveTheme(scheme);
   return (
     <ThemeContext value={theme}>
-      <View
-        testID="theme-root"
-        className="flex-1 bg-background"
-        style={themeVarStyles[theme]}
-      >
+      <View testID="theme-root" className="flex-1 bg-background" style={themeVarStyles[theme]}>
         {children}
       </View>
     </ThemeContext>

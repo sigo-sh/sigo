@@ -3,9 +3,9 @@ import { Text } from "react-native";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
+import { SwipeTabs } from "./patterns/swipe-tabs/SwipeTabs";
 import { LineTabs } from "./primitives/line-tabs/LineTabs";
 import { PillTabs } from "./primitives/pill-tabs/PillTabs";
-import { SwipeTabs } from "./patterns/swipe-tabs/SwipeTabs";
 
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
@@ -45,7 +45,9 @@ describe("LineTabs", () => {
     );
     const container = renderer.container;
 
-    expect(container.queryAll((element) => element.props.accessibilityRole === "tablist")).toHaveLength(1);
+    expect(
+      container.queryAll((element) => element.props.accessibilityRole === "tablist"),
+    ).toHaveLength(1);
     expect(byTestID(container, "terminal-tabs-read").props.accessibilityState).toEqual({
       selected: true,
     });
@@ -77,7 +79,9 @@ describe("PillTabs", () => {
     );
     const container = renderer.container;
 
-    expect(container.queryAll((element) => element.props.accessibilityRole === "radiogroup")).toHaveLength(1);
+    expect(
+      container.queryAll((element) => element.props.accessibilityRole === "radiogroup"),
+    ).toHaveLength(1);
     expect(byTestID(container, "cursor-line").props.accessibilityState).toEqual({ checked: true });
     expect(byTestID(container, "cursor-rect").props.accessibilityState).toEqual({ checked: false });
 

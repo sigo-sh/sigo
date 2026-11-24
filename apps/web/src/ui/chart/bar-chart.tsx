@@ -11,7 +11,6 @@ import {
 } from "recharts";
 
 import { cn } from "../lib/utils.js";
-
 import { AXIS_STYLE, CHART_COLORS, GRID_STYLE, TOOLTIP_STYLE } from "./theme.js";
 
 interface BarChartProps {

@@ -18,12 +18,9 @@ import {
   requestPermissionsAsync,
   setNotificationChannelAsync,
 } from "expo-notifications";
-import {
-  WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  getItemAsync,
-  setItemAsync,
-} from "expo-secure-store";
+import { WHEN_UNLOCKED_THIS_DEVICE_ONLY, getItemAsync, setItemAsync } from "expo-secure-store";
 import { Platform } from "react-native";
+
 import { registerPush } from "./environment-api";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -39,14 +36,11 @@ export async function enablePush(origin: string, signal: AbortSignal) {
   }
 
   const permissions = await getPermissionsAsync();
-  if (!permissions.granted && !(await requestPermissionsAsync()).granted)
-    return "denied";
+  if (!permissions.granted && !(await requestPermissionsAsync()).granted) return "denied";
 
   if (signal.aborted) throw new Error("已取消登记。");
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
-  const { data: token } = await getExpoPushTokenAsync(
-    projectId ? { projectId } : {},
-  );
+  const { data: token } = await getExpoPushTokenAsync(projectId ? { projectId } : {});
   if (signal.aborted) throw new Error("已取消登记。");
   const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, origin);
   const idSlot = `herdbeat.push-registration.${digest}`;
@@ -60,11 +54,7 @@ export async function enablePush(origin: string, signal: AbortSignal) {
     await setItemAsync(originSlot(registration), origin, privateStorage);
     await setItemAsync(idSlot, registration, privateStorage);
   }
-  await registerPush(
-    origin,
-    { registration, encryptionKey: key, token },
-    signal,
-  );
+  await registerPush(origin, { registration, encryptionKey: key, token }, signal);
   return "enabled";
 }
 
@@ -79,13 +69,9 @@ export async function decodePush(data: unknown) {
     AESSealedData.fromCombined(sealed),
     await AESEncryptionKey.import(key, "base64"),
     {
-      additionalData: new TextEncoder().encode(
-        pushAssociatedData(registration),
-      ),
+      additionalData: new TextEncoder().encode(pushAssociatedData(registration)),
     },
   );
-  const target = pushTargetSchema.parse(
-    JSON.parse(new TextDecoder().decode(plaintext)),
-  );
+  const target = pushTargetSchema.parse(JSON.parse(new TextDecoder().decode(plaintext)));
   return { origin, target };
 }

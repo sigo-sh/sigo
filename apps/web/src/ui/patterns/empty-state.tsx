@@ -18,7 +18,7 @@ function EmptyState({ icon, action, className, children, ...props }: EmptyStateP
     <div
       data-slot="empty-state"
       className={cn(
-        "p-panel-p flex min-w-0 flex-col items-center justify-center gap-3 text-center",
+        "flex min-w-0 flex-col items-center justify-center gap-3 p-panel-p text-center",
         className,
       )}
       {...props}
@@ -27,12 +27,12 @@ function EmptyState({ icon, action, className, children, ...props }: EmptyStateP
         <span
           data-slot="empty-state-icon"
           aria-hidden="true"
-          className="bg-fill-2 text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full [&_svg:not([class*='size-'])]:size-5"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-fill-2 text-muted-foreground [&_svg:not([class*='size-'])]:size-5"
         >
           {icon}
         </span>
       )}
-      <p className="text-body text-muted-foreground max-w-sm text-balance">{children}</p>
+      <p className="max-w-sm text-body text-balance text-muted-foreground">{children}</p>
       {action}
     </div>
   );

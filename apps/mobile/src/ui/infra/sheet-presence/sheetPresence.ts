@@ -37,9 +37,7 @@ export function publishSheetPresence(id: string, presence: SheetPresence): void 
 
 export function withdrawSheetPresence(id: string): void {
   if (!(id in state.entries)) return;
-  const rest = Object.fromEntries(
-    Object.entries(state.entries).filter(([key]) => key !== id),
-  );
+  const rest = Object.fromEntries(Object.entries(state.entries).filter(([key]) => key !== id));
   publish({ entries: rest });
 }
 

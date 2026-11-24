@@ -85,8 +85,7 @@ export function Chip({
   const active = on === true;
   const iconColor = active ? colors.foreground : colors.text3;
   const look = VARIANTS[variant];
-  const shape =
-    media === undefined ? `gap-1 ${look.pad}` : "gap-1.5 pl-1.5 pr-3";
+  const shape = media === undefined ? `gap-1 ${look.pad}` : "gap-1.5 pl-1.5 pr-3";
   return (
     <Pressable
       onPress={onPress}
@@ -105,21 +104,11 @@ export function Chip({
     >
       {media}
       {leftIcon === undefined ? null : (
-        <Icon
-          accessible={false}
-          name={leftIcon}
-          size={12}
-          color={iconColor}
-        />
+        <Icon accessible={false} name={leftIcon} size={12} color={iconColor} />
       )}
       <Text className={look.text(active)}>{children}</Text>
       {rightIcon === undefined ? null : (
-        <Icon
-          accessible={false}
-          name={rightIcon}
-          size={12}
-          color={iconColor}
-        />
+        <Icon accessible={false} name={rightIcon} size={12} color={iconColor} />
       )}
     </Pressable>
   );

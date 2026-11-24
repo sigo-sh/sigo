@@ -23,18 +23,14 @@ function getInput(container: TestInstance): TestInstance {
 
 describe("Input", () => {
   it("placeholder 色单点从主题取，消费点不必各写一次", async () => {
-    const renderer = render(
-      <Input accessibilityLabel="邀请码" value="" onChangeText={vi.fn()} />,
-    );
+    const renderer = render(<Input accessibilityLabel="邀请码" value="" onChangeText={vi.fn()} />);
 
     expect(getInput(renderer.container).props.placeholderTextColor).toBe("#6b7280");
     await act(async () => renderer.unmount());
   });
 
   it("无障碍名称原样落到输入本体", async () => {
-    const renderer = render(
-      <Input accessibilityLabel="邀请码" value="1" onChangeText={vi.fn()} />,
-    );
+    const renderer = render(<Input accessibilityLabel="邀请码" value="1" onChangeText={vi.fn()} />);
 
     expect(getInput(renderer.container).props.accessibilityLabel).toBe("邀请码");
     await act(async () => renderer.unmount());
@@ -83,9 +79,7 @@ describe("Input", () => {
       <Input accessibilityLabel="终端链接" value="" onChangeText={vi.fn()} />,
     );
 
-    expect(
-      getInput(renderer.container).props.inputAccessoryViewButtonLabel,
-    ).toBeUndefined();
+    expect(getInput(renderer.container).props.inputAccessoryViewButtonLabel).toBeUndefined();
     await act(async () => renderer.unmount());
   });
 });

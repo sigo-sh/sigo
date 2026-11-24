@@ -30,9 +30,7 @@ export function Checkbox({
         checked ? "border-primary bg-primary" : "border-text-3"
       }`}
     >
-      {checked && (
-        <Icon name="checkmark" size={icon} color={colors.primaryForeground} />
-      )}
+      {checked && <Icon name="checkmark" size={icon} color={colors.primaryForeground} />}
     </View>
   );
 }

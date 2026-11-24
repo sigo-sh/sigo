@@ -5,10 +5,7 @@ export { capsule, capsuleShape, concentric, RAD } from "./foundation/radius";
 export { motionDurations, motionEasings } from "./foundation/motionTokens";
 export { surfaceFade } from "./foundation/surfaceFade";
 export { toneClass, type TextTone } from "./foundation/toneClass";
-export {
-  supportsLiquidGlass,
-  type PlatformInfo,
-} from "./foundation/liquidGlass";
+export { supportsLiquidGlass, type PlatformInfo } from "./foundation/liquidGlass";
 
 // primitives：纯视觉、零业务。
 export { Button } from "./primitives/button/Button";
@@ -49,10 +46,7 @@ export {
 export { IconButton, type IconButtonProps } from "./primitives/icon-button/IconButton";
 export { GlassIconButton } from "./primitives/glass-icon-button/GlassIconButton";
 export { HeaderCapsuleButton } from "./primitives/header-capsule-button/HeaderCapsuleButton";
-export {
-  GlassBackdrop,
-  type GlassBackdropShape,
-} from "./primitives/glass-backdrop/GlassBackdrop";
+export { GlassBackdrop, type GlassBackdropShape } from "./primitives/glass-backdrop/GlassBackdrop";
 
 // 数据展示：布局、键值行、统计格、空态、排序。
 export { Inset } from "./primitives/inset/Inset";
@@ -60,13 +54,13 @@ export { Row, type RowSize, type RowTone } from "./primitives/row/Row";
 export { SectionTitle } from "./primitives/section-title/SectionTitle";
 export { GridCell, type GridCellTone } from "./primitives/grid-cell/GridCell";
 export { Stat, type StatSize, type StatTone, type StatVariant } from "./primitives/stat/Stat";
-export {
-  IconHero,
-  type IconHeroSize,
-  type IconHeroTone,
-} from "./primitives/icon-hero/IconHero";
+export { IconHero, type IconHeroSize, type IconHeroTone } from "./primitives/icon-hero/IconHero";
 export { KeyedFadeIn } from "./primitives/keyed-fade-in/KeyedFadeIn";
-export { CardButton, type CardButtonSize, type CardButtonTone } from "./primitives/card-button/CardButton";
+export {
+  CardButton,
+  type CardButtonSize,
+  type CardButtonTone,
+} from "./primitives/card-button/CardButton";
 export { ListEmpty } from "./primitives/list-empty/ListEmpty";
 export { SortControl } from "./primitives/sort-control/SortControl";
 export { SortHeader, type SortHeaderSize } from "./primitives/sort-header/SortHeader";
@@ -111,10 +105,7 @@ export {
 // patterns：组合其他原语、仍零业务。
 export { Field, type FieldProps, type FieldSize } from "./patterns/field/Field";
 export { SearchField, type SearchFieldProps } from "./patterns/search-field/SearchField";
-export {
-  TextareaField,
-  type TextareaFieldProps,
-} from "./patterns/textarea-field/TextareaField";
+export { TextareaField, type TextareaFieldProps } from "./patterns/textarea-field/TextareaField";
 export {
   ActionMenu,
   type ActionMenuAction,
@@ -137,11 +128,7 @@ export { BackButton } from "./patterns/back-button/BackButton";
 export { Header, type HeaderBarIcon, type HeaderProps } from "./patterns/header/Header";
 export { BottomActionBar } from "./patterns/bottom-action-bar/BottomActionBar";
 export { HoldButton } from "./patterns/hold-button/HoldButton";
-export {
-  Callout,
-  type CalloutAction,
-  type CalloutTone,
-} from "./patterns/callout/Callout";
+export { Callout, type CalloutAction, type CalloutTone } from "./patterns/callout/Callout";
 export { StatePanel } from "./patterns/state-panel/StatePanel";
 export { ErrorCard } from "./patterns/error-card/ErrorCard";
 export { DegradedNotice } from "./patterns/degraded-notice/DegradedNotice";
@@ -207,20 +194,12 @@ export {
 } from "./patterns/chat-composer/ChatComposer";
 
 // infra：底座与门（原生 sheet、pager、平台退化、破坏性确认）。
-export {
-  Sheet,
-  type SheetProps,
-  type SheetSize,
-  type SheetSurface,
-} from "./infra/sheet/Sheet";
+export { Sheet, type SheetProps, type SheetSize, type SheetSurface } from "./infra/sheet/Sheet";
 export { useSheet, useSheetWith, type SubjectSheet } from "./infra/sheet/useSheet";
 export { useSheetBodyAlive } from "./infra/sheet/useSheetBodyAlive";
 export type { SheetController, SheetOutcome } from "./infra/sheet/sheetSession";
 export { SheetScrollView, type SheetScrollViewProps } from "./infra/sheet/SheetScrollView";
-export {
-  SheetFlashList,
-  type SheetFlashListProps,
-} from "./infra/sheet/SheetFlashList";
+export { SheetFlashList, type SheetFlashListProps } from "./infra/sheet/SheetFlashList";
 export {
   dismissAllSheets,
   isSheetOpen,
@@ -240,9 +219,7 @@ export {
   type ConfirmDestructiveRequest,
 } from "./infra/confirm-destructive/useConfirmDestructive";
 export { ContentScrollAnchor } from "./infra/content-scroll-anchor/ContentScrollAnchor";
-export {
-  DrawerEdgeHost,
-} from "./infra/drawer-edge/DrawerEdgeHost";
+export { DrawerEdgeHost } from "./infra/drawer-edge/DrawerEdgeHost";
 export type {
   DrawerEdgeHostProps,
   DrawerEdgePanEvent,
@@ -251,7 +228,11 @@ export type {
 export { Screen, type ScreenSurface } from "./infra/screen/Screen";
 
 // 底座：虚拟化列表、横滑页身、滑动动作、下拉刷新、剪贴板。
-export { FlashList, type FlashListRef, type ListRenderItemInfo } from "./infra/flash-list/FlashList";
+export {
+  FlashList,
+  type FlashListRef,
+  type ListRenderItemInfo,
+} from "./infra/flash-list/FlashList";
 export { SwipePager } from "./infra/swipe-pager/SwipePager";
 export {
   useSwipeTabsPager,

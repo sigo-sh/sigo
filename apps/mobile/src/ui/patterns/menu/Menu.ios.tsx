@@ -1,6 +1,3 @@
-// pull-down 菜单（iOS）：原生 SwiftUI `Menu` + inline `Picker`，勾选由系统画。
-// Android 与测试走 `Menu.tsx` 的 ChoiceSheet 退化实现。
-import type { ReactElement } from "react";
 import { Picker, RNHostView, Menu as SwiftMenu, Text as SwiftText } from "@expo/ui/swift-ui";
 import {
   accessibilityIdentifier,
@@ -9,6 +6,9 @@ import {
   tag,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+// pull-down 菜单（iOS）：原生 SwiftUI `Menu` + inline `Picker`，勾选由系统画。
+// Android 与测试走 `Menu.tsx` 的 ChoiceSheet 退化实现。
+import type { ReactElement } from "react";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors";
 import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost";

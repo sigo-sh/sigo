@@ -51,9 +51,7 @@ describe("Sidebar", () => {
 describe("SidebarMenuSkeleton", () => {
   test("占位宽度稳定，图标占位按需出现", () => {
     const { container, rerender } = render(<SidebarMenuSkeleton />);
-    const skeleton = container.querySelector<HTMLElement>(
-      '[data-sidebar="menu-skeleton-text"]',
-    );
+    const skeleton = container.querySelector<HTMLElement>('[data-sidebar="menu-skeleton-text"]');
     expect(skeleton?.style.getPropertyValue("--skeleton-width")).toBe("70%");
     expect(container.querySelector('[data-sidebar="menu-skeleton-icon"]')).toBeNull();
 

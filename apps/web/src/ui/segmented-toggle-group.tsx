@@ -12,7 +12,7 @@ export function SegmentedToggleGroup({ className, ...props }: ComponentProps<typ
       variant="text"
       size="sm"
       spacing={0.5}
-      className={cn("bg-fill-2 rounded-control p-0.5", className)}
+      className={cn("rounded-control bg-fill-2 p-0.5", className)}
       {...props}
     />
   );
@@ -25,8 +25,8 @@ export function SegmentedToggleGroupItem({
   return (
     <ToggleGroupItem
       className={cn(
-        "rounded-control text-label h-4.5 min-w-5.5 px-1.5 py-0 leading-4 font-normal",
-        "data-[state=on]:bg-fill data-[state=on]:text-foreground data-[state=on]:font-normal data-[state=on]:shadow-xs",
+        "h-4.5 min-w-5.5 rounded-control px-1.5 py-0 text-label leading-4 font-normal",
+        "data-[state=on]:bg-fill data-[state=on]:font-normal data-[state=on]:text-foreground data-[state=on]:shadow-xs",
         className,
       )}
       {...props}

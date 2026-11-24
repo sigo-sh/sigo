@@ -3,6 +3,5 @@
 import electron = require("electron");
 
 electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
-  discover: (): Promise<unknown> =>
-    electron.ipcRenderer.invoke("discover-local-environment"),
+  discover: (): Promise<unknown> => electron.ipcRenderer.invoke("discover-local-environment"),
 });

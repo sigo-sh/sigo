@@ -1,10 +1,7 @@
 export const RELAY_PROTOCOL = "herdbeat-v1";
 export const MAX_TUNNELS = 64;
 export const MAX_RELAY_REQUEST_BODY = 4096;
-export {
-  MAX_TUNNEL_FRAME,
-  TUNNEL_TIMEOUT_MS,
-} from "@herdbeat/relay-tunnel/limits";
+export { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "@herdbeat/relay-tunnel/limits";
 export const TUNNEL_HEARTBEAT_MS = 10_000;
 export const TUNNEL_IDLE_MS = 3 * TUNNEL_HEARTBEAT_MS;
 export const responseFrame = {
@@ -45,8 +42,7 @@ export function readRelayOrigin(value: string | null | undefined) {
   try {
     const url = new URL(value);
     if (
-      (url.protocol === "https:" ||
-        (url.protocol === "http:" && url.hostname === "127.0.0.1")) &&
+      (url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "127.0.0.1")) &&
       url.pathname === "/" &&
       !url.search &&
       !url.hash &&

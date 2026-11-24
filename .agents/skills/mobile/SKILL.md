@@ -11,15 +11,15 @@ description: 在 iOS 模拟器、Android 模拟器或真机上构建并启动 He
 
 ## 前置条件与已知缺口
 
-| 项 | 要求 | 缺失时的处理 |
-|---|---|---|
-| 主机 | macOS；Node.js 24+（根 `engines`）和仓库指定的 pnpm | 无法构建 iOS，记录为阻塞 |
-| iOS | Xcode、CocoaPods、可用的 iOS runtime；本机实测 Xcode 26.5 / iOS 26.5 | 没有 runtime 就只做静态检查，标未验证 |
-| iOS 真机 | Apple 开发者签名、已信任的设备和可被手机信任的 HTTPS 入口 | 仓库不含签名与分发配置，不能替用户创建证书 |
-| Android | JDK 17、Android SDK 36、NDK、CMake；`adb` 可用 | 设置 `ANDROID_HOME` 后重试；缺组件先装 SDK |
-| Android 设备 | 已创建的 AVD 或开启 USB 调试并授权的真机 | 没有设备就只验 Metro 构建，明确写未上机 |
-| 网络入口 | 模拟器可用 `127.0.0.1`；真机必须用 HTTPS 反向代理并设置 `HERDBEAT_ORIGIN` | 没有 HTTPS 入口时真机只能验证到配对前 |
-| 推送 | 需要 APNs/FCM、`expo.android.googleServicesFile`、`extra.eas.projectId` 或 `EXPO_PUBLIC_EAS_PROJECT_ID` | 仓库没有 `eas.json`，也未配置这些字段；推送登记相关验收标为未验证 |
+| 项           | 要求                                                                                                    | 缺失时的处理                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 主机         | macOS；Node.js 24+（根 `engines`）和仓库指定的 pnpm                                                     | 无法构建 iOS，记录为阻塞                                          |
+| iOS          | Xcode、CocoaPods、可用的 iOS runtime；本机实测 Xcode 26.5 / iOS 26.5                                    | 没有 runtime 就只做静态检查，标未验证                             |
+| iOS 真机     | Apple 开发者签名、已信任的设备和可被手机信任的 HTTPS 入口                                               | 仓库不含签名与分发配置，不能替用户创建证书                        |
+| Android      | JDK 17、Android SDK 36、NDK、CMake；`adb` 可用                                                          | 设置 `ANDROID_HOME` 后重试；缺组件先装 SDK                        |
+| Android 设备 | 已创建的 AVD 或开启 USB 调试并授权的真机                                                                | 没有设备就只验 Metro 构建，明确写未上机                           |
+| 网络入口     | 模拟器可用 `127.0.0.1`；真机必须用 HTTPS 反向代理并设置 `HERDBEAT_ORIGIN`                               | 没有 HTTPS 入口时真机只能验证到配对前                             |
+| 推送         | 需要 APNs/FCM、`expo.android.googleServicesFile`、`extra.eas.projectId` 或 `EXPO_PUBLIC_EAS_PROJECT_ID` | 仓库没有 `eas.json`，也未配置这些字段；推送登记相关验收标为未验证 |
 
 **明确缺口**：仓库没有 `eas.json`、没有 Android `googleServicesFile`、没有 iOS 分发描述文件、没有 TestFlight 或内测分发配置。不要执行云构建或发布命令，也不要把开发构建当成可分发包。
 
@@ -185,6 +185,7 @@ print(bytes.fromhex(st["keys"]))' "$ROOT/probe.sock"
    ```
 
    即 `中文\r第二行\r`。若之前已有输入，按「发送前快照为前缀、追加该后缀」比对，不要要求 `keys` 为空。
+
 5. 发送中按钮显示「正在发送…」；断线或 401/409 时保留未发送草稿并提示核对，不得把提示当作已送达。
 
 通过判据：候选确认和草稿编辑不产生终端字节；只有「发送回复」产生上述字节；App 内提示与实际探针一致。
@@ -280,25 +281,25 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 ## 7. 故障诊断
 
-| 症状 | 先查 | 处置 |
-|---|---|---|
-| `prepare-ghostty` 下载失败 | 网络、代理、GitHub 可达性 | 重试；不要手工放入未校验的库 |
-| Metro 报 `Unable to resolve module @herdbeat/terminals/contract` | 是否在仓库根跑过 `pnpm build` | 先构建 workspace 包，再重启 Metro（`--clear`） |
-| iOS 首次构建停在 `pod install` | CocoaPods、Xcode 版本、原生工程是否刚生成 | 保留完整日志；删除本次生成的 `apps/mobile/ios/` 后重试 |
-| iOS 真机签名失败 | `xcrun devicectl list devices` 是否 available、Xcode 是否登录团队 | 解锁/信任设备；签名凭据由用户提供，不伪造 |
-| Android 报找不到 SDK/NDK | `ANDROID_HOME`、SDK 36、NDK、CMake 3.22.1 | 按「前置条件」设置后重跑；不要改仓库提交本机路径 |
-| Android 装完连不上 `127.0.0.1` | `adb reverse --list` | 重新 `adb reverse tcp:$PORT tcp:$PORT`；每次重装后都要做 |
-| Android 配对页报「无法配对，请检查环境连接后重试」 | 是否漏了 Companion 端口的 `adb reverse` | 加 `adb reverse tcp:$PORT tcp:$PORT` 后重新邀请；不要改成 `10.0.2.2` |
-| Android 红屏 `Unable to load script`，日志请求 8081 | debug host 或 Metro 端口不一致 | 让 8081 空闲，或在 Dev Settings 把 debug host 指到当前 Metro 端口 |
-| Android 报 `Could not find device with name` | 是否把 `adb` serial 当成 Expo 设备名 | 模拟器用 AVD 名，真机用型号；serial 只给 `adb` 命令 |
-| App 停在「正在打开只读终端…」 | Metro、Companion 日志、设备能否访问 origin | 模拟器确认 127.0.0.1；真机确认 HTTPS 代理和 `HERDBEAT_ORIGIN` |
-| App 显示「终端链接已失效」 | 终端是否仍在 core | 回 Companion 刷新目录，使用新的链接 |
-| App 反复要求配对 | 邀请是否超过 10 分钟、设备是否被撤销 | 重新 `pnpm --silent invite`；撤销后必须新邀请 |
-| 点「接管终端」报 409 | 另一设备是否持有控制 | 在另一端释放或等其结束；不要并发假定成功 |
-| 中文候选没进草稿 | 输入法是否启用、候选是否确认 | 先确认候选；按回车只换行，必须点「发送回复」 |
-| 旋转后探针尺寸没变 | 是否已接管、等过 150ms 防抖、键盘是否遮挡 | 重新测量；只读时 PTY 尺寸由 core 持有，不应变化 |
-| Android 返回直接退出 | 是否在文本面板内 | 文本面板内才拦截返回；根页面退出属预期 |
-| 推送登记失败 | `eas.json`、APNs/FCM、项目 ID | 配置缺失属于未验证范围，不要用本地替身冒充真机推送 |
+| 症状                                                             | 先查                                                              | 处置                                                                 |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `prepare-ghostty` 下载失败                                       | 网络、代理、GitHub 可达性                                         | 重试；不要手工放入未校验的库                                         |
+| Metro 报 `Unable to resolve module @herdbeat/terminals/contract` | 是否在仓库根跑过 `pnpm build`                                     | 先构建 workspace 包，再重启 Metro（`--clear`）                       |
+| iOS 首次构建停在 `pod install`                                   | CocoaPods、Xcode 版本、原生工程是否刚生成                         | 保留完整日志；删除本次生成的 `apps/mobile/ios/` 后重试               |
+| iOS 真机签名失败                                                 | `xcrun devicectl list devices` 是否 available、Xcode 是否登录团队 | 解锁/信任设备；签名凭据由用户提供，不伪造                            |
+| Android 报找不到 SDK/NDK                                         | `ANDROID_HOME`、SDK 36、NDK、CMake 3.22.1                         | 按「前置条件」设置后重跑；不要改仓库提交本机路径                     |
+| Android 装完连不上 `127.0.0.1`                                   | `adb reverse --list`                                              | 重新 `adb reverse tcp:$PORT tcp:$PORT`；每次重装后都要做             |
+| Android 配对页报「无法配对，请检查环境连接后重试」               | 是否漏了 Companion 端口的 `adb reverse`                           | 加 `adb reverse tcp:$PORT tcp:$PORT` 后重新邀请；不要改成 `10.0.2.2` |
+| Android 红屏 `Unable to load script`，日志请求 8081              | debug host 或 Metro 端口不一致                                    | 让 8081 空闲，或在 Dev Settings 把 debug host 指到当前 Metro 端口    |
+| Android 报 `Could not find device with name`                     | 是否把 `adb` serial 当成 Expo 设备名                              | 模拟器用 AVD 名，真机用型号；serial 只给 `adb` 命令                  |
+| App 停在「正在打开只读终端…」                                    | Metro、Companion 日志、设备能否访问 origin                        | 模拟器确认 127.0.0.1；真机确认 HTTPS 代理和 `HERDBEAT_ORIGIN`        |
+| App 显示「终端链接已失效」                                       | 终端是否仍在 core                                                 | 回 Companion 刷新目录，使用新的链接                                  |
+| App 反复要求配对                                                 | 邀请是否超过 10 分钟、设备是否被撤销                              | 重新 `pnpm --silent invite`；撤销后必须新邀请                        |
+| 点「接管终端」报 409                                             | 另一设备是否持有控制                                              | 在另一端释放或等其结束；不要并发假定成功                             |
+| 中文候选没进草稿                                                 | 输入法是否启用、候选是否确认                                      | 先确认候选；按回车只换行，必须点「发送回复」                         |
+| 旋转后探针尺寸没变                                               | 是否已接管、等过 150ms 防抖、键盘是否遮挡                         | 重新测量；只读时 PTY 尺寸由 core 持有，不应变化                      |
+| Android 返回直接退出                                             | 是否在文本面板内                                                  | 文本面板内才拦截返回；根页面退出属预期                               |
+| 推送登记失败                                                     | `eas.json`、APNs/FCM、项目 ID                                     | 配置缺失属于未验证范围，不要用本地替身冒充真机推送                   |
 
 ## 8. 质量门与未验证范围
 

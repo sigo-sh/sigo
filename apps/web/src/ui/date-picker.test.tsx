@@ -73,7 +73,8 @@ describe("DatePickerShortcuts", () => {
   });
 });
 
-describe("DateRangePicker", () => {  test("确认按钮提交当前范围", async () => {
+describe("DateRangePicker", () => {
+  test("确认按钮提交当前范围", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const value = { from: new Date(2026, 0, 1), to: new Date(2026, 0, 5) };

@@ -1,10 +1,8 @@
 import type { InboxTarget } from "@herdbeat/notifications/contract";
-import {
-  type TerminalInbox,
-  type TerminalReference,
-} from "@herdbeat/terminals/contract";
+import { type TerminalInbox, type TerminalReference } from "@herdbeat/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
+
 import { EnvironmentError, listInbox, openInboxItem } from "./environment-api";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import { enablePush } from "./push-notifications";
@@ -106,8 +104,7 @@ export function InboxScreen({
       if (!controller.signal.aborted)
         setPushNotice(result === "enabled" ? "已登记加密提醒。" : "此设备未允许通知。");
     } catch {
-      if (!controller.signal.aborted)
-        setPushNotice("无法登记提醒，请检查设备通知设置和环境连接。");
+      if (!controller.signal.aborted) setPushNotice("无法登记提醒，请检查设备通知设置和环境连接。");
     } finally {
       setRegistration(undefined);
     }
@@ -145,7 +142,11 @@ export function InboxScreen({
             }
           />
           {notice && (
-            <Callout tone={loadFailed ? "destructive" : "info"} alert={loadFailed} testID="inbox-notice">
+            <Callout
+              tone={loadFailed ? "destructive" : "info"}
+              alert={loadFailed}
+              testID="inbox-notice"
+            >
               {notice}
             </Callout>
           )}
@@ -170,11 +171,8 @@ export function InboxScreen({
           )}
           {entries?.map((entry) => {
             const opening =
-              "request" in entry
-                ? { request: entry.request }
-                : { terminal: entry.terminal };
-            const reference =
-              "request" in opening ? opening.request.reference : opening.terminal;
+              "request" in entry ? { request: entry.request } : { terminal: entry.terminal };
+            const reference = "request" in opening ? opening.request.reference : opening.terminal;
             const id = JSON.stringify(opening);
             return (
               <Card key={id} className="gap-2" pad="md">
@@ -194,9 +192,7 @@ export function InboxScreen({
                   }
                 />
                 {"terminal" in opening && (
-                  <Text style={{ color: colors.warning }}>
-                    请求身份无法核对，可打开终端确认。
-                  </Text>
+                  <Text style={{ color: colors.warning }}>请求身份无法核对，可打开终端确认。</Text>
                 )}
                 <Button
                   variant="secondary"

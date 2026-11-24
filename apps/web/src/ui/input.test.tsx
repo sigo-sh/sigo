@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
 import { Input } from "./input.js";
-import { Textarea } from "./textarea.js";
 import { Label } from "./label.js";
+import { Textarea } from "./textarea.js";
 
 describe("Input", () => {
   test("label 关联输入并触发 onChange", async () => {

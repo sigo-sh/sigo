@@ -1,3 +1,7 @@
+import { parseColor, type Rgba } from "./color.js";
+import { resolveTokenValue, type Mode } from "./modes.js";
+import { MOTION_DURATION, MOTION_EASING } from "./motion.js";
+import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_TYPE_RAMP, RADIUS } from "./rules.js";
 /**
  * mobile 壳的生成产物（React-free）。源仍是本包的 semantic / rules / motion。
  *
@@ -12,15 +16,6 @@
  */
 import type { ColorToken } from "./semantic.js";
 import { COLOR_TOKENS } from "./semantic.js";
-import { parseColor, type Rgba } from "./color.js";
-import { MOTION_DURATION, MOTION_EASING } from "./motion.js";
-import { resolveTokenValue, type Mode } from "./modes.js";
-import {
-  CONTROL_HEIGHTS,
-  IOS_METRICS,
-  MOBILE_TYPE_RAMP,
-  RADIUS,
-} from "./rules.js";
 
 export const MOBILE_MODES = ["mobile-dark", "mobile-light"] as const;
 export type MobileMode = (typeof MOBILE_MODES)[number];
@@ -40,9 +35,7 @@ const JS_HEADER =
   "// 源：packages/design-tokens；改值改源后运行 pnpm tokens:generate。";
 
 export function camelToken(token: string): string {
-  return token.replace(/-([a-z0-9])/g, (_match, char: string) =>
-    char.toUpperCase(),
-  );
+  return token.replace(/-([a-z0-9])/g, (_match, char: string) => char.toUpperCase());
 }
 
 function resolveMobileLiteral(
@@ -63,8 +56,7 @@ function resolveMobileLiteral(
 }
 
 function formatRgba({ r, g, b, alpha }: Rgba): string {
-  const channel = (value: number) =>
-    Math.round(Math.min(1, Math.max(0, value)) * 255);
+  const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
   return alpha >= 1
     ? `#${[channel(r), channel(g), channel(b)]
         .map((value) => value.toString(16).padStart(2, "0"))
@@ -94,31 +86,23 @@ interface PaletteEntry {
 }
 
 function paletteEntries(mode: MobileMode): readonly PaletteEntry[] {
-  return Object.entries(COLOR_TOKENS as Readonly<Record<string, ColorToken>>).flatMap(
-    ([token]) => {
-      const value = resolveMobileLiteral(token, mode);
-      return value === undefined
-        ? []
-        : [{ token, key: camelToken(token), value: normalizeMobileColor(value, mode) }];
-    },
-  );
+  return Object.entries(COLOR_TOKENS as Readonly<Record<string, ColorToken>>).flatMap(([token]) => {
+    const value = resolveMobileLiteral(token, mode);
+    return value === undefined
+      ? []
+      : [{ token, key: camelToken(token), value: normalizeMobileColor(value, mode) }];
+  });
 }
 
-function tsObject(
-  entries: readonly PaletteEntry[],
-  indent: string,
-): string[] {
-  return entries.map(
-    ({ key, value }) => `${indent}${key}: ${JSON.stringify(value)},`,
-  );
+function tsObject(entries: readonly PaletteEntry[], indent: string): string[] {
+  return entries.map(({ key, value }) => `${indent}${key}: ${JSON.stringify(value)},`);
 }
 
 export function renderMobilePalette(): string {
   const dark = paletteEntries("mobile-dark");
   const light = paletteEntries("mobile-light");
   const tokens = dark.map(
-    ({ token, key }) =>
-      `  { token: ${JSON.stringify(token)}, key: ${JSON.stringify(key)} },`,
+    ({ token, key }) => `  { token: ${JSON.stringify(token)}, key: ${JSON.stringify(key)} },`,
   );
   return [
     HEADER,
@@ -163,9 +147,7 @@ export function renderMobileTailwindColors(): string {
 }
 
 export function renderMobileBorderRadius(): string {
-  const radii = Object.entries(RADIUS).map(
-    ([name, value]) => `  ${name}: "${value}px",`,
-  );
+  const radii = Object.entries(RADIUS).map(([name, value]) => `  ${name}: "${value}px",`);
   return [
     JS_HEADER,
     "// tailwind.config.js 的 theme.borderRadius（整体覆写）；capsule / concentric 是 ui/foundation/radius.ts 的算式。",
@@ -209,9 +191,7 @@ export function renderMobileTypeRamp(): string {
 }
 
 export function renderMobileShape(): string {
-  const fixedRadius = Object.entries(RADIUS).map(
-    ([name, value]) => `  ${name}: ${value},`,
-  );
+  const fixedRadius = Object.entries(RADIUS).map(([name, value]) => `  ${name}: ${value},`);
   const controlHeights = Object.entries(CONTROL_HEIGHTS.mobile).map(
     ([name, value]) => `  ${name}: ${value},`,
   );

@@ -1,7 +1,7 @@
 "use client";
 
-import * as React from "react";
 import { Popover as PopoverPrimitive } from "radix-ui";
+import * as React from "react";
 
 import {
   OVERLAY_ANIMATION_CLASS,
@@ -75,7 +75,7 @@ function PopoverTitle({ className, ...props }: React.ComponentProps<"h2">) {
   return (
     <div
       data-slot="popover-title"
-      className={cn("text-popover-foreground text-body leading-[22px] font-medium", className)}
+      className={cn("text-body leading-[22px] font-medium text-popover-foreground", className)}
       {...props}
     />
   );
@@ -85,7 +85,7 @@ function PopoverDescription({ className, ...props }: React.ComponentProps<"p">) 
   return (
     <p
       data-slot="popover-description"
-      className={cn("text-muted-foreground text-body leading-[22px]", className)}
+      className={cn("text-body leading-[22px] text-muted-foreground", className)}
       {...props}
     />
   );

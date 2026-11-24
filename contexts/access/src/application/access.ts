@@ -13,9 +13,7 @@ interface Challenge {
 
 type SessionPurpose = Exclude<ProofPurpose, "pair" | "connect">;
 
-export function isSessionPurpose(
-  purpose: ProofPurpose,
-): purpose is SessionPurpose {
+export function isSessionPurpose(purpose: ProofPurpose): purpose is SessionPurpose {
   return purpose !== "pair" && purpose !== "connect";
 }
 
@@ -23,10 +21,7 @@ export class Access {
   readonly #store: AccessStore;
   readonly #pairingChallenges = new Map<string, Challenge>();
   readonly #sessionChallenges = new Map<string, Challenge>();
-  readonly #activeConnections = new Map<
-    AbortController,
-    { session: string; deviceId: string }
-  >();
+  readonly #activeConnections = new Map<AbortController, { session: string; deviceId: string }>();
 
   constructor(directory: string) {
     this.#store = new AccessStore(directory);
@@ -37,8 +32,7 @@ export class Access {
   }
 
   issueChallenge(purpose: ProofPurpose, session?: string): string | undefined {
-    if (isSessionPurpose(purpose) && (!session || !this.hasSession(session)))
-      return undefined;
+    if (isSessionPurpose(purpose) && (!session || !this.hasSession(session))) return undefined;
     const pool = this.#challengePool(purpose);
     const now = Date.now();
     for (const [token, challenge] of pool) {
@@ -89,10 +83,7 @@ export class Access {
     return this.#store.trustedDeviceIds();
   }
 
-  trustedDevices(
-    session: string,
-    proof: DeviceProof,
-  ): TrustedDevices | undefined {
+  trustedDevices(session: string, proof: DeviceProof): TrustedDevices | undefined {
     const currentDeviceId = this.#authorizeSession("devices", session, proof);
     if (!currentDeviceId) return undefined;
     return { currentDeviceId, deviceIds: this.#store.trustedDeviceIds() };
@@ -115,8 +106,7 @@ export class Access {
 
   watchAccessSession(session: string, connection: AbortController): () => void {
     const deviceId = this.#store.sessionDevice(session);
-    if (deviceId)
-      this.#activeConnections.set(connection, { session, deviceId });
+    if (deviceId) this.#activeConnections.set(connection, { session, deviceId });
     else connection.abort();
     return () => this.#activeConnections.delete(connection);
   }
@@ -138,29 +128,18 @@ export class Access {
     proof: DeviceProof,
   ): string | undefined {
     const deviceId = this.#store.sessionDevice(session);
-    if (deviceId && this.#verify(purpose, proof, session) === deviceId)
-      return deviceId;
+    if (deviceId && this.#verify(purpose, proof, session) === deviceId) return deviceId;
     return undefined;
   }
 
   #challengePool(purpose: ProofPurpose): Map<string, Challenge> {
-    return isSessionPurpose(purpose)
-      ? this.#sessionChallenges
-      : this.#pairingChallenges;
+    return isSessionPurpose(purpose) ? this.#sessionChallenges : this.#pairingChallenges;
   }
 
-  #verify(
-    purpose: ProofPurpose,
-    proof: DeviceProof,
-    session?: string,
-  ): string | undefined {
+  #verify(purpose: ProofPurpose, proof: DeviceProof, session?: string): string | undefined {
     const pool = this.#challengePool(purpose);
     const challenge = pool.get(proof.challenge);
-    if (
-      !challenge ||
-      challenge.purpose !== purpose ||
-      challenge.session !== session
-    )
+    if (!challenge || challenge.purpose !== purpose || challenge.session !== session)
       return undefined;
     pool.delete(proof.challenge);
     if (challenge.expiresAt <= Date.now()) return undefined;

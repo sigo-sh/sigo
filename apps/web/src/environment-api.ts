@@ -1,7 +1,4 @@
-import {
-  challengeResponseSchema,
-  type ProofPurpose,
-} from "@herdbeat/access/contract";
+import { challengeResponseSchema, type ProofPurpose } from "@herdbeat/access/contract";
 import {
   controlReceiptSchema,
   readTerminalEvents,
@@ -12,19 +9,12 @@ import {
   type TerminalReference,
 } from "@herdbeat/terminals/contract";
 import ky from "ky";
+
 import { desktopWorkbench } from "./desktop-workbench.js";
 import { loadDeviceKey, signChallenge } from "./device-key.js";
-import {
-  environmentKey,
-  relayOrigin,
-  remoteEnvironment,
-} from "./relay-route.js";
+import { environmentKey, relayOrigin, remoteEnvironment } from "./relay-route.js";
 
-function remoteFetch(
-  relay: URL,
-  environment: string,
-  pin: string,
-): typeof fetch {
+function remoteFetch(relay: URL, environment: string, pin: string): typeof fetch {
   const transport = import("./relay-api.js").then(({ createRelayFetch }) =>
     createRelayFetch(relay, environment, pin),
   );
@@ -40,11 +30,7 @@ export const api = ky.create({
     }),
 });
 
-export async function proveDevice(
-  purpose: ProofPurpose,
-  key: CryptoKeyPair,
-  signal?: AbortSignal,
-) {
+export async function proveDevice(purpose: ProofPurpose, key: CryptoKeyPair, signal?: AbortSignal) {
   const reply = await api
     .post("/api/challenge", {
       json: { purpose },
@@ -65,10 +51,7 @@ export async function workbenchProof(
   return proveDevice(purpose, key, signal);
 }
 
-export async function* terminalEvents(
-  reference: TerminalReference,
-  signal: AbortSignal,
-) {
+export async function* terminalEvents(reference: TerminalReference, signal: AbortSignal) {
   const proof = await workbenchProof("observe", signal);
   const response = await api.post("/api/observe", {
     json: { ...proof, reference },

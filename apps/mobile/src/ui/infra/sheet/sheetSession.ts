@@ -34,7 +34,8 @@ export interface SheetDriver {
 
 type Phase = "idle" | "waiting" | "presenting" | "presented" | "dismissing";
 type Decision<T> =
-  { readonly status: "confirmed"; readonly value: T } | { readonly status: "cancelled" };
+  | { readonly status: "confirmed"; readonly value: T }
+  | { readonly status: "cancelled" };
 
 interface Request<T> {
   readonly resolve: (outcome: SheetOutcome<T>) => void;

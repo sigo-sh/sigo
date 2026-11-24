@@ -1,5 +1,5 @@
-import * as React from "react";
 import { Slot } from "radix-ui";
+import * as React from "react";
 
 import { cn } from "../lib/utils.js";
 
@@ -34,7 +34,7 @@ function SettingsSection({
     >
       <div className="flex items-end gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 id={titleId} className="text-title text-foreground font-semibold">
+          <h2 id={titleId} className="text-title font-semibold text-foreground">
             {title}
           </h2>
           {description && <p className="text-label text-muted-foreground">{description}</p>}
@@ -52,7 +52,7 @@ function SettingsGroup({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="settings-group"
       className={cn(
-        "bg-card border-border divide-hair rounded-container flex flex-col divide-y border",
+        "flex flex-col divide-y divide-hair rounded-container border border-border bg-card",
         className,
       )}
       {...props}
@@ -94,15 +94,15 @@ function SettingsRow({
   return (
     <div
       data-slot="settings-row"
-      className={cn("min-h-row-comfy px-panel-p flex items-center gap-4 py-2.5", className)}
+      className={cn("flex min-h-row-comfy items-center gap-4 px-panel-p py-2.5", className)}
       {...props}
     >
       {leading !== undefined && <div className="shrink-0">{leading}</div>}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {htmlFor === undefined ? (
-          <span className="text-body text-foreground font-medium">{label}</span>
+          <span className="text-body font-medium text-foreground">{label}</span>
         ) : (
-          <label htmlFor={htmlFor} className="text-body text-foreground cursor-pointer font-medium">
+          <label htmlFor={htmlFor} className="cursor-pointer text-body font-medium text-foreground">
             {label}
           </label>
         )}
@@ -115,7 +115,7 @@ function SettingsRow({
       {children !== undefined && (
         <div
           data-slot="settings-row-control"
-          className="text-body text-muted-foreground flex shrink-0 items-center gap-2"
+          className="flex shrink-0 items-center gap-2 text-body text-muted-foreground"
         >
           {describes ? (
             <Slot.Root aria-describedby={descriptionId}>{children}</Slot.Root>

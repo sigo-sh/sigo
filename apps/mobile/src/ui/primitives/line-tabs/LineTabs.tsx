@@ -19,10 +19,19 @@ type LineTabOption<Value extends string> = Value | { value: Value; label: string
 export type LineTabSize = "sm" | "md" | "kit" | "lg";
 
 const SIZE_TEXT: Record<LineTabSize, { active: string; idle: string }> = {
-  sm: { active: "text-label font-extrabold text-primary", idle: "text-label font-semibold text-text-3" },
+  sm: {
+    active: "text-label font-extrabold text-primary",
+    idle: "text-label font-semibold text-text-3",
+  },
   md: { active: "text-body font-bold text-primary", idle: "text-body font-medium text-text-3" },
-  kit: { active: "text-body font-semibold text-primary", idle: "text-body font-semibold text-muted-foreground" },
-  lg: { active: "text-title font-extrabold text-primary", idle: "text-title font-semibold text-text-3" },
+  kit: {
+    active: "text-body font-semibold text-primary",
+    idle: "text-body font-semibold text-muted-foreground",
+  },
+  lg: {
+    active: "text-title font-extrabold text-primary",
+    idle: "text-title font-semibold text-text-3",
+  },
 };
 
 const SIZE_GAP: Record<LineTabSize, string> = {

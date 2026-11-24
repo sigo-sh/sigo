@@ -1,5 +1,5 @@
-import { renderToString } from "react-dom/server";
 import { act, renderHook } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useMediaQuery } from "./use-media-query.js";

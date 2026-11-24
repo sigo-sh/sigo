@@ -1,10 +1,8 @@
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 // 紧凑时间选择器 —— iOS 原生 compact `UIDatePicker`（点胶囊弹系统滚轮浮层）；
 // Android 没有 compact 形态：退化成显示当前时分的胶囊，点开走系统时间对话框。
 // 时分按设备 locale 格式化，12 / 24 小时制跟随 locale（Android 对话框同源）。
 import { Platform, Pressable, Text } from "react-native";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
 
 import { useResolvedTheme } from "../../../platform/theme/themeState";
 import { useThemeColors } from "../../../platform/theme/useThemeColors";
@@ -25,11 +23,7 @@ interface TimePickerProps {
 }
 
 export function TimePicker(props: TimePickerProps) {
-  return Platform.OS === "ios" ? (
-    <IosTimePicker {...props} />
-  ) : (
-    <DialogTimePicker {...props} />
-  );
+  return Platform.OS === "ios" ? <IosTimePicker {...props} /> : <DialogTimePicker {...props} />;
 }
 
 function IosTimePicker({
@@ -93,9 +87,7 @@ function DialogTimePicker({
       style={DIALOG_SHAPE}
       className="items-center justify-center bg-fill-2 px-3"
     >
-      <Text className="font-mono-semibold text-body text-foreground">
-        {label}
-      </Text>
+      <Text className="text-body text-foreground font-mono-semibold">{label}</Text>
     </Pressable>
   );
 }

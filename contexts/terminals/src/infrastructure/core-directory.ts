@@ -1,4 +1,5 @@
 import type { CoreSessions } from "@herdbeat/environment/server";
+
 import {
   coreDirectorySchema,
   type TerminalDirectory,
@@ -22,9 +23,7 @@ export async function listTerminals(
   const sessions = await coreSessions.list();
   return {
     environmentId,
-    cores: sessions.map(({ coreId, directory }) =>
-      projectCoreDirectory(coreId, directory),
-    ),
+    cores: sessions.map(({ coreId, directory }) => projectCoreDirectory(coreId, directory)),
   };
 }
 
@@ -34,16 +33,11 @@ export async function findLiveTerminal(
   reference: TerminalReference,
   signal: AbortSignal,
 ) {
-  if (reference.environmentId !== environmentId)
-    throw new TerminalUnavailable();
+  if (reference.environmentId !== environmentId) throw new TerminalUnavailable();
   const core = await coreSessions.find(reference.coreId, signal);
   if (!core) throw new TerminalUnavailable();
   const { terminals } = projectCoreDirectory(core.coreId, core.directory);
-  if (
-    !terminals.some(
-      ({ address, state }) => address === reference.address && state === "live",
-    )
-  )
+  if (!terminals.some(({ address, state }) => address === reference.address && state === "live"))
     throw new TerminalUnavailable();
 
   return core;
@@ -55,12 +49,7 @@ export async function* observeTerminal(
   reference: TerminalReference,
   signal: AbortSignal,
 ) {
-  const core = await findLiveTerminal(
-    coreSessions,
-    environmentId,
-    reference,
-    signal,
-  );
+  const core = await findLiveTerminal(coreSessions, environmentId, reference, signal);
   let attached = false;
   for await (const event of core.observe(reference.address, signal)) {
     attached = true;

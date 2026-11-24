@@ -1,5 +1,5 @@
-import * as React from "react";
 import { setMonth, setYear, startOfMonth } from "date-fns";
+import * as React from "react";
 
 import { YEAR_PAGE_SIZE } from "./datePickerShared.js";
 

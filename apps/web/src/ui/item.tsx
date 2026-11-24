@@ -1,6 +1,6 @@
-import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot, Separator as SeparatorPrimitive } from "radix-ui";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
@@ -27,7 +27,7 @@ function ItemSeparator({
     <SeparatorPrimitive.Root
       data-slot="item-separator"
       orientation="horizontal"
-      className={cn("bg-border my-0 h-px w-full shrink-0", className)}
+      className={cn("my-0 h-px w-full shrink-0 bg-border", className)}
       {...props}
     />
   );
@@ -118,7 +118,10 @@ function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="item-title"
-      className={cn("text-body-lg flex w-fit items-center gap-2 leading-snug font-medium", className)}
+      className={cn(
+        "flex w-fit items-center gap-2 text-body-lg leading-snug font-medium",
+        className,
+      )}
       {...props}
     />
   );
@@ -129,8 +132,8 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="item-description"
       className={cn(
-        "text-muted-foreground text-body-lg line-clamp-2 leading-normal font-normal text-balance",
-        "[&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4",
+        "line-clamp-2 text-body-lg leading-normal font-normal text-balance text-muted-foreground",
+        "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className,
       )}
       {...props}

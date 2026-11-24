@@ -7,8 +7,8 @@ import {
   getLastNotificationResponse,
   type NotificationResponse,
 } from "expo-notifications";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   AppState,
   Keyboard,
@@ -21,14 +21,15 @@ import {
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+
 import { EnvironmentError, pairDevice } from "./environment-api";
 import { InboxScreen } from "./inbox";
-import { ThemeProvider } from "./platform/theme/ThemeProvider";
 import { useAppFonts } from "./platform/theme/fonts";
+import { ThemeProvider } from "./platform/theme/ThemeProvider";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import { decodePush } from "./push-notifications";
-import { TerminalObserver } from "./terminal-observer";
 import { openTerminalLink, type TerminalLink } from "./terminal-link";
+import { TerminalObserver } from "./terminal-observer";
 import {
   Button,
   Callout,
@@ -169,9 +170,7 @@ function MobileScreen() {
   const [pushError, setPushError] = useState(false);
   const [pushResponse, setPushResponse] = useState<NotificationResponse>();
   const [foreground, setForeground] = useState({
-    active:
-      AppState.currentState !== "background" &&
-      AppState.currentState !== "inactive",
+    active: AppState.currentState !== "background" && AppState.currentState !== "inactive",
     resume: 0,
   });
   const colors = useThemeColors();
@@ -189,9 +188,7 @@ function MobileScreen() {
     // 顺序写入，避免快速打开另一个链接时还原到旧引用。
     savingLink.current = savingLink.current
       .then(() =>
-        next
-          ? setItemAsync(LAST_TERMINAL_LINK, next.href)
-          : deleteItemAsync(LAST_TERMINAL_LINK),
+        next ? setItemAsync(LAST_TERMINAL_LINK, next.href) : deleteItemAsync(LAST_TERMINAL_LINK),
       )
       .catch(() => undefined);
   }
@@ -206,16 +203,11 @@ function MobileScreen() {
 
   useEffect(() => {
     let current = true;
-    const urls = Linking.addEventListener("url", ({ url }) =>
-      openIncoming(url),
-    );
+    const urls = Linking.addEventListener("url", ({ url }) => openIncoming(url));
     let lastResponse: string | undefined;
     function queuePush(response: NotificationResponse) {
       const { identifier } = response.notification.request;
-      if (
-        response.actionIdentifier !== DEFAULT_ACTION_IDENTIFIER ||
-        lastResponse === identifier
-      )
+      if (response.actionIdentifier !== DEFAULT_ACTION_IDENTIFIER || lastResponse === identifier)
         return;
       lastResponse = identifier;
       setPushResponse(response);
@@ -231,24 +223,17 @@ function MobileScreen() {
         return;
       }
       const stored = await getItemAsync(LAST_TERMINAL_LINK);
-      if (current && !selected.current && stored)
-        setLink(openTerminalLink(stored));
+      if (current && !selected.current && stored) setLink(openTerminalLink(stored));
     }
     void restoreLink().catch(() => undefined);
     const appState = AppState.addEventListener("change", (state) => {
       const active = state === "active";
       setForeground((current) =>
-        current.active === active
-          ? current
-          : { active, resume: current.resume + Number(active) },
+        current.active === active ? current : { active, resume: current.resume + Number(active) },
       );
     });
-    const keyboardShown = Keyboard.addListener("keyboardDidShow", () =>
-      setKeyboardVisible(true),
-    );
-    const keyboardHidden = Keyboard.addListener("keyboardDidHide", () =>
-      setKeyboardVisible(false),
-    );
+    const keyboardShown = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
+    const keyboardHidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
     return () => {
       current = false;
       urls.remove();
@@ -369,7 +354,10 @@ function MobileScreen() {
           !link && (
             <FormScrollView contentContainerClassName="p-4 gap-3">
               <Card className="gap-3">
-                <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.heading, { color: colors.foreground }]}
+                >
                   打开终端
                 </Text>
                 <Field

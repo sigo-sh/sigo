@@ -1,14 +1,13 @@
-import * as React from "react";
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
+import * as React from "react";
 
+import { buttonVariants } from "./button.js";
 import { useCloseDialogOnRouteChange } from "./hooks/use-close-dialog-on-route-change.js";
 import { keepOpenOnToastInteraction } from "./lib/toast-layer.js";
 import { cn } from "./lib/utils.js";
-import { buttonVariants } from "./button.js";
-import { portalScopeId, usePortalContainer } from "./portal-container.js";
-
 import { modalStackStore } from "./modal-stack-store.js";
+import { portalScopeId, usePortalContainer } from "./portal-container.js";
 
 // ==================== 宽度档位 ====================
 
@@ -111,7 +110,7 @@ const DialogOverlay = React.forwardRef<
       ref={ref}
       data-slot="dialog-overlay"
       className={cn(
-        "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-(--z-modal) bg-black/50",
+        "fixed inset-0 z-(--z-modal) bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className,
       )}
       {...props}
@@ -206,7 +205,7 @@ const DialogContent = React.forwardRef<
     closeButtonEl = (
       <DialogPrimitive.Close
         data-slot="dialog-close"
-        className="data-[state=open]:bg-fill text-muted-foreground rounded-control absolute top-5.75 right-5.75 cursor-pointer opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5"
+        className="absolute top-5.75 right-5.75 cursor-pointer rounded-control text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-fill [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5"
       >
         <XIcon />
         <span className="sr-only">Close</span>
@@ -226,11 +225,11 @@ const DialogContent = React.forwardRef<
         data-slot="dialog-content"
         className={cn(
           // 基础样式
-          "border-overlay-ring bg-modal text-foreground fixed grid w-full gap-3 border p-5 shadow-lg duration-200 outline-none [&>[data-slot=scroll-area]]:-mx-5 [&>[data-slot=scroll-area]]:px-5",
+          "fixed grid w-full gap-3 border border-overlay-ring bg-modal p-5 text-foreground shadow-lg duration-200 outline-none [&>[data-slot=scroll-area]]:-mx-5 [&>[data-slot=scroll-area]]:px-5",
           // 移动端：底部弹出
-          "max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:fade-out-0 max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:animate-in max-sm:data-[state=open]:fade-in-0 max-sm:data-[state=open]:slide-in-from-bottom max-sm:rounded-t-surface max-sm:inset-x-0 max-sm:bottom-0",
+          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:rounded-t-surface max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:fade-out-0 max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:animate-in max-sm:data-[state=open]:fade-in-0 max-sm:data-[state=open]:slide-in-from-bottom",
           // 桌面端：居中弹出
-          "sm:data-[state=closed]:animate-out sm:data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:animate-in sm:data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-95 sm:rounded-surface sm:left-[50%] sm:translate-x-[-50%]",
+          "sm:left-[50%] sm:translate-x-[-50%] sm:rounded-surface sm:data-[state=closed]:animate-out sm:data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:animate-in sm:data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-95",
           DIALOG_SIZE_CLASS[size],
           anchor === "top" ? "sm:top-[12vh]" : "sm:top-[50%] sm:translate-y-[-50%]",
           headerCloseOffsetClassName,
@@ -269,7 +268,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "[&>button]:rounded-surface [&>button]:text-body-lg mt-1.5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>button]:h-10 [&>button]:flex-1 [&>button]:px-3 [&>button]:leading-[22px]",
+        "mt-1.5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>button]:h-10 [&>button]:flex-1 [&>button]:rounded-surface [&>button]:px-3 [&>button]:text-body-lg [&>button]:leading-[22px]",
         className,
       )}
       {...props}
@@ -288,7 +287,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-foreground text-title-lg leading-6.5 font-medium", className)}
+      className={cn("text-title-lg leading-6.5 font-medium text-foreground", className)}
       {...props}
     />
   );
@@ -301,7 +300,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-muted-foreground text-body-lg", className)}
+      className={cn("text-body-lg text-muted-foreground", className)}
       {...props}
     />
   );

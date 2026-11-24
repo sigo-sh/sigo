@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { AreaChart, BarChart, ComposedChart, LineChart } from "./index.js";
-import { CHART_COLORS, getAreaGradientStops } from "./theme.js";
 import { RingChart } from "./ring-chart.js";
+import { CHART_COLORS, getAreaGradientStops } from "./theme.js";
 import { TrendChart } from "./trend-chart.js";
 
 const DATA = [
@@ -82,10 +82,15 @@ describe("recharts wrappers", () => {
 
 describe("RingChart", () => {
   it("把 0–1 进度映射成 dashoffset，并夹紧越界值", () => {
-    const { container, rerender } = render(<RingChart progress={0.25} size={100} strokeWidth={10} />);
+    const { container, rerender } = render(
+      <RingChart progress={0.25} size={100} strokeWidth={10} />,
+    );
     const circle = () => container.querySelector("[data-slot=ring-chart-progress]");
     const circumference = 2 * Math.PI * 45;
-    expect(Number(circle()?.getAttribute("stroke-dashoffset"))).toBeCloseTo(circumference * 0.75, 5);
+    expect(Number(circle()?.getAttribute("stroke-dashoffset"))).toBeCloseTo(
+      circumference * 0.75,
+      5,
+    );
 
     rerender(<RingChart progress={2} size={100} strokeWidth={10} />);
     expect(Number(circle()?.getAttribute("stroke-dashoffset"))).toBeCloseTo(0, 5);

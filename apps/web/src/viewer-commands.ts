@@ -1,10 +1,11 @@
-import { HTTPError } from "ky";
 import {
   MAX_TERMINAL_INPUT_BYTES,
   type ControlReceipt,
   type TerminalCommand,
   type TerminalControlEvent,
 } from "@herdbeat/terminals/contract";
+import { HTTPError } from "ky";
+
 import { sendTerminalCommand } from "./environment-api.js";
 
 export type CommandResult = "accepted" | "unsent" | "unknown";
@@ -25,32 +26,22 @@ export function canWrite(viewer: ViewerCommands) {
   );
 }
 
-export function enqueueCommand(
-  viewer: ViewerCommands,
-  command: TerminalCommand,
-) {
+export function enqueueCommand(viewer: ViewerCommands, command: TerminalCommand) {
   const control = viewer.control;
   const receipt = viewer.receipt;
   if (!control || !receipt || !canWrite(viewer) || viewer.queued >= 64)
     return Promise.resolve<CommandResult>("unsent");
   viewer.queued++;
   const result = viewer.tail.then(async (): Promise<CommandResult> => {
-    if (!canWrite(viewer) || viewer.control?.generation !== control.generation)
-      return "unsent";
+    if (!canWrite(viewer) || viewer.control?.generation !== control.generation) return "unsent";
     try {
-      await sendTerminalCommand(
-        { ...control, ...receipt },
-        command,
-        viewer.signal,
-      );
+      await sendTerminalCommand({ ...control, ...receipt }, command, viewer.signal);
       return "accepted";
     } catch (error) {
       if (error instanceof HTTPError) {
         if ([401, 409].includes(error.response.status)) return "unsent";
         if (error.response.status === 503) {
-          const reply: unknown = await error.response
-            .json()
-            .catch(() => undefined);
+          const reply: unknown = await error.response.json().catch(() => undefined);
           if (
             typeof reply === "object" &&
             reply &&
@@ -73,7 +64,6 @@ export function enqueueCommand(
 
 export function dataCommand(value: string): TerminalCommand | undefined {
   const bytes = new TextEncoder().encode(value);
-  if (!bytes.length || bytes.length > MAX_TERMINAL_INPUT_BYTES)
-    return undefined;
+  if (!bytes.length || bytes.length > MAX_TERMINAL_INPUT_BYTES) return undefined;
   return { kind: "data", data: btoa(String.fromCharCode(...bytes)) };
 }

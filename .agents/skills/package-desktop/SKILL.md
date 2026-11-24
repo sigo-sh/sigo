@@ -9,18 +9,18 @@ description: 评估并准备 Herdbeat 桌面（Electron）安装包、macOS dmg�
 
 ## 1. 当前状态
 
-| 项目 | 现状 | 证据 |
-|---|---|---|
-| TypeScript 编译 | 可用 | `apps/desktop/package.json` 的 `build: tsc` |
-| 本地启动 | 可用 | `electron .` 读取 `dist/main.js`，渲染层解析 `@herdbeat/web/assets` |
-| 打包器 | **没有** | 依赖里没有 electron-builder/electron-forge；`pnpm exec electron-builder` 报 `Command "electron-builder" not found` |
-| 打包配置 | **没有** | 无 `build` 段、无 `files`/`extraResources`/`asar` 配置、无 `electron-builder.yml` |
-| 应用图标 | **没有** | `apps/desktop` 下没有 `.icns`/`.png` 资源 |
-| macOS 签名 | **没有** | 本机 `security find-identity -v -p codesigning` 没有 `Developer ID Application` 证书 |
-| 公证 | **没有凭据** | `xcrun notarytool` 可用（1.1.2），但没有 ASC API Key/Issuer |
-| 自动更新 | **没有** | 无 electron-updater、无更新源 |
-| 发布 CI | **没有** | `.github/workflows/` 只有 `ci.yml`，运行 `pnpm check`；没有 release workflow、没有 secrets |
-| Windows/Linux 安装包 | **没有配置** | 只在 macOS/Linux 桌面按 README 从源码启动 |
+| 项目                 | 现状         | 证据                                                                                                               |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| TypeScript 编译      | 可用         | `apps/desktop/package.json` 的 `build: tsc`                                                                        |
+| 本地启动             | 可用         | `electron .` 读取 `dist/main.js`，渲染层解析 `@herdbeat/web/assets`                                                |
+| 打包器               | **没有**     | 依赖里没有 electron-builder/electron-forge；`pnpm exec electron-builder` 报 `Command "electron-builder" not found` |
+| 打包配置             | **没有**     | 无 `build` 段、无 `files`/`extraResources`/`asar` 配置、无 `electron-builder.yml`                                  |
+| 应用图标             | **没有**     | `apps/desktop` 下没有 `.icns`/`.png` 资源                                                                          |
+| macOS 签名           | **没有**     | 本机 `security find-identity -v -p codesigning` 没有 `Developer ID Application` 证书                               |
+| 公证                 | **没有凭据** | `xcrun notarytool` 可用（1.1.2），但没有 ASC API Key/Issuer                                                        |
+| 自动更新             | **没有**     | 无 electron-updater、无更新源                                                                                      |
+| 发布 CI              | **没有**     | `.github/workflows/` 只有 `ci.yml`，运行 `pnpm check`；没有 release workflow、没有 secrets                         |
+| Windows/Linux 安装包 | **没有配置** | 只在 macOS/Linux 桌面按 README 从源码启动                                                                          |
 
 身份相关：
 
@@ -138,30 +138,30 @@ spctl --assess --type execute --verbose=4 "/path/Herdbeat.app"
 
 ## 5. 失败处置
 
-| 症状 | 真因 | 处置 |
-|---|---|---|
-| App 窗口空白或加载失败 | 未 `pnpm build`，`@herdbeat/web/assets` 不存在 | 根目录 `pnpm build` 后重试 |
-| 打包后启动即退出 / `Cannot find module @herdbeat/...` | workspace 依赖没被装进包，或 asar 内符号链接失效 | 按 3.2 选择展开依赖或显式复制资源；重新验证启动 |
-| `electron-builder: command not found` | 未安装打包器 | 先决定并添加依赖，不要用 `pnpm dlx` 的未知版本直接出正式包 |
-| `skipped macOS code signing` / 产物未签名 | 没有 Developer ID 或未配置签名身份 | 出未签名自测包并如实标注；正式分发等证书 |
-| `code signing identity ... not found` | 钥匙串里没有对应证书，或 `CSC_NAME` 写错 | `security find-identity -v -p codesigning` 核对 |
-| notarize `Invalid` | 某二进制未 hardened runtime、缺权限或签名不完整 | `xcrun notarytool log` 查明细后重签 |
-| 其他 Mac 提示「无法验证开发者」 | 未签名或未公证 | 这是分发缺口，不是用户操作问题；只能补签名/公证 |
-| `Electron failed to install correctly` | 运行时下载失败 | 在 `apps/desktop` 重跑 `node node_modules/electron/install.js`，确认网络 |
+| 症状                                                  | 真因                                             | 处置                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------ |
+| App 窗口空白或加载失败                                | 未 `pnpm build`，`@herdbeat/web/assets` 不存在   | 根目录 `pnpm build` 后重试                                               |
+| 打包后启动即退出 / `Cannot find module @herdbeat/...` | workspace 依赖没被装进包，或 asar 内符号链接失效 | 按 3.2 选择展开依赖或显式复制资源；重新验证启动                          |
+| `electron-builder: command not found`                 | 未安装打包器                                     | 先决定并添加依赖，不要用 `pnpm dlx` 的未知版本直接出正式包               |
+| `skipped macOS code signing` / 产物未签名             | 没有 Developer ID 或未配置签名身份               | 出未签名自测包并如实标注；正式分发等证书                                 |
+| `code signing identity ... not found`                 | 钥匙串里没有对应证书，或 `CSC_NAME` 写错         | `security find-identity -v -p codesigning` 核对                          |
+| notarize `Invalid`                                    | 某二进制未 hardened runtime、缺权限或签名不完整  | `xcrun notarytool log` 查明细后重签                                      |
+| 其他 Mac 提示「无法验证开发者」                       | 未签名或未公证                                   | 这是分发缺口，不是用户操作问题；只能补签名/公证                          |
+| `Electron failed to install correctly`                | 运行时下载失败                                   | 在 `apps/desktop` 重跑 `node node_modules/electron/install.js`，确认网络 |
 
 ## 6. 实测证据（2026-11-24）
 
 环境：macOS，Node v26.3.1，pnpm 10.34.3，Electron 45.4.1，Xcode 26.5。
 
-| 命令 | 结果 |
-|---|---|
-| `pnpm --filter @herdbeat/desktop build` | 通过，生成 `dist/main.js`、`dist/preload.cjs` |
-| `pnpm --filter @herdbeat/desktop exec electron --version` | `v45.4.1` |
-| `pnpm --filter @herdbeat/desktop exec electron-builder --version` | 失败：`Command "electron-builder" not found` |
-| `security find-identity -v -p codesigning` | 3 张有效证书，均非 `Developer ID Application` |
-| `xcrun notarytool --version` | `1.1.2 (41)` |
-| 检查 `.github/workflows` | 只有 `ci.yml`（`pnpm check`），没有 release workflow |
-| 检查 `apps/desktop` | 无 `build/`、无图标、无打包配置 |
+| 命令                                                              | 结果                                                 |
+| ----------------------------------------------------------------- | ---------------------------------------------------- |
+| `pnpm --filter @herdbeat/desktop build`                           | 通过，生成 `dist/main.js`、`dist/preload.cjs`        |
+| `pnpm --filter @herdbeat/desktop exec electron --version`         | `v45.4.1`                                            |
+| `pnpm --filter @herdbeat/desktop exec electron-builder --version` | 失败：`Command "electron-builder" not found`         |
+| `security find-identity -v -p codesigning`                        | 3 张有效证书，均非 `Developer ID Application`        |
+| `xcrun notarytool --version`                                      | `1.1.2 (41)`                                         |
+| 检查 `.github/workflows`                                          | 只有 `ci.yml`（`pnpm check`），没有 release workflow |
+| 检查 `apps/desktop`                                               | 无 `build/`、无图标、无打包配置                      |
 
 未验证：dmg/zip 产物、签名、公证、Gatekeeper、自动更新、Windows/Linux 安装包、打包后 App 的真实启动。原因：缺少打包器配置、图标和签名凭据；本轮不创建凭据、不执行分发。
 

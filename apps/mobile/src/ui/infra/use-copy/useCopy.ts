@@ -1,7 +1,7 @@
+import * as Clipboard from "expo-clipboard";
 // 复制到剪贴板：写剪贴板 + 限时「已复制」态 + 失败态。
 // 已复制态按值记——同屏多个复制点互不串；同值再点会重新计时。
 import { useEffect, useState } from "react";
-import * as Clipboard from "expo-clipboard";
 
 const COPIED_FLASH_MS = 1400;
 

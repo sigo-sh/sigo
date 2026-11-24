@@ -1,6 +1,7 @@
 import type { TrustedDevices } from "@herdbeat/access/contract";
 import type { TerminalDirectory } from "@herdbeat/terminals/contract";
 import { terminalHref } from "@herdbeat/terminals/contract";
+
 import { environmentHref } from "./relay-route.js";
 import {
   Alert,
@@ -106,11 +107,7 @@ const terminalColumns = (
     id: "state",
     header: "State",
     cell: (terminal) =>
-      terminal.state === "live" ? (
-        <Badge color="green">Running</Badge>
-      ) : (
-        <Badge>Finished</Badge>
-      ),
+      terminal.state === "live" ? <Badge color="green">Running</Badge> : <Badge>Finished</Badge>,
   },
 ];
 

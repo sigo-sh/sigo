@@ -32,7 +32,7 @@ export function DegradedNotice({
       <Text
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
-        className="font-normal min-w-0 flex-1 text-label text-muted-foreground"
+        className="min-w-0 flex-1 text-label font-normal text-muted-foreground"
       >
         {message}
       </Text>

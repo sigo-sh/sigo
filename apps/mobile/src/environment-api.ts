@@ -19,17 +19,10 @@ import {
   type TerminalGrid,
 } from "@herdbeat/terminals/contract";
 import { p256 } from "@noble/curves/nist.js";
-import {
-  getRandomBytesAsync,
-  digestStringAsync,
-  CryptoDigestAlgorithm,
-} from "expo-crypto";
+import { getRandomBytesAsync, digestStringAsync, CryptoDigestAlgorithm } from "expo-crypto";
+import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "expo-secure-store";
 import { fetch } from "expo/fetch";
-import {
-  getItemAsync,
-  setItemAsync,
-  WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-} from "expo-secure-store";
+
 import type { TerminalLink } from "./terminal-link";
 
 export class EnvironmentError extends Error {
@@ -38,12 +31,7 @@ export class EnvironmentError extends Error {
   }
 }
 
-async function post(
-  origin: string,
-  path: string,
-  body: object,
-  signal: AbortSignal,
-) {
+async function post(origin: string, path: string, body: object, signal: AbortSignal) {
   const response = await fetch(origin + path, {
     method: "POST",
     headers: { Origin: origin, "Content-Type": "application/json" },
@@ -95,35 +83,20 @@ async function deviceStorageKey(origin: string) {
 
 async function loadDevice(origin: string) {
   const stored = await getItemAsync(await deviceStorageKey(origin));
-  return stored
-    ? Uint8Array.from(atob(stored), (byte) => byte.charCodeAt(0))
-    : undefined;
+  return stored ? Uint8Array.from(atob(stored), (byte) => byte.charCodeAt(0)) : undefined;
 }
 
-export async function pairDevice(
-  origin: string,
-  invitation: string,
-  signal: AbortSignal,
-) {
+export async function pairDevice(origin: string, invitation: string, signal: AbortSignal) {
   let key = await loadDevice(origin);
   if (!key) {
     // 先保存密钥，配对回执丢失时仍可使用同一台已登记的设备。
     key = p256.utils.randomSecretKey(await getRandomBytesAsync(48));
-    await setItemAsync(
-      await deviceStorageKey(origin),
-      btoa(String.fromCharCode(...key)),
-      {
-        keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-      },
-    );
+    await setItemAsync(await deviceStorageKey(origin), btoa(String.fromCharCode(...key)), {
+      keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    });
   }
   const proof = await prove(origin, key, "pair", signal);
-  const response = await post(
-    origin,
-    "/api/pair",
-    { ...proof, invitation },
-    signal,
-  );
+  const response = await post(origin, "/api/pair", { ...proof, invitation }, signal);
   await response.json();
 }
 
@@ -144,28 +117,12 @@ async function postWithDevice(
 }
 
 export async function listInbox(origin: string, signal: AbortSignal) {
-  const response = await postWithDevice(
-    origin,
-    "/api/inbox",
-    "inbox",
-    {},
-    signal,
-  );
+  const response = await postWithDevice(origin, "/api/inbox", "inbox", {}, signal);
   return terminalInboxSchema.parse(await response.json()).entries;
 }
 
-export async function openInboxItem(
-  origin: string,
-  target: InboxTarget,
-  signal: AbortSignal,
-) {
-  const response = await postWithDevice(
-    origin,
-    "/api/inbox/open",
-    "inbox",
-    target,
-    signal,
-  );
+export async function openInboxItem(origin: string, target: InboxTarget, signal: AbortSignal) {
+  const response = await postWithDevice(origin, "/api/inbox/open", "inbox", target, signal);
   return inboxOpenResponseSchema.parse(await response.json());
 }
 
@@ -184,10 +141,7 @@ export async function registerPush(
   await response.json();
 }
 
-export async function* observeTerminal(
-  link: TerminalLink,
-  signal: AbortSignal,
-) {
+export async function* observeTerminal(link: TerminalLink, signal: AbortSignal) {
   const response = await postWithDevice(
     link.origin,
     "/api/observe",

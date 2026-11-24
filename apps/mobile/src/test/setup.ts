@@ -1,8 +1,7 @@
 import { vi } from "vitest";
 
 (globalThis as { __DEV__?: boolean }).__DEV__ = true;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // 图标宿主在测试里只当占位节点；真实 @expo/vector-icons 会 import 未 mock 的 RN 模块。
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
@@ -13,9 +12,7 @@ vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>();
   return {
     ...actual,
-    useEffectEvent: <Args extends unknown[], Result>(
-      callback: (...args: Args) => Result,
-    ) => {
+    useEffectEvent: <Args extends unknown[], Result>(callback: (...args: Args) => Result) => {
       const latest = actual.useRef(callback);
       actual.useInsertionEffect(() => {
         latest.current = callback;

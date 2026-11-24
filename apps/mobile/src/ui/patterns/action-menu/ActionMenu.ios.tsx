@@ -1,11 +1,11 @@
-// 动作型 pull-down 菜单（iOS）：原生 SwiftUI `Menu` + `Button(systemImage:)`。
-// Android 与测试走 `ActionMenu.tsx` 的 ChoiceSheet 退化实现。
-import type { ComponentProps, ReactElement } from "react";
 import { RNHostView, Button as SwiftButton, Menu as SwiftMenu } from "@expo/ui/swift-ui";
 import {
   accessibilityIdentifier,
   accessibilityLabel as swiftAccessibilityLabel,
 } from "@expo/ui/swift-ui/modifiers";
+// 动作型 pull-down 菜单（iOS）：原生 SwiftUI `Menu` + `Button(systemImage:)`。
+// Android 与测试走 `ActionMenu.tsx` 的 ChoiceSheet 退化实现。
+import type { ComponentProps, ReactElement } from "react";
 
 import { SwiftUIHost } from "../../infra/swift-ui-host/SwiftUIHost";
 import type { ActionMenuAction } from "./ActionMenu";
@@ -46,10 +46,9 @@ export function ActionMenu<K extends string>({
               ...(action.systemImage === undefined
                 ? {}
                 : {
-                    systemImage:
-                      action.systemImage as unknown as ComponentProps<
-                        typeof SwiftButton
-                      >["systemImage"],
+                    systemImage: action.systemImage as unknown as ComponentProps<
+                      typeof SwiftButton
+                    >["systemImage"],
                   }),
               ...(action.tone === "destructive" ? { role: "destructive" as const } : {}),
             } as ComponentProps<typeof SwiftButton>)}

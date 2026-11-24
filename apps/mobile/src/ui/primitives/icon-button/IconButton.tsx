@@ -66,7 +66,7 @@ export function IconButton({
       )}
       {badge === true && (
         <View
-          className="bg-primary absolute h-1.5 w-1.5 rounded-full"
+          className="absolute h-1.5 w-1.5 rounded-full bg-primary"
           style={{ top: 8, right: 9 }}
         />
       )}

@@ -39,7 +39,9 @@ export interface SettingsRowProps<T extends string = string> {
 function RowLabel({ children, destructive }: { children: ReactNode; destructive: boolean }) {
   if (typeof children !== "string" && typeof children !== "number") return children;
   return (
-    <Text className={`text-body font-semibold ${toneClass(destructive ? "destructive" : undefined)}`}>
+    <Text
+      className={`text-body font-semibold ${toneClass(destructive ? "destructive" : undefined)}`}
+    >
       {children}
     </Text>
   );
@@ -95,10 +97,9 @@ export function SettingsRow<T extends string = string>({
 }: SettingsRowProps<T>) {
   const colors = useThemeColors();
   const className = "pl-4";
-  const bodyClassName =
-    "min-h-[52px] flex-row items-center justify-between gap-3 py-3 pr-4".concat(
-      last ? "" : " border-b border-hair",
-    );
+  const bodyClassName = "min-h-[52px] flex-row items-center justify-between gap-3 py-3 pr-4".concat(
+    last ? "" : " border-b border-hair",
+  );
   const resolvedControl =
     control ??
     (menu !== undefined ? <MenuControl menu={menu} /> : undefined) ??

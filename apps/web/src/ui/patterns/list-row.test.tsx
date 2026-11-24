@@ -1,5 +1,5 @@
-import type * as React from "react";
 import { render, screen } from "@testing-library/react";
+import type * as React from "react";
 import { describe, expect, it } from "vitest";
 
 import { ListRow, ListRowGroup } from "./list-row.js";
@@ -12,12 +12,7 @@ describe("ListRow", () => {
   it("asChild 时整行就是那个链接，主次文字与右侧 meta 都在里面", () => {
     render(
       <ListRowGroup>
-        <ListRow
-          asChild
-          title="Local core"
-          description="Listening on a Unix socket"
-          trailing="t7"
-        >
+        <ListRow asChild title="Local core" description="Listening on a Unix socket" trailing="t7">
           <Link href="/core/1" />
         </ListRow>
       </ListRowGroup>,

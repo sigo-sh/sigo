@@ -1,11 +1,6 @@
-import {
-  useId,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
 import { MAX_TERMINAL_INPUT_BYTES } from "@herdbeat/terminals/contract";
+import { useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
+
 import { Button, Label, Textarea } from "./ui/index.js";
 import type { CommandResult } from "./viewer-commands.js";
 
@@ -33,8 +28,7 @@ export function TerminalReply({
     if (!writable || !draft || sending) return;
     setSending(true);
     const result = await onSend(draft.replaceAll("\n", "\r") + "\r");
-    if (result !== "unsent")
-      setDraft((current) => (current === draft ? "" : current));
+    if (result !== "unsent") setDraft((current) => (current === draft ? "" : current));
     setSending(false);
   }
 
@@ -79,11 +73,7 @@ export function TerminalReply({
           }
         }}
       />
-      <Button
-        type="submit"
-        variant="primary"
-        disabled={!writable || !draft || sending}
-      >
+      <Button type="submit" variant="primary" disabled={!writable || !draft || sending}>
         Send reply
       </Button>
     </form>

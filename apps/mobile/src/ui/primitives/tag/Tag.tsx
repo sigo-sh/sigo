@@ -24,7 +24,7 @@ const TONE_TEXT: Record<TagTone, string> = {
 export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: TagTone }) {
   return (
     <View className={`self-start rounded-xs px-1.5 py-0.5 ${TONE_BG[tone]}`}>
-      <Text className={`text-caption leading-[14px] font-medium ${TONE_TEXT[tone]}`}>
+      <Text className={`text-caption font-medium leading-[14px] ${TONE_TEXT[tone]}`}>
         {children}
       </Text>
     </View>

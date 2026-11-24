@@ -32,7 +32,7 @@ function Panel({
       data-slot="panel"
       aria-labelledby={hasHeader ? titleId : undefined}
       className={cn(
-        "bg-card border-border rounded-container flex min-w-0 flex-col overflow-hidden border",
+        "flex min-w-0 flex-col overflow-hidden rounded-container border border-border bg-card",
         className,
       )}
       {...props}
@@ -40,9 +40,12 @@ function Panel({
       {hasHeader && (
         <div
           data-slot="panel-header"
-          className="border-border h-row-comfy px-panel-p flex shrink-0 items-center gap-2 border-b"
+          className="flex h-row-comfy shrink-0 items-center gap-2 border-b border-border px-panel-p"
         >
-          <h2 id={titleId} className="text-title text-foreground min-w-0 flex-1 truncate font-semibold">
+          <h2
+            id={titleId}
+            className="min-w-0 flex-1 truncate text-title font-semibold text-foreground"
+          >
             {title}
           </h2>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

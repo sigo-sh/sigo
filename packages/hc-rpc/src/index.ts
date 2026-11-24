@@ -45,8 +45,7 @@ class CoreReader {
       const count = newline < 0 ? this.#chunk.length : newline;
       parts.push(this.#chunk.subarray(0, count));
       length += count;
-      if (length > MAX_MESSAGE_BYTES)
-        throw new Error("Core line exceeds limit.");
+      if (length > MAX_MESSAGE_BYTES) throw new Error("Core line exceeds limit.");
       this.#chunk = this.#chunk.subarray(count + (newline < 0 ? 0 : 1));
       if (newline >= 0) return Buffer.concat(parts, length);
     }
@@ -57,8 +56,7 @@ class CoreReader {
     if (!(await this.#fill())) return undefined;
     const header = await this.#take(HEADER_BYTES);
     const length = header.readUInt32LE(5);
-    if (length > MAX_MESSAGE_BYTES)
-      throw new Error("Core frame exceeds limit.");
+    if (length > MAX_MESSAGE_BYTES) throw new Error("Core frame exceeds limit.");
     return {
       channel: header.readUInt32LE(),
       kind: header.readUInt8(4),
@@ -100,14 +98,9 @@ function readReply(message: Buffer, id: number): unknown {
   }
   if ("error" in reply) {
     const error = reply.error;
-    const data =
-      typeof error === "object" && error && "data" in error
-        ? error.data
-        : undefined;
+    const data = typeof error === "object" && error && "data" in error ? error.data : undefined;
     throw new CoreRpcError(
-      typeof data === "object" && data && "kind" in data
-        ? data.kind
-        : undefined,
+      typeof data === "object" && data && "kind" in data ? data.kind : undefined,
     );
   }
   if (!("result" in reply)) throw new Error("Missing core RPC result.");
@@ -115,9 +108,7 @@ function readReply(message: Buffer, id: number): unknown {
 }
 
 async function hello(socket: Socket, reader: CoreReader, framed: boolean) {
-  socket.write(
-    request(1, "hello", { generation: 1, ...(framed && { framed }) }) + "\n",
-  );
+  socket.write(request(1, "hello", { generation: 1, ...(framed && { framed }) }) + "\n");
   const result = readReply(await reader.line(), 1);
   if (
     typeof result !== "object" ||
@@ -170,8 +161,7 @@ export async function callCoreDocument(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId)
-      throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
     socket.write(request(2, method, params) + "\n");
     try {
       return {
@@ -179,11 +169,7 @@ export async function callCoreDocument(
         value: readReply(await reader.line(), 2),
       } as const;
     } catch (error) {
-      if (
-        method === "doc.set" &&
-        error instanceof CoreRpcError &&
-        error.kind === "conflict"
-      )
+      if (method === "doc.set" && error instanceof CoreRpcError && error.kind === "conflict")
         return { kind: "conflict" } as const;
       throw error;
     }
@@ -197,16 +183,10 @@ export type CoreObserveEvent =
   | { kind: "data"; data: Uint8Array };
 
 type Grid = { cols: number; rows: number };
-type ViewerCommand =
-  { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
+type ViewerCommand = { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
 type SendViewerCommand = (command: ViewerCommand) => boolean;
 
-export function observeCore(
-  path: string,
-  coreId: string,
-  address: string,
-  signal: AbortSignal,
-) {
+export function observeCore(path: string, coreId: string, address: string, signal: AbortSignal) {
   return readViewer(path, coreId, address, signal);
 }
 
@@ -225,8 +205,7 @@ export async function openActiveCore(
     },
   });
   const first = await viewer.next();
-  if (first.done || !send)
-    throw new Error("Active viewer closed before attach.");
+  if (first.done || !send) throw new Error("Active viewer closed before attach.");
 
   // 画面仍由查看流转发。读取 active 流以归还 credit 并检测关闭。
   const closed = (async () => {
@@ -280,9 +259,7 @@ async function* readViewer(
     } catch (error) {
       if (
         error instanceof CoreRpcError &&
-        (error.kind === "not_found" ||
-          error.kind === "finished" ||
-          error.kind === "unavailable")
+        (error.kind === "not_found" || error.kind === "finished" || error.kind === "unavailable")
       )
         return;
       throw error;
@@ -295,9 +272,7 @@ async function* readViewer(
       !Number.isInteger(result.channel) ||
       result.channel < 1 ||
       result.channel > 0xffffffff ||
-      (!active &&
-        (!("resize_notifications" in result) ||
-          result.resize_notifications !== true)) ||
+      (!active && (!("resize_notifications" in result) || result.resize_notifications !== true)) ||
       !("terminal" in result) ||
       typeof result.terminal !== "object" ||
       result.terminal === null ||
@@ -309,8 +284,7 @@ async function* readViewer(
     if (result.terminal.address !== address) return;
     const channel = result.channel;
     active?.onReady((command) => {
-      if (signal.aborted || !socket.writable || socket.writableLength > 65536)
-        return false;
+      if (signal.aborted || !socket.writable || socket.writableLength > 65536) return false;
       if (command.kind === "data") {
         socket.write(frame(channel, DATA, Buffer.from(command.data)));
       } else {
@@ -322,13 +296,8 @@ async function* readViewer(
       return true;
     });
     let hasGrid = false;
-    for (
-      let message = await reader.frame();
-      message;
-      message = await reader.frame()
-    ) {
-      if (message.channel !== channel)
-        throw new Error("Unexpected core channel.");
+    for (let message = await reader.frame(); message; message = await reader.frame()) {
+      if (message.channel !== channel) throw new Error("Unexpected core channel.");
       if (message.kind === CLOSE) return;
       if (message.kind === RESIZE && message.data.length === 4) {
         const cols = message.data.readUInt16LE(0);

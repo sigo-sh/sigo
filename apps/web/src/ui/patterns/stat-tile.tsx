@@ -1,5 +1,5 @@
-import type * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import type * as React from "react";
 
 import { cn } from "../lib/utils.js";
 
@@ -12,7 +12,7 @@ function StatTileGroup({ className, ...props }: React.ComponentProps<"dl">) {
     <dl
       data-slot="stat-tile-group"
       className={cn(
-        "bg-border border-border rounded-container grid auto-cols-fr grid-flow-col gap-px overflow-hidden border",
+        "grid auto-cols-fr grid-flow-col gap-px overflow-hidden rounded-container border border-border bg-border",
         className,
       )}
       {...props}
@@ -20,7 +20,7 @@ function StatTileGroup({ className, ...props }: React.ComponentProps<"dl">) {
   );
 }
 
-const statValueVariants = cva("text-foreground font-mono font-semibold", {
+const statValueVariants = cva("font-mono font-semibold text-foreground", {
   variants: {
     size: {
       default: "text-display-sm",
@@ -32,7 +32,7 @@ const statValueVariants = cva("text-foreground font-mono font-semibold", {
 });
 
 // Herdbeat 没有交易涨跌语义；tone 只表达通用状态色，具体含义由调用方决定。
-const statChangeVariants = cva("text-label font-mono", {
+const statChangeVariants = cva("font-mono text-label", {
   variants: {
     tone: {
       muted: "text-muted-foreground",
@@ -61,10 +61,10 @@ function StatTile({ label, value, change, size, tone, className, ...props }: Sta
   return (
     <div
       data-slot="stat-tile"
-      className={cn("bg-card p-panel-p flex min-w-0 flex-col gap-1", className)}
+      className={cn("flex min-w-0 flex-col gap-1 bg-card p-panel-p", className)}
       {...props}
     >
-      <dt className="text-label text-muted-foreground truncate">{label}</dt>
+      <dt className="truncate text-label text-muted-foreground">{label}</dt>
       <dd className={cn(statValueVariants({ size }), "truncate")}>{value}</dd>
       {change !== undefined && (
         <dd className={cn(statChangeVariants({ tone }), "truncate")}>{change}</dd>

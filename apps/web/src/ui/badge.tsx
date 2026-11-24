@@ -1,15 +1,16 @@
-import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import * as React from "react";
+
 import { cn } from "./lib/utils.js";
 
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center font-medium whitespace-nowrap overflow-hidden border border-transparent [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex w-fit shrink-0 items-center justify-center overflow-hidden border border-transparent font-medium whitespace-nowrap [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       size: {
-        sm: "px-2 py-0.5 text-label leading-[18px] gap-0.5 [&_svg:not([class*='size-'])]:size-3",
-        md: "px-2.5 py-0.5 text-body leading-[22px] gap-1 [&_svg:not([class*='size-'])]:size-3",
-        lg: "px-3 py-[3px] text-body leading-[22px] gap-1 [&_svg:not([class*='size-'])]:size-3",
+        sm: "gap-0.5 px-2 py-0.5 text-label leading-[18px] [&_svg:not([class*='size-'])]:size-3",
+        md: "gap-1 px-2.5 py-0.5 text-body leading-[22px] [&_svg:not([class*='size-'])]:size-3",
+        lg: "gap-1 px-3 py-[3px] text-body leading-[22px] [&_svg:not([class*='size-'])]:size-3",
       },
       rounded: {
         default: "",

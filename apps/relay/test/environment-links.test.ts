@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
+
+import { linkEnvironment, listEnvironmentLinks, MAX_ENVIRONMENTS } from "@herdbeat/relay/server";
 import { Miniflare } from "miniflare";
-import {
-  linkEnvironment,
-  listEnvironmentLinks,
-  MAX_ENVIRONMENTS,
-} from "@herdbeat/relay/server";
+
 import { openDatabase, type Database } from "../src/database.js";
 import { applyMigrations } from "./d1.js";
 
@@ -42,9 +40,7 @@ describe("environment_links on D1", () => {
     };
     assert.equal(await linkEnvironment(db, input), "linked");
     assert.equal(await linkEnvironment(db, input), "linked");
-    assert.deepEqual(await listEnvironmentLinks(db, "a"), [
-      input.environmentId,
-    ]);
+    assert.deepEqual(await listEnvironmentLinks(db, "a"), [input.environmentId]);
   });
 
   test("环境不能换 key 重链，也不能被其他账号登记", async () => {
@@ -83,15 +79,9 @@ describe("environment_links on D1", () => {
         }),
       ),
     );
-    assert.equal(
-      results.filter((r) => r === "linked").length,
-      MAX_ENVIRONMENTS,
-    );
+    assert.equal(results.filter((r) => r === "linked").length, MAX_ENVIRONMENTS);
     assert.equal(results.filter((r) => r === "quota_reached").length, 8);
-    assert.equal(
-      (await listEnvironmentLinks(db, "a")).length,
-      MAX_ENVIRONMENTS,
-    );
+    assert.equal((await listEnvironmentLinks(db, "a")).length, MAX_ENVIRONMENTS);
     assert.equal(
       await linkEnvironment(db, {
         accountId: "b",

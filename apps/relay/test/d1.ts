@@ -2,9 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const migrationsDir = fileURLToPath(
-  new URL("../migrations", import.meta.url).href,
-);
+export const migrationsDir = fileURLToPath(new URL("../migrations", import.meta.url).href);
 
 /**
  * 按 `wrangler d1 migrations apply` 的顺序（文件名升序）把已提交迁移套到测试库。

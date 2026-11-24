@@ -1,5 +1,5 @@
-import * as React from "react";
 import { Direction } from "radix-ui";
+import * as React from "react";
 
 /**
  * 读写 Radix 的文本方向上下文。Herdbeat 暂无 RTL 装配，但通用组件（滑块、菜单、

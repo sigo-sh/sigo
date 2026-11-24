@@ -1,8 +1,8 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
-import { cn } from "./lib/utils.js";
 import { Label } from "./label.js";
+import { cn } from "./lib/utils.js";
 
 function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   return (
@@ -28,7 +28,7 @@ function FieldLegend({
       data-slot="field-legend"
       data-variant={variant}
       className={cn(
-        "text-muted-foreground mb-3 font-medium",
+        "mb-3 font-medium text-muted-foreground",
         "data-[variant=legend]:text-title",
         "data-[variant=label]:text-body",
         className,
@@ -104,9 +104,9 @@ function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>)
       data-slot="field-label"
       className={cn(
         "group/field-label peer/field-label flex w-fit gap-2 group-data-[disabled=true]/field:opacity-50",
-        "has-[>[data-slot=field]]:rounded-control has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col has-[>[data-slot=field]]:border [&>*]:data-[slot=field]:p-4",
+        "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col has-[>[data-slot=field]]:rounded-control has-[>[data-slot=field]]:border [&>*]:data-[slot=field]:p-4",
         "has-data-[state=checked]:border-border has-data-[state=checked]:bg-fill",
-        "text-muted-foreground text-label leading-4.5 text-nowrap",
+        "text-label leading-4.5 text-nowrap text-muted-foreground",
         className,
       )}
       {...props}
@@ -119,7 +119,7 @@ function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="field-label"
       className={cn(
-        "text-muted-foreground text-body flex w-fit items-center gap-2 leading-snug font-medium group-data-[disabled=true]/field:opacity-50",
+        "flex w-fit items-center gap-2 text-body leading-snug font-medium text-muted-foreground group-data-[disabled=true]/field:opacity-50",
         className,
       )}
       {...props}
@@ -134,8 +134,8 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
       className={cn(
         "group-has-[[data-orientation=horizontal]]/field:text-balance",
         "last:mt-0 nth-last-2:-mt-1 [[data-variant=legend]+&]:-mt-1.5",
-        "[&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4",
-        "text-muted-foreground text-label leading-[18px]",
+        "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        "text-label leading-[18px] text-muted-foreground",
         className,
       )}
       {...props}
@@ -155,7 +155,7 @@ function FieldSeparator({
       data-slot="field-separator"
       data-content={!!children}
       className={cn(
-        "text-body relative -my-2 h-5 group-data-[variant=outline]/field-group:-mb-2",
+        "relative -my-2 h-5 text-body group-data-[variant=outline]/field-group:-mb-2",
         className,
       )}
       {...props}
@@ -164,11 +164,11 @@ function FieldSeparator({
         role="separator"
         aria-orientation="horizontal"
         data-slot="field-separator-line"
-        className="bg-border absolute inset-0 top-1/2 h-px w-full"
+        className="absolute inset-0 top-1/2 h-px w-full bg-border"
       />
       {children && (
         <span
-          className="bg-background text-muted-foreground relative mx-auto block w-fit px-2"
+          className="relative mx-auto block w-fit bg-background px-2 text-muted-foreground"
           data-slot="field-separator-content"
         >
           {children}
@@ -209,7 +209,7 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-destructive text-label leading-[18px]", className)}
+      className={cn("text-label leading-[18px] text-destructive", className)}
       {...props}
     >
       {content}

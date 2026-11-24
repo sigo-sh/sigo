@@ -1,21 +1,21 @@
 {
   "name": "@herdbeat/terminals",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
+  "exports": {
+    "./contract": "./dist/contract.js",
+    "./server": "./dist/server.js"
+  },
   "scripts": {
     "build": "tsc",
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
-    "zod": "^4.3.6",
-    "@herdbeat/environment": "workspace:*"
+    "@herdbeat/environment": "workspace:*",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*"
-  },
-  "exports": {
-    "./contract": "./dist/contract.js",
-    "./server": "./dist/server.js"
   }
 }

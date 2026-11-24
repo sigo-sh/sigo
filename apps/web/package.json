@@ -1,8 +1,11 @@
 {
   "name": "@herdbeat/web",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
+  "exports": {
+    "./assets": "./dist/index.html"
+  },
   "scripts": {
     "build": "vite build",
     "test": "vitest run",
@@ -54,8 +57,5 @@
     "tailwindcss": "^4.2.1",
     "vite": "^7.3.1",
     "vitest": "^4.1.12"
-  },
-  "exports": {
-    "./assets": "./dist/index.html"
   }
 }

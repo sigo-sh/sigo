@@ -17,15 +17,15 @@ PROJECT=$(multica project list --output json \
 
 2026-11-24 用 `multica issue-status list --output json` 核实。不要发明状态；使用前可重跑该命令。
 
-| 状态 key      | 名称        | 含义                                                     |
-| ------------- | ----------- | -------------------------------------------------------- |
-| `backlog`     | Backlog     | 未排期；分配到此处不会启动 agent                         |
+| 状态 key      | 名称        | 含义                                                            |
+| ------------- | ----------- | --------------------------------------------------------------- |
+| `backlog`     | Backlog     | 未排期；分配到此处不会启动 agent                                |
 | `todo`        | Todo        | 已排队或可认领；普通分配会启动 agent，流水线写入用 `--no-start` |
-| `in_progress` | In Progress | 正在实现                                                 |
-| `in_review`   | In Review   | 实现完成，等人工验收；阶段屏障视为实现完成               |
-| `blocked`     | Blocked     | 缺决策、凭据、设备或上游；人工卡点停在这里               |
-| `done`        | Done        | 验收标准与证据齐全                                       |
-| `cancelled`   | Cancelled   | 重复、已实现或过时                                       |
+| `in_progress` | In Progress | 正在实现                                                        |
+| `in_review`   | In Review   | 实现完成，等人工验收；阶段屏障视为实现完成                      |
+| `blocked`     | Blocked     | 缺决策、凭据、设备或上游；人工卡点停在这里                      |
+| `done`        | Done        | 验收标准与证据齐全                                              |
+| `cancelled`   | Cancelled   | 重复、已实现或过时                                              |
 
 ## 标签
 

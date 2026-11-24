@@ -1,8 +1,8 @@
 "use client";
 
-import * as React from "react";
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 import { Menubar as MenubarPrimitive } from "radix-ui";
+import * as React from "react";
 
 import {
   OVERLAY_ANIMATION_CLASS,
@@ -21,7 +21,7 @@ function Menubar({ className, ...props }: React.ComponentProps<typeof MenubarPri
     <MenubarPrimitive.Root
       data-slot="menubar"
       className={cn(
-        "bg-background rounded-control flex h-9 items-center gap-1 border p-1 shadow-xs",
+        "flex h-9 items-center gap-1 rounded-control border bg-background p-1 shadow-xs",
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ function MenubarTrigger({
     <MenubarPrimitive.Trigger
       data-slot="menubar-trigger"
       className={cn(
-        "focus:bg-fill focus:text-foreground data-[state=open]:bg-fill data-[state=open]:text-foreground rounded-control text-body flex items-center px-2 py-1 font-medium outline-hidden select-none",
+        "flex items-center rounded-control px-2 py-1 text-body font-medium outline-hidden select-none focus:bg-fill focus:text-foreground data-[state=open]:bg-fill data-[state=open]:text-foreground",
         className,
       )}
       {...props}
@@ -113,7 +113,7 @@ function MenubarItem({
       data-variant={variant}
       className={cn(
         OVERLAY_ITEM_CLASS,
-        "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! data-[inset]:pl-8 [&_svg:not([class*='size-'])]:size-4",
+        "data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive!",
         className,
       )}
       {...props}
@@ -199,7 +199,7 @@ function MenubarShortcut({ className, ...props }: React.ComponentProps<"span">) 
   return (
     <span
       data-slot="menubar-shortcut"
-      className={cn("text-muted-foreground text-label ml-auto tracking-widest", className)}
+      className={cn("ml-auto text-label tracking-widest text-muted-foreground", className)}
       {...props}
     />
   );

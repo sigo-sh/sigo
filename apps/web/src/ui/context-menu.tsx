@@ -1,8 +1,8 @@
 "use client";
 
-import * as React from "react";
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
+import * as React from "react";
 
 import {
   OVERLAY_ANIMATION_CLASS,
@@ -134,7 +134,7 @@ function ContextMenuItem({
       data-variant={variant}
       className={cn(
         OVERLAY_ITEM_CLASS,
-        "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! data-[inset]:pl-8 [&_svg:not([class*='size-'])]:size-4",
+        "data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive!",
         className,
       )}
       {...props}
@@ -197,7 +197,7 @@ function ContextMenuLabel({
     <ContextMenuPrimitive.Label
       data-slot="context-menu-label"
       data-inset={inset}
-      className={cn(OVERLAY_LABEL_CLASS, "text-foreground text-body font-medium", className)}
+      className={cn(OVERLAY_LABEL_CLASS, "text-body font-medium text-foreground", className)}
       {...props}
     />
   );
@@ -220,7 +220,7 @@ function ContextMenuShortcut({ className, ...props }: React.ComponentProps<"span
   return (
     <span
       data-slot="context-menu-shortcut"
-      className={cn("text-muted-foreground text-label ml-auto tracking-widest", className)}
+      className={cn("ml-auto text-label tracking-widest text-muted-foreground", className)}
       {...props}
     />
   );

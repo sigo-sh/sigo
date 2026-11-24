@@ -16,17 +16,17 @@ description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HT
 
 ## 事实地图
 
-| 面 | 事实 |
-|---|---|
-| Web | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`，**无构建期环境变量**；中继地址来自页面 URL 参数 `?relay=<origin>`，同一份产物可对接任意中继 |
-| Web 入口 | `index.html` 用绝对路径 `/assets/…` ⇒ 必须部署在 origin 根路径，不能挂子目录 |
-| 路由 | 工作台状态全在 query/hash（`?relay=`、`?remote=`、`?view=devices`、`#pin=`），没有 history 路由 ⇒ 不需要 SPA 深链重写 |
-| Relay | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false` |
-| DO | 绑定 `ACCOUNT_RELAY` → `AccountRelay`，迁移 `v1` / `new_sqlite_classes`；不持久化数据 |
-| D1 | 绑定 `DB` → `database_name` `herdbeat`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成） |
-| Relay 配置 | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里 |
-| Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）和 secret `HERDBEAT_ACCOUNTS`（账号 → `{discovery, connector}` 两把 43 位 base64url 密钥） |
-| 代码内置上限 | 每账号最多 32 个环境（`MAX_ENVIRONMENTS`）、每环境 64 条隧道（`MAX_TUNNELS`）；没有 CF 限流/WAF 配置 |
+| 面               | 事实                                                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web              | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`，**无构建期环境变量**；中继地址来自页面 URL 参数 `?relay=<origin>`，同一份产物可对接任意中继 |
+| Web 入口         | `index.html` 用绝对路径 `/assets/…` ⇒ 必须部署在 origin 根路径，不能挂子目录                                                                                                                                                          |
+| 路由             | 工作台状态全在 query/hash（`?relay=`、`?remote=`、`?view=devices`、`#pin=`），没有 history 路由 ⇒ 不需要 SPA 深链重写                                                                                                                 |
+| Relay            | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false`                                                                             |
+| DO               | 绑定 `ACCOUNT_RELAY` → `AccountRelay`，迁移 `v1` / `new_sqlite_classes`；不持久化数据                                                                                                                                                 |
+| D1               | 绑定 `DB` → `database_name` `herdbeat`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成）                                                                                    |
+| Relay 配置       | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里                                                                                          |
+| Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）和 secret `HERDBEAT_ACCOUNTS`（账号 → `{discovery, connector}` 两把 43 位 base64url 密钥）                                                                                          |
+| 代码内置上限     | 每账号最多 32 个环境（`MAX_ENVIRONMENTS`）、每环境 64 条隧道（`MAX_TUNNELS`）；没有 CF 限流/WAF 配置                                                                                                                                  |
 
 `readAccounts` 对格式极其严格：账号名 `^[a-zA-Z0-9_-]{1,64}$`，两把密钥各 43 位 base64url、互不相同、跨账号也不重复；任一条件不满足，请求直接 500，不会降级成 401。
 
@@ -85,7 +85,7 @@ pnpm check                      # CI 同款门
 2. 准备 secrets 文件（仓库外，`chmod 600`）。`HERDBEAT_ACCOUNTS` 是一行压缩 JSON：
 
    ```json
-   {"owner":{"discovery":"<浏览器使用>","connector":"<Companion 使用>"}}
+   { "owner": { "discovery": "<浏览器使用>", "connector": "<Companion 使用>" } }
    ```
 
    ```sh
@@ -140,17 +140,17 @@ pnpm check
 
 响应断言也可脱离浏览器核对；下表是本地 miniflare 实测（`$WEB=https://<web>`、`$RELAY=https://<relay>`，密钥从文件读，不回显）：
 
-| 请求 | 期望 |
-|---|---|
-| `GET $RELAY/v1/environments`（无 `Origin`） | 403 |
-| 同上 + `Origin: $WEB`（无密钥） | 401，含 `Access-Control-Allow-Origin: $WEB` 与 `Cache-Control: no-store` |
-| 同上 + `Origin: https://evil.example` | 403（Origin 闸生效，不是 CORS 报错） |
-| 同上 + `Origin: $WEB` + `Authorization: Bearer <connector>` | 401（connector 只给 Companion，不能列环境） |
-| 同上 + `Origin: $WEB` + `Authorization: Bearer <discovery>` | 200 JSON 数组（首次为空 `[]`） |
-| `OPTIONS $RELAY/v1/environments`（`Origin: $WEB`，声明方法 GET、请求头 Authorization） | 204 + ACAO |
-| `GET $RELAY/` | 404 |
-| `POST $RELAY/v1/environments`（无密钥） | **401**（密钥检查先于方法检查，不是 405） |
-| `GET $RELAY/v1/environments/<uuid>/browser`（非 WebSocket 升级） | 426 |
+| 请求                                                                                   | 期望                                                                     |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `GET $RELAY/v1/environments`（无 `Origin`）                                            | 403                                                                      |
+| 同上 + `Origin: $WEB`（无密钥）                                                        | 401，含 `Access-Control-Allow-Origin: $WEB` 与 `Cache-Control: no-store` |
+| 同上 + `Origin: https://evil.example`                                                  | 403（Origin 闸生效，不是 CORS 报错）                                     |
+| 同上 + `Origin: $WEB` + `Authorization: Bearer <connector>`                            | 401（connector 只给 Companion，不能列环境）                              |
+| 同上 + `Origin: $WEB` + `Authorization: Bearer <discovery>`                            | 200 JSON 数组（首次为空 `[]`）                                           |
+| `OPTIONS $RELAY/v1/environments`（`Origin: $WEB`，声明方法 GET、请求头 Authorization） | 204 + ACAO                                                               |
+| `GET $RELAY/`                                                                          | 404                                                                      |
+| `POST $RELAY/v1/environments`（无密钥）                                                | **401**（密钥检查先于方法检查，不是 405）                                |
+| `GET $RELAY/v1/environments/<uuid>/browser`（非 WebSocket 升级）                       | 426                                                                      |
 
 ## 部署后核验（外部，需大佬授权与真实资源）
 

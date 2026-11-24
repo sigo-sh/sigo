@@ -2,10 +2,10 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { Alert, AlertDescription } from "./alert.js";
+import { keepOpenOnToastInteraction, TOASTER_SELECTOR } from "./lib/toast-layer.js";
 import { toast, Toaster } from "./sonner.js";
 import { submitToast } from "./submit-toast.js";
-import { keepOpenOnToastInteraction, TOASTER_SELECTOR } from "./lib/toast-layer.js";
-import { Alert, AlertDescription } from "./alert.js";
 
 afterEach(() => {
   act(() => toast.dismiss());

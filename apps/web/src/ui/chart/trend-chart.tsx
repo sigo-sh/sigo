@@ -1,7 +1,6 @@
 import * as React from "react";
 
 import { cn } from "../lib/utils.js";
-
 import { CHART_COLORS, getAreaGradientStops } from "./theme.js";
 
 interface TrendChartProps {
@@ -78,7 +77,11 @@ function TrendChart({
         <>
           <defs>
             <linearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor={gradient.startColor} stopOpacity={gradient.startOpacity} />
+              <stop
+                offset="0%"
+                stopColor={gradient.startColor}
+                stopOpacity={gradient.startOpacity}
+              />
               <stop offset="100%" stopColor={gradient.endColor} stopOpacity={gradient.endOpacity} />
             </linearGradient>
           </defs>

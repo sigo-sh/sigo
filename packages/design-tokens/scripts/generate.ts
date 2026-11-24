@@ -24,9 +24,7 @@ if (process.argv.includes("--check")) {
     if (actual !== target.content) stale.push(target.path);
   }
   if (stale.length > 0) {
-    console.error(
-      `生成物与 token 源不同步，运行 pnpm tokens:generate：\n${stale.join("\n")}`,
-    );
+    console.error(`生成物与 token 源不同步，运行 pnpm tokens:generate：\n${stale.join("\n")}`);
     process.exit(1);
   }
   console.log("生成物与 token 源同步。");

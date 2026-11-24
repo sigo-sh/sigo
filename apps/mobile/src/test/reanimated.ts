@@ -7,9 +7,9 @@ export function createReanimatedMock(options: { sharedValue?: "writable" | "froz
   const mode = options.sharedValue ?? "writable";
   const useSharedValue =
     mode === "frozen"
-      ? <T,>(initial: T): SharedValue<T> =>
+      ? <T>(initial: T): SharedValue<T> =>
           useState<SharedValue<T>>(() => ({ value: initial, set: () => undefined }))[0]
-      : <T,>(initial: T): SharedValue<T> =>
+      : <T>(initial: T): SharedValue<T> =>
           useState<SharedValue<T>>(() => {
             const shared: SharedValue<T> = {
               value: initial,

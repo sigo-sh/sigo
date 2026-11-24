@@ -105,10 +105,13 @@ export function MessageActions({
   };
   return (
     <View testID="chat-message-actions" className="gap-4">
-      <Text accessibilityRole="header" className="text-center text-title font-semibold text-foreground">
+      <Text
+        accessibilityRole="header"
+        className="text-center text-title font-semibold text-foreground"
+      >
         消息
       </Text>
-      <View className="gap-4 px-gutter pb-6">
+      <View className="px-gutter gap-4 pb-6">
         {has("discard") ? (
           <ActionGroup>
             <ActionRow
@@ -262,7 +265,7 @@ function ActionRow({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      className="border-hair min-h-[48px] flex-row items-center gap-3 border-b px-gutter"
+      className="px-gutter min-h-[48px] flex-row items-center gap-3 border-b border-hair"
     >
       <Icon
         name={icon}

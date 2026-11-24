@@ -17,12 +17,12 @@ describe("downloadCsv", () => {
     });
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        expect(this.download).toBe("terminals.csv");
-        expect(this.isConnected).toBe(true);
-      });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      expect(this.download).toBe("terminals.csv");
+      expect(this.isConnected).toBe(true);
+    });
 
     downloadCsv("name,state\nshell,running\n", "terminals.csv");
 

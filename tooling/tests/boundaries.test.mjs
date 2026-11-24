@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { cwd } from "node:process";
 import { resolve } from "node:path";
+import { cwd } from "node:process";
 import { test } from "node:test";
+
 import { checkBoundary } from "../boundaries.mjs";
 
 const root = cwd();
@@ -19,13 +20,7 @@ test("包边界拦截私有路径、反向依赖和领域层 React", () => {
 });
 
 test("包边界按包名区分同名部署目录和 context 目录", () => {
-  const connector = resolve(
-    root,
-    "contexts/environment/src/infrastructure/relay-connector.ts",
-  );
-  assert.equal(
-    checkBoundary(root, connector, "@herdbeat/relay/contract"),
-    null,
-  );
+  const connector = resolve(root, "contexts/environment/src/infrastructure/relay-connector.ts");
+  assert.equal(checkBoundary(root, connector, "@herdbeat/relay/contract"), null);
   assert.ok(checkBoundary(root, connector, "@herdbeat/relay/src/contract.js"));
 });

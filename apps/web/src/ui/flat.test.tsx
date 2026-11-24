@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { AlertDialog } from "./alert-dialog.js";
+import { Dialog, DialogTrigger } from "./dialog.js";
 import {
   FlatAlertDialogContent,
   FlatBadge,
@@ -12,8 +14,6 @@ import {
   FlatTabsList,
   FlatToggleGroup,
 } from "./flat.js";
-import { AlertDialog } from "./alert-dialog.js";
-import { Dialog, DialogTrigger } from "./dialog.js";
 import { InputGroupInput } from "./input-group.js";
 import { Tabs, TabsTrigger } from "./tabs.js";
 import { ToggleGroupItem } from "./toggle-group.js";

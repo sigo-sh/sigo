@@ -135,18 +135,18 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 ## 8. 失败诊断
 
-| 现象 | 先查 |
-|---|---|
-| spec 被跳过 | 两个变量都要设：`HERDBEAT_TEST_DESKTOP=1` 和绝对路径的 `HERDBEAT_TEST_HC`；再确认图形会话 |
-| `_electron.launch` 超时或退出 | Electron 运行时未下载（见前置条件）；Linux 无 `DISPLAY`/`WAYLAND_DISPLAY`；在 `apps/desktop` 前台跑 `./node_modules/.bin/electron .` 读 stderr |
-| 窗口报 `ERR_FAILED ... herdbeat-local://workbench/` | 确认已 `pnpm build`（`apps/web/dist` 和 `apps/desktop/dist` 都在）；关掉本次 Electron 后重启一次。持续出现时看主进程 stderr |
-| 窗口空白或 404 | `@herdbeat/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsc` |
-| 终端列表为空 | `HC_SOCKET` 不是绝对路径、`HC_SESSION` 与 socket 文件名不匹配、socket 不在 XDG 目录下，或 core 没起；点 `Refresh terminals` 或 `Retry` 重新发现 |
-| 列表里出现日常 core | 临时 `HOME` / `XDG_*` 没传进 Electron；确认启动命令的环境，并检查 `HERDBEAT_STATE_DIR` |
-| 停在 `Taking control…` 或拿不到控制 | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再接管 |
-| 桌面试图连中继或报网络错 | 验收不配 `HERDBEAT_RELAY_ORIGIN`；测试里用不可达地址即可，桌面本机功能不依赖它 |
-| 输入后探针 `keys` 不变 | 焦点不在终端：先在 `Terminal output` 按 Enter；确认状态是 `You have control` 而不是 `Read only` |
-| 临时 HOME 下 `pnpm` 卡在下载 | corepack 在临时 `HOME` 里重新装 pnpm；改用 `apps/desktop/node_modules/.bin/electron`，或把 `COREPACK_HOME` 指向已有缓存 |
+| 现象                                                | 先查                                                                                                                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| spec 被跳过                                         | 两个变量都要设：`HERDBEAT_TEST_DESKTOP=1` 和绝对路径的 `HERDBEAT_TEST_HC`；再确认图形会话                                                       |
+| `_electron.launch` 超时或退出                       | Electron 运行时未下载（见前置条件）；Linux 无 `DISPLAY`/`WAYLAND_DISPLAY`；在 `apps/desktop` 前台跑 `./node_modules/.bin/electron .` 读 stderr  |
+| 窗口报 `ERR_FAILED ... herdbeat-local://workbench/` | 确认已 `pnpm build`（`apps/web/dist` 和 `apps/desktop/dist` 都在）；关掉本次 Electron 后重启一次。持续出现时看主进程 stderr                     |
+| 窗口空白或 404                                      | `@herdbeat/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsc`                                                                     |
+| 终端列表为空                                        | `HC_SOCKET` 不是绝对路径、`HC_SESSION` 与 socket 文件名不匹配、socket 不在 XDG 目录下，或 core 没起；点 `Refresh terminals` 或 `Retry` 重新发现 |
+| 列表里出现日常 core                                 | 临时 `HOME` / `XDG_*` 没传进 Electron；确认启动命令的环境，并检查 `HERDBEAT_STATE_DIR`                                                          |
+| 停在 `Taking control…` 或拿不到控制                 | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再接管                                                                                   |
+| 桌面试图连中继或报网络错                            | 验收不配 `HERDBEAT_RELAY_ORIGIN`；测试里用不可达地址即可，桌面本机功能不依赖它                                                                  |
+| 输入后探针 `keys` 不变                              | 焦点不在终端：先在 `Terminal output` 按 Enter；确认状态是 `You have control` 而不是 `Read only`                                                 |
+| 临时 HOME 下 `pnpm` 卡在下载                        | corepack 在临时 `HOME` 里重新装 pnpm；改用 `apps/desktop/node_modules/.bin/electron`，或把 `COREPACK_HOME` 指向已有缓存                         |
 
 ## 9. 未验证范围
 

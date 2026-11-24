@@ -1,5 +1,5 @@
-import type * as React from "react";
 import { Slot } from "radix-ui";
+import type * as React from "react";
 
 import { cn } from "../lib/utils.js";
 
@@ -11,7 +11,7 @@ function ListRowGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="list-row-group"
-      className={cn("border-border rounded-container flex flex-col gap-0.5 border p-1", className)}
+      className={cn("flex flex-col gap-0.5 rounded-container border border-border p-1", className)}
       {...props}
     />
   );
@@ -54,8 +54,8 @@ function ListRow({
       data-selected={selected || undefined}
       aria-current={selected ? "true" : undefined}
       className={cn(
-        "text-foreground min-h-row-comfy rounded-control flex items-center gap-3 px-2.5 py-1.5 no-underline transition-colors outline-none",
-        "[a&]:hover:bg-fill-3 [button&]:hover:bg-fill-3 focus-visible:ring-ring/50 focus-visible:ring-3",
+        "flex min-h-row-comfy items-center gap-3 rounded-control px-2.5 py-1.5 text-foreground no-underline transition-colors outline-none",
+        "focus-visible:ring-3 focus-visible:ring-ring/50 [a&]:hover:bg-fill-3 [button&]:hover:bg-fill-3",
         "data-[selected]:bg-fill data-[selected]:hover:bg-fill",
         className,
       )}
@@ -68,15 +68,15 @@ function ListRow({
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-body truncate font-medium">{title}</span>
+        <span className="truncate text-body font-medium">{title}</span>
         {description && (
-          <span className="text-label text-muted-foreground truncate">{description}</span>
+          <span className="truncate text-label text-muted-foreground">{description}</span>
         )}
       </span>
       {trailing && (
         <span
           data-slot="list-row-trailing"
-          className="text-label text-muted-foreground flex shrink-0 items-center gap-2 font-mono"
+          className="flex shrink-0 items-center gap-2 font-mono text-label text-muted-foreground"
         >
           {trailing}
         </span>

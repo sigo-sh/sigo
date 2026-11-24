@@ -112,21 +112,13 @@ export async function* readTerminalEvents(chunks: AsyncIterable<string>) {
   for await (const chunk of chunks) {
     pending += chunk;
     let start = 0;
-    for (
-      let end = pending.indexOf("\n");
-      end !== -1;
-      end = pending.indexOf("\n", start)
-    ) {
-      if (end - start > MAX_EVENT_LENGTH)
-        throw new Error("Terminal event exceeds limit.");
-      yield terminalObserveEventSchema.parse(
-        JSON.parse(pending.slice(start, end)),
-      );
+    for (let end = pending.indexOf("\n"); end !== -1; end = pending.indexOf("\n", start)) {
+      if (end - start > MAX_EVENT_LENGTH) throw new Error("Terminal event exceeds limit.");
+      yield terminalObserveEventSchema.parse(JSON.parse(pending.slice(start, end)));
       start = end + 1;
     }
     pending = pending.slice(start);
-    if (pending.length > MAX_EVENT_LENGTH)
-      throw new Error("Terminal event exceeds limit.");
+    if (pending.length > MAX_EVENT_LENGTH) throw new Error("Terminal event exceeds limit.");
   }
   if (pending) throw new Error("Incomplete terminal event.");
 }

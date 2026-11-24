@@ -56,6 +56,7 @@ git log --oneline --decorate -10
    ```
 
    `pnpm check` 是 lint + 类型 + 构建 + Playwright 夹具的统一门，与 CI 同一清单。读失败输出修到绿；不跳过、不 `--no-verify`。
+
 5. **提交范围可核对**：
    - 已跟踪远端分支：先 `git fetch origin`，再 `git log --oneline "origin/$BRANCH..HEAD"`，确认只有本次授权的提交。
    - 首次推送：`git log --oneline --decorate --max-count=20` 和 `git show --stat` 核对要发布的提交；确认没有凭据或无关 WIP。若提交不是经 `commit` skill 产生，先人工检查 `git log -p` 中涉及认证、密钥、环境变量的改动。
@@ -103,14 +104,14 @@ git rev-list --left-right --count "$BRANCH@{upstream}...HEAD"
 
 ## 失败诊断
 
-| 现象 | 处理 |
-|---|---|
-| `non-fast-forward` / `cannot lock ref` / 远端有他人提交 | 停下；不要 force。先 `git fetch origin` 看差异，是否 merge/rebase 由用户决定；尚未成功 push 的历史改写也要明确授权 |
-| 认证失败（`Permission denied`、`Authentication failed`） | 停止，报告 remote URL 和错误；不改 SSH key、不换 remote、不用其它账号 |
-| `pnpm check` 失败 | 在当前 worktree 修复并重跑；不在 push 流程里临时跳过检查或提交无关改动 |
-| 推送成功但 CI 红 | 读 `.github/workflows/ci.yml` 对应 job 的失败输出；修代码后走正常 commit + push。没有部署 job，不要触发发布 |
-| 远端无分支 / 目标为 `main` | 按上文停下确认；首次发布和主分支更新都不可当作普通 feature push |
-| 不确定是否该推 | 停。保留本地提交，报告已完成的检查，让用户决定 |
+| 现象                                                     | 处理                                                                                                               |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `non-fast-forward` / `cannot lock ref` / 远端有他人提交  | 停下；不要 force。先 `git fetch origin` 看差异，是否 merge/rebase 由用户决定；尚未成功 push 的历史改写也要明确授权 |
+| 认证失败（`Permission denied`、`Authentication failed`） | 停止，报告 remote URL 和错误；不改 SSH key、不换 remote、不用其它账号                                              |
+| `pnpm check` 失败                                        | 在当前 worktree 修复并重跑；不在 push 流程里临时跳过检查或提交无关改动                                             |
+| 推送成功但 CI 红                                         | 读 `.github/workflows/ci.yml` 对应 job 的失败输出；修代码后走正常 commit + push。没有部署 job，不要触发发布        |
+| 远端无分支 / 目标为 `main`                               | 按上文停下确认；首次发布和主分支更新都不可当作普通 feature push                                                    |
+| 不确定是否该推                                           | 停。保留本地提交，报告已完成的检查，让用户决定                                                                     |
 
 ## 边界
 

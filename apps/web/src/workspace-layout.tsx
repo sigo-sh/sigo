@@ -1,16 +1,9 @@
-import {
-  useState,
-  type FormEvent,
-  type ReactNode,
-  type SetStateAction,
-} from "react";
-import {
-  layoutIds,
-  type LayoutIntent,
-  type LayoutNode,
-} from "@herdbeat/layout/contract";
+import { layoutIds, type LayoutIntent, type LayoutNode } from "@herdbeat/layout/contract";
 import type { TerminalDirectory } from "@herdbeat/terminals/contract";
+import { useState, type FormEvent, type ReactNode, type SetStateAction } from "react";
+
 import { useLayout } from "./layout-api.js";
+import { TerminalObserver, terminalControlScope } from "./terminal-observer.js";
 import {
   Alert,
   AlertDescription,
@@ -21,7 +14,6 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "./ui/index.js";
-import { TerminalObserver, terminalControlScope } from "./terminal-observer.js";
 
 type Core = TerminalDirectory["cores"][number];
 
@@ -33,9 +25,7 @@ export function WorkspaceLayout({
   refreshTerminals: () => void;
 }) {
   const [selectedCore, setCore] = useState("");
-  const core =
-    directory.cores.find(({ coreId }) => coreId === selectedCore) ??
-    directory.cores[0];
+  const core = directory.cores.find(({ coreId }) => coreId === selectedCore) ?? directory.cores[0];
   if (!core) return null;
   return (
     <section className="workspace" aria-labelledby="workspace-heading">
@@ -85,19 +75,16 @@ function CoreLayout({
 
   function updateDraft(key: string, value: SetStateAction<string>) {
     setDrafts((current) => {
-      const draft =
-        typeof value === "function" ? value(current[key] ?? "") : value;
+      const draft = typeof value === "function" ? value(current[key] ?? "") : value;
       return { ...current, [key]: draft };
     });
   }
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === selection.spaceId) ?? spaces[0];
-  const tab =
-    space?.tabs.find(({ id }) => id === selection.tabId) ?? space?.tabs[0];
+  const tab = space?.tabs.find(({ id }) => id === selection.tabId) ?? space?.tabs[0];
   const live = core.terminals.filter(({ state }) => state === "live");
   const terminal =
-    live.find(({ address }) => address === selectedTerminal)?.address ??
-    live[0]?.address;
+    live.find(({ address }) => address === selectedTerminal)?.address ?? live[0]?.address;
   const disabled = !layout.data || layout.isError || edit.isPending;
 
   function submit(intent: LayoutIntent) {
@@ -125,9 +112,7 @@ function CoreLayout({
     if (!terminal) return;
     const form = new FormData(
       event.currentTarget,
-      event.nativeEvent instanceof SubmitEvent
-        ? event.nativeEvent.submitter
-        : null,
+      event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null,
     );
     const name = form.get("name");
     if (typeof name !== "string" || !name.trim()) return;
@@ -140,9 +125,7 @@ function CoreLayout({
   }
 
   const expanded =
-    tab && expandedPane && containsPane(tab.root, expandedPane)
-      ? expandedPane
-      : undefined;
+    tab && expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
 
   return (
     <>
@@ -169,9 +152,7 @@ function CoreLayout({
         </Alert>
       )}
       {edit.data?.obsolete && (
-        <p role="status">
-          The item changed on another device. Choose a current pane or tab.
-        </p>
+        <p role="status">The item changed on another device. Choose a current pane or tab.</p>
       )}
       {layout.data && (
         <>
@@ -196,13 +177,7 @@ function CoreLayout({
             </div>
             <div className="grid w-56 gap-1">
               <Label htmlFor="layout-name">Layout name</Label>
-              <Input
-                id="layout-name"
-                name="name"
-                maxLength={100}
-                required
-                disabled={!terminal}
-              />
+              <Input id="layout-name" name="name" maxLength={100} required disabled={!terminal} />
             </div>
             <Button
               name="action"
@@ -285,11 +260,8 @@ function CoreLayout({
                       direction,
                     });
                 };
-                const address =
-                  node.type === "block" ? node.content?.terminal : undefined;
-                const entry = core.terminals.find(
-                  (item) => item.address === address,
-                );
+                const address = node.type === "block" ? node.content?.terminal : undefined;
+                const entry = core.terminals.find((item) => item.address === address);
                 const viewportKey = `herdbeat:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
                 return (
                   <div className="layout-pane">
@@ -328,9 +300,7 @@ function CoreLayout({
                               variant="secondary"
                               size="small"
                               disabled={disabled}
-                              onClick={() =>
-                                submit({ ...target, kind: "close-pane" })
-                              }
+                              onClick={() => submit({ ...target, kind: "close-pane" })}
                             >
                               Close pane
                             </Button>
@@ -349,16 +319,12 @@ function CoreLayout({
                           coreId: core.coreId,
                           address,
                         }}
-                        title={
-                          node.title || entry.name || entry.title || address
-                        }
+                        title={node.title || entry.name || entry.title || address}
                         onConnectionEnd={refreshTerminals}
                       />
                     ) : (
                       <p role="status">
-                        {address
-                          ? `Terminal unavailable (${address})`
-                          : "Pane content unavailable"}
+                        {address ? `Terminal unavailable (${address})` : "Pane content unavailable"}
                       </p>
                     )}
                   </div>
@@ -389,22 +355,12 @@ function LayoutTree({
 }) {
   const hidden = !!expanded && !containsPane(node, expanded);
   const weight = node.size?.weight;
-  const style =
-    typeof weight === "number" && weight > 0 ? { flexGrow: weight } : undefined;
+  const style = typeof weight === "number" && weight > 0 ? { flexGrow: weight } : undefined;
   if (node.type === "row" || node.type === "column") {
     return (
-      <div
-        className={`layout-branch layout-${node.type}`}
-        hidden={hidden}
-        style={style}
-      >
+      <div className={`layout-branch layout-${node.type}`} hidden={hidden} style={style}>
         {node.children?.map((child) => (
-          <LayoutTree
-            key={child.id}
-            node={child}
-            expanded={expanded}
-            renderPane={renderPane}
-          />
+          <LayoutTree key={child.id} node={child} expanded={expanded} renderPane={renderPane} />
         ))}
       </div>
     );

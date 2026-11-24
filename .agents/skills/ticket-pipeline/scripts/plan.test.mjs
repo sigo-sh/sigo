@@ -81,19 +81,14 @@ test("外部依赖：未核实则等待，--resolved 只放行显式核实的票
     stages: [
       {
         stage: 1,
-        issues: [
-          issue("HERD-401", "todo", { description: "## 阻塞于\nHERD-99。" }),
-        ],
+        issues: [issue("HERD-401", "todo", { description: "## 阻塞于\nHERD-99。" })],
       },
     ],
     unstaged: [],
   };
 
   assert.equal(verdict(buildPlan(data), "HERD-401"), "waiting");
-  assert.equal(
-    verdict(buildPlan(data, { resolved: ["HERD-99"] }), "HERD-401"),
-    "ready",
-  );
+  assert.equal(verdict(buildPlan(data, { resolved: ["HERD-99"] }), "HERD-401"), "ready");
 });
 
 test("缺少 ready-for-agent 或无阶段子票按票号稳定排序", () => {
@@ -119,10 +114,7 @@ test("缺少 ready-for-agent 或无阶段子票按票号稳定排序", () => {
 test("命令行只读输出计划，不发任何 tracker 写操作", () => {
   const output = execFileSync(
     process.execPath,
-    [
-      join(here, "plan.mjs"),
-      join(here, "fixtures", "HERD-23-like.children.json"),
-    ],
+    [join(here, "plan.mjs"), join(here, "fixtures", "HERD-23-like.children.json")],
     { encoding: "utf8" },
   );
 

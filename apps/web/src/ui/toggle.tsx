@@ -1,11 +1,11 @@
-import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Toggle as TogglePrimitive } from "radix-ui";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
 const toggleVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap font-medium outline-none cursor-pointer transition-colors [&_svg]:pointer-events-none [&_svg]:shrink-0 disabled:cursor-not-allowed disabled:pointer-events-none",
+  "inline-flex w-fit shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-colors outline-none disabled:pointer-events-none disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -13,26 +13,26 @@ const toggleVariants = cva(
           "text-foreground",
           "hover:bg-fill hover:text-foreground",
           "data-[state=on]:bg-fill",
-          "disabled:text-muted-foreground disabled:bg-transparent data-[state=on]:disabled:bg-transparent",
+          "disabled:bg-transparent disabled:text-muted-foreground data-[state=on]:disabled:bg-transparent",
         ],
         outline: [
           "border border-input text-foreground",
           "hover:bg-fill hover:text-foreground",
           "data-[state=on]:bg-fill",
-          "disabled:border-border disabled:text-muted-foreground disabled:bg-transparent data-[state=on]:disabled:bg-transparent",
+          "disabled:border-border disabled:bg-transparent disabled:text-muted-foreground data-[state=on]:disabled:bg-transparent",
         ],
         text: [
           "text-muted-foreground",
           "hover:text-foreground",
-          "data-[state=on]:text-primary data-[state=on]:font-semibold",
+          "data-[state=on]:font-semibold data-[state=on]:text-primary",
           "disabled:text-muted-foreground",
         ],
       },
       size: {
-        sm: "h-[26px] gap-1 px-1.5 py-1 text-label leading-[18px] rounded-control [&_svg:not([class*='size-'])]:size-4",
+        sm: "h-[26px] gap-1 rounded-control px-1.5 py-1 text-label leading-[18px] [&_svg:not([class*='size-'])]:size-4",
         default:
-          "h-[34px] gap-1.5 px-2 py-1.5 text-body leading-[22px] rounded-control [&_svg:not([class*='size-'])]:size-5",
-        lg: "h-10 gap-2 px-3 py-[9px] text-body leading-[22px] rounded-control [&_svg:not([class*='size-'])]:size-5",
+          "h-[34px] gap-1.5 rounded-control px-2 py-1.5 text-body leading-[22px] [&_svg:not([class*='size-'])]:size-5",
+        lg: "h-10 gap-2 rounded-control px-3 py-[9px] text-body leading-[22px] [&_svg:not([class*='size-'])]:size-5",
       },
     },
     defaultVariants: {

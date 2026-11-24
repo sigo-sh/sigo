@@ -31,11 +31,7 @@ describe("Field", () => {
   test("多个不同错误渲染为列表，重复消息去重", () => {
     render(
       <FieldError
-        errors={[
-          { message: "Too short" },
-          { message: "Too short" },
-          { message: "Must be unique" },
-        ]}
+        errors={[{ message: "Too short" }, { message: "Too short" }, { message: "Must be unique" }]}
       />,
     );
 

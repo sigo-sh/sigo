@@ -24,9 +24,7 @@ type EditResult =
   | { kind: "conflict"; snapshot: LayoutSnapshot }
   | { kind: "settled"; snapshot: LayoutSnapshot; obsolete: boolean };
 
-export async function readLayout(
-  documents: CoreDocuments,
-): Promise<LayoutSnapshot> {
+export async function readLayout(documents: CoreDocuments): Promise<LayoutSnapshot> {
   return layoutSnapshotSchema.parse(await documents.read(DOCUMENT));
 }
 
@@ -38,8 +36,7 @@ export async function editLayout(
   if (snapshot.version !== version) return { kind: "conflict", snapshot };
 
   const value = applyIntent(snapshot.value ?? { spaces: [] }, intent);
-  if (!value || value === snapshot.value)
-    return { kind: "settled", snapshot, obsolete: !value };
+  if (!value || value === snapshot.value) return { kind: "settled", snapshot, obsolete: !value };
   const result = await documents.write(DOCUMENT, version, value);
   if (result.kind === "conflict")
     return { kind: "conflict", snapshot: await readLayout(documents) };
@@ -64,10 +61,7 @@ function hasPane(node: LayoutNode, id: string): boolean {
 
 type PaneEdit = Extract<LayoutIntent, { kind: "split-pane" | "close-pane" }>;
 
-function editPane(
-  node: LayoutNode,
-  intent: PaneEdit,
-): LayoutNode | null | undefined {
+function editPane(node: LayoutNode, intent: PaneEdit): LayoutNode | null | undefined {
   if (node.type === "block" && node.id === intent.paneId) {
     if (intent.kind === "close-pane") return null;
     const { paneId, groupId } = layoutIds(intent);
@@ -85,27 +79,17 @@ function editPane(
       ],
     };
   }
-  if ((node.type !== "row" && node.type !== "column") || !node.children)
-    return undefined;
+  if ((node.type !== "row" && node.type !== "column") || !node.children) return undefined;
   for (const [index, child] of node.children.entries()) {
     const updated = editPane(child, intent);
     if (updated === undefined) continue;
-    const children = node.children.toSpliced(
-      index,
-      1,
-      ...(updated ? [updated] : []),
-    );
+    const children = node.children.toSpliced(index, 1, ...(updated ? [updated] : []));
     return children.length ? { ...node, children } : null;
   }
   return undefined;
 }
 
-function newTab(
-  tabId: string,
-  paneId: string,
-  terminal: string,
-  name?: string,
-) {
+function newTab(tabId: string, paneId: string, terminal: string, name?: string) {
   return {
     id: tabId,
     ...(name && { name }),
@@ -113,10 +97,7 @@ function newTab(
   };
 }
 
-function applyIntent(
-  document: LayoutDocument,
-  intent: LayoutIntent,
-): LayoutDocument | undefined {
+function applyIntent(document: LayoutDocument, intent: LayoutIntent): LayoutDocument | undefined {
   const ids = "id" in intent ? layoutIds(intent) : undefined;
   if (intent.kind === "create-space") {
     const { spaceId, tabId, paneId } = layoutIds(intent);

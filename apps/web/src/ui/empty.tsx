@@ -1,5 +1,5 @@
-import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
@@ -8,7 +8,7 @@ function Empty({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty"
       className={cn(
-        "rounded-container flex min-w-0 flex-1 flex-col items-center justify-center gap-6 border-dashed p-6 text-center text-balance md:p-12",
+        "flex min-w-0 flex-1 flex-col items-center justify-center gap-6 rounded-container border-dashed p-6 text-center text-balance md:p-12",
         className,
       )}
       {...props}
@@ -71,7 +71,7 @@ function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
     <div
       data-slot="empty-description"
       className={cn(
-        "text-muted-foreground [&>a:hover]:text-primary text-body-lg/relaxed [&>a]:underline [&>a]:underline-offset-4",
+        "text-body-lg/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className,
       )}
       {...props}
@@ -84,7 +84,7 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty-content"
       className={cn(
-        "text-body-lg flex w-full max-w-sm min-w-0 flex-col items-center gap-4 text-balance",
+        "flex w-full max-w-sm min-w-0 flex-col items-center gap-4 text-body-lg text-balance",
         className,
       )}
       {...props}

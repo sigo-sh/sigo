@@ -1,8 +1,4 @@
-import {
-  isEnvironmentKey,
-  isRelayId,
-  readRelayOrigin,
-} from "@herdbeat/relay/contract";
+import { isEnvironmentKey, isRelayId, readRelayOrigin } from "@herdbeat/relay/contract";
 
 import { desktopWorkbench } from "./desktop-workbench.js";
 
@@ -12,16 +8,14 @@ export const relayOrigin = desktopWorkbench
   : readRelayOrigin(location.searchParams.get("relay"));
 const id = location.searchParams.get("remote");
 export const remoteEnvironment = relayOrigin && isRelayId(id) ? id : undefined;
-export const isRelayPage =
-  !desktopWorkbench && location.searchParams.has("relay");
+export const isRelayPage = !desktopWorkbench && location.searchParams.has("relay");
 
 function pinStorageKey(relay: URL, environment: string) {
   return `herdbeat-pin:${relay.origin}:${environment}`;
 }
 
 function readSetupKey() {
-  if (!relayOrigin || !remoteEnvironment || !location.hash.startsWith("#pin="))
-    return;
+  if (!relayOrigin || !remoteEnvironment || !location.hash.startsWith("#pin=")) return;
   const pin = new URLSearchParams(location.hash.slice(1)).get("pin");
   location.hash = "";
   history.replaceState(null, "", location);
@@ -43,10 +37,7 @@ if (relayOrigin && remoteEnvironment) {
 
 export function confirmEnvironmentKey(replace: boolean) {
   if (replace && offeredKey && relayOrigin && remoteEnvironment)
-    localStorage.setItem(
-      pinStorageKey(relayOrigin, remoteEnvironment),
-      offeredKey,
-    );
+    localStorage.setItem(pinStorageKey(relayOrigin, remoteEnvironment), offeredKey);
   window.location.replace(location.href);
 }
 
@@ -74,9 +65,7 @@ export function relayHref(relay: URL, environment?: string, path = "/") {
 }
 
 export function environmentHref(path: string) {
-  return relayOrigin && remoteEnvironment
-    ? relayHref(relayOrigin, remoteEnvironment, path)
-    : path;
+  return relayOrigin && remoteEnvironment ? relayHref(relayOrigin, remoteEnvironment, path) : path;
 }
 
 export function deviceKeyScope() {

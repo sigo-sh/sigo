@@ -1,8 +1,12 @@
 {
   "name": "@herdbeat/access",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
+  "exports": {
+    "./contract": "./dist/contract.js",
+    "./server": "./dist/server.js"
+  },
   "scripts": {
     "build": "tsc",
     "types:check": "tsc --noEmit"
@@ -12,9 +16,5 @@
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*"
-  },
-  "exports": {
-    "./contract": "./dist/contract.js",
-    "./server": "./dist/server.js"
   }
 }

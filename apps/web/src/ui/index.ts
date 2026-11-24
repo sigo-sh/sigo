@@ -101,7 +101,12 @@ export {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "./context-menu.js";
-export { DatePicker, DateRangePicker, DatePickerFooter, DatePickerShortcuts } from "./date-picker/index.js";
+export {
+  DatePicker,
+  DateRangePicker,
+  DatePickerFooter,
+  DatePickerShortcuts,
+} from "./date-picker/index.js";
 export type {
   DatePickerProps,
   DateRange,
@@ -282,10 +287,7 @@ export { RatioSlider } from "./ratio-slider.js";
 export type { RatioSliderProps } from "./ratio-slider.js";
 export { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./resizable.js";
 export { ScrollArea, ScrollBar } from "./scroll-area.js";
-export {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "./segmented-toggle-group.js";
+export { SegmentedToggleGroup, SegmentedToggleGroupItem } from "./segmented-toggle-group.js";
 export {
   Select,
   SelectContent,
@@ -399,7 +401,14 @@ export type {
 } from "./patterns/index.js";
 
 // 图表：recharts 封装与纯 SVG 图元。
-export { AreaChart, BarChart, ComposedChart, LineChart, RingChart, TrendChart } from "./chart/index.js";
+export {
+  AreaChart,
+  BarChart,
+  ComposedChart,
+  LineChart,
+  RingChart,
+  TrendChart,
+} from "./chart/index.js";
 export type {
   AreaChartProps,
   AreaSeriesConfig,

@@ -1,3 +1,4 @@
+import { Slot } from "radix-ui";
 import * as React from "react";
 import {
   Controller,
@@ -8,10 +9,9 @@ import {
   type FieldPath,
   type FieldValues,
 } from "react-hook-form";
-import { Slot } from "radix-ui";
 
-import { cn } from "./lib/utils.js";
 import { Label } from "./label.js";
+import { cn } from "./lib/utils.js";
 
 const Form = FormProvider;
 
@@ -112,7 +112,7 @@ function FormDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="form-description"
       id={formDescriptionId}
-      className={cn("text-muted-foreground text-body-lg", className)}
+      className={cn("text-body-lg text-muted-foreground", className)}
       {...props}
     />
   );
@@ -130,7 +130,7 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="form-message"
       id={formMessageId}
-      className={cn("text-destructive text-body-lg", className)}
+      className={cn("text-body-lg text-destructive", className)}
       {...props}
     >
       {body}

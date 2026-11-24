@@ -2,14 +2,7 @@
 // 把已提交的 migrations/ 复制到临时目录，在副本上跑 drizzle-kit generate；
 // 副本里出现任何新文件或改动，说明 schema 与迁移漂移。
 import { execFileSync } from "node:child_process";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-} from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 

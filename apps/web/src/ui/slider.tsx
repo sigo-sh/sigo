@@ -1,5 +1,5 @@
-import * as React from "react";
 import { Slider as SliderPrimitive } from "radix-ui";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
@@ -54,13 +54,13 @@ const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.Root>, S
         <SliderPrimitive.Track
           data-slot="slider-track"
           className={cn(
-            "bg-fill-2 relative h-0.5 w-full grow rounded-full before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-['']",
+            "relative h-0.5 w-full grow rounded-full bg-fill-2 before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-['']",
             trackClassName,
           )}
         >
           <SliderPrimitive.Range
             data-slot="slider-range"
-            className={cn("bg-primary absolute h-full rounded-full", rangeClassName)}
+            className={cn("absolute h-full rounded-full bg-primary", rangeClassName)}
           />
           {trackExtra && (
             <div className={cn("absolute inset-0 overflow-visible", trackExtraClassName)}>
@@ -76,9 +76,9 @@ const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.Root>, S
           data-slot="slider-thumb"
           data-slider-value={thumbValueLabel ?? `${props.value?.[0] ?? ""}${valueSuffix ?? ""}`}
           className={cn(
-            "border-foreground bg-background block size-4 cursor-pointer rounded-full border-2 -indent-96 transition-colors focus-visible:outline-hidden",
-            "before:bg-tooltip before:text-tooltip-foreground before:rounded-control before:text-label relative before:absolute before:bottom-full before:left-1/2 before:hidden before:-translate-x-1/2 before:-translate-y-2 before:px-2 before:py-1 before:indent-0 before:leading-4.5 before:whitespace-nowrap before:content-[attr(data-slider-value)]",
-            "after:border-t-tooltip after:absolute after:bottom-full after:left-1/2 after:hidden after:size-0 after:-translate-x-1/2 after:translate-y-1 after:border-8 after:border-solid after:border-transparent after:content-['']",
+            "block size-4 cursor-pointer rounded-full border-2 border-foreground bg-background -indent-96 transition-colors focus-visible:outline-hidden",
+            "relative before:absolute before:bottom-full before:left-1/2 before:hidden before:-translate-x-1/2 before:-translate-y-2 before:rounded-control before:bg-tooltip before:px-2 before:py-1 before:indent-0 before:text-label before:leading-4.5 before:whitespace-nowrap before:text-tooltip-foreground before:content-[attr(data-slider-value)]",
+            "after:absolute after:bottom-full after:left-1/2 after:hidden after:size-0 after:-translate-x-1/2 after:translate-y-1 after:border-8 after:border-solid after:border-transparent after:border-t-tooltip after:content-['']",
             "group-data-disabled:pointer-events-none group-data-disabled:cursor-not-allowed",
             "group-not-data-disabled:hover:before:block group-not-data-disabled:hover:after:block",
             thumbClassName,

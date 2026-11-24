@@ -23,10 +23,7 @@ export function clampPercent(value: number): number {
  * @param gestureX 相对轨道左缘的横坐标（px）
  * @param trackWidth 轨道像素宽
  */
-export function positionToPercent(
-  gestureX: number,
-  trackWidth: number,
-): number {
+export function positionToPercent(gestureX: number, trackWidth: number): number {
   "worklet";
   if (trackWidth <= 0) return 0; // 防除零 NaN（布局未量好时）
   return clampPercent(Math.round((gestureX / trackWidth) * 100));
@@ -38,11 +35,7 @@ export function positionToPercent(
  * 🔴 `notches` 的默认值只能在函数体内取，不能写成参数默认值：worklet 的闭包解构放在函数体首行，
  * 参数默认值在参数作用域求值、早于函数体。
  */
-export function snapToNotch(
-  percent: number,
-  notches?: readonly number[],
-  threshold = 6,
-): number {
+export function snapToNotch(percent: number, notches?: readonly number[], threshold = 6): number {
   "worklet";
   const notchList = notches ?? PERCENT_NOTCHES;
   let nearest = percent;
@@ -61,10 +54,7 @@ export function snapToNotch(
  * 判定百分比是否落在某档位的触觉带内（|percent - notch| ≤ 6）。
  * 拖拽不吸附，这是「跨档」去重的唯一判据：本帧落入的带与上一帧不同。
  */
-export function notchInBand(
-  percent: number,
-  notches?: readonly number[],
-): number | null {
+export function notchInBand(percent: number, notches?: readonly number[]): number | null {
   "worklet";
   const notchList = notches ?? PERCENT_NOTCHES;
   let nearest: number | null = null;

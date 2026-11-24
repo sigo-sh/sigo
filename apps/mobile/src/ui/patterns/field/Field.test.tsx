@@ -125,13 +125,7 @@ describe("Field", () => {
       const onFocus = vi.fn();
       const onBlur = vi.fn();
       const renderer = render(
-        <Field
-          label="邀请码"
-          value=""
-          onChangeText={vi.fn()}
-          onFocus={onFocus}
-          onBlur={onBlur}
-        />,
+        <Field label="邀请码" value="" onChangeText={vi.fn()} onFocus={onFocus} onBlur={onBlur} />,
       );
 
       await act(async () => getInput(renderer.container).props.onFocus());
@@ -170,12 +164,7 @@ describe("Field", () => {
 
     it("可读名 ≠ 可见名时才显式传", async () => {
       const renderer = render(
-        <Field
-          label="链接"
-          accessibilityLabel="终端链接"
-          value=""
-          onChangeText={vi.fn()}
-        />,
+        <Field label="链接" accessibilityLabel="终端链接" value="" onChangeText={vi.fn()} />,
       );
 
       expect(getInput(renderer.container).props.accessibilityLabel).toBe("终端链接");
@@ -195,9 +184,9 @@ describe("Field", () => {
           clearTestID="clear"
         />,
       );
-      expect(
-        empty.container.queryAll((element) => element.props.testID === "clear"),
-      ).toHaveLength(0);
+      expect(empty.container.queryAll((element) => element.props.testID === "clear")).toHaveLength(
+        0,
+      );
       await act(async () => empty.unmount());
 
       const filled = render(
@@ -209,9 +198,7 @@ describe("Field", () => {
           clearTestID="clear"
         />,
       );
-      const [clear] = filled.container.queryAll(
-        (element) => element.props.testID === "clear",
-      );
+      const [clear] = filled.container.queryAll((element) => element.props.testID === "clear");
       expect(clear?.props.accessibilityLabel).toBe("清除");
       await act(async () => clear?.props.onPress());
       expect(onClear).toHaveBeenCalledOnce();
@@ -230,9 +217,7 @@ describe("Field", () => {
       await act(async () => toggle?.props.onPress());
       expect(getInput(renderer.container).props.secureTextEntry).toBe(false);
       expect(
-        renderer.container.queryAll(
-          (element) => element.props.accessibilityLabel === "隐藏",
-        ),
+        renderer.container.queryAll((element) => element.props.accessibilityLabel === "隐藏"),
       ).toHaveLength(1);
       await act(async () => renderer.unmount());
     });

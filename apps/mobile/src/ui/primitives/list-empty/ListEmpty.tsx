@@ -10,7 +10,7 @@ interface ListEmptyProps {
 export function ListEmpty({ text, testID = "list-empty" }: ListEmptyProps) {
   return (
     <View testID={testID} className="flex-1 items-center justify-center px-5 py-16">
-      <Text className="text-center font-normal text-label text-muted-foreground">{text}</Text>
+      <Text className="text-center text-label font-normal text-muted-foreground">{text}</Text>
     </View>
   );
 }

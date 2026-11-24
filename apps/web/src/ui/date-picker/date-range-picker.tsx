@@ -1,19 +1,14 @@
-import * as React from "react";
 import { format, type Locale } from "date-fns";
 import { CalendarIcon, XIcon } from "lucide-react";
 import { Popover as PopoverPrimitive } from "radix-ui";
+import * as React from "react";
 import type { DateRange } from "react-day-picker";
 
 import { Button } from "../button.js";
 import { Calendar } from "../calendar.js";
 import { cn } from "../lib/utils.js";
 import { DatePickerFooter } from "./datePickerActions.js";
-import {
-  DatePickerDayButton,
-  DatePickerPanel,
-  MonthGrid,
-  YearGrid,
-} from "./datePickerCalendar.js";
+import { DatePickerDayButton, DatePickerPanel, MonthGrid, YearGrid } from "./datePickerCalendar.js";
 import {
   buildDisabledMatcher,
   buildMonthLabels,
@@ -129,7 +124,7 @@ function DateRangePicker({
       variant="outline"
       size="large"
       className={cn(
-        "border-input w-full justify-start gap-2 px-3 py-[9px] text-body font-medium",
+        "w-full justify-start gap-2 border-input px-3 py-[9px] text-body font-medium",
         value?.from ? "text-foreground" : "text-muted-foreground",
         triggerClassName,
       )}
@@ -151,7 +146,7 @@ function DateRangePicker({
                 handleClear();
               }}
               onKeyDown={(event) => handleKeyboardActivation(event, handleClear)}
-              className="bg-foreground text-background flex size-5 shrink-0 items-center justify-center rounded-full"
+              className="flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
             >
               <XIcon className="size-3" />
             </span>

@@ -14,29 +14,12 @@ import {
   AlertDialogTrigger,
   confirm,
 } from "./alert-dialog.js";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "./dialog.js";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from "./drawer.js";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./dialog.js";
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "./drawer.js";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover.js";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "./sheet.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "./tooltip.js";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip.js";
 
 describe("Dialog", () => {
   test("触发器打开弹窗，Escape 关闭并把焦点还给触发器", async () => {
@@ -228,9 +211,7 @@ describe("Tooltip", () => {
       </TooltipProvider>,
     );
     await user.hover(screen.getByRole("button", { name: "Take control" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "Requests the terminal keyboard",
-    );
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Requests the terminal keyboard");
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());

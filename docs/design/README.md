@@ -43,52 +43,52 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ### Desktop / Web
 
-| 文件 | 画板 |
-| --- | --- |
-| [Main.dc.html](./Main.dc.html) | Desktop · 工作台 |
-| [WebPair.dc.html](./WebPair.dc.html) | Web · 登录 |
-| [WebEnvironments.dc.html](./WebEnvironments.dc.html) | Web · 我的电脑 |
-| [DeskCoreMissing.dc.html](./DeskCoreMissing.dc.html) | Desktop · 首次启动 |
-| [DeskAddPhone.dc.html](./DeskAddPhone.dc.html) | Desktop · 添加手机 |
-| [DeskDevices.dc.html](./DeskDevices.dc.html) | Desktop · 账号与设备 |
-| [DeskPalette.dc.html](./DeskPalette.dc.html) | Desktop · ⌘K 命令面板 |
-| [DeskNewTerminal.dc.html](./DeskNewTerminal.dc.html) | Desktop · 新建终端 |
-| [DeskAppearance.dc.html](./DeskAppearance.dc.html) | Desktop · 外观设置 |
-| [DeskStatePanes.dc.html](./DeskStatePanes.dc.html) | Desktop · 窗格异常 |
+| 文件                                                     | 画板                  |
+| -------------------------------------------------------- | --------------------- |
+| [Main.dc.html](./Main.dc.html)                           | Desktop · 工作台      |
+| [WebPair.dc.html](./WebPair.dc.html)                     | Web · 登录            |
+| [WebEnvironments.dc.html](./WebEnvironments.dc.html)     | Web · 我的电脑        |
+| [DeskCoreMissing.dc.html](./DeskCoreMissing.dc.html)     | Desktop · 首次启动    |
+| [DeskAddPhone.dc.html](./DeskAddPhone.dc.html)           | Desktop · 添加手机    |
+| [DeskDevices.dc.html](./DeskDevices.dc.html)             | Desktop · 账号与设备  |
+| [DeskPalette.dc.html](./DeskPalette.dc.html)             | Desktop · ⌘K 命令面板 |
+| [DeskNewTerminal.dc.html](./DeskNewTerminal.dc.html)     | Desktop · 新建终端    |
+| [DeskAppearance.dc.html](./DeskAppearance.dc.html)       | Desktop · 外观设置    |
+| [DeskStatePanes.dc.html](./DeskStatePanes.dc.html)       | Desktop · 窗格异常    |
 | [DeskStateCoreLost.dc.html](./DeskStateCoreLost.dc.html) | Desktop · 连不上 core |
 
 ### iOS
 
-| 文件 | 画板 |
-| --- | --- |
-| [IOSInbox.dc.html](./IOSInbox.dc.html) | iOS · Inbox |
-| [IOSQuickReply.dc.html](./IOSQuickReply.dc.html) | iOS · 快速回复 |
-| [IOSLockScreen.dc.html](./IOSLockScreen.dc.html) | iOS · 锁屏通知与实时活动 |
-| [IOSTerminal.dc.html](./IOSTerminal.dc.html) | iOS · 终端（可交互：只读 / 接管） |
-| [IOSPaneMap.dc.html](./IOSPaneMap.dc.html) | iOS · 窗格地图 |
-| [IOSCompose.dc.html](./IOSCompose.dc.html) | iOS · 长文本编辑 |
-| [IOSSpaces.dc.html](./IOSSpaces.dc.html) | iOS · Spaces |
-| [IOSSearch.dc.html](./IOSSearch.dc.html) | iOS · 跳转搜索 |
-| [IOSSettings.dc.html](./IOSSettings.dc.html) | iOS · 设置 |
-| [IOSPair.dc.html](./IOSPair.dc.html) | iOS · 扫码登录 |
+| 文件                                             | 画板                              |
+| ------------------------------------------------ | --------------------------------- |
+| [IOSInbox.dc.html](./IOSInbox.dc.html)           | iOS · Inbox                       |
+| [IOSQuickReply.dc.html](./IOSQuickReply.dc.html) | iOS · 快速回复                    |
+| [IOSLockScreen.dc.html](./IOSLockScreen.dc.html) | iOS · 锁屏通知与实时活动          |
+| [IOSTerminal.dc.html](./IOSTerminal.dc.html)     | iOS · 终端（可交互：只读 / 接管） |
+| [IOSPaneMap.dc.html](./IOSPaneMap.dc.html)       | iOS · 窗格地图                    |
+| [IOSCompose.dc.html](./IOSCompose.dc.html)       | iOS · 长文本编辑                  |
+| [IOSSpaces.dc.html](./IOSSpaces.dc.html)         | iOS · Spaces                      |
+| [IOSSearch.dc.html](./IOSSearch.dc.html)         | iOS · 跳转搜索                    |
+| [IOSSettings.dc.html](./IOSSettings.dc.html)     | iOS · 设置                        |
+| [IOSPair.dc.html](./IOSPair.dc.html)             | iOS · 扫码登录                    |
 
 ### iOS 状态
 
-| 文件 | 画板 |
-| --- | --- |
-| [IOSStateEmpty.dc.html](./IOSStateEmpty.dc.html) | 欢迎与登录 |
-| [IOSStateNoMachine.dc.html](./IOSStateNoMachine.dc.html) | 还没有电脑 |
-| [IOSStateApproval.dc.html](./IOSStateApproval.dc.html) | 等待批准 |
-| [IOSStateReconnect.dc.html](./IOSStateReconnect.dc.html) | 断线重连 |
+| 文件                                                         | 画板         |
+| ------------------------------------------------------------ | ------------ |
+| [IOSStateEmpty.dc.html](./IOSStateEmpty.dc.html)             | 欢迎与登录   |
+| [IOSStateNoMachine.dc.html](./IOSStateNoMachine.dc.html)     | 还没有电脑   |
+| [IOSStateApproval.dc.html](./IOSStateApproval.dc.html)       | 等待批准     |
+| [IOSStateReconnect.dc.html](./IOSStateReconnect.dc.html)     | 断线重连     |
 | [IOSStateLostControl.dc.html](./IOSStateLostControl.dc.html) | 控制权被接走 |
-| [IOSStateStale.dc.html](./IOSStateStale.dc.html) | 过期提醒 |
-| [IOSStateOffline.dc.html](./IOSStateOffline.dc.html) | 机器离线 |
+| [IOSStateStale.dc.html](./IOSStateStale.dc.html)             | 过期提醒     |
+| [IOSStateOffline.dc.html](./IOSStateOffline.dc.html)         | 机器离线     |
 
 ### iPad / Android
 
-| 文件 | 画板 |
-| --- | --- |
-| [IPadSplit.dc.html](./IPadSplit.dc.html) | iPad · 双栏 |
+| 文件                                           | 画板            |
+| ---------------------------------------------- | --------------- |
+| [IPadSplit.dc.html](./IPadSplit.dc.html)       | iPad · 双栏     |
 | [AndroidInbox.dc.html](./AndroidInbox.dc.html) | Android · Inbox |
 
 ## 尚未覆盖

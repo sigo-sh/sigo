@@ -13,13 +13,13 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 仓库没有独立的单元测试层。`tooling/tests/` 下是 Playwright 套件（`*.spec.ts`），另有 `boundaries.test.mjs` 用 `node --test` 检查包边界，挂在 `pnpm lint`；最低的协议层是 Unix socket 夹具。
 
-| 层 | 入口 | 适合抓 | 不能证明 |
-|---|---|---|---|
-| 协议夹具 | `tooling/tests/*.spec.ts` 内的 `createServer` / `startCore` 夹具分支、`notifications.spec.ts` 内联 socket | 邀请单次、API 鉴权、布局版本冲突、通知去重、中继密文与重放拒绝、UI 状态流转 | hc 线协议兼容、真实 PTY 字节和尺寸 |
-| 浏览器 | Playwright `page` + `runCompanion` + 协议夹具 | 跨 UI↔网络边界的用户旅程、DOM 角色、canvas 画面、输入法、断线恢复 | 生产 core 的实际行为 |
-| 真实 core | 同一套 Playwright 用例 + `HERDBEAT_TEST_HC` | hc `hello` / `terminal.attach` / `doc.*` 兼容、真实 PTY、接管、CLI 直连、通知状态 | 真机、外部中继和推送服务 |
-| 桌面 | `_electron` + 真实 core（`HERDBEAT_TEST_DESKTOP=1`） | Electron 桥、离线发现、窗口生命周期、桌面键盘路径 | 无图形会话时不可执行 |
-| 真机 | 无自动化入口，按 README 手工验收 | iOS/Android 触摸、输入法、旋转、读屏 | 不在 CI 覆盖范围 |
+| 层        | 入口                                                                                                      | 适合抓                                                                            | 不能证明                           |
+| --------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
+| 协议夹具  | `tooling/tests/*.spec.ts` 内的 `createServer` / `startCore` 夹具分支、`notifications.spec.ts` 内联 socket | 邀请单次、API 鉴权、布局版本冲突、通知去重、中继密文与重放拒绝、UI 状态流转       | hc 线协议兼容、真实 PTY 字节和尺寸 |
+| 浏览器    | Playwright `page` + `runCompanion` + 协议夹具                                                             | 跨 UI↔网络边界的用户旅程、DOM 角色、canvas 画面、输入法、断线恢复                 | 生产 core 的实际行为               |
+| 真实 core | 同一套 Playwright 用例 + `HERDBEAT_TEST_HC`                                                               | hc `hello` / `terminal.attach` / `doc.*` 兼容、真实 PTY、接管、CLI 直连、通知状态 | 真机、外部中继和推送服务           |
+| 桌面      | `_electron` + 真实 core（`HERDBEAT_TEST_DESKTOP=1`）                                                      | Electron 桥、离线发现、窗口生命周期、桌面键盘路径                                 | 无图形会话时不可执行               |
+| 真机      | 无自动化入口，按 README 手工验收                                                                          | iOS/Android 触摸、输入法、旋转、读屏                                              | 不在 CI 覆盖范围                   |
 
 选择顺序：
 

@@ -2,13 +2,13 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
+import { BackButton } from "./patterns/back-button/BackButton";
 import { InfoSheet } from "./patterns/info-sheet/InfoSheet";
 import { LoadMoreButton } from "./patterns/load-more-button/LoadMoreButton";
 import { SettingsGroup } from "./patterns/settings-group/SettingsGroup";
 import { SettingsRow } from "./patterns/settings-row/SettingsRow";
 import { SheetHeader } from "./patterns/sheet-header/SheetHeader";
 import { SkeletonList } from "./patterns/skeleton-list/SkeletonList";
-import { BackButton } from "./patterns/back-button/BackButton";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -103,9 +103,9 @@ describe("列表 / 释义 / 顶栏", () => {
     await act(async () => renderer.unmount());
 
     const next = render(<LoadMoreButton remaining={12} onPress={() => undefined} />);
-    expect(
-      next.container.queryAll((element) => element.type === "Text")[0]?.props.children,
-    ).toBe("加载更多 · 剩余 12 条");
+    expect(next.container.queryAll((element) => element.type === "Text")[0]?.props.children).toBe(
+      "加载更多 · 剩余 12 条",
+    );
     await act(async () => next.unmount());
   });
 

@@ -1,3 +1,4 @@
+import { absent, type ModeValues } from "./modes.js";
 /**
  * 语义层：语义 token × mode。token 名 = web 的 CSS 变量名 `--<name>`，
  * mobile 同名的 camelCase 键由生成器机械投影。
@@ -19,7 +20,6 @@ import {
   WEB_DARK_SURFACES as WD,
   WEB_FILLS,
 } from "./primitives.js";
-import { absent, type ModeValues } from "./modes.js";
 
 export interface ColorToken {
   /** 用途说明（英文），随生成产物进入设计系统清单。 */
@@ -129,21 +129,11 @@ export const COLOR_TOKENS = {
   },
   destructive: {
     usage: "Destructive actions and error states.",
-    values: all(
-      STATUS.destructive.dark,
-      STATUS.destructive.light,
-      "#ff6369",
-      "#c62a2f",
-    ),
+    values: all(STATUS.destructive.dark, STATUS.destructive.light, "#ff6369", "#c62a2f"),
   },
   "destructive-foreground": {
     usage: "Text on destructive fills.",
-    values: all(
-      oklchLiteral("0.198 0.01 285.46"),
-      neutral(1),
-      "#0f0f14",
-      "#ffffff",
-    ),
+    values: all(oklchLiteral("0.198 0.01 285.46"), neutral(1), "#0f0f14", "#ffffff"),
   },
   border: {
     usage: "Standard hairline borders and dividers.",
@@ -287,12 +277,7 @@ export const COLOR_TOKENS = {
   },
   "overlay-ring": {
     usage: "Outer hairline of a floating surface, translucent over any backdrop.",
-    values: all(
-      foregroundWash(9),
-      ref("border"),
-      "rgba(255,255,255,0.09)",
-      "rgba(31,31,31,0.09)",
-    ),
+    values: all(foregroundWash(9), ref("border"), "rgba(255,255,255,0.09)", "rgba(31,31,31,0.09)"),
   },
   "overlay-border": {
     usage: "Dividers inside an overlay.",
@@ -338,19 +323,13 @@ export const COLOR_TOKENS = {
     values: all(ref("card"), ref("card"), MD.n4, ML.card),
   },
   float: {
-    usage:
-      "Opaque surface for controls floating above content. Web aliases popover.",
+    usage: "Opaque surface for controls floating above content. Web aliases popover.",
     values: all(ref("popover"), ref("popover"), MD.n2, ML.card),
     bridge: false,
   },
   hair: {
     usage: "Translucent hairline divider that reads on any surface.",
-    values: all(
-      foregroundWash(5),
-      foregroundWash(8),
-      "rgba(255,255,255,0.05)",
-      "rgba(0,0,0,0.08)",
-    ),
+    values: all(foregroundWash(5), foregroundWash(8), "rgba(255,255,255,0.05)", "rgba(0,0,0,0.08)"),
   },
   "text-3": {
     usage: "Tertiary text, derived from muted-foreground. Never for essential information.",

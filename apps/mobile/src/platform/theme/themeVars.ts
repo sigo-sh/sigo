@@ -1,5 +1,5 @@
-import { generatedThemeClassTokens } from "./palette.generated";
 import type { ThemePalette } from "./palette";
+import { generatedThemeClassTokens } from "./palette.generated";
 
 /** className token → NativeWind CSS 变量名。 */
 export function themeVarName(token: string): string {
@@ -12,9 +12,7 @@ export function themeVarName(token: string): string {
  */
 function encodeVarValue(value: string): string {
   if (!value.startsWith("#")) return value;
-  return [1, 3, 5]
-    .map((index) => parseInt(value.slice(index, index + 2), 16))
-    .join(" ");
+  return [1, 3, 5].map((index) => parseInt(value.slice(index, index + 2), 16)).join(" ");
 }
 
 export function toThemeVars(palette: ThemePalette): Record<string, string> {

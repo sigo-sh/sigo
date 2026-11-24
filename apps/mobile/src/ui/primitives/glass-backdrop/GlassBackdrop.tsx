@@ -10,8 +10,7 @@ interface GlassBackdropProps {
 }
 
 export function GlassBackdrop({ shape }: GlassBackdropProps) {
-  const borderRadius =
-    typeof shape === "string" ? 999 : Math.max(0, shape.cornerRadius);
+  const borderRadius = typeof shape === "string" ? 999 : Math.max(0, shape.cornerRadius);
   return (
     <View
       pointerEvents="none"

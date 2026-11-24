@@ -36,7 +36,9 @@ export function EmptyState({ icon, title, text, action, testID }: EmptyStateProp
           {title}
         </Text>
       )}
-      <Text className={`${title === undefined ? "mt-3" : "mt-2"} text-center text-body leading-5 text-muted-foreground`}>
+      <Text
+        className={`${title === undefined ? "mt-3" : "mt-2"} text-center text-body leading-5 text-muted-foreground`}
+      >
         {text}
       </Text>
       {action !== undefined && (

@@ -1,11 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   layoutReceiptSchema,
   layoutSnapshotSchema,
   type LayoutIntent,
   type LayoutSnapshot,
 } from "@herdbeat/layout/contract";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
+
 import { api, workbenchProof } from "./environment-api.js";
 
 export function useLayout(environmentId: string, coreId: string) {
@@ -35,13 +36,7 @@ export function useLayout(environmentId: string, coreId: string) {
   }
 
   const edit = useMutation({
-    mutationFn: async ({
-      intent,
-      version,
-    }: {
-      intent: LayoutIntent;
-      version: number;
-    }) => {
+    mutationFn: async ({ intent, version }: { intent: LayoutIntent; version: number }) => {
       let expected = version;
       for (let attempt = 0; attempt < 5; attempt++) {
         const proof = await workbenchProof("layout-edit");
@@ -53,11 +48,8 @@ export function useLayout(environmentId: string, coreId: string) {
             .json();
           return layoutReceiptSchema.parse(reply);
         } catch (error) {
-          if (!(error instanceof HTTPError) || error.response.status !== 409)
-            throw error;
-          const snapshot = layoutSnapshotSchema.parse(
-            await error.response.json(),
-          );
+          if (!(error instanceof HTTPError) || error.response.status !== 409) throw error;
+          const snapshot = layoutSnapshotSchema.parse(await error.response.json());
           expected = snapshot.version;
         }
       }

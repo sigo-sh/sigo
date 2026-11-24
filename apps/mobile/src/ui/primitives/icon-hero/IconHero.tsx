@@ -119,7 +119,7 @@ export function IconHero({
       {meta !== undefined && <View className={title === undefined ? "" : "mt-3"}>{meta}</View>}
       {children !== undefined && (
         <Text
-          className={`font-normal text-body leading-5 text-muted-foreground ${textAlign} ${bodyGapOf(sizeStyle.bodyGap, title !== undefined, meta !== undefined)}`}
+          className={`text-body font-normal leading-5 text-muted-foreground ${textAlign} ${bodyGapOf(sizeStyle.bodyGap, title !== undefined, meta !== undefined)}`}
         >
           {children}
         </Text>

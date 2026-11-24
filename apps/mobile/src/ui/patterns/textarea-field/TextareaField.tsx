@@ -54,8 +54,8 @@ export function TextareaField({
       // 可点区跟视觉灰盒同高
       className={
         variant === "grouped"
-          ? "min-h-[110px] max-h-48 text-body text-foreground"
-          : "min-h-28 max-h-48 text-body text-foreground"
+          ? "max-h-48 min-h-[110px] text-body text-foreground"
+          : "max-h-48 min-h-28 text-body text-foreground"
       }
     />
   );
@@ -74,9 +74,7 @@ export function TextareaField({
           )}
         </View>
         {footer !== undefined && (
-          <Text className="mt-[7px] px-4 text-label text-text-3">
-            {footer}
-          </Text>
+          <Text className="mt-[7px] px-4 text-label text-text-3">{footer}</Text>
         )}
       </View>
     );

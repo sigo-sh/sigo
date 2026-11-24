@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { trustedDevicesSchema } from "@herdbeat/access/contract";
 import { terminalDirectorySchema } from "@herdbeat/terminals/contract";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
-import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.js";
+
 import { desktopWorkbench } from "./desktop-workbench.js";
+import { getOrCreateDeviceKey, loadDeviceKey } from "./device-key.js";
 import { api, proveDevice } from "./environment-api.js";
 
 export function useEnvironment(view: "terminals" | "devices") {
@@ -16,27 +17,21 @@ export function useEnvironment(view: "terminals" | "devices") {
       if (desktopWorkbench)
         return {
           kind: "directory",
-          directory: terminalDirectorySchema.parse(
-            await desktopWorkbench.discover(),
-          ),
+          directory: terminalDirectorySchema.parse(await desktopWorkbench.discover()),
         } as const;
       const key = await loadDeviceKey();
       if (!key) return { kind: "unpaired" } as const;
       try {
         if (view === "devices") {
           const proof = await proveDevice("devices", key, signal);
-          const reply = await api
-            .post("/api/devices", { json: proof, signal })
-            .json();
+          const reply = await api.post("/api/devices", { json: proof, signal }).json();
           return {
             kind: "devices",
             devices: trustedDevicesSchema.parse(reply),
           } as const;
         }
         const proof = await proveDevice("directory", key, signal);
-        const reply = await api
-          .post("/api/terminals", { json: proof, signal })
-          .json();
+        const reply = await api.post("/api/terminals", { json: proof, signal }).json();
         return {
           kind: "directory",
           directory: terminalDirectorySchema.parse(reply),

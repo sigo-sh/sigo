@@ -5,6 +5,7 @@
  */
 import { useId, useRef, useState, type ReactNode, type RefCallback } from "react";
 
+import { Field, FieldError, FieldLabel } from "./field.js";
 import {
   fieldShellVariants,
   FLOATING_FIELD_INPUT_CLASS,
@@ -23,7 +24,6 @@ import {
   type NumberInputRejection,
 } from "./lib/number-input.js";
 import { cn } from "./lib/utils.js";
-import { Field, FieldError, FieldLabel } from "./field.js";
 
 export interface NumberFieldProps extends FieldShellVariants {
   readonly label: string;
@@ -143,7 +143,7 @@ export function NumberField({
       className={cn(
         floating
           ? FLOATING_FIELD_INPUT_CLASS
-          : "text-body h-full w-full min-w-0 flex-1 border-none bg-transparent font-mono outline-none",
+          : "h-full w-full min-w-0 flex-1 border-none bg-transparent font-mono text-body outline-none",
         "placeholder:text-muted-foreground",
         floating && !floated && "placeholder:text-transparent",
         inline && "text-right",
@@ -198,7 +198,7 @@ export function NumberField({
       {!inline && !floating && (
         <FieldLabel
           htmlFor={inputId}
-          className={cn(labelHidden && "sr-only", size === "lg" && "text-label mb-1 font-semibold")}
+          className={cn(labelHidden && "sr-only", size === "lg" && "mb-1 text-label font-semibold")}
         >
           <LabelText label={label} tooltip={labelTooltip} />
         </FieldLabel>
@@ -218,7 +218,7 @@ export function NumberField({
           <FieldLabel
             htmlFor={inputId}
             className={cn(
-              "text-muted-foreground text-label min-w-0 shrink truncate",
+              "min-w-0 shrink truncate text-label text-muted-foreground",
               labelHidden && "sr-only",
             )}
             title={label}
@@ -249,7 +249,7 @@ export function NumberField({
             type="button"
             data-testid={testid ? `${testid}-clear` : undefined}
             aria-label={clearLabel}
-            className="text-muted-foreground hover:text-foreground text-label shrink-0 transition-colors"
+            className="shrink-0 text-label text-muted-foreground transition-colors hover:text-foreground"
             // 抢在 input blur 前触发，避免 blur 的 correct 复活已清空的值。
             onMouseDown={(e) => {
               e.preventDefault();
@@ -274,5 +274,5 @@ export function NumberField({
 
 /** 后缀分隔竖线。 */
 export function SuffixDivider() {
-  return <span className="bg-input h-4 w-px" />;
+  return <span className="h-4 w-px bg-input" />;
 }

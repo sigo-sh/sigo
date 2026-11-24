@@ -78,9 +78,7 @@ function byTestID(container: TestInstance, testID: string): TestInstance {
 
 function render(value: number, onChange = vi.fn()) {
   const renderer = createRoot();
-  act(() =>
-    renderer.render(<PercentSlider value={value} onChange={onChange} />),
-  );
+  act(() => renderer.render(<PercentSlider value={value} onChange={onChange} />));
   act(() =>
     byTestID(renderer.container, "percent-slider-track").props.onLayout({
       nativeEvent: { layout: { width: 200 } },
@@ -111,9 +109,11 @@ describe("PercentSlider", () => {
     expect(byTestID(renderer.container, "percent-slider-track").props.accessibilityRole).toBe(
       "adjustable",
     );
-    expect(
-      byTestID(renderer.container, "percent-slider-track").props.accessibilityValue,
-    ).toEqual({ min: 0, max: 100, now: 40 });
+    expect(byTestID(renderer.container, "percent-slider-track").props.accessibilityValue).toEqual({
+      min: 0,
+      max: 100,
+      now: 40,
+    });
     await act(async () => renderer.unmount());
   });
 

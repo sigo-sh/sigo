@@ -1,3 +1,8 @@
+import {
+  TrueSheet,
+  type PositionChangeEvent,
+  type TrueSheetProps,
+} from "@lodev09/react-native-true-sheet";
 // 功能自持的原生 bottom sheet（双端 TrueSheet 4.0.1）。
 //
 // 用法：功能组件 `const sheet = useSheet<T>()`，在同一处声明 `<Sheet controller={sheet}>…</Sheet>`，
@@ -18,11 +23,6 @@ import {
 } from "react";
 import { Platform, View, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  TrueSheet,
-  type PositionChangeEvent,
-  type TrueSheetProps,
-} from "@lodev09/react-native-true-sheet";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors";
 import { supportsLiquidGlass } from "../../foundation/liquidGlass";

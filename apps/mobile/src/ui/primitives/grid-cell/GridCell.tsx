@@ -40,7 +40,7 @@ export function GridCell({
   const body = (
     <>
       <View className={`flex-row items-center gap-1 ${right ? "justify-end" : ""}`}>
-        <Text className="font-normal text-label text-text-3">{label}</Text>
+        <Text className="text-label font-normal text-text-3">{label}</Text>
         {labelTrailing}
       </View>
       <View className={`mt-px flex-row items-center gap-1 ${right ? "justify-end" : ""}`}>

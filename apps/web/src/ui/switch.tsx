@@ -1,5 +1,5 @@
-import * as React from "react";
 import { Switch as SwitchPrimitive } from "radix-ui";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
@@ -54,20 +54,20 @@ const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, S
           data-slot="switch"
           data-variant="segmented"
           className={cn(
-            "group bg-fill rounded-control inline-flex h-5 w-10 shrink-0 cursor-pointer items-center p-0.5 transition-colors outline-none",
+            "group inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-control bg-fill p-0.5 transition-colors outline-none",
             "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
             className,
           )}
           {...switchProps}
         >
           <span
-            className="group-data-[state=checked]:text-foreground group-data-[state=unchecked]:bg-primary group-data-[state=unchecked]:text-primary-foreground rounded-control text-label flex h-4 w-[18px] items-center justify-center transition-colors duration-200"
+            className="flex h-4 w-[18px] items-center justify-center rounded-control text-label transition-colors duration-200 group-data-[state=checked]:text-foreground group-data-[state=unchecked]:bg-primary group-data-[state=unchecked]:text-primary-foreground"
             aria-hidden
           >
             {options[0]}
           </span>
           <span
-            className="group-data-[state=checked]:bg-primary group-data-[state=checked]:text-primary-foreground group-data-[state=unchecked]:text-foreground rounded-control text-caption flex h-4 w-[18px] items-center justify-center transition-colors duration-200"
+            className="flex h-4 w-[18px] items-center justify-center rounded-control text-caption transition-colors duration-200 group-data-[state=checked]:bg-primary group-data-[state=checked]:text-primary-foreground group-data-[state=unchecked]:text-foreground"
             aria-hidden
           >
             {options[1]}
@@ -94,7 +94,7 @@ const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, S
         className={cn(
           "peer inline-flex shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 outline-none",
           "bg-switch-track-off",
-          "focus-visible:ring-ring focus-visible:ring-4",
+          "focus-visible:ring-4 focus-visible:ring-ring",
           "data-[state=checked]:bg-switch-track-on",
           "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
           track,
@@ -105,7 +105,7 @@ const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, S
         <SwitchPrimitive.Thumb
           data-slot="switch-thumb"
           className={cn(
-            "bg-switch-thumb-off data-[state=checked]:bg-primary-foreground pointer-events-none block rounded-full transition-transform duration-200 data-[state=unchecked]:translate-x-0",
+            "pointer-events-none block rounded-full bg-switch-thumb-off transition-transform duration-200 data-[state=checked]:bg-primary-foreground data-[state=unchecked]:translate-x-0",
             thumb,
           )}
         />
@@ -121,7 +121,7 @@ const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, S
           <label
             htmlFor={switchId}
             className={cn(
-              "text-foreground cursor-pointer font-medium",
+              "cursor-pointer font-medium text-foreground",
               size === "sm" ? "text-label leading-[18px]" : "text-body leading-[22px]",
             )}
           >

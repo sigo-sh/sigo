@@ -2,17 +2,9 @@
 /* eslint-disable react-hooks/refs -- ref 只在 layout effect 和手势事件回调内读取。 */
 import { useEffect, useRef } from "react";
 import { Gesture } from "react-native-gesture-handler";
-import {
-  runOnJS,
-  useSharedValue,
-  type SharedValue,
-} from "react-native-reanimated";
+import { runOnJS, useSharedValue, type SharedValue } from "react-native-reanimated";
 
-import {
-  clampPercent,
-  positionToPercent,
-  snapToNotch,
-} from "./percentSliderMath";
+import { clampPercent, positionToPercent, snapToNotch } from "./percentSliderMath";
 
 interface PercentSliderInteractionInput {
   readonly value: number;
@@ -64,8 +56,7 @@ export function usePercentSliderInteraction({
   }, [value, interactionIdentity, externalPercent, visualPercent, isDragging]);
 
   const commitPercent = (percent: number) => {
-    if (callbackRef.current(percent) === false)
-      visualPercent.value = externalPercent.value;
+    if (callbackRef.current(percent) === false) visualPercent.value = externalPercent.value;
   };
 
   const selectPercent = (percent: number) => {

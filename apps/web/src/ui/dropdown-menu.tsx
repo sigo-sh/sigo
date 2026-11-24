@@ -1,8 +1,8 @@
 "use client";
 
-import * as React from "react";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive, Slot } from "radix-ui";
+import * as React from "react";
 
 import {
   OVERLAY_ANIMATION_CLASS,
@@ -96,7 +96,7 @@ function DropdownMenuItem({
       className={cn(
         OVERLAY_ITEM_CLASS,
         selectable && OVERLAY_CHECK_ITEM_CLASS,
-        "data-[selected]:[&_svg:not([class*='text-'])]:text-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! data-[inset]:pl-8 [&_svg:not([class*='size-'])]:size-5",
+        "data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive [&_svg:not([class*='size-'])]:size-5 data-[selected]:[&_svg:not([class*='text-'])]:text-foreground data-[variant=destructive]:*:[svg]:text-destructive!",
         className,
       )}
       {...props}
@@ -144,7 +144,7 @@ function DropdownMenuCheckboxItem({
       ) : (
         <span className="pointer-events-none absolute left-2 flex size-4 items-center justify-center">
           <DropdownMenuPrimitive.ItemIndicator>
-            <CheckIcon className="text-foreground size-4" />
+            <CheckIcon className="size-4 text-foreground" />
           </DropdownMenuPrimitive.ItemIndicator>
         </span>
       )}
@@ -191,7 +191,7 @@ function DropdownMenuLabel({
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
-      className={cn(OVERLAY_LABEL_CLASS, "text-muted-foreground text-body", className)}
+      className={cn(OVERLAY_LABEL_CLASS, "text-body text-muted-foreground", className)}
       {...props}
     />
   );
@@ -214,7 +214,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={cn("text-muted-foreground text-label ml-auto tracking-widest", className)}
+      className={cn("ml-auto text-label tracking-widest text-muted-foreground", className)}
       {...props}
     />
   );
@@ -238,7 +238,7 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       className={cn(
         OVERLAY_SUB_TRIGGER_CLASS,
-        "data-[state=open]:[&_svg:not([class*='text-'])]:text-foreground data-[inset]:pl-8 [&_svg:not([class*='size-'])]:size-5",
+        "data-[inset]:pl-8 [&_svg:not([class*='size-'])]:size-5 data-[state=open]:[&_svg:not([class*='text-'])]:text-foreground",
         className,
       )}
       {...props}

@@ -56,10 +56,7 @@ export function SearchField({
   const colors = useThemeColors();
 
   // gap 与内距恒定：清除键出现只该占掉输入的宽度，不该让放大镜与文字横向跳。
-  const box = [
-    "flex-row items-center gap-[9px] bg-fill-2 px-[13px]",
-    className,
-  ]
+  const box = ["flex-row items-center gap-[9px] bg-fill-2 px-[13px]", className]
     .filter(Boolean)
     .join(" ");
 

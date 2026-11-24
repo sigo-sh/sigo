@@ -7,10 +7,10 @@ import { ChatComposer } from "./chat-composer/ChatComposer";
 import { Bubble } from "./chat/Bubble";
 import { CardSlot, ChatCardRegistryProvider } from "./chat/CardSlot";
 import { ChatSurface } from "./chat/ChatSurface";
+import type { ChatMessageView } from "./chat/chatTypes";
 import { DateDivider } from "./chat/DateDivider";
 import { firstEmojiOf, MessageActions } from "./chat/MessageActions";
 import { MessageRow } from "./chat/MessageRow";
-import type { ChatMessageView } from "./chat/chatTypes";
 import { ReactionBar } from "./chat/ReactionBar";
 import { ReplyPreview, ReplyQuote } from "./chat/ReplyPreview";
 import { RichText } from "./chat/RichText";
@@ -24,13 +24,7 @@ vi.mock("react-native-reanimated", () => ({
   useAnimatedStyle: (read: () => object) => ({ read }),
 }));
 vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
-  default: function Swipeable({
-    children,
-    testID,
-  }: {
-    children: ReactElement;
-    testID?: string;
-  }) {
+  default: function Swipeable({ children, testID }: { children: ReactElement; testID?: string }) {
     return createElement("Swipeable", { testID }, children);
   },
 }));
@@ -120,7 +114,10 @@ describe("Bubble / ChatSurface", () => {
 describe("DateDivider", () => {
   it("按 now 显示今天", () => {
     const renderer = render(
-      <DateDivider mark={{ messageId: "m1", iso: "2026-11-24T09:00:00+08:00", withDay: true }} now={NOW} />,
+      <DateDivider
+        mark={{ messageId: "m1", iso: "2026-11-24T09:00:00+08:00", withDay: true }}
+        now={NOW}
+      />,
     );
     expect(textOf(byTestID(renderer, "chat-date-divider"))).toBe("今天");
   });
@@ -143,7 +140,11 @@ describe("ReactionBar", () => {
     expect(onReact).toHaveBeenCalledWith("👍");
 
     const readOnly = render(
-      <ReactionBar reactions={[{ emoji: "👍", count: 2, mine: false }]} readOnly onReact={vi.fn()} />,
+      <ReactionBar
+        reactions={[{ emoji: "👍", count: 2, mine: false }]}
+        readOnly
+        onReact={vi.fn()}
+      />,
     );
     expect(byTestID(readOnly, "chat-reaction-👍").props.disabled).toBe(true);
   });
@@ -152,9 +153,7 @@ describe("ReactionBar", () => {
 describe("TriggerPicker", () => {
   it("加载态 / 空态 / 选项点按与选中标记", () => {
     const onPick = vi.fn();
-    const loading = render(
-      <TriggerPicker testID="picker" options={[]} loading onPick={onPick} />,
-    );
+    const loading = render(<TriggerPicker testID="picker" options={[]} loading onPick={onPick} />);
     expect(textOf(byTestID(loading, "picker-loading"))).toBe("加载中…");
 
     const empty = render(
@@ -186,9 +185,7 @@ describe("ReplyPreview / ReplyQuote", () => {
 
   it("回复条显示作者与摘录，取消回调", () => {
     const onCancel = vi.fn();
-    const renderer = render(
-      <ReplyPreview authorName="Alice" excerpt="你好" onCancel={onCancel} />,
-    );
+    const renderer = render(<ReplyPreview authorName="Alice" excerpt="你好" onCancel={onCancel} />);
     expect(textOf(byTestID(renderer, "chat-reply-preview"))).toContain("回复 Alice：你好");
     act(() => (byTestID(renderer, "chat-reply-cancel").props.onPress as () => void)());
     expect(onCancel).toHaveBeenCalledTimes(1);
@@ -413,9 +410,7 @@ describe("CardSlot", () => {
       <ChatCardRegistryProvider
         registry={{
           renderers: {
-            "terminal/info": (payload) => (
-              <Text testID="card-info">{JSON.stringify(payload)}</Text>
-            ),
+            "terminal/info": (payload) => <Text testID="card-info">{JSON.stringify(payload)}</Text>,
           },
           fallback: (kind) => <Text testID="card-fallback">{kind}</Text>,
         }}
@@ -428,7 +423,9 @@ describe("CardSlot", () => {
     expect(textOf(byTestID(renderer, "card-fallback"))).toBe("other/kind");
 
     const bare = render(<CardSlot kind="other/kind" payload={null} />);
-    expect(bare.container.queryAll((element) => element.props.testID === "card-fallback")).toHaveLength(0);
+    expect(
+      bare.container.queryAll((element) => element.props.testID === "card-fallback"),
+    ).toHaveLength(0);
   });
 });
 
@@ -503,9 +500,7 @@ describe("MessageRow", () => {
       />,
     );
     expect(
-      hidden.container.queryAll((element) =>
-        element.children.includes("此消息正在审核中。"),
-      ),
+      hidden.container.queryAll((element) => element.children.includes("此消息正在审核中。")),
     ).toHaveLength(1);
   });
 });

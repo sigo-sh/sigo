@@ -1,6 +1,6 @@
-import * as React from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { Accordion as AccordionPrimitive } from "radix-ui";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
@@ -21,7 +21,7 @@ function AccordionItem({
   return (
     <AccordionPrimitive.Item
       data-slot="accordion-item"
-      className={cn("bg-background rounded-control p-4", className)}
+      className={cn("rounded-control bg-background p-4", className)}
       {...props}
     />
   );
@@ -37,13 +37,13 @@ function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "text-foreground text-title flex flex-1 cursor-pointer items-center justify-between gap-4 text-left font-medium transition-all outline-none disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180",
+          "flex flex-1 cursor-pointer items-center justify-between gap-4 text-left text-title font-medium text-foreground transition-all outline-none disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180",
           className,
         )}
         {...props}
       >
         {children}
-        <ChevronDownIcon className="text-foreground pointer-events-none size-5 shrink-0 transition-transform duration-200" />
+        <ChevronDownIcon className="pointer-events-none size-5 shrink-0 text-foreground transition-transform duration-200" />
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
   );
@@ -57,10 +57,10 @@ function AccordionContent({
   return (
     <AccordionPrimitive.Content
       data-slot="accordion-content"
-      className="data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down text-body overflow-hidden"
+      className="overflow-hidden text-body data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down"
       {...props}
     >
-      <div className={cn("text-muted-foreground max-w-[800px] pt-3", className)}>{children}</div>
+      <div className={cn("max-w-[800px] pt-3 text-muted-foreground", className)}>{children}</div>
     </AccordionPrimitive.Content>
   );
 }

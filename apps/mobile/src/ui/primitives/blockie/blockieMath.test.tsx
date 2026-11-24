@@ -8,9 +8,7 @@ const ADDR_B = "0x7fea1234567890abcdef1234567890abcdef1234";
 describe("computeBlockie", () => {
   it("确定性：同地址 → 同 cells / 同色；不同地址不同结果", () => {
     expect(computeBlockie(ADDR_A)).toEqual(computeBlockie(ADDR_A));
-    expect(JSON.stringify(computeBlockie(ADDR_A))).not.toBe(
-      JSON.stringify(computeBlockie(ADDR_B)),
-    );
+    expect(JSON.stringify(computeBlockie(ADDR_A))).not.toBe(JSON.stringify(computeBlockie(ADDR_B)));
   });
 
   it("cells = 25 个布尔且左右镜像对称", () => {

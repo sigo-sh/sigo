@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { generatedPalettes, generatedThemeClassTokens } from "./palette.generated";
 import { paletteFor, type ThemePalette } from "./palette";
+import { generatedPalettes, generatedThemeClassTokens } from "./palette.generated";
 import { toThemeVars } from "./themeVars";
 
 test("两档调色板 token 一一对应", () => {
   const darkKeys = Object.keys(generatedPalettes.dark).sort();
   const lightKeys = Object.keys(generatedPalettes.light).sort();
   assert.deepEqual(lightKeys, darkKeys);
-  assert.deepEqual(
-    generatedThemeClassTokens.map(({ key }) => key).sort(),
-    darkKeys,
-  );
+  assert.deepEqual(generatedThemeClassTokens.map(({ key }) => key).sort(), darkKeys);
 });
 
 test("dark / light 走同一份生成产物", () => {

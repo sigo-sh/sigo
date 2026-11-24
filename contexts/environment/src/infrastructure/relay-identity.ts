@@ -1,18 +1,13 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+
 import { encodeEnvironmentKey } from "@herdbeat/relay-tunnel";
 
 const algorithm = { name: "ECDSA", namedCurve: "P-256" };
 
 export async function loadRelayIdentity(directory: string) {
-  const generated = await crypto.subtle.generateKey(algorithm, true, [
-    "sign",
-    "verify",
-  ]);
-  const privateKey = await crypto.subtle.exportKey(
-    "pkcs8",
-    generated.privateKey,
-  );
+  const generated = await crypto.subtle.generateKey(algorithm, true, ["sign", "verify"]);
+  const privateKey = await crypto.subtle.exportKey("pkcs8", generated.privateKey);
   const publicKey = await crypto.subtle.exportKey("raw", generated.publicKey);
   const database = new DatabaseSync(join(directory, "environment.sqlite"));
   try {
@@ -23,19 +18,14 @@ export async function loadRelayIdentity(directory: string) {
         secret BLOB NOT NULL, public TEXT NOT NULL
       );
     `);
-    const key = database.prepare(
-      "SELECT secret, public FROM relay_identity WHERE singleton = 1",
-    );
+    const key = database.prepare("SELECT secret, public FROM relay_identity WHERE singleton = 1");
     if (!key.get()) {
       database
         .prepare("INSERT OR IGNORE INTO relay_identity VALUES (1, ?, ?)")
         .run(new Uint8Array(privateKey), encodeEnvironmentKey(publicKey));
     }
     const entry = key.get();
-    if (
-      !(entry?.secret instanceof Uint8Array) ||
-      typeof entry.public !== "string"
-    )
+    if (!(entry?.secret instanceof Uint8Array) || typeof entry.public !== "string")
       throw new Error("Relay identity unavailable.");
     return {
       publicKey: entry.public,

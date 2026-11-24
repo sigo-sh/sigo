@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 
-import { Button } from "./button.js";
 import { ButtonGroup, ButtonGroupSeparator, ButtonGroupText } from "./button-group.js";
+import { Button } from "./button.js";
 import { Kbd, KbdGroup } from "./kbd.js";
 import { Separator } from "./separator.js";
 

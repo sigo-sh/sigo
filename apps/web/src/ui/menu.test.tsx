@@ -25,13 +25,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "./dropdown-menu.js";
-import {
-  Menubar,
-  MenubarContent,
-  MenubarItem,
-  MenubarMenu,
-  MenubarTrigger,
-} from "./menubar.js";
+import { Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarTrigger } from "./menubar.js";
 
 describe("DropdownMenu", () => {
   test("触发器打开菜单，点条目执行后关闭", async () => {
@@ -95,9 +89,10 @@ describe("DropdownMenu", () => {
     );
     await user.click(screen.getByRole("button", { name: "View" }));
 
-    expect(
-      await screen.findByRole("menuitemcheckbox", { name: "Show finished" }),
-    ).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByRole("menuitemcheckbox", { name: "Show finished" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(screen.getByRole("menuitemradio", { name: "Sidebar left" })).toHaveAttribute(
       "aria-checked",
       "true",

@@ -1,5 +1,5 @@
-import * as React from "react";
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
+import * as React from "react";
 
 function Collapsible({ ...props }: React.ComponentProps<typeof CollapsiblePrimitive.Root>) {
   return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />;

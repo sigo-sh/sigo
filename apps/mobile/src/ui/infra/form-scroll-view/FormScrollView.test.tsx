@@ -14,9 +14,7 @@ vi.mock("react-native", () => ({ Platform: platform, ScrollView: "ScrollView" })
 function render(node: ReactElement): TestInstance {
   const renderer = createRoot();
   act(() => renderer.render(node));
-  const [scrollView] = renderer.container.queryAll(
-    (element) => element.type === "ScrollView",
-  );
+  const [scrollView] = renderer.container.queryAll((element) => element.type === "ScrollView");
   if (scrollView === undefined) throw new Error("Missing ScrollView");
   return scrollView;
 }
@@ -43,11 +41,7 @@ describe("FormScrollView", () => {
 
   it("bottomOffset 保留公开契约但不透传给 ScrollView；className / contentContainerClassName 原样传", () => {
     const scroll = render(
-      <FormScrollView
-        bottomOffset={64}
-        className="flex-1"
-        contentContainerClassName="p-4 gap-3"
-      />,
+      <FormScrollView bottomOffset={64} className="flex-1" contentContainerClassName="p-4 gap-3" />,
     );
     expect(scroll.props.bottomOffset).toBeUndefined();
     expect(scroll.props.className).toBe("flex-1");

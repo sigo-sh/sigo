@@ -2,6 +2,7 @@ import { act, useEffect, type ComponentType, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useConfirmDestructive } from "./infra/confirm-destructive/useConfirmDestructive";
 import {
   publishSheetPresence,
   subscribeSheetIdle,
@@ -9,7 +10,6 @@ import {
   useIsSheetOpen,
   withdrawSheetPresence,
 } from "./infra/sheet-presence/sheetPresence";
-import { useConfirmDestructive } from "./infra/confirm-destructive/useConfirmDestructive";
 
 const mocks = vi.hoisted(() => ({
   platform: { OS: "android" as "android" | "ios" },
@@ -47,11 +47,7 @@ function ConfirmProbe() {
 
 function PresenceProbe() {
   return (
-    <Probe
-      testID="presence"
-      open={useIsSheetOpen()}
-      occluding={useIsSheetOccludingScreen()}
-    />
+    <Probe testID="presence" open={useIsSheetOpen()} occluding={useIsSheetOccludingScreen()} />
   );
 }
 

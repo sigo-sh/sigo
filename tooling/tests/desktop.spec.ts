@@ -4,15 +4,12 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { _electron, expect, test } from "@playwright/test";
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
-const probe = fileURLToPath(
-  new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url),
-);
-const directViewer = fileURLToPath(
-  new URL("./direct-viewer.py", import.meta.url),
-);
+const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
+const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 const hc = process.env.HERDBEAT_TEST_HC;
 
 test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序", async () => {
@@ -80,22 +77,17 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     );
     const launch = () =>
       _electron.launch({
-        executablePath: execFileSync(
-          process.execPath,
-          ["-p", 'require("electron")'],
-          {
-            cwd: desktop,
-            encoding: "utf8",
-          },
-        ).trim(),
+        executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
+          cwd: desktop,
+          encoding: "utf8",
+        }).trim(),
         args: [desktop, `--user-data-dir=${join(root, "desktop")}`],
         env,
         timeout: 10_000,
       });
     app = await launch();
     let page = await app.firstWindow({ timeout: 10_000 });
-    const terminal = () =>
-      page.getByRole("link", { name: "desktop-probe", exact: true });
+    const terminal = () => page.getByRole("link", { name: "desktop-probe", exact: true });
     await expect(terminal()).toBeVisible();
     expect(
       await page.evaluate(() => ({
@@ -120,9 +112,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const newSpace = layout.getByRole("button", { name: "New space" });
     await expect(newSpace).toBeEnabled();
     await newSpace.press("Enter");
-    await expect(
-      layout.getByRole("region", { name: "Terminal output" }),
-    ).toHaveCount(1);
+    await expect(layout.getByRole("region", { name: "Terminal output" })).toHaveCount(1);
     await layout.getByLabel("Layout name").fill("Second tab");
     await layout.getByRole("button", { name: "New tab" }).press("Enter");
     const secondTab = layout
@@ -135,17 +125,13 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const split = layout.getByRole("button", { name: "Split right" });
     await expect(split).toBeEnabled();
     await split.press("Enter");
-    await expect(
-      layout.getByRole("region", { name: "Terminal output" }),
-    ).toHaveCount(2);
+    await expect(layout.getByRole("region", { name: "Terminal output" })).toHaveCount(2);
     await layout
       .getByRole("navigation", { name: "Tabs" })
       .getByRole("button")
       .first()
       .press("Enter");
-    await expect(
-      layout.getByRole("region", { name: "Terminal output" }),
-    ).toHaveCount(1);
+    await expect(layout.getByRole("region", { name: "Terminal output" })).toHaveCount(1);
 
     await page
       .getByRole("region", { name: "Terminals", exact: true })
@@ -181,15 +167,11 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(draft).toHaveValue("你好");
     expect((await readProbe()).keys).toBe("");
     await draft.press("Enter");
-    await expect
-      .poll(async () => (await readProbe()).keys)
-      .toBe("e4bda0e5a5bd0d");
+    await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d");
     const output = page.getByRole("region", { name: "Terminal output" });
     await output.press("Enter");
     await page.keyboard.press("Control+c");
-    await expect
-      .poll(async () => (await readProbe()).keys)
-      .toBe("e4bda0e5a5bd0d03");
+    await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d03");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
     const active = await readProbe();
@@ -219,9 +201,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       expect((await cliClosed)[0]).toBe(0);
     }
 
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.close(),
-    );
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
     await expect.poll(() => app?.windows().length ?? 0).toBe(0);
     await expect.poll(readProbe).toEqual({ ...before, keys: keysWithCli });
     if (process.platform === "darwin") {
@@ -233,9 +213,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       app = await launch();
     }
     page = await app.firstWindow({ timeout: 10_000 });
-    await expect(
-      page.getByRole("button", { name: "Second tab" }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Second tab" })).toBeVisible();
     await page
       .getByRole("region", { name: "Terminals", exact: true })
       .getByRole("link", { name: "desktop-probe" })

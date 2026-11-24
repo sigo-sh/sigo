@@ -1,20 +1,20 @@
-import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import * as React from "react";
 
 import { cn } from "./lib/utils.js";
 
 // 输入井（底 + 边 + 聚焦边）：描边凹井，聚焦只提亮边色、不画彩色 ring。
 const inputVariants = cva(
   [
-    "flex w-full items-center gap-4 rounded-control overflow-clip transition-colors outline-none",
+    "flex w-full items-center gap-4 overflow-clip rounded-control transition-colors outline-none",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   ],
   {
     variants: {
       variant: {
-        default: "bg-fill-2 border border-input-well-edge",
-        inside: "bg-fill-2 border border-input-well-edge",
-        order: "bg-fill-2 border border-input-well-edge",
+        default: "border border-input-well-edge bg-fill-2",
+        inside: "border border-input-well-edge bg-fill-2",
+        order: "border border-input-well-edge bg-fill-2",
         bare: "rounded-none border border-transparent",
       },
       size: {
@@ -99,7 +99,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           !hasWrapper && className,
         )}
       >
-        {leftIcon && <div className="text-muted-foreground shrink-0">{leftIcon}</div>}
+        {leftIcon && <div className="shrink-0 text-muted-foreground">{leftIcon}</div>}
         <input
           ref={ref}
           id={inputId}

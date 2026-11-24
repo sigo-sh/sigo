@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react";
 import { isAccountKey, isRelayId } from "@herdbeat/relay/contract";
+import { useState, type FormEvent } from "react";
+
+import { confirmEnvironmentKey, pinnedKey, relayHref, saveAccountKey } from "./relay-route.js";
 import {
   Alert,
   AlertDescription,
@@ -13,12 +15,6 @@ import {
   Input,
   Label,
 } from "./ui/index.js";
-import {
-  confirmEnvironmentKey,
-  pinnedKey,
-  relayHref,
-  saveAccountKey,
-} from "./relay-route.js";
 
 interface Entry {
   id: string;
@@ -50,14 +46,10 @@ export function ConfirmEnvironmentKey() {
             </CardHeader>
             <CardContent className="flex flex-col items-start gap-3">
               <p>
-                Use the new key only if you received this connection link
-                directly from your Companion. You will need to pair again.
+                Use the new key only if you received this connection link directly from your
+                Companion. You will need to pair again.
               </p>
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => confirmEnvironmentKey(true)}
-              >
+              <Button type="button" variant="primary" onClick={() => confirmEnvironmentKey(true)}>
                 Use new environment key
               </Button>
               <Button
@@ -103,8 +95,7 @@ export function RelayDirectory({ relay }: { relay: URL | undefined }) {
       }
       if (!response.ok) throw new Error("Relay unavailable.");
       const value: unknown = await response.json();
-      if (!Array.isArray(value) || !value.every(isEntry))
-        throw new Error("Invalid directory.");
+      if (!Array.isArray(value) || !value.every(isEntry)) throw new Error("Invalid directory.");
       saveAccountKey(relay, key);
       setEntries(value);
     } catch {
@@ -128,22 +119,14 @@ export function RelayDirectory({ relay }: { relay: URL | undefined }) {
             {relay ? (
               <form onSubmit={find}>
                 <Label htmlFor="account">Cloud account key</Label>
-                <Input
-                  id="account"
-                  name="account"
-                  type="password"
-                  required
-                  autoComplete="off"
-                />
+                <Input id="account" name="account" type="password" required autoComplete="off" />
                 <Button type="submit" variant="primary" loading={pending}>
                   Find environments
                 </Button>
               </form>
             ) : (
               <Alert variant="destructive">
-                <AlertDescription>
-                  Open the connection link from your Companion.
-                </AlertDescription>
+                <AlertDescription>Open the connection link from your Companion.</AlertDescription>
               </Alert>
             )}
             {error && (

@@ -111,6 +111,7 @@
 ### App Store Review Guideline 4.8（原文，摘自 [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)）
 
 > Apps that use a third-party or social login service (such as Facebook Login, Google Sign-In, Log in with X, Sign In with LinkedIn, Login with Amazon, or WeChat Login) to set up or authenticate the user's primary account with the app must also offer as an equivalent option another login service with the following features:
+>
 > - the login service limits data collection to the user's name and email address;
 > - the login service allows users to keep their email address private as part of setting up their account; and
 > - the login service does not collect interactions with your app for advertising purposes without consent.

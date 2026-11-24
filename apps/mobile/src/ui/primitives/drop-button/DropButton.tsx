@@ -30,21 +30,12 @@ const DROP_HEIGHT = 32;
 const DROP_SHAPE = capsuleShape(DROP_HEIGHT);
 const DROP_HIT_SLOP = verticalHitSlop(DROP_HEIGHT);
 
-export function DropButton({
-  label,
-  onPress,
-  testID,
-  accessibilityLabel,
-  grow,
-}: DropButtonProps) {
+export function DropButton({ label, onPress, testID, accessibilityLabel, grow }: DropButtonProps) {
   const colors = useThemeColors();
   const className = `min-w-0 flex-row items-center gap-1.5 bg-fill-2 pl-3 pr-2.5 ${grow === true ? "shrink" : ""}`;
   const content = (
     <>
-      <Text
-        numberOfLines={1}
-        className="shrink text-body font-semibold text-foreground"
-      >
+      <Text numberOfLines={1} className="shrink text-body font-semibold text-foreground">
         {label}
       </Text>
       <Icon name="chevron-down" size={14} color={colors.text3} />

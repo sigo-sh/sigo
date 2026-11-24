@@ -1,6 +1,7 @@
-import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
 import type { ButtonSize, ButtonVariant } from "@herdbeat/design-tokens";
+import { cva, type VariantProps } from "class-variance-authority";
+import * as React from "react";
+
 import { cn } from "./lib/utils.js";
 import { Spinner } from "./spinner.js";
 
@@ -31,7 +32,7 @@ const ICON_ONLY_CLASS = {
 } satisfies Record<ButtonSize, string>;
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium transition-all outline-none cursor-pointer active:not-aria-[haspopup]:translate-y-px focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] [&_svg]:pointer-events-none [&_svg]:shrink-0 disabled:cursor-not-allowed disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: VARIANT_CLASS,

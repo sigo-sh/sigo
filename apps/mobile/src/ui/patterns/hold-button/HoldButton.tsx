@@ -4,18 +4,13 @@
 // `@sigla/trade-settings` 业务 hook。无 onPress：单击不会提交。
 // `loading`（提交在途）透传给 `Button`：转圈 + 按不动，进度层收起。
 // 🔒 胶囊裁切只挂在进度层自己的裁剪窗上，外层不裁：否则 Button 的 hitSlop 会失效。
-import {
-  useEffect,
-  useEffectEvent,
-  useState,
-  type ComponentProps,
-} from "react";
+import { useEffect, useEffectEvent, useState, type ComponentProps } from "react";
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { BUTTON_SIZE_HEIGHT } from "../../foundation/buttonSize";
-import { capsule } from "../../foundation/radius";
 import { motionEasings } from "../../foundation/motionTokens";
+import { capsule } from "../../foundation/radius";
 import { Button } from "../../primitives/button/Button";
 
 /** 长按确认时长（ms）；调用方可用 `duration` 覆盖。 */
@@ -84,20 +79,14 @@ export function HoldButton({
       {loading === true ? null : (
         <View
           testID={
-            buttonProps.testID === undefined
-              ? undefined
-              : `${buttonProps.testID}-progress-clip`
+            buttonProps.testID === undefined ? undefined : `${buttonProps.testID}-progress-clip`
           }
           pointerEvents="none"
           className="absolute inset-0 overflow-hidden"
           style={{ borderRadius: radius }}
         >
           <Animated.View
-            testID={
-              buttonProps.testID === undefined
-                ? undefined
-                : `${buttonProps.testID}-progress`
-            }
+            testID={buttonProps.testID === undefined ? undefined : `${buttonProps.testID}-progress`}
             className={`absolute inset-y-0 left-0 ${PROGRESS_TINT[variant]}`}
             style={{
               width: `${progress * 100}%`,

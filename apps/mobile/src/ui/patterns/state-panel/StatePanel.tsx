@@ -61,7 +61,7 @@ export function StatePanel({
       <Text
         accessibilityRole={alerting && title === undefined ? "alert" : undefined}
         accessibilityLiveRegion={alerting && title === undefined ? "assertive" : undefined}
-        className={`font-normal text-center ${SIZE_MESSAGE[size]} ${TONE_MESSAGE[tone]}`}
+        className={`text-center font-normal ${SIZE_MESSAGE[size]} ${TONE_MESSAGE[tone]}`}
       >
         {message}
       </Text>

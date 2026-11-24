@@ -11,18 +11,18 @@
 
 `HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`，Companion 和桌面共用。`AccessStore` 与两个环境身份构造函数要求目录为 `0700`；`Notifications` 不自行检查（见下）。
 
-| 存储 | 所有者 | 物理位置 | 结构权威源 | 写入边界 |
-|---|---|---|---|---|
-| `access.sqlite` | `access` / `AccessStore` | `$HERDBEAT_STATE_DIR/access.sqlite` | `contexts/access/src/infrastructure/access-store.ts` 构造函数 | `createInvitation`、`redeem`、`createSession`、`revokeDevice`、`disconnect` |
-| `environment.sqlite` | `environment` 身份 | `$HERDBEAT_STATE_DIR/environment.sqlite` | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts` | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读 |
-| `notifications.sqlite` | `notifications` / `Notifications` | `$HERDBEAT_STATE_DIR/notifications.sqlite` | `contexts/notifications/src/server.ts` 构造函数 | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法 |
-| 云端 D1 `herdbeat` | 云侧 context（当前只有 `relay`） | Worker binding `DB`；本地由 Miniflare / wrangler 持久化 | 各 context 的 `src/infrastructure/schema.ts`（Drizzle）；迁移 `apps/relay/migrations/` | `linkEnvironment`、`listEnvironmentLinks` |
-| 中继 Durable Object | `relay`（云端） | 每个账号一个 `AccountRelay` | 无持久化数据；绑定见 `apps/relay/wrangler.jsonc` | 连接状态只在内存与 WebSocket attachment |
-| 浏览器 IndexedDB | `web` | 当前 origin 的 `herdbeat-device` v1 | `apps/web/src/device-key.ts` | `getOrCreateDeviceKey` |
-| 浏览器 Web Storage | `web` | 当前 origin 的 `localStorage` / `sessionStorage` | `apps/web/src/relay-route.ts`、`relay-api.ts`、`viewport-preferences.ts` | 见下方 key 清单 |
-| 浏览器 Cookie | `web` | 当前 origin 的 `sidebar_state` | `apps/web/src/ui/sidebar.tsx` | `SidebarProvider` 切换侧栏时写入；7 天过期，见下方 cookie 清单 |
-| 移动端 SecureStore | `mobile` | iOS Keychain / Android Keystore（`expo-secure-store`） | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx` | 见下方 key 清单 |
-| core 布局文档 | herdr-core | core 自己的 document store，不在 `HERDBEAT_STATE_DIR` | `contexts/layout/src/contract.ts`、`server.ts` | `editLayout` 经 core 的 version CAS 写入 |
+| 存储                   | 所有者                            | 物理位置                                                | 结构权威源                                                                             | 写入边界                                                                    |
+| ---------------------- | --------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `access.sqlite`        | `access` / `AccessStore`          | `$HERDBEAT_STATE_DIR/access.sqlite`                     | `contexts/access/src/infrastructure/access-store.ts` 构造函数                          | `createInvitation`、`redeem`、`createSession`、`revokeDevice`、`disconnect` |
+| `environment.sqlite`   | `environment` 身份                | `$HERDBEAT_STATE_DIR/environment.sqlite`                | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts` | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读                     |
+| `notifications.sqlite` | `notifications` / `Notifications` | `$HERDBEAT_STATE_DIR/notifications.sqlite`              | `contexts/notifications/src/server.ts` 构造函数                                        | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法                |
+| 云端 D1 `herdbeat`     | 云侧 context（当前只有 `relay`）  | Worker binding `DB`；本地由 Miniflare / wrangler 持久化 | 各 context 的 `src/infrastructure/schema.ts`（Drizzle）；迁移 `apps/relay/migrations/` | `linkEnvironment`、`listEnvironmentLinks`                                   |
+| 中继 Durable Object    | `relay`（云端）                   | 每个账号一个 `AccountRelay`                             | 无持久化数据；绑定见 `apps/relay/wrangler.jsonc`                                       | 连接状态只在内存与 WebSocket attachment                                     |
+| 浏览器 IndexedDB       | `web`                             | 当前 origin 的 `herdbeat-device` v1                     | `apps/web/src/device-key.ts`                                                           | `getOrCreateDeviceKey`                                                      |
+| 浏览器 Web Storage     | `web`                             | 当前 origin 的 `localStorage` / `sessionStorage`        | `apps/web/src/relay-route.ts`、`relay-api.ts`、`viewport-preferences.ts`               | 见下方 key 清单                                                             |
+| 浏览器 Cookie          | `web`                             | 当前 origin 的 `sidebar_state`                          | `apps/web/src/ui/sidebar.tsx`                                                          | `SidebarProvider` 切换侧栏时写入；7 天过期，见下方 cookie 清单              |
+| 移动端 SecureStore     | `mobile`                          | iOS Keychain / Android Keystore（`expo-secure-store`）  | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx`          | 见下方 key 清单                                                             |
+| core 布局文档          | herdr-core                        | core 自己的 document store，不在 `HERDBEAT_STATE_DIR`   | `contexts/layout/src/contract.ts`、`server.ts`                                         | `editLayout` 经 core 的 version CAS 写入                                    |
 
 `wrangler.jsonc` 的 `new_sqlite_classes` 只声明 DO 的部署形态，不是应用表结构。DO 不写 `ctx.storage`。
 
@@ -34,11 +34,11 @@
 
 ## access.sqlite
 
-| 表 | 字段 | 语义 |
-|---|---|---|
-| `invites` | `digest` PK、`expires_at` | 邀请 token 的 SHA-256 十六进制摘要；创建时 10 分钟过期，兑换即删除，创建邀请时顺手清理过期行 |
-| `devices` | `id` PK | 已批准设备的标识：SPKI DER 公钥的 SHA-256 十六进制。不存公钥、名称或撤销标记 |
-| `sessions` | `digest` PK、`device_id`、`expires_at` | 访问会话 token 的摘要；8 小时过期；`createSession` 顺手清理过期行 |
+| 表         | 字段                                   | 语义                                                                                         |
+| ---------- | -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `invites`  | `digest` PK、`expires_at`              | 邀请 token 的 SHA-256 十六进制摘要；创建时 10 分钟过期，兑换即删除，创建邀请时顺手清理过期行 |
+| `devices`  | `id` PK                                | 已批准设备的标识：SPKI DER 公钥的 SHA-256 十六进制。不存公钥、名称或撤销标记                 |
+| `sessions` | `digest` PK、`device_id`、`expires_at` | 访问会话 token 的摘要；8 小时过期；`createSession` 顺手清理过期行                            |
 
 - 设备身份由 `contexts/access/src/domain/device-proof.ts` 从 DPoP 证明的公钥推导，不是客户端自报 ID。
 - `sessions.device_id` 外键没有级联。撤销设备必须在同一事务里先删 `sessions` 再删 `devices`，由 `AccessStore.revokeDevice` 保证。
@@ -48,9 +48,9 @@
 
 两个模块用各自连接打开同一个文件，只共享 `busy_timeout`，没有统一 schema 入口。
 
-| 表 | 字段 | 语义 |
-|---|---|---|
-| `environment` | `singleton`（固定 1）、`id` | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值 |
+| 表               | 字段                                      | 语义                                                                   |
+| ---------------- | ----------------------------------------- | ---------------------------------------------------------------------- |
+| `environment`    | `singleton`（固定 1）、`id`               | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值                |
 | `relay_identity` | `singleton`（固定 1）、`secret`、`public` | ECDSA P-256 私钥的 PKCS#8 BLOB 与 raw 公钥的 base64url；首次创建后不变 |
 
 - `loadRelayIdentity` 在检查库之前先生成密钥对，只在行不存在时写入；没有轮换或删除路径。
@@ -59,10 +59,10 @@
 
 ## notifications.sqlite
 
-| 表 | 字段 | 语义 |
-|---|---|---|
-| `registrations` | `device` PK、`registration`、`key`、`token` | 设备 ID、随机 UUID 登记标识、AES-256-GCM 密钥的 base64、Expo push token |
-| `deliveries` | `id` PK、`device`、`request_key`、`request`、`state`、`ticket`、`receipt_due`、`sent_to`、`sent_at`、`read_at`、`handled_at` | 每次待处理事项投递的去重与回执记录 |
+| 表              | 字段                                                                                                                         | 语义                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `registrations` | `device` PK、`registration`、`key`、`token`                                                                                  | 设备 ID、随机 UUID 登记标识、AES-256-GCM 密钥的 base64、Expo push token |
+| `deliveries`    | `id` PK、`device`、`request_key`、`request`、`state`、`ticket`、`receipt_due`、`sent_to`、`sent_at`、`read_at`、`handled_at` | 每次待处理事项投递的去重与回执记录                                      |
 
 - `request_key` 是 `[environmentId, coreId, address, createdAt, turn]` 的 JSON；`UNIQUE (device, request_key)` 保证同一设备对同一轮请求只建一条投递。
 - `request` 是 `InboxRequest` 的 JSON 明文，只含终端引用、时间戳和 turn，不含终端字节或请求正文。Expo 实际收到的是 `sealed`（AES-GCM 密文 + IV + tag）；解密密钥只在环境侧与手机 SecureStore，Expo 不持有。

@@ -1,9 +1,4 @@
-import {
-  callCoreDocument,
-  observeCore,
-  openActiveCore,
-  readCoreDirectory,
-} from "@herdbeat/hc-rpc";
+import { callCoreDocument, observeCore, openActiveCore, readCoreDirectory } from "@herdbeat/hc-rpc";
 
 export class CoreSessions {
   readonly #paths: () => readonly string[] | Promise<readonly string[]>;
@@ -25,25 +20,12 @@ export class CoreSessions {
           directory,
           documents: (signal: AbortSignal) => ({
             async read(name: string) {
-              const reply = await callCoreDocument(
-                path,
-                coreId,
-                "doc.get",
-                { name },
-                signal,
-              );
-              if (reply.kind !== "result")
-                throw new Error("Invalid document read reply.");
+              const reply = await callCoreDocument(path, coreId, "doc.get", { name }, signal);
+              if (reply.kind !== "result") throw new Error("Invalid document read reply.");
               return reply.value;
             },
             write: (name: string, version: number, value: object) =>
-              callCoreDocument(
-                path,
-                coreId,
-                "doc.set",
-                { name, version, value },
-                signal,
-              ),
+              callCoreDocument(path, coreId, "doc.set", { name, version, value }, signal),
           }),
           observe: (address: string, signal: AbortSignal) =>
             observeCore(path, coreId, address, signal),
@@ -61,8 +43,7 @@ export class CoreSessions {
     );
     if (!sessions.length) throw new Error("No core is available.");
     const ids = sessions.map(({ coreId }) => coreId);
-    if (new Set(ids).size !== ids.length)
-      throw new Error("Ambiguous core identity.");
+    if (new Set(ids).size !== ids.length) throw new Error("Ambiguous core identity.");
     return sessions;
   }
 

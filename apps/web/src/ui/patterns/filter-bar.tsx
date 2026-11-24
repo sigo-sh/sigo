@@ -1,5 +1,5 @@
-import type * as React from "react";
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
+import type * as React from "react";
 
 import { cn } from "../lib/utils.js";
 
@@ -62,9 +62,9 @@ function FilterBarItem({
     <ToggleGroupPrimitive.Item
       data-slot="filter-bar-item"
       className={cn(
-        "text-body text-muted-foreground inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded-full px-2.5 whitespace-nowrap transition-colors outline-none",
-        "hover:bg-fill-3 hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-3",
-        "data-[state=on]:bg-fill data-[state=on]:hover:bg-fill data-[state=on]:text-foreground data-[state=on]:font-medium",
+        "inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded-full px-2.5 text-body whitespace-nowrap text-muted-foreground transition-colors outline-none",
+        "hover:bg-fill-3 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+        "data-[state=on]:bg-fill data-[state=on]:font-medium data-[state=on]:text-foreground data-[state=on]:hover:bg-fill",
         "disabled:pointer-events-none disabled:opacity-50",
         className,
       )}

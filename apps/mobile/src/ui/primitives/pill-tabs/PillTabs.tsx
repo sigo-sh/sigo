@@ -21,7 +21,7 @@ export type PillTabsVariant = "fill" | "solid";
 export type PillTabsSize = "sm" | "md";
 export type PillTabsRole = "tab" | "radio";
 
- export interface PillTabsOverflow {
+export interface PillTabsOverflow {
   readonly label: string;
   readonly accessibilityLabel: string;
   readonly selected?: {
@@ -227,7 +227,13 @@ export function PillTabs<Value extends string>({
         );
       })}
       {overflow === undefined ? null : (
-        <OverflowPill overflow={overflow} size={size} mono={mono} variant={variant} testID={testID} />
+        <OverflowPill
+          overflow={overflow}
+          size={size}
+          mono={mono}
+          variant={variant}
+          testID={testID}
+        />
       )}
     </>
   );

@@ -16,28 +16,21 @@ export async function discoverLocalCoreSockets(): Promise<string[]> {
   const uid = process.getuid?.();
   const runtimeRoots = [
     process.env.XDG_RUNTIME_DIR,
-    process.platform === "linux" && uid !== undefined
-      ? join("/run/user", String(uid))
-      : undefined,
+    process.platform === "linux" && uid !== undefined ? join("/run/user", String(uid)) : undefined,
   ].filter((path): path is string => Boolean(path && isAbsolute(path)));
   const stateHome = process.env.XDG_STATE_HOME;
   const state = join(
-    stateHome && isAbsolute(stateHome)
-      ? stateHome
-      : join(homedir(), ".local", "state"),
+    stateHome && isAbsolute(stateHome) ? stateHome : join(homedir(), ".local", "state"),
     "herdr-core",
   );
   const discovered = await Promise.all(
-    [...new Set(runtimeRoots.map((path) => join(path, "herdr-core")))].map(
-      async (path) =>
-        (await entries(path))
-          .filter(
-            (entry) =>
-              entry.isSocket() &&
-              entry.name.endsWith(".sock") &&
-              !entry.name.includes(".holder."),
-          )
-          .map(({ name }) => join(path, name)),
+    [...new Set(runtimeRoots.map((path) => join(path, "herdr-core")))].map(async (path) =>
+      (await entries(path))
+        .filter(
+          (entry) =>
+            entry.isSocket() && entry.name.endsWith(".sock") && !entry.name.includes(".holder."),
+        )
+        .map(({ name }) => join(path, name)),
     ),
   );
   const stateSockets = await Promise.all(
@@ -45,9 +38,7 @@ export async function discoverLocalCoreSockets(): Promise<string[]> {
       .filter((entry) => entry.isDirectory())
       .map(async ({ name }) => {
         const path = join(state, name, name + ".sock");
-        return (await lstat(path).catch(() => undefined))?.isSocket()
-          ? [path]
-          : [];
+        return (await lstat(path).catch(() => undefined))?.isSocket() ? [path] : [];
       }),
   );
   const session = process.env.HC_SESSION;
@@ -55,9 +46,7 @@ export async function discoverLocalCoreSockets(): Promise<string[]> {
     (path) => !session || basename(path) === session + ".sock",
   );
   const resolved = await Promise.all(
-    paths.map(
-      async (path) => [await realpath(path).catch(() => path), path] as const,
-    ),
+    paths.map(async (path) => [await realpath(path).catch(() => path), path] as const),
   );
   const sockets = new Map<string, string>();
   for (const [identity, path] of resolved) {

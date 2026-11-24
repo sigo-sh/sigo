@@ -17,23 +17,23 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 
 任务开始前按触发条件加载 `.agents/skills/<name>/SKILL.md`；`.claude/skills` 是同一目录的符号链接。`architecture-to-tickets` 和 `ticket-pipeline` 带 `disable-model-invocation: true`，只能由用户显式点名或调用，agent 不因触发词自行加载；其余 skill 按触发条件加载。验收共用约定见 [docs/agents/acceptance.md](./docs/agents/acceptance.md)。
 
-| 任务 | skill |
-| --- | --- |
-| 写或改 TypeScript / React，判断分层、输入校验、包边界，对照设计稿实现界面 | `coding-standards` |
-| 启动 Companion + Web，验收配对、查看、接管、探针输入与尺寸 | `web` |
-| 启动桌面工作台，验收本机 core 发现与终端交互 | `desktop` |
-| 在 iOS / Android 模拟器或真机验收配对、接管、中文输入、旋转、系统返回 | `mobile` |
-| 编写或审查 Playwright 验收，选择测试层与断言目标 | `e2e` |
-| 在限定范围探索式巡检，复现并分类未知问题 | `dogfood` |
-| 创建、列出、清理隔离 worktree | `worktree` |
-| 提交指定任务变更并检查敏感内容 | `commit` |
-| 按实际远端和 `pnpm check` 推送当前分支 | `push` |
-| 把已核实架构候选整理为 HERD 票 | `architecture-to-tickets` |
-| 批量分诊 HERD 票 | `triage-batch` |
-| 按依赖执行子票并记录验收、偏差，推进 `done` | `ticket-pipeline` |
-| 部署 Web 静态站与 Relay Worker，做上线核验和回退 | `deploy` |
-| 出 Android APK、iOS 真机构建、评估 TestFlight | `ship-mobile` |
-| 评估和准备桌面 dmg、签名、公证、分发 | `package-desktop` |
+| 任务                                                                      | skill                     |
+| ------------------------------------------------------------------------- | ------------------------- |
+| 写或改 TypeScript / React，判断分层、输入校验、包边界，对照设计稿实现界面 | `coding-standards`        |
+| 启动 Companion + Web，验收配对、查看、接管、探针输入与尺寸                | `web`                     |
+| 启动桌面工作台，验收本机 core 发现与终端交互                              | `desktop`                 |
+| 在 iOS / Android 模拟器或真机验收配对、接管、中文输入、旋转、系统返回     | `mobile`                  |
+| 编写或审查 Playwright 验收，选择测试层与断言目标                          | `e2e`                     |
+| 在限定范围探索式巡检，复现并分类未知问题                                  | `dogfood`                 |
+| 创建、列出、清理隔离 worktree                                             | `worktree`                |
+| 提交指定任务变更并检查敏感内容                                            | `commit`                  |
+| 按实际远端和 `pnpm check` 推送当前分支                                    | `push`                    |
+| 把已核实架构候选整理为 HERD 票                                            | `architecture-to-tickets` |
+| 批量分诊 HERD 票                                                          | `triage-batch`            |
+| 按依赖执行子票并记录验收、偏差，推进 `done`                               | `ticket-pipeline`         |
+| 部署 Web 静态站与 Relay Worker，做上线核验和回退                          | `deploy`                  |
+| 出 Android APK、iOS 真机构建、评估 TestFlight                             | `ship-mobile`             |
+| 评估和准备桌面 dmg、签名、公证、分发                                      | `package-desktop`         |
 
 ## 其他 agent 文档
 

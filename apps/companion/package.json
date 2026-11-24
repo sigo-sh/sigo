@@ -1,8 +1,11 @@
 {
   "name": "@herdbeat/companion",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
+  "exports": {
+    "./workbench": "./dist/http.js"
+  },
   "scripts": {
     "build": "tsc",
     "types:check": "tsc --noEmit",
@@ -14,16 +17,13 @@
     "@herdbeat/access": "workspace:*",
     "@herdbeat/environment": "workspace:*",
     "@herdbeat/layout": "workspace:*",
+    "@herdbeat/notifications": "workspace:*",
+    "@herdbeat/relay": "workspace:*",
     "@herdbeat/terminals": "workspace:*",
     "@herdbeat/web": "workspace:*",
-    "sirv": "^3.0.2",
-    "@herdbeat/relay": "workspace:*",
-    "@herdbeat/notifications": "workspace:*"
+    "sirv": "^3.0.2"
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*"
-  },
-  "exports": {
-    "./workbench": "./dist/http.js"
   }
 }

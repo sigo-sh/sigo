@@ -1,7 +1,7 @@
 "use client";
 
-import * as React from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2, XOctagon } from "lucide-react";
+import * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 import { TOASTER_SELECTOR } from "./lib/toast-layer.js";

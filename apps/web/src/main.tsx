@@ -1,22 +1,13 @@
-import {
-  useState,
-  type Dispatch,
-  type FormEvent,
-  type SetStateAction,
-} from "react";
-import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type {
-  TerminalDirectory,
-  TerminalReference,
-} from "@herdbeat/terminals/contract";
-import { HTTPError } from "ky";
-import { useEnvironment } from "./use-environment.js";
-import { WorkspaceLayout } from "./workspace-layout.js";
-import { TerminalObserver } from "./terminal-observer.js";
+import type { TerminalDirectory, TerminalReference } from "@herdbeat/terminals/contract";
 import { readTerminalLink } from "@herdbeat/terminals/contract";
-import { ConfirmEnvironmentKey, RelayDirectory } from "./relay-directory.js";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { HTTPError } from "ky";
+import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { createRoot } from "react-dom/client";
+
+import { desktopWorkbench } from "./desktop-workbench.js";
 import { DeviceList, TerminalList } from "./environment-views.js";
+import { ConfirmEnvironmentKey, RelayDirectory } from "./relay-directory.js";
 import {
   accountKey,
   environmentHref,
@@ -27,7 +18,7 @@ import {
   relayOrigin,
   remoteEnvironment,
 } from "./relay-route.js";
-import { desktopWorkbench } from "./desktop-workbench.js";
+import { TerminalObserver } from "./terminal-observer.js";
 import {
   Alert,
   AlertDescription,
@@ -40,12 +31,14 @@ import {
   Label,
   Skeleton,
 } from "./ui/index.js";
+import { useEnvironment } from "./use-environment.js";
+import { WorkspaceLayout } from "./workspace-layout.js";
+
 import "./styles.css";
 
 const target = readTerminalLink(window.location.search);
 const view =
-  !desktopWorkbench &&
-  new URLSearchParams(window.location.search).get("view") === "devices"
+  !desktopWorkbench && new URLSearchParams(window.location.search).get("view") === "devices"
     ? "devices"
     : "terminals";
 
@@ -84,8 +77,7 @@ function App() {
   const [draft, setDraft] = useState("");
   // 终端断线时保留已打开的视图，访问会话恢复期间草稿留在当前页面。
   const terminalPage = view === "terminals" && target.kind === "terminal";
-  const result =
-    !environment.isError || terminalPage ? environment.data : undefined;
+  const result = !environment.isError || terminalPage ? environment.data : undefined;
   const isPaired = result?.kind === "directory" || result?.kind === "devices";
   const canReconnect = result?.kind === "disconnected";
   const canPair = result?.kind === "unpaired" || canReconnect;
@@ -96,11 +88,8 @@ function App() {
     if (authorizationStatus === 403)
       errorText = "This invitation is invalid or has already been used.";
     else if (authorizationStatus === 401)
-      errorText =
-        "This browser is not paired. Enter an invitation code to pair.";
-    else
-      errorText =
-        "Could not connect. Check that the environment is available and try again.";
+      errorText = "This browser is not paired. Enter an invitation code to pair.";
+    else errorText = "Could not connect. Check that the environment is available and try again.";
   }
   if (logout.isError) errorText = "Could not sign out. Try again.";
 
@@ -114,9 +103,7 @@ function App() {
     <>
       <header>
         <span>Herdbeat</span>
-        {relayOrigin && (
-          <a href={relayHref(relayOrigin)}>Remote environments</a>
-        )}
+        {relayOrigin && <a href={relayHref(relayOrigin)}>Remote environments</a>}
         {desktopWorkbench && <span>Local core</span>}
         {!desktopWorkbench && (isPaired || environment.isError) && (
           <nav aria-label="Environment">
@@ -130,9 +117,7 @@ function App() {
               variant="secondary"
               size="small"
               disabled={logout.isPending}
-              onClick={() =>
-                logout.mutate(undefined, { onSuccess: () => setDraft("") })
-              }
+              onClick={() => logout.mutate(undefined, { onSuccess: () => setDraft("") })}
             >
               Sign out
             </Button>
@@ -141,24 +126,17 @@ function App() {
       </header>
       <main
         className={
-          result?.kind === "directory" && target.kind === "directory"
-            ? "workbench"
-            : undefined
+          result?.kind === "directory" && target.kind === "directory" ? "workbench" : undefined
         }
       >
         {desktopWorkbench && (
-          <p>
-            Closing this window keeps terminals running. Reopen Herdbeat to find
-            them.
-          </p>
+          <p>Closing this window keeps terminals running. Reopen Herdbeat to find them.</p>
         )}
         {environment.isPending && (
           <div role="status" className="flex items-center gap-3">
             <Skeleton className="h-4 w-48" />
             <span className="sr-only">
-              {desktopWorkbench
-                ? "Discovering local cores…"
-                : "Checking this browser…"}
+              {desktopWorkbench ? "Discovering local cores…" : "Checking this browser…"}
             </span>
           </div>
         )}
@@ -258,10 +236,7 @@ function App() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p>
-                  Enter an invitation code from the environment you want to
-                  connect.
-                </p>
+                <p>Enter an invitation code from the environment you want to connect.</p>
                 {canReconnect && (
                   <Button
                     type="button"
@@ -281,11 +256,7 @@ function App() {
                     required
                     autoComplete="off"
                   />
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    disabled={authorize.isPending}
-                  >
+                  <Button type="submit" variant="primary" disabled={authorize.isPending}>
                     Pair browser
                   </Button>
                 </form>
@@ -306,10 +277,7 @@ createRoot(root).render(
     {offeredKey ? (
       <ConfirmEnvironmentKey />
     ) : !isRelayPage ||
-      (relayOrigin &&
-        remoteEnvironment &&
-        accountKey(relayOrigin) &&
-        environmentKey) ? (
+      (relayOrigin && remoteEnvironment && accountKey(relayOrigin) && environmentKey) ? (
       <App />
     ) : (
       <RelayDirectory relay={relayOrigin} />

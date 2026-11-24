@@ -14,10 +14,7 @@ const NUMBER_PAD_KEYBOARD_TYPES = new Set<TextInputProps["keyboardType"]>([
   "numbers-and-punctuation",
 ]);
 
-const NUMBER_PAD_INPUT_MODES = new Set<TextInputProps["inputMode"]>([
-  "decimal",
-  "numeric",
-]);
+const NUMBER_PAD_INPUT_MODES = new Set<TextInputProps["inputMode"]>(["decimal", "numeric"]);
 
 /** 命中数字键盘时返回「完成」文案，否则 `undefined`（非数字输入不出条，行为零变化）。 */
 export function numericDoneLabel(
@@ -25,7 +22,6 @@ export function numericDoneLabel(
   keyboardType?: TextInputProps["keyboardType"],
 ): string | undefined {
   const isNumberPad =
-    NUMBER_PAD_INPUT_MODES.has(inputMode) ||
-    NUMBER_PAD_KEYBOARD_TYPES.has(keyboardType);
+    NUMBER_PAD_INPUT_MODES.has(inputMode) || NUMBER_PAD_KEYBOARD_TYPES.has(keyboardType);
   return isNumberPad ? "完成" : undefined;
 }

@@ -101,7 +101,8 @@ export const WEB_LAYOUT = {
 } as const;
 
 export const WEB_LAYOUT_USAGE = {
-  "shell-gap": "Gap between the shell inset panel and the window / sidebar; between workspace panes.",
+  "shell-gap":
+    "Gap between the shell inset panel and the window / sidebar; between workspace panes.",
   "page-x": "Page content inline padding.",
   "page-header-h": "Page header height.",
   "section-gap": "Gap between page sections.",

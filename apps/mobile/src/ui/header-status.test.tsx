@@ -69,7 +69,8 @@ describe("Header", () => {
         .children,
     ).toBe("待处理事项");
     const right = container.queryAll(
-      (element) => element.props.accessibilityRole === "button" && element.props.accessibilityLabel === "刷新",
+      (element) =>
+        element.props.accessibilityRole === "button" && element.props.accessibilityLabel === "刷新",
     )[0];
     act(() => (right?.props.onPress as () => void)());
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -114,9 +115,7 @@ describe("反馈状态族", () => {
 
   it("ErrorCard / DegradedNotice 把失败说明标成 alert 并给出重试", async () => {
     const onRetry = vi.fn();
-    const error = render(
-      <ErrorCard testID="read-error" message="读取失败" onRetry={onRetry} />,
-    );
+    const error = render(<ErrorCard testID="read-error" message="读取失败" onRetry={onRetry} />);
     expect(
       error.container.queryAll((element) => element.props.accessibilityRole === "alert"),
     ).toHaveLength(1);

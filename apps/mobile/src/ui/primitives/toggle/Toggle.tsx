@@ -32,13 +32,7 @@ interface ToggleProps {
   testID?: string;
 }
 
-export function Toggle({
-  on,
-  onChange,
-  accessibilityLabel,
-  disabled,
-  testID,
-}: ToggleProps) {
+export function Toggle({ on, onChange, accessibilityLabel, disabled, testID }: ToggleProps) {
   const colors = useThemeColors();
   const [pressed, setPressed] = useState(false);
   // 按住中途被置为 disabled 时 onPressOut 未必送达 ⇒ 拉长态再与 disabled 取一次与。
@@ -77,9 +71,7 @@ export function Toggle({
       >
         {/* 滑块 testID 带开合态：纯图形控件无文本可断言。 */}
         <Animated.View
-          {...(testID === undefined
-            ? {}
-            : { testID: `${testID}-${on ? "on" : "off"}` })}
+          {...(testID === undefined ? {} : { testID: `${testID}-${on ? "on" : "off"}` })}
           className="rounded-full"
           style={{
             height: THUMB_SIZE,

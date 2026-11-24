@@ -1,8 +1,8 @@
 import { act, type ReactElement } from "react";
 import { TextInput } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
-import type { SharedValue } from "react-native-reanimated";
 
 import {
   ScrubCrosshair,
@@ -84,9 +84,7 @@ function byType(renderer: Root, type: string): TestInstance {
 
 describe("ScrubCrosshair / ScrubDot", () => {
   it("命中后十字线贴锚点 x、交点取对应 y；未命中隐藏", () => {
-    const crosshair = render(
-      <ScrubCrosshair track={track} top={0} bottom={50} color="#fff" />,
-    );
+    const crosshair = render(<ScrubCrosshair track={track} top={0} bottom={50} color="#fff" />);
     expect(byType(crosshair, "Line").props.animatedProps.read()).toEqual({
       opacity: 1,
       x1: 50,
@@ -156,9 +154,7 @@ describe("useChartScrubGesture", () => {
       points,
       plotWidth: 100,
     });
-    return (
-      <TextInput testID="probe" value={String(index.value)} onChangeText={() => undefined} />
-    );
+    return <TextInput testID="probe" value={String(index.value)} onChangeText={() => undefined} />;
   }
 
   it("start / update 写命中索引，finalize 归 NO_HIT", () => {

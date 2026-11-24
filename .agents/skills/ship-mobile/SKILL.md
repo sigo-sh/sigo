@@ -11,15 +11,15 @@ description: 为 Herdbeat 出 Android APK 并装真机、在 iPhone 上跑原生
 
 ## 1. 当前能力与缺口
 
-| 路径 | 今天能做什么 | 缺口 | 状态 |
-|---|---|---|---|
-| Android release APK | `expo prebuild` + `gradlew :app:assembleRelease` 出可安装 APK | 只有 debug keystore 签名，不能对外分发；未上架 Play | 本地实测通过 |
-| Android 真机安装 | `adb devices` + `adb install -r` | 当前环境没有连接的 Android 设备，未实测安装 | 命令可用，设备未验证 |
-| Android 开发构建 | `pnpm --filter @herdbeat/mobile android --device`（debug，需 Metro） | 需要设备和 adb | 未实测 |
-| iOS 模拟器 | `expo run:ios` 生成工程并用模拟器运行 | 当前未跑模拟器构建 | 未实测 |
-| iOS 真机开发构建 | `expo run:ios --device` 直接编译并安装到 USB 设备 | 需要 Apple 开发团队、设备 UDID/信任、Xcode 登录；本机未实测 | 未实测 |
-| iOS `.ipa` 侧载 | 解包 `.ipa` 的 `Payload/*.app` 后，`xcrun devicectl device install app` 可安装该 `.app` bundle | `devicectl` 不接受 `.ipa`；仓库也没有 archive/export 脚本或 distribution provisioning profile，**产不出可分发的 `.ipa`** | 仅有解包加装机命令 |
-| TestFlight | 无 | 无 eas.json、无 EAS 项目、无 App Store Connect App 记录、无 ASC API Key、无 distribution 证书 | **不可发布** |
+| 路径                | 今天能做什么                                                                                   | 缺口                                                                                                                     | 状态                 |
+| ------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| Android release APK | `expo prebuild` + `gradlew :app:assembleRelease` 出可安装 APK                                  | 只有 debug keystore 签名，不能对外分发；未上架 Play                                                                      | 本地实测通过         |
+| Android 真机安装    | `adb devices` + `adb install -r`                                                               | 当前环境没有连接的 Android 设备，未实测安装                                                                              | 命令可用，设备未验证 |
+| Android 开发构建    | `pnpm --filter @herdbeat/mobile android --device`（debug，需 Metro）                           | 需要设备和 adb                                                                                                           | 未实测               |
+| iOS 模拟器          | `expo run:ios` 生成工程并用模拟器运行                                                          | 当前未跑模拟器构建                                                                                                       | 未实测               |
+| iOS 真机开发构建    | `expo run:ios --device` 直接编译并安装到 USB 设备                                              | 需要 Apple 开发团队、设备 UDID/信任、Xcode 登录；本机未实测                                                              | 未实测               |
+| iOS `.ipa` 侧载     | 解包 `.ipa` 的 `Payload/*.app` 后，`xcrun devicectl device install app` 可安装该 `.app` bundle | `devicectl` 不接受 `.ipa`；仓库也没有 archive/export 脚本或 distribution provisioning profile，**产不出可分发的 `.ipa`** | 仅有解包加装机命令   |
+| TestFlight          | 无                                                                                             | 无 eas.json、无 EAS 项目、无 App Store Connect App 记录、无 ASC API Key、无 distribution 证书                            | **不可发布**         |
 
 固定身份（来自 `apps/mobile/app.json` 和 prebuild 结果）：
 
@@ -195,15 +195,15 @@ xcrun devicectl device install app --device <Identifier> "$APP"
 
 缺失项逐条确认：
 
-| 需要 | 仓库现状 | 下一步（需用户/账号持有人授权） |
-|---|---|---|
-| `apps/mobile/eas.json` | 不存在 | 新建 build/submit profile，明确 distribution 方式 |
-| EAS 项目 | 不存在；`app.json` 没有 `extra.eas.projectId` | 由账号持有人创建/关联；不要擅自登录或建项目 |
-| `eas-cli` | 未安装，`pnpm exec eas` 报 `Command "eas" not found` | 加为 devDependency 并锁版本 |
-| App Store Connect 记录 | 未配置，无 `ascAppId` | 用 `pro.sigla.herdbeat` 建 App 记录，确认标识归属 |
-| distribution 证书与 profile | 无 | Apple Developer 后台生成；本机当前没有可用分发证书 |
-| ASC API Key | 无 | App Store Connect → 集成 → 团队密钥；密钥只在仓库外保存 |
-| 推送 | 无 FCM 文件、无 EAS 项目 ID | 见第 5 节 |
+| 需要                        | 仓库现状                                             | 下一步（需用户/账号持有人授权）                         |
+| --------------------------- | ---------------------------------------------------- | ------------------------------------------------------- |
+| `apps/mobile/eas.json`      | 不存在                                               | 新建 build/submit profile，明确 distribution 方式       |
+| EAS 项目                    | 不存在；`app.json` 没有 `extra.eas.projectId`        | 由账号持有人创建/关联；不要擅自登录或建项目             |
+| `eas-cli`                   | 未安装，`pnpm exec eas` 报 `Command "eas" not found` | 加为 devDependency 并锁版本                             |
+| App Store Connect 记录      | 未配置，无 `ascAppId`                                | 用 `pro.sigla.herdbeat` 建 App 记录，确认标识归属       |
+| distribution 证书与 profile | 无                                                   | Apple Developer 后台生成；本机当前没有可用分发证书      |
+| ASC API Key                 | 无                                                   | App Store Connect → 集成 → 团队密钥；密钥只在仓库外保存 |
+| 推送                        | 无 FCM 文件、无 EAS 项目 ID                          | 见第 5 节                                               |
 
 在上述条件具备前，**不要运行 `eas submit`、不要上传到 App Store Connect、不要创建 Apple/Expo 账号**。准备阶段的命令形状（仅在补齐依赖和凭据后使用）：
 
@@ -228,21 +228,21 @@ README 要求为 Herdbeat 应用标识配置 APNs/FCM，并把项目 ID 写入 `
 
 环境：macOS，Node v26.3.1，pnpm 10.34.3，Temurin JDK 17.0.19，Gradle 9.3.1，Xcode 26.5 (17F42)，Expo 57.0.34，Android SDK 根 `/opt/homebrew/share/android-commandlinetools`。
 
-| 命令 | 结果 |
-|---|---|
-| `pnpm install --frozen-lockfile` | 通过，3.4s |
-| `pnpm exec expo config --type public` | 通过；`sdkVersion 57.0.0`，`pro.sigla.herdbeat` |
-| `pnpm exec eas config` | 失败：`Command "eas" not found` |
-| `pnpm exec expo prebuild --platform android --no-install` | 通过，生成 `apps/mobile/android` |
-| `./gradlew :app:tasks --offline` | `BUILD SUCCESSFUL`，19s |
-| `pnpm build` | 通过，12 个任务 |
-| `./gradlew :app:assembleRelease` | 首次失败：`Unable to resolve module @herdbeat/terminals/contract`；跑 `pnpm build` 后 `BUILD SUCCESSFUL`，3m28s |
-| `apkanalyzer apk summary app-release.apk` | `pro.sigla.herdbeat	1	0.0.0`，产物 47 MB |
-| `apksigner verify --print-certs app-release.apk` | `CN=Android Debug`（仅自测） |
-| `adb devices -l` | 空列表，没有连接设备；安装未验证 |
-| `pnpm exec expo prebuild --platform ios --no-install` | 通过，生成 `ios/Herdbeat.xcodeproj` |
-| `xcodebuild -list -project Herdbeat.xcodeproj` | 通过；scheme `Herdbeat`，Debug/Release |
-| `xcrun devicectl list devices` | 列出 1 台已配对 iPhone；未尝试构建或安装 |
+| 命令                                                      | 结果                                                                                                            |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`                          | 通过，3.4s                                                                                                      |
+| `pnpm exec expo config --type public`                     | 通过；`sdkVersion 57.0.0`，`pro.sigla.herdbeat`                                                                 |
+| `pnpm exec eas config`                                    | 失败：`Command "eas" not found`                                                                                 |
+| `pnpm exec expo prebuild --platform android --no-install` | 通过，生成 `apps/mobile/android`                                                                                |
+| `./gradlew :app:tasks --offline`                          | `BUILD SUCCESSFUL`，19s                                                                                         |
+| `pnpm build`                                              | 通过，12 个任务                                                                                                 |
+| `./gradlew :app:assembleRelease`                          | 首次失败：`Unable to resolve module @herdbeat/terminals/contract`；跑 `pnpm build` 后 `BUILD SUCCESSFUL`，3m28s |
+| `apkanalyzer apk summary app-release.apk`                 | `pro.sigla.herdbeat	1	0.0.0`，产物 47 MB                                                                      |
+| `apksigner verify --print-certs app-release.apk`          | `CN=Android Debug`（仅自测）                                                                                    |
+| `adb devices -l`                                          | 空列表，没有连接设备；安装未验证                                                                                |
+| `pnpm exec expo prebuild --platform ios --no-install`     | 通过，生成 `ios/Herdbeat.xcodeproj`                                                                             |
+| `xcodebuild -list -project Herdbeat.xcodeproj`            | 通过；scheme `Herdbeat`，Debug/Release                                                                          |
+| `xcrun devicectl list devices`                            | 列出 1 台已配对 iPhone；未尝试构建或安装                                                                        |
 
 日志保留在 `.scratch/herd-33/android-release.log`、`android-release2.log`、`pnpm-build.log`。
 
@@ -250,22 +250,22 @@ README 要求为 Herdbeat 应用标识配置 APNs/FCM，并把项目 ID 写入 `
 
 ## 7. 失败处置
 
-| 症状 | 真因 | 处置 |
-|---|---|---|
-| `SDK location not found` | `ANDROID_HOME` 未导出或指向空目录 | 显式导出 SDK 根后重跑 gradle |
-| `Unable to resolve module @herdbeat/terminals/contract` | workspace 包未构建 | 根目录 `pnpm build`，再重跑 Metro/gradle |
-| `No cached version of com.android.tools.lint:lint-gradle` | gradle 用了 `--offline` 且依赖未缓存 | 去掉 `--offline`，或先在线跑一次任务 |
-| `licenses ... not accepted` | Android SDK license 未接受 | `yes \| sdkmanager --licenses` |
-| `failed to find target with hash string 'android-36'` | 缺 platforms 36 | `sdkmanager "platforms;android-36"` |
-| `adb devices` 显示 `unauthorized` | 手机未确认 RSA | 解锁手机，点「允许 USB 调试」后重插 |
-| `INSTALL_FAILED_USER_RESTRICTED` | MIUI 的 USB 安装开关未开 | 开发者选项开「USB 安装」；或 `adb push` 后手机文件管理器手动装 |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | keystore 或包名冲突 | `adb uninstall pro.sigla.herdbeat` 后重装 |
-| iOS `No profiles for 'pro.sigla.herdbeat' were found` | 未登录 Apple 团队/未建 App ID/描述文件 | 在 Xcode 登录团队并生成签名；没有团队就标为未验证 |
-| iOS 设备不出现在 `devicectl`/Xcode | 未连 USB、未信任电脑、未配对 | 连接并信任后重跑 |
-| 真机启动提示「不受信任的开发者」 | 开发证书未信任 | 设置 → 通用 → VPN 与设备管理 → 信任开发者 |
-| `kAMDMobileImageMounterDeviceLocked` | 安装时手机锁屏 | 解锁并保持亮屏后重装 |
-| `eas: command not found` | 仓库未装 eas-cli | 这是分发准备缺口，不要用全局未知版本顶替；先决定是否引入 eas-cli |
-| 构建成功但推送登记失败 | 缺 Expo 项目 ID/FCM 配置 | 按第 5 节补平台配置；不要伪称推送可用 |
+| 症状                                                      | 真因                                   | 处置                                                             |
+| --------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------- |
+| `SDK location not found`                                  | `ANDROID_HOME` 未导出或指向空目录      | 显式导出 SDK 根后重跑 gradle                                     |
+| `Unable to resolve module @herdbeat/terminals/contract`   | workspace 包未构建                     | 根目录 `pnpm build`，再重跑 Metro/gradle                         |
+| `No cached version of com.android.tools.lint:lint-gradle` | gradle 用了 `--offline` 且依赖未缓存   | 去掉 `--offline`，或先在线跑一次任务                             |
+| `licenses ... not accepted`                               | Android SDK license 未接受             | `yes \| sdkmanager --licenses`                                   |
+| `failed to find target with hash string 'android-36'`     | 缺 platforms 36                        | `sdkmanager "platforms;android-36"`                              |
+| `adb devices` 显示 `unauthorized`                         | 手机未确认 RSA                         | 解锁手机，点「允许 USB 调试」后重插                              |
+| `INSTALL_FAILED_USER_RESTRICTED`                          | MIUI 的 USB 安装开关未开               | 开发者选项开「USB 安装」；或 `adb push` 后手机文件管理器手动装   |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE`                      | keystore 或包名冲突                    | `adb uninstall pro.sigla.herdbeat` 后重装                        |
+| iOS `No profiles for 'pro.sigla.herdbeat' were found`     | 未登录 Apple 团队/未建 App ID/描述文件 | 在 Xcode 登录团队并生成签名；没有团队就标为未验证                |
+| iOS 设备不出现在 `devicectl`/Xcode                        | 未连 USB、未信任电脑、未配对           | 连接并信任后重跑                                                 |
+| 真机启动提示「不受信任的开发者」                          | 开发证书未信任                         | 设置 → 通用 → VPN 与设备管理 → 信任开发者                        |
+| `kAMDMobileImageMounterDeviceLocked`                      | 安装时手机锁屏                         | 解锁并保持亮屏后重装                                             |
+| `eas: command not found`                                  | 仓库未装 eas-cli                       | 这是分发准备缺口，不要用全局未知版本顶替；先决定是否引入 eas-cli |
+| 构建成功但推送登记失败                                    | 缺 Expo 项目 ID/FCM 配置               | 按第 5 节补平台配置；不要伪称推送可用                            |
 
 ## 8. 边界
 

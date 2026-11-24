@@ -9,7 +9,7 @@ import { cva, type VariantProps } from "class-variance-authority";
  */
 export const overlayContentVariants = cva(
   [
-    "bg-popover text-popover-foreground border-overlay-ring shadow-overlay z-(--z-overlay) border outline-hidden",
+    "z-(--z-overlay) border border-overlay-ring bg-popover text-popover-foreground shadow-overlay outline-hidden",
     "[--border:var(--overlay-border)]",
   ],
   {

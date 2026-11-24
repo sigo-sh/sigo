@@ -39,15 +39,11 @@ function queryClear(container: TestInstance): TestInstance | undefined {
 
 describe("SearchField", () => {
   it("左放大镜常驻：空态与有值态都在", async () => {
-    const empty = render(
-      <SearchField placeholder="搜索终端" value="" onChangeText={vi.fn()} />,
-    );
+    const empty = render(<SearchField placeholder="搜索终端" value="" onChangeText={vi.fn()} />);
     expect(queryIcons(empty.container, "search")).toHaveLength(1);
     await act(async () => empty.unmount());
 
-    const filled = render(
-      <SearchField placeholder="搜索终端" value="t7" onChangeText={vi.fn()} />,
-    );
+    const filled = render(<SearchField placeholder="搜索终端" value="t7" onChangeText={vi.fn()} />);
     expect(queryIcons(filled.container, "search")).toHaveLength(1);
     await act(async () => filled.unmount());
   });
@@ -105,12 +101,7 @@ describe("SearchField", () => {
 
   it("读屏念得出：role=search + 可访问名取 placeholder", async () => {
     const renderer = render(
-      <SearchField
-        placeholder="搜索终端"
-        testID="search-input"
-        value=""
-        onChangeText={vi.fn()}
-      />,
+      <SearchField placeholder="搜索终端" testID="search-input" value="" onChangeText={vi.fn()} />,
     );
 
     const input = getInput(renderer.container);

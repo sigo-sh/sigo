@@ -1,6 +1,7 @@
 import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+
 import {
   inboxRequestSchema,
   type InboxRequest,
@@ -8,6 +9,7 @@ import {
   type TerminalInbox,
 } from "@herdbeat/terminals/contract";
 import { z } from "zod";
+
 import {
   deliverySchema,
   pushAssociatedData,
@@ -71,10 +73,7 @@ export class Notifications {
     this.#provider = new URL(origin ?? "https://exp.host");
     if (
       this.#provider.origin !== "https://exp.host" &&
-      !(
-        this.#provider.protocol === "http:" &&
-        this.#provider.hostname === "127.0.0.1"
-      )
+      !(this.#provider.protocol === "http:" && this.#provider.hostname === "127.0.0.1")
     )
       throw new Error("Invalid Expo Push origin.");
     this.#db = new DatabaseSync(join(directory, "notifications.sqlite"));
@@ -102,12 +101,7 @@ export class Notifications {
       ON CONFLICT(device) DO UPDATE SET registration=excluded.registration, key=excluded.key, token=excluded.token
     `,
       )
-      .run(
-        device,
-        registration.registration,
-        registration.encryptionKey,
-        registration.token,
-      );
+      .run(device, registration.registration, registration.encryptionKey, registration.token);
   }
 
   revoke(device: string) {
@@ -132,12 +126,7 @@ export class Notifications {
       WHERE id = ? AND device = ?
     `,
       )
-      .run(
-        now,
-        resolution.status === "handled" ? now : null,
-        deliveryId,
-        device,
-      );
+      .run(now, resolution.status === "handled" ? now : null, deliveryId, device);
     return deliverySchema.parse(
       this.#db
         .prepare(
@@ -150,33 +139,20 @@ export class Notifications {
   async run(
     readInbox: (
       signal: AbortSignal,
-    ) => Promise<
-      TerminalInbox & { resolve(request: InboxRequest): InboxResolution }
-    >,
+    ) => Promise<TerminalInbox & { resolve(request: InboxRequest): InboxResolution }>,
     trustedDeviceIds: () => readonly string[],
     signal: AbortSignal,
   ) {
     // 上次进程在收到 Expo 回执前退出时，发送结果未知，保留去重记录。
-    this.#db
-      .prepare(
-        "UPDATE deliveries SET state = 'unknown' WHERE state = 'pending'",
-      )
-      .run();
+    this.#db.prepare("UPDATE deliveries SET state = 'unknown' WHERE state = 'pending'").run();
     while (!signal.aborted) {
       try {
         const trusted = new Set(trustedDeviceIds());
-        const devices = this.#db
-          .prepare("SELECT device FROM registrations")
-          .all();
+        const devices = this.#db.prepare("SELECT device FROM registrations").all();
         for (const { device } of devices) {
-          if (typeof device === "string" && !trusted.has(device))
-            this.revoke(device);
+          if (typeof device === "string" && !trusted.has(device)) this.revoke(device);
         }
-        if (
-          devices.some(
-            ({ device }) => typeof device === "string" && trusted.has(device),
-          )
-        ) {
+        if (devices.some(({ device }) => typeof device === "string" && trusted.has(device))) {
           await this.#checkReceipts(signal);
           const inbox = await readInbox(signal);
           this.#recordHandled(inbox.resolve);
@@ -208,16 +184,11 @@ export class Notifications {
     `,
       )
       .all(Date.now() - PUSH_TTL_SECONDS * 1000);
-    const update = this.#db.prepare(
-      "UPDATE deliveries SET handled_at = ? WHERE id = ?",
-    );
+    const update = this.#db.prepare("UPDATE deliveries SET handled_at = ? WHERE id = ?");
     const now = Date.now();
     for (const { id, request } of rows) {
       if (typeof id !== "string" || typeof request !== "string") continue;
-      if (
-        resolve(inboxRequestSchema.parse(JSON.parse(request))).status ===
-        "handled"
-      )
+      if (resolve(inboxRequestSchema.parse(JSON.parse(request))).status === "handled")
         update.run(now, id);
     }
   }
@@ -267,11 +238,7 @@ export class Notifications {
     await Promise.all(sending);
   }
 
-  async #send(
-    recipient: z.infer<typeof recipientSchema>,
-    id: string,
-    signal: AbortSignal,
-  ) {
+  async #send(recipient: z.infer<typeof recipientSchema>, id: string, signal: AbortSignal) {
     const update = this.#db.prepare(
       "UPDATE deliveries SET state = ?, ticket = ?, receipt_due = ? WHERE id = ?",
     );
@@ -290,8 +257,7 @@ export class Notifications {
           signal,
         ),
       );
-      if (ticket.status === "ok" && ticket.id)
-        update.run("submitted", ticket.id, Date.now(), id);
+      if (ticket.status === "ok" && ticket.id) update.run("submitted", ticket.id, Date.now(), id);
       else {
         update.run("failed", null, null, id);
         if (ticket.details?.error === "DeviceNotRegistered")
@@ -316,32 +282,20 @@ export class Notifications {
       .all(now - PUSH_TTL_SECONDS * 1000, now)
       .map((row) => receiptRequestSchema.parse(row));
     if (!deliveries.length) return;
-    const postpone = this.#db.prepare(
-      "UPDATE deliveries SET receipt_due = ? WHERE id = ?",
-    );
+    const postpone = this.#db.prepare("UPDATE deliveries SET receipt_due = ? WHERE id = ?");
     for (const { id } of deliveries) postpone.run(now + RECEIPT_RETRY_MS, id);
     try {
       const { data } = z
         .object({ data: z.record(z.string(), ticketSchema) })
         .parse(
-          await this.#post(
-            "getReceipts",
-            { ids: deliveries.map(({ ticket }) => ticket) },
-            signal,
-          ),
+          await this.#post("getReceipts", { ids: deliveries.map(({ ticket }) => ticket) }, signal),
         );
-      const update = this.#db.prepare(
-        "UPDATE deliveries SET state = ? WHERE id = ?",
-      );
+      const update = this.#db.prepare("UPDATE deliveries SET state = ? WHERE id = ?");
       for (const { id, device, ticket, token } of deliveries) {
         const receipt = data[ticket];
         if (!receipt) continue;
-        update.run(
-          receipt.status === "ok" ? "provider_accepted" : "failed",
-          id,
-        );
-        if (receipt.details?.error === "DeviceNotRegistered")
-          this.#removeToken(device, token);
+        update.run(receipt.status === "ok" ? "provider_accepted" : "failed", id);
+        if (receipt.details?.error === "DeviceNotRegistered") this.#removeToken(device, token);
       }
     } catch {
       // 回执查询可安全重试。
@@ -351,32 +305,21 @@ export class Notifications {
   #removeToken(device: string, token: string) {
     // 保留历史回执，同时让失效 token 停止接收新提醒。
     this.#db
-      .prepare(
-        "UPDATE registrations SET token = '' WHERE device = ? AND token = ?",
-      )
+      .prepare("UPDATE registrations SET token = '' WHERE device = ? AND token = ?")
       .run(device, token);
   }
 
-  async #post(
-    path: string,
-    body: object,
-    signal: AbortSignal,
-  ): Promise<unknown> {
-    const response = await fetch(
-      new URL(`/--/api/v2/push/${path}`, this.#provider),
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(this.accessToken
-            ? { Authorization: `Bearer ${this.accessToken}` }
-            : {}),
-        },
-        body: JSON.stringify(body),
-        redirect: "error",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  async #post(path: string, body: object, signal: AbortSignal): Promise<unknown> {
+    const response = await fetch(new URL(`/--/api/v2/push/${path}`, this.#provider), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
       },
-    );
+      body: JSON.stringify(body),
+      redirect: "error",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    });
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error("Expo Push request failed.");

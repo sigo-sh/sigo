@@ -1,3 +1,4 @@
+import { openBrowserChannel, TunnelSocket, waitForTunnel } from "@herdbeat/relay-tunnel";
 import {
   isAccountKey,
   MAX_RELAY_REQUEST_BODY,
@@ -10,19 +11,14 @@ import {
   TUNNEL_IDLE_MS,
   TUNNEL_TIMEOUT_MS,
 } from "@herdbeat/relay/contract";
-import {
-  openBrowserChannel,
-  TunnelSocket,
-  waitForTunnel,
-} from "@herdbeat/relay-tunnel";
+
 import { accountKey } from "./relay-route.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 function readHeaders(bytes: Uint8Array<ArrayBuffer>): TunnelResponseHead {
-  if (bytes[0] !== responseFrame.headers)
-    throw new Error("Missing environment response.");
+  if (bytes[0] !== responseFrame.headers) throw new Error("Missing environment response.");
   const value: unknown = JSON.parse(decoder.decode(bytes.subarray(1)));
   if (
     typeof value !== "object" ||
@@ -46,15 +42,8 @@ function readHeaders(bytes: Uint8Array<ArrayBuffer>): TunnelResponseHead {
   };
 }
 
-export function createRelayFetch(
-  relay: URL,
-  environment: string,
-  pin: string,
-): typeof fetch {
-  const socketUrl = relaySocketUrl(
-    relay,
-    relayEnvironmentPath(environment) + "/browser",
-  );
+export function createRelayFetch(relay: URL, environment: string, pin: string): typeof fetch {
+  const socketUrl = relaySocketUrl(relay, relayEnvironmentPath(environment) + "/browser");
   return async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -73,10 +62,7 @@ export function createRelayFetch(
       throw new Error("Environment request is too large.");
     const lifetime = request.signal;
     lifetime.throwIfAborted();
-    const handshake = AbortSignal.any([
-      lifetime,
-      AbortSignal.timeout(TUNNEL_TIMEOUT_MS),
-    ]);
+    const handshake = AbortSignal.any([lifetime, AbortSignal.timeout(TUNNEL_TIMEOUT_MS)]);
     const socket = new WebSocket(socketUrl, [RELAY_PROTOCOL, credential]);
     const tunnel = new TunnelSocket(socket, lifetime);
     try {
@@ -94,23 +80,16 @@ export function createRelayFetch(
         encoder.encode(JSON.stringify(payload)),
       );
       await tunnel.send(channel.encrypted, handshake);
-      const head = readHeaders(
-        await channel.decrypt(await tunnel.read(handshake)),
-      );
+      const head = readHeaders(await channel.decrypt(await tunnel.read(handshake)));
       if (head.session === null) sessionStorage.removeItem(sessionKey);
-      else if (head.session !== undefined)
-        sessionStorage.setItem(sessionKey, head.session);
+      else if (head.session !== undefined) sessionStorage.setItem(sessionKey, head.session);
       const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
         async pull(controller) {
           try {
             while (true) {
-              const idle = AbortSignal.any([
-                lifetime,
-                AbortSignal.timeout(TUNNEL_IDLE_MS),
-              ]);
+              const idle = AbortSignal.any([lifetime, AbortSignal.timeout(TUNNEL_IDLE_MS)]);
               const frame = await channel.decrypt(await tunnel.read(idle));
-              if (frame[0] === responseFrame.heartbeat && frame.length === 1)
-                continue;
+              if (frame[0] === responseFrame.heartbeat && frame.length === 1) continue;
               if (frame[0] === responseFrame.data && frame.length > 1) {
                 controller.enqueue(frame.subarray(1));
               } else if (frame[0] === responseFrame.end && frame.length === 1) {

@@ -9,7 +9,12 @@ describe("ToggleGroup", () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
     render(
-      <ToggleGroup type="single" defaultValue="list" aria-label="View" onValueChange={onValueChange}>
+      <ToggleGroup
+        type="single"
+        defaultValue="list"
+        aria-label="View"
+        onValueChange={onValueChange}
+      >
         <ToggleGroupItem value="list">List</ToggleGroupItem>
         <ToggleGroupItem value="grid">Grid</ToggleGroupItem>
       </ToggleGroup>,

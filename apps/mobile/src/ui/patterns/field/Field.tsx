@@ -10,13 +10,7 @@
 // 值默认走等宽数字体；`mono={false}` 换普通字体。
 // 动画走 Reanimated 4 的 CSS transitions，动 `transform`（scale + translateY），不改 `fontSize`。
 import { useState, type ReactNode, type Ref } from "react";
-import {
-  Pressable,
-  Text,
-  View,
-  type TextInputInstance,
-  type TextInputProps,
-} from "react-native";
+import { Pressable, Text, View, type TextInputInstance, type TextInputProps } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { typeRamp } from "../../../platform/theme/typeRamp.generated";
@@ -83,10 +77,7 @@ const FIELD_METRICS: Record<FieldSize, FieldMetrics> = {
 /** 值行与 label 行的竖直摆位。 */
 function layoutOf(m: FieldMetrics) {
   const valueHeight = m.fontSize * 1.1;
-  const bottom = Math.max(
-    3,
-    Math.round((m.height - valueHeight - m.labelSize - m.gap) / 2),
-  );
+  const bottom = Math.max(3, Math.round((m.height - valueHeight - m.labelSize - m.gap) / 2));
   return {
     valueHeight,
     /** 值行距框底的内距。 */
@@ -198,8 +189,7 @@ export function Field({
   const up = focused || value.length > 0;
 
   const rightNode = right ?? unit;
-  const hasRight =
-    rightNode !== undefined || (onClear != null && value.length > 0) || secure;
+  const hasRight = rightNode !== undefined || (onClear != null && value.length > 0) || secure;
   // gap 恒在：清除键出现只该收窄输入宽度，不该让左附件与文字横向跳一下。
   const box = [
     "flex-row items-center bg-fill-2",
@@ -221,20 +211,14 @@ export function Field({
       {left}
       <View className="h-full min-w-0 flex-1">
         {/* label 层：绝对铺满、竖直居中，缩放锚点钉在左侧中线，故上浮时左边缘不动。 */}
-        <View
-          className="absolute inset-0 items-start justify-center"
-          pointerEvents="none"
-        >
+        <View className="absolute inset-0 items-start justify-center" pointerEvents="none">
           <Animated.Text
             numberOfLines={1}
             className="font-medium text-text-3"
             style={{
               fontSize: metrics.restSize,
               transformOrigin: "left center",
-              transform: [
-                { translateY: up ? -lift : 0 },
-                { scale: up ? scale : 1 },
-              ],
+              transform: [{ translateY: up ? -lift : 0 }, { scale: up ? scale : 1 }],
               transitionProperty: "transform",
               transitionDuration: motionDurations.fieldLabel,
               transitionTimingFunction: motionEasings.fieldLabel,
@@ -261,9 +245,7 @@ export function Field({
             : secureTextEntry === undefined
               ? {}
               : { secureTextEntry })}
-          {...(doneLabel === undefined
-            ? {}
-            : { inputAccessoryViewButtonLabel: doneLabel })}
+          {...(doneLabel === undefined ? {} : { inputAccessoryViewButtonLabel: doneLabel })}
           {...(testID === undefined ? {} : { testID })}
           {...(inputRef === undefined ? {} : { inputRef })}
           accessibilityLabel={accessibilityLabel ?? label}
@@ -281,9 +263,7 @@ export function Field({
           }}
           // 绝对铺满而不是只占值行：整个框高都可点，点上半区也进得了输入；
           // 文字靠上下内距压到值行上。
-          className={
-            mono ? "font-mono-bold text-foreground" : "font-semibold text-foreground"
-          }
+          className={mono ? "text-foreground font-mono-bold" : "font-semibold text-foreground"}
           style={{
             position: "absolute",
             top: 0,
@@ -309,9 +289,7 @@ export function Field({
         </Pressable>
       )}
       {typeof rightNode === "string" ? (
-        <Text className="pl-1 text-body font-bold text-foreground">
-          {rightNode}
-        </Text>
+        <Text className="pl-1 text-body font-bold text-foreground">{rightNode}</Text>
       ) : (
         rightNode
       )}

@@ -1,7 +1,6 @@
 import * as React from "react";
 
 import { cn } from "../lib/utils.js";
-
 import { CHART_COLORS } from "./theme.js";
 
 interface RingChartProps {

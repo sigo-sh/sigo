@@ -1,25 +1,18 @@
 import { randomUUID } from "node:crypto";
-import {
-  Agent,
-  createServer,
-  request as httpRequest,
-  type RequestOptions,
-} from "node:http";
+import { Agent, createServer, request as httpRequest, type RequestOptions } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, ipcMain, protocol, session } from "electron";
-import {
-  handleWorkbenchApi,
-  MAX_WORKBENCH_BODY_BYTES,
-} from "@herdbeat/companion/workbench";
+
+import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "@herdbeat/companion/workbench";
 import {
   CoreSessions,
   discoverLocalCoreSockets,
   loadEnvironmentId,
 } from "@herdbeat/environment/server";
 import { listTerminals, TerminalControl } from "@herdbeat/terminals/server";
+import { app, BrowserWindow, ipcMain, protocol, session } from "electron";
 import sirv from "sirv";
 
 const scheme = "herdbeat-local";
@@ -116,16 +109,13 @@ async function start() {
   );
   const coreSessions = new CoreSessions(discoverLocalCoreSockets);
   const terminalControl = new TerminalControl(coreSessions, environmentId);
-  const assets = dirname(
-    fileURLToPath(import.meta.resolve("@herdbeat/web/assets")),
-  );
+  const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
 
   // 私有监听只为复用 Companion 的流式响应。令牌由主进程添加，渲染进程无法读取。
   const privateToken = randomUUID();
   const directAgent = new Agent();
-  let window:
-    { view: BrowserWindow; lifetime: AbortController; id: string } | undefined;
+  let window: { view: BrowserWindow; lifetime: AbortController; id: string } | undefined;
   const server = createServer(
     { requestTimeout: 10_000, headersTimeout: 5_000 },
     (request, response) => {
@@ -183,19 +173,13 @@ async function start() {
   });
 
   const desktopSession = session.fromPartition("persist:herdbeat-workbench");
-  desktopSession.setPermissionRequestHandler(
-    (_contents, _permission, callback) => callback(false),
-  );
+  desktopSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   desktopSession.setPermissionCheckHandler(() => false);
   desktopSession.protocol.handle(scheme, async (request) => {
     const current = window;
     const url = new URL(request.url);
     const api = url.pathname.startsWith("/api/");
-    if (
-      !current ||
-      !isWorkbench(request.url) ||
-      request.method !== (api ? "POST" : "GET")
-    )
+    if (!current || !isWorkbench(request.url) || request.method !== (api ? "POST" : "GET"))
       return new Response(null, { status: 403 });
 
     // 固定出站目标、方法和请求头。自定义协议的 URL 无法指定其他本地服务。

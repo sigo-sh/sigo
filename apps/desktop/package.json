@@ -1,9 +1,8 @@
 {
   "name": "@herdbeat/desktop",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
-  "productName": "Herdbeat",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
@@ -20,5 +19,6 @@
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*",
     "electron": "45.4.1"
-  }
+  },
+  "productName": "Herdbeat"
 }

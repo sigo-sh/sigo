@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { useForm } from "react-hook-form";
 import { describe, expect, test, vi } from "vitest";
 
-import { Input } from "./input.js";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "./form.js";
+import { Input } from "./input.js";
 
 type NameFormValues = { name: string };
 

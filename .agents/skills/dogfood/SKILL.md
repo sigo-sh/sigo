@@ -127,15 +127,18 @@ sh .agents/skills/dogfood/references/report-check.sh .scratch/dogfood-<日期或
 # Dogfood 巡检报告
 
 ## 结论
+
 结论：通过
 
 ## 范围
+
 - 平台：Web + Chromium
 - 功能面：配对、目录、只读、接管与草稿、Workspace、失效链接
 - 排除：跨网 relay、多设备撤销
 - 预算：20 个动作
 
 ## 环境
+
 - git HEAD：<40 位 sha>
 - hc：0.1.22
 - Companion：http://127.0.0.1:<port>
@@ -144,18 +147,22 @@ sh .agents/skills/dogfood/references/report-check.sh .scratch/dogfood-<日期或
 - 设备：<浏览器或设备>
 
 ## 发现
+
 - [已知未完成] 推送投递需要 APNs/FCM 与 eas.json，仓库未配置（README「手机待处理事项与加密推送」）。
 - [真实问题] <一句话现象>。步骤：…；预期：…；实际：…；复现 2/2；证据：/abs/...png。
 - [未验证] 真机配对未执行：缺手机信任的 HTTPS 入口。
 
 ## 证据
+
 - /abs/path/.scratch/dogfood-<...>/report.md
 - /abs/path/.scratch/dogfood-<...>/evidence/01-pair.png
 
 ## 清理
+
 - 浏览器 task space 已结束；Companion PID 已结束；`hc server stop`；临时目录已删除。
 
 ## 未验证
+
 - <缺条件或预算耗尽项>
 ```
 

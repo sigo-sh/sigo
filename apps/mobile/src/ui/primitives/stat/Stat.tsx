@@ -84,7 +84,11 @@ export function Stat({
     </>
   );
   return variant === "card" ? (
-    <Card testID={testID} pad="row" className={`${align === "end" ? "items-end" : ""} ${className ?? ""}`}>
+    <Card
+      testID={testID}
+      pad="row"
+      className={`${align === "end" ? "items-end" : ""} ${className ?? ""}`}
+    >
       {body}
     </Card>
   ) : (

@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { Access } from "@herdbeat/access/server";
 import {
   CoreSessions,
@@ -9,24 +10,19 @@ import {
   loadRelayIdentity,
   runRelayConnector,
 } from "@herdbeat/environment/server";
-import { isAccountKey, readRelayOrigin } from "@herdbeat/relay/contract";
 import { Notifications } from "@herdbeat/notifications/server";
+import { isAccountKey, readRelayOrigin } from "@herdbeat/relay/contract";
 import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
 import sirv from "sirv";
+
 import { handleApi } from "./http.js";
 
-const stateDirectory =
-  process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
+const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
 function relaySettings() {
   const relay = readRelayOrigin(process.env.HERDBEAT_RELAY_ORIGIN);
   const web = readRelayOrigin(process.env.HERDBEAT_WEB_ORIGIN);
   const connectorKey = process.env.HERDBEAT_RELAY_CONNECTOR_KEY;
-  if (
-    !relay ||
-    !web ||
-    relay.origin === web.origin ||
-    !isAccountKey(connectorKey)
-  )
+  if (!relay || !web || relay.origin === web.origin || !isAccountKey(connectorKey))
     throw new Error(
       "Set distinct HERDBEAT_RELAY_ORIGIN and HERDBEAT_WEB_ORIGIN origins, and HERDBEAT_RELAY_CONNECTOR_KEY.",
     );
@@ -57,22 +53,14 @@ if (command === "invite") {
 } else if (command === undefined) {
   const socketPath = process.env.HC_SOCKET;
   if (!socketPath || !isAbsolute(socketPath))
-    throw new Error(
-      "Set HC_SOCKET to the absolute path of an existing core socket.",
-    );
+    throw new Error("Set HC_SOCKET to the absolute path of an existing core socket.");
 
-  const additionalSockets: unknown = JSON.parse(
-    process.env.HERDBEAT_CORE_SOCKETS || "[]",
-  );
+  const additionalSockets: unknown = JSON.parse(process.env.HERDBEAT_CORE_SOCKETS || "[]");
   if (
     !Array.isArray(additionalSockets) ||
-    !additionalSockets.every(
-      (path): path is string => typeof path === "string" && isAbsolute(path),
-    )
+    !additionalSockets.every((path): path is string => typeof path === "string" && isAbsolute(path))
   )
-    throw new Error(
-      "HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.",
-    );
+    throw new Error("HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.");
   const coreSessions = new CoreSessions([socketPath, ...additionalSockets]);
 
   const port = Number(process.env.HERDBEAT_PORT ?? 8787);
@@ -89,14 +77,10 @@ if (command === "invite") {
     origin.username ||
     origin.password
   ) {
-    throw new Error(
-      "HERDBEAT_ORIGIN must be an HTTPS origin or the loopback listener origin.",
-    );
+    throw new Error("HERDBEAT_ORIGIN must be an HTTPS origin or the loopback listener origin.");
   }
 
-  const assets = dirname(
-    fileURLToPath(import.meta.resolve("@herdbeat/web/assets")),
-  );
+  const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
   const access = new Access(stateDirectory);
   const environmentId = loadEnvironmentId(stateDirectory);
@@ -154,14 +138,11 @@ if (command === "invite") {
   );
   server.listen(port, "127.0.0.1", () => {
     const address = server.address();
-    if (!address || typeof address === "string")
-      throw new Error("Missing TCP listener.");
+    if (!address || typeof address === "string") throw new Error("Missing TCP listener.");
     if (!configuredOrigin) origin = new URL(`http://127.0.0.1:${address.port}`);
     console.log(`Listening at ${origin.origin}`);
     if (process.env.HERDBEAT_RELAY_ORIGIN) {
-      void startRelay(address.port).catch((error: unknown) =>
-        console.error(error),
-      );
+      void startRelay(address.port).catch((error: unknown) => console.error(error));
     }
   });
   async function startRelay(localPort: number) {

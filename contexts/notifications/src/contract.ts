@@ -33,13 +33,7 @@ export const inboxTargetSchema = z.union([
 export type InboxTarget = z.infer<typeof inboxTargetSchema>;
 
 export const deliverySchema = z.object({
-  state: z.enum([
-    "pending",
-    "submitted",
-    "provider_accepted",
-    "failed",
-    "unknown",
-  ]),
+  state: z.enum(["pending", "submitted", "provider_accepted", "failed", "unknown"]),
   readAt: z.number().int().nullable(),
   handledAt: z.number().int().nullable(),
 });

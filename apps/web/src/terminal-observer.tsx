@@ -1,4 +1,11 @@
-import { desktopWorkbench } from "./desktop-workbench.js";
+import type {
+  TerminalControlEvent,
+  TerminalGrid,
+  TerminalReference,
+} from "@herdbeat/terminals/contract";
+import { terminalHref } from "@herdbeat/terminals/contract";
+import type { Terminal } from "ghostty-web";
+import { HTTPError } from "ky";
 import {
   useEffect,
   useEffectEvent,
@@ -8,14 +15,10 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import type {
-  TerminalControlEvent,
-  TerminalGrid,
-  TerminalReference,
-} from "@herdbeat/terminals/contract";
-import type { Terminal } from "ghostty-web";
-import { HTTPError } from "ky";
+
+import { desktopWorkbench } from "./desktop-workbench.js";
 import { takeTerminalControl, terminalEvents } from "./environment-api.js";
+import { environmentHref, remoteEnvironment } from "./relay-route.js";
 import { TerminalReply } from "./terminal-reply.js";
 import {
   Alert,
@@ -27,12 +30,6 @@ import {
   NativeSelectOption,
   Separator,
 } from "./ui/index.js";
-import { terminalHref } from "@herdbeat/terminals/contract";
-import { environmentHref, remoteEnvironment } from "./relay-route.js";
-import {
-  readViewportPreference,
-  saveViewportPreference,
-} from "./viewport-preferences.js";
 import {
   canWrite,
   dataCommand,
@@ -40,6 +37,7 @@ import {
   type CommandResult,
   type ViewerCommands,
 } from "./viewer-commands.js";
+import { readViewportPreference, saveViewportPreference } from "./viewport-preferences.js";
 
 async function loadGhostty() {
   const [{ Ghostty, Terminal }, { default: wasmUrl }] = await Promise.all([
@@ -70,21 +68,15 @@ interface ViewerConnection extends ViewerCommands {
   painting?: boolean;
 }
 
-function preferredGrid(
-  viewport: HTMLElement,
-  terminal: Terminal,
-): TerminalGrid {
+function preferredGrid(viewport: HTMLElement, terminal: Terminal): TerminalGrid {
   const metrics = terminal.renderer?.getMetrics();
-  if (!metrics?.width || !metrics.height)
-    return { cols: terminal.cols, rows: terminal.rows };
+  if (!metrics?.width || !metrics.height) return { cols: terminal.cols, rows: terminal.rows };
   const maxHeight = Number.parseFloat(getComputedStyle(viewport).maxHeight);
   return {
     cols: Math.max(2, Math.floor((viewport.clientWidth - 16) / metrics.width)),
     rows: Math.max(
       2,
-      Math.floor(
-        (maxHeight || Math.min(window.innerHeight * 0.7, 760)) / metrics.height,
-      ),
+      Math.floor((maxHeight || Math.min(window.innerHeight * 0.7, 760)) / metrics.height),
     ),
   };
 }
@@ -127,8 +119,7 @@ export function TerminalObserver({
     const writable = canWrite(viewer);
     if (viewer.terminal) {
       viewer.terminal.options.disableStdin = !writable;
-      if (viewer.terminal.element)
-        viewer.terminal.element.contentEditable = String(writable);
+      if (viewer.terminal.element) viewer.terminal.element.contentEditable = String(writable);
     }
     setOwner(viewer.control?.owner ?? "none");
     setWritable(writable);
@@ -137,20 +128,13 @@ export function TerminalObserver({
   function resizeViewer(viewer: ViewerConnection, element: HTMLElement) {
     if (!viewer.terminal || !canWrite(viewer) || !element.clientWidth) return;
     const grid = preferredGrid(element, viewer.terminal);
-    if (
-      grid.cols === viewer.targetGrid?.cols &&
-      grid.rows === viewer.targetGrid.rows
-    )
-      return;
+    if (grid.cols === viewer.targetGrid?.cols && grid.rows === viewer.targetGrid.rows) return;
     viewer.targetGrid = grid;
     void enqueueCommand(viewer, { kind: "resize", ...grid }).then((result) => {
-      if (result !== "accepted" && viewer.targetGrid === grid)
-        delete viewer.targetGrid;
+      if (result !== "accepted" && viewer.targetGrid === grid) delete viewer.targetGrid;
       if (result === "unknown" && connection.current === viewer) {
         syncControl(viewer);
-        setOperationError(
-          "Could not confirm the terminal size. Take control to try again.",
-        );
+        setOperationError("Could not confirm the terminal size. Take control to try again.");
       }
     });
   }
@@ -163,11 +147,7 @@ export function TerminalObserver({
     setOperationError("");
     const grid = preferredGrid(element, viewer.terminal);
     try {
-      const receipt = await takeTerminalControl(
-        viewer.control,
-        grid,
-        viewer.signal,
-      );
+      const receipt = await takeTerminalControl(viewer.control, grid, viewer.signal);
       if (viewer.signal.aborted) return;
       viewer.receipt = receipt;
       viewer.targetGrid = grid;
@@ -188,9 +168,7 @@ export function TerminalObserver({
   function reportInput(viewer: ViewerConnection, result: CommandResult) {
     if (result === "unknown") {
       if (connection.current === viewer) syncControl(viewer);
-      setOperationError(
-        "Input delivery is unknown. Check the terminal before sending again.",
-      );
+      setOperationError("Input delivery is unknown. Check the terminal before sending again.");
     } else if (result === "unsent" && !viewer.signal.aborted) {
       setOperationError((current) => current || "Input was not sent.");
     }
@@ -199,19 +177,15 @@ export function TerminalObserver({
   const updateControl = useEffectEvent(syncControl);
   const updateSize = useEffectEvent(resizeViewer);
   const currentFontSize = useEffectEvent(() => fontSize);
-  const sendRawInput = useEffectEvent(
-    (viewer: ViewerConnection, value: string) => {
-      if (!canWrite(viewer) || viewer.painting) return;
-      const command = dataCommand(value);
-      if (command) {
-        void enqueueCommand(viewer, command).then((result) =>
-          reportInput(viewer, result),
-        );
-      } else {
-        setOperationError("Input is too long. Send it in smaller parts.");
-      }
-    },
-  );
+  const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string) => {
+    if (!canWrite(viewer) || viewer.painting) return;
+    const command = dataCommand(value);
+    if (command) {
+      void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result));
+    } else {
+      setOperationError("Input is too long. Send it in smaller parts.");
+    }
+  });
 
   async function sendDraft(value: string): Promise<CommandResult> {
     const viewer = connection.current;
@@ -242,8 +216,7 @@ export function TerminalObserver({
     let restoreHistory = readViewportPreference(historyKey, 0);
 
     function restoreScroll() {
-      if (!restoreViewport || !viewer.terminal || !container?.clientWidth)
-        return;
+      if (!restoreViewport || !viewer.terminal || !container?.clientWidth) return;
       restoreViewport = false;
       container.scrollTo(scrollLeft, scrollTop);
     }
@@ -271,10 +244,7 @@ export function TerminalObserver({
       const emulator = await terminalEmulator();
       if (signal.aborted) return;
       let painted = false;
-      for await (const event of terminalEvents(
-        { environmentId, coreId, address },
-        signal,
-      )) {
+      for await (const event of terminalEvents({ environmentId, coreId, address }, signal)) {
         if (signal.aborted) break;
         const terminal = viewer.terminal;
         if (event.kind === "control") {
@@ -324,19 +294,14 @@ export function TerminalObserver({
           if (!terminal) throw new Error("Missing initial terminal size.");
           // Ghostty 也经 onData 发出终端查询的回复，观察视图只转发用户输入。
           const previousOffset = historyKey ? terminal.getViewportY() : 0;
-          const previousLength = historyKey
-            ? terminal.getScrollbackLength()
-            : 0;
+          const previousLength = historyKey ? terminal.getScrollbackLength() : 0;
           viewer.painting = true;
           try {
-            terminal.write(
-              Uint8Array.from(atob(event.data), (byte) => byte.charCodeAt(0)),
-            );
+            terminal.write(Uint8Array.from(atob(event.data), (byte) => byte.charCodeAt(0)));
             if (restoreHistory || previousOffset) {
               const offset =
                 restoreHistory ||
-                previousOffset +
-                  Math.max(0, terminal.getScrollbackLength() - previousLength);
+                previousOffset + Math.max(0, terminal.getScrollbackLength() - previousLength);
               terminal.scrollLines(-offset);
               const offsetAfterPaint = terminal.getViewportY();
               if (offsetAfterPaint >= restoreHistory) {
@@ -379,15 +344,7 @@ export function TerminalObserver({
       viewer.terminal?.dispose();
       element.replaceChildren();
     };
-  }, [
-    environmentId,
-    coreId,
-    address,
-    attempt,
-    onConnectionEnd,
-    scrollKey,
-    historyKey,
-  ]);
+  }, [environmentId, coreId, address, attempt, onConnectionEnd, scrollKey, historyKey]);
 
   function retry() {
     setStatus("connecting");
@@ -477,8 +434,8 @@ export function TerminalObserver({
           {!viewportKey && <p>{terminalControlScope}</p>}
           {writable && (
             <p id={keyboardHelpId}>
-              Press <Kbd>Enter</Kbd> from the output to focus terminal input.
-              Press <Kbd>Shift</Kbd>+<Kbd>Escape</Kbd> to return to the output.
+              Press <Kbd>Enter</Kbd> from the output to focus terminal input. Press <Kbd>Shift</Kbd>
+              +<Kbd>Escape</Kbd> to return to the output.
             </p>
           )}
         </div>
@@ -518,14 +475,8 @@ export function TerminalObserver({
         tabIndex={0}
         onScroll={(event) => {
           if (!scrollKey || !event.currentTarget.clientWidth) return;
-          saveViewportPreference(
-            `${scrollKey}:x`,
-            event.currentTarget.scrollLeft,
-          );
-          saveViewportPreference(
-            `${scrollKey}:y`,
-            event.currentTarget.scrollTop,
-          );
+          saveViewportPreference(`${scrollKey}:x`, event.currentTarget.scrollLeft);
+          saveViewportPreference(`${scrollKey}:y`, event.currentTarget.scrollTop);
         }}
         onKeyDownCapture={(event) => {
           if (
@@ -540,11 +491,7 @@ export function TerminalObserver({
           }
         }}
         onKeyDown={(event) => {
-          if (
-            writable &&
-            event.target === event.currentTarget &&
-            event.key === "Enter"
-          ) {
+          if (writable && event.target === event.currentTarget && event.key === "Enter") {
             event.preventDefault();
             connection.current?.terminal?.focus();
           }
@@ -555,11 +502,7 @@ export function TerminalObserver({
             event.deltaY < 0
               ? element.scrollTop > 0
               : element.scrollTop < element.scrollHeight - element.clientHeight;
-          if (
-            event.shiftKey ||
-            Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
-            verticalRoom
-          )
+          if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || verticalRoom)
             event.stopPropagation();
         }}
       >

@@ -10,10 +10,7 @@ export function PullRefreshControl({
   refreshing,
   onRefresh,
   ...hostProps
-}: Omit<
-  RefreshControlProps,
-  "tintColor" | "colors" | "progressBackgroundColor" | "onRefresh"
-> & {
+}: Omit<RefreshControlProps, "tintColor" | "colors" | "progressBackgroundColor" | "onRefresh"> & {
   refreshing: boolean;
   onRefresh: () => void;
 }) {
