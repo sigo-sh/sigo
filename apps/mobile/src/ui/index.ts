@@ -21,6 +21,22 @@ export { Tag, type TagTone } from "./primitives/tag/Tag";
 export { Divider } from "./primitives/divider/Divider";
 export { Skeleton, SkeletonBlocks } from "./primitives/skeleton/Skeleton";
 export { skeletonSlotKeys } from "./primitives/skeleton/skeletonSlotKeys";
+export { Input, type InputProps } from "./primitives/input/Input";
+export { Checkbox } from "./primitives/checkbox/Checkbox";
+export { Chip } from "./primitives/chip/Chip";
+export { DropButton } from "./primitives/drop-button/DropButton";
+export { FieldError } from "./primitives/field-error/FieldError";
+export { PercentSlider } from "./primitives/percent-slider/PercentSlider";
+export {
+  PERCENT_NOTCHES,
+  clampPercent,
+  notchInBand,
+  positionToPercent,
+  snapToNotch,
+} from "./primitives/percent-slider/percentSliderMath";
+export { Segmented } from "./primitives/segmented/Segmented";
+export { TimePicker } from "./primitives/time-picker/TimePicker";
+export { Toggle } from "./primitives/toggle/Toggle";
 export { LineTabs, type LineTabSize } from "./primitives/line-tabs/LineTabs";
 export { useLineTabsIndicator } from "./primitives/line-tabs/useLineTabsIndicator";
 export {
@@ -93,6 +109,12 @@ export {
 } from "./primitives/chart-scrub-layer/chartScrubMath";
 
 // patterns：组合其他原语、仍零业务。
+export { Field, type FieldProps, type FieldSize } from "./patterns/field/Field";
+export { SearchField, type SearchFieldProps } from "./patterns/search-field/SearchField";
+export {
+  TextareaField,
+  type TextareaFieldProps,
+} from "./patterns/textarea-field/TextareaField";
 export {
   ActionMenu,
   type ActionMenuAction,
@@ -114,6 +136,7 @@ export {
 export { BackButton } from "./patterns/back-button/BackButton";
 export { Header, type HeaderBarIcon, type HeaderProps } from "./patterns/header/Header";
 export { BottomActionBar } from "./patterns/bottom-action-bar/BottomActionBar";
+export { HoldButton } from "./patterns/hold-button/HoldButton";
 export {
   Callout,
   type CalloutAction,
@@ -189,6 +212,12 @@ export {
   useIsSheetOccludingScreen,
 } from "./infra/sheet-presence/sheetPresence";
 export { sheetBodyListMaxHeight } from "./infra/sheet/nativeSheetMetrics";
+export { FormScrollView } from "./infra/form-scroll-view/FormScrollView";
+export {
+  KEYBOARD_BOTTOM_OFFSET,
+  type FormScrollViewProps,
+  type FormScrollViewRef,
+} from "./infra/form-scroll-view/formScrollViewProps";
 export {
   useConfirmDestructive,
   type ConfirmDestructiveRequest,

@@ -186,15 +186,15 @@
 | Skeleton | stable | 通用 | Reanimated 4 | 已迁入 |
 | SkeletonBlocks | stable | 通用 | Reanimated 4 | 已迁入 |
 | skeletonSlotKeys | stable | 通用 | 骨架槽位 key 纯函数 | 已迁入 |
-| Input | stable | 通用 | 输入法 / 键盘 | HERD-19 |
-| Checkbox | stable | 通用 | 纯视觉 | HERD-19 |
-| Chip | stable | 通用 | 纯展示 | HERD-19 |
-| DropButton | stable | 通用 | 下拉触发 | HERD-19 |
-| FieldError | stable | 通用 | 错误文案 | HERD-19 |
-| PercentSlider | stable | 通用 | 手势 | HERD-19 |
-| Segmented | stable | 通用 | iOS 原生分段 / Android JS 退化 | HERD-19 |
-| TimePicker | stable | 通用 | iOS / Android 原生日期控件 | HERD-19 |
-| Toggle | stable | 通用 | iOS SwiftUI / Android JS | HERD-19 |
+| Input | stable | 通用 | 输入法 / 键盘 | 已迁入 |
+| Checkbox | stable | 通用 | 纯视觉 | 已迁入（接口） |
+| Chip | stable | 通用 | 纯展示 | 已迁入（接口） |
+| DropButton | stable | 通用 | 下拉触发 | 已迁入（接口） |
+| FieldError | stable | 通用 | 错误文案 | 已迁入 |
+| PercentSlider | stable | 通用 | 手势 | 已迁入（接口；两端同一 JS 自绘件） |
+| Segmented | stable | 通用 | iOS 原生分段 / Android JS 退化 | 已迁入（接口；两端同一 JS 自绘件） |
+| TimePicker | stable | 通用 | iOS / Android 原生日期控件 | 已迁入（接口；datetimepicker 9.2.1） |
+| Toggle | stable | 通用 | iOS SwiftUI / Android JS | 已迁入（接口；两端同一 JS 自绘件） |
 | LineTabs | stable | 通用 | 横向手势 / Reanimated | 已迁入（接口） |
 | PillTabs | stable | 通用 | 横向滚动 | 已迁入（接口） |
 | useLineTabsIndicator | stable | 通用 | 横向手势 / Reanimated | 已迁入（接口） |
@@ -233,8 +233,10 @@
 
 | 组件 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
 | --- | --- | --- | --- | --- |
-| Field / SearchField / TextareaField | stable | 通用 | 输入法、键盘避让 | HERD-19 |
-| HoldButton | stable | 通用交互 | 长按确认；去 Berth trade-settings | HERD-19 |
+| Field | stable | 通用 | 输入法、键盘避让 | 已迁入 |
+| SearchField | stable | 通用 | 输入法、键盘避让 | 已迁入（接口） |
+| TextareaField | stable | 通用 | 输入法、键盘避让 | 已迁入（接口） |
+| HoldButton | stable | 通用交互 | 长按确认；本地计时，去 Berth trade-settings | 已迁入（接口） |
 | ActionMenu | stable | 通用 | iOS SwiftUI Menu / Android ChoiceSheet 退化 | 已迁入（接口） |
 | Menu | stable | 通用 | iOS SwiftUI Menu / Android ChoiceSheet 退化 | 已迁入（接口；设置行菜单） |
 | ContextMenu | stable | 通用 | iOS SwiftUI ContextMenu / Android 长按 ChoiceSheet | 已迁入（接口） |
@@ -280,8 +282,8 @@
 | SheetFlashList | stable | 通用 | TrueSheet + 列表；暂用 FlatList，HERD-21 换 FlashList | 已迁入（接口） |
 | sheetPresence（dismissAllSheets / isSheetOpen / subscribeSheetIdle / useIsSheetOpen / useIsSheetOccludingScreen） | stable | 通用 | 自建外部 store（无 zustand） | 已迁入（接口） |
 | sheetBodyListMaxHeight | stable | 通用 | TrueSheet | 已迁入（接口） |
-| FormScrollView | stable | 通用 | 键盘避让 | HERD-19 |
-| KEYBOARD_BOTTOM_OFFSET | stable | 通用 | 键盘呼吸位常量 | HERD-19 |
+| FormScrollView | stable | 通用 | 键盘避让；RN 原生 inset / 窗口 resize | 已迁入 |
+| KEYBOARD_BOTTOM_OFFSET | stable | 通用 | 键盘呼吸位常量 | 已迁入 |
 | FlashList | stable | 通用 | @shopify/flash-list | 已迁入（接口） |
 | SwipePager | stable | 通用 | pager-view / Reanimated | 已迁入（接口） |
 | SwipeActions | stable | 通用 | RNGH ReanimatedSwipeable | 已迁入（接口） |
@@ -349,7 +351,9 @@
 | Hanken Grotesk / JetBrains Mono | 0.4.3 / 0.4.1 | 0.4.3 / 0.4.1 | 一致；按 400–800 / 400–700 子集加载 |
 | expo-libghostty | 未使用 | 0.8.1（沿用并重打 patch） | SDK 58 / RN 0.88.1 下重新做原生构建验证 |
 | TrueSheet / FlashList | 4.0.1 / 2.3.2 | 4.0.1 / 2.3.2 | TrueSheet 随 HERD-20 引入，FlashList 随 HERD-21 引入；`SheetFlashList` 暂用 RN `FlatList` 提供相同数据接口，接 FlashList 时只换实现 |
+| @react-native-community/datetimepicker | 9.2.1 | 9.2.1 | HERD-19 引入；与 Berth 声明一致，且在 SDK 58 `bundledNativeModules` 内，autolinking + config plugin，无自写配置 |
 | react-native-pager-view | 9.0.7 | 9.0.7 | 一致；`SwipeTabs` / `SwipePager` 复用 |
+| react-native-keyboard-controller | 1.22.7 | 未安装 | HERD-19 的 `FormScrollView` 不引入：iOS 用 RN 原生 `automaticallyAdjustKeyboardInsets`，Android 沿用窗口 `adjustResize` 与壳层 KeyboardAvoidingView |
 | react-native-qrcode-styled | 0.4.0（Berth 另有 exports patch） | 0.4.0 | 版本一致；Herdbeat 暂未打 patch，Expo Metro 走包默认解析，原生构建验证见 HERD-21 记录 |
 | expo-clipboard | ~58.0.4 | ~58.0.4 | 一致；useCopy / CopyableAddress 依赖 |
 | @noble/hashes | 未直接声明（shared-kernel 提供 checksum） | 2.4.0 | Herdbeat 用 keccak_256 本地实现 EIP-55，不引入 Berth shared-kernel |
@@ -459,6 +463,58 @@
 | mobile `SheetFlashList` | `@shopify/flash-list` | RN `FlatList`（同 data / renderItem / keyExtractor） | 避免跨票提前引入 HERD-21 的 FlashList；Sheet 内已登记 native scrollable |
 | mobile `sheetPresence` | zustand | 自建外部 store + `useSyncExternalStore` | 只有一个观察信号，不为它增加依赖 |
 | mobile `Menu` / `ActionMenu` / `ContextMenu` | `Platform.OS` 运行时分支 | Metro 平台后缀（`.ios.tsx`）+ Android JS 退化 | 测试默认解析 JS 退化实现，iOS 原生菜单需设备实测 |
+
+## 验证记录（HERD-19）
+
+### 落点与改造
+
+- `apps/mobile/src/ui/primitives`：`Input`（含数字键盘「完成」条）、`Checkbox`、`Chip`、`DropButton`、`FieldError`、`PercentSlider`（含 `percentSliderMath` / `usePercentSliderInteraction`）、`Segmented`、`TimePicker`、`Toggle`。
+- `apps/mobile/src/ui/patterns`：`Field`、`SearchField`、`TextareaField`、`HoldButton`。
+- `apps/mobile/src/ui/infra`：`FormScrollView` 与 `KEYBOARD_BOTTOM_OFFSET`。
+- 唯一公开入口仍是 `apps/mobile/src/ui/index.ts`；纯函数同比导出，供调用点与测试复用。
+
+### 现有界面接线
+
+- 配对：邀请码改用 `Field`（浮动 label + 遮显眼睛 + 清除接线），错误改用 `FieldError`；配对表单外包 `FormScrollView`。
+- 打开终端：终端链接改用 `Field`（`mono={false}`、URL 键盘、提交即打开）；无效链接错误改用 `FieldError`；解密失败提示同样走 `FieldError`。
+- 终端回复：草稿改用 `Input`（多行、`submitBehavior="newline"`、`editable` 跟随发送态），无障碍名「回复草稿」、占位文案与发送语义未变；操作错误改用 `FieldError`，未确认送达仍保留 warning 色提醒。
+- 待处理事项：内容容器改用 `FormScrollView`，读取 / 打开失败改用 `FieldError`；加载行、骨架、按钮禁用与刷新行为不变。
+- 终端画布、core 生命周期、输入字节与 PTY 尺寸逻辑未改。
+
+### 偏差与未验证
+
+- 去 `@sigla/trade-settings`：`HoldButton` 自带本地计时（默认 900ms，`duration` 可覆盖），满时长提交一次，松手 / 滑走 / 禁用取消。
+- 去 Lingui / haptics / `useThemeElevation`：文案为简体中文常量；不触发触觉；进度层按按钮变体映射前景遮盖色，不引入 elevation token。
+- `PercentSlider` / `Segmented` / `Toggle` 在 iOS 与 Android 共用同一 JS 自绘件：Berth 的 iOS 分支依赖 `@expo/ui` 与 `SwiftUIHost`，归 HERD-20；两端 API、读屏状态与 `testID` 锚点对齐，视觉沿用 Berth Android 退化件。
+- `TimePicker` 采用 `@react-native-community/datetimepicker@9.2.1`：iOS compact 系统控件、Android 系统时间对话框；时分格式跟随设备 locale。
+- `FormScrollView` 不依赖 keyboard-controller：iOS 打开原生键盘 inset，Android 依赖 `adjustResize` + 壳层 `KeyboardAvoidingView`；`bottomOffset` 保留公开契约但不消费。
+- 仅有配对 / 终端回复 / 待处理事项三处产品消费点；其余组件按公开接口测试覆盖，未做逐组件真机视觉像素验收。
+
+### 公开行为证据
+
+- `Input`：`Input.test.tsx`（placeholder 色、可访问名、props 透传、中文「完成」条）。
+- `Checkbox` / `Chip` / `DropButton` / `FieldError`：各自 `*.test.tsx`（选中态、按钮 / checkbox 语义、纯视觉形态、alert 播报）。
+- `PercentSlider`：`percentSliderMath.test.tsx`（几何 / 吸附 / 钳制纯函数）与 `PercentSlider.test.tsx`（受控值、拖拽实时提交、点按吸附、拒绝回弹）。
+- `Segmented`：`Segmented.test.tsx`（radio / tab 语义、选中态、`testID` 锚点、点按回调）。
+- `TimePicker`：`TimePicker.test.tsx`（iOS compact 属性与回调、Android 胶囊与系统对话框、minuteInterval）。
+- `Toggle`：`Toggle.test.tsx`（switch 语义、开合态锚点、点按取反、禁用）。
+- `Field`：`Field.test.tsx`（四档度量、浮动 label 两态、读屏名、清除 / 遮显、键盘透传）。
+- `SearchField` / `TextareaField`：各自 `*.test.tsx`（搜索清除、role=search、字数计、grouped）。
+- `HoldButton`：`HoldButton.test.tsx`（满时长一次提交、松手取消、进度层裁切、loading）。
+- `FormScrollView`：`FormScrollView.test.tsx`（iOS inset、两端键盘默认值、`bottomOffset` 不透传）。
+
+### 验证环境
+
+| 项 | 值 |
+| --- | --- |
+| `pnpm --filter @herdbeat/mobile test` | 通过：16 个文件 / 82 项 |
+| `pnpm --filter @herdbeat/mobile types:check` | 通过 |
+| `pnpm lint` / `pnpm types:check` | 通过 |
+| `pnpm check` | 通过：design-tokens 12、mobile-ui 13 + mobile 82、web 61 文件 / 201 项、Playwright 9 passed / 2 skipped（桌面与真实 core 用例按环境跳过） |
+| iOS 构建 | 通过：Xcode 26.5，iPhone 17e 构建并安装；bundle id 被并行的 HERD-20 安装覆盖后，用同一构建产物在 iPhone Air（iOS 26.5）验收 |
+| iOS 行为 | 通过：`Field` 浮动 label + URL 键盘 + `FieldError`、配对、只读、接管、回复草稿与发送；探针追加 `herd19-ios\r`，PTY `[52,36]` |
+| Android 构建 | 通过：`edgex_api36_arm64`（API 36），Gradle `assembleDebug` 成功（14m 4s，496 tasks） |
+| 未验证 | Android 未安装 / 启动（另一 mobile 票占用环境）；中文输入法候选；真机与旋转；无屏幕消费点的组件仅公开接口测试 |
 
 ## 验证记录（HERD-16）
 

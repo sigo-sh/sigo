@@ -15,7 +15,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type ViewStyle,
 } from "react-native";
@@ -34,7 +33,7 @@ import {
 } from "./environment-api";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import type { TerminalLink } from "./terminal-link";
-import { Button, Card, Callout, Divider, Inset, Row, Spinner, Tag, useCopy } from "./ui";
+import { Button, Callout, Card, Divider, Input, Inset, Row, Spinner, Tag, useCopy } from "./ui";
 
 interface GridMetrics extends TerminalGrid {
   cellWidth: number;
@@ -547,7 +546,7 @@ export function TerminalObserver({
           <>
             <Divider />
             <Card pad="sm" className="flex-row items-center gap-2">
-              <TextInput
+              <Input
                 style={[
                   styles.draft,
                   {
@@ -556,7 +555,6 @@ export function TerminalObserver({
                     borderColor: colors.inputWellEdge,
                   },
                 ]}
-                placeholderTextColor={colors.mutedForeground}
                 accessibilityLabel="回复草稿"
                 placeholder="回复草稿"
                 multiline
