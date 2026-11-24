@@ -43,7 +43,8 @@
 - **目标**：手机登录后自动看到电脑，跨网查看和接管终端；仓库里不再有邀请码。
 - **范围**：
   - 用 `@better-auth/expo` 登录：GitHub 走浏览器；Google、Apple 走原生 idToken。
-  - 手机端中继客户端，复用 `relay-tunnel` 的端到端握手；先确认 Hermes 下 P-256 ECDH 和 AES-GCM 的实现方案。
+  - 手机端中继客户端，直接复用未改动的 `relay-tunnel` 握手代码，加密用 `react-native-quick-crypto`。原型已在 iOS 模拟器的 Hermes 上和真实 Companion 互通，Release 构建握手中位数 1.19 ms，见分支 `prototype/rn-crypto` 的 `docs/research/rn-relay-crypto.md`。还没验证 Android 和真机。
+  - 设备密钥要放进硬件安全模块（Secure Enclave / Keystore），需要新增原生模块；握手本身只用临时密钥。
   - 手机端「还没有电脑」、等待批准、设置页的服务切换；受信手机可以批准其他新设备。
   - 设备码登录可在手机上确认（`IOSStateNoMachine` 画板）。
   - App 内删除账号。
