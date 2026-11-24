@@ -1,0 +1,238 @@
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { bearer } from "better-auth/plugins/bearer";
+import { jwt } from "better-auth/plugins/jwt";
+import { oneTimeToken } from "better-auth/plugins/one-time-token";
+import type { DrizzleD1Database } from "drizzle-orm/d1";
+import { z } from "zod";
+
+import {
+  ACCOUNT_AUTH_PATH,
+  accountProviderSchema,
+  SERVICE_METADATA_PATH,
+  SERVICE_METADATA_VERSION,
+  WEB_HANDOFF_PATH,
+  WEB_SIGN_IN_PATH,
+  type AccountProvider,
+  type ServiceMetadata,
+} from "../contract.ts";
+import {
+  accountIdentities,
+  accounts,
+  accountSessions,
+  authVerifications,
+  rateLimits,
+  signingKeys,
+} from "./schema.ts";
+
+export type AccountsDatabase = DrizzleD1Database<Record<string, unknown>>;
+
+export interface AccountServiceConfig {
+  /** better-auth 密钥：签会话 cookie、加密 JWKS 私钥和 OAuth token。 */
+  secret: string;
+  /** 本服务对外的 origin，也是账号 JWT 的 iss 与 aud。 */
+  serviceOrigin: string;
+  /** 独立托管的 Web 站点 origin：唯一受信的浏览器来源和登录完成后的落点。 */
+  webOrigin: string;
+  providers: Partial<Record<AccountProvider, { clientId: string; clientSecret: string }>>;
+}
+
+/** 账号 JWT 有效期。中继用 JWKS 本地验签，期内无法撤销，所以保持短。 */
+const ACCOUNT_JWT_TTL = "15m";
+
+/**
+ * 按请求构造 better-auth 实例。D1 不支持交互式事务，drizzleAdapter 关闭 transaction（ADR-0003），
+ * 多步写入不原子，失败路径留下的行见 apps/relay/test/accounts.test.ts 的孤儿行用例。
+ */
+function createAuth(db: AccountsDatabase, config: AccountServiceConfig) {
+  return betterAuth({
+    appName: "Herdbeat",
+    baseURL: config.serviceOrigin,
+    basePath: ACCOUNT_AUTH_PATH,
+    secret: config.secret,
+    trustedOrigins: [config.webOrigin],
+    telemetry: { enabled: false },
+    database: drizzleAdapter(db, {
+      provider: "sqlite",
+      transaction: false,
+      schema: {
+        accounts,
+        accountSessions,
+        accountIdentities,
+        authVerifications,
+        signingKeys,
+        rateLimits,
+      },
+    }),
+    // 领域里 better-auth 的 user 是 Account；身份表用 ownerAccountId 指向账号，第三方 id 存 providerAccountId。
+    user: { modelName: "accounts" },
+    session: { modelName: "accountSessions", fields: { userId: "accountId" } },
+    account: {
+      modelName: "accountIdentities",
+      fields: { userId: "ownerAccountId", accountId: "providerAccountId" },
+      encryptOAuthTokens: true,
+    },
+    verification: { modelName: "authVerifications" },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      modelName: "rateLimits",
+      window: 60,
+      max: 100,
+    },
+    advanced: {
+      // Cloudflare 边缘覆盖写入 cf-connecting-ip，客户端伪造不了；不读 x-forwarded-for。
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      useSecureCookies: new URL(config.serviceOrigin).protocol === "https:",
+    },
+    socialProviders: {
+      ...(config.providers.github && { github: config.providers.github }),
+      ...(config.providers.google && { google: config.providers.google }),
+    },
+    plugins: [
+      bearer(),
+      jwt({
+        schema: { jwks: { modelName: "signingKeys" } },
+        jwt: {
+          issuer: config.serviceOrigin,
+          audience: config.serviceOrigin,
+          expirationTime: ACCOUNT_JWT_TTL,
+          // 只放 sub（账号 id）等标准声明，不把邮箱、头像带给中继。
+          definePayload: () => ({}),
+        },
+      }),
+      // Web 与服务跨源：OAuth 回调先在服务域落 cookie 会话，再用一次性 token 交给 Web 换 Bearer。
+      oneTimeToken({ storeToken: "hashed", disableClientRequest: true, expiresIn: 3 }),
+    ],
+  });
+}
+
+type Auth = ReturnType<typeof createAuth>;
+
+export interface AccountService {
+  /** 处理 accounts 拥有的路径；不属于它的请求返回 undefined，交给中继路由。 */
+  handle(request: Request): Promise<Response> | undefined;
+}
+
+export function createAccountService(
+  db: AccountsDatabase,
+  config: AccountServiceConfig,
+): AccountService {
+  const auth = createAuth(db, config);
+  return {
+    handle(request) {
+      const { pathname } = new URL(request.url);
+      if (pathname === SERVICE_METADATA_PATH) return Promise.resolve(metadata(request, config));
+      if (pathname.startsWith(WEB_SIGN_IN_PATH + "/"))
+        return startWebSignIn(auth, request, pathname.slice(WEB_SIGN_IN_PATH.length + 1));
+      if (pathname === WEB_HANDOFF_PATH) return completeWebSignIn(auth, request, config);
+      if (pathname.startsWith(ACCOUNT_AUTH_PATH + "/")) return handleAuth(auth, request, config);
+    },
+  };
+}
+
+function metadata(request: Request, config: AccountServiceConfig) {
+  if (request.method !== "GET") return new Response(null, { status: 405 });
+  const body: ServiceMetadata = {
+    service: "herdbeat",
+    version: SERVICE_METADATA_VERSION,
+    providers: accountProviderSchema.options.filter((provider) => config.providers[provider]),
+    jwks: new URL(ACCOUNT_AUTH_PATH + "/jwks", config.serviceOrigin).href,
+  };
+  // 公开元数据，任何来源都可读，不带凭据。
+  return Response.json(body, {
+    headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" },
+  });
+}
+
+const CALLBACK_PATH = ACCOUNT_AUTH_PATH + "/callback/";
+
+const signInResponseSchema = z.object({ url: z.url() });
+
+/**
+ * Web 顶层跳到这里，服务在自己的域上写 OAuth state cookie，再跳去第三方授权页。
+ * 内部转成 better-auth 的 POST /sign-in/social 并经 handler 处理，这样仍受按 IP 的登录限流约束。
+ */
+async function startWebSignIn(auth: Auth, request: Request, provider: string) {
+  const parsed = accountProviderSchema.safeParse(provider);
+  if (request.method !== "GET" || !parsed.success) return new Response(null, { status: 404 });
+  const headers = new Headers({ "Content-Type": "application/json" });
+  const ip = request.headers.get("cf-connecting-ip");
+  if (ip) headers.set("cf-connecting-ip", ip);
+  const response = await auth.handler(
+    new Request(new URL(ACCOUNT_AUTH_PATH + "/sign-in/social", request.url), {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        provider: parsed.data,
+        callbackURL: WEB_HANDOFF_PATH,
+        errorCallbackURL: WEB_HANDOFF_PATH,
+        disableRedirect: true,
+      }),
+    }),
+  );
+  if (!response.ok) return new Response(null, { status: response.status === 429 ? 429 : 404 });
+  const body = signInResponseSchema.safeParse(await response.json());
+  if (!body.success) return new Response(null, { status: 502 });
+  const redirect = new Headers({ Location: body.data.url, "Cache-Control": "no-store" });
+  for (const cookie of response.headers.getSetCookie()) redirect.append("Set-Cookie", cookie);
+  return new Response(null, { status: 302, headers: redirect });
+}
+
+/**
+ * OAuth 回调后落到这里：把服务域上的 cookie 会话换成一次性 token，放进 Web 地址片段交给 Web，
+ * 并清掉服务域 cookie。落点固定为配置的 Web origin，不接受请求里的跳转地址。
+ */
+async function completeWebSignIn(auth: Auth, request: Request, config: AccountServiceConfig) {
+  const target = new URL("/", config.webOrigin);
+  target.searchParams.set("service", config.serviceOrigin);
+  const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+  const context = await auth.$context;
+  // 清掉服务域上的会话与 OAuth state cookie：成功时会话已交给 Web，失败时也不留残余。
+  for (const cookie of [context.authCookies.sessionToken, context.createAuthCookie("state")])
+    headers.append(
+      "Set-Cookie",
+      `${cookie.name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${cookie.attributes.secure ? "; Secure" : ""}`,
+    );
+  const failed = new URL(request.url).searchParams.has("error");
+  const session = failed ? null : await auth.api.getSession({ headers: request.headers });
+  if (session) {
+    const { token } = await auth.api.generateOneTimeToken({ headers: request.headers });
+    target.hash = new URLSearchParams({ handoff: token }).toString();
+  } else {
+    target.hash = "error=sign_in_failed";
+  }
+  headers.set("Location", target.href);
+  return new Response(null, { status: 302, headers });
+}
+
+/** better-auth 端点；只给配置的 Web origin 开 CORS，客户端统一用 Bearer，不带 cookie。 */
+async function handleAuth(auth: Auth, request: Request, config: AccountServiceConfig) {
+  const fromWeb = request.headers.get("Origin") === config.webOrigin;
+  if (request.method === "OPTIONS") {
+    if (!fromWeb) return new Response(null, { status: 403 });
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": config.webOrigin,
+        "Access-Control-Allow-Methods": "GET, POST",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+        "Access-Control-Max-Age": "600",
+        Vary: "Origin",
+      },
+    });
+  }
+  const response = await auth.handler(request);
+  // OAuth 回调是浏览器顶层跳转：服务端写库失败时 better-auth 回 500，改为经交接页落回 Web 的错误提示。
+  if (response.status >= 500 && new URL(request.url).pathname.startsWith(CALLBACK_PATH))
+    return new Response(null, {
+      status: 302,
+      headers: { Location: WEB_HANDOFF_PATH + "?error=server_error", "Cache-Control": "no-store" },
+    });
+  if (!fromWeb) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", config.webOrigin);
+  headers.set("Access-Control-Expose-Headers", "set-auth-token, set-auth-jwt");
+  headers.append("Vary", "Origin");
+  return new Response(response.body, { status: response.status, headers });
+}

@@ -5,6 +5,8 @@ import { HTTPError } from "ky";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
 
+import { serviceOrigin } from "./account-api.ts";
+import { AccountApp } from "./account-pages.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { DeviceList, TerminalList } from "./environment-views.tsx";
 import { ConfirmEnvironmentKey, RelayDirectory } from "./relay-directory.tsx";
@@ -274,7 +276,9 @@ if (!root) throw new Error("Missing application root.");
 
 createRoot(root).render(
   <QueryClientProvider client={new QueryClient()}>
-    {offeredKey ? (
+    {serviceOrigin ? (
+      <AccountApp service={serviceOrigin} />
+    ) : offeredKey ? (
       <ConfirmEnvironmentKey />
     ) : !isRelayPage ||
       (relayOrigin && remoteEnvironment && accountKey(relayOrigin) && environmentKey) ? (

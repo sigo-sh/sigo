@@ -67,6 +67,16 @@ Companion 出站连接 Cloudflare Worker。浏览器通过独立托管的 Herdbe
 
 浏览器的本地直连与跨网站点各自保管设备密钥。中继可见环境 ID、在线状态、流量大小和时序。环境继续持有信任与撤销记录。
 
+### 账号登录（逐步替换上面的共享密钥）
+
+同一个 Worker 也提供 Herdbeat 账号服务（better-auth，数据在 D1 `herdbeat`）。Web 打开 `https://<Web 站点>/?service=https://<Worker>` 进入登录页，用 GitHub 或 Google 登录后看到「我的电脑」。环境挂账号、经账号打开终端由后续阶段接入。
+
+1. 先应用 D1 迁移：`pnpm --filter @herdbeat/relay-worker db:migrate:remote`（本地 `db:migrate:local`）。
+2. 在 GitHub 注册 OAuth App，Authorization callback URL 填 `https://<Worker>/api/auth/callback/github`；在 Google Cloud 建 Web 应用类型的 OAuth 客户端，已授权的重定向 URI 填 `https://<Worker>/api/auth/callback/google`。只配其中一个时，登录页只显示该方式。
+3. Worker 变量 `HERDBEAT_SERVICE_ORIGIN` 设为 Worker 的 HTTPS origin，`HERDBEAT_WEB_ORIGIN` 同上文。Secrets：`BETTER_AUTH_SECRET`（至少 32 字节随机值，可用上文命令生成；更换会使已有会话和签名钥失效）、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。缺 `BETTER_AUTH_SECRET` 或 origin 时账号路由不可用。
+
+`https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式和 JWKS 地址。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
+
 ## 桌面本机工作台
 
 在运行 herdr-core 的 macOS 或 Linux 桌面上，构建后启动 Electron。

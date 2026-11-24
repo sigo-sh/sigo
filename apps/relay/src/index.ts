@@ -1,3 +1,4 @@
+import { createAccountService, readAccountServiceConfig } from "@herdbeat/accounts/server";
 import {
   isAccountKey,
   isEnvironmentKey,
@@ -17,6 +18,13 @@ interface Env {
   DB: D1Database;
   HERDBEAT_ACCOUNTS: string;
   HERDBEAT_WEB_ORIGIN: string;
+  // 账号服务（accounts context）：缺密钥或 origin 时账号路由不可用。
+  BETTER_AUTH_SECRET?: string;
+  HERDBEAT_SERVICE_ORIGIN?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
 }
 
 interface Accounts {
@@ -76,6 +84,12 @@ async function sameCredential(presented: string, expected: string) {
 
 export default {
   async fetch(request, env) {
+    // 账号服务与中继同一个 Worker、同一个 D1（ADR-0002/0003）；accounts 拥有的路径先交给它。
+    const accountConfig = readAccountServiceConfig(env);
+    const accountResponse =
+      accountConfig && createAccountService(openDatabase(env.DB), accountConfig).handle(request);
+    if (accountResponse) return accountResponse;
+
     const url = new URL(request.url);
     const route = matchRoute(url);
     if (!route) return new Response(null, { status: 404 });

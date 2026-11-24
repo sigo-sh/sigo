@@ -37,6 +37,17 @@ main {
   padding: 48px 24px;
   margin: auto;
 }
+/* 账号页的栏宽与留白按 WebPair、WebEnvironments 画板（内容宽 360 / 880）。 */
+main[data-layout="sign-in"] {
+  max-width: 392px;
+  padding: 104px 16px 48px;
+}
+main[data-layout="environments"] {
+  max-width: 928px;
+}
+header[data-layout="plain"] {
+  border-bottom: 0;
+}
 h1 {
   font-size: 1.5rem;
   line-height: 1.2;

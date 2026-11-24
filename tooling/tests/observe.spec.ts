@@ -10,6 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { Miniflare } from "miniflare";
 
 import { applyMigrations } from "../../apps/relay/test/d1.ts";
+import { relayWorkerOptions } from "../../apps/relay/test/service.ts";
 import { runCompanion } from "./companion-fixture.ts";
 
 const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
@@ -1139,12 +1140,7 @@ test("跨网浏览器经独立中继观察、恢复并失去被撤销的访问",
     const webOrigin = (await webHost.ready).origin;
     function runRelay(port: number) {
       return new Miniflare({
-        modules: true,
-        scriptPath: fileURLToPath(new URL("../../apps/relay/dist/index.js", import.meta.url)),
-        compatibilityDate: "2026-02-01",
-        durableObjects: {
-          ACCOUNT_RELAY: { className: "AccountRelay", useSQLite: true },
-        },
+        ...relayWorkerOptions(),
         durableObjectsPersist: join(root, "relay-storage"),
         d1Databases: { DB: "herdbeat" },
         d1Persist: join(root, "relay-d1"),
