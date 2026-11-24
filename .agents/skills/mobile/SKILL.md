@@ -7,7 +7,7 @@ description: 在 iOS 模拟器、Android 模拟器或真机上构建并启动 He
 
 用本 skill 在 iOS 或 Android 上复现 Herdbeat 的配对、查看、接管和输入行为。事实源是 `README.md` 的「手机查看与接管」「手机待处理事项与加密推送」、`apps/mobile/app.json`、`apps/mobile/package.json` 和 [验收约定](../../../docs/agents/acceptance.md)。隔离 core、Companion、证据格式和清理范围以验收约定为准，这里只写移动端差异。
 
-**边界**：本 skill 做已知检查点的定向验收，不做自由探索找 bug。移动端没有自动化 UI 测试，`pnpm check` 不覆盖原生界面；不要声称 CI 已覆盖。
+**边界**：本 skill 做已知检查点的定向验收，不做自由探索找 bug。移动端没有自动化 UI 测试，`pnpm check` 不覆盖原生界面；不要声称 CI 已覆盖。release APK、真机侧载和 TestFlight 准备见 `ship-mobile` skill，不在本 skill 重复。
 
 ## 前置条件与已知缺口
 
@@ -88,7 +88,7 @@ Android 模拟器要访问宿主回环，必须做端口反向；每次重装或
 adb reverse tcp:"$PORT" tcp:"$PORT"
 ```
 
-Android 模拟器也能用 `10.0.2.2` 访问宿主，但 App 的开发态只放行 `http://127.0.0.1`，所以这里必须用 `adb reverse`，不要把链接改成 `10.0.2.2`。
+Android 模拟器也能用 `10.0.2.2` 访问宿主，但 App 的终端链接在开发态只放行 `http://127.0.0.1`，所以 Companion 链接必须配 `adb reverse`，不能改成 `10.0.2.2`。Metro 的 debug host 不受这个限制。
 
 iOS 模拟器与宿主共享回环，不需要反向。真机不能直连 `127.0.0.1`，按 README「浏览器跨网连接」之外的本地 HTTPS 反向代理方案准备：代理必须保留 `Host` 和 `Origin`，证书被手机信任，Companion 启动时把 `HERDBEAT_ORIGIN` 设为该 HTTPS origin。
 
@@ -105,10 +105,10 @@ pnpm --filter @herdbeat/mobile android --device <AVD 名> --port 8082
 
 Android 换端口后，在 App 内摇一摇或执行 `adb shell input keyevent 82` 打开 **Dev Settings**，把 **Debug server host & port for device** 设为 `10.0.2.2:8082`（或 `127.0.0.1:8082` 并 `adb reverse tcp:8082 tcp:8082`），再重载。更省事的是让 8081 空闲后按默认端口构建。
 
-若只想单独启动 Metro，使用相同端口并记下 PID：
+若只想单独启动 Metro，使用相同端口并记下 PID（默认监听 LAN，Android 可用 `10.0.2.2`，iOS 模拟器也可用宿主地址）：
 
 ```sh
-pnpm --filter @herdbeat/mobile start --localhost --port 8082 > "$ROOT/metro.log" 2>&1 &
+pnpm --filter @herdbeat/mobile start --port 8082 > "$ROOT/metro.log" 2>&1 &
 METRO_PID=$!
 ```
 
@@ -277,8 +277,10 @@ adb logcat -d > "$ROOT/logcat.txt"
 
 ```sh
 adb reverse --remove tcp:"$PORT" 2>/dev/null || true
+# 若本次额外映射过 Metro 端口（如 8081/8082），逐条 adb reverse --remove tcp:<port>
 adb shell settings put system accelerometer_rotation 1 2>/dev/null || true
 adb shell settings put system user_rotation 0 2>/dev/null || true
+adb emu kill 2>/dev/null || true          # 仅当 Android 模拟器由本次任务启动
 xcrun simctl terminate <UDID> pro.sigla.herdbeat 2>/dev/null || true
 kill "$COMPANION_PID" "$COMPANION_JOB" 2>/dev/null || true
 kill "$METRO_PID" 2>/dev/null || true     # 只杀本任务启动的 Metro
