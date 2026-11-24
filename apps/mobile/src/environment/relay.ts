@@ -1,0 +1,123 @@
+import { MOBILE_APP_ORIGIN } from "@herdbeat/accounts/contract";
+import { requestThroughRelay } from "@herdbeat/relay/client";
+
+import {
+  readAccountEnvironments,
+  readAccountToken,
+  requestBootstrapGrant,
+} from "../account/account-api.ts";
+import { readBearer } from "../account/account-client.ts";
+import type { EnvironmentConnection, EnvironmentReply } from "./connection.ts";
+import { loadOrCreateDevice } from "./device-key.ts";
+import { mobileDeviceLabel } from "./device-label.ts";
+import { AccessRefused, GrantRefused, joinEnvironment } from "./join.ts";
+
+// 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道（与 Web 共用 @herdbeat/relay/client）。
+// 环境公钥（pin）和账号 JWT 来自账号服务；默认模式下 App 信任服务给出的 pin（ADR-0002「后果」）。
+
+/** 账号 JWT 15 分钟过期；提前换新，避免握手时恰好过期。 */
+const TOKEN_REFRESH_MS = 10 * 60 * 1000;
+
+/** RN 的 WebSocket 第三个参数可带请求头；DOM 类型没有这个重载。 */
+type NativeWebSocket = new (
+  url: string,
+  protocols: string[],
+  options: { headers: Record<string, string> },
+) => WebSocket;
+
+function openSocket(url: URL, protocols: string[]) {
+  // RN 运行时的 WebSocket 构造函数比 DOM 类型多一个 options 参数。
+  const Socket = WebSocket as unknown as NativeWebSocket;
+  // 中继只放行 Web 站点和 App 自己的来源；App 显式带上自己的 scheme。
+  return new Socket(url.href, protocols, { headers: { Origin: MOBILE_APP_ORIGIN } });
+}
+
+async function bearer(service: URL) {
+  const token = await readBearer(service);
+  if (!token) throw new GrantRefused("Account session required.");
+  return token;
+}
+
+export function relayConnection(service: URL, environmentId: string): EnvironmentConnection {
+  let pin: Promise<string> | undefined;
+  let credential: { value: Promise<string>; issuedAt: number } | undefined;
+  /** 环境在加密响应头里下发的 AccessSession，只留在内存；冷启动后凭设备钥重新连接。 */
+  let session: string | null = null;
+  const scope = `relay:${service.origin}|${environmentId}`;
+
+  function readPin(signal: AbortSignal) {
+    pin ??= bearer(service)
+      .then((token) => readAccountEnvironments(service, token, signal))
+      .then(({ environments }) => {
+        const found = environments.find(({ id }) => id === environmentId);
+        if (!found) throw new AccessRefused("not_in_account");
+        return found.publicKey;
+      });
+    // 失败不缓存，下次重新读取。
+    pin.catch(() => {
+      pin = undefined;
+    });
+    return pin;
+  }
+
+  function readCredential(signal: AbortSignal) {
+    if (!credential || Date.now() - credential.issuedAt > TOKEN_REFRESH_MS) {
+      const value = bearer(service).then((token) => readAccountToken(service, token, signal));
+      credential = { value, issuedAt: Date.now() };
+      value.catch(() => {
+        if (credential?.value === value) credential = undefined;
+      });
+    }
+    return credential.value;
+  }
+
+  const connection: EnvironmentConnection = {
+    id: scope,
+    async post(path, body, signal) {
+      const [environmentPin, token] = await Promise.all([readPin(signal), readCredential(signal)]);
+      const response = await requestThroughRelay(
+        { service, environmentId, pin: environmentPin, credential: token, openSocket },
+        { path, body: JSON.stringify(body), session },
+        signal,
+      );
+      if (response.head.session !== undefined) session = response.head.session;
+      const reply: EnvironmentReply = {
+        status: response.head.status,
+        chunks: () => response.body,
+        discard: async () => response.close(),
+      };
+      return reply;
+    },
+    device: () => loadOrCreateDevice(scope),
+    async join(signal) {
+      const device = await loadOrCreateDevice(scope);
+      await joinEnvironment(
+        connection.post,
+        device,
+        async (key, grantSignal) =>
+          requestBootstrapGrant(service, await bearer(service), environmentId, key, grantSignal),
+        signal,
+        mobileDeviceLabel(),
+      );
+    },
+  };
+  return connection;
+}
+
+const connections = new Map<string, EnvironmentConnection>();
+
+/** 同一台电脑复用一条连接，AccessSession 与账号 JWT 缓存随之共享。 */
+export function relayConnectionFor(service: URL, environmentId: string): EnvironmentConnection {
+  const key = `${service.origin}|${environmentId}`;
+  let connection = connections.get(key);
+  if (!connection) {
+    connection = relayConnection(service, environmentId);
+    connections.set(key, connection);
+  }
+  return connection;
+}
+
+/** 退出账号后丢掉缓存的连接（AccessSession、账号 JWT）。设备钥保留，下次登录仍是同一台受信设备。 */
+export function forgetRelayConnections(): void {
+  connections.clear();
+}

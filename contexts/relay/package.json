@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./client": "./dist/client.js",
     "./contract": "./dist/contract.js",
     "./schema": "./dist/schema.js",
     "./server": "./dist/server.js"

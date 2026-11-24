@@ -22,13 +22,18 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
+import { serviceOrigin } from "./account/account-client.ts";
+import { AccountHome } from "./account/account-home.tsx";
+import { refusalMessages } from "./account/computer-screen.tsx";
 import { EnvironmentError, pairDevice } from "./environment-api.ts";
+import { connectionForLink } from "./environment/for-link.ts";
+import type { AccessRefusal } from "./environment/join.ts";
 import { InboxScreen } from "./inbox.tsx";
 import { useAppFonts } from "./platform/theme/fonts.ts";
 import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { decodePush } from "./push-notifications.ts";
-import { openTerminalLink, type TerminalLink } from "./terminal-link.ts";
+import { openTerminalLink, relayTerminalHref, type TerminalLink } from "./terminal-link.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import {
   Button,
@@ -56,6 +61,7 @@ function TerminalScreen({
 }) {
   const [attempt, setAttempt] = useState(0);
   const [needsPairing, setNeedsPairing] = useState(false);
+  const [refusal, setRefusal] = useState<AccessRefusal>();
   const [invitation, setInvitation] = useState("");
   const [pairing, setPairing] = useState<AbortController>();
   const [error, setError] = useState("");
@@ -74,6 +80,7 @@ function TerminalScreen({
     setPairing(controller);
     setError("");
     try {
+      if (link.kind !== "direct") return;
       await pairDevice(link.origin, invitation.trim(), controller.signal);
       if (controller.signal.aborted) return;
       setInvitation("");
@@ -90,7 +97,19 @@ function TerminalScreen({
     }
   }
 
-  if (needsPairing) {
+  if (refusal)
+    return (
+      <FormScrollView contentContainerClassName="p-4 gap-3">
+        <Callout tone="destructive" alert testID="terminal-refused">
+          {refusalMessages[refusal]}
+        </Callout>
+        <Button variant="ghost" onPress={() => setRefusal(undefined)}>
+          重新连接
+        </Button>
+      </FormScrollView>
+    );
+
+  if (needsPairing && link.kind === "direct") {
     return (
       <FormScrollView contentContainerClassName="p-4 gap-3">
         <Card className="gap-3">
@@ -139,11 +158,16 @@ function TerminalScreen({
       <TerminalObserver
         key={`${resume}:${attempt}`}
         link={link}
+        environment={connectionForLink(link)}
         draft={draft}
         setDraft={setDraft}
         replyUnconfirmed={replyUnconfirmed}
         setReplyUnconfirmed={setReplyUnconfirmed}
-        onPairingRequired={() => setNeedsPairing(true)}
+        onAccessRequired={(reason) => {
+          // 经中继的电脑由账号代签，不需要邀请码；被拒时说明原因。
+          if (link.kind === "relay") setRefusal(reason ?? "grant_rejected");
+          else setNeedsPairing(true);
+        }}
         onRetry={() => setAttempt((current) => current + 1)}
       />
     </>
@@ -194,7 +218,7 @@ function MobileScreen() {
   }
 
   function open(input: string) {
-    const parsed = openTerminalLink(input);
+    const parsed = openTerminalLink(input, serviceOrigin);
     setInvalid(!parsed);
     selectLink(parsed);
   }
@@ -223,7 +247,7 @@ function MobileScreen() {
         return;
       }
       const stored = await getItemAsync(LAST_TERMINAL_LINK);
-      if (current && !selected.current && stored) setLink(openTerminalLink(stored));
+      if (current && !selected.current && stored) setLink(openTerminalLink(stored, serviceOrigin));
     }
     void restoreLink().catch(() => undefined);
     const appState = AppState.addEventListener("change", (state) => {
@@ -269,6 +293,34 @@ function MobileScreen() {
     };
   }, [foreground.active, pushResponse]);
 
+  const service = serviceOrigin;
+  const linkForm = (
+    <FormScrollView contentContainerClassName="p-4 gap-3">
+      <Card className="gap-3">
+        <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>
+          打开终端
+        </Text>
+        <Field
+          label="终端链接"
+          accessibilityLabel="终端链接"
+          mono={false}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          value={address}
+          onChangeText={setAddress}
+          onSubmitEditing={() => open(address)}
+        />
+        <Button disabled={!address.trim()} onPress={() => open(address)}>
+          打开终端
+        </Button>
+        {invalid && (
+          <FieldError testID="terminal-link-invalid">终端链接无效，请检查后重试。</FieldError>
+        )}
+      </Card>
+    </FormScrollView>
+  );
+
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
@@ -288,26 +340,32 @@ function MobileScreen() {
               ? {
                   right: (
                     <View style={styles.headerActions}>
-                      <Button
-                        size="small"
-                        variant="secondary"
-                        onPress={() => setInbox({ origin: link.origin })}
-                      >
-                        待处理事项
-                      </Button>
+                      {/* 待处理事项与推送暂只走直连环境；经中继的电脑另票（HERD-47）。 */}
+                      {link.kind === "direct" && (
+                        <Button
+                          size="small"
+                          variant="secondary"
+                          onPress={() => setInbox({ origin: link.origin })}
+                        >
+                          待处理事项
+                        </Button>
+                      )}
                       <Button
                         size="small"
                         variant="ghost"
                         onPress={() =>
                           confirmDestructive({
-                            title: "打开其他链接？",
-                            message: "当前终端查看链接会关闭，可用原链接重新打开。",
-                            confirmLabel: "打开其他链接",
+                            title: link.kind === "relay" ? "返回我的电脑？" : "打开其他链接？",
+                            message:
+                              link.kind === "relay"
+                                ? "当前终端会关闭，可在我的电脑里重新打开。"
+                                : "当前终端查看链接会关闭，可用原链接重新打开。",
+                            confirmLabel: link.kind === "relay" ? "返回" : "打开其他链接",
                             onConfirm: () => selectLink(undefined),
                           })
                         }
                       >
-                        打开其他链接
+                        {link.kind === "relay" ? "我的电脑" : "打开其他链接"}
                       </Button>
                     </View>
                   ),
@@ -342,6 +400,7 @@ function MobileScreen() {
             openTerminal={(reference) =>
               selectLink(
                 {
+                  kind: "direct",
                   origin: inbox.origin,
                   reference,
                   href: inbox.origin + terminalHref(reference),
@@ -351,37 +410,24 @@ function MobileScreen() {
             }
           />
         ) : (
-          !link && (
-            <FormScrollView contentContainerClassName="p-4 gap-3">
-              <Card className="gap-3">
-                <Text
-                  accessibilityRole="header"
-                  style={[styles.heading, { color: colors.foreground }]}
-                >
-                  打开终端
-                </Text>
-                <Field
-                  label="终端链接"
-                  accessibilityLabel="终端链接"
-                  mono={false}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  value={address}
-                  onChangeText={setAddress}
-                  onSubmitEditing={() => open(address)}
-                />
-                <Button disabled={!address.trim()} onPress={() => open(address)}>
-                  打开终端
-                </Button>
-                {invalid && (
-                  <FieldError testID="terminal-link-invalid">
-                    终端链接无效，请检查后重试。
-                  </FieldError>
-                )}
-              </Card>
-            </FormScrollView>
-          )
+          !link &&
+          (service ? (
+            <AccountHome
+              service={service}
+              linkForm={linkForm}
+              onOpenTerminal={(computer, reference) =>
+                selectLink({
+                  kind: "relay",
+                  service,
+                  environmentId: computer.id,
+                  reference,
+                  href: relayTerminalHref(service, computer.id, reference),
+                })
+              }
+            />
+          ) : (
+            linkForm
+          ))
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>

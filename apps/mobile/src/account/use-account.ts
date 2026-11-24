@@ -1,0 +1,77 @@
+import type { AccountProvider } from "@herdbeat/accounts/contract";
+import { useEffect, useState } from "react";
+
+import { forgetRelayConnections } from "../environment/relay.ts";
+import { readAccountSession, readServiceMetadata } from "./account-api.ts";
+import { readBearer, signIn, signOut } from "./account-client.ts";
+
+export type AccountState =
+  | { kind: "loading" }
+  /** 连不上账号服务。 */
+  | { kind: "unreachable" }
+  | { kind: "signed_out"; providers: AccountProvider[] }
+  | { kind: "signed_in"; name: string; email: string };
+
+async function readAccountState(service: URL, signal: AbortSignal): Promise<AccountState> {
+  const bearer = await readBearer(service);
+  if (bearer) {
+    const session = await readAccountSession(service, bearer, signal);
+    if (session) return { kind: "signed_in", name: session.user.name, email: session.user.email };
+  }
+  const { providers } = await readServiceMetadata(service, signal);
+  return { kind: "signed_out", providers };
+}
+
+/** 本机的账号会话：读取、登录（系统浏览器）、退出。 */
+export function useAccount(service: URL) {
+  const [state, setState] = useState<AccountState>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [signingIn, setSigningIn] = useState<AccountProvider>();
+  const [signInFailed, setSignInFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    readAccountState(service, controller.signal).then(
+      (next) => {
+        if (!controller.signal.aborted) setState(next);
+      },
+      () => {
+        if (!controller.signal.aborted) setState({ kind: "unreachable" });
+      },
+    );
+    return () => controller.abort();
+  }, [attempt, service]);
+
+  async function startSignIn(provider: AccountProvider) {
+    if (signingIn) return;
+    setSigningIn(provider);
+    setSignInFailed(false);
+    try {
+      const signedIn = await signIn(service, provider);
+      setSignInFailed(!signedIn);
+      if (signedIn) setAttempt((value) => value + 1);
+    } catch {
+      setSignInFailed(true);
+    } finally {
+      setSigningIn(undefined);
+    }
+  }
+
+  async function endSession() {
+    try {
+      await signOut(service);
+    } finally {
+      forgetRelayConnections();
+      setAttempt((value) => value + 1);
+    }
+  }
+
+  return {
+    state,
+    signingIn,
+    signInFailed,
+    signIn: startSignIn,
+    signOut: endSession,
+    reload: () => setAttempt((value) => value + 1),
+  };
+}

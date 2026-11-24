@@ -1,203 +1,152 @@
-import {
-  challengeResponseSchema,
-  proofMessage,
-  type DeviceProof,
-  type ProofPurpose,
-} from "@herdbeat/access/contract";
+import type { ProofPurpose } from "@herdbeat/access/contract";
 import {
   inboxOpenResponseSchema,
   type InboxTarget,
   type PushRegistration,
 } from "@herdbeat/notifications/contract";
 import {
-  terminalInboxSchema,
   controlReceiptSchema,
   readTerminalEvents,
+  terminalDirectorySchema,
+  terminalInboxSchema,
   type ControlReceipt,
   type ControlVersion,
   type TerminalCommand,
   type TerminalGrid,
+  type TerminalReference,
 } from "@herdbeat/terminals/contract";
-import { p256 } from "@noble/curves/nist.js";
-import { getRandomBytesAsync, digestStringAsync, CryptoDigestAlgorithm } from "expo-crypto";
-import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "expo-secure-store";
-import { fetch } from "expo/fetch";
 
-import type { TerminalLink } from "./terminal-link.ts";
+import {
+  EnvironmentError,
+  expectOk,
+  readJson,
+  type EnvironmentConnection,
+} from "./environment/connection.ts";
+import { loadOrCreateDevice } from "./environment/device-key.ts";
+import { directConnection } from "./environment/direct.ts";
+import { proveDevice } from "./environment/join.ts";
 
-export class EnvironmentError extends Error {
-  readonly status: number;
+export { EnvironmentError };
 
-  constructor(status: number) {
-    super(`Environment returned HTTP ${status}`);
-    this.status = status;
-  }
-}
-
-async function post(origin: string, path: string, body: object, signal: AbortSignal) {
-  const response = await fetch(origin + path, {
-    method: "POST",
-    headers: { Origin: origin, "Content-Type": "application/json" },
-    credentials: "include",
-    redirect: "error",
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new EnvironmentError(response.status);
-  }
-  return response;
-}
-
-function base64url(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
-async function prove(
-  origin: string,
-  privateKey: Uint8Array,
-  purpose: ProofPurpose,
-  signal: AbortSignal,
-): Promise<DeviceProof> {
-  const response = await post(origin, "/api/challenge", { purpose }, signal);
-  const { challenge } = challengeResponseSchema.parse(await response.json());
-  const publicKey = p256.getPublicKey(privateKey, false);
-  const message = new TextEncoder().encode(proofMessage(purpose, challenge));
-  return {
-    challenge,
-    key: {
-      kty: "EC",
-      crv: "P-256",
-      x: base64url(publicKey.subarray(1, 33)),
-      y: base64url(publicKey.subarray(33)),
-    },
-    signature: base64url(p256.sign(message, privateKey)),
-  };
-}
-
-async function deviceStorageKey(origin: string) {
-  const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, origin);
-  return `herdbeat.device.${digest}`;
-}
-
-async function loadDevice(origin: string) {
-  const stored = await getItemAsync(await deviceStorageKey(origin));
-  return stored ? Uint8Array.from(atob(stored), (byte) => byte.charCodeAt(0)) : undefined;
-}
-
-export async function pairDevice(origin: string, invitation: string, signal: AbortSignal) {
-  let key = await loadDevice(origin);
-  if (!key) {
-    // 先保存密钥，配对回执丢失时仍可使用同一台已登记的设备。
-    key = p256.utils.randomSecretKey(await getRandomBytesAsync(48));
-    await setItemAsync(await deviceStorageKey(origin), btoa(String.fromCharCode(...key)), {
-      keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-    });
-  }
-  const proof = await prove(origin, key, "pair", signal);
-  const response = await post(origin, "/api/pair", { ...proof, invitation }, signal);
-  await response.json();
-}
-
-async function postWithDevice(
-  origin: string,
+async function post(
+  environment: EnvironmentConnection,
   path: string,
-  purpose: "inbox" | "push-register" | "observe",
   body: object,
   signal: AbortSignal,
 ) {
-  const key = await loadDevice(origin);
-  if (!key) throw new EnvironmentError(401);
-  const connection = await prove(origin, key, "connect", signal);
-  const connected = await post(origin, "/api/connect", connection, signal);
-  await connected.json();
-  const proof = await prove(origin, key, purpose, signal);
-  return post(origin, path, { ...body, ...proof }, signal);
+  return expectOk(await environment.post(path, body, signal));
 }
 
-export async function listInbox(origin: string, signal: AbortSignal) {
-  const response = await postWithDevice(origin, "/api/inbox", "inbox", {}, signal);
-  return terminalInboxSchema.parse(await response.json()).entries;
+/** 直连：用邀请码把本设备配对到环境（经中继的电脑改由账号代签 grant，见 environment/join.ts）。 */
+export async function pairDevice(origin: string, invitation: string, signal: AbortSignal) {
+  const environment = directConnection(origin);
+  // 先保存密钥，配对回执丢失时仍可使用同一台已登记的设备。
+  const device = await loadOrCreateDevice(origin);
+  const proof = await proveDevice(environment.post, device, "pair", signal);
+  await (await post(environment, "/api/pair", { ...proof, invitation }, signal)).discard();
 }
 
-export async function openInboxItem(origin: string, target: InboxTarget, signal: AbortSignal) {
-  const response = await postWithDevice(origin, "/api/inbox/open", "inbox", target, signal);
-  return inboxOpenResponseSchema.parse(await response.json());
+/**
+ * 带持钥证明的请求。没有 AccessSession（首次打开、冷启动或会话过期）时先接入环境再重试一次。
+ */
+async function postWithDevice(
+  environment: EnvironmentConnection,
+  path: string,
+  purpose: ProofPurpose,
+  body: object,
+  signal: AbortSignal,
+) {
+  const device = await environment.device();
+  if (!device) throw new EnvironmentError(401);
+  async function attempt() {
+    if (!device) throw new EnvironmentError(401);
+    const proof = await proveDevice(environment.post, device, purpose, signal);
+    return post(environment, path, { ...body, ...proof }, signal);
+  }
+  try {
+    return await attempt();
+  } catch (error) {
+    if (!(error instanceof EnvironmentError) || error.status !== 401) throw error;
+  }
+  await environment.join(signal);
+  return attempt();
+}
+
+/** 环境的终端目录（按 core 分组）。 */
+export async function listTerminals(environment: EnvironmentConnection, signal: AbortSignal) {
+  const reply = await postWithDevice(environment, "/api/terminals", "directory", {}, signal);
+  return terminalDirectorySchema.parse(await readJson(reply));
+}
+
+export async function listInbox(environment: EnvironmentConnection, signal: AbortSignal) {
+  const reply = await postWithDevice(environment, "/api/inbox", "inbox", {}, signal);
+  return terminalInboxSchema.parse(await readJson(reply)).entries;
+}
+
+export async function openInboxItem(
+  environment: EnvironmentConnection,
+  target: InboxTarget,
+  signal: AbortSignal,
+) {
+  const reply = await postWithDevice(environment, "/api/inbox/open", "inbox", target, signal);
+  return inboxOpenResponseSchema.parse(await readJson(reply));
 }
 
 export async function registerPush(
-  origin: string,
+  environment: EnvironmentConnection,
   registration: PushRegistration,
   signal: AbortSignal,
 ) {
-  const response = await postWithDevice(
-    origin,
+  const reply = await postWithDevice(
+    environment,
     "/api/push/register",
     "push-register",
     registration,
     signal,
   );
-  await response.json();
+  await reply.discard();
 }
 
-export async function* observeTerminal(link: TerminalLink, signal: AbortSignal) {
-  const response = await postWithDevice(
-    link.origin,
-    "/api/observe",
-    "observe",
-    { reference: link.reference },
-    signal,
-  );
-  if (!response.body) throw new Error("Missing terminal stream.");
-  const reader = response.body.getReader();
-
-  async function* chunks() {
+export async function* observeTerminal(
+  environment: EnvironmentConnection,
+  reference: TerminalReference,
+  signal: AbortSignal,
+) {
+  const reply = await postWithDevice(environment, "/api/observe", "observe", { reference }, signal);
+  async function* text() {
     const decoder = new TextDecoder();
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        yield decoder.decode(value, { stream: true });
-      }
-      yield decoder.decode();
-    } finally {
-      await reader.cancel().catch(() => undefined);
-      reader.releaseLock();
-    }
+    for await (const chunk of reply.chunks()) yield decoder.decode(chunk, { stream: true });
+    yield decoder.decode();
   }
-  yield* readTerminalEvents(chunks());
+  yield* readTerminalEvents(text());
 }
 
 export async function takeTerminalControl(
-  origin: string,
+  environment: EnvironmentConnection,
   { streamId, generation }: ControlVersion,
   grid: TerminalGrid,
   signal: AbortSignal,
 ) {
-  const response = await post(
-    origin,
+  const reply = await post(
+    environment,
     "/api/terminal/control",
     { streamId, generation, grid },
     signal,
   );
-  return controlReceiptSchema.parse(await response.json());
+  return controlReceiptSchema.parse(await readJson(reply));
 }
 
 export async function sendTerminalCommand(
-  origin: string,
+  environment: EnvironmentConnection,
   { streamId, generation, receipt }: ControlVersion & ControlReceipt,
   command: TerminalCommand,
   signal: AbortSignal,
 ) {
-  const response = await post(
-    origin,
+  const reply = await post(
+    environment,
     "/api/terminal/input",
     { streamId, generation, receipt, command },
     signal,
   );
-  await response.body?.cancel().catch(() => undefined);
+  await reply.discard();
 }

@@ -18,7 +18,6 @@
     "@herdbeat/design-tokens": "workspace:*",
     "@herdbeat/layout": "workspace:*",
     "@herdbeat/relay": "workspace:*",
-    "@herdbeat/relay-tunnel": "workspace:*",
     "@herdbeat/terminals": "workspace:*",
     "@tanstack/react-query": "^5.90.0",
     "@tanstack/react-virtual": "^3.14.28",

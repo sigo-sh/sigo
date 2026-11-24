@@ -53,6 +53,16 @@ export function readWebHandoff(hash: string): WebHandoff | undefined {
   if (params.has("handoff") || params.has("error")) return { kind: "error" };
 }
 
+// ---- 手机登录（@better-auth/expo）：系统浏览器登录，服务把会话经 `herdbeat://` 深链交回 App。----
+
+/** 手机 App 的深链 scheme（apps/mobile/app.json 的 `scheme`）。 */
+export const MOBILE_SCHEME = "herdbeat";
+/**
+ * App 的来源：expoClient 以 `expo-origin` 头报给账号服务（受信来源、登录落点只能在它之下），
+ * 开中继隧道时也作为 WebSocket 的 Origin。浏览器网页不可能带这个来源。
+ */
+export const MOBILE_APP_ORIGIN: string = `${MOBILE_SCHEME}://`;
+
 // ---- 设备码登录（RFC 8628）：`herdbeat login` 在终端显示短码，用户在 Web 确认页批准。----
 
 /** `herdbeat login` 申请设备码时使用的 client_id；服务只接受它。 */
