@@ -11,7 +11,7 @@ import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 
 // 账号路径的页面：登录（WebPair 画板）、`herdbeat login` 确认页与「我的电脑」（WebEnvironments 画板）。
 
-const PROVIDERS = {
+export const PROVIDERS = {
   github: { label: "使用 GitHub 继续", icon: <GitHubMark />, variant: "primary" },
   google: { label: "使用 Google 继续", icon: <GoogleMark />, variant: "outline" },
 } as const satisfies Record<

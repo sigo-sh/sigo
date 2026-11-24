@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./daemon": "./dist/daemon.js",
     "./workbench": "./dist/http.js"
   },
   "scripts": {

@@ -5,20 +5,32 @@ import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
+import { DESKTOP_PROTOCOL } from "@herdbeat/accounts/contract";
 import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "@herdbeat/companion/workbench";
 import {
   CoreSessions,
   discoverLocalCoreSockets,
   loadEnvironmentId,
 } from "@herdbeat/environment/server";
+import { readRelayOrigin } from "@herdbeat/relay/contract";
 import { listTerminals, TerminalControl } from "@herdbeat/terminals/server";
-import { app, BrowserWindow, ipcMain, protocol, session } from "electron";
+import { app, BrowserWindow, ipcMain, protocol, session, type IpcMainInvokeEvent } from "electron";
 import sirv from "sirv";
+
+import { DesktopAccount } from "./account.ts";
+import { CompanionHost } from "./companion-host.ts";
+import { createTray } from "./tray.ts";
 
 const scheme = "herdbeat-local";
 const host = "workbench";
 const workbenchUrl = `${scheme}://${host}/`;
 const directoryChannel = "discover-local-environment";
+const accountChannels = {
+  state: "account-state",
+  signIn: "account-sign-in",
+  cancel: "account-cancel-sign-in",
+  changed: "account-changed",
+} as const;
 
 function isWorkbench(url: string) {
   const parsed = URL.parse(url);
@@ -95,18 +107,63 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.setName("Herdbeat");
-void app
-  .whenReady()
-  .then(start)
-  .catch((error: unknown) => {
-    console.error(error);
-    app.exit(1);
+
+// 深链（登录回调）和再次启动都交给已运行的实例；macOS 的 open-url 可能早于 ready 到达，先排队。
+const deepLinks: string[] = [];
+let deliverDeepLink: ((url: string) => void) | undefined;
+function receiveDeepLink(url: string) {
+  if (deliverDeepLink) deliverDeepLink(url);
+  else deepLinks.push(url);
+}
+function findDeepLink(argv: readonly string[]) {
+  return argv.find((arg) => arg.startsWith(DESKTOP_PROTOCOL + ":"));
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    receiveDeepLink(url);
   });
+  const initial = findDeepLink(process.argv);
+  if (initial) deepLinks.push(initial);
+  void app
+    .whenReady()
+    .then(start)
+    .catch((error: unknown) => {
+      console.error(error);
+      app.exit(1);
+    });
+}
 
 async function start() {
-  const environmentId = loadEnvironmentId(
-    process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat"),
+  const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
+  const environmentId = loadEnvironmentId(stateDirectory);
+
+  // Companion 在 utility process 里常驻：关窗后仍在线，退出 App 时先让它优雅停止。
+  const companion = new CompanionHost(
+    fileURLToPath(new URL("./companion-process.js", import.meta.url)),
   );
+  companion.start();
+  let companionStopped = false;
+  app.on("before-quit", (event) => {
+    if (companionStopped) return;
+    event.preventDefault();
+    void companion.stop().finally(() => {
+      companionStopped = true;
+      app.quit();
+    });
+  });
+
+  const account = new DesktopAccount({
+    service: readRelayOrigin(process.env.HERDBEAT_SERVICE_ORIGIN),
+    stateDirectory,
+    onLinked: () => companion.refreshRelay(),
+    onChange: () => window?.view.webContents.send(accountChannels.changed),
+  });
+  deliverDeepLink = (url) => void account.handleDeepLink(url);
+  for (const url of deepLinks.splice(0)) deliverDeepLink(url);
   const coreSessions = new CoreSessions(discoverLocalCoreSockets);
   const terminalControl = new TerminalControl(coreSessions, environmentId);
   const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
@@ -205,7 +262,7 @@ async function start() {
     }
   });
 
-  ipcMain.handle(directoryChannel, async (event) => {
+  function assertWorkbench(event: IpcMainInvokeEvent) {
     if (
       !window ||
       event.sender !== window.view.webContents ||
@@ -214,7 +271,22 @@ async function start() {
       !isWorkbench(event.senderFrame.url)
     )
       throw new Error("Invalid local workbench sender.");
+  }
+  ipcMain.handle(directoryChannel, async (event) => {
+    assertWorkbench(event);
     return listTerminals(coreSessions, environmentId);
+  });
+  ipcMain.handle(accountChannels.state, (event) => {
+    assertWorkbench(event);
+    return account.state();
+  });
+  ipcMain.handle(accountChannels.signIn, (event, provider: unknown) => {
+    assertWorkbench(event);
+    return account.signIn(provider);
+  });
+  ipcMain.handle(accountChannels.cancel, (event) => {
+    assertWorkbench(event);
+    account.cancelSignIn();
   });
 
   function openWindow() {
@@ -245,12 +317,23 @@ async function start() {
     });
   }
 
-  app.on("activate", () => {
-    if (!window) openWindow();
+  function showWindow() {
+    if (!window) {
+      openWindow();
+      return;
+    }
+    if (window.view.isMinimized()) window.view.restore();
+    window.view.focus();
+  }
+  app.on("activate", showWindow);
+  app.on("second-instance", (_event, argv) => {
+    showWindow();
+    const link = findDeepLink(argv);
+    if (link) receiveDeepLink(link);
   });
-  app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
-  });
+  // 关掉所有窗口不退出：Companion 继续在线。macOS 从 Dock 找回窗口，其他平台用托盘菜单。
+  app.on("window-all-closed", () => undefined);
+  if (process.platform !== "darwin") createTray({ open: showWindow, quit: () => app.quit() });
   app.once("will-quit", () => {
     directAgent.destroy();
     server.close();

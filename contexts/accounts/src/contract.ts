@@ -123,3 +123,63 @@ export const STALE_SESSION_CODE = "SESSION_EXPIRED";
 export const accountTokenSchema: z.ZodObject<{ token: z.ZodString }> = z.object({
   token: z.string().max(4096),
 });
+
+// ---- 桌面登录（@better-auth/electron）：系统浏览器登录，深链带回授权码，桌面主进程用 PKCE verifier 换会话。----
+
+/** 桌面 App 在 electron 插件里的 client_id。 */
+export const DESKTOP_CLIENT_ID = "herdbeat-desktop";
+/** 桌面注册的深链协议（反向域名，electron 插件要求）。 */
+export const DESKTOP_PROTOCOL = "com.herdbeat.desktop";
+/** 登录完成后系统浏览器跳回桌面的地址；授权码放在片段 `#token=` 里，不进服务器日志。 */
+export const DESKTOP_CALLBACK_URL: string = `${DESKTOP_PROTOCOL}:/auth/callback`;
+/** 桌面在系统浏览器里打开 `${DESKTOP_SIGN_IN_PATH}/<provider>?state=&code_challenge=` 开始登录。 */
+export const DESKTOP_SIGN_IN_PATH = "/v1/desktop/sign-in";
+/** OAuth 回调后的交接页：读出 electron 插件写在服务域的授权码，深链交给桌面。 */
+export const DESKTOP_HANDOFF_PATH = "/v1/desktop/handoff";
+/** 桌面用授权码 + verifier 换会话：`POST ${ACCOUNT_AUTH_PATH}${DESKTOP_TOKEN_PATH}`。 */
+export const DESKTOP_TOKEN_PATH = "/electron/token";
+
+/** state 与 code_challenge：base64url，长度覆盖 PKCE 的 43 字符 challenge。 */
+export const desktopSignInParamSchema: z.ZodString = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/);
+
+/** `POST /api/auth/electron/token` 成功时的响应：token 是 Bearer 会话 token。 */
+export const desktopTokenSchema: z.ZodObject<{
+  token: z.ZodString;
+  user: z.ZodObject<{ id: z.ZodString; name: z.ZodString; email: z.ZodString }>;
+}> = z.object({
+  token: z.string().min(1),
+  user: z.object({ id: z.string(), name: z.string(), email: z.string() }),
+});
+
+/** 深链带回的结果：授权码与发起时的 state，或登录失败。 */
+export type DesktopHandoff = { kind: "code"; code: string; state: string } | { kind: "error" };
+
+const desktopHandoffTokenSchema = z.object({
+  identifier: z.string().regex(/^[A-Za-z0-9]{16,128}$/),
+  state: desktopSignInParamSchema,
+});
+
+/**
+ * 读深链 `com.herdbeat.desktop:/auth/callback#token=<base64url(JSON{identifier,state})>`；
+ * 不是桌面回调地址时返回 undefined，格式不对一律按失败处理。
+ */
+export function readDesktopHandoff(link: string): DesktopHandoff | undefined {
+  const hashAt = link.indexOf("#");
+  const base = hashAt < 0 ? link : link.slice(0, hashAt);
+  if (base !== DESKTOP_CALLBACK_URL) return;
+  const params = new URLSearchParams(hashAt < 0 ? "" : link.slice(hashAt + 1));
+  const token = params.get("token");
+  if (!token) return { kind: "error" };
+  let decoded: unknown;
+  try {
+    const base64 = token.replace(/-/g, "+").replace(/_/g, "/");
+    decoded = JSON.parse(
+      new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))),
+    );
+  } catch {
+    return { kind: "error" };
+  }
+  const parsed = desktopHandoffTokenSchema.safeParse(decoded);
+  if (!parsed.success) return { kind: "error" };
+  return { kind: "code", code: parsed.data.identifier, state: parsed.data.state };
+}

@@ -11,6 +11,7 @@ const shared = {
 } as const;
 
 export default defineConfig([
-  { ...shared, entry: ["src/main.ts"], format: "esm", clean: true },
+  // Companion 在 utility process 里单独加载 companion-process.js。
+  { ...shared, entry: ["src/main.ts", "src/companion-process.ts"], format: "esm", clean: true },
   { ...shared, entry: ["src/preload.cts"], format: "cjs", clean: false },
 ]);
