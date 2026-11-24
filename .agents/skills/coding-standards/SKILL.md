@@ -34,7 +34,8 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 - `exactOptionalPropertyTypes` 下不要给可选属性赋 `undefined`。按现有写法条件展开：`...(signal && { signal })`。
 - `noUncheckedIndexedAccess` 下数组/索引访问可能为 `undefined`，先判空或用 `find`/循环收窄。
 - `verbatimModuleSyntax` 下只导入类型时写 `import type`，混合导入把类型放进 `{ type X }`。
-- NodeNext 包（`contexts/`、`packages/`、`apps/companion`、`apps/desktop`、`apps/relay`）的相对导入带 `.js` 后缀。`apps/web` 沿用 `.js`；`apps/mobile` 由 Expo/Metro 解析，按现存无后缀写法。不要在一个包内混用两种解析习惯。
+- 全仓库（含 `apps/mobile`）的相对导入一律写真实后缀 `.ts` / `.tsx`，不写 `.js`，也不省略后缀；目录入口写全 `./dir/index.ts`。共享 base 开了 `allowImportingTsExtensions` 和 `rewriteRelativeImportExtensions`，构建产物里会改写成 `.js`，Node、Vite、Metro、tsc 读同一份源码。
+- 只用可擦除的 TS 语法（`erasableSyntaxOnly`）：不写 `enum`、`namespace`、构造函数参数属性、`import x = require()`。枚举用 `as const` 对象加联合类型，参数属性改成显式字段。
 - 导出用具名导出。默认导出只用于框架强制入口：Cloudflare Worker 的 `apps/relay/src/index.ts`、`vite.config.ts`、`tooling/tests/playwright.config.ts` 等。业务模块、组件、hook、schema 一律具名导出。
 - 类型从 schema 推导：`type X = z.infer<typeof xSchema>`，不要把同一形状手写两遍。
 
@@ -77,7 +78,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 
 ## React 与 React Compiler
 
-- 客户端已启用 React Compiler：Web 在 `apps/web/vite.config.ts` 使用 `babel-plugin-react-compiler`，Expo 在 `apps/mobile/app.json` 打开 `experiments.reactCompiler`。
+- 客户端已启用 React Compiler：Web 在 `apps/web/vite.config.ts` 用 `@vitejs/plugin-react` 的 Oxc 原生 Compiler（`react({ compiler: true })`），Expo 在 `apps/mobile/app.json` 打开 `experiments.reactCompiler`。
 - 不要手写 `useMemo`、`useCallback`、`React.memo` 做默认优化。只有 profiler 证明瓶颈且 Compiler 无法覆盖时才加，并写明依据。
 - 保持组件和 hook 可编译：渲染期纯函数、不改 props/state、不依赖可变外部状态。组件体内的 `try/finally` 和 `for await` 目前会让 Compiler bail out；不依赖组件状态的异步细节下移到模块函数。不要为了编译器删掉必要的 `finally`、清理或错误处理。
 - `useEffect` 只用于同步外部系统：订阅、定时器、网络连接、浏览器 API。能从 props/state 算出的值在渲染期算，用户动作在事件处理器里做。
