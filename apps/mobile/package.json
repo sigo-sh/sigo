@@ -55,6 +55,6 @@
     "babel-preset-expo": "58.0.20",
     "sf-symbols-typescript": "^2.2.0",
     "test-renderer": "1.1.0",
-    "vitest": "^4.1.12"
+    "vitest": "5.1.1"
   }
 }
