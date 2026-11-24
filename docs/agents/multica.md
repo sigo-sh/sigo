@@ -1,6 +1,6 @@
 # Multica 约定
 
-本文件是 Herdbeat 使用 Multica tracker 的共享事实源。`architecture-to-tickets`、`triage-batch`、`ticket-pipeline` 共用这里的项目、状态、标签和命令约定；各 skill 只写自己的判定和流程。
+本文件是 Herdbeat 使用 Multica tracker 的共享事实源。`architecture-to-tickets`、`triage-batch`、`ticket-pipeline`、`implement-ticket` 共用这里的项目、状态、标签和命令约定；各 skill 只写自己的判定和流程。
 
 ## 项目与命名
 
