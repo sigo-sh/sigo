@@ -17,9 +17,10 @@ export default defineConfig({
     },
   },
   test: {
+    name: "mobile",
     environment: "node",
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.tsx"],
+    include: ["src/**/*.test.{ts,tsx}"],
     passWithNoTests: false,
   },
 });

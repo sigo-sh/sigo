@@ -17,7 +17,7 @@ pnpm types:check
 pnpm check
 ```
 
-`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `herdbeat/boundaries`、`herdbeat/disable-reason` 和 `react-hooks-js` 的 React Compiler 规则）加 `node --test tooling/tests/boundaries.test.mjs`。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
+`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `herdbeat/boundaries`、`herdbeat/disable-reason` 和 `react-hooks-js` 的 React Compiler 规则）。规则逻辑的单测在 `tooling/tests/boundaries.test.mjs`，随 `vitest run` 执行。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
 
 涉及用户操作或终端协议时补跑相关 spec；要真实 core 时按 [验收约定](../../../docs/agents/acceptance.md) 使用隔离环境：
 
@@ -115,7 +115,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 ## 测试
 
 - 用户可见行为和 HTTP/终端协议用 Playwright，放 `tooling/tests/*.spec.ts`，默认走协议夹具；真实 core 用 `HERDBEAT_TEST_HC`。测试应从公开入口操作，不 mock 内部实现。
-- 边界规则、纯函数、schema 辅助逻辑可用 Node 内置 `node:test`，放 `tooling/tests/*.test.mjs`；当前 `pnpm lint` 只显式运行 `boundaries.test.mjs`，新增文件要同步命令。
+- 边界规则、纯函数、schema 辅助逻辑用 Vitest，放 `tooling/tests/*.test.mjs`，根 `vitest.config.ts` 的 `tooling` project 自动收录；不要用 `node --test` 或 tsx。直接运行的 TS 脚本用 Node 原生类型擦除（`node script.ts`）。
 - 断言值必须来自独立来源：spec、已知字面量、真实探针读数。不要用和实现相同的算法重算期望值。
 - 新行为至少覆盖成功路径和一个失败/冲突路径。涉及终端的改动要说明是否影响 PTY 尺寸、输入字节顺序或接管代次。
 

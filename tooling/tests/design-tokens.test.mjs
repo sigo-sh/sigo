@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { test } from "vitest";
 
 import {
   COLOR_TOKENS,
@@ -46,11 +47,12 @@ test("每个 token 四档齐全", () => {
 });
 
 test("absent 必须写理由", () => {
-  for (const [name, token] of Object.entries(COLOR_TOKENS)) {
-    for (const value of Object.values(token.values)) {
-      if (isAbsent(value)) assert.ok(value.absent.length > 0, name);
-    }
-  }
+  const absent = Object.entries(COLOR_TOKENS).flatMap(([name, token]) =>
+    Object.values(token.values)
+      .filter(isAbsent)
+      .map((value) => ({ name, value })),
+  );
+  for (const { name, value } of absent) assert.ok(value.absent.length > 0, name);
 });
 
 test("主文字在 background / card 上达到 7:1", () => {

@@ -7,16 +7,14 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "types:check": "tsc --noEmit && turbo run types:check",
-    "lint": "oxlint && node --test tooling/tests/boundaries.test.mjs tooling/tests/docs.test.mjs",
-    "tokens:generate": "tsx packages/design-tokens/scripts/generate.ts",
-    "tokens:check": "tsx packages/design-tokens/scripts/generate.ts --check",
-    "test": "pnpm tokens:check && pnpm build && pnpm db:check && pnpm --filter @herdbeat/relay-worker test && pnpm test:tokens && pnpm test:mobile-ui && pnpm --filter @herdbeat/web test && playwright test --config tooling/tests/playwright.config.ts",
+    "lint": "oxlint",
+    "tokens:generate": "node packages/design-tokens/scripts/generate.ts",
+    "tokens:check": "node packages/design-tokens/scripts/generate.ts --check",
+    "test": "pnpm tokens:check && pnpm build && pnpm db:check && vitest run && playwright test --config tooling/tests/playwright.config.ts",
     "check": "pnpm format:check && pnpm lint && pnpm types:check && pnpm test",
     "start": "pnpm --filter @herdbeat/companion start",
     "invite": "pnpm --filter @herdbeat/companion invite",
     "relay-link": "pnpm --filter @herdbeat/companion relay-link",
-    "test:tokens": "pnpm --filter @herdbeat/design-tokens build && node --test tooling/tests/design-tokens.test.mjs",
-    "test:mobile-ui": "tsx --test $(find apps/mobile/src -name '*.test.ts' -not -name '*.test.tsx' | sort) && pnpm --filter @herdbeat/mobile test",
     "audit:design": "node tooling/design-system/audit.mjs",
     "db:check": "pnpm --filter @herdbeat/relay-worker db:check"
   },
@@ -28,9 +26,9 @@
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
-    "tsx": "^4.22.4",
     "turbo": "^2.8.0",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
   },
   "engines": {
     "node": ">=24"

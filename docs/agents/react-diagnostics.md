@@ -50,7 +50,7 @@ pnpm dlx react-doctor@latest --no-telemetry --json --yes > /tmp/herd29-doctor.js
 `pnpm check` 当前覆盖：
 
 - `oxlint`（type-aware、deny-warnings）：`correctness`/`suspicious`/`perf` 三类、原生 React hooks 规则、`apps/{web,mobile}` 经 JS 插件加载的 `eslint-plugin-react-hooks` Compiler 规则、`herdbeat/boundaries`。
-- `node --test tooling/tests/boundaries.test.mjs`：跨包入口、React-free 分层、客户端不能 import `/server`。
+- Vitest 的 `tooling` project（`tooling/tests/boundaries.test.mjs`）：跨包入口、React-free 分层、客户端不能 import `/server`。
 - `tsc --noEmit` 加全部 workspace 的 `types:check`：严格 TypeScript。
 - `turbo run build`：各端构建。
 - Playwright 协议夹具：配对、查看、接管、布局、通知、中继等真实行为。

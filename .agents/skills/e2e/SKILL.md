@@ -11,7 +11,7 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 ## 测试分层
 
-仓库没有独立的单元测试层。`tooling/tests/` 下是 Playwright 套件（`*.spec.ts`），另有 `boundaries.test.mjs` 用 `node --test` 检查包边界，挂在 `pnpm lint`；最低的协议层是 Unix socket 夹具。
+单元测试只用 Vitest：根 `vitest.config.ts` 的 `projects` 收拢 web（jsdom）、mobile、relay（Miniflare + 真实 D1 迁移）和 tooling（`tooling/tests/*.test.mjs`、skill 脚本测试），`pnpm test` 里跑 `vitest run`，单跑某层用 `pnpm exec vitest run --project <name>`。`tooling/tests/` 下的 `*.spec.ts` 是 Playwright 端到端套件；最低的协议层是 Unix socket 夹具。
 
 | 层        | 入口                                                                                                      | 适合抓                                                                            | 不能证明                           |
 | --------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |

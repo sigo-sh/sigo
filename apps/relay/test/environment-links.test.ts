@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, beforeEach, describe, test } from "node:test";
 
 import { linkEnvironment, listEnvironmentLinks, MAX_ENVIRONMENTS } from "@herdbeat/relay/server";
 import { Miniflare } from "miniflare";
+import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { openDatabase, type Database } from "../src/database.ts";
 import { applyMigrations } from "./d1.ts";
@@ -14,7 +14,7 @@ describe("environment_links on D1", () => {
   let mf: Miniflare;
   let db: Database;
 
-  before(async () => {
+  beforeAll(async () => {
     mf = new Miniflare({
       modules: true,
       script: "export default { fetch() { return new Response(null); } };",
@@ -26,7 +26,7 @@ describe("environment_links on D1", () => {
     db = openDatabase(d1);
   });
 
-  after(() => mf.dispose());
+  afterAll(() => mf.dispose());
 
   beforeEach(async () => {
     await (await mf.getD1Database("DB")).exec("DELETE FROM environment_links");

@@ -239,7 +239,7 @@ git log --oneline main..HEAD
 - 只允许 `multica issue get/list/children/comment list`、`jq`、`git` 和本地 fixture。
 - **禁止**对任何真实票执行 `create`、`update`、`comment add`、`label add/remove`、`status`；不得用真实 `HERD-<n>` 演练写操作。
 - `plan.mjs` 只读输入；用 `scripts/fixtures/` 或 `.scratch/` 下的只读快照验证规划和状态判断。
-- 用 `node --test .agents/skills/ticket-pipeline/scripts/plan.test.mjs` 验证排序、阶段屏障、阻塞判断和只读 CLI。
+- 用 `pnpm exec vitest run .agents/skills/ticket-pipeline/scripts/plan.test.mjs` 验证排序、阶段屏障、阻塞判断和只读 CLI。
 - 外部写操作在开发阶段一律标为未实测；只有用户明确要求跑某张父票的流水线时，才可对目标票写入。
 
 ## 暂停问用户

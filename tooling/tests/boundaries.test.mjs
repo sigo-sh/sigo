@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { cwd } from "node:process";
-import { test } from "node:test";
+
+import { test } from "vitest";
 
 import { checkBoundary } from "../boundaries.mjs";
 

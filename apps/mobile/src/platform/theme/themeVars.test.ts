@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+
+import { test } from "vitest";
 
 import { generatedPalettes, generatedThemeClassTokens } from "./palette.generated.ts";
 import { paletteFor, type ThemePalette } from "./palette.ts";

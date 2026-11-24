@@ -127,7 +127,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 python3 docs/prototypes/dual-viewer/replay.py
 ```
 
-`pnpm check` 依次跑格式检查、lint、类型检查和测试。格式由 oxfmt 统一（含 import 排序与 Tailwind/NativeWind class 排序），格式检查失败时运行 `pnpm format` 一键修正。首次全量格式化的提交登记在 `.git-blame-ignore-revs`，本地可用 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 让 `git blame` 跳过它。lint 由 oxlint 完成（类型感知，任何 warning 都失败），规则与关闭原因见 `.oxlintrc.json`；禁用注释必须写 `-- 原因`。
+`pnpm check` 依次跑格式检查、lint、类型检查和测试。测试段先核对 tokens 生成物、构建各包、检查 D1 迁移漂移，再用 `vitest run` 跑全部单元测试（web、mobile、relay、tooling 四个 project），最后跑 Playwright。格式由 oxfmt 统一（含 import 排序与 Tailwind/NativeWind class 排序），格式检查失败时运行 `pnpm format` 一键修正。首次全量格式化的提交登记在 `.git-blame-ignore-revs`，本地可用 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 让 `git blame` 跳过它。lint 由 oxlint 完成（类型感知，任何 warning 都失败），规则与关闭原因见 `.oxlintrc.json`；禁用注释必须写 `-- 原因`。
 
 `pnpm check` 与 GitHub Actions 使用本地 Unix socket 协议夹具。设置 `HERDBEAT_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。只读验收同时运行两个含 `t7` 的 core，并读取探针 PID、PTY 尺寸和按键。双浏览器接管验收读取同一探针实际收到的字节和尺寸，并用真实 hc attach 验证直连边界。复跑双 viewer 原型和真实 CLI 验收需要 Python 3。加密推送验收使用真实隔离 core 和本地 Expo 替身，覆盖回执、重复打开、重启和过期反馈。
 

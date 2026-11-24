@@ -67,16 +67,6 @@
   },
   "overrides": [
     {
-      // node:test 的 test()/describe() 返回值由 runner 跟踪，不是被遗忘的 Promise；HERD-58 迁 Vitest 后删除本覆盖。
-      "files": [
-        "tooling/tests/*.test.mjs",
-        ".agents/skills/**/*.test.mjs",
-        "apps/relay/test/**",
-        "apps/mobile/src/**/*.test.ts"
-      ],
-      "rules": { "typescript/no-floating-promises": "off" }
-    },
-    {
       // 测试里用部分对象构造替身和夹具，断言只服务于测试装配；生产代码的外部输入仍须 zod 收窄。
       "files": ["**/*.test.{ts,tsx,mjs}", "**/test/**", "tooling/tests/**", "**/testing/**"],
       "rules": {
