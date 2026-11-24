@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "sortImports": true,
+  "ignorePatterns": [
+    "pnpm-lock.yaml",
+    "**/*.generated.ts",
+    "**/*.generated.js",
+    "packages/design-tokens/src/theme.css",
+    "apps/relay/migrations/**",
+    "docs/design/*.dc.html",
+    "docs/design/canvas.json"
+  ],
+  "overrides": [
+    {
+      "files": ["apps/web/**"],
+      "options": {
+        "sortTailwindcss": {
+          "stylesheet": "./apps/web/src/styles.css",
+          "functions": ["cn", "cva"]
+        }
+      }
+    },
+    {
+      "files": ["apps/mobile/**"],
+      "options": {
+        "sortTailwindcss": {
+          "config": "./apps/mobile/tailwind.config.js"
+        }
+      }
+    }
+  ]
+}
