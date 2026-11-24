@@ -1,6 +1,8 @@
 ---
-status: accepted
+status: accepted（配对部分 superseded by ADR-0002）
 ---
+
+> 邀请码配对、`relay-link` 与 HTTPS 反代直连已由 [ADR-0002](./0002-accounts-and-relay-replace-invites.md) 取代；工程骨架部分仍有效。
 
 # 独立工程与 Web 配对
 

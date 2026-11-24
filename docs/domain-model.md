@@ -1,8 +1,11 @@
-# Herdbeat 领域模型（评审稿 v2 · 冻结候选）
+# Herdbeat 领域模型（评审稿 v3）
 
 > 判据：语言一致、状态权威单一、依赖单向、聚合有事务边界。
 > v2 相对 v1 的变化：`relay` 回到上下文层；`device` 一分为二；`presence` 降为读模型；
 > `terminals` 明确为投影而非聚合；补充部署映射与一致性边界。
+> v3 相对 v2 的变化：账号与中继取代邀请码（[ADR-0002](./adr/0002-accounts-and-relay-replace-invites.md)）。
+> `accounts` 用 better-auth 落地；`PairingInvite` 删除，换成 `AccessPolicy`、`PendingApproval`、`AddDeviceTicket`；
+> Companion 用环境密钥向中继证明身份，不再有共享密钥。
 
 ---
 
@@ -15,8 +18,9 @@
 | 部署单元 | Cloudflare Worker + DO | `apps/relay` |
 | bounded context | 环境链接、隧道、一次性凭据 | `contexts/relay` |
 | 基础设施组件 | companion 里那条出站长连接 | `environment/infrastructure/RelayConnector` |
+| 运行时对象 | 每个环境一个 Durable Object，持有该环境的连接与隧道 | `apps/relay` 的 `EnvironmentRelay` |
 
-三者同名不同层，代码里必须用全名：`RelayWorker` / `relay.EnvironmentLink` / `RelayConnector`。
+四者同名不同层，代码里必须用全名：`RelayWorker` / `relay.EnvironmentLink` / `RelayConnector` / `EnvironmentRelay`。
 
 ### device
 
@@ -54,6 +58,8 @@
 ### t3code
 
 - 两个信任域：云账号/relay 与 environment session；relay token 永不是 environment 登录。
+  Herdbeat 沿用两个信任域，规则改写为：**账号会话永不是 AccessSession。** 账号只能换取绑定设备公钥的一次性 `BootstrapGrant`，
+  环境验签后按自己的 `AccessPolicy` 决定直接信任还是进入批准；撤销与批准开关只存在环境里，云端改不了。
 - Environment = 一台机器上的 server + 它拥有的状态，身份跨重启不变。
 - Orchestration 是它的领域，因为 agent 生命周期归它；**我们不照搬**，herdr-core 才是生命周期权威。
 
@@ -65,9 +71,11 @@
 
 | Context | 聚合 / 读模型 | 不变量 | 依赖 |
 |---|---|---|---|
-| **accounts** | `Account`（plan、environmentQuota） | 一个 environment 只属一个 account；降级不解除已有链接，只阻止新增 | — |
-| **relay** | `EnvironmentLink`、`TunnelAllocation`、`BootstrapGrant` | environmentId 不可换 key 重链；grant 一次性且绑定 DPoP 公钥；relay 不持有 access session | accounts（读配额） |
+| **accounts** | `Account`（plan、environmentQuota）、`AccountSession`、`DeviceAuthorization`（CLI 设备码） | 一个 environment 只属一个 account；降级不解除已有链接，只阻止新增；手机和浏览器不占配额；删除账号即解除全部链接并撤销第三方登录 | — |
+| **relay** | `EnvironmentLink`、`TunnelAllocation`、`BootstrapGrant` | environmentId 不可换 key 重链；grant 一次性、60 秒内有效、绑定设备公钥且只对一个 environment 有效；只给链接所属账号的会话签 grant；relay 不持有 access session | accounts（读会话与配额） |
 | **notifications** | `PushRegistration`、`Delivery`；读模型 `PresenceSnapshot` | 同一 (environment, terminal, turn, state) 只投递一次；payload 端到端加密；撤销即删 | relay（链接状态） |
+
+> 落地：三个 context 跑在同一个 Worker。`accounts` 由 better-auth 实现，账号、会话、设备码和 `EnvironmentLink` 存 D1；`EnvironmentRelay`（每环境一个 DO）只持有连接与隧道，用 JWKS 本地验证账号 JWT，不查库。所有客户端用 Bearer 会话。Web 站点与 Worker 分开托管，Worker 不下发任何前端代码。
 
 > `PresenceSnapshot` 是读模型，不是 context：环境是唯一发布者，云只存密文。字段仅元数据（environmentId、terminalAddress、state、kind、title、turn、reported、updatedAt），**永不含终端字节**。
 
@@ -77,7 +85,7 @@
 
 | Context | 聚合 | 不变量 | 依赖 |
 |---|---|---|---|
-| **access** | `TrustedDevice`、`PairingInvite`、`AccessSession` | 配对凭据一次性；批准按公钥指纹；撤销 key 连带撤销全部会话；scope 只能收窄 | relay（/contract 收 BootstrapGrant） |
+| **access** | `TrustedDevice`、`AccessSession`、`AccessPolicy`、`PendingApproval`、`AddDeviceTicket` | grant 与 ticket 都只兑换一次；grant 的账号必须是环境所链接的账号；批准按公钥指纹；撤销 key 连带撤销全部会话；scope 只能收窄；`AccessPolicy` 只能在本机或受信设备上修改 | relay（/contract 收 BootstrapGrant） |
 | **environment** | `Environment`（id、name、version、capabilities、routes[]）；只读目录 `CoreSession`、`Machine` | id 跨重启不变；路由变更需确认；版本不兼容即停止，不静默降级；只读目录不得驱动本地决策 | access（鉴权）、hc-transport |
 
 ### 两侧共享 · headless（客户端与 companion 共用）
@@ -104,11 +112,11 @@
 
 | 状态 | 权威 | 我们的角色 |
 |---|---|---|
-| 账号、计划、配额 | 云 | 拥有 |
+| 账号、计划、配额、账号会话、设备码 | 云 | 拥有 |
 | EnvironmentLink / Tunnel / Grant | 云 | 拥有 |
 | PushRegistration / Delivery | 云 | 拥有 |
 | PresenceSnapshot | 环境发布 | 云端密文投影 |
-| TrustedDevice / Pairing / AccessSession | 环境 | 拥有 |
+| TrustedDevice / AccessSession / AccessPolicy / PendingApproval / AddDeviceTicket | 环境 | 拥有 |
 | Environment 身份与路由 | 环境 | 拥有 |
 | CoreSession / Machine 目录 | herdr-core | 只读目录 |
 | Terminal / Status / Turn / Parent | herdr-core | 只投影 |
@@ -123,8 +131,9 @@
 
 | 规则 | 边界 |
 |---|---|
-| 链接创建时校验配额 | relay 内：读 accounts 配额 + 写 EnvironmentLink 同一 Durable Object |
-| grant 只能兑换一次 | access 内：兑换 + 建 AccessSession 同一事务 |
+| 链接创建时校验配额 | relay 内：D1 单条条件插入，配额判断与写 EnvironmentLink 同一语句 |
+| grant / ticket 只能兑换一次 | access 内：记录已用 jti + 建 TrustedDevice + 建 AccessSession（或 PendingApproval）同一事务 |
+| 批准待定设备 | access 内：消费 PendingApproval + 建 TrustedDevice + 建 AccessSession 同一事务 |
 | 撤销设备 = 撤销其全部会话 | access 内同事务 |
 | 布局写入 | 客户端：doc.set 的 version CAS |
 | 投递去重 | notifications：Delivery 唯一键 |
@@ -136,6 +145,7 @@
 | Terminal 投影与 core 一致 | events.subscribe + seq 对账 + 重连快照 |
 | Presence 与 Terminal 一致 | companion 订阅 core 事件后发布；turn 单调，旧 snapshot 丢弃 |
 | tunnel 状态与链接 | relay 重连后以 environment 上报为准 |
+| 账号删除与环境信任 | 云端解除链接后不再签 grant；环境上已有的 TrustedDevice 由环境自行撤销，用户在本机看到「账号已解除」 |
 
 ---
 
@@ -170,7 +180,15 @@
 | Environment | 我们管理的运行时：companion + 它连的 core | machine / host / server |
 | Machine | herdr-core 内部的远端链接，地址前缀 | 不要指 Environment |
 | CoreSession | `HC_SESSION` 指定的 core 实例 | 不要叫 session |
+| Account | Herdbeat 服务上的用户身份 | 不要叫 user |
+| AccountSession | 设备登录账号的会话（better-auth，Bearer） | 永不当 AccessSession 用 |
 | AccessSession | 设备登录环境的授权会话（DPoP 绑定） | 不要叫 session |
+| AccessPolicy | 环境的新设备策略：直接信任或需批准 | 不要存云端 |
+| PendingApproval | 等待受信设备核对码并批准的新设备 | 不要叫 invite |
+| VerificationCode | 由环境公钥、设备公钥和握手记录派生的核对码 | 不要叫 PIN / 配对码 |
+| AddDeviceTicket | 环境本机发出的一次性二维码凭据，兑换即视为已批准 | 不要叫 invite |
+| DeviceAuthorization | CLI 设备码登录（RFC 8628） | 不要与 TrustedDevice 混用 |
+| Service | 提供账号与中继的服务端，官方或自建 | 不要叫 server / cloud |
 | AttachSession | viewer 的瞬态流 | 不要持久化 |
 | Terminal | core 的终端记录（我们只投影） | 不要叫 agent |
 | Agent | 上报过 OSC 7501 的 Terminal 角色 | 不要当实体 |
@@ -183,7 +201,7 @@
 | PresenceSnapshot | 环境发布、云存密文的元数据 | 不要含终端字节 |
 | EnvironmentLink | 账号与环境的链接 | 不要叫 relay |
 | TunnelAllocation | 到达环境的传输资源 | 不是领域实体 |
-| BootstrapGrant | relay 签发的一次性凭据 | 不要叫 token |
+| BootstrapGrant | relay 为账号会话签发、绑定设备公钥、只对一个环境有效的一次性凭据 | 不要叫 token |
 | Companion | 环境侧常驻进程 | 不是 context 名 |
 
 ---
@@ -224,14 +242,16 @@ packages/
 - v1 不做 files / diff / exec，但保留 `terminals` 命令服务接口以便扩展。
 - v1 不做 billing；plan 用静态配置，付费等级出现时再加 `billing` 上下文。
 - 不做 guest link / peer link / MCP 入口（t3code 有，我们第一阶段不需要）。
+- 不做邀请码、局域网配对和手动传链接；局域网低延迟由 WebRTC 直连自动获得。
+- 不做密码登录，只用 GitHub、Google、Apple。
 
 ---
 
 ## 9. 写 ADR 的顺序
 
 1. ADR-0001 骨架：从 sigla 克隆的保留项与删除项
-2. ADR-0002 两个信任域与 7 个上下文（本文）
-3. ADR-0003 身份自建：Better Auth + DPoP + 设备批准
+2. ADR-0002 账号与中继取代邀请码（两个信任域、Better Auth、DPoP、设备批准，已写）
+3. ADR-0003 七个上下文（本文）
 4. ADR-0004 Ghostty VT 三端
 5. ADR-0005 Terminals 是投影，不是聚合写入方
 6. ADR-0006 Layout 文档契约与 CAS（含外部 schema 兼容）
