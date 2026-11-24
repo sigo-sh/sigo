@@ -13,7 +13,5 @@ export {
 export { Input, inputVariants } from "./input.js";
 export type { InputProps } from "./input.js";
 export { Label } from "./label.js";
-export { Separator } from "./separator.js";
-export { Skeleton } from "./skeleton.js";
 export { Spinner } from "./spinner.js";
 export { Textarea } from "./textarea.js";

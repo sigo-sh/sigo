@@ -36,15 +36,15 @@
 | 组件 | 层 | 成熟度 | 归属 | 依赖 / 平台差异 | 结果 |
 | --- | --- | --- | --- | --- | --- |
 | accordion | ui | stable | 通用 | Radix | HERD-17 |
-| alert | ui | stable | 通用 | Radix 无；lucide `XIcon` | 已迁入 |
+| alert | ui | stable | 通用 | CVA | 已迁入 |
 | alert-dialog | ui | stable | 通用 | Radix | HERD-17 |
 | aspect-ratio | ui | stable | 通用 | Radix | HERD-18 |
 | asset-avatar | ui | stable | 业务 | 资产符号与涨跌配色 | 排除 |
 | auto-height | ui | stable | 通用 | React 测量 | HERD-18 |
 | avatar | ui | stable | 通用 | Radix | HERD-18 |
-| badge | ui | stable | 通用 | CVA、Radix Slot | 已迁入 |
+| badge | ui | stable | 通用 | CVA | 已迁入 |
 | breadcrumb | ui | stable | 通用 | Radix Slot | HERD-17 |
-| button | ui | stable | 通用 | CVA、Radix Slot、token 词表 | 已迁入 |
+| button | ui | stable | 通用 | CVA、token 词表 | 已迁入 |
 | button-group | ui | stable | 通用 | CVA、Slot | HERD-17 |
 | buy-sell-button | ui | stable | 业务 | 涨跌色与交易动作 | 排除 |
 | calendar | ui | stable | 通用 | react-day-picker | HERD-16 |
@@ -88,11 +88,11 @@
 | scroll-area | ui | stable | 通用 | Radix | HERD-18 |
 | segmented-toggle-group | ui | stable | 通用 | 分段选择 | HERD-16 |
 | select | ui | stable | 通用 | Radix | HERD-16 |
-| separator | ui | stable | 通用 | Radix | 已迁入 |
+| separator | ui | stable | 通用 | Radix | HERD-17 |
 | sheet | ui | stable | 通用 | Radix Dialog | HERD-17 |
 | side-badge | ui | business | 业务 | BUY / SELL / LONG / SHORT | 排除 |
 | sidebar | ui | stable | 通用 | 导航组合件 | HERD-17 |
-| skeleton | ui | stable | 通用 | 纯展示 | 已迁入 |
+| skeleton | ui | stable | 通用 | 纯展示 | HERD-18 |
 | slider | ui | stable | 通用 | Radix | HERD-16 |
 | sonner | ui | stable | 通用 | sonner | HERD-17 |
 | spinner | ui | stable | 通用 | lucide `Loader2Icon` | 已迁入 |
@@ -164,6 +164,7 @@
 | radius | stable | 通用 | 圆角，iOS/Android 共用 | HERD-15 |
 | motionTokens | stable | 通用 | 动效 token，iOS/Android 共用 | HERD-15 |
 | toneClass | stable | 通用 | 文字 tone，iOS/Android 共用 | HERD-15 |
+| surfaceFade（内部） | stable | 通用 | RN experimental gradient | HERD-21 |
 | fixedColors | stable | 业务色板 | 奖牌 / 网络 / 币种 / 预测 | 排除；Herdbeat 无对应业务 |
 | liquidGlass | experimental | 平台适配 | iOS 26+ Liquid Glass | HERD-20；Android 需退化方案 |
 | iconName | experimental | 平台适配 | SF Symbols 映射 | HERD-20；Android 需退化方案 |
@@ -183,6 +184,7 @@
 | Divider | stable | 通用 | 纯展示 | HERD-15 |
 | Skeleton | stable | 通用 | Reanimated 4 | HERD-15 |
 | SkeletonBlocks | stable | 通用 | Reanimated 4 | HERD-15 |
+| skeletonSlotKeys | stable | 通用 | 骨架槽位 key 纯函数 | HERD-15 |
 | Input | stable | 通用 | 输入法 / 键盘 | HERD-19 |
 | Checkbox | stable | 通用 | 纯视觉 | HERD-19 |
 | Chip | stable | 通用 | 纯展示 | HERD-19 |
@@ -210,6 +212,11 @@
 | Sparkline | stable | 通用 | SVG / 手势 | HERD-21 |
 | ChartScrubLayer | stable | 通用 | 手势图层 | HERD-21 |
 | useChartScrubGesture | stable | 通用 | 手势图层 | HERD-21 |
+| ScrubCrosshair | stable | 通用 | 图表读数 | HERD-21 |
+| ScrubDot | stable | 通用 | 图表读数 | HERD-21 |
+| ScrubReadout | stable | 通用 | 图表读数 | HERD-21 |
+| ScrubTimestamp | stable | 通用 | 图表读数 | HERD-21 |
+| chartScrubMath（NO_HIT / nearestPointIndexByX / scrubValueAt / stackReadoutYByAnchor） | stable | 通用 | 图表命中纯函数 | HERD-21 |
 | CardButton | stable | 通用 | Pressable | HERD-21 |
 | CopyableAddress | stable | 通用 | 剪贴板 / toast | HERD-21 |
 | Blockie | stable | 通用 | 地址可视化 | HERD-21 |
@@ -270,8 +277,10 @@
 | useSheetBodyAlive | stable | 通用 | TrueSheet | HERD-20 |
 | SheetScrollView | stable | 通用 | TrueSheet | HERD-20 |
 | SheetFlashList | stable | 通用 | TrueSheet + FlashList | HERD-20 |
+| sheetPresence（dismissAllSheets / isSheetOpen / subscribeSheetIdle / useIsSheetOpen / useIsSheetOccludingScreen） | stable | 通用 | 原生 sheet 观察信号 | HERD-20 |
 | sheetBodyListMaxHeight | stable | 通用 | TrueSheet | HERD-20 |
 | FormScrollView | stable | 通用 | 键盘避让 | HERD-19 |
+| KEYBOARD_BOTTOM_OFFSET | stable | 通用 | 键盘呼吸位常量 | HERD-19 |
 | FlashList | stable | 通用 | @shopify/flash-list | HERD-21 |
 | SwipePager | stable | 通用 | RNGH / pager-view | HERD-21 |
 | SwipeActions | stable | 通用 | RNGH | HERD-21 |
@@ -321,6 +330,38 @@
 | React（mobile） | 19.3.0 | 19.2.3 | HERD-15 随 Expo 升级 |
 | NativeWind / Reanimated / @expo/ui / TrueSheet / FlashList | 4.2.5 / 4.7.1 / 58.0.24 / 4.0.1 / 2.3.2 | 未安装 | HERD-15 引入并记录原生构建偏差 |
 | 字体（web） | Inter Variable（`@fontsource-variable/inter` 子集，源码内自带） | `@fontsource-variable/inter` ^5.3.0 | 与 Berth web 同字体、同 OFL 来源；mobile 的 Hanken Grotesk 留到 HERD-15 |
+
+## 玻璃/平台差异的验证口径
+
+- iOS 专有实现（`@expo/ui` SwiftUI 控件、Liquid Glass、系统 Sheet、系统导航）在 HERD-20 补齐 Android 退化方案后再逐项记录两端证据。
+- 本票只验证 web；mobile 的平台支持列是源仓库事实，不是 Herdbeat 实测结果。
+
+## 已迁入控件的公开行为证据
+
+| 控件 | 现有消费点 | 证据 |
+| --- | --- | --- |
+| Button | 配对、重连、退出、刷新、接管、新建空间/标签、分屏 | `pairing.spec.ts`、`observe.spec.ts`、`desktop.spec.ts` 点击/禁用路径 |
+| Input | 邀请码、云账号密钥、布局名 | `getByLabel` 填充路径；浏览器截图 |
+| Label | 邀请码、布局名、回复草稿 | 上述测试的 `getByLabel` / `getByRole("textbox", …)` |
+| Textarea | 回复草稿 | `observe.spec.ts` 中文候选、断线保草稿 |
+| Alert | 邀请失败、环境不可用、终端不可用 | `pairing.spec.ts`、`observe.spec.ts` 的 `getByRole("alert")` |
+| Card | 配对、设备、终端目录、不可用态 | 截图与目录/设备测试 |
+| Badge | Running / Finished / This browser / Online | `pairing.spec.ts`、`observe.spec.ts` 的设备与目录断言 |
+| Spinner | Button loading | 接管与查找环境时的 `aria-busy` + 可见文案；截图 |
+| `cn` | 所有控件 | 由上述交互测试覆盖 |
+
+未用于现有界面的能力（`AlertTitle`、`Input` 的 `variant/size/align/destructive`、`Button` 图标槽、`Badge` 其余变体）是静态样式 API，按 HERD-16/17 的公开接口测试补齐；本票不声称已验证。
+
+## API / 视觉偏差
+
+| 项 | Berth | Herdbeat | 理由 |
+| --- | --- | --- | --- |
+| Button `link` | `text-primary` | `text-info` | Herdbeat 全局链接色是 info cyan，保持链接一致 |
+| Button `asChild` | 支持 | 暂不提供 | asChild 分支会丢 disabled/loading；未使用前不迁入错误行为 |
+| Badge 状态色 | 由调用点决定 | 目录与设备用 green / default | 用统一状态色，避免各页手写 |
+| Alert 可关闭 | `onDismiss` + `dismissLabel` | 暂不提供 | 现有界面没有可关闭提示；HERD-17 补齐并测试 |
+| Skeleton / Separator | 通用 | 暂未迁入 | 现有界面无消费点；分别放 HERD-18 / HERD-17 |
+| 主题 | light 基准 + dark | app 固定 `.dark` | 保持现有深色工作台；light token 已生成并人工截图验证，用户切换 UI 未做 |
 
 ## 验证记录（HERD-14）
 

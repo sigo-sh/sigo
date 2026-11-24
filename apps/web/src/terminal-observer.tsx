@@ -459,7 +459,7 @@ export function TerminalObserver({
             disabled={writable || taking}
             loading={taking}
           >
-            Take control
+            {taking ? "Taking control…" : "Take control"}
           </Button>
           {!viewportKey && <p>{terminalControlScope}</p>}
           {writable && (

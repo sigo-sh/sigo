@@ -1,7 +1,5 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Slot } from "radix-ui";
-
 import { cn } from "./lib/utils.js";
 
 const badgeVariants = cva(
@@ -68,32 +66,16 @@ function Badge({
   rounded = "default",
   leftIcon,
   rightIcon,
-  asChild = false,
   children,
   ...props
 }: React.ComponentProps<"span"> &
   VariantProps<typeof badgeVariants> & {
     variant?: BadgeVariant;
     color?: BadgeColor;
-    asChild?: boolean;
     leftIcon?: React.ReactNode;
     rightIcon?: React.ReactNode;
   }) {
   const variantColorClass = variantColorStyles[variant]?.[color] ?? "";
-
-  if (asChild) {
-    return (
-      <Slot.Root
-        data-slot="badge"
-        data-variant={variant}
-        data-color={color}
-        className={cn(badgeVariants({ size, rounded }), variantColorClass, className)}
-        {...props}
-      >
-        {children}
-      </Slot.Root>
-    );
-  }
 
   return (
     <span

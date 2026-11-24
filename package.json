@@ -17,7 +17,7 @@
     "start": "pnpm --filter @herdbeat/companion start",
     "invite": "pnpm --filter @herdbeat/companion invite",
     "relay-link": "pnpm --filter @herdbeat/companion relay-link",
-    "test:tokens": "node --test tooling/tests/design-tokens.test.mjs"
+    "test:tokens": "pnpm --filter @herdbeat/design-tokens build && node --test tooling/tests/design-tokens.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

@@ -1,7 +1,5 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Slot } from "radix-ui";
-
 import type { ButtonSize, ButtonVariant } from "@herdbeat/design-tokens";
 import { cn } from "./lib/utils.js";
 import { Spinner } from "./spinner.js";
@@ -64,7 +62,6 @@ const Button = React.forwardRef<
   HTMLButtonElement,
   React.ComponentPropsWithoutRef<"button"> &
     VariantProps<typeof buttonVariants> & {
-      asChild?: boolean;
       loading?: boolean;
       leftIcon?: React.ReactNode;
       rightIcon?: React.ReactNode;
@@ -77,7 +74,6 @@ const Button = React.forwardRef<
       size = "regular",
       iconOnly = false,
       radius = "default",
-      asChild = false,
       loading = false,
       leftIcon,
       rightIcon,
@@ -87,22 +83,6 @@ const Button = React.forwardRef<
     },
     ref,
   ) => {
-    if (asChild) {
-      return (
-        <Slot.Root
-          ref={ref}
-          data-slot="button"
-          data-variant={variant}
-          data-size={size}
-          data-icon-only={iconOnly || undefined}
-          className={cn(buttonVariants({ variant, size, iconOnly, radius, className }))}
-          {...props}
-        >
-          {children}
-        </Slot.Root>
-      );
-    }
-
     return (
       <button
         ref={ref}
