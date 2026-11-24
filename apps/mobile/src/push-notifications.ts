@@ -22,6 +22,7 @@ import { WHEN_UNLOCKED_THIS_DEVICE_ONLY, getItemAsync, setItemAsync } from "expo
 import { Platform } from "react-native";
 
 import { registerPush } from "./environment-api.ts";
+import { directConnection } from "./environment/direct.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const keySlot = (id: string) => `herdbeat.push-key.${id}`;
@@ -54,7 +55,8 @@ export async function enablePush(origin: string, signal: AbortSignal) {
     await setItemAsync(originSlot(registration), origin, privateStorage);
     await setItemAsync(idSlot, registration, privateStorage);
   }
-  await registerPush(origin, { registration, encryptionKey: key, token }, signal);
+  // 推送登记暂只走直连环境；经中继的电脑登记推送另票（HERD-47）。
+  await registerPush(directConnection(origin), { registration, encryptionKey: key, token }, signal);
   return "enabled";
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
 
 import { EnvironmentError, listInbox, openInboxItem } from "./environment-api.ts";
+import { directConnection } from "./environment/direct.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { enablePush } from "./push-notifications.ts";
 import {
@@ -63,7 +64,7 @@ export function InboxScreen({
       setLoadFailed(false);
       try {
         if (target) {
-          const result = await openInboxItem(origin, target, signal);
+          const result = await openInboxItem(directConnection(origin), target, signal);
           if (signal.aborted) return;
           if (result.status === "current") {
             navigate(result.reference);
@@ -72,7 +73,7 @@ export function InboxScreen({
           setNotice(messages[result.status]);
           if (result.status === "core_unavailable") return;
         }
-        const inbox = await listInbox(origin, signal);
+        const inbox = await listInbox(directConnection(origin), signal);
         if (!signal.aborted) setEntries(inbox);
       } catch (error) {
         if (signal.aborted) return;

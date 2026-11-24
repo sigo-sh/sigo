@@ -1,3 +1,4 @@
+import { MOBILE_APP_ORIGIN } from "@herdbeat/accounts/contract";
 import {
   createAccountService,
   readAccountServiceConfig,
@@ -90,7 +91,10 @@ export default {
     const relay = env.ENVIRONMENT_RELAY.getByName(route.id);
 
     if (route.role === "browser") {
-      if (request.headers.get("Origin") !== webOrigin) return new Response(null, { status: 403 });
+      // 浏览器只认独立托管的 Web；手机 App 以自己的 scheme 为来源（网页带不出这个 Origin）。
+      const origin = request.headers.get("Origin");
+      if (origin !== webOrigin && origin !== MOBILE_APP_ORIGIN)
+        return new Response(null, { status: 403 });
       if (protocols.length !== 2) return new Response(null, { status: 426 });
       const account = await browserAccount(protocols[1], accounts);
       if (!account) return new Response(null, { status: 401 });

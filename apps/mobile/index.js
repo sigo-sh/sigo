@@ -1,3 +1,9 @@
+// 必须最先执行：Hermes 默认没有 crypto.subtle，中继握手（@herdbeat/relay-tunnel 的 HPKE、ECDSA）
+// 第一次调用时才读 globalThis.crypto，install() 把原生 quick-crypto 装成 WebCrypto。
+import { install } from "react-native-quick-crypto";
+
+install();
+
 import "react-native-gesture-handler";
 import { registerRootComponent } from "expo";
 

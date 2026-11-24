@@ -1,4 +1,5 @@
 import { electron } from "@better-auth/electron";
+import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthEndpoint } from "better-auth/api";
@@ -19,6 +20,7 @@ import {
   DESKTOP_SIGN_IN_PATH,
   desktopSignInParamSchema,
   DEVICE_CLIENT_ID,
+  MOBILE_APP_ORIGIN,
   SERVICE_METADATA_PATH,
   SERVICE_METADATA_VERSION,
   WEB_HANDOFF_PATH,
@@ -144,7 +146,8 @@ function createAuth(
     baseURL: config.serviceOrigin,
     basePath: ACCOUNT_AUTH_PATH,
     secret: config.secret,
-    trustedOrigins: [config.webOrigin],
+    // 手机 App 的 scheme：expo 插件把 expo-origin 当来源，登录落点 callbackURL 也只能在它之下。
+    trustedOrigins: [config.webOrigin, MOBILE_APP_ORIGIN],
     telemetry: { enabled: false },
     database: drizzleAdapter(db, {
       provider: "sqlite",
@@ -209,6 +212,9 @@ function createAuth(
       bearer(),
       // 桌面：系统浏览器登录后，插件在回调时签一次性授权码（5 分钟），桌面主进程凭 PKCE verifier 换会话。
       electron({ clientID: DESKTOP_CLIENT_ID, cookiePrefix: DESKTOP_COOKIE_PREFIX }),
+      // 手机：App 内发起登录，系统浏览器经 expo-authorization-proxy 去第三方，回调后会话 Set-Cookie
+      // 放进 `herdbeat://` 深链交回 App；App 把其中的会话 token 当 Bearer 用。
+      expo(),
       jwt(jwtOptions(config)),
       typedTokens(config),
       // Web 与服务跨源：OAuth 回调先在服务域落 cookie 会话，再用一次性 token 交给 Web 换 Bearer。

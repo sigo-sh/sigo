@@ -32,6 +32,8 @@ import {
   sendTerminalCommand,
   takeTerminalControl,
 } from "./environment-api.ts";
+import type { EnvironmentConnection } from "./environment/connection.ts";
+import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import type { TerminalLink } from "./terminal-link.ts";
 import {
@@ -115,19 +117,22 @@ function viewportSize(grid: TerminalGrid, metrics: GridMetrics) {
 
 export function TerminalObserver({
   link,
+  environment,
   draft,
   setDraft,
   replyUnconfirmed,
   setReplyUnconfirmed,
-  onPairingRequired,
+  onAccessRequired,
   onRetry,
 }: {
   link: TerminalLink;
+  environment: EnvironmentConnection;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
   replyUnconfirmed: boolean;
   setReplyUnconfirmed: (unconfirmed: boolean) => void;
-  onPairingRequired: () => void;
+  /** 环境不再接受本设备：直连需要重新配对（无 reason），经中继时带拒绝原因。 */
+  onAccessRequired: (reason?: AccessRefusal) => void;
   onRetry: () => void;
 }) {
   const terminal = useRef<TerminalSurface>(null);
@@ -148,7 +153,7 @@ export function TerminalObserver({
   const [scrollHistory, setScrollHistory] = useState(false);
   const failed = status !== "connecting" && status !== "observing";
   const [screenText, setScreenText] = useState<string>();
-  const pairingRequired = useEffectEvent(onPairingRequired);
+  const accessRequired = useEffectEvent(onAccessRequired);
   const readingText = !failed && screenText !== undefined;
   const controlling = status === "observing" && control?.writable;
   const colors = useThemeColors();
@@ -207,7 +212,7 @@ export function TerminalObserver({
     setOperationError("");
     try {
       const receipt = await takeTerminalControl(
-        link.origin,
+        environment,
         connection.control,
         preferredGrid,
         connection.signal,
@@ -243,7 +248,7 @@ export function TerminalObserver({
     }
     try {
       await sendTerminalCommand(
-        link.origin,
+        environment,
         { ...connection.control, ...receipt },
         command,
         connection.signal,
@@ -350,7 +355,7 @@ export function TerminalObserver({
     async function connect() {
       try {
         let sized = false;
-        for await (const event of observeTerminal(link, signal)) {
+        for await (const event of observeTerminal(environment, link.reference, signal)) {
           if (signal.aborted) return;
           if (event.kind === "control") {
             connection.control = event;
@@ -375,7 +380,11 @@ export function TerminalObserver({
       } catch (cause) {
         if (signal.aborted) return;
         if (cause instanceof EnvironmentError && cause.status === 401) {
-          pairingRequired();
+          accessRequired();
+          return;
+        }
+        if (cause instanceof AccessRefused) {
+          accessRequired(cause.reason);
           return;
         }
         setStatus(
@@ -392,7 +401,7 @@ export function TerminalObserver({
       appState.remove();
       viewer.current = undefined;
     };
-  }, [link, ready]);
+  }, [environment, link, ready]);
 
   async function readScreen() {
     try {
