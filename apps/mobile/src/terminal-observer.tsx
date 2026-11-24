@@ -34,7 +34,7 @@ import {
 } from "./environment-api";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import type { TerminalLink } from "./terminal-link";
-import { Button, Card, Divider, Spinner, Tag } from "./ui";
+import { Button, Card, Divider, Inset, Row, Spinner, Tag, useCopy } from "./ui";
 
 interface GridMetrics extends TerminalGrid {
   cellWidth: number;
@@ -143,6 +143,7 @@ export function TerminalObserver({
   const readingText = !failed && screenText !== undefined;
   const controlling = status === "observing" && control?.writable;
   const colors = useThemeColors();
+  const { copy, isCopied } = useCopy();
   const controlLabel =
     control?.owner === "self"
       ? controlling
@@ -419,7 +420,33 @@ export function TerminalObserver({
         accessibilityElementsHidden={readingText}
         importantForAccessibility={readingText ? "no-hide-descendants" : "auto"}
       >
-        <View style={styles.toolbar}>
+        <Inset className="gap-0.5 pb-1">
+          <Row
+            size="xs"
+            label="终端"
+            mono={false}
+            value={link.reference.address}
+            trailing={
+              <Button
+                size="small"
+                variant="ghost"
+                leftIcon={isCopied(link.href) ? "checkmark" : "copy-outline"}
+                accessibilityLabel={isCopied(link.href) ? "终端链接已复制" : "复制终端链接"}
+                onPress={() => copy(link.href)}
+              >
+                {isCopied(link.href) ? "已复制" : "复制链接"}
+              </Button>
+            }
+          />
+          <Row
+            size="xs"
+            label="core"
+            mono={false}
+            value={link.reference.coreId}
+            divider
+          />
+        </Inset>
+        <Inset className="flex-row items-center flex-wrap gap-[6px]">
           {status === "connecting" ? (
             <View style={styles.statusRow}>
               <Spinner tone="neutral" accessibilityLabel="正在打开只读终端" />
@@ -465,7 +492,7 @@ export function TerminalObserver({
               </Text>
             </>
           )}
-        </View>
+        </Inset>
         {operationError && (
           <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
             {operationError}
@@ -571,13 +598,6 @@ export function TerminalObserver({
 
 const styles = StyleSheet.create({
   observer: { flex: 1 },
-  toolbar: {
-    paddingHorizontal: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 6,
-  },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   viewport: { backgroundColor: theme.background },
   scope: { paddingBottom: 4 },

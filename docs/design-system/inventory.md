@@ -165,7 +165,7 @@
 | radius | stable | 通用 | 圆角，iOS/Android 共用 | 已迁入 |
 | motionTokens | stable | 通用 | 动效 token，iOS/Android 共用 | 已迁入 |
 | toneClass | stable | 通用 | 文字 tone，iOS/Android 共用 | 已迁入（去掉涨跌词） |
-| surfaceFade（内部） | stable | 通用 | RN experimental gradient | HERD-21 |
+| surfaceFade（内部） | stable | 通用 | RN experimental gradient | 已迁入（接口） |
 | fixedColors | stable | 业务色板 | 奖牌 / 网络 / 币种 / 预测 | 排除；Herdbeat 无对应业务 |
 | liquidGlass | experimental | 平台适配 | iOS 26+ Liquid Glass | HERD-20；Android 需退化方案 |
 | iconName | experimental | 平台适配 | SF Symbols 映射 | HERD-20；Android 需退化方案 |
@@ -202,30 +202,30 @@
 | GlassIconButton | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
 | HeaderCapsuleButton | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
 | GlassBackdrop | experimental | 通用 | iOS 26+ Liquid Glass；Android 退化 | HERD-20 |
-| Inset | stable | 通用 | 布局 | HERD-21 |
-| Row | stable | 通用 | 纯展示 | HERD-21 |
-| SectionTitle | stable | 通用 | 纯展示 | HERD-21 |
-| GridCell | stable | 通用 | 纯展示 | HERD-21 |
-| Stat | stable | 交易展示 | 只认 props | HERD-21（只取通用标签/数值部分） |
-| IconHero | stable | 通用 | 纯展示 | HERD-21 |
-| KeyedFadeIn | stable | 通用 | Reanimated entering | HERD-21 |
-| AreaCurve | stable | 通用 | SVG / 手势 | HERD-21 |
-| Sparkline | stable | 通用 | SVG / 手势 | HERD-21 |
-| ChartScrubLayer | stable | 通用 | 手势图层 | HERD-21 |
-| useChartScrubGesture | stable | 通用 | 手势图层 | HERD-21 |
-| ScrubCrosshair | stable | 通用 | 图表读数 | HERD-21 |
-| ScrubDot | stable | 通用 | 图表读数 | HERD-21 |
-| ScrubReadout | stable | 通用 | 图表读数 | HERD-21 |
-| ScrubTimestamp | stable | 通用 | 图表读数 | HERD-21 |
-| chartScrubMath（NO_HIT / nearestPointIndexByX / scrubValueAt / stackReadoutYByAnchor） | stable | 通用 | 图表命中纯函数 | HERD-21 |
-| CardButton | stable | 通用 | Pressable | HERD-21 |
-| CopyableAddress | stable | 通用 | 剪贴板 / toast | HERD-21 |
-| Blockie | stable | 通用 | 地址可视化 | HERD-21 |
-| QrCard | stable | 通用 | react-native-qrcode-styled | HERD-21 |
-| MarketListEmpty | stable | 行情命名 | 空态 | HERD-21（改名通用空态） |
-| SortControl | stable | 通用 | 列表排序 | HERD-21 |
-| SortHeader | stable | 通用 | 列表排序 | HERD-21 |
-| SortDirection | stable | 通用 | 列表排序类型 | HERD-21 |
+| Inset | stable | 通用 | 布局 | 已迁入 |
+| Row | stable | 通用 | 纯展示 | 已迁入 |
+| SectionTitle | stable | 通用 | 纯展示 | 已迁入 |
+| GridCell | stable | 通用 | 纯展示 | 已迁入（接口） |
+| Stat | stable | 通用展示 | 只认 props | 已迁入（接口，只取通用标签/数值部分） |
+| IconHero | stable | 通用 | 纯展示 | 已迁入（接口） |
+| KeyedFadeIn | stable | 通用 | Reanimated entering | 已迁入（接口） |
+| AreaCurve | stable | 通用 | SVG / 手势 | 已迁入（接口） |
+| Sparkline | stable | 通用 | SVG / 手势 | 已迁入（接口） |
+| ChartScrubLayer | stable | 通用 | 手势图层 | 已迁入（接口） |
+| useChartScrubGesture | stable | 通用 | 手势图层 | 已迁入（接口） |
+| ScrubCrosshair | stable | 通用 | 图表读数 | 已迁入（接口） |
+| ScrubDot | stable | 通用 | 图表读数 | 已迁入（接口） |
+| ScrubReadout | stable | 通用 | 图表读数 | 已迁入（接口） |
+| ScrubTimestamp | stable | 通用 | 图表读数 | 已迁入（接口） |
+| chartScrubMath（NO_HIT / hitTestPlotX / nearestPointIndexByX / scrubValueAt / stackReadoutY / stackReadoutYByAnchor） | stable | 通用 | 图表命中纯函数 | 已迁入（接口） |
+| CardButton | stable | 通用 | Pressable | 已迁入（接口） |
+| CopyableAddress | stable | 通用 | 剪贴板；本地 EIP-55 | 已迁入（接口） |
+| Blockie | stable | 通用 | 地址可视化 | 已迁入（接口） |
+| QrCard | stable | 通用 | react-native-qrcode-styled | 已迁入（接口） |
+| ListEmpty（原 MarketListEmpty） | stable | 通用 | 空态 | 已迁入（改名去行情语义） |
+| SortControl | stable | 通用 | 列表排序 | 已迁入（接口） |
+| SortHeader | stable | 通用 | 列表排序 | 已迁入（接口） |
+| SortDirection | stable | 通用 | 列表排序类型 | 已迁入（接口） |
 | NavIcons / TradeIcon | app-specific | 应用导航 | Berth 交易导航图标 | 排除；Herdbeat 用自己的导航图标 |
 | chart 原生依赖 | n/a | 通用 | react-native-svg | 随组件 |
 
@@ -255,15 +255,15 @@
 | SettingsGroup | stable | 通用 | 布局 | HERD-20 |
 | SettingsRow | stable | 通用 | 布局 | HERD-20 |
 | SwipeTabs | stable | 通用 | pager-view | HERD-20 |
-| Bubble | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
-| ChatSurface | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
-| ChatComposer | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
-| DateDivider | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
-| TriggerPicker | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
-| MessageActions | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
-| ReactionBar | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
-| ReplyPreview / ReplyQuote | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
-| RichText | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | HERD-21（候选） |
+| Bubble | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
+| ChatSurface | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
+| ChatComposer | stable | 通用但暂无消费面 | Herdbeat 无会话界面；无 Liquid Glass | 已迁入（接口） |
+| DateDivider | stable | 通用但暂无消费面 | Herdbeat 无会话界面；本地日期文案 | 已迁入（接口） |
+| TriggerPicker | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
+| MessageActions | stable | 通用但暂无消费面 | Herdbeat 无会话界面；不依赖 SheetHeader / Input | 已迁入（接口） |
+| ReactionBar | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
+| ReplyPreview / ReplyQuote | stable | 通用但暂无消费面 | Herdbeat 无会话界面 | 已迁入（接口） |
+| RichText | stable | 通用但暂无消费面 | Herdbeat 无会话界面；本地 RichText 类型 | 已迁入（接口） |
 
 ### infra
 
@@ -282,12 +282,12 @@
 | sheetBodyListMaxHeight | stable | 通用 | TrueSheet | HERD-20 |
 | FormScrollView | stable | 通用 | 键盘避让 | HERD-19 |
 | KEYBOARD_BOTTOM_OFFSET | stable | 通用 | 键盘呼吸位常量 | HERD-19 |
-| FlashList | stable | 通用 | @shopify/flash-list | HERD-21 |
-| SwipePager | stable | 通用 | RNGH / pager-view | HERD-21 |
-| SwipeActions | stable | 通用 | RNGH | HERD-21 |
-| PullRefreshControl | stable | 通用 | 刷新控件 | HERD-21 |
+| FlashList | stable | 通用 | @shopify/flash-list | 已迁入（接口） |
+| SwipePager | stable | 通用 | pager-view / Reanimated | 已迁入（接口） |
+| SwipeActions | stable | 通用 | RNGH ReanimatedSwipeable | 已迁入（接口） |
+| PullRefreshControl | stable | 通用 | 刷新控件 | 已迁入（接口） |
 | confirm-destructive（useConfirmDestructive） | stable | 通用 | 系统 ActionSheet / Alert | HERD-20 |
-| useCopy | stable | 通用 | expo-clipboard | HERD-21 |
+| useCopy | stable | 通用 | expo-clipboard | 已迁入 |
 | useLongPressCopyAddress | business | 地址业务 | 账户地址复制 | 排除；通用长按复制可另提取 |
 | swift-ui-host | experimental | 平台适配 | @expo/ui，iOS 17+ | HERD-20；Android 退化 |
 
@@ -348,7 +348,11 @@
 | gesture-handler / safe-area-context / svg | 3.3.0 / 5.10.1 / 15.16.0 | 3.3.0 / 5.11.1 / 15.16.0 | safe-area-context 取 SDK 58 推荐补丁 |
 | Hanken Grotesk / JetBrains Mono | 0.4.3 / 0.4.1 | 0.4.3 / 0.4.1 | 一致；按 400–800 / 400–700 子集加载 |
 | expo-libghostty | 未使用 | 0.8.1（沿用并重打 patch） | SDK 58 / RN 0.88.1 下重新做原生构建验证 |
-| TrueSheet / FlashList | 4.0.1 / 2.3.2 | 未安装 | 不在 HERD-15 首批组件依赖内，随 HERD-20 / HERD-21 引入 |
+| TrueSheet / FlashList | 4.0.1 / 2.3.2 | TrueSheet 未安装 / FlashList 2.3.2 | FlashList 随 HERD-21 引入；TrueSheet 留给 HERD-20 |
+| react-native-pager-view | 9.0.7 | 9.0.7 | 一致；SwipePager 依赖 |
+| react-native-qrcode-styled | 0.4.0（Berth 另有 exports patch） | 0.4.0 | 版本一致；Herdbeat 暂未打 patch，Expo Metro 走包默认解析，原生构建验证见 HERD-21 记录 |
+| expo-clipboard | ~58.0.4 | ~58.0.4 | 一致；useCopy / CopyableAddress 依赖 |
+| @noble/hashes | 未直接声明（shared-kernel 提供 checksum） | 2.4.0 | Herdbeat 用 keccak_256 本地实现 EIP-55，不引入 Berth shared-kernel |
 | 字体（web） | Inter Variable（`@fontsource-variable/inter` 子集，源码内自带） | `@fontsource-variable/inter` ^5.3.0 | 与 Berth web 同字体、同 OFL 来源 |
 
 ## mobile 首批组件实测（HERD-15）
@@ -520,3 +524,39 @@
 | iOS / Android | 本票未改动 mobile；HERD-15 起验证 |
 | 未迁移 | Dialog 拖拽与 `use-draggable` / 通用 `use-mobile` 留 HERD-18；Tabs `trade` 变体未迁入 |
 
+
+## API / 视觉偏差（HERD-21）
+
+| 项 | Berth | Herdbeat | 理由 |
+| --- | --- | --- | --- |
+| `Row` / `GridCell` / `Stat` / `IconHero` tone | `long` / `short` / 警告等 | `success` / `destructive` / `warning` / `info` / `neutral` | 去掉交易涨跌词汇，保留通用状态语义；调用方决定正负含义 |
+| `CardButton` / `SwipeActions` tone | `short` | `destructive` | 同上 |
+| `SwipeActions` 前景色 | `text-on-fill` | `text-primary-foreground` | Herdbeat palette 没有 Berth 的 onFill token |
+| `ListEmpty` | `MarketListEmpty`（行情命名） | `ListEmpty` | 组件本身不含行情规则，改名后供任意列表使用 |
+| `CopyableAddress` | `@sigla/shared-kernel` 的 `checksumAddress` + lingui + toast | 本地 `checksumAddress`（`@noble/hashes` keccak_256）+ 中文文案 + 错误态图标 | 不引入 Berth 业务包；失败不静默，组件可见并读屏可感知 |
+| `useCopy` | 失败走 `notify` toast | 返回 `error`，由消费方呈现 | Herdbeat 移动端尚无反馈层（HERD-20）；不伪造 toast |
+| `DateDivider` | `@sigla/chat-kernel` 的 `chatTimeMarkLabel` | 本地 `dateDividerLabel`（zh-CN，今天 / 昨天 / 日期） | 不依赖 chat-kernel；日期规则可单测 |
+| `RichText` | 认 chat-kernel AST，含 cashtag | 本地结构类型，去掉 cashtag | 保留安全 Markdown-ish 块渲染，不带资产 / 行情业务 |
+| `MessageActions` | 内置 `SheetHeader` + `Input` | 本地菜单头 + 裸 `TextInput` | SheetHeader / Input 属 HERD-20 / HERD-19，避免跨票提前占文件 |
+| `ChatComposer` | iOS 26+ Liquid Glass；浮起阴影 | 恒为 `bg-float`，无玻璃 | Liquid Glass 属 HERD-20；Android 同形 |
+| `ChatComposer` 附件移除文案 | `Remove ${fileName}` | `移除 ${fileName}` | 中文界面；读屏名仍描述动作 |
+| `PullRefreshControl` | 触发刷新时 Light haptic | 无触觉 | Herdbeat 尚未建立平台触觉白名单 |
+| `QrCard` | 0.4.0 + exports patch | 0.4.0，暂未打 patch | 当前 Expo Metro 能解析包入口；原生构建若失败再补 patch |
+
+## 验证记录（HERD-21）
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm --filter @herdbeat/mobile test` | 通过：14 个测试文件、78 项（展示原语、图表几何 / scrub、地址与 QR、聊天组合件、列表 / pager / 剪贴板公开接口） |
+| `pnpm --filter @herdbeat/mobile types:check` | 通过 |
+| `pnpm lint` | 通过：ESLint + 2 项包边界 |
+| `pnpm types:check` / `pnpm check` | 通过：根 + 15 workspace；token 检查、mobile 14 文件 / 78 项、web 61 文件 / 201 项、Playwright 9 passed / 2 skipped（桌面与真实 core 加密推送按环境跳过） |
+| 现有界面接线 | 待处理事项：`Inset` + `Row`（环境地址 / 终端地址）+ `ListEmpty` + `SectionTitle` + `useCopy`；终端视口上方：`Inset` + `Row`（终端 / core）+ 复制终端链接；配对 / 只读 / 接管文案与 ghostty 画布未改 |
+| 未接入 | 无会话界面，聊天组合件只验证公开行为；`FlashList` / `SwipePager` / `SwipeActions` / `PullRefreshControl` / 图表暂无产品消费点，只验证公开接口 |
+| iOS / Android | iOS 原生构建通过（iPhone 17 Pro / iOS 26.5，`--port 8086`，见 `.scratch/herd-21/ios-build.log` 与截图）；Android 通过 `expo export --platform all` JS bundle，原生上机未覆盖，归 HERD-22 |
+
+### HERD-21 排除项
+
+- 交易业务件继续排除：`ArrowPair`、`CandlePreview`、`ChangeBadge`、`ChatAssetCard`、`Coin`、`SideToggle`、`SignedText`、`NavIcons` / `TradeIcon`；`Stat` 只提取标签 + 数值的通用部分。
+- `useLongPressCopyAddress` 仍排除（账户地址业务）；通用 `useCopy` 已迁入。
+- Berth 的 `MessageRow` / `CardSlot` 未纳入本票清单；它们依赖聊天壳的卡片注册与状态文案，等有会话界面时按 HERD-22 完整性核对决定是否迁入。

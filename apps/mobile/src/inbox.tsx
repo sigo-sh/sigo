@@ -8,7 +8,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { EnvironmentError, listInbox, openInboxItem } from "./environment-api";
 import { useThemeColors } from "./platform/theme/useThemeColors";
 import { enablePush } from "./push-notifications";
-import { Button, Card, Skeleton, SkeletonBlocks, Spinner, Tag } from "./ui";
+import { Button, Card, Inset, ListEmpty, Row, SectionTitle, Skeleton, SkeletonBlocks, Spinner, Tag, useCopy } from "./ui";
 
 const messages = {
   handled: "这项请求已处理。",
@@ -38,6 +38,7 @@ export function InboxScreen({
   const [registration, setRegistration] = useState<AbortController>();
   const navigate = useEffectEvent(openTerminal);
   const colors = useThemeColors();
+  const { copy, isCopied } = useCopy();
 
   useEffect(() => {
     if (!active || registration) return;
@@ -103,94 +104,119 @@ export function InboxScreen({
   const busy = loading || !!registration || !active;
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Text selectable style={{ color: colors.mutedForeground }}>
-        {origin}
-      </Text>
-      {notice && (
-        <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
-          {notice}
-        </Text>
-      )}
-      {loading && (
-        <View style={styles.loadingRow}>
-          <Spinner tone="neutral" accessibilityLabel="正在读取待处理事项" />
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.mutedForeground }}>
-            {target ? "正在核实请求…" : "正在读取待处理事项…"}
-          </Text>
-        </View>
-      )}
-      {loading && !entries && (
-        <SkeletonBlocks className="gap-3">
-          {[0, 1, 2].map((slot) => (
-            <Skeleton key={slot} className="h-[72px] rounded-card" />
-          ))}
-        </SkeletonBlocks>
-      )}
-      {entries?.length === 0 && (
-        <Text style={{ color: colors.mutedForeground }}>当前没有待处理事项。</Text>
-      )}
-      {entries?.map((entry) => {
-        const opening =
-          "request" in entry
-            ? { request: entry.request }
-            : { terminal: entry.terminal };
-        const reference =
-          "request" in opening ? opening.request.reference : opening.terminal;
-        const id = JSON.stringify(opening);
-        return (
-          <Card key={id} className="gap-2" pad="md">
-            <View style={styles.entryMeta}>
-              <Text selectable style={{ color: colors.mutedForeground }}>
-                {reference.address}
-              </Text>
-              <Tag tone={"request" in opening ? "info" : "warning"}>
-                {"request" in opening ? "可核对请求" : "身份未知"}
-              </Tag>
-            </View>
-            {"terminal" in opening && (
-              <Text style={{ color: colors.warning }}>
-                请求身份无法核对，可打开终端确认。
-              </Text>
-            )}
+      <Inset className="gap-3">
+        <Row
+          size="sm"
+          label="环境"
+          mono={false}
+          value={
+            <Text selectable style={{ color: colors.mutedForeground }}>
+              {origin}
+            </Text>
+          }
+          trailing={
             <Button
-              variant="secondary"
-              size="regular"
-              full
-              accessibilityLabel={`查看待处理事项 ${entry.title}`}
-              disabled={busy}
-              onPress={() => {
-                if (JSON.stringify(target) === id) setAttempt((value) => value + 1);
-                else setTarget(opening);
-              }}
+              size="small"
+              variant="ghost"
+              leftIcon={isCopied(origin) ? "checkmark" : "copy-outline"}
+              accessibilityLabel={isCopied(origin) ? "环境地址已复制" : "复制环境地址"}
+              onPress={() => copy(origin)}
             >
-              {entry.title}
+              {isCopied(origin) ? "已复制" : "复制"}
             </Button>
-          </Card>
-        );
-      })}
-      <Button variant="secondary" size="regular" full disabled={busy} onPress={reload}>
-        刷新待处理事项
-      </Button>
-      <Button
-        size="regular"
-        full
-        loading={!!registration}
-        disabled={busy || !entries}
-        onPress={() => void register()}
-      >
-        登记加密提醒
-      </Button>
-      {pushNotice && (
-        <Text accessibilityRole="alert" style={{ color: colors.mutedForeground }}>
-          {pushNotice}
-        </Text>
-      )}
+          }
+        />
+        {notice && (
+          <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
+            {notice}
+          </Text>
+        )}
+        {loading && (
+          <View style={styles.loadingRow}>
+            <Spinner tone="neutral" accessibilityLabel="正在读取待处理事项" />
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.mutedForeground }}>
+              {target ? "正在核实请求…" : "正在读取待处理事项…"}
+            </Text>
+          </View>
+        )}
+        {loading && !entries && (
+          <SkeletonBlocks className="gap-3">
+            {[0, 1, 2].map((slot) => (
+              <Skeleton key={slot} className="h-[72px] rounded-card" />
+            ))}
+          </SkeletonBlocks>
+        )}
+        {entries?.length === 0 && <ListEmpty text="当前没有待处理事项。" testID="inbox-empty" />}
+        {entries?.map((entry) => {
+          const opening =
+            "request" in entry
+              ? { request: entry.request }
+              : { terminal: entry.terminal };
+          const reference =
+            "request" in opening ? opening.request.reference : opening.terminal;
+          const id = JSON.stringify(opening);
+          return (
+            <Card key={id} className="gap-2" pad="md">
+              <Row
+                size="sm"
+                label="终端"
+                mono={false}
+                value={
+                  <Text selectable style={{ color: colors.mutedForeground }}>
+                    {reference.address}
+                  </Text>
+                }
+                trailing={
+                  <Tag tone={"request" in opening ? "info" : "warning"}>
+                    {"request" in opening ? "可核对请求" : "身份未知"}
+                  </Tag>
+                }
+              />
+              {"terminal" in opening && (
+                <Text style={{ color: colors.warning }}>
+                  请求身份无法核对，可打开终端确认。
+                </Text>
+              )}
+              <Button
+                variant="secondary"
+                size="regular"
+                full
+                accessibilityLabel={`查看待处理事项 ${entry.title}`}
+                disabled={busy}
+                onPress={() => {
+                  if (JSON.stringify(target) === id) setAttempt((value) => value + 1);
+                  else setTarget(opening);
+                }}
+              >
+                {entry.title}
+              </Button>
+            </Card>
+          );
+        })}
+        <Button variant="secondary" size="regular" full disabled={busy} onPress={reload}>
+          刷新待处理事项
+        </Button>
+        <SectionTitle>通知</SectionTitle>
+        <Button
+          size="regular"
+          full
+          loading={!!registration}
+          disabled={busy || !entries}
+          onPress={() => void register()}
+        >
+          登记加密提醒
+        </Button>
+        {pushNotice && (
+          <Text accessibilityRole="alert" style={{ color: colors.mutedForeground }}>
+            {pushNotice}
+          </Text>
+        )}
+      </Inset>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 12 },
+  content: { paddingVertical: 16 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  entryMeta: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
 });
