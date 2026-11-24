@@ -1,14 +1,18 @@
 import type {
+  AccessPolicy,
+  ApprovalStatus,
   DeviceLabel,
   DeviceProof,
   GrantRedemption,
   GrantRejection,
+  PendingApproval,
   ProofPurpose,
   TrustedDevice,
   TrustedDevices,
 } from "../contract.ts";
 import { grantKeyId, verifyBootstrapGrant } from "../domain/bootstrap-grant.ts";
 import { identifyDevice } from "../domain/device-proof.ts";
+import { verificationCode } from "../domain/verification-code.ts";
 import { AccessStore, newToken, type StoredDevice } from "../infrastructure/access-store.ts";
 import { ServiceKeys, ServiceKeysUnavailable } from "../infrastructure/service-keys.ts";
 
@@ -22,6 +26,7 @@ interface Challenge {
 }
 
 type SessionPurpose = Exclude<ProofPurpose, "pair" | "grant" | "connect">;
+type DeviceAdminPurpose = "devices" | "confirm" | "revoke" | "policy" | "approve" | "deny";
 
 export function isSessionPurpose(purpose: ProofPurpose): purpose is SessionPurpose {
   return purpose !== "pair" && purpose !== "grant" && purpose !== "connect";
@@ -41,11 +46,23 @@ export interface NewDevice {
 
 export interface AccessOptions {
   environmentId: string;
+  /** 环境公钥（raw P-256 base64url，与中继登记、设备 pin 的同一把），用来算核对码。 */
+  environmentKey: string;
   /** 每次兑换时读取，账号解除后立即不再接受 grant。 */
   linkedAccount: () => LinkedAccount | undefined;
   /** 新设备首次经账号接入后调用（事务已提交），环境本机据此提示。 */
   onNewDevice?: (device: NewDevice) => void;
+  /** 「新设备需批准」时新设备发来请求后调用（事务已提交），环境本机据此提示核对码。 */
+  onApprovalRequest?: (request: PendingApproval) => void;
 }
+
+/** 兑换 grant 后：直接受信拿到会话，或进入批准（token 在批准前不可用）。 */
+export type GrantOutcome =
+  | { session: string }
+  | { pending: { session: string; expiresAt: number } };
+
+/** 本机按标识前缀找批准请求的结果。 */
+export type LocalApprovalMatch = { request: PendingApproval } | "not_found" | "ambiguous";
 
 /** 本机（持有状态目录的所有者）按设备标识前缀找设备的结果。 */
 export type LocalDeviceMatch = { device: StoredDevice } | "not_found" | "ambiguous";
@@ -94,13 +111,14 @@ export class Access {
   }
 
   /**
-   * 兑换中继代签的 BootstrapGrant（默认信任模式）：先消费 grant 用途的挑战，再用所链接服务的 JWKS 验签，
-   * 校验 typ、iss、sub、aud、cnf 与有效期，最后在一个事务里登记 jti、信任设备并建 AccessSession。
+   * 兑换中继代签的 BootstrapGrant：先消费 grant 用途的挑战，再用所链接服务的 JWKS 验签，
+   * 校验 typ、iss、sub、aud、cnf 与有效期，最后在一个事务里登记 jti，并按 AccessPolicy 信任设备建 AccessSession，
+   * 或建 PendingApproval（核对码由环境公钥、设备公钥与这次 grant 挑战派生）。
    */
   async redeemGrant(
     redemption: GrantRedemption,
     signal?: AbortSignal,
-  ): Promise<{ session: string } | GrantRejection> {
+  ): Promise<GrantOutcome | GrantRejection> {
     const deviceId = this.#verify("grant", redemption);
     const linked = this.#options?.linkedAccount();
     const kid = grantKeyId(redemption.grant);
@@ -120,11 +138,81 @@ export class Access {
       now: Math.floor(Date.now() / 1000),
     });
     if (!accepted) return "invalid_grant";
-    const result = this.#store.redeemGrant(accepted, deviceId, redemption.device);
+    const code = verificationCode(
+      this.#options.environmentKey,
+      redemption.key,
+      redemption.challenge,
+    );
+    const result = this.#store.redeemGrant(accepted, deviceId, redemption.device, code);
     if (result === "replayed") return "invalid_grant";
     if (result === "revoked") return "device_revoked";
+    if (result.kind === "pending") {
+      this.#options.onApprovalRequest?.(result.request);
+      return { pending: { session: result.session, expiresAt: result.request.expiresAt } };
+    }
     if (result.newDevice) this.#options.onNewDevice?.({ id: deviceId, label: redemption.device });
     return { session: result.session };
+  }
+
+  /** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态。 */
+  approvalStatus(session: string): ApprovalStatus {
+    return this.#store.approvalStatus(session);
+  }
+
+  policy(): AccessPolicy {
+    return this.#store.policy();
+  }
+
+  /** 受信设备修改 AccessPolicy；没有有效会话或证明时拒绝（云端代签的凭据拿不到会话）。 */
+  changePolicy(session: string, proof: DeviceProof, policy: AccessPolicy): boolean {
+    if (!this.#authorizeSession("policy", session, proof)) return false;
+    this.#store.setPolicy(policy);
+    return true;
+  }
+
+  /** 本机（`herdbeat devices approval`）修改 AccessPolicy。 */
+  setLocalPolicy(policy: AccessPolicy): void {
+    this.#store.setPolicy(policy);
+  }
+
+  /** 受信设备核对码一致后批准，或拒绝。 */
+  decideApproval(
+    session: string,
+    proof: DeviceProof,
+    deviceId: string,
+    decision: "approve" | "deny",
+  ): "decided" | "invalid_proof" | "unknown_request" {
+    if (!this.#authorizeSession(decision, session, proof)) return "invalid_proof";
+    const decided =
+      decision === "approve" ? this.#store.approve(deviceId) : this.#store.deny(deviceId);
+    return decided ? "decided" : "unknown_request";
+  }
+
+  /** 尚未过期的批准请求。 */
+  pendingApprovals(): PendingApproval[] {
+    return this.#store.pendingApprovals();
+  }
+
+  /** 本机按标识前缀找尚未过期的批准请求，前缀至少 MIN_DEVICE_PREFIX 位。 */
+  findLocalApproval(prefix: string): LocalApprovalMatch {
+    const normalized = prefix.toLowerCase();
+    if (!new RegExp(`^[0-9a-f]{${MIN_DEVICE_PREFIX},64}$`).test(normalized)) return "not_found";
+    const matches = this.#store
+      .pendingApprovals()
+      .filter(({ deviceId }) => deviceId.startsWith(normalized));
+    if (matches.length > 1) return "ambiguous";
+    const [request] = matches;
+    return request ? { request } : "not_found";
+  }
+
+  /** 本机批准：与受信设备批准同一事务语义。 */
+  approveLocal(deviceId: string): boolean {
+    return this.#store.approve(deviceId);
+  }
+
+  /** 本机拒绝：请求标为已拒绝，设备记入撤销表。 */
+  denyLocal(deviceId: string): boolean {
+    return this.#store.deny(deviceId);
   }
 
   connect(proof: DeviceProof): string | undefined {
@@ -137,7 +225,7 @@ export class Access {
   }
 
   authorizeSession(
-    purpose: Exclude<SessionPurpose, "devices" | "confirm" | "revoke">,
+    purpose: Exclude<SessionPurpose, DeviceAdminPurpose>,
     session: string,
     proof: DeviceProof,
   ): boolean {
@@ -159,7 +247,12 @@ export class Access {
   trustedDevices(session: string, proof: DeviceProof): TrustedDevices | undefined {
     const currentDeviceId = this.#authorizeSession("devices", session, proof);
     if (!currentDeviceId) return undefined;
-    return { currentDeviceId, devices: this.listDevices() };
+    return {
+      currentDeviceId,
+      devices: this.listDevices(),
+      policy: this.#store.policy(),
+      approvals: this.#store.pendingApprovals(),
+    };
   }
 
   /** 受信设备对「新设备已连接」选「是我」。 */

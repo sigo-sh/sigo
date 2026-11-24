@@ -13,7 +13,8 @@
       "bundleIdentifier": "pro.sigla.herdbeat",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "连接局域网内的 Herdbeat 环境。"
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "pro.sigla.herdbeat"
@@ -31,7 +32,8 @@
       ],
       "expo-font",
       "@react-native-community/datetimepicker",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-apple-authentication"
     ]
   }
 }

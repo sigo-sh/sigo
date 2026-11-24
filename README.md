@@ -58,6 +58,12 @@ Companion 绑定回环地址。如果需要从另一台设备直连，在回环�
      --secrets-file /absolute/path/to/relay-secrets.env
    ```
 
+### 自建服务
+
+同一个 Worker 也可以一键部署到你自己的 Cloudflare 账号：用 `self-host` 分支上的一体包（「Deploy to Cloudflare」按钮，或 `pnpm --filter @herdbeat/relay-worker pack:self-host <目录>` 本地生成后用命令行部署），步骤和 OAuth App 注册见 [apps/relay/self-host/README.md](apps/relay/self-host/README.md)。Web 和手机登录页底部可以「使用自建服务器」：填服务地址（可省略 `https://`），客户端先读 `/.well-known/herdbeat` 校验，通过才切换，填错时说明原因并留在原服务。设计、idToken 结论和 Docker 评估见 [docs/self-host.md](docs/self-host.md)。
+
+构建 Web 时可用 `VITE_HERDBEAT_OFFICIAL_SERVICE=<官方服务 origin>` 指定官方服务，登录页显示「服务器 · 官方」并提供「切回官方」；不设时同一份产物照样经 `?service=` 对接任意服务。
+
 ### 把电脑挂到账号
 
 没有图形界面的服务器用设备码把环境挂到账号：
@@ -89,13 +95,25 @@ pnpm --filter @herdbeat/companion devices revoke <设备>      # 撤销：会话
 
 撤销在同一事务里删除该设备的全部访问会话，正在打开的终端流一秒内断开；账号之后也不能再为它代签 grant。
 
-默认模式下环境信任它所链接的服务：服务被攻破时，攻击者能签发 grant，也能给浏览器换环境公钥做中间人（ADR-0002「后果」）。中继可见环境 ID、在线状态、流量大小和时序，看不到终端内容，也拿不到访问会话。浏览器的本地直连与跨网站点各自保管设备密钥。
+### 新设备需批准与核对码
+
+在 **设备** 页底部打开「新设备需批准」，或在环境本机运行 `devices approval on`。开启后，登录同一账号的新设备打开这台电脑时进入「等待 <电脑名> 批准」页，显示 `XXXX-XXXX` 核对码；同一个码出现在 Companion 的本机输出、`devices` 列表和受信浏览器顶部的「<设备名> 请求访问」横幅里。码一致才批准：
+
+```sh
+pnpm --filter @herdbeat/companion devices approval on|off     # 开关只能在本机或受信设备上改
+pnpm --filter @herdbeat/companion devices approve <设备>       # 批准：同一事务建立受信设备与访问会话，新设备自动打开
+pnpm --filter @herdbeat/companion devices deny <设备>          # 拒绝：新设备显示「已拒绝」，账号也不能再为它代签
+```
+
+核对码由环境公钥、设备公钥和本次 grant 挑战派生，10 分钟内有效；过期后等待页自动重新请求，换一个新码。云端代签的 grant 在批准前拿不到访问会话，也改不了开关。
+
+默认模式下环境信任它所链接的服务：服务被攻破时，攻击者能签发 grant，也能给浏览器换环境公钥做中间人（ADR-0002「后果」）。开启「新设备需批准」后，这两种情况都要过核对码这一关。中继可见环境 ID、在线状态、流量大小和时序，看不到终端内容，也拿不到访问会话。浏览器的本地直连与跨网站点各自保管设备密钥。
 
 ### 账号与删除
 
 「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份，此后不再为任何设备代签。电脑上运行 `pnpm --filter @herdbeat/companion status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
 
-`https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式和 JWKS 地址；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
+`https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式、JWKS 地址和允许登录的 Web origin；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
 
 ## 桌面本机工作台
 

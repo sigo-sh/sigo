@@ -2,11 +2,12 @@ import type { AccountProvider } from "@herdbeat/accounts/contract";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
-import { pendingUserCode, readAccount, readServiceMetadata, signInHref } from "./account-api.ts";
+import { pendingUserCode, probeService, readAccount, signInHref } from "./account-api.ts";
 import { Brand, LaptopIcon, LockIcon } from "./account-chrome.tsx";
-import { GitHubMark, GoogleMark } from "./brand-icons.tsx";
+import { AppleMark, GitHubMark, GoogleMark } from "./brand-icons.tsx";
 import { DeviceConfirmPage } from "./device-confirm.tsx";
 import { EnvironmentsPage } from "./environments-page.tsx";
+import { ServiceFooter, serviceProblemMessage } from "./service-switch.tsx";
 import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 
 // 账号路径的页面：登录（WebPair 画板）、`herdbeat login` 确认页与「我的电脑」（WebEnvironments 画板）。
@@ -14,6 +15,8 @@ import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 export const PROVIDERS = {
   github: { label: "使用 GitHub 继续", icon: <GitHubMark />, variant: "primary" },
   google: { label: "使用 Google 继续", icon: <GoogleMark />, variant: "outline" },
+  // 服务配置了 Apple 时 Web 也提供（HERD-45）；设计稿 README 只在 iOS 上列 Apple，桌面不提供。
+  apple: { label: "使用 Apple 继续", icon: <AppleMark />, variant: "outline" },
 } as const satisfies Record<
   AccountProvider,
   { label: string; icon: ReactNode; variant: "primary" | "outline" }
@@ -30,9 +33,10 @@ function SignInPage({
 }) {
   const metadata = useQuery({
     queryKey: ["service-metadata", service.origin],
-    queryFn: ({ signal }) => readServiceMetadata(service, signal),
+    queryFn: ({ signal }) => probeService(service, signal),
     retry: false,
   });
+  const probe = metadata.data;
   return (
     <div className="flex min-h-dvh flex-col">
       <header data-layout="plain">
@@ -57,28 +61,29 @@ function SignInPage({
             <AlertDescription>登录没有完成，请重试。</AlertDescription>
           </Alert>
         )}
-        {metadata.isError && (
+        {probe && !probe.ok && (
           <Alert variant="destructive">
-            <AlertDescription>连不上这台服务器，请检查服务地址后重试。</AlertDescription>
+            <AlertDescription>{serviceProblemMessage(probe, service)}</AlertDescription>
           </Alert>
         )}
         <div className="flex flex-col gap-2">
           {metadata.isPending && <Skeleton className="h-10 w-full" />}
-          {metadata.data?.providers.map((provider) => {
-            const { label, icon, variant } = PROVIDERS[provider];
-            return (
-              <Button
-                key={provider}
-                type="button"
-                variant={variant}
-                size="large"
-                leftIcon={icon}
-                onClick={() => window.location.assign(signInHref(service, provider))}
-              >
-                {label}
-              </Button>
-            );
-          })}
+          {probe?.ok &&
+            probe.metadata.providers.map((provider) => {
+              const { label, icon, variant } = PROVIDERS[provider];
+              return (
+                <Button
+                  key={provider}
+                  type="button"
+                  variant={variant}
+                  size="large"
+                  leftIcon={icon}
+                  onClick={() => window.location.assign(signInHref(service, provider))}
+                >
+                  {label}
+                </Button>
+              );
+            })}
         </div>
         <ul className="m-0 flex list-none flex-col gap-2.5 border-t border-border pt-4 pl-0 text-[12px] leading-[18px] text-muted-foreground">
           <li className="flex gap-2.5">
@@ -91,9 +96,7 @@ function SignInPage({
           </li>
         </ul>
       </main>
-      <footer className="flex justify-center gap-1.5 p-5 text-[12px] text-muted-foreground">
-        服务器 · {service.host}
-      </footer>
+      <ServiceFooter service={service} />
     </div>
   );
 }
