@@ -16,6 +16,7 @@ import { readRelayOrigin } from "@herdbeat/relay/contract";
 import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
 import sirv from "sirv";
 
+import { newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
 
 export interface CompanionOptions {
@@ -68,6 +69,9 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       return link && !link.unlinkedAt
         ? { service: link.service, accountId: link.accountId }
         : undefined;
+    },
+    onNewDevice(device) {
+      console.log(newDeviceNotice(device));
     },
   });
   const notifications = new Notifications(

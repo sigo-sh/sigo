@@ -140,7 +140,7 @@ test("grant 兑换成 AccessSession；已受信设备之后凭自己的密钥直
     session,
   );
   expect(devices.status).toBe(200);
-  expect((devices.body as { deviceIds: string[] }).deviceIds).toHaveLength(1);
+  expect((devices.body as { devices: unknown[] }).devices).toHaveLength(1);
 
   // 不再出示 grant：凭设备密钥换新的 AccessSession。
   const again = await connect(device);

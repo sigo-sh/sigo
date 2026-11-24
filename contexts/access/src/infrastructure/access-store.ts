@@ -3,8 +3,54 @@ import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import {
+  deviceAdditionSchema,
+  deviceKindSchema,
+  type DeviceAddition,
+  type DeviceLabel,
+} from "../contract.ts";
+
 export const SESSION_LIFETIME_SECONDS: number = 8 * 60 * 60;
 const INVITATION_LIFETIME_MS = 10 * 60 * 1000;
+/** 最近活跃时间的写入粒度：同一设备一分钟内的多次请求只写一次。 */
+const ACTIVITY_RESOLUTION_MS = 60 * 1000;
+
+/** 设备表里的一行（未含 online，online 由运行中的连接决定）。 */
+export interface StoredDevice {
+  id: string;
+  name: string | null;
+  kind: DeviceLabel["kind"] | null;
+  addedVia: DeviceAddition;
+  addedAt: number | null;
+  lastActiveAt: number | null;
+  confirmed: boolean;
+}
+
+/** 旧库的 devices 只有 id：补上名称、类型、添加方式与时间、最近活跃、是否已确认。旧行视为已确认。 */
+const DEVICE_COLUMNS = {
+  name: "name TEXT",
+  kind: "kind TEXT",
+  added_via: "added_via TEXT NOT NULL DEFAULT 'invite'",
+  added_at: "added_at INTEGER",
+  last_active_at: "last_active_at INTEGER",
+  confirmed: "confirmed INTEGER NOT NULL DEFAULT 1",
+} as const;
+
+function storedDevice(row: Record<string, unknown>): StoredDevice | undefined {
+  const { id, name, kind, added_via, added_at, last_active_at, confirmed } = row;
+  const via = deviceAdditionSchema.safeParse(added_via);
+  if (typeof id !== "string" || !via.success) return undefined;
+  const parsedKind = deviceKindSchema.safeParse(kind);
+  return {
+    id,
+    name: typeof name === "string" ? name : null,
+    kind: parsedKind.success ? parsedKind.data : null,
+    addedVia: via.data,
+    addedAt: typeof added_at === "number" ? added_at : null,
+    lastActiveAt: typeof last_active_at === "number" ? last_active_at : null,
+    confirmed: confirmed !== 0,
+  };
+}
 
 export function newToken(): string {
   return randomBytes(32).toString("base64url");
@@ -34,6 +80,15 @@ export class AccessStore {
       CREATE TABLE IF NOT EXISTS used_grants (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS revoked_devices (id TEXT PRIMARY KEY, revoked_at INTEGER NOT NULL);
     `);
+    const existing = new Set(
+      this.#db
+        .prepare("PRAGMA table_info(devices)")
+        .all()
+        .map(({ name }) => name),
+    );
+    for (const [column, definition] of Object.entries(DEVICE_COLUMNS)) {
+      if (!existing.has(column)) this.#db.exec(`ALTER TABLE devices ADD COLUMN ${definition}`);
+    }
   }
 
   createInvitation(): string {
@@ -56,7 +111,11 @@ export class AccessStore {
       if (result.changes === 1) {
         // 本机签发的邀请是所有者的明确操作，可以重新信任此前撤销过的设备。
         this.#db.prepare("DELETE FROM revoked_devices WHERE id = ?").run(deviceId);
-        this.#db.prepare("INSERT OR IGNORE INTO devices VALUES (?)").run(deviceId);
+        this.#db
+          .prepare(
+            "INSERT OR IGNORE INTO devices (id, added_via, added_at, confirmed) VALUES (?, 'invite', ?, 1)",
+          )
+          .run(deviceId, Date.now());
         session = this.createSession(deviceId);
       }
       this.#db.exec("COMMIT");
@@ -70,16 +129,18 @@ export class AccessStore {
   /**
    * 兑换 BootstrapGrant：记下已用 jti、信任设备、建 AccessSession 在同一事务里。
    * jti 已用过返回 "replayed"，设备被本机撤销过返回 "revoked"（账号代签不能推翻本机的撤销）。
+   * 首次信任时 `newDevice` 为 true：设备以「未确认」入列，等环境或受信设备选「是我」或撤销。
    */
   redeemGrant(
     grant: { jti: string; expiresAt: number },
     deviceId: string,
-  ): { session: string } | "replayed" | "revoked" {
+    label: DeviceLabel | undefined,
+  ): { session: string; newDevice: boolean } | "replayed" | "revoked" {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       const now = Date.now();
       this.#db.prepare("DELETE FROM used_grants WHERE expires_at <= ?").run(now);
-      let result: { session: string } | "replayed" | "revoked";
+      let result: { session: string; newDevice: boolean } | "replayed" | "revoked";
       if (this.#db.prepare("SELECT 1 FROM revoked_devices WHERE id = ?").get(deviceId)) {
         result = "revoked";
       } else if (
@@ -89,10 +150,14 @@ export class AccessStore {
       ) {
         result = "replayed";
       } else {
-        this.#db.prepare("INSERT OR IGNORE INTO devices VALUES (?)").run(deviceId);
+        const inserted = this.#db
+          .prepare(
+            "INSERT OR IGNORE INTO devices (id, name, kind, added_via, added_at, confirmed) VALUES (?, ?, ?, 'account', ?, 0)",
+          )
+          .run(deviceId, label?.name ?? null, label?.kind ?? null, now);
         const session = this.createSession(deviceId);
         if (!session) throw new Error("Could not create an access session.");
-        result = { session };
+        result = { session, newDevice: inserted.changes === 1 };
       }
       this.#db.exec("COMMIT");
       return result;
@@ -109,15 +174,45 @@ export class AccessStore {
       .flatMap(({ id }) => (typeof id === "string" ? [id] : []));
   }
 
-  revokeDevice(deviceId: string): void {
+  /** 能访问这台电脑的设备，按接入先后排列（旧库没有添加时间的排在最前）。 */
+  devices(): StoredDevice[] {
+    return this.#db
+      .prepare(
+        "SELECT id, name, kind, added_via, added_at, last_active_at, confirmed FROM devices ORDER BY added_at IS NOT NULL, added_at, id",
+      )
+      .all()
+      .flatMap((row) => storedDevice(row) ?? []);
+  }
+
+  /** 「是我」：把经账号自动信任的设备标为已确认；设备不存在返回 false。 */
+  confirmDevice(deviceId: string): boolean {
+    return (
+      this.#db.prepare("UPDATE devices SET confirmed = 1 WHERE id = ?").run(deviceId).changes === 1
+    );
+  }
+
+  /** 记下设备最近活跃时间，按分钟粒度写入。 */
+  touchDevice(deviceId: string): void {
+    const now = Date.now();
+    this.#db
+      .prepare(
+        "UPDATE devices SET last_active_at = ? WHERE id = ? AND (last_active_at IS NULL OR last_active_at <= ?)",
+      )
+      .run(now, deviceId, now - ACTIVITY_RESOLUTION_MS);
+  }
+
+  /** 撤销设备：同一事务里删全部会话、删设备、记入撤销表。设备本不受信时返回 false（仍记撤销）。 */
+  revokeDevice(deviceId: string): boolean {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       this.#db.prepare("DELETE FROM sessions WHERE device_id = ?").run(deviceId);
-      this.#db.prepare("DELETE FROM devices WHERE id = ?").run(deviceId);
+      const removed =
+        this.#db.prepare("DELETE FROM devices WHERE id = ?").run(deviceId).changes === 1;
       this.#db
         .prepare("INSERT OR REPLACE INTO revoked_devices VALUES (?, ?)")
         .run(deviceId, Date.now());
       this.#db.exec("COMMIT");
+      return removed;
     } catch (error) {
       this.#db.exec("ROLLBACK");
       throw error;
@@ -146,6 +241,8 @@ export class AccessStore {
     const inserted = this.#db
       .prepare("INSERT INTO sessions SELECT ?, id, ? FROM devices WHERE id = ?")
       .run(digest(session), now + SESSION_LIFETIME_SECONDS * 1000, deviceId);
-    return inserted.changes === 1 ? session : undefined;
+    if (inserted.changes !== 1) return undefined;
+    this.touchDevice(deviceId);
+    return session;
   }
 }

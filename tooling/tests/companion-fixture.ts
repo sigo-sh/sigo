@@ -9,11 +9,15 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
     env,
     stdio: ["ignore", "pipe", "inherit"],
   });
+  let printed = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    printed += chunk;
+  });
   const origin = new Promise<string>((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", (code) => reject(new Error(`Companion exited: ${code}`)));
     let output = "";
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    child.stdout.on("data", (chunk: string) => {
       output += chunk;
       const match = /Listening at (http:\/\/127\.0\.0\.1:\d+)\n/.exec(output);
       if (match?.[1]) resolve(match[1]);
@@ -21,6 +25,8 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
   });
   return {
     origin,
+    /** 守护进程至今的 stdout（本机提示，如「新设备已连接」）。 */
+    output: () => printed,
     invite: () =>
       execFileSync(process.execPath, [companion, "invite"], {
         env,
@@ -70,6 +76,16 @@ export function runLogin(env: NodeJS.ProcessEnv) {
 /** 运行 `herdbeat status`，返回退出码与合并后的 stdout、stderr。 */
 export function runStatus(env: NodeJS.ProcessEnv) {
   const result = spawnSync(process.execPath, [companion, "status"], {
+    env,
+    encoding: "utf8",
+    timeout: 15_000,
+  });
+  return { code: result.status, output: result.stdout + result.stderr };
+}
+
+/** 运行 `herdbeat devices …`，返回退出码与合并后的 stdout、stderr。 */
+export function runDevices(env: NodeJS.ProcessEnv, ...args: string[]) {
+  const result = spawnSync(process.execPath, [companion, "devices", ...args], {
     env,
     encoding: "utf8",
     timeout: 15_000,
