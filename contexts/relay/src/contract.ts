@@ -54,6 +54,16 @@ export function readRelayOrigin(value: string | null | undefined): URL | undefin
   }
 }
 
+/**
+ * 登录页里用户填的服务地址：可省略 `https://`，可带末尾斜杠；其余规则同 readRelayOrigin
+ * （只收 https，本机开发可用 http://127.0.0.1，不带路径、查询、片段或账号密码）。返回只含 origin 的 URL。
+ */
+export function readServiceAddress(input: string): URL | undefined {
+  const value = input.trim();
+  if (!value) return;
+  return readRelayOrigin(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
+}
+
 export function relaySocketUrl(origin: URL, path: string): URL {
   const url = new URL(path, origin);
   url.protocol = origin.protocol === "https:" ? "wss:" : "ws:";

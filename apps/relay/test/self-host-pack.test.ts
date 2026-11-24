@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { afterAll, beforeAll, describe, test } from "vitest";
+
+// 自建一体包：Deploy to Cloudflare 按钮要求目录自包含。这里从公开入口（打包脚本）生成一次，
+// 断言它与官方 Worker 用同一份 binding / DO 迁移 / D1 迁移，并带齐按钮需要的提示信息。
+
+const relay = fileURLToPath(new URL("..", import.meta.url));
+let out = "";
+
+beforeAll(() => {
+  out = join(mkdtempSync(join(tmpdir(), "herdbeat-pack-")), "self-host");
+  execFileSync(process.execPath, [join(relay, "scripts", "pack-self-host.ts"), out]);
+});
+afterAll(() => rmSync(join(out, ".."), { recursive: true, force: true }));
+
+function json(path: string) {
+  return JSON.parse(readFileSync(join(out, path), "utf8")) as Record<string, unknown>;
+}
+
+describe("自建一体包", () => {
+  test("Worker 配置沿用官方 binding、DO 迁移与 D1 迁移目录，入口是已打好的单文件", () => {
+    const config = json("wrangler.jsonc");
+    assert.equal(config["main"], "worker/index.js");
+    assert.equal(config["no_bundle"], true);
+    assert.deepEqual(config["compatibility_flags"], ["nodejs_compat"]);
+    assert.deepEqual(config["d1_databases"], [
+      { binding: "DB", database_name: "herdbeat", migrations_dir: "migrations" },
+    ]);
+    assert.deepEqual(config["durable_objects"], {
+      bindings: [{ name: "ENVIRONMENT_RELAY", class_name: "EnvironmentRelay" }],
+    });
+    assert.deepEqual(
+      (config["migrations"] as { tag: string }[]).map(({ tag }) => tag),
+      ["v1", "v2"],
+    );
+    // 留空即 fail closed：按钮逐项提示，填错前账号路由不可用。
+    assert.deepEqual(config["vars"], { HERDBEAT_WEB_ORIGIN: "", HERDBEAT_SERVICE_ORIGIN: "" });
+  });
+
+  test("带齐全部 D1 迁移，先迁移再部署", () => {
+    assert.deepEqual(
+      readdirSync(join(out, "migrations")),
+      readdirSync(join(relay, "migrations")).filter((file) => file.endsWith(".sql")),
+    );
+    const manifest = json("package.json") as { scripts: Record<string, string> };
+    assert.equal(
+      manifest.scripts["deploy"],
+      "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    );
+  });
+
+  test("密钥清单与变量说明覆盖服务读取的全部配置", () => {
+    const secrets = readFileSync(join(out, ".dev.vars.example"), "utf8")
+      .split("\n")
+      .filter((line) => /^[A-Z_]+=$/.test(line))
+      .map((line) => line.slice(0, -1));
+    assert.deepEqual(secrets, [
+      "BETTER_AUTH_SECRET",
+      "GITHUB_CLIENT_ID",
+      "GITHUB_CLIENT_SECRET",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
+    ]);
+    const { cloudflare } = json("package.json") as {
+      cloudflare: { bindings: Record<string, string> };
+    };
+    assert.deepEqual(Object.keys(cloudflare.bindings).toSorted(), [
+      "BETTER_AUTH_SECRET",
+      "GITHUB_CLIENT_ID",
+      "GITHUB_CLIENT_SECRET",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
+      "HERDBEAT_SERVICE_ORIGIN",
+      "HERDBEAT_WEB_ORIGIN",
+    ]);
+    assert.match(readFileSync(join(out, "README.md"), "utf8"), /\/api\/auth\/callback\/github/);
+  });
+});

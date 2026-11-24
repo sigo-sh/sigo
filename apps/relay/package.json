@@ -10,6 +10,7 @@
     "db:check": "node scripts/check-migrations.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "pack:self-host": "node scripts/pack-self-host.ts",
     "test": "vitest run"
   },
   "dependencies": {

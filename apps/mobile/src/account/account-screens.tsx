@@ -17,9 +17,10 @@ import {
 import { AccountSessionExpired, readAccountEnvironments } from "./account-api.ts";
 import { readBearer } from "./account-client.ts";
 import { computerStatus } from "./computer-status.ts";
+import { ServiceSwitch } from "./service-switch.tsx";
 
 // 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine。
-// Apple 登录（HERD-45）、扫码（HERD-51）、服务器切换（HERD-48）、「先看演示」不在本票。
+// Apple 登录（HERD-45）、扫码（HERD-51）、「先看演示」不在本票。
 
 const PROVIDER_LABELS: Record<AccountProvider, string> = { github: "GitHub", google: "Google" };
 
@@ -35,6 +36,7 @@ export function WelcomeScreen({
   signInFailed,
   onSignIn,
   onOpenLink,
+  onChangeService,
 }: {
   service: URL;
   providers: AccountProvider[];
@@ -42,6 +44,7 @@ export function WelcomeScreen({
   signInFailed: boolean;
   onSignIn: (provider: AccountProvider) => void;
   onOpenLink: () => void;
+  onChangeService: (service: URL) => void;
 }) {
   const colors = useThemeColors();
   return (
@@ -68,9 +71,6 @@ export function WelcomeScreen({
             {PROVIDER_LABELS[provider]}
           </Button>
         ))}
-        {providers.length === 0 && (
-          <Callout tone="destructive">这个服务器没有开放登录方式。</Callout>
-        )}
         {signInFailed && (
           <Callout tone="destructive" alert testID="sign-in-failed">
             登录没有完成，请重试。
@@ -79,7 +79,7 @@ export function WelcomeScreen({
         <Button variant="ghost" onPress={onOpenLink}>
           用终端链接打开
         </Button>
-        <Text style={[styles.server, { color: colors.text3 }]}>服务器 · {service.host}</Text>
+        <ServiceSwitch service={service} onChange={onChangeService} />
       </View>
     </FormScrollView>
   );
@@ -230,7 +230,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 34, lineHeight: 40, fontWeight: "700" },
   lead: { fontSize: 15, lineHeight: 21 },
   actions: { gap: 10, marginTop: 32 },
-  server: { textAlign: "center", fontSize: 13 },
   empty: { gap: 16 },
   emptyTitle: { fontSize: 22, fontWeight: "700" },
   command: { fontFamily: FONT_FAMILY.mono[400], fontSize: 15 },

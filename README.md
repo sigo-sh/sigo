@@ -58,6 +58,12 @@ Companion 绑定回环地址。如果需要从另一台设备直连，在回环�
      --secrets-file /absolute/path/to/relay-secrets.env
    ```
 
+### 自建服务
+
+同一个 Worker 也可以一键部署到你自己的 Cloudflare 账号：用 `self-host` 分支上的一体包（「Deploy to Cloudflare」按钮，或 `pnpm --filter @herdbeat/relay-worker pack:self-host <目录>` 本地生成后用命令行部署），步骤和 OAuth App 注册见 [apps/relay/self-host/README.md](apps/relay/self-host/README.md)。Web 和手机登录页底部可以「使用自建服务器」：填服务地址（可省略 `https://`），客户端先读 `/.well-known/herdbeat` 校验，通过才切换，填错时说明原因并留在原服务。设计、idToken 结论和 Docker 评估见 [docs/self-host.md](docs/self-host.md)。
+
+构建 Web 时可用 `VITE_HERDBEAT_OFFICIAL_SERVICE=<官方服务 origin>` 指定官方服务，登录页显示「服务器 · 官方」并提供「切回官方」；不设时同一份产物照样经 `?service=` 对接任意服务。
+
 ### 把电脑挂到账号
 
 没有图形界面的服务器用设备码把环境挂到账号：
@@ -95,7 +101,7 @@ pnpm --filter @herdbeat/companion devices revoke <设备>      # 撤销：会话
 
 「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份，此后不再为任何设备代签。电脑上运行 `pnpm --filter @herdbeat/companion status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
 
-`https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式和 JWKS 地址；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
+`https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式、JWKS 地址和允许登录的 Web origin；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
 
 ## 桌面本机工作台
 

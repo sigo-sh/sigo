@@ -291,6 +291,7 @@ function metadata(request: Request, config: AccountServiceConfig) {
     version: SERVICE_METADATA_VERSION,
     providers: accountProviderSchema.options.filter((provider) => config.providers[provider]),
     jwks: new URL(ACCOUNT_AUTH_PATH + "/jwks", config.serviceOrigin).href,
+    web: config.webOrigin,
   };
   // 公开元数据，任何来源都可读，不带凭据。
   return Response.json(body, {

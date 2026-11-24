@@ -4,22 +4,15 @@ import {
   MOBILE_SCHEME,
   type AccountProvider,
 } from "@herdbeat/accounts/contract";
-import { readRelayOrigin } from "@herdbeat/relay/contract";
 import { createAuthClient } from "better-auth/client";
 import * as SecureStore from "expo-secure-store";
 
+import { officialService } from "./service-choice.ts";
+import { sessionStoragePrefix } from "./service-storage.ts";
 import { sessionBearer } from "./session-bearer.ts";
 
 // 手机账号会话（@better-auth/expo）：App 内发起登录，系统浏览器去第三方授权，服务把会话 Set-Cookie
 // 经 `herdbeat://` 深链交回；expoClient 把 cookie 存进系统安全存储。其他接口统一取其中的会话 token 当 Bearer。
-
-/**
- * 账号服务地址，构建时由 EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN 注入；开发构建可用 http://127.0.0.1。
- * 没有配置时 App 只保留终端链接直连。服务切换（自建）另票。
- */
-export const serviceOrigin: URL | undefined = readRelayOrigin(
-  process.env.EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN,
-);
 
 function createClient(service: URL) {
   return createAuthClient({
@@ -27,7 +20,8 @@ function createClient(service: URL) {
     plugins: [
       expoClient({
         scheme: MOBILE_SCHEME,
-        storagePrefix: "herdbeat",
+        // 每台服务的会话分开存，切换服务后切回来仍保持登录。
+        storagePrefix: sessionStoragePrefix(service, officialService),
         storage: SecureStore,
         // 只用作取 cookie 的存储，会话状态由 App 自己按 Bearer 读取。
         disableCache: true,

@@ -41,8 +41,34 @@ export async function routeGitHub(
   await page.route("https://github.com/**", (route) => route.abort());
 }
 
+/**
+ * 在 127.0.0.1 的空闲端口上起一个账号服务（「自建服务」）。`declaredOrigin` 模拟把
+ * HERDBEAT_SERVICE_ORIGIN 配成别的地址；返回实际可访问的地址 `address`。
+ */
+export async function startLocalService(options: {
+  webOrigin: string;
+  github?: ReturnType<typeof fakeGitHub>;
+  bindings?: Record<string, string>;
+  persistRoot?: string;
+  declaredOrigin?: string;
+}): Promise<{ service: TestService; address: URL }> {
+  const port = await freePort();
+  const address = new URL(`http://127.0.0.1:${port}`);
+  const service = await startService({
+    origin: options.declaredOrigin ?? address.origin,
+    port,
+    webOrigin: options.webOrigin,
+    ...(options.github && { outbound: options.github.outbound }),
+    ...(options.bindings && { bindings: options.bindings }),
+    ...(options.persistRoot && { persistRoot: options.persistRoot }),
+  });
+  return { service, address };
+}
+
 export interface AccountSite {
   service: TestService;
+  /** 静态托管的 Web origin。 */
+  webOrigin: string;
   /** Web 入口：`${Web}/?service=<服务 origin>`。 */
   entry: string;
   dispose(): Promise<void>;
@@ -65,19 +91,12 @@ export async function startAccountSite(
     host: "127.0.0.1",
   });
   const webOrigin = (await webHost.ready).origin;
-  const port = await freePort();
-  const service = await startService({
-    origin: `http://127.0.0.1:${port}`,
-    port,
-    webOrigin,
-    ...(options.github && { outbound: options.github.outbound }),
-    ...(options.bindings && { bindings: options.bindings }),
-    ...(options.persistRoot && { persistRoot: options.persistRoot }),
-  });
+  const { service } = await startLocalService({ webOrigin, ...options });
   const entry = new URL("/", webOrigin);
   entry.searchParams.set("service", service.origin.origin);
   return {
     service,
+    webOrigin,
     entry: entry.href,
     async dispose() {
       await service.dispose();
