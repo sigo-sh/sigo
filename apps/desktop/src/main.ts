@@ -19,6 +19,7 @@ import sirv from "sirv";
 
 import { DesktopAccount } from "./account.ts";
 import { CompanionHost } from "./companion-host.ts";
+import { deviceActionSchema } from "./companion-messages.ts";
 import { createTray } from "./tray.ts";
 
 const scheme = "herdbeat-local";
@@ -29,7 +30,13 @@ const accountChannels = {
   state: "account-state",
   signIn: "account-sign-in",
   cancel: "account-cancel-sign-in",
+  signOut: "account-sign-out",
+  environments: "account-environments",
   changed: "account-changed",
+} as const;
+const devicesChannels = {
+  request: "devices-request",
+  changed: "devices-changed",
 } as const;
 
 function isWorkbench(url: string) {
@@ -144,6 +151,7 @@ async function start() {
   // Companion 在 utility process 里常驻：关窗后仍在线，退出 App 时先让它优雅停止。
   const companion = new CompanionHost(
     fileURLToPath(new URL("./companion-process.js", import.meta.url)),
+    { onDevicesChange: () => window?.view.webContents.send(devicesChannels.changed) },
   );
   companion.start();
   let companionStopped = false;
@@ -159,6 +167,7 @@ async function start() {
   const account = new DesktopAccount({
     service: readRelayOrigin(process.env.HERDBEAT_SERVICE_ORIGIN),
     stateDirectory,
+    environmentId,
     onLinked: () => companion.refreshRelay(),
     onChange: () => window?.view.webContents.send(accountChannels.changed),
   });
@@ -287,6 +296,23 @@ async function start() {
   ipcMain.handle(accountChannels.cancel, (event) => {
     assertWorkbench(event);
     account.cancelSignIn();
+  });
+  ipcMain.handle(accountChannels.signOut, (event) => {
+    assertWorkbench(event);
+    return account.signOut();
+  });
+  ipcMain.handle(accountChannels.environments, (event) => {
+    assertWorkbench(event);
+    return account.environments();
+  });
+  // 设备操作只交给本机 Companion：开关、批准、撤销都写环境本地，不经云端。
+  ipcMain.handle(devicesChannels.request, async (event, request: unknown) => {
+    assertWorkbench(event);
+    const parsed = deviceActionSchema.safeParse(request);
+    if (!parsed.success) throw new Error("Invalid device request.");
+    const result = await companion.devices(parsed.data);
+    if (parsed.data.action !== "list") window?.view.webContents.send(devicesChannels.changed);
+    return result;
   });
 
   function openWindow() {

@@ -1,12 +1,20 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { startCompanion } from "@herdbeat/companion/daemon";
+import { startCompanion, type Companion } from "@herdbeat/companion/daemon";
 import { discoverLocalCoreSockets } from "@herdbeat/environment/server";
 import { readRelayOrigin } from "@herdbeat/relay/contract";
 
+import { hostMessageSchema, type DeviceAction, type DeviceResult } from "./companion-messages.ts";
+
 // 桌面托管的 Companion：在 Electron utility process 里运行，关窗后继续在线，退出 App 时由主进程要求停止。
 // core 每次连接前重新发现，和桌面工作台看到的是同一组本机 core。
+// 「账号与设备」页的设备操作由主进程转来，在这里直接改本机 Access（不经云端）。
+
+function post(message: unknown) {
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron ParentPort 不是 window.postMessage，没有 targetOrigin 参数。
+  process.parentPort.postMessage(message);
+}
 
 const relayOrigin = readRelayOrigin(process.env.HERDBEAT_RELAY_ORIGIN);
 const companion = await startCompanion({
@@ -15,14 +23,38 @@ const companion = await startCompanion({
   // 中继是跨网入口，本机监听只给隧道转发用，端口由系统分配，避免与单独运行的 Companion 冲突。
   port: 0,
   ...(relayOrigin && { relayOrigin }),
+  onDevicesChange: () => post("devices-changed"),
 });
 
+function runDeviceAction({ devices }: Companion, request: DeviceAction): DeviceResult {
+  switch (request.action) {
+    case "list":
+      return devices.list();
+    case "policy":
+      devices.setPolicy(request.policy);
+      return { done: true };
+    default:
+      return { done: devices[request.action](request.deviceId) };
+  }
+}
+
 process.parentPort.on("message", ({ data }: { data: unknown }) => {
-  if (data === "refresh-relay") companion.refreshRelay();
-  else if (data === "stop")
+  const message = hostMessageSchema.safeParse(data);
+  if (!message.success) return;
+  if (message.data === "refresh-relay") companion.refreshRelay();
+  else if (message.data === "stop")
     void companion.stop().then(() => {
       process.exit(0);
     });
+  else {
+    const { id, request } = message.data;
+    try {
+      post({ kind: "devices", id, result: runDeviceAction(companion, request) });
+    } catch (error: unknown) {
+      // 本地存储出错：回一个没有结果的应答，主进程按失败处理。
+      console.error(error);
+      post({ kind: "devices", id });
+    }
+  }
 });
-// oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron ParentPort 不是 window.postMessage，没有 targetOrigin 参数。
-process.parentPort.postMessage("ready");
+post("ready");

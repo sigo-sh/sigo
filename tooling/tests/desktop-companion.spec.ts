@@ -1,19 +1,14 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { _electron, expect, test, type ElectronApplication } from "@playwright/test";
+import { expect, test, type ElectronApplication } from "@playwright/test";
 
-import { followDesktopSignIn } from "../../apps/relay/test/desktop.ts";
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
+import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 
 // 桌面内置 Companion：登录走 @better-auth/electron（系统浏览器由测试替身走完，GitHub 由夹具扮演），
 // 登录后这台电脑出现在 Web「我的电脑」并在线；关窗后 Companion 仍在线，退出 App 后它停止、电脑转为离线。
-
-const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -57,46 +52,10 @@ test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍�
   site = await startAccountSite({ github });
   const { service } = site;
 
-  app = await _electron.launch({
-    executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-      cwd: desktop,
-      encoding: "utf8",
-    }).trim(),
-    // 模拟钥匙串：会话加密落盘不碰系统钥匙串。
-    args: [desktop, `--user-data-dir=${join(root, "desktop")}`, "--use-mock-keychain"],
-    env: {
-      HOME: root,
-      PATH: process.env.PATH ?? "",
-      XDG_RUNTIME_DIR: root,
-      XDG_CONFIG_HOME: root,
-      XDG_STATE_HOME: root,
-      XDG_DATA_HOME: root,
-      XDG_CACHE_HOME: root,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_SERVICE_ORIGIN: service.origin.origin,
-    },
-    timeout: 10_000,
-  });
-  // 替身系统浏览器：记下桌面要打开的登录地址；不改系统的深链处理程序。
-  await app.evaluate(({ app: electronApp, shell }) => {
-    const opened: string[] = [];
-    Reflect.set(globalThis, "openedUrls", opened);
-    shell.openExternal = (url) => {
-      opened.push(url);
-      return Promise.resolve();
-    };
-    electronApp.setAsDefaultProtocolClient = () => true;
-  });
+  app = await launchDesktop(root, service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
   const account = window.getByRole("region", { name: "账号" });
-  await account.getByRole("button", { name: "使用 GitHub 继续" }).click();
-  await expect(account).toContainText("在浏览器中完成登录");
-  const [signInUrl] = await app.evaluate(() => Reflect.get(globalThis, "openedUrls") as string[]);
-  expect(signInUrl).toBeDefined();
-  const { deepLink } = await followDesktopSignIn(service, github, signInUrl!);
-  await app.evaluate(({ app: electronApp }, link) => {
-    electronApp.emit("open-url", { preventDefault() {} }, link);
-  }, deepLink);
+  await signInDesktop(app, window, service, github);
   await expect(account).toContainText("已登录 Ada Lovelace");
   await expect(account).toContainText("这台电脑已出现在你所有设备上。");
 

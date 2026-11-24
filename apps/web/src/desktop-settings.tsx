@@ -1,0 +1,284 @@
+import type { AccountProvider } from "@herdbeat/accounts/contract";
+import { terminalDirectorySchema } from "@herdbeat/terminals/contract";
+import { useQuery } from "@tanstack/react-query";
+
+import { DesktopSignIn, linkText } from "./desktop-account.tsx";
+import { DesktopDevices } from "./desktop-devices.tsx";
+import {
+  desktopWorkbench,
+  type DesktopAccountState,
+  type DesktopEnvironments,
+} from "./desktop-workbench.ts";
+import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
+import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "./use-desktop.ts";
+
+// 桌面「账号与设备」设置页：DeskDevices 画板。账号与「我的电脑」来自账号服务（主进程持 Bearer），
+// 设备、批准请求与「新设备需批准」开关来自环境本机（主进程转给托管的 Companion），不登录也能管理。
+
+const PROVIDER_NAMES: Partial<Record<AccountProvider, string>> = {
+  github: "GitHub",
+  google: "Google",
+};
+
+type Environment = DesktopEnvironments["environments"][number];
+
+function day(date: Date) {
+  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+}
+
+function offlineFor(since: Date, now: number) {
+  const minutes = Math.max(0, Math.floor((now - since.getTime()) / 60_000));
+  if (minutes < 60) return minutes < 1 ? "离线" : `离线 ${minutes} 分钟`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `离线 ${hours} 小时`;
+  return `离线 ${Math.floor(hours / 24)} 天`;
+}
+
+/** 这台电脑的本机规模：「2 个 core · 14 个终端」。 */
+function useLocalScale() {
+  const directory = useQuery({
+    queryKey: ["desktop-directory-scale"],
+    queryFn: async () => terminalDirectorySchema.parse(await desktopWorkbench?.discover()),
+    enabled: Boolean(desktopWorkbench),
+    retry: false,
+  });
+  if (!directory.data) return undefined;
+  const { cores } = directory.data;
+  const terminals = cores.reduce((sum, core) => sum + core.terminals.length, 0);
+  return `${cores.length} 个 core · ${terminals} 个终端`;
+}
+
+function describe(environment: Environment, now: number, scale: string | undefined) {
+  if (environment.online)
+    return {
+      status: "在线",
+      meta:
+        (environment.self && scale) ||
+        (environment.latencyMs === null ? "在线" : `延迟 ${environment.latencyMs} ms`),
+    };
+  const { lastSeenAt } = environment;
+  return {
+    status: lastSeenAt ? offlineFor(lastSeenAt, now) : "离线",
+    meta: lastSeenAt ? `上次在线 ${day(lastSeenAt)}` : `${day(environment.linkedAt)}挂到账号`,
+  };
+}
+
+function ComputerRow({
+  environment,
+  now,
+  scale,
+}: {
+  environment: Environment;
+  now: number;
+  scale: string | undefined;
+}) {
+  const { status, meta } = describe(environment, now, scale);
+  return (
+    <li
+      aria-label={environment.name}
+      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-border"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-[7px] flex-none rounded-full",
+          environment.online ? "bg-success" : "border-[1.5px] border-muted-foreground",
+        )}
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex items-center gap-2">
+          <span className="truncate font-medium text-foreground">{environment.name}</span>
+          {environment.self && (
+            <span className="flex h-[18px] items-center rounded-sm bg-primary/10 px-1.5 text-[11px] font-medium text-primary">
+              这台电脑
+            </span>
+          )}
+        </span>
+        <span className="text-[12px] text-muted-foreground">{meta}</span>
+      </span>
+      <span className="text-[12px] text-muted-foreground">{status}</span>
+    </li>
+  );
+}
+
+function Computers() {
+  const environments = useDesktopEnvironments(true);
+  const scale = useLocalScale();
+  const data = environments.data;
+  return (
+    <section aria-labelledby="computers-heading" className="flex flex-col gap-2.5">
+      <div className="flex items-baseline gap-3">
+        <h2 id="computers-heading" className="m-0 flex-1 text-[13px] font-semibold">
+          我的电脑
+        </h2>
+        {data && (
+          <span className="text-[12px] text-muted-foreground">
+            {data.environments.length} / {data.quota} 台 · 手机和浏览器不占名额
+          </span>
+        )}
+      </div>
+      {environments.isPending && <Skeleton className="h-[62px] w-full" />}
+      {!data && environments.isError && (
+        <div className="flex flex-col items-start gap-2">
+          <Alert variant="destructive">
+            <AlertDescription>读不到账号里的电脑，请检查网络后重试。</AlertDescription>
+          </Alert>
+          <Button type="button" variant="secondary" onClick={() => void environments.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
+      {data && (
+        <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-border p-0 text-[13px]">
+          {data.environments.map((environment) => (
+            <ComputerRow
+              key={environment.id}
+              environment={environment}
+              now={environments.dataUpdatedAt}
+              scale={scale}
+            />
+          ))}
+        </ul>
+      )}
+      <p className="m-0 text-[12px] leading-[18px]">
+        在别的电脑装 Herdbeat 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行{" "}
+        <code className="font-mono text-foreground">herdbeat login</code>。
+      </p>
+    </section>
+  );
+}
+
+function SignedInAccount({
+  state,
+}: {
+  state: Extract<DesktopAccountState, { kind: "signed_in" }>;
+}) {
+  const signOut = useDesktopSignOut();
+  const provider = state.provider && PROVIDER_NAMES[state.provider];
+  return (
+    <section aria-label="账号" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3.5">
+        <span
+          aria-hidden="true"
+          className="grid size-10 flex-none place-items-center rounded-full bg-primary/10 text-[15px] font-semibold text-primary"
+        >
+          {state.account.name.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="flex min-w-[200px] flex-1 flex-col gap-0.5">
+          <span className="text-[16px] font-semibold">{state.account.name}</span>
+          <span className="text-[12px] text-muted-foreground">
+            {provider ? `${provider} 登录` : state.account.email} · {state.server} · 端到端加密
+          </span>
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="small"
+          loading={signOut.isPending}
+          onClick={() => signOut.mutate()}
+        >
+          退出登录
+        </Button>
+      </div>
+      {state.link !== "linked" && (
+        <Alert variant="destructive">
+          <AlertDescription>{linkText(state)}</AlertDescription>
+        </Alert>
+      )}
+      {signOut.isError && (
+        <Alert variant="destructive">
+          <AlertDescription>退出没有成功，请重试。</AlertDescription>
+        </Alert>
+      )}
+    </section>
+  );
+}
+
+function AccountSections() {
+  const state = useDesktopAccount().data;
+  if (!state) return <Skeleton className="h-10 w-full" />;
+  if (state.kind === "unavailable")
+    return (
+      <section aria-label="账号" className="text-[13px] text-muted-foreground">
+        没有配置账号服务：这台电脑只在本机使用，其他设备无法经账号连接。
+      </section>
+    );
+  if (state.kind !== "signed_in") return <DesktopSignIn state={state} />;
+  return (
+    <>
+      <SignedInAccount state={state} />
+      <Computers />
+    </>
+  );
+}
+
+function BackIcon() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M10 3L5 8l5 5" />
+    </svg>
+  );
+}
+
+/** 账号用人像圆圈（设计决策：设置用齿轮，账号用人像圆圈）。 */
+export function AccountIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="6.5" />
+      <circle cx="8" cy="6.5" r="2.2" />
+      <path d="M3.8 12.6c.9-1.6 2.4-2.4 4.2-2.4s3.3.8 4.2 2.4" />
+    </svg>
+  );
+}
+
+/** 「账号与设备」整页：左侧设置导航，右侧账号、我的电脑与设备。 */
+export function DesktopSettings() {
+  return (
+    <div className="flex min-h-dvh flex-wrap text-[13px] leading-[18px]">
+      <aside
+        data-layout="settings"
+        className="flex max-w-[240px] flex-[1_1_220px] flex-col gap-px border-r border-border bg-sidebar px-2 pt-[52px] pb-2"
+      >
+        <a
+          href="/"
+          className="mb-2.5 flex h-[30px] items-center gap-2 rounded-md px-2 hover:bg-fill"
+        >
+          <span className="flex items-center gap-2 text-muted-foreground">
+            <BackIcon />
+            返回工作台
+          </span>
+        </a>
+        <nav aria-label="设置">
+          <a
+            href="/?view=account"
+            aria-current="page"
+            className="flex h-[30px] items-center rounded-md bg-fill px-2.5"
+          >
+            <span className="font-medium text-foreground">账号与设备</span>
+          </a>
+        </nav>
+      </aside>
+      <main data-layout="settings" className="flex min-w-0 flex-[999_1_560px] flex-col gap-7">
+        <AccountSections />
+        <DesktopDevices />
+      </main>
+    </div>
+  );
+}

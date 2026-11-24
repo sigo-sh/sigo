@@ -1,26 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
-
 import { PROVIDERS } from "./account-pages.tsx";
-import {
-  desktopAccountSchema,
-  desktopWorkbench,
-  type DesktopAccountState,
-} from "./desktop-workbench.ts";
+import { desktopWorkbench, type DesktopAccountState } from "./desktop-workbench.ts";
 import { Alert, AlertDescription, Button } from "./ui/index.ts";
+import { useDesktopAccount } from "./use-desktop.ts";
 
 // 桌面登录入口，文案取自 DeskCoreMissing 画板第 2 步。账号会话留在主进程，这里只显示状态并发起登录。
 
-const accountKey = ["desktop-account"] as const;
-
-async function readAccount(): Promise<DesktopAccountState> {
-  if (!desktopWorkbench) return { kind: "unavailable" };
-  const state = desktopAccountSchema.safeParse(await desktopWorkbench.account());
-  if (!state.success) throw new Error("Invalid desktop account state.");
-  return state.data;
-}
-
-function linkText(state: Extract<DesktopAccountState, { kind: "signed_in" }>) {
+export function linkText(state: Extract<DesktopAccountState, { kind: "signed_in" }>) {
   switch (state.link) {
     case "linked":
       return "这台电脑已出现在你所有设备上。";
@@ -34,16 +19,7 @@ function linkText(state: Extract<DesktopAccountState, { kind: "signed_in" }>) {
 }
 
 export function DesktopAccount() {
-  const queryClient = useQueryClient();
-  const account = useQuery({ queryKey: accountKey, queryFn: readAccount });
-  useEffect(
-    () =>
-      desktopWorkbench?.onAccountChange(() => {
-        void queryClient.invalidateQueries({ queryKey: accountKey });
-      }),
-    [queryClient],
-  );
-  const state = account.data;
+  const state = useDesktopAccount().data;
   if (!desktopWorkbench || !state || state.kind === "unavailable") return null;
 
   if (state.kind === "signed_in")
@@ -56,6 +32,15 @@ export function DesktopAccount() {
       </section>
     );
 
+  return <DesktopSignIn state={state} />;
+}
+
+/** 未登录或登录中的「账号」区域：登录方式按钮，或等待浏览器完成登录。 */
+export function DesktopSignIn({
+  state,
+}: {
+  state: Extract<DesktopAccountState, { kind: "signed_out" | "signing_in" }>;
+}) {
   if (state.kind === "signing_in")
     return (
       <section aria-label="账号" className="flex items-center gap-3 text-[13px]">
