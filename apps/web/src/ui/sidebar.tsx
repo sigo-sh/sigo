@@ -86,36 +86,36 @@ function SidebarProvider({
   // 侧栏开合的内部状态；受控时以 openProp 为准。
   const [_open, _setOpen] = React.useState(defaultOpen);
   const open = openProp ?? _open;
-  const setOpen = React.useCallback(
-    (value: boolean) => {
-      if (setOpenProp) {
-        setOpenProp(value);
-      } else {
-        _setOpen(value);
-      }
+  function setOpen(value: boolean) {
+    if (setOpenProp) {
+      setOpenProp(value);
+    } else {
+      _setOpen(value);
+    }
 
-      // 把选择写进 cookie，刷新后保持。
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${value}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
-    },
-    [setOpenProp],
-  );
+    // 把选择写进 cookie，刷新后保持。
+    document.cookie = `${SIDEBAR_COOKIE_NAME}=${value}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
+  }
 
-  const toggleSidebar = React.useCallback(() => {
+  function toggleSidebar() {
     return isMobile ? setOpenMobile((value) => !value) : setOpen(!open);
-  }, [isMobile, open, setOpen]);
+  }
+
+  // 快捷键订阅只注册一次；用 effect event 读最新的侧栏状态，避免每次渲染重新绑定。
+  const toggleFromShortcut = React.useEffectEvent(toggleSidebar);
 
   // Cmd/Ctrl+B 切换侧栏。
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        toggleSidebar();
+        toggleFromShortcut();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggleSidebar]);
+  }, []);
 
   const state: SidebarContextProps["state"] = open ? "expanded" : "collapsed";
 

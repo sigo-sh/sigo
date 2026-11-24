@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Berth → Herdbeat 组件完整性审计（HERD-22）。
 //
-// 遍历 Berth 源仓库的 web uikit 与 mobile ui 生产文件，核对 Herdbeat 是否
+// 遍历 Berth 源仓库的 web uikit、widgets 与 mobile ui 生产文件，核对 Herdbeat 是否
 // 有对应实现、公开导出，或已在 EXCLUSIONS 中登记业务 / 品牌 / 开发工具排除理由。
 // 用法：node tooling/design-system/audit.mjs [--source <berth 仓库>] [--json]
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -26,7 +26,6 @@ const MOBILE_LAYERS = ["foundation", "primitives", "patterns", "infra", "trading
 const WEB_EXCLUSIONS = {
   "ui/asset-avatar": "资产符号与涨跌配色，Berth 业务",
   "ui/buy-sell-button": "买入 / 卖出交易动作，父票排除业务组件",
-  "ui/direction": "i18n / RTL 应用装配，Herdbeat 无同构 i18n 层",
   "ui/hold-button": "依赖 @sigla/trade-settings 长按确认；mobile 通用长按已另建",
   "ui/locale-provider": "i18n 文案注入应用装配",
   "ui/logo-loading": "Berth 品牌加载件",
@@ -37,6 +36,20 @@ const WEB_EXCLUSIONS = {
 /** 重命名 / 合并：源项 → Herdbeat 相对路径。 */
 const WEB_ALIASES = {
   "motion/tokens.generated": "motion/tokens",
+};
+
+/** widgets 业务 / 应用装配排除：源项前缀 → 理由。 */
+const WIDGETS_EXCLUSIONS = {
+  "buy-sell-toggle": "买入 / 卖出方向切换，Berth 交易业务",
+  chat: "web 聊天组件依赖 Berth @sigla/chat-kernel AST；Herdbeat web 无聊天消费面，mobile 通用件已单独迁入",
+  "order-book": "盘口 / 成交深度，Berth 交易业务",
+  tradingview: "TradingView 图表集成，Berth 行情业务",
+  MarketStatCell: "行情统计单元格，Berth 交易业务",
+};
+
+/** widgets 通用组件 → Herdbeat 相对路径（含层前缀，复用 web 检查）。 */
+const WIDGETS_TARGETS = {
+  "ratio-slider/RatioSlider": "ui/ratio-slider",
 };
 
 /** mobile 公开导出名排除（源 index.ts 的符号）。 */
@@ -107,6 +120,7 @@ function walk(dir, base = dir) {
 function isProductionSource(path) {
   return (
     /\.(ts|tsx)$/.test(path) &&
+    !path.endsWith(".d.ts") &&
     !/\.(test|spec|gallery|card)\.tsx?$/.test(path) &&
     !/(^|\/)(index|testing)\.tsx?$/.test(path)
   );
@@ -138,10 +152,14 @@ function webResult(item) {
   const target = WEB_ALIASES[item] ?? item;
   const [layer, name] = target.split("/");
   const dir = layer === "ui" ? join(ROOT, "apps/web/src/ui") : join(ROOT, "apps/web/src/ui", layer);
-  const path = existsSync(join(dir, `${name}.tsx`))
-    ? join(dir, `${name}.tsx`)
-    : join(dir, `${name}.ts`);
-  if (!existsSync(path)) return { status: "missing", target };
+  const candidates = [
+    join(dir, `${name}.tsx`),
+    join(dir, `${name}.ts`),
+    join(dir, name, "index.tsx"),
+    join(dir, name, "index.ts"),
+  ];
+  const path = candidates.find((candidate) => existsSync(candidate));
+  if (!path) return { status: "missing", target };
   return { status: "migrated", target };
 }
 
@@ -150,7 +168,12 @@ function webExported(item) {
   const [layer, name] = target.split("/");
   if (layer === "ui") {
     const index = read(join(ROOT, "apps/web/src/ui/index.ts"));
-    return index.includes(`"./${name}.js"`) || index.includes(`from "./${name}.js"`);
+    return (
+      index.includes(`"./${name}.js"`) ||
+      index.includes(`from "./${name}.js"`) ||
+      index.includes(`"./${name}/index.js"`) ||
+      index.includes(`from "./${name}/index.js"`)
+    );
   }
   if (layer === "patterns") {
     return read(join(ROOT, "apps/web/src/ui/patterns/index.ts")).includes(`"./${name}.js"`);
@@ -174,6 +197,24 @@ for (const layer of WEB_LAYERS) {
     const item = `${layer}/${file.replace(/\.tsx?$/, "")}`;
     webItems.push({ item, ...webResult(item), exported: webExported(item) });
   }
+}
+
+function widgetsResult(item) {
+  const key = item.replace(/\.tsx?$/, "");
+  for (const [prefix, reason] of Object.entries(WIDGETS_EXCLUSIONS)) {
+    if (key === prefix || key.startsWith(`${prefix}/`)) {
+      return { status: "excluded", reason };
+    }
+  }
+  const target = WIDGETS_TARGETS[key];
+  if (!target) return { status: "missing", target: key };
+  return { ...webResult(target), target, exported: webExported(target) };
+}
+
+const widgetsItems = [];
+for (const file of walk(join(SOURCE, "packages/widgets/src"))) {
+  if (!isProductionSource(file)) continue;
+  widgetsItems.push({ item: file.replace(/\.tsx?$/, ""), ...widgetsResult(file) });
 }
 
 const mobileRoot = join(SOURCE, "apps/mobile/src/ui");
@@ -208,7 +249,9 @@ function mobileAlias(item) {
     }
   }
   return item;
-}const mobileItems = [];
+}
+
+const mobileItems = [];
 for (const layer of MOBILE_LAYERS) {
   const dir = join(mobileRoot, layer);
   if (!existsSync(dir)) continue;
@@ -237,8 +280,15 @@ const missingExports = [...berthExports].filter(
 const undocumentedExports = [...berthExports].filter(
   (name) => MOBILE_EXPORT_EXCLUSIONS[name] && mobileExports.has(name),
 );
+const unusedExportExclusions = Object.keys(MOBILE_EXPORT_EXCLUSIONS).filter(
+  (name) => !berthExports.has(name),
+);
+const excludedExportNames = [...berthExports].filter((name) => MOBILE_EXPORT_EXCLUSIONS[name]);
 
 const webMissing = webItems.filter(
+  (entry) => entry.status === "missing" || (entry.status === "migrated" && !entry.exported),
+);
+const widgetsMissing = widgetsItems.filter(
   (entry) => entry.status === "missing" || (entry.status === "migrated" && !entry.exported),
 );
 const mobileMissing = mobileItems.filter((entry) => entry.status === "missing");
@@ -251,12 +301,20 @@ const summary = {
     excluded: webItems.filter((entry) => entry.status === "excluded").length,
     missing: webMissing.length,
   },
+  widgets: {
+    total: widgetsItems.length,
+    migrated: widgetsItems.filter((entry) => entry.status === "migrated").length,
+    excluded: widgetsItems.filter((entry) => entry.status === "excluded").length,
+    missing: widgetsMissing.length,
+  },
   mobile: {
     total: mobileItems.length,
     migrated: mobileItems.filter((entry) => entry.status === "migrated").length,
     excluded: mobileItems.filter((entry) => entry.status === "excluded").length,
     missing: mobileMissing.length,
     publicExports: berthExports.size,
+    migratedExports: berthExports.size - excludedExportNames.length,
+    excludedExports: excludedExportNames.length,
     undocumented: missingExports.length,
   },
 };
@@ -264,7 +322,15 @@ const summary = {
 if (JSON_OUT) {
   console.log(
     JSON.stringify(
-      { summary, webMissing, mobileMissing, missingExports, undocumentedExports },
+      {
+        summary,
+        webMissing,
+        widgetsMissing,
+        mobileMissing,
+        missingExports,
+        undocumentedExports,
+        unusedExportExclusions,
+      },
       null,
       2,
     ),
@@ -274,16 +340,33 @@ if (JSON_OUT) {
     `web ${summary.web.total} 项：已迁入 ${summary.web.migrated} / 排除 ${summary.web.excluded} / 缺口 ${summary.web.missing}`,
   );
   console.log(
+    `widgets ${summary.widgets.total} 项：已迁入 ${summary.widgets.migrated} / 排除 ${summary.widgets.excluded} / 缺口 ${summary.widgets.missing}`,
+  );
+  console.log(
     `mobile ${summary.mobile.total} 项：已迁入 ${summary.mobile.migrated} / 排除 ${summary.mobile.excluded} / 缺口 ${summary.mobile.missing}`,
   );
   console.log(
-    `mobile 公开导出 ${summary.mobile.publicExports} 个：未覆盖 ${summary.mobile.undocumented}`,
+    `mobile 公开导出 ${summary.mobile.publicExports} 个：已覆盖 ${summary.mobile.migratedExports} / 登记排除 ${summary.mobile.excludedExports} / 缺口 ${summary.mobile.undocumented}`,
   );
   for (const entry of webMissing) console.log(`  缺口 web ${entry.item} → ${entry.target ?? ""}`);
+  for (const entry of widgetsMissing)
+    console.log(`  缺口 widgets ${entry.item} → ${entry.target ?? ""}`);
   for (const entry of mobileMissing) console.log(`  缺口 mobile ${entry.item} → ${entry.target ?? ""}`);
   for (const name of missingExports) console.log(`  缺口 mobile export ${name}`);
   for (const name of undocumentedExports)
     console.log(`  多余排除 ${name}：Herdbeat 已导出，应删除排除项`);
+  for (const name of unusedExportExclusions)
+    console.log(`  多余排除 ${name}：源仓库未导出该名字，应删除排除项`);
 }
 
-process.exit(webMissing.length + mobileMissing.length + missingExports.length + undocumentedExports.length > 0 ? 1 : 0);
+process.exit(
+  webMissing.length +
+    widgetsMissing.length +
+    mobileMissing.length +
+    missingExports.length +
+    undocumentedExports.length +
+    unusedExportExclusions.length >
+    0
+    ? 1
+    : 0,
+);

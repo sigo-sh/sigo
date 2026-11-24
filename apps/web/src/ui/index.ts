@@ -101,13 +101,13 @@ export {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "./context-menu.js";
-export { DatePicker, DateRangePicker, DatePickerFooter, DatePickerShortcuts } from "./date-picker.js";
+export { DatePicker, DateRangePicker, DatePickerFooter, DatePickerShortcuts } from "./date-picker/index.js";
 export type {
   DatePickerProps,
   DateRange,
   DateRangePickerProps,
   ShortcutItem,
-} from "./date-picker.js";
+} from "./date-picker/index.js";
 export {
   Dialog,
   DialogClose,
@@ -121,6 +121,7 @@ export {
   DialogTrigger,
 } from "./dialog.js";
 export type { DialogContentProps, DialogSize } from "./dialog.js";
+export { DirectionProvider, useDirection } from "./direction.js";
 export {
   Drawer,
   DrawerClose,
@@ -277,6 +278,8 @@ export {
 export { PortalContainerProvider, portalScopeId, usePortalContainer } from "./portal-container.js";
 export { Progress } from "./progress.js";
 export { RadioGroup, RadioGroupItem, RadioGroupRow } from "./radio-group.js";
+export { RatioSlider } from "./ratio-slider.js";
+export type { RatioSliderProps } from "./ratio-slider.js";
 export { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./resizable.js";
 export { ScrollArea, ScrollBar } from "./scroll-area.js";
 export {

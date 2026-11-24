@@ -18,8 +18,8 @@
     "invite": "pnpm --filter @herdbeat/companion invite",
     "relay-link": "pnpm --filter @herdbeat/companion relay-link",
     "test:tokens": "pnpm --filter @herdbeat/design-tokens build && node --test tooling/tests/design-tokens.test.mjs",
-    "test:mobile-ui": "tsx --test apps/mobile/src/ui/foundation/*.test.ts apps/mobile/src/ui/primitives/skeleton/*.test.ts apps/mobile/src/platform/theme/*.test.ts && pnpm --filter @herdbeat/mobile test",
-  "audit:design": "node tooling/design-system/audit.mjs"
+    "test:mobile-ui": "tsx --test $(find apps/mobile/src -name '*.test.ts' -not -name '*.test.tsx' | sort) && pnpm --filter @herdbeat/mobile test",
+    "audit:design": "node tooling/design-system/audit.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

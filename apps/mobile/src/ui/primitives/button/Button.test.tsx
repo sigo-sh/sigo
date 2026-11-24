@@ -2,7 +2,7 @@ import { act, type ReactElement } from "react";
 import { createRoot } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { Button } from "./Button.js";
+import { Button } from "./Button";
 
 vi.mock("react-native", () => ({
   Pressable: "Pressable",
@@ -10,7 +10,7 @@ vi.mock("react-native", () => ({
   View: "View",
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
-vi.mock("../../../platform/theme/useThemeColors.js", () => ({
+vi.mock("../../../platform/theme/useThemeColors", () => ({
   useThemeColors: () => ({ primaryForeground: "#fff" }),
 }));
 

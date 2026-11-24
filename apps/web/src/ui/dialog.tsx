@@ -60,15 +60,12 @@ function Dialog({
     open = openProp;
   }
 
-  const handleOpenChange = React.useCallback(
-    (value: boolean) => {
-      if (!isControlled) {
-        setUncontrolledOpen(value);
-      }
-      onOpenChange?.(value);
-    },
-    [isControlled, onOpenChange],
-  );
+  function handleOpenChange(value: boolean) {
+    if (!isControlled) {
+      setUncontrolledOpen(value);
+    }
+    onOpenChange?.(value);
+  }
 
   useCloseDialogOnRouteChange(closeOnRouteChange && open, handleOpenChange);
 
@@ -163,35 +160,17 @@ const DialogContent = React.forwardRef<
   const scope = portalScopeId(portalContainer ?? defaultPortalContainer);
   const stackKey = `${scope}|${instanceId}`;
   const stack = useModalStack().filter((id) => id.startsWith(`${scope}|`));
-  const [mounted, setMounted] = React.useState(false);
-  const unregisterRef = React.useRef<(() => void) | null>(null);
-
-  const setContentRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      if (typeof ref === "function") {
-        ref(node);
-      } else if (ref) {
-        ref.current = node;
-      }
-      setMounted(!!node);
-    },
-    [ref],
-  );
-
-  React.useEffect(() => {
-    if (mounted) {
-      unregisterRef.current = modalStackStore.register(stackKey);
-    } else if (unregisterRef.current) {
-      unregisterRef.current();
-      unregisterRef.current = null;
+  function setContentRef(node: HTMLDivElement | null) {
+    if (typeof ref === "function") {
+      ref(node);
+    } else if (ref) {
+      ref.current = node;
     }
-    return () => {
-      if (unregisterRef.current) {
-        unregisterRef.current();
-        unregisterRef.current = null;
-      }
-    };
-  }, [mounted, stackKey]);
+  }
+
+  // Content 只在 Presence 渲染期间挂载；用挂载生命周期登记弹窗栈，避免额外的
+  // `mounted` state 与 ref 回调耦合。
+  React.useEffect(() => modalStackStore.register(stackKey), [stackKey]);
 
   const isTopmost = stack[stack.length - 1] === stackKey;
   // 栈顶弹窗坐 `--z-modal`，被压住的下一层退 10；遮罩再退 1。值是 CSS 变量，故用 calc。
