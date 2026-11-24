@@ -139,6 +139,7 @@ function Pagination({ total, current, onPageChange, className }: PaginationProps
         </PaginationItem>
         {pages.map((page, i) =>
           page === -1 ? (
+            // oxlint-disable-next-line react/no-array-index-key -- 省略号没有页码，位置就是它的身份。
             <PaginationItem key={`ellipsis-${i}`}>
               <PaginationEllipsis />
             </PaginationItem>

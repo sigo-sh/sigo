@@ -543,6 +543,8 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | Android 构建                                 | 通过：`edgex_api36_arm64`（API 36），Gradle `assembleDebug` 成功（14m 4s，496 tasks）                                                     |
 | 未验证                                       | Android 未安装 / 启动（另一 mobile 票占用环境）；中文输入法候选；真机与旋转；无屏幕消费点的组件仅公开接口测试                             |
 
+> 以下验证记录保留当时实际运行的工具：`pnpm lint` 在 HERD-57 之前是 ESLint，之后是 oxlint（见 ADR-0005）。
+
 ## 验证记录（HERD-16）
 
 | 检查                               | 结果                                                                                                  |

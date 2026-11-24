@@ -69,8 +69,9 @@ export interface WebRadiusDeclaration {
 }
 
 /** web 壳产出的圆角声明（px 字面量）：三档 + 同心派生的菜单行。 */
+const px = (value: number) => `${value}px`;
+
 export function webRadiusDeclarations(): WebRadiusDeclaration[] {
-  const px = (value: number) => `${value}px`;
   return [
     ...(["control", "container", "surface"] as const).map((name) => ({
       name,

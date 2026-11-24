@@ -18,7 +18,7 @@ function render(node: ReactElement): TestInstance {
 }
 
 function childTypes(root: TestInstance): string[] {
-  return root.children.map((child) => (typeof child === "string" ? child : String(child.type)));
+  return root.children.map((child) => (typeof child === "string" ? child : child.type));
 }
 
 describe("Chip", () => {

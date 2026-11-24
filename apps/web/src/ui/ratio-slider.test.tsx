@@ -25,7 +25,7 @@ describe("RatioSlider", () => {
     render(<RatioSlider value={50} onChange={onChange} disabled />);
 
     const slider = screen.getByRole("slider", { name: "Percentage" });
-    await slider.focus();
+    slider.focus();
     await user.keyboard("{ArrowRight}");
 
     expect(onChange).not.toHaveBeenCalled();

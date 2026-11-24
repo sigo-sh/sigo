@@ -20,8 +20,9 @@ function useHarness({ value, onValueCommit }: Props) {
 
 describe("useResizableWidth", () => {
   it("受控 value 回到 null 时立即回默认宽度", () => {
+    const initialProps: Props = { value: "400px" };
     const { result, rerender } = renderHook((props: Props) => useHarness(props), {
-      initialProps: { value: "400px" } as Props,
+      initialProps,
     });
     expect(result.current.width).toBe("400px");
 

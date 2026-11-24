@@ -11,7 +11,7 @@ import type { ChatAction, ChatReaction } from "./chatTypes.ts";
 
 /** 完整表情面板 = 系统表情键盘：一个只收首个表情字符的输入框，输入即反应并收起 sheet。 */
 export function firstEmojiOf(text: string): string | null {
-  const chars = [...text.trim()];
+  const chars = Array.from(text.trim());
   if (chars.length === 0) return null;
   let cluster = chars[0] ?? "";
   let index = 1;

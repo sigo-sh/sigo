@@ -24,3 +24,15 @@ test("包边界按包名区分同名部署目录和 context 目录", () => {
   assert.equal(checkBoundary(root, connector, "@herdbeat/relay/contract"), null);
   assert.ok(checkBoundary(root, connector, "@herdbeat/relay/src/contract.js"));
 });
+
+test("禁用注释必须写原因", async () => {
+  const { missingDisableReason } = await import("../oxlint-plugin-herdbeat.mjs");
+  assert.ok(missingDisableReason(" oxlint-disable-next-line eslint/no-debugger"));
+  assert.ok(missingDisableReason(" eslint-disable react-hooks/refs "));
+  assert.ok(missingDisableReason(" eslint-disable-line no-debugger -- "));
+  assert.equal(
+    missingDisableReason(" oxlint-disable-next-line eslint/no-debugger -- 调试入口"),
+    null,
+  );
+  assert.equal(missingDisableReason(" 普通注释 eslint-disable 只是提到"), null);
+});

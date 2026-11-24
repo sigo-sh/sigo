@@ -36,11 +36,12 @@ pnpm dlx react-doctor@latest --no-telemetry --json --yes > /tmp/herd29-doctor.js
 
 ## 代表性验证
 
-2026-11-24 用两个临时文件模拟典型改动，只跑现有 lint 的对应规则，验证后删除，不提交：
+2026-11-24 用两个临时文件模拟典型改动，只跑现有 lint 的对应规则，验证后删除，不提交。HERD-57 换成 oxlint 后用同样的探针重跑过，结果见下表第二行：
 
 | 临时改动                                                                                                                                   | 结果                                                                                                             |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `apps/web/src/__herd29-probe.tsx` 在 `if` 内调用 `useState`；`apps/web/src/__herd29-boundary.ts` 从客户端 import `@herdbeat/access/server` | `pnpm exec eslint <两个临时文件>` 报 2 个 error：`react-hooks/rules-of-hooks` 和 `herdbeat/boundaries`，退出码 1 |
+| 同上，文件名 `__herd57-*`（HERD-57，oxlint 1.95.0）                                                                                        | `pnpm exec oxlint <两个临时文件>` 报 2 个 error：`react(hooks)` 和 `herdbeat(boundaries)`，退出码 1              |
 
 这两类代表性改动都由 `pnpm check` 的 lint 阶段拦截，不需要 react-doctor 才能发现；临时文件已删除。干净树上 `pnpm check` 通过：lint、类型、构建和 Playwright 共 9 passed / 2 skipped，跳过的是未设置 `HERDBEAT_TEST_HC` / `HERDBEAT_TEST_DESKTOP` 的真实 core 与桌面用例。
 
@@ -48,7 +49,7 @@ pnpm dlx react-doctor@latest --no-telemetry --json --yes > /tmp/herd29-doctor.js
 
 `pnpm check` 当前覆盖：
 
-- `eslint . --max-warnings 0`：JS/TS 推荐规则、`apps/{web,mobile}` 的 `eslint-plugin-react-hooks` 推荐集、`herdbeat/boundaries`。
+- `oxlint`（type-aware、deny-warnings）：`correctness`/`suspicious`/`perf` 三类、原生 React hooks 规则、`apps/{web,mobile}` 经 JS 插件加载的 `eslint-plugin-react-hooks` Compiler 规则、`herdbeat/boundaries`。
 - `node --test tooling/tests/boundaries.test.mjs`：跨包入口、React-free 分层、客户端不能 import `/server`。
 - `tsc --noEmit` 加全部 workspace 的 `types:check`：严格 TypeScript。
 - `turbo run build`：各端构建。

@@ -11,6 +11,8 @@ import {
 import { cn } from "../lib/utils.ts";
 import { AXIS_STYLE, CHART_COLORS, GRID_STYLE, TOOLTIP_STYLE } from "./theme.ts";
 
+const DEFAULT_MARGIN = { top: 10, right: 10, bottom: 0, left: 0 };
+
 interface LineSeriesConfig {
   dataKey: string;
   color?: string;
@@ -46,7 +48,7 @@ function LineChartComponent({
   showTooltip = true,
   height = 300,
   className,
-  margin = { top: 10, right: 10, bottom: 0, left: 0 },
+  margin = DEFAULT_MARGIN,
 }: LineChartProps) {
   return (
     <div data-slot="line-chart" className={cn("w-full", className)} style={{ height }}>

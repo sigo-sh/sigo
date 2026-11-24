@@ -304,7 +304,7 @@ function DataTableGrid<T>({
   const virtualOptions = virtualize === undefined || virtualize === true ? {} : virtualize;
   const virtualized = virtualize !== undefined;
   // TanStack Virtual 返回不可安全 memo 的函数，本组件不向 memo 子组件透传。
-  // eslint-disable-next-line react-hooks/incompatible-library -- 同上
+  // eslint-disable-next-line react-hooks-js/incompatible-library -- 同上
   const virtualizer = useVirtualizer({
     count: virtualized ? data.length : 0,
     getScrollElement: () => parentRef.current,
@@ -488,7 +488,7 @@ function DataTableCards<T>({
         const rowProps = getRowProps?.(row, rowIndex);
         return (
           <dl
-            key={`card-${rowIndex}-${rowKey}`}
+            key={rowKey}
             {...(rowProps as React.HTMLAttributes<HTMLDListElement>)}
             className={cn(
               "grid gap-x-1 py-3",

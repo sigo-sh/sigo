@@ -67,6 +67,7 @@ export async function decodePush(data: unknown) {
   if (!origin || !key) throw new Error("找不到此通知的设备密钥。");
   const plaintext = await aesDecryptAsync(
     AESSealedData.fromCombined(sealed),
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- import() 是 expo-crypto 的官方静态工厂，返回真实实例。
     await AESEncryptionKey.import(key, "base64"),
     {
       additionalData: new TextEncoder().encode(pushAssociatedData(registration)),

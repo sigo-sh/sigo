@@ -7,7 +7,7 @@ function openDeviceDatabase(): Promise<IDBDatabase> {
     const request = indexedDB.open("herdbeat-device", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("keys");
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.addEventListener("error", () => reject(request.error));
   });
 }
 
@@ -15,7 +15,7 @@ function readDeviceKey(database: IDBDatabase): Promise<CryptoKeyPair | undefined
   return new Promise((resolve, reject) => {
     const request = database.transaction("keys").objectStore("keys").get(deviceKeyScope());
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.addEventListener("error", () => reject(request.error));
   });
 }
 
@@ -50,7 +50,7 @@ export async function getOrCreateDeviceKey(): Promise<CryptoKeyPair> {
         else store.add(generated, deviceKeyScope());
       };
       transaction.oncomplete = () => resolve(key);
-      transaction.onabort = () => reject(transaction.error);
+      transaction.addEventListener("abort", () => reject(transaction.error));
     });
   } finally {
     database.close();

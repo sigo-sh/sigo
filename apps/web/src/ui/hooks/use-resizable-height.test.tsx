@@ -22,7 +22,7 @@ function useHarness({ value, onValueCommit }: Props) {
 describe("useResizableHeight", () => {
   it("受控 value 缺省时按默认百分比夹紧", () => {
     const { result } = renderHook((props: Props) => useHarness(props), {
-      initialProps: { value: null } as Props,
+      initialProps: { value: null },
     });
     expect(result.current.height).toBe("clamp(200px, 40%, 600px)");
   });
@@ -55,7 +55,7 @@ describe("useResizableHeight", () => {
 
   it("拖拽中标记 isDragging 并锁行光标", () => {
     const { result } = renderHook((props: Props) => useHarness(props), {
-      initialProps: { value: null } as Props,
+      initialProps: { value: null },
     });
     const container = document.createElement("div");
     result.current.containerRef.current = container;

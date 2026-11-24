@@ -84,7 +84,7 @@ export function terminalHref(reference: TerminalReference): string {
     core: reference.coreId,
     terminal: reference.address,
   });
-  return `/?${query}`;
+  return `/?${query.toString()}`;
 }
 
 export function readTerminalLink(search: string) {

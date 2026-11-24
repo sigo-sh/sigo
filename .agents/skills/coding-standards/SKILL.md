@@ -17,7 +17,7 @@ pnpm types:check
 pnpm check
 ```
 
-`pnpm lint` 是 ESLint（`recommended`、TypeScript、`apps/{web,mobile}` 的 React Hooks 规则、`herdbeat/boundaries`）加 `node --test tooling/tests/boundaries.test.mjs`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
+`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `herdbeat/boundaries`、`herdbeat/disable-reason` 和 `react-hooks-js` 的 React Compiler 规则）加 `node --test tooling/tests/boundaries.test.mjs`。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
 
 涉及用户操作或终端协议时补跑相关 spec；要真实 core 时按 [验收约定](../../../docs/agents/acceptance.md) 使用隔离环境：
 

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FormScrollView } from "./FormScrollView.tsx";
 
 const { platform } = vi.hoisted(() => ({
-  platform: { OS: "ios" as "ios" | "android" },
+  platform: { OS: "ios" },
 }));
 
 vi.mock("react-native", () => ({ Platform: platform, ScrollView: "ScrollView" }));

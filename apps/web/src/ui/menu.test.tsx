@@ -117,7 +117,7 @@ describe("ContextMenu", () => {
     );
     fireEvent.contextMenu(screen.getByText("terminal output"), { button: 2 });
 
-    await fireEvent.click(await screen.findByRole("menuitem", { name: "Copy address" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy address" }));
     expect(choose).toHaveBeenCalledTimes(1);
   });
 });

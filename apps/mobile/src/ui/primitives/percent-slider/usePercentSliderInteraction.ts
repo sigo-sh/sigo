@@ -1,5 +1,5 @@
-/* eslint-disable react-hooks/immutability -- RNGH worklets 必须原位写 Reanimated SharedValue，不是 React state。 */
-/* eslint-disable react-hooks/refs -- ref 只在 layout effect 和手势事件回调内读取。 */
+/* eslint-disable react-hooks-js/immutability -- RNGH worklets 必须原位写 Reanimated SharedValue，不是 React state。 */
+/* eslint-disable react-hooks-js/refs -- ref 只在 layout effect 和手势事件回调内读取。 */
 import { useEffect, useRef } from "react";
 import { Gesture } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue, type SharedValue } from "react-native-reanimated";
@@ -108,5 +108,5 @@ export function usePercentSliderInteraction({
   return { visualPercent, gesture: Gesture.Race(pan, tap), setTrackWidth };
 }
 
-/* eslint-enable react-hooks/immutability -- 结束 Reanimated SharedValue 窄豁免。 */
-/* eslint-enable react-hooks/refs -- 结束 RNGH 回调 ref 窄豁免。 */
+/* eslint-enable react-hooks-js/immutability -- 结束 Reanimated SharedValue 窄豁免。 */
+/* eslint-enable react-hooks-js/refs -- 结束 RNGH 回调 ref 窄豁免。 */

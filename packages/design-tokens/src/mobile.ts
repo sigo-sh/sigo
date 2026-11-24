@@ -55,8 +55,9 @@ function resolveMobileLiteral(
   return resolveMobileLiteral(next, mode, new Set([...seen, name]));
 }
 
+const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
+
 function formatRgba({ r, g, b, alpha }: Rgba): string {
-  const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
   return alpha >= 1
     ? `#${[channel(r), channel(g), channel(b)]
         .map((value) => value.toString(16).padStart(2, "0"))

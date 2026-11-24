@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TimePicker } from "./TimePicker.tsx";
 
 const { platform, openAndroidMock } = vi.hoisted(() => ({
-  platform: { OS: "ios" as "ios" | "android" },
+  platform: { OS: "ios" },
   openAndroidMock: vi.fn(),
 }));
 

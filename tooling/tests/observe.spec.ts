@@ -575,7 +575,9 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     );
     await Promise.all([take(page).click(), take(other).click()]);
     const responses = await results;
-    expect(responses.map((response) => response.status()).sort()).toEqual([200, 409]);
+    expect(responses.map((response) => response.status()).sort((a, b) => a - b)).toEqual([
+      200, 409,
+    ]);
     const firstWon = responses[0]?.ok() === true;
     const winner = firstWon ? page : other;
     const loser = firstWon ? other : page;

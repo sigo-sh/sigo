@@ -7,7 +7,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "types:check": "tsc --noEmit && turbo run types:check",
-    "lint": "eslint . --max-warnings 0 && node --test tooling/tests/boundaries.test.mjs tooling/tests/docs.test.mjs",
+    "lint": "oxlint && node --test tooling/tests/boundaries.test.mjs tooling/tests/docs.test.mjs",
     "tokens:generate": "tsx packages/design-tokens/scripts/generate.ts",
     "tokens:check": "tsx packages/design-tokens/scripts/generate.ts --check",
     "test": "pnpm tokens:check && pnpm build && pnpm db:check && pnpm --filter @herdbeat/relay-worker test && pnpm test:tokens && pnpm test:mobile-ui && pnpm --filter @herdbeat/web test && playwright test --config tooling/tests/playwright.config.ts",
@@ -21,17 +21,16 @@
     "db:check": "pnpm --filter @herdbeat/relay-worker db:check"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.4",
     "@playwright/test": "^1.58.2",
     "@types/node": "^24.0.0",
-    "eslint": "^9.39.4",
-    "eslint-plugin-react-hooks": "^7.0.1",
+    "eslint-plugin-react-hooks": "7.1.1",
     "miniflare": "4.20260730.0",
     "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2008",
     "tsx": "^4.22.4",
     "turbo": "^2.8.0",
-    "typescript": "~7.0.2",
-    "typescript-eslint": "^8.56.0"
+    "typescript": "7.0.2"
   },
   "engines": {
     "node": ">=24"

@@ -153,7 +153,7 @@ export class Notifications {
         if (devices.some(({ device }) => typeof device === "string" && trusted.has(device))) {
           await this.#checkReceipts(signal);
           const inbox = await readInbox(signal);
-          this.#recordHandled(inbox.resolve);
+          this.#recordHandled((request) => inbox.resolve(request));
           await this.#sendPending(inbox.entries, trustedDeviceIds, signal);
         }
       } catch {

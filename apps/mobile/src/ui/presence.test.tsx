@@ -12,7 +12,7 @@ import {
 } from "./infra/sheet-presence/sheetPresence.ts";
 
 const mocks = vi.hoisted(() => ({
-  platform: { OS: "android" as "android" | "ios" },
+  platform: { OS: "android" },
   alert: vi.fn(),
   actionSheet: vi.fn(),
 }));

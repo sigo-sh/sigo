@@ -42,6 +42,7 @@ export class TunnelSocket {
   }
 
   async read(signal?: AbortSignal) {
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- frames、closed 由 socket 事件回调在 await 期间修改。
     while (!this.frames.length && !this.closed && !signal?.aborted) {
       let resume: (() => void) | undefined;
       await new Promise<void>((resolve) => {

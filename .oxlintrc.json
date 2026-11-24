@@ -1,0 +1,151 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "react", "import", "unicorn", "oxc", "node", "vitest"],
+  "jsPlugins": [
+    "./tooling/oxlint-plugin-herdbeat.mjs",
+    {
+      "name": "react-hooks-js",
+      "specifier": "eslint-plugin-react-hooks"
+    }
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "env": {
+    "builtin": true,
+    "es2024": true
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/.turbo/**",
+    "**/.scratch/**",
+    "**/test-results/**",
+    "**/playwright-report/**",
+    "apps/mobile/ios/**",
+    "apps/mobile/android/**",
+    ".claude/**"
+  ],
+  "rules": {
+    // 关闭原因：外部输入断言由 coding-standards 的 zod 收窄规则约束；本规则同时拦截库互操作与元组收窄，误报远多于真问题。
+    "typescript/no-unsafe-type-assertion": "off",
+    // 关闭原因：额外依赖是有意的重连/重试触发器（如 attempt）；缺失依赖仍由 react/exhaustive-deps 拦截。
+    "react/exhaustive-effect-dependencies": "off",
+    // 关闭原因：effect 按条件返回清理函数是 React 惯用写法；函数返回路径由 TS 类型检查约束。
+    "typescript/consistent-return": "off",
+    // 关闭原因：CSS、react-native-gesture-handler 等副作用导入是必需的入口初始化。
+    "import/no-unassigned-import": "off",
+    // 关闭原因：误报 RNGH/Reanimated 的 Gesture.Pan() 等构建器 API，它们不是组件。
+    "react/capitalized-calls": "off",
+    // 关闭原因：Reanimated 文档用法就是 Animated.createAnimatedComponent，默认导出即命名空间。
+    "import/no-named-as-default-member": "off",
+    // 关闭原因：web 启用 React Compiler，Provider 的 value 对象已被自动记忆化。
+    "react/jsx-no-constructed-context-values": "off",
+    // 关闭原因：传给 DayPicker components 的内联组件由 React Compiler 记忆化，引用稳定。
+    "react/no-unstable-nested-components": "off",
+    // 关闭原因：遮蔽集中在回调参数（current、event 等），严格 TS 与 noUnusedLocals 兜底，改名只增噪音。
+    "eslint/no-shadow": "off",
+    // 关闭原因：排序对象都是 map/keys 新建的数组，不会改到共享状态；toSorted 在 Hermes 上的支持未统一核实。
+    "unicorn/no-array-sort": "off",
+    "herdbeat/boundaries": "error",
+    "herdbeat/disable-reason": "error",
+    "react/exhaustive-deps": "error",
+    // 关闭原因：web/mobile 都用 react-jsx 自动运行时，不需要 React 在作用域内。
+    "react/react-in-jsx-scope": "off",
+    // 关闭原因：vi.fn() 的类型由被替换的函数签名推断，强制写泛型只增加噪音。
+    "vitest/require-mock-type-parameters": "off",
+    // 关闭原因：终端字节、迁移、重试都要求按顺序串行 await（见 docs/agents/react-diagnostics.md）。
+    "eslint/no-await-in-loop": "off",
+    // 关闭原因：__dirname、__DEV__、__BUNDLE_START_TIME__ 等运行时约定名称合法。
+    "eslint/no-underscore-dangle": "off"
+  },
+  "overrides": [
+    {
+      // node:test 的 test()/describe() 返回值由 runner 跟踪，不是被遗忘的 Promise；HERD-58 迁 Vitest 后删除本覆盖。
+      "files": [
+        "tooling/tests/*.test.mjs",
+        ".agents/skills/**/*.test.mjs",
+        "apps/relay/test/**",
+        "apps/mobile/src/**/*.test.ts"
+      ],
+      "rules": { "typescript/no-floating-promises": "off" }
+    },
+    {
+      // 测试里用部分对象构造替身和夹具，断言只服务于测试装配；生产代码的外部输入仍须 zod 收窄。
+      "files": ["**/*.test.{ts,tsx,mjs}", "**/test/**", "tooling/tests/**", "**/testing/**"],
+      "rules": {
+        "typescript/no-unsafe-type-assertion": "off",
+        "unicorn/consistent-function-scoping": "off",
+        // 同步 act() 也返回 thenable，测试里不需要 await；被测代码仍开启该规则。
+        "typescript/no-floating-promises": "off",
+        // 测试按已渲染的元素树取 props 调用，元素不存在时测试本身就失败。
+        "eslint/no-unsafe-optional-chaining": "off",
+        // 测试读取渲染树的字符串子节点拼接文本。
+        "typescript/no-base-to-string": "off",
+        // 测试 setup 给 jsdom 原型补齐缺失方法。
+        "typescript/unbound-method": "off"
+      }
+    },
+    {
+      "files": ["apps/web/src/**/*.{ts,tsx}", "apps/mobile/src/**/*.{ts,tsx}"],
+      "rules": {
+        "react-hooks-js/static-components": "error",
+        "react-hooks-js/use-memo": "error",
+        "react-hooks-js/void-use-memo": "error",
+        "react-hooks-js/preserve-manual-memoization": "error",
+        "react-hooks-js/incompatible-library": "error",
+        "react-hooks-js/immutability": "error",
+        "react-hooks-js/globals": "error",
+        "react-hooks-js/refs": "error",
+        "react-hooks-js/set-state-in-effect": "error",
+        "react-hooks-js/error-boundaries": "error",
+        "react-hooks-js/purity": "error",
+        "react-hooks-js/set-state-in-render": "error",
+        "react-hooks-js/unsupported-syntax": "error",
+        "react-hooks-js/config": "error",
+        "react-hooks-js/gating": "error"
+      }
+    },
+    {
+      "files": ["apps/web/**/*.{ts,tsx}"],
+      "plugins": [
+        "eslint",
+        "typescript",
+        "react",
+        "import",
+        "unicorn",
+        "oxc",
+        "node",
+        "vitest",
+        "jsx-a11y"
+      ],
+      "env": {
+        "browser": true
+      }
+    },
+    {
+      "files": [
+        "apps/mobile/*.config.js",
+        "apps/mobile/src/**/*.generated.js",
+        "**/*.cjs",
+        "**/*.cts"
+      ],
+      "env": {
+        "commonjs": true,
+        "node": true
+      }
+    },
+    {
+      "files": ["tooling/**", "apps/*/scripts/**", "**/*.config.{ts,mjs,js}"],
+      "env": {
+        "node": true
+      }
+    }
+  ]
+}

@@ -22,6 +22,8 @@ import {
   TOOLTIP_STYLE,
 } from "./theme.ts";
 
+const DEFAULT_MARGIN = { top: 10, right: 10, bottom: 0, left: 0 };
+
 type SeriesType = "line" | "bar" | "area";
 
 interface ComposedSeriesConfig {
@@ -70,7 +72,7 @@ function ComposedChartComponent({
   referenceLineY = 0,
   height = 300,
   className,
-  margin = { top: 10, right: 10, bottom: 0, left: 0 },
+  margin = DEFAULT_MARGIN,
 }: ComposedChartProps) {
   const chartId = React.useId().replace(/:/g, "");
 
@@ -144,6 +146,7 @@ function ComposedChartComponent({
                 <Bar key={s.dataKey} dataKey={s.dataKey} barSize={s.barSize ?? 20}>
                   {data.map((entry, index) => (
                     <Cell
+                      // oxlint-disable-next-line react/no-array-index-key -- Cell 与 data 一一对应、同序，图表数据没有稳定 id。
                       key={index}
                       fill={s.color ?? (Number(entry[s.dataKey]) >= 0 ? positive : negative)}
                     />

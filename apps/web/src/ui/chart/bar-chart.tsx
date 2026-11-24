@@ -13,6 +13,8 @@ import {
 import { cn } from "../lib/utils.ts";
 import { AXIS_STYLE, CHART_COLORS, GRID_STYLE, TOOLTIP_STYLE } from "./theme.ts";
 
+const DEFAULT_MARGIN = { top: 10, right: 10, bottom: 0, left: 0 };
+
 interface BarChartProps {
   data: Record<string, unknown>[];
   dataKey: string;
@@ -55,7 +57,7 @@ function BarChartComponent({
   showTooltip = true,
   height = 300,
   className,
-  margin = { top: 10, right: 10, bottom: 0, left: 0 },
+  margin = DEFAULT_MARGIN,
 }: BarChartProps) {
   const positive = positiveColor ?? CHART_COLORS.positive;
   const negative = negativeColor ?? CHART_COLORS.negative;
@@ -84,6 +86,7 @@ function BarChartComponent({
           <Bar dataKey={dataKey} barSize={barSize}>
             {data.map((entry, index) => (
               <Cell
+                // oxlint-disable-next-line react/no-array-index-key -- Cell 与 data 一一对应、同序，图表数据没有稳定 id。
                 key={index}
                 fill={color ?? (Number(entry[dataKey]) >= 0 ? positive : negative)}
               />

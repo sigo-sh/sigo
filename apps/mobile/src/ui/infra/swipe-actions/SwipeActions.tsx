@@ -29,9 +29,11 @@ const TONE_BG: Record<SwipeAction<string>["tone"], string> = {
   destructive: "bg-destructive",
 };
 
+const NO_ACTIONS: readonly never[] = [];
+
 export function SwipeActions<K extends string>({
   actions,
-  leadingActions = [],
+  leadingActions = NO_ACTIONS,
   testID,
   children,
 }: {

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- Tailwind 配置由 Node CommonJS 加载 */
 // NativeWind v4 + Tailwind v3。色值 / 圆角 / 字号档全部来自 packages/design-tokens 的生成产物：
 // 这里只把 className token 指向 CSS 变量，变量值由 ThemeProvider 的 vars() 打在根 View 上。
 const plugin = require("tailwindcss/plugin");
@@ -7,6 +6,7 @@ const SANS = "HankenGrotesk";
 const MONO = "JetBrainsMono";
 
 // RN 的自定义字体必须把每个字重当独立 family 点名；工具类这一层替掉调用点的手写 fontFamily。
+// oxlint-disable-next-line typescript/unbound-method -- addUtilities 是 Tailwind 插件 API 传入的已绑定回调。
 const herdbeatTypography = plugin(({ addUtilities }) => {
   addUtilities({
     ".font-normal": { fontFamily: `${SANS}_400Regular`, fontWeight: "400" },

@@ -23,7 +23,7 @@ describe("environment_links on D1", () => {
     const d1 = await mf.getD1Database("DB");
     await applyMigrations(d1);
     // Miniflare 返回的是 workers-types 的 D1Database 代理，与 Worker 内的 binding 同形。
-    db = openDatabase(d1 as unknown as D1Database);
+    db = openDatabase(d1);
   });
 
   after(() => mf.dispose());
