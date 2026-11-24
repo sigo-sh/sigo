@@ -1,0 +1,118 @@
+---
+name: coding-standards
+description: Herdbeat 的 TypeScript、React 与跨包架构硬规范。写或修改 .ts/.tsx 前必读，尤其是新建组件、拆分组件、提取 hook、写 useEffect/useState、接 React Query、写 zod 校验、新增包入口、使用 contract/server/headless、处理错误或补测试时。用本 skill 判断代码放哪一层、输入如何校验、包边界是否合法、React Compiler 下哪些写法要避免，以及文件多大该拆。纯文档、纯 CSS、纯配置改动可跳过。
+---
+
+# Herdbeat 编码规范
+
+先读 [AGENTS.md](../../../AGENTS.md)、[CONTEXT.md](../../../CONTEXT.md) 和[领域模型](../../../docs/domain-model.md)。术语按 CONTEXT.md，状态归属按领域模型。本 skill 只讲代码约束。
+
+## 质量门
+
+完成一次代码改动前至少执行：
+
+```sh
+pnpm lint
+pnpm types:check
+pnpm check
+```
+
+`pnpm lint` 是 ESLint（`recommended`、TypeScript、`apps/{web,mobile}` 的 React Hooks 规则、`herdbeat/boundaries`）加 `node --test tooling/tests/boundaries.test.mjs`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
+
+涉及用户操作或终端协议时补跑相关 spec；要真实 core 时按 [验收约定](../../../docs/agents/acceptance.md) 使用隔离环境：
+
+```sh
+HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+```
+
+默认夹具跳过真实 core 的用例，报告里必须区分「夹具通过」和「真实 core 通过」。
+
+## 严格 TypeScript
+
+- 继承 `tooling/typescript-config/base.json`。`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noUnusedLocals`、`noUnusedParameters`、`verbatimModuleSyntax` 全部开启，不要用局部 `// @ts-ignore` 或关闭选项绕开。
+- 外部数据先落到 `unknown`，用 zod schema 收窄。不要 `as SomeType` 把 `JSON.parse`、`fetch().json()`、数据库行或 postMessage 数据直接断言成业务类型。`as const` 只用于字面量，不用于绕过类型。
+- `exactOptionalPropertyTypes` 下不要给可选属性赋 `undefined`。按现有写法条件展开：`...(signal && { signal })`。
+- `noUncheckedIndexedAccess` 下数组/索引访问可能为 `undefined`，先判空或用 `find`/循环收窄。
+- `verbatimModuleSyntax` 下只导入类型时写 `import type`，混合导入把类型放进 `{ type X }`。
+- NodeNext 包（`contexts/`、`packages/`、`apps/companion`、`apps/desktop`、`apps/relay`）的相对导入带 `.js` 后缀。`apps/web` 沿用 `.js`；`apps/mobile` 由 Expo/Metro 解析，按现存无后缀写法。不要在一个包内混用两种解析习惯。
+- 导出用具名导出。默认导出只用于框架强制入口：Cloudflare Worker 的 `apps/relay/src/index.ts`、`vite.config.ts`、`tooling/tests/playwright.config.ts` 等。业务模块、组件、hook、schema 一律具名导出。
+- 类型从 schema 推导：`type X = z.infer<typeof xSchema>`，不要把同一形状手写两遍。
+
+## 外部输入校验
+
+- 网络请求体、查询字符串、响应 JSON、流式事件、环境变量、localStorage/IndexedDB 读回值、core 线协议都是外部输入，必须校验。
+- 线上结构放对应 context 的 `/contract`，用 zod 描述，边界处用 `safeParse`。参考 `contexts/access/src/contract.ts`、`contexts/terminals/src/contract.ts`。
+- 服务端入口把非法输入映射为稳定错误码和状态码（`invalid_request`、`session_required`、`invalid_proof`），不要把 zod 错误或内部异常文本返回给客户端。参考 `apps/companion/src/http.ts`。
+- 流式数据逐条解析并限制单条大小；截断或超限时失败，不跳过继续。参考 `readTerminalEvents`。
+- 外来文档要保留未知字段（`z.looseObject`），不要因为本地 schema 丢掉其他客户端写的数据。参考 `contexts/layout/src/contract.ts`。
+- Header、Cookie、端口这类简单标量可以手写判断，但仍要在入口集中处理；不要散落到领域对象里。
+- 客户端对服务端响应也做 schema 校验，例如 `use-environment.ts`、`layout-api.ts`。信任边界不因“这是自家服务器”消失。
+
+## 分层与 React-free
+
+四类落点：`apps/` 装配运行，`contexts/` 持有领域约束或投影，`packages/` 提供通用能力，`tooling/` 放质量门和测试。
+
+- context 的 `domain/`、`application/`、`infrastructure/` 与全部 `packages/` 保持 React-free：不能 import `react`、`react-dom`、`react-native`、`@types/react*`、`@tanstack/react-query`，不能出现 JSX 或 hook。`herdbeat/boundaries` 会拦。
+- I/O 放 `infrastructure/`；领域规则放 `domain/`；跨对象编排放 `application/`。不要把 React 状态机或 UI 文案塞进这些层。
+- React 渲染只在客户端壳内。`apps/web/src`、`apps/mobile/src` 负责视图和交互；桌面渲染复用 Web 壳，Electron 主进程保持无渲染代码。
+- 多个客户端共享的 hook 放 `contexts/<name>/src/headless/`，并在该 context 的 `package.json` 声明入口后才能跨包导入。只在单一壳使用的 hook 留在壳内，例如当前的 `apps/web/src/use-environment.ts` 和 `apps/web/src/layout-api.ts`。
+- React-free 代码不能反向依赖本 context 的 `src/headless/`；边界测试已覆盖这条规则。
+
+## contract 与 server
+
+- `/contract` 只发布线上形状、zod schema、纯函数和类型。不能有 Node/Worker API、I/O、React、可变单例。客户端可以 import。
+- `/server` 发布非渲染运行时服务，允许 Node 或 Worker API，仍然 React-free。客户端应用 `apps/web`、`apps/mobile` 不能 import `/server`；Companion、relay、桌面主进程等服务器运行时可以。参考 `contexts/access/src/server.ts` 只做 re-export。
+- 包入口由 `package.json` 的 `exports` 声明。不要写 `@herdbeat/terminals/src/...` 或相对跳到别的包；未声明入口会被 `herdbeat/boundaries` 拒绝。
+- 新增线上字段或命令时同时改 schema、服务端解析、客户端调用和测试。不要只改一端。
+- 新增跨包入口时同步 `package.json` 的 `exports`，必要时补 `tooling/tests/boundaries.test.mjs` 的用例。
+
+## React 与 React Compiler
+
+- 客户端已启用 React Compiler：Web 在 `apps/web/vite.config.ts` 使用 `babel-plugin-react-compiler`，Expo 在 `apps/mobile/app.json` 打开 `experiments.reactCompiler`。
+- 不要手写 `useMemo`、`useCallback`、`React.memo` 做默认优化。只有 profiler 证明瓶颈且 Compiler 无法覆盖时才加，并写明依据。
+- 保持组件和 hook 可编译：渲染期纯函数、不改 props/state、不依赖可变外部状态。组件体内的 `try/finally` 和 `for await` 目前会让 Compiler bail out；不依赖组件状态的异步细节下移到模块函数。不要为了编译器删掉必要的 `finally`、清理或错误处理。
+- `useEffect` 只用于同步外部系统：订阅、定时器、网络连接、浏览器 API。能从 props/state 算出的值在渲染期算，用户动作在事件处理器里做。
+- 每个 effect 自己回收资源：`AbortController`、`clearTimeout`、`removeEventListener`、`observer.disconnect()`、终端 `dispose()`。异步函数在 `await` 后检查 `signal.aborted` 再写 state。
+- 服务端状态用 React Query（`useQuery`/`useMutation`），query key 带上环境、core、视图等身份。不要把查询结果复制进 `useState`；本地状态只放 UI 选择、草稿、展开状态。
+- 终端输入、布局写入等“结果未知”的请求不要自动重放。UI 显示未确认状态，由用户核对后决定。参见 `terminal-reply.tsx`、`mobile/src/terminal-observer.tsx`。
+- 表单和交互要可用键盘和读屏：显式 `label`、`aria-*`、`type="button"`（不是提交按钮时）、焦点管理和输入法组合态。中文候选确认逻辑不能回退。
+
+## 错误处理
+
+- 预期内的领域失败用有类型的错误或判别联合表达，例如 `TerminalUnavailable`、`CoreRpcError`、`"conflict" | "unavailable"`。不要靠解析错误字符串判断类型。
+- `catch` 参数按 `unknown` 处理，用 `instanceof` 收窄。只捕获能处理的错误；不能处理的继续抛。
+- `catch {}` 只用于清理、取消、可选探测等确实无需上报的路径，并在旁边写明原因。
+- HTTP 边界返回稳定错误码；日志和 UI 不泄露 token、邀请码、设备密钥或 core 内部路径。
+- 安全边界失败要 fail closed：签名、proof、来源、会话校验失败立即拒绝，不要降级成匿名访问。
+- 并发写入用事务或 CAS。布局写入带 version，冲突返回当前快照；设备撤销在同一事务里删除会话，并中止相关连接。
+
+## 文件规模与拆分
+
+以下是重构信号，不是机械上限；现有 `TerminalObserver` 等文件已超过，改动时优先提取，不做无关重写。
+
+| 信号                | 阈值                  | 处理                                   |
+| ------------------- | --------------------- | -------------------------------------- |
+| 组件过长            | > 300 行              | 拆子组件或把状态逻辑提取成 hook        |
+| 单文件过大          | > 400 行              | 按职责拆文件，contract/server/视图分离 |
+| 函数过长            | > 60 行或多层嵌套 > 4 | 提前返回，提取具名函数                 |
+| `useState` 过多     | > 5 个                | 合并相关状态或提取 hook                |
+| `useEffect` 过多    | > 3 个                | 按副作用来源拆 hook                    |
+| Props 过多/透传过深 | > 7 个或 > 2 层       | 合并对象、组合组件或使用 context       |
+| 工具函数文件        | > 150 行              | 按领域拆分                             |
+
+拆分时保留公开行为不变。不要为了行数制造只调用一次的浅包装。
+
+## 测试
+
+- 用户可见行为和 HTTP/终端协议用 Playwright，放 `tooling/tests/*.spec.ts`，默认走协议夹具；真实 core 用 `HERDBEAT_TEST_HC`。测试应从公开入口操作，不 mock 内部实现。
+- 边界规则、纯函数、schema 辅助逻辑可用 Node 内置 `node:test`，放 `tooling/tests/*.test.mjs`；当前 `pnpm lint` 只显式运行 `boundaries.test.mjs`，新增文件要同步命令。
+- 断言值必须来自独立来源：spec、已知字面量、真实探针读数。不要用和实现相同的算法重算期望值。
+- 新行为至少覆盖成功路径和一个失败/冲突路径。涉及终端的改动要说明是否影响 PTY 尺寸、输入字节顺序或接管代次。
+
+## 收尾检查
+
+- 变更没有跨过未声明的包入口，也没有把 React 带进 domain/infrastructure。
+- 外部输入有 schema 校验，错误码稳定，未知结果不自动重放。
+- 没有新增手动 memo；effect 有清理；异步后检查取消。
+- 相关测试已补，`pnpm check` 通过；真实 core 未跑时在报告里写明。
+- React 诊断工具不是质量门。是否使用、覆盖边界和已知误报见 [react-diagnostics.md](../../../docs/agents/react-diagnostics.md)。
