@@ -4,9 +4,25 @@ import {
   type TerminalReference,
 } from "@herdbeat/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
-import { Button, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text } from "react-native";
 import { EnvironmentError, listInbox, openInboxItem } from "./environment-api";
+import { useThemeColors } from "./platform/theme/useThemeColors";
 import { enablePush } from "./push-notifications";
+import {
+  Button,
+  Callout,
+  Card,
+  EmptyState,
+  Inset,
+  LoadingPanel,
+  RetryRow,
+  Row,
+  Screen,
+  SectionTitle,
+  SkeletonList,
+  Tag,
+  useCopy,
+} from "./ui";
 
 const messages = {
   handled: "这项请求已处理。",
@@ -30,11 +46,14 @@ export function InboxScreen({
   const [target, setTarget] = useState(initialTarget);
   const [entries, setEntries] = useState<TerminalInbox["entries"]>();
   const [notice, setNotice] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pushNotice, setPushNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [registration, setRegistration] = useState<AbortController>();
   const navigate = useEffectEvent(openTerminal);
+  const colors = useThemeColors();
+  const { copy, isCopied } = useCopy();
 
   useEffect(() => {
     if (!active || registration) return;
@@ -43,6 +62,7 @@ export function InboxScreen({
     async function load() {
       setLoading(true);
       setNotice("");
+      setLoadFailed(false);
       try {
         if (target) {
           const result = await openInboxItem(origin, target, signal);
@@ -58,6 +78,7 @@ export function InboxScreen({
         if (!signal.aborted) setEntries(inbox);
       } catch (error) {
         if (signal.aborted) return;
+        setLoadFailed(true);
         setNotice(
           error instanceof EnvironmentError && error.status === 401
             ? "此设备需要重新配对。"
@@ -83,9 +104,7 @@ export function InboxScreen({
     try {
       const result = await enablePush(origin, controller.signal);
       if (!controller.signal.aborted)
-        setPushNotice(
-          result === "enabled" ? "已登记加密提醒。" : "此设备未允许通知。",
-        );
+        setPushNotice(result === "enabled" ? "已登记加密提醒。" : "此设备未允许通知。");
     } catch {
       if (!controller.signal.aborted)
         setPushNotice("无法登记提醒，请检查设备通知设置和环境连接。");
@@ -101,60 +120,132 @@ export function InboxScreen({
 
   const busy = loading || !!registration || !active;
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text selectable>{origin}</Text>
-      {notice && <Text accessibilityRole="alert">{notice}</Text>}
-      {loading && (
-        <Text accessibilityLiveRegion="polite">
-          {target ? "正在核实请求…" : "正在读取待处理事项…"}
-        </Text>
-      )}
-      {entries?.length === 0 && <Text>当前没有待处理事项。</Text>}
-      {entries?.map((entry) => {
-        const opening =
-          "request" in entry
-            ? { request: entry.request }
-            : { terminal: entry.terminal };
-        const reference =
-          "request" in opening ? opening.request.reference : opening.terminal;
-        const id = JSON.stringify(opening);
-        return (
-          <View key={id} style={styles.entry}>
-            <Text>{reference.address}</Text>
-            {"terminal" in opening && (
-              <Text>请求身份无法核对，可打开终端确认。</Text>
-            )}
-            <Button
-              title={entry.title}
-              accessibilityLabel={`查看待处理事项 ${entry.title}`}
-              disabled={busy}
-              onPress={() => {
-                if (JSON.stringify(target) === id)
-                  setAttempt((value) => value + 1);
-                else setTarget(opening);
-              }}
+    <Screen surface="plain">
+      <ScrollView contentContainerStyle={styles.content}>
+        <Inset className="gap-3">
+          <Row
+            size="sm"
+            label="环境"
+            mono={false}
+            value={
+              <Text selectable style={{ color: colors.mutedForeground }}>
+                {origin}
+              </Text>
+            }
+            trailing={
+              <Button
+                size="small"
+                variant="ghost"
+                leftIcon={isCopied(origin) ? "checkmark" : "copy-outline"}
+                accessibilityLabel={isCopied(origin) ? "环境地址已复制" : "复制环境地址"}
+                onPress={() => copy(origin)}
+              >
+                {isCopied(origin) ? "已复制" : "复制"}
+              </Button>
+            }
+          />
+          {notice && (
+            <Callout tone={loadFailed ? "destructive" : "info"} alert={loadFailed} testID="inbox-notice">
+              {notice}
+            </Callout>
+          )}
+          {loading && !entries && (
+            <SkeletonList
+              count={3}
+              accessibilityLabel={target ? "正在核实请求" : "正在读取待处理事项"}
+              itemClassName="h-[72px] w-full rounded-card"
+              className="gap-3"
             />
-          </View>
-        );
-      })}
-      <Button title="刷新待处理事项" disabled={busy} onPress={reload} />
-      <Button
-        title="登记加密提醒"
-        disabled={busy || !entries}
-        onPress={() => void register()}
-      />
-      {pushNotice && <Text accessibilityRole="alert">{pushNotice}</Text>}
-    </ScrollView>
+          )}
+          {loading && !!entries && (
+            <LoadingPanel label={target ? "正在核实请求…" : "正在读取待处理事项…"} />
+          )}
+          {entries?.length === 0 && (
+            <EmptyState
+              icon="file-tray-outline"
+              title="当前没有待处理事项"
+              text="新的接管请求会出现在这里。"
+              testID="inbox-empty"
+            />
+          )}
+          {entries?.map((entry) => {
+            const opening =
+              "request" in entry
+                ? { request: entry.request }
+                : { terminal: entry.terminal };
+            const reference =
+              "request" in opening ? opening.request.reference : opening.terminal;
+            const id = JSON.stringify(opening);
+            return (
+              <Card key={id} className="gap-2" pad="md">
+                <Row
+                  size="sm"
+                  label="终端"
+                  mono={false}
+                  value={
+                    <Text selectable style={{ color: colors.mutedForeground }}>
+                      {reference.address}
+                    </Text>
+                  }
+                  trailing={
+                    <Tag tone={"request" in opening ? "info" : "warning"}>
+                      {"request" in opening ? "可核对请求" : "身份未知"}
+                    </Tag>
+                  }
+                />
+                {"terminal" in opening && (
+                  <Text style={{ color: colors.warning }}>
+                    请求身份无法核对，可打开终端确认。
+                  </Text>
+                )}
+                <Button
+                  variant="secondary"
+                  size="regular"
+                  full
+                  accessibilityLabel={`查看待处理事项 ${entry.title}`}
+                  disabled={busy}
+                  onPress={() => {
+                    if (JSON.stringify(target) === id) setAttempt((value) => value + 1);
+                    else setTarget(opening);
+                  }}
+                >
+                  {entry.title}
+                </Button>
+              </Card>
+            );
+          })}
+          <Button variant="secondary" size="regular" full disabled={busy} onPress={reload}>
+            刷新待处理事项
+          </Button>
+          {loadFailed && (
+            <RetryRow
+              onRetry={reload}
+              isRetrying={busy}
+              accessibilityLabel="重试读取待处理事项"
+              testID="inbox-retry"
+            />
+          )}
+          <SectionTitle>通知</SectionTitle>
+          <Button
+            size="regular"
+            full
+            loading={!!registration}
+            disabled={busy || !entries}
+            onPress={() => void register()}
+          >
+            登记加密提醒
+          </Button>
+          {pushNotice && (
+            <Callout tone="info" testID="inbox-push-notice">
+              {pushNotice}
+            </Callout>
+          )}
+        </Inset>
+      </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 12 },
-  entry: {
-    backgroundColor: "#fff",
-    borderColor: "#c7ced9",
-    borderRadius: 6,
-    borderWidth: 1,
-    padding: 10,
-  },
+  content: { paddingVertical: 16 },
 });

@@ -24,4 +24,26 @@ export default tseslint.config(
     files: ["apps/{web,mobile}/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
   },
+  {
+    files: ["tooling/**/*.{js,mjs,cjs}"],
+    languageOptions: {
+      globals: {
+        console: "readonly",
+        process: "readonly",
+        URL: "readonly",
+        __dirname: "readonly",
+        __filename: "readonly",
+      },
+    },
+  },
+  {
+    files: ["apps/mobile/*.config.js", "apps/mobile/src/**/*.generated.js"],
+    languageOptions: {
+      globals: {
+        module: "readonly",
+        require: "readonly",
+        __dirname: "readonly",
+      },
+    },
+  },
 );

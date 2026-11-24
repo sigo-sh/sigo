@@ -57,3 +57,16 @@ export {
 export type { CubicBezier, Duration, Spring } from "./motion.js";
 export { tokenColor, tokenLiteral } from "./resolve.js";
 export { renderWebThemeCss } from "./css.js";
+export {
+  MOBILE_MODES,
+  camelToken,
+  renderMobileBorderRadius,
+  renderMobileFontSize,
+  renderMobileMotion,
+  renderMobilePalette,
+  renderMobileShape,
+  renderMobileTailwindColors,
+  renderMobileThemeArtifacts,
+  renderMobileTypeRamp,
+} from "./mobile.js";
+export type { MobileMode, MobileThemeArtifact } from "./mobile.js";

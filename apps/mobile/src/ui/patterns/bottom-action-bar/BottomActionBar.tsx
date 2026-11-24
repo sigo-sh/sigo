@@ -1,0 +1,52 @@
+// 屏底操作栏：hairline 顶边 + home indicator 安全区 + 子项排布。
+// 屏上自己让 home indicator；原生 sheet 内安全区归原生，只留呼吸位。
+import { Children, isValidElement, type ReactNode } from "react";
+import { View, type LayoutChangeEvent } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useSheetScope } from "../../infra/sheet/sheetScope";
+
+type BottomActionBarVariant = "split" | "stack";
+
+const VARIANT_STYLE: Record<BottomActionBarVariant, string> = {
+  split: "flex-row",
+  stack: "",
+};
+
+const BOTTOM_BREATHING = 12;
+
+interface BottomActionBarProps {
+  readonly variant?: BottomActionBarVariant;
+  readonly children: ReactNode;
+  readonly onLayout?: (event: LayoutChangeEvent) => void;
+  readonly className?: string;
+  readonly testID?: string;
+}
+
+export function BottomActionBar({
+  variant = "split",
+  children,
+  onLayout,
+  className,
+  testID,
+}: BottomActionBarProps) {
+  const insets = useSafeAreaInsets();
+  const inSheet = useSheetScope() !== null;
+  const paddingBottom = inSheet ? BOTTOM_BREATHING : insets.bottom + BOTTOM_BREATHING;
+  return (
+    <View
+      testID={testID}
+      className={`gap-2.5 border-t border-hair bg-background px-4 pt-3 ${VARIANT_STYLE[variant]} ${className ?? ""}`}
+      style={{ paddingBottom }}
+      onLayout={onLayout}
+    >
+      {variant === "split"
+        ? Children.toArray(children).map((child, index) => (
+            <View key={isValidElement(child) ? child.key : index} className="flex-1">
+              {child}
+            </View>
+          ))
+        : children}
+    </View>
+  );
+}

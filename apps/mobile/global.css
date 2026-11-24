@@ -1,0 +1,5 @@
+/* NativeWind v4（Tailwind v3）样式入口。色值唯一真相源是 packages/design-tokens，
+   经生成物进入 palette / tailwind colors；这里只写指令，不写任何 token 值。 */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

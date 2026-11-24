@@ -1,6 +1,7 @@
 @import "@fontsource-variable/inter";
 @import "tailwindcss";
 @import "@herdbeat/design-tokens/theme.css";
+@import "tw-animate-css";
 @import "./ui/styles/base.css";
 
 :root {

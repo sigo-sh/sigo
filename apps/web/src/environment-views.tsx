@@ -7,10 +7,13 @@ import {
   AlertDescription,
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  DataTable,
+  EmptyState,
+  ListRow,
+  ListRowGroup,
+  PageHeader,
+  Panel,
+  type DataTableColumn,
 } from "./ui/index.js";
 
 export function DeviceList({
@@ -25,124 +28,122 @@ export function DeviceList({
   onRevoke: (deviceId: string) => void;
 }) {
   return (
-    <Card asChild>
-      <section aria-labelledby="devices-heading">
-        <CardHeader>
-          <CardTitle>
-            <h1 id="devices-heading">Trusted devices</h1>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {failed && (
+    <section aria-label="Trusted devices" className="flex flex-col gap-4">
+      <PageHeader title="Trusted devices" />
+      <Panel flush>
+        {failed && (
+          <div className="p-panel-p">
             <Alert variant="destructive">
               <AlertDescription>Could not revoke access. Try again.</AlertDescription>
             </Alert>
-          )}
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Device fingerprint</th>
-                <th scope="col">Access</th>
-              </tr>
-            </thead>
-            <tbody>
-              {devices.deviceIds.map((deviceId) => (
-                <tr key={deviceId}>
-                  <td>
-                    <code id={`device-${deviceId}`}>{deviceId}</code>
-                  </td>
-                  <td>
-                    {deviceId === devices.currentDeviceId ? (
-                      <Badge color="green">This browser</Badge>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="small"
-                        aria-describedby={`device-${deviceId}`}
-                        disabled={pending}
-                        onClick={() => onRevoke(deviceId)}
-                      >
-                        Revoke access
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </section>
-    </Card>
+          </div>
+        )}
+        <div className="p-panel-p">
+          <ListRowGroup>
+            {devices.deviceIds.map((deviceId) => (
+              <ListRow
+                key={deviceId}
+                title={<code id={`device-${deviceId}`}>{deviceId}</code>}
+                trailing={
+                  deviceId === devices.currentDeviceId ? (
+                    <Badge color="green">This browser</Badge>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="small"
+                      aria-describedby={`device-${deviceId}`}
+                      disabled={pending}
+                      onClick={() => onRevoke(deviceId)}
+                    >
+                      Revoke access
+                    </Button>
+                  )
+                }
+              />
+            ))}
+          </ListRowGroup>
+        </div>
+      </Panel>
+    </section>
   );
 }
 
-export function TerminalList({ directory }: { directory: TerminalDirectory }) {
-  return (
-    <Card asChild>
-      <section aria-labelledby="terminals-heading">
-        <CardHeader>
-          <CardTitle>
-            <h1 id="terminals-heading">Terminals</h1>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {directory.cores.every(({ terminals }) => terminals.length === 0) && (
-            <p>There are no running terminals in this environment.</p>
+type Terminal = TerminalDirectory["cores"][number]["terminals"][number];
+
+const terminalColumns = (
+  environmentId: string,
+  coreId: string,
+): readonly DataTableColumn<Terminal>[] => [
+  {
+    id: "terminal",
+    header: "Terminal",
+    cell: (terminal) => {
+      const title = terminal.name || terminal.title || terminal.address;
+      return terminal.state === "live" ? (
+        <a
+          href={environmentHref(
+            terminalHref({
+              environmentId,
+              coreId,
+              address: terminal.address,
+            }),
           )}
-          {directory.cores.map(({ coreId, terminals }) => (
-            <table key={coreId}>
-              <caption className="core">
+        >
+          {title}
+        </a>
+      ) : (
+        title
+      );
+    },
+  },
+  {
+    id: "address",
+    header: "Address",
+    cell: (terminal) => <code>{terminal.address}</code>,
+  },
+  {
+    id: "state",
+    header: "State",
+    cell: (terminal) =>
+      terminal.state === "live" ? (
+        <Badge color="green">Running</Badge>
+      ) : (
+        <Badge>Finished</Badge>
+      ),
+  },
+];
+
+export function TerminalList({ directory }: { directory: TerminalDirectory }) {
+  const isEmpty = directory.cores.every(({ terminals }) => terminals.length === 0);
+  return (
+    <section aria-label="Terminals" className="flex flex-col gap-4">
+      <PageHeader title="Terminals" />
+      {isEmpty ? (
+        <Panel>
+          <EmptyState>There are no running terminals in this environment.</EmptyState>
+        </Panel>
+      ) : (
+        directory.cores.map(({ coreId, terminals }) => (
+          <Panel
+            key={coreId}
+            title={
+              <>
                 Core <code>{coreId}</code>
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Terminal</th>
-                  <th scope="col">Address</th>
-                  <th scope="col">State</th>
-                </tr>
-              </thead>
-              <tbody>
-                {terminals.map((terminal) => {
-                  const title =
-                    terminal.name || terminal.title || terminal.address;
-                  return (
-                    <tr key={terminal.address}>
-                      <th scope="row">
-                        {terminal.state === "live" ? (
-                          <a
-                            href={environmentHref(
-                              terminalHref({
-                                environmentId: directory.environmentId,
-                                coreId,
-                                address: terminal.address,
-                              }),
-                            )}
-                          >
-                            {title}
-                          </a>
-                        ) : (
-                          title
-                        )}
-                      </th>
-                      <td>
-                        <code>{terminal.address}</code>
-                      </td>
-                      <td>
-                        {terminal.state === "live" ? (
-                          <Badge color="green">Running</Badge>
-                        ) : (
-                          <Badge>Finished</Badge>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          ))}
-        </CardContent>
-      </section>
-    </Card>
+              </>
+            }
+            flush
+          >
+            <DataTable
+              aria-label={`Core ${coreId} terminals`}
+              columns={terminalColumns(directory.environmentId, coreId)}
+              data={terminals}
+              getRowKey={(terminal) => terminal.address}
+              emptyState={<EmptyState>No terminals in this core.</EmptyState>}
+            />
+          </Panel>
+        ))
+      )}
+    </section>
   );
 }

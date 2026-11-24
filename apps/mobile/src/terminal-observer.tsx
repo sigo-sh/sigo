@@ -12,11 +12,9 @@ import {
   AccessibilityInfo,
   AppState,
   BackHandler,
-  Button,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type ViewStyle,
 } from "react-native";
@@ -33,7 +31,9 @@ import {
   sendTerminalCommand,
   takeTerminalControl,
 } from "./environment-api";
+import { useThemeColors } from "./platform/theme/useThemeColors";
 import type { TerminalLink } from "./terminal-link";
+import { Button, Callout, Card, Divider, Input, Inset, Row, Spinner, Tag, useCopy } from "./ui";
 
 interface GridMetrics extends TerminalGrid {
   cellWidth: number;
@@ -141,6 +141,8 @@ export function TerminalObserver({
   const pairingRequired = useEffectEvent(onPairingRequired);
   const readingText = !failed && screenText !== undefined;
   const controlling = status === "observing" && control?.writable;
+  const colors = useThemeColors();
+  const { copy, isCopied } = useCopy();
   const controlLabel =
     control?.owner === "self"
       ? controlling
@@ -149,6 +151,13 @@ export function TerminalObserver({
       : control?.owner === "other"
         ? "另一台设备正在操作"
         : statusLabels.observing;
+  const statusTone = failed
+    ? "destructive"
+    : control?.owner === "other"
+      ? "warning"
+      : controlling
+        ? "success"
+        : "info";
 
   function measureGrid() {
     const frame = bounds.current;
@@ -410,43 +419,93 @@ export function TerminalObserver({
         accessibilityElementsHidden={readingText}
         importantForAccessibility={readingText ? "no-hide-descendants" : "auto"}
       >
-        <View style={styles.toolbar}>
-          <Text accessibilityRole="text">
-            {status === "observing" ? controlLabel : statusLabels[status]}
-          </Text>
-          {failed && <Button title="重新连接" onPress={onRetry} />}
+        <Inset className="gap-0.5 pb-1">
+          <Row
+            size="xs"
+            label="终端"
+            mono={false}
+            value={link.reference.address}
+            trailing={
+              <Button
+                size="small"
+                variant="ghost"
+                leftIcon={isCopied(link.href) ? "checkmark" : "copy-outline"}
+                accessibilityLabel={isCopied(link.href) ? "终端链接已复制" : "复制终端链接"}
+                onPress={() => copy(link.href)}
+              >
+                {isCopied(link.href) ? "已复制" : "复制链接"}
+              </Button>
+            }
+          />
+          <Row
+            size="xs"
+            label="core"
+            mono={false}
+            value={link.reference.coreId}
+            divider
+          />
+        </Inset>
+        <Inset className="flex-row items-center flex-wrap gap-[6px]">
+          {status === "connecting" ? (
+            <View style={styles.statusRow}>
+              <Spinner tone="neutral" accessibilityLabel="正在打开只读终端" />
+              <Text style={{ color: colors.mutedForeground }}>{statusLabels.connecting}</Text>
+            </View>
+          ) : (
+            <Tag tone={statusTone}>
+              {status === "observing" ? controlLabel : statusLabels[status]}
+            </Tag>
+          )}
+          {failed && (
+            <Button size="small" variant="secondary" onPress={onRetry}>
+              重新连接
+            </Button>
+          )}
           <Button
-            title="读取屏幕文字"
+            size="small"
+            variant="secondary"
             disabled={status !== "observing"}
             onPress={() => void readScreen()}
-          />
+          >
+            读取屏幕文字
+          </Button>
           {status === "observing" && (
             <>
               <Button
-                title={scrollHistory ? "平移当前画面" : "滚动终端历史"}
+                size="small"
+                variant="secondary"
                 onPress={() => setScrollHistory((current) => !current)}
-              />
+              >
+                {scrollHistory ? "平移当前画面" : "滚动终端历史"}
+              </Button>
               <Button
-                title={operation === "take" ? "正在接管…" : "接管终端"}
-                disabled={
-                  controlling || !!operation || !control || !preferredGrid
-                }
+                size="small"
+                loading={operation === "take"}
+                disabled={controlling || !!operation || !control || !preferredGrid}
                 onPress={() => void takeControl()}
-              />
-              <Text style={styles.scope}>
+              >
+                {operation === "take" ? "正在接管…" : "接管终端"}
+              </Button>
+              <Text style={[styles.scope, { color: colors.mutedForeground }]}>
                 接管仅限同一 Companion，直连 core 仍可操作。
               </Text>
             </>
           )}
-        </View>
+        </Inset>
         {operationError && (
-          <Text accessibilityRole="alert">{operationError}</Text>
+          <View style={styles.alertRow}>
+            <Callout tone="destructive" alert testID="terminal-operation-error">
+              {operationError}
+            </Callout>
+          </View>
         )}
         {replyUnconfirmed &&
           (status !== "observing" || operation !== "send") && (
-            <Text accessibilityRole="alert">
-              无法确认回复是否送达，请先核对终端画面。
-            </Text>
+            <View style={styles.alertRow}>
+              <Callout tone="warning" alert testID="terminal-reply-unconfirmed">
+                无法确认回复是否送达，请先核对终端画面。
+              </Callout>
+            </View>
           )}
         {!failed && (
           <ScrollView
@@ -484,36 +543,54 @@ export function TerminalObserver({
           </ScrollView>
         )}
         {controlling && (
-          <View style={styles.reply}>
-            <TextInput
-              style={styles.draft}
-              accessibilityLabel="回复草稿"
-              placeholder="回复草稿"
-              multiline
-              submitBehavior="newline"
-              disableFullscreenUI
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={operation !== "send"}
-              value={draft}
-              onChangeText={setDraft}
-            />
-            <Button
-              title={operation === "send" ? "正在发送…" : "发送回复"}
-              disabled={!!operation || !draft}
-              onPress={sendDraft}
-            />
-          </View>
+          <>
+            <Divider />
+            <Card pad="sm" className="flex-row items-center gap-2">
+              <Input
+                style={[
+                  styles.draft,
+                  {
+                    color: colors.foreground,
+                    backgroundColor: colors.fill2,
+                    borderColor: colors.inputWellEdge,
+                  },
+                ]}
+                accessibilityLabel="回复草稿"
+                placeholder="回复草稿"
+                multiline
+                submitBehavior="newline"
+                disableFullscreenUI
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={operation !== "send"}
+                value={draft}
+                onChangeText={setDraft}
+              />
+              <Button
+                size="regular"
+                loading={operation === "send"}
+                disabled={!!operation || !draft}
+                onPress={sendDraft}
+              >
+                {operation === "send" ? "正在发送…" : "发送回复"}
+              </Button>
+            </Card>
+          </>
         )}
       </View>
       {readingText && (
         <View
-          style={[StyleSheet.absoluteFill, styles.textPanel]}
+          style={[StyleSheet.absoluteFill, styles.textPanel, { backgroundColor: colors.background }]}
           accessibilityViewIsModal
         >
-          <Button title="返回终端" onPress={() => setScreenText(undefined)} />
+          <Button size="regular" variant="secondary" onPress={() => setScreenText(undefined)}>
+            返回终端
+          </Button>
+          <Divider />
           <ScrollView contentContainerStyle={styles.textContent}>
-            <Text selectable>{screenText || "屏幕没有文字。"}</Text>
+            <Text selectable style={{ color: colors.foreground }}>
+              {screenText || "屏幕没有文字。"}
+            </Text>
           </ScrollView>
         </View>
       )}
@@ -522,27 +599,19 @@ export function TerminalObserver({
 }
 
 const styles = StyleSheet.create({
-  observer: { flex: 1, backgroundColor: "#f5f7fa" },
-  toolbar: {
-    paddingHorizontal: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-  },
+  observer: { flex: 1 },
+  alertRow: { paddingHorizontal: 16, paddingVertical: 4 },
+  statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   viewport: { backgroundColor: theme.background },
-  scope: { paddingBottom: 4, color: "#38465a" },
-  reply: { padding: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+  scope: { paddingBottom: 4 },
   draft: {
     flex: 1,
-    color: "#172033",
-    backgroundColor: "#fff",
-    borderColor: "#8993a5",
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: 12,
     minHeight: 44,
     maxHeight: 96,
     padding: 8,
   },
-  textPanel: { backgroundColor: "#f5f7fa" },
+  textPanel: { paddingTop: 8 },
   textContent: { padding: 16 },
 });

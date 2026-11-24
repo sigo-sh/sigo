@@ -1,0 +1,254 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test, vi } from "vitest";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  confirm,
+} from "./alert-dialog.js";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "./dialog.js";
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from "./drawer.js";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card.js";
+import { Popover, PopoverContent, PopoverTrigger } from "./popover.js";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "./sheet.js";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "./tooltip.js";
+
+describe("Dialog", () => {
+  test("触发器打开弹窗，Escape 关闭并把焦点还给触发器", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dialog>
+        <DialogTrigger>Open settings</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Settings</DialogTitle>
+          <DialogDescription>Workspace settings</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    const trigger = screen.getByRole("button", { name: "Open settings" });
+
+    await user.click(trigger);
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+
+  test("点遮罩关闭", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dialog>
+        <DialogTrigger>Open</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Confirm</DialogTitle>
+          <DialogDescription>Confirm the change</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
+    expect(overlay).not.toBeNull();
+    fireEvent.pointerDown(overlay as HTMLElement);
+    fireEvent.click(overlay as HTMLElement);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  test("路由变化时自动关闭", async () => {
+    const user = userEvent.setup();
+    render(
+      <Dialog>
+        <DialogTrigger>Open route</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Route dialog</DialogTitle>
+          <DialogDescription>Closes on navigation</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open route" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    window.history.pushState({}, "", "/elsewhere");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    window.history.replaceState({}, "", "/");
+  });
+});
+
+describe("AlertDialog", () => {
+  test("取消关闭、确认回调，聚焦回到触发器", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    render(
+      <AlertDialog onOpenChange={onOpenChange}>
+        <AlertDialogTrigger>Revoke</AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke access?</AlertDialogTitle>
+            <AlertDialogDescription>This device must pair again.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep access</AlertDialogCancel>
+            <AlertDialogAction>Revoke</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>,
+    );
+    const trigger = screen.getByRole("button", { name: "Revoke" });
+    await user.click(trigger);
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Keep access" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect(trigger).toHaveFocus();
+  });
+
+  test("命令式 confirm 返回确认结果", async () => {
+    const user = userEvent.setup();
+    let resolved: boolean | undefined;
+    await act(async () => {
+      void confirm({
+        title: "Revoke access?",
+        content: "The device must pair again.",
+        confirmText: "Revoke",
+        cancelText: "Keep",
+      }).then((value) => {
+        resolved = value;
+      });
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+    await waitFor(() => expect(resolved).toBe(true));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("Sheet", () => {
+  test("打开、Escape 关闭并把焦点还给触发器", async () => {
+    const user = userEvent.setup();
+    render(
+      <Sheet>
+        <SheetTrigger>Open panel</SheetTrigger>
+        <SheetContent>
+          <SheetTitle>Terminal filters</SheetTitle>
+          <SheetDescription>Filter visible terminals</SheetDescription>
+        </SheetContent>
+      </Sheet>,
+    );
+    const trigger = screen.getByRole("button", { name: "Open panel" });
+    await user.click(trigger);
+    expect(await screen.findByRole("dialog", { name: "Terminal filters" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+});
+
+describe("Drawer", () => {
+  test("受控 open 显示内容，关闭后卸载", async () => {
+    const { rerender } = render(
+      <Drawer open>
+        <DrawerContent>
+          <DrawerTitle>Pane actions</DrawerTitle>
+          <DrawerDescription>Actions for the current pane</DrawerDescription>
+          <DrawerClose>Close drawer</DrawerClose>
+        </DrawerContent>
+      </Drawer>,
+    );
+    expect(await screen.findByRole("dialog", { name: "Pane actions" })).toBeInTheDocument();
+
+    rerender(
+      <Drawer open={false}>
+        <DrawerContent>
+          <DrawerTitle>Pane actions</DrawerTitle>
+          <DrawerDescription>Actions for the current pane</DrawerDescription>
+          <DrawerClose>Close drawer</DrawerClose>
+        </DrawerContent>
+      </Drawer>,
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("Popover", () => {
+  test("触发器打开、Escape 关闭", async () => {
+    const user = userEvent.setup();
+    render(
+      <Popover>
+        <PopoverTrigger>Filters</PopoverTrigger>
+        <PopoverContent>
+          <p>Filter options</p>
+        </PopoverContent>
+      </Popover>,
+    );
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    expect(await screen.findByText("Filter options")).toBeVisible();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText("Filter options")).not.toBeInTheDocument());
+  });
+});
+
+describe("Tooltip", () => {
+  test("悬停显示说明，Escape 关闭", async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger>Take control</TooltipTrigger>
+          <TooltipContent>Requests the terminal keyboard</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>,
+    );
+    await user.hover(screen.getByRole("button", { name: "Take control" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Requests the terminal keyboard",
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+  });
+});
+
+describe("HoverCard", () => {
+  test("悬停打开信息卡", async () => {
+    const user = userEvent.setup();
+    render(
+      <HoverCard openDelay={0} closeDelay={0}>
+        <HoverCardTrigger>core-1</HoverCardTrigger>
+        <HoverCardContent>
+          <p>Three running terminals</p>
+        </HoverCardContent>
+      </HoverCard>,
+    );
+    await user.hover(screen.getByText("core-1"));
+    expect(await screen.findByText("Three running terminals")).toBeVisible();
+  });
+});
