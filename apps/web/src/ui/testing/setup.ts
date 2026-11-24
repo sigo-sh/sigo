@@ -39,6 +39,11 @@ Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.setPointerCapture ??= () => undefined;
 Element.prototype.releasePointerCapture ??= () => undefined;
 
+// input-otp 用 elementFromPoint 决定隐藏输入框的聚焦/滚动行为；jsdom 不实现布局。
+if (!document.elementFromPoint) {
+  document.elementFromPoint = () => null;
+}
+
 if (!globalThis.PointerEvent) {
   class TestPointerEvent extends MouseEvent {
     readonly pointerId: number;

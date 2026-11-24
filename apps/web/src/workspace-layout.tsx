@@ -11,7 +11,7 @@ import {
 } from "@herdbeat/layout/contract";
 import type { TerminalDirectory } from "@herdbeat/terminals/contract";
 import { useLayout } from "./layout-api.js";
-import { Button, Input, Label } from "./ui/index.js";
+import { Button, Input, Label, NativeSelect, NativeSelectOption } from "./ui/index.js";
 import { TerminalObserver, terminalControlScope } from "./terminal-observer.js";
 
 type Core = TerminalDirectory["cores"][number];
@@ -33,17 +33,18 @@ export function WorkspaceLayout({
       <div className="workspace-heading">
         <h1 id="workspace-heading">Workspace</h1>
         {directory.cores.length > 1 && (
-          <label>
-            Layout core
-            <select
+          <div className="grid gap-1">
+            <Label htmlFor="layout-core">Layout core</Label>
+            <NativeSelect
+              id="layout-core"
               value={core.coreId}
               onChange={(event) => setCore(event.target.value)}
             >
               {directory.cores.map(({ coreId }) => (
-                <option key={coreId}>{coreId}</option>
+                <NativeSelectOption key={coreId}>{coreId}</NativeSelectOption>
               ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </div>
         )}
       </div>
       <CoreLayout
@@ -162,21 +163,24 @@ function CoreLayout({
       {layout.data && (
         <>
           <form className="layout-form" onSubmit={create}>
-            <label>
-              Terminal for new panes
-              <select
+            <div className="grid gap-1">
+              <Label htmlFor="terminal-for-new-panes">Terminal for new panes</Label>
+              <NativeSelect
+                id="terminal-for-new-panes"
                 value={terminal ?? ""}
                 disabled={!terminal}
                 onChange={(event) => chooseTerminal(event.target.value)}
               >
-                {!terminal && <option value="">No running terminals</option>}
+                {!terminal && (
+                  <NativeSelectOption value="">No running terminals</NativeSelectOption>
+                )}
                 {live.map(({ address, name, title }) => (
-                  <option key={address} value={address}>
+                  <NativeSelectOption key={address} value={address}>
                     {name || title || address} ({address})
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
-            </label>
+              </NativeSelect>
+            </div>
             <div className="grid w-56 gap-1">
               <Label htmlFor="layout-name">Layout name</Label>
               <Input
