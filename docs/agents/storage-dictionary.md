@@ -149,6 +149,8 @@ Cookie（跨会话保留）：
 - `herdbeat.push-key.<registration>` -> 推送 AES-256 密钥。
 - `herdbeat.push-computer.<registration>` -> 登记时的电脑 `{"service":<服务 origin>,"environmentId":…}`；点开提醒时据此经中继连回。旧版 `herdbeat.push-origin.<registration>` 不再读取，需在待处理页重新登记。
 - `herdbeat.last-terminal-link` -> 最近打开的终端链接（`herdbeat://remote?…`），不是秘密但同库保存。
+- `herdbeat.service` -> 用户在登录页选的自定义服务 origin（`account/service-choice.ts`）。切回官方时删除；读回值按 `readRelayOrigin` 校验，不合法时回到官方服务。不是秘密。
+- `<前缀>_cookie`、`<前缀>_session_data` -> expoClient 保存的账号会话 cookie 与缓存（`account/account-client.ts`）。前缀按服务分开（`account/service-storage.ts`）：官方服务 `herdbeat`，其他服务 `herdbeat_<scheme>_<host>[_<port>]`。是凭据；退出登录时 expoClient 清掉。
 
 ## 外部与不覆盖
 

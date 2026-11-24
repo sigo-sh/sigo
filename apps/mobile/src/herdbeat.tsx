@@ -21,9 +21,11 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { serviceOrigin } from "./account/account-client.ts";
 import { AccountHome } from "./account/account-home.tsx";
 import { refusalMessages } from "./account/computer-screen.tsx";
+import { loadServiceChoice } from "./account/service-choice.ts";
+import { ServiceForm } from "./account/service-switch.tsx";
+import { useServiceChoice } from "./account/use-service-choice.ts";
 import type { AccessRefusal } from "./environment/join.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import { InboxScreen } from "./inbox.tsx";
@@ -33,7 +35,14 @@ import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { decodePush } from "./push-notifications.ts";
 import { openTerminalLink, terminalLink, type TerminalLink } from "./terminal-link.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
-import { Button, Callout, FormScrollView, Header, useConfirmDestructive } from "./ui/index.ts";
+import {
+  Button,
+  Callout,
+  Card,
+  FormScrollView,
+  Header,
+  useConfirmDestructive,
+} from "./ui/index.ts";
 
 function TerminalScreen({
   link,
@@ -109,9 +118,12 @@ function MobileScreen() {
     active: AppState.currentState !== "background" && AppState.currentState !== "inactive",
     resume: 0,
   });
+  const colors = useThemeColors();
   const confirmDestructive = useConfirmDestructive();
   const selected = useRef(false);
   const savingLink = useRef(Promise.resolve());
+  const serviceChoice = useServiceChoice();
+  const service = serviceChoice.service;
 
   function selectLink(next: TerminalLink | undefined, viaInbox = false) {
     selected.current = true;
@@ -128,9 +140,9 @@ function MobileScreen() {
       .catch(() => undefined);
   }
 
-  function open(input: string) {
+  function open(input: string, current: URL | undefined = service) {
     // 深链不属于当前服务或不完整时不打开，保持当前页面。
-    const parsed = openTerminalLink(input, serviceOrigin);
+    const parsed = openTerminalLink(input, current);
     if (parsed) selectLink(parsed);
   }
 
@@ -151,14 +163,15 @@ function MobileScreen() {
     const initialPush = getLastNotificationResponse();
     if (initialPush) queuePush(initialPush);
     async function restoreLink() {
-      const url = await Linking.getInitialURL();
+      // 中继链接只接受当前服务；启动时服务选择可能还没读完，这里自己读一次。
+      const [url, chosen] = await Promise.all([Linking.getInitialURL(), loadServiceChoice()]);
       if (!current || selected.current) return;
       if (url && !initialPush) {
-        openIncoming(url);
+        openIncoming(url, chosen);
         return;
       }
       const stored = await getItemAsync(LAST_TERMINAL_LINK);
-      if (current && !selected.current && stored) setLink(openTerminalLink(stored, serviceOrigin));
+      if (current && !selected.current && stored) setLink(openTerminalLink(stored, chosen));
     }
     void restoreLink().catch(() => undefined);
     const appState = AppState.addEventListener("change", (state) => {
@@ -204,7 +217,6 @@ function MobileScreen() {
     };
   }, [foreground.active, pushResponse]);
 
-  const service = serviceOrigin;
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
@@ -284,18 +296,29 @@ function MobileScreen() {
           />
         ) : (
           !link &&
+          serviceChoice.ready &&
           (service ? (
             <AccountHome
+              key={service.origin}
               service={service}
+              onChangeService={serviceChoice.choose}
               onOpenTerminal={(computer, reference) =>
                 selectLink(terminalLink(service, computer.id, reference))
               }
             />
           ) : (
-            <View style={styles.form}>
-              <Callout tone="destructive" alert>
-                这个构建没有配置 Herdbeat 服务地址（EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN）。
-              </Callout>
+            <View style={styles.screen}>
+              <View style={styles.form}>
+                <Card className="gap-3">
+                  <Text
+                    accessibilityRole="header"
+                    style={[styles.heading, { color: colors.foreground }]}
+                  >
+                    连接 Herdbeat 服务
+                  </Text>
+                  <ServiceForm onChoose={serviceChoice.choose} />
+                </Card>
+              </View>
             </View>
           ))
         )}
@@ -325,5 +348,6 @@ const styles = StyleSheet.create({
   alert: { paddingHorizontal: 16, paddingVertical: 8 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   inboxHint: { paddingHorizontal: 16, paddingBottom: 4 },
+  heading: { fontSize: 20, fontWeight: "600" },
   form: { padding: 16, gap: 12 },
 });

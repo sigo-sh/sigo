@@ -2,10 +2,10 @@ import {
   ACCOUNT_AUTH_PATH,
   accountSessionSchema,
   accountTokenSchema,
-  serviceMetadataSchema,
+  checkServiceMetadata,
   SERVICE_METADATA_PATH,
   type AccountSession,
-  type ServiceMetadata,
+  type ServiceCheck,
 } from "@herdbeat/accounts/contract";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
@@ -46,13 +46,22 @@ function authorized(bearer: string, json = false): Record<string, string> {
   };
 }
 
-export async function readServiceMetadata(
-  service: URL,
-  signal?: AbortSignal,
-): Promise<ServiceMetadata> {
-  const response = await request(new URL(SERVICE_METADATA_PATH, service), { signal });
-  if (!response.ok) throw new Error("Service metadata unavailable.");
-  return serviceMetadataSchema.parse(await response.json());
+/** 切换或打开服务时的判定：元数据判定之外，还有连不上一种情况。 */
+export type ServiceProbe = ServiceCheck | { ok: false; reason: "unreachable" };
+
+/** 读 `/.well-known/herdbeat` 判断服务能否用。网络失败、超时都算连不上；调用方取消时照常抛出。 */
+export async function probeService(service: URL, signal?: AbortSignal): Promise<ServiceProbe> {
+  let response: Response;
+  try {
+    response = await request(new URL(SERVICE_METADATA_PATH, service), { signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return { ok: false, reason: "unreachable" };
+  }
+  if (!response.ok) return { ok: false, reason: "not_herdbeat" };
+  const body: unknown = await response.json().catch(() => undefined);
+  // App 不走浏览器 CORS，不检查服务允许的 Web origin。
+  return checkServiceMetadata(service, body);
 }
 
 /** 当前会话的账号；会话失效时返回 null。 */

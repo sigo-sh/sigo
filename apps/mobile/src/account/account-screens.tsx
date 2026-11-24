@@ -19,9 +19,11 @@ import { AccountSessionExpired, readAccountEnvironments } from "./account-api.ts
 import { readBearer } from "./account-client.ts";
 import { DeleteAccountGroup } from "./account-deletion.tsx";
 import { computerStatus } from "./computer-status.ts";
+import { isOfficial } from "./service-choice.ts";
+import { ServiceSwitch } from "./service-switch.tsx";
 
 // 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine。
-// 扫码（HERD-51）、服务器切换（HERD-48）、「先看演示」不在本票。
+// 扫码（HERD-51）、「先看演示」不在本票。
 
 const PROVIDER_LABELS: Record<AccountProvider, string> = {
   github: "GitHub",
@@ -68,6 +70,7 @@ export function WelcomeScreen({
   signInFailed,
   accountDeleted,
   onSignIn,
+  onChangeService,
 }: {
   service: URL;
   providers: AccountProvider[];
@@ -75,9 +78,12 @@ export function WelcomeScreen({
   signInFailed: boolean;
   accountDeleted: boolean;
   onSignIn: (provider: AccountProvider) => void;
+  onChangeService: (service: URL) => void;
 }) {
   const colors = useThemeColors();
-  const apple = Platform.OS === "ios" && providers.includes("apple");
+  // 原生 Apple 登录只对官方服务开放：nonce 由 App 生成，交给别的服务的 identityToken 能被拿去
+  // 官方服务重放（docs/self-host.md）。自建服务的 Apple 登录走浏览器流程，另行支持。
+  const apple = Platform.OS === "ios" && providers.includes("apple") && isOfficial(service);
   const browserProviders = providers.filter((provider) => provider !== "apple");
   return (
     <FormScrollView contentContainerClassName="p-6 gap-10">
@@ -113,7 +119,7 @@ export function WelcomeScreen({
             登录没有完成，请重试。
           </Callout>
         )}
-        <Text style={[styles.server, { color: colors.text3 }]}>服务器 · {service.host}</Text>
+        <ServiceSwitch service={service} onChange={onChangeService} />
       </View>
     </FormScrollView>
   );
@@ -271,7 +277,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 34, lineHeight: 40, fontWeight: "700" },
   lead: { fontSize: 15, lineHeight: 21 },
   actions: { gap: 10, marginTop: 32 },
-  server: { textAlign: "center", fontSize: 13 },
   appleButton: { height: 52, width: "100%" },
   disabled: { opacity: 0.5 },
   empty: { gap: 16 },

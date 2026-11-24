@@ -18,8 +18,8 @@ description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HT
 
 | 面               | 事实                                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web              | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`，**无构建期环境变量**；服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                                                                                                                        |
-| Web 入口         | `index.html` 用绝对路径 `/assets/…` ⇒ 必须部署在 origin 根路径，不能挂子目录                                                                                                                                                                                                                                                                                                                   |
+| Web              | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_HERDBEAT_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                        |
+| Web 入口         | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_HERDBEAT_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                        |
 | 路由             | 状态全在 query/hash（`?service=`、`?remote=<环境 id>`、`?view=devices`、登录交接的 `#handoff=`），没有 history 路由 ⇒ 不需要 SPA 深链重写                                                                                                                                                                                                                                                      |
 | Relay            | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false`                                                                                                                                                                                                                                      |
 | DO               | 绑定 `ENVIRONMENT_RELAY` → `EnvironmentRelay`（每环境一个），迁移 `v1` 建 `AccountRelay`、`v2` 删它并建 `EnvironmentRelay`；只在 DO 存储里记上次在线时间                                                                                                                                                                                                                                       |
@@ -226,6 +226,20 @@ pnpm --filter @herdbeat/relay-worker exec wrangler rollback <version-id> -m "回
 - 回退后再跑一次上面的 curl 矩阵和 `wrangler versions view <version-id>`，核对 `HERDBEAT_WEB_ORIGIN` 是否随版本变化；secret 不随版本回退。
 - 删除 Worker 不会自动清空 DO 存储；彻底下线前按 Cloudflare 侧实际保留策略处理（未验证）。
 - 回退到 HERD-40 之前的版本会恢复已删除的发现路由，但它依赖已删除的共享发现密钥，跨网浏览器无法使用；只能前滚。
+
+## 自建一体包（Deploy to Cloudflare）
+
+给自建者的同一个 Worker，事实源 [docs/self-host.md](../../../docs/self-host.md)。按钮要求仓库自包含，所以 `apps/relay/scripts/pack-self-host.ts` 产出一体包，`.github/workflows/self-host.yml` 推到 `self-host` 分支，按钮指向该分支。本地核验：
+
+```sh
+pnpm turbo run build --filter @herdbeat/relay-worker
+OUT=$(mktemp -d)/self-host
+pnpm --filter @herdbeat/relay-worker pack:self-host "$OUT"
+(cd "$OUT" && "$OLDPWD/apps/relay/node_modules/.bin/wrangler" deploy --dry-run --outdir "$(mktemp -d)")
+pnpm exec vitest run --project relay apps/relay/test/self-host-pack.test.ts
+```
+
+判据：dry-run 打印 `env.ENVIRONMENT_RELAY (EnvironmentRelay)`、`env.DB (herdbeat)` 与两个空字符串 var，`Total Upload` 只有一个模块（迁移 SQL 不进 Worker）。在包目录写临时 `.dev.vars`（`chmod 600`，用完删除）后 `wrangler d1 migrations apply DB --local && wrangler dev --var HERDBEAT_SERVICE_ORIGIN:http://127.0.0.1:<端口> --var HERDBEAT_WEB_ORIGIN:<Web>`，`/.well-known/herdbeat` 应返回配置的登录方式且 `web` 等于 Web origin；不带 `--var` 时应 404。按钮部署、分支发布工作流和真实 OAuth 都需要真实账号，未授权时标未验证。
 
 ## 缺失的外部前置（当前仓库无法自证）
 

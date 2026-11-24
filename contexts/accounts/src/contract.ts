@@ -22,13 +22,54 @@ export const serviceMetadataSchema: z.ZodObject<{
   version: z.ZodNumber;
   providers: z.ZodArray<typeof accountProviderSchema>;
   jwks: z.ZodURL;
+  web: z.ZodURL;
 }> = z.object({
   service: z.literal("herdbeat"),
   version: z.number().int().positive(),
   providers: z.array(accountProviderSchema),
   jwks: z.url(),
+  /** 服务允许登录的 Web origin（HERDBEAT_WEB_ORIGIN）：CORS 与设备码确认页都只认它。 */
+  web: z.url(),
 });
 export type ServiceMetadata = z.infer<typeof serviceMetadataSchema>;
+
+/** 切换服务时 `/.well-known/herdbeat` 的判定结果；失败原因由各端翻成提示文案。 */
+export type ServiceCheck =
+  | { ok: true; metadata: ServiceMetadata }
+  /** 不是 Herdbeat 服务（404、网页、其他 JSON）。 */
+  | { ok: false; reason: "not_herdbeat" }
+  /** 服务比客户端新，元数据版本不认识。 */
+  | { ok: false; reason: "unsupported_version" }
+  /** 服务声明的 origin（HERDBEAT_SERVICE_ORIGIN）与填的地址不同：电脑验签和登录回调都会失败。 */
+  | { ok: false; reason: "origin_mismatch"; declared: string }
+  /** 服务只允许另一个 Web 登录（HERDBEAT_WEB_ORIGIN）。 */
+  | { ok: false; reason: "web_not_allowed"; web: string }
+  /** 服务没配置任何登录方式（缺 OAuth 凭据）。 */
+  | { ok: false; reason: "no_providers" };
+
+/**
+ * 判断 `service` 的元数据能否切换过去。`webOrigin` 是当前网页的 origin；手机、桌面不走 CORS，不传。
+ * 元数据是外部输入，这里同时做 schema 校验。
+ */
+export function checkServiceMetadata(
+  service: URL,
+  body: unknown,
+  webOrigin?: string,
+): ServiceCheck {
+  const version = z.object({ service: z.literal("herdbeat"), version: z.number() }).safeParse(body);
+  if (!version.success) return { ok: false, reason: "not_herdbeat" };
+  if (version.data.version > SERVICE_METADATA_VERSION)
+    return { ok: false, reason: "unsupported_version" };
+  const parsed = serviceMetadataSchema.safeParse(body);
+  if (!parsed.success) return { ok: false, reason: "not_herdbeat" };
+  const metadata = parsed.data;
+  const declared = new URL(metadata.jwks).origin;
+  if (declared !== service.origin) return { ok: false, reason: "origin_mismatch", declared };
+  if (webOrigin !== undefined && new URL(metadata.web).origin !== webOrigin)
+    return { ok: false, reason: "web_not_allowed", web: new URL(metadata.web).origin };
+  if (metadata.providers.length === 0) return { ok: false, reason: "no_providers" };
+  return { ok: true, metadata };
+}
 
 /** `GET /api/auth/get-session` 中客户端用到的部分；未登录或会话过期时服务返回 null。 */
 export const accountSessionSchema: z.ZodNullable<

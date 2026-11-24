@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { Button, Callout, FormScrollView, LoadingPanel } from "../ui/index.ts";
 import { ComputersScreen, WelcomeScreen, type Computer } from "./account-screens.tsx";
 import { ComputerScreen } from "./computer-screen.tsx";
+import { serviceProblemText, ServiceSwitch } from "./service-switch.tsx";
 import { useAccount } from "./use-account.ts";
 
 /**
@@ -13,21 +14,29 @@ import { useAccount } from "./use-account.ts";
 export function AccountHome({
   service,
   onOpenTerminal,
+  onChangeService,
 }: {
   service: URL;
   onOpenTerminal: (computer: Computer, reference: TerminalReference) => void;
+  onChangeService: (service: URL) => void;
 }) {
   const account = useAccount(service);
   const [computer, setComputer] = useState<Computer>();
 
   const { state } = account;
   if (state.kind === "loading") return <LoadingPanel label="正在读取账号" />;
-  if (state.kind === "unreachable")
+  if (state.kind === "unavailable")
     return (
       <FormScrollView contentContainerClassName="p-4 gap-3">
-        <Callout tone="destructive" alert action={{ label: "重试", onPress: account.reload }}>
-          连不上服务器 {service.host}，请检查网络后重试。
+        <Callout
+          tone="destructive"
+          alert
+          testID="service-unavailable"
+          action={{ label: "重试", onPress: account.reload }}
+        >
+          {service.host}：{serviceProblemText(state.problem)}
         </Callout>
+        <ServiceSwitch service={service} onChange={onChangeService} />
       </FormScrollView>
     );
   if (state.kind === "signed_out")
@@ -39,6 +48,7 @@ export function AccountHome({
         signInFailed={account.signInFailed}
         accountDeleted={account.accountDeleted}
         onSignIn={(provider) => void account.signIn(provider)}
+        onChangeService={onChangeService}
       />
     );
   if (computer)

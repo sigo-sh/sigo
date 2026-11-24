@@ -5,16 +5,17 @@ import {
   authErrorSchema,
   DEVICE_USER_CODE_PARAM,
   deviceReviewSchema,
+  checkServiceMetadata,
   normalizeUserCode,
   readWebHandoff,
-  serviceMetadataSchema,
+  SERVICE_METADATA_PATH,
   STALE_SESSION_CODE,
   APPLE_REVOKE_FAILED_CODE,
   WEB_SIGN_IN_PATH,
   type AccountProvider,
   type AccountSession,
   type DeviceReview,
-  type ServiceMetadata,
+  type ServiceCheck,
 } from "@herdbeat/accounts/contract";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
@@ -120,13 +121,27 @@ export function signInHref(service: URL, provider: AccountProvider) {
   return new URL(`${WEB_SIGN_IN_PATH}/${provider}`, service).href;
 }
 
-export async function readServiceMetadata(
-  service: URL,
-  signal?: AbortSignal,
-): Promise<ServiceMetadata> {
-  const response = await request(new URL("/.well-known/herdbeat", service), { signal });
-  if (!response.ok) throw new Error("Service metadata unavailable.");
-  return serviceMetadataSchema.parse(await response.json());
+/** 切换或打开服务时的判定：在元数据判定之外，还有填错格式和连不上两种情况。 */
+export type ServiceProbe =
+  | ServiceCheck
+  | { ok: false; reason: "invalid_address" }
+  | { ok: false; reason: "unreachable" };
+
+/**
+ * 读 `/.well-known/herdbeat` 判断服务能否给本网页用。网络失败（含 CORS、重定向、超时）都算连不上；
+ * 调用方取消时照常抛出。
+ */
+export async function probeService(service: URL, signal?: AbortSignal): Promise<ServiceProbe> {
+  let response: Response;
+  try {
+    response = await request(new URL(SERVICE_METADATA_PATH, service), { signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return { ok: false, reason: "unreachable" };
+  }
+  if (!response.ok) return { ok: false, reason: "not_herdbeat" };
+  const body: unknown = await response.json().catch(() => undefined);
+  return checkServiceMetadata(service, body, window.location.origin);
 }
 
 /** 用一次性 token 换 Bearer 会话 token；token 失效或已用过时返回 undefined。 */

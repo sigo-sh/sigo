@@ -2,13 +2,15 @@ import type { AccountProvider } from "@herdbeat/accounts/contract";
 import { useEffect, useState } from "react";
 
 import { forgetRelayConnections } from "../environment/relay.ts";
-import { readAccountSession, readServiceMetadata } from "./account-api.ts";
+import { probeService, readAccountSession, type ServiceProbe } from "./account-api.ts";
 import { deleteAccount, readBearer, signIn, signInWithApple, signOut } from "./account-client.ts";
+
+export type ServiceProblem = Extract<ServiceProbe, { ok: false }>;
 
 export type AccountState =
   | { kind: "loading" }
-  /** 连不上账号服务。 */
-  | { kind: "unreachable" }
+  /** 连不上账号服务，或服务配错（不是 Herdbeat、地址不一致、没有登录方式）。 */
+  | { kind: "unavailable"; problem: ServiceProblem }
   | { kind: "signed_out"; providers: AccountProvider[] }
   | { kind: "signed_in"; name: string; email: string };
 
@@ -18,8 +20,9 @@ async function readAccountState(service: URL, signal: AbortSignal): Promise<Acco
     const session = await readAccountSession(service, bearer, signal);
     if (session) return { kind: "signed_in", name: session.user.name, email: session.user.email };
   }
-  const { providers } = await readServiceMetadata(service, signal);
-  return { kind: "signed_out", providers };
+  const probe = await probeService(service, signal);
+  if (!probe.ok) return { kind: "unavailable", problem: probe };
+  return { kind: "signed_out", providers: probe.metadata.providers };
 }
 
 /** 本机的账号会话：读取、登录（系统浏览器）、退出。 */
@@ -37,7 +40,8 @@ export function useAccount(service: URL) {
         if (!controller.signal.aborted) setState(next);
       },
       () => {
-        if (!controller.signal.aborted) setState({ kind: "unreachable" });
+        if (!controller.signal.aborted)
+          setState({ kind: "unavailable", problem: { ok: false, reason: "unreachable" } });
       },
     );
     return () => controller.abort();

@@ -14,6 +14,7 @@ import { DeviceList, NewDeviceNotices } from "./device-views.tsx";
 import { TerminalList } from "./environment-views.tsx";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
+import { officialService, serviceHome } from "./service-choice.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import {
   Alert,
@@ -319,6 +320,9 @@ function MissingService() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root.");
+// 没带服务参数时去官方服务的账号首页（构建时配置了官方服务才有）。
+const missingService = !desktopWorkbench && !remoteEnvironment && !serviceOrigin;
+if (missingService && officialService) window.location.replace(serviceHome(officialService));
 
 createRoot(root).render(
   <QueryClientProvider client={new QueryClient()}>
@@ -326,7 +330,7 @@ createRoot(root).render(
       <App />
     ) : serviceOrigin ? (
       <AccountApp service={serviceOrigin} />
-    ) : (
+    ) : officialService ? null : (
       <MissingService />
     )}
   </QueryClientProvider>,
