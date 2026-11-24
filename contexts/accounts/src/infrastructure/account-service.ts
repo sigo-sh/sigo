@@ -1,3 +1,4 @@
+import { electron } from "@better-auth/electron";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins/bearer";
@@ -11,6 +12,11 @@ import { z } from "zod";
 import {
   ACCOUNT_AUTH_PATH,
   accountProviderSchema,
+  DESKTOP_CALLBACK_URL,
+  DESKTOP_CLIENT_ID,
+  DESKTOP_HANDOFF_PATH,
+  DESKTOP_SIGN_IN_PATH,
+  desktopSignInParamSchema,
   DEVICE_CLIENT_ID,
   SERVICE_METADATA_PATH,
   SERVICE_METADATA_VERSION,
@@ -58,6 +64,10 @@ export interface AccountLifecycle {
    */
   beforeDeleteAccount?(accountId: string): Promise<void>;
 }
+
+/** electron 插件把授权码写在服务域 cookie `${前缀}.${client_id}` 里，交接页读出后深链交给桌面。 */
+const DESKTOP_COOKIE_PREFIX = "herdbeat";
+const DESKTOP_CODE_COOKIE = `${DESKTOP_COOKIE_PREFIX}.${DESKTOP_CLIENT_ID}`;
 
 /** 账号 JWT 有效期。中继用 JWKS 本地验签，期内无法撤销，所以保持短。 */
 const ACCOUNT_JWT_TTL = "15m";
@@ -140,6 +150,8 @@ function createAuth(
     },
     plugins: [
       bearer(),
+      // 桌面：系统浏览器登录后，插件在回调时签一次性授权码（5 分钟），桌面主进程凭 PKCE verifier 换会话。
+      electron({ clientID: DESKTOP_CLIENT_ID, cookiePrefix: DESKTOP_COOKIE_PREFIX }),
       jwt({
         schema: { jwks: { modelName: "signingKeys" } },
         jwt: {
@@ -194,6 +206,9 @@ export function createAccountService(
       if (pathname.startsWith(WEB_SIGN_IN_PATH + "/"))
         return startWebSignIn(auth, request, pathname.slice(WEB_SIGN_IN_PATH.length + 1));
       if (pathname === WEB_HANDOFF_PATH) return completeWebSignIn(auth, request, config);
+      if (pathname.startsWith(DESKTOP_SIGN_IN_PATH + "/"))
+        return startDesktopSignIn(auth, request, pathname.slice(DESKTOP_SIGN_IN_PATH.length + 1));
+      if (pathname === DESKTOP_HANDOFF_PATH) return completeDesktopSignIn(auth, request);
       if (pathname.startsWith(ACCOUNT_AUTH_PATH + "/"))
         return handleAuth(auth, request, config, () => removeOrphanAccounts(db, created));
     },
@@ -230,23 +245,54 @@ const signInResponseSchema = z.object({ url: z.url() });
  * Web 顶层跳到这里，服务在自己的域上写 OAuth state cookie，再跳去第三方授权页。
  * 内部转成 better-auth 的 POST /sign-in/social 并经 handler 处理，这样仍受按 IP 的登录限流约束。
  */
-async function startWebSignIn(auth: Auth, request: Request, provider: string) {
+function startWebSignIn(auth: Auth, request: Request, provider: string) {
+  return startSignIn(auth, request, provider, WEB_HANDOFF_PATH);
+}
+
+/**
+ * 桌面在系统浏览器里打开这里。state 与 code_challenge 原样交给 electron 插件：它在服务域记下这次请求，
+ * 回调建立会话后签出授权码，交接页再深链回桌面。
+ */
+function startDesktopSignIn(auth: Auth, request: Request, provider: string) {
+  const query = new URL(request.url).searchParams;
+  const state = desktopSignInParamSchema.safeParse(query.get("state"));
+  const challenge = desktopSignInParamSchema.safeParse(query.get("code_challenge"));
+  if (!state.success || !challenge.success)
+    return Promise.resolve(new Response(null, { status: 404 }));
+  const electronQuery = new URLSearchParams({
+    client_id: DESKTOP_CLIENT_ID,
+    state: state.data,
+    code_challenge: challenge.data,
+  });
+  return startSignIn(auth, request, provider, DESKTOP_HANDOFF_PATH, electronQuery);
+}
+
+async function startSignIn(
+  auth: Auth,
+  request: Request,
+  provider: string,
+  handoffPath: string,
+  query?: URLSearchParams,
+) {
   const parsed = accountProviderSchema.safeParse(provider);
   if (request.method !== "GET" || !parsed.success) return new Response(null, { status: 404 });
   const headers = new Headers({ "Content-Type": "application/json" });
   const ip = request.headers.get("cf-connecting-ip");
   if (ip) headers.set("cf-connecting-ip", ip);
   const response = await auth.handler(
-    new Request(new URL(ACCOUNT_AUTH_PATH + "/sign-in/social", request.url), {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        provider: parsed.data,
-        callbackURL: WEB_HANDOFF_PATH,
-        errorCallbackURL: WEB_HANDOFF_PATH,
-        disableRedirect: true,
-      }),
-    }),
+    new Request(
+      new URL(`${ACCOUNT_AUTH_PATH}/sign-in/social${query ? `?${query}` : ""}`, request.url),
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          provider: parsed.data,
+          callbackURL: handoffPath,
+          errorCallbackURL: handoffPath,
+          disableRedirect: true,
+        }),
+      },
+    ),
   );
   if (!response.ok) return new Response(null, { status: response.status === 429 ? 429 : 404 });
   const body = signInResponseSchema.safeParse(await response.json());
@@ -266,11 +312,7 @@ async function completeWebSignIn(auth: Auth, request: Request, config: AccountSe
   const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   const context = await auth.$context;
   // 清掉服务域上的会话与 OAuth state cookie：成功时会话已交给 Web，失败时也不留残余。
-  for (const cookie of [context.authCookies.sessionToken, context.createAuthCookie("state")])
-    headers.append(
-      "Set-Cookie",
-      `${cookie.name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${cookie.attributes.secure ? "; Secure" : ""}`,
-    );
+  expireCookies(headers, [context.authCookies.sessionToken, context.createAuthCookie("state")]);
   const failed = new URL(request.url).searchParams.has("error");
   const session = failed ? null : await auth.api.getSession({ headers: request.headers });
   if (session) {
@@ -280,6 +322,61 @@ async function completeWebSignIn(auth: Auth, request: Request, config: AccountSe
     target.hash = "error=sign_in_failed";
   }
   headers.set("Location", target.href);
+  return new Response(null, { status: 302, headers });
+}
+
+/** 清掉服务域上的 cookie（Max-Age=0）：交接完成后浏览器里不留会话和中间状态。 */
+function expireCookies(
+  headers: Headers,
+  cookies: { name: string; attributes: { secure?: boolean | undefined } }[],
+  httpOnly = true,
+) {
+  for (const cookie of cookies)
+    headers.append(
+      "Set-Cookie",
+      `${cookie.name}=; Path=/; Max-Age=0;${httpOnly ? " HttpOnly;" : ""} SameSite=Lax${cookie.attributes.secure ? "; Secure" : ""}`,
+    );
+}
+
+function readCookie(request: Request, name: string) {
+  for (const pair of (request.headers.get("cookie") ?? "").split(";")) {
+    const at = pair.indexOf("=");
+    if (at > 0 && pair.slice(0, at).trim() === name) return pair.slice(at + 1).trim();
+  }
+}
+
+/** 插件写的授权码是带填充、经 URL 编码的 base64url；深链里放去掉填充的形式。 */
+function readDesktopCode(request: Request) {
+  const raw = readCookie(request, DESKTOP_CODE_COOKIE);
+  if (!raw || !/^[A-Za-z0-9_-]{16,1024}(%3D){0,2}$/.test(raw)) return;
+  return raw.replace(/(%3D)+$/, "");
+}
+
+/**
+ * OAuth 回调后落到这里：electron 插件已在服务域写下授权码 cookie（JSON{identifier,state} 的 base64url），
+ * 原样放进深链片段交给桌面，并清掉服务域上的会话与中间 cookie。来源会话行保留到桌面兑换，
+ * 插件兑换时要求它仍然有效；浏览器里已没有它的 cookie。落点固定为桌面回调地址。
+ */
+async function completeDesktopSignIn(auth: Auth, request: Request) {
+  const context = await auth.$context;
+  const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+  expireCookies(headers, [
+    context.authCookies.sessionToken,
+    context.createAuthCookie("state"),
+    context.createAuthCookie("transfer_token"),
+  ]);
+  expireCookies(
+    headers,
+    [{ name: DESKTOP_CODE_COOKIE, attributes: context.authCookies.sessionToken.attributes }],
+    false,
+  );
+  const code = new URL(request.url).searchParams.has("error")
+    ? undefined
+    : readDesktopCode(request);
+  headers.set(
+    "Location",
+    `${DESKTOP_CALLBACK_URL}#${code ? `token=${code}` : "error=sign_in_failed"}`,
+  );
   return new Response(null, { status: 302, headers });
 }
 

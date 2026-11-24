@@ -1,27 +1,19 @@
-import { createServer } from "node:http";
 import { homedir, hostname } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { isAbsolute, join } from "node:path";
 
 import { Access } from "@herdbeat/access/server";
 import { formatUserCode } from "@herdbeat/accounts/contract";
 import {
   checkAccountLink,
-  CoreSessions,
-  loadAccountLink,
   loadEnvironmentId,
   loadRelayIdentity,
   loginEnvironment,
-  runRelayConnector,
   type AccountLinkState,
   type LoginOutcome,
 } from "@herdbeat/environment/server";
-import { Notifications } from "@herdbeat/notifications/server";
 import { readRelayOrigin } from "@herdbeat/relay/contract";
-import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
-import sirv from "sirv";
 
-import { handleApi } from "./http.ts";
+import { startCompanion, unlinkedNotice } from "./daemon.ts";
 
 const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
 function relayLinkSettings() {
@@ -32,20 +24,13 @@ function relayLinkSettings() {
   return { relay, web };
 }
 
-/**
- * 中继地址：显式的 HERDBEAT_RELAY_ORIGIN 优先，否则用 `herdbeat login` 挂上的服务（中继与账号服务同一个 Worker）。
- * 都没有时不连中继，只在本机提供服务。
- */
-function relayOrigin(): URL | undefined {
+/** 显式的 HERDBEAT_RELAY_ORIGIN；不设时 Companion 用账号链接的服务。 */
+function configuredRelayOrigin(): URL | undefined {
   const configured = process.env.HERDBEAT_RELAY_ORIGIN;
-  if (configured) {
-    const relay = readRelayOrigin(configured);
-    if (!relay)
-      throw new Error("HERDBEAT_RELAY_ORIGIN must be an HTTPS origin or http://127.0.0.1.");
-    return relay;
-  }
-  const link = loadAccountLink(stateDirectory);
-  return link && readRelayOrigin(link.service);
+  if (!configured) return;
+  const relay = readRelayOrigin(configured);
+  if (!relay) throw new Error("HERDBEAT_RELAY_ORIGIN must be an HTTPS origin or http://127.0.0.1.");
+  return relay;
 }
 
 /** `herdbeat login` 的结果文案；成功返回 0，其余都让进程以 1 退出。 */
@@ -70,14 +55,6 @@ function reportLogin(outcome: LoginOutcome): number {
       console.error("这台电脑已经挂在另一个账号上，没有改挂到 " + outcome.account.name + "。");
       return 1;
   }
-}
-
-/** 「账号已解除」提示：云端不再为任何设备签凭据，环境上已信任的设备由用户自己决定去留。 */
-function unlinkedNotice(service: string, trustedDevices: number) {
-  return [
-    `账号已解除：这台电脑已不在 ${service} 的账号里，账号不会再为任何设备签发访问凭据。`,
-    `已信任的 ${trustedDevices} 台设备仍能访问这台电脑；不再需要时在设备列表里撤销，或运行 herdbeat login 挂到新账号。`,
-  ].join("\n");
 }
 
 /** `herdbeat status` 的文案；无法确认链接时返回 1。 */
@@ -152,119 +129,39 @@ if (command === "login") {
     !additionalSockets.every((path): path is string => typeof path === "string" && isAbsolute(path))
   )
     throw new Error("HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.");
-  const coreSessions = new CoreSessions([socketPath, ...additionalSockets]);
 
   const port = Number(process.env.HERDBEAT_PORT ?? 8787);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new Error("Invalid HERDBEAT_PORT.");
   const configuredOrigin = process.env.HERDBEAT_ORIGIN;
-  const loopbackOrigin = new URL(`http://127.0.0.1:${port}`);
-  let origin = configuredOrigin ? new URL(configuredOrigin) : loopbackOrigin;
+  const origin = configuredOrigin ? new URL(configuredOrigin) : undefined;
   if (
-    (origin.protocol !== "https:" && origin.origin !== loopbackOrigin.origin) ||
-    origin.pathname !== "/" ||
-    origin.search ||
-    origin.hash ||
-    origin.username ||
-    origin.password
+    origin &&
+    ((origin.protocol !== "https:" && origin.origin !== `http://127.0.0.1:${port}`) ||
+      origin.pathname !== "/" ||
+      origin.search ||
+      origin.hash ||
+      origin.username ||
+      origin.password)
   ) {
     throw new Error("HERDBEAT_ORIGIN must be an HTTPS origin or the loopback listener origin.");
   }
-
-  const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
-  const serveAssets = sirv(assets, { etag: true });
-  const access = new Access(stateDirectory);
-  const environmentId = loadEnvironmentId(stateDirectory);
-  const notifications = new Notifications(
+  const relayOrigin = configuredRelayOrigin();
+  const companion = await startCompanion({
     stateDirectory,
-    process.env.HERDBEAT_EXPO_PUSH_ORIGIN,
-    process.env.HERDBEAT_EXPO_ACCESS_TOKEN,
-  );
-  const terminalControl = new TerminalControl(coreSessions, environmentId);
-  const pendingApi = new Set<Promise<void>>();
-  const server = createServer(
-    { requestTimeout: 10_000, headersTimeout: 5_000 },
-    (request, response) => {
-      response.setHeader("X-Content-Type-Options", "nosniff");
-      response.setHeader("Referrer-Policy", "no-referrer");
-      response.setHeader(
-        "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-      );
-      if (request.headers.host !== origin.host) {
-        response.writeHead(421).end();
-        return;
-      }
-      if (request.url?.startsWith("/api/")) {
-        const handled = handleApi(request, response, {
-          access,
-          notifications,
-          coreSessions,
-          terminalControl,
-          environmentId,
-          origin,
-        }).catch((error: unknown) => {
-          console.error(error);
-          if (!response.headersSent) response.writeHead(500);
-          response.end();
-        });
-        pendingApi.add(handled);
-        void handled.then(() => pendingApi.delete(handled));
-        return;
-      }
-      if (request.method === "GET" || request.method === "HEAD") {
-        serveAssets(request, response, () => {
-          response.writeHead(404).end();
-        });
-        return;
-      }
-      response.writeHead(405, { Allow: "GET, HEAD" }).end();
-    },
-  );
-  const shutdown = new AbortController();
-  const notifying = notifications.run(
-    (signal) => readInbox(coreSessions, environmentId, signal),
-    () => access.trustedDeviceIds(),
-    shutdown.signal,
-  );
-  server.listen(port, "127.0.0.1", () => {
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Missing TCP listener.");
-    if (!configuredOrigin) origin = new URL(`http://127.0.0.1:${address.port}`);
-    console.log(`Listening at ${origin.origin}`);
-    void announceUnlinked().catch((error: unknown) => console.error(error));
-    const relay = relayOrigin();
-    if (relay) void startRelay(relay, address.port).catch((error: unknown) => console.error(error));
-  });
-  /** 启动时确认账号链接；已解除时在本机提示一次。 */
-  async function announceUnlinked() {
-    const state = await checkAccountLink(stateDirectory, { signal: shutdown.signal });
-    if (state.kind === "unlinked")
-      console.log(unlinkedNotice(state.link.service, access.trustedDeviceIds().length));
-  }
-  async function startRelay(relay: URL, localPort: number) {
-    const identity = await loadRelayIdentity(stateDirectory);
-    await runRelayConnector(
-      {
-        relay,
-        environmentId,
-        identity,
-        local: { port: localPort, origin },
-      },
-      shutdown.signal,
-    );
-  }
-  server.once("close", () => {
-    // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
-    void Promise.allSettled([...pendingApi, notifying]).then(() => {
-      notifications.close();
-      access.close();
-    });
+    coreSockets: [socketPath, ...additionalSockets],
+    port,
+    ...(origin && { origin }),
+    ...(relayOrigin && { relayOrigin }),
+    ...(process.env.HERDBEAT_EXPO_PUSH_ORIGIN && {
+      pushOrigin: process.env.HERDBEAT_EXPO_PUSH_ORIGIN,
+    }),
+    ...(process.env.HERDBEAT_EXPO_ACCESS_TOKEN && {
+      pushAccessToken: process.env.HERDBEAT_EXPO_ACCESS_TOKEN,
+    }),
   });
   function stop() {
-    shutdown.abort();
-    server.close();
-    server.closeAllConnections();
+    void companion.stop();
   }
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);

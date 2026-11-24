@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 
 import { serviceOrigin } from "./account-api.ts";
 import { AccountApp } from "./account-pages.tsx";
+import { DesktopAccount } from "./desktop-account.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { DeviceList, TerminalList } from "./environment-views.tsx";
 import { ConfirmEnvironmentKey, RelayDirectory } from "./relay-directory.tsx";
@@ -131,6 +132,7 @@ function App() {
           result?.kind === "directory" && target.kind === "directory" ? "workbench" : undefined
         }
       >
+        {desktopWorkbench && <DesktopAccount />}
         {desktopWorkbench && (
           <p>Closing this window keeps terminals running. Reopen Herdbeat to find them.</p>
         )}

@@ -1,0 +1,191 @@
+import { createServer } from "node:http";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { Access } from "@herdbeat/access/server";
+import {
+  checkAccountLink,
+  CoreSessions,
+  loadAccountLink,
+  loadEnvironmentId,
+  loadRelayIdentity,
+  runRelayConnector,
+} from "@herdbeat/environment/server";
+import { Notifications } from "@herdbeat/notifications/server";
+import { readRelayOrigin } from "@herdbeat/relay/contract";
+import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
+import sirv from "sirv";
+
+import { handleApi } from "./http.ts";
+
+export interface CompanionOptions {
+  stateDirectory: string;
+  /** 固定的 core socket 列表，或每次连接前重新发现（桌面托管时）。 */
+  coreSockets: ConstructorParameters<typeof CoreSessions>[0];
+  /** 本机监听端口；0 由系统分配。 */
+  port: number;
+  /** 对外 origin（HTTPS 反代）；不设时用本机回环监听地址。 */
+  origin?: URL;
+  /** 显式中继地址；不设时用 `herdbeat login` 或桌面登录挂上的服务。 */
+  relayOrigin?: URL;
+  /** Expo 推送网关配置，原样交给 Notifications。 */
+  pushOrigin?: string;
+  pushAccessToken?: string;
+}
+
+export interface Companion {
+  /** 实际监听端口。 */
+  port: number;
+  /**
+   * 账号链接变化后（例如桌面登录完成）重新确定中继地址：断开当前中继连接，按新的链接重连；
+   * 仍没有中继地址时只在本机提供服务。
+   */
+  refreshRelay(): void;
+  /** 停止监听和中继连接；已开始的 API 处理完后关闭本地存储。 */
+  stop(): Promise<void>;
+}
+
+/** 「账号已解除」提示：云端不再为任何设备签凭据，环境上已信任的设备由用户自己决定去留。 */
+export function unlinkedNotice(service: string, trustedDevices: number): string {
+  return [
+    `账号已解除：这台电脑已不在 ${service} 的账号里，账号不会再为任何设备签发访问凭据。`,
+    `已信任的 ${trustedDevices} 台设备仍能访问这台电脑；不再需要时在设备列表里撤销，或运行 herdbeat login 挂到新账号。`,
+  ].join("\n");
+}
+
+/** 启动 Companion 守护进程：本机 HTTP 服务、推送轮询，以及按账号链接出站连接中继。 */
+export async function startCompanion(options: CompanionOptions): Promise<Companion> {
+  const { stateDirectory } = options;
+  const coreSessions = new CoreSessions(options.coreSockets);
+  const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
+  const serveAssets = sirv(assets, { etag: true });
+  const access = new Access(stateDirectory);
+  const environmentId = loadEnvironmentId(stateDirectory);
+  const notifications = new Notifications(
+    stateDirectory,
+    options.pushOrigin,
+    options.pushAccessToken,
+  );
+  const terminalControl = new TerminalControl(coreSessions, environmentId);
+  const pendingApi = new Set<Promise<void>>();
+  let origin = options.origin ?? new URL(`http://127.0.0.1:${options.port}`);
+  const server = createServer(
+    { requestTimeout: 10_000, headersTimeout: 5_000 },
+    (request, response) => {
+      response.setHeader("X-Content-Type-Options", "nosniff");
+      response.setHeader("Referrer-Policy", "no-referrer");
+      response.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      );
+      if (request.headers.host !== origin.host) {
+        response.writeHead(421).end();
+        return;
+      }
+      if (request.url?.startsWith("/api/")) {
+        const handled = handleApi(request, response, {
+          access,
+          notifications,
+          coreSessions,
+          terminalControl,
+          environmentId,
+          origin,
+        }).catch((error: unknown) => {
+          console.error(error);
+          if (!response.headersSent) response.writeHead(500);
+          response.end();
+        });
+        pendingApi.add(handled);
+        void handled.then(() => pendingApi.delete(handled));
+        return;
+      }
+      if (request.method === "GET" || request.method === "HEAD") {
+        serveAssets(request, response, () => {
+          response.writeHead(404).end();
+        });
+        return;
+      }
+      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+    },
+  );
+  const shutdown = new AbortController();
+  const notifying = notifications.run(
+    (signal) => readInbox(coreSessions, environmentId, signal),
+    () => access.trustedDeviceIds(),
+    shutdown.signal,
+  );
+  const closed = new Promise<void>((resolve) => {
+    server.once("close", () => {
+      // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
+      void Promise.allSettled([...pendingApi, notifying]).then(() => {
+        notifications.close();
+        access.close();
+        resolve();
+      });
+    });
+  });
+
+  const port = await new Promise<number>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port, "127.0.0.1", () => {
+      server.off("error", reject);
+      const address = server.address();
+      if (!address || typeof address === "string") reject(new Error("Missing TCP listener."));
+      else resolve(address.port);
+    });
+  });
+  if (!options.origin) origin = new URL(`http://127.0.0.1:${port}`);
+  console.log(`Listening at ${origin.origin}`);
+
+  /** 中继地址：显式配置优先，否则用账号链接的服务（中继与账号服务同一个 Worker）。 */
+  function relayOrigin() {
+    if (options.relayOrigin) return options.relayOrigin;
+    const link = loadAccountLink(stateDirectory);
+    return link && readRelayOrigin(link.service);
+  }
+  let relay: AbortController | undefined;
+  function refreshRelay() {
+    relay?.abort();
+    relay = undefined;
+    if (shutdown.signal.aborted) return;
+    const target = relayOrigin();
+    if (!target) return;
+    const current = new AbortController();
+    relay = current;
+    const signal = AbortSignal.any([shutdown.signal, current.signal]);
+    void loadRelayIdentity(stateDirectory)
+      .then((identity) =>
+        runRelayConnector(
+          { relay: target, environmentId, identity, local: { port, origin } },
+          signal,
+        ),
+      )
+      .catch((error: unknown) => {
+        if (!signal.aborted) console.error(error);
+      });
+  }
+
+  /** 启动时确认账号链接；已解除时在本机提示一次。 */
+  void checkAccountLink(stateDirectory, { signal: shutdown.signal })
+    .then((state) => {
+      if (state.kind === "unlinked")
+        console.log(unlinkedNotice(state.link.service, access.trustedDeviceIds().length));
+    })
+    .catch((error: unknown) => {
+      if (!shutdown.signal.aborted) console.error(error);
+    });
+  refreshRelay();
+
+  return {
+    port,
+    refreshRelay,
+    stop() {
+      if (!shutdown.signal.aborted) {
+        shutdown.abort();
+        server.close();
+        server.closeAllConnections();
+      }
+      return closed;
+    },
+  };
+}

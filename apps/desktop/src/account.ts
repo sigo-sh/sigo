@@ -1,0 +1,267 @@
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
+import { join, resolve } from "node:path";
+
+import {
+  ACCOUNT_AUTH_PATH,
+  accountProviderSchema,
+  DESKTOP_PROTOCOL,
+  DESKTOP_SIGN_IN_PATH,
+  DESKTOP_TOKEN_PATH,
+  desktopTokenSchema,
+  readDesktopHandoff,
+  SERVICE_METADATA_PATH,
+  serviceMetadataSchema,
+  type AccountProvider,
+} from "@herdbeat/accounts/contract";
+import {
+  linkEnvironmentToAccount,
+  loadAccountLink,
+  type LinkOutcome,
+} from "@herdbeat/environment/server";
+import { app, safeStorage, shell } from "electron";
+import { z } from "zod";
+
+// 桌面账号：主进程持有账号会话（Bearer），渲染进程只经 IPC 读到展示用的状态。
+// 登录走 @better-auth/electron 的服务端协议：系统浏览器登录 → 深链带回授权码 → 主进程凭 PKCE verifier 换会话。
+// 换到会话后立即用环境密钥登记 EnvironmentLink，再让 Companion 按新链接接入中继。
+
+/** 渲染进程看到的账号状态；不含任何凭据。 */
+export type DesktopAccountState =
+  | { kind: "unavailable" }
+  | { kind: "signed_out"; providers: AccountProvider[]; failed?: DesktopSignInFailure }
+  | { kind: "signing_in"; provider: AccountProvider }
+  | {
+      kind: "signed_in";
+      account: { name: string; email: string };
+      link: "linked" | "quota_reached" | "environment_taken" | "failed";
+      quota?: number;
+    };
+
+export type DesktopSignInFailure = "sign_in_failed" | "service_unreachable";
+
+const storedSessionSchema = z.object({
+  service: z.string(),
+  token: z.string().min(1),
+  account: z.object({ id: z.string(), name: z.string(), email: z.string() }),
+});
+type StoredSession = z.infer<typeof storedSessionSchema>;
+
+type LinkResult = { outcome: LinkOutcome["kind"] | "failed"; quota?: number };
+
+const REQUEST_TIMEOUT_MS = 10_000;
+
+function pkce() {
+  const verifier = randomBytes(32).toString("base64url");
+  return {
+    verifier,
+    challenge: createHash("sha256").update(verifier).digest("base64url"),
+    state: randomBytes(16).toString("base64url"),
+  };
+}
+
+export interface DesktopAccountOptions {
+  /** 账号服务 origin；未配置时桌面只在本机使用，不提供登录。 */
+  service: URL | undefined;
+  stateDirectory: string;
+  /** 环境挂到账号后调用：让 Companion 重新确定中继地址。 */
+  onLinked(): void;
+  /** 状态变化时调用，用于通知窗口刷新。 */
+  onChange(): void;
+}
+
+export class DesktopAccount {
+  readonly #options: DesktopAccountOptions;
+  readonly #sessionFile: string;
+  #session: StoredSession | undefined;
+  #link: LinkResult | undefined;
+  #pending: { provider: AccountProvider; state: string; verifier: string } | undefined;
+  #failed: DesktopSignInFailure | undefined;
+  #providers: AccountProvider[] | undefined;
+  #protocolRegistered = false;
+
+  constructor(options: DesktopAccountOptions) {
+    this.#options = options;
+    this.#sessionFile = join(app.getPath("userData"), "account-session.bin");
+    this.#session = this.#readSession();
+  }
+
+  /** 当前状态；首次读取时向服务查询可用登录方式，失败时按 GitHub、Google 显示。 */
+  async state(): Promise<DesktopAccountState> {
+    const { service } = this.#options;
+    if (!service) return { kind: "unavailable" };
+    if (this.#pending) return { kind: "signing_in", provider: this.#pending.provider };
+    if (this.#session) {
+      const link = this.#link ?? this.#storedLink();
+      return {
+        kind: "signed_in",
+        account: { name: this.#session.account.name, email: this.#session.account.email },
+        link: link.outcome,
+        ...(link.quota !== undefined && { quota: link.quota }),
+      };
+    }
+    this.#providers ??= await this.#readProviders(service);
+    return {
+      kind: "signed_out",
+      providers: this.#providers,
+      ...(this.#failed && { failed: this.#failed }),
+    };
+  }
+
+  /** 打开系统浏览器开始登录；结果经深链回到 handleDeepLink。 */
+  async signIn(provider: unknown): Promise<void> {
+    const { service } = this.#options;
+    const parsed = accountProviderSchema.safeParse(provider);
+    if (!service || !parsed.success) return;
+    const login = pkce();
+    this.#registerProtocol();
+    this.#pending = { provider: parsed.data, state: login.state, verifier: login.verifier };
+    this.#failed = undefined;
+    this.#options.onChange();
+    const url = new URL(`${DESKTOP_SIGN_IN_PATH}/${parsed.data}`, service);
+    url.searchParams.set("state", login.state);
+    url.searchParams.set("code_challenge", login.challenge);
+    await shell.openExternal(url.href, { activate: true });
+  }
+
+  /** 放弃等待中的登录（用户关掉了浏览器之类）。 */
+  cancelSignIn(): void {
+    if (!this.#pending) return;
+    this.#pending = undefined;
+    this.#options.onChange();
+  }
+
+  /** 处理 `com.herdbeat.desktop:/auth/callback#…` 深链；与等待中的登录不匹配时忽略。 */
+  async handleDeepLink(link: string): Promise<void> {
+    const handoff = readDesktopHandoff(link);
+    const pending = this.#pending;
+    const { service } = this.#options;
+    if (!handoff || !pending || !service) return;
+    if (handoff.kind === "code" && handoff.state !== pending.state) return;
+    this.#pending = undefined;
+    try {
+      if (handoff.kind === "error") {
+        this.#failed = "sign_in_failed";
+        return;
+      }
+      const session = await this.#exchange(service, handoff.code, pending);
+      if (!session) {
+        this.#failed = "sign_in_failed";
+        return;
+      }
+      this.#session = session;
+      this.#writeSession(session);
+      await this.#linkEnvironment(service, session);
+    } catch (error: unknown) {
+      console.error(error);
+      this.#failed = "service_unreachable";
+    } finally {
+      this.#options.onChange();
+    }
+  }
+
+  async #exchange(
+    service: URL,
+    code: string,
+    pending: { state: string; verifier: string },
+  ): Promise<StoredSession | undefined> {
+    const response = await fetch(new URL(ACCOUNT_AUTH_PATH + DESKTOP_TOKEN_PATH, service), {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: code, state: pending.state, code_verifier: pending.verifier }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    const body = desktopTokenSchema.safeParse(await response.json().catch(() => undefined));
+    if (!response.ok || !body.success) return;
+    return { service: service.origin, token: body.data.token, account: body.data.user };
+  }
+
+  async #linkEnvironment(service: URL, session: StoredSession) {
+    try {
+      const outcome = await linkEnvironmentToAccount({
+        service,
+        bearer: session.token,
+        stateDirectory: this.#options.stateDirectory,
+        name: hostname().slice(0, 64) || "Herdbeat",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      this.#link = {
+        outcome: outcome.kind,
+        ...(outcome.kind === "quota_reached" && { quota: outcome.quota }),
+      };
+      if (outcome.kind === "linked") this.#options.onLinked();
+    } catch (error: unknown) {
+      console.error(error);
+      this.#link = { outcome: "failed" };
+    }
+  }
+
+  /** 重启后没有本次登记结果：以环境本地记下的链接为准。 */
+  #storedLink(): LinkResult {
+    const link = loadAccountLink(this.#options.stateDirectory);
+    return {
+      outcome:
+        link &&
+        link.service === this.#session?.service &&
+        link.accountId === this.#session.account.id
+          ? "linked"
+          : "failed",
+    };
+  }
+
+  async #readProviders(service: URL): Promise<AccountProvider[]> {
+    try {
+      const response = await fetch(new URL(SERVICE_METADATA_PATH, service), {
+        redirect: "error",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      const metadata = serviceMetadataSchema.safeParse(await response.json());
+      if (response.ok && metadata.success && metadata.data.providers.length > 0)
+        return metadata.data.providers;
+    } catch {
+      // 离线或服务不可用：仍显示默认登录方式，点击后由浏览器显示错误。
+    }
+    return [...accountProviderSchema.options];
+  }
+
+  /** 第一次登录时才把本 App 注册为深链处理程序，不登录的用户不改系统设置。 */
+  #registerProtocol() {
+    if (this.#protocolRegistered) return;
+    this.#protocolRegistered = true;
+    const registered =
+      process.defaultApp && process.argv[1]
+        ? app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL, process.execPath, [
+            resolve(process.argv[1]),
+          ])
+        : app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL);
+    if (!registered) console.error(`Could not register ${DESKTOP_PROTOCOL}: links.`);
+  }
+
+  /** 会话用系统钥匙串加密后落盘；系统不支持加密时只保留在内存里。 */
+  #readSession(): StoredSession | undefined {
+    const service = this.#options.service;
+    if (!service || !safeStorage.isEncryptionAvailable()) return;
+    try {
+      const decrypted = safeStorage.decryptString(readFileSync(this.#sessionFile));
+      const parsed = storedSessionSchema.safeParse(JSON.parse(decrypted));
+      return parsed.success && parsed.data.service === service.origin ? parsed.data : undefined;
+    } catch {
+      // 没有保存过、文件损坏或钥匙串变了：按未登录处理。
+      return;
+    }
+  }
+
+  #writeSession(session: StoredSession) {
+    if (!safeStorage.isEncryptionAvailable()) return;
+    try {
+      writeFileSync(this.#sessionFile, safeStorage.encryptString(JSON.stringify(session)), {
+        mode: 0o600,
+      });
+    } catch (error: unknown) {
+      console.error(error);
+      rmSync(this.#sessionFile, { force: true });
+    }
+  }
+}

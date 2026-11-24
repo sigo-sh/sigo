@@ -10,11 +10,14 @@
     "start": "electron ."
   },
   "dependencies": {
+    "@herdbeat/accounts": "workspace:*",
     "@herdbeat/companion": "workspace:*",
     "@herdbeat/environment": "workspace:*",
+    "@herdbeat/relay": "workspace:*",
     "@herdbeat/terminals": "workspace:*",
     "@herdbeat/web": "workspace:*",
-    "sirv": "^3.0.2"
+    "sirv": "^3.0.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@herdbeat/typescript-config": "workspace:*",

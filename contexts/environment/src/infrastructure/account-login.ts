@@ -146,8 +146,12 @@ async function pollToken(
   }
 }
 
-async function readLinkedAccount(service: URL, bearer: string): Promise<LinkedAccount> {
-  const response = await request(service, ACCOUNT_AUTH_PATH + "/get-session", { bearer });
+async function readLinkedAccount(
+  service: URL,
+  bearer: string,
+  signal?: AbortSignal,
+): Promise<LinkedAccount> {
+  const response = await request(service, ACCOUNT_AUTH_PATH + "/get-session", { bearer, signal });
   const session = accountSessionSchema.safeParse(await readJson(response));
   if (!response.ok || !session.success || !session.data)
     throw new LoginServiceError("Account session unavailable.");
@@ -159,12 +163,28 @@ function encodeBase64Url(bytes: ArrayBuffer) {
   return Buffer.from(bytes).toString("base64url");
 }
 
-async function linkEnvironment(
-  service: URL,
-  bearer: string,
-  account: LinkedAccount,
-  options: LoginOptions,
-): Promise<LoginOutcome> {
+export type LinkOutcome = Extract<
+  LoginOutcome,
+  { kind: "linked" } | { kind: "quota_reached" } | { kind: "environment_taken" }
+>;
+
+export interface LinkOptions {
+  service: URL;
+  /** 账号 Bearer 会话 token；只用于这次登记，不落盘。 */
+  bearer: string;
+  stateDirectory: string;
+  /** 「我的电脑」里显示的名字，通常是主机名。 */
+  name: string;
+  signal?: AbortSignal;
+}
+
+/**
+ * 用环境身份密钥为已登录账号登记 EnvironmentLink，成功后在本机记下挂在哪个服务的哪个账号上。
+ * `herdbeat login` 和桌面登录共用；已挂在同一账号时服务按改名处理，可以重复调用。
+ */
+export async function linkEnvironmentToAccount(options: LinkOptions): Promise<LinkOutcome> {
+  const { service, bearer, signal } = options;
+  const account = await readLinkedAccount(service, bearer, signal);
   const environmentId = loadEnvironmentId(options.stateDirectory);
   const identity = await loadRelayIdentity(options.stateDirectory);
   const proof = await crypto.subtle.sign(
@@ -180,6 +200,7 @@ async function linkEnvironment(
       name: options.name,
       proof: encodeBase64Url(proof),
     }),
+    signal,
   });
   const body = await readJson(response);
   if (response.ok && environmentLinkedSchema.safeParse(body).success) {
@@ -214,8 +235,13 @@ export async function loginEnvironment(options: LoginOptions): Promise<LoginOutc
   if (polled.kind !== "token") return polled;
   const { token } = polled;
   try {
-    const account = await readLinkedAccount(service, token);
-    return await linkEnvironment(service, token, account, options);
+    return await linkEnvironmentToAccount({
+      service,
+      bearer: token,
+      stateDirectory: options.stateDirectory,
+      name: options.name,
+      ...(signal && { signal }),
+    });
   } finally {
     await signOut(service, token);
   }

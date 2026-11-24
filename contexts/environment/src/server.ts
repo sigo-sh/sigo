@@ -5,9 +5,12 @@ export { runRelayConnector } from "./infrastructure/relay-connector.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
 export { discoverLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";
 export {
+  linkEnvironmentToAccount,
   loginEnvironment,
   LoginServiceError,
   type LinkedAccount,
+  type LinkOptions,
+  type LinkOutcome,
   type LoginOutcome,
 } from "./infrastructure/account-login.ts";
 export {

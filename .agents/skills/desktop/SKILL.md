@@ -5,7 +5,7 @@ description: 用隔离 core 启动 Herdbeat 桌面工作台（Electron），验�
 
 # 桌面启动与定向验收
 
-桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源，经自定义协议 `herdbeat-local://workbench/` 和主进程内的私有监听访问 core。桌面只连本机 core，不经过 Companion 或中继。
+桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源，经自定义协议 `herdbeat-local://workbench/` 和主进程内的私有监听访问 core。工作台只连本机 core，不经过 Companion 或中继；主进程另在 utility process 里托管一个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Herdbeat Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止。
 
 共享事实（隔离边界、证据格式、清理纪律）见 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md)；本 skill 只写桌面特有步骤。启动和产品行为见 [README.md](../../../README.md)「桌面本机工作台」。
 
@@ -94,6 +94,8 @@ unset HC_SOCKET
 
 ## 5. 自动验收命令
 
+账号登录与 Companion 生命周期另有 `tooling/tests/desktop-companion.spec.ts`（只需 `HERDBEAT_TEST_DESKTOP=1`，不需要 hc）：本地 Worker 当账号服务，登录后 Web「我的电脑」显示在线，关窗等过一次刷新仍在线，退出 App 后 Companion 进程消失、转为离线。手动验收登录时给桌面加 `HERDBEAT_SERVICE_ORIGIN=<服务 origin>`；不设时工作台不显示登录入口。
+
 ```sh
 # 全量：lint + 类型 + 构建 + Playwright 夹具；桌面真实 core 用例需下面两个变量才执行
 HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
@@ -158,4 +160,5 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 - **Windows/Linux 的 app 生命周期**：`window-all-closed` 和重新启动分支与 macOS 的 `activate` 不同，只做代码核对，未实机验证。
 - **多 core 布局切换**：`Layout core` 需要两个隔离 core，自动用例只起一个。
 - **视觉回归**：用例断言角色和文本，不做像素比对；样式问题需人工看截图。
-- **跨网与 Companion 联动**：桌面只连本机 core，中继路径不在本 skill 内。
+- **真实 OAuth 与系统深链**：`desktop-companion.spec.ts` 用替身打开浏览器、直接向 App 投递 `open-url`，不注册系统协议处理程序；真实 GitHub/Google 登录和浏览器跳回 `com.herdbeat.desktop:` 需要手测（未打包的 `electron .` 在 macOS 上把深链交给通用 Electron.app，可能需要打包后才可靠）。
+- **跨网终端查看**：托管 Companion 接入中继后的远程查看与接管走 web skill 和中继 spec，本 skill 只看登录、在线和生命周期。
