@@ -57,6 +57,7 @@ describe("joinEnvironment", () => {
       device,
       async (key) => (requested.push(key), "the-grant"),
       signal,
+      { name: "iPhone 17 Pro", kind: "phone" },
     );
     expect(requested).toEqual([device.key]);
     expect(environment.calls.map(({ path }) => path)).toEqual([
@@ -68,6 +69,7 @@ describe("joinEnvironment", () => {
     expect(environment.calls[2]?.body).toEqual({ purpose: "grant" });
     expect(environment.calls[3]?.body).toMatchObject({
       grant: "the-grant",
+      device: { name: "iPhone 17 Pro", kind: "phone" },
       challenge: CHALLENGE,
       key: device.key,
     });

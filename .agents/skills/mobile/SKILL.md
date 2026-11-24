@@ -131,7 +131,26 @@ pnpm --filter @herdbeat/mobile android --device "$AVD"
 
 App 标识：iOS 为 `pro.sigla.herdbeat`，Android 包名同为 `pro.sigla.herdbeat`，深链 scheme 为 `herdbeat`。这是仓库现有配置，不代表账户或业务域。
 
-## 3. 打开终端并配对
+## 3a. 账号登录并经中继打开电脑（推荐路径）
+
+App 构建时注入账号服务地址 `EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN` 后，首页是「欢迎与登录」，登录后是「我的电脑」。本地验收不走真实 OAuth，用 `tooling/tests/mobile-account-site.ts` 起一套替身环境：本地 Worker（账号服务 + 中继）、GitHub 替身（前置代理把去 github.com 授权页的跳转直接改写成带授权码的回调）、以及用 `herdbeat login` 挂到同一账号的真实 Companion。
+
+```sh
+pnpm build
+# 共享隔离块 + hc server start + 探针之后：
+node tooling/tests/mobile-account-site.ts > "$ROOT/site.log" 2>&1 &   # 打印 READY service=http://127.0.0.1:8788
+SITE_PID=$!
+cd apps/mobile
+EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start --port 8083 --clear
+```
+
+- Android 另需 `adb reverse tcp:8788 tcp:8788`（系统浏览器登录页和 App 的中继隧道都走它）以及 Metro 端口的反向。Metro 不在 8081 时，`RCT_METRO_PORT` 不会写进 debug APK，用 Dev Settings 或 `run-as pro.sigla.herdbeat` 写 `shared_prefs/pro.sigla.herdbeat_preferences.xml` 的 `debug_http_host`（如 `127.0.0.1:8083`）。
+- Android 模拟器的 Chrome 首次运行要接受服务条款，Custom Tabs 登录页才会出现；条款由大佬本人确认，agent 不代点。
+- 在 App 点「GitHub」→ 系统浏览器自动回到 App（替身用户 Ada Lovelace）→「我的电脑」出现在线的电脑 → 点开列出终端 → 点探针终端进入只读，后续按第 4 节验收。
+- 首次打开某台电脑走代签 grant，之后凭设备钥直连；电脑上 `herdbeat devices` 能看到这台手机（名称为机型）。
+- 真实 GitHub/Google 登录、真机都需要可信 HTTPS 服务地址和 OAuth 凭据，没有时标「未验证」。
+
+## 3. 打开终端并配对（旧直连路径，HERD-47 删除）
 
 推荐用手机浏览器走完整路径：
 

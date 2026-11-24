@@ -9,6 +9,7 @@ import {
 import { readBearer } from "../account/account-client.ts";
 import type { EnvironmentConnection, EnvironmentReply } from "./connection.ts";
 import { loadOrCreateDevice } from "./device-key.ts";
+import { mobileDeviceLabel } from "./device-label.ts";
 import { AccessRefused, GrantRefused, joinEnvironment } from "./join.ts";
 
 // 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道（与 Web 共用 @herdbeat/relay/client）。
@@ -96,6 +97,7 @@ export function relayConnection(service: URL, environmentId: string): Environmen
         async (key, grantSignal) =>
           requestBootstrapGrant(service, await bearer(service), environmentId, key, grantSignal),
         signal,
+        mobileDeviceLabel(),
       );
     },
   };

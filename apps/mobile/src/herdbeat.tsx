@@ -365,7 +365,7 @@ function MobileScreen() {
                           })
                         }
                       >
-                        打开其他链接
+                        {link.kind === "relay" ? "我的电脑" : "打开其他链接"}
                       </Button>
                     </View>
                   ),

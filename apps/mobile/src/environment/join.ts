@@ -1,6 +1,7 @@
 import {
   challengeResponseSchema,
   proofMessage,
+  type DeviceLabel,
   type DeviceProof,
   type ProofPurpose,
 } from "@herdbeat/access/contract";
@@ -67,6 +68,8 @@ export async function joinEnvironment(
   device: DeviceSigner,
   issueGrant: GrantIssuer | undefined,
   signal: AbortSignal,
+  /** 兑换 grant 时自报的名称与类型，只用于电脑上的设备列表辨认。 */
+  label?: DeviceLabel,
 ): Promise<void> {
   const connection = await proveDevice(post, device, "connect", signal);
   const connected = await post("/api/connect", connection, signal);
@@ -86,7 +89,11 @@ export async function joinEnvironment(
     throw error;
   }
   try {
-    await (await expectOk(await post("/api/grant", { ...proof, grant }, signal))).discard();
+    await (
+      await expectOk(
+        await post("/api/grant", { ...proof, grant, ...(label && { device: label }) }, signal),
+      )
+    ).discard();
   } catch (error) {
     if (error instanceof EnvironmentError && error.status === 403)
       throw new AccessRefused(

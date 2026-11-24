@@ -45,7 +45,7 @@ export function WelcomeScreen({
 }) {
   const colors = useThemeColors();
   return (
-    <FormScrollView contentContainerClassName="flex-grow justify-between p-6 gap-8">
+    <FormScrollView contentContainerClassName="p-6 gap-10">
       <View style={styles.hero}>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>
           离开电脑，{"\n"}也能接着干活
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   hero: { gap: 12, paddingTop: 48 },
   title: { fontSize: 34, lineHeight: 40, fontWeight: "700" },
   lead: { fontSize: 15, lineHeight: 21 },
-  actions: { gap: 10 },
+  actions: { gap: 10, marginTop: 32 },
   server: { textAlign: "center", fontSize: 13 },
   empty: { gap: 16 },
   emptyTitle: { fontSize: 22, fontWeight: "700" },
