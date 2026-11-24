@@ -1,0 +1,170 @@
+---
+name: desktop
+description: 用隔离 core 启动 Herdbeat 桌面工作台（Electron），验收本机 core 发现、终端查看、接管、布局和关窗找回，并留下实测证据。改 apps/desktop、桌面入口或本机 core 发现逻辑后，需要跑桌面真实 core 验收、给票附桌面证据，或排查桌面起不来/看不到终端时使用。移动端和纯浏览器验收不用本 skill；没有图形会话时按「未验证范围」如实记录。
+---
+
+# 桌面启动与定向验收
+
+桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源，经自定义协议 `herdbeat-local://workbench/` 和主进程内的私有监听访问 core。桌面只连本机 core，不经过 Companion 或中继。
+
+共享事实（隔离边界、证据格式、清理纪律）见 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md)；本 skill 只写桌面特有步骤。启动和产品行为见 [README.md](../../../README.md)「桌面本机工作台」。
+
+## 1. 前置条件
+
+在仓库根目录逐项确认，缺哪项就缩小验收范围，不要把推断写成实测。
+
+```sh
+node --version                       # 需要 >= 24
+pnpm --version                       # packageManager 指定 10.34.3
+command -v hc && hc --version        # 真实 core CLI
+pnpm --filter @herdbeat/desktop exec electron --version
+echo "${DISPLAY-}${WAYLAND_DISPLAY-}"   # Linux 必须有值；macOS 忽略
+```
+
+- **图形会话**：Electron 需要已登录的桌面会话。macOS 使用当前登录会话；Linux 需要可用的 `DISPLAY` 或 `WAYLAND_DISPLAY`。纯 SSH、CI 无头环境不能跑桌面验收，只能跑 `pnpm check` 中的夹具部分。
+- **Electron 运行时**：`apps/desktop/node_modules/electron/dist` 必须存在。首次准备会下载运行时，在 `apps/desktop` 执行 `node -p "require('electron')"` 可提前触发；无网络时这一步会失败，桌面无法启动。
+- **hc 版本**：README 记录已验证 0.1.21；本机实测 0.1.22 可用。协议不兼容时以 hc 自身报错为准，不要修改日常 core。
+- **Python 3**：探针 `docs/prototypes/dual-viewer/probe.py` 和直连 CLI 验收 `tooling/tests/direct-viewer.py` 需要，读探针状态也用它。
+
+## 2. 构建与启动
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter @herdbeat/desktop start
+```
+
+- `pnpm build` 必须先跑：主进程从 `@herdbeat/web/assets` 解析静态资源，未构建时窗口加载失败或空白。
+- `start` 等价于在 `apps/desktop` 执行 `electron .`，读取同目录 `dist/main.js`。
+- 日常桌面就是这条命令，可直接连本机已有 core。**做验收时不要用它**，改用下一节的隔离环境。
+- 退出用 Cmd+Q 或关窗（macOS 关窗后 app 仍在，可从 Dock 恢复）。关闭窗口或退出只断开查看连接，core 里的程序继续运行。
+
+## 3. 隔离 core 与本机发现
+
+按 `docs/agents/acceptance.md` 启动本次专用的 core，并把桌面状态也放进临时目录。在仓库根目录执行：
+
+```sh
+ROOT=$(mktemp -d /tmp/herdbeat-desktop.XXXXXX)
+export HOME="$ROOT"
+export HC_SESSION="herdbeat-desktop-$(date +%s)"
+export XDG_RUNTIME_DIR="$ROOT"
+export XDG_CONFIG_HOME="$ROOT"
+export XDG_STATE_HOME="$ROOT"
+export XDG_DATA_HOME="$ROOT"
+export XDG_CACHE_HOME="$ROOT"
+export HERDBEAT_STATE_DIR="$ROOT/herdbeat-state"
+export HC_SOCKET="$ROOT/herdr-core/$HC_SESSION.sock"
+
+mkdir -m 700 "$ROOT/herdr-core"
+hc server start
+hc run --bg --no-parent --no-notify --name desktop-probe \
+  python3 docs/prototypes/dual-viewer/probe.py "$ROOT/probe.sock"
+hc run --bg --no-parent --no-notify --name other-terminal /bin/sleep 120
+```
+
+`hc run` 返回 JSON，记下 `address`（通常是 `t7`）。探针旁路 socket 随时可读：
+
+```sh
+python3 -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect(sys.argv[1]);print(s.makefile().read())' \
+  "$ROOT/probe.sock"
+```
+
+输出 `{pid, grid: [cols, rows], keys: "<hex>"}`。输入和尺寸以这里为准，不要靠截图推断。
+
+桌面发现 core 的规则（`contexts/environment/src/infrastructure/local-core-sockets.ts`）：
+
+1. 设置 `HC_SOCKET` 时只用它，且必须是绝对路径，否则启动报 `HC_SOCKET must be absolute.`。
+2. 未设置时扫 `xdg_runtime/herdr-core/*.sock`（跳过带 `.holder.` 的）和 `xdg_state/herdr-core/<name>/<name>.sock`；`xdg_state` 默认 `$HOME/.local/state`。
+3. 设置了 `HC_SESSION` 时只保留文件名为 `$HC_SESSION.sock` 的 socket。
+
+上面的 socket 位于 `XDG_RUNTIME_DIR/herdr-core` 且 basename 匹配 `HC_SESSION`，因此**在桌面进程环境里去掉 `HC_SOCKET`** 就能验证本机发现：
+
+```sh
+unset HC_SOCKET
+(cd apps/desktop && ./node_modules/.bin/electron . --user-data-dir="$ROOT/electron")
+```
+
+- 用本地 `electron` 可执行文件而不是 `pnpm`：临时 `HOME` 下 `pnpm` 是 corepack shim，会重新下载 pnpm；离线或不想污染缓存时直接用本地二进制，也避免 `--user-data-dir` 被额外的 `--` 吞掉。
+- `--user-data-dir` 隔离 Electron 配置和会话分区，避免和日常 Herdbeat 抢单实例状态。
+- 要直连指定 socket 时保留 `HC_SOCKET`，重启桌面即可。**不要**把 `HC_SOCKET` 指向日常 core 的 socket。
+
+## 4. 定向验收步骤
+
+1. **本机发现**：窗口出现后 `Terminals` 区域列出 `desktop-probe` 和 `other-terminal`。验收环境不配 `HERDBEAT_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
+2. **只读查看**：点击终端名，进入只读画面，状态显示 `Read only`。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
+3. **接管**：点 `Take control`，等待状态变为 `You have control`。接管时 PTY 尺寸随窗格变化，探针 `grid` 应更新，`pid` 保持不变。
+4. **输入**：在 `Terminal output` 上按 Enter 进入键盘输入，键入字符后核对探针 `keys` 的十六进制；按 Shift+Escape 回到输出导航。
+5. **中文草稿**：接管后在 `Reply draft` 用输入法编辑。候选确认的回车只确认候选，草稿值变化但探针 `keys` 仍为空；再按一次回车才提交，探针应收到完整 UTF-8 字节加回车（`你好\r` = `e4bda0e5a5bd0d`）。
+6. **布局**：用 `Layout name`、`New space`、`New tab`、`Split right` / `Split down` 建标签和分屏，Tab 和 Enter 可完成操作。切回标签后窗格数正确。
+7. **直连边界**：桌面接管期间，用真实 hc 直连同一终端（`hc attach <address>`，或用 `tooling/tests/direct-viewer.py`）仍能输入和改尺寸；桌面仍显示 `You have control`。
+8. **关窗找回**：关闭窗口（Linux 需重新启动 app，macOS 从 Dock 恢复），布局保留，`Terminals` 仍能找到同一程序，重新打开后回到只读，探针 `pid` 不变。
+
+第 1、2、3、4、5、7、8 步由桌面验收自动覆盖；布局的 `Split down` 和纯键盘 Tab 导航需要手测。
+
+## 5. 自动验收命令
+
+```sh
+# 全量：lint + 类型 + 构建 + Playwright 夹具；桌面真实 core 用例需下面两个变量才执行
+HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+
+# 只跑桌面 spec（先 pnpm build；playwright 的 testDir 就是 tooling/tests）
+HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" \
+  pnpm exec playwright test --config tooling/tests/playwright.config.ts desktop.spec.ts
+```
+
+`tooling/tests/desktop.spec.ts` 会自己建 `/tmp/hbd-*`、启动 `hc server`、跑探针和第二个终端，用 `--user-data-dir` 启动 Electron，最后停 core 并删目录。用例名：`桌面离线发现 core，操作布局和终端，关窗后找回同一程序`，超时 50 秒。通过时控制台打印 `桌面真实终端探针 { before, active, direct }`，把这段 JSON 原样贴进证据。
+
+只设 `HERDBEAT_TEST_HC` 不设 `HERDBEAT_TEST_DESKTOP=1` 时，该用例打印 `需要可运行 Electron 的图形会话及隔离测试用的 hc。` 并跳过；跳过等于未验证，不是通过。
+
+## 6. 证据
+
+一次性证据放 `.scratch/<任务名>/`（已 gitignore），报告写绝对路径。至少包含：
+
+1. 结论：通过 / 不通过 / 部分通过。
+2. 环境：`hc --version`、`git rev-parse HEAD`、`pnpm --filter @herdbeat/desktop exec electron --version`、图形会话类型（macOS 登录会话 / X11 / Wayland）、core socket 绝对路径、终端地址。
+3. 操作与可观察结果：探针 `pid`、`grid`、`keys` 前后值；接管状态；布局和标签变化；关窗后重新打开的结果。
+4. 截图：macOS 用 `screencapture -x .scratch/<任务名>/01-terminals.png`；Linux 用当前图形会话的截图工具。需要精确到窗口时，可在临时 spec 里加 `page.screenshot({ path })`，不提交测试改动。
+5. 未验证项逐条写缺口和下一步。
+
+## 7. 清理（只限本次运行）
+
+```sh
+DESKTOP_PID=$(pgrep -f "user-data-dir=$ROOT/electron" | head -1)
+ps -o command= -p "$DESKTOP_PID"          # 命令行必须带本次 $ROOT，确认归属
+kill "$DESKTOP_PID"                       # 只停本次桌面的主进程
+hc server stop                            # 只停 $HC_SOCKET 指向的 core
+rm -rf "$ROOT"
+unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
+  XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME HERDBEAT_STATE_DIR
+```
+
+- 关窗后 macOS 的 app 进程可能还在，按 PID 结束；先用 `ps -o command= -p "$PID"` 确认命令行带本次 `--user-data-dir`。
+- **不要** `pkill Electron`、`pkill Herdbeat`、`pkill hc` 或按端口批量杀进程；日常桌面和日常 core 不属于本次运行。
+- 启动失败时同样执行清理；进程已退出就跳过对应步骤。
+
+## 8. 失败诊断
+
+| 现象 | 先查 |
+|---|---|
+| spec 被跳过 | 两个变量都要设：`HERDBEAT_TEST_DESKTOP=1` 和绝对路径的 `HERDBEAT_TEST_HC`；再确认图形会话 |
+| `_electron.launch` 超时或退出 | Electron 运行时未下载（见前置条件）；Linux 无 `DISPLAY`/`WAYLAND_DISPLAY`；在 `apps/desktop` 前台跑 `./node_modules/.bin/electron .` 读 stderr |
+| 窗口报 `ERR_FAILED ... herdbeat-local://workbench/` | 确认已 `pnpm build`（`apps/web/dist` 和 `apps/desktop/dist` 都在）；关掉本次 Electron 后重启一次。持续出现时看主进程 stderr |
+| 窗口空白或 404 | `@herdbeat/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsc` |
+| 终端列表为空 | `HC_SOCKET` 不是绝对路径、`HC_SESSION` 与 socket 文件名不匹配、socket 不在 XDG 目录下，或 core 没起；点 `Refresh terminals` 或 `Retry` 重新发现 |
+| 列表里出现日常 core | 临时 `HOME` / `XDG_*` 没传进 Electron；确认启动命令的环境，并检查 `HERDBEAT_STATE_DIR` |
+| 停在 `Taking control…` 或拿不到控制 | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再接管 |
+| 桌面试图连中继或报网络错 | 验收不配 `HERDBEAT_RELAY_ORIGIN`；测试里用不可达地址即可，桌面本机功能不依赖它 |
+| 输入后探针 `keys` 不变 | 焦点不在终端：先在 `Terminal output` 按 Enter；确认状态是 `You have control` 而不是 `Read only` |
+| 临时 HOME 下 `pnpm` 卡在下载 | corepack 在临时 `HOME` 里重新装 pnpm；改用 `apps/desktop/node_modules/.bin/electron`，或把 `COREPACK_HOME` 指向已有缓存 |
+
+## 9. 未验证范围
+
+以下不在本 skill 的实测范围，报告里不要写成通过：
+
+- **Windows**：README 只声明 macOS 和 Linux；本 skill 未覆盖。
+- **Linux 图形会话**：步骤按通用 X11/Wayland 写，本机实测在 macOS；Linux 的 Electron 启动、截图工具和焦点行为需要另测。
+- **打包与分发**：`@herdbeat/desktop` 只有 `tsc` 构建和 `electron .` 启动，没有打包配置；安装包、签名、自动更新未验证（见 HERD-33）。
+- **Windows/Linux 的 app 生命周期**：`window-all-closed` 和重新启动分支与 macOS 的 `activate` 不同，只做代码核对，未实机验证。
+- **多 core 布局切换**：`Layout core` 需要两个隔离 core，自动用例只起一个。
+- **视觉回归**：用例断言角色和文本，不做像素比对；样式问题需人工看截图。
+- **跨网与 Companion 联动**：桌面只连本机 core，中继路径不在本 skill 内。
