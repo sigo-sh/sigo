@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Herdbeat 外观设置</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--accent)}a:hover{opacity:.8}
+.t-dark{--bg:#0B0B0D;--panel:#0F0F12;--surface:#141418;--raised:#1B1B20;--sel:rgba(255,255,255,.07);--hair:rgba(255,255,255,.07);--border:rgba(255,255,255,.11);--fg:#EDEDEF;--fg2:#A1A1AA;--fg3:#83838D;--accent:#8B93FF;--accent-bg:rgba(139,147,255,.14);--needs:#F2A33A;--done:#45C07F}
+.t-light{--bg:#FFFFFF;--panel:#F7F7F8;--surface:#FFFFFF;--raised:#F1F1F3;--sel:rgba(0,0,0,.06);--hair:rgba(0,0,0,.07);--border:rgba(0,0,0,.1);--fg:#18181B;--fg2:#52525B;--fg3:#6B6B75;--accent:#4F57D9;--accent-bg:rgba(79,87,217,.1);--needs:#B45309;--done:#15803D}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
+  <aside style="flex: 1 1 220px; max-width: 240px; height: 100%; background: var(--panel); border-right: 1px solid var(--hair); padding: 52px 8px 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px">
+    <a href="Main.dc.html" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 10px; border-radius: 6px; text-decoration: none; color: var(--fg2)">
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
+      返回工作台
+    </a>
+    <sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
+      <a href="{{n.href}}" style="{{n.style}}">{{n.name}}</a>
+    </sc-for>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; height: 100%; overflow: hidden">
+    <div style="max-width: 720px; margin: 0 auto; padding: 52px 32px 32px; display: flex; flex-direction: column; gap: 28px">
+      <h1 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 600">外观</h1>
+
+      <section style="display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600">主题</h2>
+        <div role="radiogroup" aria-label="主题" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+          <sc-for list="{{themes}}" as="t" hint-placeholder-count="3">
+            <button type="button" role="radio" aria-checked="{{t.on}}" style="{{t.cardStyle}}">
+              <span aria-hidden="true" style="{{t.previewStyle}}">
+                <span style="{{t.sideStyle}}"></span>
+                <span style="flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 8px">
+                  <span style="{{t.lineStyle}}"></span>
+                  <span style="{{t.lineStyle2}}"></span>
+                </span>
+              </span>
+              <span style="font-weight: 500">{{t.name}}</span>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600">终端</h2>
+        <div style="border: 1px solid var(--hair); border-radius: 10px; overflow: hidden">
+          <div style="display: flex; align-items: center; gap: 16px; padding: 12px 16px">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">字体</span><span style="font-size: 12px; color: var(--fg3)">等宽字体，中文按两列对齐</span></span>
+            <label for="font" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">终端字体</label>
+            <select id="font" style="height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit"><option>JetBrains Mono</option><option>SF Mono</option><option>Berkeley Mono</option></select>
+          </div>
+          <div style="display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-top: 1px solid var(--hair)">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">字号</span><span style="font-size: 12px; color: var(--fg3)">只读查看时可单独放大，不改变电脑上的 PTY 尺寸</span></span>
+            <label for="size" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">终端字号</label>
+            <input id="size" type="range" min="10" max="18" value="13" style="width: 160px; accent-color: var(--accent)">
+            <span style="width: 36px; text-align: right; font-family: 'JetBrains Mono', monospace; color: var(--fg2)">13px</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--hair)">
+            <span style="font-weight: 500">配色</span>
+            <div role="radiogroup" aria-label="终端配色" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+              <sc-for list="{{schemes}}" as="c" hint-placeholder-count="4">
+                <button type="button" role="radio" aria-checked="{{c.on}}" style="{{c.cardStyle}}">
+                  <pre aria-hidden="true" style="{{c.preStyle}}"><span style="{{c.green}}">●</span> pnpm check
+<span style="{{c.amber}}">?</span> 推进 done 吗？
+<span style="{{c.dim}}">  2 先等我测完</span></pre>
+                  <span style="font-size: 12px; font-weight: 500; color: var(--fg)">{{c.name}}</span>
+                </button>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 13px; font-weight: 600">布局</h2>
+        <div style="border: 1px solid var(--hair); border-radius: 10px; overflow: hidden">
+          <div style="display: flex; align-items: center; gap: 16px; padding: 12px 16px">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">密度</span><span style="font-size: 12px; color: var(--fg3)">紧凑会缩小侧栏和标签的行高</span></span>
+            <div role="radiogroup" aria-label="密度" style="display: flex; padding: 2px; border-radius: 7px; background: var(--raised)">
+              <button type="button" role="radio" aria-checked="true" style="height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: var(--surface); color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">舒适</button>
+              <button type="button" role="radio" aria-checked="false" style="height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: var(--fg2); font: inherit; font-size: 12px">紧凑</button>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-top: 1px solid var(--hair)">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">侧栏里已完成的任务</span><span style="font-size: 12px; color: var(--fg3)">折叠时只留一行计数，点开再看</span></span>
+            <div role="radiogroup" aria-label="已完成的任务" style="display: flex; padding: 2px; border-radius: 7px; background: var(--raised)">
+              <button type="button" role="radio" aria-checked="true" style="height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: var(--surface); color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">折叠</button>
+              <button type="button" role="radio" aria-checked="false" style="height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: var(--fg2); font: inherit; font-size: 12px">展开</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const navItem = (name, sel, href) => ({ name, href: href || '#', style: 'height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; text-decoration: none; color: ' + (sel ? 'var(--fg)' : 'var(--fg2)') + ';' + (sel ? ' background: var(--sel); font-weight: 500;' : '') });
+    const nav = [navItem('通用'), navItem('外观', true), navItem('快捷键'), navItem('账号与设备', false, 'DeskDevices.dc.html'), navItem('通知')];
+    const card = (on) => 'display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; font: inherit; color: var(--fg); text-align: left; background: var(--surface); border: 1px solid ' + (on ? 'var(--accent)' : 'var(--hair)') + ';' + (on ? ' box-shadow: 0 0 0 3px var(--accent-bg);' : '');
+    const th = (name, on, bg, side, line) => ({
+      name, on: on ? 'true' : 'false', cardStyle: card(on),
+      previewStyle: 'height: 72px; display: flex; border-radius: 6px; overflow: hidden; background: ' + bg + ';',
+      sideStyle: 'width: 28%; background: ' + side + ';',
+      lineStyle: 'height: 6px; width: 70%; border-radius: 3px; background: ' + line + ';',
+      lineStyle2: 'height: 6px; width: 45%; border-radius: 3px; background: ' + line + '; opacity: .6;'
+    });
+    const themes = [
+      th('跟随系统', true, 'linear-gradient(90deg, #0B0B0D 50%, #FFFFFF 50%)', 'rgba(128,128,128,.25)', '#8B93FF'),
+      th('深色', false, '#0B0B0D', '#16161A', '#8B93FF'),
+      th('浅色', false, '#FFFFFF', '#F1F1F3', '#4F57D9')
+    ];
+    const sc = (name, on, bg, fg, green, amber, dim) => ({
+      name, on: on ? 'true' : 'false', cardStyle: card(on),
+      preStyle: 'margin: 0; height: 58px; padding: 6px 8px; border-radius: 6px; overflow: hidden; background: ' + bg + '; color: ' + fg + '; font-family: \'JetBrains Mono\', monospace; font-size: 10px; line-height: 15px; white-space: pre;',
+      green: 'color: ' + green + ';', amber: 'color: ' + amber + ';', dim: 'color: ' + dim + ';'
+    });
+    const schemes = [
+      sc('Herdbeat', true, '#0B0B0D', '#D4D4D9', '#45C07F', '#F2A33A', '#8A8A93'),
+      sc('高对比', false, '#000000', '#FFFFFF', '#5BE08F', '#FFC266', '#B5B5BD'),
+      sc('纸张', false, '#FBFBFC', '#27272A', '#15803D', '#B45309', '#6B6B75'),
+      sc('跟随主题', false, 'linear-gradient(90deg, #0B0B0D 50%, #FBFBFC 50%)', '#8A8A93', '#45C07F', '#D9822B', '#8A8A93')
+    ];
+    return { themeClass: theme === 'light' ? 't-light' : 't-dark', nav, themes, schemes };
+  }
+}
+</script>
+</body>
+</html>

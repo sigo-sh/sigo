@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Herdbeat 添加手机</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8B93FF}a:hover{color:#A9AFFF}
+.t-dark{--bg:#0B0B0D;--panel:#0F0F12;--surface:#16161A;--raised:#1F1F25;--hair:rgba(255,255,255,.07);--border:rgba(255,255,255,.12);--fg:#EDEDEF;--fg2:#A1A1AA;--fg3:#83838D;--accent:#8B93FF;--accent-bg:rgba(139,147,255,.14);--btn:#EDEDEF;--btn-fg:#0B0B0D;--done:#45C07F;--done-bg:rgba(69,192,127,.14);--needs:#F2A33A;--scrim:rgba(0,0,0,.55);--term-fg:#9A9AA3}
+.t-light{--bg:#FFFFFF;--panel:#F7F7F8;--surface:#FFFFFF;--raised:#F1F1F3;--hair:rgba(0,0,0,.07);--border:rgba(0,0,0,.1);--fg:#18181B;--fg2:#52525B;--fg3:#6B6B75;--accent:#4F57D9;--accent-bg:rgba(79,87,217,.1);--btn:#18181B;--btn-fg:#FFFFFF;--done:#15803D;--done-bg:rgba(21,128,61,.1);--needs:#B45309;--scrim:rgba(24,24,27,.32);--term-fg:#52525B}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: flex">
+    <div style="width: 256px; flex: none; background: var(--panel); border-right: 1px solid var(--hair); padding: 52px 8px 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+      <span style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; font-weight: 500; color: var(--fg3)"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--done)"></span>MacBook Pro</span>
+      <span style="height: 28px; display: flex; align-items: center; padding: 0 8px; border-radius: 6px; background: var(--raised); color: var(--fg)">herdbeat</span>
+      <span style="height: 28px; display: flex; align-items: center; padding: 0 8px 0 20px; color: var(--fg2)">claude · 等你处理</span>
+      <span style="height: 28px; display: flex; align-items: center; padding: 0 8px 0 20px; color: var(--fg2)">codex · 进行中</span>
+      <span style="height: 28px; display: flex; align-items: center; padding: 0 8px; color: var(--fg2)">edgex-web</span>
+      <span style="height: 28px; display: flex; align-items: center; padding: 0 8px; color: var(--fg2)">berth</span>
+    </div>
+    <div style="flex: 1; display: flex; flex-direction: column">
+      <div style="height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--hair)">
+        <span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; background: var(--raised)">dev:web</span>
+        <span style="height: 26px; display: flex; align-items: center; padding: 0 10px; color: var(--fg3)">tests</span>
+      </div>
+      <pre style="flex: 1; margin: 0; padding: 16px 18px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap">● pnpm check
+  lint ✓   types ✓   boundaries ✓
+  tests   412 passed · 0 failed
+
+? 把它们记为「未验证项」并推进 done 吗？</pre>
+    </div>
+  </div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--scrim)"></div>
+
+  <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px">
+    <section role="dialog" aria-modal="true" aria-labelledby="add-phone-title" style="width: 100%; max-width: 640px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 24px 64px rgba(0,0,0,.45); overflow: hidden">
+      <header style="display: flex; align-items: center; gap: 12px; padding: 16px 18px 0 24px">
+        <h2 id="add-phone-title" style="flex: 1; margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">添加手机</h2>
+        <button type="button" aria-label="关闭" style="width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg3)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+        </button>
+      </header>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 28px; padding: 18px 24px 24px">
+        <div style="flex: none; width: 212px; display: flex; flex-direction: column; align-items: center; gap: 10px">
+          <sc-if value="{{isWaiting}}" hint-placeholder-val="{{ true }}">
+            <div role="img" aria-label="添加手机用的二维码" style="width: 212px; height: 212px; box-sizing: border-box; padding: 14px; border-radius: 12px; background: #FFFFFF; display: grid; grid-template-columns: repeat(21, 1fr); grid-auto-rows: 1fr; gap: 0">
+              <sc-for list="{{cells}}" as="c" hint-placeholder-count="441"><span style="{{c}}"></span></sc-for>
+            </div>
+            <span style="font-size: 12px; color: var(--fg3)">4:52 后刷新 · 只能用一次</span>
+          </sc-if>
+          <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+            <div style="width: 212px; height: 212px; border-radius: 12px; background: var(--done-bg); color: var(--done); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px">
+              <svg width="44" height="44" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M6.2 8.2l1.3 1.3 2.4-2.8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              <span style="font-size: 14px; font-weight: 600">iPhone 17 Pro 已连接</span>
+            </div>
+          </sc-if>
+        </div>
+
+        <div style="flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 18px">
+          <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px">
+            <li style="display: flex; gap: 12px">
+              <span style="width: 22px; height: 22px; flex: none; border-radius: 999px; background: var(--raised); display: grid; place-items: center; font-size: 12px; font-weight: 600">1</span>
+              <span style="display: flex; flex-direction: column; gap: 2px">
+                <span style="font-weight: 600">用手机相机扫码</span>
+                <span style="color: var(--fg2); line-height: 19px">没装 Herdbeat 会先打开 App Store 或 Google Play，装好后自动继续。</span>
+              </span>
+            </li>
+            <li style="display: flex; gap: 12px">
+              <span style="width: 22px; height: 22px; flex: none; border-radius: 999px; background: var(--raised); display: grid; place-items: center; font-size: 12px; font-weight: 600">2</span>
+              <span style="display: flex; flex-direction: column; gap: 2px">
+                <span style="font-weight: 600">手机自动登录你的账号</span>
+                <span style="color: var(--fg2); line-height: 19px">不用在手机上输密码。这台电脑和账号里的其他电脑都会出现。</span>
+              </span>
+            </li>
+          </ol>
+
+          <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--hair)">
+            <span style="width: 24px; height: 24px; flex: none; border-radius: 999px; background: var(--accent-bg); color: var(--accent); display: grid; place-items: center; font-size: 11px; font-weight: 600">A</span>
+            <span style="flex: 1; display: flex; flex-direction: column">
+              <span style="font-weight: 500">alex-chen</span>
+              <span style="font-size: 12px; color: var(--fg3)">GitHub 账号 · 官方服务器</span>
+            </span>
+          </div>
+
+          <sc-if value="{{isWaiting}}" hint-placeholder-val="{{ true }}">
+            <span style="display: flex; align-items: center; gap: 8px; color: var(--fg2)">
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--hair)" stroke-width="2"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"></path></svg>
+              等待手机扫码…
+            </span>
+          </sc-if>
+          <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; gap: 8px">
+              <button type="button" style="height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--btn); color: var(--btn-fg); font: inherit; font-weight: 600">完成</button>
+              <button type="button" style="height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-weight: 500">再添加一台</button>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+
+      <footer style="padding: 12px 24px; border-top: 1px solid var(--hair); font-size: 12px; line-height: 18px; color: var(--fg3)">不方便扫码？在手机上打开 Herdbeat，用同一个 GitHub 账号登录也行。</footer>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["waiting","connected"],"default":"waiting"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const state = this.props.state ?? 'waiting';
+    const N = 21;
+    const finder = (r, c) => {
+      const spots = [[0, 0], [0, N - 7], [N - 7, 0]];
+      for (const [r0, c0] of spots) {
+        const y = r - r0, x = c - c0;
+        if (y >= 0 && y < 7 && x >= 0 && x < 7) {
+          const edge = y === 0 || y === 6 || x === 0 || x === 6;
+          const core = y >= 2 && y <= 4 && x >= 2 && x <= 4;
+          return edge || core ? 1 : 0;
+        }
+        if (y >= -1 && y <= 7 && x >= -1 && x <= 7) return 0;
+      }
+      return -1;
+    };
+    const cells = [];
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const f = finder(r, c);
+        const on = f === -1 ? ((r * 7 + c * 13 + r * c * 3) % 5 < 2) : f === 1;
+        cells.push(on ? 'background: #111114;' : 'background: transparent;');
+      }
+    }
+    return {
+      themeClass: theme === 'light' ? 't-light' : 't-dark',
+      isWaiting: state !== 'connected',
+      isDone: state === 'connected',
+      cells
+    };
+  }
+}
+</script>
+</body>
+</html>

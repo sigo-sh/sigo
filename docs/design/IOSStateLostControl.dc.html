@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Herdbeat iOS 控制权被接走</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--tint)}a:hover{opacity:.8}
+.t-dark{--term:#0A0A0C;--term-fg:#D4D4D9;--term-dim:#8A8A93;--fg:#FFF;--fg2:rgba(235,235,245,.62);--fg3:rgba(235,235,245,.48);--glass:rgba(44,44,48,.82);--glass-edge:rgba(255,255,255,.16);--glass-hi:rgba(255,255,255,.08);--key:rgba(255,255,255,.1);--tint:#8B93FF;--tint-fg:#0B0B0D;--needs:#FF9F0A;--done:#30D158}
+.t-light{--term:#FBFBFC;--term-fg:#27272A;--term-dim:#6B6B75;--fg:#000;--fg2:rgba(60,60,67,.72);--fg3:rgba(60,60,67,.62);--glass:rgba(250,250,252,.9);--glass-edge:rgba(0,0,0,.08);--glass-hi:rgba(255,255,255,.9);--key:rgba(0,0,0,.06);--tint:#4F57D9;--tint-fg:#FFF;--needs:#C2410C;--done:#248A3D}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--term); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+  <div style="position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding-top: 54px; background: linear-gradient(var(--term) 75%, transparent)">
+    <div style="height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 16px">
+      <a href="IOSInbox.dc.html" aria-label="返回 Inbox" style="width: 44px; height: 44px; flex: none; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); box-shadow: inset 0 1px 0 var(--glass-hi); color: var(--fg); display: grid; place-items: center">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
+      </a>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center">
+        <span style="font-size: 17px; line-height: 22px; font-weight: 600">HERD-13 收尾</span>
+        <span style="font-size: 12px; line-height: 15px; color: var(--fg3)">herdbeat · herd-13</span>
+      </div>
+      <span style="width: 92px; flex: none"></span>
+    </div>
+    <div style="display: flex; justify-content: center; padding: 4px 0 10px">
+      <span style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; background: var(--key); font-size: 12px; font-weight: 500; color: var(--fg2)">只读 · 电脑尺寸 148×52</span>
+    </div>
+  </div>
+
+  <div role="alert" style="position: absolute; left: 12px; right: 12px; top: 160px; z-index: 4; padding: 14px 16px; border-radius: 22px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(30px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 12px 40px rgba(0,0,0,.35); display: flex; gap: 12px; align-items: flex-start">
+    <span style="width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--key); display: grid; place-items: center; color: var(--fg)">
+      <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="3" width="11" height="7.5" rx="1.2"></rect><path d="M1 13h14"></path></svg>
+    </span>
+    <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 15px; font-weight: 600">MacBook Pro 接管了这个终端</span>
+      <span style="font-size: 13px; line-height: 18px; color: var(--fg2)">刚才 · 你的输入不会再送达。没发出去的内容留在输入框里。</span>
+    </span>
+  </div>
+
+  <pre style="position: absolute; left: 0; right: 0; top: 156px; bottom: 0; margin: 0; padding: 104px 14px 4px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px; color: var(--term-fg); white-space: pre"><span style="color: var(--needs)">?</span> 把它们记为「未验证项」并推进 done 吗？
+
+    <span style="color: var(--term-dim)">1  记为未验证，推进 done</span>
+  <span style="color: var(--fg)">❯ 2  先等我在 Android 上测完</span>
+    <span style="color: var(--term-dim)">3  其他回复…
+
+</span><span style="color: var(--done)">●</span> 好的，先不推进。等你在 Android 上补测只读 / 接管
+  / 输入后，把截图贴到 HERD-13，我再按结果勾验收。
+
+<span style="color: var(--term-dim)">›</span> <span style="display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--term-fg)"></span></pre>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 28px 12px 30px; background: linear-gradient(transparent, var(--term) 24%); display: flex; flex-direction: column; gap: 10px">
+    <div style="min-height: 50px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 16px; border-radius: 25px; border: 0.5px solid var(--glass-edge); background: var(--glass); box-shadow: inset 0 1px 0 var(--glass-hi); box-sizing: border-box">
+      <label for="reply" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">未发送的回复</label>
+      <input id="reply" type="text" value="晚上我在 Pixel 上补测，截图贴到票里" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 17px; outline: none">
+    </div>
+    <div style="display: flex; gap: 8px">
+      <button type="button" style="flex: 1; height: 50px; border: 0; border-radius: 999px; background: var(--key); color: var(--fg); font: inherit; font-size: 17px; font-weight: 600">继续只读</button>
+      <button type="button" style="flex: 1.3; height: 50px; border: 0; border-radius: 999px; background: var(--tint); color: var(--tint-fg); font: inherit; font-size: 17px; font-weight: 600">接回来并发送</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { themeClass: (this.props.theme ?? 'dark') === 'light' ? 't-light' : 't-dark' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Herdbeat iOS 过期提醒</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--tint)}a:hover{opacity:.8}
+.t-dark{--bg:#000;--card:#1C1C1E;--fg:#FFF;--fg2:rgba(235,235,245,.62);--fg3:rgba(235,235,245,.48);--sep:rgba(84,84,88,.55);--glass:rgba(38,38,42,.66);--glass-edge:rgba(255,255,255,.16);--glass-hi:rgba(255,255,255,.08);--key:rgba(255,255,255,.1);--tint:#8B93FF;--tint-fg:#0B0B0D;--done:#30D158;--done-bg:rgba(48,209,88,.16)}
+.t-light{--bg:#F2F2F7;--card:#FFF;--fg:#000;--fg2:rgba(60,60,67,.72);--fg3:rgba(60,60,67,.62);--sep:rgba(60,60,67,.22);--glass:rgba(250,250,252,.78);--glass-edge:rgba(0,0,0,.08);--glass-hi:rgba(255,255,255,.9);--key:rgba(0,0,0,.06);--tint:#4F57D9;--tint-fg:#FFF;--done:#248A3D;--done-bg:rgba(36,138,61,.12)}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--bg); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+  <div style="height: 54px"></div>
+  <div style="height: 52px; display: flex; align-items: center; padding: 0 16px">
+    <a href="IOSInbox.dc.html" aria-label="返回 Inbox" style="width: 44px; height: 44px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi); color: var(--fg); display: grid; place-items: center">
+      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
+    </a>
+  </div>
+
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px 28px 28px; text-align: center">
+    <span style="width: 64px; height: 64px; border-radius: 999px; background: var(--done-bg); display: grid; place-items: center; color: var(--done)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"></path></svg>
+    </span>
+    <h1 style="margin: 0; font-size: 24px; line-height: 30px; font-weight: 700">这个问题已经处理过了</h1>
+    <p style="margin: 0; font-size: 15px; line-height: 21px; color: var(--fg2)">通知发出后，有人在 MacBook Pro 上答复了。为了不重复执行，这里不再提供回复。</p>
+  </div>
+
+  <section style="margin: 0 16px; border-radius: 22px; background: var(--card); overflow: hidden">
+    <div style="padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 13px; color: var(--fg3)">提醒内容 · 18 分钟前</span>
+      <span style="font-size: 15px; line-height: 21px">把 Android 只读、接管、输入记为未验证项，并推进 done 吗？</span>
+    </div>
+    <div style="padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; border-top: 0.5px solid var(--sep)">
+      <span style="font-size: 13px; color: var(--fg3)">已答复 · MacBook Pro · 6 分钟前</span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; line-height: 20px">2  先等我在 Android 上测完</span>
+    </div>
+    <div style="padding: 14px 16px; display: flex; align-items: center; gap: 8px; border-top: 0.5px solid var(--sep)">
+      <span style="width: 8px; height: 8px; border-radius: 999px; border: 1.5px solid var(--fg3); box-sizing: border-box"></span>
+      <span style="flex: 1; font-size: 15px">agent 现在空闲</span>
+      <span style="font-size: 13px; color: var(--fg3)">herdbeat · herd-13</span>
+    </div>
+  </section>
+
+  <div style="position: absolute; left: 16px; right: 16px; bottom: 34px; display: flex; flex-direction: column; gap: 8px">
+    <a href="IOSTerminal.dc.html" style="height: 52px; border-radius: 999px; background: var(--tint); color: var(--tint-fg); display: grid; place-items: center; text-decoration: none; font-size: 17px; font-weight: 600">打开终端看最新画面</a>
+    <a href="IOSInbox.dc.html" style="height: 52px; border-radius: 999px; background: var(--key); color: var(--fg); display: grid; place-items: center; text-decoration: none; font-size: 17px; font-weight: 600">回到 Inbox</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { themeClass: (this.props.theme ?? 'dark') === 'light' ? 't-light' : 't-dark' };
+  }
+}
+</script>
+</body>
+</html>

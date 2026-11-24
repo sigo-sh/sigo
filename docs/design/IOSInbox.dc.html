@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Herdbeat iOS Inbox</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--tint)}a:hover{opacity:.8}
+.t-dark{--bg:#000000;--fg:#FFFFFF;--fg2:rgba(235,235,245,.62);--fg3:rgba(235,235,245,.48);--sep:rgba(84,84,88,.55);--glass:rgba(38,38,42,.62);--glass-edge:rgba(255,255,255,.16);--glass-hi:rgba(255,255,255,.08);--tint:#8B93FF;--needs:#FF9F0A;--work:#0A84FF;--done:#30D158;--badge:#FF453A;--sel:rgba(255,255,255,.1);--card:#1C1C1E;--tint-bg:rgba(139,147,255,.16);--tint-fg:#0B0B0D;--tile-h:rgba(48,209,88,.18);--tile-h-fg:#7EE29A;--tile-e:rgba(10,132,255,.2);--tile-e-fg:#8CC2FF;--tile-b:rgba(255,55,95,.18);--tile-b-fg:#FF8FA6;--tile-s:rgba(255,159,10,.18);--tile-s-fg:#FFC66B}
+.t-light{--bg:#FFFFFF;--fg:#000000;--fg2:rgba(60,60,67,.72);--fg3:rgba(60,60,67,.62);--sep:rgba(60,60,67,.22);--glass:rgba(250,250,252,.72);--glass-edge:rgba(0,0,0,.08);--glass-hi:rgba(255,255,255,.9);--tint:#4F57D9;--needs:#C2410C;--work:#007AFF;--done:#248A3D;--badge:#D70015;--sel:rgba(0,0,0,.06);--card:#F2F2F7;--tint-bg:rgba(79,87,217,.1);--tint-fg:#FFF;--tile-h:rgba(36,138,61,.12);--tile-h-fg:#1B6B2F;--tile-e:rgba(0,122,255,.12);--tile-e-fg:#0058B8;--tile-b:rgba(215,0,72,.1);--tile-b-fg:#A0003A;--tile-s:rgba(194,65,12,.12);--tile-s-fg:#9A3412}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--bg); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+
+  <div style="height: 54px"></div>
+  <div style="height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px">
+    <button type="button" style="height: 44px; padding: 0 16px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi); color: var(--fg); font: inherit; font-size: 15px; font-weight: 500; display: flex; align-items: center; gap: 6px">
+      全部机器
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg>
+    </button>
+    <div style="height: 44px; display: flex; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi)">
+      <button type="button" aria-label="新建终端" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
+      </button>
+      <button type="button" aria-label="设置" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+      </button>
+    </div>
+  </div>
+
+  <h1 style="margin: 0; padding: 6px 20px 4px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.01em">Inbox</h1>
+
+  <sc-if value="{{showHandoff}}" hint-placeholder-val="{{ true }}">
+    <a href="IOSTerminal.dc.html" style="margin: 8px 16px 2px; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 14px; border-radius: 20px; background: var(--card); text-decoration: none; color: var(--fg)">
+      <span style="width: 34px; height: 34px; flex: none; border-radius: 10px; background: var(--tint-bg); color: var(--tint); display: grid; place-items: center">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="3" width="11" height="7.5" rx="1.2"></rect><path d="M1 13h14"></path></svg>
+      </span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <span style="font-size: 13px; line-height: 17px; color: var(--fg2)">刚离开 MacBook Pro</span>
+        <span style="font-size: 16px; line-height: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">接着看 HERD-13 收尾</span>
+      </span>
+      <span style="height: 34px; display: flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--tint); color: var(--tint-fg); font-size: 15px; font-weight: 600">打开</span>
+    </a>
+  </sc-if>
+
+  <div style="display: flex; flex-direction: column">
+    <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+      <section style="display: flex; flex-direction: column">
+        <div style="padding: 14px 20px 4px; display: flex; align-items: baseline; gap: 6px">
+          <span style="font-size: 15px; font-weight: 600; color: var(--fg)">{{g.label}}</span>
+          <span style="font-size: 15px; color: var(--fg3)">{{g.count}}</span>
+        </div>
+        <sc-for list="{{g.items}}" as="a" hint-placeholder-count="2">
+          <div style="position: relative; overflow: hidden">
+            <sc-if value="{{a.swiped}}" hint-placeholder-val="{{ false }}">
+              <div style="position: absolute; top: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 8px 12px; align-items: center">
+                <button type="button" style="width: 64px; height: 52px; border-radius: 18px; border: 0; background: var(--sel); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600">已读</button>
+                <button type="button" style="width: 64px; height: 52px; border-radius: 18px; border: 0; background: var(--tint); color: var(--tint-fg); font: inherit; font-size: 13px; font-weight: 600">1 小时后</button>
+              </div>
+            </sc-if>
+            <a href="IOSTerminal.dc.html" style="{{a.rowStyle}}">
+              <span style="position: relative; flex: none; padding-top: 12px">
+                <span style="{{a.tileStyle}}">{{a.letter}}</span>
+              </span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 10px 16px 10px 0; border-bottom: 0.5px solid var(--sep)">
+                <span style="display: flex; align-items: center; gap: 6px">
+                  <span style="{{a.titleStyle}}">{{a.title}}</span>
+                  <sc-if value="{{a.unread}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">未读</span></sc-if>
+                  <span style="{{a.dotStyle}}"></span>
+                  <span style="font-size: 15px; color: var(--fg3)">{{a.time}}</span>
+                </span>
+                <sc-if value="{{a.hasAsk}}" hint-placeholder-val="{{ false }}">
+                  <span style="font-size: 15px; line-height: 20px; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{a.ask}}</span>
+                </sc-if>
+                <span style="font-size: 13px; line-height: 18px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.meta}}</span>
+              </span>
+            </a>
+          </div>
+        </sc-for>
+      </section>
+    </sc-for>
+    <button type="button" style="margin: 6px 20px 0 64px; height: 44px; border: 0; background: transparent; color: var(--fg2); font: inherit; font-size: 15px; text-align: left; display: flex; align-items: center; gap: 6px">已完成 4 · 空闲 24
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg>
+    </button>
+  </div>
+
+  <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
+    <div style="height: 62px; display: flex; align-items: center; padding: 4px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 8px 30px rgba(0,0,0,.25); box-sizing: border-box">
+      <a href="#" aria-current="page" style="position: relative; width: 104px; height: 54px; border-radius: 999px; background: var(--sel); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--tint); font-size: 10px; font-weight: 600">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"></path><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"></path></svg>
+        Inbox
+        <span aria-label="2 个等你处理" style="position: absolute; top: 4px; left: 60px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--badge); color: #fff; font-size: 12px; line-height: 18px; font-weight: 600; text-align: center">2</span>
+      </a>
+      <a href="#" style="width: 104px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--fg); font-size: 10px; font-weight: 500">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M12 4.5v15M12 12h8.5"></path></svg>
+        Spaces
+      </a>
+    </div>
+    <button type="button" aria-label="跳转到终端" style="width: 62px; height: 62px; flex: none; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 8px 30px rgba(0,0,0,.25); color: var(--fg); display: grid; place-items: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
+    </button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"handoff":{"editor":"boolean","default":true},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const dot = (c) => 'width: 8px; height: 8px; border-radius: 999px; flex: none; background: ' + c + ';';
+    const tile = (k) => 'width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: var(--tile-' + k + '); color: var(--tile-' + k + '-fg);';
+    const item = (k, letter, c, title, meta, time, o) => {
+      o = o || {};
+      return {
+        letter, title, meta, time, ask: o.ask || '', hasAsk: !!o.ask, unread: !!o.unread, swiped: !!o.swiped,
+        titleStyle: 'flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 22px;' + (o.unread ? ' font-weight: 700; color: var(--fg);' : ' font-weight: 400; color: var(--fg2);'),
+        dotStyle: dot(c), tileStyle: tile(k),
+        rowStyle: 'position: relative; display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--fg); background: var(--bg);' + (o.swiped ? ' transform: translateX(-152px);' : '')
+      };
+    };
+    const groups = [
+      { label: '等你处理', count: 2, items: [
+        item('h', 'H', 'var(--needs)', 'HERD-13 收尾', 'herdbeat · herd-13 · MacBook Pro', '4m', { unread: true, ask: '把 Android 只读、接管、输入记为未验证项，并推进 done 吗？' }),
+        item('h', 'H', 'var(--needs)', '电脑卡顿排查', 'herdbeat · desktop-fix · MacBook Pro', '12m', { unread: true, swiped: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
+      ]},
+      { label: '进行中', count: 3, items: [
+        item('e', 'E', 'var(--work)', '审查 MR 769', 'edgex-web · 2 个 helper · MacBook Pro', '6m'),
+        item('s', 'S', 'var(--work)', '指标接口', 'service-api · vps-tokyo', '23m')
+      ]}
+    ];
+    return { themeClass: theme === 'light' ? 't-light' : 't-dark', groups, showHandoff: this.props.handoff ?? true };
+  }
+}
+</script>
+</body>
+</html>

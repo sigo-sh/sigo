@@ -1,0 +1,98 @@
+# Herdbeat 设计稿（第一版）
+
+Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude Design 画布。画板源码是 `.dc.html`，依赖画布运行时（`support.js`），直接用浏览器打开不会渲染；在仓库里作为可读的界面规格使用。要看渲染效果，打开原画布或使用画布导出的图片。
+
+- 原画布：<https://claude.ai/artifact/2FSRp3nSNUK87fQegUSBrT>（仅所有者可见）
+- 画板布局与标题：[`canvas.json`](./canvas.json)
+- 每张画板顶部 `<style>` 里的 `.t-dark` / `.t-light` 是该画板用到的颜色 token；`data-props` 里的 `theme` 等是可切换的状态。
+
+## 已定的设计决策
+
+### 连接与账号
+
+- 用户用 better-auth 账号登录：Desktop 和 Web 提供 GitHub、Google；iOS 另加 Sign in with Apple（App Store 审核指南 4.8）。
+- 登录后电脑自动挂到账号上，手机登录即可看到「我的电脑」。relay 代签一次性凭据代替邀请码，账号与环境会话仍是两个信任域（见 [领域模型](../domain-model.md)）。
+- 新设备默认同账号直接信任，电脑端提示「新设备已连接」并可一键撤销；设置里可开启「新设备需批准」，核对短码。
+- 数据通道：Companion 出站连接 relay，端到端加密，relay 只转发密文；能打通时自动升级为直连，对用户透明。
+- 扫码只做加速：桌面「添加手机」二维码，扫一下同时完成登录和设备信任。
+- 官方托管为默认；自建 relay 与账号服务打成一体包，App 登录页可切换服务器。
+- 桌面不登录也能查看本机终端；跨设备一律走账号加 relay，不再有邀请码和局域网配对界面。
+
+### 信息结构
+
+- Agent 状态是一等公民：等你处理 = 琥珀，进行中 = 蓝，已完成 = 绿，空闲 = 灰。蓝色只表示「进行中」。
+- 未读用标题加粗表示，已读用次要色；不用彩色圆点表示未读。
+- 桌面和 iPad 侧栏：Inbox 在上、Spaces 停靠底部，两段同时可见、各自可折叠和滚动；Spaces 最多占 45%。「已完成」默认收成一行计数，worktree 只在当前 Space 下展开。手机屏幕放不下，用 Inbox / Spaces 底部标签，名字与桌面一致。
+- 「接力」：离开电脑后，手机 Inbox 顶部出现「接着看」刚才在电脑上看的终端。
+
+### 回复与接管
+
+- 输入即接管：发送或按键自动接管，并显示由谁操作；设置里可开启「接管前确认」。
+- 快速回复：Inbox 长按或锁屏通知展开，直接看终端末尾几行并发送按键或文本。按键不高亮任何选项，不做 TUI 选项语义推断。
+- 左滑只放无害操作（已读、稍后提醒）；发送按键必须在能看到画面的地方完成。
+- 手机终端页只读时底部只有一个输入框；接管后才出现按键栏。顶部只显示「只读」或「你在操作」。
+
+### 视觉
+
+- 品牌强调色为靛蓝，三端统一：深色 `#8B93FF`（填充按钮上用深色文字），浅色 `#4F57D9`。
+- Desktop / Web 走 Linear 式简洁风；iOS 贴 iOS 27（悬浮玻璃标签栏、大标题、inset grouped）；Android 按 Material 3。深色为主，可切浅色。
+- 桌面焦点窗格：60% 靛蓝内描边加淡色标题栏，非焦点窗格内容降到 60% 不透明度。
+- 图标用内联描边 SVG，不用 emoji 或符号字符。设置用标准齿轮，账号用人像圆圈。
+
+## 画板索引
+
+### Desktop / Web
+
+| 文件 | 画板 |
+| --- | --- |
+| [Main.dc.html](./Main.dc.html) | Desktop · 工作台 |
+| [WebPair.dc.html](./WebPair.dc.html) | Web · 登录 |
+| [WebEnvironments.dc.html](./WebEnvironments.dc.html) | Web · 我的电脑 |
+| [DeskCoreMissing.dc.html](./DeskCoreMissing.dc.html) | Desktop · 首次启动 |
+| [DeskAddPhone.dc.html](./DeskAddPhone.dc.html) | Desktop · 添加手机 |
+| [DeskDevices.dc.html](./DeskDevices.dc.html) | Desktop · 账号与设备 |
+| [DeskPalette.dc.html](./DeskPalette.dc.html) | Desktop · ⌘K 命令面板 |
+| [DeskNewTerminal.dc.html](./DeskNewTerminal.dc.html) | Desktop · 新建终端 |
+| [DeskAppearance.dc.html](./DeskAppearance.dc.html) | Desktop · 外观设置 |
+| [DeskStatePanes.dc.html](./DeskStatePanes.dc.html) | Desktop · 窗格异常 |
+| [DeskStateCoreLost.dc.html](./DeskStateCoreLost.dc.html) | Desktop · 连不上 core |
+
+### iOS
+
+| 文件 | 画板 |
+| --- | --- |
+| [IOSInbox.dc.html](./IOSInbox.dc.html) | iOS · Inbox |
+| [IOSQuickReply.dc.html](./IOSQuickReply.dc.html) | iOS · 快速回复 |
+| [IOSLockScreen.dc.html](./IOSLockScreen.dc.html) | iOS · 锁屏通知与实时活动 |
+| [IOSTerminal.dc.html](./IOSTerminal.dc.html) | iOS · 终端（可交互：只读 / 接管） |
+| [IOSPaneMap.dc.html](./IOSPaneMap.dc.html) | iOS · 窗格地图 |
+| [IOSCompose.dc.html](./IOSCompose.dc.html) | iOS · 长文本编辑 |
+| [IOSSpaces.dc.html](./IOSSpaces.dc.html) | iOS · Spaces |
+| [IOSSearch.dc.html](./IOSSearch.dc.html) | iOS · 跳转搜索 |
+| [IOSSettings.dc.html](./IOSSettings.dc.html) | iOS · 设置 |
+| [IOSPair.dc.html](./IOSPair.dc.html) | iOS · 扫码登录 |
+
+### iOS 状态
+
+| 文件 | 画板 |
+| --- | --- |
+| [IOSStateEmpty.dc.html](./IOSStateEmpty.dc.html) | 欢迎与登录 |
+| [IOSStateNoMachine.dc.html](./IOSStateNoMachine.dc.html) | 还没有电脑 |
+| [IOSStateApproval.dc.html](./IOSStateApproval.dc.html) | 等待批准 |
+| [IOSStateReconnect.dc.html](./IOSStateReconnect.dc.html) | 断线重连 |
+| [IOSStateLostControl.dc.html](./IOSStateLostControl.dc.html) | 控制权被接走 |
+| [IOSStateStale.dc.html](./IOSStateStale.dc.html) | 过期提醒 |
+| [IOSStateOffline.dc.html](./IOSStateOffline.dc.html) | 机器离线 |
+
+### iPad / Android
+
+| 文件 | 画板 |
+| --- | --- |
+| [IPadSplit.dc.html](./IPadSplit.dc.html) | iPad · 双栏 |
+| [AndroidInbox.dc.html](./AndroidInbox.dc.html) | Android · Inbox |
+
+## 尚未覆盖
+
+- 桌面系统通知、Android 富通知、折叠屏、按键栏自定义页。
+- 依赖尚未实现的能力：core 的 agent 状态上报（OSC 7501）、请求有效性与处理者（过期提醒用）、内置演示环境（「先看演示」用）。
+- 现有 [README](../../README.md)、[领域模型](../domain-model.md) 和 [SPEC](../specs/SPEC.md) 仍描述邀请码配对流程，实现账号 + relay 方案时需要同步更新。

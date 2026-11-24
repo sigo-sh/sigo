@@ -1,0 +1,320 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "DeskAddPhone.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Desktop · 添加手机",
+      "w": 1440,
+      "x": 1520,
+      "y": 5708
+    },
+    "DeskCoreMissing.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Desktop · 首次启动",
+      "w": 1440,
+      "x": 1520,
+      "y": 4688
+    },
+    "DeskDevices.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Desktop · 账号与设备",
+      "w": 1440,
+      "x": 3040,
+      "y": 3668
+    },
+    "DeskNewTerminal.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Desktop · 新建终端",
+      "w": 1440,
+      "x": 1520,
+      "y": 3668
+    },
+    "DeskPalette.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Desktop · ⌘K 命令面板",
+      "w": 1440,
+      "x": 0,
+      "y": 3668
+    },
+    "DeskStateCoreLost.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Desktop · 连不上 core",
+      "w": 1440,
+      "x": 0,
+      "y": 5708
+    },
+    "DeskStatePanes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Desktop · 窗格异常",
+      "w": 1440,
+      "x": 3040,
+      "y": 4688
+    },
+    "IOSCompose.dc.html": {
+      "h": 844,
+      "title": "iOS · 长文本编辑",
+      "w": 390,
+      "x": 1410,
+      "y": 1260
+    },
+    "IOSInbox.dc.html": {
+      "h": 844,
+      "title": "iOS · Inbox",
+      "w": 390,
+      "x": 0,
+      "y": 1260
+    },
+    "IOSPair.dc.html": {
+      "h": 844,
+      "title": "iOS · 扫码登录",
+      "w": 390,
+      "x": 3290,
+      "y": 1260
+    },
+    "IOSPaneMap.dc.html": {
+      "h": 844,
+      "title": "iOS · 窗格地图",
+      "w": 390,
+      "x": 940,
+      "y": 1260
+    },
+    "IOSSearch.dc.html": {
+      "h": 844,
+      "title": "iOS · 跳转搜索",
+      "w": 390,
+      "x": 2350,
+      "y": 1260
+    },
+    "IOSSettings.dc.html": {
+      "h": 844,
+      "title": "iOS · 设置",
+      "w": 390,
+      "x": 2820,
+      "y": 1260
+    },
+    "IOSSpaces.dc.html": {
+      "h": 844,
+      "title": "iOS · Spaces",
+      "w": 390,
+      "x": 1880,
+      "y": 1260
+    },
+    "IOSStateApproval.dc.html": {
+      "h": 844,
+      "title": "状态 · 等待批准",
+      "w": 390,
+      "x": 2820,
+      "y": 2464
+    },
+    "IOSStateEmpty.dc.html": {
+      "h": 844,
+      "title": "状态 · 欢迎与登录",
+      "w": 390,
+      "x": 1880,
+      "y": 2464
+    },
+    "IOSStateLostControl.dc.html": {
+      "h": 844,
+      "title": "状态 · 控制权被接走",
+      "w": 390,
+      "x": 470,
+      "y": 2464
+    },
+    "IOSStateNoMachine.dc.html": {
+      "h": 844,
+      "title": "状态 · 还没有电脑",
+      "w": 390,
+      "x": 2350,
+      "y": 2464
+    },
+    "IOSStateOffline.dc.html": {
+      "h": 844,
+      "title": "状态 · 机器离线",
+      "w": 390,
+      "x": 1410,
+      "y": 2464
+    },
+    "IOSStateReconnect.dc.html": {
+      "h": 844,
+      "title": "状态 · 断线重连",
+      "w": 390,
+      "x": 0,
+      "y": 2464
+    },
+    "IOSStateStale.dc.html": {
+      "h": 844,
+      "title": "状态 · 过期提醒",
+      "w": 390,
+      "x": 940,
+      "y": 2464
+    },
+    "IOSTerminal.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "iOS · 终端",
+      "w": 390,
+      "x": 470,
+      "y": 1260
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Desktop · 工作台",
+      "w": 1440,
+      "x": 0,
+      "y": 0,
+      "is_interactive": true
+    },
+    "WebEnvironments.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Web · 我的电脑",
+      "w": 1440,
+      "x": 0,
+      "y": 4688
+    },
+    "WebPair.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Web · 登录",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "IOSQuickReply.dc.html": {
+      "x": 3760,
+      "y": 1260,
+      "w": 390,
+      "h": 844,
+      "title": "iOS · 快速回复"
+    },
+    "IOSLockScreen.dc.html": {
+      "x": 4230,
+      "y": 1260,
+      "w": 390,
+      "h": 844,
+      "title": "iOS · 锁屏通知与实时活动"
+    },
+    "DeskAppearance.dc.html": {
+      "x": 3040,
+      "y": 5708,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 外观设置",
+      "expand": "fill"
+    },
+    "IPadSplit.dc.html": {
+      "x": 0,
+      "y": 6951,
+      "w": 1180,
+      "h": 820,
+      "title": "iPad · 双栏"
+    },
+    "AndroidInbox.dc.html": {
+      "x": 1260,
+      "y": 6951,
+      "w": 412,
+      "h": 915,
+      "title": "Android · Inbox"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-24T10:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "rowDesktop",
+    "rowIOS",
+    "rowIOSStates",
+    "rowDeskMore",
+    "rowTablet"
+  ],
+  "notes": {
+    "rowDeskMore": {
+      "kind": "title1",
+      "maxW": 4480,
+      "text": "Desktop / Web 补充",
+      "w": 240,
+      "x": 0,
+      "y": 3408
+    },
+    "rowDesktop": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "Desktop / Web",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "rowIOS": {
+      "kind": "title1",
+      "maxW": 4620,
+      "text": "iOS 27",
+      "w": 240,
+      "x": 0,
+      "y": 1000
+    },
+    "rowIOSStates": {
+      "kind": "title1",
+      "maxW": 3210,
+      "text": "iOS 异常状态",
+      "w": 240,
+      "x": 0,
+      "y": 2204
+    },
+    "rowTablet": {
+      "kind": "title1",
+      "maxW": 1672,
+      "text": "iPad / Android",
+      "w": 240,
+      "x": 0,
+      "y": 6691
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "WebPair.dc.html",
+    "IOSInbox.dc.html",
+    "IOSTerminal.dc.html",
+    "IOSPaneMap.dc.html",
+    "IOSCompose.dc.html",
+    "IOSSpaces.dc.html",
+    "IOSSearch.dc.html",
+    "IOSSettings.dc.html",
+    "IOSPair.dc.html",
+    "IOSStateReconnect.dc.html",
+    "IOSStateLostControl.dc.html",
+    "IOSStateStale.dc.html",
+    "IOSStateOffline.dc.html",
+    "IOSStateEmpty.dc.html",
+    "DeskPalette.dc.html",
+    "DeskNewTerminal.dc.html",
+    "DeskDevices.dc.html",
+    "WebEnvironments.dc.html",
+    "DeskCoreMissing.dc.html",
+    "DeskStatePanes.dc.html",
+    "DeskStateCoreLost.dc.html",
+    "IOSStateNoMachine.dc.html",
+    "IOSStateApproval.dc.html",
+    "DeskAddPhone.dc.html",
+    "IOSQuickReply.dc.html",
+    "IOSLockScreen.dc.html",
+    "DeskAppearance.dc.html",
+    "IPadSplit.dc.html",
+    "AndroidInbox.dc.html"
+  ],
+  "pages": [],
+  "title": "Herdbeat 设计稿"
+}

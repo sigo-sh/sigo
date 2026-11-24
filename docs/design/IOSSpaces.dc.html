@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Herdbeat iOS Spaces</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:var(--tint)}a:hover{opacity:.8}
+.t-dark{--bg:#000;--card:#1C1C1E;--fg:#FFF;--fg2:rgba(235,235,245,.62);--fg3:rgba(235,235,245,.48);--sep:rgba(84,84,88,.55);--glass:rgba(38,38,42,.62);--glass-edge:rgba(255,255,255,.16);--glass-hi:rgba(255,255,255,.08);--tint:#8B93FF;--needs:#FF9F0A;--work:#0A84FF;--done:#30D158;--badge:#FF453A;--sel:rgba(255,255,255,.1);--cell:rgba(255,255,255,.16);--tile-h:rgba(48,209,88,.18);--tile-h-fg:#7EE29A;--tile-e:rgba(10,132,255,.2);--tile-e-fg:#8CC2FF;--tile-b:rgba(255,55,95,.18);--tile-b-fg:#FF8FA6;--tile-s:rgba(255,159,10,.18);--tile-s-fg:#FFC66B}
+.t-light{--bg:#F2F2F7;--card:#FFFFFF;--fg:#000;--fg2:rgba(60,60,67,.72);--fg3:rgba(60,60,67,.62);--sep:rgba(60,60,67,.22);--glass:rgba(250,250,252,.72);--glass-edge:rgba(0,0,0,.08);--glass-hi:rgba(255,255,255,.9);--tint:#4F57D9;--needs:#C2410C;--work:#007AFF;--done:#248A3D;--badge:#D70015;--sel:rgba(0,0,0,.06);--cell:rgba(0,0,0,.12);--tile-h:rgba(36,138,61,.12);--tile-h-fg:#1B6B2F;--tile-e:rgba(0,122,255,.12);--tile-e-fg:#0058B8;--tile-b:rgba(215,0,72,.1);--tile-b-fg:#A0003A;--tile-s:rgba(194,65,12,.12);--tile-s-fg:#9A3412}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--bg); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+  <div style="height: 54px"></div>
+  <div style="height: 52px; display: flex; align-items: center; justify-content: flex-end; padding: 0 16px">
+    <div style="height: 44px; display: flex; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi)">
+      <button type="button" aria-label="新建 Space" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
+      </button>
+      <button type="button" aria-label="设置" style="width: 48px; height: 44px; border: 0; background: transparent; color: var(--fg); display: grid; place-items: center">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+      </button>
+    </div>
+  </div>
+  <h1 style="margin: 0; padding: 6px 20px 4px; font-size: 34px; line-height: 41px; font-weight: 700">Spaces</h1>
+
+  <sc-for list="{{machines}}" as="m" hint-placeholder-count="2">
+    <section style="padding: 0 16px">
+      <div style="display: flex; align-items: center; gap: 8px; padding: 18px 4px 8px; font-size: 13px; color: var(--fg2)">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="3" width="11" height="7.5" rx="1.2"></rect><path d="M1 13h14"></path></svg>
+        <span style="font-weight: 600">{{m.name}}</span>
+        <span style="{{m.dotStyle}}"></span>
+        <span>{{m.via}}</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{m.spaces}}" as="s" hint-placeholder-count="2">
+          <div style="border-radius: 22px; background: var(--card); overflow: hidden">
+            <a href="#" style="min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; text-decoration: none; color: var(--fg)">
+              <span style="{{s.tileStyle}}">{{s.letter}}</span>
+              <span style="flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px">
+                <span style="font-size: 17px; font-weight: 600">{{s.name}}</span>
+                <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--fg3)">{{s.branch}}</span>
+              </span>
+              <sc-if value="{{s.hasSync}}" hint-placeholder-val="{{ false }}">
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--needs)">{{s.sync}}</span>
+              </sc-if>
+            </a>
+            <sc-for list="{{s.worktrees}}" as="w" hint-placeholder-count="2">
+              <a href="#" style="min-height: 50px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 24px; text-decoration: none; color: var(--fg); border-top: 0.5px solid var(--sep)">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--fg3)" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none"><circle cx="4.5" cy="3.5" r="1.5"></circle><circle cx="4.5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="5.5" r="1.5"></circle><path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4"></path></svg>
+                <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 7px 0">
+                  <span style="font-size: 15px; line-height: 20px">{{w.name}}</span>
+                  <span style="font-size: 12px; line-height: 16px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{w.branch}}</span>
+                </span>
+                <span role="img" aria-label="{{w.tabsLabel}}" style="display: flex; gap: 4px">
+                  <sc-for list="{{w.tabs}}" as="t" hint-placeholder-count="1">
+                    <span style="{{t.mapStyle}}">
+                      <sc-for list="{{t.cells}}" as="c" hint-placeholder-count="2">
+                        <span style="{{c.style}}"></span>
+                      </sc-for>
+                    </span>
+                  </sc-for>
+                </span>
+              </a>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+
+  <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
+    <div style="height: 62px; display: flex; align-items: center; padding: 4px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 8px 30px rgba(0,0,0,.25); box-sizing: border-box">
+      <a href="IOSInbox.dc.html" style="position: relative; width: 104px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--fg); font-size: 10px; font-weight: 500">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"></path><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"></path></svg>
+        Inbox
+        <span aria-label="2 个等你处理" style="position: absolute; top: 4px; left: 60px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--badge); color: #fff; font-size: 12px; line-height: 18px; font-weight: 600; text-align: center">2</span>
+      </a>
+      <a href="#" aria-current="page" style="width: 104px; height: 54px; border-radius: 999px; background: var(--sel); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--tint); font-size: 10px; font-weight: 600">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M12 4.5v15M12 12h8.5"></path></svg>
+        Spaces
+      </a>
+    </div>
+    <button type="button" aria-label="跳转到终端" style="width: 62px; height: 62px; flex: none; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 8px 30px rgba(0,0,0,.25); color: var(--fg); display: grid; place-items: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
+    </button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const dot = (c) => 'width: 7px; height: 7px; border-radius: 999px; background: ' + c + ';';
+    const tile = (k) => 'width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; font-size: 14px; font-weight: 600; background: var(--tile-' + k + '); color: var(--tile-' + k + '-fg);';
+    const cell = (c, span) => ({ style: 'border-radius: 2px; background: ' + c + ';' + (span ? ' grid-row: span 2;' : '') });
+    const map = (cols, cells) => ({ mapStyle: 'width: 30px; height: 22px; display: grid; grid-template-columns: ' + cols + '; grid-template-rows: 1fr 1fr; gap: 2px;', cells });
+    const N = 'var(--needs)', W = 'var(--work)', I = 'var(--cell)', D = 'var(--done)';
+    const wt = (name, branch, tabs) => ({ name, branch, tabs, tabsLabel: tabs.length + ' 个标签' });
+    const space = (k, letter, name, branch, sync, worktrees) => ({ letter, name, branch, sync: sync || '', hasSync: !!sync, tileStyle: tile(k), worktrees });
+    const machines = [
+      { name: 'MacBook Pro', via: '本机直连', dotStyle: dot('var(--done)'), spaces: [
+        space('h', 'H', 'herdbeat', 'main', '', [
+          wt('herd-13', 'feat/herd-13-component-library', [map('1.4fr 1fr', [cell(N, true), cell(I), cell(W)]), map('1fr', [cell(W, true)])]),
+          wt('desktop-fix', 'fix/desktop-white-screen', [map('1fr 1fr', [cell(N, true), cell(I, true)])])
+        ]),
+        space('e', 'E', 'edgex-web', 'main', '↓4', [
+          wt('安全优化', 'feat/15498481-private-key-storage', [map('1fr 1fr', [cell(W, true), cell(D, true)])]),
+          wt('跟单', 'feat/15479560-copy-trading', [map('1fr', [cell(I, true)])])
+        ])
+      ]},
+      { name: 'vps-tokyo', via: '跨网中继', dotStyle: dot('var(--done)'), spaces: [
+        space('s', 'S', 'service-api', 'main', '', [
+          wt('metrics', 'feat/metrics-endpoint', [map('1fr', [cell(W, true)])])
+        ])
+      ]}
+    ];
+    return { themeClass: theme === 'light' ? 't-light' : 't-dark', machines };
+  }
+}
+</script>
+</body>
+</html>
