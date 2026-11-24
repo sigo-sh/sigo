@@ -1,6 +1,6 @@
 # Herdbeat 实现票草案
 
-这份草案保留初期切片。现行拆分和验收见 [HERD-2 的子票](https://multica.sigla.pro/herdbert/issues/HERD-2)。
+这份草案保留初期切片。现行拆分和验收见 [HERD-2 的子票](https://multica.sigla.pro/herdbeat/issues/HERD-2)。
 
 | 工作项 | 前置票 |
 |---|---|
