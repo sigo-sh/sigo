@@ -2,6 +2,7 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "sortImports": true,
   "ignorePatterns": [
+    ".claude/**",
     "pnpm-lock.yaml",
     "**/*.generated.ts",
     "**/*.generated.js",
