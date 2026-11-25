@@ -1,4 +1,4 @@
-// NativeWind v4 + Tailwind v3。色值 / 圆角 / 字号档全部来自 packages/design-tokens 的生成产物：
+// NativeWind v4 + Tailwind v3。色值 / 圆角 / 字号档 / 布局间距全部来自 packages/design-tokens 的生成产物：
 // 这里只把 className token 指向 CSS 变量，变量值由 ThemeProvider 的 vars() 打在根 View 上。
 const plugin = require("tailwindcss/plugin");
 
@@ -44,6 +44,7 @@ module.exports = {
         mono: [`${MONO}_400Regular`],
       },
       colors: require("./src/platform/theme/colors.generated.js"),
+      spacing: require("./src/platform/theme/spacing.generated.js"),
     },
   },
 };

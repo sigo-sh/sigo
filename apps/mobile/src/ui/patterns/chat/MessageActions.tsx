@@ -111,7 +111,7 @@ export function MessageActions({
       >
         消息
       </Text>
-      <View className="px-gutter gap-4 pb-6">
+      <View className="gap-4 px-gutter pb-6">
         {has("discard") ? (
           <ActionGroup>
             <ActionRow
@@ -265,7 +265,7 @@ function ActionRow({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      className="px-gutter min-h-[48px] flex-row items-center gap-3 border-b border-hair"
+      className="min-h-[48px] flex-row items-center gap-3 border-b border-hair px-gutter"
     >
       <Icon
         name={icon}

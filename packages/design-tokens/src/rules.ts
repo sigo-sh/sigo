@@ -113,6 +113,17 @@ export const WEB_LAYOUT_USAGE: Readonly<Record<keyof typeof WEB_LAYOUT, string>>
   "row-comfy": "Minimum height of settings rows with a description.",
 } as const satisfies Readonly<Record<keyof typeof WEB_LAYOUT, string>>;
 
+/**
+ * mobile 布局 token（pt）。生成 `apps/mobile` Tailwind 的 spacing 扩展（`px-gutter` …）。web 不消费。
+ */
+export const MOBILE_LAYOUT = {
+  gutter: 16,
+} as const;
+
+export const MOBILE_LAYOUT_USAGE: Readonly<Record<keyof typeof MOBILE_LAYOUT, string>> = {
+  gutter: "Screen-edge inline padding of lists and sections (Inset primitive, px-gutter).",
+} as const satisfies Readonly<Record<keyof typeof MOBILE_LAYOUT, string>>;
+
 /** 控件高度刻度（px）。 */
 export const CONTROL_HEIGHTS = {
   web: { sm: 26, default: 34, lg: 40, xl: 48 },

@@ -8,7 +8,7 @@ import { EnvironmentError, markInboxEntry, openInboxItem } from "../environment-
 import { AccessRefused } from "../environment/join.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 import { enablePush } from "../push-notifications.ts";
-import { Button, Callout, EmptyState, SectionTitle, SkeletonList } from "../ui/index.ts";
+import { Button, Callout, EmptyState, Inset, SectionTitle, SkeletonList } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { HandoffCard } from "./inbox-handoff.tsx";
 import { InboxHeader } from "./inbox-header.tsx";
@@ -174,7 +174,7 @@ export function InboxScreen({
             onOpen={() => openTerminal(handoff.handoff.reference)}
           />
         )}
-        <View style={styles.inset}>
+        <Inset className="gap-3">
           {verification.notice && (
             <Callout
               tone={verification.notice.failed ? "destructive" : "info"}
@@ -235,7 +235,7 @@ export function InboxScreen({
               testID="inbox-none"
             />
           )}
-        </View>
+        </Inset>
         <View>
           {[attention, active].map(
             (section) =>
@@ -379,7 +379,7 @@ function PushRegistration({
   }
 
   return (
-    <View style={[styles.inset, styles.push]}>
+    <Inset className="mt-6 gap-3">
       <SectionTitle>通知</SectionTitle>
       <Button
         size="regular"
@@ -395,14 +395,11 @@ function PushRegistration({
           {notice}
         </Callout>
       )}
-    </View>
+    </Inset>
   );
 }
 
 const styles = StyleSheet.create({
   content: { paddingBottom: 120 },
   degraded: { gap: 8 },
-  // 与 IOSInbox 的 16pt 边距一致（Inset 的 px-gutter 在 mobile 的 tailwind 配置里没有定义）。
-  inset: { gap: 12, paddingHorizontal: 16 },
-  push: { paddingTop: 24 },
 });

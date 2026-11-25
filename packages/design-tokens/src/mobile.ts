@@ -1,14 +1,14 @@
 import { parseColor, type Rgba } from "./color.ts";
 import { resolveTokenValue, type Mode } from "./modes.ts";
 import { MOTION_DURATION, MOTION_EASING } from "./motion.ts";
-import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_TYPE_RAMP, RADIUS } from "./rules.ts";
+import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_LAYOUT, MOBILE_TYPE_RAMP, RADIUS } from "./rules.ts";
 /**
  * mobile 壳的生成产物（React-free）。源仍是本包的 semantic / rules / motion。
  *
  * 生成物落在 `apps/mobile/src/platform/theme`：
  * - `palette.generated.ts`：mobile-dark / mobile-light 的 camelCase 调色板 + className token 表；
  * - `colors.generated.js`：tailwind.config.js 的 color 映射（只写 `var(--color-*)`，不写色值）；
- * - `borderRadius.generated.js` / `fontSize.generated.js`：Tailwind 圆角与字号档；
+ * - `borderRadius.generated.js` / `fontSize.generated.js` / `spacing.generated.js`：Tailwind 圆角、字号档与布局间距；
  * - `shape.generated.ts` / `motion.generated.ts` / `typeRamp.generated.ts`：RN style 需要的数值。
  *
  * 与 Berth 的生成器相比，这里不投影交易涨跌、预测结果、屏型 / 层级和配色偏好：
@@ -160,6 +160,18 @@ export function renderMobileBorderRadius(): string {
   ].join("\n");
 }
 
+export function renderMobileSpacing(): string {
+  const spacing = Object.entries(MOBILE_LAYOUT).map(([name, value]) => `  ${name}: "${value}px",`);
+  return [
+    JS_HEADER,
+    "// tailwind.config.js 的 theme.extend.spacing：布局 token（px-gutter …），4px 网格仍用 Tailwind 默认档。",
+    "module.exports = {",
+    ...spacing,
+    "};",
+    "",
+  ].join("\n");
+}
+
 export function renderMobileFontSize(): string {
   const sizes = Object.entries(MOBILE_TYPE_RAMP).map(
     ([name, step]) =>
@@ -254,6 +266,10 @@ export function renderMobileThemeArtifacts(): readonly MobileThemeArtifact[] {
     {
       path: `${themeDir}/borderRadius.generated.js`,
       content: renderMobileBorderRadius(),
+    },
+    {
+      path: `${themeDir}/spacing.generated.js`,
+      content: renderMobileSpacing(),
     },
     {
       path: `${themeDir}/fontSize.generated.js`,
