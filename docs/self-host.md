@@ -16,6 +16,8 @@ Cloudflare 的「Deploy to Cloudflare」按钮要求按钮指向的仓库或子�
 
 用哪个 Web：服务只认一个 `SIGO_WEB_ORIGIN`（CORS、设备码确认页都用它）。自建者可以填官方 Web 的 origin，直接用官方 Web；也可以自己托管 `apps/web/dist`（见 deploy skill）。
 
+电脑挂到自建服务：装好 `sigo` 命令（README「安装」）后运行 `SIGO_SERVICE_ORIGIN=https://<自建服务> sigo login`，确认后 `sigo start`，Companion 自动连到登录时的服务。服务器上要常驻时，按 README「常驻运行」用 systemd user unit 或 launchd 托管 `sigo start`。
+
 ## 登录页切换服务
 
 - **Web**（WebPair 画板底部）：显示「服务器 · 官方」或「服务器 · <host>」。官方服务地址由构建期变量 `VITE_SIGO_OFFICIAL_SERVICE` 注入；不设时（例如自建 Web、测试构建）没有「官方」，按钮叫「更换服务器」，在自定义服务上另有「切回官方」。当前服务只放在地址栏 `?service=`，切换就是跳到 `/?service=<新服务>`，每台服务的 Bearer 会话本来就按服务 origin 分开存。
@@ -67,6 +69,6 @@ Cloudflare 的「Deploy to Cloudflare」按钮要求按钮指向的仓库或子�
 
 ## 验证状态
 
-- 本地实测：Playwright `tooling/tests/self-host.spec.ts`（本地 Worker 当自建服务：Web 切换 → GitHub 替身登录 → `sigo login` 挂电脑 → 「我的电脑」→ 打开终端读到协议夹具画面；填错地址的 6 类提示；直接打开配错的服务后换服务器）。`apps/relay/test/service-switch.test.ts`（元数据判定，取自真实 Worker）、`self-host-pack.test.ts`（一体包）。一体包在本地 `wrangler deploy --dry-run` 通过、`wrangler dev` 起服务并完成本地 D1 迁移后 `/.well-known/sigo` 返回正确元数据，变量留空时 404。
+- 本地实测：Playwright `tooling/tests/self-host.spec.ts`（本地 Worker 当自建服务：Web 切换 → GitHub 替身登录 → `sigo login` 挂电脑 → 隔离 HOME 里不设 `HC_SOCKET` 运行 `sigo start`，本机扫描找到 core → 「我的电脑」→ 打开终端读到协议夹具画面；填错地址的 6 类提示；直接打开配错的服务后换服务器）。`apps/relay/test/service-switch.test.ts`（元数据判定，取自真实 Worker）、`self-host-pack.test.ts`（一体包）。一体包在本地 `wrangler deploy --dry-run` 通过、`wrangler dev` 起服务并完成本地 D1 迁移后 `/.well-known/sigo` 返回正确元数据，变量留空时 404。
 - 手机：iOS 模拟器上切换入口与「官方服务连不上」提示已渲染；在 App 里切到自建服务并登录、打开终端未在模拟器上点完（缺模拟器操作授权），登录到打开终端这段沿用 SIGO-43 已实测的同一流程。
 - 未验证：真实 Cloudflare 账号上的按钮部署、`self-host` 分支发布工作流、真实 GitHub/Google OAuth、真机；idToken 结论未实机验证。

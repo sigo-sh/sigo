@@ -1,0 +1,42 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test } from "@playwright/test";
+
+import { runSigo } from "./companion-fixture.ts";
+
+// `sigo` 命令的入口：子命令 login / start / status / devices。不带参数只打印用法，不启动 Companion。
+
+let root: string;
+let env: NodeJS.ProcessEnv;
+
+test.beforeEach(() => {
+  root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "sigo-cli-"));
+  env = { PATH: process.env.PATH, HOME: root, SIGO_STATE_DIR: join(root, "state") };
+});
+
+test.afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("不带参数时打印用法并以非零退出，不启动 Companion", () => {
+  const result = runSigo(env);
+  expect(result.code).toBe(1);
+  expect(result.output).toContain("用法：sigo <命令>");
+  for (const command of ["login", "start", "status", "devices"])
+    expect(result.output).toContain(`sigo ${command}`);
+  expect(runSigo(env, "status").output).toContain("Companion 没有在运行。");
+});
+
+test("sigo help 打印用法并以 0 退出", () => {
+  const result = runSigo(env, "help");
+  expect(result.code).toBe(0);
+  expect(result.output).toContain("用法：sigo <命令>");
+});
+
+test("未知命令报错并打印用法", () => {
+  const result = runSigo(env, "serve");
+  expect(result.code).toBe(1);
+  expect(result.output).toContain("未知命令：serve");
+  expect(result.output).toContain("用法：sigo <命令>");
+});

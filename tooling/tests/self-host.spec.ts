@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
@@ -116,7 +116,8 @@ test("直接打开配错的服务时登录页说明原因，并能换一台服�
 
 test("切到自建服务后登录、看到电脑并打开终端", async ({ page }) => {
   test.setTimeout(90_000);
-  const root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "sigo-self-host-"));
+  // 真实 core 的 socket 路径受 104 字节限制，macOS 的 TMPDIR 太长，用 /tmp。
+  const root = mkdtempSync("/tmp/sigo-sh-");
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const official = await site();
   const github = fakeGitHub();
@@ -125,7 +126,14 @@ test("切到自建服务后登录、看到电脑并打开终端", async ({ page 
     github,
     persistRoot: join(root, "service"),
   });
-  const core = await startCore(join(root, "core"), "self-host-probe");
+  // core 放在隔离 HOME 的 XDG 运行目录里，`sigo start` 不设 HC_SOCKET，靠本机扫描找到它。
+  const runtime = join(root, "run");
+  mkdirSync(join(runtime, "herdr-core"), { recursive: true, mode: 0o700 });
+  const core = await startCore(
+    join(root, "core"),
+    "self-host-probe",
+    join(runtime, "herdr-core", "c.sock"),
+  );
   cleanups.push(() => core.stop());
   const screen = await captureScreen(page);
   await routeGitHub(page, github);
@@ -143,20 +151,22 @@ test("切到自建服务后登录、看到电脑并打开终端", async ({ page 
 
   // 电脑经 `sigo login` 挂到自建服务上的同一账号。
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    PATH: process.env.PATH,
+    HOME: root,
+    XDG_RUNTIME_DIR: runtime,
     SIGO_STATE_DIR: join(root, "companion"),
     SIGO_SERVICE_ORIGIN: own.address.origin,
   };
-  delete env.SIGO_RELAY_ORIGIN;
   const login = runLogin(env);
   cleanups.push(() => login.stop());
   await page.goto((await login.verification).href);
   await page.getByRole("button", { name: "确认登录" }).click();
   const linked = await login.exit;
   expect(linked.code, linked.output).toBe(0);
-  const companion = runCompanion({ ...env, HC_SOCKET: core.socketPath, SIGO_PORT: "0" });
+  const companion = runCompanion(env);
   cleanups.push(() => companion.stop());
   await companion.origin;
+  await expect.poll(companion.output).toContain("已连上 core（本机扫描）。");
 
   const home = new URL(official.entry);
   home.searchParams.set("service", own.address.origin);

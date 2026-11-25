@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { homedir, hostname } from "node:os";
 import { isAbsolute, join } from "node:path";
 
@@ -7,6 +8,7 @@ import {
   checkAccountLink,
   loginEnvironment,
   type AccountLinkState,
+  type CoreReport,
   type LoginOutcome,
 } from "@sigo/environment/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
@@ -73,8 +75,39 @@ function describeHolder({ host, pid, startedAt }: CompanionHolder): string {
   return `${host === "desktop" ? "桌面 App" : "命令行"}（进程 ${pid}，${since} 起）`;
 }
 
+const coreSourceNames = {
+  explicit: "HC_SOCKET",
+  selected: "桌面里保存的选择",
+  scanned: "本机扫描",
+} as const;
+
+/** `sigo start` 启动后的一行 core 状态，写进常驻服务的日志；不打印 socket 路径。 */
+function describeCore(report: CoreReport): string {
+  const source = coreSourceNames[report.source.kind];
+  if (report.state === "reachable") return `已连上 core（${source}）。`;
+  if (report.source.sockets.length === 0)
+    return `没有发现本机 core（${source}）。有请求时会重新查找。`;
+  return `连不上 core（${source}）。有请求时会重新连接。`;
+}
+
+const usage = `用法：sigo <命令>
+
+  sigo login               把这台电脑挂到 Sigo 账号（需设置 SIGO_SERVICE_ORIGIN）
+  sigo start               在前台运行 Companion，接入账号所在服务的中继
+  sigo status              查看账号链接和 Companion 是否在运行
+  sigo devices [子命令]    列出、确认、撤销或审批接入这台电脑的设备
+  sigo help                显示本说明
+
+core 按「HC_SOCKET → 桌面里保存的 core 选择 → 本机扫描」取；状态目录取 SIGO_STATE_DIR，默认 ~/.sigo。`;
+
 const command = process.argv[2];
-if (command === "login") {
+if (command === "help" || command === "--help" || command === "-h") {
+  console.log(usage);
+} else if (command === undefined) {
+  // 不把无参调用当作 start：常驻服务写错参数时应当失败退出，而不是悄悄起一个 Companion。
+  console.error(usage);
+  process.exitCode = 1;
+} else if (command === "login") {
   const service = readRelayOrigin(process.env.SIGO_SERVICE_ORIGIN);
   if (!service) throw new Error("Set SIGO_SERVICE_ORIGIN to the Sigo service origin.");
   const outcome = await loginEnvironment({
@@ -102,7 +135,7 @@ if (command === "login") {
   );
 } else if (command === "devices") {
   process.exitCode = runDevicesCommand(stateDirectory, process.argv.slice(3));
-} else if (command === undefined) {
+} else if (command === "start") {
   // core 按「HC_SOCKET → 保存的选择 → 本机扫描」取，与桌面同一个来源；
   // SIGO_CORE_SOCKETS 只在多 core 时追加在 HC_SOCKET 之后，此时 HC_SOCKET 必填。
   const additionalSockets: unknown = JSON.parse(process.env.SIGO_CORE_SOCKETS || "[]");
@@ -145,7 +178,9 @@ if (command === "login") {
     const stop = () => void companion.stop();
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
+    console.log(describeCore(await companion.core()));
   }
 } else {
-  throw new Error("Usage: sigo [login|status|devices]");
+  console.error(`未知命令：${command}\n\n${usage}`);
+  process.exitCode = 1;
 }
