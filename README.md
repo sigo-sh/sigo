@@ -211,7 +211,7 @@ pnpm --filter @sigo/desktop start
 
 关闭窗格、关闭窗口和退出 Sigo 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Sigo 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
 
-桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。不登录或断网时，桌面仍直接发现本机 core，不经过 Companion。关闭所有窗口后 Sigo 和 Companion 继续运行（macOS 从 Dock 找回窗口，Linux 用托盘菜单）；退出 Sigo 时 Companion 一起停止。同一状态目录上不能再运行 `sigo start`：后起的 Companion 会说明持有者并退出。
+桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。不登录或断网时，桌面仍直接发现本机 core，不经过 Companion。关闭所有窗口后 Sigo 和 Companion 继续运行：所有平台都有托盘图标（macOS 在菜单栏），第一行显示 Companion 状态，可从这里打开窗口或退出，macOS 另可从 Dock 找回窗口。退出 Sigo 时 Companion 一起停止；在线时无论从托盘、应用菜单、Dock 还是 Cmd+Q 退出都会先确认，系统关机或注销时不确认。同一状态目录上不能再运行 `sigo start`：后起的 Companion 会说明持有者并退出。
 
 在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
 

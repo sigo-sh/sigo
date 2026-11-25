@@ -116,7 +116,10 @@ SIGO_TEST_HC="$(command -v hc)" pnpm test
 ## 测试
 
 - 用户可见行为和 HTTP/终端协议用 Playwright，放 `tooling/tests/*.spec.ts`，默认走协议夹具；真实 core 用 `SIGO_TEST_HC`。测试应从公开入口操作，不 mock 内部实现。
-- 边界规则、纯函数、schema 辅助逻辑用 Vitest，放 `tooling/tests/*.test.mjs`，根 `vitest.config.ts` 的 `tooling` project 自动收录；不要用 `node --test` 或 tsx。直接运行的 TS 脚本用 Node 原生类型擦除（`node script.ts`）。
+- 边界规则、纯函数、schema 辅助逻辑和进程内服务用 Vitest；不要用 `node --test` 或 tsx。直接运行的 TS 脚本用 Node 原生类型擦除（`node script.ts`）。
+  - 包自己的测试放包内：`apps/relay`、`apps/companion` 放 `test/**/*.test.ts`，`apps/web`、`apps/mobile` 与源码并排放 `src/**/*.test.{ts,tsx}`。每个包有自己的 `vitest.config.ts`（`name`、`environment`、`include`），并登记在根 `vitest.config.ts` 的 `projects` 里；新增包级测试时两处一起加。
+  - 跨包的边界规则与仓库级检查放 `tooling/tests/*.test.mjs`，由根配置里内联的 `tooling` project 收录。
+  - 单跑一个包：`pnpm vitest run --project <name>`。包级测试经 `exports` 导入其他 workspace 包的 `dist`，先 `pnpm build`。
 - 断言值必须来自独立来源：spec、已知字面量、真实探针读数。不要用和实现相同的算法重算期望值。
 - 新行为至少覆盖成功路径和一个失败/冲突路径。涉及终端的改动要说明是否影响 PTY 尺寸、输入字节顺序或接管代次。
 
