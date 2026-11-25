@@ -225,4 +225,5 @@ pnpm check
 - canvas 一直为空：`captureScreen` 是否在 `goto` 前安装、canvas 是否真的绘制、页面是否停在「无法打开这台电脑」或「Environment unavailable」。
 - `direct-viewer.py` 报「直连 CLI 未收到探针画面」：`hc attach` 地址是否 `t7`、hc 版本是否支持 framed attach、探针是否已启动。
 - 只有真实 core 红、夹具绿：优先怀疑线协议或 PTY 行为变化，不要改夹具来迁就实现。
-- 已知并行抖动：`布局冲突重放有效修改` 在 4 worker 下曾于 `Follow-up` 可见性 10s 超时，`--workers=1` 重跑通过。先复跑并保留输出，不要直接加大超时；能稳定复现时按布局同步问题排查。
+- 间歇超时（换着用例挂、单跑能过）：在基线提交上用 `--repeat-each=10 --workers=6` 加压复现。基线也挂就是已有 bug，按 `diagnosing-bugs` 定位，或开票记录复现命令；基线稳定就是本次改动引入的。只有这两步都做了，才能在报告里写「抖动」。先例：SIGO-62 前，多个 spec 轮流超时，根因是 Companion 停止时卡在未回复的 core 请求和中继 WebSocket 的关闭握手上。
+- `布局冲突重放有效修改` 在 4 worker 下曾于 `Follow-up` 可见性 10s 超时，`--workers=1` 重跑通过；按上一条判定，能复现时按布局同步问题排查。

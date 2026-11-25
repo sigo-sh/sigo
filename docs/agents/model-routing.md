@@ -12,6 +12,8 @@
 
 每张子票都在表里，理由指向下文某条判据。中途改派时补一行「SIGO-<n>：sonnet → opus，信号：…」。
 
+同一批并行的票会共同新建或改动的骨架（包内 `vitest.config.ts`、根 `projects` 登记、`CompanionHost`、测试夹具），在路由表下列一行「共享骨架：<文件> 由 SIGO-<n> 建」。派发给其他票的 prompt 里写明这一点：先等它合入再用，或者只追加、不重建。
+
 ## Implementer 判据
 
 模型经 Agent 工具的 `model` 参数指定，subagent 类型用 `general-purpose`（`fork` 忽略 `model`）。
@@ -64,6 +66,10 @@ bash .agents/skills/worktree/worktree-manager.sh create <票分支> <integration
 ## Frontier
 
 Multica 的 stage 屏障要等前一 stage 达到 `done`/`cancelled`/`in_review` 才放行，而子票在整轮收尾才推进。运行中由编排者按「已合入 integration branch 的子票」加正文的 `Blocked by:` 行计算 frontier。
+
+## 质量门分工
+
+并行的 implementer 各自跑 `pnpm check` 时，机器负载会到 20 以上，Playwright 容易间歇超时。implementer 碰到超时时按 `e2e` skill「失败诊断」的间歇超时判据处理，并在报告里写清判定依据。最终结论以编排者在 integration branch 上、机器空闲时跑的那一次完整 `pnpm check` 为准。
 
 ## 收尾
 
