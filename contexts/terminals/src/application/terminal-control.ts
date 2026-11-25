@@ -6,6 +6,8 @@ import type {
   ControlHolder,
   ControlReceipt,
   ControlVersion,
+  InboxHandler,
+  QuickReplyInput,
   TerminalCommand,
   TerminalControlEvent,
   TerminalGrid,
@@ -60,11 +62,24 @@ function targetKey({ coreId, address }: TerminalTarget) {
 
 const COMPUTER: ControlHolder = { kind: "computer" };
 
+/** 接管记录只留最近这么多个终端（有界）；更早的按最久未更新先丢。 */
+const MAX_CONTROL_RECORDS = 512;
+
+/** 快速回复的输入对应 core 的命名按键或粘贴文本（core 的按键名与白名单同名）。 */
+export function coreInputOf(input: QuickReplyInput): { keys: string[] } | { text: string } {
+  return input.kind === "key" ? { keys: [input.key] } : { text: input.text };
+}
+
 export class TerminalControl {
   readonly #observers = new Map<string, Observer>();
   readonly #terminals = new Map<string, TerminalObservers>();
-  /** 环境本机直连 core 的桌面工作台正持有操作权的终端（由宿主通道告知）。 */
-  readonly #computerHeld = new Set<string>();
+  /**
+   * 不经本实例查看流持有操作权的一方：同机桌面工作台直连 core 接管（由宿主通道告知），
+   * 或某台设备用快速回复接管。之后有人经本实例接管就清掉。
+   */
+  readonly #remote = new Map<string, ControlHolder>();
+  /** 每个终端最近一次经 Sigo 的接管或输入：谁、何时、快速回复发了什么。 */
+  readonly #records = new Map<string, InboxHandler>();
 
   private readonly coreSessions: CoreSessions;
   private readonly environmentId: string;
@@ -122,7 +137,7 @@ export class TerminalControl {
     if (!observer || (observer.group.lease && !observer.group.lease.active)) return "conflict";
     const { group } = observer;
     const previous = group.lease;
-    this.#computerHeld.delete(group.key);
+    this.#remote.delete(group.key);
     const lease: ControlLease = {
       streamId: reference.streamId,
       holder,
@@ -143,6 +158,7 @@ export class TerminalControl {
       if (group.lease !== lease) return "conflict";
       lease.active = active;
       void active.closed.then(() => this.#release(group, lease));
+      this.#record(group.key, { holder, at: Date.now(), input: null });
       this.#publish(group);
       return { generation: group.generation, receipt: lease.receipt };
     } catch {
@@ -157,8 +173,10 @@ export class TerminalControl {
     reference: ControlVersion & ControlReceipt,
     command: TerminalCommand,
   ): "accepted" | "conflict" | "unavailable" {
-    const lease = this.#authorizedObserver(session, reference)?.group.lease;
+    const group = this.#authorizedObserver(session, reference)?.group;
+    const lease = group?.lease;
     if (
+      !group ||
       !lease?.active ||
       lease.streamId !== reference.streamId ||
       lease.receipt !== reference.receipt
@@ -168,7 +186,50 @@ export class TerminalControl {
       command.kind === "data"
         ? { kind: command.kind, data: Buffer.from(command.data, "base64") }
         : command;
-    return lease.active.send(payload) ? "accepted" : "unavailable";
+    if (!lease.active.send(payload)) return "unavailable";
+    if (command.kind === "data")
+      this.#record(group.key, { holder: lease.holder, at: Date.now(), input: null });
+    return "accepted";
+  }
+
+  /**
+   * 快速回复：以 `holder` 接管并把输入直接交给 core（不建 viewer，不改 PTY 尺寸）。经本实例持有的
+   * 操作权被收回，所有查看者转为看到 `holder` 在操作，直到有人重新接管。调用方先核对请求仍有效。
+   */
+  async reply(
+    reference: TerminalReference,
+    holder: ControlHolder,
+    input: QuickReplyInput,
+    signal: AbortSignal,
+  ): Promise<"sent" | "unavailable"> {
+    const key = targetKey(reference);
+    this.#remote.set(key, holder);
+    const group = this.#terminals.get(key);
+    if (group?.lease) this.#release(group, group.lease);
+    else if (group) {
+      group.generation = randomUUID();
+      this.#publish(group);
+    }
+    try {
+      const core = await findLiveTerminal(this.coreSessions, this.environmentId, reference, signal);
+      await core.input(reference.address, coreInputOf(input), signal);
+    } catch {
+      return "unavailable";
+    }
+    this.#record(key, { holder, at: Date.now(), input });
+    return "sent";
+  }
+
+  /** 请求进入 blocked（`since`）之后经 Sigo 处理它的一方；之前的记录属于更早的请求，不算。 */
+  handlerSince(target: TerminalTarget, since: number): InboxHandler | null {
+    const record = this.#records.get(targetKey(target));
+    return record && record.at >= since ? record : null;
+  }
+
+  /** 只保留仍在的终端的接管记录：终端结束后记录随之删除。 */
+  retainRecords(live: Iterable<TerminalTarget>): void {
+    const keep = new Set([...live].map(targetKey));
+    for (const key of this.#records.keys()) if (!keep.has(key)) this.#records.delete(key);
   }
 
   /**
@@ -177,9 +238,12 @@ export class TerminalControl {
    */
   setComputerControl(target: TerminalTarget, held: boolean): void {
     const key = targetKey(target);
-    if (held === this.#computerHeld.has(key)) return;
-    if (held) this.#computerHeld.add(key);
-    else this.#computerHeld.delete(key);
+    const computerHeld = this.#remote.get(key)?.kind === "computer";
+    if (held === computerHeld) return;
+    if (held) {
+      this.#remote.set(key, COMPUTER);
+      this.#record(key, { holder: COMPUTER, at: Date.now(), input: null });
+    } else this.#remote.delete(key);
     const group = this.#terminals.get(key);
     if (!group) return;
     if (held && group.lease) return this.#release(group, group.lease);
@@ -221,7 +285,17 @@ export class TerminalControl {
       return lease.streamId === streamId
         ? { ...version, owner: "self" }
         : { ...version, owner: "other", holder: lease.holder };
-    if (this.#computerHeld.has(group.key)) return { ...version, owner: "other", holder: COMPUTER };
+    const remote = this.#remote.get(group.key);
+    if (remote) return { ...version, owner: "other", holder: remote };
     return { ...version, owner: "none" };
+  }
+
+  #record(key: string, record: InboxHandler) {
+    this.#records.delete(key);
+    this.#records.set(key, record);
+    if (this.#records.size > MAX_CONTROL_RECORDS) {
+      const oldest = this.#records.keys().next();
+      if (!oldest.done) this.#records.delete(oldest.value);
+    }
   }
 }

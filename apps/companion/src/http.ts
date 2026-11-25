@@ -25,6 +25,8 @@ import type { InboxMarks, InboxSource, Notifications } from "@sigo/notifications
 import {
   diffInbox,
   inboxMarkRequestSchema,
+  inboxPreviewRequestSchema,
+  inboxReplyRequestSchema,
   requestIdentity,
   takeControlSchema,
   terminalInputSchema,
@@ -35,7 +37,9 @@ import {
 import {
   listTerminals,
   observeTerminal,
+  previewRequest,
   readInbox,
+  replyToRequest,
   type TerminalControl,
   TerminalUnavailable,
 } from "@sigo/terminals/server";
@@ -210,6 +214,8 @@ export async function handleApi(
     case "/api/inbox/stream":
     case "/api/inbox/open":
     case "/api/inbox/mark":
+    case "/api/inbox/preview":
+    case "/api/inbox/reply":
     case "/api/push/register": {
       if (!session || !access.hasSession(session)) return reject(response, 401, "session_required");
       const body = await readJson(request);
@@ -235,6 +241,11 @@ export async function handleApi(
         return send(response, 200, projected.inbox);
       }
       if (request.url === "/api/inbox/mark") return applyInboxMark(response, options.marks, body);
+      if (request.url === "/api/inbox/preview" || request.url === "/api/inbox/reply")
+        return quickReply(request.url, response, options, body, {
+          holder: { kind: "device", name: access.sessionDeviceName(session) ?? null },
+          active: () => access.hasSession(session),
+        });
       if (request.url === "/api/inbox/stream") {
         return streamInbox(response, options.inbox, {
           active: () => access.hasSession(session),
@@ -516,6 +527,46 @@ export async function markInboxFromWorkbench(
   marks: InboxMarks,
 ): Promise<void> {
   applyInboxMark(response, marks, await readJson(request));
+}
+
+/** 快速回复最多等 core 这么久（核对、发送、重读三次往返）。 */
+const QUICK_REPLY_TIMEOUT_MS = 15_000;
+
+/**
+ * 快速回复的两个端点：`preview` 核对请求并给末尾几行，`reply` 核对后以这台设备的身份接管并发送。
+ * 请求过期时都返回 200 和过期说明（谁、何时处理过、agent 现在的状态），不发任何字节。
+ */
+async function quickReply(
+  url: "/api/inbox/preview" | "/api/inbox/reply",
+  response: ServerResponse,
+  { coreSessions, environmentId, terminalControl, watchCore }: ApiOptions,
+  body: unknown,
+  device: { holder: ControlHolder; active: () => boolean },
+): Promise<void> {
+  const reply = url === "/api/inbox/reply" ? inboxReplyRequestSchema.safeParse(body) : undefined;
+  const preview = reply ? undefined : inboxPreviewRequestSchema.safeParse(body);
+  if (!(reply ?? preview)?.success) return reject(response, 400, "invalid_request");
+  const controller = new AbortController();
+  const unwatch = watchCore(controller);
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(QUICK_REPLY_TIMEOUT_MS)]);
+  const context = { coreSessions, environmentId, control: terminalControl };
+  try {
+    const result = reply?.success
+      ? await replyToRequest(context, reply.data.request, reply.data.input, device.holder, signal)
+      : preview?.success
+        ? await previewRequest(context, preview.data.request, signal)
+        : undefined;
+    if (!result) return reject(response, 400, "invalid_request");
+    // 回复可能已经发出：会话此刻失效时不回 401，免得客户端按「先接入再重试」把同一输入再发一次。
+    if (!device.active())
+      return reply
+        ? reject(response, 410, "session_ended")
+        : reject(response, 401, "session_required");
+    if (result === "core_unavailable") return reject(response, 503, result);
+    return send(response, 200, result);
+  } finally {
+    unwatch();
+  }
 }
 
 /** 单条 Inbox 流积压超过这个字节数就断开，客户端重连后从新快照开始。 */

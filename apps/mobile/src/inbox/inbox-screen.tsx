@@ -18,6 +18,7 @@ import {
   type ComputerFilter,
   type DegradedComputer,
 } from "./inbox-view.ts";
+import { QuickReply } from "./quick-reply.tsx";
 
 // 手机 Inbox 标签（IOSInbox / AndroidInbox）：账号下所有电脑的条目合并成四色分组，顶部按电脑筛选；
 // 离线电脑的条目保留并标为离线。点按推送或 blocked 条目时先向那台电脑核对请求，仍有效才进终端。
@@ -97,14 +98,19 @@ export function InboxScreen({
   onRetry,
   initialVerification,
   openTerminal,
+  showInSpaces,
 }: {
   service: URL;
   inboxes: readonly ComputerInbox[];
   onRetry: (environmentId: string) => void;
   initialVerification?: InboxVerification | undefined;
   openTerminal: (reference: TerminalReference) => void;
+  /** 快速回复菜单「在 Space 中显示」：切到 Spaces 并打开这台电脑。 */
+  showInSpaces: (computer: { id: string; name: string }) => void;
 }) {
   const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
+  /** 长按打开的快速回复（只对带请求身份的等你处理条目）。 */
+  const [replying, setReplying] = useState<InboxEntry>();
   const [foldedOpen, setFoldedOpen] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const now = useNow();
@@ -150,109 +156,137 @@ export function InboxScreen({
     disabled: verification.verifying,
     onOpen: open,
     onMark: mark,
+    onQuickReply: setReplying,
   };
+  const replyComputer = replying && view.computers.get(replying.reference.environmentId);
   const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;
   return (
-    <ScrollView contentContainerStyle={styles.content} testID="inbox-screen">
-      <InboxHeader inboxes={inboxes} filter={filter} onFilter={setFilter} />
-      <View style={styles.inset}>
-        {verification.notice && (
-          <Callout
-            tone={verification.notice.failed ? "destructive" : "info"}
-            alert={verification.notice.failed}
-            testID="inbox-notice"
-          >
-            {verification.notice.text}
-          </Callout>
-        )}
-        {markFailed && (
-          <Callout tone="destructive" alert testID="inbox-mark-failed">
-            没能记下标记，请重试。
-          </Callout>
-        )}
-        {verification.verifying && (
-          <SkeletonList
-            count={1}
-            accessibilityLabel="正在核实请求"
-            itemClassName="h-[52px] w-full rounded-card"
-          />
-        )}
-        {view.refused.map(({ computer, reason }) => (
-          <Callout
-            key={computer.id}
-            tone="destructive"
-            action={{ label: "重试", onPress: () => onRetry(computer.id) }}
-            testID={`inbox-refused-${computer.id}`}
-          >
-            {`${computer.name}：${reason}`}
-          </Callout>
-        ))}
-        {waiting && (
-          <SkeletonList
-            count={3}
-            accessibilityLabel="正在读取 Inbox"
-            itemClassName="h-[72px] w-full rounded-card"
-            className="gap-3"
-          />
-        )}
-        {view.degraded.map((degraded) => (
-          <Degraded
-            key={degraded.computer.id}
-            degraded={degraded}
-            single={inboxes.length === 1}
-            disabled={verification.verifying}
-            openTerminal={openTerminal}
-          />
-        ))}
-        {!waiting && entries === 0 && view.degraded.length === 0 && view.refused.length === 0 && (
-          <EmptyState
-            icon="file-tray-outline"
-            title={inboxes.length === 0 ? "还没有电脑" : "没有待处理事项"}
-            text={
-              inboxes.length === 0
-                ? "在电脑上装 Sigo 并登录同一账号，它的 agent 会出现在这里。"
-                : "电脑上的 agent 上报状态后会出现在这里。"
-            }
-            testID="inbox-none"
-          />
-        )}
-      </View>
-      <View>
-        {[attention, active].map(
-          (section) =>
-            section &&
-            section.rows.length > 0 && (
-              <GroupSection key={section.group} section={section} context={context} />
-            ),
-        )}
-        {(done?.rows.length ?? 0) + (idle?.rows.length ?? 0) + view.snoozed.length > 0 && (
-          <FoldedRow
-            done={done?.rows.length ?? 0}
-            idle={idle?.rows.length ?? 0}
-            snoozed={view.snoozed.length}
-            open={foldedOpen}
-            onToggle={() => setFoldedOpen(!foldedOpen)}
-          />
-        )}
-        {foldedOpen && later && (
-          <GroupSection
-            section={later}
-            label="稍后提醒"
-            testID="inbox-group-snoozed"
-            context={context}
-          />
-        )}
-        {foldedOpen &&
-          [done, idle].map(
+    <>
+      <ScrollView contentContainerStyle={styles.content} testID="inbox-screen">
+        <InboxHeader inboxes={inboxes} filter={filter} onFilter={setFilter} />
+        <View style={styles.inset}>
+          {verification.notice && (
+            <Callout
+              tone={verification.notice.failed ? "destructive" : "info"}
+              alert={verification.notice.failed}
+              testID="inbox-notice"
+            >
+              {verification.notice.text}
+            </Callout>
+          )}
+          {markFailed && (
+            <Callout tone="destructive" alert testID="inbox-mark-failed">
+              没能记下标记，请重试。
+            </Callout>
+          )}
+          {verification.verifying && (
+            <SkeletonList
+              count={1}
+              accessibilityLabel="正在核实请求"
+              itemClassName="h-[52px] w-full rounded-card"
+            />
+          )}
+          {view.refused.map(({ computer, reason }) => (
+            <Callout
+              key={computer.id}
+              tone="destructive"
+              action={{ label: "重试", onPress: () => onRetry(computer.id) }}
+              testID={`inbox-refused-${computer.id}`}
+            >
+              {`${computer.name}：${reason}`}
+            </Callout>
+          ))}
+          {waiting && (
+            <SkeletonList
+              count={3}
+              accessibilityLabel="正在读取 Inbox"
+              itemClassName="h-[72px] w-full rounded-card"
+              className="gap-3"
+            />
+          )}
+          {view.degraded.map((degraded) => (
+            <Degraded
+              key={degraded.computer.id}
+              degraded={degraded}
+              single={inboxes.length === 1}
+              disabled={verification.verifying}
+              openTerminal={openTerminal}
+            />
+          ))}
+          {!waiting && entries === 0 && view.degraded.length === 0 && view.refused.length === 0 && (
+            <EmptyState
+              icon="file-tray-outline"
+              title={inboxes.length === 0 ? "还没有电脑" : "没有待处理事项"}
+              text={
+                inboxes.length === 0
+                  ? "在电脑上装 Sigo 并登录同一账号，它的 agent 会出现在这里。"
+                  : "电脑上的 agent 上报状态后会出现在这里。"
+              }
+              testID="inbox-none"
+            />
+          )}
+        </View>
+        <View>
+          {[attention, active].map(
             (section) =>
               section &&
               section.rows.length > 0 && (
                 <GroupSection key={section.group} section={section} context={context} />
               ),
           )}
-      </View>
-      <PushRegistration service={service} inboxes={inboxes} />
-    </ScrollView>
+          {(done?.rows.length ?? 0) + (idle?.rows.length ?? 0) + view.snoozed.length > 0 && (
+            <FoldedRow
+              done={done?.rows.length ?? 0}
+              idle={idle?.rows.length ?? 0}
+              snoozed={view.snoozed.length}
+              open={foldedOpen}
+              onToggle={() => setFoldedOpen(!foldedOpen)}
+            />
+          )}
+          {foldedOpen && later && (
+            <GroupSection
+              section={later}
+              label="稍后提醒"
+              testID="inbox-group-snoozed"
+              context={context}
+            />
+          )}
+          {foldedOpen &&
+            [done, idle].map(
+              (section) =>
+                section &&
+                section.rows.length > 0 && (
+                  <GroupSection key={section.group} section={section} context={context} />
+                ),
+            )}
+        </View>
+        <PushRegistration service={service} inboxes={inboxes} />
+      </ScrollView>
+      {/* 放在 ScrollView 之外：Modal 在 React 树里仍算 Inbox 列表的子节点，列表的 ScrollView
+          会把键盘弹起时的第一次点按拿去收键盘，快速回复里的按钮就收不到。 */}
+      {replying?.request && (
+        <QuickReply
+          key={JSON.stringify(replying.request)}
+          service={service}
+          entry={replying}
+          request={replying.request}
+          computerName={replyComputer?.name ?? ""}
+          now={now}
+          onClose={() => setReplying(undefined)}
+          onOpenTerminal={() => {
+            setReplying(undefined);
+            openTerminal(replying.reference);
+          }}
+          onMark={(action) => mark(replying, action)}
+          onShowInSpaces={() =>
+            showInSpaces({
+              id: replying.reference.environmentId,
+              name: replyComputer?.name ?? "",
+            })
+          }
+        />
+      )}
+    </>
   );
 }
 

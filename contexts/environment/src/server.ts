@@ -1,5 +1,5 @@
 export { loadEnvironmentId } from "./infrastructure/environment-identity.ts";
-export { CoreSessions } from "./infrastructure/core-sessions.ts";
+export { CoreInputUnavailable, CoreSessions } from "./infrastructure/core-sessions.ts";
 export type {
   CoreDocuments,
   CoreFeed,

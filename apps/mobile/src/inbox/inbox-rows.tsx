@@ -32,6 +32,8 @@ export interface RowContext {
   disabled: boolean;
   onOpen: (entry: InboxEntry) => void;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
+  /** 长按等你处理的请求：打开快速回复。 */
+  onQuickReply: (entry: InboxEntry) => void;
 }
 
 /** 条目可做的无害标记：没读过的可标已读，等你处理且没在稍后提醒中的可 1 小时后提醒。 */
@@ -79,6 +81,12 @@ function EntryRow({
   const dot = <View style={[styles.dot, { backgroundColor: colors[GROUPS[entry.group].color] }]} />;
   const offline = computer?.offline === true;
   const actions = offline || context.disabled ? [] : markActions(entry, context);
+  const canReply =
+    entry.state === "blocked" && entry.request !== null && !offline && !context.disabled;
+  const a11yActions = [
+    ...(canReply ? [{ name: "reply", label: "快速回复" }] : []),
+    ...actions.map(({ key, label }) => ({ name: key, label })),
+  ];
   return (
     <SwipeActions actions={actions} testID={`${entryTestId(entry)}-swipe`}>
       <Pressable
@@ -96,12 +104,15 @@ function EntryRow({
           .filter(Boolean)
           .join("，")}
         accessibilityState={{ disabled: context.disabled || offline }}
-        accessibilityActions={actions.map(({ key, label }) => ({ name: key, label }))}
+        accessibilityActions={a11yActions}
         onAccessibilityAction={({ nativeEvent }) =>
-          actions.find(({ key }) => key === nativeEvent.actionName)?.onPress()
+          nativeEvent.actionName === "reply"
+            ? context.onQuickReply(entry)
+            : actions.find(({ key }) => key === nativeEvent.actionName)?.onPress()
         }
         disabled={context.disabled || offline}
         onPress={() => context.onOpen(entry)}
+        {...(canReply && { onLongPress: () => context.onQuickReply(entry) })}
         style={[
           ANDROID ? styles.androidRow : styles.iosRow,
           { backgroundColor: colors.background },

@@ -86,6 +86,11 @@ export function AccountHome({
       onTab={onTab}
       verification={verification}
       openTerminal={(reference) => onOpenTerminal(reference, true)}
+      showInSpaces={(opened) => {
+        setConfirmingDevice(false);
+        setComputer(opened);
+        onTab("spaces");
+      }}
       onExpired={account.reload}
       spaces={
         confirmingDevice ? (

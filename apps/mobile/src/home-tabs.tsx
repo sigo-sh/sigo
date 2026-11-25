@@ -30,6 +30,7 @@ export function HomeTabs({
   verification,
   spaces,
   openTerminal,
+  showInSpaces,
   onExpired,
 }: {
   service: URL;
@@ -41,6 +42,8 @@ export function HomeTabs({
   verification: InboxVerification | undefined;
   spaces: ReactNode;
   openTerminal: (reference: TerminalReference) => void;
+  /** 切到 Spaces 并打开这台电脑。 */
+  showInSpaces: (computer: { id: string; name: string }) => void;
   onExpired: () => void;
 }) {
   const { computers } = useComputers(service, onExpired);
@@ -58,6 +61,7 @@ export function HomeTabs({
             onRetry={retry}
             initialVerification={verification}
             openTerminal={openTerminal}
+            showInSpaces={showInSpaces}
           />
         </View>
         <View

@@ -208,6 +208,58 @@ export async function readCoreScreen(
   }
 }
 
+/**
+ * 输入调用的超时。`terminal.send` 粘贴后要等 core 判断这一轮是否开始（已上报状态的终端实测约 5 秒），
+ * 比普通 RPC 长。
+ */
+const INPUT_TIMEOUT_MS = 10_000;
+
+/** 终端不存在、已结束或暂时不能输入（Kept 终端等待替代 shell）时，输入调用以它失败。 */
+export class CoreInputUnavailable extends Error {}
+
+/**
+ * 不经 viewer 直接向终端输入：`terminal.keys` 按命名按键，`terminal.send` 粘贴文本后回车
+ * （`force`：程序处于 blocked 时也送达，由程序自己的对话框接收）。核对过 core 身份才发送。
+ */
+export async function sendCoreInput(
+  path: string,
+  coreId: string,
+  address: string,
+  input: { keys: readonly string[] } | { text: string },
+  signal: AbortSignal,
+): Promise<void> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(INPUT_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    socket.write(
+      ("keys" in input
+        ? request(2, "terminal.keys", { terminal: address, keys: input.keys })
+        : request(2, "terminal.send", {
+            terminal: address,
+            text: input.text,
+            force: true,
+            wait: false,
+          })) + "\n",
+    );
+    try {
+      readReply(await reader.line(), 2);
+    } catch (error) {
+      if (
+        error instanceof CoreRpcError &&
+        (error.kind === "not_found" || error.kind === "finished" || error.kind === "unavailable")
+      )
+        throw new CoreInputUnavailable();
+      throw error;
+    }
+  } finally {
+    socket.destroy();
+  }
+}
+
 /** `events.subscribe` 的线上消息：首帧快照，之后是事件、落后时的新快照。 */
 export type CoreSubscriptionMessage =
   | { kind: "snapshot"; seq: number; terminals: unknown }

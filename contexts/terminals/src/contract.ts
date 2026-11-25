@@ -1,10 +1,13 @@
 import { z } from "zod";
 
+import { controlHolderSchema, type ControlHolder } from "./control-holder.ts";
 import { referencePart, terminalReferenceSchema, type TerminalReference } from "./reference.ts";
 
 export { sameTerminalReference } from "./reference.ts";
 export { terminalReferenceSchema, type TerminalReference };
+export * from "./control-holder.ts";
 export * from "./inbox.ts";
+export * from "./quick-reply.ts";
 export * from "./inbox-arrangement.ts";
 
 export const MAX_TERMINAL_INPUT_BYTES = 2304;
@@ -149,27 +152,6 @@ export const controlReceiptSchema: z.ZodObject<{
   receipt: z.uuid(),
 });
 export type ControlReceipt = z.infer<typeof controlReceiptSchema>;
-
-/**
- * 持有操作权的一方。`device`：经 Companion 接管的受信设备，`name` 是它在环境里的显示名（可能未命名）；
- * `computer`：环境本机直连 core 的桌面工作台，各端显示为「这台电脑」。
- */
-export const controlHolderSchema: z.ZodDiscriminatedUnion<
-  [
-    z.ZodObject<{
-      kind: z.ZodLiteral<"device">;
-      name: z.ZodNullable<z.ZodString>;
-    }>,
-    z.ZodObject<{
-      kind: z.ZodLiteral<"computer">;
-    }>,
-  ],
-  "kind"
-> = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("device"), name: z.string().max(256).nullable() }),
-  z.object({ kind: z.literal("computer") }),
-]);
-export type ControlHolder = z.infer<typeof controlHolderSchema>;
 
 const terminalControlEventSchema: z.ZodObject<{
   streamId: z.ZodUUID;

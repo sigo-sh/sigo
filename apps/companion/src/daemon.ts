@@ -206,6 +206,12 @@ async function runCompanion(
   });
   // Inbox 列表、Inbox 流和推送都读套上标记的投影。
   const inbox = marks.marked(agents);
+  // 接管记录随终端结束删除：只留仍在 Inbox 里的终端（快速回复和过期页只用得到这些）。
+  agents.subscribe(() => {
+    const projected = agents.current();
+    if (projected)
+      terminalControl.retainRecords(projected.inbox.entries.map(({ reference }) => reference));
+  });
   const pendingApi = new Set<Promise<void>>();
   const shutdown = new AbortController();
   // 打开着 core 流的请求；换 core 或停止时一起中止。

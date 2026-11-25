@@ -7,9 +7,11 @@ import {
   readCoreDirectory,
   readCoreScreen,
   readCoreTerminal,
+  sendCoreInput,
   subscribeCore,
 } from "@sigo/hc-rpc";
 
+export { CoreInputUnavailable } from "@sigo/hc-rpc";
 export type { CoreSubscriptionMessage };
 
 /** 一条到 core 的事实订阅：快照加增量，并可按地址补读单个终端（事件里缺的字段以它为准）。 */
@@ -41,6 +43,12 @@ export interface CoreSession {
     grid: CoreGrid,
     signal: AbortSignal,
   ): ReturnType<typeof openActiveCore>;
+  /** 不经 viewer 输入命名按键或粘贴文本加回车；终端不能输入时抛 `CoreInputUnavailable`。 */
+  input(
+    address: string,
+    input: { keys: readonly string[] } | { text: string },
+    signal: AbortSignal,
+  ): Promise<void>;
 }
 
 export class CoreSessions {
@@ -92,6 +100,7 @@ export class CoreSessions {
             readCoreScreen(path, coreId, address, signal),
           openActive: (address: string, grid: CoreGrid, signal: AbortSignal) =>
             openActiveCore(path, coreId, address, grid, signal),
+          input: (address, input, signal) => sendCoreInput(path, coreId, address, input, signal),
         };
       }),
     );

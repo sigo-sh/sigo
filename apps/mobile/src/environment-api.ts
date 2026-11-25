@@ -12,11 +12,15 @@ import {
   applyInboxEvent,
   controlReceiptSchema,
   inboxEntryIdentity,
+  inboxPreviewSchema,
+  inboxReplyResultSchema,
   readInboxEvents,
   readTerminalEvents,
   terminalDirectorySchema,
   type InboxEntry,
   type InboxMarkAction,
+  type InboxRequest,
+  type QuickReplyInput,
   type TerminalInbox,
   type ControlReceipt,
   type ControlVersion,
@@ -143,6 +147,42 @@ export async function markInboxEntry(
     signal,
   );
   await reply.discard();
+}
+
+/** 快速回复页：核对请求仍有效并读终端末尾几行；过期时拿到过期说明。 */
+export async function previewInboxRequest(
+  environment: EnvironmentConnection,
+  request: InboxRequest,
+  signal: AbortSignal,
+) {
+  const reply = await postWithDevice(
+    environment,
+    "/api/inbox/preview",
+    "inbox",
+    { request },
+    signal,
+  );
+  return inboxPreviewSchema.parse(await readJson(reply));
+}
+
+/**
+ * 快速回复：电脑核对请求仍有效后，以这台设备的身份接管并发送按键或文本。结果未知（断线、超时）时
+ * 不自动重发，由调用方提示用户打开终端核对。
+ */
+export async function replyInboxRequest(
+  environment: EnvironmentConnection,
+  request: InboxRequest,
+  input: QuickReplyInput,
+  signal: AbortSignal,
+) {
+  const reply = await postWithDevice(
+    environment,
+    "/api/inbox/reply",
+    "inbox",
+    { request, input },
+    signal,
+  );
+  return inboxReplyResultSchema.parse(await readJson(reply));
 }
 
 export async function openInboxItem(

@@ -11,3 +11,9 @@ export {
 } from "./application/terminal-control.ts";
 export { AgentProjection } from "./infrastructure/agent-projection.ts";
 export { readInbox, type ProjectedInbox } from "./infrastructure/core-inbox.ts";
+export {
+  previewRequest,
+  QUICK_REPLY_TAIL_LINES,
+  replyToRequest,
+  type QuickReplyContext,
+} from "./application/quick-reply.ts";
