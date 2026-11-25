@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 import { CoreSessions } from "@sigo/environment/server";
+import { InboxMarks } from "@sigo/notifications/server";
 import type { TerminalInbox } from "@sigo/terminals/contract";
 import { AgentProjection } from "@sigo/terminals/server";
 import { afterEach, expect, test } from "vitest";
@@ -208,4 +209,58 @@ test("core 不可达时投影为空，不保留上一份快照", async () => {
   core.server.close();
   core.dropSubscribers();
   await expect.poll(inbox).toBeUndefined();
+});
+
+test("Kept 终端等待替代 shell（没有前台）时终端仍算在：静音不丢，请求不可回答；终端结束才删", async () => {
+  const { core, projection, inbox } = await start();
+  core.terminals.set(
+    "t1",
+    terminal("t1", { reported: true, status: { state: "blocked" }, status_ms: 5000 }),
+  );
+  await expect.poll(async () => (await inbox())?.entries.length).toBe(1);
+  const [entry] = (await inbox())!.entries;
+  const marks = new InboxMarks(root!, "env-1");
+  try {
+    marks.mark("mute", entry!);
+    // 原有前台进程退出，core 还没起替代 shell。
+    core.terminals.set("t1", terminal("t1", { foreground: null }));
+    core.missed();
+    await expect.poll(async () => (await inbox())?.fallback).toEqual([]);
+    const projected = projection.current()!;
+    expect(projected.resolve(entry!.reference)).not.toEqual({ status: "terminal_unavailable" });
+    expect(projected.resolve(entry!.request!)).toEqual({ status: "terminal_unavailable" });
+    marks.settle(projection);
+    expect(marks.decorate({ entries: [entry!], fallback: null }).entries[0]?.mark.muted).toBe(true);
+    // 终端结束：静音随之删除。
+    core.terminals.set("t1", terminal("t1", { state: "finished", foreground: null }));
+    core.missed();
+    await expect
+      .poll(() => projection.current()?.resolve(entry!.reference))
+      .toEqual({ status: "terminal_unavailable" });
+    marks.settle(projection);
+    expect(marks.decorate({ entries: [entry!], fallback: null }).entries[0]?.mark.muted).toBe(
+      false,
+    );
+  } finally {
+    marks.close();
+  }
+});
+
+test("解析 socket 期间 refresh：解析完立即再扫一轮，不等 5 秒", async () => {
+  stop = new AbortController();
+  const calls: (() => void)[] = [];
+  const sessions = new CoreSessions(
+    () =>
+      new Promise<readonly string[]>((resolve) => {
+        calls.push(() => resolve([]));
+      }),
+  );
+  const projection = new AgentProjection(sessions, "env-1");
+  void projection.run(stop.signal);
+  await expect.poll(() => calls.length).toBe(1);
+  // 第一轮解析还没返回时换了 core。
+  projection.refresh();
+  calls[0]!();
+  await expect.poll(() => calls.length, { timeout: 1000 }).toBe(2);
+  calls[1]!();
 });

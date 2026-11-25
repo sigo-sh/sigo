@@ -81,6 +81,8 @@ interface Answerable {
   blocked: boolean;
   createdAt: number | undefined;
   current: InboxRequest | null;
+  /** Kept 终端丢了原有前台进程、正等 core 启动替代 shell：终端还在，但没有可回答的请求。 */
+  waiting: boolean;
 }
 
 function entryOf(reference: TerminalReference, terminal: CoreTerminal): InboxEntry {
@@ -111,7 +113,8 @@ function entryOf(reference: TerminalReference, terminal: CoreTerminal): InboxEnt
 
 /**
  * 由 core 事实投影出 Inbox：上报过 OSC 7501 的 live 终端各一条，没上报的不进；
- * 一条都没有时降级为 live 终端列表。`resolve` 在同一份事实上核对请求是否仍有效。
+ * 一条都没有时降级为 live 终端列表。`resolve` 在同一份事实上核对请求是否仍有效；
+ * 等待替代 shell 的 Kept 终端核对终端时仍算在（标记不因此丢失），核对请求时不可用。
  */
 export function projectInbox(
   environmentId: string,
@@ -125,8 +128,17 @@ export function projectInbox(
     const byAddress = new Map<string, Answerable>();
     answerable.set(coreId, byAddress);
     for (const terminal of terminals) {
-      // Kept 终端丢失原有前台进程后，等待 core 启动替代 shell。
-      if (terminal.state !== "live" || !terminal.foreground) continue;
+      if (terminal.state !== "live") continue;
+      // Kept 终端丢失原有前台进程后，等待 core 启动替代 shell：不进 Inbox，但终端仍在。
+      if (!terminal.foreground) {
+        byAddress.set(terminal.address, {
+          blocked: false,
+          createdAt: terminal.created_ms,
+          current: null,
+          waiting: true,
+        });
+        continue;
+      }
       const reference = { environmentId, coreId, address: terminal.address };
       live.push({ reference, title: terminal.name || terminal.title || terminal.address });
       const entry = terminal.reported ? entryOf(reference, terminal) : undefined;
@@ -134,6 +146,7 @@ export function projectInbox(
         blocked: entry?.state === "blocked",
         createdAt: terminal.created_ms,
         current: entry?.request ?? null,
+        waiting: false,
       });
       if (entry) entries.push(entry);
     }
@@ -150,7 +163,9 @@ export function projectInbox(
       const terminal = terminals.get(reference.address);
       if (
         !terminal ||
-        (request && terminal.createdAt !== undefined && terminal.createdAt !== request.createdAt)
+        (request &&
+          (terminal.waiting ||
+            (terminal.createdAt !== undefined && terminal.createdAt !== request.createdAt)))
       )
         return { status: "terminal_unavailable" };
       if (!terminal.blocked) return { status: "handled" };

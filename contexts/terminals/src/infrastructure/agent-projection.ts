@@ -21,6 +21,8 @@ const snapshotSchema = z.array(coreTerminalSchema);
 function wait(ms: number, signal: AbortSignal, wake?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const signals = wake ? [signal, wake] : [signal];
+    // 等待开始前已经被叫醒（例如解析 socket 期间有人 refresh）：已 abort 的 signal 不会再触发事件。
+    if (signals.some(({ aborted }) => aborted)) return resolve();
     const timer = setTimeout(done, ms);
     function done() {
       clearTimeout(timer);
