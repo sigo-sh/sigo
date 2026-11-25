@@ -1,11 +1,33 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const companion = fileURLToPath(new URL("../../apps/companion/dist/main.js", import.meta.url));
+// 按 `@sigo/companion` 声明的 `bin.sigo` 找入口，测试跑的就是装好后的 `sigo` 命令。
+const companionPackage = new URL("../../apps/companion/package.json", import.meta.url);
+const declared: unknown = JSON.parse(readFileSync(companionPackage, "utf8"));
+const bin =
+  typeof declared === "object" && declared !== null && "bin" in declared ? declared.bin : undefined;
+const entry =
+  typeof bin === "object" && bin !== null && "sigo" in bin && typeof bin.sigo === "string"
+    ? bin.sigo
+    : undefined;
+if (!entry) throw new Error("@sigo/companion must declare bin.sigo.");
+const sigo = fileURLToPath(new URL(entry, companionPackage));
 
+/** 同步运行一次 `sigo …`，返回退出码与合并后的 stdout、stderr。 */
+export function runSigo(env: NodeJS.ProcessEnv, ...args: string[]) {
+  const result = spawnSync(process.execPath, [sigo, ...args], {
+    env,
+    encoding: "utf8",
+    timeout: 15_000,
+  });
+  return { code: result.status, output: result.stdout + result.stderr };
+}
+
+/** 运行 `sigo start`，等它打印本机监听地址。 */
 export function runCompanion(env: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, [companion], {
+  const child = spawn(process.execPath, [sigo, "start"], {
     env,
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -42,7 +64,7 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
  * stdout、stderr 合在一起读，CLI 的提示走哪一路都能断言。
  */
 export function runLogin(env: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, [companion, "login"], {
+  const child = spawn(process.execPath, [sigo, "login"], {
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -69,32 +91,17 @@ export function runLogin(env: NodeJS.ProcessEnv) {
   };
 }
 
-/** 启动守护进程并等它自行退出（例如已有 Companion 在运行时），返回退出码与合并后的 stdout、stderr。 */
+/** 运行 `sigo start` 并等它自行退出（例如已有 Companion 在运行时）。 */
 export function runCompanionToExit(env: NodeJS.ProcessEnv) {
-  const result = spawnSync(process.execPath, [companion], {
-    env,
-    encoding: "utf8",
-    timeout: 15_000,
-  });
-  return { code: result.status, output: result.stdout + result.stderr };
+  return runSigo(env, "start");
 }
 
-/** 运行 `sigo status`，返回退出码与合并后的 stdout、stderr。 */
+/** 运行 `sigo status`。 */
 export function runStatus(env: NodeJS.ProcessEnv) {
-  const result = spawnSync(process.execPath, [companion, "status"], {
-    env,
-    encoding: "utf8",
-    timeout: 15_000,
-  });
-  return { code: result.status, output: result.stdout + result.stderr };
+  return runSigo(env, "status");
 }
 
-/** 运行 `sigo devices …`，返回退出码与合并后的 stdout、stderr。 */
+/** 运行 `sigo devices …`。 */
 export function runDevices(env: NodeJS.ProcessEnv, ...args: string[]) {
-  const result = spawnSync(process.execPath, [companion, "devices", ...args], {
-    env,
-    encoding: "utf8",
-    timeout: 15_000,
-  });
-  return { code: result.status, output: result.stdout + result.stderr };
+  return runSigo(env, "devices", ...args);
 }

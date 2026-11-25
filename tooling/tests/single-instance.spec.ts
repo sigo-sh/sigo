@@ -31,6 +31,7 @@ test("已有命令行 Companion 时，第二个报错退出并说明持有者；
   const first = runCompanion(env);
   try {
     await first.origin;
+    await expect.poll(first.output).toContain("连不上 core（HC_SOCKET）。");
     const second = runCompanionToExit(env);
     expect(second.code).not.toBe(0);
     expect(second.output).toContain(`这台电脑上已有 Companion 在运行：命令行（进程 ${first.pid}，`);

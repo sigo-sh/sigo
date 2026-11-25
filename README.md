@@ -11,27 +11,113 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
+在运行 core 的电脑或服务器上，把 Companion 的 `sigo` 命令装到 PATH（首次使用 pnpm 全局命令前先运行一次 `pnpm setup`）：
+
+```sh
+pnpm --dir apps/companion link --global
+sigo help
+```
+
+`sigo` 指向仓库里的构建产物，更新仓库后重新运行 `pnpm build` 即可。子命令：`sigo login` 挂到账号，`sigo start` 运行 Companion，`sigo status` 查看账号链接和 Companion 是否在运行，`sigo devices` 管理设备。不带参数只打印用法，不会启动 Companion。
+
 ## 启动 Companion
 
 1. 先按下文「把电脑挂到账号」用 `sigo login` 把这台电脑挂到你的 Sigo 账号。
 2. 在运行 core 的机器上启动 Companion。它出站连接账号所在服务的中继，不对外监听。core 按「`HC_SOCKET` → 桌面里保存的 core 选择 → 本机扫描」的顺序取，和桌面工作台同一个来源；要指定 socket 时用绝对路径设置 `HC_SOCKET`。
 
    ```sh
-   pnpm start
+   sigo start
    ```
+
+   启动后输出一行 core 状态，例如「已连上 core（本机扫描）。」。同一状态目录上已有 Companion（桌面 App 或另一个 `sigo start`）在运行时，`sigo start` 说明持有者后以 1 退出。要让它常驻见下文「常驻运行」。
 
 3. 在浏览器或手机上登录同一账号，在「我的电脑」打开这台电脑（见「从浏览器打开」与「手机查看与接管」）。没有邀请码或本机配对页面，浏览器和手机都经账号与中继接入。
 4. 点击运行中的终端名称即可进入只读画面。地址栏链接标识服务、电脑、core 实例和终端地址。已授权浏览器刷新同一链接时会重新读取 core 当前画面。窄屏可滚动查看，PTY 尺寸由 core 持有。
 5. 选择 **Take control** 开启输入并按当前浏览器视口调整 PTY。可直接在终端中键入，也可在 **Reply draft** 编辑后按回车或点 **Send reply**。中文候选确认后可继续编辑，使用 Shift+Enter 可在草稿中换行。
 6. 同一 Companion 下的其他浏览器会收到控制权变更。直连 core 的 CLI 仍可输入和调整 PTY。断线时，同一页面保留未发送草稿。使用 **Reconnect viewer** 恢复只读画面，需要输入时再接管。
 7. 使用 **Refresh terminals** 重新读取目录。使用 **Sign out** 结束本页在这台电脑上的访问会话，**重新连接** 凭本浏览器的设备钥恢复。
-8. 在 **设备** 页按名称、类型和添加日期识别设备，选择 **撤销** 收回另一设备的访问。该设备的会话和活动终端流会关闭，账号也不能再让它接入；误撤销时在电脑上运行 `devices restore`（见下文）。
+8. 在 **设备** 页按名称、类型和添加日期识别设备，选择 **撤销** 收回另一设备的访问。该设备的会话和活动终端流会关闭，账号也不能再让它接入；误撤销时在电脑上运行 `sigo devices restore`（见下文）。
 
 在 **Workspace** 选择终端并命名，可创建空间或在当前空间新建标签。用 **Split right** 或 **Split down** 将所选终端加入当前标签。多 core 环境可用 **Layout core** 切换布局。每个 core 的布局更新会同步给其他已接入的浏览器。窄屏可以展开一个窗格，字号和滚动位置保存在当前浏览器。关闭窗格后，仍可在 **Terminals** 找回程序。
 
 `SIGO_STATE_DIR` 默认为 `~/.sigo`。如果自定义，`login`、`devices` 和启动时使用同一目录，且目录仅允许当前用户访问。Companion 只在回环地址上监听一个系统分配的端口，供中继隧道转入 API，不提供页面；需要固定端口时设置 `SIGO_PORT`。
 
 单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `SIGO_CORE_SOCKETS`，例如 `SIGO_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。
+
+### 常驻运行
+
+`sigo start` 在前台运行，收到 SIGTERM 或 SIGINT 时停止并释放状态目录的锁。要让它一直运行，交给系统的服务管理器。下面的命令在装好 `sigo`、完成 `sigo login` 的那个用户下执行，生成文件时把 `sigo` 和 `node` 的绝对路径写进去：服务管理器的 PATH 很短，找不到 nvm、Homebrew 等装的 Node。服务里不设 `HC_SOCKET` 时，core 按「保存的选择 → 本机扫描」取；要固定 core 或自定义 `SIGO_STATE_DIR` 时，在 unit 的 `Environment=` 或 plist 的 `EnvironmentVariables` 里加上。同一状态目录上已有桌面 App 托管的 Companion 时，服务里的 `sigo start` 说明持有者后以 1 退出，服务管理器按间隔重试，日志里能看到原因。
+
+**Linux（systemd user unit）**
+
+```sh
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/sigo.service <<EOF
+[Unit]
+Description=Sigo Companion
+After=network-online.target
+
+[Service]
+ExecStart=$(command -v sigo) start
+Environment=PATH=$(dirname "$(command -v node)"):/usr/local/bin:/usr/bin:/bin
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable --now sigo    # 启用并立即启动
+sudo loginctl enable-linger "$USER"   # 没有登录会话时也保持运行（服务器上需要）
+journalctl --user -u sigo -f          # 看日志
+systemctl --user restart sigo         # 更新 sigo 后重启
+systemctl --user disable --now sigo   # 停止并取消开机启动
+```
+
+**macOS（launchd LaunchAgent）**
+
+```sh
+mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+cat > ~/Library/LaunchAgents/sh.sigo.companion.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>sh.sigo.companion</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$(command -v sigo)</string>
+    <string>start</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>$(dirname "$(command -v node)"):/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>$HOME/Library/Logs/sigo-companion.log</string>
+  <key>StandardErrorPath</key>
+  <string>$HOME/Library/Logs/sigo-companion.log</string>
+</dict>
+</plist>
+EOF
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/sh.sigo.companion.plist   # 启用并立即启动，登录后自动运行
+tail -f ~/Library/Logs/sigo-companion.log                                         # 看日志
+launchctl kickstart -k gui/$(id -u)/sh.sigo.companion                             # 更新 sigo 后重启
+launchctl bootout gui/$(id -u)/sh.sigo.companion                                  # 停止；不再自启时删掉 plist
+```
+
+`sigo status` 显示「Companion 正在运行：命令行（进程 …）」即服务已起来。LaunchAgent 在用户登录后运行；在有图形界面的 Mac 上，用桌面 App 的开机启动托管 Companion 更省事，两者不要同时用在同一状态目录上。
 
 ## 浏览器跨网连接
 
@@ -62,10 +148,10 @@ pnpm build
 没有图形界面的服务器用设备码把环境挂到账号：
 
 ```sh
-SIGO_SERVICE_ORIGIN=https://<Worker> pnpm --filter @sigo/companion login
+SIGO_SERVICE_ORIGIN=https://<Worker> sigo login
 ```
 
-终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `SIGO_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文「启动 Companion」用 `HC_SOCKET` 启动 Companion，它会自动连到登录时的服务（也可用 `SIGO_RELAY_ORIGIN` 显式指定）。
+终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `SIGO_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文「启动 Companion」运行 `sigo start`（要常驻见「常驻运行」），它会自动连到登录时的服务（也可用 `SIGO_RELAY_ORIGIN` 显式指定）。
 
 ### 从浏览器打开
 
@@ -81,10 +167,10 @@ SIGO_SERVICE_ORIGIN=https://<Worker> pnpm --filter @sigo/companion login
 环境本机用 CLI 做同样的事（设备用列表里的前 8 位以上标识指定）：
 
 ```sh
-pnpm --filter @sigo/companion devices                    # 列出设备，未确认的标「新设备，待确认」
-pnpm --filter @sigo/companion devices confirm <设备>     # 是我
-pnpm --filter @sigo/companion devices revoke <设备>      # 撤销：会话立即断开、推送登记删除
-pnpm --filter @sigo/companion devices restore <设备>     # 解除撤销或拒绝：设备可以再经账号接入
+sigo devices                    # 列出设备，未确认的标「新设备，待确认」
+sigo devices confirm <设备>     # 是我
+sigo devices revoke <设备>      # 撤销：会话立即断开、推送登记删除
+sigo devices restore <设备>     # 解除撤销或拒绝：设备可以再经账号接入
 ```
 
 撤销在同一事务里删除该设备的全部访问会话，正在打开的终端流一秒内断开；账号之后也不能再为它代签 grant。`devices` 列表末尾列出撤销或拒绝过的设备；`restore` 只删撤销记录，设备下次经账号打开这台电脑时重新接入，开着「新设备需批准」时仍要核对码。
@@ -94,9 +180,9 @@ pnpm --filter @sigo/companion devices restore <设备>     # 解除撤销或拒�
 在 **设备** 页底部打开「新设备需批准」，或在环境本机运行 `devices approval on`。开启后，登录同一账号的新设备打开这台电脑时进入「等待 <电脑名> 批准」页，显示 `XXXX-XXXX` 核对码；同一个码出现在 Companion 的本机输出、`devices` 列表和受信浏览器顶部的「<设备名> 请求访问」横幅里。码一致才批准：
 
 ```sh
-pnpm --filter @sigo/companion devices approval on|off     # 开关只能在本机或受信设备上改
-pnpm --filter @sigo/companion devices approve <设备>       # 批准：同一事务建立受信设备与访问会话，新设备自动打开
-pnpm --filter @sigo/companion devices deny <设备>          # 拒绝：新设备显示「已拒绝」，账号也不能再为它代签
+sigo devices approval on|off     # 开关只能在本机或受信设备上改
+sigo devices approve <设备>       # 批准：同一事务建立受信设备与访问会话，新设备自动打开
+sigo devices deny <设备>          # 拒绝：新设备显示「已拒绝」，账号也不能再为它代签
 ```
 
 核对码由环境公钥、设备公钥、本次 grant 挑战和设备随机数派生（设备在取挑战前先交随机数的承诺，看到挑战后换钥或换随机数都会被拒），10 分钟内有效；过期后等待页自动重新请求，换一个新码。云端代签的 grant 在批准前拿不到访问会话，也改不了开关。
@@ -105,7 +191,7 @@ pnpm --filter @sigo/companion devices deny <设备>          # 拒绝：新设�
 
 ### 账号与删除
 
-「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份，此后不再为任何设备代签。电脑上运行 `pnpm --filter @sigo/companion status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
+「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份，此后不再为任何设备代签。电脑上运行 `sigo status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
 
 `https://<Worker>/.well-known/sigo` 返回服务版本、可用登录方式、JWKS 地址和允许登录的 Web origin；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
 
@@ -125,7 +211,7 @@ pnpm --filter @sigo/desktop start
 
 关闭窗格、关闭窗口和退出 Sigo 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Sigo 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
 
-桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。不登录或断网时，桌面仍直接发现本机 core，不经过 Companion。关闭所有窗口后 Sigo 和 Companion 继续运行（macOS 从 Dock 找回窗口，Linux 用托盘菜单）；退出 Sigo 时 Companion 一起停止。同一状态目录不要再单独运行 `pnpm --filter @sigo/companion start`，两个 Companion 会争用同一个中继连接。
+桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。不登录或断网时，桌面仍直接发现本机 core，不经过 Companion。关闭所有窗口后 Sigo 和 Companion 继续运行（macOS 从 Dock 找回窗口，Linux 用托盘菜单）；退出 Sigo 时 Companion 一起停止。同一状态目录上不能再运行 `sigo start`：后起的 Companion 会说明持有者并退出。
 
 在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
 
