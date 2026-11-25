@@ -134,6 +134,11 @@ export const STATUS: {
     readonly light: string;
     readonly dark: string;
   };
+  /** Agent「进行中」专用蓝；蓝色只表示进行中（设计决策）。 */
+  readonly working: {
+    readonly light: string;
+    readonly dark: string;
+  };
   readonly destructive: {
     readonly light: string;
     readonly dark: string;
@@ -142,5 +147,6 @@ export const STATUS: {
   success: { light: oklch(0.48, 0.121, 154), dark: oklch(0.6776, 0.1593, 153.93) },
   warning: { light: oklch(0.447, 0.11, 55), dark: oklch(0.7573, 0.1671, 54.84) },
   info: { light: oklch(0.54, 0.102, 225), dark: oklch(0.78, 0.12, 225) },
+  working: { light: oklch(0.5461, 0.2152, 262.88), dark: oklch(0.7126, 0.1495, 262.24) },
   destructive: { light: oklch(0.5715, 0.2, 25), dark: oklch(0.6951, 0.1805, 12.34) },
 } as const;

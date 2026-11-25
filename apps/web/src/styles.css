@@ -160,6 +160,11 @@ caption {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* 侧栏占去宽度后两栏窗格变窄：窗格操作按钮换行，不压到相邻窗格上。 */
+.pane-actions [data-slot="button-group"] {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
 .workspace-heading h1 {
   margin: 0;
 }
@@ -238,4 +243,42 @@ main[data-layout="settings"] p {
 aside[data-layout="settings"] a {
   color: inherit;
   text-decoration: none;
+}
+
+/* Main 画板：侧栏 256–272px，全高；窄屏时叠在主区上方。 */
+.workbench-shell {
+  display: flex;
+  align-items: stretch;
+  min-height: calc(100vh - 57px);
+}
+.workbench-shell > main {
+  flex: 1 1 0;
+  min-width: 0;
+  /* 窄屏改成纵向排列时，auto 外边距会让主区按内容撑宽；限定为容器宽度。 */
+  width: 100%;
+}
+.workbench-sidebar {
+  flex: 0 0 264px;
+  position: sticky;
+  top: 0;
+  height: calc(100vh - 57px);
+  display: flex;
+  flex-direction: column;
+  background: var(--sidebar);
+  border-right: 1px solid var(--hair);
+  font-size: 13px;
+  line-height: 18px;
+}
+@media (max-width: 720px) {
+  .workbench-shell {
+    flex-direction: column;
+  }
+  .workbench-sidebar {
+    position: static;
+    flex-basis: auto;
+    height: auto;
+    max-height: 50vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
+  }
 }

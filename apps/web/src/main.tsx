@@ -31,11 +31,12 @@ import {
 } from "./ui/index.ts";
 import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
+import { readSpaceSelection, useLocationSearch } from "./workbench-route.ts";
+import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { WorkspaceLayout } from "./workspace-layout.tsx";
 
 import "./styles.css";
 
-const target = readTerminalLink(window.location.search);
 // 桌面设置页：「通用」与「账号与设备」（DeskDevices 画板）。
 const settingsView = new URLSearchParams(window.location.search).get("view");
 const desktopSettings =
@@ -95,7 +96,19 @@ function accountHome(service: URL) {
 function App() {
   const { environment, authorize, logout } = useEnvironment(view);
   const { confirm, revoke, approve, deny, policy } = useDeviceActions();
-  const [draft, setDraft] = useState("");
+  // 工作台内导航（Inbox、⌘J、侧栏 Space）只改地址栏，目标终端随地址变化。
+  const search = useLocationSearch();
+  const target = readTerminalLink(search);
+  const selectedSpace = target.kind === "directory" ? readSpaceSelection(search) : undefined;
+  // 草稿按终端分开：Inbox 切到别的终端时不把上一个终端的草稿带过去。
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftKey = target.kind === "terminal" ? JSON.stringify(target.reference) : "";
+  const draft = drafts[draftKey] ?? "";
+  const setDraft: Dispatch<SetStateAction<string>> = (value) =>
+    setDrafts((current) => ({
+      ...current,
+      [draftKey]: typeof value === "function" ? value(current[draftKey] ?? "") : value,
+    }));
   // 终端断线时保留已打开的视图，访问会话恢复期间草稿留在当前页面。
   const terminalPage = view === "terminals" && target.kind === "terminal";
   const result = !environment.isError || terminalPage ? environment.data : undefined;
@@ -109,6 +122,14 @@ function App() {
       ? REFUSALS[refusal]
       : "Could not connect. Check that the environment is available and try again.";
   if (logout.isError) errorText = "Could not sign out. Try again.";
+  // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
+  const sidebar = result?.kind === "directory" && target.kind !== "invalid" && (
+    <WorkbenchSidebar
+      directory={result.directory}
+      current={target.reference}
+      selectedSpace={selectedSpace}
+    />
+  );
 
   return (
     <>
@@ -142,194 +163,199 @@ function App() {
               variant="secondary"
               size="small"
               disabled={logout.isPending}
-              onClick={() => logout.mutate(undefined, { onSuccess: () => setDraft("") })}
+              onClick={() => logout.mutate(undefined, { onSuccess: () => setDrafts({}) })}
             >
               Sign out
             </Button>
           </nav>
         )}
       </header>
-      <main
-        className={
-          result?.kind === "directory" && target.kind === "directory" ? "workbench" : undefined
-        }
-      >
-        {desktopWorkbench && result?.kind === "directory" && <DesktopCoreCard />}
-        {desktopWorkbench && <DesktopAccount />}
-        {desktopWorkbench && <DesktopDeviceNotices />}
-        {desktopWorkbench && (
-          <p>Closing this window keeps terminals running. Reopen Sigo to find them.</p>
-        )}
-        {environment.isPending && (
-          <div role="status" className="flex items-center gap-3">
-            <Skeleton className="h-4 w-48" />
-            <span className="sr-only">
-              {desktopWorkbench ? "Discovering local cores…" : "Checking this browser…"}
-            </span>
-          </div>
-        )}
-        {errorText && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorText}</AlertDescription>
-          </Alert>
-        )}
-        {desktopWorkbench && environment.isError && !result && (
-          <DesktopCoreLost
-            retrying={environment.isFetching}
-            onRetry={() => void environment.refetch()}
-          />
-        )}
-        {!desktopWorkbench && environment.isError && !result && (
-          <Card asChild>
-            <section aria-labelledby="unavailable-heading">
-              <CardHeader>
-                <CardTitle>
-                  <h1 id="unavailable-heading">Environment unavailable</h1>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    {view === "devices"
-                      ? "Check that the Companion is running, then retry."
-                      : "Check that the Companion and core are running, then retry."}
-                  </AlertDescription>
-                </Alert>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={environment.isFetching}
-                  onClick={() => void environment.refetch()}
-                >
-                  Retry
-                </Button>
-              </CardContent>
-            </section>
-          </Card>
-        )}
-        {result?.kind === "approval" && (
-          <WaitingForApproval
-            environmentName={result.environmentName}
-            deviceName={browserDeviceLabel().name}
-            waiting={result.waiting}
-            now={environment.dataUpdatedAt}
-            cancelling={logout.isPending}
-            onCancel={() => logout.mutate()}
-          />
-        )}
-        {isTrusted && newDevices.data && (
-          <ApprovalRequests
-            requests={newDevices.data.approvals}
-            now={newDevices.dataUpdatedAt}
-            pending={approve.isPending || deny.isPending}
-            failed={approve.isError || deny.isError}
-            onApprove={(deviceId) => approve.mutate(deviceId)}
-            onDeny={(deviceId) => deny.mutate(deviceId)}
-          />
-        )}
-        {isTrusted && newDevices.data && (
-          <NewDeviceNotices
-            devices={newDevices.data.devices}
-            pending={confirm.isPending || revoke.isPending}
-            failed={(confirm.isError || revoke.isError) && view !== "devices"}
-            onConfirm={(deviceId) => confirm.mutate(deviceId)}
-            onRevoke={(deviceId) => revoke.mutate(deviceId)}
-          />
-        )}
-        {result?.kind === "devices" && (
-          <DeviceList
-            devices={result.devices}
-            now={environment.dataUpdatedAt}
-            pending={revoke.isPending}
-            failed={revoke.isError}
-            onRevoke={(deviceId) => revoke.mutate(deviceId)}
-          />
-        )}
-        {result?.kind === "devices" && (
-          <ApprovalPolicySwitch
-            policy={result.devices.policy}
-            pending={policy.isPending}
-            failed={policy.isError}
-            onChange={(next) => policy.mutate(next)}
-          />
-        )}
-        {result?.kind === "directory" && target.kind === "invalid" && (
-          <Card asChild>
-            <section>
-              <CardHeader>
-                <CardTitle>
-                  <a href={environmentHref("/")}>All terminals</a>
-                  <h1>Terminal unavailable</h1>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Alert variant="destructive">
-                  <AlertDescription>This terminal link is unavailable.</AlertDescription>
-                </Alert>
-              </CardContent>
-            </section>
-          </Card>
-        )}
-        {result?.kind === "directory" && target.kind === "terminal" && (
-          <OpenTerminal
-            directory={result.directory}
-            reference={target.reference}
-            onConnectionEnd={environment.refetch}
-            draft={draft}
-            setDraft={setDraft}
-          />
-        )}
-        {result?.kind === "directory" && target.kind === "directory" && (
-          <>
-            <WorkspaceLayout
-              key={result.directory.environmentId}
-              directory={result.directory}
-              refreshTerminals={environment.refetch}
+      <div className={sidebar ? "workbench-shell" : "contents"}>
+        {sidebar}
+        <main
+          className={
+            result?.kind === "directory" && target.kind === "directory" ? "workbench" : undefined
+          }
+        >
+          {desktopWorkbench && result?.kind === "directory" && <DesktopCoreCard />}
+          {desktopWorkbench && <DesktopAccount />}
+          {desktopWorkbench && <DesktopDeviceNotices />}
+          {desktopWorkbench && (
+            <p>Closing this window keeps terminals running. Reopen Sigo to find them.</p>
+          )}
+          {environment.isPending && (
+            <div role="status" className="flex items-center gap-3">
+              <Skeleton className="h-4 w-48" />
+              <span className="sr-only">
+                {desktopWorkbench ? "Discovering local cores…" : "Checking this browser…"}
+              </span>
+            </div>
+          )}
+          {errorText && (
+            <Alert variant="destructive">
+              <AlertDescription>{errorText}</AlertDescription>
+            </Alert>
+          )}
+          {desktopWorkbench && environment.isError && !result && (
+            <DesktopCoreLost
+              retrying={environment.isFetching}
+              onRetry={() => void environment.refetch()}
             />
-            <TerminalList directory={result.directory} />
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={environment.isFetching}
-              onClick={() => void environment.refetch()}
-            >
-              Refresh terminals
-            </Button>
-          </>
-        )}
-        {remoteEnvironment && (result?.kind === "disconnected" || result?.kind === "refused") && (
-          <Card asChild>
-            <section aria-labelledby="remote-heading">
-              <CardHeader>
-                <CardTitle>
-                  <h1 id="remote-heading">
-                    {result.kind === "disconnected"
-                      ? "已退出这台电脑"
-                      : result.reason === "approval_denied"
-                        ? "已拒绝"
-                        : "无法打开这台电脑"}
-                  </h1>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col items-start gap-3">
-                {result.kind === "refused" && (
+          )}
+          {!desktopWorkbench && environment.isError && !result && (
+            <Card asChild>
+              <section aria-labelledby="unavailable-heading">
+                <CardHeader>
+                  <CardTitle>
+                    <h1 id="unavailable-heading">Environment unavailable</h1>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
                   <Alert variant="destructive">
-                    <AlertDescription>{REFUSALS[result.reason]}</AlertDescription>
+                    <AlertDescription>
+                      {view === "devices"
+                        ? "Check that the Companion is running, then retry."
+                        : "Check that the Companion and core are running, then retry."}
+                    </AlertDescription>
                   </Alert>
-                )}
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={authorize.isPending}
-                  onClick={() => authorize.mutate()}
-                >
-                  重新连接
-                </Button>
-              </CardContent>
-            </section>
-          </Card>
-        )}
-      </main>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={environment.isFetching}
+                    onClick={() => void environment.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </CardContent>
+              </section>
+            </Card>
+          )}
+          {result?.kind === "approval" && (
+            <WaitingForApproval
+              environmentName={result.environmentName}
+              deviceName={browserDeviceLabel().name}
+              waiting={result.waiting}
+              now={environment.dataUpdatedAt}
+              cancelling={logout.isPending}
+              onCancel={() => logout.mutate()}
+            />
+          )}
+          {isTrusted && newDevices.data && (
+            <ApprovalRequests
+              requests={newDevices.data.approvals}
+              now={newDevices.dataUpdatedAt}
+              pending={approve.isPending || deny.isPending}
+              failed={approve.isError || deny.isError}
+              onApprove={(deviceId) => approve.mutate(deviceId)}
+              onDeny={(deviceId) => deny.mutate(deviceId)}
+            />
+          )}
+          {isTrusted && newDevices.data && (
+            <NewDeviceNotices
+              devices={newDevices.data.devices}
+              pending={confirm.isPending || revoke.isPending}
+              failed={(confirm.isError || revoke.isError) && view !== "devices"}
+              onConfirm={(deviceId) => confirm.mutate(deviceId)}
+              onRevoke={(deviceId) => revoke.mutate(deviceId)}
+            />
+          )}
+          {result?.kind === "devices" && (
+            <DeviceList
+              devices={result.devices}
+              now={environment.dataUpdatedAt}
+              pending={revoke.isPending}
+              failed={revoke.isError}
+              onRevoke={(deviceId) => revoke.mutate(deviceId)}
+            />
+          )}
+          {result?.kind === "devices" && (
+            <ApprovalPolicySwitch
+              policy={result.devices.policy}
+              pending={policy.isPending}
+              failed={policy.isError}
+              onChange={(next) => policy.mutate(next)}
+            />
+          )}
+          {result?.kind === "directory" && target.kind === "invalid" && (
+            <Card asChild>
+              <section>
+                <CardHeader>
+                  <CardTitle>
+                    <a href={environmentHref("/")}>All terminals</a>
+                    <h1>Terminal unavailable</h1>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Alert variant="destructive">
+                    <AlertDescription>This terminal link is unavailable.</AlertDescription>
+                  </Alert>
+                </CardContent>
+              </section>
+            </Card>
+          )}
+          {result?.kind === "directory" && target.kind === "terminal" && (
+            <OpenTerminal
+              key={draftKey}
+              directory={result.directory}
+              reference={target.reference}
+              onConnectionEnd={environment.refetch}
+              draft={draft}
+              setDraft={setDraft}
+            />
+          )}
+          {result?.kind === "directory" && target.kind === "directory" && (
+            <>
+              <WorkspaceLayout
+                key={result.directory.environmentId}
+                directory={result.directory}
+                refreshTerminals={environment.refetch}
+                selectedSpace={selectedSpace}
+              />
+              <TerminalList directory={result.directory} />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={environment.isFetching}
+                onClick={() => void environment.refetch()}
+              >
+                Refresh terminals
+              </Button>
+            </>
+          )}
+          {remoteEnvironment && (result?.kind === "disconnected" || result?.kind === "refused") && (
+            <Card asChild>
+              <section aria-labelledby="remote-heading">
+                <CardHeader>
+                  <CardTitle>
+                    <h1 id="remote-heading">
+                      {result.kind === "disconnected"
+                        ? "已退出这台电脑"
+                        : result.reason === "approval_denied"
+                          ? "已拒绝"
+                          : "无法打开这台电脑"}
+                    </h1>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col items-start gap-3">
+                  {result.kind === "refused" && (
+                    <Alert variant="destructive">
+                      <AlertDescription>{REFUSALS[result.reason]}</AlertDescription>
+                    </Alert>
+                  )}
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={authorize.isPending}
+                    onClick={() => authorize.mutate()}
+                  >
+                    重新连接
+                  </Button>
+                </CardContent>
+              </section>
+            </Card>
+          )}
+        </main>
+      </div>
     </>
   );
 }

@@ -2,8 +2,10 @@ import { z } from "zod";
 
 import { referencePart, terminalReferenceSchema, type TerminalReference } from "./reference.ts";
 
+export { sameTerminalReference } from "./reference.ts";
 export { terminalReferenceSchema, type TerminalReference };
 export * from "./inbox.ts";
+export * from "./inbox-arrangement.ts";
 
 export const MAX_TERMINAL_INPUT_BYTES = 2304;
 

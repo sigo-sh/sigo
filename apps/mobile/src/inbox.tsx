@@ -40,7 +40,7 @@ const messages = {
 
 const groups: Record<InboxGroup, { label: string; tone: TagTone }> = {
   attention: { label: "等你处理", tone: "warning" },
-  active: { label: "进行中", tone: "info" },
+  active: { label: "进行中", tone: "working" },
   done: { label: "已完成", tone: "success" },
   idle: { label: "空闲", tone: "neutral" },
 };

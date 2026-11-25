@@ -1,0 +1,327 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
+
+import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+
+// SIGO-74：Main 画板的侧栏 Inbox。真实隔离 core 里的探针按 stdin 指令上报 OSC 7501，
+// 页面侧栏按四色分组、「已完成 · 空闲」折叠计数、未读加粗、helper 挂父条目，⌘J 依次打开等你处理。
+// 期望顺序与颜色来自独立来源：`hc get` 的 status_ms 与 design-tokens 的 CSS 变量。
+
+const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
+const hc = process.env.SIGO_TEST_HC;
+
+const PROBE = String.raw`
+import subprocess, sys
+hc = sys.argv[1]
+def report(fields): print('\x1b]7501;' + fields + '\x1b\\', end='', flush=True)
+for line in sys.stdin:
+    command = line.strip()
+    if command == 'w': report('state=working:title=5pW055CG5o+Q5Lqk')
+    elif command == 'b': report('state=blocked:kind=question')
+    elif command == 'd': report('state=done')
+    elif command == 'i': report('state=idle')
+    elif command == 'c':
+        subprocess.run([hc, 'run', '--bg', '--no-notify', '--name', 'helper', 'python3', '-u', '-c',
+            "import time; print('\\x1b]7501;state=working\\x1b\\\\', end='', flush=True); time.sleep(600)"],
+            check=True, stdout=subprocess.DEVNULL)
+`;
+
+/** design-tokens 里的颜色变量在当前页面算出的颜色。 */
+function tokenColor(page: Page, token: string) {
+  return page.evaluate((name) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(--${name})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, token);
+}
+
+const style = (locator: Locator, property: "color" | "fontWeight") =>
+  locator.evaluate((element, name) => getComputedStyle(element)[name], property);
+
+function isolatedCore(root: string, socket: string) {
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: root,
+    HC_SOCKET: socket,
+    XDG_RUNTIME_DIR: root,
+    XDG_CONFIG_HOME: root,
+    XDG_STATE_HOME: root,
+    XDG_DATA_HOME: root,
+    XDG_CACHE_HOME: root,
+  };
+  const core = (...args: string[]) =>
+    execFileSync(hc!, args, { env, cwd: root, encoding: "utf8", timeout: 15_000 });
+  const run = (name: string, ...command: string[]) =>
+    (
+      JSON.parse(core("run", "--bg", "--no-parent", "--no-notify", "--name", name, ...command)) as {
+        address: string;
+      }
+    ).address;
+  const get = (address: string) =>
+    JSON.parse(core("get", address, "--json")) as {
+      status: { state: string } | null;
+      status_ms: number | null;
+      parent: string | null;
+    };
+  writeFileSync(join(root, "probe.py"), PROBE);
+  const probe = (name: string) => run(name, "python3", "-u", join(root, "probe.py"), hc!);
+  async function report(address: string, command: string, state: string) {
+    core("keys", address, command, "enter");
+    await expect.poll(() => get(address).status?.state, { timeout: 15_000 }).toBe(state);
+  }
+  return { core, run, get, probe, report };
+}
+
+test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套，⌘J 依次打开等你处理", async ({
+  page,
+  browser,
+}) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  test.setTimeout(180_000);
+  const root = mkdtempSync("/tmp/sigo-inbox-sidebar-");
+  const socket = join(root, "hc.sock");
+  const { core, run, get, probe, report } = isolatedCore(root, socket);
+  let linked: LinkedEnvironment | undefined;
+  let started = false;
+  try {
+    core("server", "start");
+    started = true;
+    const plain = run("plain", "python3", "-c", "import time; time.sleep(600)");
+    const askA = probe("ask-a");
+    const askB = probe("ask-b");
+    const build = probe("build");
+    const shipped = probe("shipped");
+    const resting = probe("resting");
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
+    await linked.signIn(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(linked.remoteHref);
+    await linked.confirmDevices(page);
+    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+
+    // 降级：还没有任何终端上报。目录页只给说明（主区已列出终端），终端页列出可直接打开的终端。
+    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(sidebar.getByRole("link")).toHaveCount(0);
+    await page
+      .getByRole("region", { name: "Terminals" })
+      .getByRole("link", { name: "plain" })
+      .click();
+    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    const fallback = sidebar.getByRole("region", { name: "降级说明" });
+    for (const name of ["plain", "ask-a", "build"])
+      await expect(fallback.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(fallback.getByRole("link", { name: "plain" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    await report(askA, "b", "blocked");
+    await report(askB, "b", "blocked");
+    await report(build, "w", "working");
+    await report(shipped, "d", "done");
+    await report(resting, "i", "idle");
+    core("keys", build, "c", "enter");
+    let helper: string | undefined;
+    await expect
+      .poll(
+        () => {
+          const listed = JSON.parse(core("ls", "--json")) as {
+            terminals: { name: string | null; address: string }[];
+          };
+          helper = listed.terminals.find(({ name }) => name === "helper")?.address;
+          return helper && get(helper).status?.state;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe("working");
+    expect(get(helper!).parent).toBe(build);
+
+    await page.goto(linked.remoteHref);
+    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    const attention = sidebar.getByRole("region", { name: "等你处理" });
+    const active = sidebar.getByRole("region", { name: "进行中" });
+    // 等你处理：组内进入当前状态较新的在前（hc get 的 status_ms）。
+    const order = [
+      { name: "ask-a", address: askA },
+      { name: "ask-b", address: askB },
+    ].sort((a, b) => (get(b.address).status_ms ?? 0) - (get(a.address).status_ms ?? 0));
+    await expect(attention.locator("[data-slot=inbox-title]")).toHaveText(
+      order.map(({ name }) => name),
+    );
+    await expect(sidebar.getByLabel("2 项等你处理")).toHaveText("2");
+    // helper 挂在父条目下，不单独占行；进行中只有一行（标题来自 status.title）。
+    await expect(active.locator("[data-slot=inbox-row]")).toHaveCount(1);
+    await expect(active.locator("[data-slot=inbox-row] [data-slot=inbox-title]")).toHaveText(
+      "整理提交",
+    );
+    const helpers = active.getByRole("group", { name: /的 helper$/ });
+    await expect(helpers.getByRole("link")).toHaveCount(1);
+    await expect(helpers.locator("[data-slot=inbox-title]")).toHaveText("helper");
+    // 已完成与空闲默认收成一行计数，展开后才出现。
+    const folded = sidebar.getByRole("button", { name: "已完成 1 · 空闲 1" });
+    await expect(folded).toHaveAttribute("aria-expanded", "false");
+    await expect(sidebar.getByRole("region", { name: "已完成" })).toHaveCount(0);
+    await folded.click();
+    await expect(folded).toHaveAttribute("aria-expanded", "true");
+    const done = sidebar.getByRole("region", { name: "已完成" });
+    const idle = sidebar.getByRole("region", { name: "空闲" });
+    await expect(done.locator("[data-slot=inbox-title]")).toHaveText(["shipped"]);
+    await expect(idle.locator("[data-slot=inbox-title]")).toHaveText(["resting"]);
+    // 未上报的终端不进 Inbox。
+    await expect(sidebar.locator(`[data-inbox-entry*='"${plain}"']`)).toHaveCount(0);
+
+    // 四色走 design-tokens：琥珀 warning、蓝 working（只用于进行中）、绿 success、灰 text-3。
+    for (const [region, group, token] of [
+      [attention, "attention", "warning"],
+      [active, "active", "working"],
+      [done, "done", "success"],
+      [idle, "idle", "text-3"],
+    ] as const) {
+      const icon = region.locator(`[data-tone=${group}]`).first();
+      expect(await style(icon, "color"), group).toBe(await tokenColor(page, token));
+    }
+    expect(await style(helpers.locator("[data-tone=active]"), "color")).toBe(
+      await tokenColor(page, "working"),
+    );
+    expect(await tokenColor(page, "working")).not.toBe(await tokenColor(page, "info"));
+
+    // 未读标题加粗；打开后变成已读，用次要色。
+    const titleOf = (address: string) =>
+      sidebar.locator(`[data-inbox-entry*='"${address}"'] [data-slot=inbox-title]`);
+    for (const address of [askA, askB, build, helper!, shipped, resting])
+      expect(await style(titleOf(address), "fontWeight"), address).toBe("600");
+    await sidebar.locator(`[data-inbox-entry*='"${askA}"']`).click();
+    await expect(page).toHaveURL(new RegExp(`terminal=${askA}(&|$)`));
+    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    await expect(sidebar.locator(`[data-inbox-entry*='"${askA}"']`)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect.poll(() => style(titleOf(askA), "fontWeight")).toBe("400");
+    expect(await style(titleOf(askA), "color")).toBe(await tokenColor(page, "muted-foreground"));
+    expect(await style(titleOf(askB), "fontWeight")).toBe("600");
+
+    // ⌘J：从当前终端起依次走过等你处理，到末尾回到开头；焦点落在侧栏对应条目上。
+    let currentIndex = order.findIndex(({ address }) => address === askA);
+    for (let press = 0; press < 3; press++) {
+      currentIndex = (currentIndex + 1) % order.length;
+      const next = order[currentIndex]!;
+      await page.keyboard.press("ControlOrMeta+j");
+      await expect(page).toHaveURL(new RegExp(`terminal=${next.address}(&|$)`));
+      await expect(page.locator(":focus")).toHaveAttribute(
+        "data-inbox-entry",
+        new RegExp(`"${next.address}"`),
+      );
+      await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    }
+    await expect.poll(() => style(titleOf(askB), "fontWeight")).toBe("400");
+  } finally {
+    try {
+      await linked?.dispose();
+    } finally {
+      try {
+        if (started) core("server", "stop");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
+test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+  );
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/sigo-inbox-desk-");
+  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
+  const socket = join(root, "herdr-core", "default.sock");
+  const { core, probe, report } = isolatedCore(root, socket);
+  let started = false;
+  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  try {
+    core("server", "start");
+    started = true;
+    const ask = probe("desk-ask");
+    const busy = probe("desk-busy");
+    app = await _electron.launch({
+      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
+        cwd: desktop,
+        encoding: "utf8",
+      }).trim(),
+      args: [desktop, `--user-data-dir=${join(root, "desktop")}`],
+      env: {
+        HOME: root,
+        PATH: process.env.PATH ?? "",
+        XDG_RUNTIME_DIR: root,
+        XDG_CONFIG_HOME: root,
+        XDG_STATE_HOME: root,
+        XDG_DATA_HOME: root,
+        XDG_CACHE_HOME: root,
+        SIGO_STATE_DIR: join(root, "state"),
+        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: "http://127.0.0.1:1",
+      },
+      timeout: 10_000,
+    });
+    const page = await app.firstWindow({ timeout: 10_000 });
+    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // 投影直连本机 core：上报后不刷新页面，条目经 Inbox 流增量出现。
+    await report(ask, "b", "blocked");
+    await report(busy, "w", "working");
+    const attention = sidebar.getByRole("region", { name: "等你处理" });
+    await expect(attention.locator("[data-slot=inbox-title]")).toHaveText(["desk-ask"], {
+      timeout: 15_000,
+    });
+    const active = sidebar.getByRole("region", { name: "进行中" });
+    await expect(active.locator("[data-slot=inbox-title]")).toHaveText(["整理提交"]);
+    expect(await style(attention.locator("[data-tone=attention]"), "color")).toBe(
+      await tokenColor(page, "warning"),
+    );
+    expect(await style(active.locator("[data-tone=active]"), "color")).toBe(
+      await tokenColor(page, "working"),
+    );
+    expect(await style(attention.locator("[data-slot=inbox-title]"), "fontWeight")).toBe("600");
+
+    await page.keyboard.press("Meta+j");
+    await expect(page).toHaveURL(new RegExp(`terminal=${ask}(&|$)`));
+    await expect(page.locator(":focus")).toHaveAttribute(
+      "data-inbox-entry",
+      new RegExp(`"${ask}"`),
+    );
+    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    await expect
+      .poll(() => style(attention.locator("[data-slot=inbox-title]"), "fontWeight"))
+      .toBe("400");
+    await page.screenshot({
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-inbox.png"),
+    });
+  } finally {
+    try {
+      await app?.close();
+    } finally {
+      try {
+        if (started) core("server", "stop");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});

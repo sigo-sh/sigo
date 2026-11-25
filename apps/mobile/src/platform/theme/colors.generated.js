@@ -31,6 +31,7 @@ module.exports = {
   "success": "rgb(var(--color-success) / <alpha-value>)",
   "warning": "rgb(var(--color-warning) / <alpha-value>)",
   "info": "rgb(var(--color-info) / <alpha-value>)",
+  "working": "rgb(var(--color-working) / <alpha-value>)",
   "chart-cursor-fill": "var(--color-chart-cursor-fill)",
   "card-edge": "var(--color-card-edge)",
   "overlay-ring": "var(--color-overlay-ring)",

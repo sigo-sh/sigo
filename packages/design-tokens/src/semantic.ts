@@ -119,6 +119,7 @@ export type ColorTokenName =
   | "success"
   | "warning"
   | "info"
+  | "working"
   | "chart-cursor-fill"
   | "card-edge"
   | "overlay-ring"
@@ -318,6 +319,11 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   info: {
     usage: "Info cyan: focus ring, links, status.",
     values: all(STATUS.info.dark, STATUS.info.light, "#51c7f1", "#00779d"),
+  },
+  working: {
+    usage:
+      "Agent in progress (Inbox 进行中). The only blue in the UI; never for links, focus or other status.",
+    values: all(STATUS.working.dark, STATUS.working.light, "#6ea0ff", "#2563eb"),
   },
 
   "chart-cursor-fill": {

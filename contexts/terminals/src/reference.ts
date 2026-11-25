@@ -12,3 +12,7 @@ export const terminalReferenceSchema: z.ZodObject<{
   address: referencePart,
 });
 export type TerminalReference = z.infer<typeof terminalReferenceSchema>;
+
+export function sameTerminalReference(a: TerminalReference, b: TerminalReference): boolean {
+  return a.environmentId === b.environmentId && a.coreId === b.coreId && a.address === b.address;
+}

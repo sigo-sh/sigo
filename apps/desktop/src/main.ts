@@ -6,10 +6,14 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
-import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "@sigo/companion/workbench";
+import {
+  handleWorkbenchApi,
+  MAX_WORKBENCH_BODY_BYTES,
+  streamInbox,
+} from "@sigo/companion/workbench";
 import { CoreSessions, coreSocketSource, loadEnvironmentId } from "@sigo/environment/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
-import { listTerminals, TerminalControl } from "@sigo/terminals/server";
+import { AgentProjection, listTerminals, TerminalControl } from "@sigo/terminals/server";
 import { app, BrowserWindow, ipcMain, protocol, session, type IpcMainInvokeEvent } from "electron";
 import sirv from "sirv";
 
@@ -225,6 +229,10 @@ async function start() {
     onLeaseChange: ({ coreId, address }, held) =>
       companion.setComputerControl({ coreId, address, held }),
   });
+  // 侧栏 Inbox：工作台直连本机 core，用与 Companion 同一份 Agent 投影（每 5 s 重新解析 core 来源）。
+  const agents = new AgentProjection(coreSessions, environmentId);
+  const projecting = new AbortController();
+  void agents.run(projecting.signal);
   const assets = dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
 
@@ -245,6 +253,12 @@ async function start() {
         return;
       }
       const { signal } = current.lifetime;
+      const watchWindow = (controller: AbortController) => {
+        const abort = () => controller.abort();
+        if (signal.aborted) abort();
+        else signal.addEventListener("abort", abort, { once: true });
+        return () => signal.removeEventListener("abort", abort);
+      };
       response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader(
         "Content-Security-Policy",
@@ -256,6 +270,11 @@ async function start() {
         });
         return;
       }
+      if (request.method === "POST" && request.url === "/api/inbox/stream") {
+        request.resume();
+        void streamInbox(response, agents, { active: () => !signal.aborted, watch: watchWindow });
+        return;
+      }
       void handleWorkbenchApi(
         request,
         response,
@@ -265,12 +284,7 @@ async function start() {
           holder: () => ({ kind: "computer" }),
           active: () => !signal.aborted,
           authorize: () => undefined,
-          watch(controller) {
-            const abort = () => controller.abort();
-            if (signal.aborted) abort();
-            else signal.addEventListener("abort", abort, { once: true });
-            return () => signal.removeEventListener("abort", abort);
-          },
+          watch: watchWindow,
         },
       ).catch((error: unknown) => {
         console.error(error);
@@ -375,6 +389,7 @@ async function start() {
   // 再重新载入工作台。
   const coreChoice = new CoreChoice(stateDirectory, () => {
     companion.switchCore();
+    agents.refresh();
     window?.view.webContents.reload();
   });
   ipcMain.handle(coreChannels.state, (event) => {
@@ -466,6 +481,7 @@ async function start() {
   );
   void refreshTray();
   app.once("will-quit", () => {
+    projecting.abort();
     directAgent.destroy();
     server.close();
     server.closeAllConnections();

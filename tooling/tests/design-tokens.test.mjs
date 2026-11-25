@@ -73,7 +73,7 @@ test("次要文字在 background / card 上达到 4.5:1", () => {
 
 test("状态色在 card 上达到 3:1", () => {
   for (const mode of ["web-dark", "web-light"]) {
-    for (const token of ["info", "success", "warning", "destructive"]) {
+    for (const token of ["info", "working", "success", "warning", "destructive"]) {
       assert.ok(ratio(token, "card", mode) >= 3, `${mode} ${token}`);
     }
   }

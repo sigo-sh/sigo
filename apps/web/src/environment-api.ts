@@ -47,7 +47,7 @@ export async function proveDevice(
 }
 
 export async function workbenchProof(
-  purpose: "layout-read" | "layout-edit" | "observe",
+  purpose: "layout-read" | "layout-edit" | "observe" | "inbox",
   signal?: AbortSignal,
 ) {
   if (desktopWorkbench) return {};

@@ -3,6 +3,7 @@ import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { useState, type FormEvent, type ReactNode, type SetStateAction } from "react";
 
 import { useLayout } from "./layout-api.ts";
+import { environmentHref } from "./relay-route.ts";
 import { TerminalObserver, terminalControlScope } from "./terminal-observer.tsx";
 import {
   Alert,
@@ -14,17 +15,22 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "./ui/index.ts";
+import { navigate, spaceHref } from "./workbench-route.ts";
 
 type Core = TerminalDirectory["cores"][number];
 
 export function WorkspaceLayout({
   directory,
   refreshTerminals,
+  selectedSpace,
 }: {
   directory: TerminalDirectory;
   refreshTerminals: () => void;
+  /** 侧栏 Spaces 里选中的 Space（地址栏里的 `space`）；没选时显示第一个。 */
+  selectedSpace: { coreId: string; spaceId: string } | undefined;
 }) {
-  const [selectedCore, setCore] = useState("");
+  const [chosenCore, setCore] = useState("");
+  const selectedCore = selectedSpace?.coreId ?? chosenCore;
   const core = directory.cores.find(({ coreId }) => coreId === selectedCore) ?? directory.cores[0];
   if (!core) return null;
   return (
@@ -37,7 +43,10 @@ export function WorkspaceLayout({
             <NativeSelect
               id="layout-core"
               value={core.coreId}
-              onChange={(event) => setCore(event.target.value)}
+              onChange={(event) => {
+                setCore(event.target.value);
+                if (selectedSpace) navigate(environmentHref("/"));
+              }}
             >
               {directory.cores.map(({ coreId }) => (
                 <NativeSelectOption key={coreId}>{coreId}</NativeSelectOption>
@@ -51,6 +60,7 @@ export function WorkspaceLayout({
         environmentId={directory.environmentId}
         core={core}
         refreshTerminals={refreshTerminals}
+        spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
       />
     </section>
   );
@@ -60,12 +70,15 @@ function CoreLayout({
   environmentId,
   core,
   refreshTerminals,
+  spaceId,
 }: {
   environmentId: string;
   core: Core;
   refreshTerminals: () => void;
+  spaceId: string | undefined;
 }) {
   const { layout, edit } = useLayout(environmentId, core.coreId);
+  // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。
   const [selection, select] = useState<{ spaceId: string; tabId?: string }>({
     spaceId: "",
   });
@@ -80,8 +93,11 @@ function CoreLayout({
     });
   }
   const spaces = layout.data?.value?.spaces ?? [];
-  const space = spaces.find(({ id }) => id === selection.spaceId) ?? spaces[0];
-  const tab = space?.tabs.find(({ id }) => id === selection.tabId) ?? space?.tabs[0];
+  const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
+  const tab =
+    (selection.spaceId === space?.id
+      ? space.tabs.find(({ id }) => id === selection.tabId)
+      : undefined) ?? space?.tabs[0];
   const live = core.terminals.filter(({ state }) => state === "live");
   const terminal =
     live.find(({ address }) => address === selectedTerminal)?.address ?? live[0]?.address;
@@ -95,7 +111,7 @@ function CoreLayout({
         onSuccess: ({ obsolete }) => {
           if (obsolete) return;
           if (intent.kind === "create-space") {
-            select(layoutIds(intent));
+            navigate(environmentHref(spaceHref(core.coreId, layoutIds(intent).spaceId)));
             expand(undefined);
           }
           if (intent.kind === "create-tab") {
@@ -200,25 +216,6 @@ function CoreLayout({
               </Button>
             )}
           </form>
-          {spaces.length > 0 && (
-            <nav className="layout-picker" aria-label="Spaces">
-              {spaces.map(({ id, name }, index) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant="secondary"
-                  size="small"
-                  aria-pressed={id === space?.id}
-                  onClick={() => {
-                    select({ spaceId: id });
-                    expand(undefined);
-                  }}
-                >
-                  {name || `Space ${index + 1}`}
-                </Button>
-              ))}
-            </nav>
-          )}
           {space && (
             <nav className="layout-picker" aria-label="Tabs">
               {space.tabs.map(({ id, name }, index) => (

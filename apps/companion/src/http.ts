@@ -492,9 +492,9 @@ const MAX_INBOX_BACKLOG_BYTES = 1024 * 1024;
 
 /**
  * Inbox 流（NDJSON）：先发当前快照，再按投影变化发增量。所有 core 都断开、换 core、
- * 会话失效或客户端积压时结束，客户端重新订阅后从新快照恢复。
+ * 会话失效或客户端积压时结束，客户端重新订阅后从新快照恢复。桌面工作台直连本机 core 时复用。
  */
-function streamInbox(
+export function streamInbox(
   response: ServerResponse,
   agents: AgentProjection,
   access: Pick<WorkbenchAccess, "active" | "watch">,
