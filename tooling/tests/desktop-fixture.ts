@@ -11,6 +11,7 @@ import type { TestService } from "../../apps/relay/test/service.ts";
 // 桌面 App 夹具：隔离 HOME/XDG/状态目录启动 Electron，系统浏览器由替身记录，登录深链由测试直接投递。
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
+const trayProbe = fileURLToPath(new URL("./desktop-tray-probe.cjs", import.meta.url));
 
 /** 用隔离目录启动桌面；`root` 下放 Electron 配置与环境状态目录（`state`）。`args` 追加到启动参数。 */
 export async function launchDesktop(root: string, service: URL, args: readonly string[] = []) {
@@ -20,7 +21,15 @@ export async function launchDesktop(root: string, service: URL, args: readonly s
       encoding: "utf8",
     }).trim(),
     // 模拟钥匙串：会话加密落盘不碰系统钥匙串。
-    args: [desktop, `--user-data-dir=${join(root, "desktop")}`, "--use-mock-keychain", ...args],
+    // 托盘探针要在桌面入口之前加载，才能记下启动时创建的托盘菜单。
+    args: [
+      "-r",
+      trayProbe,
+      desktop,
+      `--user-data-dir=${join(root, "desktop")}`,
+      "--use-mock-keychain",
+      ...args,
+    ],
     env: {
       HOME: root,
       PATH: process.env.PATH ?? "",
@@ -35,7 +44,7 @@ export async function launchDesktop(root: string, service: URL, args: readonly s
     timeout: 10_000,
   });
   // 替身系统浏览器：记下桌面要打开的登录地址；不改系统的深链处理程序。
-  await app.evaluate(({ app: electronApp, shell }) => {
+  await app.evaluate(({ app: electronApp, dialog, shell }) => {
     const opened: string[] = [];
     Reflect.set(globalThis, "openedUrls", opened);
     shell.openExternal = (url) => {
@@ -50,6 +59,14 @@ export async function launchDesktop(root: string, service: URL, args: readonly s
       if (openAtLogin !== undefined) loginItem.openAtLogin = openAtLogin;
     };
     electronApp.getLoginItemSettings = () => ({ ...settings, ...loginItem });
+    // 替身确认框：不弹原生对话框，记下文案，按 `quitDialogAnswer` 回答（默认点取消）。
+    const dialogs: unknown[] = [];
+    Reflect.set(globalThis, "quitDialogs", dialogs);
+    Reflect.set(dialog, "showMessageBox", (...call: unknown[]) => {
+      dialogs.push(call.at(-1));
+      const answer: unknown = Reflect.get(globalThis, "quitDialogAnswer");
+      return Promise.resolve({ response: answer === "quit" ? 0 : 1, checkboxChecked: false });
+    });
   });
   return app;
 }
@@ -71,4 +88,44 @@ export async function signInDesktop(
   await app.evaluate(({ app: electronApp }, link) => {
     electronApp.emit("open-url", { preventDefault() {} }, link);
   }, deepLink);
+}
+
+/** 托盘菜单各项的文字（第一行是状态）；托盘还没建好时为空。 */
+export function trayLabels(app: ElectronApplication) {
+  return app.evaluate(() => {
+    const menu: unknown = Reflect.get(globalThis, "sigoTrayMenu");
+    if (!(menu instanceof Object) || !("items" in menu) || !Array.isArray(menu.items)) return [];
+    return menu.items.map((item: { label: string; type: string }) =>
+      item.type === "separator" ? "---" : item.label,
+    );
+  });
+}
+
+/** 托盘状态行。 */
+export async function trayStatus(app: ElectronApplication) {
+  return (await trayLabels(app))[0];
+}
+
+/** 点托盘菜单项（模拟用户在托盘里点）。 */
+export function clickTray(app: ElectronApplication, label: string) {
+  return app.evaluate((_electron, wanted) => {
+    const menu = Reflect.get(globalThis, "sigoTrayMenu") as Electron.Menu;
+    const item = menu.items.find((candidate) => candidate.label === wanted);
+    if (!item) throw new Error(`托盘里没有「${wanted}」。`);
+    item.click();
+  }, label);
+}
+
+/** 退出确认框下一次的回答：`quit` 点「退出」，`cancel` 点「取消」。 */
+export function answerQuitDialog(app: ElectronApplication, answer: "quit" | "cancel") {
+  return app.evaluate((_electron, value) => {
+    Reflect.set(globalThis, "quitDialogAnswer", value);
+  }, answer);
+}
+
+/** 弹过的退出确认框（`showMessageBox` 的选项）。 */
+export function quitDialogs(app: ElectronApplication) {
+  return app.evaluate(
+    () => Reflect.get(globalThis, "quitDialogs") as { message: string; detail?: string }[],
+  );
 }

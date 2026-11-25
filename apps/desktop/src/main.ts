@@ -19,7 +19,7 @@ import { CompanionHost } from "./companion-host.ts";
 import { deviceActionSchema } from "./companion-messages.ts";
 import { CoreChoice } from "./core-choice.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
-import { createTray } from "./tray.ts";
+import { SigoTray, trayStatus } from "./tray.ts";
 
 const scheme = "sigo-local";
 const host = "workbench";
@@ -167,12 +167,29 @@ async function start() {
 
   // 当前工作台窗口；托管状态等回调可能在窗口打开前同步触发，先声明。
   let window: { view: BrowserWindow; lifetime: AbortController; id: string } | undefined;
+  // 托盘在账号就绪后创建；在那之前的状态变化由创建时的首次刷新补上。
+  let tray: SigoTray | undefined;
+  let trayRevision = 0;
+  // 托盘状态同时取决于托管状态和账号状态；账号状态要异步读，只采用最后一次刷新的结果。
+  async function refreshTray() {
+    if (!tray) return;
+    const revision = ++trayRevision;
+    try {
+      const status = trayStatus(companion.state, await account.state());
+      if (revision === trayRevision) tray.show(status);
+    } catch (error: unknown) {
+      console.error(error);
+    }
+  }
   // Companion 在 utility process 里常驻：关窗后仍在线，退出 App 时先让它优雅停止。
   const companion = new CompanionHost(
     fileURLToPath(new URL("./companion-process.js", import.meta.url)),
     {
       onDevicesChange: () => window?.view.webContents.send(devicesChannels.changed),
-      onStateChange: () => window?.view.webContents.send(companionChannels.changed),
+      onStateChange: () => {
+        window?.view.webContents.send(companionChannels.changed);
+        void refreshTray();
+      },
     },
   );
   companion.start();
@@ -198,6 +215,7 @@ async function start() {
     onChange: () => {
       loginItem.followAccount(account.signedIn);
       window?.view.webContents.send(accountChannels.changed);
+      void refreshTray();
     },
   });
   loginItem.followAccount(account.signedIn);
@@ -432,9 +450,14 @@ async function start() {
     const link = findDeepLink(argv);
     if (link) receiveDeepLink(link);
   });
-  // 关掉所有窗口不退出：Companion 继续在线。macOS 从 Dock 找回窗口，其他平台用托盘菜单。
+  // 关掉所有窗口不退出：Companion 继续在线。所有平台都能从托盘（macOS 菜单栏）找回窗口或退出，macOS 另可从 Dock 找回。
   app.on("window-all-closed", () => undefined);
-  if (process.platform !== "darwin") createTray({ open: showWindow, quit: () => app.quit() });
+  // 账号状态可能要等账号服务回应，先按「重启中」画出托盘，马上用实际状态刷新。
+  tray = new SigoTray({ kind: "restarting" }, {
+    open: showWindow,
+    quit: () => app.quit(),
+  });
+  void refreshTray();
   app.once("will-quit", () => {
     directAgent.destroy();
     server.close();
