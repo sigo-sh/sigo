@@ -103,6 +103,11 @@ export class TerminalControl {
     };
   }
 
+  /** 是否有设备正经这个实例打开着该终端的查看流（手机退到后台时会关掉查看流）。 */
+  isObserved(target: TerminalTarget): boolean {
+    return (this.#terminals.get(targetKey(target))?.streams.size ?? 0) > 0;
+  }
+
   /**
    * `holder` 是接管方在其他查看者那里显示的身份。接管同时收回「这台电脑」的操作权：
    * 之后桌面工作台再发输入不再改变这里的状态，直到它重新接管。

@@ -57,3 +57,24 @@ export async function* observeTerminal(
   }
   if (!attached) throw new TerminalUnavailable();
 }
+
+/**
+ * 终端屏幕末尾的若干非空行（去掉行尾空白），用于提醒里的上下文；终端已不在时返回空数组。
+ */
+export async function readTerminalTail(
+  coreSessions: CoreSessions,
+  environmentId: string,
+  reference: TerminalReference,
+  count: number,
+  signal: AbortSignal,
+): Promise<string[]> {
+  if (reference.environmentId !== environmentId || count <= 0) return [];
+  const core = await coreSessions.find(reference.coreId, signal);
+  const text = await core?.screen(reference.address, signal);
+  if (!text) return [];
+  return text
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter(Boolean)
+    .slice(-count);
+}

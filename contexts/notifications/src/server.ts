@@ -1,27 +1,43 @@
-import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
+import { createCipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import {
   inboxRequestSchema,
+  terminalReferenceSchema,
+  type InboxEntry,
   type InboxRequest,
   type InboxResolution,
   type TerminalInbox,
+  type TerminalReference,
 } from "@sigo/terminals/contract";
+import { z } from "zod";
+
+import {
+  deliverySchema,
+  MAX_SEALED_PUSH_LENGTH,
+  PUSH_PLACEHOLDER,
+  pushAssociatedData,
+  pushRegistrationSchema,
+  type PushAlertState,
+  type PushContent,
+  type PushPlatform,
+  type PushRegistration,
+} from "./contract.ts";
 
 /** 推送读的 Agent 投影：当前快照与变化通知（由 terminals 的 AgentProjection 提供）。 */
 export interface InboxSource {
   current(): { inbox: TerminalInbox; resolve(request: InboxRequest): InboxResolution } | undefined;
   subscribe(listener: () => void): () => void;
 }
-import { z } from "zod";
 
-import {
-  deliverySchema,
-  pushAssociatedData,
-  pushRegistrationSchema,
-  type PushRegistration,
-} from "./contract.ts";
+/** 推送循环向环境要的两件事：终端是否正被设备在前台查看，以及屏幕末尾几行。 */
+export interface PushContext {
+  /** 有受信设备正在前台查看这个终端时为 true，此时不推送。 */
+  viewing(reference: TerminalReference): boolean;
+  /** 终端屏幕末尾至多 `lines` 行；读不到时返回空数组。 */
+  tail(reference: TerminalReference, lines: number, signal: AbortSignal): Promise<string[]>;
+}
 
 const ticketSchema = z.object({
   status: z.enum(["ok", "error"]),
@@ -29,7 +45,11 @@ const ticketSchema = z.object({
   details: z.object({ error: z.string().optional() }).optional(),
 });
 
-const recipientSchema = pushRegistrationSchema.extend({ device: z.string() });
+const recipientSchema = pushRegistrationSchema.extend({
+  device: z.string(),
+  registeredAt: z.number().int(),
+});
+type Recipient = z.infer<typeof recipientSchema>;
 const receiptRequestSchema = z.object({
   id: z.uuid(),
   device: z.string(),
@@ -40,18 +60,99 @@ const receiptRequestSchema = z.object({
 const RECEIPT_MIN_WAIT_MS = 1000;
 const PUSH_TTL_SECONDS = 24 * 60 * 60;
 const RECEIPT_RETRY_MS = 60_000;
+/** 提醒里最多带的屏幕末尾行数。 */
+const TAIL_LINES = 6;
+/** AES-GCM 的 IV 与认证标签在明文之外占的字节。 */
+const SEAL_OVERHEAD_BYTES = 12 + 16;
+/** base64 之前，密封明文最多能有的字节数。 */
+const MAX_PUSH_PLAINTEXT_BYTES = (MAX_SEALED_PUSH_LENGTH / 4) * 3 - SEAL_OVERHEAD_BYTES;
 
-function requestKey({ reference, createdAt, turn }: InboxRequest) {
-  return JSON.stringify([
-    reference.environmentId,
-    reference.coreId,
-    reference.address,
-    createdAt,
-    turn,
-  ]);
+/**
+ * 三档提醒：等你处理打断专注（time-sensitive），出错正常提醒（active），已完成静默进通知中心（passive）。
+ */
+const ALERT_TIERS: Record<
+  PushAlertState,
+  { interruptionLevel: "time-sensitive" | "active" | "passive"; priority: "high" | "normal" }
+> = {
+  blocked: { interruptionLevel: "time-sensitive", priority: "high" },
+  error: { interruptionLevel: "active", priority: "high" },
+  done: { interruptionLevel: "passive", priority: "normal" },
+};
+
+function referenceKey({ environmentId, coreId, address }: TerminalReference) {
+  return [environmentId, coreId, address];
 }
 
-function seal(registration: PushRegistration, deliveryId: string) {
+function requestKey({ reference, createdAt, turn }: InboxRequest) {
+  return JSON.stringify([...referenceKey(reference), createdAt, turn]);
+}
+
+/** 同一终端的提醒共用的不透明归组标识（不暴露地址）。 */
+function threadOf(reference: TerminalReference) {
+  return createHash("sha256")
+    .update(JSON.stringify(referenceKey(reference)))
+    .digest("base64url")
+    .slice(0, 22);
+}
+
+interface Alert {
+  state: PushAlertState;
+  /** 去重键：blocked 按请求身份，error / done 按「终端 × turn × 状态」。 */
+  key: string;
+  /** 点开提醒时核对的对象：blocked 是请求，其余是终端。 */
+  target: InboxRequest | { terminal: TerminalReference };
+}
+
+function alertOf(entry: InboxEntry): Alert | undefined {
+  if (entry.state === "blocked") {
+    // 身份不全的 blocked 无法核对，不推送。
+    if (!entry.request) return;
+    return { state: "blocked", key: requestKey(entry.request), target: entry.request };
+  }
+  if (entry.state === "error" || entry.state === "done") {
+    return {
+      state: entry.state,
+      key: JSON.stringify([...referenceKey(entry.reference), entry.turn, entry.state]),
+      target: { terminal: entry.reference },
+    };
+  }
+}
+
+const encoder = new TextEncoder();
+
+function byteLength(content: PushContent) {
+  return encoder.encode(JSON.stringify(content)).length;
+}
+
+/** 按 UTF-16 码元截短，不切开代理对。 */
+function shorten(text: string, length: number) {
+  const cut = text.slice(0, Math.max(length, 0));
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/**
+ * 让密封后的内容不超过上限：先从最早的一行起丢掉末尾几行，仍然超就截短问题文本，最后截短标题。
+ */
+export function fitPushContent(
+  content: PushContent,
+  maxBytes: number = MAX_PUSH_PLAINTEXT_BYTES,
+): PushContent {
+  const fitted = { ...content, tail: [...content.tail] };
+  while (byteLength(fitted) > maxBytes && fitted.tail.length) fitted.tail.shift();
+  for (const field of ["message", "title"] as const) {
+    let excess = byteLength(fitted) - maxBytes;
+    for (let text = fitted[field]; excess > 0 && text; text = fitted[field]) {
+      // 每个码元最多 3 字节（JSON 转义另计），按超出量估算再逐步收紧；多减 1 给省略号留位。
+      const kept = shorten(text, text.length - Math.ceil(excess / 3) - 1);
+      if (field === "message") fitted.message = kept ? kept + "…" : null;
+      else fitted.title = kept ? kept + "…" : "";
+      excess = byteLength(fitted) - maxBytes;
+    }
+  }
+  return fitted;
+}
+
+function seal(registration: PushRegistration, content: PushContent) {
   const iv = randomBytes(12);
   const cipher = createCipheriv(
     "aes-256-gcm",
@@ -61,11 +162,39 @@ function seal(registration: PushRegistration, deliveryId: string) {
   cipher.setAAD(Buffer.from(pushAssociatedData(registration.registration)));
   const sealed = Buffer.concat([
     iv,
-    cipher.update(JSON.stringify({ deliveryId }), "utf8"),
+    cipher.update(JSON.stringify(content), "utf8"),
     cipher.final(),
     cipher.getAuthTag(),
   ]).toString("base64");
   return { registration: registration.registration, sealed };
+}
+
+/**
+ * Expo Push 消息。iOS 发占位文案并带 `mutableContent`，由 Notification Service Extension 解密后改写；
+ * Android 发只有 data 的消息，App 在显示前解密。可见字段里没有标题、问题或终端内容。
+ */
+export function pushMessage(
+  recipient: { token: string; platform: PushPlatform },
+  envelope: { registration: string; sealed: string },
+  state: PushAlertState,
+  badge: number,
+): object {
+  const tier = ALERT_TIERS[state];
+  const common = {
+    to: recipient.token,
+    ttl: PUSH_TTL_SECONDS,
+    priority: tier.priority,
+    data: envelope,
+  };
+  if (recipient.platform === "android") return common;
+  return {
+    ...common,
+    title: PUSH_PLACEHOLDER.title,
+    body: PUSH_PLACEHOLDER.body,
+    mutableContent: true,
+    interruptionLevel: tier.interruptionLevel,
+    badge,
+  };
 }
 
 /**
@@ -109,17 +238,37 @@ export class Notifications {
         UNIQUE (device, request_key)
       );
     `);
+    // SIGO-76 新增的列：登记平台与时间、投递的提醒状态。旧行按 iOS / blocked 补齐。
+    this.#addColumn("registrations", "platform", "TEXT NOT NULL DEFAULT 'ios'");
+    this.#addColumn("registrations", "registered_at", "INTEGER NOT NULL DEFAULT 0");
+    this.#addColumn("deliveries", "alert", "TEXT NOT NULL DEFAULT 'blocked'");
+  }
+
+  #addColumn(table: string, column: string, definition: string) {
+    const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all();
+    if (columns.some(({ name }) => name === column)) return;
+    this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
 
   register(device: string, registration: PushRegistration): void {
     this.#db
       .prepare(
         `
-      INSERT INTO registrations (device, registration, key, token) VALUES (?, ?, ?, ?)
-      ON CONFLICT(device) DO UPDATE SET registration=excluded.registration, key=excluded.key, token=excluded.token
+      INSERT INTO registrations (device, registration, key, token, platform, registered_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(device) DO UPDATE SET registration=excluded.registration, key=excluded.key,
+        token=excluded.token, platform=excluded.platform,
+        registered_at=CASE WHEN registered_at = 0 THEN excluded.registered_at ELSE registered_at END
     `,
       )
-      .run(device, registration.registration, registration.encryptionKey, registration.token);
+      .run(
+        device,
+        registration.registration,
+        registration.encryptionKey,
+        registration.token,
+        registration.platform,
+        Date.now(),
+      );
     this.#wake.abort();
   }
 
@@ -127,26 +276,16 @@ export class Notifications {
     this.#db.prepare("DELETE FROM registrations WHERE device = ?").run(device);
   }
 
-  open(
-    device: string,
-    deliveryId: string,
-  ):
-    | {
-        reference: {
-          environmentId: string;
-          coreId: string;
-          address: string;
-        };
-        createdAt: number;
-        turn: number;
-        blockedAt: number;
-      }
-    | undefined {
+  /** 提醒对应的核对对象：blocked 是请求身份，出错和已完成是终端。 */
+  open(device: string, deliveryId: string): InboxRequest | TerminalReference | undefined {
     const stored = this.#db
       .prepare("SELECT request FROM deliveries WHERE id = ? AND device = ?")
       .get(deliveryId, device);
-    if (typeof stored?.request === "string")
-      return inboxRequestSchema.parse(JSON.parse(stored.request));
+    if (typeof stored?.request !== "string") return;
+    const target: unknown = JSON.parse(stored.request);
+    if (typeof target === "object" && target && "terminal" in target)
+      return terminalReferenceSchema.parse(target.terminal);
+    return inboxRequestSchema.parse(target);
   }
 
   recordRead(
@@ -154,7 +293,7 @@ export class Notifications {
     deliveryId: string,
     resolution: InboxResolution,
   ): {
-    state: "unknown" | "pending" | "submitted" | "provider_accepted" | "failed";
+    state: "unknown" | "pending" | "submitted" | "provider_accepted" | "failed" | "suppressed";
     readAt: number | null;
     handledAt: number | null;
   } {
@@ -178,12 +317,13 @@ export class Notifications {
   }
 
   /**
-   * 推送循环：投影每次变化、设备新登记时各跑一轮，只对「等你处理」里可核对的请求推送；
+   * 推送循环：投影每次变化、设备新登记时各跑一轮，对可核对的等你处理、出错和已完成推送；
    * 不轮询 core。回执按 Expo 给的到期时间唤醒查询。
    */
   async run(
     source: InboxSource,
     trustedDeviceIds: () => readonly string[],
+    context: PushContext,
     signal: AbortSignal,
   ): Promise<void> {
     // 上次进程在收到 Expo 回执前退出时，发送结果未知，保留去重记录。
@@ -194,7 +334,7 @@ export class Notifications {
         const wake = (this.#wake = new AbortController()).signal;
         let more = false;
         try {
-          more = await this.#pass(source, trustedDeviceIds, signal);
+          more = await this.#pass(source, trustedDeviceIds, context, signal);
         } catch {
           // 推送服务暂时不可用；下次投影变化或回执到期时重试。
         }
@@ -208,6 +348,7 @@ export class Notifications {
   async #pass(
     source: InboxSource,
     trustedDeviceIds: () => readonly string[],
+    context: PushContext,
     signal: AbortSignal,
   ): Promise<boolean> {
     const trusted = new Set(trustedDeviceIds());
@@ -221,7 +362,7 @@ export class Notifications {
     const projected = source.current();
     if (!projected) return false;
     this.#recordHandled((request) => projected.resolve(request));
-    return this.#sendPending(projected.inbox.entries, trustedDeviceIds, signal);
+    return this.#sendPending(projected.inbox.entries, trustedDeviceIds, context, signal);
   }
 
   /** 等到被唤醒，或最早一条待查回执到期。 */
@@ -253,7 +394,7 @@ export class Notifications {
     const rows = this.#db
       .prepare(
         `
-      SELECT id, request FROM deliveries WHERE handled_at IS NULL AND sent_at > ?
+      SELECT id, request FROM deliveries WHERE alert = 'blocked' AND handled_at IS NULL AND sent_at > ?
     `,
       )
       .all(Date.now() - PUSH_TTL_SECONDS * 1000);
@@ -269,69 +410,96 @@ export class Notifications {
   async #sendPending(
     entries: TerminalInbox["entries"],
     trustedDeviceIds: () => readonly string[],
+    context: PushContext,
     signal: AbortSignal,
   ): Promise<boolean> {
     const trusted = new Set(trustedDeviceIds());
     const recipients = this.#db
       .prepare(
-        "SELECT device, registration, key AS encryptionKey, token FROM registrations WHERE token <> ''",
+        `SELECT device, registration, key AS encryptionKey, token, platform, registered_at AS registeredAt
+         FROM registrations WHERE token <> ''`,
       )
       .all()
-      .map((row) => recipientSchema.parse(row));
+      .map((row) => recipientSchema.parse(row))
+      .filter(({ device }) => trusted.has(device));
     const reserve = this.#db.prepare(`
-      INSERT OR IGNORE INTO deliveries (id, device, request_key, request, state, sent_to, sent_at)
-      VALUES (?, ?, ?, ?, 'pending', ?, ?)
+      INSERT OR IGNORE INTO deliveries (id, device, request_key, request, state, sent_to, sent_at, alert, read_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const sending: Promise<void>[] = [];
-    for (const recipient of recipients) {
-      if (!trusted.has(recipient.device)) continue;
-      for (const entry of entries) {
-        // 只有 blocked 的请求推送；error 不是请求，进行中、已完成、空闲不推送。
-        const { request } = entry;
-        if (entry.state !== "blocked" || !request) continue;
-        signal.throwIfAborted();
+    for (const entry of entries) {
+      const alert = alertOf(entry);
+      if (!alert) continue;
+      signal.throwIfAborted();
+      // 有设备正在前台看这个终端：只记去重、视为已读，不推送；查看结束后新的提醒照常推送。
+      const viewing = context.viewing(entry.reference);
+      const now = Date.now();
+      const due: { recipient: Recipient; id: string }[] = [];
+      for (const recipient of recipients) {
+        // 出错和已完成只提醒登记之后发生的，避免首次登记时把旧结果全推一遍。
+        if (alert.state !== "blocked" && (entry.since ?? 0) < recipient.registeredAt) continue;
         const id = randomUUID();
-        if (
-          !reserve.run(
-            id,
-            recipient.device,
-            requestKey(request),
-            JSON.stringify(request),
-            recipient.token,
-            Date.now(),
-          ).changes
-        )
-          continue;
-        sending.push(this.#send(recipient, id, signal));
-        if (sending.length === 20) {
-          await Promise.all(sending);
-          return true;
-        }
+        const reserved = reserve.run(
+          id,
+          recipient.device,
+          alert.key,
+          JSON.stringify(alert.target),
+          viewing ? "suppressed" : "pending",
+          recipient.token,
+          now,
+          alert.state,
+          viewing ? now : null,
+        ).changes;
+        if (reserved && !viewing) due.push({ recipient, id });
+      }
+      if (!due.length) continue;
+      const tail = await context.tail(entry.reference, TAIL_LINES, signal).catch(() => []);
+      for (const { recipient, id } of due) {
+        const content = fitPushContent({
+          deliveryId: id,
+          state: alert.state,
+          title: entry.title,
+          message: entry.message,
+          tail,
+          thread: threadOf(entry.reference),
+        });
+        sending.push(this.#send(recipient, id, content, signal));
+      }
+      if (sending.length >= 20) {
+        await Promise.all(sending);
+        return true;
       }
     }
     await Promise.all(sending);
     return false;
   }
 
-  async #send(recipient: z.infer<typeof recipientSchema>, id: string, signal: AbortSignal) {
+  /** 这台设备未读的等你处理条数（角标）：已读、已处理、前台查看时没推的都不算。 */
+  #unreadBlocked(device: string) {
+    const row = this.#db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM deliveries
+         WHERE device = ? AND alert = 'blocked' AND state <> 'suppressed'
+           AND read_at IS NULL AND handled_at IS NULL AND sent_at > ?`,
+      )
+      .get(device, Date.now() - PUSH_TTL_SECONDS * 1000);
+    return typeof row?.count === "number" ? row.count : 0;
+  }
+
+  async #send(recipient: Recipient, id: string, content: PushContent, signal: AbortSignal) {
     const update = this.#db.prepare(
       "UPDATE deliveries SET state = ?, ticket = ?, receipt_due = ? WHERE id = ?",
     );
     try {
-      const { data: ticket } = z.object({ data: ticketSchema }).parse(
-        await this.#post(
-          "send",
-          {
-            to: recipient.token,
-            title: "Sigo",
-            body: "有待处理事项，打开应用查看。",
-            channelId: "inbox",
-            ttl: PUSH_TTL_SECONDS,
-            data: seal(recipient, id),
-          },
-          signal,
-        ),
+      const message = pushMessage(
+        recipient,
+        seal(recipient, content),
+        content.state,
+        this.#unreadBlocked(recipient.device),
       );
+      const { data: ticket } = z
+        .object({ data: ticketSchema })
+        .parse(await this.#post("send", message, signal));
       if (ticket.status === "ok" && ticket.id) update.run("submitted", ticket.id, Date.now(), id);
       else {
         update.run("failed", null, null, id);

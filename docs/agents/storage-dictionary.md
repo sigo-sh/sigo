@@ -76,14 +76,15 @@
 
 ## notifications.sqlite
 
-| 表              | 字段                                                                                                                         | 语义                                                                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `registrations` | `device` PK、`registration`、`key`、`token`                                                                                  | 设备 ID、随机 UUID 登记标识、AES-256-GCM 密钥的 base64、Expo push token |
-| `deliveries`    | `id` PK、`device`、`request_key`、`request`、`state`、`ticket`、`receipt_due`、`sent_to`、`sent_at`、`read_at`、`handled_at` | 每次待处理事项投递的去重与回执记录                                      |
+| 表              | 字段                                                                                                                                  | 语义                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `registrations` | `device` PK、`registration`、`key`、`token`、`platform`、`registered_at`                                                              | 设备 ID、随机 UUID 登记标识、AES-256-GCM 密钥的 base64、Expo push token、`ios` / `android`、首次登记时间 |
+| `deliveries`    | `id` PK、`device`、`request_key`、`request`、`state`、`ticket`、`receipt_due`、`sent_to`、`sent_at`、`read_at`、`handled_at`、`alert` | 每次提醒投递的去重与回执记录；`alert` 是 `blocked` / `error` / `done`                                    |
 
-- `request_key` 是 `[environmentId, coreId, address, createdAt, turn]` 的 JSON；`UNIQUE (device, request_key)` 保证同一设备对同一轮请求只建一条投递。
-- `request` 是 `InboxRequest` 的 JSON 明文，只含终端引用、时间戳和 turn，不含终端字节或请求正文。Expo 实际收到的是 `sealed`（AES-GCM 密文 + IV + tag）；解密密钥只在环境侧与手机 SecureStore，Expo 不持有。
-- `state` 取值来自 `contexts/notifications/src/contract.ts` 的 `deliverySchema`。启动时把所有 `pending` 改为 `unknown`，因为上次进程可能没收到 Expo 回执；之后走 `submitted` -> `provider_accepted` / `failed`，或保持 `unknown`。
+- `request_key` 是去重键：`blocked` 为 `[environmentId, coreId, address, createdAt, turn]`，`error` / `done` 为 `[environmentId, coreId, address, turn, state]` 的 JSON；`UNIQUE (device, request_key)` 保证同一设备对同一轮请求、同一 turn 的同一结果只建一条投递。
+- `request` 是点开提醒时核对的对象：`blocked` 为 `InboxRequest` 的 JSON，`error` / `done` 为 `{"terminal": TerminalReference}`；只含终端引用、时间戳和 turn，不含终端字节或请求正文。Expo 实际收到的是 `sealed`（AES-GCM 密文 + IV + tag，base64 不超过 `MAX_SEALED_PUSH_LENGTH`），明文是 `pushContentSchema`（投递号、状态、标题、问题文本、屏幕末尾几行、终端归组标识）；解密密钥只在环境侧与手机钥匙串，Expo 不持有。
+- `state` 取值来自 `contexts/notifications/src/contract.ts` 的 `deliverySchema`。启动时把所有 `pending` 改为 `unknown`，因为上次进程可能没收到 Expo 回执；之后走 `submitted` -> `provider_accepted` / `failed`，或保持 `unknown`。`suppressed` 表示当时有设备在前台查看该终端，没有推送，`read_at` 同时写入。
+- 列迁移：`platform`、`registered_at`、`alert` 由构造函数按 `PRAGMA table_info` 用 `ALTER TABLE ADD COLUMN` 补齐，旧行分别取 `ios`、`0`、`blocked`。`registered_at` 之前进入的 `error` / `done` 不推送。
 - `read_at` 是用户打开提醒的时间；`handled_at` 由 core 当前 inbox 的核验结果写入，不由客户端推断。
 - `token` 置空表示 Expo 报 `DeviceNotRegistered` 后停止向该设备发新提醒，但保留历史回执。
 - 保留策略：撤销设备删除 `registrations` 并级联删除 `deliveries`（Access 以 `notifications` 别名 ATTACH 本文件，在撤销会话与设备的同一事务里删除，见 `PUSH_REGISTRATION_CASCADE`；改表名或主键列时同步它）；除此之外没有定期清理。`PUSH_TTL_SECONDS` 只限制查询与回执窗口，不删除行。
@@ -161,7 +162,8 @@ Cookie（跨会话保留）：
 
 均存放在 `expo-secure-store`：
 
-- 推送登记、推送密钥和登记的电脑使用 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`。
+- 推送登记和登记的电脑使用 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`。
+- 推送密钥使用 `keychainService: "sigo.push"`、`AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`，iOS 上存在 App Group 访问组 `group.sh.sigo.app`，锁屏时 Notification Service Extension 也能读（`plugins/notification-service/NotificationService.swift` 按 service `sigo.push:no-auth` 和同名 account 查询，改动两边同步）。
 - 最近打开的终端链接未显式传 `keychainAccessible`，使用平台默认。
 
 - `sigo.push-registration.<sha256({"service","environmentId"} JSON)>` -> 该电脑的推送登记 UUID。

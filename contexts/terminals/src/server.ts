@@ -1,6 +1,7 @@
 export {
   listTerminals,
   observeTerminal,
+  readTerminalTail,
   TerminalUnavailable,
 } from "./infrastructure/core-directory.ts";
 export {

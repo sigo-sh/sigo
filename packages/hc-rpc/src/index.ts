@@ -177,6 +177,37 @@ export async function readCoreTerminal(
   }
 }
 
+/** 终端当前屏幕的文字（`terminal.read`，不带历史）；终端不存在时返回 undefined。 */
+export async function readCoreScreen(
+  path: string,
+  coreId: string,
+  address: string,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    socket.write(request(2, "terminal.read", { terminal: address, lines: 0 }) + "\n");
+    let result: unknown;
+    try {
+      result = readReply(await reader.line(), 2);
+    } catch (error) {
+      if (error instanceof CoreRpcError && error.kind === "not_found") return undefined;
+      throw error;
+    }
+    if (typeof result !== "object" || result === null || !("text" in result))
+      throw new Error("Invalid terminal read reply.");
+    if (typeof result.text !== "string") throw new Error("Invalid terminal read reply.");
+    return result.text;
+  } finally {
+    socket.destroy();
+  }
+}
+
 /** `events.subscribe` 的线上消息：首帧快照，之后是事件、落后时的新快照。 */
 export type CoreSubscriptionMessage =
   | { kind: "snapshot"; seq: number; terminals: unknown }

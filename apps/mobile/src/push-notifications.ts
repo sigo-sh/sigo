@@ -1,7 +1,9 @@
 import {
+  PUSH_UNREADABLE,
+  pushAlertText,
   pushAssociatedData,
+  pushContentSchema,
   pushEnvelopeSchema,
-  pushTargetSchema,
 } from "@sigo/notifications/contract";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import {
@@ -14,12 +16,21 @@ import {
 } from "expo-crypto";
 import {
   AndroidImportance,
+  AndroidNotificationVisibility,
   getExpoPushTokenAsync,
   getPermissionsAsync,
+  registerTaskAsync,
   requestPermissionsAsync,
+  scheduleNotificationAsync,
   setNotificationChannelAsync,
 } from "expo-notifications";
-import { WHEN_UNLOCKED_THIS_DEVICE_ONLY, getItemAsync, setItemAsync } from "expo-secure-store";
+import {
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  getItemAsync,
+  setItemAsync,
+} from "expo-secure-store";
+import { defineTask } from "expo-task-manager";
 import { Platform } from "react-native";
 import { z } from "zod";
 
@@ -27,7 +38,19 @@ import { registerPush } from "./environment-api.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+/**
+ * 推送密钥放进与 Notification Service Extension 共享的钥匙串（App Group 即访问组），
+ * 锁屏时扩展也要能读，所以用「首次解锁后」可读。service、account 与
+ * `plugins/notification-service/NotificationService.swift` 里的查询一致，改动要两边同步。
+ */
+const pushKeyStorage = {
+  keychainService: "sigo.push",
+  keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+  ...(Platform.OS === "ios" && { accessGroup: "group.sh.sigo.app" }),
+};
 const keySlot = (id: string) => `sigo.push-key.${id}`;
+/** Android 收到 data 消息后在后台解密并显示的任务名。 */
+const PUSH_TASK = "sigo.push-decrypt";
 const computerSlot = (id: string) => `sigo.push-computer.${id}`;
 
 /** 推送登记属于哪台电脑（SecureStore 里的 JSON）：点开提醒时据此经中继连回去。 */
@@ -54,8 +77,11 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
   if (Platform.OS === "android") {
     await setNotificationChannelAsync("inbox", {
       name: "待处理事项",
-      importance: AndroidImportance.DEFAULT,
+      importance: AndroidImportance.HIGH,
+      // 锁屏上只显示「Sigo」和占位，解锁后才显示问题原文。
+      lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
     });
+    await registerTaskAsync(PUSH_TASK);
   }
 
   const permissions = await getPermissionsAsync();
@@ -69,28 +95,33 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
   const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify(computer));
   const idSlot = `sigo.push-registration.${digest}`;
   let registration = await getItemAsync(idSlot);
-  let key = registration ? await getItemAsync(keySlot(registration)) : null;
+  let key = registration ? await getItemAsync(keySlot(registration), pushKeyStorage) : null;
   if (!registration || !key) {
     registration = randomUUID();
     key = await (await AESEncryptionKey.generate()).encoded("base64");
     // 先保存定位和解密信息，避免服务器登记成功后回执丢失。
-    await setItemAsync(keySlot(registration), key, privateStorage);
+    await setItemAsync(keySlot(registration), key, pushKeyStorage);
     await setItemAsync(computerSlot(registration), JSON.stringify(computer), privateStorage);
     await setItemAsync(idSlot, registration, privateStorage);
   }
   await registerPush(
     relayConnectionFor(service, environmentId),
-    { registration, encryptionKey: key, token },
+    {
+      registration,
+      encryptionKey: key,
+      token,
+      platform: Platform.OS === "ios" ? "ios" : "android",
+    },
     signal,
   );
   return "enabled";
 }
 
-export async function decodePush(data: unknown) {
+async function decryptPush(data: unknown) {
   const { registration, sealed } = pushEnvelopeSchema.parse(data);
   const [stored, key] = await Promise.all([
     getItemAsync(computerSlot(registration)),
-    getItemAsync(keySlot(registration)),
+    getItemAsync(keySlot(registration), pushKeyStorage),
   ]);
   const computer = readComputer(stored);
   if (!computer || !key) throw new Error("找不到此通知的设备密钥。");
@@ -102,6 +133,51 @@ export async function decodePush(data: unknown) {
       additionalData: new TextEncoder().encode(pushAssociatedData(registration)),
     },
   );
-  const target = pushTargetSchema.parse(JSON.parse(new TextDecoder().decode(plaintext)));
-  return { ...computer, target };
+  const content = pushContentSchema.parse(JSON.parse(new TextDecoder().decode(plaintext)));
+  return { computer, content };
 }
+
+export async function decodePush(data: unknown) {
+  const { computer, content } = await decryptPush(data);
+  return { ...computer, target: { deliveryId: content.deliveryId } };
+}
+
+/** 在系统交来的通知负载里找密封信封：Expo 把 data 放在 `body` 或 `data`，可能是 JSON 字符串。 */
+function findEnvelope(payload: unknown, depth = 0): unknown {
+  let value = payload;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return;
+    }
+  }
+  if (pushEnvelopeSchema.safeParse(value).success) return value;
+  if (depth > 2 || typeof value !== "object" || value === null) return;
+  for (const field of ["data", "body", "dataString"]) {
+    if (field in value) {
+      const found = findEnvelope((value as Record<string, unknown>)[field], depth + 1);
+      if (found) return found;
+    }
+  }
+}
+
+/**
+ * Android：服务端只发 data 消息，这里在显示前解密，再以解密后的标题和正文发一条本地通知；
+ * 通知的 data 仍是密封信封，点开时与 iOS 走同一条 `decodePush` 核对路径。解不开就显示明确提示。
+ */
+defineTask(PUSH_TASK, async ({ data, error }) => {
+  if (Platform.OS !== "android" || error) return;
+  const envelope = findEnvelope(data);
+  if (!envelope) return;
+  let text: { title: string; body: string } = PUSH_UNREADABLE;
+  try {
+    text = pushAlertText((await decryptPush(envelope)).content);
+  } catch {
+    // 密钥丢失或内容被篡改：保留提示，让用户打开 App 重新登记。
+  }
+  await scheduleNotificationAsync({
+    content: { ...text, data: envelope as Record<string, unknown> },
+    trigger: { channelId: "inbox" },
+  });
+});

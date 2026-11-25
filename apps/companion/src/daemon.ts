@@ -25,7 +25,12 @@ import {
 } from "@sigo/environment/server";
 import { Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
-import { AgentProjection, TerminalControl, type TerminalTarget } from "@sigo/terminals/server";
+import {
+  AgentProjection,
+  readTerminalTail,
+  TerminalControl,
+  type TerminalTarget,
+} from "@sigo/terminals/server";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
@@ -244,7 +249,16 @@ async function runCompanion(
     },
   );
   const projecting = agents.run(shutdown.signal);
-  const notifying = notifications.run(agents, () => access.trustedDeviceIds(), shutdown.signal);
+  const notifying = notifications.run(
+    agents,
+    () => access.trustedDeviceIds(),
+    {
+      viewing: (reference) => terminalControl.isObserved(reference),
+      tail: (reference, lines, signal) =>
+        readTerminalTail(coreSessions, environmentId, reference, lines, signal),
+    },
+    shutdown.signal,
+  );
   const closed = new Promise<void>((resolve) => {
     server.once("close", () => {
       // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。

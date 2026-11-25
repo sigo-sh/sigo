@@ -5,6 +5,7 @@ import {
   observeCore,
   openActiveCore,
   readCoreDirectory,
+  readCoreScreen,
   readCoreTerminal,
   subscribeCore,
 } from "@sigo/hc-rpc";
@@ -33,6 +34,8 @@ export interface CoreSession {
   readonly directory: unknown;
   documents(signal: AbortSignal): CoreDocuments;
   observe(address: string, signal: AbortSignal): ReturnType<typeof observeCore>;
+  /** 终端当前屏幕的文字；终端不存在时为 undefined。 */
+  screen(address: string, signal: AbortSignal): Promise<string | undefined>;
   openActive(
     address: string,
     grid: CoreGrid,
@@ -85,6 +88,8 @@ export class CoreSessions {
           }),
           observe: (address: string, signal: AbortSignal) =>
             observeCore(path, coreId, address, signal),
+          screen: (address: string, signal: AbortSignal) =>
+            readCoreScreen(path, coreId, address, signal),
           openActive: (address: string, grid: CoreGrid, signal: AbortSignal) =>
             openActiveCore(path, coreId, address, grid, signal),
         };

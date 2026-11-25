@@ -12,6 +12,7 @@ import { expect, test } from "@playwright/test";
 import {
   createDevice,
   environmentRequest,
+  environmentStream,
   proveDevice,
   type TestDevice,
 } from "./environment-client.ts";
@@ -203,6 +204,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
           registration,
           encryptionKey: key.toString("base64"),
           token: "ExpoPushToken[test-token]",
+          platform: "ios",
         })
       ).ok,
     ).toBeTruthy();
@@ -214,9 +216,11 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     const decipher = createDecipheriv("aes-256-gcm", key, packet.subarray(0, 12));
     decipher.setAAD(Buffer.from(`Sigo push v1\n${registration}`));
     decipher.setAuthTag(packet.subarray(-16));
-    const notification = JSON.parse(
+    const content = JSON.parse(
       Buffer.concat([decipher.update(packet.subarray(12, -16)), decipher.final()]).toString(),
     );
+    expect(content).toMatchObject({ state: "blocked", title: "private-agent" });
+    const notification = { deliveryId: content.deliveryId };
     async function open(target: object) {
       const response = await proved("/api/inbox/open", "inbox", target);
       expect(response.ok).toBeTruthy();
@@ -260,6 +264,198 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     await expect
       .poll(async () => (await open({ request: latest[0].request })).status)
       .toBe("terminal_unavailable");
+  } finally {
+    try {
+      await linked?.dispose();
+    } finally {
+      provider.closeAllConnections();
+      provider.close();
+      try {
+        if (coreStarted) core("server", "stop");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
+test("提醒按状态分级、带末尾几行，有设备在前台查看时不推送", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const hc = process.env.SIGO_TEST_HC;
+  test.skip(!hc, "需要隔离的真实 hc");
+  const root = mkdtempSync("/tmp/herd-alerts-");
+  const environment = {
+    PATH: process.env.PATH,
+    HOME: root,
+    HC_SOCKET: join(root, "hc.sock"),
+    XDG_RUNTIME_DIR: root,
+    XDG_CONFIG_HOME: root,
+    XDG_STATE_HOME: root,
+    XDG_DATA_HOME: root,
+    XDG_CACHE_HOME: root,
+  };
+  function core(...args: string[]) {
+    return execFileSync(hc!, args, {
+      env: environment,
+      cwd: root,
+      encoding: "utf8",
+      timeout: 5000,
+    });
+  }
+  const raw: string[] = [];
+  const provider = createServer(async (incoming, outgoing) => {
+    let body = "";
+    for await (const chunk of incoming.setEncoding("utf8")) body += chunk;
+    outgoing.setHeader("Content-Type", "application/json");
+    if (incoming.url?.endsWith("/send")) {
+      raw.push(body);
+      outgoing.end(JSON.stringify({ data: { status: "ok", id: randomUUID() } }));
+    } else outgoing.end(JSON.stringify({ data: {} }));
+  });
+  provider.listen(0, "127.0.0.1");
+  await once(provider, "listening");
+  const binding = provider.address();
+  if (!binding || typeof binding === "string") throw new Error("Missing provider");
+  let linked: LinkedEnvironment | undefined;
+  let coreStarted = false;
+  try {
+    core("server", "start");
+    coreStarted = true;
+    const question = "要把 secret-branch 强推到 origin 吗？";
+    const { address } = JSON.parse(
+      core(
+        "run",
+        "--bg",
+        "--no-parent",
+        "--no-notify",
+        "--name",
+        "alert-agent",
+        "python3",
+        "-u",
+        "-c",
+        [
+          "import base64, sys",
+          "b = lambda text: base64.b64encode(text.encode()).decode()",
+          "def report(fields): print('\\x1b]7501;' + fields + '\\x1b\\\\', end='', flush=True)",
+          "for line in sys.stdin:",
+          " command = line.strip()",
+          " if command == 'b':",
+          "  print('screen-line: private-diff +42', flush=True)",
+          `  report('state=blocked:kind=question:msg=' + b(${JSON.stringify(question)}))`,
+          " elif command == 'e': report('state=error:msg=' + b('构建失败'))",
+          " elif command == 'd': report('state=done')",
+          " elif command == 'w': report('state=working')",
+          " elif command == 'x': break",
+        ].join("\n"),
+      ),
+    );
+    linked = await startLinkedEnvironment({
+      browser,
+      root,
+      coreSocket: environment.HC_SOCKET,
+      env: { ...environment, SIGO_EXPO_PUSH_ORIGIN: `http://127.0.0.1:${binding.port}` },
+    });
+    const device = await createDevice();
+    const session = await linked.trust(device);
+    const { proved } = deviceOn(linked, device, session);
+    const key = randomBytes(32);
+    const registration = randomUUID();
+    expect(
+      (
+        await proved("/api/push/register", "push-register", {
+          registration,
+          encryptionKey: key.toString("base64"),
+          token: "ExpoPushToken[alerts]",
+          platform: "ios",
+        })
+      ).ok,
+    ).toBeTruthy();
+    function decrypt(index: number) {
+      const { data } = JSON.parse(raw[index]!);
+      const packet = Buffer.from(data.sealed, "base64");
+      const decipher = createDecipheriv("aes-256-gcm", key, packet.subarray(0, 12));
+      decipher.setAAD(Buffer.from(`Sigo push v1\n${registration}`));
+      decipher.setAuthTag(packet.subarray(-16));
+      return JSON.parse(
+        Buffer.concat([decipher.update(packet.subarray(12, -16)), decipher.final()]).toString(),
+      );
+    }
+    async function state() {
+      const { body } = await proved("/api/inbox", "inbox");
+      return body.entries?.[0]?.state;
+    }
+    function expectNoPlaintext(index: number) {
+      for (const text of [question, "secret-branch", "alert-agent", "private-diff", "构建失败"])
+        expect(raw[index]).not.toContain(text);
+      expect(Buffer.byteLength(raw[index]!)).toBeLessThanOrEqual(4096);
+    }
+
+    // 等你处理：time-sensitive，密封内容带问题原文与屏幕末尾几行。
+    core("keys", address, "b", "enter");
+    await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(1);
+    expectNoPlaintext(0);
+    expect(JSON.parse(raw[0]!)).toMatchObject({
+      title: "Sigo",
+      mutableContent: true,
+      interruptionLevel: "time-sensitive",
+      badge: 1,
+    });
+    const blocked = decrypt(0);
+    const firstRequest = (await proved("/api/inbox", "inbox")).body.entries[0].request;
+    expect(blocked).toMatchObject({ state: "blocked", title: "alert-agent", message: question });
+    expect(blocked.tail).toContain("screen-line: private-diff +42");
+
+    // 出错：active；已完成：passive。各自只推一次。
+    core("keys", address, "e", "enter");
+    await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(2);
+    core("keys", address, "d", "enter");
+    await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(3);
+    expectNoPlaintext(1);
+    expectNoPlaintext(2);
+    expect(JSON.parse(raw[1]!).interruptionLevel).toBe("active");
+    expect(decrypt(1)).toMatchObject({ state: "error", message: "构建失败" });
+    expect(JSON.parse(raw[2]!).interruptionLevel).toBe("passive");
+    expect(decrypt(2)).toMatchObject({ state: "done" });
+    expect(new Set([0, 1, 2].map((index) => decrypt(index).thread)).size).toBe(1);
+
+    // 设备在前台查看这个终端：新请求不推送。
+    const entries = (await proved("/api/inbox", "inbox")).body.entries;
+    const observed = await environmentStream(
+      linked.target,
+      "/api/observe",
+      {
+        reference: entries[0].reference,
+        ...(await proveDevice(linked.target, device, "observe", session)),
+      },
+      session,
+    );
+    expect(observed.status).toBe(200);
+    // core 在进入 working 时开始新 turn，之后的 blocked 是新请求。
+    core("keys", address, "w", "enter");
+    await expect.poll(state).toBe("working");
+    core("keys", address, "b", "enter");
+    await expect.poll(state).toBe("blocked");
+    // 这是一个新请求（turn 变了），不是被去重挡下的旧请求。
+    const viewedRequest = (await proved("/api/inbox", "inbox")).body.entries[0].request;
+    expect(viewedRequest.turn).not.toBe(firstRequest.turn);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(raw).toHaveLength(3);
+
+    // 查看结束后，新请求照常推送。
+    observed.close();
+    core("keys", address, "w", "enter");
+    await expect.poll(state).toBe("working");
+    core("keys", address, "b", "enter");
+    await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(4);
+    expectNoPlaintext(3);
+    expect(decrypt(3)).toMatchObject({ state: "blocked", message: question });
+    // 点开查看结束后推来的提醒，核对到的是当前请求。
+    const latest = await proved("/api/inbox/open", "inbox", { deliveryId: decrypt(3).deliveryId });
+    expect(latest.body).toMatchObject({
+      status: "current",
+      delivery: { readAt: expect.any(Number) },
+    });
+    core("keys", address, "x", "enter");
   } finally {
     try {
       await linked?.dispose();

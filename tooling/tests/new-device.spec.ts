@@ -141,6 +141,7 @@ test("新设备接入后本机与 Web 都提示；「不是我，撤销」断开
       registration: crypto.randomUUID(),
       encryptionKey: Buffer.alloc(32, 7).toString("base64"),
       token: "ExpoPushToken[new-device]",
+      platform: "ios",
     },
     session,
   );

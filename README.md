@@ -248,7 +248,7 @@ pnpm --filter @sigo/mobile android --device
 
 启用后台通知需在 Expo 项目中为 Sigo 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。如果 Expo 项目启用了推送访问令牌，在运行 Companion 时设置 `SIGO_EXPO_ACCESS_TOKEN`。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。提醒登记在某台电脑上；点开提醒时 App 经中继连回这台电脑核实请求。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
 
-Companion 约每五秒读取一次 core 快照，按设备、终端和轮次去重，并分别保存投递、已读和已处理记录。两次读取之间已经解除的请求可能只出现在终端里。系统通知显示通用提示，Expo 只收到路由所需的 token、随机登记标识和 AES-256-GCM 密文。Expo 票据表示服务已受理，投递回执表示 APNs 或 FCM 已受理。用户点开后记录已读，core 状态变化决定请求是否已处理。发送结果未知时保留去重记录，当前请求仍可从待处理列表打开。撤销设备授权会一并删除其推送登记和投递记录。
+Companion 读事件驱动的 Agent 投影推送三档提醒：等你处理用 time-sensitive，出错用 active，已完成用 passive。等你处理按请求身份去重，出错和已完成按「设备 × 终端 × turn × 状态」去重；有受信设备正在前台查看该终端时不推送。同一终端的提醒归到一个 thread，角标等于这台电脑上未读的等你处理数。Expo 只收到占位文案、路由所需的 token、随机登记标识和 AES-256-GCM 密文（不超过 3 KB，超了先截掉末尾几行）。iOS 的 Notification Service Extension（`apps/mobile/plugins/with-notification-service.js` 加入）在显示前解密，换成标题、问题原文和终端末尾几行，锁屏是否显示正文由系统「显示预览」决定；Android 只收 data 消息，App 在显示前解密。解不开时显示「无法解密这条提醒」。Expo 票据表示服务已受理，投递回执表示 APNs 或 FCM 已受理。用户点开后记录已读，core 状态变化决定请求是否已处理。发送结果未知时保留去重记录，当前请求仍可从待处理列表打开。撤销设备授权会一并删除其推送登记和投递记录。
 
 ## 验证
 
