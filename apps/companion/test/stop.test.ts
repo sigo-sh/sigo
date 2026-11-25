@@ -92,7 +92,7 @@ function localClient(port: number) {
     });
     const set = response.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0];
-    return { status: response.status, body: (await response.json()) as unknown };
+    return { status: response.status, body: await response.json() };
   };
 }
 
