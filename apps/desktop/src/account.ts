@@ -152,7 +152,7 @@ export class DesktopAccount {
     this.#options.onChange();
   }
 
-  /** 处理 `pro.sigla.sigo.desktop:/auth/callback#…` 深链；与等待中的登录不匹配时忽略。 */
+  /** 处理 `sh.sigo.desktop:/auth/callback#…` 深链；与等待中的登录不匹配时忽略。 */
   async handleDeepLink(link: string): Promise<void> {
     const handoff = readDesktopHandoff(link);
     const pending = this.#pending;

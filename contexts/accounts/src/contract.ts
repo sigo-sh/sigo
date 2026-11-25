@@ -230,7 +230,7 @@ export const accountTokenSchema: z.ZodObject<{ token: z.ZodString }> = z.object(
 /** 桌面 App 在 electron 插件里的 client_id。 */
 export const DESKTOP_CLIENT_ID = "sigo-desktop";
 /** 桌面注册的深链协议（反向域名，electron 插件要求）。 */
-export const DESKTOP_PROTOCOL = "pro.sigla.sigo.desktop";
+export const DESKTOP_PROTOCOL = "sh.sigo.desktop";
 /** 登录完成后系统浏览器跳回桌面的地址；授权码放在片段 `#token=` 里，不进服务器日志。 */
 export const DESKTOP_CALLBACK_URL: string = `${DESKTOP_PROTOCOL}:/auth/callback`;
 /** 桌面在系统浏览器里打开 `${DESKTOP_SIGN_IN_PATH}/<provider>?state=&code_challenge=` 开始登录。 */
@@ -261,7 +261,7 @@ const desktopHandoffTokenSchema = z.object({
 });
 
 /**
- * 读深链 `pro.sigla.sigo.desktop:/auth/callback#token=<base64url(JSON{identifier,state})>`；
+ * 读深链 `sh.sigo.desktop:/auth/callback#token=<base64url(JSON{identifier,state})>`；
  * 不是桌面回调地址时返回 undefined，格式不对一律按失败处理。
  */
 export function readDesktopHandoff(link: string): DesktopHandoff | undefined {

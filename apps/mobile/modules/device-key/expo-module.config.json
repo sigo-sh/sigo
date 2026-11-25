@@ -4,6 +4,6 @@
     "modules": ["DeviceKeyModule"]
   },
   "android": {
-    "modules": ["pro.sigla.sigo.devicekey.DeviceKeyModule"]
+    "modules": ["sh.sigo.devicekey.DeviceKeyModule"]
   }
 }

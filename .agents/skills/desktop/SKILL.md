@@ -162,5 +162,5 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 - **Windows/Linux 的 app 生命周期**：`window-all-closed` 和重新启动分支与 macOS 的 `activate` 不同，只做代码核对，未实机验证。
 - **多 core 布局切换**：`Layout core` 需要两个隔离 core，自动用例只起一个。
 - **视觉回归**：用例断言角色和文本，不做像素比对；样式问题需人工看截图。
-- **真实 OAuth 与系统深链**：`desktop-companion.spec.ts` 用替身打开浏览器、直接向 App 投递 `open-url`，不注册系统协议处理程序；真实 GitHub/Google 登录和浏览器跳回 `pro.sigla.sigo.desktop:` 需要手测（未打包的 `electron .` 在 macOS 上把深链交给通用 Electron.app，可能需要打包后才可靠）。
+- **真实 OAuth 与系统深链**：`desktop-companion.spec.ts` 用替身打开浏览器、直接向 App 投递 `open-url`，不注册系统协议处理程序；真实 GitHub/Google 登录和浏览器跳回 `sh.sigo.desktop:` 需要手测（未打包的 `electron .` 在 macOS 上把深链交给通用 Electron.app，可能需要打包后才可靠）。
 - **跨网终端查看**：托管 Companion 接入中继后的远程查看与接管走 web skill 和中继 spec，本 skill 只看登录、在线和生命周期。

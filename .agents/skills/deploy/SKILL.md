@@ -102,14 +102,14 @@ pnpm check                      # CI 同款门
 
    **Apple 登录配置与密钥轮换**（可选；iOS 上架时必须，审核指南 4.8 / 5.1.1(v)）：
 
-   - Apple 开发者后台（大佬操作，未验证）：App ID `pro.sigla.sigo`（与 `apps/mobile/app.json` 的 `ios.bundleIdentifier` 一致）勾选 Sign in with Apple；
-     新建 Services ID（如 `pro.sigla.sigo.web`），Domains 填中继域名，Return URL 填 `${SIGO_SERVICE_ORIGIN}/api/auth/callback/apple`（必须 HTTPS）；
+   - Apple 开发者后台（大佬操作，未验证）：App ID `sh.sigo.app`（与 `apps/mobile/app.json` 的 `ios.bundleIdentifier` 一致）勾选 Sign in with Apple；
+     新建 Services ID（如 `sh.sigo.web`），Domains 填中继域名，Return URL 填 `${SIGO_SERVICE_ORIGIN}/api/auth/callback/apple`（必须 HTTPS）；
      Keys 里建一把启用 Sign in with Apple 的密钥，下载 `.p8`（只能下载一次，放仓库外）。
    - 五项缺一项 Apple 就不出现在 `/.well-known/sigo`（Web 与 iOS 都不显示 Apple 按钮）：
 
      ```
      APPLE_CLIENT_ID=<Services ID>
-     APPLE_APP_BUNDLE_IDENTIFIER=pro.sigla.sigo
+     APPLE_APP_BUNDLE_IDENTIFIER=sh.sigo.app
      APPLE_TEAM_ID=<10 位 Team ID>
      APPLE_KEY_ID=<10 位 Key ID>
      ```

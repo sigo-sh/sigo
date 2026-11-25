@@ -113,7 +113,7 @@ pnpm --filter @sigo/mobile android --device "$AVD"
 
 `--device` 取 Expo 认识的设备名，不是 `adb devices` 的 serial：模拟器用 `adb -s <serial> emu avd name` 输出的 AVD 名，真机用设备型号。`adb` 命令仍用 serial（例如 `emulator-5554`）。连接多台设备时必须显式传 `--device`；传 serial 会报 `Could not find device with name`。真机先开启开发者选项和 USB 调试，并在手机上确认授权。
 
-App 标识：iOS 为 `pro.sigla.sigo`，Android 包名同为 `pro.sigla.sigo`，深链 scheme 为 `sigo`。这是仓库现有配置，不代表账户或业务域。
+App 标识：iOS 为 `sh.sigo.app`，Android 包名同为 `sh.sigo.app`，深链 scheme 为 `sigo`。这是仓库现有配置，不代表账户或业务域。
 
 ## 3. 账号登录并经中继打开电脑
 
@@ -128,7 +128,7 @@ cd apps/mobile
 EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start --port 8083 --clear
 ```
 
-- Android 另需 `adb reverse tcp:8788 tcp:8788`（系统浏览器登录页和 App 的中继隧道都走它；Android 模拟器的 App 只认 `http://127.0.0.1` 的开发服务地址，不能改成 `10.0.2.2`）以及 Metro 端口的反向。Metro 不在 8081 时，`RCT_METRO_PORT` 不会写进 debug APK，用 Dev Settings 或 `run-as pro.sigla.sigo` 写 `shared_prefs/pro.sigla.sigo_preferences.xml` 的 `debug_http_host`（如 `127.0.0.1:8083`）。
+- Android 另需 `adb reverse tcp:8788 tcp:8788`（系统浏览器登录页和 App 的中继隧道都走它；Android 模拟器的 App 只认 `http://127.0.0.1` 的开发服务地址，不能改成 `10.0.2.2`）以及 Metro 端口的反向。Metro 不在 8081 时，`RCT_METRO_PORT` 不会写进 debug APK，用 Dev Settings 或 `run-as sh.sigo.app` 写 `shared_prefs/sh.sigo.app_preferences.xml` 的 `debug_http_host`（如 `127.0.0.1:8083`）。
 - Android 模拟器的 Chrome 首次运行要接受服务条款，Custom Tabs 登录页才会出现；条款由大佬本人确认，agent 不代点。
 - 在 App 点「GitHub」→ 系统浏览器自动回到 App（替身用户 Ada Lovelace）→「我的电脑」出现在线的电脑 → 点开列出终端 → 点探针终端进入只读，后续按第 4 节验收。
 - 自建服务切换（SIGO-48）：`EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 是「官方」服务；欢迎页底部「使用自建服务器」/「更换服务器」填 `http://127.0.0.1:8788` 即切到替身服务（选择存 SecureStore `sigo.service`）。验切换时可把官方设成连不上的地址（如 `https://official.sigo.invalid`），首页显示「连不上这个地址」并保留切换入口。复用别的 worktree 的 iOS 构建时，App 按 Info.plist 的 `RCTMetroPort` 找 Metro，连不上会回落到 8081（可能是别的项目）：复制 `.app` 后 `plutil -replace RCTMetroPort -string <端口>` 再 `codesign -f -s - --deep` 安装。
@@ -145,7 +145,7 @@ EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start --por
   5 分钟有效、只能用一次），`kill -USR2 <站点 pid>` 再签一张。模拟器没有相机，用 `xcrun simctl openurl <UDID> "<链接>"` 代替系统相机扫码
   （iOS 弹「Open in Sigo?」，Maestro `tapOn: "Open"`），App 打开「扫码登录」确认页，点「登录并连接」后直接进入那台电脑；
   `devices` 列出「扫码添加」。开着「新设备需批准」也不出核对码。App 内相机扫码（expo-camera）只能真机验证。
-- 换 Metro 端口而不重新构建 iOS 时，用启动参数 `xcrun simctl launch <UDID> pro.sigla.sigo -RCT_jsLocation localhost:<端口>`；
+- 换 Metro 端口而不重新构建 iOS 时，用启动参数 `xcrun simctl launch <UDID> sh.sigo.app -RCT_jsLocation localhost:<端口>`；
   `simctl spawn … defaults write` 写不进 App 沙盒，会回落到 8081 并可能加载别的项目的 bundle。
 
 深链 `sigo://remote?service=<服务>&remote=<电脑 id>&environment=…&core=…&terminal=…` 直接打开某台电脑的终端（只接受当前服务）；冷启动恢复上次的终端也用它。直连环境地址和旧的 `sigo://observe?link=` 不再打开。
@@ -221,7 +221,7 @@ adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActi
 
 1. 点「读取屏幕文字」，确认出现「返回终端」。
 2. 发送 `KEYCODE_BACK`，面板应关闭并回到终端；再次截图，`dumpsys` 中当前前台 Activity 仍是 Sigo。
-3. 再按一次返回退出 App；用 `adb shell monkey -p pro.sigla.sigo -c android.intent.category.LAUNCHER 1` 重新打开，确认恢复上次终端链接、画面只读且未发送草稿仍在。
+3. 再按一次返回退出 App；用 `adb shell monkey -p sh.sigo.app -c android.intent.category.LAUNCHER 1` 重新打开，确认恢复上次终端链接、画面只读且未发送草稿仍在。
 
 通过判据：第一次返回只关闭文本面板；第二次才退出；重开后登录状态和终端链接恢复。
 
@@ -265,7 +265,7 @@ adb reverse --remove tcp:8788 2>/dev/null || true   # 按本次服务端口
 adb shell settings put system accelerometer_rotation 1 2>/dev/null || true
 adb shell settings put system user_rotation 0 2>/dev/null || true
 adb emu kill 2>/dev/null || true          # 仅当 Android 模拟器由本次任务启动
-xcrun simctl terminate <UDID> pro.sigla.sigo 2>/dev/null || true
+xcrun simctl terminate <UDID> sh.sigo.app 2>/dev/null || true
 kill "$SITE_PID" 2>/dev/null || true      # 连同它启动的 Companion 与本地 Worker
 kill "$METRO_PID" 2>/dev/null || true     # 只杀本任务启动的 Metro
 hc server stop                            # 只停本次 $HC_SOCKET 指向的 core

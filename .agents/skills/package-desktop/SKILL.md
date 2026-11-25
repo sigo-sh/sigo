@@ -25,7 +25,7 @@ description: 评估并准备 Sigo 桌面（Electron）安装包、macOS dmg、�
 身份相关：
 
 - `productName` 与 `app.setName` 都是 `Sigo`；包名 `@sigo/desktop`。
-- **桌面包没有配置 `appId` 或 bundle id。** `pro.sigla.sigo` 目前只是 `apps/mobile/app.json` 的应用标识，不能直接假定桌面也拥有它。打包前必须确认标识归属；如果产品决定对齐，再显式写入打包配置。
+- **桌面包没有配置 `appId` 或 bundle id。** `sh.sigo.app` 目前只是 `apps/mobile/app.json` 的应用标识，不能直接假定桌面也拥有它。打包前必须确认标识归属；如果产品决定对齐，再显式写入打包配置。
 - 没有 `build/` 资源目录约定，图标和签名身份都需要新建。
 
 ## 2. 今天可以验证的本地构建

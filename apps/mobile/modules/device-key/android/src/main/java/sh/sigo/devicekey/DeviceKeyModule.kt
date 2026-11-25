@@ -1,4 +1,4 @@
-package pro.sigla.sigo.devicekey
+package sh.sigo.devicekey
 
 import android.content.pm.PackageManager
 import android.os.Build

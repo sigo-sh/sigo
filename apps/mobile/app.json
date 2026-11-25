@@ -10,14 +10,14 @@
       "reactCompiler": true
     },
     "ios": {
-      "bundleIdentifier": "pro.sigla.sigo",
+      "bundleIdentifier": "sh.sigo.app",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "连接局域网内的 Sigo 环境。"
       },
       "usesAppleSignIn": true
     },
     "android": {
-      "package": "pro.sigla.sigo"
+      "package": "sh.sigo.app"
     },
     "plugins": [
       "expo-secure-store",

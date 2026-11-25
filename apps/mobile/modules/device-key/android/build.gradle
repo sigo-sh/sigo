@@ -3,11 +3,11 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'pro.sigla.sigo'
+group = 'sh.sigo'
 version = '0.1.0'
 
 android {
-  namespace "pro.sigla.sigo.devicekey"
+  namespace "sh.sigo.devicekey"
   defaultConfig {
     versionCode 1
     versionName "0.1.0"

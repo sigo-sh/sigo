@@ -24,13 +24,13 @@ description: 为 Sigo 出 Android APK 并装真机、在 iPhone 上跑原生开�
 固定身份（来自 `apps/mobile/app.json` 和 prebuild 结果）：
 
 - 显示名 `Sigo`，slug/scheme `sigo`。
-- iOS bundle id 与 Android applicationId 都是 `pro.sigla.sigo`。
+- iOS bundle id 与 Android applicationId 都是 `sh.sigo.app`。
 - 版本 `0.0.0`；Android `versionCode 1`。
 - Android `compileSdk 36`、`targetSdk 36`、`minSdk 24`（RN 0.86.3 的 `gradle/libs.versions.toml`）。
 - iOS 部署目标 `16.4`（prebuild 生成）。
 - 架构：`arm64-v8a`、`x86_64`（`expo-build-properties` 的 `android.buildArchs`）。
 
-**`pro.sigla.sigo` 是现有应用标识，不代表仓库里已有对应签名身份、App Store Connect 记录或 Expo 项目。** 使用前先确认标识归属和 Apple 团队，不要另建账号或改标识来绕过。
+**`sh.sigo.app` 是现有应用标识，不代表仓库里已有对应签名身份、App Store Connect 记录或 Expo 项目。** 使用前先确认标识归属和 Apple 团队，不要另建账号或改标识来绕过。
 
 ## 2. 前置条件
 
@@ -64,7 +64,7 @@ yes | sdkmanager --licenses
 iOS 侧还需要（仓库外条件）：
 
 - Xcode 完整安装并接受许可：`sudo xcodebuild -license accept`。
-- Apple 开发团队（`DEVELOPMENT_TEAM`）和该团队下的 `pro.sigla.sigo` App 记录。prebuild 生成的工程**没有写死团队**，首次 `expo run:ios` 会要求登录/选团队。
+- Apple 开发团队（`DEVELOPMENT_TEAM`）和该团队下的 `sh.sigo.app` App 记录。prebuild 生成的工程**没有写死团队**，首次 `expo run:ios` 会要求登录/选团队。
 - 真机已 USB 连接、解锁并「信任此电脑」。安装开发构建时设备 UDID 必须被开发证书覆盖；个人免费团队签名 7 天过期。
 - TestFlight 还需要付费 Apple Developer Program 团队、App Store Connect 权限和 distribution 证书/描述文件；FCM 推送还需要 Firebase 项目。
 
@@ -95,7 +95,7 @@ pnpm exec expo prebuild --platform android --no-install
 
 - `android/` 被 gitignore；每次干净 worktree 都要重新生成。
 - `--no-install` 只生成工程；依赖已经由根目录 `pnpm install` 安装。
-- 生成结果里的 `pro.sigla.sigo`、`versionCode 1`、`versionName "0.0.0"` 应与 `app.json` 一致。
+- 生成结果里的 `sh.sigo.app`、`versionCode 1`、`versionName "0.0.0"` 应与 `app.json` 一致。
 - 开发构建可以直接用 `pnpm --filter @sigo/mobile android --device`，它包含 prebuild、Ghostty 库下载和安装，但出的是 debug 包并依赖 Metro。
 
 ### 3.3 编译 release APK
@@ -114,7 +114,7 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 ```sh
 APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" apk summary "$APK"
-# pro.sigla.sigo	1	0.0.0
+# sh.sigo.app	1	0.0.0
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
 ```
 
@@ -133,7 +133,7 @@ APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 
 - 设备列表为空：开「开发者选项 → USB 调试」，换数据线，USB 模式选「传输文件」；重插后点手机上的 RSA 授权弹窗。
 - 小米/MIUI：还要单独开「USB 安装」。
-- `INSTALL_FAILED_UPDATE_INCOMPATIBLE`：设备上有不同 keystore 签的同包名应用，先 `adb uninstall pro.sigla.sigo` 再装。
+- `INSTALL_FAILED_UPDATE_INCOMPATIBLE`：设备上有不同 keystore 签的同包名应用，先 `adb uninstall sh.sigo.app` 再装。
 - 装完打开后连不上电脑：构建时的 `EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 必须是手机能访问的 HTTPS 账号服务，电脑已 `sigo login` 挂到同一账号且在线。
 
 ## 4. iOS：开发构建与侧载边界
@@ -158,7 +158,7 @@ cd ios
 xcodebuild -list -project Sigo.xcodeproj
 ```
 
-预期列出 target/scheme `Sigo`、配置 `Debug`/`Release`。工程里 `PRODUCT_BUNDLE_IDENTIFIER = pro.sigla.sigo`，`IPHONEOS_DEPLOYMENT_TARGET = 16.4`，`CODE_SIGN_IDENTITY[sdk=iphoneos*] = "iPhone Developer"`，**没有 `DEVELOPMENT_TEAM`**——团队由 Xcode 登录账号或构建参数决定。
+预期列出 target/scheme `Sigo`、配置 `Debug`/`Release`。工程里 `PRODUCT_BUNDLE_IDENTIFIER = sh.sigo.app`，`IPHONEOS_DEPLOYMENT_TARGET = 16.4`，`CODE_SIGN_IDENTITY[sdk=iphoneos*] = "iPhone Developer"`，**没有 `DEVELOPMENT_TEAM`**——团队由 Xcode 登录账号或构建参数决定。
 
 `expo run:ios` 支持仅编译不安装：
 
@@ -200,7 +200,7 @@ xcrun devicectl device install app --device <Identifier> "$APP"
 | `apps/mobile/eas.json`      | 不存在                                               | 新建 build/submit profile，明确 distribution 方式       |
 | EAS 项目                    | 不存在；`app.json` 没有 `extra.eas.projectId`        | 由账号持有人创建/关联；不要擅自登录或建项目             |
 | `eas-cli`                   | 未安装，`pnpm exec eas` 报 `Command "eas" not found` | 加为 devDependency 并锁版本                             |
-| App Store Connect 记录      | 未配置，无 `ascAppId`                                | 用 `pro.sigla.sigo` 建 App 记录，确认标识归属           |
+| App Store Connect 记录      | 未配置，无 `ascAppId`                                | 用 `sh.sigo.app` 建 App 记录，确认标识归属              |
 | distribution 证书与 profile | 无                                                   | Apple Developer 后台生成；本机当前没有可用分发证书      |
 | ASC API Key                 | 无                                                   | App Store Connect → 集成 → 团队密钥；密钥只在仓库外保存 |
 | 推送                        | 无 FCM 文件、无 EAS 项目 ID                          | 见第 5 节                                               |
@@ -231,13 +231,13 @@ README 要求为 Sigo 应用标识配置 APNs/FCM，并把项目 ID 写入 `extr
 | 命令                                                      | 结果                                                                                                        |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `pnpm install --frozen-lockfile`                          | 通过，3.4s                                                                                                  |
-| `pnpm exec expo config --type public`                     | 通过；`sdkVersion 57.0.0`，`pro.sigla.sigo`                                                                 |
+| `pnpm exec expo config --type public`                     | 通过；`sdkVersion 57.0.0`，`sh.sigo.app`                                                                    |
 | `pnpm exec eas config`                                    | 失败：`Command "eas" not found`                                                                             |
 | `pnpm exec expo prebuild --platform android --no-install` | 通过，生成 `apps/mobile/android`                                                                            |
 | `./gradlew :app:tasks --offline`                          | `BUILD SUCCESSFUL`，19s                                                                                     |
 | `pnpm build`                                              | 通过，12 个任务                                                                                             |
 | `./gradlew :app:assembleRelease`                          | 首次失败：`Unable to resolve module @sigo/terminals/contract`；跑 `pnpm build` 后 `BUILD SUCCESSFUL`，3m28s |
-| `apkanalyzer apk summary app-release.apk`                 | `pro.sigla.sigo	1	0.0.0`，产物 47 MB                                                                      |
+| `apkanalyzer apk summary app-release.apk`                 | `sh.sigo.app	1	0.0.0`，产物 47 MB                                                                         |
 | `apksigner verify --print-certs app-release.apk`          | `CN=Android Debug`（仅自测）                                                                                |
 | `adb devices -l`                                          | 空列表，没有连接设备；安装未验证                                                                            |
 | `pnpm exec expo prebuild --platform ios --no-install`     | 通过，生成 `ios/Sigo.xcodeproj`                                                                             |
@@ -259,8 +259,8 @@ README 要求为 Sigo 应用标识配置 APNs/FCM，并把项目 ID 写入 `extr
 | `failed to find target with hash string 'android-36'`     | 缺 platforms 36                        | `sdkmanager "platforms;android-36"`                              |
 | `adb devices` 显示 `unauthorized`                         | 手机未确认 RSA                         | 解锁手机，点「允许 USB 调试」后重插                              |
 | `INSTALL_FAILED_USER_RESTRICTED`                          | MIUI 的 USB 安装开关未开               | 开发者选项开「USB 安装」；或 `adb push` 后手机文件管理器手动装   |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE`                      | keystore 或包名冲突                    | `adb uninstall pro.sigla.sigo` 后重装                            |
-| iOS `No profiles for 'pro.sigla.sigo' were found`         | 未登录 Apple 团队/未建 App ID/描述文件 | 在 Xcode 登录团队并生成签名；没有团队就标为未验证                |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE`                      | keystore 或包名冲突                    | `adb uninstall sh.sigo.app` 后重装                               |
+| iOS `No profiles for 'sh.sigo.app' were found`            | 未登录 Apple 团队/未建 App ID/描述文件 | 在 Xcode 登录团队并生成签名；没有团队就标为未验证                |
 | iOS 设备不出现在 `devicectl`/Xcode                        | 未连 USB、未信任电脑、未配对           | 连接并信任后重跑                                                 |
 | 真机启动提示「不受信任的开发者」                          | 开发证书未信任                         | 设置 → 通用 → VPN 与设备管理 → 信任开发者                        |
 | `kAMDMobileImageMounterDeviceLocked`                      | 安装时手机锁屏                         | 解锁并保持亮屏后重装                                             |
@@ -271,6 +271,6 @@ README 要求为 Sigo 应用标识配置 APNs/FCM，并把项目 ID 写入 `extr
 
 - 本 skill 只做本地构建、安装和验证。**不执行上传、TestFlight 提交、商店发布或任何对外分发**，除非用户当轮明确授权并已备好凭据。
 - 不创建 Apple、Expo、Firebase 账号，不下载/导出私钥，不把凭据写进仓库。
-- 不修改 `apps/mobile/app.json` 的 `pro.sigla.sigo` 标识来「让构建通过」；标识变更需要产品与签名归属一起决策。
+- 不修改 `apps/mobile/app.json` 的 `sh.sigo.app` 标识来「让构建通过」；标识变更需要产品与签名归属一起决策。
 - 不改日常设备上的已有安装。需要清数据时先征得用户同意。
 - `apps/mobile/android`、`apps/mobile/ios` 是可再生成目录，不提交；需要干净树时留给磁盘即可。
