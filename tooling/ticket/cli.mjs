@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+// Sigo 票务 CLI：单票生命周期 + 流水线状态。tracker 写操作、git 合入、状态推进都在这里，agent 只做判断。
+//
+//   check                                   跑整份质量门并按代码树记录结果（pnpm check 即此命令）
+//   start   <ID> [--here] [--dry-run]       核前置 → 建/复用 worktree feat/sigo-<n> → in_progress → 证据模板；stdout 只有检出路径
+//   close   <ID> [--in-review | --blocked <原因>] [--dry-run]
+//                                           核提交、check 记录、证据 → 勾验收框 → 证据评论 → 状态 → 放行流水线 → 复核
+//   audit   <ID>                            只读复核，✗ 附补发
+//   land    <ID> [--branch <分支>]          主检出上把票分支 ff 合入 main（要求该代码树 check 全绿）
+//   cleanup <ID> [--branch <分支>]          已合入：证据归档到主检出 → 删 worktree、分支、流水线状态
+//   pipeline plan  <PARENT> [--resolved SIGO-N]...   从 tracker 规划并建立/刷新流水线状态
+//   pipeline show  <PARENT>
+//   pipeline next  <PARENT>                 各线下一张可开工的票；全部完成时输出「全部完成」
+//   pipeline set   <PARENT> <ID> key=value...
+//   pipeline ready <PARENT> <ID>            前置已放行退出 0，否则 1（排队会话轮询用）
+//
+// 退出码：0 成功；1 停点（stderr 写下一步）或复核有 ✗；2 用法错。
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+import { runCheck } from "./check.mjs";
+import { isTicketId } from "./issue.mjs";
+import { audit, Blocked, cleanup, close, land, start } from "./lifecycle.mjs";
+import { applySet, isReleased, pickNext, renderTable } from "./pipeline/pipeline.mjs";
+import { loadState, refreshState, saveState, stateFile } from "./pipeline/state.mjs";
+import { createTracker } from "./tracker.mjs";
+
+const USAGE = `用法：
+  ticket check
+  ticket start <ID> [--here] [--dry-run]
+  ticket close <ID> [--in-review | --blocked <原因>] [--dry-run]
+  ticket audit <ID>
+  ticket land|cleanup <ID> [--branch <分支>]
+  ticket pipeline plan <PARENT> [--resolved SIGO-N]...
+  ticket pipeline show|next <PARENT>
+  ticket pipeline set <PARENT> <ID> key=value...
+  ticket pipeline ready <PARENT> <ID>`;
+
+const FLAGS = {
+  check: { bool: [], value: [] },
+  start: { bool: ["--here", "--dry-run"], value: [] },
+  close: { bool: ["--in-review", "--dry-run"], value: ["--blocked"] },
+  audit: { bool: [], value: [] },
+  land: { bool: [], value: ["--branch"] },
+  cleanup: { bool: [], value: ["--branch"] },
+};
+const ARITY = { check: 0, start: 1, close: 1, audit: 1, land: 1, cleanup: 1 };
+
+/** argv → { command, id, flags, values } 或 { error }。pipeline 子命令原样交给 runPipeline。 */
+export function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  if (command === "pipeline") return { command, rest };
+  const spec = FLAGS[command];
+  if (!spec) return { error: USAGE };
+  const flags = new Set();
+  const values = new Map();
+  const positional = [];
+  for (let index = 0; index < rest.length; index++) {
+    const arg = rest[index];
+    if (spec.value.includes(arg)) {
+      const value = rest[++index];
+      if (value === undefined || value.startsWith("--")) return { error: `${arg} 缺值\n${USAGE}` };
+      values.set(arg, value);
+    } else if (spec.bool.includes(arg)) flags.add(arg);
+    else if (arg.startsWith("--")) return { error: `${command} 不认 ${arg}\n${USAGE}` };
+    else positional.push(arg);
+  }
+  if (positional.length !== ARITY[command] || !positional.every(isTicketId))
+    return { error: USAGE };
+  if (flags.has("--in-review") && values.has("--blocked")) {
+    return { error: `--in-review 与 --blocked 二选一\n${USAGE}` };
+  }
+  return { command, id: positional[0], flags, values };
+}
+
+function runPipeline([sub, parent, ...rest], { cwd, tracker, out }) {
+  if (!sub || !isTicketId(parent)) throw new UsageError();
+  if (sub === "plan") {
+    const resolved = [];
+    for (let index = 0; index < rest.length; index += 2) {
+      if (rest[index] !== "--resolved" || !isTicketId(rest[index + 1])) throw new UsageError();
+      resolved.push(rest[index + 1]);
+    }
+    out(renderTable(refreshState(cwd, tracker, parent, resolved), stateFile(cwd, parent)));
+    return 0;
+  }
+  if (sub === "show") {
+    out(renderTable(loadState(cwd, parent), stateFile(cwd, parent)));
+    return 0;
+  }
+  if (sub === "next") {
+    const { picks, waiting, finished } = pickNext(refreshState(cwd, tracker, parent));
+    if (finished) {
+      out("全部完成\n");
+      return 0;
+    }
+    for (const ticket of picks)
+      out(`next ${ticket.id} line=${ticket.line} model=${ticket.model}\n`);
+    for (const reason of waiting) out(`wait ${reason}\n`);
+    return picks.length > 0 ? 0 : 1;
+  }
+  if (sub === "set") {
+    const [id, ...pairs] = rest;
+    if (!isTicketId(id) || pairs.length === 0) throw new UsageError();
+    saveState(cwd, parent, applySet(loadState(cwd, parent), id, pairs));
+    out(`${id}: ${pairs.join(" ")}\n`);
+    return 0;
+  }
+  if (sub === "ready") {
+    const [id] = rest;
+    if (!isTicketId(id)) throw new UsageError();
+    return isReleased(loadState(cwd, parent), id) ? 0 : 1;
+  }
+  throw new UsageError();
+}
+
+class UsageError extends Error {}
+
+/** @returns {number} 退出码 */
+export function main(argv, { cwd = process.cwd(), tracker, out, err } = {}) {
+  const write = out ?? ((text) => process.stdout.write(text));
+  const warn = err ?? ((text) => process.stderr.write(text));
+  const args = parseArgs(argv);
+  if (args.error) {
+    warn(`${args.error}\n`);
+    return 2;
+  }
+  const dryRun = args.flags?.has("--dry-run") ?? false;
+  const trackerOf = () => tracker ?? createTracker({ dryRun });
+  try {
+    switch (args.command) {
+      case "check":
+        return runCheck(cwd);
+      case "start":
+        write(
+          `${start(args.id, {
+            cwd,
+            tracker: trackerOf(),
+            here: args.flags.has("--here"),
+            log: (line) => warn(`${line}\n`),
+          })}\n`,
+        );
+        warn(
+          "下一步：在该检出里实现、提交、pnpm check，填 .scratch/ticket/<ID>/evidence.md，然后 close\n",
+        );
+        return 0;
+      case "close": {
+        const report = close(args.id, {
+          cwd,
+          tracker: trackerOf(),
+          inReview: args.flags.has("--in-review"),
+          blocked: args.values.get("--blocked") ?? null,
+        });
+        write(report.text);
+        return report.exitCode;
+      }
+      case "audit": {
+        const report = audit(args.id, { cwd, tracker: trackerOf() });
+        write(report.text);
+        return report.exitCode;
+      }
+      case "land":
+        write(`${land(args.id, { cwd, branch: args.values.get("--branch") })}\n`);
+        warn("下一步：ticket cleanup <ID>\n");
+        return 0;
+      case "cleanup":
+        write(`${cleanup(args.id, { cwd, branch: args.values.get("--branch") })}\n`);
+        return 0;
+      case "pipeline":
+        return runPipeline(args.rest, { cwd, tracker: trackerOf(), out: write });
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      warn(`${USAGE}\n`);
+      return 2;
+    }
+    if (error instanceof Blocked) {
+      warn(`✗ ${error.message}\n`);
+      return 1;
+    }
+    // 流水线状态的参数与文件错误（未知字段、没有状态文件）按用法错处理。
+    if (args.command === "pipeline") {
+      warn(`${error.message}\n`);
+      return 2;
+    }
+    throw error;
+  }
+  return 2;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  process.exitCode = main(process.argv.slice(2));
+}

@@ -1,8 +1,5 @@
-#!/usr/bin/env node
-// 只读规划：读取 `multica issue children <PARENT> --output json`，按 stage 与
-// 票面「阻塞于」给出可开工顺序。不写 tracker，不写工作区。
-//
-//   node .agents/skills/ticket-pipeline/scripts/plan.mjs <children.json> [--resolved SIGO-N]...
+// 只读规划的纯函数：吃 `multica issue children <PARENT> --output json`，按 stage 与
+// 票面「阻塞于」给出可开工顺序。不读写文件、不调用 tracker。
 //
 // 输入形状以 tracker 实际输出为准：
 //   {stages: [{stage, total, done, issues}], total, unstaged: [issue]}
@@ -10,33 +7,10 @@
 //
 // 判定：done / review / blocked / triage / waiting / ready。
 // stage 是顺序屏障；同 stage 内按票号排序。没有 stage 的票排在有 stage 的票之后。
-import { readFileSync } from "node:fs";
-import process from "node:process";
-
-const SATISFIED = new Set(["done", "cancelled", "in_review"]);
-const AGENT_LABEL = "ready-for-agent";
-const KEY = /\b[A-Z][A-Z0-9]+-\d+\b/g;
-const HEADING = /^##\s*(?:阻塞于|直接前置能力|依赖)\s*$/;
+import { AGENT_LABEL, blockersOf, labelsOf, SATISFIED } from "../issue.mjs";
 
 function numberOf(issue) {
   return issue.number;
-}
-
-function blockerText(description) {
-  const lines = String(description ?? "").split("\n");
-  const start = lines.findIndex((line) => HEADING.test(line.trim()));
-  if (start === -1) return "";
-  const body = [];
-  for (const line of lines.slice(start + 1)) {
-    if (/^##\s/.test(line)) break;
-    body.push(line);
-  }
-  return body.join("\n");
-}
-
-export function blockersOf(issue) {
-  const keys = [...blockerText(issue.description).matchAll(KEY)].map((match) => match[0]);
-  return [...new Set(keys)].filter((key) => key !== issue.identifier);
 }
 
 function normalize(data) {
@@ -73,10 +47,6 @@ function groupsOf(issues) {
 
 function satisfied(issue) {
   return SATISFIED.has(issue.status);
-}
-
-function labelsOf(issue) {
-  return issue.labels.map((label) => label.name);
 }
 
 export function buildPlan(data, options = {}) {
@@ -138,60 +108,4 @@ export function buildPlan(data, options = {}) {
   }, {});
   const next = rows.find((row) => row.verdict === "ready")?.identifier ?? null;
   return { rows, counts, next };
-}
-
-function main(argv) {
-  const file = argv[2];
-  if (file === undefined) {
-    process.stderr.write(
-      "用法: node plan.mjs <children.json> [--resolved SIGO-N]...\n" +
-        "先从 multica issue children <PARENT> --output json 生成输入。\n",
-    );
-    return 2;
-  }
-
-  const resolved = [];
-  for (let index = 3; index < argv.length; index += 1) {
-    if (argv[index] !== "--resolved" || argv[index + 1] === undefined) {
-      process.stderr.write(`未知参数：${argv[index]}\n`);
-      return 2;
-    }
-    resolved.push(argv[index + 1]);
-    index += 1;
-  }
-
-  let plan;
-  try {
-    plan = buildPlan(JSON.parse(readFileSync(file, "utf8")), { resolved });
-  } catch (error) {
-    process.stderr.write(`读取失败：${error.message}\n`);
-    return 2;
-  }
-
-  process.stdout.write("序号  阶段  票         状态         判定     说明\n");
-  plan.rows.forEach((row, index) => {
-    const stage = row.stage == null ? "-" : `s${row.stage}`;
-    const cells = [
-      String(index + 1).padStart(2),
-      stage.padEnd(4),
-      row.identifier.padEnd(9),
-      row.status.padEnd(11),
-      row.verdict.padEnd(7),
-      row.notes || "-",
-    ];
-    process.stdout.write(`${cells.join("  ")}\n`);
-  });
-
-  const order = ["ready", "waiting", "triage", "blocked", "review", "done"];
-  const summary = order
-    .filter((key) => plan.counts[key] > 0)
-    .map((key) => `${key} ${plan.counts[key]}`)
-    .join(" / ");
-  process.stdout.write(`\n${summary}\n`);
-  process.stdout.write(`next: ${plan.next ?? "无（等待前置或分诊）"}\n`);
-  return 0;
-}
-
-if (process.argv[1] && process.argv[1].endsWith("plan.mjs")) {
-  process.exitCode = main(process.argv);
 }

@@ -12,7 +12,11 @@ export default defineConfig({
         test: {
           name: "tooling",
           environment: "node",
-          include: ["tooling/tests/**/*.test.mjs", ".agents/skills/**/*.test.mjs"],
+          include: [
+            "tooling/tests/**/*.test.mjs",
+            "tooling/ticket/**/*.test.mjs",
+            ".agents/skills/**/*.test.mjs",
+          ],
         },
       },
     ],

@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { dirname, join } from "node:path";
-import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 import { test } from "vitest";
 
 import { buildPlan } from "./plan.mjs";
-
-const here = dirname(fileURLToPath(import.meta.url));
 
 function issue(
   identifier,
@@ -110,17 +104,4 @@ test("缺少 ready-for-agent 或无阶段子票按票号稳定排序", () => {
   assert.equal(verdict(plan, "SIGO-501"), "ready");
   assert.equal(verdict(plan, "SIGO-502"), "waiting");
   assert.equal(verdict(plan, "SIGO-503"), "triage");
-});
-
-test("命令行只读输出计划，不发任何 tracker 写操作", () => {
-  const output = execFileSync(
-    process.execPath,
-    [join(here, "plan.mjs"), join(here, "fixtures", "SIGO-23-like.children.json")],
-    { encoding: "utf8" },
-  );
-
-  assert.match(output, /SIGO-901\s+todo\s+ready/);
-  assert.match(output, /SIGO-902\s+todo\s+waiting/);
-  assert.match(output, /SIGO-903\s+todo\s+triage/);
-  assert.match(output, /next: SIGO-901/);
 });

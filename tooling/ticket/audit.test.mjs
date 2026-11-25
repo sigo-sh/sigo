@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 
 import { test } from "vitest";
 
-import { auditTicket, sectionOf } from "./audit.mjs";
+import { auditTicket, formatAudit } from "./audit.mjs";
+import { sectionOf } from "./evidence.mjs";
 
 const fixture = (name) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
@@ -124,4 +125,12 @@ test("真实快照 SIGO-53：旧版证据没有「过渡物」小节，按新约
     状态: "ok",
   });
   assert.match(result.checks.find((check) => check.label === "证据").detail, /缺「过渡物」小节/);
+});
+
+test("渲染：✗ 项给出编号补发，退出码 1", () => {
+  const report = formatAudit(auditTicket(input({ commits: [] })));
+  assert.equal(report.exitCode, 1);
+  assert.match(report.text, /✗ 提交/);
+  assert.match(report.text, /补发：\n1\. /);
+  assert.equal(formatAudit(auditTicket(input())).exitCode, 0);
 });
