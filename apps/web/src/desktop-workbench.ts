@@ -25,6 +25,10 @@ interface DesktopWorkbench {
   /** 「我的电脑」；未登录时为 undefined。 */
   environments(): Promise<unknown>;
   devices(request: DesktopDeviceAction): Promise<unknown>;
+  /** 本机 Companion 的托管状态。 */
+  companion: { state(): Promise<unknown> };
+  /** 托管状态变化时回调；返回取消订阅。 */
+  onCompanionChange(listener: () => void): () => void;
   /** core 选择：当前来源与本机候选；保存选择后主进程重新载入工作台。 */
   core: { state(): Promise<unknown>; select(socket: string): Promise<unknown> };
   /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
@@ -139,3 +143,17 @@ export const coreSelectOutcomeSchema = z.enum(["selected", "explicit", "not_foun
 
 /** 开机启动开关的当前值（以系统登录项为准）。 */
 export const desktopLoginItemSchema = z.object({ openAtLogin: z.boolean() });
+
+/** 已在运行的 Companion：宿主、进程号与毫秒启动时间。 */
+const companionHolderSchema = z.object({
+  host: z.enum(["desktop", "cli"]),
+  pid: z.number().int(),
+  startedAt: z.number(),
+});
+
+/** 桌面对 Companion 的托管状态；blocked_by_cli 时带上已在运行的那个 Companion。 */
+export const desktopCompanionSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.enum(["running", "restarting", "stopped"]) }),
+  z.object({ state: z.literal("blocked_by_cli"), holder: companionHolderSchema }),
+]);
+export type DesktopCompanionState = z.infer<typeof desktopCompanionSchema>;

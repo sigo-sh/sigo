@@ -3,6 +3,7 @@ import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
 
 import { DesktopSignIn, linkText } from "./desktop-account.tsx";
+import { DesktopCompanion } from "./desktop-companion.tsx";
 import { DesktopDevices } from "./desktop-devices.tsx";
 import { DesktopGeneral } from "./desktop-general.tsx";
 import {
@@ -305,6 +306,7 @@ export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
         ) : (
           <>
             <AccountSections />
+            <DesktopCompanion />
             <DesktopDevices />
           </>
         )}

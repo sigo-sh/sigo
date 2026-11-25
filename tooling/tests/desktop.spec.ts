@@ -104,6 +104,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "signOut",
         "environments",
         "devices",
+        "companion",
+        "onCompanionChange",
         "core",
         "addPhone",
         "loginItem",
