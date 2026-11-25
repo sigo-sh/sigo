@@ -63,9 +63,28 @@ export type HostMessage = z.infer<typeof hostMessageSchema>;
 export const deviceResultSchema = z.union([localDevicesSchema, z.object({ done: z.boolean() })]);
 export type DeviceResult = z.infer<typeof deviceResultSchema>;
 
+/** 已在运行的 Companion：宿主（桌面 App 或命令行）、进程号和毫秒启动时间。 */
+export const companionHolderSchema = z.object({
+  host: z.enum(["desktop", "cli"]),
+  pid: z.number().int(),
+  startedAt: z.number(),
+});
+export type CompanionHolder = z.infer<typeof companionHolderSchema>;
+
+/**
+ * 桌面对 Companion 的托管状态。`restarting` 包括启动中和意外退出后等待退避重启；
+ * `blocked_by_cli` 表示状态目录已被另一个 Companion 持有（通常是命令行的 sigo），桌面低频重试。
+ */
+export const companionHostStateSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.enum(["running", "restarting", "stopped"]) }),
+  z.object({ state: z.literal("blocked_by_cli"), holder: companionHolderSchema }),
+]);
+export type CompanionHostState = z.infer<typeof companionHostStateSchema>;
+
 /** Companion → 主进程。 */
 export const companionMessageSchema = z.union([
   z.enum(["ready", "devices-changed"]),
+  z.object({ kind: z.literal("already-running"), holder: companionHolderSchema }),
   z.object({
     kind: z.literal("devices"),
     id: z.number().int(),

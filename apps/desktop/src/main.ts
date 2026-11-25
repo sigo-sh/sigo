@@ -37,6 +37,10 @@ const devicesChannels = {
   request: "devices-request",
   changed: "devices-changed",
 } as const;
+const companionChannels = {
+  state: "companion-state",
+  changed: "companion-changed",
+} as const;
 const coreChannels = {
   state: "core-state",
   select: "core-select",
@@ -161,10 +165,15 @@ async function start() {
   const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
   const environmentId = loadEnvironmentId(stateDirectory);
 
+  // 当前工作台窗口；托管状态等回调可能在窗口打开前同步触发，先声明。
+  let window: { view: BrowserWindow; lifetime: AbortController; id: string } | undefined;
   // Companion 在 utility process 里常驻：关窗后仍在线，退出 App 时先让它优雅停止。
   const companion = new CompanionHost(
     fileURLToPath(new URL("./companion-process.js", import.meta.url)),
-    { onDevicesChange: () => window?.view.webContents.send(devicesChannels.changed) },
+    {
+      onDevicesChange: () => window?.view.webContents.send(devicesChannels.changed),
+      onStateChange: () => window?.view.webContents.send(companionChannels.changed),
+    },
   );
   companion.start();
   let companionStopped = false;
@@ -203,7 +212,6 @@ async function start() {
   // 私有监听只为复用 Companion 的流式响应。令牌由主进程添加，渲染进程无法读取。
   const privateToken = randomUUID();
   const directAgent = new Agent();
-  let window: { view: BrowserWindow; lifetime: AbortController; id: string } | undefined;
   const server = createServer(
     { requestTimeout: 10_000, headersTimeout: 5_000 },
     (request, response) => {
@@ -335,6 +343,12 @@ async function start() {
     const result = await companion.devices(parsed.data);
     if (parsed.data.action !== "list") window?.view.webContents.send(devicesChannels.changed);
     return result;
+  });
+
+  // Companion 托管状态：「账号与设备」页显示，被命令行 Companion 挡住时写明持有者。
+  ipcMain.handle(companionChannels.state, (event) => {
+    assertWorkbench(event);
+    return companion.state;
   });
 
   // 换 core：写入选择后重启托管的 Companion、重新载入工作台，两边一起切到新 core。

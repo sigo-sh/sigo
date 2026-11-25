@@ -3,6 +3,8 @@ import { utilityProcess, type UtilityProcess } from "electron";
 import {
   companionMessageSchema,
   deviceResultSchema,
+  type CompanionHolder,
+  type CompanionHostState,
   ticketResultSchema,
   type DeviceAction,
   type DeviceResult,
@@ -14,10 +16,14 @@ import {
 const STOP_TIMEOUT_MS = 5_000;
 const DEVICE_REQUEST_TIMEOUT_MS = 10_000;
 const MAX_RESTART_DELAY_MS = 30_000;
+/** 被另一个 Companion 挡住时多久再试一次：对方退出后在这个间隔内接管。 */
+const BLOCKED_RETRY_MS = 10_000;
 
 /**
  * 在 utility process 里托管 Companion。意外退出时按退避重启；stop() 先请求优雅停止
  * （关闭监听、断开中继、关闭本地存储），超时再强制结束。
+ * 状态目录已被另一个 Companion 持有时进入 `blocked_by_cli`：停掉这次启动，不走退避，
+ * 每 BLOCKED_RETRY_MS 重试一次，拿到锁后回到 `running`。
  */
 export class CompanionHost {
   readonly #entry: string;
@@ -26,17 +32,52 @@ export class CompanionHost {
   #restarting = false;
   #restartDelay = 1_000;
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 本次启动收到的持有者；子进程退出时据此决定低频重试还是退避重启。 */
+  #blockedBy: CompanionHolder | undefined;
+  #state: CompanionHostState = { state: "stopped" };
   #nextRequest = 1;
   readonly #requests = new Map<number, (result: DeviceResult | TicketResult | undefined) => void>();
   readonly #onDevicesChange: () => void;
+  readonly #onStateChange: (state: CompanionHostState) => void;
 
-  constructor(entry: string, options: { onDevicesChange: () => void }) {
+  constructor(
+    entry: string,
+    options: {
+      onDevicesChange: () => void;
+      /** 托管状态变化时回调（主进程再推给渲染进程和托盘）。 */
+      onStateChange?: (state: CompanionHostState) => void;
+    },
+  ) {
     this.#entry = entry;
     this.#onDevicesChange = options.onDevicesChange;
+    this.#onStateChange = options.onStateChange ?? (() => undefined);
+  }
+
+  /** 当前托管状态。 */
+  get state(): CompanionHostState {
+    return this.#state;
+  }
+
+  #setState(state: CompanionHostState) {
+    const current = this.#state;
+    if (
+      current.state === state.state &&
+      (current.state !== "blocked_by_cli" ||
+        (state.state === "blocked_by_cli" &&
+          current.holder.pid === state.holder.pid &&
+          current.holder.startedAt === state.holder.startedAt))
+    )
+      return;
+    this.#state = state;
+    this.#onStateChange(state);
   }
 
   start(): void {
     if (this.#stopping || this.#child) return;
+    clearTimeout(this.#restartTimer);
+    this.#blockedBy = undefined;
+    // 被挡住期间的重试保持 blocked_by_cli，直到真正启动或换了持有者，免得状态来回闪。
+    if (this.#state.state !== "blocked_by_cli") this.#setState({ state: "restarting" });
     const child = utilityProcess.fork(this.#entry, [], {
       serviceName: "Sigo Companion",
       stdio: "inherit",
@@ -45,15 +86,27 @@ export class CompanionHost {
     child.on("message", (data: unknown) => {
       const message = companionMessageSchema.safeParse(data);
       if (!message.success) return;
-      if (message.data === "ready") this.#restartDelay = 1_000;
-      else if (message.data === "devices-changed") this.#onDevicesChange();
-      else this.#requests.get(message.data.id)?.(message.data.result);
+      if (message.data === "ready") {
+        this.#restartDelay = 1_000;
+        this.#setState({ state: "running" });
+      } else if (message.data === "devices-changed") this.#onDevicesChange();
+      else if (message.data.kind === "already-running") {
+        this.#blockedBy = message.data.holder;
+        this.#setState({ state: "blocked_by_cli", holder: message.data.holder });
+        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
+        child.postMessage("stop");
+      } else this.#requests.get(message.data.id)?.(message.data.result);
     });
     child.once("exit", (code) => {
       this.#child = undefined;
       // 进行中的设备操作结果未知：按失败交回，由用户在页面上核对后重试。
       for (const settle of this.#requests.values()) settle(undefined);
       if (this.#stopping || this.#restarting) return;
+      if (this.#blockedBy) {
+        this.#restartTimer = setTimeout(() => this.start(), BLOCKED_RETRY_MS);
+        return;
+      }
+      this.#setState({ state: "restarting" });
       console.error(`Companion exited (${code}); restarting in ${this.#restartDelay} ms.`);
       this.#restartTimer = setTimeout(() => this.start(), this.#restartDelay);
       this.#restartDelay = Math.min(this.#restartDelay * 2, MAX_RESTART_DELAY_MS);
@@ -110,6 +163,7 @@ export class CompanionHost {
     if (this.#stopping) return;
     clearTimeout(this.#restartTimer);
     this.#restarting = true;
+    this.#setState({ state: "restarting" });
     try {
       await this.#halt();
     } finally {
@@ -124,6 +178,7 @@ export class CompanionHost {
     this.#stopping = true;
     clearTimeout(this.#restartTimer);
     await this.#halt();
+    this.#setState({ state: "stopped" });
   }
 
   // 先请求优雅停止，超时再强制结束。

@@ -13,6 +13,15 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   // 设备：主进程转给本机 Companion 执行，渲染进程只发请求、拿结果。
   devices: (request: unknown): Promise<unknown> =>
     electron.ipcRenderer.invoke("devices-request", request),
+  // Companion 托管状态：running / restarting / blocked_by_cli（带持有者）/ stopped。
+  companion: {
+    state: (): Promise<unknown> => electron.ipcRenderer.invoke("companion-state"),
+  },
+  onCompanionChange: (listener: () => void): (() => void) => {
+    const notify = () => listener();
+    electron.ipcRenderer.on("companion-changed", notify);
+    return () => electron.ipcRenderer.off("companion-changed", notify);
+  },
   // core 选择：列出本机候选并保存选择；主进程校验后让工作台和 Companion 一起切换。
   core: {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("core-state"),

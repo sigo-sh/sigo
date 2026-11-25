@@ -30,14 +30,10 @@ const started = await startCompanion({
   ...(relayOrigin && { relayOrigin }),
   onDevicesChange: () => post("devices-changed"),
 });
-// 状态目录已被另一个 Companion 持有（例如命令行的 sigo）：不启动第二个，进程留着不退出，
-// 免得 CompanionHost 按退避反复重启去抢锁；设备与 ticket 请求按失败应答。
-// 显示「已在命令行运行」和之后的恢复托管由 CompanionHost 的托管状态负责（SIGO-67）。
+// 状态目录已被另一个 Companion 持有（例如命令行的 sigo）：不启动第二个，把持有者告诉主进程，
+// 由 CompanionHost 进入 blocked_by_cli、请本进程停止并低频重试。停止前设备与 ticket 请求按失败应答。
 const companion = started.kind === "started" ? started.companion : undefined;
-if (started.kind === "already_running") {
-  const { host, pid } = started.holder;
-  console.error(`Companion is already running (${host}, pid ${pid}); not starting another.`);
-}
+if (started.kind === "already_running") post({ kind: "already-running", holder: started.holder });
 
 function runDeviceAction({ devices }: Companion, request: DeviceAction): DeviceResult {
   switch (request.action) {
@@ -95,4 +91,4 @@ process.parentPort.on("message", ({ data }: { data: unknown }) => {
     }
   }
 });
-post("ready");
+if (companion) post("ready");
