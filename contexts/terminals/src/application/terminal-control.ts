@@ -140,7 +140,6 @@ export class TerminalControl {
     if (!observer || (observer.group.lease && !observer.group.lease.active)) return "conflict";
     const { group } = observer;
     const previous = group.lease;
-    this.#remote.delete(group.key);
     const lease: ControlLease = {
       streamId: reference.streamId,
       holder,
@@ -160,6 +159,8 @@ export class TerminalControl {
       const active = await core.openActive(terminal.address, grid, signal);
       if (group.lease !== lease) return "conflict";
       lease.active = active;
+      // 接管生效后才收回「这台电脑」或快速回复的持有：接管失败时它们仍在，桌面不会重发。
+      this.#remote.delete(group.key);
       void active.closed.then(() => this.#release(group, lease));
       this.#record(group.key, { holder, at: Date.now(), input: null });
       this.#publish(group);
@@ -196,8 +197,9 @@ export class TerminalControl {
   }
 
   /**
-   * 快速回复：以 `holder` 接管并把输入直接交给 core（不建 viewer，不改 PTY 尺寸）。经本实例持有的
-   * 操作权被收回，所有查看者转为看到 `holder` 在操作，直到有人重新接管。调用方先核对请求仍有效。
+   * 快速回复：以 `holder` 接管并把输入直接交给 core（不建 viewer，不改 PTY 尺寸）。输入送达后，
+   * 经本实例持有的操作权被收回，所有查看者转为看到 `holder` 在操作，直到有人重新接管；
+   * 送不到时持有者不变。调用方先核对请求仍有效。
    */
   async reply(
     reference: TerminalReference,
@@ -205,6 +207,12 @@ export class TerminalControl {
     input: QuickReplyInput,
     signal: AbortSignal,
   ): Promise<"sent" | "unavailable"> {
+    try {
+      const core = await findLiveTerminal(this.coreSessions, this.environmentId, reference, signal);
+      await core.input(reference.address, coreInputOf(input), signal);
+    } catch {
+      return "unavailable";
+    }
     const key = targetKey(reference);
     this.#remote.set(key, holder);
     const group = this.#terminals.get(key);
@@ -212,12 +220,6 @@ export class TerminalControl {
     else if (group) {
       group.generation = randomUUID();
       this.#publish(group);
-    }
-    try {
-      const core = await findLiveTerminal(this.coreSessions, this.environmentId, reference, signal);
-      await core.input(reference.address, coreInputOf(input), signal);
-    } catch {
-      return "unavailable";
     }
     this.#record(key, { holder, at: Date.now(), input });
     return "sent";

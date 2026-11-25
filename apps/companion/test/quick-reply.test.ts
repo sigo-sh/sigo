@@ -6,7 +6,11 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 import { CoreSessions } from "@sigo/environment/server";
-import { quickReplyInputSchema, type InboxRequest } from "@sigo/terminals/contract";
+import {
+  quickReplyInputSchema,
+  type InboxRequest,
+  type TerminalControlEvent,
+} from "@sigo/terminals/contract";
 import { previewRequest, replyToRequest, TerminalControl } from "@sigo/terminals/server";
 import { afterEach, expect, test } from "vitest";
 
@@ -191,4 +195,56 @@ test("按键白名单与单行文本之外的输入都被拒绝", () => {
   expect(
     quickReplyInputSchema.safeParse({ kind: "text", text: "先等我在 Android 上测完" }).success,
   ).toBe(true);
+});
+
+const COMPUTER = { kind: "computer" } as const;
+
+/** 以一条查看流看着请求所在终端，返回它收到的最新控制事件。 */
+function watchControl(control: TerminalControl, request: InboxRequest) {
+  const events: TerminalControlEvent[] = [];
+  const stop = control.watch(request.reference, "session-1", (event) => events.push(event));
+  return {
+    stop,
+    last: () => events.at(-1)!,
+  };
+}
+
+test("快速回复送不到时持有者不变：查看者仍看到「这台电脑」，也不记处理者", async () => {
+  const { core, control, request } = await start();
+  control.setComputerControl(request.reference, true);
+  const viewer = watchControl(control, request);
+  expect(viewer.last()).toMatchObject({ owner: "other", holder: COMPUTER });
+  core.live = false;
+  await expect(
+    control.reply(request.reference, PHONE, { kind: "key", key: "1" }, signal()),
+  ).resolves.toBe("unavailable");
+  expect(viewer.last()).toMatchObject({ owner: "other", holder: COMPUTER });
+  expect(control.handlerSince(request.reference, 0)).toMatchObject({ holder: COMPUTER });
+  expect(core.inputs).toEqual([]);
+  viewer.stop();
+});
+
+test("快速回复送达后才转为手机在操作", async () => {
+  const { core, control, request } = await start();
+  const viewer = watchControl(control, request);
+  expect(viewer.last()).toMatchObject({ owner: "none" });
+  await expect(
+    control.reply(request.reference, PHONE, { kind: "key", key: "1" }, signal()),
+  ).resolves.toBe("sent");
+  expect(viewer.last()).toMatchObject({ owner: "other", holder: PHONE });
+  expect(core.inputs).toHaveLength(1);
+  viewer.stop();
+});
+
+test("接管失败时「这台电脑」的持有仍在", async () => {
+  const { core, control, request } = await start();
+  control.setComputerControl(request.reference, true);
+  const viewer = watchControl(control, request);
+  const { streamId, generation } = viewer.last();
+  core.live = false;
+  await expect(
+    control.take("session-1", { streamId, generation }, { cols: 80, rows: 24 }, PHONE),
+  ).resolves.toBe("unavailable");
+  expect(viewer.last()).toMatchObject({ owner: "other", holder: COMPUTER });
+  viewer.stop();
 });
