@@ -60,7 +60,7 @@ Companion 不对外监听：手机经账号服务的中继连到电脑，账号�
 
 ## 2. 构建并启动 App
 
-`ios` 和 `android` 脚本会先运行 `apps/mobile/scripts/prepare-ghostty.mjs` 下载固定校验和的 Ghostty 库，再由 Expo 生成原生工程并构建。首次构建会生成被 gitignore 的 `apps/mobile/ios/` 或 `apps/mobile/android/`，耗时明显更长。脚本默认同时启动 Metro（8081）；已有本任务的 Metro 时不要另起第二个。
+构建一律走包脚本 `pnpm --filter @sigo/mobile ios|android`：它先运行 `apps/mobile/scripts/prepare-ghostty.mjs` 下载固定校验和的 Ghostty 库；iOS 还会核对已生成的 `ios/` 包名与 `app.json` 一致（不一致时给出 `expo prebuild --platform ios --clean`）、Pods 早于 GhosttyKit 时重新 `pod install`，并固定 UTF-8 locale，再由 Expo 构建。首次构建会生成被 gitignore 的 `apps/mobile/ios/` 或 `apps/mobile/android/`，耗时明显更长。脚本默认同时启动 Metro（8081）；已有本任务的 Metro 时不要另起第二个。
 
 需要自己控制 Metro 或 8081 被其他任务占用时，必须让构建和 App 使用同一个端口。`ios` 的 `--port` 会同时写入启动 URL；Android 的 `--port` 只改变 Metro，debug APK 仍默认请求 `10.0.2.2:8081`：
 

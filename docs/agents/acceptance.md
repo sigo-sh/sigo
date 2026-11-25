@@ -94,7 +94,7 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 ## 证据
 
-一次性验收证据放在仓库根的 `.scratch/<任务名>/`（已 gitignore），报告里写**绝对路径**。
+一次性验收证据放在**主检出**仓库根的 `.scratch/<任务名>/`（已 gitignore），报告里写**绝对路径**。在 worktree 里工作时也写到主检出（`git rev-parse --git-common-dir` 的上一级），worktree 删除时它自己的 `.scratch/` 会一起消失。
 
 每次验收至少记录：
 

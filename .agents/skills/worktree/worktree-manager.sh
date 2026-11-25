@@ -193,6 +193,11 @@ cmd_remove() {
     die "worktree 有未提交改动，已拒绝删除；确认丢弃再加 --force: $abs_real"
   fi
 
+  # .scratch 被 gitignore，git status 看不到；验收证据常放在这里，删 worktree 会一起删掉。
+  if [ "$force" -eq 0 ] && [ -d "$abs_real/.scratch" ] && [ -n "$(ls -A "$abs_real/.scratch")" ]; then
+    die "worktree 的 .scratch 里有文件（多为验收证据），已拒绝删除；先移到 $main_real/.scratch/<票号>/，确认不要再加 --force: $abs_real/.scratch"
+  fi
+
   if [ "$force" -eq 1 ]; then
     git worktree remove --force "$abs_real"
   else

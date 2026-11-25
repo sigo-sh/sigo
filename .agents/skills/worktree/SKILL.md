@@ -92,6 +92,7 @@ bash .agents/skills/worktree/worktree-manager.sh remove feat/sigo-30-workflow --
 
 - 只接受 `.scratch/worktrees/` 下的链接 worktree；主检出一律拒绝。
 - 默认用 `git status --porcelain` 拒绝任何未提交或未跟踪文件（ignored 的 env 不算脏）；不自动 `rm -rf`，走 `git worktree remove` 更新 git 元数据。
+- worktree 自己的 `.scratch/` 有文件时也拒绝：那里多是验收证据，git status 看不到；先移到主检出的 `.scratch/<票号>/`。
 - 分支不会被自动删除。确认已合并后显式执行 `git branch -d <branch>`；`git branch -D` 只在用户明确要求丢弃分支时使用。
 - 不杀进程、不按端口或 PID 批量清理。worktree 里可能有别人启动的 dev server、core 或 Companion；只停自己启动且能由 PID/socket 锁定的进程。隔离 core/Companion 的临时 `HOME`、XDG 目录、`HC_SOCKET` 和清理边界按 [docs/agents/acceptance.md](../../../docs/agents/acceptance.md)。删除目录前若不确定，先 `lsof +D <path>` 查占用并询问归属。
 - 删除失败先看原因：有改动 → 在该 worktree 提交或征求丢弃授权；被 lock → 确认没有活跃使用者后再由用户决定 `git worktree unlock`；路径已消失 → 用 `prune`。
@@ -108,15 +109,16 @@ bash .agents/skills/worktree/worktree-manager.sh prune
 
 ## 故障诊断
 
-| 现象                      | 处理                                                                                                |
-| ------------------------- | --------------------------------------------------------------------------------------------------- |
-| `目录已存在`              | 先 `list`，确认是同一分支的遗留检出；需要清理走 `remove`，不要直接覆盖                              |
-| `分支已在检出中`          | 分支被另一个 worktree 占用；去那边处理，或换分支名，不要删别人的检出                                |
-| `.scratch/ 未被 git 忽略` | 停下来让用户确认 `.gitignore`；不要自动改文件或用 `git add -f` 把 worktree 加进索引                 |
-| 删除被拒绝（有改动）      | 在该 worktree 里按 `commit` skill 提交，或让用户明确授权 `--force` 丢弃                             |
-| 删除提示 locked           | 先确认没有活跃进程/会话；`git worktree unlock` 必须由用户决定                                       |
-| 手工删目录后仍出现在 list | 用 `prune`；不要手工编辑 `.git/worktrees`                                                           |
-| 环境文件缺失              | 确认 create 是否用了 `--no-env`，或主检出是否有对应 ignored 文件；只补该 worktree，不要覆盖已有文件 |
+| 现象                          | 处理                                                                                                |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| `目录已存在`                  | 先 `list`，确认是同一分支的遗留检出；需要清理走 `remove`，不要直接覆盖                              |
+| `分支已在检出中`              | 分支被另一个 worktree 占用；去那边处理，或换分支名，不要删别人的检出                                |
+| `.scratch/ 未被 git 忽略`     | 停下来让用户确认 `.gitignore`；不要自动改文件或用 `git add -f` 把 worktree 加进索引                 |
+| 删除被拒绝（有改动）          | 在该 worktree 里按 `commit` skill 提交，或让用户明确授权 `--force` 丢弃                             |
+| 删除被拒绝（.scratch 有文件） | 把证据移到主检出的 `.scratch/<票号>/`，或让用户明确授权 `--force` 一并删除                          |
+| 删除提示 locked               | 先确认没有活跃进程/会话；`git worktree unlock` 必须由用户决定                                       |
+| 手工删目录后仍出现在 list     | 用 `prune`；不要手工编辑 `.git/worktrees`                                                           |
+| 环境文件缺失                  | 确认 create 是否用了 `--no-env`，或主检出是否有对应 ignored 文件；只补该 worktree，不要覆盖已有文件 |
 
 未验证范围：脚本只在隔离临时仓库里验证了 create/list/remove/prune、重复目标、已检出分支、脏工作区拒绝、env 不覆盖、越界删除拒绝和 prune；真实主仓库的删除仍需执行前确认归属。
 
