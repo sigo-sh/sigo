@@ -22,7 +22,7 @@ git log --oneline --decorate -10
 
 本票实测（2026-11-24，之后必须重查）：
 
-- `origin` 为 `git@github.com:forsigner/sigo.git`。
+- `origin` 为 `git@github.com:sigo-sh/sigo.git`。
 - 本地有 `main` 和多个 `feat/*` 工作分支；`git ls-remote --heads origin` 返回空，即远端当前没有分支。
 - `.github/workflows/ci.yml` 在 `push` 和 `pull_request` 上跑 `pnpm check`。
 - 仓库没有长期集成分支、发布/部署 job、PR 模板或自动上线流程。

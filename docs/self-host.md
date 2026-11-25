@@ -7,7 +7,7 @@
 Cloudflare 的「Deploy to Cloudflare」按钮要求按钮指向的仓库或子目录自包含（monorepo 子目录不能依赖 workspace 包），`apps/relay` 不满足。所以单独产出一个一体包：
 
 - `apps/relay/scripts/pack-self-host.ts` 把已构建的 `apps/relay/dist/index.js`、由 `apps/relay/wrangler.jsonc` 派生的配置（同一份 binding、DO 迁移、D1 迁移目录，`no_bundle`）、`migrations/*.sql`、`.dev.vars.example`（密钥清单）、带 `cloudflare.bindings` 说明和 `deploy` 脚本的 `package.json`，以及部署说明 `apps/relay/self-host/README.md` 打进一个目录。
-- `.github/workflows/self-host.yml` 在 `main` 每次推送后把这个目录强推到 `self-host` 分支。按钮地址：`https://deploy.workers.cloudflare.com/?url=https://github.com/forsigner/sigo/tree/self-host`。
+- `.github/workflows/self-host.yml` 在 `main` 每次推送后把这个目录强推到 `self-host` 分支。按钮地址：`https://deploy.workers.cloudflare.com/?url=https://github.com/sigo-sh/sigo/tree/self-host`。
 - 包里的 `deploy` 脚本是 `wrangler d1 migrations apply DB --remote && wrangler deploy`：先迁移再部署，迁移用 binding 名，用户在按钮里改了库名也能用（Cloudflare 文档的要求）。
 - `vars` 里 `SIGO_WEB_ORIGIN`、`SIGO_SERVICE_ORIGIN` 留空：按钮逐项提示；没填或填错时服务对账号路由一律 404（fail closed），不会以错误配置上线。
 - `apps/relay/test/self-host-pack.test.ts` 守着包和官方 Worker 的配置不漂移。
