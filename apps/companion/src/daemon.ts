@@ -25,7 +25,7 @@ import {
 } from "@sigo/environment/server";
 import { Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
-import { AgentProjection, TerminalControl } from "@sigo/terminals/server";
+import { AgentProjection, TerminalControl, type TerminalTarget } from "@sigo/terminals/server";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
@@ -103,6 +103,11 @@ export interface Companion {
   switchCore(): void;
   /** 此刻用哪个来源的 core、能不能连上；保存的 core 不在时报告 unreachable，不回退到扫描。 */
   core(signal?: AbortSignal): Promise<CoreReport>;
+  /**
+   * 同机桌面工作台直连 core 接管或放下某个终端（由宿主通道转来）：经本 Companion 查看的设备
+   * 看到「这台电脑」在操作，原先经本 Companion 持有的操作权被收回。
+   */
+  setComputerControl(target: TerminalTarget, held: boolean): void;
   /** 本机所有者的设备管理。 */
   devices: DeviceOwner;
   tickets: TicketIssuer;
@@ -328,6 +333,7 @@ async function runCompanion(
   return {
     port,
     refreshRelay,
+    setComputerControl: (target, held) => terminalControl.setComputerControl(target, held),
     switchCore() {
       abortCoreStreams();
       agents.refresh();

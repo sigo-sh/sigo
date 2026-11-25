@@ -235,6 +235,13 @@ export class Access {
     return this.#store.sessionDevice(session) !== undefined;
   }
 
+  /** AccessSession 所属受信设备的显示名（未命名为 null）；会话无效时为 undefined。 */
+  sessionDeviceName(session: string): string | null | undefined {
+    const deviceId = this.#store.sessionDevice(session);
+    if (!deviceId) return undefined;
+    return this.#store.devices().find(({ id }) => id === deviceId)?.name ?? null;
+  }
+
   authorizeSession(
     purpose: Exclude<SessionPurpose, DeviceAdminPurpose>,
     session: string,

@@ -27,6 +27,7 @@ import {
   takeControlSchema,
   terminalInputSchema,
   terminalReferenceSchema,
+  type ControlHolder,
   type TerminalReference,
 } from "@sigo/terminals/contract";
 import {
@@ -270,6 +271,10 @@ export async function handleApi(
     default:
       return handleWorkbenchApi(request, response, options, {
         controlScopeId: session ?? "",
+        holder: () => ({
+          kind: "device",
+          name: session ? (access.sessionDeviceName(session) ?? null) : null,
+        }),
         active: () => !!session && access.hasSession(session),
         authorize: (purpose, body) => {
           const proof = proofSchema.safeParse(body);
@@ -300,6 +305,8 @@ interface WorkbenchOptions {
 
 interface WorkbenchAccess {
   controlScopeId: string;
+  /** 这一方接管后，其他查看者看到的接手者。 */
+  holder: () => ControlHolder;
   active: () => boolean;
   authorize: (
     purpose: "directory" | "layout-edit" | "layout-read" | "observe",
@@ -391,7 +398,12 @@ export async function handleWorkbenchApi(
       if (request.url === "/api/terminal/control") {
         const control = takeControlSchema.safeParse(body);
         if (!control.success) return reject(response, 400, "invalid_request");
-        const result = await terminalControl.take(controlScopeId, control.data, control.data.grid);
+        const result = await terminalControl.take(
+          controlScopeId,
+          control.data,
+          control.data.grid,
+          access.holder(),
+        );
         if (result === "conflict") return reject(response, 409, "control_changed");
         if (result === "unavailable") return reject(response, 503, "core_unavailable");
         if (!access.active()) return reject(response, 401, "session_required");

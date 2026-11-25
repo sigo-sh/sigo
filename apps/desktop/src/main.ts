@@ -220,7 +220,11 @@ async function start() {
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
   // 工作台和托管的 Companion 取 core 的来源相同：HC_SOCKET → 保存的选择 → 本机扫描。
   const coreSessions = new CoreSessions(coreSocketSource(stateDirectory));
-  const terminalControl = new TerminalControl(coreSessions, environmentId);
+  // 工作台直连 core：接管或放下时经宿主通道告诉同机 Companion，经它查看的设备显示「这台电脑」在操作。
+  const terminalControl = new TerminalControl(coreSessions, environmentId, {
+    onLeaseChange: ({ coreId, address }, held) =>
+      companion.setComputerControl({ coreId, address, held }),
+  });
   const assets = dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
 
@@ -258,6 +262,7 @@ async function start() {
         { coreSessions, terminalControl, environmentId },
         {
           controlScopeId: current.id,
+          holder: () => ({ kind: "computer" }),
           active: () => !signal.aborted,
           authorize: () => undefined,
           watch(controller) {

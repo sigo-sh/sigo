@@ -1,5 +1,6 @@
 import {
   MAX_TERMINAL_INPUT_BYTES,
+  type ControlHolder,
   type ControlReceipt,
   type TerminalCommand,
   type TerminalControlEvent,
@@ -36,6 +37,7 @@ import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import type { TerminalLink } from "./terminal-link.ts";
+import { holderLabel, TerminalLostControl } from "./terminal-lost-control.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
 import {
   Button,
@@ -69,6 +71,8 @@ interface Viewer {
   receipt?: ControlReceipt;
   targetGrid?: TerminalGrid;
   pending?: Operation;
+  /** 「接回来并发送」：接管生效后要发送一次的草稿。 */
+  resend?: string;
 }
 
 function writable(viewer: Viewer) {
@@ -132,8 +136,11 @@ export function TerminalObserver({
   const [status, setStatus] = useState<keyof typeof statusLabels>("connecting");
   const [control, setControl] = useState<{
     owner: TerminalControlEvent["owner"];
+    holder?: ControlHolder | undefined;
     writable: boolean;
   }>();
+  /** 本设备操作时被另一方接走：记下接手者，直到用户选「继续只读」或接回来。 */
+  const [lost, setLost] = useState<{ holder?: ControlHolder | undefined }>();
   const [operation, setOperation] = useState<Operation>();
   const [operationError, setOperationError] = useState("");
   const [preferredGrid, setPreferredGrid] = useState<TerminalGrid>();
@@ -151,7 +158,7 @@ export function TerminalObserver({
         ? "此设备正在操作"
         : "此设备持有操作权，输入尚未开放"
       : control?.owner === "other"
-        ? "另一台设备正在操作"
+        ? `${holderLabel(control.holder)}正在操作`
         : statusLabels.observing;
   const statusTone = failed
     ? "destructive"
@@ -179,11 +186,55 @@ export function TerminalObserver({
     if (connection.control)
       setControl({
         owner: connection.control.owner,
+        holder: connection.control.holder,
         writable: writable(connection),
       });
   }
 
-  async function takeControl() {
+  function receiveControl(connection: Viewer, event: TerminalControlEvent) {
+    connection.control = event;
+    // 对方接管时先发一条无人操作的中间事件，再发 other：以「手里还有回执」判断是本设备被接走。
+    if (event.owner === "other" && connection.receipt) {
+      // 被接走：旧回执作废，待发的草稿留在输入框里由用户决定。
+      delete connection.receipt;
+      delete connection.resend;
+      setLost({ holder: event.holder });
+    }
+    syncControl(connection);
+    continueReply(connection);
+  }
+
+  /** 接管生效后把「接回来并发送」的草稿发出去，只发一次。 */
+  function continueReply(connection: Viewer) {
+    const reply = connection.resend;
+    if (reply === undefined || connection.pending || !writable(connection)) return;
+    delete connection.resend;
+    setLost(undefined);
+    sendText(reply);
+  }
+
+  function stayReadOnly() {
+    const connection = viewer.current;
+    if (connection) {
+      delete connection.resend;
+      delete connection.receipt;
+      syncControl(connection);
+    }
+    setLost(undefined);
+  }
+
+  async function takeBackAndSend() {
+    const connection = viewer.current;
+    if (!connection || !draft || connection.pending) return;
+    connection.resend = draft;
+    if (!(await takeControl())) {
+      delete connection.resend;
+      return;
+    }
+    continueReply(connection);
+  }
+
+  async function takeControl(): Promise<boolean> {
     const connection = viewer.current;
     if (
       !connection?.control ||
@@ -192,7 +243,7 @@ export function TerminalObserver({
       connection.pending ||
       !preferredGrid
     )
-      return;
+      return false;
 
     connection.pending = "take";
     setOperation("take");
@@ -204,17 +255,19 @@ export function TerminalObserver({
         preferredGrid,
         connection.signal,
       );
-      if (connection.signal.aborted) return;
+      if (connection.signal.aborted) return false;
       connection.receipt = receipt;
       connection.targetGrid = preferredGrid;
       syncControl(connection);
+      return true;
     } catch (error) {
-      if (connection.signal.aborted) return;
+      if (connection.signal.aborted) return false;
       setOperationError(
         error instanceof EnvironmentError && error.status === 409
           ? "接管未成功，请查看当前操作者后重试。"
           : "无法确认接管结果，请重试。",
       );
+      return false;
     } finally {
       delete connection.pending;
       if (!connection.signal.aborted) setOperation(undefined);
@@ -265,6 +318,8 @@ export function TerminalObserver({
     }
   }
 
+  const controlChanged = useEffectEvent(receiveControl);
+
   const resizeToFit = useEffectEvent((grid: TerminalGrid) => {
     if (!fitsGrid(viewer.current?.targetGrid, grid)) void runCommand({ kind: "resize", ...grid });
   });
@@ -280,9 +335,9 @@ export function TerminalObserver({
       AccessibilityInfo.announceForAccessibility(controlLabel);
   }, [status, controlLabel]);
 
-  function sendDraft() {
-    if (!draft) return;
-    const bytes = new TextEncoder().encode(draft.replace(/\r?\n/g, "\r") + "\r");
+  function sendText(text: string) {
+    if (!text) return;
+    const bytes = new TextEncoder().encode(text.replace(/\r?\n/g, "\r") + "\r");
     if (bytes.length > MAX_TERMINAL_INPUT_BYTES) {
       setOperationError("回复过长，请缩短后重试。");
       return;
@@ -292,7 +347,7 @@ export function TerminalObserver({
         kind: "data",
         data: btoa(String.fromCharCode(...bytes)),
       },
-      draft,
+      text,
     );
   }
 
@@ -345,8 +400,7 @@ export function TerminalObserver({
         for await (const event of observeTerminal(environment, link.reference, signal)) {
           if (signal.aborted) return;
           if (event.kind === "control") {
-            connection.control = event;
-            syncControl(connection);
+            controlChanged(connection, event);
           } else if (event.kind === "resize") {
             await resize(event);
             sized = true;
@@ -522,6 +576,16 @@ export function TerminalObserver({
             </ScrollView>
           </ScrollView>
         )}
+        {lost && !controlling && (
+          <TerminalLostControl
+            holder={lost.holder}
+            draft={draft}
+            setDraft={setDraft}
+            busy={operation === "take" || operation === "send"}
+            onStayReadOnly={stayReadOnly}
+            onTakeBackAndSend={() => void takeBackAndSend()}
+          />
+        )}
         {controlling && (
           <>
             <Divider />
@@ -550,7 +614,7 @@ export function TerminalObserver({
                 size="regular"
                 loading={operation === "send"}
                 disabled={!!operation || !draft}
-                onPress={sendDraft}
+                onPress={() => sendText(draft)}
               >
                 {operation === "send" ? "正在发送…" : "发送回复"}
               </Button>

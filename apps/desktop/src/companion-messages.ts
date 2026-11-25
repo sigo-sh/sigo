@@ -5,6 +5,7 @@ import {
   trustedDeviceSchema,
 } from "@sigo/access/contract";
 import { companionHolderSchema } from "@sigo/environment/contract";
+import { terminalReferenceSchema } from "@sigo/terminals/contract";
 import { z } from "zod";
 
 // 主进程与托管 Companion（utility process）之间的消息。两端互为外部输入，都按 schema 收窄。
@@ -52,12 +53,20 @@ export const ticketResultSchema = z.union([
 ]);
 export type TicketResult = z.infer<typeof ticketResultSchema>;
 
+/** 工作台直连 core 接管或放下的终端（core + 地址）。 */
+export const computerControlSchema = terminalReferenceSchema
+  .pick({ coreId: true, address: true })
+  .extend({ held: z.boolean() });
+export type ComputerControl = z.infer<typeof computerControlSchema>;
+
 /** 主进程 → Companion。 */
 export const hostMessageSchema = z.union([
   // switch-core：换了 core 选择，Companion 中止连向旧 core 的流，下次连接重新取来源。
   z.enum(["refresh-relay", "switch-core", "stop"]),
   z.object({ kind: z.literal("devices"), id: z.number().int(), request: deviceActionSchema }),
   z.object({ kind: z.literal("tickets"), id: z.number().int(), request: ticketActionSchema }),
+  // 工作台接管终端时告诉 Companion，经中继查看的设备显示「这台电脑」在操作。
+  computerControlSchema.extend({ kind: z.literal("computer-control") }),
 ]);
 export type HostMessage = z.infer<typeof hostMessageSchema>;
 

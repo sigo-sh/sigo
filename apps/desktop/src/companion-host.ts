@@ -7,6 +7,7 @@ import {
   ticketResultSchema,
   type DeviceAction,
   type DeviceResult,
+  type ComputerControl,
   type HostMessage,
   type TicketAction,
   type TicketResult,
@@ -35,6 +36,8 @@ export class CompanionHost {
   #state: CompanionHostState = { state: "stopped" };
   #nextRequest = 1;
   readonly #requests = new Map<number, (result: DeviceResult | TicketResult | undefined) => void>();
+  /** 工作台此刻持有操作权的终端；Companion 重启就绪后重新告知。 */
+  readonly #computerControl = new Map<string, ComputerControl>();
   readonly #onDevicesChange: () => void;
   readonly #onStateChange: (state: CompanionHostState) => void;
 
@@ -87,6 +90,8 @@ export class CompanionHost {
       if (message.data === "ready") {
         this.#restartDelay = 1_000;
         this.#setState({ state: "running" });
+        for (const control of this.#computerControl.values())
+          this.#post({ kind: "computer-control", ...control });
       } else if (message.data === "devices-changed") this.#onDevicesChange();
       else if (message.data.kind === "already-running") {
         this.#blockedBy = message.data.holder;
@@ -154,6 +159,14 @@ export class CompanionHost {
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
     this.#child.postMessage(message);
     return true;
+  }
+
+  /** 工作台直连 core 接管（held）或放下某个终端：转告 Companion，并记住以便它重启后补发。 */
+  setComputerControl(control: ComputerControl): void {
+    const key = JSON.stringify([control.coreId, control.address]);
+    if (control.held) this.#computerControl.set(key, control);
+    else this.#computerControl.delete(key);
+    this.#post({ kind: "computer-control", ...control });
   }
 
   /** 换了 core 选择：让 Companion 中止连向旧 core 的流，下次连接重新取来源；不重启进程，中继不断。 */
