@@ -229,6 +229,10 @@ function createAuth(
             appBundleIdentifier: apple.bundleId,
             // Web 回调的 id_token 发给 Services ID，iOS 原生的发给 bundle id。
             audience: [apple.servicesId, apple.bundleId],
+            // 用户授权过一次后（例如先在 Web 登录），iOS 原生 identityToken 可能不带 email。
+            // 身份以 Apple sub 为准：已有身份按 sub 找回原账号、不改邮箱；全新用户用不可投递的占位邮箱建号。
+            mapProfileToUser: (profile) =>
+              profile.email ? {} : { email: `${profile.sub}@apple-sub.invalid` },
           },
         }),
     },

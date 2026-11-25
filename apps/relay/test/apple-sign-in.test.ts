@@ -172,6 +172,32 @@ describe("Sign in with Apple", { timeout: 30_000 }, () => {
     );
   });
 
+  test("iOS 原生：identityToken 不带 email 时按 Apple sub 登进同一账号；全新用户也能建账号", async () => {
+    const apple = fakeApple();
+    service = await startAppleService(apple);
+    const webBearer = await signInOnWeb(service, apple);
+    const webAccount = await sessionOf(service, webBearer);
+
+    apple.withholdEmail();
+    const response = await signInNative(service, await nativeCredentials(apple));
+    assert.equal(response.status, 200);
+    const bearer = sessionCookie(response);
+    assert.ok(bearer);
+    const session = await sessionOf(service, bearer);
+    assert.equal(session?.user.id, webAccount?.user.id);
+    assert.equal(session?.user.email, apple.user.email);
+
+    const stranger = fakeApple({ sub: "000777.no-email", email: "unused@example.test" });
+    stranger.withholdEmail();
+    await service.dispose();
+    service = await startAppleService(stranger);
+    const fresh = await signInNative(service, await nativeCredentials(stranger));
+    assert.equal(fresh.status, 200);
+    const freshBearer = sessionCookie(fresh);
+    assert.ok(freshBearer);
+    assert.ok((await sessionOf(service, freshBearer))?.user.id);
+  });
+
   test("iOS 原生：nonce 不符、授权码与 identityToken 不是同一用户、授权码无效时都不建会话", async () => {
     const apple = fakeApple();
     service = await startAppleService(apple);

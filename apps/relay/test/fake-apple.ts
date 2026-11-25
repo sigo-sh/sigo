@@ -62,9 +62,11 @@ export function fakeApple(user: FakeAppleUser = DEFAULT_APPLE_USER) {
   const refreshTokens = new Map<string, string>();
   const revoked: RevokeCall[] = [];
   let revokeBehavior: RevokeBehavior = "ok";
+  let withholdEmail = false;
 
   async function idToken(clientId: string, nonce: string | undefined) {
-    return new SignJWT({ email: user.email, email_verified: "true", ...(nonce && { nonce }) })
+    const email = withholdEmail ? {} : { email: user.email, email_verified: "true" };
+    return new SignJWT({ ...email, ...(nonce && { nonce }) })
       .setProtectedHeader({ alg: "RS256", kid })
       .setIssuer(APPLE_ISSUER)
       .setAudience(clientId)
@@ -98,6 +100,10 @@ export function fakeApple(user: FakeAppleUser = DEFAULT_APPLE_USER) {
     revoked,
     setRevokeBehavior(behavior: RevokeBehavior) {
       revokeBehavior = behavior;
+    },
+    /** 之后签的 id_token 不带 email：真机上用户已授权过（例如先在 Web 登录）后，原生 identityToken 可能不含 email。 */
+    withholdEmail() {
+      withholdEmail = true;
     },
     /** 模拟用户在 Apple 授权页同意（Web）：按授权地址里的 client_id 与 nonce 签授权码。 */
     authorize(authorizeUrl: URL) {
