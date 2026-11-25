@@ -1,6 +1,9 @@
 // oxlint JS 插件：仓库专属规则。
 // - boundaries：包边界与 React-free 分层，逻辑在 boundaries.mjs，单测在 tooling/tests/boundaries.test.mjs。
 // - disable-reason：eslint-/oxlint- 禁用注释必须写 `-- 原因`。
+// - shell-hex-color：web/mobile 壳代码（组件库 ui/ 之外）的 class 不写十六进制颜色任意值，颜色走 design-tokens。
+import { relative, sep } from "node:path";
+
 import { boundaryRule } from "./boundaries.mjs";
 
 const directive = /^\s*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?=\s|$)/;
@@ -30,7 +33,38 @@ const disableReasonRule = {
   },
 };
 
+const shellRoot = /^apps\/(?:web|mobile)\/src\//;
+const hexArbitrary = /-\[#[0-9a-f]{3,8}\]/i;
+
+/** 壳代码字符串里出现 `bg-[#…]` 这类十六进制颜色任意值时返回提示；组件库 ui/ 和壳以外的文件返回 null。 */
+export function shellHexColor(cwd, filename, text) {
+  const path = relative(cwd, filename).split(sep).join("/");
+  if (!shellRoot.test(path) || path.includes("/ui/")) return null;
+  return hexArbitrary.test(text)
+    ? "Shell classes take colors from design-tokens semantic classes, not `-[#hex]` arbitrary values."
+    : null;
+}
+
+const shellHexColorRule = {
+  meta: { schema: [], messages: { hex: "{{reason}}" } },
+  create(context) {
+    function check(node, text) {
+      if (typeof text !== "string") return;
+      const reason = shellHexColor(context.cwd, context.filename, text);
+      if (reason) context.report({ node, messageId: "hex", data: { reason } });
+    }
+    return {
+      Literal: (node) => check(node, node.value),
+      TemplateElement: (node) => check(node, node.value?.cooked),
+    };
+  },
+};
+
 export default {
   meta: { name: "sigo" },
-  rules: { boundaries: boundaryRule, "disable-reason": disableReasonRule },
+  rules: {
+    boundaries: boundaryRule,
+    "disable-reason": disableReasonRule,
+    "shell-hex-color": shellHexColorRule,
+  },
 };

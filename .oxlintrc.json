@@ -65,6 +65,7 @@
     ],
     "sigo/boundaries": "error",
     "sigo/disable-reason": "error",
+    "sigo/shell-hex-color": "error",
     "react/exhaustive-deps": "error",
     // 关闭原因：web/mobile 都用 react-jsx 自动运行时，不需要 React 在作用域内。
     "react/react-in-jsx-scope": "off",

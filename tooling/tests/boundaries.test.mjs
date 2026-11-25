@@ -37,3 +37,16 @@ test("禁用注释必须写原因", async () => {
   );
   assert.equal(missingDisableReason(" 普通注释 eslint-disable 只是提到"), null);
 });
+
+test("壳代码的 class 不写十六进制颜色任意值", async () => {
+  const { shellHexColor } = await import("../oxlint-plugin-sigo.mjs");
+  const shell = resolve(root, "apps/web/src/desktop-core.tsx");
+  const mobile = resolve(root, "apps/mobile/src/app/home.tsx");
+  const ui = resolve(root, "apps/web/src/ui/button.tsx");
+  assert.ok(shellHexColor(root, shell, "rounded-md bg-[#4F57D9] p-2"));
+  assert.ok(shellHexColor(root, mobile, "text-[#fff]"));
+  assert.ok(shellHexColor(root, shell, "hover:border-[#11223344]"));
+  assert.equal(shellHexColor(root, shell, "bg-primary text-[12px]"), null);
+  assert.equal(shellHexColor(root, ui, "bg-[#4F57D9]"), null);
+  assert.equal(shellHexColor(root, resolve(root, "apps/desktop/src/tray.ts"), "#4F57D9"), null);
+});
