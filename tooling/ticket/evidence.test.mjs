@@ -86,3 +86,19 @@ test("渲染的评论带机器事实，并能通过复核", () => {
   });
   assert.ok(result.checks.every((check) => check.level === "ok"));
 });
+
+test("大写 [X] 视同已验证", () => {
+  const upper = filled.replace("[x] 能跑", "[X] 能跑");
+  const { problems, verdicts } = checkEvidence(upper, options);
+  assert.deepEqual(problems, []);
+  assert.equal(verdicts.get("能跑").mark, "x");
+});
+
+test("票面验收标准原文重复时直接报出", () => {
+  const twice = criteriaOf("- [ ] 能跑\n- [ ] 能跑\n");
+  assert.ok(
+    checkEvidence(filled, { ...options, criteria: twice }).problems.includes(
+      "票面验收标准原文重复，先改票面让每条可区分：能跑",
+    ),
+  );
+});

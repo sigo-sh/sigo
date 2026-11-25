@@ -101,7 +101,8 @@ export function start(
     // dry-run 只核前置并报出将做的事，不建 worktree、不写模板。
     const planned = here
       ? toplevel(cwd)
-      : (worktreeOf(mainRoot(cwd), branchFor(id)) ?? `<新建 worktree ${branchFor(id)}>`);
+      : (worktreeOf(mainRoot(cwd), ticketBranch(mainRoot(cwd), id)) ??
+        `<新建 worktree ${ticketBranch(mainRoot(cwd), id)}>`);
     if (issue.status !== "in_progress") tracker.setStatus(id, "in_progress");
     log(`[dry-run] 检出 ${planned}；证据模板 ${evidencePath(planned, id)}`);
     return planned;
@@ -115,7 +116,7 @@ export function start(
     }
   } else {
     const root = mainRoot(cwd);
-    const branch = branchFor(id);
+    const branch = ticketBranch(root, id);
     dir = worktreeOf(root, branch);
     if (dir) log(`复用 worktree ${dir}`);
     else dir = createWorktree(root, branch);
@@ -169,6 +170,7 @@ export function close(
     id,
     criteria: criteriaOf(issue.description),
     siblings,
+    blocked: Boolean(blocked),
   });
   if (problems.length > 0) {
     throw new Blocked(`证据 ${file} 要改：\n${problems.map((line) => `- ${line}`).join("\n")}`);
@@ -239,14 +241,26 @@ export function audit(id, { cwd, tracker }) {
   );
 }
 
-/** 票号对应的本地分支：`feat/sigo-<n>` 或 `feat/sigo-<n>-*`，必须唯一。 */
+function branchesOf(root, id) {
+  const base = branchFor(id);
+  return localBranches(root).filter((branch) => branch === base || branch.startsWith(`${base}-`));
+}
+
+/** start 用：已有唯一的 `feat/sigo-<n>[-*]` 就复用，没有就用 `feat/sigo-<n>`，多个则停。 */
+function ticketBranch(root, id) {
+  const matches = branchesOf(root, id);
+  if (matches.length > 1) {
+    throw new Blocked(`多个分支对应 ${id}：${matches.join("、")}；先清理多余的分支`);
+  }
+  return matches[0] ?? branchFor(id);
+}
+
+/** land / cleanup 用：票号对应的本地分支必须唯一存在。 */
 export function resolveBranch(root, id, given) {
   if (given) return given;
-  const base = branchFor(id);
-  const matches = localBranches(root).filter(
-    (branch) => branch === base || branch.startsWith(`${base}-`),
-  );
+  const matches = branchesOf(root, id);
   if (matches.length !== 1) {
+    const base = branchFor(id);
     throw new Blocked(
       matches.length === 0
         ? `找不到 ${base} 或 ${base}-* 分支；用 --branch 指定`
@@ -283,6 +297,9 @@ export function cleanup(
 ) {
   const root = mainRoot(cwd);
   const branch = resolveBranch(root, id, given);
+  if (currentBranch(root) !== MAIN_BRANCH) {
+    throw new Blocked(`主检出不在 ${MAIN_BRANCH} 上（${currentBranch(root)}）；切回后再清理`);
+  }
   if (!isAncestor(root, branch, MAIN_BRANCH)) {
     throw new Blocked(`${branch} 还没合入 ${MAIN_BRANCH}；先 land`);
   }

@@ -6,6 +6,8 @@ import { listPaths } from "./git.mjs";
 const KEY = /\bSIGO-\d+\b/g;
 
 /**
+ * 按票当前状态判：done 要求全部勾选；in_review / blocked 允许留空框（提醒）；blocked 不要求提交和质量门。
+ * commits 由调用方按票号（父票含子票号）筛好，这里不再二次过滤。
  * @param {{id: string, issue: {status: string, description: string},
  *   comments: {content: string, created_at: string}[], commits: {sha: string, subject: string}[],
  *   dirty: string[], siblings: string[]}} input
@@ -16,8 +18,10 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings }) {
   const warn = (label, detail) => checks.push({ level: "warn", label, detail });
   const fail = (label, detail, fix) => checks.push({ level: "fail", label, detail, fix });
 
-  const own = commits.filter((commit) => commit.subject.includes(id));
+  const blocked = issue.status === "blocked";
+  const own = commits;
   if (own.length > 0) ok("提交", own.map((commit) => `${commit.sha} ${commit.subject}`).join("；"));
+  else if (blocked) warn("提交", "blocked：还没有本票提交");
   else
     fail(
       "提交",
@@ -47,17 +51,19 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings }) {
   const partial = [...description.matchAll(/（部分：见偏差\s*(\d+)）/g)].map((match) => match[1]);
   const listed = numbersOf(deviations);
   const orphan = partial.filter((number) => !listed.has(number));
-  if (open.length > 0) {
-    fail(
-      "验收框",
-      `${open.length} 项未勾`,
-      "验收标准还有 `- [ ]`：已验证的勾 `- [x]`，部分验证的写 `- [x] 原文（部分：见偏差 N）` 并在证据「偏差」写同编号；完全没验证的保留空框并把票推到 in_review 或 blocked。",
-    );
-  } else if (orphan.length > 0) {
+  if (orphan.length > 0) {
     fail(
       "验收框",
       `部分勾选引用的偏差 ${orphan.join(",")} 在证据里找不到`,
       `证据「偏差」小节补上编号 ${orphan.join("、")} 的说明，或改正验收框里的编号。`,
+    );
+  } else if (open.length > 0 && (blocked || issue.status === "in_review")) {
+    warn("验收框", `${open.length} 项未勾（${issue.status}）：汇报里列出还要验什么`);
+  } else if (open.length > 0) {
+    fail(
+      "验收框",
+      `${open.length} 项未勾`,
+      "验收标准还有 `- [ ]`：证据里已验证的标 `[x]`，部分验证的标 `[~]` 并写（偏差 N），重跑 close；完全没验证的用 close --in-review 或 --blocked。",
     );
   } else {
     ok("验收框", partial.length > 0 ? `全部勾选，含部分 ${partial.join(",")}` : "全部勾选");
@@ -73,8 +79,10 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings }) {
     const missing = ["偏差", "过渡物", "未验证"].filter(
       (name) => sectionOf(evidence.content, name) === null,
     );
-    const shas = own.some((commit) => evidence.content.includes(commit.sha.slice(0, 7)));
-    const gate = /pnpm check/.test(evidence.content);
+    const shas =
+      (blocked && own.length === 0) ||
+      own.some((commit) => evidence.content.includes(commit.sha.slice(0, 7)));
+    const gate = (blocked && own.length === 0) || /pnpm check/.test(evidence.content);
     if (missing.length > 0 || !shas || !gate) {
       const gaps = [
         ...missing.map((name) => `缺「${name}」小节`),
@@ -104,6 +112,7 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings }) {
 
   if (issue.status === "done") ok("状态", "done");
   else if (issue.status === "in_review") warn("状态", "in_review：汇报里列出还要人工验什么");
+  else if (blocked) warn("状态", "blocked：汇报里写明卡在哪、等谁");
   else
     fail(
       "状态",

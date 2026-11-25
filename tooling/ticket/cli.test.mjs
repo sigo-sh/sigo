@@ -41,3 +41,15 @@ test("用法错退出 2，不碰 tracker", () => {
   );
   assert.ok(errors.every((text) => text.includes("用法")));
 });
+
+test("pipeline 的环境错误不伪装成用法错", () => {
+  const tracker = {
+    children: () => {
+      throw new Error("multica: not logged in");
+    },
+  };
+  assert.throws(
+    () => main(["pipeline", "next", "SIGO-999999"], { tracker, err: () => {} }),
+    /not logged in/,
+  );
+});

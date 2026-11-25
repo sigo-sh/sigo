@@ -3,9 +3,12 @@
 // 执行者只写判断：命令与结果、验收对照、偏差、过渡物、未验证。
 // 提交、分支、质量门这类机器事实由 close 从 git 和 check 记录填入，不由人手写。
 
+import { duplicateCriteria } from "./issue.mjs";
+
 const KEY = /\bSIGO-\d+\b/g;
 export const SECTIONS = ["命令与结果", "验收对照", "偏差", "过渡物", "未验证"];
-const ROW = /^- \[([ x~])\] (.*)$/;
+const ROW = /^- \[([ xX~])\] (.*)$/;
+const PLACEHOLDER = /<命令>|<实际输出摘要>/;
 const ARROW = " → ";
 const DEVIATION_REF = /[（(]偏差\s*(\d+)[）)]/;
 
@@ -88,16 +91,21 @@ function parseRows(section, criteria) {
           .replace(/^\s*→\s*/, "")
           .trim()
       : "";
-    return { mark: match[1], text: text ?? null, proof, raw: line };
+    return { mark: match[1].toLowerCase(), text: text ?? null, proof, raw: line };
   });
 }
 
 /**
  * 校验执行者写的证据。siblings 为同父票子票号（无父票时为空数组）。
+ * blocked：票在动手前就被外部条件卡住，「命令与结果」可以没有，未验证行可以不写结果。
  * @returns {{problems: string[], verdicts: Map<string, {mark: "x" | "~" | " ", deviation: string | null}>}}
  */
-export function checkEvidence(content, { id, criteria, siblings }) {
+export function checkEvidence(content, { id, criteria, siblings, blocked = false }) {
   const problems = [];
+  const duplicated = duplicateCriteria(criteria);
+  if (duplicated.length > 0) {
+    problems.push(`票面验收标准原文重复，先改票面让每条可区分：${duplicated.join("、")}`);
+  }
   const verdicts = new Map();
   const text = stripComments(content);
   const firstLine = text.split("\n").find((line) => line.trim());
@@ -106,10 +114,9 @@ export function checkEvidence(content, { id, criteria, siblings }) {
   for (const name of SECTIONS) {
     if (sectionOf(text, name) === null) problems.push(`缺「${name}」小节`);
   }
-  if (/<命令>|<实际输出摘要>/.test(text)) problems.push("「命令与结果」还是模板占位");
-  if (itemsOf(sectionOf(text, "命令与结果")).length === 0) {
-    problems.push("「命令与结果」没有实际跑过的命令");
-  }
+  const commands = itemsOf(sectionOf(text, "命令与结果")).filter((item) => !PLACEHOLDER.test(item));
+  if (!blocked && PLACEHOLDER.test(text)) problems.push("「命令与结果」还是模板占位");
+  if (!blocked && commands.length === 0) problems.push("「命令与结果」没有实际跑过的命令");
 
   const deviations = numbersOf(sectionOf(text, "偏差"));
   const rows = parseRows(sectionOf(text, "验收对照"), criteria);
@@ -126,7 +133,9 @@ export function checkEvidence(content, { id, criteria, siblings }) {
       problems.push(`验收对照重复：${row.text}`);
       continue;
     }
-    if (!row.proof) problems.push(`验收对照没写结果：${row.text}`);
+    if (!row.proof && !(blocked && row.mark === " ")) {
+      problems.push(`验收对照没写结果：${row.text}`);
+    }
     let deviation = null;
     if (row.mark === "~") {
       deviation = DEVIATION_REF.exec(row.proof)?.[1] ?? null;
@@ -171,7 +180,7 @@ function stripComments(content) {
 export function renderEvidence(content, { id, branch, commits, check }) {
   const body = stripComments(content)
     .split("\n")
-    .filter((line) => line.trim() !== headingOf(id))
+    .filter((line) => line.trim() !== headingOf(id) && !PLACEHOLDER.test(line))
     .join("\n")
     .trim();
   const gate = check

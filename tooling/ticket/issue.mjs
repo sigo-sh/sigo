@@ -61,6 +61,17 @@ export function criteriaOf(description) {
     });
 }
 
+/** 原文相同的验收标准（证据按原文对照，重复的无法区分）。 */
+export function duplicateCriteria(criteria) {
+  const seen = new Set();
+  const duplicated = new Set();
+  for (const { text } of criteria) {
+    if (seen.has(text)) duplicated.add(text);
+    seen.add(text);
+  }
+  return [...duplicated];
+}
+
 /**
  * 按证据结论回写验收框。verdicts 以原文为键：`x` 已验证，`~` 部分验证（带偏差编号），` ` 未验证。
  * 正文里其余内容逐字保留。
@@ -91,9 +102,10 @@ export function startProblems(issue, blockerStatuses) {
     problems.push(`状态是 ${issue.status}，只有 backlog / todo / in_progress 能开工`);
   }
   if (!labelsOf(issue).includes(AGENT_LABEL)) problems.push(`缺 ${AGENT_LABEL} 标签，先分诊`);
-  if (criteriaOf(issue.description).length === 0) {
-    problems.push("票面没有 `- [ ]` 验收标准");
-  }
+  const criteria = criteriaOf(issue.description);
+  if (criteria.length === 0) problems.push("票面没有 `- [ ]` 验收标准");
+  const duplicated = duplicateCriteria(criteria);
+  if (duplicated.length > 0) problems.push(`验收标准原文重复，先改票面：${duplicated.join("、")}`);
   for (const key of blockersOf(issue)) {
     const status = blockerStatuses.get(key);
     if (!SATISFIED.has(status)) problems.push(`阻塞于 ${key}（${status ?? "读不到"}）`);

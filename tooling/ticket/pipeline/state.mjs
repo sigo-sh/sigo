@@ -5,6 +5,9 @@ import { dirname, join } from "node:path";
 import { commonDir, headSha } from "../git.mjs";
 import { reconcile } from "./pipeline.mjs";
 
+/** 状态文件缺失或 set 参数不合法：调用方按用法错处理。 */
+export class StateError extends Error {}
+
 export function stateFile(cwd, parent) {
   return join(commonDir(cwd), "ticket-pipeline", `${parent}.json`);
 }
@@ -15,7 +18,7 @@ export function hasState(cwd, parent) {
 
 export function loadState(cwd, parent) {
   const file = stateFile(cwd, parent);
-  if (!existsSync(file)) throw new Error(`没有状态文件 ${file}；先跑 pipeline plan`);
+  if (!existsSync(file)) throw new StateError(`没有状态文件 ${file}；先跑 pipeline plan`);
   return JSON.parse(readFileSync(file, "utf8"));
 }
 

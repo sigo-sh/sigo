@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "vitest";
 
 import { checkProof, runCheck } from "./check.mjs";
+import { dirtyPaths } from "./git.mjs";
 import { Blocked, cleanup, close, evidencePath, land, resolveBranch, start } from "./lifecycle.mjs";
 import { hasState, loadState, saveState } from "./pipeline/state.mjs";
 
@@ -184,17 +185,57 @@ test("close：check 失败、缺提交时拒绝；未验证项要显式 --in-rev
   runCheck(dir, { run: () => 0 });
   assert.throws(() => close("SIGO-1", { cwd: dir, tracker }), /还有未验证的验收标准：\n- 真机/);
   const report = close("SIGO-1", { cwd: dir, tracker, inReview: true });
+  assert.equal(report.exitCode, 0, report.text);
   assert.match(report.text, /SIGO-1 → in_review/);
+  assert.match(report.text, /⚠ 验收框：1 项未勾（in_review）/);
   assert.match(tracker.issues.get("SIGO-1").description, /- \[x\] 能跑\n- \[ \] 真机/);
 });
 
-test("close --blocked 不要求提交和 check，评论写明原因", () => {
+test("close --blocked：动手前就卡住，模板原样也能收，复核不报 ✗", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
-  fillEvidence(dir, "SIGO-1", { real: "[ ] 真机 → 没有设备" });
-  close("SIGO-1", { cwd: dir, tracker, blocked: "缺真机" });
+  const report = close("SIGO-1", { cwd: dir, tracker, blocked: "缺真机" });
+  assert.equal(report.exitCode, 0, report.text);
   assert.equal(tracker.issues.get("SIGO-1").status, "blocked");
-  assert.match(tracker.comments("SIGO-1")[0].content, /- 阻塞：缺真机\n[\s\S]*- 质量门：未跑/);
+  const comment = tracker.comments("SIGO-1")[0].content;
+  assert.match(comment, /- 阻塞：缺真机\n[\s\S]*- 质量门：未跑/);
+  assert.doesNotMatch(comment, /<命令>/);
+});
+
+test("父票的提交只带子票号也算本票提交，复核通过", () => {
+  const tracker = fakeTracker([
+    issue(10, { status: "in_progress" }),
+    issue(11, { parent_issue_id: "uuid-10", status: "done" }),
+  ]);
+  const dir = createWorktree(root, "feat/sigo-10-pipeline");
+  start("SIGO-10", { cwd: dir, tracker, here: true });
+  commitAndCheck(dir, "SIGO-11");
+  fillEvidence(dir, "SIGO-10");
+  const report = close("SIGO-10", { cwd: dir, tracker });
+  assert.equal(report.exitCode, 0, report.text);
+  assert.match(report.text, /✓ 提交：\w+ feat: x \(SIGO-11\)/);
+});
+
+test("start 复用已有的 feat/sigo-<n>-* 分支，多个时停下", () => {
+  const tracker = fakeTracker([issue(10)]);
+  const dir = createWorktree(root, "feat/sigo-10-pipeline");
+  assert.equal(startTicket(tracker, "SIGO-10"), dir);
+  run(root, ["branch", "feat/sigo-10"]);
+  assert.throws(() => startTicket(tracker, "SIGO-10"), /多个分支对应 SIGO-10/);
+});
+
+test("cleanup 在主检出不在 main 时先停，不动 worktree", () => {
+  const tracker = fakeTracker([issue(1)]);
+  const dir = startTicket(tracker, "SIGO-1");
+  run(root, ["switch", "-q", "-c", "feat/other"]);
+  assert.throws(() => cleanup("SIGO-1", { cwd: root }), /主检出不在 main 上（feat\/other）/);
+  assert.ok(existsSync(dir));
+});
+
+test("工作区路径原样报出：中文、空格、重命名取新路径", () => {
+  writeFileSync(join(root, "设计 稿.md"), "x");
+  run(root, ["mv", "README.md", "README2.md"]);
+  assert.deepEqual(new Set(dirtyPaths(root)), new Set(["README2.md", "设计 稿.md"]));
 });
 
 test("流水线子票：--here 共用父票 worktree，close 自动放行状态文件", () => {

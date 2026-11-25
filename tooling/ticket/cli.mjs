@@ -23,7 +23,7 @@ import { runCheck } from "./check.mjs";
 import { isTicketId } from "./issue.mjs";
 import { audit, Blocked, cleanup, close, land, start } from "./lifecycle.mjs";
 import { applySet, isReleased, pickNext, renderTable } from "./pipeline/pipeline.mjs";
-import { loadState, refreshState, saveState, stateFile } from "./pipeline/state.mjs";
+import { loadState, refreshState, saveState, StateError, stateFile } from "./pipeline/state.mjs";
 import { createTracker } from "./tracker.mjs";
 
 const USAGE = `用法：
@@ -103,14 +103,24 @@ function runPipeline([sub, parent, ...rest], { cwd, tracker, out }) {
   if (sub === "set") {
     const [id, ...pairs] = rest;
     if (!isTicketId(id) || pairs.length === 0) throw new UsageError();
-    saveState(cwd, parent, applySet(loadState(cwd, parent), id, pairs));
+    const state = loadState(cwd, parent);
+    try {
+      applySet(state, id, pairs);
+    } catch (error) {
+      throw new StateError(error.message);
+    }
+    saveState(cwd, parent, state);
     out(`${id}: ${pairs.join(" ")}\n`);
     return 0;
   }
   if (sub === "ready") {
     const [id] = rest;
     if (!isTicketId(id)) throw new UsageError();
-    return isReleased(loadState(cwd, parent), id) ? 0 : 1;
+    const state = loadState(cwd, parent);
+    if (!state.tickets.some((ticket) => ticket.id === id)) {
+      throw new StateError(`状态文件里没有 ${id}`);
+    }
+    return isReleased(state, id) ? 0 : 1;
   }
   throw new UsageError();
 }
@@ -179,8 +189,7 @@ export function main(argv, { cwd = process.cwd(), tracker, out, err } = {}) {
       warn(`✗ ${error.message}\n`);
       return 1;
     }
-    // 流水线状态的参数与文件错误（未知字段、没有状态文件）按用法错处理。
-    if (args.command === "pipeline") {
+    if (error instanceof StateError) {
       warn(`${error.message}\n`);
       return 2;
     }

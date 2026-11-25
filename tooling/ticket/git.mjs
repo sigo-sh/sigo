@@ -43,12 +43,21 @@ export function currentBranch(cwd) {
   return git(cwd, ["branch", "--show-current"]);
 }
 
-/** 未提交或未跟踪（不含 ignored）的路径。 */
+/** 未提交或未跟踪（不含 ignored）的路径。用 -z 取原样路径：中文、空格不转义；重命名只取新路径。 */
 export function dirtyPaths(cwd) {
-  return git(cwd, ["status", "--porcelain"])
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => line.slice(3));
+  const entries = execFileSync("git", ["status", "--porcelain", "-z"], {
+    cwd,
+    encoding: "utf8",
+  }).split("\0");
+  const paths = [];
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
+    if (!entry) continue;
+    paths.push(entry.slice(3));
+    // 重命名 / 复制条目后面紧跟一条原路径。
+    if (entry[0] === "R" || entry[0] === "C") index++;
+  }
+  return paths;
 }
 
 /** 报错里列路径：最多 5 条，其余计数。 */
