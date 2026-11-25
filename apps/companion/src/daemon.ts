@@ -106,7 +106,7 @@ export interface Companion {
   /** 本机所有者的设备管理。 */
   devices: DeviceOwner;
   tickets: TicketIssuer;
-  /** 停止监听和中继连接；已开始的 API 处理完后关闭本地存储。 */
+  /** 停止监听和中继连接，中止等待 core 的请求；已开始的 API 收尾后关闭本地存储。 */
   stop(): Promise<void>;
 }
 
@@ -189,13 +189,19 @@ async function runCompanion(
   );
   const terminalControl = new TerminalControl(coreSessions, environmentId);
   const pendingApi = new Set<Promise<void>>();
-  // 打开着 core 流的请求；换 core 时一起中止。
+  const shutdown = new AbortController();
+  // 打开着 core 流的请求；换 core 或停止时一起中止。
   const coreStreams = new Set<AbortController>();
   function watchCore(controller: AbortController) {
-    coreStreams.add(controller);
+    if (shutdown.signal.aborted) controller.abort();
+    else coreStreams.add(controller);
     return () => {
       coreStreams.delete(controller);
     };
+  }
+  function abortCoreStreams() {
+    for (const controller of coreStreams) controller.abort();
+    coreStreams.clear();
   }
   let origin = new URL(`http://127.0.0.1:${options.port}`);
   const server = createServer(
@@ -230,7 +236,6 @@ async function runCompanion(
       response.writeHead(404).end();
     },
   );
-  const shutdown = new AbortController();
   const notifying = notifications.run(
     (signal) => readInbox(coreSessions, environmentId, signal),
     () => access.trustedDeviceIds(),
@@ -324,16 +329,15 @@ async function runCompanion(
   return {
     port,
     refreshRelay,
-    switchCore() {
-      for (const controller of coreStreams) controller.abort();
-      coreStreams.clear();
-    },
+    switchCore: abortCoreStreams,
     core: async (signal) => reportCores(await coreSource(), signal),
     devices,
     tickets,
     stop() {
       if (!shutdown.signal.aborted) {
         shutdown.abort();
+        // 不等 core 回复：进行中的观察、文档读写立即中止，存储和锁随后按时释放。
+        abortCoreStreams();
         server.close();
         server.closeAllConnections();
       }
