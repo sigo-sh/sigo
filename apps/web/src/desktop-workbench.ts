@@ -54,6 +54,8 @@ export const desktopAccountSchema = z.discriminatedUnion("kind", [
     kind: z.literal("signed_out"),
     providers: z.array(accountProviderSchema),
     failed: z.enum(["sign_in_failed", "service_unreachable"]).optional(),
+    /** 这台电脑已挂到账号（如 `sigo login`），但桌面没有账号会话。 */
+    linked: z.object({ server: z.string() }).optional(),
   }),
   z.object({ kind: z.literal("signing_in"), provider: accountProviderSchema }),
   z.object({

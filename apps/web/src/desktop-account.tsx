@@ -1,5 +1,6 @@
 import { PROVIDERS } from "./account-pages.tsx";
 import { desktopWorkbench, type DesktopAccountState } from "./desktop-workbench.ts";
+import { officialService } from "./service-choice.ts";
 import { Alert, AlertDescription, Button } from "./ui/index.ts";
 import { useDesktopAccount } from "./use-desktop.ts";
 
@@ -51,11 +52,17 @@ export function DesktopSignIn({
       </section>
     );
 
+  // 没有对应画板：已用 `sigo login` 挂到账号时，说明手机照常能连，登录入口保持不变。
+  const { linked } = state;
   return (
     <section aria-label="账号" className="flex flex-col gap-2 text-[13px]">
-      <span className="font-semibold">登录，让手机也能用</span>
+      <span className="font-semibold">
+        {linked ? "已挂到账号，桌面未登录" : "登录，让手机也能用"}
+      </span>
       <span className="text-muted-foreground">
-        登录后这台电脑会出现在你所有设备上。不用开端口，也不用配 VPN。
+        {linked
+          ? `这台电脑已挂到${officialService?.host === linked.server ? "官方服务器" : ` ${linked.server} `}的账号，手机照常能连上。在桌面登录同一账号，就能在这里查看「我的电脑」、添加手机。`
+          : "登录后这台电脑会出现在你所有设备上。不用开端口，也不用配 VPN。"}
       </span>
       {state.failed && (
         <Alert variant="destructive">
