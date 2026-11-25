@@ -25,6 +25,7 @@ description: 把 Sigo Web 静态工作台和 Relay Worker 发布到自有 HTTPS 
 | DO               | 绑定 `ENVIRONMENT_RELAY` → `EnvironmentRelay`（每环境一个），迁移 `v1` 建 `AccountRelay`、`v2` 删它并建 `EnvironmentRelay`；只在 DO 存储里记上次在线时间                                                                                                                                                                                                                           |
 | D1               | 绑定 `DB` → `database_name` `sigo`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成）                                                                                                                                                                                                                                     |
 | Relay 配置       | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `SIGO_WEB_ORIGIN` 都不在文件里                                                                                                                                                                                                                                           |
+| 官方部署         | Cloudflare 账号 Berth，zone `sigo.sh`。Relay `sigo-relay` → 自定义域 `api.sigo.sh`；Web `sigo-web`（`apps/web/wrangler.jsonc`，纯静态资源 Worker）→ 自定义域 `sigo.sh`；D1 `sigo`。两者分属不同 Worker 与 origin                                                                                                                                                                   |
 | Relay 运行时输入 | 明文变量 `SIGO_WEB_ORIGIN`（Origin 闸 + CORS）、`SIGO_SERVICE_ORIGIN`（账号 JWT 与 BootstrapGrant 的 iss）；secrets `BETTER_AUTH_SECRET`、GitHub/Google OAuth 凭据与可选的 Sign in with Apple 五项（见下文「Apple 登录配置与密钥轮换」）。没有任何共享访问密钥：浏览器凭账号 JWT 开隧道、凭代签 grant 接入环境，Companion 用环境私钥应答中继挑战，环境须先经 `sigo login` 挂到账号 |
 | 代码内置上限     | 每账号电脑配额 `SIGO_ENVIRONMENT_QUOTA`（默认 3）、每环境 64 条隧道（`MAX_TUNNELS`）；账号路由、grant 代签（每 IP 每分钟 20 次）与「我的电脑」（每 IP 每分钟 120 次）按 `cf-connecting-ip` 限流，没有 CF 限流/WAF 配置                                                                                                                                                             |
 
@@ -61,35 +62,43 @@ pnpm check                      # CI 同款门
    - **发布权限由站点所有者控制**，不与 Relay 共用一套凭据。
    - 根路径托管 `apps/web/dist`，`/assets/*.js` 返回 JavaScript、`/assets/*.wasm` 原样返回二进制（`fetch` + `WebAssembly.compile`，不依赖 `application/wasm`，但不要被 SPA 回退成 HTML）。
    - 响应头 `Referrer-Policy: no-referrer`。登录交接的 `#handoff=` 片段和设备码 `user_code` 都带敏感值。
-   - 如配置 CSP，至少要保留：
+   - CSP 写在 `apps/web/public/_headers`（构建时拷进 `dist`）：`script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`。
+     **不限制 `connect-src`**：官方 Web 允许用户填自建服务，连接目标在构建期未知。`'wasm-unsafe-eval'` 给终端 Wasm。
 
-     ```
-     default-src 'self';
-     script-src 'self' 'wasm-unsafe-eval';
-     connect-src 'self' https://<relay> wss://<relay>;
-     base-uri 'none'; frame-ancestors 'none'
-     ```
+3. 官方站点发布（Workers Static Assets，`not_found_handling: none`，缺失资源回 404 而不是 HTML）：
 
-     `'wasm-unsafe-eval'` 给终端 Wasm；`connect-src` 必须同时保留 `'self'`，否则页面自身拉取 `ghostty-vt-*.wasm`（走 `fetch`，受 `connect-src` 管）会被拦；中继的 HTTPS 与 WSS 两个 scheme 都要列。
+   ```sh
+   VITE_SIGO_OFFICIAL_SERVICE=https://api.sigo.sh pnpm --filter @sigo/web build
+   cd apps/web && pnpm exec wrangler deploy --domain sigo.sh
+   ```
 
-3. 上传 `apps/web/dist` 到站点根路径。仓库里没有 `_headers`/`_redirects` 或任何上传脚本，header 与发布方式由托管平台配置；不要把密钥或 `.env*` 放进产物目录。
+   不带 `VITE_SIGO_OFFICIAL_SERVICE` 构建的产物没有「官方」服务，打开根路径会要求填服务地址。不要把密钥或 `.env*` 放进 `public/` 或产物目录。
 
 4. 没有可用站点时不要临时找公共托管凑数：跨网工作台持有账号会话、设备密钥和终端画面。
 
 ## Relay 部署
 
-前置（外部，全部未验证）：Cloudflare 账号 + 已 `wrangler login`（或 `CLOUDFLARE_API_TOKEN`）、`sigo-relay` 这个名字的归属、Web 站点已确定 HTTPS origin、GitHub/Google OAuth 应用已注册、大佬已生成 `BETTER_AUTH_SECRET` 并放在仓库外。
+前置：Cloudflare 账号 + 已 `wrangler login`（交互式，大佬在终端跑；agent 不读取其他 CLI 的 OAuth 令牌冒充登录）、Web 站点已确定 HTTPS origin、大佬授权生成 `BETTER_AUTH_SECRET` 并放在仓库外；GitHub/Google OAuth 可选，缺凭据时对应按钮不显示。
+
+`cf deploy`（新版 Cloudflare CLI）目前不适用：它要求 wrangler ≥ 4.136 且只读实验性的 `cloudflare.config.ts`，不读 `wrangler.jsonc`，而自建一体包、dry-run 构建与 miniflare 测试都依赖 `wrangler.jsonc`。`cf` 可用于只读查询（`cf zones list`、`cf workers list`）。
 
 1. 准备 `SIGO_WEB_ORIGIN`：就是 Web 站点的 origin，不带路径、查询或末尾斜杠（对照 `readRelayOrigin` 的校验）。**它同时决定 CORS 和 Origin 闸**，配错的表现是浏览器端 403，`curl` 不带 `Origin` 时也是 403。
 
-2. 准备 secrets 文件（仓库外，`chmod 600`），写进 `/abs/outside/repo/relay-secrets.env`：
+2. 准备 secrets 文件（仓库外，`chmod 600`；官方部署放在 `~/.sigo-secrets/relay-secrets.json`）。用 JSON 格式，多行 PEM 可直接作为字符串值：
 
-   ```
-   BETTER_AUTH_SECRET=…
-   GITHUB_CLIENT_ID=…
-   GITHUB_CLIENT_SECRET=…
-   GOOGLE_CLIENT_ID=…
-   GOOGLE_CLIENT_SECRET=…
+   ```json
+   {
+     "BETTER_AUTH_SECRET": "…",
+     "GITHUB_CLIENT_ID": "…",
+     "GITHUB_CLIENT_SECRET": "…",
+     "GOOGLE_CLIENT_ID": "…",
+     "GOOGLE_CLIENT_SECRET": "…",
+     "APPLE_CLIENT_ID": "…",
+     "APPLE_APP_BUNDLE_IDENTIFIER": "…",
+     "APPLE_TEAM_ID": "…",
+     "APPLE_KEY_ID": "…",
+     "APPLE_PRIVATE_KEY": "<AuthKey_<KEYID>.p8 全文，换行写成 \\n>"
+   }
    ```
 
    ```sh
@@ -102,20 +111,12 @@ pnpm check                      # CI 同款门
 
    **Apple 登录配置与密钥轮换**（可选；iOS 上架时必须，审核指南 4.8 / 5.1.1(v)）：
 
-   - Apple 开发者后台（大佬操作，未验证）：App ID `sh.sigo.app`（与 `apps/mobile/app.json` 的 `ios.bundleIdentifier` 一致）勾选 Sign in with Apple；
-     新建 Services ID（如 `sh.sigo.web`），Domains 填中继域名，Return URL 填 `${SIGO_SERVICE_ORIGIN}/api/auth/callback/apple`（必须 HTTPS）；
-     Keys 里建一把启用 Sign in with Apple 的密钥，下载 `.p8`（只能下载一次，放仓库外）。
+   - Apple 开发者后台（官方已于 2026-11-25 配好，团队 zhiyi chen `724DYNL74A`）：App ID `sh.sigo.app`（与 `apps/mobile/app.json` 的 `ios.bundleIdentifier` 一致）启用 Sign in with Apple；
+     Services ID `sh.sigo.web`，主 App ID `sh.sigo.app`，Domains `api.sigo.sh`，Return URL `https://api.sigo.sh/api/auth/callback/apple`；
+     Key `Sigo Sign in with Apple`（Key ID `8P855AMVML`），`.p8` 只能下载一次，放在仓库外的 `~/.sigo-secrets/`。
+     自建服务用自己的团队，Domains 填中继域名，Return URL 填 `${SIGO_SERVICE_ORIGIN}/api/auth/callback/apple`（必须 HTTPS）。
    - 五项缺一项 Apple 就不出现在 `/.well-known/sigo`（Web 与 iOS 都不显示 Apple 按钮）：
-
-     ```
-     APPLE_CLIENT_ID=<Services ID>
-     APPLE_APP_BUNDLE_IDENTIFIER=sh.sigo.app
-     APPLE_TEAM_ID=<10 位 Team ID>
-     APPLE_KEY_ID=<10 位 Key ID>
-     ```
-
-     私钥是多行 PEM，单独写：`pnpm --filter @sigo/relay-worker exec wrangler secret put APPLE_PRIVATE_KEY < /abs/outside/repo/AuthKey_<KEYID>.p8`
-     （写成单行时用字面量 `\n` 分隔也能解析）。
+     `APPLE_CLIENT_ID`（Services ID）、`APPLE_APP_BUNDLE_IDENTIFIER`、`APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY`（`.p8` 全文；写成单行时用字面量 `\n` 分隔也能解析）。
 
    - **client secret 不需要轮换**：服务不保存 Apple 的 client_secret，每次换 token / 撤销时用 `.p8` 现签一个 10 分钟有效的 ES256 JWT
      （`contexts/accounts/src/infrastructure/apple.ts` 的 `appleClientSecret`），所以没有「6 个月到期」这回事。
@@ -127,24 +128,27 @@ pnpm check                      # CI 同款门
 3. 从仓库根部署（先 `pnpm build`）：
 
    ```sh
-   pnpm --filter @sigo/relay-worker exec wrangler deploy \
-     --var SIGO_WEB_ORIGIN:https://workbench.example.com \
-     --var SIGO_SERVICE_ORIGIN:https://relay.example.com \
-     --secrets-file /abs/outside/repo/relay-secrets.env
+   cd apps/relay && pnpm exec wrangler deploy \
+     --var SIGO_WEB_ORIGIN:https://sigo.sh \
+     --var SIGO_SERVICE_ORIGIN:https://api.sigo.sh \
+     --domain api.sigo.sh \
+     --secrets-file ~/.sigo-secrets/relay-secrets.json
    ```
+
+   - `--domain` 每次都带：它是本次部署的触发器，省略会把自定义域解绑。
 
    - `--secrets-file` 是**追加**语义：文件里没有的旧 secret 不会被删。轮换密钥要显式覆盖同名 secret。
    - `--var` 只对本次部署生效。wrangler 部署时默认删掉配置里没有的明文变量，所以**每次部署都要带 `--var`**，或把它写进 `wrangler.jsonc` 的 `vars`；在 dashboard 手改明文变量会被下次部署静默覆盖。
    - 部署输出会打印 `Current Version ID` 与实际绑定，逐条核对 `ENVIRONMENT_RELAY`。**别把 secret 值贴进报告**。
 
-4. D1 迁移（远端行为均未实测）：
+4. D1 迁移（首次部署已于 2026-11-25 实测：自动建库 `sigo`，`0000`–`0002` 迁移成功）：
    - 首次部署：上一步的 `wrangler deploy` 按 `database_name` 自动创建 D1；随后立刻执行
      `pnpm --filter @sigo/relay-worker db:migrate:remote`。建表前账号、链接与 grant 代签会 500。
    - 之后：**先** `db:migrate:remote` **再** `wrangler deploy`，迁移只做加法（加表、加可空列），保证旧版本 Worker 仍能跑在新结构上。
    - 迁移只前进；Worker 回退不会撤销 D1 迁移。删列、改名要拆成「加新结构 → 部署 → 再删旧结构」两次发布。
 5. DO 迁移：配置里 `v1` 建 `AccountRelay`，`v2` 删掉它并建 `EnvironmentRelay`（旧实例只有连接，无数据可迁）。之后**改类名或存储后端必须新增迁移 tag**；把本地迁移列表改回旧状态再部署会被 wrangler 以「远端有未知迁移」拒绝（Cloudflare 侧行为，未实测）。迁移只前进，不能用回退撤销。
 
-6. 域名：`wrangler.jsonc` 没有 `routes`，部署只发布 `*.workers.dev` 地址。要让 Companion 用自有域名，需在 Cloudflare 侧单独绑定（未验证）；绑前先确认 Web origin 与中继 origin 不同且都已启用 HTTPS。
+6. 域名：`wrangler.jsonc` 不写 `routes`（自建一体包要保持无域名），官方部署用 `--domain` 绑定自定义域，Cloudflare 自动建 DNS 记录和证书。Web origin 与中继 origin 必须不同。本机 DNS 可能缓存了绑定前的 NXDOMAIN，核验时用 `dig @1.1.1.1` 取 IP 后 `curl --resolve`。
 
 ## 本地可验证检查（本 skill 的完成判据）
 
@@ -241,17 +245,17 @@ pnpm exec vitest run --project relay apps/relay/test/self-host-pack.test.ts
 
 判据：dry-run 打印 `env.ENVIRONMENT_RELAY (EnvironmentRelay)`、`env.DB (sigo)` 与两个空字符串 var，`Total Upload` 只有一个模块（迁移 SQL 不进 Worker）。在包目录写临时 `.dev.vars`（`chmod 600`，用完删除）后 `wrangler d1 migrations apply DB --local && wrangler dev --var SIGO_SERVICE_ORIGIN:http://127.0.0.1:<端口> --var SIGO_WEB_ORIGIN:<Web>`，`/.well-known/sigo` 应返回配置的登录方式且 `web` 等于 Web origin；不带 `--var` 时应 404。按钮部署、分支发布工作流和真实 OAuth 都需要真实账号，未授权时标未验证。
 
-## 缺失的外部前置（当前仓库无法自证）
+## 外部前置现状
 
-1. Cloudflare 账号、`wrangler login`/API token、`sigo-relay` 名称归属与配额。仓库只有 pinned wrangler 版本。
-2. 中继的 HTTPS 域名 / workers.dev 子域；`wrangler.jsonc` 无 `routes`，绑定在仓库外。
-3. Web 静态托管账号、HTTPS 证书、根路径部署方式、自定义响应头能力（`_headers` 之类在仓库中不存在）。
-4. 两个互相独立的 origin 及其各自发布权限。
-5. `BETTER_AUTH_SECRET`、OAuth 凭据与 Apple 开发者账号（Services ID、`.p8` 密钥）：由大佬生成保管，仓库与测试只使用临时夹具（固定测试签名钥、替身 GitHub、替身 Apple）。
-6. 部署自动化：无 deploy workflow、无环境、无 CI secret、无版本元数据/健康端点；只能手动部署与人工核验。
-7. 观测与防护：`send_metrics: false`，无 Logpush/Sentry/告警，无限流；并发上限只在代码里。
-8. 非生产环境：没有 staging/mainnet 分层，同一条命令只影响一个 Worker。首次上线前先在无关账号或 `*.workers.dev` 上冒烟。
-9. 真机/真实浏览器跨网验收：需真实中继 + 真实 Web origin + 真实 Companion + core，本 skill 只做了本地 miniflare 与协议夹具验证。
+已具备（2026-11-25 首次上线）：Cloudflare 账号 Berth 与 zone `sigo.sh`；`sigo-relay` → `api.sigo.sh`、`sigo-web` → `sigo.sh` 两个独立 origin；D1 `sigo`；`BETTER_AUTH_SECRET` 与 Apple 五项（仓库外 `~/.sigo-secrets/`）。
+
+仍缺：
+
+1. GitHub/Google OAuth 应用与凭据：未注册，线上只有 Apple 登录。
+2. 部署自动化：无 deploy workflow、无环境、无 CI secret、无版本元数据/健康端点；只能手动部署与人工核验。
+3. 观测与防护：`send_metrics: false`，无 Logpush/Sentry/告警，无限流；并发上限只在代码里。
+4. 非生产环境：没有 staging 分层，同一条命令直接改线上 Worker。
+5. 真机/真实浏览器跨网验收：需真实 Companion + core 接入线上中继，本 skill 只做了本地 miniflare 与协议夹具验证。
 
 ## 完成判据
 

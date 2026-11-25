@@ -1,0 +1,11 @@
+{
+  // 官方 Web 站点：只托管 apps/web/dist 静态资源，与 Relay 分属不同 Worker 与 origin（ADR-0002）。
+  "name": "sigo-web",
+  "send_metrics": false,
+  "compatibility_date": "2026-02-01",
+  "assets": {
+    "directory": "./dist",
+    // 状态都在 query/hash，没有 history 路由，不做 SPA 回退，避免 .wasm 缺失时被回成 HTML。
+    "not_found_handling": "none",
+  },
+}
