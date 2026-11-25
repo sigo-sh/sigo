@@ -65,7 +65,16 @@ bash .agents/skills/worktree/worktree-manager.sh create <票分支> <integration
 
 ## Frontier
 
-Multica 的 stage 屏障要等前一 stage 达到 `done`/`cancelled`/`in_review` 才放行，而子票在整轮收尾才推进。运行中由编排者按「已合入 integration branch 的子票」加正文的 `Blocked by:` 行计算 frontier。
+编排者随进度实时推进票的状态，让 Multica 看板反映真实进度。所有状态命令都带 `--no-start`：
+
+| 时机                                | 父票          | 子票          |
+| ----------------------------------- | ------------- | ------------- |
+| 路由表输出、派第一个 implementer 前 | `in_progress` | —             |
+| 派出该票的 implementer              | —             | `in_progress` |
+| 合入 integration branch             | —             | `in_review`   |
+| 收尾验收完成                        | 见「收尾」    | 见「收尾」    |
+
+Multica 的 stage 屏障认 `done`/`cancelled`/`in_review`，子票合入即转 `in_review`，看板上的 frontier 就与编排者一致。编排者仍以「已合入 integration branch 的子票」加正文的 `Blocked by:` 行计算 frontier。
 
 ## 质量门分工
 

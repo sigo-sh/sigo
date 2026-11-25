@@ -1,6 +1,6 @@
 # Sigo 实现票草案
 
-这份草案保留初期切片。现行拆分和验收见 [SIGO-2 的子票](https://multica.sigla.pro/herdbeat/issues/SIGO-2)。
+这份草案保留初期切片。现行拆分和验收见 [SIGO-2 的子票](https://multica.sigla.pro/sigo/issues/SIGO-2)。
 
 | 工作项                               | 前置票     |
 | ------------------------------------ | ---------- |

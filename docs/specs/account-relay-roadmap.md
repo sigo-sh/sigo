@@ -1,6 +1,6 @@
 # 账号 + 中继：分阶段路线
 
-本文件只记阶段目标和顺序。每张票的范围和验收以 Multica 父票 [SIGO-35](https://multica.sigla.pro/herdbeat/issues/SIGO-35) 及其子票为准；技术决策以 ADR 为准：
+本文件只记阶段目标和顺序。每张票的范围和验收以 Multica 父票 [SIGO-35](https://multica.sigla.pro/sigo/issues/SIGO-35) 及其子票为准；技术决策以 ADR 为准：
 
 - [ADR-0002 账号与中继取代邀请码](../adr/0002-accounts-and-relay-replace-invites.md)
 - [ADR-0003 云端数据统一用 Drizzle + D1](../adr/0003-drizzle-on-d1.md)

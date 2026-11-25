@@ -4,7 +4,7 @@
 
 ## 项目与命名
 
-- 项目标题：`Sigo`。票号前缀 `SIGO`，例如 `SIGO-23`。工作区 slug 仍是 `herdbeat`（平台不支持改 slug），票的网址保持 `multica.sigla.pro/herdbeat/...`。
+- 项目标题：`Sigo`。票号前缀 `SIGO`，例如 `SIGO-23`。工作区 slug 是 `sigo`，票的网址是 `multica.sigla.pro/sigo/issues/SIGO-<n>`。
 - 工作区由当前登录身份决定，用 `multica workspace list --output json` 核对；不要把工作区 ID 写进票面或脚本。
 - 取项目 ID 不要硬编码：
 

@@ -11,7 +11,7 @@ Sigo 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 - 实现或修改界面前，先在 [设计稿索引](./docs/design/README.md) 找对应画板。找到就按画板和 README 里的设计决策实现结构、状态、文案与交互，视觉值经 `packages/design-tokens` 和组件库落地；与设计稿不一致处记入票的偏差。没有对应画板时沿用 README 的设计决策和现有组件库。
 - 终端协议改动以隔离 core 验证。用临时 HOME、XDG 目录及显式 `HC_SOCKET`，结束时停止该 core。
 - `pnpm check` 是统一质量门。验收场景和启动步骤见 [README.md](./README.md)。
-- Sigo 票在 [Multica](https://multica.sigla.pro/herdbeat/issues)，用 `multica issue get SIGO-<n>` 读取。实现完成后勾验收、记录实测及偏差、推进 `done`。
+- Sigo 票在 [Multica](https://multica.sigla.pro/sigo/issues)，用 `multica issue get SIGO-<n>` 读取。实现完成后勾验收、记录实测及偏差、推进 `done`。
 
 ## 项目 skill
 
