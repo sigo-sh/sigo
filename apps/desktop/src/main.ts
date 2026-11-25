@@ -7,11 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
 import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "@sigo/companion/workbench";
-import {
-  CoreSessions,
-  discoverLocalCoreSockets,
-  loadEnvironmentId,
-} from "@sigo/environment/server";
+import { CoreSessions, coreSocketSource, loadEnvironmentId } from "@sigo/environment/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import { listTerminals, TerminalControl } from "@sigo/terminals/server";
 import { app, BrowserWindow, ipcMain, protocol, session, type IpcMainInvokeEvent } from "electron";
@@ -21,6 +17,7 @@ import { DesktopAccount } from "./account.ts";
 import { AddPhone } from "./add-phone.ts";
 import { CompanionHost } from "./companion-host.ts";
 import { deviceActionSchema } from "./companion-messages.ts";
+import { CoreChoice } from "./core-choice.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { createTray } from "./tray.ts";
 
@@ -39,6 +36,10 @@ const accountChannels = {
 const devicesChannels = {
   request: "devices-request",
   changed: "devices-changed",
+} as const;
+const coreChannels = {
+  state: "core-state",
+  select: "core-select",
 } as const;
 const loginItemChannels = {
   state: "login-item-state",
@@ -193,7 +194,8 @@ async function start() {
   loginItem.followAccount(account.signedIn);
   deliverDeepLink = (url) => void account.handleDeepLink(url);
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
-  const coreSessions = new CoreSessions(discoverLocalCoreSockets);
+  // 工作台和托管的 Companion 取 core 的来源相同：HC_SOCKET → 保存的选择 → 本机扫描。
+  const coreSessions = new CoreSessions(coreSocketSource(stateDirectory));
   const terminalControl = new TerminalControl(coreSessions, environmentId);
   const assets = dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
@@ -335,6 +337,19 @@ async function start() {
     return result;
   });
 
+  // 换 core：写入选择后重启托管的 Companion、重新载入工作台，两边一起切到新 core。
+  const coreChoice = new CoreChoice(stateDirectory, async () => {
+    await companion.restart();
+    window?.view.webContents.reload();
+  });
+  ipcMain.handle(coreChannels.state, (event) => {
+    assertWorkbench(event);
+    return coreChoice.state();
+  });
+  ipcMain.handle(coreChannels.select, (event, socket: unknown) => {
+    assertWorkbench(event);
+    return coreChoice.select(socket);
+  });
   ipcMain.handle(loginItemChannels.state, (event) => {
     assertWorkbench(event);
     return loginItem.state();

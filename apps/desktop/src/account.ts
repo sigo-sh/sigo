@@ -31,7 +31,13 @@ import { z } from "zod";
 /** 渲染进程看到的账号状态；不含任何凭据。 */
 export type DesktopAccountState =
   | { kind: "unavailable" }
-  | { kind: "signed_out"; providers: AccountProvider[]; failed?: DesktopSignInFailure }
+  | {
+      kind: "signed_out";
+      providers: AccountProvider[];
+      failed?: DesktopSignInFailure;
+      /** 这台电脑已挂到该服务的账号（`sigo login` 或此前的桌面登录），只是桌面没有账号会话。 */
+      linked?: { server: string };
+    }
   | { kind: "signing_in"; provider: AccountProvider }
   | {
       kind: "signed_in";
@@ -131,6 +137,7 @@ export class DesktopAccount {
       kind: "signed_out",
       providers: this.#providers,
       ...(this.#failed && { failed: this.#failed }),
+      ...(this.#linkedWithoutSession(service) && { linked: { server: service.host } }),
     };
   }
 
@@ -321,6 +328,12 @@ export class DesktopAccount {
       console.error(error);
       this.#link = { outcome: "failed" };
     }
+  }
+
+  /** 环境本地记着挂在当前服务的账号上且没有被解除；与桌面是否有会话无关。 */
+  #linkedWithoutSession(service: URL): boolean {
+    const link = loadAccountLink(this.#options.stateDirectory);
+    return link?.service === service.origin && !link.unlinkedAt;
   }
 
   /** 重启后没有本次登记结果：以环境本地记下的链接为准。 */

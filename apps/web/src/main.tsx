@@ -8,6 +8,7 @@ import { readAccountLaunch } from "./account-launch.ts";
 import { AccountApp } from "./account-pages.tsx";
 import { ApprovalPolicySwitch, ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { DesktopAccount } from "./desktop-account.tsx";
+import { DesktopCoreCard, DesktopCoreLost } from "./desktop-core.tsx";
 import { DesktopDeviceNotices } from "./desktop-devices.tsx";
 import { AccountIcon, DesktopSettings } from "./desktop-settings.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
@@ -153,6 +154,7 @@ function App() {
           result?.kind === "directory" && target.kind === "directory" ? "workbench" : undefined
         }
       >
+        {desktopWorkbench && result?.kind === "directory" && <DesktopCoreCard />}
         {desktopWorkbench && <DesktopAccount />}
         {desktopWorkbench && <DesktopDeviceNotices />}
         {desktopWorkbench && (
@@ -171,7 +173,13 @@ function App() {
             <AlertDescription>{errorText}</AlertDescription>
           </Alert>
         )}
-        {environment.isError && !result && (
+        {desktopWorkbench && environment.isError && !result && (
+          <DesktopCoreLost
+            retrying={environment.isFetching}
+            onRetry={() => void environment.refetch()}
+          />
+        )}
+        {!desktopWorkbench && environment.isError && !result && (
           <Card asChild>
             <section aria-labelledby="unavailable-heading">
               <CardHeader>
@@ -182,11 +190,9 @@ function App() {
               <CardContent>
                 <Alert variant="destructive">
                   <AlertDescription>
-                    {desktopWorkbench
-                      ? "Start a local core and retry. For a custom socket, set HC_SOCKET and relaunch Sigo."
-                      : view === "devices"
-                        ? "Check that the Companion is running, then retry."
-                        : "Check that the Companion and core are running, then retry."}
+                    {view === "devices"
+                      ? "Check that the Companion is running, then retry."
+                      : "Check that the Companion and core are running, then retry."}
                   </AlertDescription>
                 </Alert>
                 <Button

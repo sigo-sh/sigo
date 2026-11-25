@@ -23,6 +23,7 @@ export class CompanionHost {
   readonly #entry: string;
   #child: UtilityProcess | undefined;
   #stopping = false;
+  #restarting = false;
   #restartDelay = 1_000;
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
   #nextRequest = 1;
@@ -52,7 +53,7 @@ export class CompanionHost {
       this.#child = undefined;
       // 进行中的设备操作结果未知：按失败交回，由用户在页面上核对后重试。
       for (const settle of this.#requests.values()) settle(undefined);
-      if (this.#stopping) return;
+      if (this.#stopping || this.#restarting) return;
       console.error(`Companion exited (${code}); restarting in ${this.#restartDelay} ms.`);
       this.#restartTimer = setTimeout(() => this.start(), this.#restartDelay);
       this.#restartDelay = Math.min(this.#restartDelay * 2, MAX_RESTART_DELAY_MS);
@@ -104,9 +105,29 @@ export class CompanionHost {
     return true;
   }
 
+  /** 换了 core：优雅停止当前进程后立即重新启动，断开连向旧 core 的流。退出 App 期间不再启动。 */
+  async restart(): Promise<void> {
+    if (this.#stopping) return;
+    clearTimeout(this.#restartTimer);
+    this.#restarting = true;
+    try {
+      await this.#halt();
+    } finally {
+      this.#restarting = false;
+    }
+    if (this.#stopping) return;
+    this.#restartDelay = 1_000;
+    this.start();
+  }
+
   async stop(): Promise<void> {
     this.#stopping = true;
     clearTimeout(this.#restartTimer);
+    await this.#halt();
+  }
+
+  // 先请求优雅停止，超时再强制结束。
+  async #halt(): Promise<void> {
     const child = this.#child;
     if (!child) return;
     const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));

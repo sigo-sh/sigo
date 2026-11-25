@@ -3,7 +3,18 @@ export { CoreSessions } from "./infrastructure/core-sessions.ts";
 export type { CoreDocuments, CoreGrid, CoreSession } from "./infrastructure/core-sessions.ts";
 export { runRelayConnector } from "./infrastructure/relay-connector.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
-export { discoverLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";
+export { scanLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";
+export {
+  coreSocketSource,
+  listCoreCandidates,
+  loadCoreSelection,
+  reportCores,
+  resolveCoreSource,
+  saveCoreSelection,
+  type CoreCandidate,
+  type CoreReport,
+  type CoreSource,
+} from "./infrastructure/core-source.ts";
 export {
   linkEnvironmentToAccount,
   loginEnvironment,

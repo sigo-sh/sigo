@@ -14,10 +14,10 @@ pnpm build
 ## 启动 Companion
 
 1. 先按下文「把电脑挂到账号」用 `sigo login` 把这台电脑挂到你的 Sigo 账号。
-2. 在运行 core 的机器上，用该 core 的 Unix socket 绝对路径启动 Companion。它出站连接账号所在服务的中继，不对外监听。
+2. 在运行 core 的机器上启动 Companion。它出站连接账号所在服务的中继，不对外监听。core 按「`HC_SOCKET` → 桌面里保存的 core 选择 → 本机扫描」的顺序取，和桌面工作台同一个来源；要指定 socket 时用绝对路径设置 `HC_SOCKET`。
 
    ```sh
-   HC_SOCKET=/path/to/core.sock pnpm start
+   pnpm start
    ```
 
 3. 在浏览器或手机上登录同一账号，在「我的电脑」打开这台电脑（见「从浏览器打开」与「手机查看与接管」）。没有邀请码或本机配对页面，浏览器和手机都经账号与中继接入。
@@ -119,7 +119,7 @@ pnpm build
 pnpm --filter @sigo/desktop start
 ```
 
-首次准备 Electron 时需要下载运行时。启动后，桌面从系统运行目录和 herdr-core 的本机状态目录发现 core，即使云端离线也能使用。用绝对路径设置 `HC_SOCKET` 可直连自定义 socket。新启动的 core 可用 **Refresh terminals** 或 **Retry** 重新发现。
+首次准备 Electron 时需要下载运行时。启动后，桌面从系统运行目录和 herdr-core 的本机状态目录发现 core，即使云端离线也能使用。本机有多个 core 时，在「已连上本机 herdr-core」旁点 **更改** 选一个；连不上 core 时点 **换一个 socket** 改选。选择保存在状态目录里，工作台、桌面托管的 Companion 和命令行 Companion 都按它取 core，重启后仍然保留。保存的 core 不在时显示「连不上本机 core」，不会悄悄换到别的 core。用绝对路径设置 `HC_SOCKET` 时它优先于保存的选择，此时桌面不提供改选。新启动的 core 可用 **Refresh terminals** 或 **立即重连** 重新发现。
 
 桌面和浏览器使用同一份 core 布局。选择终端后可新建标签、向右或向下分屏，使用 Tab 和 Enter 操作工作台。接管后，按 Enter 可从终端输出进入键盘输入，按 Shift+Escape 返回输出。使用拼音输入时，可在 **Reply draft** 用回车确认候选，再按一次回车提交草稿。直连时，接管约束当前桌面窗口内的输入。其他直连客户端和 Companion 仍可发送输入或调整 PTY 尺寸。
 

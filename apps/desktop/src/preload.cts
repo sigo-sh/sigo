@@ -13,6 +13,12 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   // 设备：主进程转给本机 Companion 执行，渲染进程只发请求、拿结果。
   devices: (request: unknown): Promise<unknown> =>
     electron.ipcRenderer.invoke("devices-request", request),
+  // core 选择：列出本机候选并保存选择；主进程校验后让工作台和 Companion 一起切换。
+  core: {
+    state: (): Promise<unknown> => electron.ipcRenderer.invoke("core-state"),
+    select: (socket: string): Promise<unknown> =>
+      electron.ipcRenderer.invoke("core-select", socket),
+  },
   // 「添加手机」：主进程签码并拼好二维码内容，渲染进程只画出来并查看状态。
   addPhone: {
     start: (): Promise<unknown> => electron.ipcRenderer.invoke("add-phone-start"),

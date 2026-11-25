@@ -21,9 +21,9 @@ function fixtureFrame(channel: number, kind: number, data: Buffer) {
   return Buffer.concat([header, data]);
 }
 
-export async function startCore(root: string, name: string) {
+/** `socketPath` 默认是 `<root>/core.sock`；要让桌面本机扫描发现时放到 `<XDG_RUNTIME_DIR>/herdr-core/` 下。 */
+export async function startCore(root: string, name: string, socketPath = join(root, "core.sock")) {
   mkdirSync(root, { mode: 0o700 });
-  const socketPath = join(root, "core.sock");
   const monitor = join(root, "probe.sock");
   const env = {
     PATH: process.env.PATH,

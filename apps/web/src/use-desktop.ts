@@ -4,7 +4,9 @@ import { useEffect } from "react";
 import {
   addPhoneCodeSchema,
   addPhoneStatusSchema,
+  coreSelectOutcomeSchema,
   desktopAccountSchema,
+  desktopCoreSchema,
   desktopEnvironmentsSchema,
   desktopWorkbench,
   deviceActionResultSchema,
@@ -170,4 +172,37 @@ export function useAddPhoneStatus(attempt: number, enabled: boolean) {
 /** 关掉对话框：作废还没被兑换的码。 */
 export function stopAddPhone(): void {
   void desktopWorkbench?.addPhone.stop();
+}
+
+const coreKey = ["desktop-core"] as const;
+
+async function readCore() {
+  const core = desktopCoreSchema.safeParse(await desktopWorkbench?.core.state());
+  if (!core.success) throw new Error("Invalid desktop core state.");
+  return core.data;
+}
+
+/** 当前 core 来源与本机候选（「更改」「换一个 socket」用）。 */
+export function useDesktopCore() {
+  return useQuery({
+    queryKey: coreKey,
+    queryFn: readCore,
+    enabled: Boolean(desktopWorkbench),
+    retry: false,
+  });
+}
+
+async function selectCore(socket: string) {
+  const outcome = coreSelectOutcomeSchema.safeParse(await desktopWorkbench?.core.select(socket));
+  if (!outcome.success) throw new Error("Invalid core selection reply.");
+  return outcome.data;
+}
+
+/** 保存 core 选择；成功后主进程重新载入工作台，失败或被拒时重读候选。 */
+export function useSelectCore() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: selectCore,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: coreKey }),
+  });
 }

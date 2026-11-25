@@ -96,7 +96,21 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       })),
     ).toEqual({
       require: "undefined",
-      bridge: ["discover", "account", "signIn", "cancelSignIn", "onAccountChange"],
+      bridge: [
+        "discover",
+        "account",
+        "signIn",
+        "cancelSignIn",
+        "signOut",
+        "environments",
+        "devices",
+        "core",
+        "addPhone",
+        "loginItem",
+        "onLoginItemChange",
+        "onDevicesChange",
+        "onAccountChange",
+      ],
     });
     // 没有配置账号服务：只在本机使用，不显示登录入口。
     await expect(page.getByRole("region", { name: "账号" })).toHaveCount(0);
