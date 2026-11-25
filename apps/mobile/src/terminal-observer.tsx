@@ -36,6 +36,7 @@ import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import type { TerminalLink } from "./terminal-link.ts";
+import { viewportSize } from "./terminal-viewport.ts";
 import {
   Button,
   Callout,
@@ -99,20 +100,6 @@ const statusLabels = {
 
 function fitsGrid(current: TerminalGrid | undefined, grid: TerminalGrid) {
   return current?.cols === grid.cols && current.rows === grid.rows;
-}
-
-function viewportSize(grid: TerminalGrid, metrics: GridMetrics) {
-  // 额外留半个物理像素的舍入余量，保证最后一列和最后一行完整。
-  const width = grid.cols * metrics.cellWidth + metrics.pixel / 2;
-  const height = grid.rows * metrics.cellHeight + metrics.pixel / 2;
-  if (
-    width / metrics.pixel > 8192 ||
-    height / metrics.pixel > 8192 ||
-    (width * height) / (metrics.pixel * metrics.pixel) > 40_000_000
-  ) {
-    throw new Error("终端尺寸超出设备的渲染范围。");
-  }
-  return { width, height };
 }
 
 export function TerminalObserver({
