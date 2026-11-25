@@ -37,23 +37,41 @@
 
 `Agent` 不是实体，是 `Terminal` 的角色：前台程序通过 OSC 7501 上报过状态。判断依据是 core 的 `reported` 字段，不是客户端推断。
 
+Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影），各端不得自行映射：
+
+| core `status.state`  | Inbox 分组 | 颜色 | 说明                                                      |
+| -------------------- | ---------- | ---- | --------------------------------------------------------- |
+| `blocked`            | 等你处理   | 琥珀 | 一次请求；`kind` 为 permission / question / auth          |
+| `error`              | 等你处理   | 琥珀 | 需要人看原因；不是请求，不发可答复的提醒                  |
+| `working`            | 进行中     | 蓝   | 蓝色只用于此                                              |
+| `done`               | 已完成     | 绿   | 默认折叠成计数                                            |
+| `idle`               | 空闲       | 灰   | 与已完成合在折叠行里计数                                  |
+| `null` 且 `reported` | 空闲       | 灰   | 程序退出或回到 shell 后 core 清空状态，仍是 Agent         |
+| 未 `reported`        | 不进 Inbox | —    | 普通终端；只在 Spaces 出现。整个环境都没有 Agent 时见降级 |
+
+**请求的身份**是 `(coreId, address, created_ms, turn, status_ms)`。core 只在状态词变化时更新 `status_ms`，同一段 blocked 内换问题（`msg` 变）不改 `status_ms` 也不改 `turn`，此时 Sigo 无法区分新旧请求，按同一请求处理；要可靠区分需 core 给请求编号（见 [ADR-0007](./adr/0007-agent-status-inbox.md)）。
+
+**降级**：环境里没有任何 `reported` 终端时，Inbox 不伪造状态，显示「这台电脑的终端还没有上报 agent 状态」并列出 live 终端供直接打开。
+
 ---
 
 ## 1. 权威源事实（读源码得出）
 
 ### herdr-core
 
-| 概念               | 事实                                                                                      | 建模含义                                 |
-| ------------------ | ----------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Core / CoreSession | 一进程一状态；`HC_SESSION` 可同机多套                                                     | Environment 下可有多个 CoreSession       |
-| Terminal           | `state` 仅 `live` / `finished`；`reason` 8 种枚举                                         | 状态机归 core                            |
-| Kept               | `keep` 丢失后仍 `live`，`foreground=null`，attach/send `unavailable` 直到 `restarted`     | 需要 `Capabilities`，不能拿 state 当开关 |
-| Status             | 根记录 + ≤256 子记录；`clear` 连带子记录；根离开 `working` 时 `turn+1`；`reported` 不回落 | 客户端禁止推导                           |
-| Parent/children    | `parent` 启动固定；`notify`/`die_with_parent`/`rm`/`news`/`seen`/`noted` 全在 core        | 父子是 core 关系                         |
-| Viewer             | observe/active；最后 active 定尺寸；credit 256 KiB；落后 4 MiB 重绘；能力协商             | 瞬态协议会话                             |
-| Machine            | core 对另一个 core 的链接，地址 `box/t7`                                                  | 不是我们的 Environment                   |
-| Document           | 任意 JSON ≤1 MiB，version CAS；`herdr-app` 存布局                                         | 布局是客户端共享文档                     |
-| Template           | command / ready / submit / stop / paste_gap_ms                                            | 启动策略                                 |
+| 概念                       | 事实                                                                                                                                                                             | 建模含义                                        |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Core / CoreSession         | 一进程一状态；`HC_SESSION` 可同机多套                                                                                                                                            | Environment 下可有多个 CoreSession              |
+| Terminal                   | `state` 仅 `live` / `finished`；`reason` 8 种枚举                                                                                                                                | 状态机归 core                                   |
+| Kept                       | `keep` 丢失后仍 `live`，`foreground=null`，attach/send `unavailable` 直到 `restarted`                                                                                            | 需要 `Capabilities`，不能拿 state 当开关        |
+| Status                     | 根记录 + ≤256 子记录；`clear` 连带子记录；根离开 `working` 时 `turn+1`；`reported` 不回落                                                                                        | 客户端禁止推导                                  |
+| Status 字段（0.1.22 实测） | `state` 五值；`kind`（仅 blocked）、`progress`、`app`、`msg`、`title`；`msg`/`title` 在线上是 base64，解不开整条丢弃；`status_ms` 只随状态词变；事件流 `status` 不带 `status_ms` | `msg` 是请求的问题文本，`title` 优先于终端名    |
+| 处理者                     | core 不记录谁输入、谁答复；只有「最后 active 的 viewer 定尺寸」                                                                                                                  | 「已答复 · 某设备」只能来自 Sigo 自己的接管记录 |
+| Parent/children            | `parent` 启动固定；`notify`/`die_with_parent`/`rm`/`news`/`seen`/`noted` 全在 core                                                                                               | 父子是 core 关系                                |
+| Viewer                     | observe/active；最后 active 定尺寸；credit 256 KiB；落后 4 MiB 重绘；能力协商                                                                                                    | 瞬态协议会话                                    |
+| Machine                    | core 对另一个 core 的链接，地址 `box/t7`                                                                                                                                         | 不是我们的 Environment                          |
+| Document                   | 任意 JSON ≤1 MiB，version CAS；`herdr-app` 存布局                                                                                                                                | 布局是客户端共享文档                            |
+| Template                   | command / ready / submit / stop / paste_gap_ms                                                                                                                                   | 启动策略                                        |
 
 ### t3code
 
@@ -80,6 +98,8 @@
 > `PresenceSnapshot` 是读模型，不是 context：环境是唯一发布者，云只存密文。字段仅元数据（environmentId、terminalAddress、state、kind、title、turn、reported、updatedAt），**永不含终端字节**。
 
 > 首版由 Companion 运行 Notifications 上下文并保存设备登记与投递记录，Expo 负责转交加密提醒。待处理列表和点开时的核验直接读取环境。后台提醒使用定期快照，云端 PresenceSnapshot 与 core 事件投影仍是目标。Access 先撤销设备信任，Companion 清理登记，并在重启后核对遗留登记。
+
+> 目标形态（[ADR-0007](./adr/0007-agent-status-inbox.md)）：Inbox 标记、投递去重和请求核对留在环境；推送发送移到服务的 notifications 网关，网关只保存推送 token 并转发密封内容，实时活动由官方网关直连 APNs。自建服务凭官方网关为每个「App 安装 × 环境」签发的推送凭据经官方网关转发。
 
 ### 环境侧 · `apps/companion`（一个 Node 进程，两个 context）
 
@@ -122,6 +142,10 @@
 | Environment 身份与路由                                                           | 环境           | 拥有         |
 | CoreSession / Machine 目录                                                       | herdr-core     | 只读目录     |
 | Terminal / Status / Turn / Parent                                                | herdr-core     | 只投影       |
+| Inbox 分组、请求是否过期                                                         | herdr-core     | 只投影       |
+| InboxMark（已读、稍后提醒、静音）                                                | 环境           | 拥有         |
+| 接管记录（哪台受信设备何时经 Sigo 接管、输入）                                   | 环境           | 拥有（有界） |
+| 桌面焦点（接力用：最后查看的终端、是否离开）                                     | 环境           | 拥有（瞬态） |
 | 终端字节与屏幕                                                                   | herdr-core     | 只转发       |
 | spaces / tabs / panes                                                            | 客户端共享文档 | 拥有（CAS）  |
 
