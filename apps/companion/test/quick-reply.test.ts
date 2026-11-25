@@ -185,6 +185,21 @@ test("按键白名单与单行文本之外的输入都被拒绝", () => {
     { kind: "text", text: "\u001b[A" },
     { kind: "text", text: "\u0003" },
     { kind: "text", text: "\u007f" },
+    // C1：U+009B 是单字节 CSI，U+0085 是 NEL。
+    { kind: "text", text: "a\u009b2J" },
+    { kind: "text", text: "a\u0085b" },
+    { kind: "text", text: "\u0080" },
+    { kind: "text", text: "\u009f" },
+    // 行 / 段分隔符。
+    { kind: "text", text: "a\u2028b" },
+    { kind: "text", text: "a\u2029b" },
+    // bidi 控制符：嵌入、覆盖、隔离与方向标记。
+    { kind: "text", text: "a\u202eb" },
+    { kind: "text", text: "a\u202ab" },
+    { kind: "text", text: "a\u2066b" },
+    { kind: "text", text: "a\u2069b" },
+    { kind: "text", text: "a\u200fb" },
+    { kind: "text", text: "a\u061cb" },
     { kind: "text", text: "a".repeat(1001) },
     { kind: "data", data: "MQ==" },
   ])
@@ -192,9 +207,8 @@ test("按键白名单与单行文本之外的输入都被拒绝", () => {
       input,
       accepted: false,
     });
-  expect(
-    quickReplyInputSchema.safeParse({ kind: "text", text: "先等我在 Android 上测完" }).success,
-  ).toBe(true);
+  for (const text of ["先等我在 Android 上测完", "café ½ — “引号” 😀", "\u00a0不换行空格"])
+    expect(quickReplyInputSchema.safeParse({ kind: "text", text }).success).toBe(true);
 });
 
 const COMPUTER = { kind: "computer" } as const;

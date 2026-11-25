@@ -22,7 +22,11 @@ export const QUICK_REPLY_KEYS = [
 ] as const;
 export type QuickReplyKey = (typeof QUICK_REPLY_KEYS)[number];
 
-/** 文本按粘贴加回车发送；只收单行可见文字，控制字符（含换行、Esc）一律拒绝，不能借文本夹带按键。 */
+/**
+ * 文本按粘贴加回车发送；只收单行可见文字，控制字符一律拒绝，不能借文本夹带按键：
+ * C0（含换行、Esc）、DEL、C1（含 U+009B CSI）、行 / 段分隔符 U+2028 / U+2029，
+ * 以及会让终端里看到的文字与实际发送的不一致的 bidi 控制符。
+ */
 export const MAX_QUICK_REPLY_TEXT = 1000;
 
 export type QuickReplyInput = { kind: "key"; key: QuickReplyKey } | { kind: "text"; text: string };
@@ -35,8 +39,8 @@ export const quickReplyInputSchema: z.ZodType<QuickReplyInput> = z.discriminated
       .string()
       .min(1)
       .max(MAX_QUICK_REPLY_TEXT)
-      // oxlint-disable-next-line no-control-regex -- 正是要拒绝 C0 控制字符与 DEL
-      .regex(/^[^\u0000-\u001f\u007f]+$/)
+      // oxlint-disable-next-line no-control-regex -- 正是要拒绝 C0 / C1 控制字符、DEL、行分隔符与 bidi 控制符
+      .regex(/^[^\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+$/)
       .refine((text) => text.trim().length > 0),
   }),
 ]);
