@@ -21,7 +21,12 @@ import type { CoreSessions } from "@sigo/environment/server";
 import { layoutEditSchema, layoutTargetSchema } from "@sigo/layout/contract";
 import { editLayout, readLayout } from "@sigo/layout/server";
 import { inboxTargetSchema, pushRegistrationSchema } from "@sigo/notifications/contract";
-import type { InboxMarks, InboxSource, Notifications } from "@sigo/notifications/server";
+import {
+  resolveAlert,
+  type InboxMarks,
+  type InboxSource,
+  type Notifications,
+} from "@sigo/notifications/server";
 import {
   diffInbox,
   inboxMarkRequestSchema,
@@ -270,7 +275,10 @@ export async function handleApi(
             : target.data.terminal;
       if (!pending) return reject(response, 404, "delivery_unavailable");
       const result = await readInbox(coreSessions, environmentId).then(
-        (inbox) => inbox.resolve(pending),
+        (inbox) =>
+          deliveryId
+            ? resolveAlert(pending, (target) => inbox.resolve(target))
+            : inbox.resolve(pending),
         () => ({ status: "core_unavailable" }) as const,
       );
       if (!access.hasSession(session)) return reject(response, 401, "session_required");

@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import {
   MAX_SEALED_PUSH_LENGTH,
@@ -11,7 +12,12 @@ import {
   pushContentSchema,
   type PushContent,
 } from "@sigo/notifications/contract";
-import { fitPushContent, Notifications, type InboxSource } from "@sigo/notifications/server";
+import {
+  fitPushContent,
+  Notifications,
+  resolveAlert,
+  type InboxSource,
+} from "@sigo/notifications/server";
 import {
   NO_INBOX_MARK,
   type InboxEntry,
@@ -369,4 +375,103 @@ test("稍后提醒到点后补推一次；同一次到点不重复，请求已�
   set([entry("t15", { state: "working", group: "active", turn: 2 })]);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(expo.raw).toHaveLength(2);
+});
+
+test("点开出错 / 已完成提醒：终端仍在就进终端，不记已处理；终端没了照实返回", async () => {
+  const { expo, key, set, notifications } = await startPush();
+  set([entry("t16", { group: "attention", state: "error", message: "构建失败" })]);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  const { deliveryId } = open(key, expo.messages()[0]!.data);
+  const target = notifications.open("phone", deliveryId);
+  expect(target).toEqual(reference("t16"));
+  // 终端已不再 blocked（核对器给 handled），出错提醒照样进终端。
+  const handled = (): InboxResolution => ({ status: "handled" });
+  const resolution = resolveAlert(target!, handled);
+  expect(resolution).toEqual({ status: "current", reference: reference("t16") });
+  expect(notifications.recordRead("phone", deliveryId, { status: "handled" })).toMatchObject({
+    readAt: expect.any(Number),
+    handledAt: null,
+  });
+  expect(resolveAlert(target!, () => ({ status: "terminal_unavailable" }))).toEqual({
+    status: "terminal_unavailable",
+  });
+});
+
+test("点开等你处理提醒：请求已被处理照实返回 handled 并记处理时间", async () => {
+  const { expo, key, set, notifications } = await startPush();
+  set([blocked("t17", "要继续吗？")]);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  const { deliveryId } = open(key, expo.messages()[0]!.data);
+  const target = notifications.open("phone", deliveryId)!;
+  expect(resolveAlert(target, () => ({ status: "handled" }))).toEqual({ status: "handled" });
+  expect(notifications.recordRead("phone", deliveryId, { status: "handled" })).toMatchObject({
+    handledAt: expect.any(Number),
+  });
+});
+
+test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之后的出错 / 已完成", async () => {
+  const expo = await fakeExpo();
+  const directory = mkdtempSync(join(tmpdir(), "sigo-push-legacy-"));
+  // 迁移前的表结构：没有 platform / registered_at / alert。
+  const legacy = new DatabaseSync(join(directory, "notifications.sqlite"));
+  legacy.exec(`
+    CREATE TABLE registrations (
+      device TEXT PRIMARY KEY, registration TEXT NOT NULL, key TEXT NOT NULL, token TEXT NOT NULL
+    );
+    CREATE TABLE deliveries (
+      id TEXT PRIMARY KEY, device TEXT NOT NULL REFERENCES registrations(device) ON DELETE CASCADE,
+      request_key TEXT NOT NULL, request TEXT NOT NULL, state TEXT NOT NULL,
+      ticket TEXT, receipt_due INTEGER, sent_to TEXT NOT NULL, sent_at INTEGER NOT NULL,
+      read_at INTEGER, handled_at INTEGER,
+      UNIQUE (device, request_key)
+    );
+  `);
+  const key = randomBytes(32);
+  const registration = randomUUID();
+  legacy
+    .prepare("INSERT INTO registrations VALUES (?, ?, ?, ?)")
+    .run("phone", registration, key.toString("base64"), "ExpoPushToken[phone]");
+  legacy.close();
+  const migratedAt = Date.now();
+  const notifications = new Notifications(directory, expo.origin);
+  const { source, set } = projection();
+  const shutdown = new AbortController();
+  const running = notifications.run(
+    source,
+    () => ["phone"],
+    { viewing: () => false, tail: async () => [] },
+    shutdown.signal,
+  );
+  cleanup.push(async () => {
+    shutdown.abort();
+    await running;
+    notifications.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  // 升级前就在的出错、升级后才出的错：旧登记不知道平台，什么都不推。
+  const before = migratedAt - 60_000;
+  const after = Date.now() + 1;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  set([
+    entry("t18", { group: "attention", state: "error", since: before }),
+    entry("t20", { group: "done", state: "done", since: after }),
+    blocked("t19", "旧登记上的问题"),
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(0);
+  // 重新登记（平台变 android）：登记时间仍是迁移时刻，
+  // 迁移之前的出错不补推，迁移之后的已完成和等你处理照常推。
+  notifications.register("phone", {
+    registration,
+    encryptionKey: key.toString("base64"),
+    token: "ExpoPushToken[phone]",
+    platform: "android",
+  });
+  await expect.poll(() => expo.raw.length).toBe(2);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(2);
+  const messages = expo.messages();
+  // Android 形状：只有 data。
+  expect(messages.map(({ title }) => title)).toEqual([undefined, undefined]);
+  expect(messages.map(({ data }) => open(key, data).state).sort()).toEqual(["blocked", "done"]);
 });

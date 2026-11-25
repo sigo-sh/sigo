@@ -115,6 +115,19 @@ function baseAlert(entry: InboxEntry): Alert | undefined {
   }
 }
 
+/**
+ * 点开提醒时的核对：blocked 核对请求是否仍有效；出错 / 已完成没有可「处理」的请求，
+ * 终端还 live 就是当前的，直接进终端。
+ */
+export function resolveAlert(
+  target: InboxRequest | TerminalReference,
+  resolve: (target: InboxRequest | TerminalReference) => InboxResolution,
+): InboxResolution {
+  const resolution = resolve(target);
+  if ("reference" in target || resolution.status !== "handled") return resolution;
+  return { status: "current", reference: target };
+}
+
 /** 稍后提醒到点后补推的那一条：去重键带上到点时间，每台设备只补一次。 */
 function reminderKey(key: string, remindedAt: number) {
   return JSON.stringify([key, "remind", remindedAt]);
@@ -254,16 +267,21 @@ export class Notifications {
         UNIQUE (device, request_key)
       );
     `);
-    // SIGO-76 新增的列：登记平台与时间、投递的提醒状态。旧行按 iOS / blocked 补齐。
-    this.#addColumn("registrations", "platform", "TEXT NOT NULL DEFAULT 'ios'");
-    this.#addColumn("registrations", "registered_at", "INTEGER NOT NULL DEFAULT 0");
+    // SIGO-76 新增的列：登记平台与时间、投递的提醒状态。
+    // 旧登记不知道平台：记为 unknown，不再推送，直到手机重新登记；
+    // 登记时间按迁移时刻补齐，升级前就有的出错 / 已完成不补推；旧投递都是 blocked。
+    this.#addColumn("registrations", "platform", "TEXT NOT NULL DEFAULT 'unknown'");
+    if (this.#addColumn("registrations", "registered_at", "INTEGER NOT NULL DEFAULT 0"))
+      this.#db.prepare("UPDATE registrations SET registered_at = ?").run(Date.now());
     this.#addColumn("deliveries", "alert", "TEXT NOT NULL DEFAULT 'blocked'");
   }
 
-  #addColumn(table: string, column: string, definition: string) {
+  /** 列不存在时补上，返回是否新加了列。 */
+  #addColumn(table: string, column: string, definition: string): boolean {
     const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all();
-    if (columns.some(({ name }) => name === column)) return;
+    if (columns.some(({ name }) => name === column)) return false;
     this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    return true;
   }
 
   register(device: string, registration: PushRegistration): void {
@@ -292,7 +310,7 @@ export class Notifications {
     this.#db.prepare("DELETE FROM registrations WHERE device = ?").run(device);
   }
 
-  /** 提醒对应的核对对象：blocked 是请求身份，出错和已完成是终端。 */
+  /** 提醒对应的核对对象：blocked 是请求身份，出错和已完成是终端；核对用 {@link resolveAlert}。 */
   open(device: string, deliveryId: string): InboxRequest | TerminalReference | undefined {
     const stored = this.#db
       .prepare("SELECT request FROM deliveries WHERE id = ? AND device = ?")
@@ -318,7 +336,8 @@ export class Notifications {
       .prepare(
         `
       UPDATE deliveries
-      SET read_at = COALESCE(read_at, ?), handled_at = COALESCE(handled_at, ?)
+      SET read_at = COALESCE(read_at, ?),
+        handled_at = CASE WHEN alert = 'blocked' THEN COALESCE(handled_at, ?) ELSE handled_at END
       WHERE id = ? AND device = ?
     `,
       )
@@ -433,7 +452,7 @@ export class Notifications {
     const recipients = this.#db
       .prepare(
         `SELECT device, registration, key AS encryptionKey, token, platform, registered_at AS registeredAt
-         FROM registrations WHERE token <> ''`,
+         FROM registrations WHERE token <> '' AND platform IN ('ios', 'android')`,
       )
       .all()
       .map((row) => recipientSchema.parse(row))
