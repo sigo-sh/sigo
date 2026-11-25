@@ -1,6 +1,12 @@
 export { loadEnvironmentId } from "./infrastructure/environment-identity.ts";
 export { CoreSessions } from "./infrastructure/core-sessions.ts";
-export type { CoreDocuments, CoreGrid, CoreSession } from "./infrastructure/core-sessions.ts";
+export type {
+  CoreDocuments,
+  CoreFeed,
+  CoreGrid,
+  CoreSession,
+  CoreSubscriptionMessage,
+} from "./infrastructure/core-sessions.ts";
 export { runRelayConnector } from "./infrastructure/relay-connector.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
 export { scanLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";

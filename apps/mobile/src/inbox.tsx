@@ -1,10 +1,16 @@
 import type { InboxTarget } from "@sigo/notifications/contract";
-import { type TerminalInbox, type TerminalReference } from "@sigo/terminals/contract";
+import type {
+  InboxEntry,
+  InboxGroup,
+  TerminalInbox,
+  TerminalReference,
+} from "@sigo/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
 
 import { refusalMessages } from "./account/computer-screen.tsx";
-import { EnvironmentError, listInbox, openInboxItem } from "./environment-api.ts";
+import { EnvironmentError, openInboxItem, subscribeInbox } from "./environment-api.ts";
+import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused } from "./environment/join.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
@@ -15,13 +21,13 @@ import {
   Card,
   EmptyState,
   Inset,
-  LoadingPanel,
   RetryRow,
   Row,
   Screen,
   SectionTitle,
   SkeletonList,
   Tag,
+  type TagTone,
 } from "./ui/index.ts";
 
 const messages = {
@@ -31,6 +37,60 @@ const messages = {
   terminal_unavailable: "原终端已结束或失效。",
   core_unavailable: "暂时无法连接此 core，请重试。",
 };
+
+const groups: Record<InboxGroup, { label: string; tone: TagTone }> = {
+  attention: { label: "等你处理", tone: "warning" },
+  active: { label: "进行中", tone: "info" },
+  done: { label: "已完成", tone: "success" },
+  idle: { label: "空闲", tone: "neutral" },
+};
+
+/** 流断开后自动重新订阅的间隔。 */
+const RESUBSCRIBE_MS = 3000;
+
+interface FollowHandlers {
+  navigate: (reference: TerminalReference) => void;
+  update: (inbox: TerminalInbox) => void;
+  notice: (notice: string, failed: boolean) => void;
+}
+
+function failureNotice(error: unknown) {
+  return error instanceof AccessRefused
+    ? refusalMessages[error.reason]
+    : error instanceof EnvironmentError && error.status === 404
+      ? "此提醒已失效。"
+      : "暂时无法读取待处理事项，正在重新连接。";
+}
+
+/** 先核对要打开的请求，再订阅 Inbox 流；流结束或失败时返回 true 表示应重新订阅。 */
+async function followInbox(
+  connection: EnvironmentConnection,
+  target: InboxTarget | undefined,
+  signal: AbortSignal,
+  { navigate, update, notice }: FollowHandlers,
+): Promise<boolean> {
+  try {
+    if (target) {
+      const result = await openInboxItem(connection, target, signal);
+      if (signal.aborted) return false;
+      if (result.status === "current") {
+        navigate(result.reference);
+        return false;
+      }
+      notice(messages[result.status], false);
+    }
+    for await (const inbox of subscribeInbox(connection, signal)) {
+      if (signal.aborted) return false;
+      update(inbox);
+    }
+    if (!signal.aborted) notice("与这台电脑的连接已断开，正在重新连接。", true);
+  } catch (error) {
+    if (signal.aborted) return false;
+    notice(failureNotice(error), true);
+    if (error instanceof AccessRefused) return false;
+  }
+  return !signal.aborted;
+}
 
 export function InboxScreen({
   service,
@@ -46,11 +106,9 @@ export function InboxScreen({
   openTerminal: (reference: TerminalReference) => void;
 }) {
   const [target, setTarget] = useState(initialTarget);
-  const [entries, setEntries] = useState<TerminalInbox["entries"]>();
-  const [notice, setNotice] = useState("");
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [inbox, setInbox] = useState<TerminalInbox>();
+  const [status, setStatus] = useState({ notice: "", failed: false });
   const [pushNotice, setPushNotice] = useState("");
-  const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [registration, setRegistration] = useState<AbortController>();
   const navigate = useEffectEvent(openTerminal);
@@ -60,40 +118,21 @@ export function InboxScreen({
     if (!active || registration) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const connection = relayConnectionFor(service, environmentId);
-    async function load() {
-      setLoading(true);
-      setNotice("");
-      setLoadFailed(false);
-      try {
-        if (target) {
-          const result = await openInboxItem(connection, target, signal);
-          if (signal.aborted) return;
-          if (result.status === "current") {
-            navigate(result.reference);
-            return;
-          }
-          setNotice(messages[result.status]);
-          if (result.status === "core_unavailable") return;
-        }
-        const inbox = await listInbox(connection, signal);
-        if (!signal.aborted) setEntries(inbox);
-      } catch (error) {
-        if (signal.aborted) return;
-        setLoadFailed(true);
-        setNotice(
-          error instanceof AccessRefused
-            ? refusalMessages[error.reason]
-            : error instanceof EnvironmentError && error.status === 404
-              ? "此提醒已失效。"
-              : "暂时无法读取待处理事项，请重试。",
-        );
-      } finally {
-        if (!signal.aborted) setLoading(false);
-      }
-    }
-    void load();
-    return () => controller.abort();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    void followInbox(relayConnectionFor(service, environmentId), target, signal, {
+      navigate,
+      update(next) {
+        setInbox(next);
+        setStatus((current) => (current.failed ? { notice: "", failed: false } : current));
+      },
+      notice: (notice, failed) => setStatus({ notice, failed }),
+    }).then((again) => {
+      if (again) retry = setTimeout(() => setAttempt((value) => value + 1), RESUBSCRIBE_MS);
+    });
+    return () => {
+      controller.abort();
+      clearTimeout(retry);
+    };
   }, [active, attempt, environmentId, registration, service, target]);
 
   useEffect(() => () => registration?.abort(), [registration]);
@@ -114,12 +153,19 @@ export function InboxScreen({
     }
   }
 
-  function reload() {
-    if (!target || !entries) setAttempt((value) => value + 1);
-    else setTarget(undefined);
+  /** blocked 条目先核对请求再进终端；其余条目直接打开终端。 */
+  function open(entry: InboxEntry) {
+    if (entry.state !== "blocked") return openTerminal(entry.reference);
+    setStatus({ notice: "", failed: false });
+    const opening: InboxTarget = entry.request
+      ? { request: entry.request }
+      : { terminal: entry.reference };
+    if (JSON.stringify(target) === JSON.stringify(opening)) setAttempt((value) => value + 1);
+    else setTarget(opening);
   }
 
-  const busy = loading || !!registration || !active;
+  const busy = !!registration || !active;
+  const { notice, failed } = status;
   return (
     <Screen surface="plain">
       <ScrollView contentContainerStyle={styles.content}>
@@ -134,15 +180,11 @@ export function InboxScreen({
             }
           />
           {notice && (
-            <Callout
-              tone={loadFailed ? "destructive" : "info"}
-              alert={loadFailed}
-              testID="inbox-notice"
-            >
+            <Callout tone={failed ? "destructive" : "info"} alert={failed} testID="inbox-notice">
               {notice}
             </Callout>
           )}
-          {loading && !entries && (
+          {!inbox && !failed && (
             <SkeletonList
               count={3}
               accessibilityLabel={target ? "正在核实请求" : "正在读取待处理事项"}
@@ -150,64 +192,43 @@ export function InboxScreen({
               className="gap-3"
             />
           )}
-          {loading && !!entries && (
-            <LoadingPanel label={target ? "正在核实请求…" : "正在读取待处理事项…"} />
-          )}
-          {entries?.length === 0 && (
+          {inbox?.fallback && (
             <EmptyState
               icon="file-tray-outline"
-              title="当前没有待处理事项"
-              text="新的接管请求会出现在这里。"
+              title="这台电脑的终端还没有上报 agent 状态"
+              text={
+                inbox.fallback.length ? "可以直接打开下面的终端查看。" : "现在也没有运行中的终端。"
+              }
               testID="inbox-empty"
             />
           )}
-          {entries?.map((entry) => {
-            const opening =
-              "request" in entry ? { request: entry.request } : { terminal: entry.terminal };
-            const reference = "request" in opening ? opening.request.reference : opening.terminal;
-            const id = JSON.stringify(opening);
-            return (
-              <Card key={id} className="gap-2" pad="md">
-                <Row
-                  size="sm"
-                  label="终端"
-                  mono={false}
-                  value={
-                    <Text selectable style={{ color: colors.mutedForeground }}>
-                      {reference.address}
-                    </Text>
-                  }
-                  trailing={
-                    <Tag tone={"request" in opening ? "info" : "warning"}>
-                      {"request" in opening ? "可核对请求" : "身份未知"}
-                    </Tag>
-                  }
-                />
-                {"terminal" in opening && (
-                  <Text style={{ color: colors.warning }}>请求身份无法核对，可打开终端确认。</Text>
-                )}
-                <Button
-                  variant="secondary"
-                  size="regular"
-                  full
-                  accessibilityLabel={`查看待处理事项 ${entry.title}`}
-                  disabled={busy}
-                  onPress={() => {
-                    if (JSON.stringify(target) === id) setAttempt((value) => value + 1);
-                    else setTarget(opening);
-                  }}
-                >
-                  {entry.title}
-                </Button>
-              </Card>
-            );
-          })}
-          <Button variant="secondary" size="regular" full disabled={busy} onPress={reload}>
-            刷新待处理事项
-          </Button>
-          {loadFailed && (
+          {inbox?.fallback?.map(({ reference, title }) => (
+            <Button
+              key={reference.address + reference.coreId}
+              variant="secondary"
+              size="regular"
+              full
+              accessibilityLabel={`打开终端 ${title}`}
+              disabled={busy}
+              onPress={() => openTerminal(reference)}
+            >
+              {title}
+            </Button>
+          ))}
+          {inbox?.entries.map((entry) => (
+            <InboxCard
+              key={entry.reference.address + entry.reference.coreId}
+              entry={entry}
+              disabled={busy}
+              onOpen={() => open(entry)}
+            />
+          ))}
+          {failed && (
             <RetryRow
-              onRetry={reload}
+              onRetry={() => {
+                setStatus({ notice: "", failed: false });
+                setAttempt((value) => value + 1);
+              }}
               isRetrying={busy}
               accessibilityLabel="重试读取待处理事项"
               testID="inbox-retry"
@@ -218,7 +239,7 @@ export function InboxScreen({
             size="regular"
             full
             loading={!!registration}
-            disabled={busy || !entries}
+            disabled={busy || !inbox}
             onPress={() => void register()}
           >
             登记加密提醒
@@ -231,6 +252,56 @@ export function InboxScreen({
         </Inset>
       </ScrollView>
     </Screen>
+  );
+}
+
+function InboxCard({
+  entry,
+  disabled,
+  onOpen,
+}: {
+  entry: InboxEntry;
+  disabled: boolean;
+  onOpen: () => void;
+}) {
+  const colors = useThemeColors();
+  const group = groups[entry.group];
+  const detail = [
+    entry.state === "error" ? "出错" : entry.kind,
+    entry.progress === null ? undefined : `${entry.progress}%`,
+    entry.parent && `来自 ${entry.parent.address}`,
+  ].filter(Boolean);
+  return (
+    <Card className="gap-2" pad="md" testID={`inbox-entry-${entry.reference.address}`}>
+      <Row
+        size="sm"
+        label="终端"
+        mono={false}
+        value={
+          <Text selectable style={{ color: colors.mutedForeground }}>
+            {entry.reference.address}
+          </Text>
+        }
+        trailing={<Tag tone={group.tone}>{group.label}</Tag>}
+      />
+      {entry.message && <Text style={{ color: colors.foreground }}>{entry.message}</Text>}
+      {detail.length > 0 && (
+        <Text style={{ color: colors.mutedForeground }}>{detail.join(" · ")}</Text>
+      )}
+      {entry.state === "blocked" && !entry.request && (
+        <Text style={{ color: colors.warning }}>请求身份无法核对，可打开终端确认。</Text>
+      )}
+      <Button
+        variant="secondary"
+        size="regular"
+        full
+        accessibilityLabel={`查看待处理事项 ${entry.title}`}
+        disabled={disabled}
+        onPress={onOpen}
+      >
+        {entry.title}
+      </Button>
+    </Card>
   );
 }
 

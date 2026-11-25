@@ -9,10 +9,12 @@ import {
   type PushRegistration,
 } from "@sigo/notifications/contract";
 import {
+  applyInboxEvent,
   controlReceiptSchema,
+  readInboxEvents,
   readTerminalEvents,
   terminalDirectorySchema,
-  terminalInboxSchema,
+  type TerminalInbox,
   type ControlReceipt,
   type ControlVersion,
   type TerminalCommand,
@@ -105,9 +107,22 @@ export async function decideApproval(
   await reply.discard();
 }
 
-export async function listInbox(environment: EnvironmentConnection, signal: AbortSignal) {
-  const reply = await postWithDevice(environment, "/api/inbox", "inbox", {}, signal);
-  return terminalInboxSchema.parse(await readJson(reply)).entries;
+/** 订阅这台电脑的 Inbox 流：每收到一帧交出更新后的完整 Inbox；流结束即返回。 */
+export async function* subscribeInbox(
+  environment: EnvironmentConnection,
+  signal: AbortSignal,
+): AsyncGenerator<TerminalInbox> {
+  const reply = await postWithDevice(environment, "/api/inbox/stream", "inbox", {}, signal);
+  async function* text() {
+    const decoder = new TextDecoder();
+    for await (const chunk of reply.chunks()) yield decoder.decode(chunk, { stream: true });
+    yield decoder.decode();
+  }
+  let inbox: TerminalInbox | undefined;
+  for await (const event of readInboxEvents(text())) {
+    inbox = applyInboxEvent(inbox, event);
+    yield inbox;
+  }
 }
 
 export async function openInboxItem(

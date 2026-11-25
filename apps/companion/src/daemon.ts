@@ -25,7 +25,7 @@ import {
 } from "@sigo/environment/server";
 import { Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
-import { readInbox, TerminalControl } from "@sigo/terminals/server";
+import { AgentProjection, TerminalControl } from "@sigo/terminals/server";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
@@ -188,6 +188,7 @@ async function runCompanion(
     options.pushAccessToken,
   );
   const terminalControl = new TerminalControl(coreSessions, environmentId);
+  const agents = new AgentProjection(coreSessions, environmentId);
   const pendingApi = new Set<Promise<void>>();
   const shutdown = new AbortController();
   // 打开着 core 流的请求；换 core 或停止时一起中止。
@@ -218,6 +219,7 @@ async function runCompanion(
         const handled = handleApi(request, response, {
           access,
           notifications,
+          agents,
           coreSessions,
           terminalControl,
           environmentId,
@@ -236,15 +238,12 @@ async function runCompanion(
       response.writeHead(404).end();
     },
   );
-  const notifying = notifications.run(
-    (signal) => readInbox(coreSessions, environmentId, signal),
-    () => access.trustedDeviceIds(),
-    shutdown.signal,
-  );
+  const projecting = agents.run(shutdown.signal);
+  const notifying = notifications.run(agents, () => access.trustedDeviceIds(), shutdown.signal);
   const closed = new Promise<void>((resolve) => {
     server.once("close", () => {
       // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
-      void Promise.allSettled([...pendingApi, notifying]).then(() => {
+      void Promise.allSettled([...pendingApi, notifying, projecting]).then(() => {
         notifications.close();
         access.close();
         lock.release();
@@ -329,7 +328,10 @@ async function runCompanion(
   return {
     port,
     refreshRelay,
-    switchCore: abortCoreStreams,
+    switchCore() {
+      abortCoreStreams();
+      agents.refresh();
+    },
     core: async (signal) => reportCores(await coreSource(), signal),
     devices,
     tickets,

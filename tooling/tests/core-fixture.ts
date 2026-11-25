@@ -149,6 +149,9 @@ export async function startCore(root: string, name: string, socketPath = join(ro
           framed = params.framed === true;
         } else if (method === "terminal.list") {
           reply({ terminals: [{ address: "t7", name, state: "live" }] });
+        } else if (method === "events.subscribe") {
+          // Companion 的 Agent 投影订阅：给快照后保持连接，夹具终端不上报状态，不再发事件。
+          reply({ channel: null, seq: 0, terminals: [{ address: "t7", name, state: "live" }] });
         } else if (method === "doc.get") {
           expect(params.name).toBe("herdr-app");
           reply(document);

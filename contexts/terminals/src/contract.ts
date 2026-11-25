@@ -1,19 +1,11 @@
 import { z } from "zod";
 
+import { referencePart, terminalReferenceSchema, type TerminalReference } from "./reference.ts";
+
+export { terminalReferenceSchema, type TerminalReference };
+export * from "./inbox.ts";
+
 export const MAX_TERMINAL_INPUT_BYTES = 2304;
-
-const referencePart = z.string().min(1).max(256);
-
-export const terminalReferenceSchema: z.ZodObject<{
-  environmentId: z.ZodString;
-  coreId: z.ZodString;
-  address: z.ZodString;
-}> = z.object({
-  environmentId: referencePart,
-  coreId: referencePart,
-  address: referencePart,
-});
-export type TerminalReference = z.infer<typeof terminalReferenceSchema>;
 
 export const terminalSchema: z.ZodObject<{
   address: z.ZodString;
@@ -278,96 +270,3 @@ export async function* readTerminalEvents(chunks: AsyncIterable<string>): AsyncG
   }
   if (pending) throw new Error("Incomplete terminal event.");
 }
-
-export const inboxRequestSchema: z.ZodObject<{
-  reference: z.ZodObject<{
-    environmentId: z.ZodString;
-    coreId: z.ZodString;
-    address: z.ZodString;
-  }>;
-  createdAt: z.ZodNumber;
-  turn: z.ZodNumber;
-  blockedAt: z.ZodNumber;
-}> = z.object({
-  reference: terminalReferenceSchema,
-  createdAt: z.number().int().nonnegative(),
-  turn: z.number().int().nonnegative(),
-  blockedAt: z.number().int().nonnegative(),
-});
-export type InboxRequest = z.infer<typeof inboxRequestSchema>;
-
-const inboxEntrySchema = z.union([
-  z.object({ request: inboxRequestSchema, title: z.string() }),
-  z.object({ terminal: terminalReferenceSchema, title: z.string() }),
-]);
-
-export const terminalInboxSchema: z.ZodObject<{
-  entries: z.ZodArray<
-    z.ZodUnion<
-      readonly [
-        z.ZodObject<{
-          request: z.ZodObject<{
-            reference: z.ZodObject<{
-              environmentId: z.ZodString;
-              coreId: z.ZodString;
-              address: z.ZodString;
-            }>;
-            createdAt: z.ZodNumber;
-            turn: z.ZodNumber;
-            blockedAt: z.ZodNumber;
-          }>;
-          title: z.ZodString;
-        }>,
-        z.ZodObject<{
-          terminal: z.ZodObject<{
-            environmentId: z.ZodString;
-            coreId: z.ZodString;
-            address: z.ZodString;
-          }>;
-          title: z.ZodString;
-        }>,
-      ]
-    >
-  >;
-}> = z.object({
-  entries: z.array(inboxEntrySchema),
-});
-export type TerminalInbox = z.infer<typeof terminalInboxSchema>;
-
-export const inboxResolutionSchema: z.ZodDiscriminatedUnion<
-  [
-    z.ZodObject<{
-      status: z.ZodLiteral<"current">;
-      reference: z.ZodObject<{
-        environmentId: z.ZodString;
-        coreId: z.ZodString;
-        address: z.ZodString;
-      }>;
-    }>,
-    z.ZodObject<{
-      status: z.ZodEnum<{
-        handled: "handled";
-        superseded: "superseded";
-        unverifiable: "unverifiable";
-        terminal_unavailable: "terminal_unavailable";
-        core_unavailable: "core_unavailable";
-      }>;
-    }>,
-  ],
-  "status"
-> = z.discriminatedUnion("status", [
-  z.object({
-    status: z.literal("current"),
-    reference: terminalReferenceSchema,
-  }),
-  z.object({
-    status: z.enum([
-      "handled",
-      "superseded",
-      "unverifiable",
-      "terminal_unavailable",
-      "core_unavailable",
-    ]),
-  }),
-]);
-export type InboxResolution = z.infer<typeof inboxResolutionSchema>;

@@ -1,10 +1,22 @@
 import {
   callCoreDocument,
   type Grid,
+  type CoreSubscriptionMessage,
   observeCore,
   openActiveCore,
   readCoreDirectory,
+  readCoreTerminal,
+  subscribeCore,
 } from "@sigo/hc-rpc";
+
+export type { CoreSubscriptionMessage };
+
+/** 一条到 core 的事实订阅：快照加增量，并可按地址补读单个终端（事件里缺的字段以它为准）。 */
+export interface CoreFeed {
+  readonly coreId: string;
+  readonly messages: AsyncGenerator<CoreSubscriptionMessage>;
+  terminal(address: string, signal: AbortSignal): Promise<unknown>;
+}
 
 /** PTY 尺寸，直接沿用 hc-rpc 的线上形状。 */
 export type CoreGrid = Grid;
@@ -37,6 +49,22 @@ export class CoreSessions {
       const configured = [...paths];
       this.#paths = () => configured;
     }
+  }
+
+  /** 这一刻配置的 socket（去重）；来源是函数时每次重新解析。 */
+  async sockets(): Promise<string[]> {
+    return [...new Set(await this.#paths())];
+  }
+
+  /** 订阅一个 socket 上 core 的事实变化。 */
+  async follow(path: string, signal: AbortSignal): Promise<CoreFeed> {
+    const { coreId, messages } = await subscribeCore(path, signal);
+    return {
+      coreId,
+      messages,
+      terminal: (address: string, signal: AbortSignal) =>
+        readCoreTerminal(path, coreId, address, signal),
+    };
   }
 
   async list(signal?: AbortSignal): Promise<CoreSession[]> {

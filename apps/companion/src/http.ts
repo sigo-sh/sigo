@@ -23,12 +23,14 @@ import { editLayout, readLayout } from "@sigo/layout/server";
 import { inboxTargetSchema, pushRegistrationSchema } from "@sigo/notifications/contract";
 import type { Notifications } from "@sigo/notifications/server";
 import {
+  diffInbox,
   takeControlSchema,
   terminalInputSchema,
   terminalReferenceSchema,
   type TerminalReference,
 } from "@sigo/terminals/contract";
 import {
+  type AgentProjection,
   listTerminals,
   observeTerminal,
   readInbox,
@@ -71,6 +73,8 @@ interface ApiOptions extends WorkbenchOptions {
   access: Access;
   origin: URL;
   notifications: Notifications;
+  /** 事件驱动的 Agent 投影：Inbox 列表与 Inbox 流都读它。 */
+  agents: AgentProjection;
   /** 换 core 时中止这条请求里打开着的 core 流（观察、接管、文档）；返回取消关注。 */
   watchCore: (controller: AbortController) => () => void;
 }
@@ -199,6 +203,7 @@ export async function handleApi(
       return send(response, 200, { revoked: true });
     }
     case "/api/inbox":
+    case "/api/inbox/stream":
     case "/api/inbox/open":
     case "/api/push/register": {
       if (!session || !access.hasSession(session)) return reject(response, 401, "session_required");
@@ -220,13 +225,22 @@ export async function handleApi(
         return send(response, 200, { registered: true });
       }
       if (request.url === "/api/inbox") {
-        try {
-          const { entries } = await readInbox(coreSessions, environmentId);
-          if (!access.hasSession(session)) return reject(response, 401, "session_required");
-          return send(response, 200, { entries });
-        } catch {
-          return reject(response, 503, "core_unavailable");
-        }
+        const projected = options.agents.current();
+        if (!projected) return reject(response, 503, "core_unavailable");
+        return send(response, 200, projected.inbox);
+      }
+      if (request.url === "/api/inbox/stream") {
+        return streamInbox(response, options.agents, {
+          active: () => access.hasSession(session),
+          watch(controller) {
+            const unwatchSession = access.watchAccessSession(session, controller);
+            const unwatchCore = options.watchCore(controller);
+            return () => {
+              unwatchSession();
+              unwatchCore();
+            };
+          },
+        });
       }
       const target = inboxTargetSchema.safeParse(body);
       if (!target.success) return reject(response, 400, "invalid_request");
@@ -459,4 +473,59 @@ async function streamTerminal(
     response.off("close", onClose);
     response.end();
   }
+}
+
+/** 单条 Inbox 流积压超过这个字节数就断开，客户端重连后从新快照开始。 */
+const MAX_INBOX_BACKLOG_BYTES = 1024 * 1024;
+
+/**
+ * Inbox 流（NDJSON）：先发当前快照，再按投影变化发增量。所有 core 都断开、换 core、
+ * 会话失效或客户端积压时结束，客户端重新订阅后从新快照恢复。
+ */
+function streamInbox(
+  response: ServerResponse,
+  agents: AgentProjection,
+  access: Pick<WorkbenchAccess, "active" | "watch">,
+): Promise<void> {
+  const first = agents.current();
+  if (!first) {
+    reject(response, 503, "core_unavailable");
+    return Promise.resolve();
+  }
+  const controller = new AbortController();
+  const { signal } = controller;
+  response.writeHead(200, {
+    "Content-Type": "application/x-ndjson",
+    "Cache-Control": "no-store, no-transform",
+    "X-Accel-Buffering": "no",
+  });
+  let previous = first.inbox;
+  function write(event: object) {
+    response.write(JSON.stringify(event) + "\n");
+    if (response.writableLength > MAX_INBOX_BACKLOG_BYTES) controller.abort();
+  }
+  write({ kind: "snapshot", inbox: previous });
+  const unsubscribe = agents.subscribe(() => {
+    if (signal.aborted) return;
+    if (!access.active()) return controller.abort();
+    const projected = agents.current();
+    if (!projected) return controller.abort();
+    for (const event of diffInbox(previous, projected.inbox)) write(event);
+    previous = projected.inbox;
+  });
+  const unwatch = access.watch(controller);
+  const onClose = () => controller.abort();
+  response.once("close", onClose);
+  return new Promise<void>((resolve) => {
+    function finish() {
+      unsubscribe();
+      unwatch();
+      response.off("close", onClose);
+      if (response.writableNeedDrain) response.destroy();
+      else response.end();
+      resolve();
+    }
+    if (signal.aborted) finish();
+    else signal.addEventListener("abort", finish, { once: true });
+  });
 }

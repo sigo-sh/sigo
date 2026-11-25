@@ -8,6 +8,12 @@ import {
   type InboxResolution,
   type TerminalInbox,
 } from "@sigo/terminals/contract";
+
+/** 推送读的 Agent 投影：当前快照与变化通知（由 terminals 的 AgentProjection 提供）。 */
+export interface InboxSource {
+  current(): { inbox: TerminalInbox; resolve(request: InboxRequest): InboxResolution } | undefined;
+  subscribe(listener: () => void): () => void;
+}
 import { z } from "zod";
 
 import {
@@ -30,7 +36,8 @@ const receiptRequestSchema = z.object({
   ticket: z.string(),
   token: z.string(),
 });
-const SWEEP_INTERVAL_MS = 5000;
+/** 有待查回执时最短的唤醒间隔。 */
+const RECEIPT_MIN_WAIT_MS = 1000;
 const PUSH_TTL_SECONDS = 24 * 60 * 60;
 const RECEIPT_RETRY_MS = 60_000;
 
@@ -75,6 +82,8 @@ export const PUSH_REGISTRATION_CASCADE = {
 export class Notifications {
   readonly #db: DatabaseSync;
   readonly #provider: URL;
+  /** 唤醒推送循环：投影变化、新登记或还有未发完的投递。 */
+  #wake = new AbortController();
   private readonly accessToken: string | undefined;
 
   constructor(directory: string, origin: string | undefined, accessToken?: string) {
@@ -111,6 +120,7 @@ export class Notifications {
     `,
       )
       .run(device, registration.registration, registration.encryptionKey, registration.token);
+    this.#wake.abort();
   }
 
   revoke(device: string): void {
@@ -167,44 +177,76 @@ export class Notifications {
     );
   }
 
+  /**
+   * 推送循环：投影每次变化、设备新登记时各跑一轮，只对「等你处理」里可核对的请求推送；
+   * 不轮询 core。回执按 Expo 给的到期时间唤醒查询。
+   */
   async run(
-    readInbox: (
-      signal: AbortSignal,
-    ) => Promise<TerminalInbox & { resolve(request: InboxRequest): InboxResolution }>,
+    source: InboxSource,
     trustedDeviceIds: () => readonly string[],
     signal: AbortSignal,
   ): Promise<void> {
     // 上次进程在收到 Expo 回执前退出时，发送结果未知，保留去重记录。
     this.#db.prepare("UPDATE deliveries SET state = 'unknown' WHERE state = 'pending'").run();
-    while (!signal.aborted) {
-      try {
-        const trusted = new Set(trustedDeviceIds());
-        const devices = this.#db.prepare("SELECT device FROM registrations").all();
-        for (const { device } of devices) {
-          if (typeof device === "string" && !trusted.has(device)) this.revoke(device);
+    const unsubscribe = source.subscribe(() => this.#wake.abort());
+    try {
+      while (!signal.aborted) {
+        const wake = (this.#wake = new AbortController()).signal;
+        let more = false;
+        try {
+          more = await this.#pass(source, trustedDeviceIds, signal);
+        } catch {
+          // 推送服务暂时不可用；下次投影变化或回执到期时重试。
         }
-        if (devices.some(({ device }) => typeof device === "string" && trusted.has(device))) {
-          await this.#checkReceipts(signal);
-          const inbox = await readInbox(signal);
-          this.#recordHandled((request) => inbox.resolve(request));
-          await this.#sendPending(inbox.entries, trustedDeviceIds, signal);
-        }
-      } catch {
-        // core 或推送服务暂时不可用，下轮重新读取权威状态。
+        if (!more && !signal.aborted) await this.#sleep(signal, wake);
       }
-      if (!signal.aborted)
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(() => {
-            signal.removeEventListener("abort", stop);
-            resolve();
-          }, SWEEP_INTERVAL_MS);
-          function stop() {
-            clearTimeout(timer);
-            resolve();
-          }
-          signal.addEventListener("abort", stop, { once: true });
-        });
+    } finally {
+      unsubscribe();
     }
+  }
+
+  async #pass(
+    source: InboxSource,
+    trustedDeviceIds: () => readonly string[],
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const trusted = new Set(trustedDeviceIds());
+    const devices = this.#db.prepare("SELECT device FROM registrations").all();
+    for (const { device } of devices) {
+      if (typeof device === "string" && !trusted.has(device)) this.revoke(device);
+    }
+    if (!devices.some(({ device }) => typeof device === "string" && trusted.has(device)))
+      return false;
+    await this.#checkReceipts(signal);
+    const projected = source.current();
+    if (!projected) return false;
+    this.#recordHandled((request) => projected.resolve(request));
+    return this.#sendPending(projected.inbox.entries, trustedDeviceIds, signal);
+  }
+
+  /** 等到被唤醒，或最早一条待查回执到期。 */
+  #sleep(signal: AbortSignal, wake: AbortSignal): Promise<void> {
+    const due = this.#db
+      .prepare(
+        "SELECT MIN(receipt_due) AS due FROM deliveries WHERE state = 'submitted' AND sent_at > ?",
+      )
+      .get(Date.now() - PUSH_TTL_SECONDS * 1000);
+    const at = typeof due?.due === "number" ? due.due : undefined;
+    return new Promise<void>((resolve) => {
+      const timer =
+        at === undefined
+          ? undefined
+          : setTimeout(done, Math.max(at - Date.now(), RECEIPT_MIN_WAIT_MS));
+      function done() {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", done);
+        wake.removeEventListener("abort", done);
+        resolve();
+      }
+      if (signal.aborted || wake.aborted) return done();
+      signal.addEventListener("abort", done, { once: true });
+      wake.addEventListener("abort", done, { once: true });
+    });
   }
 
   #recordHandled(resolve: (request: InboxRequest) => InboxResolution) {
@@ -228,7 +270,7 @@ export class Notifications {
     entries: TerminalInbox["entries"],
     trustedDeviceIds: () => readonly string[],
     signal: AbortSignal,
-  ) {
+  ): Promise<boolean> {
     const trusted = new Set(trustedDeviceIds());
     const recipients = this.#db
       .prepare(
@@ -244,8 +286,9 @@ export class Notifications {
     for (const recipient of recipients) {
       if (!trusted.has(recipient.device)) continue;
       for (const entry of entries) {
-        if (!("request" in entry)) continue;
+        // 只有 blocked 的请求推送；error 不是请求，进行中、已完成、空闲不推送。
         const { request } = entry;
+        if (entry.state !== "blocked" || !request) continue;
         signal.throwIfAborted();
         const id = randomUUID();
         if (
@@ -262,11 +305,12 @@ export class Notifications {
         sending.push(this.#send(recipient, id, signal));
         if (sending.length === 20) {
           await Promise.all(sending);
-          return;
+          return true;
         }
       }
     }
     await Promise.all(sending);
+    return false;
   }
 
   async #send(recipient: z.infer<typeof recipientSchema>, id: string, signal: AbortSignal) {

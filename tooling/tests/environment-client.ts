@@ -70,6 +70,64 @@ export async function environmentRequest(
   }
 }
 
+/**
+ * 打开一条隧道流（NDJSON）：返回状态码和逐行解析的 JSON。`close` 关闭隧道；
+ * 环境结束流时 `lines` 正常结束。
+ */
+export async function environmentStream(
+  target: EnvironmentTarget,
+  path: string,
+  body: unknown = {},
+  session: string | null = null,
+): Promise<{ status: number; lines: AsyncGenerator; close(): void }> {
+  const url = new URL(`/v1/environments/${target.environmentId}/browser`, target.service);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(url, {
+    protocols: ["sigo-v1", target.accountToken],
+    headers: { Origin: target.webOrigin },
+  } as unknown as string[]);
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+  const tunnel = new TunnelSocket(socket, signal);
+  await waitForTunnel(socket, signal);
+  const payload = encoder.encode(JSON.stringify({ path, body: JSON.stringify(body), session }));
+  const channel = await openBrowserChannel(
+    target.environmentId,
+    target.pin,
+    await tunnel.read(signal),
+    payload,
+  );
+  await tunnel.send(channel.encrypted, signal);
+  const head = await channel.decrypt(await tunnel.read(signal));
+  if (head[0] !== 1) throw new Error("Missing response head.");
+  const { status } = JSON.parse(decoder.decode(head.subarray(1))) as { status: number };
+  async function* lines() {
+    let pending = "";
+    try {
+      while (true) {
+        const frame = await channel.decrypt(await tunnel.read(signal));
+        if (frame[0] === 3) break;
+        if (frame[0] !== 2) continue;
+        pending += decoder.decode(frame.subarray(1), { stream: true });
+        for (let end = pending.indexOf("\n"); end !== -1; end = pending.indexOf("\n")) {
+          yield JSON.parse(pending.slice(0, end)) as unknown;
+          pending = pending.slice(end + 1);
+        }
+      }
+    } finally {
+      tunnel.close();
+    }
+  }
+  return {
+    status,
+    lines: lines(),
+    close() {
+      controller.abort();
+      tunnel.close();
+    },
+  };
+}
+
 /** 设备：不可导出的 P-256 签名钥，与浏览器 IndexedDB 里的设备钥同形。 */
 export async function createDevice() {
   const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [

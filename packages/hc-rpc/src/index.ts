@@ -151,6 +151,135 @@ export async function readCoreDirectory(
   }
 }
 
+/** 单个终端的事实（`terminal.get`）；不存在时返回 undefined。 */
+export async function readCoreTerminal(
+  path: string,
+  coreId: string,
+  address: string,
+  signal: AbortSignal,
+): Promise<unknown> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    socket.write(request(2, "terminal.get", { terminal: address }) + "\n");
+    try {
+      return readReply(await reader.line(), 2);
+    } catch (error) {
+      if (error instanceof CoreRpcError && error.kind === "not_found") return undefined;
+      throw error;
+    }
+  } finally {
+    socket.destroy();
+  }
+}
+
+/** `events.subscribe` 的线上消息：首帧快照，之后是事件、落后时的新快照。 */
+export type CoreSubscriptionMessage =
+  | { kind: "snapshot"; seq: number; terminals: unknown }
+  | { kind: "event"; seq: number; type: string; terminal: string; data: unknown };
+
+/** 心跳每 15 秒一次；超过这个时间没有任何消息就当连接已断。 */
+const SUBSCRIPTION_IDLE_MS = 45_000;
+
+/**
+ * 订阅 core 的事实变化（plain 模式）。先返回 core 身份；`messages` 首帧是快照，`missed` 也作为新快照交出，
+ * 调用方按 seq 丢弃快照之前的事件。连接断开或超时时生成器抛错。
+ */
+export async function subscribeCore(
+  path: string,
+  signal: AbortSignal,
+): Promise<{ coreId: string; messages: AsyncGenerator<CoreSubscriptionMessage> }> {
+  const socket = createConnection({ path, signal });
+  const reader = new CoreReader(socket);
+  let idle = setTimeout(
+    () => socket.destroy(new Error("Core subscription timed out.")),
+    RPC_TIMEOUT_MS,
+  );
+  function touch() {
+    clearTimeout(idle);
+    idle = setTimeout(
+      () => socket.destroy(new Error("Core subscription timed out.")),
+      SUBSCRIPTION_IDLE_MS,
+    );
+  }
+  let coreId: string;
+  let first: CoreSubscriptionMessage;
+  try {
+    coreId = await hello(socket, reader, false);
+    socket.write(request(2, "events.subscribe", {}) + "\n");
+    first = readSnapshot(readReply(await reader.line(), 2));
+    touch();
+  } catch (error) {
+    clearTimeout(idle);
+    socket.destroy();
+    throw error;
+  }
+  async function* messages(): AsyncGenerator<CoreSubscriptionMessage> {
+    try {
+      yield first;
+      while (true) {
+        const line = await reader.line();
+        touch();
+        const message: unknown = JSON.parse(line.toString());
+        if (typeof message !== "object" || message === null || !("method" in message)) {
+          throw new Error("Invalid core notification.");
+        }
+        const params = "params" in message ? message.params : undefined;
+        if (message.method === "missed") yield readSnapshot(params);
+        else if (message.method === "event") yield readEvent(params);
+        else if (message.method !== "heartbeat") throw new Error("Unknown core notification.");
+      }
+    } finally {
+      clearTimeout(idle);
+      socket.destroy();
+    }
+  }
+  return { coreId, messages: messages() };
+}
+
+function readSeq(value: unknown): number {
+  if (typeof value !== "object" || value === null || !("seq" in value)) {
+    throw new Error("Missing core event sequence.");
+  }
+  const { seq } = value;
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0) {
+    throw new Error("Invalid core event sequence.");
+  }
+  return seq;
+}
+
+function readSnapshot(value: unknown): CoreSubscriptionMessage {
+  const seq = readSeq(value);
+  if (typeof value !== "object" || value === null || !("terminals" in value)) {
+    throw new Error("Missing core snapshot.");
+  }
+  return { kind: "snapshot", seq, terminals: value.terminals };
+}
+
+function readEvent(value: unknown): CoreSubscriptionMessage {
+  const seq = readSeq(value);
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("type" in value) ||
+    typeof value.type !== "string"
+  ) {
+    throw new Error("Invalid core event.");
+  }
+  const terminal = "terminal" in value && typeof value.terminal === "string" ? value.terminal : "";
+  return {
+    kind: "event",
+    seq,
+    type: value.type,
+    terminal,
+    data: "data" in value ? value.data : undefined,
+  };
+}
+
 export async function callCoreDocument(
   path: string,
   coreId: string,

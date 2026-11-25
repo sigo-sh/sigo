@@ -1,0 +1,207 @@
+import type { CoreFeed, CoreSessions } from "@sigo/environment/server";
+import { z } from "zod";
+
+import {
+  coreTerminalSchema,
+  projectInbox,
+  type CoreTerminal,
+  type ProjectedInbox,
+} from "./core-inbox.ts";
+
+/** 重新解析 socket 来源的间隔：只发现新出现或消失的 core，不读终端状态。 */
+const SOCKET_RESCAN_MS = 5000;
+const RETRY_MIN_MS = 250;
+const RETRY_MAX_MS = 5000;
+
+/** 这些事件不影响 Inbox 字段，不必补读。 */
+const IGNORED_EVENTS = new Set(["doc", "size", "labels"]);
+
+const snapshotSchema = z.array(coreTerminalSchema);
+
+function wait(ms: number, signal: AbortSignal, wake?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const signals = wake ? [signal, wake] : [signal];
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      for (const each of signals) each.removeEventListener("abort", done);
+      resolve();
+    }
+    for (const each of signals) each.addEventListener("abort", done, { once: true });
+  });
+}
+
+interface FollowedCore {
+  coreId: string;
+  terminals: Map<string, CoreTerminal>;
+}
+
+/**
+ * Agent 投影：对每个 core 订阅 `events.subscribe`，用快照加增量维护终端事实，
+ * 收到 `missed` 或重连时整体换成新快照，不残留旧条目。事件里缺的字段（如 `status_ms`）
+ * 按地址补读 `terminal.get`，因此条目与 `hc get` 逐字段一致。
+ */
+export class AgentProjection {
+  readonly #coreSessions: CoreSessions;
+  readonly #environmentId: string;
+  readonly #cores = new Map<string, FollowedCore>();
+  readonly #listeners = new Set<() => void>();
+  #projected: ProjectedInbox | undefined;
+  #rescan = new AbortController();
+
+  constructor(coreSessions: CoreSessions, environmentId: string) {
+    this.#coreSessions = coreSessions;
+    this.#environmentId = environmentId;
+  }
+
+  /** 当前投影；还没有任何 core 连上时为 undefined。 */
+  current(): ProjectedInbox | undefined {
+    return this.#projected;
+  }
+
+  /** 投影每次变化后调用 listener；返回取消订阅。 */
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  /** 立即重新解析 socket 来源（例如换了 core）。 */
+  refresh(): void {
+    this.#rescan.abort();
+  }
+
+  async run(signal: AbortSignal): Promise<void> {
+    const followers = new Map<string, AbortController>();
+    try {
+      while (!signal.aborted) {
+        const wake = (this.#rescan = new AbortController()).signal;
+        let paths: string[] | undefined;
+        try {
+          paths = await this.#coreSessions.sockets();
+        } catch {
+          // 来源暂时解析不了（例如 HC_SOCKET 非法）时保留现有订阅，下轮再试。
+        }
+        if (paths) {
+          for (const [path, follower] of followers) {
+            if (paths.includes(path)) continue;
+            follower.abort();
+            followers.delete(path);
+            this.#drop(path);
+          }
+          for (const path of paths) {
+            if (followers.has(path)) continue;
+            const follower = new AbortController();
+            followers.set(path, follower);
+            void this.#follow(path, AbortSignal.any([signal, follower.signal]));
+          }
+        }
+        await wait(SOCKET_RESCAN_MS, signal, wake);
+      }
+    } finally {
+      for (const follower of followers.values()) follower.abort();
+    }
+  }
+
+  async #follow(path: string, signal: AbortSignal): Promise<void> {
+    let delay = RETRY_MIN_MS;
+    while (!signal.aborted) {
+      const subscription = new AbortController();
+      const local = AbortSignal.any([signal, subscription.signal]);
+      try {
+        const feed = await this.#coreSessions.follow(path, local);
+        delay = RETRY_MIN_MS;
+        await this.#consume(path, feed, subscription, local);
+      } catch {
+        // 订阅被打断或 core 重启：丢掉这个 core 的事实，重连后从新快照恢复。
+      } finally {
+        subscription.abort();
+      }
+      this.#drop(path);
+      await wait(delay, signal);
+      delay = Math.min(delay * 2, RETRY_MAX_MS);
+    }
+  }
+
+  async #consume(
+    path: string,
+    feed: CoreFeed,
+    subscription: AbortController,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let seq = 0;
+    let generation = 0;
+    let core: FollowedCore | undefined;
+    const dirty = new Set<string>();
+    let refreshing = false;
+
+    const refresh = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        for (let next = dirty.values().next(); !next.done; next = dirty.values().next()) {
+          const address = next.value;
+          dirty.delete(address);
+          const started = generation;
+          const raw = await feed.terminal(address, signal);
+          if (started !== generation || !core) continue;
+          if (raw === undefined) core.terminals.delete(address);
+          else core.terminals.set(address, coreTerminalSchema.parse(raw));
+          this.#publish();
+        }
+      } catch {
+        // 补读失败时整条订阅重来，避免投影停在半新半旧的状态。
+        subscription.abort();
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    for await (const message of feed.messages) {
+      if (message.kind === "snapshot") {
+        seq = message.seq;
+        generation += 1;
+        dirty.clear();
+        core = {
+          coreId: feed.coreId,
+          terminals: new Map(
+            snapshotSchema.parse(message.terminals).map((terminal) => [terminal.address, terminal]),
+          ),
+        };
+        this.#cores.set(path, core);
+        this.#publish();
+        continue;
+      }
+      // 新快照之后，只认 seq 更大的事件。
+      if (message.seq <= seq || !core) continue;
+      seq = message.seq;
+      if (IGNORED_EVENTS.has(message.type) || !message.terminal) continue;
+      if (message.type === "created") {
+        const terminal = coreTerminalSchema.parse(message.data);
+        core.terminals.set(terminal.address, terminal);
+        this.#publish();
+      } else if (message.type === "removed") {
+        dirty.delete(message.terminal);
+        if (core.terminals.delete(message.terminal)) this.#publish();
+      } else {
+        dirty.add(message.terminal);
+        void refresh();
+      }
+    }
+    throw new Error("Core subscription ended.");
+  }
+
+  #drop(path: string) {
+    if (this.#cores.delete(path)) this.#publish();
+  }
+
+  #publish() {
+    const cores = [...this.#cores.values()].map(({ coreId, terminals }) => ({
+      coreId,
+      terminals: terminals.values(),
+    }));
+    this.#projected = cores.length ? projectInbox(this.#environmentId, cores) : undefined;
+    for (const listener of this.#listeners) listener();
+  }
+}

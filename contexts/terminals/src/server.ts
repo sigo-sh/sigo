@@ -4,4 +4,5 @@ export {
   TerminalUnavailable,
 } from "./infrastructure/core-directory.ts";
 export { TerminalControl } from "./application/terminal-control.ts";
-export { readInbox } from "./infrastructure/core-inbox.ts";
+export { AgentProjection } from "./infrastructure/agent-projection.ts";
+export { readInbox, type ProjectedInbox } from "./infrastructure/core-inbox.ts";

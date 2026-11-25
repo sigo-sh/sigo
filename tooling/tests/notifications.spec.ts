@@ -51,12 +51,15 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
     status: { state: "blocked" },
   };
   const fixture = createSocketServer((socket) => {
+    socket.on("error", () => {});
     createInterface({ input: socket }).on("line", (line) => {
       const { id, method } = JSON.parse(line);
       const result =
         method === "hello"
           ? { core: { id: "fixture-core" }, generation: 1 }
-          : { terminals: [terminal] };
+          : method === "events.subscribe"
+            ? { channel: null, seq: 0, terminals: [terminal] }
+            : { terminals: [terminal] };
       socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
     });
   });
@@ -67,20 +70,27 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
     linked = await startLinkedEnvironment({ browser, root, coreSocket: socketPath });
     const device = await createDevice();
     const { proved } = deviceOn(linked, device, await linked.trust(device));
-    const response = await proved("/api/inbox", "inbox");
-    expect(response.ok).toBeTruthy();
-    const { entries } = response.body;
+    await expect.poll(async () => (await proved("/api/inbox", "inbox")).status).toBe(200);
+    const { entries, fallback } = (await proved("/api/inbox", "inbox")).body;
+    const reference = { address: "t1", coreId: "fixture-core", environmentId: expect.any(String) };
+    expect(fallback).toBeNull();
     expect(entries).toEqual([
       {
+        reference,
+        group: "attention",
+        state: "blocked",
         title: "t1",
-        terminal: {
-          address: "t1",
-          coreId: "fixture-core",
-          environmentId: expect.any(String),
-        },
+        kind: null,
+        message: null,
+        progress: null,
+        since: null,
+        turn: 0,
+        parent: null,
+        cwd: null,
+        request: null,
       },
     ]);
-    const target = { terminal: entries[0].terminal };
+    const target = { terminal: entries[0].reference };
     const open = await proved("/api/inbox/open", "inbox", target);
     expect(open.body).toEqual({
       status: "current",

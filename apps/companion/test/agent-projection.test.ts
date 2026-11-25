@@ -1,0 +1,209 @@
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+import { CoreSessions } from "@sigo/environment/server";
+import type { TerminalInbox } from "@sigo/terminals/contract";
+import { AgentProjection } from "@sigo/terminals/server";
+import { afterEach, expect, test } from "vitest";
+
+// Agent 投影经 core 协议替身验证：快照加增量、事件缺字段时补读 terminal.get、missed 换快照、
+// 订阅断开后从新快照恢复且不残留旧条目。替身按 herdr-core 0.1.22 隔离实测的线上形状回复。
+
+interface FakeTerminal {
+  address: string;
+  name: string | null;
+  title: string;
+  state: "live" | "finished";
+  reported: boolean;
+  status: { state: string; kind?: string; msg?: string } | null;
+  created_ms: number;
+  status_ms: number | null;
+  turn: number;
+  parent: string | null;
+  foreground: { cwd: string } | null;
+}
+
+function terminal(address: string, patch: Partial<FakeTerminal> = {}): FakeTerminal {
+  return {
+    address,
+    name: null,
+    title: "",
+    state: "live",
+    reported: false,
+    status: null,
+    created_ms: 1000,
+    status_ms: null,
+    turn: 0,
+    parent: null,
+    foreground: { cwd: "/work" },
+    ...patch,
+  };
+}
+
+class FakeCore {
+  readonly terminals = new Map<string, FakeTerminal>();
+  readonly subscribers = new Set<Socket>();
+  readonly server: Server;
+  readonly id: string;
+  seq = 0;
+
+  constructor(id: string) {
+    this.id = id;
+    this.server = createServer((socket) => {
+      socket.on("error", () => {});
+      createInterface({ input: socket }).on("line", (line) => {
+        const { id, method, params } = JSON.parse(line);
+        const reply = (result: unknown) =>
+          socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
+        if (method === "hello") reply({ core: { id: this.id }, generation: 1 });
+        else if (method === "terminal.list") reply({ terminals: [...this.terminals.values()] });
+        else if (method === "terminal.get") {
+          const found = this.terminals.get(params.terminal);
+          if (found) reply(found);
+          else
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, message: "not_found", data: { kind: "not_found" } },
+              }) + "\n",
+            );
+        } else if (method === "events.subscribe") {
+          reply({ channel: null, seq: this.seq, terminals: [...this.terminals.values()] });
+          this.subscribers.add(socket);
+          socket.once("close", () => this.subscribers.delete(socket));
+        }
+      });
+    });
+  }
+
+  notify(method: string, params: object) {
+    for (const socket of this.subscribers)
+      socket.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
+  }
+
+  /** 改状态后只发 core 实际会发的 status 事件（不带 status_ms）。 */
+  report(address: string, status: FakeTerminal["status"], at: number) {
+    const current = this.terminals.get(address)!;
+    current.reported = true;
+    if (status?.state !== current.status?.state) current.status_ms = at;
+    current.status = status;
+    this.seq += 1;
+    this.notify("event", {
+      seq: this.seq,
+      terminal: address,
+      type: "status",
+      data: { records: {}, reported: true, status },
+    });
+  }
+
+  /** 落后的订阅者：发 missed 加新快照，替换此前的全部事实。 */
+  missed() {
+    this.seq += 1;
+    this.notify("missed", { seq: this.seq, terminals: [...this.terminals.values()] });
+  }
+
+  dropSubscribers() {
+    for (const socket of this.subscribers) socket.destroy();
+  }
+}
+
+let root: string | undefined;
+let core: FakeCore | undefined;
+let stop = new AbortController();
+
+afterEach(async () => {
+  stop.abort();
+  core?.dropSubscribers();
+  core?.server.close();
+  if (root) rmSync(root, { recursive: true, force: true });
+});
+
+async function start() {
+  stop = new AbortController();
+  root = mkdtempSync(join(tmpdir(), "sigo-projection-"));
+  const socket = join(root, "core.sock");
+  core = new FakeCore("fake-core");
+  core.server.listen(socket);
+  await once(core.server, "listening");
+  const projection = new AgentProjection(new CoreSessions([socket]), "env-1");
+  void projection.run(stop.signal);
+  async function inbox(): Promise<TerminalInbox | undefined> {
+    return projection.current()?.inbox;
+  }
+  return { core, projection, inbox, socket };
+}
+
+test("快照加增量：未上报终端只进降级列表，上报后按分组成条目并带补读的 status_ms", async () => {
+  const { core, inbox } = await start();
+  core.terminals.set("t1", terminal("t1", { name: "plain" }));
+  core.terminals.set("t2", terminal("t2", { name: "agent" }));
+  await expect.poll(inbox).toEqual({
+    entries: [],
+    fallback: [
+      { reference: { environmentId: "env-1", coreId: "fake-core", address: "t1" }, title: "plain" },
+      { reference: { environmentId: "env-1", coreId: "fake-core", address: "t2" }, title: "agent" },
+    ],
+  });
+  await expect.poll(() => core.subscribers.size).toBe(1);
+  core.report("t2", { state: "blocked", kind: "question", msg: "继续吗？" }, 5000);
+  await expect
+    .poll(async () => (await inbox())?.entries)
+    .toEqual([
+      {
+        reference: { environmentId: "env-1", coreId: "fake-core", address: "t2" },
+        group: "attention",
+        state: "blocked",
+        title: "agent",
+        kind: "question",
+        message: "继续吗？",
+        progress: null,
+        since: 5000,
+        turn: 0,
+        parent: null,
+        cwd: "/work",
+        request: {
+          reference: { environmentId: "env-1", coreId: "fake-core", address: "t2" },
+          createdAt: 1000,
+          turn: 0,
+          blockedAt: 5000,
+        },
+      },
+    ]);
+  expect((await inbox())?.fallback).toBeNull();
+});
+
+test("missed 与断线都换成新快照，不残留旧条目", async () => {
+  const { core, inbox } = await start();
+  core.terminals.set("t1", terminal("t1", { reported: true, status: { state: "working" } }));
+  await expect.poll(async () => (await inbox())?.entries.map((e) => e.group)).toEqual(["active"]);
+
+  // 订阅者落后：core 发 missed 加新快照，此前的 t1 已被移除、新出现 t3。
+  core.terminals.delete("t1");
+  core.terminals.set("t3", terminal("t3", { reported: true, status: { state: "done" } }));
+  core.missed();
+  await expect
+    .poll(async () => (await inbox())?.entries.map((e) => [e.reference.address, e.group]))
+    .toEqual([["t3", "done"]]);
+
+  // 订阅被打断：断线期间 t3 结束、t4 上报 error；重连后只剩新快照里的事实。
+  core.terminals.delete("t3");
+  core.terminals.set("t4", terminal("t4", { reported: true, status: { state: "error" } }));
+  core.dropSubscribers();
+  await expect
+    .poll(async () => (await inbox())?.entries.map((e) => [e.reference.address, e.group]))
+    .toEqual([["t4", "attention"]]);
+});
+
+test("core 不可达时投影为空，不保留上一份快照", async () => {
+  const { core, inbox } = await start();
+  core.terminals.set("t1", terminal("t1", { reported: true, status: { state: "idle" } }));
+  await expect.poll(async () => (await inbox())?.entries.length).toBe(1);
+  core.server.close();
+  core.dropSubscribers();
+  await expect.poll(inbox).toBeUndefined();
+});
