@@ -14,7 +14,7 @@ const workerScript = fileURLToPath(new URL("../dist/index.js", import.meta.url).
 const wranglerConfig = fileURLToPath(new URL("../wrangler.jsonc", import.meta.url).href);
 
 /** 测试服务的 better-auth 密钥；只用于测试，签名钥按它加密存库。 */
-export const TEST_AUTH_SECRET = "herdbeat-test-secret-0123456789abcdef";
+export const TEST_AUTH_SECRET = "sigo-test-secret-0123456789abcdef";
 
 export interface ServiceOptions {
   /** Worker 对外的 origin；Seam 1 用虚拟 https origin，浏览器测试传真实监听地址。 */
@@ -70,7 +70,7 @@ export function relayWorkerOptions() {
   const { workerOptions } = unstable_getMiniflareWorkerOptions(wranglerConfig);
   return {
     ...workerOptions,
-    name: "herdbeat-relay",
+    name: "sigo-relay",
     modules: [
       { type: "ESModule" as const, path: workerScript, contents: readFileSync(workerScript) },
     ],
@@ -83,10 +83,10 @@ export async function startService(options: ServiceOptions = {}): Promise<TestSe
   const config: MiniflareOptions = {
     ...relayWorkerOptions(),
     // 落盘时库名固定，重启后读回同一份数据。
-    d1Databases: { DB: options.persistRoot ? "herdbeat" : randomUUID() },
+    d1Databases: { DB: options.persistRoot ? "sigo" : randomUUID() },
     bindings: {
-      HERDBEAT_SERVICE_ORIGIN: origin.origin,
-      HERDBEAT_WEB_ORIGIN: webOrigin,
+      SIGO_SERVICE_ORIGIN: origin.origin,
+      SIGO_WEB_ORIGIN: webOrigin,
       BETTER_AUTH_SECRET: TEST_AUTH_SECRET,
       ...TEST_PROVIDER_BINDINGS,
       ...options.bindings,

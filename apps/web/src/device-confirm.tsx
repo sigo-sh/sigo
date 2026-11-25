@@ -1,4 +1,4 @@
-import { formatUserCode } from "@herdbeat/accounts/contract";
+import { formatUserCode } from "@sigo/accounts/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import {
@@ -10,7 +10,7 @@ import {
 import { AccountHeader } from "./account-chrome.tsx";
 import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 
-// `herdbeat login` 的确认页：用户核对终端里的短码后批准或拒绝。没有专门画板，沿用 WebPair 的窄栏布局
+// `sigo login` 的确认页：用户核对终端里的短码后批准或拒绝。没有专门画板，沿用 WebPair 的窄栏布局
 // 与 WebEnvironments 的顶栏（设计稿 README「连接与账号」）。
 
 function myComputersHref(service: URL) {
@@ -80,7 +80,7 @@ function Confirmation({
   if (decision.isSuccess)
     return decision.variables === "approve" ? (
       <Finished service={service} title="已确认">
-        回到终端，herdbeat login 会自动完成。
+        回到终端，sigo login 会自动完成。
       </Finished>
     ) : (
       <Finished service={service} title="已拒绝">
@@ -110,7 +110,7 @@ function Confirmation({
       <Finished service={service} title={review.data ? "短码已处理" : "短码已失效"}>
         {review.data
           ? "这个短码已经确认或拒绝过。"
-          : "短码已过期或无效，请在电脑上重新运行 herdbeat login。"}
+          : "短码已过期或无效，请在电脑上重新运行 sigo login。"}
       </Finished>
     );
   return (
@@ -118,7 +118,7 @@ function Confirmation({
       <div className="flex flex-col gap-2 text-center">
         <h1 className="m-0 text-[22px] leading-7 font-semibold">确认登录这台电脑</h1>
         <p className="m-0 text-[14px] leading-[21px]">
-          运行 herdbeat login 的电脑会挂到 {accountName} 的账号上。先核对终端里显示的短码：
+          运行 sigo login 的电脑会挂到 {accountName} 的账号上。先核对终端里显示的短码：
         </p>
       </div>
       <p

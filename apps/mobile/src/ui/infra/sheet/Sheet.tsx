@@ -43,7 +43,7 @@ export interface SheetProps<T> {
   readonly controller: SheetController<T>;
   readonly children: ReactNode;
   readonly size?: SheetSize;
-  /** body 的屏型；Herdbeat 当前只有单一深色 / 浅色背景，保留字段对齐 Berth API。 */
+  /** body 的屏型；Sigo 当前只有单一深色 / 浅色背景，保留字段对齐 Berth API。 */
   readonly surface?: SheetSurface;
   readonly dismissible?: boolean;
   readonly testID?: string;

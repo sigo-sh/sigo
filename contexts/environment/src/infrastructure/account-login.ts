@@ -7,19 +7,19 @@ import {
   deviceTokenErrorSchema,
   deviceTokenSchema,
   type DeviceCode,
-} from "@herdbeat/accounts/contract";
+} from "@sigo/accounts/contract";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
   environmentLinkErrorSchema,
   environmentLinkMessage,
   environmentLinkedSchema,
-} from "@herdbeat/relay/contract";
+} from "@sigo/relay/contract";
 
 import { saveAccountLink } from "./account-link.ts";
 import { loadEnvironmentId } from "./environment-identity.ts";
 import { loadRelayIdentity } from "./relay-identity.ts";
 
-// `herdbeat login`：设备码（RFC 8628）换一次账号会话，用环境身份密钥登记 EnvironmentLink，
+// `sigo login`：设备码（RFC 8628）换一次账号会话，用环境身份密钥登记 EnvironmentLink，
 // 然后退出该会话。环境本机不保留账号凭据，只记下挂在哪个服务的哪个账号上。
 
 export interface LinkedAccount {
@@ -180,7 +180,7 @@ export interface LinkOptions {
 
 /**
  * 用环境身份密钥为已登录账号登记 EnvironmentLink，成功后在本机记下挂在哪个服务的哪个账号上。
- * `herdbeat login` 和桌面登录共用；已挂在同一账号时服务按改名处理，可以重复调用。
+ * `sigo login` 和桌面登录共用；已挂在同一账号时服务按改名处理，可以重复调用。
  */
 export async function linkEnvironmentToAccount(options: LinkOptions): Promise<LinkOutcome> {
   const { service, bearer, signal } = options;
@@ -226,7 +226,7 @@ async function signOut(service: URL, bearer: string) {
   }
 }
 
-/** 完整的 `herdbeat login`：申请短码、等待 Web 确认、登记 EnvironmentLink、退出临时会话。 */
+/** 完整的 `sigo login`：申请短码、等待 Web 确认、登记 EnvironmentLink、退出临时会话。 */
 export async function loginEnvironment(options: LoginOptions): Promise<LoginOutcome> {
   const { service, signal } = options;
   const code = await requestCode(service, signal);

@@ -20,7 +20,7 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// Seam 2：真实 Companion（`herdbeat login` 挂到账号）+ 隔离 core（HERDBEAT_TEST_HC 时为真实 core，否则协议夹具）
+// Seam 2：真实 Companion（`sigo login` 挂到账号）+ 隔离 core（SIGO_TEST_HC 时为真实 core，否则协议夹具）
 // + 本地 Worker。环境开启「新设备需批准」后，账号代签的 grant 只换来 PendingApproval：
 // 新设备与批准方（环境本机 CLI、受信 Web）各自算出同一个核对码，批准同事务建立 TrustedDevice 与 AccessSession；
 // 过期与拒绝都让该设备无法访问；开关只能在本机或受信设备上改，云端代签的凭据改不了。
@@ -100,10 +100,10 @@ test.beforeAll(async ({ browser }) => {
   env = {
     ...process.env,
     HOME: root,
-    HERDBEAT_STATE_DIR: join(root, "state"),
-    HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
+    SIGO_STATE_DIR: join(root, "state"),
+    SIGO_SERVICE_ORIGIN: site.service.origin.origin,
   };
-  delete env.HERDBEAT_RELAY_ORIGIN;
+  delete env.SIGO_RELAY_ORIGIN;
   trusted = await browser.newPage();
   await signInAs(trusted, site.service, owner.sessionToken);
   const login = runLogin(env);
@@ -112,7 +112,7 @@ test.beforeAll(async ({ browser }) => {
   const linked = await login.exit;
   expect(linked.code, linked.output).toBe(0);
 
-  companion = runCompanion({ ...env, HC_SOCKET: core.socketPath, HERDBEAT_PORT: "0" });
+  companion = runCompanion({ ...env, HC_SOCKET: core.socketPath, SIGO_PORT: "0" });
   await companion.origin;
   let environment: { id: string; name: string; publicKey: string } | undefined;
   await expect(async () => {
@@ -200,7 +200,7 @@ test("受信 Web 开启「新设备需批准」；云端代签的 grant 只得�
   expect(denied.code, denied.output).toBe(0);
 });
 
-test("两侧核对码一致；herdbeat devices approve 同事务建立 TrustedDevice 与 AccessSession", async () => {
+test("两侧核对码一致；sigo devices approve 同事务建立 TrustedDevice 与 AccessSession", async () => {
   const phone = await createDevice();
   const { reply, challenge, nonce } = await requestAccess(phone, {
     name: "Pixel 8",

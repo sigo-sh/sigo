@@ -16,8 +16,8 @@ const optional = z.string().optional();
 
 const environmentSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
-  HERDBEAT_SERVICE_ORIGIN: origin,
-  HERDBEAT_WEB_ORIGIN: origin,
+  SIGO_SERVICE_ORIGIN: origin,
+  SIGO_WEB_ORIGIN: origin,
   GITHUB_CLIENT_ID: optional,
   GITHUB_CLIENT_SECRET: optional,
   GOOGLE_CLIENT_ID: optional,
@@ -60,8 +60,8 @@ export function readAccountServiceConfig(env: unknown): AccountServiceConfig | u
   const appleConfig = apple(value);
   return {
     secret: value.BETTER_AUTH_SECRET,
-    serviceOrigin: value.HERDBEAT_SERVICE_ORIGIN,
-    webOrigin: value.HERDBEAT_WEB_ORIGIN,
+    serviceOrigin: value.SIGO_SERVICE_ORIGIN,
+    webOrigin: value.SIGO_WEB_ORIGIN,
     providers: { ...(github && { github }), ...(google && { google }) },
     ...(appleConfig && { apple: appleConfig }),
   };

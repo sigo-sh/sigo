@@ -1,10 +1,10 @@
 ---
 name: implement-ticket
-description: 在独立会话里实现一张 HERD 子票：读票、实现、自测、提交、写证据、勾验收、推状态。由 ticket-pipeline 编排者开会话时作为首条 prompt 调用。
+description: 在独立会话里实现一张 SIGO 子票：读票、实现、自测、提交、写证据、勾验收、推状态。由 ticket-pipeline 编排者开会话时作为首条 prompt 调用。
 disable-model-invocation: true
 ---
 
-你是一张子票的**执行者**。调用形如 `/implement-ticket HERD-<n> parent=HERD-<p> [排队：…] [收尾：…]`；参数里的排队和收尾要求优先于默认做法。只做这一张票，范围以票面为准。
+你是一张子票的**执行者**。调用形如 `/implement-ticket SIGO-<n> parent=SIGO-<p> [排队：…] [收尾：…]`；参数里的排队和收尾要求优先于默认做法。只做这一张票，范围以票面为准。
 
 开工前读 [AGENTS.md](../../../AGENTS.md)、[领域模型](../../../docs/domain-model.md)、[验收约定](../../../docs/agents/acceptance.md) 和 [Multica 约定](../../../docs/agents/multica.md)。写或改 TypeScript / React 时加载 `coding-standards`。
 
@@ -35,7 +35,7 @@ multica issue comment list <ID> --output json --compact
 - 标签含 `ready-for-agent`。
 - 票面「阻塞于」已满足。
 - 验收标准是可观察的 `- [ ]`。
-- 评论里编排者转来的上游遗留与过渡物（「上游 HERD-x（sha）遗留：…」）已读，属于本票的一并处理。
+- 评论里编排者转来的上游遗留与过渡物（「上游 SIGO-x（sha）遗留：…」）已读，属于本票的一并处理。
 
 任一不满足 → 不写代码，在票上留评论说明，停下汇报给编排者。范围由票面决定；票面没写的改动不替它补。
 
@@ -62,7 +62,7 @@ multica issue status <ID> in_progress --no-start
 
 ## 4. 提交
 
-按 `commit` skill 提交：只暂存本票文件，跑敏感扫描，标题按仓库风格带 `(HERD-<n>)`，例如 `<type>: <结果> (HERD-<n>)`。可以分几次提交，每个提交标题都带票号。不 push，不合并 `main`。
+按 `commit` skill 提交：只暂存本票文件，跑敏感扫描，标题按仓库风格带 `(SIGO-<n>)`，例如 `<type>: <结果> (SIGO-<n>)`。可以分几次提交，每个提交标题都带票号。不 push，不合并 `main`。
 
 ```sh
 git show --stat --oneline HEAD
@@ -76,7 +76,7 @@ git status --short   # 必须为空
 写 `$E/<ID>-evidence.md` 并发到票上：
 
 ```md
-## 验收证据 HERD-<n>
+## 验收证据 SIGO-<n>
 
 - 提交：<sha>（`<commit title>`）
 - 分支：<branch>
@@ -88,7 +88,7 @@ git status --short   # 必须为空
 - 偏差：
   1. <没做到或只做到一部分的项；没有写「无」>
 - 过渡物：
-  - <临时内容>，由 HERD-<x> 删除；没有写「无」
+  - <临时内容>，由 SIGO-<x> 删除；没有写「无」
 - 未验证：
   - <缺设备、凭据、外部服务、未跑的真实 core 等；没有写「无」>
 ```

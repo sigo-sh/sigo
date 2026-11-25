@@ -74,13 +74,13 @@ describe("accounts 服务入口", () => {
     service = undefined;
   });
 
-  test("/.well-known/herdbeat 公布服务版本、已配置的登录方式和 JWKS 地址", async () => {
+  test("/.well-known/sigo 公布服务版本、已配置的登录方式和 JWKS 地址", async () => {
     service = await startService({ bindings: { GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "" } });
-    const response = await service.fetch("/.well-known/herdbeat");
+    const response = await service.fetch("/.well-known/sigo");
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("access-control-allow-origin"), "*");
     assert.deepEqual(await response.json(), {
-      service: "herdbeat",
+      service: "sigo",
       version: 1,
       providers: ["github"],
       jwks: "https://service.test/api/auth/jwks",

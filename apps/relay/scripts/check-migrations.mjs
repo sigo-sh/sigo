@@ -11,7 +11,7 @@ const committed = join(app, "migrations");
 // drizzle-kit 会给 out 加 "./" 前缀，只能用相对路径；放在被忽略的 node_modules/.cache 下。
 const cache = join(app, "node_modules", ".cache");
 mkdirSync(cache, { recursive: true });
-const scratch = mkdtempSync(join(cache, "herdbeat-migrations-"));
+const scratch = mkdtempSync(join(cache, "sigo-migrations-"));
 
 function snapshot(dir) {
   const files = new Map();
@@ -31,7 +31,7 @@ try {
   const drizzleKit = ["exec", "drizzle-kit"];
   const env = {
     ...process.env,
-    HERDBEAT_MIGRATIONS_OUT: relative(app, scratch),
+    SIGO_MIGRATIONS_OUT: relative(app, scratch),
   };
   execFileSync("pnpm", [...drizzleKit, "check"], {
     cwd: app,
@@ -49,7 +49,7 @@ try {
   const drift = [...after].filter(([path, text]) => before.get(path) !== text);
   if (drift.length) {
     console.error(
-      "D1 schema 与 apps/relay/migrations 不一致，请运行 `pnpm --filter @herdbeat/relay-worker db:generate` 并提交：",
+      "D1 schema 与 apps/relay/migrations 不一致，请运行 `pnpm --filter @sigo/relay-worker db:generate` 并提交：",
     );
     for (const [path] of drift) console.error(`  ${path}`);
     process.exit(1);

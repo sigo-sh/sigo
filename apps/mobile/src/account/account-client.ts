@@ -1,5 +1,5 @@
 import { expoClient } from "@better-auth/expo/client";
-import { accountDeletionError } from "@herdbeat/accounts/client";
+import { accountDeletionError } from "@sigo/accounts/client";
 import {
   ACCOUNT_AUTH_PATH,
   ADD_DEVICE_LOGIN_PATH,
@@ -7,7 +7,7 @@ import {
   MOBILE_SCHEME,
   type AccountProvider,
   type AppleNativeSignIn,
-} from "@herdbeat/accounts/contract";
+} from "@sigo/accounts/contract";
 import { createAuthClient } from "better-auth/client";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from "expo-crypto";
@@ -18,7 +18,7 @@ import { sessionStoragePrefix } from "./service-storage.ts";
 import { sessionBearer } from "./session-bearer.ts";
 
 // 手机账号会话（@better-auth/expo）：App 内发起登录，系统浏览器去第三方授权，服务把会话 Set-Cookie
-// 经 `herdbeat://` 深链交回；expoClient 把 cookie 存进系统安全存储。其他接口统一取其中的会话 token 当 Bearer。
+// 经 `sigo://` 深链交回；expoClient 把 cookie 存进系统安全存储。其他接口统一取其中的会话 token 当 Bearer。
 
 function createClient(service: URL) {
   return createAuthClient({
@@ -55,7 +55,7 @@ export async function readBearer(service: URL): Promise<string | undefined> {
 
 /**
  * 打开系统浏览器登录；用户取消或第三方拒绝时返回 false。
- * 浏览器回到 `herdbeat://auth` 后 expoClient 已把会话存好。
+ * 浏览器回到 `sigo://auth` 后 expoClient 已把会话存好。
  */
 export async function signIn(service: URL, provider: AccountProvider): Promise<boolean> {
   await client(service).signIn.social({ provider, callbackURL: "/auth" });
@@ -107,7 +107,7 @@ export async function signInWithAddDeviceLogin(service: URL, token: string): Pro
   return !error && !!(await readBearer(service));
 }
 
-export { AppleRevokeError, StaleSessionError } from "@herdbeat/accounts/client";
+export { AppleRevokeError, StaleSessionError } from "@sigo/accounts/client";
 
 /**
  * 删除账号（App Store 审核指南 5.1.1(v)）：服务撤销 Apple token、解除全部电脑链接并删除账号数据；

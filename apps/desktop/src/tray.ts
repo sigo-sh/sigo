@@ -15,12 +15,12 @@ function trayIcon() {
 /** 没有 Dock 的平台上，关窗后从托盘找回窗口或退出（退出会停止 Companion）。 */
 export function createTray(actions: { open: () => void; quit: () => void }): Tray {
   const tray = new Tray(trayIcon());
-  tray.setToolTip("Herdbeat");
+  tray.setToolTip("Sigo");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "打开 Herdbeat", click: () => actions.open() },
+      { label: "打开 Sigo", click: () => actions.open() },
       { type: "separator" },
-      { label: "退出 Herdbeat", click: () => actions.quit() },
+      { label: "退出 Sigo", click: () => actions.quit() },
     ]),
   );
   tray.on("click", () => actions.open());

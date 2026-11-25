@@ -3,7 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 
-import { AccountApi, AccountSessionExpired } from "@herdbeat/accounts/client";
+import { AccountApi, AccountSessionExpired } from "@sigo/accounts/client";
 import {
   ACCOUNT_AUTH_PATH,
   accountProviderSchema,
@@ -14,13 +14,13 @@ import {
   readDesktopHandoff,
   type AccountProvider,
   type AddDeviceLogin,
-} from "@herdbeat/accounts/contract";
+} from "@sigo/accounts/contract";
 import {
   linkEnvironmentToAccount,
   loadAccountLink,
   type LinkOutcome,
-} from "@herdbeat/environment/server";
-import type { AccountEnvironments } from "@herdbeat/relay/contract";
+} from "@sigo/environment/server";
+import type { AccountEnvironments } from "@sigo/relay/contract";
 import { app, safeStorage, shell } from "electron";
 import { z } from "zod";
 
@@ -152,7 +152,7 @@ export class DesktopAccount {
     this.#options.onChange();
   }
 
-  /** 处理 `com.herdbeat.desktop:/auth/callback#…` 深链；与等待中的登录不匹配时忽略。 */
+  /** 处理 `pro.sigla.sigo.desktop:/auth/callback#…` 深链；与等待中的登录不匹配时忽略。 */
   async handleDeepLink(link: string): Promise<void> {
     const handoff = readDesktopHandoff(link);
     const pending = this.#pending;
@@ -232,7 +232,7 @@ export class DesktopAccount {
 
   /**
    * 退出登录：在服务上注销会话（尽力而为，离线时也清本地），删掉本机保存的会话。
-   * 这台电脑仍挂在账号上（和 `herdbeat login` 过的服务器一样，环境链接不依赖登录会话），手机照常能打开它。
+   * 这台电脑仍挂在账号上（和 `sigo login` 过的服务器一样，环境链接不依赖登录会话），手机照常能打开它。
    */
   async signOut(): Promise<void> {
     const session = this.#session;
@@ -304,7 +304,7 @@ export class DesktopAccount {
         service,
         bearer: session.token,
         stateDirectory: this.#options.stateDirectory,
-        name: hostname().slice(0, 64) || "Herdbeat",
+        name: hostname().slice(0, 64) || "Sigo",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       this.#link = {

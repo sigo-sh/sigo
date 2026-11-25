@@ -78,7 +78,7 @@ async function signInOnWeb(service: TestService, apple: Apple) {
 function signInNative(service: TestService, body: Record<string, unknown>) {
   return service.fetch("/api/auth/apple/native-sign-in", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "expo-origin": "herdbeat://" },
+    headers: { "Content-Type": "application/json", "expo-origin": "sigo://" },
     body: JSON.stringify(body),
   });
 }
@@ -120,16 +120,16 @@ describe("Sign in with Apple", { timeout: 30_000 }, () => {
     service = undefined;
   });
 
-  test("配置了 Apple 时 /.well-known/herdbeat 列出它；缺开发者密钥时不列", async () => {
+  test("配置了 Apple 时 /.well-known/sigo 列出它；缺开发者密钥时不列", async () => {
     const apple = fakeApple();
     service = await startAppleService(apple);
-    const listed = (await (await service.fetch("/.well-known/herdbeat")).json()) as {
+    const listed = (await (await service.fetch("/.well-known/sigo")).json()) as {
       providers: string[];
     };
     assert.ok(listed.providers.includes("apple"));
     await service.dispose();
     service = await startAppleService(apple, { APPLE_PRIVATE_KEY: "" });
-    const unlisted = (await (await service.fetch("/.well-known/herdbeat")).json()) as {
+    const unlisted = (await (await service.fetch("/.well-known/sigo")).json()) as {
       providers: string[];
     };
     assert.ok(!unlisted.providers.includes("apple"));

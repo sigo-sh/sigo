@@ -1,6 +1,6 @@
 ---
 name: push
-description: 在用户明确要求把 Herdbeat 当前分支推到远端时使用；推送前重查实际 remote/分支、确认只包含授权提交、工作区干净且 pnpm check 通过，按当前仓库现状推送；不假设长期集成分支、PR、发布或部署流程，首次发布、推送 main、force push 等不可逆动作必须停下询问。触发词：push、推到 origin、远端、发布分支、推送当前分支。
+description: 在用户明确要求把 Sigo 当前分支推到远端时使用；推送前重查实际 remote/分支、确认只包含授权提交、工作区干净且 pnpm check 通过，按当前仓库现状推送；不假设长期集成分支、PR、发布或部署流程，首次发布、推送 main、force push 等不可逆动作必须停下询问。触发词：push、推到 origin、远端、发布分支、推送当前分支。
 ---
 
 # 推送当前分支
@@ -22,7 +22,7 @@ git log --oneline --decorate -10
 
 本票实测（2026-11-24，之后必须重查）：
 
-- `origin` 为 `git@github.com:forsigner/herdbeat.git`。
+- `origin` 为 `git@github.com:forsigner/sigo.git`。
 - 本地有 `main` 和多个 `feat/*` 工作分支；`git ls-remote --heads origin` 返回空，即远端当前没有分支。
 - `.github/workflows/ci.yml` 在 `push` 和 `pull_request` 上跑 `pnpm check`。
 - 仓库没有长期集成分支、发布/部署 job、PR 模板或自动上线流程。

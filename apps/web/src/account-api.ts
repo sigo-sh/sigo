@@ -2,7 +2,7 @@ import {
   AccountApi,
   AccountSessionExpired,
   type ServiceProbe as AccountServiceProbe,
-} from "@herdbeat/accounts/client";
+} from "@sigo/accounts/client";
 import {
   normalizeUserCode,
   WEB_SIGN_IN_PATH,
@@ -10,20 +10,20 @@ import {
   type AccountSession,
   type DeviceReview,
   type WebHandoff,
-} from "@herdbeat/accounts/contract";
-import type { AccountEnvironments, DeviceKey } from "@herdbeat/relay/contract";
+} from "@sigo/accounts/contract";
+import type { AccountEnvironments, DeviceKey } from "@sigo/relay/contract";
 
 export {
   AccountSessionExpired,
   AppleRevokeError,
   GrantRefused,
   StaleSessionError,
-} from "@herdbeat/accounts/client";
+} from "@sigo/accounts/client";
 
 // 账号路径：Web 与服务跨源，统一用 Bearer 会话；token 存在本浏览器的 localStorage，按服务 origin 分开。
 // 请求走共用的 AccountApi；服务说会话已失效（AccountSessionExpired）时丢掉本地 token，下次读账号回到登录页。
 
-const DEVICE_CODE_KEY = "herdbeat-device-code:";
+const DEVICE_CODE_KEY = "sigo-device-code:";
 
 function writeSession(key: string, value: string | undefined) {
   try {
@@ -54,7 +54,7 @@ export function clearPendingUserCode(service: URL) {
 }
 
 function tokenKey(service: URL) {
-  return "herdbeat-account:" + service.origin;
+  return "sigo-account:" + service.origin;
 }
 
 function loadToken(service: URL) {
@@ -100,7 +100,7 @@ export function signInHref(service: URL, provider: AccountProvider) {
 /** 切换或打开服务时的判定：在元数据判定之外，还有填错格式和连不上两种情况。 */
 export type ServiceProbe = AccountServiceProbe | { ok: false; reason: "invalid_address" };
 
-/** 读 `/.well-known/herdbeat` 判断服务能否给本网页用；调用方取消时照常抛出。 */
+/** 读 `/.well-known/sigo` 判断服务能否给本网页用；调用方取消时照常抛出。 */
 export function probeService(service: URL, signal?: AbortSignal): Promise<ServiceProbe> {
   return api(service).probe(signal);
 }

@@ -37,7 +37,7 @@ export class CompanionHost {
   start(): void {
     if (this.#stopping || this.#child) return;
     const child = utilityProcess.fork(this.#entry, [], {
-      serviceName: "Herdbeat Companion",
+      serviceName: "Sigo Companion",
       stdio: "inherit",
     });
     this.#child = child;

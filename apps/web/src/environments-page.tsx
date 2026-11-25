@@ -1,4 +1,4 @@
-import type { AccountEnvironments } from "@herdbeat/relay/contract";
+import type { AccountEnvironments } from "@sigo/relay/contract";
 import { useQuery } from "@tanstack/react-query";
 
 import { readAccountEnvironments } from "./account-api.ts";
@@ -38,8 +38,8 @@ function describe(environment: Environment, now: number) {
   return {
     status: lastSeenAt ? offlineFor(lastSeenAt, now) : "离线",
     meta: lastSeenAt
-      ? `电脑关机或 Herdbeat 没在运行 · 上次在线 ${day(lastSeenAt)}`
-      : `电脑关机或 Herdbeat 没在运行 · ${day(environment.linkedAt)}挂到账号`,
+      ? `电脑关机或 Sigo 没在运行 · 上次在线 ${day(lastSeenAt)}`
+      : `电脑关机或 Sigo 没在运行 · ${day(environment.linkedAt)}挂到账号`,
   };
 }
 
@@ -141,7 +141,7 @@ function EnvironmentList({ service }: { service: URL }) {
       {list.length >= quota && (
         <Alert className="text-warning">
           <AlertDescription>
-            电脑已达上限（{list.length} / {quota} 台）。新电脑运行 herdbeat login 会挂不上。
+            电脑已达上限（{list.length} / {quota} 台）。新电脑运行 sigo login 会挂不上。
           </AlertDescription>
         </Alert>
       )}
@@ -183,8 +183,8 @@ export function EnvironmentsPage({ service, name }: { service: URL; name: string
         </div>
         <EnvironmentList service={service} />
         <p className="m-0 text-[12px] leading-[18px]">
-          在电脑上装 Herdbeat 并登录 {name}，它会自动出现在这里。没有图形界面的服务器运行{" "}
-          <code className="font-mono">herdbeat login</code>。
+          在电脑上装 Sigo 并登录 {name}，它会自动出现在这里。没有图形界面的服务器运行{" "}
+          <code className="font-mono">sigo login</code>。
         </p>
         <DeleteAccountSection
           service={service}

@@ -1,4 +1,4 @@
-import type { TerminalDirectory } from "@herdbeat/terminals/contract";
+import type { TerminalDirectory } from "@sigo/terminals/contract";
 
 import { listTerminals, readApprovalStatus } from "../environment-api.ts";
 import { EnvironmentError, type EnvironmentConnection } from "./connection.ts";

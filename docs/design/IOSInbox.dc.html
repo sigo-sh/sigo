@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Herdbeat iOS Inbox</title>
+<title>Sigo iOS Inbox</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -44,7 +44,7 @@ a{color:var(--tint)}a:hover{opacity:.8}
       </span>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <span style="font-size: 13px; line-height: 17px; color: var(--fg2)">刚离开 MacBook Pro</span>
-        <span style="font-size: 16px; line-height: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">接着看 HERD-13 收尾</span>
+        <span style="font-size: 16px; line-height: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">接着看 SIGO-13 收尾</span>
       </span>
       <span style="height: 34px; display: flex; align-items: center; padding: 0 14px; border-radius: 999px; background: var(--tint); color: var(--tint-fg); font-size: 15px; font-weight: 600">打开</span>
     </a>
@@ -126,8 +126,8 @@ class Component extends DCLogic {
     };
     const groups = [
       { label: '等你处理', count: 2, items: [
-        item('h', 'H', 'var(--needs)', 'HERD-13 收尾', 'herdbeat · herd-13 · MacBook Pro', '4m', { unread: true, ask: '把 Android 只读、接管、输入记为未验证项，并推进 done 吗？' }),
-        item('h', 'H', 'var(--needs)', '电脑卡顿排查', 'herdbeat · desktop-fix · MacBook Pro', '12m', { unread: true, swiped: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
+        item('h', 'H', 'var(--needs)', 'SIGO-13 收尾', 'sigo · sigo-13 · MacBook Pro', '4m', { unread: true, ask: '把 Android 只读、接管、输入记为未验证项，并推进 done 吗？' }),
+        item('h', 'H', 'var(--needs)', '电脑卡顿排查', 'sigo · desktop-fix · MacBook Pro', '12m', { unread: true, swiped: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
       ]},
       { label: '进行中', count: 3, items: [
         item('e', 'E', 'var(--work)', '审查 MR 769', 'edgex-web · 2 个 helper · MacBook Pro', '6m'),

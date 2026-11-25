@@ -1,5 +1,5 @@
-import type { TerminalDirectory, TerminalReference } from "@herdbeat/terminals/contract";
-import { readTerminalLink } from "@herdbeat/terminals/contract";
+import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
+import { readTerminalLink } from "@sigo/terminals/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
@@ -77,7 +77,7 @@ const REFUSALS: Record<RemoteRefusal, string> = {
   not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
   grant_rejected: "这台电脑没有接受本次连接凭据，请重试。",
   device_revoked:
-    "这个浏览器已在电脑上被撤销访问。是误操作的话，在电脑上运行 herdbeat devices restore 解除撤销后重新连接。",
+    "这个浏览器已在电脑上被撤销访问。是误操作的话，在电脑上运行 sigo devices restore 解除撤销后重新连接。",
   approval_denied: "电脑上拒绝了这个浏览器的访问请求。不是你本人操作时，检查账号是否被盗用。",
 };
 
@@ -109,7 +109,7 @@ function App() {
   return (
     <>
       <header>
-        <span>Herdbeat</span>
+        <span>Sigo</span>
         {remoteEnvironment && <a href={accountHome(remoteEnvironment.service)}>我的电脑</a>}
         {desktopWorkbench && (
           <nav aria-label="Desktop">
@@ -153,7 +153,7 @@ function App() {
         {desktopWorkbench && <DesktopAccount />}
         {desktopWorkbench && <DesktopDeviceNotices />}
         {desktopWorkbench && (
-          <p>Closing this window keeps terminals running. Reopen Herdbeat to find them.</p>
+          <p>Closing this window keeps terminals running. Reopen Sigo to find them.</p>
         )}
         {environment.isPending && (
           <div role="status" className="flex items-center gap-3">
@@ -180,7 +180,7 @@ function App() {
                 <Alert variant="destructive">
                   <AlertDescription>
                     {desktopWorkbench
-                      ? "Start a local core and retry. For a custom socket, set HC_SOCKET and relaunch Herdbeat."
+                      ? "Start a local core and retry. For a custom socket, set HC_SOCKET and relaunch Sigo."
                       : view === "devices"
                         ? "Check that the Companion is running, then retry."
                         : "Check that the Companion and core are running, then retry."}
@@ -329,9 +329,9 @@ function App() {
 function MissingService() {
   return (
     <main data-layout="sign-in" className="flex w-full flex-1 flex-col gap-3">
-      <h1 className="m-0 text-[22px] leading-7 font-semibold">打开 Herdbeat</h1>
+      <h1 className="m-0 text-[22px] leading-7 font-semibold">打开 Sigo</h1>
       <p className="m-0 text-[14px] leading-[21px]">
-        这个地址缺少服务参数。请从你的 Herdbeat 服务给出的链接打开，或在电脑上运行 herdbeat login
+        这个地址缺少服务参数。请从你的 Sigo 服务给出的链接打开，或在电脑上运行 sigo login
         后按提示的地址登录。
       </p>
     </main>

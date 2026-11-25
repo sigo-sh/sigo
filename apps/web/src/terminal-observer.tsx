@@ -2,8 +2,8 @@ import type {
   TerminalControlEvent,
   TerminalGrid,
   TerminalReference,
-} from "@herdbeat/terminals/contract";
-import { terminalHref } from "@herdbeat/terminals/contract";
+} from "@sigo/terminals/contract";
+import { terminalHref } from "@sigo/terminals/contract";
 import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
 import {
@@ -58,7 +58,7 @@ function terminalEmulator() {
 }
 
 export const terminalControlScope = desktopWorkbench
-  ? "Control applies within this Herdbeat desktop window. Other direct clients and Companion connections can still send input and resize the terminal."
+  ? "Control applies within this Sigo desktop window. Other direct clients and Companion connections can still send input and resize the terminal."
   : "Control applies to devices connected through this Companion. Direct CLI clients can still send input and resize the terminal.";
 
 type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
@@ -373,9 +373,9 @@ export function TerminalObserver({
           <h1 id={headingId}>{title}</h1>
           {!desktopWorkbench && !remoteEnvironment && (
             <a
-              href={`herdbeat://observe?link=${encodeURIComponent(new URL(terminalHref(reference), window.location.origin).href)}`}
+              href={`sigo://observe?link=${encodeURIComponent(new URL(terminalHref(reference), window.location.origin).href)}`}
             >
-              Open in Herdbeat mobile
+              Open in Sigo mobile
             </a>
           )}
           <div className="core flex items-center gap-2">

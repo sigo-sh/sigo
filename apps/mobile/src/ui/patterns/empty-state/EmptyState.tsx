@@ -1,5 +1,5 @@
 // 列表空态：图标块 + 可选标题 + 说明 + 可选操作。
-// Herdbeat 版不引入 Berth 的 IconHero / SwiftUI ContentUnavailableView，双端同一份 JS 版式。
+// Sigo 版不引入 Berth 的 IconHero / SwiftUI ContentUnavailableView，双端同一份 JS 版式。
 import { Text, View } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";

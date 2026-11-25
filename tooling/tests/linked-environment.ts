@@ -12,7 +12,7 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// 账号夹具上的环境：本地 Worker（账号 + 中继）+ `herdbeat login` 挂到账号的真实 Companion。
+// 账号夹具上的环境：本地 Worker（账号 + 中继）+ `sigo login` 挂到账号的真实 Companion。
 // 浏览器和 Node 侧设备都只经中继的端到端加密隧道访问环境，与线上一致；没有本机配对入口。
 
 export interface LinkedEnvironmentOptions {
@@ -21,7 +21,7 @@ export interface LinkedEnvironmentOptions {
   root: string;
   /** Companion 的 HC_SOCKET；不涉及终端的协议测试可指向不存在的 socket。 */
   coreSocket: string;
-  /** 额外的 core socket（HERDBEAT_CORE_SOCKETS）。 */
+  /** 额外的 core socket（SIGO_CORE_SOCKETS）。 */
   coreSockets?: string[];
   /** 透传给 Companion 的额外环境变量（例如推送网关）。 */
   env?: NodeJS.ProcessEnv;
@@ -43,7 +43,7 @@ export interface LinkedEnvironment {
   /** Node 侧设备：请中继代签 grant 并在隧道里兑换，返回 AccessSession。 */
   trust(device: TestDevice, label?: { name: string; kind: string }): Promise<string>;
   /**
-   * 在环境本机对所有「新设备已连接」选「是我」（`herdbeat devices confirm`），并等这些页面收起提示，
+   * 在环境本机对所有「新设备已连接」选「是我」（`sigo devices confirm`），并等这些页面收起提示，
    * 让只关心终端的测试不被提示横幅打扰。
    */
   confirmDevices(...pages: Page[]): Promise<void>;
@@ -82,13 +82,13 @@ export async function startLinkedEnvironment(
       ...process.env,
       ...options.env,
       HOME: root,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
+      SIGO_STATE_DIR: join(root, "state"),
+      SIGO_SERVICE_ORIGIN: site.service.origin.origin,
       HC_SOCKET: options.coreSocket,
-      HERDBEAT_CORE_SOCKETS: JSON.stringify(options.coreSockets ?? []),
-      HERDBEAT_PORT: "0",
+      SIGO_CORE_SOCKETS: JSON.stringify(options.coreSockets ?? []),
+      SIGO_PORT: "0",
     };
-    delete env.HERDBEAT_RELAY_ORIGIN;
+    delete env.SIGO_RELAY_ORIGIN;
 
     const confirm = await browser.newPage();
     try {

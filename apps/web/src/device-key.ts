@@ -1,10 +1,10 @@
-import { proofMessage, type DeviceProof, type ProofPurpose } from "@herdbeat/access/contract";
+import { proofMessage, type DeviceProof, type ProofPurpose } from "@sigo/access/contract";
 
 import { deviceKeyScope } from "./relay-route.ts";
 
 function openDeviceDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("herdbeat-device", 1);
+    const request = indexedDB.open("sigo-device", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("keys");
     request.onsuccess = () => resolve(request.result);
     request.addEventListener("error", () => reject(request.error));

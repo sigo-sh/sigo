@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-export const RELAY_PROTOCOL = "herdbeat-v1";
+export const RELAY_PROTOCOL = "sigo-v1";
 export const MAX_TUNNELS = 64;
 export const MAX_RELAY_REQUEST_BODY = 4096;
-export { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "@herdbeat/relay-tunnel/limits";
+export { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "@sigo/relay-tunnel/limits";
 export const TUNNEL_HEARTBEAT_MS = 10_000;
 export const TUNNEL_IDLE_MS: number = 3 * TUNNEL_HEARTBEAT_MS;
 export const responseFrame = {
@@ -88,7 +88,7 @@ export const MAX_RELAY_LATENCY_MS = 60_000;
 
 /** 挑战签名内容：ECDSA P-256、SHA-256、P1363。绑定环境与中继下发的 nonce，签名不能换环境或重放。 */
 export function companionChallengeMessage(environmentId: string, nonce: string): string {
-  return `Herdbeat relay v1 companion\0${environmentId}\0${nonce}`;
+  return `Sigo relay v1 companion\0${environmentId}\0${nonce}`;
 }
 
 /** 账号 JWT（compact JWS）的外形检查；验签由账号服务用 JWKS 完成。 */
@@ -114,7 +114,7 @@ export function environmentLinkMessage(
   accountId: string,
   environmentId: string,
 ): string {
-  return `Herdbeat environment link v1\0${serviceOrigin}\0${accountId}\0${environmentId}`;
+  return `Sigo environment link v1\0${serviceOrigin}\0${accountId}\0${environmentId}`;
 }
 
 /** `POST ACCOUNT_ENVIRONMENTS_PATH`（Bearer 账号会话）的请求体。 */
@@ -206,7 +206,7 @@ export const accountEnvironmentsSchema: z.ZodObject<{
 export type AccountEnvironments = z.infer<typeof accountEnvironmentsSchema>;
 
 /**
- * 环境本机查询自己是否仍挂在账号上（`herdbeat status`、Companion 启动时）。
+ * 环境本机查询自己是否仍挂在账号上（`sigo status`、Companion 启动时）。
  * 账号删除或解除链接后得到 `linked: false`，环境提示「账号已解除」。
  * 只回答调用方已知的环境与账号是否仍配对，不透露环境属于谁；无需凭据，链接解除后环境也无从证明身份。
  */
@@ -234,7 +234,7 @@ export type EnvironmentLinkStatus = z.infer<typeof environmentLinkStatusSchema>;
 // `sub` 账号 id、`aud` 环境 id、`cnf.jkt` 设备公钥的 RFC 7638 指纹、`jti` 随机、`exp - iat` 为 60 秒。
 // 设备在端到端加密隧道里把 grant 连同持钥证明交给环境（`/api/grant`），Access 验签并只兑换一次。
 
-export const BOOTSTRAP_GRANT_TYPE = "herdbeat-grant+jwt";
+export const BOOTSTRAP_GRANT_TYPE = "sigo-grant+jwt";
 export const BOOTSTRAP_GRANT_LIFETIME_SECONDS = 60;
 
 export function bootstrapGrantPath(environmentId: string): string {

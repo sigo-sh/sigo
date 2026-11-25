@@ -136,8 +136,6 @@ export async function installTunnelProbe(page: Page) {
 export function pageAccessSession(page: Page) {
   return page.evaluate(
     () =>
-      Object.entries(sessionStorage).find(([key]) =>
-        key.startsWith("herdbeat-relay-session:"),
-      )?.[1],
+      Object.entries(sessionStorage).find(([key]) => key.startsWith("sigo-relay-session:"))?.[1],
   );
 }

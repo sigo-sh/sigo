@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/environment",
+  "name": "@sigo/environment",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,13 +11,13 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
-    "@herdbeat/access": "workspace:*",
-    "@herdbeat/accounts": "workspace:*",
-    "@herdbeat/hc-rpc": "workspace:*",
-    "@herdbeat/relay": "workspace:*",
-    "@herdbeat/relay-tunnel": "workspace:*"
+    "@sigo/access": "workspace:*",
+    "@sigo/accounts": "workspace:*",
+    "@sigo/hc-rpc": "workspace:*",
+    "@sigo/relay": "workspace:*",
+    "@sigo/relay-tunnel": "workspace:*"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
+    "@sigo/typescript-config": "workspace:*"
   }
 }

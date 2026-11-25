@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Herdbeat 桌面工作台</title>
+<title>Sigo 桌面工作台</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -167,10 +167,10 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
     <header style="height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--hair)">
       <span style="display: flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; flex: none; color: var(--fg2)">
         <span style="width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-h); color: var(--tile-h-fg)">H</span>
-        <span style="font-weight: 500; color: var(--fg)">herdbeat</span>
+        <span style="font-weight: 500; color: var(--fg)">sigo</span>
         <span style="color: var(--fg3)">/</span>
       </span>
-      <div role="tablist" aria-label="herdbeat 标签" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden">
+      <div role="tablist" aria-label="sigo 标签" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden">
         <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
           <button type="button" role="tab" aria-selected="{{t.selected}}" style="{{t.style}}">
             <span style="{{t.dotStyle}}"></span>
@@ -200,8 +200,8 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
       <section aria-label="claude 终端，等你回复" style="grid-row: span 2; display: flex; flex-direction: column; min-height: 0; background: var(--term-bg); box-shadow: inset 0 0 0 1px var(--focus-ring); position: relative; z-index: 1">
         <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--hair); background: var(--focus-head)">
           <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--needs)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--needs)"></circle></svg>
-          <span style="font-weight: 500">HERD-13 收尾</span>
-          <span style="color: var(--fg3)">claude · herd-13</span>
+          <span style="font-weight: 500">SIGO-13 收尾</span>
+          <span style="color: var(--fg3)">claude · sigo-13</span>
           <span style="flex: 1"></span>
           <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--fg3)">148×52</span>
           <span style="height: 22px; display: flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 999px; background: var(--accent-bg); color: var(--accent); font-size: 11px; font-weight: 500">
@@ -209,7 +209,7 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
             本机操作中
           </span>
         </div>
-        <pre style="flex: 1; min-height: 0; margin: 0; padding: 14px 16px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap">HERD-22 已合入集成分支 <span style="color: var(--accent)">5a993123</span>。
+        <pre style="flex: 1; min-height: 0; margin: 0; padding: 14px 16px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap">SIGO-22 已合入集成分支 <span style="color: var(--accent)">5a993123</span>。
 Standards 与 Spec 两路 review 并行中。
 
 <span style="color: var(--done)">●</span> pnpm check
@@ -219,12 +219,12 @@ Standards 与 Spec 两路 review 并行中。
 </span><span style="color: var(--done)">●</span> 读取 docs/agents/acceptance.md
 
 <span style="color: var(--done)">●</span> 子票状态
-  <span style="color: var(--term-dim)">HERD-19  mobile forms     done</span>
-  <span style="color: var(--term-dim)">HERD-20  mobile overlays  done</span>
-  <span style="color: var(--term-dim)">HERD-21  mobile display   done</span>
-  <span style="color: var(--term-dim)">HERD-22  completeness     done</span>
+  <span style="color: var(--term-dim)">SIGO-19  mobile forms     done</span>
+  <span style="color: var(--term-dim)">SIGO-20  mobile overlays  done</span>
+  <span style="color: var(--term-dim)">SIGO-21  mobile display   done</span>
+  <span style="color: var(--term-dim)">SIGO-22  completeness     done</span>
 
-准备在 Multica 勾选 HERD-13 验收。
+准备在 Multica 勾选 SIGO-13 验收。
 Android 只验到配对页，只读 / 接管 / 输入未在真机实测。
 
 <span style="color: var(--needs)">?</span> 把它们记为「未验证项」并推进 done 吗？
@@ -244,16 +244,16 @@ Android 只验到配对页，只读 / 接管 / 输入未在真机实测。
         <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--hair)">
           <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg3)" stroke-width="1.6"></circle></svg>
           <span style="font-weight: 500; color: var(--fg2)">zsh</span>
-          <span style="color: var(--fg3)">herd-13</span>
+          <span style="color: var(--fg3)">sigo-13</span>
         </div>
-        <pre style="flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap; opacity: .6; width: 582px"><span style="color: var(--done)">➜</span> <span style="color: var(--accent)">herdbeat</span> git:(feat/herd-13) gst
-On branch feat/herd-13-component-library
+        <pre style="flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap; opacity: .6; width: 582px"><span style="color: var(--done)">➜</span> <span style="color: var(--accent)">sigo</span> git:(feat/sigo-13) gst
+On branch feat/sigo-13-component-library
 nothing to commit, working tree clean
-<span style="color: var(--done)">➜</span> <span style="color: var(--accent)">herdbeat</span> git:(feat/herd-13) git log --oneline -3
-<span style="color: var(--needs)">5a993123</span> Merge HERD-22 into integration
+<span style="color: var(--done)">➜</span> <span style="color: var(--accent)">sigo</span> git:(feat/sigo-13) git log --oneline -3
+<span style="color: var(--needs)">5a993123</span> Merge SIGO-22 into integration
 <span style="color: var(--needs)">5d1375e7</span> feat(design-system): audit
-<span style="color: var(--needs)">9ff0c9f7</span> Merge HERD-19 mobile forms
-<span style="color: var(--done)">➜</span> <span style="color: var(--accent)">herdbeat</span> git:(feat/herd-13) <span style="display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--term-fg)"></span></pre>
+<span style="color: var(--needs)">9ff0c9f7</span> Merge SIGO-19 mobile forms
+<span style="color: var(--done)">➜</span> <span style="color: var(--accent)">sigo</span> git:(feat/sigo-13) <span style="display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--term-fg)"></span></pre>
       </section>
 
       <section aria-label="dev server 终端，由 iPhone 操作" style="display: flex; flex-direction: column; min-height: 0; background: var(--term-bg)">
@@ -277,7 +277,7 @@ nothing to commit, working tree clean
 
     <footer style="height: 28px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px; border-top: 1px solid var(--hair); font-size: 11px; color: var(--fg3)">
       <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--done)"></span>2 台机器在线</span>
-      <span>herd-13 · feat/herd-13-component-library</span>
+      <span>sigo-13 · feat/sigo-13-component-library</span>
       <span style="flex: 1"></span>
       <span>⌘J 下一个等你处理</span>
       <span>⌘K 命令</span>
@@ -302,15 +302,15 @@ class Component extends DCLogic {
     };
     const groups = [
       { label: '等你处理', count: 2, showHead: true, hasHint: true, hint: '⌘J', hasMore: false, more: '', items: [
-        agent('needs', 'HERD-13 收尾', 'herdbeat', '4m', { unread: true, sel: true, ask: '把 Android 只读 / 接管 / 输入记为未验证项并推进 done？' }),
-        agent('needs', '电脑卡顿排查', 'herdbeat', '12m', { unread: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
+        agent('needs', 'SIGO-13 收尾', 'sigo', '4m', { unread: true, sel: true, ask: '把 Android 只读 / 接管 / 输入记为未验证项并推进 done？' }),
+        agent('needs', '电脑卡顿排查', 'sigo', '12m', { unread: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
       ]},
       { label: '进行中', count: 3, showHead: true, hasHint: false, hint: '', hasMore: false, more: '', items: [
         agent('work', '审查 MR 769', 'edgex-web', '6m', { helpers: [
           { title: '跑 e2e 回归', time: '2m', dotStyle: dot('var(--work)') },
           { title: '比对接口文档', time: '5m', dotStyle: dot('var(--done)') }
         ]}),
-        agent('work', 'pnpm dev:web', 'herdbeat', '1h'),
+        agent('work', 'pnpm dev:web', 'sigo', '1h'),
         agent('work', '指标接口', 'service-api', '23m')
       ]},
       { label: '已完成', count: 4, showHead: false, hasHint: false, hint: '', hasMore: true, more: '已完成 4 · 空闲 24', items: [] }
@@ -324,8 +324,8 @@ class Component extends DCLogic {
     });
     const machines = [
       { name: 'MacBook Pro', dotStyle: dot('var(--done)'), spaces: [
-        space('h', 'H', 'herdbeat', 'main', '', true, [
-          wt('herd-13', 'feat/herd-13-component-library', 'var(--needs)'),
+        space('h', 'H', 'sigo', 'main', '', true, [
+          wt('sigo-13', 'feat/sigo-13-component-library', 'var(--needs)'),
           wt('desktop-fix', 'fix/desktop-white-screen', 'var(--needs)')
         ]),
         space('e', 'E', 'edgex-web', 'main · 2 个 worktree', '↓4', false, []),
@@ -340,7 +340,7 @@ class Component extends DCLogic {
       style: 'height: 30px; max-width: 220px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 6px; font: inherit; font-weight: 500; border: 1px solid ' + (sel ? 'var(--hair)' : 'transparent') + '; background: ' + (sel ? 'var(--surface)' : 'transparent') + '; color: ' + (sel ? 'var(--fg)' : 'var(--fg3)') + ';'
     });
     const tabs = [
-      tab('HERD-13 收尾', 'var(--needs)', true),
+      tab('SIGO-13 收尾', 'var(--needs)', true),
       tab('桌面白屏排查', 'var(--needs)', false),
       tab('Review MR 769', 'var(--work)', false)
     ];

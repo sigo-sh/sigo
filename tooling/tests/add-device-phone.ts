@@ -4,7 +4,7 @@ import type { TestService } from "../../apps/relay/test/service.ts";
 import type { AddDevicePort } from "../../contexts/access/src/client.ts";
 import { environmentRequest, type TestDevice } from "./environment-client.ts";
 
-// Node 侧的「手机」：扫码后走 @herdbeat/access/client 的真实流程（手机 App 用同一份代码）。
+// Node 侧的「手机」：扫码后走 @sigo/access/client 的真实流程（手机 App 用同一份代码）。
 // 账号服务与中继都是本地 Worker；`pinFromService` 模拟被攻破的服务换掉环境公钥。
 
 export interface NodePhoneOptions {
@@ -25,7 +25,7 @@ export function nodePhone(options: NodePhoneOptions) {
     async signIn(login) {
       const response = await service.fetch("/api/auth/add-device-login/redeem", {
         method: "POST",
-        headers: { Origin: "herdbeat://", "Content-Type": "application/json" },
+        headers: { Origin: "sigo://", "Content-Type": "application/json" },
         body: JSON.stringify({ token: login }),
       });
       bearer = response.headers.get("set-auth-token") ?? undefined;

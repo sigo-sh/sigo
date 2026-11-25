@@ -51,10 +51,10 @@ describe("Form", () => {
     const onSubmit = vi.fn();
     render(<NameForm onSubmit={onSubmit} />);
 
-    await user.type(screen.getByLabelText("Workspace name"), "Herdbeat");
+    await user.type(screen.getByLabelText("Workspace name"), "Sigo");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(onSubmit).toHaveBeenCalledWith({ name: "Herdbeat" }, expect.anything());
+    expect(onSubmit).toHaveBeenCalledWith({ name: "Sigo" }, expect.anything());
     expect(screen.queryByText("Name is required")).not.toBeInTheDocument();
   });
 });

@@ -8,12 +8,12 @@ import { fakeGitHub, GITHUB_AUTHORIZE_URL } from "./fake-github.ts";
 import { CookieJar, startService, type TestService } from "./service.ts";
 
 // Seam 1：手机用 @better-auth/expo 登录。App 内 fetch 发起 sign-in/social（带 expo-origin），系统浏览器经
-// expo-authorization-proxy 去 GitHub，回调后服务把会话 Set-Cookie 放进 `herdbeat://` 深链交回 App；
+// expo-authorization-proxy 去 GitHub，回调后服务把会话 Set-Cookie 放进 `sigo://` 深链交回 App；
 // 会话 token（Set-Cookie 里的值）当 Bearer 读「我的电脑」和账号 JWT，账号 JWT 以 App 的来源开中继隧道。
 
-const MOBILE_ORIGIN = "herdbeat://";
-const CALLBACK = "herdbeat://auth";
-const RELAY_PROTOCOL = "herdbeat-v1";
+const MOBILE_ORIGIN = "sigo://";
+const CALLBACK = "sigo://auth";
+const RELAY_PROTOCOL = "sigo-v1";
 
 /** App 侧 fetch（expoClient 的行为）：带 expo-origin，不带浏览器 Origin，cookie 存在 App 自己的罐子里。 */
 async function startFromApp(service: TestService, app: CookieJar) {

@@ -1,11 +1,11 @@
-import { MOBILE_APP_ORIGIN } from "@herdbeat/accounts/contract";
+import { MOBILE_APP_ORIGIN } from "@sigo/accounts/contract";
 import {
   createAccountService,
   readAccountServiceConfig,
   WebCors,
   type AccountService,
   type RateLimitRule,
-} from "@herdbeat/accounts/server";
+} from "@sigo/accounts/server";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
   ENVIRONMENT_LINK_STATUS_PATH,
@@ -13,12 +13,12 @@ import {
   isEnvironmentKey,
   readBootstrapGrantPath,
   RELAY_PROTOCOL,
-} from "@herdbeat/relay/contract";
+} from "@sigo/relay/contract";
 import {
   findEnvironmentLink,
   readEnvironmentQuota,
   unlinkAccountEnvironments,
-} from "@herdbeat/relay/server";
+} from "@sigo/relay/server";
 
 import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./account-environments.ts";
 import { handleBootstrapGrant } from "./bootstrap-grant.ts";
@@ -31,10 +31,10 @@ export { EnvironmentRelay } from "./environment-relay.ts";
 interface Env {
   ENVIRONMENT_RELAY: DurableObjectNamespace<EnvironmentRelay>;
   DB: D1Database;
-  HERDBEAT_WEB_ORIGIN: string;
+  SIGO_WEB_ORIGIN: string;
   // 账号服务（accounts context）：缺密钥或 origin 时账号路由不可用。
   BETTER_AUTH_SECRET?: string;
-  HERDBEAT_SERVICE_ORIGIN?: string;
+  SIGO_SERVICE_ORIGIN?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -44,7 +44,7 @@ interface Env {
   APPLE_TEAM_ID?: string;
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
-  HERDBEAT_ENVIRONMENT_QUOTA?: string;
+  SIGO_ENVIRONMENT_QUOTA?: string;
 }
 
 /** 浏览器凭据换成账号 id：只认账号 JWT，用 JWKS 在本地验签（ADR-0002）。 */
@@ -134,7 +134,7 @@ export default {
 
     const route = matchRoute(url);
     if (!route) return new Response(null, { status: 404 });
-    const webOrigin = env.HERDBEAT_WEB_ORIGIN;
+    const webOrigin = env.SIGO_WEB_ORIGIN;
 
     const protocols = webSocketProtocols(request);
     if (!protocols) return new Response(null, { status: 426 });

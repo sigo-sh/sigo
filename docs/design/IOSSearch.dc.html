@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Herdbeat iOS 跳转搜索</title>
+<title>Sigo iOS 跳转搜索</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -63,16 +63,16 @@ class Component extends DCLogic {
     const withSep = (rows) => rows.map((r, i) => Object.assign(r, { sep: i === rows.length - 1 ? '0' : '0.5px solid var(--sep)' }));
     const sections = [
       { label: '终端', rows: withSep([
-        { lead: 'H', leadStyle: tile('h'), pre: '', hit: 'HERD', post: '-13 收尾', meta: '等你回复 · herdbeat / herd-13 · MacBook Pro', dotStyle: dot('var(--needs)') },
-        { lead: 'H', leadStyle: tile('h'), pre: 'zsh — ', hit: 'herd', post: '-13', meta: '空闲 · herdbeat / herd-13', dotStyle: dot('') },
+        { lead: 'H', leadStyle: tile('h'), pre: '', hit: 'SIGO', post: '-13 收尾', meta: '等你回复 · sigo / sigo-13 · MacBook Pro', dotStyle: dot('var(--needs)') },
+        { lead: 'H', leadStyle: tile('h'), pre: 'zsh — ', hit: 'herd', post: '-13', meta: '空闲 · sigo / sigo-13', dotStyle: dot('') },
         { lead: 'E', leadStyle: tile('e'), pre: 'pnpm dev — ', hit: 'herd', post: 'beat-web', meta: '进行中 · edgex-web / 安全优化', dotStyle: dot('var(--work)') }
       ])},
       { label: 'Space 与 worktree', rows: withSep([
         { lead: 'H', leadStyle: tile('h'), pre: '', hit: 'herd', post: 'beat', meta: 'MacBook Pro · 2 个 worktree', dotStyle: dot('') },
-        { lead: 'H', leadStyle: tile('h'), pre: '', hit: 'herd', post: '-13', meta: 'feat/herd-13-component-library', dotStyle: dot('') }
+        { lead: 'H', leadStyle: tile('h'), pre: '', hit: 'herd', post: '-13', meta: 'feat/sigo-13-component-library', dotStyle: dot('') }
       ])},
       { label: '操作', rows: withSep([
-        { lead: '+', leadStyle: icon, pre: '在 ', hit: 'herd', post: 'beat 新建终端', meta: '默认进入 herd-13 worktree', dotStyle: dot('') },
+        { lead: '+', leadStyle: icon, pre: '在 ', hit: 'herd', post: 'beat 新建终端', meta: '默认进入 sigo-13 worktree', dotStyle: dot('') },
         { lead: '→', leadStyle: icon, pre: '下一个等你处理', hit: '', post: '', meta: '电脑卡顿排查 · 12 分钟', dotStyle: dot('var(--needs)') }
       ])}
     ];

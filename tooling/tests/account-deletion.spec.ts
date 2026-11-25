@@ -15,7 +15,7 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// 删除账号：Web 上删号后云端解除全部 EnvironmentLink；环境本机 `herdbeat status` 显示「账号已解除」，
+// 删除账号：Web 上删号后云端解除全部 EnvironmentLink；环境本机 `sigo status` 显示「账号已解除」，
 // 环境上已信任的设备不受云端影响，仍能凭自己的密钥建立 AccessSession。
 // 服务是本地 Worker（Miniflare + 已提交迁移），账号由夹具直接写入；Companion 与 CLI 都是真实进程。
 
@@ -88,9 +88,9 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
     PATH: process.env.PATH,
     HOME: root,
     HC_SOCKET: socketPath,
-    HERDBEAT_PORT: "0",
-    HERDBEAT_STATE_DIR: join(root, "state"),
-    HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
+    SIGO_PORT: "0",
+    SIGO_STATE_DIR: join(root, "state"),
+    SIGO_SERVICE_ORIGIN: site.service.origin.origin,
   };
 
   expect(runStatus(env)).toEqual({
@@ -98,7 +98,7 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
     output: expect.stringContaining("这台电脑还没有挂到账号"),
   });
 
-  // `herdbeat login` 把环境挂到账号。
+  // `sigo login` 把环境挂到账号。
   await signInAs(page, site.service, account.sessionToken);
   login = runLogin(env);
   await page.goto((await login.verification).href);
@@ -158,7 +158,7 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
   const dialog = page.getByRole("alertdialog", { name: "删除账号 Ada Lovelace？" });
   await expect(dialog).toContainText("1 台电脑会解除链接");
   await dialog.getByRole("button", { name: "删除账号" }).click();
-  await expect(page.getByRole("heading", { name: "登录 Herdbeat" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText("账号已删除");
 
   const status = runStatus(env);

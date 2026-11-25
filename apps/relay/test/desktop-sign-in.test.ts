@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 
-import { DESKTOP_CALLBACK_URL, readDesktopHandoff } from "@herdbeat/accounts/contract";
+import { DESKTOP_CALLBACK_URL, readDesktopHandoff } from "@sigo/accounts/contract";
 import { afterEach, describe, test } from "vitest";
 
 import { followDesktopSignIn } from "./desktop.ts";

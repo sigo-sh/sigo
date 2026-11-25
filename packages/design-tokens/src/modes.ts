@@ -2,7 +2,7 @@
  * mode = platform × scheme。四档并排，同名 token 在不同 mode 取不同值。
  *
  * 同一份 token 源同时服务 web（CSS 变量）与 mobile（RN 数值）。web 消费
- * `theme.css`，mobile 后续由 HERD-15 生成 RN 调色板。
+ * `theme.css`，mobile 后续由 SIGO-15 生成 RN 调色板。
  */
 export const MODES = ["web-dark", "web-light", "mobile-dark", "mobile-light"] as const;
 export type Mode = (typeof MODES)[number];

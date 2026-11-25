@@ -1,8 +1,8 @@
-# Herdbeat
+# Sigo
 
 所有回复、提问和代码注释用简体中文，称呼用户「大佬」；套用英文 skill 模板时，标题和问题也译成中文，术语、命令、代码保留原文。
 
-Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
+Sigo 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 
 - 命名按 [GLOSSARY.md](./GLOSSARY.md)。决定状态归属或跨 context 入口前，读 [领域模型](./docs/domain-model.md)。core 持有终端生命周期，Access 管设备与会话。
 - `apps/` 装配可运行应用，`contexts/` 持有领域约束或投影，`packages/` 提供通用能力，`tooling/` 放质量门和测试配置。
@@ -11,7 +11,7 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 - 实现或修改界面前，先在 [设计稿索引](./docs/design/README.md) 找对应画板。找到就按画板和 README 里的设计决策实现结构、状态、文案与交互，视觉值经 `packages/design-tokens` 和组件库落地；与设计稿不一致处记入票的偏差。没有对应画板时沿用 README 的设计决策和现有组件库。
 - 终端协议改动以隔离 core 验证。用临时 HOME、XDG 目录及显式 `HC_SOCKET`，结束时停止该 core。
 - `pnpm check` 是统一质量门。验收场景和启动步骤见 [README.md](./README.md)。
-- Herdbeat 票在 [Multica](https://multica.sigla.pro/herdbeat/issues)，用 `multica issue get HERD-<n>` 读取。实现完成后勾验收、记录实测及偏差、推进 `done`。
+- Sigo 票在 [Multica](https://multica.sigla.pro/herdbeat/issues)，用 `multica issue get SIGO-<n>` 读取。实现完成后勾验收、记录实测及偏差、推进 `done`。
 
 ## 项目 skill
 
@@ -28,8 +28,8 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 | 创建、列出、清理隔离 worktree                                             | `worktree`                |
 | 提交指定任务变更并检查敏感内容                                            | `commit`                  |
 | 按实际远端和 `pnpm check` 推送当前分支                                    | `push`                    |
-| 把已核实架构候选整理为 HERD 票                                            | `architecture-to-tickets` |
-| 批量分诊 HERD 票                                                          | `triage-batch`            |
+| 把已核实架构候选整理为 SIGO 票                                            | `architecture-to-tickets` |
+| 批量分诊 SIGO 票                                                          | `triage-batch`            |
 | 编排父票：每张子票开独立会话，核对、交接、统一 review、收口               | `ticket-pipeline`         |
 | 在独立会话里实现一张子票（编排者开会话时的首条 prompt）                   | `implement-ticket`        |
 | 部署 Web 静态站与 Relay Worker，做上线核验和回退                          | `deploy`                  |
@@ -47,7 +47,7 @@ Herdbeat 让开发者从浏览器查看 herdr-core 终端，并逐步接续工�
 
 ### Issue tracker
 
-HERD 票在 Multica，父票 + 带 stage 的子票。See `docs/agents/issue-tracker.md`.
+SIGO 票在 Multica，父票 + 带 stage 的子票。See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

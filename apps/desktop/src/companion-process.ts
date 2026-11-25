@@ -1,9 +1,9 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { startCompanion, type Companion } from "@herdbeat/companion/daemon";
-import { discoverLocalCoreSockets } from "@herdbeat/environment/server";
-import { readRelayOrigin } from "@herdbeat/relay/contract";
+import { startCompanion, type Companion } from "@sigo/companion/daemon";
+import { discoverLocalCoreSockets } from "@sigo/environment/server";
+import { readRelayOrigin } from "@sigo/relay/contract";
 
 import {
   hostMessageSchema,
@@ -22,9 +22,9 @@ function post(message: unknown) {
   process.parentPort.postMessage(message);
 }
 
-const relayOrigin = readRelayOrigin(process.env.HERDBEAT_RELAY_ORIGIN);
+const relayOrigin = readRelayOrigin(process.env.SIGO_RELAY_ORIGIN);
 const companion = await startCompanion({
-  stateDirectory: process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat"),
+  stateDirectory: process.env.SIGO_STATE_DIR || join(homedir(), ".sigo"),
   coreSockets: discoverLocalCoreSockets,
   // 中继是跨网入口，本机监听只给隧道转发用，端口由系统分配，避免与单独运行的 Companion 冲突。
   port: 0,

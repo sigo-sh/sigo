@@ -13,7 +13,7 @@ export interface IconProps extends React.SVGProps<SVGSVGElement> {
 
 /**
  * 双形状图标出口：新代码给 SVG 组件，旧骨架给 sprite symbol。
- * Herdbeat 目前没有 svgr 插件，消费方可直接传 lucide 组件或 `{ id, viewBox }`。
+ * Sigo 目前没有 svgr 插件，消费方可直接传 lucide 组件或 `{ id, viewBox }`。
  */
 const Icon = React.forwardRef<SVGSVGElement, IconProps>(function Icon({ icon, ...rest }, ref) {
   const isComponent =

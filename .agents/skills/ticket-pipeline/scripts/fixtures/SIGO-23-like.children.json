@@ -3,7 +3,7 @@
   "stages": [],
   "unstaged": [
     {
-      "identifier": "HERD-903",
+      "identifier": "SIGO-903",
       "number": 903,
       "status": "todo",
       "status_category": "todo",
@@ -13,7 +13,7 @@
       "description": "## 阻塞于\n无"
     },
     {
-      "identifier": "HERD-901",
+      "identifier": "SIGO-901",
       "number": 901,
       "status": "todo",
       "status_category": "todo",
@@ -23,14 +23,14 @@
       "description": "## 阻塞于\n无，可立即开始。"
     },
     {
-      "identifier": "HERD-902",
+      "identifier": "SIGO-902",
       "number": 902,
       "status": "todo",
       "status_category": "todo",
       "stage": null,
       "labels": [{ "name": "ready-for-agent" }],
       "title": "夹具：等待同批前置",
-      "description": "## 阻塞于\nHERD-901 完成后开工。"
+      "description": "## 阻塞于\nSIGO-901 完成后开工。"
     }
   ]
 }

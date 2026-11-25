@@ -592,7 +592,7 @@ function SidebarMenuSkeleton({
 }: React.ComponentProps<"div"> & {
   showIcon?: boolean;
 }) {
-  // 本票不引入通用 Skeleton（HERD-18），这里只用 token 内联占位。
+  // 本票不引入通用 Skeleton（SIGO-18），这里只用 token 内联占位。
   return (
     <div
       data-slot="sidebar-menu-skeleton"

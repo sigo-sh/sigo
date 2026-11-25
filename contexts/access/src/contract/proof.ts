@@ -109,5 +109,5 @@ export const deviceLabelSchema: z.ZodObject<{
 export type DeviceLabel = z.infer<typeof deviceLabelSchema>;
 
 export function proofMessage(purpose: ProofPurpose, challenge: string): string {
-  return `Herdbeat device proof v1\n${purpose}\n${challenge}`;
+  return `Sigo device proof v1\n${purpose}\n${challenge}`;
 }

@@ -1,11 +1,7 @@
-import {
-  readTerminalLink,
-  terminalHref,
-  type TerminalReference,
-} from "@herdbeat/terminals/contract";
+import { readTerminalLink, terminalHref, type TerminalReference } from "@sigo/terminals/contract";
 
 // 终端链接：账号下经中继打开的电脑
-// `herdbeat://remote?service=<服务>&remote=<环境 id>&environment=…&core=…&terminal=…`。
+// `sigo://remote?service=<服务>&remote=<环境 id>&environment=…&core=…&terminal=…`。
 // 深链带入和冷启动恢复上次打开的终端都用它；直连环境地址不再支持。
 
 export interface TerminalLink {
@@ -15,7 +11,7 @@ export interface TerminalLink {
   href: string;
 }
 
-const RELAY_LINK = "herdbeat://remote";
+const RELAY_LINK = "sigo://remote";
 
 export function relayTerminalHref(
   service: URL,
@@ -53,7 +49,7 @@ export function openTerminalLink(
   } catch {
     return;
   }
-  if (url.protocol !== "herdbeat:" || url.hostname !== "remote") return;
+  if (url.protocol !== "sigo:" || url.hostname !== "remote") return;
   // 只打开本 App 当前登录的服务下的电脑；别的服务地址不在这里切换。
   if (!service || url.searchParams.getAll("service").join() !== service.origin) return;
   const remote = url.searchParams.getAll("remote");

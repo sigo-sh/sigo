@@ -52,7 +52,7 @@ export function openAccessDatabase(
 ): DatabaseSync {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if ((statSync(directory).mode & 0o077) !== 0) {
-    throw new Error("The Herdbeat state directory must be private (mode 0700).");
+    throw new Error("The Sigo state directory must be private (mode 0700).");
   }
   const db = new DatabaseSync(join(directory, "access.sqlite"));
   db.exec(`

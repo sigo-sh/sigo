@@ -7,7 +7,7 @@ const MONO = "JetBrainsMono";
 
 // RN 的自定义字体必须把每个字重当独立 family 点名；工具类这一层替掉调用点的手写 fontFamily。
 // oxlint-disable-next-line typescript/unbound-method -- addUtilities 是 Tailwind 插件 API 传入的已绑定回调。
-const herdbeatTypography = plugin(({ addUtilities }) => {
+const sigoTypography = plugin(({ addUtilities }) => {
   addUtilities({
     ".font-normal": { fontFamily: `${SANS}_400Regular`, fontWeight: "400" },
     ".font-medium": { fontFamily: `${SANS}_500Medium`, fontWeight: "500" },
@@ -25,7 +25,7 @@ const herdbeatTypography = plugin(({ addUtilities }) => {
 module.exports = {
   content: ["./index.js", "./src/**/*.{js,jsx,ts,tsx}"],
   presets: [require("nativewind/preset")],
-  plugins: [herdbeatTypography],
+  plugins: [sigoTypography],
   // NativeWind 的 animate-* / transition-* 在 mobile 由 JS 驱动且卸载不取消；本仓动画走
   // Reanimated 4 原生 CSS animation（见 ui/primitives/skeleton），故关闭这些 core plugin。
   corePlugins: {

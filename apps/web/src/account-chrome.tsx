@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { signOut, type AccountState } from "./account-api.ts";
-import { HerdbeatMark } from "./brand-icons.tsx";
+import { SigoMark } from "./brand-icons.tsx";
 import { Alert, AlertDescription, Button } from "./ui/index.ts";
 
 // 账号页共用的外框：品牌、已登录账号与退出（WebEnvironments 画板的顶栏）以及线框图标。
@@ -9,8 +9,8 @@ import { Alert, AlertDescription, Button } from "./ui/index.ts";
 export function Brand() {
   return (
     <span className="flex items-center gap-2.5 text-[14px] font-semibold">
-      <HerdbeatMark />
-      Herdbeat
+      <SigoMark />
+      Sigo
     </span>
   );
 }

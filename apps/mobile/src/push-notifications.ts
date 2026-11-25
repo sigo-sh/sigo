@@ -2,8 +2,8 @@ import {
   pushAssociatedData,
   pushEnvelopeSchema,
   pushTargetSchema,
-} from "@herdbeat/notifications/contract";
-import { readRelayOrigin } from "@herdbeat/relay/contract";
+} from "@sigo/notifications/contract";
+import { readRelayOrigin } from "@sigo/relay/contract";
 import {
   AESEncryptionKey,
   AESSealedData,
@@ -27,8 +27,8 @@ import { registerPush } from "./environment-api.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
-const keySlot = (id: string) => `herdbeat.push-key.${id}`;
-const computerSlot = (id: string) => `herdbeat.push-computer.${id}`;
+const keySlot = (id: string) => `sigo.push-key.${id}`;
+const computerSlot = (id: string) => `sigo.push-computer.${id}`;
 
 /** 推送登记属于哪台电脑（SecureStore 里的 JSON）：点开提醒时据此经中继连回去。 */
 const pushComputerSchema = z.object({ service: z.string(), environmentId: z.string().min(1) });
@@ -67,7 +67,7 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
   if (signal.aborted) throw new Error("已取消登记。");
   const computer: PushComputer = { service: service.origin, environmentId };
   const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify(computer));
-  const idSlot = `herdbeat.push-registration.${digest}`;
+  const idSlot = `sigo.push-registration.${digest}`;
   let registration = await getItemAsync(idSlot);
   let key = registration ? await getItemAsync(keySlot(registration)) : null;
   if (!registration || !key) {

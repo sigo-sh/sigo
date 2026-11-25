@@ -117,7 +117,7 @@ export const accountIdentities: Table<
     accessTokenExpiresAt: timestamp("access_token_expires_at"),
     refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
     scope: text("scope"),
-    // better-auth 的必备列；Herdbeat 不做密码登录，始终为空。
+    // better-auth 的必备列；Sigo 不做密码登录，始终为空。
     password: text("password"),
     createdAt: timestamp("created_at").notNull(),
     updatedAt: timestamp("updated_at").notNull(),
@@ -191,7 +191,7 @@ export const rateLimits: Table<
   lastRequest: integer("last_request").notNull(),
 });
 
-/** `herdbeat login` 的设备码（RFC 8628，DeviceAuthorization）。better-auth 称为 deviceCode。 */
+/** `sigo login` 的设备码（RFC 8628，DeviceAuthorization）。better-auth 称为 deviceCode。 */
 export const deviceAuthorizations: Table<
   "device_authorizations",
   {

@@ -1,4 +1,4 @@
-// 本机（`herdbeat devices …`）按设备标识前缀找东西：前缀至少 MIN_DEVICE_PREFIX 位十六进制。
+// 本机（`sigo devices …`）按设备标识前缀找东西：前缀至少 MIN_DEVICE_PREFIX 位十六进制。
 
 /** 本机按前缀找设备时至少要输入的十六进制位数。 */
 export const MIN_DEVICE_PREFIX = 8;

@@ -1,4 +1,4 @@
-import { readServiceAddress } from "@herdbeat/relay/contract";
+import { readServiceAddress } from "@sigo/relay/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 
@@ -6,7 +6,7 @@ import { probeService, type ServiceProbe } from "./account-api.ts";
 import { isOfficial, officialService, serviceHome } from "./service-choice.ts";
 import { Button, FieldError, Input, Label } from "./ui/index.ts";
 
-// WebPair 画板底部的「服务器 · 官方 / 使用自建服务器」：填地址 → 读 `/.well-known/herdbeat` 校验
+// WebPair 画板底部的「服务器 · 官方 / 使用自建服务器」：填地址 → 读 `/.well-known/sigo` 校验
 // → 通过才跳到那台服务的登录页；不通过时留在原服务并说明原因。
 
 export type ServiceProblem = Extract<ServiceProbe, { ok: false }>;
@@ -18,12 +18,12 @@ export function serviceProblemMessage(problem: ServiceProblem, address?: URL): R
       return "服务地址要用 https:// 开头，不带路径。";
     case "unreachable":
       return "连不上这个地址，请检查地址和网络。";
-    case "not_herdbeat":
-      return "这个地址不是 Herdbeat 服务。";
+    case "not_sigo":
+      return "这个地址不是 Sigo 服务。";
     case "unsupported_version":
       return "这台服务器的版本比本网页新，请刷新页面后重试。";
     case "origin_mismatch":
-      return `这台服务器声明的地址是 ${new URL(problem.declared).host}，与填写的不一致。请检查它的 HERDBEAT_SERVICE_ORIGIN。`;
+      return `这台服务器声明的地址是 ${new URL(problem.declared).host}，与填写的不一致。请检查它的 SIGO_SERVICE_ORIGIN。`;
     case "web_not_allowed": {
       const web = new URL(problem.web);
       return (

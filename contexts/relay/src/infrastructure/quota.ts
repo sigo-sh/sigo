@@ -7,7 +7,7 @@ import { z } from "zod";
 const DEFAULT_ENVIRONMENT_QUOTA = 3;
 
 const quotaSchema = z.object({
-  HERDBEAT_ENVIRONMENT_QUOTA: z
+  SIGO_ENVIRONMENT_QUOTA: z
     .string()
     .regex(/^\d{1,4}$/)
     .transform(Number)
@@ -18,7 +18,6 @@ const quotaSchema = z.object({
 export function readEnvironmentQuota(env: unknown): number {
   const parsed = quotaSchema.safeParse(env);
   return (
-    (parsed.success ? parsed.data.HERDBEAT_ENVIRONMENT_QUOTA : undefined) ??
-    DEFAULT_ENVIRONMENT_QUOTA
+    (parsed.success ? parsed.data.SIGO_ENVIRONMENT_QUOTA : undefined) ?? DEFAULT_ENVIRONMENT_QUOTA
   );
 }

@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/hc-rpc",
+  "name": "@sigo/hc-rpc",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,6 +12,6 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
+    "@sigo/typescript-config": "workspace:*"
   }
 }

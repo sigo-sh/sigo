@@ -56,7 +56,7 @@ check_content "GitHub token" 'gh[pousr]_[A-Za-z0-9]{36,}'
 check_content "Slack token" 'xox[baprs]-[A-Za-z0-9-]{10,}'
 check_content "Stripe live secret" 'sk_live_[A-Za-z0-9]{16,}'
 check_content "sk- 风格密钥" 'sk-[A-Za-z0-9]{32,}'
-check_content "Herdbeat 密钥赋值" '(HERDBEAT_EXPO_ACCESS_TOKEN|BETTER_AUTH_SECRET|GITHUB_CLIENT_SECRET|GOOGLE_CLIENT_SECRET)[[:space:]]*[=:][[:space:]]*["'"'"']?[A-Za-z0-9_+/=-]{16,}'
+check_content "Sigo 密钥赋值" '(SIGO_EXPO_ACCESS_TOKEN|BETTER_AUTH_SECRET|GITHUB_CLIENT_SECRET|GOOGLE_CLIENT_SECRET)[[:space:]]*[=:][[:space:]]*["'"'"']?[A-Za-z0-9_+/=-]{16,}'
 check_content "私钥头" 'BEGIN[[:space:]]+([A-Z]+[[:space:]]+)?PRIVATE[[:space:]]+KEY'
 check_content "Bearer 长令牌" 'Bearer[[:space:]]+[A-Za-z0-9._~+/-]{24,}'
 

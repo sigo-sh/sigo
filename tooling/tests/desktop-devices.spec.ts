@@ -45,7 +45,7 @@ async function webSession(page: Page, github: ReturnType<typeof fakeGitHub>, ent
   return page.evaluate(() => {
     for (let index = 0; index < localStorage.length; index++) {
       const key = localStorage.key(index);
-      if (key?.startsWith("herdbeat-account:")) return localStorage.getItem(key) ?? "";
+      if (key?.startsWith("sigo-account:")) return localStorage.getItem(key) ?? "";
     }
     return "";
   });
@@ -54,13 +54,13 @@ async function webSession(page: Page, github: ReturnType<typeof fakeGitHub>, ent
 test("桌面「账号与设备」：账号与我的电脑、新设备已连接、批准与核对码、撤销、开关只写本地、退出登录", async ({
   page,
 }) => {
-  test.skip(process.env.HERDBEAT_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(120_000);
   root = mkdtempSync("/tmp/hbdv-");
   const github = fakeGitHub();
   site = await startAccountSite({ github });
   const { service } = site;
-  const env = { ...process.env, HOME: root, HERDBEAT_STATE_DIR: join(root, "state") };
+  const env = { ...process.env, HOME: root, SIGO_STATE_DIR: join(root, "state") };
 
   app = await launchDesktop(root, service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });

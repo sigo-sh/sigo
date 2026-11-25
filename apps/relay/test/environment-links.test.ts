@@ -6,7 +6,7 @@ import {
   listAccountEnvironments,
   listEnvironmentLinks,
   MAX_ENVIRONMENTS,
-} from "@herdbeat/relay/server";
+} from "@sigo/relay/server";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
 

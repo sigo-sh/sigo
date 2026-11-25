@@ -1,5 +1,5 @@
-import { AddDeviceRefused, type AddDeviceRefusal } from "@herdbeat/access/client";
-import { readAddDeviceLink, type AddDeviceCode } from "@herdbeat/access/contract";
+import { AddDeviceRefused, type AddDeviceRefusal } from "@sigo/access/client";
+import { readAddDeviceLink, type AddDeviceCode } from "@sigo/access/contract";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -12,7 +12,7 @@ import { isOfficial } from "./service-choice.ts";
 
 // IOSPair 画板「扫码登录」：上半是相机取景（App 内扫码），扫到电脑「添加手机」的二维码后，
 // 底部面板写明账号和电脑名，点「登录并连接」一步完成账号登录与设备信任。
-// 系统相机扫码经 `herdbeat://add?…` 深链进来时直接带着二维码内容打开本页。
+// 系统相机扫码经 `sigo://add?…` 深链进来时直接带着二维码内容打开本页。
 
 const PROVIDER_LABELS = { github: "GitHub", google: "Google", apple: "Apple" } as const;
 
@@ -22,7 +22,7 @@ const refusalMessages: Record<AddDeviceRefusal | "failed", string> = {
   not_in_account: "这台电脑不在登录的账号里，没有连接。",
   key_mismatch:
     "服务给出的电脑密钥和二维码对不上，已停止连接：可能有人在冒充这台电脑。请改用账号登录，或在电脑上重新生成二维码。",
-  device_revoked: "这台手机曾在电脑上被撤销。在电脑上运行 herdbeat devices restore 解除后再扫。",
+  device_revoked: "这台手机曾在电脑上被撤销。在电脑上运行 sigo devices restore 解除后再扫。",
   failed: "连不上电脑或账号服务，请重试。",
 };
 
@@ -194,7 +194,7 @@ export function PairScreen({
         {/* 已有二维码内容时停掉相机，避免重复识别。 */}
         {!code && <Camera torch={torch} onScanned={setScanned} />}
         <Viewfinder />
-        <Text style={styles.hint}>在电脑的 Herdbeat 里打开「添加手机」</Text>
+        <Text style={styles.hint}>在电脑的 Sigo 里打开「添加手机」</Text>
       </View>
       <View style={[styles.bar, { top: insets.top + 8 }]}>
         <ViewfinderButton name="close" label="关闭" onPress={onClose} />

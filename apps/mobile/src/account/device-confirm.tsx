@@ -1,11 +1,11 @@
-import { formatUserCode, normalizeUserCode } from "@herdbeat/accounts/contract";
+import { formatUserCode, normalizeUserCode } from "@sigo/accounts/contract";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { Button, Callout, Card, Field, FormScrollView, IconHero } from "../ui/index.ts";
 import { accountApi, AccountSessionExpired } from "./account-api.ts";
 
-// 在手机上确认 `herdbeat login`：输入电脑终端里显示的短码，核对后批准或拒绝。
+// 在手机上确认 `sigo login`：输入电脑终端里显示的短码，核对后批准或拒绝。
 // 没有专门画板（IOSStateNoMachine 的脚注指向这里），沿用 Web 确认页的文案与 iOS 分组样式。
 
 type Step =
@@ -28,7 +28,7 @@ async function review(service: URL, code: string): Promise<Step> {
   try {
     const result = await accountApi(service).readDeviceReview(code);
     if (!result)
-      return { kind: "enter", error: "短码已过期或无效，请在电脑上重新运行 herdbeat login。" };
+      return { kind: "enter", error: "短码已过期或无效，请在电脑上重新运行 sigo login。" };
     if (result.status !== "pending") return { kind: "enter", error: "这个短码已经确认或拒绝过。" };
     return { kind: "confirm", code };
   } catch (error) {
@@ -81,7 +81,7 @@ export function DeviceConfirmScreen({
           title={step.approved ? "已确认" : "已拒绝"}
         >
           {step.approved
-            ? "回到终端，herdbeat login 会自动完成。电脑上线后会出现在「我的电脑」。"
+            ? "回到终端，sigo login 会自动完成。电脑上线后会出现在「我的电脑」。"
             : "这台电脑不会挂到你的账号。"}
         </IconHero>
         <Button full size="large" variant="secondary" onPress={onDone}>
@@ -94,7 +94,7 @@ export function DeviceConfirmScreen({
     return (
       <FormScrollView contentContainerClassName="p-4 gap-6" testID="device-confirm">
         <IconHero icon="laptop-outline" tone="info" size="lg" title="确认登录这台电脑">
-          运行 herdbeat login 的电脑会挂到 {accountName} 的账号上。先核对终端里显示的短码：
+          运行 sigo login 的电脑会挂到 {accountName} 的账号上。先核对终端里显示的短码：
         </IconHero>
         <Card pad="xl" radius="grouped" className="items-center">
           <Text
@@ -143,7 +143,7 @@ export function DeviceConfirmScreen({
   return (
     <FormScrollView contentContainerClassName="p-4 gap-6" testID="device-code-entry">
       <IconHero icon="terminal-outline" tone="info" size="lg" title="确认电脑登录">
-        在电脑上运行 herdbeat login，输入终端里显示的短码。
+        在电脑上运行 sigo login，输入终端里显示的短码。
       </IconHero>
       <Field
         label="短码"

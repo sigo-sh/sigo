@@ -1,4 +1,4 @@
-# Herdbeat 设计稿（第一版）
+# Sigo 设计稿（第一版）
 
 Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude Design 画布。画板源码是 `.dc.html`，依赖画布运行时（`support.js`），直接用浏览器打开不会渲染；在仓库里作为可读的界面规格使用。要看渲染效果，打开原画布或使用画布导出的图片。
 

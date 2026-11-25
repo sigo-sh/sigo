@@ -5,15 +5,15 @@ import {
   ENVIRONMENT_LINK_STATUS_PATH,
   environmentLinkStatusSchema,
   type EnvironmentLinkStatusRequest,
-} from "@herdbeat/relay/contract";
+} from "@sigo/relay/contract";
 
 import { loadEnvironmentId } from "./environment-identity.ts";
 
-// 环境本机记下的账号链接（`herdbeat login` 写入）。账号被删除或解除链接时，云端删掉 EnvironmentLink，
+// 环境本机记下的账号链接（`sigo login` 写入）。账号被删除或解除链接时，云端删掉 EnvironmentLink，
 // 环境查询到后在本机记下「账号已解除」；已信任的设备在环境本机，云端不碰，由用户决定是否撤销。
 
 export interface AccountLink {
-  /** 环境挂在哪个 Herdbeat 服务上（origin）。 */
+  /** 环境挂在哪个 Sigo 服务上（origin）。 */
   service: string;
   accountId: string;
   linkedAt: Date;
@@ -38,14 +38,14 @@ function openLinkDatabase(directory: string): DatabaseSync {
       unlinked_at INTEGER
     );
   `);
-  // HERD-37 建的表没有 unlinked_at：补列，原有链接视为仍挂着。
+  // SIGO-37 建的表没有 unlinked_at：补列，原有链接视为仍挂着。
   const columns = database.prepare("PRAGMA table_info(account_link)").all();
   if (!columns.some((column) => column.name === "unlinked_at"))
     database.exec("ALTER TABLE account_link ADD COLUMN unlinked_at INTEGER");
   return database;
 }
 
-/** `herdbeat login` 成功后记下链接；重新登录会清掉此前的「账号已解除」。 */
+/** `sigo login` 成功后记下链接；重新登录会清掉此前的「账号已解除」。 */
 export function saveAccountLink(
   directory: string,
   link: { service: string; accountId: string },
@@ -73,7 +73,7 @@ function markUnlinked(directory: string, now: Date): void {
   }
 }
 
-/** 环境当前挂在哪个服务的哪个账号上；没有 `herdbeat login` 过时返回 undefined。 */
+/** 环境当前挂在哪个服务的哪个账号上；没有 `sigo login` 过时返回 undefined。 */
 export function loadAccountLink(directory: string): AccountLink | undefined {
   loadEnvironmentId(directory);
   const database = openLinkDatabase(directory);

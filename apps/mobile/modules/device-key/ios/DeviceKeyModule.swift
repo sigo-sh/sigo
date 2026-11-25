@@ -17,7 +17,7 @@ public final class DeviceKeyModule: Module {
   private let lock = NSLock()
 
   public func definition() -> ModuleDefinition {
-    Name("HerdbeatDeviceKey")
+    Name("SigoDeviceKey")
 
     AsyncFunction("getKey") { (alias: String) -> [String: Any]? in
       guard let key = try findPrivateKey(alias) else { return nil }

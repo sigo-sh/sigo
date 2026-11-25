@@ -27,7 +27,7 @@ import { cn } from "./lib/utils.ts";
 
 export interface NumberFieldProps extends FieldShellVariants {
   readonly label: string;
-  /** label 的释义；Herdbeat 先用浏览器原生 title 提示，富 tooltip 留给浮层组件票。 */
+  /** label 的释义；Sigo 先用浏览器原生 title 提示，富 tooltip 留给浮层组件票。 */
   readonly labelTooltip?: ReactNode;
   readonly value: string;
   /** 返回 `rejectEdit(...)` 表示否决本次编辑；返回 void 表示接纳。 */

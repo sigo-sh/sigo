@@ -1,6 +1,6 @@
-import type { ButtonVariant } from "@herdbeat/design-tokens";
-// 按钮 —— Herdbeat 版 Berth `Btn`：NativeWind className，变体 / 尺寸 / 全宽 / 禁用 / loading / 左右图标。
-// 词表来自 @herdbeat/design-tokens 的 ButtonVariant（去掉交易方向与预测结果档）；
+import type { ButtonVariant } from "@sigo/design-tokens";
+// 按钮 —— Sigo 版 Berth `Btn`：NativeWind className，变体 / 尺寸 / 全宽 / 禁用 / loading / 左右图标。
+// 词表来自 @sigo/design-tokens 的 ButtonVariant（去掉交易方向与预测结果档）；
 // 纯文字档（ghost / link）不描边、不吃横向内边距，触达面由 hitSlop 补。
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";

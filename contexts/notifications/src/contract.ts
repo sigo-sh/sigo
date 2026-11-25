@@ -2,7 +2,7 @@ import {
   inboxRequestSchema,
   inboxResolutionSchema,
   terminalReferenceSchema,
-} from "@herdbeat/terminals/contract";
+} from "@sigo/terminals/contract";
 import { z } from "zod";
 
 export const pushRegistrationSchema: z.ZodObject<{
@@ -28,7 +28,7 @@ export const pushEnvelopeSchema: z.ZodObject<{
 });
 
 export function pushAssociatedData(registration: string) {
-  return `Herdbeat push v1\n${registration}`;
+  return `Sigo push v1\n${registration}`;
 }
 
 export const pushTargetSchema: z.ZodObject<{

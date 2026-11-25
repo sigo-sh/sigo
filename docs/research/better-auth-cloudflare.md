@@ -12,8 +12,8 @@
 - **JWT 插件提供 `/token` 与 `/jwks`**，默认 EdDSA/Ed25519，有效期 15 分钟。别的服务可用 JWKS 本地验签，不必查库。Workers Web Crypto 支持 Ed25519 验签。置信度：高。
 - **Expo 有官方插件 `@better-auth/expo`，Electron 有官方插件 `@better-auth/electron`**（1.5 起）。Electron 流程：系统浏览器、自定义协议深链、PKCE 授权码交换，另有手动粘贴授权码兜底。置信度：高。
 - **原生 idToken 登录**支持 Google、Apple（Expo 文档另列 Facebook）。GitHub provider 没有 idToken 校验，原生端只能走浏览器重定向。置信度：高。
-- **Apple 4.8 适用于 Herdbeat 的情形**：用 Google/GitHub 建立主账号，就必须同时提供一个满足三项条件的等价登录服务。5.1.1(v) 要求 App 内可删除账号，支持 Sign in with Apple 的应调用 REST API 撤销 token。better-auth 源码中未见 Apple token 撤销实现。置信度：高（指南原文）/ 中（better-auth 未实现撤销）。
-- **better-auth 有 RFC 8628 设备授权插件 `deviceAuthorization`**，适合 `herdbeat login`。独立模式下 `/device/token` 返回 better-auth 会话 token。置信度：高。
+- **Apple 4.8 适用于 Sigo 的情形**：用 Google/GitHub 建立主账号，就必须同时提供一个满足三项条件的等价登录服务。5.1.1(v) 要求 App 内可删除账号，支持 Sign in with Apple 的应调用 REST API 撤销 token。better-auth 源码中未见 Apple token 撤销实现。置信度：高（指南原文）/ 中（better-auth 未实现撤销）。
+- **better-auth 有 RFC 8628 设备授权插件 `deviceAuthorization`**，适合 `sigo login`。独立模式下 `/device/token` 返回 better-auth 会话 token。置信度：高。
 - **Workers 风险**：Free 计划 CPU 每请求 10 ms，Paid 默认 30 s。scrypt 哈希密码在 Free 计划下有风险，不用密码则不触发。限流必须配置 `cf-connecting-ip`，否则所有客户端共享一个桶。置信度：高。
 
 ---
@@ -25,7 +25,7 @@
 - **环境变量**：better-auth 读 `process.env`。`nodejs_compat_populate_process_env` 在 compatibility date ≥ 2025-04-01 时默认开启（[Cloudflare process](https://developers.cloudflare.com/workers/runtime-apis/nodejs/process/)）。日期更早的项目改用 `import { env } from "cloudflare:workers"` 读取（[guide](https://better-auth.com/docs/guides/cloudflare.md)）。
 - **数据库连接**：Workers 不允许跨请求复用 I/O。模块作用域的 auth 实例不能持有 `pg` / `mysql2` 连接池，经 Hyperdrive 也不行，应使用 HTTP 驱动（[guide](https://better-auth.com/docs/guides/cloudflare.md)）。D1 是 binding，不受这条限制。
 - **后台任务**：可把 `cloudflare:workers` 的 `waitUntil` 传给 `advanced.backgroundTasks.handler`（[guide](https://better-auth.com/docs/guides/cloudflare.md)）。
-- **密码哈希**：默认 `scrypt`，可用 `password.hash/verify` 自定义（[Security](https://www.better-auth.com/docs/reference/security)）。Herdbeat 不用密码，不展开。
+- **密码哈希**：默认 `scrypt`，可用 `password.hash/verify` 自定义（[Security](https://www.better-auth.com/docs/reference/security)）。Sigo 不用密码，不展开。
 - **版本**：GitHub 最新 release `v1.7.27`，发布于 2026-11-20；`packages/better-auth/package.json` 中的 `version` 也是 `1.7.27`（[releases](https://github.com/better-auth/better-auth/releases)）。
 
 ## 2. 数据库适配
@@ -119,7 +119,7 @@
 “primary account”指用户在 App 中用于识别身份、登录和访问功能的账号。豁免条件有五条：仅用自家账号体系；替代应用市场；要求现有教育或企业账号；政府或行业电子身份；特定第三方服务的客户端（同上）。
 
 - 指南原文**没有点名**必须使用 Sign in with Apple，只要求提供满足三项特征的“another login service”。Sign in with Apple 满足这三项，属于推断。
-- Herdbeat 若在 iOS 上用 Google/GitHub 建立主账号，不落入上述五条豁免（推断）。
+- Sigo 若在 iOS 上用 Google/GitHub 建立主账号，不落入上述五条豁免（推断）。
 
 ### 5.1.1(v) 账号删除
 
@@ -181,7 +181,7 @@
 9. 设备授权独立模式返回的会话 token 能否经 Bearer 插件换取 JWT 插件的 `/token`（推断可以，未实测）。
 10. Electron 插件要求 Web 登录页与 auth 服务的部署关系（同源，或跨源时 cookie 如何工作）。
 
-## 对 Herdbeat 的含义
+## 对 Sigo 的含义
 
 - better-auth 可以作为 Worker 部署，与现有 relay Worker 同属一个 Cloudflare 账号；账号数据存 D1 有官方支持，存 DO SQLite 没有。
 - KV 不能承担会话或限流存储。不引入外部 Redis 时，这两类数据落在 D1。

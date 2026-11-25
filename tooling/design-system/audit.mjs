@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Berth → Herdbeat 组件完整性审计（HERD-22）。
+// Berth → Sigo 组件完整性审计（SIGO-22）。
 //
-// 遍历 Berth 源仓库的 web uikit、widgets 与 mobile ui 生产文件，核对 Herdbeat 是否
+// 遍历 Berth 源仓库的 web uikit、widgets 与 mobile ui 生产文件，核对 Sigo 是否
 // 有对应实现、公开导出，或已在 EXCLUSIONS 中登记业务 / 品牌 / 开发工具排除理由。
 // 用法：node tooling/design-system/audit.mjs [--source <berth 仓库>] [--json]
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -33,7 +33,7 @@ const WEB_EXCLUSIONS = {
   "patterns/templates": "Storybook 组合示例，不是组件",
 };
 
-/** 重命名 / 合并：源项 → Herdbeat 相对路径。 */
+/** 重命名 / 合并：源项 → Sigo 相对路径。 */
 const WEB_ALIASES = {
   "motion/tokens.generated": "motion/tokens",
 };
@@ -41,23 +41,23 @@ const WEB_ALIASES = {
 /** widgets 业务 / 应用装配排除：源项前缀 → 理由。 */
 const WIDGETS_EXCLUSIONS = {
   "buy-sell-toggle": "买入 / 卖出方向切换，Berth 交易业务",
-  chat: "web 聊天组件依赖 Berth @sigla/chat-kernel AST；Herdbeat web 无聊天消费面，mobile 通用件已单独迁入",
+  chat: "web 聊天组件依赖 Berth @sigla/chat-kernel AST；Sigo web 无聊天消费面，mobile 通用件已单独迁入",
   "order-book": "盘口 / 成交深度，Berth 交易业务",
   tradingview: "TradingView 图表集成，Berth 行情业务",
   MarketStatCell: "行情统计单元格，Berth 交易业务",
 };
 
-/** widgets 通用组件 → Herdbeat 相对路径（含层前缀，复用 web 检查）。 */
+/** widgets 通用组件 → Sigo 相对路径（含层前缀，复用 web 检查）。 */
 const WIDGETS_TARGETS = {
   "ratio-slider/RatioSlider": "ui/ratio-slider",
 };
 
 /** mobile 公开导出名排除（源 index.ts 的符号）。 */
 const MOBILE_EXPORT_EXCLUSIONS = {
-  fixedColors: "固定业务色板（奖牌 / 网络 / 币种 / 预测），Herdbeat 无对应业务",
+  fixedColors: "固定业务色板（奖牌 / 网络 / 币种 / 预测），Sigo 无对应业务",
   SignedTone: "涨跌方向 tone 词表，已改为通用状态色",
   MarketListEmpty: "已改名 ListEmpty 迁入",
-  TradeIcon: "Berth 交易导航图标，Herdbeat 用自己的图标",
+  TradeIcon: "Berth 交易导航图标，Sigo 用自己的图标",
   NavIconProps: "仅 TradeIcon 使用",
   ArrowPair: "涨跌方向箭头对，交易业务",
   CandlePreview: "涨跌配色蜡烛预览，交易业务",
@@ -69,8 +69,8 @@ const MOBILE_EXPORT_EXCLUSIONS = {
   SignedTextSize: "盈亏 / 涨跌符号色类型",
   SideToggle: "买卖方向切换，交易业务",
   useLongPressCopyAddress: "账户地址业务；通用 useCopy 已迁入",
-  PUSH_HEADER_BASE_OPTIONS: "expo-router 原生导航头，Herdbeat 无导航栈",
-  useHeaderOverlap: "测量原生导航头遮挡，Herdbeat 两端 in-page JS 页头",
+  PUSH_HEADER_BASE_OPTIONS: "expo-router 原生导航头，Sigo 无导航栈",
+  useHeaderOverlap: "测量原生导航头遮挡，Sigo 两端 in-page JS 页头",
 };
 
 /** mobile 路径排除（目录 / 文件相对 apps/mobile/src/ui）。 */
@@ -78,10 +78,10 @@ const MOBILE_PATH_EXCLUSIONS = {
   "gallery-kit": "组件 Gallery 开发工具，不进产品",
   gallery: "Gallery 页面开发工具，不进产品",
   testing: "测试替身开发工具，不进产品",
-  "foundation/fixedColors": "固定业务色板，Herdbeat 无对应业务",
+  "foundation/fixedColors": "固定业务色板，Sigo 无对应业务",
   "infra/use-long-press-copy-address": "账户地址业务；通用 useCopy 已迁入",
-  "infra/screen/headerOverlap": "原生导航头遮挡测量，Herdbeat 无导航栈",
-  "primitives/nav-icons": "Berth 交易导航图标，Herdbeat 用自己的图标",
+  "infra/screen/headerOverlap": "原生导航头遮挡测量，Sigo 无导航栈",
+  "primitives/nav-icons": "Berth 交易导航图标，Sigo 用自己的图标",
   "trading/arrow-pair": "涨跌方向箭头对，交易业务",
   "trading/candle-preview": "涨跌配色蜡烛预览，交易业务",
   "trading/change-badge": "行情涨跌幅徽标，交易业务",
@@ -95,7 +95,7 @@ const MOBILE_PATH_EXCLUSIONS = {
   "patterns/skeleton-list/skeletonListTestFake": "组件测试替身，不进产品",
 };
 
-/** mobile 路径别名：源 → Herdbeat。 */
+/** mobile 路径别名：源 → Sigo。 */
 const MOBILE_PATH_ALIASES = {
   "primitives/market-list-empty/MarketListEmpty": "primitives/list-empty/ListEmpty",
   "trading/stat/Stat": "primitives/stat/Stat",
@@ -356,7 +356,7 @@ if (JSON_OUT) {
     console.log(`  缺口 mobile ${entry.item} → ${entry.target ?? ""}`);
   for (const name of missingExports) console.log(`  缺口 mobile export ${name}`);
   for (const name of undocumentedExports)
-    console.log(`  多余排除 ${name}：Herdbeat 已导出，应删除排除项`);
+    console.log(`  多余排除 ${name}：Sigo 已导出，应删除排除项`);
   for (const name of unusedExportExclusions)
     console.log(`  多余排除 ${name}：源仓库未导出该名字，应删除排除项`);
 }

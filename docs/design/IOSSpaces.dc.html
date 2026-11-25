@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Herdbeat iOS Spaces</title>
+<title>Sigo iOS Spaces</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -107,8 +107,8 @@ class Component extends DCLogic {
     const space = (k, letter, name, branch, sync, worktrees) => ({ letter, name, branch, sync: sync || '', hasSync: !!sync, tileStyle: tile(k), worktrees });
     const machines = [
       { name: 'MacBook Pro', via: '本机直连', dotStyle: dot('var(--done)'), spaces: [
-        space('h', 'H', 'herdbeat', 'main', '', [
-          wt('herd-13', 'feat/herd-13-component-library', [map('1.4fr 1fr', [cell(N, true), cell(I), cell(W)]), map('1fr', [cell(W, true)])]),
+        space('h', 'H', 'sigo', 'main', '', [
+          wt('sigo-13', 'feat/sigo-13-component-library', [map('1.4fr 1fr', [cell(N, true), cell(I), cell(W)]), map('1fr', [cell(W, true)])]),
           wt('desktop-fix', 'fix/desktop-white-screen', [map('1fr 1fr', [cell(N, true), cell(I, true)])])
         ]),
         space('e', 'E', 'edgex-web', 'main', '↓4', [

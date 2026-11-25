@@ -10,31 +10,31 @@ import {
   challengeRequestSchema,
   revokeDeviceSchema,
   ticketRedemptionSchema,
-} from "@herdbeat/access/contract";
+} from "@sigo/access/contract";
 import {
   accessSessionCookie,
   isSessionPurpose,
   SESSION_LIFETIME_SECONDS,
   type Access,
-} from "@herdbeat/access/server";
-import type { CoreSessions } from "@herdbeat/environment/server";
-import { layoutEditSchema, layoutTargetSchema } from "@herdbeat/layout/contract";
-import { editLayout, readLayout } from "@herdbeat/layout/server";
-import { inboxTargetSchema, pushRegistrationSchema } from "@herdbeat/notifications/contract";
-import type { Notifications } from "@herdbeat/notifications/server";
+} from "@sigo/access/server";
+import type { CoreSessions } from "@sigo/environment/server";
+import { layoutEditSchema, layoutTargetSchema } from "@sigo/layout/contract";
+import { editLayout, readLayout } from "@sigo/layout/server";
+import { inboxTargetSchema, pushRegistrationSchema } from "@sigo/notifications/contract";
+import type { Notifications } from "@sigo/notifications/server";
 import {
   takeControlSchema,
   terminalInputSchema,
   terminalReferenceSchema,
   type TerminalReference,
-} from "@herdbeat/terminals/contract";
+} from "@sigo/terminals/contract";
 import {
   listTerminals,
   observeTerminal,
   readInbox,
   type TerminalControl,
   TerminalUnavailable,
-} from "@herdbeat/terminals/server";
+} from "@sigo/terminals/server";
 
 export const MAX_WORKBENCH_BODY_BYTES = 4096;
 

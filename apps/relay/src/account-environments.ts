@@ -3,26 +3,26 @@ import {
   WebCors,
   type AccountService,
   type AccountServiceConfig,
-} from "@herdbeat/accounts/server";
+} from "@sigo/accounts/server";
 import {
   environmentLinkRequestSchema,
   environmentLinkStatusRequestSchema,
   type AccountEnvironments,
   type EnvironmentLinkError,
   type EnvironmentLinkStatus,
-} from "@herdbeat/relay/contract";
+} from "@sigo/relay/contract";
 import {
   isEnvironmentLinked,
   linkEnvironment,
   listAccountEnvironments,
   verifyEnvironmentLinkProof,
-} from "@herdbeat/relay/server";
+} from "@sigo/relay/server";
 
 import type { Database } from "./database.ts";
 import type { EnvironmentStatus } from "./environment-relay.ts";
 
 // 账号下的环境（ACCOUNT_ENVIRONMENTS_PATH）：accounts 认出 Bearer 会话的账号，relay 持有 EnvironmentLink。
-// Companion（`herdbeat login` 之后）POST 登记；Web「我的电脑」GET 列出。
+// Companion（`sigo login` 之后）POST 登记；Web「我的电脑」GET 列出。
 
 const MAX_BODY = 1024;
 

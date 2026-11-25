@@ -1,16 +1,16 @@
 # Multica 约定
 
-本文件是 Herdbeat 使用 Multica tracker 的共享事实源。`architecture-to-tickets`、`triage-batch`、`ticket-pipeline`、`implement-ticket` 共用这里的项目、状态、标签和命令约定；各 skill 只写自己的判定和流程。
+本文件是 Sigo 使用 Multica tracker 的共享事实源。`architecture-to-tickets`、`triage-batch`、`ticket-pipeline`、`implement-ticket` 共用这里的项目、状态、标签和命令约定；各 skill 只写自己的判定和流程。
 
 ## 项目与命名
 
-- 项目标题：`Herdbeat`。票号前缀 `HERD`，例如 `HERD-23`。
+- 项目标题：`Sigo`。票号前缀 `SIGO`，例如 `SIGO-23`。工作区 slug 仍是 `herdbeat`（平台不支持改 slug），票的网址保持 `multica.sigla.pro/herdbeat/...`。
 - 工作区由当前登录身份决定，用 `multica workspace list --output json` 核对；不要把工作区 ID 写进票面或脚本。
 - 取项目 ID 不要硬编码：
 
 ```sh
 PROJECT=$(multica project list --output json \
-  | jq -r '.[] | select(.title=="Herdbeat") | .id')
+  | jq -r '.[] | select(.title=="Sigo") | .id')
 ```
 
 ## 状态

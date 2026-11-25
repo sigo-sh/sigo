@@ -5,7 +5,7 @@ import {
   BOOTSTRAP_GRANT_TYPE,
   bootstrapGrantClaimsSchema,
   deviceKeyThumbprintInput,
-} from "@herdbeat/relay/contract";
+} from "@sigo/relay/contract";
 import { z } from "zod";
 
 import type { DeviceProof } from "../contract.ts";

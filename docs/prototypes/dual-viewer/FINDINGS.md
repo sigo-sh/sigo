@@ -1,6 +1,6 @@
-# Herdbeat 双 viewer 协议实测
+# Sigo 双 viewer 协议实测
 
-2026-11-23，macOS，hc 0.1.21，本地 Unix socket，协议 generation 1。**第二个 active viewer 接入后，旧 viewer 仍可输入，也能单独改变 PTY 尺寸。** Herdbeat 若承诺“接管后只有当前设备能操作”，这版 core 的 active attach 无法提供该保证。需要在能约束所有输入与 resize 路径的一层仲裁接管权。
+2026-11-23，macOS，hc 0.1.21，本地 Unix socket，协议 generation 1。**第二个 active viewer 接入后，旧 viewer 仍可输入，也能单独改变 PTY 尺寸。** Sigo 若承诺“接管后只有当前设备能操作”，这版 core 的 active attach 无法提供该保证。需要在能约束所有输入与 resize 路径的一层仲裁接管权。
 
 ## 实测轨迹
 

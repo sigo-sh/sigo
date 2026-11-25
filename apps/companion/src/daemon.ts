@@ -7,8 +7,8 @@ import {
   type PendingApproval,
   type TicketStatus,
   type TrustedDevice,
-} from "@herdbeat/access/contract";
-import { Access } from "@herdbeat/access/server";
+} from "@sigo/access/contract";
+import { Access } from "@sigo/access/server";
 import {
   checkAccountLink,
   CoreSessions,
@@ -16,10 +16,10 @@ import {
   loadEnvironmentId,
   loadRelayIdentity,
   runRelayConnector,
-} from "@herdbeat/environment/server";
-import { Notifications, PUSH_REGISTRATION_CASCADE } from "@herdbeat/notifications/server";
-import { readRelayOrigin } from "@herdbeat/relay/contract";
-import { readInbox, TerminalControl } from "@herdbeat/terminals/server";
+} from "@sigo/environment/server";
+import { Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
+import { readRelayOrigin } from "@sigo/relay/contract";
+import { readInbox, TerminalControl } from "@sigo/terminals/server";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
@@ -30,7 +30,7 @@ export interface CompanionOptions {
   coreSockets: ConstructorParameters<typeof CoreSessions>[0];
   /** 本机回环监听端口（只供中继隧道转入 API）；0 由系统分配。 */
   port: number;
-  /** 显式中继地址；不设时用 `herdbeat login` 或桌面登录挂上的服务。 */
+  /** 显式中继地址；不设时用 `sigo login` 或桌面登录挂上的服务。 */
   relayOrigin?: URL;
   /** Expo 推送网关配置，原样交给 Notifications。 */
   pushOrigin?: string;
@@ -95,7 +95,7 @@ export interface Companion {
 export function unlinkedNotice(service: string, trustedDevices: number): string {
   return [
     `账号已解除：这台电脑已不在 ${service} 的账号里，账号不会再为任何设备签发访问凭据。`,
-    `已信任的 ${trustedDevices} 台设备仍能访问这台电脑；不再需要时在设备列表里撤销，或运行 herdbeat login 挂到新账号。`,
+    `已信任的 ${trustedDevices} 台设备仍能访问这台电脑；不再需要时在设备列表里撤销，或运行 sigo login 挂到新账号。`,
   ].join("\n");
 }
 

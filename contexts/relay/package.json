@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/relay",
+  "name": "@sigo/relay",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,11 +14,11 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
-    "@herdbeat/relay-tunnel": "workspace:*",
+    "@sigo/relay-tunnel": "workspace:*",
     "drizzle-orm": "0.45.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
+    "@sigo/typescript-config": "workspace:*"
   }
 }

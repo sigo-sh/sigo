@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 
-import { checkServiceMetadata } from "@herdbeat/accounts/contract";
-import { readServiceAddress } from "@herdbeat/relay/contract";
+import { checkServiceMetadata } from "@sigo/accounts/contract";
+import { readServiceAddress } from "@sigo/relay/contract";
 import { afterEach, describe, test } from "vitest";
 
 import { startService, type TestService } from "./service.ts";
 
-// 登录页「官方 / 自定义」切换：用户填的地址怎么读，`/.well-known/herdbeat` 怎么判定能不能用。
+// 登录页「官方 / 自定义」切换：用户填的地址怎么读，`/.well-known/sigo` 怎么判定能不能用。
 // 元数据都取自真实 Worker（Miniflare），不手写响应。
 
 describe("服务地址输入", () => {
@@ -29,7 +29,7 @@ describe("服务地址输入", () => {
       "   ",
       "http://relay.example.com",
       "ftp://relay.example.com",
-      "https://relay.example.com/herdbeat",
+      "https://relay.example.com/sigo",
       "https://relay.example.com/?a=1",
       "https://user:pass@relay.example.com",
       "not a url",
@@ -46,7 +46,7 @@ describe("服务元数据校验", () => {
   });
 
   async function metadata(target: TestService) {
-    const response = await target.fetch("/.well-known/herdbeat");
+    const response = await target.fetch("/.well-known/sigo");
     assert.equal(response.status, 200);
     return (await response.json()) as unknown;
   }
@@ -55,7 +55,7 @@ describe("服务元数据校验", () => {
     service = await startService({ webOrigin: "https://workbench.example.com" });
     const body = await metadata(service);
     assert.deepEqual(body, {
-      service: "herdbeat",
+      service: "sigo",
       version: 1,
       providers: ["github", "google"],
       jwks: "https://service.test/api/auth/jwks",
@@ -79,15 +79,15 @@ describe("服务元数据校验", () => {
     assert.equal(checkServiceMetadata(service.origin, await metadata(service)).ok, true);
   });
 
-  test("服务没把本网页设为 HERDBEAT_WEB_ORIGIN 时提示 web_not_allowed 并给出它允许的 Web", async () => {
+  test("服务没把本网页设为 SIGO_WEB_ORIGIN 时提示 web_not_allowed 并给出它允许的 Web", async () => {
     service = await startService({ webOrigin: "https://workbench.example.com" });
     assert.deepEqual(
-      checkServiceMetadata(service.origin, await metadata(service), "https://app.herdbeat.test"),
+      checkServiceMetadata(service.origin, await metadata(service), "https://app.sigo.test"),
       { ok: false, reason: "web_not_allowed", web: "https://workbench.example.com" },
     );
   });
 
-  test("服务声明的 origin（HERDBEAT_SERVICE_ORIGIN）与填的地址不同时提示 origin_mismatch", async () => {
+  test("服务声明的 origin（SIGO_SERVICE_ORIGIN）与填的地址不同时提示 origin_mismatch", async () => {
     service = await startService({ origin: "https://relay.example.com" });
     assert.deepEqual(
       checkServiceMetadata(new URL("https://typo.example.com"), await metadata(service)),
@@ -110,15 +110,15 @@ describe("服务元数据校验", () => {
     });
   });
 
-  test("不是 Herdbeat 元数据时提示 not_herdbeat", () => {
+  test("不是 Sigo 元数据时提示 not_sigo", () => {
     const origin = new URL("https://relay.example.com");
     for (const body of [undefined, "<!doctype html>", { service: "other", version: 1 }])
-      assert.deepEqual(checkServiceMetadata(origin, body), { ok: false, reason: "not_herdbeat" });
+      assert.deepEqual(checkServiceMetadata(origin, body), { ok: false, reason: "not_sigo" });
   });
 
   test("服务元数据版本比客户端新时提示 unsupported_version", () => {
     const body = {
-      service: "herdbeat",
+      service: "sigo",
       version: 2,
       providers: ["github"],
       jwks: "https://relay.example.com/api/auth/jwks",

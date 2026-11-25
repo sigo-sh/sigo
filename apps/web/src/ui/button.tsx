@@ -1,4 +1,4 @@
-import type { ButtonSize, ButtonVariant } from "@herdbeat/design-tokens";
+import type { ButtonSize, ButtonVariant } from "@sigo/design-tokens";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 

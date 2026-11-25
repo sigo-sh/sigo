@@ -11,7 +11,7 @@ import process from "node:process";
 
 import { readComments, readIssue } from "./tracker.mjs";
 
-const KEY = /\bHERD-\d+\b/g;
+const KEY = /\bSIGO-\d+\b/g;
 
 /** 顶层小节：`- 名称：` 或 `## 名称` 开头，正文是其后缩进或列表行，直到下一个顶层小节。 */
 export function sectionOf(content, name) {
@@ -134,7 +134,7 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings }) {
     fail(
       "过渡物",
       homeless.map((item) => item.text).join("；"),
-      "每条过渡物写明「由 HERD-x 删除」，HERD-x 必须是同一父票下的后续子票；没有合适的票就当场删除过渡物。",
+      "每条过渡物写明「由 SIGO-x 删除」，SIGO-x 必须是同一父票下的后续子票；没有合适的票就当场删除过渡物。",
     );
   } else if (carry.length > 0) {
     ok("过渡物", carry.map((item) => `${item.to.join(",")} ← ${item.text}`).join("；"));

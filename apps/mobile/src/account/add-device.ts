@@ -1,6 +1,6 @@
-import { addDeviceWithCode, type AddDevicePort } from "@herdbeat/access/client";
-import type { AddDeviceCode } from "@herdbeat/access/contract";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { addDeviceWithCode, type AddDevicePort } from "@sigo/access/client";
+import type { AddDeviceCode } from "@sigo/access/contract";
 
 import { readJson } from "../environment/connection.ts";
 import { loadOrCreateDevice } from "../environment/device-key.ts";
@@ -9,7 +9,7 @@ import { pinnedRelayConnection } from "../environment/relay.ts";
 import { accountApi, AccountSessionExpired } from "./account-api.ts";
 import { signInWithAddDeviceLogin } from "./account-client.ts";
 
-// 扫「添加手机」二维码：手机这一侧的平台能力接到共用流程（@herdbeat/access/client）上。
+// 扫「添加手机」二维码：手机这一侧的平台能力接到共用流程（@sigo/access/client）上。
 // 登录交接经 expoClient 存下会话；环境公钥先与二维码里的指纹核对，一致后才用它建中继连接、兑换 ticket。
 // 设备钥与平常打开这台电脑时同一把（作用域 `relay:<服务>|<环境>`），之后直接凭它连接。
 

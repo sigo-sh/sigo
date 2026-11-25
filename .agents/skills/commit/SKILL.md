@@ -1,6 +1,6 @@
 ---
 name: commit
-description: 在用户明确要求提交 Herdbeat 变更时使用；只暂存用户授权的任务文件，提交前扫描暂存区的敏感文件名和常见凭据，禁止默认 git add -A / git add . / git commit -a，按仓库现有 Conventional Commits 风格写信息。触发词：提交、commit、暂存、生成提交信息、把改动提交。
+description: 在用户明确要求提交 Sigo 变更时使用；只暂存用户授权的任务文件，提交前扫描暂存区的敏感文件名和常见凭据，禁止默认 git add -A / git add . / git commit -a，按仓库现有 Conventional Commits 风格写信息。触发词：提交、commit、暂存、生成提交信息、把改动提交。
 ---
 
 # 提交任务变更
@@ -84,12 +84,12 @@ bash .agents/skills/commit/scan-staged.sh
 <why，可选；需要时用中文>
 ```
 
-常用 `type`：`feat`、`fix`、`docs`、`test`、`refactor`、`chore`、`build`、`ci`。`scope` 用受影响的包/context/领域，例如 `web`、`mobile`、`desktop`、`companion`、`relay`、`worktree`；不确定就省略 scope。主题说行为，不写「update files」。Herdbeat 票号按现有习惯放主题末尾，如 `(HERD-30)`。
+常用 `type`：`feat`、`fix`、`docs`、`test`、`refactor`、`chore`、`build`、`ci`。`scope` 用受影响的包/context/领域，例如 `web`、`mobile`、`desktop`、`companion`、`relay`、`worktree`；不确定就省略 scope。主题说行为，不写「update files」。Sigo 票号按现有习惯放主题末尾，如 `(SIGO-30)`。
 
 多段正文用 `git commit -F -` 从 stdin 写入；不要用 `-m` 拼大段 shell 引号。
 
 ```sh
-git commit -m "docs: add worktree, commit and push skills (HERD-30)"
+git commit -m "docs: add worktree, commit and push skills (SIGO-30)"
 ```
 
 不使用 `--no-verify`、`--no-gpg-sign` 或 `--amend`（用户明确要求改写上一次提交时另行处理）。仓库当前没有提交钩子；若以后出现 hook，按 hook 提示修复，不绕过。

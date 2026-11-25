@@ -2,10 +2,10 @@
  * motion 用的 token 投影：时长从 design-tokens 的毫秒换算成 motion `transition.duration`
  * 需要的秒，缓动与弹簧直接复用同一份值。
  *
- * `tokens.test.ts` 断言这里与 `@herdbeat/design-tokens` 保持同步；改 token 只需改源。
+ * `tokens.test.ts` 断言这里与 `@sigo/design-tokens` 保持同步；改 token 只需改源。
  */
-import type { Duration } from "@herdbeat/design-tokens";
-import { MOTION_DURATION, MOTION_EASING, MOTION_SPRING } from "@herdbeat/design-tokens";
+import type { Duration } from "@sigo/design-tokens";
+import { MOTION_DURATION, MOTION_EASING, MOTION_SPRING } from "@sigo/design-tokens";
 
 const toSeconds = ({ value }: Duration) => value / 1000;
 

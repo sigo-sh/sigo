@@ -1,4 +1,4 @@
-import type { AccountProvider } from "@herdbeat/accounts/contract";
+import type { AccountProvider } from "@sigo/accounts/contract";
 import { useEffect, useState } from "react";
 
 import { forgetRelayConnections } from "../environment/relay.ts";
@@ -9,7 +9,7 @@ export type ServiceProblem = Extract<ServiceProbe, { ok: false }>;
 
 export type AccountState =
   | { kind: "loading" }
-  /** 连不上账号服务，或服务配错（不是 Herdbeat、地址不一致、没有登录方式）。 */
+  /** 连不上账号服务，或服务配错（不是 Sigo、地址不一致、没有登录方式）。 */
   | { kind: "unavailable"; problem: ServiceProblem }
   | { kind: "signed_out"; providers: AccountProvider[] }
   | { kind: "signed_in"; name: string; email: string };

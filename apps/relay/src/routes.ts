@@ -1,4 +1,4 @@
-import { isRelayId } from "@herdbeat/relay/contract";
+import { isRelayId } from "@sigo/relay/contract";
 
 export type Route =
   | { role: "browser" | "companion"; id: string }

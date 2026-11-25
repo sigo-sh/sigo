@@ -17,9 +17,9 @@
 | `cwd`            | 实现 worktree 的绝对路径；同线的票共用它                                 |
 | `use_worktree`   | `false`（另开的并行线见下文）                                            |
 | `model`          | 按 [models.md](models.md)；opus 档省略，继承编排者                       |
-| `name`           | 票号小写，例如 `herd-57`；放行时 `SendMessage` 的 `to` 就用它            |
+| `name`           | 票号小写，例如 `sigo-57`；放行时 `SendMessage` 的 `to` 就用它            |
 | `wake_when_done` | `true`                                                                   |
-| `title`          | `HERD-<n> <票标题>`                                                      |
+| `title`          | `SIGO-<n> <票标题>`                                                      |
 | `background`     | 父票目标、本票在流水线里的位置、实现 worktree 路径、上一张是谁（≥80 字） |
 
 ## prompt
@@ -27,26 +27,26 @@
 每条线的第一张：
 
 ```
-/implement-ticket HERD-<n> parent=HERD-<p> 收尾：只改本票范围；按 commit skill 提交、不 push；最终代码树上跑 pnpm check；证据含偏差、过渡物、未验证；audit 全 ✓ 后停下汇报。
+/implement-ticket SIGO-<n> parent=SIGO-<p> 收尾：只改本票范围；按 commit skill 提交、不 push；最终代码树上跑 pnpm check；证据含偏差、过渡物、未验证；audit 全 ✓ 后停下汇报。
 ```
 
 排在后面的票，在 `parent=` 之后加排队段：
 
 ```
-/implement-ticket HERD-<n> parent=HERD-<p> 排队：开工前第一步先用 Bash run_in_background 跑 `until node .agents/skills/ticket-pipeline/scripts/state.mjs ready HERD-<p> HERD-<n>; do sleep 60; done`，等它结束或编排者发来「已放行」再开工，期间不做任何事。收尾：（同上）
+/implement-ticket SIGO-<n> parent=SIGO-<p> 排队：开工前第一步先用 Bash run_in_background 跑 `until node .agents/skills/ticket-pipeline/scripts/state.mjs ready SIGO-<p> SIGO-<n>; do sleep 60; done`，等它结束或编排者发来「已放行」再开工，期间不做任何事。收尾：（同上）
 ```
 
 统一 review 的修复会话（`name` 用父票号小写加 `-review`）：
 
 ```
-等 .scratch/ticket-pipeline/HERD-<p>/review.md 出现（Bash run_in_background：`until test -f …; do sleep 60; done`）或编排者发来「review 已就绪」，再逐条修其中标「要修」的发现：修复提交标题带 (HERD-<p>)，不 push，最终代码树上 pnpm check 绿，停下汇报每条的处理。
+等 .scratch/ticket-pipeline/SIGO-<p>/review.md 出现（Bash run_in_background：`until test -f …; do sleep 60; done`）或编排者发来「review 已就绪」，再逐条修其中标「要修」的发现：修复提交标题带 (SIGO-<p>)，不 push，最终代码树上 pnpm check 绿，停下汇报每条的处理。
 ```
 
 ## 放行顺序
 
 1. 上一张 audit 全 ✓，交接评论都已写到下游票上。
 2. `state.mjs set <PARENT> <上一张> status=done commit=<sha>`：排队循环据此退出。
-3. `SendMessage`：`to` = 下一张的会话名，`message` 第一行「HERD-<上一张> 已放行，现在开工」。
+3. `SendMessage`：`to` = 下一张的会话名，`message` 第一行「SIGO-<上一张> 已放行，现在开工」。
 
 先写交接、再放行，下一张开工时上游遗留已经在票上。
 

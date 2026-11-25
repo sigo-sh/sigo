@@ -1,15 +1,10 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
-import { deleteItemAsync } from "expo-secure-store";
 
 import { DeviceKeyNative, type NativeDeviceKey } from "../../modules/device-key/index.ts";
 import type { DeviceSigner } from "./connection.ts";
 
 // 设备钥（ADR-0002）：P-256 私钥在 iOS Secure Enclave / Android Keystore（优先 StrongBox）里生成，
 // 不可导出；签名在硬件里完成，JS 只拿到公钥和签名。每个作用域（服务与环境，即每台电脑）一把。
-//
-// 旧版本（HERD-43 及以前）把 noble 生成的软件私钥存在 SecureStore 的同名键下。迁移不延续旧钥：
-// 读到旧钥时直接删除，下次接入用新的硬件钥：电脑凭账号代签的 grant 自动重新受信（电脑上会多出
-// 一条新设备记录，旧记录可在设备列表撤销；电脑开了批准模式时按批准流程等待）。
 
 const LEVELS = new Set<string>([
   "secureEnclave",
@@ -35,9 +30,9 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-/** 别名沿用旧软件钥的存储键，同一作用域的新旧钥一一对应。 */
+/** 硬件钥别名：每个作用域一个。 */
 async function aliasFor(scope: string) {
-  return `herdbeat.device.${await digestStringAsync(CryptoDigestAlgorithm.SHA256, scope)}`;
+  return `sigo.device.${await digestStringAsync(CryptoDigestAlgorithm.SHA256, scope)}`;
 }
 
 /** 读一个 DER INTEGER，返回 32 字节定长大端值。 */
@@ -92,10 +87,7 @@ function signer(alias: string, native: NativeDeviceKey): DeviceSigner {
 export async function loadDevice(scope: string): Promise<DeviceSigner | undefined> {
   const alias = await aliasFor(scope);
   const existing = await DeviceKeyNative.getKey(alias);
-  if (existing) return signer(alias, existing);
-  // 旧软件钥：删除，不迁入硬件（私钥曾进过 JS 内存）。
-  await deleteItemAsync(alias);
-  return undefined;
+  return existing ? signer(alias, existing) : undefined;
 }
 
 /** 读或新建设备钥。密钥生成即持久：回执丢失时仍能以同一台已登记的设备重试。 */

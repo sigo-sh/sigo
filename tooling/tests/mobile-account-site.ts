@@ -1,14 +1,14 @@
 // 账号路径的本地验收环境（mobile、web skill 用）：本地 Worker（账号服务 + 中继）、独立端口上的 Web 静态站、
-// GitHub 替身、真实 Companion（`herdbeat login` 挂到同一个账号）。不走真实 OAuth。
+// GitHub 替身、真实 Companion（`sigo login` 挂到同一个账号）。不走真实 OAuth。
 //
 //   node tooling/tests/mobile-account-site.ts
 //
-// 环境变量：HC_SOCKET（隔离 core，必填）、HERDBEAT_STATE_DIR（Companion 状态目录，必填）、
+// 环境变量：HC_SOCKET（隔离 core，必填）、SIGO_STATE_DIR（Companion 状态目录，必填）、
 // MOBILE_SERVICE_PORT（对 App 暴露的端口，默认 8788）、WEB_PORT（Web 静态站端口，默认 8789），给 0 时自动挑空闲端口；
-// MOBILE_SITE_COMPUTER=none（不预先挂电脑，验「还没有电脑」空状态，再在手机上确认 `herdbeat login` 的短码）。
-// 挂了电脑时还会打印一行 `ADD_PHONE herdbeat://add?…`：桌面「添加手机」二维码的同款内容（环境本机签发的 ticket +
+// MOBILE_SITE_COMPUTER=none（不预先挂电脑，验「还没有电脑」空状态，再在手机上确认 `sigo login` 的短码）。
+// 挂了电脑时还会打印一行 `ADD_PHONE sigo://add?…`：桌面「添加手机」二维码的同款内容（环境本机签发的 ticket +
 // 替身账号的一次性登录交接），模拟器没有相机时用 `xcrun simctl openurl` 注入；`kill -USR2 <pid>` 再签一张新的。App 构建时设
-// EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN=http://127.0.0.1:<端口>；Android 另需 adb reverse 该端口。
+// EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:<端口>；Android 另需 adb reverse 该端口。
 //
 // 系统浏览器里去 GitHub 授权那一跳由本脚本的前置代理改写：服务把浏览器送去 github.com 授权页时，
 // 直接改成带授权码的回调，相当于用户在 GitHub 点了「授权」。其余请求和 WebSocket 原样转给 Worker。
@@ -25,7 +25,7 @@ import { Access } from "../../contexts/access/src/application/access.ts";
 import { addDeviceLink } from "../../contexts/access/src/contract.ts";
 import { runCompanion, runLogin } from "./companion-fixture.ts";
 
-const MOBILE_ORIGIN = "herdbeat://";
+const MOBILE_ORIGIN = "sigo://";
 
 function required(name: string) {
   const value = process.env[name];
@@ -43,7 +43,7 @@ async function freePort() {
 }
 
 const coreSocket = required("HC_SOCKET");
-const stateDir = required("HERDBEAT_STATE_DIR");
+const stateDir = required("SIGO_STATE_DIR");
 // 端口给 0 时由系统挑一个空闲端口（多个验收并行时用）。
 const port = Number(process.env.MOBILE_SERVICE_PORT ?? 8788) || (await freePort());
 const front = `http://127.0.0.1:${port}`;
@@ -140,7 +140,7 @@ async function signInAsGitHubUser() {
   const started = await fetch(`${front}/api/auth/sign-in/social`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "expo-origin": MOBILE_ORIGIN },
-    body: JSON.stringify({ provider: "github", callbackURL: "herdbeat://auth" }),
+    body: JSON.stringify({ provider: "github", callbackURL: "sigo://auth" }),
   });
   app.store(started);
   const { url } = (await started.json()) as { url: string };
@@ -165,10 +165,10 @@ async function signInAsGitHubUser() {
 
 const env: NodeJS.ProcessEnv = {
   ...process.env,
-  HERDBEAT_STATE_DIR: stateDir,
-  HERDBEAT_SERVICE_ORIGIN: front,
+  SIGO_STATE_DIR: stateDir,
+  SIGO_SERVICE_ORIGIN: front,
 };
-delete env.HERDBEAT_RELAY_ORIGIN;
+delete env.SIGO_RELAY_ORIGIN;
 /** Web 入口：独立托管的工作台，带上服务地址。 */
 function webEntry() {
   const entry = new URL("/", webOrigin);
@@ -181,7 +181,7 @@ if (process.env.MOBILE_SITE_COMPUTER === "none") {
   await linkComputer();
 }
 
-/** `herdbeat login` 挂到替身账号并启动 Companion，「我的电脑」里出现一台在线的电脑。 */
+/** `sigo login` 挂到替身账号并启动 Companion，「我的电脑」里出现一台在线的电脑。 */
 async function linkComputer() {
   const bearer = await signInAsGitHubUser();
   const login = runLogin(env);
@@ -195,9 +195,9 @@ async function linkComputer() {
   });
   if (!approved.ok) throw new Error(`Device approval failed: ${approved.status}`);
   const result = await login.exit;
-  if (result.code !== 0) throw new Error(`herdbeat login failed:\n${result.output}`);
+  if (result.code !== 0) throw new Error(`sigo login failed:\n${result.output}`);
 
-  const companion = runCompanion({ ...env, HC_SOCKET: coreSocket, HERDBEAT_PORT: "0" });
+  const companion = runCompanion({ ...env, HC_SOCKET: coreSocket, SIGO_PORT: "0" });
   await companion.origin;
   console.log(`READY service=${front} web=${webEntry()} companion=${await companion.origin}`);
   stopCompanion = () => companion.stop();

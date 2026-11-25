@@ -31,7 +31,7 @@ const statValueVariants = cva("font-mono font-semibold text-foreground", {
   defaultVariants: { size: "default" },
 });
 
-// Herdbeat 没有交易涨跌语义；tone 只表达通用状态色，具体含义由调用方决定。
+// Sigo 没有交易涨跌语义；tone 只表达通用状态色，具体含义由调用方决定。
 const statChangeVariants = cva("font-mono text-label", {
   variants: {
     tone: {

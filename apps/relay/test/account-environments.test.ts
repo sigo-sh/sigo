@@ -71,7 +71,7 @@ describe("账号下的环境", () => {
   });
 
   test("超出电脑配额时拒绝新环境并给出配额；已挂的环境仍可重新登录", async () => {
-    service = await startService({ bindings: { HERDBEAT_ENVIRONMENT_QUOTA: "2" } });
+    service = await startService({ bindings: { SIGO_ENVIRONMENT_QUOTA: "2" } });
     const account = await createTestAccount(await service.d1());
     const first = createEnvironment();
     await link(service, account, first);

@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/desktop",
+  "name": "@sigo/desktop",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,19 +10,19 @@
     "start": "electron ."
   },
   "dependencies": {
-    "@herdbeat/access": "workspace:*",
-    "@herdbeat/accounts": "workspace:*",
-    "@herdbeat/companion": "workspace:*",
-    "@herdbeat/environment": "workspace:*",
-    "@herdbeat/relay": "workspace:*",
-    "@herdbeat/terminals": "workspace:*",
-    "@herdbeat/web": "workspace:*",
+    "@sigo/access": "workspace:*",
+    "@sigo/accounts": "workspace:*",
+    "@sigo/companion": "workspace:*",
+    "@sigo/environment": "workspace:*",
+    "@sigo/relay": "workspace:*",
+    "@sigo/terminals": "workspace:*",
+    "@sigo/web": "workspace:*",
     "sirv": "^3.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*",
+    "@sigo/typescript-config": "workspace:*",
     "electron": "45.4.1"
   },
-  "productName": "Herdbeat"
+  "productName": "Sigo"
 }

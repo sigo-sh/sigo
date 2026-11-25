@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["eslint", "typescript", "react", "import", "unicorn", "oxc", "node", "vitest"],
   "jsPlugins": [
-    "./tooling/oxlint-plugin-herdbeat.mjs",
+    "./tooling/oxlint-plugin-sigo.mjs",
     {
       "name": "react-hooks-js",
       "specifier": "eslint-plugin-react-hooks"
@@ -63,8 +63,8 @@
         ]
       }
     ],
-    "herdbeat/boundaries": "error",
-    "herdbeat/disable-reason": "error",
+    "sigo/boundaries": "error",
+    "sigo/disable-reason": "error",
     "react/exhaustive-deps": "error",
     // 关闭原因：web/mobile 都用 react-jsx 自动运行时，不需要 React 在作用域内。
     "react/react-in-jsx-scope": "off",

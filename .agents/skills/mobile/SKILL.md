@@ -1,11 +1,11 @@
 ---
 name: mobile
-description: 在 iOS 模拟器、Android 模拟器或真机上构建并启动 Herdbeat 移动端，登录账号经中继打开电脑，定向验收只读、接管、中文输入、旋转和 Android 系统返回。用户要求「跑 mobile」「起 iOS/Android 模拟器」「真机验收移动端」「验证手机登录/接管/输入法」时使用；Web 用 web skill，桌面用 desktop skill，探索式巡检用 dogfood skill。
+description: 在 iOS 模拟器、Android 模拟器或真机上构建并启动 Sigo 移动端，登录账号经中继打开电脑，定向验收只读、接管、中文输入、旋转和 Android 系统返回。用户要求「跑 mobile」「起 iOS/Android 模拟器」「真机验收移动端」「验证手机登录/接管/输入法」时使用；Web 用 web skill，桌面用 desktop skill，探索式巡检用 dogfood skill。
 ---
 
 # 移动端启动与定向验收
 
-用本 skill 在 iOS 或 Android 上复现 Herdbeat 的账号接入、查看、接管和输入行为。事实源是 `README.md` 的「手机查看与接管」「手机待处理事项与加密推送」、`apps/mobile/app.json`、`apps/mobile/package.json` 和 [验收约定](../../../docs/agents/acceptance.md)。隔离 core、Companion、证据格式和清理范围以验收约定为准，这里只写移动端差异。
+用本 skill 在 iOS 或 Android 上复现 Sigo 的账号接入、查看、接管和输入行为。事实源是 `README.md` 的「手机查看与接管」「手机待处理事项与加密推送」、`apps/mobile/app.json`、`apps/mobile/package.json` 和 [验收约定](../../../docs/agents/acceptance.md)。隔离 core、Companion、证据格式和清理范围以验收约定为准，这里只写移动端差异。
 
 **边界**：本 skill 做已知检查点的定向验收，不做自由探索找 bug。移动端没有自动化 UI 测试，`pnpm check` 不覆盖原生界面；不要声称 CI 已覆盖。release APK、真机侧载和 TestFlight 准备见 `ship-mobile` skill，不在本 skill 重复。
 
@@ -32,7 +32,7 @@ pod --version
 java -version
 echo "${ANDROID_HOME:-未设置}"
 adb version
-pnpm --filter @herdbeat/mobile exec expo --version
+pnpm --filter @sigo/mobile exec expo --version
 ```
 
 Android SDK 不在默认位置时，本机可用 Homebrew 的安装路径（其他机器换成自己的 SDK 根目录）：
@@ -65,8 +65,8 @@ Companion 不对外监听：手机经账号服务的中继连到电脑，账号�
 需要自己控制 Metro 或 8081 被其他任务占用时，必须让构建和 App 使用同一个端口。`ios` 的 `--port` 会同时写入启动 URL；Android 的 `--port` 只改变 Metro，debug APK 仍默认请求 `10.0.2.2:8081`：
 
 ```sh
-pnpm --filter @herdbeat/mobile ios --device <UDID> --port 8082
-pnpm --filter @herdbeat/mobile android --device <AVD 名> --port 8082
+pnpm --filter @sigo/mobile ios --device <UDID> --port 8082
+pnpm --filter @sigo/mobile android --device <AVD 名> --port 8082
 ```
 
 Android 换端口后，在 App 内摇一摇或执行 `adb shell input keyevent 82` 打开 **Dev Settings**，把 **Debug server host & port for device** 设为 `10.0.2.2:8082`（或 `127.0.0.1:8082` 并 `adb reverse tcp:8082 tcp:8082`），再重载。更省事的是让 8081 空闲后按默认端口构建。
@@ -74,7 +74,7 @@ Android 换端口后，在 App 内摇一摇或执行 `adb shell input keyevent 8
 若只想单独启动 Metro，使用相同端口并记下 PID（默认监听 LAN，Android 可用 `10.0.2.2`，iOS 模拟器也可用宿主地址）：
 
 ```sh
-pnpm --filter @herdbeat/mobile start --port 8082 > "$ROOT/metro.log" 2>&1 &
+pnpm --filter @sigo/mobile start --port 8082 > "$ROOT/metro.log" 2>&1 &
 METRO_PID=$!
 ```
 
@@ -88,14 +88,14 @@ METRO_PID=$!
 xcrun simctl list devices available
 xcrun simctl boot <UDID>
 open -a Simulator
-pnpm --filter @herdbeat/mobile ios --device <UDID>
+pnpm --filter @sigo/mobile ios --device <UDID>
 ```
 
 真机：
 
 ```sh
 xcrun devicectl list devices
-pnpm --filter @herdbeat/mobile ios --device "<设备名或 UDID>"
+pnpm --filter @sigo/mobile ios --device "<设备名或 UDID>"
 ```
 
 真机需解锁、已信任本机、开发者模式已开。首次安装若提示不受信任的开发者，在手机「设置 → 通用 → VPN 与设备管理」信任。仓库没有 `DEVELOPMENT_TEAM` 或签名配置，签名失败属于前置条件缺失，不是 App 缺陷。
@@ -108,16 +108,16 @@ emulator -list-avds
 AVD=$(emulator -list-avds | head -1)   # 或显式换成要用的 arm64 AVD
 emulator -avd "$AVD" &                 # 只启动本次需要的 AVD
 adb wait-for-device
-pnpm --filter @herdbeat/mobile android --device "$AVD"
+pnpm --filter @sigo/mobile android --device "$AVD"
 ```
 
 `--device` 取 Expo 认识的设备名，不是 `adb devices` 的 serial：模拟器用 `adb -s <serial> emu avd name` 输出的 AVD 名，真机用设备型号。`adb` 命令仍用 serial（例如 `emulator-5554`）。连接多台设备时必须显式传 `--device`；传 serial 会报 `Could not find device with name`。真机先开启开发者选项和 USB 调试，并在手机上确认授权。
 
-App 标识：iOS 为 `pro.sigla.herdbeat`，Android 包名同为 `pro.sigla.herdbeat`，深链 scheme 为 `herdbeat`。这是仓库现有配置，不代表账户或业务域。
+App 标识：iOS 为 `pro.sigla.sigo`，Android 包名同为 `pro.sigla.sigo`，深链 scheme 为 `sigo`。这是仓库现有配置，不代表账户或业务域。
 
 ## 3. 账号登录并经中继打开电脑
 
-App 构建时注入账号服务地址 `EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN` 后，首页是「欢迎与登录」，登录后是「我的电脑」。本地验收不走真实 OAuth，用 `tooling/tests/mobile-account-site.ts` 起一套替身环境：本地 Worker（账号服务 + 中继）、GitHub 替身（前置代理把去 github.com 授权页的跳转直接改写成带授权码的回调）、以及用 `herdbeat login` 挂到同一账号的真实 Companion。
+App 构建时注入账号服务地址 `EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 后，首页是「欢迎与登录」，登录后是「我的电脑」。本地验收不走真实 OAuth，用 `tooling/tests/mobile-account-site.ts` 起一套替身环境：本地 Worker（账号服务 + 中继）、GitHub 替身（前置代理把去 github.com 授权页的跳转直接改写成带授权码的回调）、以及用 `sigo login` 挂到同一账号的真实 Companion。
 
 ```sh
 pnpm build
@@ -125,30 +125,30 @@ pnpm build
 node tooling/tests/mobile-account-site.ts > "$ROOT/site.log" 2>&1 &   # 打印 READY service=http://127.0.0.1:8788
 SITE_PID=$!
 cd apps/mobile
-EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start --port 8083 --clear
+EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start --port 8083 --clear
 ```
 
-- Android 另需 `adb reverse tcp:8788 tcp:8788`（系统浏览器登录页和 App 的中继隧道都走它；Android 模拟器的 App 只认 `http://127.0.0.1` 的开发服务地址，不能改成 `10.0.2.2`）以及 Metro 端口的反向。Metro 不在 8081 时，`RCT_METRO_PORT` 不会写进 debug APK，用 Dev Settings 或 `run-as pro.sigla.herdbeat` 写 `shared_prefs/pro.sigla.herdbeat_preferences.xml` 的 `debug_http_host`（如 `127.0.0.1:8083`）。
+- Android 另需 `adb reverse tcp:8788 tcp:8788`（系统浏览器登录页和 App 的中继隧道都走它；Android 模拟器的 App 只认 `http://127.0.0.1` 的开发服务地址，不能改成 `10.0.2.2`）以及 Metro 端口的反向。Metro 不在 8081 时，`RCT_METRO_PORT` 不会写进 debug APK，用 Dev Settings 或 `run-as pro.sigla.sigo` 写 `shared_prefs/pro.sigla.sigo_preferences.xml` 的 `debug_http_host`（如 `127.0.0.1:8083`）。
 - Android 模拟器的 Chrome 首次运行要接受服务条款，Custom Tabs 登录页才会出现；条款由大佬本人确认，agent 不代点。
 - 在 App 点「GitHub」→ 系统浏览器自动回到 App（替身用户 Ada Lovelace）→「我的电脑」出现在线的电脑 → 点开列出终端 → 点探针终端进入只读，后续按第 4 节验收。
-- 自建服务切换（HERD-48）：`EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN` 是「官方」服务；欢迎页底部「使用自建服务器」/「更换服务器」填 `http://127.0.0.1:8788` 即切到替身服务（选择存 SecureStore `herdbeat.service`）。验切换时可把官方设成连不上的地址（如 `https://official.herdbeat.invalid`），首页显示「连不上这个地址」并保留切换入口。复用别的 worktree 的 iOS 构建时，App 按 Info.plist 的 `RCTMetroPort` 找 Metro，连不上会回落到 8081（可能是别的项目）：复制 `.app` 后 `plutil -replace RCTMetroPort -string <端口>` 再 `codesign -f -s - --deep` 安装。
-- 首次打开某台电脑走代签 grant，之后凭设备钥直接连接；电脑上 `herdbeat devices` 能看到这台手机（名称为机型）。
+- 自建服务切换（SIGO-48）：`EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 是「官方」服务；欢迎页底部「使用自建服务器」/「更换服务器」填 `http://127.0.0.1:8788` 即切到替身服务（选择存 SecureStore `sigo.service`）。验切换时可把官方设成连不上的地址（如 `https://official.sigo.invalid`），首页显示「连不上这个地址」并保留切换入口。复用别的 worktree 的 iOS 构建时，App 按 Info.plist 的 `RCTMetroPort` 找 Metro，连不上会回落到 8081（可能是别的项目）：复制 `.app` 后 `plutil -replace RCTMetroPort -string <端口>` 再 `codesign -f -s - --deep` 安装。
+- 首次打开某台电脑走代签 grant，之后凭设备钥直接连接；电脑上 `sigo devices` 能看到这台手机（名称为机型）。
 - 终端页「待处理事项」与「登记加密提醒」也经中继访问这台电脑；点开提醒时 App 按登记时的服务与电脑连回去核实。
 - 真实 GitHub/Google 登录、真机都需要可信 HTTPS 服务地址和 OAuth 凭据，没有时标「未验证」。
 - 空状态与手机确认短码：`MOBILE_SITE_COMPUTER=none` 只起服务不挂电脑，App 登录后是「还没有电脑」。再用同一组隔离变量跑
-  `HERDBEAT_SERVICE_ORIGIN=<服务> node apps/companion/dist/main.js login`，在 App「输入电脑上的短码」里输入终端显示的码并确认，
+  `SIGO_SERVICE_ORIGIN=<服务> node apps/companion/dist/main.js login`，在 App「输入电脑上的短码」里输入终端显示的码并确认，
   CLI 打印「这台电脑已挂到账号 …」；之后后台启动 Companion，电脑自动出现在列表里。
 - 新设备需批准：手机首次打开前在电脑上 `node apps/companion/dist/main.js devices approval on`。App 停在「等待 … 批准」，
   核对码必须等于 `devices` 列出的码（手机自算，不取环境回的码）；`devices approve <id>` 后 App 自动列出终端。受信手机上，
   另一台新设备的请求以「X 请求访问」卡片出现在电脑的终端列表上方，可直接批准或拒绝。
-- 扫码添加手机（HERD-51）：`mobile-account-site.ts` 挂好电脑后打印 `ADD_PHONE herdbeat://add?…`（与桌面「添加手机」二维码同款内容，
+- 扫码添加手机（SIGO-51）：`mobile-account-site.ts` 挂好电脑后打印 `ADD_PHONE sigo://add?…`（与桌面「添加手机」二维码同款内容，
   5 分钟有效、只能用一次），`kill -USR2 <站点 pid>` 再签一张。模拟器没有相机，用 `xcrun simctl openurl <UDID> "<链接>"` 代替系统相机扫码
-  （iOS 弹「Open in Herdbeat?」，Maestro `tapOn: "Open"`），App 打开「扫码登录」确认页，点「登录并连接」后直接进入那台电脑；
+  （iOS 弹「Open in Sigo?」，Maestro `tapOn: "Open"`），App 打开「扫码登录」确认页，点「登录并连接」后直接进入那台电脑；
   `devices` 列出「扫码添加」。开着「新设备需批准」也不出核对码。App 内相机扫码（expo-camera）只能真机验证。
-- 换 Metro 端口而不重新构建 iOS 时，用启动参数 `xcrun simctl launch <UDID> pro.sigla.herdbeat -RCT_jsLocation localhost:<端口>`；
+- 换 Metro 端口而不重新构建 iOS 时，用启动参数 `xcrun simctl launch <UDID> pro.sigla.sigo -RCT_jsLocation localhost:<端口>`；
   `simctl spawn … defaults write` 写不进 App 沙盒，会回落到 8081 并可能加载别的项目的 bundle。
 
-深链 `herdbeat://remote?service=<服务>&remote=<电脑 id>&environment=…&core=…&terminal=…` 直接打开某台电脑的终端（只接受当前服务）；冷启动恢复上次的终端也用它。直连环境地址和旧的 `herdbeat://observe?link=` 不再打开。
+深链 `sigo://remote?service=<服务>&remote=<电脑 id>&environment=…&core=…&terminal=…` 直接打开某台电脑的终端（只接受当前服务）；冷启动恢复上次的终端也用它。直连环境地址和旧的 `sigo://observe?link=` 不再打开。
 
 ## 4. 定向验收场景
 
@@ -220,8 +220,8 @@ adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActi
 ```
 
 1. 点「读取屏幕文字」，确认出现「返回终端」。
-2. 发送 `KEYCODE_BACK`，面板应关闭并回到终端；再次截图，`dumpsys` 中当前前台 Activity 仍是 Herdbeat。
-3. 再按一次返回退出 App；用 `adb shell monkey -p pro.sigla.herdbeat -c android.intent.category.LAUNCHER 1` 重新打开，确认恢复上次终端链接、画面只读且未发送草稿仍在。
+2. 发送 `KEYCODE_BACK`，面板应关闭并回到终端；再次截图，`dumpsys` 中当前前台 Activity 仍是 Sigo。
+3. 再按一次返回退出 App；用 `adb shell monkey -p pro.sigla.sigo -c android.intent.category.LAUNCHER 1` 重新打开，确认恢复上次终端链接、画面只读且未发送草稿仍在。
 
 通过判据：第一次返回只关闭文本面板；第二次才退出；重开后登录状态和终端链接恢复。
 
@@ -237,7 +237,7 @@ adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActi
 证据放仓库根 `.scratch/<任务名>/<时间或场景>/`，报告写绝对路径。至少记录：
 
 1. 结论：通过 / 不通过 / 部分通过。
-2. 环境：`git rev-parse HEAD`、`hc --version`、Companion URL、core socket、设备型号/UDID/serial、OS 版本、`pnpm --filter @herdbeat/mobile exec expo --version`。
+2. 环境：`git rev-parse HEAD`、`hc --version`、Companion URL、core socket、设备型号/UDID/serial、OS 版本、`pnpm --filter @sigo/mobile exec expo --version`。
 3. 操作与可观察结果：屏幕状态、`probe` 的 `grid` 与解码后的 `keys`、截图、日志。
 4. 未验证项：缺真机、缺 HTTPS、缺签名、缺输入法、缺推送配置时逐条写明。
 
@@ -247,9 +247,9 @@ adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActi
 xcrun simctl io <UDID> screenshot "$ROOT/ios-before.png"
 xcrun simctl io <UDID> screenshot "$ROOT/ios-after-rotate.png"
 adb exec-out screencap -p > "$ROOT/android-before.png"
-adb shell screenrecord --time-limit 20 /sdcard/herdbeat.mp4 &
+adb shell screenrecord --time-limit 20 /sdcard/sigo.mp4 &
 # …操作…
-adb pull /sdcard/herdbeat.mp4 "$ROOT/herdbeat.mp4"
+adb pull /sdcard/sigo.mp4 "$ROOT/sigo.mp4"
 adb logcat -d > "$ROOT/logcat.txt"
 ```
 
@@ -265,14 +265,14 @@ adb reverse --remove tcp:8788 2>/dev/null || true   # 按本次服务端口
 adb shell settings put system accelerometer_rotation 1 2>/dev/null || true
 adb shell settings put system user_rotation 0 2>/dev/null || true
 adb emu kill 2>/dev/null || true          # 仅当 Android 模拟器由本次任务启动
-xcrun simctl terminate <UDID> pro.sigla.herdbeat 2>/dev/null || true
+xcrun simctl terminate <UDID> pro.sigla.sigo 2>/dev/null || true
 kill "$SITE_PID" 2>/dev/null || true      # 连同它启动的 Companion 与本地 Worker
 kill "$METRO_PID" 2>/dev/null || true     # 只杀本任务启动的 Metro
 hc server stop                            # 只停本次 $HC_SOCKET 指向的 core
 xcrun simctl shutdown <UDID> 2>/dev/null || true   # 仅当模拟器由本次任务启动
 rm -rf "$ROOT"
 unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
-  XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME HERDBEAT_STATE_DIR
+  XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME SIGO_STATE_DIR
 ```
 
 如果 `kill` 后端口仍在监听，用 `lsof -a -p <PID> -d cwd` 核对归属，再只结束那个本次启动的进程；不要扩大清理范围。
@@ -281,24 +281,24 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 ## 7. 故障诊断
 
-| 症状                                                             | 先查                                                              | 处置                                                                   |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `prepare-ghostty` 下载失败                                       | 网络、代理、GitHub 可达性                                         | 重试；不要手工放入未校验的库                                           |
-| Metro 报 `Unable to resolve module @herdbeat/terminals/contract` | 是否在仓库根跑过 `pnpm build`                                     | 先构建 workspace 包，再重启 Metro（`--clear`）                         |
-| iOS 首次构建停在 `pod install`                                   | CocoaPods、Xcode 版本、原生工程是否刚生成                         | 保留完整日志；删除本次生成的 `apps/mobile/ios/` 后重试                 |
-| iOS 真机签名失败                                                 | `xcrun devicectl list devices` 是否 available、Xcode 是否登录团队 | 解锁/信任设备；签名凭据由用户提供，不伪造                              |
-| Android 报找不到 SDK/NDK                                         | `ANDROID_HOME`、SDK 36、NDK、CMake 3.22.1                         | 按「前置条件」设置后重跑；不要改仓库提交本机路径                       |
-| Android 装完连不上 `127.0.0.1`                                   | `adb reverse --list`                                              | 重新 `adb reverse` 服务端口；每次重装后都要做                          |
-| Android 红屏 `Unable to load script`，日志请求 8081              | debug host 或 Metro 端口不一致                                    | 让 8081 空闲，或在 Dev Settings 把 debug host 指到当前 Metro 端口      |
-| Android 报 `Could not find device with name`                     | 是否把 `adb` serial 当成 Expo 设备名                              | 模拟器用 AVD 名，真机用型号；serial 只给 `adb` 命令                    |
-| App 停在「正在打开只读终端…」                                    | Metro、`site.log`、设备能否访问服务地址                           | 模拟器确认 127.0.0.1 与 `adb reverse`；真机确认 HTTPS 服务地址         |
-| App 显示「这台手机已在电脑上被撤销」                             | 电脑上 `herdbeat devices` 末尾的撤销列表                          | 误撤销时在电脑上 `herdbeat devices restore <设备>`，再回到我的电脑重开 |
-| App 显示「终端链接已失效」                                       | 终端是否仍在 core                                                 | 回「我的电脑」重新打开电脑，刷新终端目录                               |
-| 点「接管终端」报 409                                             | 另一设备是否持有控制                                              | 在另一端释放或等其结束；不要并发假定成功                               |
-| 中文候选没进草稿                                                 | 输入法是否启用、候选是否确认                                      | 先确认候选；按回车只换行，必须点「发送回复」                           |
-| 旋转后探针尺寸没变                                               | 是否已接管、等过 150ms 防抖、键盘是否遮挡                         | 重新测量；只读时 PTY 尺寸由 core 持有，不应变化                        |
-| Android 返回直接退出                                             | 是否在文本面板内                                                  | 文本面板内才拦截返回；根页面退出属预期                                 |
-| 推送登记失败                                                     | `eas.json`、APNs/FCM、项目 ID                                     | 配置缺失属于未验证范围，不要用本地替身冒充真机推送                     |
+| 症状                                                         | 先查                                                              | 处置                                                               |
+| ------------------------------------------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `prepare-ghostty` 下载失败                                   | 网络、代理、GitHub 可达性                                         | 重试；不要手工放入未校验的库                                       |
+| Metro 报 `Unable to resolve module @sigo/terminals/contract` | 是否在仓库根跑过 `pnpm build`                                     | 先构建 workspace 包，再重启 Metro（`--clear`）                     |
+| iOS 首次构建停在 `pod install`                               | CocoaPods、Xcode 版本、原生工程是否刚生成                         | 保留完整日志；删除本次生成的 `apps/mobile/ios/` 后重试             |
+| iOS 真机签名失败                                             | `xcrun devicectl list devices` 是否 available、Xcode 是否登录团队 | 解锁/信任设备；签名凭据由用户提供，不伪造                          |
+| Android 报找不到 SDK/NDK                                     | `ANDROID_HOME`、SDK 36、NDK、CMake 3.22.1                         | 按「前置条件」设置后重跑；不要改仓库提交本机路径                   |
+| Android 装完连不上 `127.0.0.1`                               | `adb reverse --list`                                              | 重新 `adb reverse` 服务端口；每次重装后都要做                      |
+| Android 红屏 `Unable to load script`，日志请求 8081          | debug host 或 Metro 端口不一致                                    | 让 8081 空闲，或在 Dev Settings 把 debug host 指到当前 Metro 端口  |
+| Android 报 `Could not find device with name`                 | 是否把 `adb` serial 当成 Expo 设备名                              | 模拟器用 AVD 名，真机用型号；serial 只给 `adb` 命令                |
+| App 停在「正在打开只读终端…」                                | Metro、`site.log`、设备能否访问服务地址                           | 模拟器确认 127.0.0.1 与 `adb reverse`；真机确认 HTTPS 服务地址     |
+| App 显示「这台手机已在电脑上被撤销」                         | 电脑上 `sigo devices` 末尾的撤销列表                              | 误撤销时在电脑上 `sigo devices restore <设备>`，再回到我的电脑重开 |
+| App 显示「终端链接已失效」                                   | 终端是否仍在 core                                                 | 回「我的电脑」重新打开电脑，刷新终端目录                           |
+| 点「接管终端」报 409                                         | 另一设备是否持有控制                                              | 在另一端释放或等其结束；不要并发假定成功                           |
+| 中文候选没进草稿                                             | 输入法是否启用、候选是否确认                                      | 先确认候选；按回车只换行，必须点「发送回复」                       |
+| 旋转后探针尺寸没变                                           | 是否已接管、等过 150ms 防抖、键盘是否遮挡                         | 重新测量；只读时 PTY 尺寸由 core 持有，不应变化                    |
+| Android 返回直接退出                                         | 是否在文本面板内                                                  | 文本面板内才拦截返回；根页面退出属预期                             |
+| 推送登记失败                                                 | `eas.json`、APNs/FCM、项目 ID                                     | 配置缺失属于未验证范围，不要用本地替身冒充真机推送                 |
 
 ## 8. 质量门与未验证范围
 
@@ -311,7 +311,7 @@ pnpm check
 有真实 core 时可另跑：
 
 ```sh
-HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+SIGO_TEST_HC="$(command -v hc)" pnpm test
 ```
 
 以下路径在缺少设备或凭据时必须标为未验证，不得写成通过：

@@ -61,19 +61,19 @@ test("填错服务地址时说明原因，仍停在当前服务的登录页", as
 
   await tryService(page, "http://relay.example.com");
   await expect(problem).toHaveText("服务地址要用 https:// 开头，不带路径。");
-  await tryService(page, "https://relay.example.com/herdbeat");
+  await tryService(page, "https://relay.example.com/sigo");
   await expect(problem).toHaveText("服务地址要用 https:// 开头，不带路径。");
 
   await tryService(page, closedAddress);
   await expect(problem).toHaveText("连不上这个地址，请检查地址和网络。");
 
-  // 静态网页不是 Herdbeat 服务（/.well-known/herdbeat 404）。
+  // 静态网页不是 Sigo 服务（/.well-known/sigo 404）。
   await tryService(page, current.webOrigin);
-  await expect(problem).toHaveText("这个地址不是 Herdbeat 服务。");
+  await expect(problem).toHaveText("这个地址不是 Sigo 服务。");
 
   await tryService(page, misdeclared.address.origin);
   await expect(problem).toHaveText(
-    "这台服务器声明的地址是 relay.example.com，与填写的不一致。请检查它的 HERDBEAT_SERVICE_ORIGIN。",
+    "这台服务器声明的地址是 relay.example.com，与填写的不一致。请检查它的 SIGO_SERVICE_ORIGIN。",
   );
 
   await tryService(page, otherWeb.address.origin);
@@ -116,7 +116,7 @@ test("直接打开配错的服务时登录页说明原因，并能换一台服�
 
 test("切到自建服务后登录、看到电脑并打开终端", async ({ page }) => {
   test.setTimeout(90_000);
-  const root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "herdbeat-self-host-"));
+  const root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "sigo-self-host-"));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const official = await site();
   const github = fakeGitHub();
@@ -134,27 +134,27 @@ test("切到自建服务后登录、看到电脑并打开终端", async ({ page 
   await page.getByRole("button", { name: "更换服务器" }).click();
   // 用户常省略 https://；本机开发服务带 http:// 才能连。
   await tryService(page, own.address.origin + "/");
-  await expect(page.getByRole("heading", { name: "登录 Herdbeat" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText(`服务器 · ${own.address.host}`);
   expect(new URL(page.url()).searchParams.get("service")).toBe(own.address.origin);
 
   await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
   await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
 
-  // 电脑经 `herdbeat login` 挂到自建服务上的同一账号。
+  // 电脑经 `sigo login` 挂到自建服务上的同一账号。
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    HERDBEAT_STATE_DIR: join(root, "companion"),
-    HERDBEAT_SERVICE_ORIGIN: own.address.origin,
+    SIGO_STATE_DIR: join(root, "companion"),
+    SIGO_SERVICE_ORIGIN: own.address.origin,
   };
-  delete env.HERDBEAT_RELAY_ORIGIN;
+  delete env.SIGO_RELAY_ORIGIN;
   const login = runLogin(env);
   cleanups.push(() => login.stop());
   await page.goto((await login.verification).href);
   await page.getByRole("button", { name: "确认登录" }).click();
   const linked = await login.exit;
   expect(linked.code, linked.output).toBe(0);
-  const companion = runCompanion({ ...env, HC_SOCKET: core.socketPath, HERDBEAT_PORT: "0" });
+  const companion = runCompanion({ ...env, HC_SOCKET: core.socketPath, SIGO_PORT: "0" });
   cleanups.push(() => companion.stop());
   await companion.origin;
 

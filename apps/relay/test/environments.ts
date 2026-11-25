@@ -22,14 +22,14 @@ export function createEnvironment(): TestEnvironment {
   return { id: randomUUID(), publicKey: raw.toString("base64url"), signingKey: privateKey };
 }
 
-/** 持钥证明：环境私钥签 `Herdbeat environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>`（P1363）。 */
+/** 持钥证明：环境私钥签 `Sigo environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>`（P1363）。 */
 export function prove(
   environment: TestEnvironment,
   accountId: string,
   environmentId?: string,
   serviceOrigin = "https://service.test",
 ) {
-  const message = `Herdbeat environment link v1\0${serviceOrigin}\0${accountId}\0${environmentId ?? environment.id}`;
+  const message = `Sigo environment link v1\0${serviceOrigin}\0${accountId}\0${environmentId ?? environment.id}`;
   return sign("sha256", Buffer.from(message), {
     key: environment.signingKey,
     dsaEncoding: "ieee-p1363",

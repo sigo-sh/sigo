@@ -3,7 +3,7 @@ import {
   layoutSnapshotSchema,
   type LayoutIntent,
   type LayoutSnapshot,
-} from "@herdbeat/layout/contract";
+} from "@sigo/layout/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 

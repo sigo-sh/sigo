@@ -1,4 +1,4 @@
-import type { AccountProvider } from "@herdbeat/accounts/contract";
+import type { AccountProvider } from "@sigo/accounts/contract";
 import { create as createQrCode } from "qrcode";
 import { useEffect, useState } from "react";
 
@@ -151,7 +151,7 @@ function AddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => vo
         <div className="flex min-w-[260px] flex-1 flex-col gap-[18px]">
           <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
             <Step index={1} title="用手机相机扫码">
-              没装 Herdbeat 会先打开 App Store 或 Google Play，装好后自动继续。
+              没装 Sigo 会先打开 App Store 或 Google Play，装好后自动继续。
             </Step>
             <Step index={2} title="手机自动登录你的账号">
               不用在手机上输密码。这台电脑和账号里的其他电脑都会出现。
@@ -177,7 +177,7 @@ function AddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => vo
             <div className="flex flex-col items-start gap-2">
               <Alert variant="destructive">
                 <AlertDescription>
-                  生成二维码失败：连不上账号服务或 Herdbeat 的后台服务。
+                  生成二维码失败：连不上账号服务或 Sigo 的后台服务。
                 </AlertDescription>
               </Alert>
               <Button type="button" variant="secondary" onClick={() => setAttempt((v) => v + 1)}>
@@ -210,7 +210,7 @@ function AddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => vo
         </div>
       </div>
       <footer className="border-t border-border px-6 py-3 text-[12px] leading-[18px] text-muted-foreground">
-        不方便扫码？在手机上打开 Herdbeat，用同一个{provider ? ` ${provider} ` : ""}账号登录也行。
+        不方便扫码？在手机上打开 Sigo，用同一个{provider ? ` ${provider} ` : ""}账号登录也行。
       </footer>
     </>
   );

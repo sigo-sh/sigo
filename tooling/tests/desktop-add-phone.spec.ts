@@ -14,7 +14,7 @@ import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { createDevice } from "./environment-client.ts";
 
 // Seam 2/3：桌面「添加手机」（DeskAddPhone 画板）。桌面登录后点「添加手机」，测试像手机相机一样
-// 解码页面上画出的二维码（jsQR 读像素，不读页面里的链接文本），再用 Node 侧「手机」走 @herdbeat/access/client
+// 解码页面上画出的二维码（jsQR 读像素，不读页面里的链接文本），再用 Node 侧「手机」走 @sigo/access/client
 // 的真实流程。对话框随之显示「已连接」；开着「新设备需批准」也不用核对码；同一张码第二次扫被拒。
 
 let site: AccountSite | undefined;
@@ -61,13 +61,13 @@ async function scan(qr: Locator) {
 }
 
 test("桌面「添加手机」：扫码一步登录并信任（开着需批准也免核对码），对话框显示已连接，同一张码不能再用", async () => {
-  test.skip(process.env.HERDBEAT_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(120_000);
   root = mkdtempSync("/tmp/hbap-");
   const github = fakeGitHub();
   site = await startAccountSite({ github });
   const { service } = site;
-  const env = { ...process.env, HOME: root, HERDBEAT_STATE_DIR: join(root, "state") };
+  const env = { ...process.env, HOME: root, SIGO_STATE_DIR: join(root, "state") };
 
   app = await launchDesktop(root, service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });

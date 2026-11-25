@@ -1,30 +1,30 @@
 import { homedir, hostname } from "node:os";
 import { isAbsolute, join } from "node:path";
 
-import { Access } from "@herdbeat/access/server";
-import { formatUserCode } from "@herdbeat/accounts/contract";
+import { Access } from "@sigo/access/server";
+import { formatUserCode } from "@sigo/accounts/contract";
 import {
   checkAccountLink,
   loginEnvironment,
   type AccountLinkState,
   type LoginOutcome,
-} from "@herdbeat/environment/server";
-import { readRelayOrigin } from "@herdbeat/relay/contract";
+} from "@sigo/environment/server";
+import { readRelayOrigin } from "@sigo/relay/contract";
 
 import { startCompanion, unlinkedNotice } from "./daemon.ts";
 import { runDevicesCommand } from "./devices-command.ts";
 
-const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
-/** 显式的 HERDBEAT_RELAY_ORIGIN；不设时 Companion 用账号链接的服务。 */
+const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
+/** 显式的 SIGO_RELAY_ORIGIN；不设时 Companion 用账号链接的服务。 */
 function configuredRelayOrigin(): URL | undefined {
-  const configured = process.env.HERDBEAT_RELAY_ORIGIN;
+  const configured = process.env.SIGO_RELAY_ORIGIN;
   if (!configured) return;
   const relay = readRelayOrigin(configured);
-  if (!relay) throw new Error("HERDBEAT_RELAY_ORIGIN must be an HTTPS origin or http://127.0.0.1.");
+  if (!relay) throw new Error("SIGO_RELAY_ORIGIN must be an HTTPS origin or http://127.0.0.1.");
   return relay;
 }
 
-/** `herdbeat login` 的结果文案；成功返回 0，其余都让进程以 1 退出。 */
+/** `sigo login` 的结果文案；成功返回 0，其余都让进程以 1 退出。 */
 function reportLogin(outcome: LoginOutcome): number {
   switch (outcome.kind) {
     case "linked":
@@ -34,7 +34,7 @@ function reportLogin(outcome: LoginOutcome): number {
       console.error("登录已被拒绝，这台电脑没有挂到账号。");
       return 1;
     case "expired":
-      console.error("短码已过期，请重新运行 herdbeat login。");
+      console.error("短码已过期，请重新运行 sigo login。");
       return 1;
     case "quota_reached":
       console.error(
@@ -48,11 +48,11 @@ function reportLogin(outcome: LoginOutcome): number {
   }
 }
 
-/** `herdbeat status` 的文案；无法确认链接时返回 1。 */
+/** `sigo status` 的文案；无法确认链接时返回 1。 */
 function reportAccountLink(state: AccountLinkState, trustedDevices: number): number {
   switch (state.kind) {
     case "not_linked":
-      console.log("这台电脑还没有挂到账号。运行 herdbeat login 登录。");
+      console.log("这台电脑还没有挂到账号。运行 sigo login 登录。");
       return 0;
     case "linked":
       console.log(`这台电脑挂在账号上（${state.link.service}）。已信任 ${trustedDevices} 台设备。`);
@@ -68,12 +68,12 @@ function reportAccountLink(state: AccountLinkState, trustedDevices: number): num
 
 const command = process.argv[2];
 if (command === "login") {
-  const service = readRelayOrigin(process.env.HERDBEAT_SERVICE_ORIGIN);
-  if (!service) throw new Error("Set HERDBEAT_SERVICE_ORIGIN to the Herdbeat service origin.");
+  const service = readRelayOrigin(process.env.SIGO_SERVICE_ORIGIN);
+  if (!service) throw new Error("Set SIGO_SERVICE_ORIGIN to the Sigo service origin.");
   const outcome = await loginEnvironment({
     service,
     stateDirectory,
-    name: hostname().slice(0, 64) || "Herdbeat",
+    name: hostname().slice(0, 64) || "Sigo",
     onCode(code) {
       console.log(`在手机或浏览器上打开下面的地址，核对短码 ${formatUserCode(code.user_code)}：`);
       console.log(code.verification_uri_complete);
@@ -96,28 +96,27 @@ if (command === "login") {
   if (!socketPath || !isAbsolute(socketPath))
     throw new Error("Set HC_SOCKET to the absolute path of an existing core socket.");
 
-  const additionalSockets: unknown = JSON.parse(process.env.HERDBEAT_CORE_SOCKETS || "[]");
+  const additionalSockets: unknown = JSON.parse(process.env.SIGO_CORE_SOCKETS || "[]");
   if (
     !Array.isArray(additionalSockets) ||
     !additionalSockets.every((path): path is string => typeof path === "string" && isAbsolute(path))
   )
-    throw new Error("HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.");
+    throw new Error("SIGO_CORE_SOCKETS must be a JSON array of absolute socket paths.");
 
   // 本机回环端口只供中继隧道转入 API，默认由系统分配。
-  const port = Number(process.env.HERDBEAT_PORT || 0);
-  if (!Number.isInteger(port) || port < 0 || port > 65535)
-    throw new Error("Invalid HERDBEAT_PORT.");
+  const port = Number(process.env.SIGO_PORT || 0);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid SIGO_PORT.");
   const relayOrigin = configuredRelayOrigin();
   const companion = await startCompanion({
     stateDirectory,
     coreSockets: [socketPath, ...additionalSockets],
     port,
     ...(relayOrigin && { relayOrigin }),
-    ...(process.env.HERDBEAT_EXPO_PUSH_ORIGIN && {
-      pushOrigin: process.env.HERDBEAT_EXPO_PUSH_ORIGIN,
+    ...(process.env.SIGO_EXPO_PUSH_ORIGIN && {
+      pushOrigin: process.env.SIGO_EXPO_PUSH_ORIGIN,
     }),
-    ...(process.env.HERDBEAT_EXPO_ACCESS_TOKEN && {
-      pushAccessToken: process.env.HERDBEAT_EXPO_ACCESS_TOKEN,
+    ...(process.env.SIGO_EXPO_ACCESS_TOKEN && {
+      pushAccessToken: process.env.SIGO_EXPO_ACCESS_TOKEN,
     }),
   });
   function stop() {
@@ -126,5 +125,5 @@ if (command === "login") {
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 } else {
-  throw new Error("Usage: herdbeat [login|status|devices]");
+  throw new Error("Usage: sigo [login|status|devices]");
 }

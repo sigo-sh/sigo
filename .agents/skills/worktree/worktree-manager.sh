@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# worktree-manager.sh — Herdbeat 隔离 worktree 生命周期管理
+# worktree-manager.sh — Sigo 隔离 worktree 生命周期管理
 #
 # 用法：
 #   bash .agents/skills/worktree/worktree-manager.sh create <branch> [base] [--no-env] [--fetch]
@@ -212,7 +212,7 @@ cmd_prune() {
 
 usage() {
   cat >&2 <<'EOF'
-worktree-manager.sh — Herdbeat 隔离 worktree 管理
+worktree-manager.sh — Sigo 隔离 worktree 管理
 
   create <branch> [base] [--no-env] [--fetch]
       在主检出 .scratch/worktrees/<拍平分支名> 建 worktree。

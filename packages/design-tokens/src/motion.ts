@@ -1,5 +1,5 @@
 /**
- * 动效 token（ADR-0246）。两壳共用一份刻度：web 产出 CSS 变量 + `@herdbeat/design-tokens` 的 TS 常量，
+ * 动效 token（ADR-0246）。两壳共用一份刻度：web 产出 CSS 变量 + `@sigo/design-tokens` 的 TS 常量，
  * mobile 产出 `motion.generated.ts` 给 `ui/foundation/motionTokens.ts` 按组件语义取档。
  *
  * 取值形态对齐 W3C Design Tokens Community Group 格式（DTCG）：时长 = `duration` 类型

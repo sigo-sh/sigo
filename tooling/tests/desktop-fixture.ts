@@ -29,8 +29,8 @@ export async function launchDesktop(root: string, service: URL) {
       XDG_STATE_HOME: root,
       XDG_DATA_HOME: root,
       XDG_CACHE_HOME: root,
-      HERDBEAT_STATE_DIR: join(root, "state"),
-      HERDBEAT_SERVICE_ORIGIN: service.origin,
+      SIGO_STATE_DIR: join(root, "state"),
+      SIGO_SERVICE_ORIGIN: service.origin,
     },
     timeout: 10_000,
   });

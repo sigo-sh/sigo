@@ -1,17 +1,17 @@
-import { readRelayOrigin } from "@herdbeat/relay/contract";
+import { readRelayOrigin } from "@sigo/relay/contract";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 
 // 登录页「官方 / 自定义服务」：官方服务地址构建期注入，自建服务由用户在登录页填写并保存在本机。
 
 /**
- * 官方服务，构建时由 EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN 注入；开发构建可用 http://127.0.0.1。
+ * 官方服务，构建时由 EXPO_PUBLIC_SIGO_SERVICE_ORIGIN 注入；开发构建可用 http://127.0.0.1。
  * 没有配置时只能用自建服务。
  */
 export const officialService: URL | undefined = readRelayOrigin(
-  process.env.EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN,
+  process.env.EXPO_PUBLIC_SIGO_SERVICE_ORIGIN,
 );
 
-const SERVICE_KEY = "herdbeat.service";
+const SERVICE_KEY = "sigo.service";
 
 export function isOfficial(service: URL): boolean {
   return officialService?.origin === service.origin;

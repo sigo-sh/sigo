@@ -1,9 +1,9 @@
 ---
 name: worktree
-description: 在用户要创建、列出、识别或清理 Herdbeat 的隔离 git worktree 时使用；用 .scratch/worktrees 下的独立检出并行开发，只复制主检出的 ignored .env* 快照、不覆盖已有文件，默认拒绝删除脏 worktree、主检出和 .scratch 之外的检出。触发词：建 worktree、隔离工作区、并行开发分支、查看 worktree、清理 worktree、git worktree。
+description: 在用户要创建、列出、识别或清理 Sigo 的隔离 git worktree 时使用；用 .scratch/worktrees 下的独立检出并行开发，只复制主检出的 ignored .env* 快照、不覆盖已有文件，默认拒绝删除脏 worktree、主检出和 .scratch 之外的检出。触发词：建 worktree、隔离工作区、并行开发分支、查看 worktree、清理 worktree、git worktree。
 ---
 
-# Herdbeat 隔离 worktree
+# Sigo 隔离 worktree
 
 ## 何时使用
 
@@ -15,7 +15,7 @@ description: 在用户要创建、列出、识别或清理 Herdbeat 的隔离 gi
 
 ## 固定约定
 
-- worktree 只放在主仓库根的 `.scratch/worktrees/<拍平分支名>/`。分支名的 `/` 拍平成 `-`，例如 `feat/herd-30-workflow` → `.scratch/worktrees/feat-herd-30-workflow`，分支名本身不变。
+- worktree 只放在主仓库根的 `.scratch/worktrees/<拍平分支名>/`。分支名的 `/` 拍平成 `-`，例如 `feat/sigo-30-workflow` → `.scratch/worktrees/feat-sigo-30-workflow`，分支名本身不变。
 - `.scratch/` 已被仓库根 `.gitignore` 忽略；不再另建 worktree 根目录或修改 `.gitignore`。
 - 脚本：`.agents/skills/worktree/worktree-manager.sh`（`.claude/skills` 是指向 `.agents/skills` 的链接，两个路径等价）。
 - 从任意检出执行都行，脚本通过 `git rev-parse --git-common-dir` 定位主仓库；建出的目录始终在主检出的 `.scratch/worktrees/` 下。
@@ -28,12 +28,12 @@ bash .agents/skills/worktree/worktree-manager.sh <create|list|remove|prune> ...
 
 ```sh
 # 从当前检出 HEAD 新建分支并建隔离检出
-bash .agents/skills/worktree/worktree-manager.sh create feat/herd-30-workflow
+bash .agents/skills/worktree/worktree-manager.sh create feat/sigo-30-workflow
 
 # 显式从 main、某个提交或本地分支切
 bash .agents/skills/worktree/worktree-manager.sh create feat/demo main
 bash .agents/skills/worktree/worktree-manager.sh create feat/demo <commit-sha>
-bash .agents/skills/worktree/worktree-manager.sh create feat/demo feat/herd-23-project-skills
+bash .agents/skills/worktree/worktree-manager.sh create feat/demo feat/sigo-23-project-skills
 
 # 不复制 env 快照
 bash .agents/skills/worktree/worktree-manager.sh create feat/demo --no-env
@@ -82,10 +82,10 @@ git -C <path> rev-parse --show-toplevel
 
 ```sh
 # 只删目录，默认有未提交改动就拒绝；分支保留
-bash .agents/skills/worktree/worktree-manager.sh remove feat/herd-30-workflow
+bash .agents/skills/worktree/worktree-manager.sh remove feat/sigo-30-workflow
 
 # 用户明确确认要丢弃该 worktree 的未提交改动后才用
-bash .agents/skills/worktree/worktree-manager.sh remove feat/herd-30-workflow --force
+bash .agents/skills/worktree/worktree-manager.sh remove feat/sigo-30-workflow --force
 ```
 
 保护规则：

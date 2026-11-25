@@ -2,12 +2,12 @@ import {
   approvalStatusSchema,
   trustedDevicesSchema,
   type ProofPurpose,
-} from "@herdbeat/access/contract";
+} from "@sigo/access/contract";
 import {
   inboxOpenResponseSchema,
   type InboxTarget,
   type PushRegistration,
-} from "@herdbeat/notifications/contract";
+} from "@sigo/notifications/contract";
 import {
   controlReceiptSchema,
   readTerminalEvents,
@@ -18,7 +18,7 @@ import {
   type TerminalCommand,
   type TerminalGrid,
   type TerminalReference,
-} from "@herdbeat/terminals/contract";
+} from "@sigo/terminals/contract";
 
 import {
   EnvironmentError,

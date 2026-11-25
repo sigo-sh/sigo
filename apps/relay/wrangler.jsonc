@@ -1,5 +1,5 @@
 {
-  "name": "herdbeat-relay",
+  "name": "sigo-relay",
   "send_metrics": false,
   "main": "src/index.ts",
   "compatibility_date": "2026-02-01",
@@ -9,14 +9,14 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "herdbeat",
+      "database_name": "sigo",
       "migrations_dir": "migrations",
     },
   ],
   "durable_objects": {
     "bindings": [{ "name": "ENVIRONMENT_RELAY", "class_name": "EnvironmentRelay" }],
   },
-  // v2：中继从按账号一个 DO 改为按环境一个 DO（HERD-38）；旧实例只有连接，没有要迁移的数据。
+  // v2：中继从按账号一个 DO 改为按环境一个 DO（SIGO-38）；旧实例只有连接，没有要迁移的数据。
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["AccountRelay"] },
     {

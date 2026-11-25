@@ -8,4 +8,4 @@
 
 信号按模型路由的「升级」：同一测试连续两次修不绿，或实现中发现需要新状态、新 token、跨包改动、偏差判断。另加一条会话特有的：补发两次指令后仍偷停或卡住。
 
-做法：`set <PARENT> <ID> status=pending model=opus note=sonnet 卡在<哪>`，在确认表补一行「HERD-<n>：sonnet → opus，信号：…」。等用户下次发消息的那一轮开新会话（只有那一轮能 `start_session`）：同一个 `cwd`，prompt 去掉排队段，写明票号、已有提交和前一个会话的报告，加一句「工作区可能已有改动，先读 `git status` 与 `git diff`」。旧会话不再派活。
+做法：`set <PARENT> <ID> status=pending model=opus note=sonnet 卡在<哪>`，在确认表补一行「SIGO-<n>：sonnet → opus，信号：…」。等用户下次发消息的那一轮开新会话（只有那一轮能 `start_session`）：同一个 `cwd`，prompt 去掉排队段，写明票号、已有提交和前一个会话的报告，加一句「工作区可能已有改动，先读 `git status` 与 `git diff`」。旧会话不再派活。

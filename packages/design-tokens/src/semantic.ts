@@ -4,7 +4,7 @@ import { absent, type ModeValues } from "./modes.ts";
  * mobile 同名的 camelCase 键由生成器机械投影。
  *
  * 取值沿用 Berth 视觉体系（ADR-0118 / 0195 / 0223），但去掉交易涨跌、预测结果、
- * 分享卡等 Berth 业务槽。Herdbeat 只保留通用界面语义。
+ * 分享卡等 Berth 业务槽。Sigo 只保留通用界面语义。
  */
 import {
   CHART_RAMP,
@@ -167,7 +167,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
   primary: {
     usage:
-      "Highest-contrast neutral for primary actions, tab underlines, and selection fills. Herdbeat has no brand primary; never use the info cyan here.",
+      "Highest-contrast neutral for primary actions, tab underlines, and selection fills. Sigo has no brand primary; never use the info cyan here.",
     values: all(neutral(0.96), neutral(0.2), "#f2f2f2", "#1f1f1f"),
   },
   "primary-foreground": {

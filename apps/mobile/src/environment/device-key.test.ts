@@ -11,7 +11,6 @@ const native = vi.hoisted(() => ({
   keys: new Map<string, Uint8Array>(),
   report: { level: "secureEnclave", privateKeyExportable: false },
 }));
-const secureStore = vi.hoisted(() => new Map<string, string>());
 
 vi.mock("../../modules/device-key/index.ts", () => {
   const describeKey = (secret: Uint8Array) => ({
@@ -39,13 +38,6 @@ vi.mock("../../modules/device-key/index.ts", () => {
   };
 });
 
-vi.mock("expo-secure-store", () => ({
-  getItemAsync: async (key: string) => secureStore.get(key) ?? null,
-  deleteItemAsync: async (key: string) => {
-    secureStore.delete(key);
-  },
-}));
-
 vi.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   digestStringAsync: async (_algorithm: string, value: string) =>
@@ -54,22 +46,16 @@ vi.mock("expo-crypto", () => ({
 
 const { loadDevice, loadOrCreateDevice } = await import("./device-key.ts");
 
-/** HERD-43 起的旧软件钥存储键：`herdbeat.device.<作用域的 SHA-256 hex>`。 */
-function legacyKey(scope: string) {
-  return `herdbeat.device.${createHash("sha256").update(scope).digest("hex")}`;
-}
-
 function verifies(key: object, message: Uint8Array, signature: Uint8Array) {
   const publicKey = createPublicKey({ key: { ...key }, format: "jwk" });
   return verify("sha256", message, { key: publicKey, dsaEncoding: "ieee-p1363" }, signature);
 }
 
-const SCOPE = "relay:https://herdbeat.example|env-1";
+const SCOPE = "relay:https://sigo.example|env-1";
 
 beforeEach(() => {
   native.keys.clear();
   native.report = { level: "secureEnclave", privateKeyExportable: false };
-  secureStore.clear();
 });
 
 describe("硬件设备钥", () => {
@@ -77,7 +63,7 @@ describe("硬件设备钥", () => {
     const device = await loadOrCreateDevice(SCOPE);
     // 多签几次，覆盖 DER 里 r/s 带前导 0x00 或短于 32 字节的情况。
     for (let index = 0; index < 64; index += 1) {
-      const message = new TextEncoder().encode(`herdbeat-proof connect ${index}`);
+      const message = new TextEncoder().encode(`sigo-proof connect ${index}`);
       const signature = await device.sign(message);
       expect(signature).toHaveLength(64);
       expect(verifies(device.key, message, signature)).toBe(true);
@@ -88,7 +74,7 @@ describe("硬件设备钥", () => {
     const first = await loadOrCreateDevice(SCOPE);
     expect((await loadDevice(SCOPE))?.key).toEqual(first.key);
     expect((await loadOrCreateDevice(SCOPE)).key).toEqual(first.key);
-    expect((await loadOrCreateDevice("relay:https://herdbeat.example|env-2")).key).not.toEqual(
+    expect((await loadOrCreateDevice("relay:https://sigo.example|env-2")).key).not.toEqual(
       first.key,
     );
   });
@@ -98,26 +84,13 @@ describe("硬件设备钥", () => {
     expect(native.keys.size).toBe(0);
   });
 
-  test("旧的软件设备钥被删除，不再用于签名；之后换成新的硬件钥", async () => {
-    const legacySecret = p256.utils.randomSecretKey();
-    secureStore.set(legacyKey(SCOPE), btoa(String.fromCharCode(...legacySecret)));
-    const legacyPublic = p256.getPublicKey(legacySecret, false);
-
-    expect(await loadDevice(SCOPE)).toBeUndefined();
-    expect(secureStore.has(legacyKey(SCOPE))).toBe(false);
-
-    const device = await loadOrCreateDevice(SCOPE);
-    const x = Buffer.from(device.key.x, "base64url");
-    expect(x.equals(Buffer.from(legacyPublic.subarray(1, 33)))).toBe(false);
-  });
-
   test("原生报告私钥可导出时拒绝使用，只有模拟器的钥串回退例外", async () => {
     native.report = { level: "trustedEnvironment", privateKeyExportable: true };
     await expect(loadOrCreateDevice(SCOPE)).rejects.toThrow("Device key is exportable");
 
     native.report = { level: "simulatorKeychain", privateKeyExportable: true };
     const device = await loadOrCreateDevice(SCOPE);
-    const message = new TextEncoder().encode("herdbeat-proof grant");
+    const message = new TextEncoder().encode("sigo-proof grant");
     expect(verifies(device.key, message, await device.sign(message))).toBe(true);
   });
 

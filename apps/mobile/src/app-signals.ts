@@ -1,4 +1,4 @@
-import type { InboxTarget } from "@herdbeat/notifications/contract";
+import type { InboxTarget } from "@sigo/notifications/contract";
 import {
   addNotificationResponseReceivedListener,
   clearLastNotificationResponse,

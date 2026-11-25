@@ -1,6 +1,6 @@
-# Herdbeat 设计基础与组件库
+# Sigo 设计基础与组件库
 
-HERD-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和排除原因见 [inventory.md](./inventory.md)。
+SIGO-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和排除原因见 [inventory.md](./inventory.md)。
 
 ## 目录
 
@@ -19,7 +19,7 @@ HERD-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和�
   - `hooks/`、`lib/`：通用 hook 与纯工具 / 样式常量。
   - `styles/base.css`：非 token 的手写 CSS。
   - `index.ts`：公开入口。
-- `apps/mobile/src/ui`：mobile 组件库，HERD-15 起建立。
+- `apps/mobile/src/ui`：mobile 组件库，SIGO-15 起建立。
   - `foundation/`：token 消费面（命中区、圆角、动效、tone）。
   - `primitives/`：纯视觉原语与数据展示件。
   - `patterns/`：组合件，含聊天结构件。
@@ -27,7 +27,7 @@ HERD-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和�
   - `index.ts`：唯一公开入口；壳内不要深 import 子目录。
 - `apps/mobile/src/platform/theme`：mobile 主题适配层，`*.generated.*` 由 `pnpm tokens:generate` 从 `packages/design-tokens` 生成。
 
-Herdbeat 的 `packages/` 约束为 React-free，所以 web / mobile 组件不放进 `packages/`；跨端只共享 token 和类型契约。
+Sigo 的 `packages/` 约束为 React-free，所以 web / mobile 组件不放进 `packages/`；跨端只共享 token 和类型契约。
 
 ## 可选迁移审计
 
@@ -66,6 +66,6 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 ## 约束
 
 - 不迁入 Berth 交易业务规则、资产语义和品牌资源。
-- 终端画布保持 Herdbeat 的 ghostty 实现，不被组件库替换。
+- 终端画布保持 Sigo 的 ghostty 实现，不被组件库替换。
 - 组件带依赖时先对齐版本；偏差写进 inventory 的依赖表。
 - 外部输入校验、错误码和终端协议仍按 [编码规范](../../.agents/skills/coding-standards/SKILL.md) 执行。

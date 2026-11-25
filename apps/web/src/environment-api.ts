@@ -1,4 +1,4 @@
-import { challengeResponseSchema, type ProofPurpose } from "@herdbeat/access/contract";
+import { challengeResponseSchema, type ProofPurpose } from "@sigo/access/contract";
 import {
   controlReceiptSchema,
   readTerminalEvents,
@@ -7,7 +7,7 @@ import {
   type TerminalCommand,
   type TerminalGrid,
   type TerminalReference,
-} from "@herdbeat/terminals/contract";
+} from "@sigo/terminals/contract";
 import ky from "ky";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";

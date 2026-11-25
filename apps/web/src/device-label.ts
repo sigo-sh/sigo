@@ -1,4 +1,4 @@
-import type { DeviceLabel } from "@herdbeat/access/contract";
+import type { DeviceLabel } from "@sigo/access/contract";
 
 // 浏览器向环境自报的名称与类型：按 User-Agent 粗分「浏览器 · 系统」，只用于设备列表与「新设备已连接」里辨认。
 

@@ -1,5 +1,5 @@
-import type { InboxTarget } from "@herdbeat/notifications/contract";
-import { type TerminalInbox, type TerminalReference } from "@herdbeat/terminals/contract";
+import type { InboxTarget } from "@sigo/notifications/contract";
+import { type TerminalInbox, type TerminalReference } from "@sigo/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
 

@@ -12,7 +12,7 @@ const DATA = [
 ];
 
 describe("chart theme", () => {
-  it("使用 Herdbeat token 词表：正负值走 success / destructive", () => {
+  it("使用 Sigo token 词表：正负值走 success / destructive", () => {
     expect(CHART_COLORS.positive).toBe("var(--success)");
     expect(CHART_COLORS.negative).toBe("var(--destructive)");
     expect(CHART_COLORS.grid).toBe("var(--chart-grid)");

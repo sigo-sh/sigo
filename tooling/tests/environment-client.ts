@@ -36,7 +36,7 @@ export async function environmentRequest(
   const url = new URL(`/v1/environments/${target.environmentId}/browser`, target.service);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(url, {
-    protocols: ["herdbeat-v1", target.accountToken],
+    protocols: ["sigo-v1", target.accountToken],
     headers: { Origin: target.webOrigin },
   } as unknown as string[]);
   const signal = AbortSignal.timeout(15_000);
@@ -90,12 +90,12 @@ export async function createDevice() {
         ),
       );
     },
-    /** 设备证明：签 `Herdbeat device proof v1\n<用途>\n<挑战>`（P1363）。 */
+    /** 设备证明：签 `Sigo device proof v1\n<用途>\n<挑战>`（P1363）。 */
     async prove(purpose: string, challenge: string) {
       const signature = await crypto.subtle.sign(
         { name: "ECDSA", hash: "SHA-256" },
         keys.privateKey,
-        encoder.encode(`Herdbeat device proof v1\n${purpose}\n${challenge}`),
+        encoder.encode(`Sigo device proof v1\n${purpose}\n${challenge}`),
       );
       return { challenge, key, signature: Buffer.from(signature).toString("base64url") };
     },
@@ -117,16 +117,14 @@ export async function proveDevice(
 }
 
 /**
- * 设备在锁定环境公钥（pin）之后、取 grant 挑战之前生成的一次性随机数与它的承诺（按 HERD-35 / ADR-0002 口径手写，不调用实现）：
- * commitment = base64url(SHA-256(`Herdbeat verification commitment v2\n<设备公钥 x>\n<设备公钥 y>\n<nonce>`))。
+ * 设备在锁定环境公钥（pin）之后、取 grant 挑战之前生成的一次性随机数与它的承诺（按 SIGO-35 / ADR-0002 口径手写，不调用实现）：
+ * commitment = base64url(SHA-256(`Sigo verification commitment v1\n<设备公钥 x>\n<设备公钥 y>\n<nonce>`))。
  * 承诺随挑战请求交给环境，随机数在 `/api/grant` 里揭示；挑战发出后换设备钥或随机数都对不上承诺。
  */
 export async function commitGrant(device: TestDevice, nonce = randomToken()) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    encoder.encode(
-      `Herdbeat verification commitment v2\n${device.key.x}\n${device.key.y}\n${nonce}`,
-    ),
+    encoder.encode(`Sigo verification commitment v1\n${device.key.x}\n${device.key.y}\n${nonce}`),
   );
   return { nonce, commitment: Buffer.from(digest).toString("base64url") };
 }
@@ -153,8 +151,8 @@ export async function proveGrant(
 }
 
 /**
- * 设备一侧独立算核对码（按 HERD-35 / ADR-0002 的口径手写，不调用实现）：
- * SHA-256(`Herdbeat verification code v2\n<环境公钥>\n<设备公钥 x>\n<设备公钥 y>\n<grant 挑战>\n<nonce>`) 的前 40 位，
+ * 设备一侧独立算核对码（按 SIGO-35 / ADR-0002 的口径手写，不调用实现）：
+ * SHA-256(`Sigo verification code v1\n<环境公钥>\n<设备公钥 x>\n<设备公钥 y>\n<grant 挑战>\n<nonce>`) 的前 40 位，
  * 每 5 位取 `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` 一个字符，4-4 分组。
  */
 export async function verificationCode(
@@ -167,7 +165,7 @@ export async function verificationCode(
     await crypto.subtle.digest(
       "SHA-256",
       encoder.encode(
-        `Herdbeat verification code v2\n${pin}\n${key.x}\n${key.y}\n${challenge}\n${nonce}`,
+        `Sigo verification code v1\n${pin}\n${key.x}\n${key.y}\n${challenge}\n${nonce}`,
       ),
     ),
   );

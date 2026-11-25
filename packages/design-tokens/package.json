@@ -1,8 +1,8 @@
 {
-  "name": "@herdbeat/design-tokens",
+  "name": "@sigo/design-tokens",
   "version": "0.0.0",
   "private": true,
-  "description": "Herdbeat 设计 token 单一来源：primitives / semantic × mode / rules / motion。React-free。",
+  "description": "Sigo 设计 token 单一来源：primitives / semantic × mode / rules / motion。React-free。",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -16,6 +16,6 @@
     "types:check": "tsc --noEmit"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
+    "@sigo/typescript-config": "workspace:*"
   }
 }

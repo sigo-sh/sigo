@@ -1,9 +1,9 @@
 ---
 name: e2e
-description: Herdbeat 端到端验收编写与审查工作流。在编写、修复或审查 `tooling/tests/*.spec.ts`，或需要决定用协议夹具、浏览器、真实隔离 core 还是桌面/真机验收时激活。覆盖账号接入、观察、接管、探针字节与 PTY 尺寸的断言选择、红绿证明、假绿识别、证据记录和未验证项声明。
+description: Sigo 端到端验收编写与审查工作流。在编写、修复或审查 `tooling/tests/*.spec.ts`，或需要决定用协议夹具、浏览器、真实隔离 core 还是桌面/真机验收时激活。覆盖账号接入、观察、接管、探针字节与 PTY 尺寸的断言选择、红绿证明、假绿识别、证据记录和未验证项声明。
 ---
 
-# Herdbeat E2E 编写与验收
+# Sigo E2E 编写与验收
 
 先选最低能抓住回归的层，再把断言钉在外部可观察结果上。代码生成是中间步；判断层、断言和假绿才是成本所在。
 
@@ -17,8 +17,8 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 | --------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
 | 协议夹具  | `tooling/tests/*.spec.ts` 内的 `createServer` / `startCore` 夹具分支、`notifications.spec.ts` 内联 socket | grant 单次、API 鉴权、布局版本冲突、通知去重、中继密文与重放拒绝、UI 状态流转     | hc 线协议兼容、真实 PTY 字节和尺寸 |
 | 浏览器    | Playwright `page` + `runCompanion` + 协议夹具                                                             | 跨 UI↔网络边界的用户旅程、DOM 角色、canvas 画面、输入法、断线恢复                 | 生产 core 的实际行为               |
-| 真实 core | 同一套 Playwright 用例 + `HERDBEAT_TEST_HC`                                                               | hc `hello` / `terminal.attach` / `doc.*` 兼容、真实 PTY、接管、CLI 直连、通知状态 | 真机、外部中继和推送服务           |
-| 桌面      | `_electron` + 真实 core（`HERDBEAT_TEST_DESKTOP=1`）                                                      | Electron 桥、离线发现、窗口生命周期、桌面键盘路径                                 | 无图形会话时不可执行               |
+| 真实 core | 同一套 Playwright 用例 + `SIGO_TEST_HC`                                                                   | hc `hello` / `terminal.attach` / `doc.*` 兼容、真实 PTY、接管、CLI 直连、通知状态 | 真机、外部中继和推送服务           |
+| 桌面      | `_electron` + 真实 core（`SIGO_TEST_DESKTOP=1`）                                                          | Electron 桥、离线发现、窗口生命周期、桌面键盘路径                                 | 无图形会话时不可执行               |
 | 真机      | 无自动化入口，按 README 手工验收                                                                          | iOS/Android 触摸、输入法、旋转、读屏                                              | 不在 CI 覆盖范围                   |
 
 选择顺序：
@@ -92,24 +92,24 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 - 中继：捕获 WebSocket 帧和请求，断言明文 `KEYS[`、其 base64 和 AccessSession 都没有出现；篡改帧和重放旧请求必须被拒绝。
 - BootstrapGrant：拒绝场景（重放、错 aud、错 cnf、其他账号）用 `tooling/tests/environment-client.ts` 在 Node 侧直接开隧道，打真实 Companion，断言 403 `invalid_grant`；安全拒绝要有红绿证明（放开实现看到失败）。
-- 推送：`HERDBEAT_EXPO_PUSH_ORIGIN` 指向本地 HTTP 替身，断言请求体不含终端名，`sealed` 可用测试私钥按 `Herdbeat push v1\n<registration>` AAD 解开，再断言投递、已读、已处理、被替代、终端失效状态。
+- 推送：`SIGO_EXPO_PUSH_ORIGIN` 指向本地 HTTP 替身，断言请求体不含终端名，`sealed` 可用测试私钥按 `Sigo push v1\n<registration>` AAD 解开，再断言投递、已读、已处理、被替代、终端失效状态。
 - 推送回执是替身收到请求，不是 APNs/FCM 真实送达；报告里写清。
 
 ## 复用现有夹具
 
 不要重写启动逻辑。
 
-- `tooling/tests/linked-environment.ts` 的 `startLinkedEnvironment({ browser, root, coreSocket, coreSockets?, env? })`：本地 Worker + `herdbeat login` 挂到账号的真实 Companion，一步到位；返回 `target`（给 `environment-client.ts` 的隧道请求用）、`remoteHref`、`signIn(page)`、`trust(device)`（Node 侧设备经 grant 接入，返回 AccessSession）、`confirmDevices(...pages)`（多浏览器用例先收起「新设备已连接」横幅，避免 `getByRole("status")` 撞车）、`restartCompanion()`、`dispose()`。浏览器、手机和推送相关的新用例默认用它。
+- `tooling/tests/linked-environment.ts` 的 `startLinkedEnvironment({ browser, root, coreSocket, coreSockets?, env? })`：本地 Worker + `sigo login` 挂到账号的真实 Companion，一步到位；返回 `target`（给 `environment-client.ts` 的隧道请求用）、`remoteHref`、`signIn(page)`、`trust(device)`（Node 侧设备经 grant 接入，返回 AccessSession）、`confirmDevices(...pages)`（多浏览器用例先收起「新设备已连接」横幅，避免 `getByRole("status")` 撞车）、`restartCompanion()`、`dispose()`。浏览器、手机和推送相关的新用例默认用它。
 - `tooling/tests/tunnel-probe.ts` 的 `installTunnelProbe(page)`：浏览器经中继的请求走加密隧道，`page.route` 拦不到；它在页面里记下加密前的请求体，能按路径扣住下一条请求（`hold`/`release`，固定并发顺序）或在环境处理后丢掉回复（`lose`，模拟回执丢失）。`pageAccessSession(page)` 读本标签页的 AccessSession，配合 `environmentRequest` 从 Node 侧重放或伪造请求。
-- `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：启动已构建的 `apps/companion/dist/main.js`，返回 `origin`（本机监听，只给中继隧道转入）、`output()`、`stop()`；`runLogin(env)` 跑 `herdbeat login` 并给出确认地址。测试里不要 `pnpm start`。
+- `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：启动已构建的 `apps/companion/dist/main.js`，返回 `origin`（本机监听，只给中继隧道转入）、`output()`、`stop()`；`runLogin(env)` 跑 `sigo login` 并给出确认地址。测试里不要 `pnpm start`。
 - 账号夹具：`tooling/tests/account-fixture.ts` 的 `startAccountSite({ persistRoot? })`（Web 静态站 + 本地 Worker，`service.restart(whileDown)` 模拟中继重启）、`signInAs`；`apps/relay/test/accounts.ts` 的 `createTestAccount`、`seedSigningKey`（须在服务签第一个 JWT 前调用）、`signWithTestKey`（伪造服务签的 JWT）。跨网用例一律经账号夹具，不再有共享发现密钥。
-- `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `HERDBEAT_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
+- `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `SIGO_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
 - 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` / `installTunnelProbe` 必须在 `page.goto` 前安装。
 - `tooling/tests/direct-viewer.py` 用独立 PTY 起真实 `hc attach`，发送 `C` 并等待探针画面出现 `43`，打印 `ready`；结束时发送 `0x1c`。
 - 新 spec 需要 `startCore` 时，先把它提升为 `tooling/tests/core-fixture.ts` 再共用；不要复制第三份。
 - 新文件必须放在 `tooling/tests/` 且以 `.spec.ts` 结尾，才能被 `playwright.config.ts` 的 `testMatch` 收集；本地相对导入写 `.js` 后缀。
 
-每个用例自建 `mkdtempSync` 根目录，`finally` 里按顺序停 Companion、停 core、关夹具、删目录。端口用 `HERDBEAT_PORT=0`。不要读写 `~/.herdbeat`。
+每个用例自建 `mkdtempSync` 根目录，`finally` 里按顺序停 Companion、停 core、关夹具、删目录。端口用 `SIGO_PORT=0`。不要读写 `~/.sigo`。
 
 ## 流程
 
@@ -119,7 +119,7 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 
 ```
 层：真实 core
-命令：HERDBEAT_TEST_HC="$(command -v hc)" pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/tests/observe.spec.ts -g "用例名"
+命令：SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/tests/observe.spec.ts -g "用例名"
 预期：1 passed；探针 keys=410d420d、grid 随接管变化、pid 不变
 ```
 
@@ -149,14 +149,14 @@ description: Herdbeat 端到端验收编写与审查工作流。在编写、修�
 ```sh
 pnpm exec playwright install chromium   # 首次
 pnpm build && pnpm exec playwright test --config tooling/tests/playwright.config.ts
-HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+SIGO_TEST_HC="$(command -v hc)" pnpm test
 pnpm check
 ```
 
 - 只跑单文件或单用例时加路径和 `-g`；`pnpm test` 会先构建，直接 `playwright test` 不会。
-- 桌面：`HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test`。
+- 桌面：`SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" pnpm test`。
 - 观察交互：加 `--headed`；调试：`--ui` 或 `--debug`；固定单 worker：`--workers=1`；保留轨迹：`--trace=on`。
-- 指定本机浏览器通道：`HERDBEAT_TEST_BROWSER=chrome`（值传给 Playwright `channel`）。
+- 指定本机浏览器通道：`SIGO_TEST_BROWSER=chrome`（值传给 Playwright `channel`）。
 
 完成标准：目标用例在其适用层绿；跨协议行为在夹具和真实 core 两种模式下都绿；红证已记录并复原；`pnpm check` 通过；证据落到 `.scratch/<任务名>/`。
 
@@ -164,14 +164,14 @@ pnpm check
 
 按出现频率排序，写新用例前逐条对照。
 
-1. **默认套件没跑真实 core。** `pairing.spec.ts`、`observe.spec.ts`、`notifications.spec.ts`、`new-device.spec.ts` 用 `HERDBEAT_TEST_HC` 分支；未设置时真实 core 断言被 `if (core.monitor)` 静默跳过。默认绿只证明夹具，证明不了 hc 兼容。
-2. **skip 不是 pass。** `desktop.spec.ts` 缺 `HERDBEAT_TEST_DESKTOP=1` 或缺 hc 时 skip；通知的真实 core 用例缺 hc 时 skip。读总结行里的 passed / skipped 数量，不只看退出码。
+1. **默认套件没跑真实 core。** `pairing.spec.ts`、`observe.spec.ts`、`notifications.spec.ts`、`new-device.spec.ts` 用 `SIGO_TEST_HC` 分支；未设置时真实 core 断言被 `if (core.monitor)` 静默跳过。默认绿只证明夹具，证明不了 hc 兼容。
+2. **skip 不是 pass。** `desktop.spec.ts` 缺 `SIGO_TEST_DESKTOP=1` 或缺 hc 时 skip；通知的真实 core 用例缺 hc 时 skip。读总结行里的 passed / skipped 数量，不只看退出码。
 3. **条件断言永远不执行。** `if (core.monitor && before)` 之类的守卫在夹具模式直接跳过。新用例要么两条分支都断言，要么显式 `test.skip` 并说明；不要复制静默守卫。
 4. **canvas 不是 PTY。** `captureScreen` 拦截 `fillText` 并按坐标拼接，清屏、滚屏和绘制顺序都会影响结果。字节和尺寸只信探针。
 5. **夹具自证。** `observe.spec.ts` 的夹具用 `update(value)` 自己累加 `keys` 再画回页面，页面和夹具天然一致。这只证明 Companion 转发，不证明真实 hc。
 6. **编码错位。** 把 `keys` 当 UTF-8 断言，或把十六进制写成大写。统一用小写十六进制精确比较。
 7. **旧构建。** 改源码后直接 `playwright test` 会跑上一次 `dist`。先 `pnpm build`，或用会构建的 `pnpm test`。
-8. **状态目录复用。** 固定 `HERDBEAT_STATE_DIR` 或端口会让旧设备、旧会话让用例假通过。每个用例新建临时根目录并断言资源都在其下。
+8. **状态目录复用。** 固定 `SIGO_STATE_DIR` 或端口会让旧设备、旧会话让用例假通过。每个用例新建临时根目录并断言资源都在其下。
 9. **并发没真正并发。** 不卡住两个 `/api/terminal/control` 请求，就只测到先后调用；200/409 可能因为时序偶然通过。
 10. **只断言 UI 文案。** 页面说 `You have control` 不代表输入送达。同时断言 API 状态或探针字节。
 11. **超时掩盖问题。** 把 `expect.poll` 或 `test.setTimeout` 一味加大，会把泄漏、死锁和未启动的 core 变成慢绿。先定位哪一步没收敛。
@@ -179,7 +179,7 @@ pnpm check
 
 ## 什么时候必须真实 core
 
-必须设置 `HERDBEAT_TEST_HC`：
+必须设置 `SIGO_TEST_HC`：
 
 - 改动或验证 `hello`、`terminal.list`、framed `terminal.attach`、`resize_notifications`、`doc.get` / `doc.set` 的线协议。
 - 断言 PTY 收到的字节、`grid` 尺寸、PID 稳定、`hc attach` 直连互操作。
@@ -206,11 +206,11 @@ pnpm check
 按 [docs/agents/acceptance.md](../../../docs/agents/acceptance.md) 的格式记录，至少包含：
 
 1. 结论：通过 / 不通过 / 部分通过。
-2. 环境：`git rev-parse HEAD`、`hc --version`、`node --version`、Playwright 版本、浏览器或 `HERDBEAT_TEST_BROWSER`、Companion origin、core socket、是否设置 `HERDBEAT_TEST_HC` / `HERDBEAT_TEST_DESKTOP`。
+2. 环境：`git rev-parse HEAD`、`hc --version`、`node --version`、Playwright 版本、浏览器或 `SIGO_TEST_BROWSER`、Companion origin、core socket、是否设置 `SIGO_TEST_HC` / `SIGO_TEST_DESKTOP`。
 3. 命令与结果：完整命令、退出码、passed / failed / skipped 数量。真实 core 用例贴探针 JSON 样本，例如 `{ pid, grid, keys }`。
 4. 操作与可观察结果：点击、输入、旋转等动作，对应的页面状态、API 状态和探针变化。
 5. 红证：改了什么、失败信息、复原后哪条命令转绿。
-6. 未验证项：逐条写缺口和下一步，例如「仅夹具验证，未跑 `HERDBEAT_TEST_HC`」「桌面因无图形会话 skip」「真机未测」「中继使用 Miniflare，未连真实 Cloudflare」。
+6. 未验证项：逐条写缺口和下一步，例如「仅夹具验证，未跑 `SIGO_TEST_HC`」「桌面因无图形会话 skip」「真机未测」「中继使用 Miniflare，未连真实 Cloudflare」。
 
 失败产物在 `test-results/` 和 `playwright-report/`，两者都 gitignore。需要长期保留的截图、trace、日志复制到仓库根 `.scratch/<任务名>/`，报告写绝对路径。
 
@@ -218,7 +218,7 @@ pnpm check
 
 ## 失败诊断
 
-- Companion 没有打印 `Listening at`：`pnpm build` 是否跑过、`HERDBEAT_PORT` 是否被占用、`HC_SOCKET` 是否指向本次临时目录、Companion 是否已退出。`runCompanion` 会把退出码包进错误。
+- Companion 没有打印 `Listening at`：`pnpm build` 是否跑过、`SIGO_PORT` 是否被占用、`HC_SOCKET` 是否指向本次临时目录、Companion 是否已退出。`runCompanion` 会把退出码包进错误。
 - 探针连接失败或一直超时：core 是否 `server start`、`HC_SOCKET` 是否一致、探针是否在 `t7`、前 6 个占位终端是否创建成功。
 - 401 / 403：隧道请求是否带了当前 AccessSession、grant 是否过期或已用、设备是否被撤销、设备签名 purpose 是否匹配。
 - 接管两个都 200：请求没有同时到达，或被路由放行两次；检查 `page.route` 的 `times` 和释放顺序，以及服务端代次比较。

@@ -4,7 +4,7 @@ import {
   type TerminalCommand,
   type TerminalControlEvent,
   type TerminalGrid,
-} from "@herdbeat/terminals/contract";
+} from "@sigo/terminals/contract";
 import { requireNativeView } from "expo";
 import {
   useEffect,

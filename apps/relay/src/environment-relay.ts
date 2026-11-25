@@ -7,15 +7,15 @@ import {
   RELAY_PROOF,
   RELAY_PROTOCOL,
   RELAY_READY,
-} from "@herdbeat/relay/contract";
-import { verifyCompanionChallenge } from "@herdbeat/relay/server";
+} from "@sigo/relay/contract";
+import { verifyCompanionChallenge } from "@sigo/relay/server";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
 import { matchRoute } from "./routes.ts";
 
 /** Worker 查过 D1 后把登记的环境公钥经这个请求头交给 DO；外来请求的同名头在 Worker 里被覆盖。 */
-export const ENVIRONMENT_KEY_HEADER = "X-Herdbeat-Environment-Key";
+export const ENVIRONMENT_KEY_HEADER = "X-Sigo-Environment-Key";
 
 /** 未在期限内应答挑战的连接会被关闭。 */
 const PROOF_TIMEOUT_MS = 10_000;

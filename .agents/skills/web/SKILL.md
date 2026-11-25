@@ -5,7 +5,7 @@ description: 启动隔离 core、本地账号服务（Worker + 中继）、挂�
 
 # Web 启动与定向验收
 
-平台无关的隔离边界、证据字段和浏览器信任边界以 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md) 为准。浏览器工具操作（task space、snapshot、点击/输入、截图、CDP）读 `ego-browser` skill；本 skill 只写 Herdbeat 的启动事实、验收判据和失败诊断，不复制工具层说明。
+平台无关的隔离边界、证据字段和浏览器信任边界以 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md) 为准。浏览器工具操作（task space、snapshot、点击/输入、截图、CDP）读 `ego-browser` skill；本 skill 只写 Sigo 的启动事实、验收判据和失败诊断，不复制工具层说明。
 
 ## 适用与边界
 
@@ -25,7 +25,7 @@ description: 启动隔离 core、本地账号服务（Worker + 中继）、挂�
 ## 启动事实
 
 - 浏览器只经账号与中继打开电脑：Web 是独立托管的静态站，Companion 不提供页面，也没有本机配对入口。
-- 本地验收用 `tooling/tests/mobile-account-site.ts`：起本地 Worker（账号服务 + 中继）、在独立端口托管 `apps/web/dist`、GitHub 替身（不走真实 OAuth），并用 `herdbeat login` 把真实 Companion 挂到同一个账号。先构建：
+- 本地验收用 `tooling/tests/mobile-account-site.ts`：起本地 Worker（账号服务 + 中继）、在独立端口托管 `apps/web/dist`、GitHub 替身（不走真实 OAuth），并用 `sigo login` 把真实 Companion 挂到同一个账号。先构建：
 
   ```sh
   pnpm install --frozen-lockfile
@@ -34,14 +34,14 @@ description: 启动隔离 core、本地账号服务（Worker + 中继）、挂�
 
 - 改 Web 后重新 `pnpm build` 并刷新页面；改 Companion 或 Worker 后重启脚本。
 - `pnpm check` 是统一质量门，覆盖 lint、类型、构建和 Playwright 夹具；它不能替代本轮隔离 core 的浏览器验收。
-- 不要把 `HERDBEAT_STATE_DIR` 指向 `~/.herdbeat`，也不要设置 `HERDBEAT_RELAY_ORIGIN`（Companion 用 `login` 写下的服务）。
+- 不要把 `SIGO_STATE_DIR` 指向 `~/.sigo`，也不要设置 `SIGO_RELAY_ORIGIN`（Companion 用 `login` 写下的服务）。
 
 ## 1. 启动隔离环境
 
 在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)，然后在同一 shell 启动 core 与探针，并清掉可能从日常 shell 继承的残留。
 
 ```sh
-unset HERDBEAT_RELAY_ORIGIN HERDBEAT_WEB_ORIGIN HERDBEAT_CORE_SOCKETS HC_TERMINAL_ID
+unset SIGO_RELAY_ORIGIN SIGO_WEB_ORIGIN SIGO_CORE_SOCKETS HC_TERMINAL_ID
 
 hc server start
 hc run --bg --no-parent --no-notify --name acceptance-probe \
@@ -51,7 +51,7 @@ hc run --bg --no-parent --no-notify --name acceptance-probe \
 
 - `hc run` 返回 JSON，取 `address` 作为终端地址。不要假定它是 `t7`；实测也可能是 `t1`。
 - 等 `$ROOT/probe.sock` 变成 socket 再读探针，进程启动与绑定之间有短暂间隔。
-- 需要多 core 时用 `HERDBEAT_CORE_SOCKETS`，每个 socket 都必须属于本次隔离环境。
+- 需要多 core 时用 `SIGO_CORE_SOCKETS`，每个 socket 都必须属于本次隔离环境。
 
 启动账号服务、Web 与 Companion（同一 shell 后台运行，记下 PID，只杀这个 PID）：
 
@@ -66,7 +66,7 @@ done
 WEB=$(sed -n 's/^READY .* web=\([^ ]*\) .*/\1/p' "$ROOT/site.log")
 ```
 
-端口 `0` 由系统分配，避免与其他 worktree 的验收冲突（脚本默认 8788/8789）；`READY` 行给出 `service=`、`web=`（已带 `?service=`）和 Companion 的本机监听。脚本已用 GitHub 替身账号批准了 `herdbeat login`，浏览器用同一个替身登录就能看到这台电脑。
+端口 `0` 由系统分配，避免与其他 worktree 的验收冲突（脚本默认 8788/8789）；`READY` 行给出 `service=`、`web=`（已带 `?service=`）和 Companion 的本机监听。脚本已用 GitHub 替身账号批准了 `sigo login`，浏览器用同一个替身登录就能看到这台电脑。
 
 启动检查：
 
@@ -84,7 +84,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 1. 点「使用 GitHub 继续」（替身直接授权），看到「我的电脑」列表里本机名称、「在线」和延迟。
 2. 点「打开 →」。第一次打开时中继为本浏览器设备钥代签 grant，页面不要求输入任何码；等终端目录出现探针名称（`acceptance-probe`），确认同一行有地址和 `Running`。
-3. 刷新页面，终端目录仍在（凭设备钥直接连接，不再申请 grant）。`herdbeat devices` 列表里这台浏览器显示「新设备，待确认」。
+3. 刷新页面，终端目录仍在（凭设备钥直接连接，不再申请 grant）。`sigo devices` 列表里这台浏览器显示「新设备，待确认」。
 4. 截图保存为 `01-open.png`。
 
 设备钥按服务与电脑分开存在浏览器 IndexedDB；访问会话存在本标签页的 sessionStorage，另开标签页会各自接入。不要为了复用验收而清空整个浏览器 profile。
@@ -115,7 +115,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 补测以下场景时，按实际结果记录，未执行就列入未验证：
 
 - 断线：重启 Companion（或账号服务），页面出现 `Reconnect viewer`，草稿保留；恢复后重连回到 `Read only`。
-- 撤销：在 `设备` 页撤销另一设备，该设备显示「无法打开这台电脑」，其终端流关闭；`herdbeat devices restore <设备>` 解除后可重新接入。新设备接入后工作台顶部出现「新设备已连接」，可选「是我」或「不是我，撤销」。
+- 撤销：在 `设备` 页撤销另一设备，该设备显示「无法打开这台电脑」，其终端流关闭；`sigo devices restore <设备>` 解除后可重新接入。新设备接入后工作台顶部出现「新设备已连接」，可选「是我」或「不是我，撤销」。
 - 多设备争抢：两个独立浏览器上下文同时接管，只有一个成功，另一个显示 `Another device has control`。
 
 ## 5. 读探针
@@ -173,33 +173,33 @@ curl -fsS -o /dev/null "$WEB" 2>/dev/null && echo "site still running"
 hc server stop                 # 只停 $HC_SOCKET 指向的 core
 rm -rf "$ROOT"
 unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
-  XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME HERDBEAT_STATE_DIR
+  XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME SIGO_STATE_DIR
 ```
 
 启动失败时执行同一套清理。不要用 `pkill hc`、按端口杀进程或删除其他验收目录；同一台机器可能同时跑其他 worktree 的 Companion 和 core。
 
-完成判据：Web 与服务不再响应、`hc server stop` 成功、`$ROOT` 已删除，且没有改动日常 `~/.herdbeat`。
+完成判据：Web 与服务不再响应、`hc server stop` 成功、`$ROOT` 已删除，且没有改动日常 `~/.sigo`。
 
 ## 8. 失败诊断
 
-| 现象                                                                                       | 处理                                                                                                                                           |
-| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm start` 立即退出，报 `Set HC_SOCKET to the absolute path of an existing core socket.` | 当前 shell 没有导出 `HC_SOCKET`，或 core 未启动。回到同一组环境变量，先 `hc server start`。                                                    |
-| `HERDBEAT_CORE_SOCKETS must be a JSON array of absolute socket paths.`                     | 额外 socket 必须是 JSON 数组且为绝对路径，只能指向本次隔离环境。                                                                               |
-| `Invalid HERDBEAT_PORT.`                                                                   | `HERDBEAT_PORT` 不是 0–65535 的整数。验收用 `0` 让系统分配。                                                                                   |
-| `site.log` 没有 `READY`                                                                    | 读日志。常见原因是未 `pnpm build`（缺 Worker 或 Web 构建）、`HC_SOCKET` 未导出、状态目录不可写。                                               |
-| 页面显示 `Environment unavailable`                                                         | core 未运行、Companion 未连上中继，或没登录账号。核对 `READY` 行与「我的电脑」在线状态，恢复后点 `Retry`。                                     |
-| 页面显示「无法打开这台电脑」                                                               | 账号里没有这台电脑，或本浏览器已在电脑上被撤销/拒绝。按提示核对；误撤销用 `herdbeat devices restore <设备>`。                                  |
-| 终端页显示 `This terminal link is unavailable.`                                            | 链接中的 environment/core/terminal 已失效。回目录点 `Refresh terminals`，用 `hc get "$ADDRESS"` 核对地址。                                     |
-| 显示 `The terminal stream ended.` 或 `Could not open this terminal.`                       | 程序结束、core 断开或观察流中断。查 `hc ls --all`、`hc get "$ADDRESS"` 和 Companion 日志；仍在运行则点 `Reconnect viewer`。                    |
-| 状态为 `Another device has control`                                                        | 其他已接入设备持有控制权。这是预期并发行为；需要时由另一端释放或在另一端接管。                                                                 |
-| 接管提示 `Could not take control. Try again.`                                              | 常见为并发接管被拒绝（409）或连接中断。重新读状态后再试，不要连续盲点。                                                                        |
-| 探针 socket 不存在或连接被拒                                                               | 探针进程未起来、路径不对或已退出。读 `probe-run.json` 与 `hc read "$ADDRESS"`；确认 `$ROOT/probe.sock` 是本次路径。                            |
-| 输入后探针 `keys` 不变                                                                     | 没有控制权、输入法候选未提交，或连到了别的 core。先看状态是否为 `You have control`，再用草稿发送并核对 `pid`。                                 |
-| 接管后探针 `grid` 不变                                                                     | 接管未成功或视口尺寸为 0。看状态和错误提示；直接 CLI 可能仍是更近的活跃查看者。                                                                |
-| 提示 `Could not confirm the terminal size. Take control to try again.`                     | 尺寸回执未确认。重新接管；仍失败时记录探针 `grid` 与浏览器视口，按缺陷处理。                                                                   |
-| 提示 `Input delivery is unknown. Check the terminal before sending again.`                 | 回执丢失，不能假定已送达。先看终端画面/探针 `keys`，再决定是否重发。                                                                           |
-| 跨网「我的电脑」里没有电脑、显示离线或「无法打开这台电脑」                                 | 环境未 `herdbeat login` 挂到同一账号、Companion 没连上 Worker，或该浏览器已在电脑上被撤销。按 README「浏览器跨网连接」核对；真实部署标未验证。 |
+| 现象                                                                                       | 处理                                                                                                                                       |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm start` 立即退出，报 `Set HC_SOCKET to the absolute path of an existing core socket.` | 当前 shell 没有导出 `HC_SOCKET`，或 core 未启动。回到同一组环境变量，先 `hc server start`。                                                |
+| `SIGO_CORE_SOCKETS must be a JSON array of absolute socket paths.`                         | 额外 socket 必须是 JSON 数组且为绝对路径，只能指向本次隔离环境。                                                                           |
+| `Invalid SIGO_PORT.`                                                                       | `SIGO_PORT` 不是 0–65535 的整数。验收用 `0` 让系统分配。                                                                                   |
+| `site.log` 没有 `READY`                                                                    | 读日志。常见原因是未 `pnpm build`（缺 Worker 或 Web 构建）、`HC_SOCKET` 未导出、状态目录不可写。                                           |
+| 页面显示 `Environment unavailable`                                                         | core 未运行、Companion 未连上中继，或没登录账号。核对 `READY` 行与「我的电脑」在线状态，恢复后点 `Retry`。                                 |
+| 页面显示「无法打开这台电脑」                                                               | 账号里没有这台电脑，或本浏览器已在电脑上被撤销/拒绝。按提示核对；误撤销用 `sigo devices restore <设备>`。                                  |
+| 终端页显示 `This terminal link is unavailable.`                                            | 链接中的 environment/core/terminal 已失效。回目录点 `Refresh terminals`，用 `hc get "$ADDRESS"` 核对地址。                                 |
+| 显示 `The terminal stream ended.` 或 `Could not open this terminal.`                       | 程序结束、core 断开或观察流中断。查 `hc ls --all`、`hc get "$ADDRESS"` 和 Companion 日志；仍在运行则点 `Reconnect viewer`。                |
+| 状态为 `Another device has control`                                                        | 其他已接入设备持有控制权。这是预期并发行为；需要时由另一端释放或在另一端接管。                                                             |
+| 接管提示 `Could not take control. Try again.`                                              | 常见为并发接管被拒绝（409）或连接中断。重新读状态后再试，不要连续盲点。                                                                    |
+| 探针 socket 不存在或连接被拒                                                               | 探针进程未起来、路径不对或已退出。读 `probe-run.json` 与 `hc read "$ADDRESS"`；确认 `$ROOT/probe.sock` 是本次路径。                        |
+| 输入后探针 `keys` 不变                                                                     | 没有控制权、输入法候选未提交，或连到了别的 core。先看状态是否为 `You have control`，再用草稿发送并核对 `pid`。                             |
+| 接管后探针 `grid` 不变                                                                     | 接管未成功或视口尺寸为 0。看状态和错误提示；直接 CLI 可能仍是更近的活跃查看者。                                                            |
+| 提示 `Could not confirm the terminal size. Take control to try again.`                     | 尺寸回执未确认。重新接管；仍失败时记录探针 `grid` 与浏览器视口，按缺陷处理。                                                               |
+| 提示 `Input delivery is unknown. Check the terminal before sending again.`                 | 回执丢失，不能假定已送达。先看终端画面/探针 `keys`，再决定是否重发。                                                                       |
+| 跨网「我的电脑」里没有电脑、显示离线或「无法打开这台电脑」                                 | 环境未 `sigo login` 挂到同一账号、Companion 没连上 Worker，或该浏览器已在电脑上被撤销。按 README「浏览器跨网连接」核对；真实部署标未验证。 |
 
 ## 9. 未实测范围
 

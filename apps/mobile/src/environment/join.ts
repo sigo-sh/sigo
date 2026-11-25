@@ -1,4 +1,5 @@
-import { commitGrant, deviceVerificationCode } from "@herdbeat/access/client";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { commitGrant, deviceVerificationCode } from "@sigo/access/client";
 import {
   challengeResponseSchema,
   grantPendingSchema,
@@ -6,10 +7,9 @@ import {
   type DeviceLabel,
   type DeviceProof,
   type ProofPurpose,
-} from "@herdbeat/access/contract";
-import { AccountSessionExpired, GrantRefused } from "@herdbeat/accounts/client";
-import type { DeviceKey } from "@herdbeat/relay/contract";
-import { sha256 } from "@noble/hashes/sha2.js";
+} from "@sigo/access/contract";
+import { AccountSessionExpired, GrantRefused } from "@sigo/accounts/client";
+import type { DeviceKey } from "@sigo/relay/contract";
 
 import {
   EnvironmentError,

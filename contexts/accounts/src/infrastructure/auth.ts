@@ -66,7 +66,7 @@ export interface AccountLifecycle {
 }
 
 /** electron 插件把授权码写在服务域 cookie `${前缀}.${client_id}` 里，交接页读出后深链交给桌面。 */
-export const DESKTOP_COOKIE_PREFIX: string = "herdbeat";
+export const DESKTOP_COOKIE_PREFIX: string = "sigo";
 export const DESKTOP_CODE_COOKIE: string = `${DESKTOP_COOKIE_PREFIX}.${DESKTOP_CLIENT_ID}`;
 
 /** 账号 JWT 有效期。中继用 JWKS 本地验签，期内无法撤销，所以保持短。 */
@@ -109,7 +109,7 @@ export interface TypedTokenInput {
  */
 function typedTokens(config: AccountServiceConfig) {
   return {
-    id: "herdbeat-typed-tokens",
+    id: "sigo-typed-tokens",
     endpoints: {
       signTypedToken: createAuthEndpoint.serverOnly(
         { method: "POST", body: typedTokenSchema },
@@ -141,7 +141,7 @@ function createAuth(
 ) {
   const apple = config.apple;
   return betterAuth({
-    appName: "Herdbeat",
+    appName: "Sigo",
     baseURL: config.serviceOrigin,
     basePath: ACCOUNT_AUTH_PATH,
     secret: config.secret,
@@ -237,7 +237,7 @@ function createAuth(
       // 桌面：系统浏览器登录后，插件在回调时签一次性授权码（5 分钟），桌面主进程凭 PKCE verifier 换会话。
       electron({ clientID: DESKTOP_CLIENT_ID, cookiePrefix: DESKTOP_COOKIE_PREFIX }),
       // 手机：App 内发起登录，系统浏览器经 expo-authorization-proxy 去第三方，回调后会话 Set-Cookie
-      // 放进 `herdbeat://` 深链交回 App；App 把其中的会话 token 当 Bearer 用。
+      // 放进 `sigo://` 深链交回 App；App 把其中的会话 token 当 Bearer 用。
       expo(),
       jwt(jwtOptions(config)),
       typedTokens(config),
@@ -245,7 +245,7 @@ function createAuth(
       oneTimeToken({ storeToken: "hashed", disableClientRequest: true, expiresIn: 3 }),
       // 桌面「添加手机」二维码：手机兑换一次性凭据，拿到同一账号的一条新会话。
       addDeviceLogin(),
-      // `herdbeat login`：终端显示短码，用户在独立托管的 Web 确认页批准（RFC 8628）。
+      // `sigo login`：终端显示短码，用户在独立托管的 Web 确认页批准（RFC 8628）。
       deviceAuthorization({
         verificationUri: deviceVerificationUri(config),
         expiresIn: "10m",

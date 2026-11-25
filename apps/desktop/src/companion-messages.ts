@@ -3,7 +3,7 @@ import {
   pendingApprovalSchema,
   ticketStatusSchema,
   trustedDeviceSchema,
-} from "@herdbeat/access/contract";
+} from "@sigo/access/contract";
 import { z } from "zod";
 
 // 主进程与托管 Companion（utility process）之间的消息。两端互为外部输入，都按 schema 收窄。

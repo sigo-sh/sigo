@@ -24,8 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run build --filter @herdbeat/relay-worker
-      - run: pnpm --filter @herdbeat/relay-worker pack:self-host "$RUNNER_TEMP/self-host"
+      - run: pnpm turbo run build --filter @sigo/relay-worker
+      - run: pnpm --filter @sigo/relay-worker pack:self-host "$RUNNER_TEMP/self-host"
       - name: Publish to the self-host branch
         working-directory: ${{ runner.temp }}/self-host
         env:

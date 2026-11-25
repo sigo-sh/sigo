@@ -1,6 +1,6 @@
 ---
 name: architecture-to-tickets
-description: 把已核实的架构候选整理成 Multica HERD 票。用户给出架构评审、code-review 或诊断产出的候选清单，要求「开票」「整理成需求」「把候选变成 HERD 票」时使用。先核实证据、由用户确认分档，再建父票和带 stage 的子票；未核实的候选不开票。
+description: 把已核实的架构候选整理成 Multica SIGO 票。用户给出架构评审、code-review 或诊断产出的候选清单，要求「开票」「整理成需求」「把候选变成 SIGO 票」时使用。先核实证据、由用户确认分档，再建父票和带 stage 的子票；未核实的候选不开票。
 disable-model-invocation: true
 ---
 
@@ -39,7 +39,7 @@ git status --short
 先取实际 ID，不硬编码：
 
 ```sh
-PROJECT=$(multica project list --output json | jq -r '.[] | select(.title=="Herdbeat") | .id')
+PROJECT=$(multica project list --output json | jq -r '.[] | select(.title=="Sigo") | .id')
 ASSIGNEE=$(multica user profile get --output json | jq -r '.id')
 FEAT=$(multica label list --output json | jq -r '.[] | select(.name=="feat") | .id')
 RUN=".scratch/architecture-to-tickets/$(date +%Y%m%d-%H%M)"
@@ -52,7 +52,7 @@ mkdir -p "$RUN"
 - **方向**：选定的做法和一句理由；有分叉就写「选项 → 选择 → 理由」。
 - **接口与落点**：具体文件、导出、seam、调用方；跨 context 时按 [领域模型](../../../docs/domain-model.md) 声明入口。
 - **验收**：`- [ ]` 可机械核对，写命令与预期结果，不只写「正常工作」。
-- **阻塞于**：`无，可立即开始` 或 `HERD-<n>`；依赖不满足时写清楚。
+- **阻塞于**：`无，可立即开始` 或 `SIGO-<n>`；依赖不满足时写清楚。
 - **不做**：范围外但相关的发现，一条一句。
 
 父票：
@@ -102,7 +102,7 @@ git status --short
 - 验收标准至少一条，全部是 `- [ ]`，能由 agent 跑命令或读可观察结果判断。
 - 票面引用的文件必须已在当前分支，或票面明确写出所在分支；否则新检出里的 agent 看不到。先看 `git remote -v` 和 `git branch -vv`：本仓库有 `origin`，但不要假设远端已有该分支或存在 PR 流程；推送走 `push` skill，需要用户明确授权。引用文件未提交就不放行。
 - 票面没有未决的设计分叉；有分叉就写决定和理由，或标 `blocked` 交人。
-- 依赖已满足，或在「阻塞于」中列出未完成的 `HERD-<n>`。
+- 依赖已满足，或在「阻塞于」中列出未完成的 `SIGO-<n>`。
 
 自检通过且确实可由 agent 独立开工，才加放行标签：
 
@@ -119,7 +119,7 @@ multica issue label add <ID> "$READY"
 
 给用户：
 
-- 开工分组表：按 stage 和改动文件是否重叠分成并行线，每线标入口（父票走 `ticket-pipeline HERD-<n>`）。
+- 开工分组表：按 stage 和改动文件是否重叠分成并行线，每线标入口（父票走 `ticket-pipeline SIGO-<n>`）。
 - 代拍板清单：写进票面的决定，尤其是与既有 ADR 冲突或新增 ADR 的。
 - 「暂不做」里值得另开票的项，逐条问是否开。
 - 未验证项：没有真实验证过的外部写操作、未执行的分支或发布路径。

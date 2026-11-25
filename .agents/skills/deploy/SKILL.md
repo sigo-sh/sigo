@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HTTPS 托管/Cloudflare，并做部署后核验与回退。触发场景：大佬明确要求上线或更新 Web 站点/中继、配置 HERDBEAT_WEB_ORIGIN / HERDBEAT_SERVICE_ORIGIN、设置 better-auth 与 OAuth secrets、排查「跨网连不上/403/401/426」、准备回退到上一版，或核对当前仓库到底具备哪些部署前置条件。仅覆盖 Web 与 Relay；Companion、桌面、手机打包和 core 运维不在本 skill。
+description: 把 Sigo Web 静态工作台和 Relay Worker 发布到自有 HTTPS 托管/Cloudflare，并做部署后核验与回退。触发场景：大佬明确要求上线或更新 Web 站点/中继、配置 SIGO_WEB_ORIGIN / SIGO_SERVICE_ORIGIN、设置 better-auth 与 OAuth secrets、排查「跨网连不上/403/401/426」、准备回退到上一版，或核对当前仓库到底具备哪些部署前置条件。仅覆盖 Web 与 Relay；Companion、桌面、手机打包和 core 运维不在本 skill。
 ---
 
 # /deploy — Web 与 Relay 上线、核验、回退
@@ -16,17 +16,17 @@ description: 把 Herdbeat Web 静态工作台和 Relay Worker 发布到自有 HT
 
 ## 事实地图
 
-| 面               | 事实                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web              | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_HERDBEAT_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                        |
-| Web 入口         | `@herdbeat/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_HERDBEAT_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                        |
-| 路由             | 状态全在 query/hash（`?service=`、`?remote=<环境 id>`、`?view=devices`、登录交接的 `#handoff=`），没有 history 路由 ⇒ 不需要 SPA 深链重写                                                                                                                                                                                                                                                      |
-| Relay            | `@herdbeat/relay-worker`，名字 `herdbeat-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false`                                                                                                                                                                                                                                      |
-| DO               | 绑定 `ENVIRONMENT_RELAY` → `EnvironmentRelay`（每环境一个），迁移 `v1` 建 `AccountRelay`、`v2` 删它并建 `EnvironmentRelay`；只在 DO 存储里记上次在线时间                                                                                                                                                                                                                                       |
-| D1               | 绑定 `DB` → `database_name` `herdbeat`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成）                                                                                                                                                                                                                                             |
-| Relay 配置       | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `HERDBEAT_WEB_ORIGIN` 都不在文件里                                                                                                                                                                                                                                                   |
-| Relay 运行时输入 | 明文变量 `HERDBEAT_WEB_ORIGIN`（Origin 闸 + CORS）、`HERDBEAT_SERVICE_ORIGIN`（账号 JWT 与 BootstrapGrant 的 iss）；secrets `BETTER_AUTH_SECRET`、GitHub/Google OAuth 凭据与可选的 Sign in with Apple 五项（见下文「Apple 登录配置与密钥轮换」）。没有任何共享访问密钥：浏览器凭账号 JWT 开隧道、凭代签 grant 接入环境，Companion 用环境私钥应答中继挑战，环境须先经 `herdbeat login` 挂到账号 |
-| 代码内置上限     | 每账号电脑配额 `HERDBEAT_ENVIRONMENT_QUOTA`（默认 3）、每环境 64 条隧道（`MAX_TUNNELS`）；账号路由、grant 代签（每 IP 每分钟 20 次）与「我的电脑」（每 IP 每分钟 120 次）按 `cf-connecting-ip` 限流，没有 CF 限流/WAF 配置                                                                                                                                                                     |
+| 面               | 事实                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web              | `@sigo/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_SIGO_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                    |
+| Web 入口         | `@sigo/web`，Vite 静态构建，产物 `apps/web/dist`（`index.html` + `assets/*`，含 `ghostty-vt-*.wasm`）。`build` 脚本只有 `vite build`；唯一的构建期变量是可选的 `VITE_SIGO_OFFICIAL_SERVICE`（官方服务 origin，只影响登录页显示「官方」与「切回官方」）。服务地址来自页面 URL 参数 `?service=<origin>`，同一份产物可对接任意服务                                                    |
+| 路由             | 状态全在 query/hash（`?service=`、`?remote=<环境 id>`、`?view=devices`、登录交接的 `#handoff=`），没有 history 路由 ⇒ 不需要 SPA 深链重写                                                                                                                                                                                                                                          |
+| Relay            | `@sigo/relay-worker`，名字 `sigo-relay`，入口 `apps/relay/src/index.ts`，wrangler 4.116.0，`compatibility_date` 2026-02-01，`send_metrics: false`                                                                                                                                                                                                                                  |
+| DO               | 绑定 `ENVIRONMENT_RELAY` → `EnvironmentRelay`（每环境一个），迁移 `v1` 建 `AccountRelay`、`v2` 删它并建 `EnvironmentRelay`；只在 DO 存储里记上次在线时间                                                                                                                                                                                                                           |
+| D1               | 绑定 `DB` → `database_name` `sigo`，**不提交 `database_id`**（wrangler 默认 auto-provision）；迁移目录 `apps/relay/migrations`（Drizzle 生成）                                                                                                                                                                                                                                     |
+| Relay 配置       | `wrangler.jsonc` 只有 `main`/`compatibility_date`/DO/迁移：**无 `routes`、无 `vars`、无静态资源**。域名与 `SIGO_WEB_ORIGIN` 都不在文件里                                                                                                                                                                                                                                           |
+| Relay 运行时输入 | 明文变量 `SIGO_WEB_ORIGIN`（Origin 闸 + CORS）、`SIGO_SERVICE_ORIGIN`（账号 JWT 与 BootstrapGrant 的 iss）；secrets `BETTER_AUTH_SECRET`、GitHub/Google OAuth 凭据与可选的 Sign in with Apple 五项（见下文「Apple 登录配置与密钥轮换」）。没有任何共享访问密钥：浏览器凭账号 JWT 开隧道、凭代签 grant 接入环境，Companion 用环境私钥应答中继挑战，环境须先经 `sigo login` 挂到账号 |
+| 代码内置上限     | 每账号电脑配额 `SIGO_ENVIRONMENT_QUOTA`（默认 3）、每环境 64 条隧道（`MAX_TUNNELS`）；账号路由、grant 代签（每 IP 每分钟 20 次）与「我的电脑」（每 IP 每分钟 120 次）按 `cf-connecting-ip` 限流，没有 CF 限流/WAF 配置                                                                                                                                                             |
 
 缺 `BETTER_AUTH_SECRET` 或任一 origin 时 `readAccountServiceConfig` 返回空：账号路由、grant 代签和浏览器隧道一律不可用（隧道 401），不会降级成匿名访问。
 
@@ -41,7 +41,7 @@ pnpm exec playwright install chromium   # 首次跑浏览器验收
 pnpm check                      # CI 同款门
 ```
 
-**为什么必须整仓 `pnpm build`**：`apps/web` 和 `apps/relay` 通过 `exports` 指向 `contexts/relay`、`packages/*` 的 `dist`。只跑 `pnpm --filter @herdbeat/web build` 会报 `Rollup failed to resolve import "@herdbeat/terminals/contract"`；只跑 relay 的 wrangler 会报 `Could not resolve "@herdbeat/relay/contract"`。这不是配置坏了。
+**为什么必须整仓 `pnpm build`**：`apps/web` 和 `apps/relay` 通过 `exports` 指向 `contexts/relay`、`packages/*` 的 `dist`。只跑 `pnpm --filter @sigo/web build` 会报 `Rollup failed to resolve import "@sigo/terminals/contract"`；只跑 relay 的 wrangler 会报 `Could not resolve "@sigo/relay/contract"`。这不是配置坏了。
 
 ## Web 部署
 
@@ -78,9 +78,9 @@ pnpm check                      # CI 同款门
 
 ## Relay 部署
 
-前置（外部，全部未验证）：Cloudflare 账号 + 已 `wrangler login`（或 `CLOUDFLARE_API_TOKEN`）、`herdbeat-relay` 这个名字的归属、Web 站点已确定 HTTPS origin、GitHub/Google OAuth 应用已注册、大佬已生成 `BETTER_AUTH_SECRET` 并放在仓库外。
+前置（外部，全部未验证）：Cloudflare 账号 + 已 `wrangler login`（或 `CLOUDFLARE_API_TOKEN`）、`sigo-relay` 这个名字的归属、Web 站点已确定 HTTPS origin、GitHub/Google OAuth 应用已注册、大佬已生成 `BETTER_AUTH_SECRET` 并放在仓库外。
 
-1. 准备 `HERDBEAT_WEB_ORIGIN`：就是 Web 站点的 origin，不带路径、查询或末尾斜杠（对照 `readRelayOrigin` 的校验）。**它同时决定 CORS 和 Origin 闸**，配错的表现是浏览器端 403，`curl` 不带 `Origin` 时也是 403。
+1. 准备 `SIGO_WEB_ORIGIN`：就是 Web 站点的 origin，不带路径、查询或末尾斜杠（对照 `readRelayOrigin` 的校验）。**它同时决定 CORS 和 Origin 闸**，配错的表现是浏览器端 403，`curl` 不带 `Origin` 时也是 403。
 
 2. 准备 secrets 文件（仓库外，`chmod 600`），写进 `/abs/outside/repo/relay-secrets.env`：
 
@@ -102,19 +102,19 @@ pnpm check                      # CI 同款门
 
    **Apple 登录配置与密钥轮换**（可选；iOS 上架时必须，审核指南 4.8 / 5.1.1(v)）：
 
-   - Apple 开发者后台（大佬操作，未验证）：App ID `pro.sigla.herdbeat`（与 `apps/mobile/app.json` 的 `ios.bundleIdentifier` 一致）勾选 Sign in with Apple；
-     新建 Services ID（如 `pro.sigla.herdbeat.web`），Domains 填中继域名，Return URL 填 `${HERDBEAT_SERVICE_ORIGIN}/api/auth/callback/apple`（必须 HTTPS）；
+   - Apple 开发者后台（大佬操作，未验证）：App ID `pro.sigla.sigo`（与 `apps/mobile/app.json` 的 `ios.bundleIdentifier` 一致）勾选 Sign in with Apple；
+     新建 Services ID（如 `pro.sigla.sigo.web`），Domains 填中继域名，Return URL 填 `${SIGO_SERVICE_ORIGIN}/api/auth/callback/apple`（必须 HTTPS）；
      Keys 里建一把启用 Sign in with Apple 的密钥，下载 `.p8`（只能下载一次，放仓库外）。
-   - 五项缺一项 Apple 就不出现在 `/.well-known/herdbeat`（Web 与 iOS 都不显示 Apple 按钮）：
+   - 五项缺一项 Apple 就不出现在 `/.well-known/sigo`（Web 与 iOS 都不显示 Apple 按钮）：
 
      ```
      APPLE_CLIENT_ID=<Services ID>
-     APPLE_APP_BUNDLE_IDENTIFIER=pro.sigla.herdbeat
+     APPLE_APP_BUNDLE_IDENTIFIER=pro.sigla.sigo
      APPLE_TEAM_ID=<10 位 Team ID>
      APPLE_KEY_ID=<10 位 Key ID>
      ```
 
-     私钥是多行 PEM，单独写：`pnpm --filter @herdbeat/relay-worker exec wrangler secret put APPLE_PRIVATE_KEY < /abs/outside/repo/AuthKey_<KEYID>.p8`
+     私钥是多行 PEM，单独写：`pnpm --filter @sigo/relay-worker exec wrangler secret put APPLE_PRIVATE_KEY < /abs/outside/repo/AuthKey_<KEYID>.p8`
      （写成单行时用字面量 `\n` 分隔也能解析）。
 
    - **client secret 不需要轮换**：服务不保存 Apple 的 client_secret，每次换 token / 撤销时用 `.p8` 现签一个 10 分钟有效的 ES256 JWT
@@ -122,14 +122,14 @@ pnpm check                      # CI 同款门
    - **要轮换的是 `.p8` 密钥**（定期或怀疑泄漏）：后台再建一把新钥（同一 Team 可同时有两把）→ 同一次部署里覆盖 `APPLE_KEY_ID` 与 `APPLE_PRIVATE_KEY`
      → 用 Web 走一次 Apple 登录、用测试账号删一次号确认撤销成功 → 回后台 Revoke 旧钥。新旧钥不要分两次部署，`KEY_ID` 与私钥不匹配时 Apple 一律回 `invalid_client`。
    - 撤销失败（Apple 不可用或配置错）时删号返回 503 `APPLE_REVOKE_FAILED`，账号原样保留，客户端提示稍后重试；
-     有 Apple 身份的账号在 Apple 配置缺失时同样删不掉。用户已在 Apple ID 设置里停用 Herdbeat（`invalid_grant`）视为已撤销。
+     有 Apple 身份的账号在 Apple 配置缺失时同样删不掉。用户已在 Apple ID 设置里停用 Sigo（`invalid_grant`）视为已撤销。
 
 3. 从仓库根部署（先 `pnpm build`）：
 
    ```sh
-   pnpm --filter @herdbeat/relay-worker exec wrangler deploy \
-     --var HERDBEAT_WEB_ORIGIN:https://workbench.example.com \
-     --var HERDBEAT_SERVICE_ORIGIN:https://relay.example.com \
+   pnpm --filter @sigo/relay-worker exec wrangler deploy \
+     --var SIGO_WEB_ORIGIN:https://workbench.example.com \
+     --var SIGO_SERVICE_ORIGIN:https://relay.example.com \
      --secrets-file /abs/outside/repo/relay-secrets.env
    ```
 
@@ -139,7 +139,7 @@ pnpm check                      # CI 同款门
 
 4. D1 迁移（远端行为均未实测）：
    - 首次部署：上一步的 `wrangler deploy` 按 `database_name` 自动创建 D1；随后立刻执行
-     `pnpm --filter @herdbeat/relay-worker db:migrate:remote`。建表前账号、链接与 grant 代签会 500。
+     `pnpm --filter @sigo/relay-worker db:migrate:remote`。建表前账号、链接与 grant 代签会 500。
    - 之后：**先** `db:migrate:remote` **再** `wrangler deploy`，迁移只做加法（加表、加可空列），保证旧版本 Worker 仍能跑在新结构上。
    - 迁移只前进；Worker 回退不会撤销 D1 迁移。删列、改名要拆成「加新结构 → 部署 → 再删旧结构」两次发布。
 5. DO 迁移：配置里 `v1` 建 `AccountRelay`，`v2` 删掉它并建 `EnvironmentRelay`（旧实例只有连接，无数据可迁）。之后**改类名或存储后端必须新增迁移 tag**；把本地迁移列表改回旧状态再部署会被 wrangler 以「远端有未知迁移」拒绝（Cloudflare 侧行为，未实测）。迁移只前进，不能用回退撤销。
@@ -150,10 +150,10 @@ pnpm check                      # CI 同款门
 
 ```sh
 pnpm build
-pnpm --filter @herdbeat/relay-worker exec wrangler deploy \
+pnpm --filter @sigo/relay-worker exec wrangler deploy \
   --dry-run --outdir "$(mktemp -d)" \
-  --var HERDBEAT_WEB_ORIGIN:https://workbench.example.com \
-  --var HERDBEAT_SERVICE_ORIGIN:https://relay.example.com
+  --var SIGO_WEB_ORIGIN:https://workbench.example.com \
+  --var SIGO_SERVICE_ORIGIN:https://relay.example.com
 pnpm exec playwright test --config tooling/tests/playwright.config.ts -g "账号用户经中继"
 pnpm exec playwright test --config tooling/tests/playwright.config.ts bootstrap-grant.spec.ts
 pnpm check
@@ -162,8 +162,8 @@ pnpm check
 判据：
 
 - `pnpm build` 通过，且 `apps/web/dist/index.html`、`apps/web/dist/assets/*.wasm` 存在。
-- wrangler dry-run 打印 `env.ENVIRONMENT_RELAY (EnvironmentRelay)` 与 `env.HERDBEAT_WEB_ORIGIN`，且不需要账号凭据。**dry-run 不校验 secret 是否存在，也不应用 DO 迁移**，别拿它当部署成功。
-- Playwright observe.spec「账号用户经中继打开电脑…」1 passed：它用 miniflare 跑真实 `apps/relay/dist` + DO + D1 + `apps/web/dist` 静态资源和真实 Companion（`herdbeat login` 挂到账号夹具），覆盖「我的电脑 → 打开」、grant 代签接入、环境密钥挑战、隧道、中继重启重连、只见密文和撤销；`bootstrap-grant.spec.ts` 覆盖 grant 重放、错 aud、错 cnf、其他账号四个拒绝场景；`environment-relay.spec.ts` 覆盖 `herdbeat login` 后自动接入、「我的电脑」在线/延迟/离线和中继重启重连。默认 core 是协议夹具；设 `HERDBEAT_TEST_HC="$(command -v hc)"` 才验证真实 core，报告中要区分。
+- wrangler dry-run 打印 `env.ENVIRONMENT_RELAY (EnvironmentRelay)` 与 `env.SIGO_WEB_ORIGIN`，且不需要账号凭据。**dry-run 不校验 secret 是否存在，也不应用 DO 迁移**，别拿它当部署成功。
+- Playwright observe.spec「账号用户经中继打开电脑…」1 passed：它用 miniflare 跑真实 `apps/relay/dist` + DO + D1 + `apps/web/dist` 静态资源和真实 Companion（`sigo login` 挂到账号夹具），覆盖「我的电脑 → 打开」、grant 代签接入、环境密钥挑战、隧道、中继重启重连、只见密文和撤销；`bootstrap-grant.spec.ts` 覆盖 grant 重放、错 aud、错 cnf、其他账号四个拒绝场景；`environment-relay.spec.ts` 覆盖 `sigo login` 后自动接入、「我的电脑」在线/延迟/离线和中继重启重连。默认 core 是协议夹具；设 `SIGO_TEST_HC="$(command -v hc)"` 才验证真实 core，报告中要区分。
 - `pnpm check` 全绿。
 
 响应断言也可脱离浏览器核对；下表是本地 miniflare 实测（`$WEB=https://<web>`、`$RELAY=https://<relay>`，密钥从文件读，不回显）：
@@ -198,13 +198,13 @@ Relay：
 
 ```sh
 R=https://<relay>
-curl -sS -m 20 "$R/.well-known/herdbeat"                                   # 版本、登录方式、JWKS 地址
+curl -sS -m 20 "$R/.well-known/sigo"                                   # 版本、登录方式、JWKS 地址
 curl -sS -m 20 -o /dev/null -w "grant=%{http_code}\n" -X POST "$R/v1/account/environments/00000000-0000-4000-8000-000000000000/grant"   # 401
 ```
 
-- 端到端：Companion 先 `herdbeat login` 挂到账号，再启动（自动连登录时的服务，或设 `HERDBEAT_RELAY_ORIGIN=$R`）；浏览器登录同一账号，「我的电脑」显示在线，点「打开 →」直接看到终端（首次经 grant 接入，之后凭设备钥直接连接）；重启中继后 Companion 自动重连、浏览器 **Reconnect viewer** 恢复；本机撤销设备后该浏览器显示「无法打开这台电脑」。
-- 中继查不到环境（`online: false`）先看 Companion 日志里的连接错误：升级 404 = 环境没挂到账号（先 `herdbeat login`），409 = 本机环境密钥与登记的不一致（状态目录被重建），1008 = 挑战签名不对；再看 Origin 闸（403）、账号 JWT（隧道 401）、Worker 是否换了 URL。
-- 打开电脑失败：「账号里没有这台电脑」= grant 代签 404（不是所属账号或已解除）；「没有接受本次连接凭据」= 环境拒绝 grant（Companion 取不到 `$R/.well-known/herdbeat` 的 JWKS 时是 503，查 Companion 到服务的网络；时钟偏差超过 30 秒也会被拒）。
+- 端到端：Companion 先 `sigo login` 挂到账号，再启动（自动连登录时的服务，或设 `SIGO_RELAY_ORIGIN=$R`）；浏览器登录同一账号，「我的电脑」显示在线，点「打开 →」直接看到终端（首次经 grant 接入，之后凭设备钥直接连接）；重启中继后 Companion 自动重连、浏览器 **Reconnect viewer** 恢复；本机撤销设备后该浏览器显示「无法打开这台电脑」。
+- 中继查不到环境（`online: false`）先看 Companion 日志里的连接错误：升级 404 = 环境没挂到账号（先 `sigo login`），409 = 本机环境密钥与登记的不一致（状态目录被重建），1008 = 挑战签名不对；再看 Origin 闸（403）、账号 JWT（隧道 401）、Worker 是否换了 URL。
+- 打开电脑失败：「账号里没有这台电脑」= grant 代签 404（不是所属账号或已解除）；「没有接受本次连接凭据」= 环境拒绝 grant（Companion 取不到 `$R/.well-known/sigo` 的 JWKS 时是 503，查 Companion 到服务的网络；时钟偏差超过 30 秒也会被拒）。
 
 ## 回退
 
@@ -217,33 +217,33 @@ Web（无版本机制，靠产物）：
 Relay：
 
 ```sh
-pnpm --filter @herdbeat/relay-worker exec wrangler deployments list
-pnpm --filter @herdbeat/relay-worker exec wrangler versions list
-pnpm --filter @herdbeat/relay-worker exec wrangler rollback <version-id> -m "回退原因"
+pnpm --filter @sigo/relay-worker exec wrangler deployments list
+pnpm --filter @sigo/relay-worker exec wrangler versions list
+pnpm --filter @sigo/relay-worker exec wrangler rollback <version-id> -m "回退原因"
 ```
 
-- 回退只换 Worker 版本，**不撤销 DO 存储、DO 迁移与 D1 迁移**；回退前确认旧版本能读当前存储布局（本仓库已有 `v2`（删 `AccountRelay`），回退到 HERD-38 之前的版本会因找不到 `AccountRelay` 失败，只能前滚）。
-- 回退后再跑一次上面的 curl 矩阵和 `wrangler versions view <version-id>`，核对 `HERDBEAT_WEB_ORIGIN` 是否随版本变化；secret 不随版本回退。
+- 回退只换 Worker 版本，**不撤销 DO 存储、DO 迁移与 D1 迁移**；回退前确认旧版本能读当前存储布局（本仓库已有 `v2`（删 `AccountRelay`），回退到 SIGO-38 之前的版本会因找不到 `AccountRelay` 失败，只能前滚）。
+- 回退后再跑一次上面的 curl 矩阵和 `wrangler versions view <version-id>`，核对 `SIGO_WEB_ORIGIN` 是否随版本变化；secret 不随版本回退。
 - 删除 Worker 不会自动清空 DO 存储；彻底下线前按 Cloudflare 侧实际保留策略处理（未验证）。
-- 回退到 HERD-40 之前的版本会恢复已删除的发现路由，但它依赖已删除的共享发现密钥，跨网浏览器无法使用；只能前滚。
+- 回退到 SIGO-40 之前的版本会恢复已删除的发现路由，但它依赖已删除的共享发现密钥，跨网浏览器无法使用；只能前滚。
 
 ## 自建一体包（Deploy to Cloudflare）
 
 给自建者的同一个 Worker，事实源 [docs/self-host.md](../../../docs/self-host.md)。按钮要求仓库自包含，所以 `apps/relay/scripts/pack-self-host.ts` 产出一体包，`.github/workflows/self-host.yml` 推到 `self-host` 分支，按钮指向该分支。本地核验：
 
 ```sh
-pnpm turbo run build --filter @herdbeat/relay-worker
+pnpm turbo run build --filter @sigo/relay-worker
 OUT=$(mktemp -d)/self-host
-pnpm --filter @herdbeat/relay-worker pack:self-host "$OUT"
+pnpm --filter @sigo/relay-worker pack:self-host "$OUT"
 (cd "$OUT" && "$OLDPWD/apps/relay/node_modules/.bin/wrangler" deploy --dry-run --outdir "$(mktemp -d)")
 pnpm exec vitest run --project relay apps/relay/test/self-host-pack.test.ts
 ```
 
-判据：dry-run 打印 `env.ENVIRONMENT_RELAY (EnvironmentRelay)`、`env.DB (herdbeat)` 与两个空字符串 var，`Total Upload` 只有一个模块（迁移 SQL 不进 Worker）。在包目录写临时 `.dev.vars`（`chmod 600`，用完删除）后 `wrangler d1 migrations apply DB --local && wrangler dev --var HERDBEAT_SERVICE_ORIGIN:http://127.0.0.1:<端口> --var HERDBEAT_WEB_ORIGIN:<Web>`，`/.well-known/herdbeat` 应返回配置的登录方式且 `web` 等于 Web origin；不带 `--var` 时应 404。按钮部署、分支发布工作流和真实 OAuth 都需要真实账号，未授权时标未验证。
+判据：dry-run 打印 `env.ENVIRONMENT_RELAY (EnvironmentRelay)`、`env.DB (sigo)` 与两个空字符串 var，`Total Upload` 只有一个模块（迁移 SQL 不进 Worker）。在包目录写临时 `.dev.vars`（`chmod 600`，用完删除）后 `wrangler d1 migrations apply DB --local && wrangler dev --var SIGO_SERVICE_ORIGIN:http://127.0.0.1:<端口> --var SIGO_WEB_ORIGIN:<Web>`，`/.well-known/sigo` 应返回配置的登录方式且 `web` 等于 Web origin；不带 `--var` 时应 404。按钮部署、分支发布工作流和真实 OAuth 都需要真实账号，未授权时标未验证。
 
 ## 缺失的外部前置（当前仓库无法自证）
 
-1. Cloudflare 账号、`wrangler login`/API token、`herdbeat-relay` 名称归属与配额。仓库只有 pinned wrangler 版本。
+1. Cloudflare 账号、`wrangler login`/API token、`sigo-relay` 名称归属与配额。仓库只有 pinned wrangler 版本。
 2. 中继的 HTTPS 域名 / workers.dev 子域；`wrangler.jsonc` 无 `routes`，绑定在仓库外。
 3. Web 静态托管账号、HTTPS 证书、根路径部署方式、自定义响应头能力（`_headers` 之类在仓库中不存在）。
 4. 两个互相独立的 origin 及其各自发布权限。

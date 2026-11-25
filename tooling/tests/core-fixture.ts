@@ -1,4 +1,4 @@
-// 终端验收共用的 core：设了 HERDBEAT_TEST_HC 时启动隔离的真实 core（临时 HOME/XDG、显式 HC_SOCKET）跑探针，
+// 终端验收共用的 core：设了 SIGO_TEST_HC 时启动隔离的真实 core（临时 HOME/XDG、显式 HC_SOCKET）跑探针，
 // 否则用协议夹具模拟同一个 t7 终端。captureScreen 读 xterm 画到 canvas 上的文字。
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 
 const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
-const hc = process.env.HERDBEAT_TEST_HC;
+const hc = process.env.SIGO_TEST_HC;
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 
 function fixtureFrame(channel: number, kind: number, data: Buffer) {

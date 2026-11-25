@@ -31,6 +31,6 @@ const disableReasonRule = {
 };
 
 export default {
-  meta: { name: "herdbeat" },
+  meta: { name: "sigo" },
   rules: { boundaries: boundaryRule, "disable-reason": disableReasonRule },
 };

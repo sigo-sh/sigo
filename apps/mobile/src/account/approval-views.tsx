@@ -1,4 +1,4 @@
-import type { DeviceKind, PendingApproval } from "@herdbeat/access/contract";
+import type { DeviceKind, PendingApproval } from "@sigo/access/contract";
 import { Text, View } from "react-native";
 
 import type { WaitingApproval } from "../environment/join.ts";
@@ -76,7 +76,7 @@ export function WaitingForApproval({
           </Text>
         </Card>
         <Card pad="none" radius="grouped" className="overflow-hidden">
-          <Step index={1}>{`电脑上 Herdbeat 会弹出「${deviceName} 请求访问」`}</Step>
+          <Step index={1}>{`电脑上 Sigo 会弹出「${deviceName} 请求访问」`}</Step>
           <Step index={2} last>
             码一致就点「批准」，这里会自动打开
           </Step>

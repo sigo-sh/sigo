@@ -1,9 +1,9 @@
 ---
 name: coding-standards
-description: Herdbeat 的 TypeScript、React 与跨包架构硬规范。写或修改 .ts/.tsx 前必读，尤其是新建组件、拆分组件、提取 hook、写 useEffect/useState、接 React Query、写 zod 校验、新增包入口、使用 contract/server/headless、处理错误或补测试时。用本 skill 判断代码放哪一层、输入如何校验、包边界是否合法、React Compiler 下哪些写法要避免，文件多大该拆，以及界面如何对照设计稿。纯文档、纯配置改动可跳过；纯样式改动只需读「设计稿优先」一节。
+description: Sigo 的 TypeScript、React 与跨包架构硬规范。写或修改 .ts/.tsx 前必读，尤其是新建组件、拆分组件、提取 hook、写 useEffect/useState、接 React Query、写 zod 校验、新增包入口、使用 contract/server/headless、处理错误或补测试时。用本 skill 判断代码放哪一层、输入如何校验、包边界是否合法、React Compiler 下哪些写法要避免，文件多大该拆，以及界面如何对照设计稿。纯文档、纯配置改动可跳过；纯样式改动只需读「设计稿优先」一节。
 ---
 
-# Herdbeat 编码规范
+# Sigo 编码规范
 
 先读 [AGENTS.md](../../../AGENTS.md)、[GLOSSARY.md](../../../GLOSSARY.md) 和[领域模型](../../../docs/domain-model.md)。术语按 GLOSSARY.md，状态归属按领域模型。本 skill 只讲代码约束。
 
@@ -17,12 +17,12 @@ pnpm types:check
 pnpm check
 ```
 
-`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `herdbeat/boundaries`、`herdbeat/disable-reason` 和 `react-hooks-js` 的 React Compiler 规则）。规则逻辑的单测在 `tooling/tests/boundaries.test.mjs`，随 `vitest run` 执行。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
+`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `sigo/boundaries`、`sigo/disable-reason` 和 `react-hooks-js` 的 React Compiler 规则）。规则逻辑的单测在 `tooling/tests/boundaries.test.mjs`，随 `vitest run` 执行。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
 
 涉及用户操作或终端协议时补跑相关 spec；要真实 core 时按 [验收约定](../../../docs/agents/acceptance.md) 使用隔离环境：
 
 ```sh
-HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+SIGO_TEST_HC="$(command -v hc)" pnpm test
 ```
 
 默认夹具跳过真实 core 的用例，报告里必须区分「夹具通过」和「真实 core 通过」。
@@ -53,7 +53,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 
 四类落点：`apps/` 装配运行，`contexts/` 持有领域约束或投影，`packages/` 提供通用能力，`tooling/` 放质量门和测试。
 
-- context 的 `domain/`、`application/`、`infrastructure/` 与全部 `packages/` 保持 React-free：不能 import `react`、`react-dom`、`react-native`、`@types/react*`、`@tanstack/react-query`，不能出现 JSX 或 hook。`herdbeat/boundaries` 会拦。
+- context 的 `domain/`、`application/`、`infrastructure/` 与全部 `packages/` 保持 React-free：不能 import `react`、`react-dom`、`react-native`、`@types/react*`、`@tanstack/react-query`，不能出现 JSX 或 hook。`sigo/boundaries` 会拦。
 - I/O 放 `infrastructure/`；领域规则放 `domain/`；跨对象编排放 `application/`。不要把 React 状态机或 UI 文案塞进这些层。
 - React 渲染只在客户端壳内。`apps/web/src`、`apps/mobile/src` 负责视图和交互；桌面渲染复用 Web 壳，Electron 主进程保持无渲染代码。
 - 多个客户端共享的 hook 放 `contexts/<name>/src/headless/`，并在该 context 的 `package.json` 声明入口后才能跨包导入。只在单一壳使用的 hook 留在壳内，例如当前的 `apps/web/src/use-environment.ts` 和 `apps/web/src/layout-api.ts`。
@@ -63,8 +63,8 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 
 - `/contract` 只发布线上形状、zod schema、纯函数和类型。不能有 Node/Worker API、I/O、React、可变单例。客户端可以 import。
 - `/server` 发布非渲染运行时服务，允许 Node 或 Worker API，仍然 React-free。客户端应用 `apps/web`、`apps/mobile` 不能 import `/server`；Companion、relay、桌面主进程等服务器运行时可以。参考 `contexts/access/src/server.ts` 只做 re-export。
-- `/client` 发布设备一侧共用的 React-free 流程：只用 `fetch`、WebSocket、WebCrypto 等 Web、RN、Node 都有的 API，平台差异（存储、哈希实现、签名钥）由调用方以参数或 port 传入。Web、手机、桌面主进程都可以 import；服务器运行时不需要它。现有入口：`@herdbeat/access/client`（扫码添加设备、grant 承诺与核对码）、`@herdbeat/accounts/client`（`AccountApi`：账号会话、我的电脑、代签与删号，会话缺失或 401 一律抛 `AccountSessionExpired`）、`@herdbeat/relay/client`（经中继的端到端加密请求）。两个客户端出现同一段请求或协议逻辑时收进对应 context 的 `/client`，不要各写一份。
-- 包入口由 `package.json` 的 `exports` 声明。不要写 `@herdbeat/terminals/src/...` 或相对跳到别的包；未声明入口会被 `herdbeat/boundaries` 拒绝。
+- `/client` 发布设备一侧共用的 React-free 流程：只用 `fetch`、WebSocket、WebCrypto 等 Web、RN、Node 都有的 API，平台差异（存储、哈希实现、签名钥）由调用方以参数或 port 传入。Web、手机、桌面主进程都可以 import；服务器运行时不需要它。现有入口：`@sigo/access/client`（扫码添加设备、grant 承诺与核对码）、`@sigo/accounts/client`（`AccountApi`：账号会话、我的电脑、代签与删号，会话缺失或 401 一律抛 `AccountSessionExpired`）、`@sigo/relay/client`（经中继的端到端加密请求）。两个客户端出现同一段请求或协议逻辑时收进对应 context 的 `/client`，不要各写一份。
+- 包入口由 `package.json` 的 `exports` 声明。不要写 `@sigo/terminals/src/...` 或相对跳到别的包；未声明入口会被 `sigo/boundaries` 拒绝。
 - 新增线上字段或命令时同时改 schema、服务端解析、客户端调用和测试。不要只改一端。
 - 新增跨包入口时同步 `package.json` 的 `exports`，必要时补 `tooling/tests/boundaries.test.mjs` 的用例。
 
@@ -115,7 +115,7 @@ HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
 
 ## 测试
 
-- 用户可见行为和 HTTP/终端协议用 Playwright，放 `tooling/tests/*.spec.ts`，默认走协议夹具；真实 core 用 `HERDBEAT_TEST_HC`。测试应从公开入口操作，不 mock 内部实现。
+- 用户可见行为和 HTTP/终端协议用 Playwright，放 `tooling/tests/*.spec.ts`，默认走协议夹具；真实 core 用 `SIGO_TEST_HC`。测试应从公开入口操作，不 mock 内部实现。
 - 边界规则、纯函数、schema 辅助逻辑用 Vitest，放 `tooling/tests/*.test.mjs`，根 `vitest.config.ts` 的 `tooling` project 自动收录；不要用 `node --test` 或 tsx。直接运行的 TS 脚本用 Node 原生类型擦除（`node script.ts`）。
 - 断言值必须来自独立来源：spec、已知字面量、真实探针读数。不要用和实现相同的算法重算期望值。
 - 新行为至少覆盖成功路径和一个失败/冲突路径。涉及终端的改动要说明是否影响 PTY 尺寸、输入字节顺序或接管代次。

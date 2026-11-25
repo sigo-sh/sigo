@@ -1,5 +1,5 @@
-import { accountProviderSchema, MOBILE_SCHEME } from "@herdbeat/accounts/contract";
-import { isRelayId, readRelayOrigin } from "@herdbeat/relay/contract";
+import { accountProviderSchema, MOBILE_SCHEME } from "@sigo/accounts/contract";
+import { isRelayId, readRelayOrigin } from "@sigo/relay/contract";
 import { z } from "zod";
 
 import { deviceKindSchema, deviceLabelSchema, proofSchema, token } from "./proof.ts";
@@ -91,10 +91,10 @@ export const addDeviceCodeSchema: z.ZodObject<{
 });
 export type AddDeviceCode = z.infer<typeof addDeviceCodeSchema>;
 
-/** 二维码里的深链主机名：`herdbeat://add?…`。 */
+/** 二维码里的深链主机名：`sigo://add?…`。 */
 const ADD_DEVICE_HOST = "add";
 
-/** 二维码内容：`herdbeat://add?s=&e=&k=&t=&l=&a=&p=&c=&n=`（短参数名让二维码更稀疏、好扫）。 */
+/** 二维码内容：`sigo://add?s=&e=&k=&t=&l=&a=&p=&c=&n=`（短参数名让二维码更稀疏、好扫）。 */
 export function addDeviceLink(code: AddDeviceCode): string {
   const params = new URLSearchParams({
     s: code.service,

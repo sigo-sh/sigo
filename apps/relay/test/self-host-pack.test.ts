@@ -14,7 +14,7 @@ const relay = fileURLToPath(new URL("..", import.meta.url).href);
 let out = "";
 
 beforeAll(() => {
-  out = join(mkdtempSync(join(tmpdir(), "herdbeat-pack-")), "self-host");
+  out = join(mkdtempSync(join(tmpdir(), "sigo-pack-")), "self-host");
   execFileSync(process.execPath, [join(relay, "scripts", "pack-self-host.ts"), out]);
 });
 afterAll(() => rmSync(join(out, ".."), { recursive: true, force: true }));
@@ -30,7 +30,7 @@ describe("自建一体包", () => {
     assert.equal(config["no_bundle"], true);
     assert.deepEqual(config["compatibility_flags"], ["nodejs_compat"]);
     assert.deepEqual(config["d1_databases"], [
-      { binding: "DB", database_name: "herdbeat", migrations_dir: "migrations" },
+      { binding: "DB", database_name: "sigo", migrations_dir: "migrations" },
     ]);
     assert.deepEqual(config["durable_objects"], {
       bindings: [{ name: "ENVIRONMENT_RELAY", class_name: "EnvironmentRelay" }],
@@ -40,7 +40,7 @@ describe("自建一体包", () => {
       ["v1", "v2"],
     );
     // 留空即 fail closed：按钮逐项提示，填错前账号路由不可用。
-    assert.deepEqual(config["vars"], { HERDBEAT_WEB_ORIGIN: "", HERDBEAT_SERVICE_ORIGIN: "" });
+    assert.deepEqual(config["vars"], { SIGO_WEB_ORIGIN: "", SIGO_SERVICE_ORIGIN: "" });
   });
 
   test("带齐全部 D1 迁移，先迁移再部署", () => {
@@ -86,8 +86,8 @@ describe("自建一体包", () => {
       "GITHUB_CLIENT_SECRET",
       "GOOGLE_CLIENT_ID",
       "GOOGLE_CLIENT_SECRET",
-      "HERDBEAT_SERVICE_ORIGIN",
-      "HERDBEAT_WEB_ORIGIN",
+      "SIGO_SERVICE_ORIGIN",
+      "SIGO_WEB_ORIGIN",
     ]);
     assert.match(readFileSync(join(out, "README.md"), "utf8"), /\/api\/auth\/callback\/github/);
   });

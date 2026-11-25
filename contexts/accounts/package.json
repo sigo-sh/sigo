@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/accounts",
+  "name": "@sigo/accounts",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,12 +16,12 @@
   "dependencies": {
     "@better-auth/electron": "1.7.27",
     "@better-auth/expo": "1.7.27",
-    "@herdbeat/relay": "workspace:*",
+    "@sigo/relay": "workspace:*",
     "better-auth": "1.7.27",
     "drizzle-orm": "0.45.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
+    "@sigo/typescript-config": "workspace:*"
   }
 }

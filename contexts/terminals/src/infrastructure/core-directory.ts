@@ -1,4 +1,4 @@
-import type { CoreSession, CoreSessions } from "@herdbeat/environment/server";
+import type { CoreSession, CoreSessions } from "@sigo/environment/server";
 
 import {
   coreDirectorySchema,

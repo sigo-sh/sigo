@@ -52,53 +52,53 @@ importers:
 
   apps/companion:
     dependencies:
-      '@herdbeat/access':
+      '@sigo/access':
         specifier: workspace:*
         version: link:../../contexts/access
-      '@herdbeat/accounts':
+      '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
-      '@herdbeat/environment':
+      '@sigo/environment':
         specifier: workspace:*
         version: link:../../contexts/environment
-      '@herdbeat/layout':
+      '@sigo/layout':
         specifier: workspace:*
         version: link:../../contexts/layout
-      '@herdbeat/notifications':
+      '@sigo/notifications':
         specifier: workspace:*
         version: link:../../contexts/notifications
-      '@herdbeat/relay':
+      '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
-      '@herdbeat/terminals':
+      '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
   apps/desktop:
     dependencies:
-      '@herdbeat/access':
+      '@sigo/access':
         specifier: workspace:*
         version: link:../../contexts/access
-      '@herdbeat/accounts':
+      '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
-      '@herdbeat/companion':
+      '@sigo/companion':
         specifier: workspace:*
         version: link:../companion
-      '@herdbeat/environment':
+      '@sigo/environment':
         specifier: workspace:*
         version: link:../../contexts/environment
-      '@herdbeat/relay':
+      '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
-      '@herdbeat/terminals':
+      '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
-      '@herdbeat/web':
+      '@sigo/web':
         specifier: workspace:*
         version: link:../web
       sirv:
@@ -108,7 +108,7 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       electron:
@@ -135,24 +135,6 @@ importers:
       '@expo/vector-icons':
         specifier: ^15.0.2
         version: 15.1.1(expo-font@58.0.12(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      '@herdbeat/access':
-        specifier: workspace:*
-        version: link:../../contexts/access
-      '@herdbeat/accounts':
-        specifier: workspace:*
-        version: link:../../contexts/accounts
-      '@herdbeat/design-tokens':
-        specifier: workspace:*
-        version: link:../../packages/design-tokens
-      '@herdbeat/notifications':
-        specifier: workspace:*
-        version: link:../../contexts/notifications
-      '@herdbeat/relay':
-        specifier: workspace:*
-        version: link:../../contexts/relay
-      '@herdbeat/terminals':
-        specifier: workspace:*
-        version: link:../../contexts/terminals
       '@lodev09/react-native-true-sheet':
         specifier: 4.0.1
         version: 4.0.1(2d7c98fc546f6fefcc346115bc2ebaa3)
@@ -165,6 +147,24 @@ importers:
       '@shopify/flash-list':
         specifier: 2.3.2
         version: 2.3.2(@babel/runtime@7.29.15)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      '@sigo/access':
+        specifier: workspace:*
+        version: link:../../contexts/access
+      '@sigo/accounts':
+        specifier: workspace:*
+        version: link:../../contexts/accounts
+      '@sigo/design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
+      '@sigo/notifications':
+        specifier: workspace:*
+        version: link:../../contexts/notifications
+      '@sigo/relay':
+        specifier: workspace:*
+        version: link:../../contexts/relay
+      '@sigo/terminals':
+        specifier: workspace:*
+        version: link:../../contexts/terminals
       '@tanstack/react-query':
         specifier: ^5.108.3
         version: 5.108.3(@types/react@19.3.0)(react@19.3.0)
@@ -271,12 +271,12 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0
+      '@sigo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
       '@types/react':
         specifier: ~19.3.0
         version: 19.3.0
@@ -298,10 +298,10 @@ importers:
 
   apps/relay:
     dependencies:
-      '@herdbeat/accounts':
+      '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
-      '@herdbeat/relay':
+      '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
       drizzle-orm:
@@ -314,7 +314,7 @@ importers:
       '@cloudflare/workers-types':
         specifier: 5.20260730.1
         version: 5.20260730.1
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       '@types/node':
@@ -344,22 +344,22 @@ importers:
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
-      '@herdbeat/access':
+      '@sigo/access':
         specifier: workspace:*
         version: link:../../contexts/access
-      '@herdbeat/accounts':
+      '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
-      '@herdbeat/design-tokens':
+      '@sigo/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
-      '@herdbeat/layout':
+      '@sigo/layout':
         specifier: workspace:*
         version: link:../../contexts/layout
-      '@herdbeat/relay':
+      '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
-      '@herdbeat/terminals':
+      '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
       '@tanstack/react-query':
@@ -438,7 +438,7 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
       '@tailwindcss/vite':
@@ -483,17 +483,17 @@ importers:
 
   contexts/access:
     dependencies:
-      '@herdbeat/accounts':
+      '@sigo/accounts':
         specifier: workspace:*
         version: link:../accounts
-      '@herdbeat/relay':
+      '@sigo/relay':
         specifier: workspace:*
         version: link:../relay
       zod:
         specifier: ^4.3.6
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
@@ -505,7 +505,7 @@ importers:
       '@better-auth/expo':
         specifier: 1.7.27
         version: 1.7.27(908f45eb08990208782e9f669fe055eb)
-      '@herdbeat/relay':
+      '@sigo/relay':
         specifier: workspace:*
         version: link:../relay
       better-auth:
@@ -518,29 +518,29 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
   contexts/environment:
     dependencies:
-      '@herdbeat/access':
+      '@sigo/access':
         specifier: workspace:*
         version: link:../access
-      '@herdbeat/accounts':
+      '@sigo/accounts':
         specifier: workspace:*
         version: link:../accounts
-      '@herdbeat/hc-rpc':
+      '@sigo/hc-rpc':
         specifier: workspace:*
         version: link:../../packages/hc-rpc
-      '@herdbeat/relay':
+      '@sigo/relay':
         specifier: workspace:*
         version: link:../relay
-      '@herdbeat/relay-tunnel':
+      '@sigo/relay-tunnel':
         specifier: workspace:*
         version: link:../../packages/relay-tunnel
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
@@ -550,26 +550,26 @@ importers:
         specifier: ^4.3.6
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
   contexts/notifications:
     dependencies:
-      '@herdbeat/terminals':
+      '@sigo/terminals':
         specifier: workspace:*
         version: link:../terminals
       zod:
         specifier: ^4.3.6
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
   contexts/relay:
     dependencies:
-      '@herdbeat/relay-tunnel':
+      '@sigo/relay-tunnel':
         specifier: workspace:*
         version: link:../../packages/relay-tunnel
       drizzle-orm:
@@ -579,32 +579,32 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
   contexts/terminals:
     dependencies:
-      '@herdbeat/environment':
+      '@sigo/environment':
         specifier: workspace:*
         version: link:../environment
       zod:
         specifier: ^4.3.6
         version: 4.6.7
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
   packages/design-tokens:
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
   packages/hc-rpc:
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
@@ -614,7 +614,7 @@ importers:
         specifier: ^1.7.1
         version: 1.10.1
     devDependencies:
-      '@herdbeat/typescript-config':
+      '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 

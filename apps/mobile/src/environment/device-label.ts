@@ -1,4 +1,4 @@
-import type { DeviceLabel } from "@herdbeat/access/contract";
+import type { DeviceLabel } from "@sigo/access/contract";
 import { DeviceType, deviceType, modelName } from "expo-device";
 import { Platform } from "react-native";
 

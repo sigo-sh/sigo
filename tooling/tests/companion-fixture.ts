@@ -37,7 +37,7 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
 }
 
 /**
- * 运行 `herdbeat login`：从输出里读到确认地址后交给测试，进程结束时给出退出码和全部输出。
+ * 运行 `sigo login`：从输出里读到确认地址后交给测试，进程结束时给出退出码和全部输出。
  * stdout、stderr 合在一起读，CLI 的提示走哪一路都能断言。
  */
 export function runLogin(env: NodeJS.ProcessEnv) {
@@ -68,7 +68,7 @@ export function runLogin(env: NodeJS.ProcessEnv) {
   };
 }
 
-/** 运行 `herdbeat status`，返回退出码与合并后的 stdout、stderr。 */
+/** 运行 `sigo status`，返回退出码与合并后的 stdout、stderr。 */
 export function runStatus(env: NodeJS.ProcessEnv) {
   const result = spawnSync(process.execPath, [companion, "status"], {
     env,
@@ -78,7 +78,7 @@ export function runStatus(env: NodeJS.ProcessEnv) {
   return { code: result.status, output: result.stdout + result.stderr };
 }
 
-/** 运行 `herdbeat devices …`，返回退出码与合并后的 stdout、stderr。 */
+/** 运行 `sigo devices …`，返回退出码与合并后的 stdout、stderr。 */
 export function runDevices(env: NodeJS.ProcessEnv, ...args: string[]) {
   const result = spawnSync(process.execPath, [companion, "devices", ...args], {
     env,

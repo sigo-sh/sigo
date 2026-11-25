@@ -10,7 +10,7 @@ import { startService, type TestService } from "./service.ts";
 // 浏览器侧用账号 JWT（JWKS 本地验签）接入同一环境。全部经 Worker 的 fetch 入口，D1 套已提交迁移。
 
 const WEB = "https://web.test";
-const RELAY_PROTOCOL = "herdbeat-v1";
+const RELAY_PROTOCOL = "sigo-v1";
 
 interface TestEnvironment {
   id: string;
@@ -29,7 +29,7 @@ function createEnvironment(): TestEnvironment {
   return { id: randomUUID(), publicKey: raw.toString("base64url"), signingKey: privateKey };
 }
 
-/** 挂到账号：直接写 environment_links，等同 `herdbeat login` 完成后的状态（登记流程由 HERD-37 的测试覆盖）。 */
+/** 挂到账号：直接写 environment_links，等同 `sigo login` 完成后的状态（登记流程由 SIGO-37 的测试覆盖）。 */
 async function linkTo(service: TestService, account: TestAccount, environment: TestEnvironment) {
   await (
     await service.d1()
@@ -43,7 +43,7 @@ async function linkTo(service: TestService, account: TestAccount, environment: T
 
 /** 挑战签名内容按规格写成字面量，不复用实现。 */
 function answer(environment: TestEnvironment, nonce: string, signer = environment.signingKey) {
-  return sign("sha256", Buffer.from(`Herdbeat relay v1 companion\0${environment.id}\0${nonce}`), {
+  return sign("sha256", Buffer.from(`Sigo relay v1 companion\0${environment.id}\0${nonce}`), {
     key: signer,
     dsaEncoding: "ieee-p1363",
   }).toString("base64url");

@@ -1,4 +1,4 @@
-import { MOTION_DURATION, MOTION_EASING, MOTION_SPRING } from "@herdbeat/design-tokens";
+import { MOTION_DURATION, MOTION_EASING, MOTION_SPRING } from "@sigo/design-tokens";
 import { describe, expect, it } from "vitest";
 
 import { motionDuration, motionEasing, motionSpring } from "./tokens.ts";

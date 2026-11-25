@@ -143,7 +143,7 @@ export function createAccountService(
 function metadata(request: Request, config: AccountServiceConfig) {
   if (request.method !== "GET") return new Response(null, { status: 405 });
   const body: ServiceMetadata = {
-    service: "herdbeat",
+    service: "sigo",
     version: SERVICE_METADATA_VERSION,
     providers: accountProviderSchema.options.filter((provider) =>
       provider === "apple" ? !!config.apple : !!config.providers[provider],

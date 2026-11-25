@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { CoreSessions } from "@herdbeat/environment/server";
+import type { CoreSessions } from "@sigo/environment/server";
 
 import type {
   ControlReceipt,

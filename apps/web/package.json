@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/web",
+  "name": "@sigo/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,12 +13,12 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
-    "@herdbeat/access": "workspace:*",
-    "@herdbeat/accounts": "workspace:*",
-    "@herdbeat/design-tokens": "workspace:*",
-    "@herdbeat/layout": "workspace:*",
-    "@herdbeat/relay": "workspace:*",
-    "@herdbeat/terminals": "workspace:*",
+    "@sigo/access": "workspace:*",
+    "@sigo/accounts": "workspace:*",
+    "@sigo/design-tokens": "workspace:*",
+    "@sigo/layout": "workspace:*",
+    "@sigo/relay": "workspace:*",
+    "@sigo/terminals": "workspace:*",
     "@tanstack/react-query": "^5.90.0",
     "@tanstack/react-virtual": "^3.14.28",
     "class-variance-authority": "^0.7.0",
@@ -46,7 +46,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*",
+    "@sigo/typescript-config": "workspace:*",
     "@tailwindcss/vite": "^4.2.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",

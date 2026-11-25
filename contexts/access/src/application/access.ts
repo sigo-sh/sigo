@@ -31,7 +31,7 @@ export function isSessionPurpose(purpose: ProofPurpose): purpose is SessionPurpo
   return purpose !== "grant" && purpose !== "connect" && purpose !== "ticket";
 }
 
-/** 环境当前所链接的服务与账号（`herdbeat login` 写下）；没挂账号或已解除时为 undefined。 */
+/** 环境当前所链接的服务与账号（`sigo login` 写下）；没挂账号或已解除时为 undefined。 */
 export interface LinkedAccount {
   service: string;
   accountId: string;
@@ -187,7 +187,7 @@ export class Access {
     return true;
   }
 
-  /** 本机（`herdbeat devices approval`）修改 AccessPolicy。 */
+  /** 本机（`sigo devices approval`）修改 AccessPolicy。 */
   setLocalPolicy(policy: AccessPolicy): void {
     this.#store.setPolicy(policy);
   }
@@ -296,7 +296,7 @@ export class Access {
       .map((device) => Object.assign(device, { online: online.has(device.id) }));
   }
 
-  /** 本机（`herdbeat devices`）按标识前缀找设备，前缀至少 MIN_DEVICE_PREFIX 位。 */
+  /** 本机（`sigo devices`）按标识前缀找设备，前缀至少 MIN_DEVICE_PREFIX 位。 */
   findLocalDevice(prefix: string): LocalDeviceMatch {
     const found = matchDevicePrefix(this.#store.devices(), prefix, (device) => device.id);
     return typeof found === "string" ? found : { device: found.match };

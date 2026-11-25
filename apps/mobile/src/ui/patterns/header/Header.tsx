@@ -1,5 +1,5 @@
 // 页头：标题 / titleView / 左右槽 / 副内容（tab / 搜索）。
-// Herdbeat 目前没有原生导航栈（app 是单根视图），因此两端都用同一份 in-page JS 页头；
+// Sigo 目前没有原生导航栈（app 是单根视图），因此两端都用同一份 in-page JS 页头；
 // 系统返回键与安全区由宿主屏负责。保留 Berth 的声明式 props，后续接导航栈时可只换实现。
 import type { ReactNode } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -24,7 +24,7 @@ export interface HeaderProps {
   title?: string;
   titleView?: ReactNode;
   left?: ReactNode;
-  /** Berth API 兼容字段；Herdbeat in-page 页头没有系统玻璃底，忽略。 */
+  /** Berth API 兼容字段；Sigo in-page 页头没有系统玻璃底，忽略。 */
   leftGlass?: boolean;
   right?: ReactNode;
   rightLabel?: string;

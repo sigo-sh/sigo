@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { encodeEnvironmentKey } from "@herdbeat/relay-tunnel";
+import { encodeEnvironmentKey } from "@sigo/relay-tunnel";
 
 const algorithm = { name: "ECDSA", namedCurve: "P-256" };
 

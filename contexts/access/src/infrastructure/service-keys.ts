@@ -1,9 +1,9 @@
-import { SERVICE_METADATA_PATH, serviceMetadataSchema } from "@herdbeat/accounts/contract";
+import { SERVICE_METADATA_PATH, serviceMetadataSchema } from "@sigo/accounts/contract";
 import { z } from "zod";
 
 import { serviceKeySchema, type ServiceKey } from "../domain/bootstrap-grant.ts";
 
-// 所链接服务的签名公钥：按 `/.well-known/herdbeat` 给的 JWKS 地址读取并缓存。
+// 所链接服务的签名公钥：按 `/.well-known/sigo` 给的 JWKS 地址读取并缓存。
 // 遇到未知 kid（服务轮换了签名钥）时重新读取，同一服务两次读取至少间隔 REFRESH_INTERVAL_MS。
 
 const TIMEOUT_MS = 10_000;

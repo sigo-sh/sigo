@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/terminals",
+  "name": "@sigo/terminals",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,10 +12,10 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
-    "@herdbeat/environment": "workspace:*",
+    "@sigo/environment": "workspace:*",
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
+    "@sigo/typescript-config": "workspace:*"
   }
 }

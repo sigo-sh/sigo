@@ -1,4 +1,4 @@
-package pro.sigla.herdbeat.devicekey
+package pro.sigla.sigo.devicekey
 
 import android.content.pm.PackageManager
 import android.os.Build
@@ -32,7 +32,7 @@ class DeviceKeyModule : Module() {
   private val keyStore: KeyStore by lazy { KeyStore.getInstance(PROVIDER).apply { load(null) } }
 
   override fun definition() = ModuleDefinition {
-    Name("HerdbeatDeviceKey")
+    Name("SigoDeviceKey")
 
     AsyncFunction("getKey") { alias: String ->
       synchronized(lock) { find(alias)?.let(::describe) }

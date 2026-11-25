@@ -1,4 +1,4 @@
-# Herdbeat 领域模型（评审稿 v3）
+# Sigo 领域模型（评审稿 v3）
 
 > 判据：语言一致、状态权威单一、依赖单向、聚合有事务边界。
 > v2 相对 v1 的变化：`relay` 回到上下文层；`device` 一分为二；`presence` 降为读模型；
@@ -58,7 +58,7 @@
 ### t3code
 
 - 两个信任域：云账号/relay 与 environment session；relay token 永不是 environment 登录。
-  Herdbeat 沿用两个信任域，规则改写为：**账号会话永不是 AccessSession。** 账号只能换取绑定设备公钥的一次性 `BootstrapGrant`，
+  Sigo 沿用两个信任域，规则改写为：**账号会话永不是 AccessSession。** 账号只能换取绑定设备公钥的一次性 `BootstrapGrant`，
   环境验签后按自己的 `AccessPolicy` 决定直接信任还是进入批准；撤销与批准开关只存在环境里，云端改不了。
 - Environment = 一台机器上的 server + 它拥有的状态，身份跨重启不变。
 - Orchestration 是它的领域，因为 agent 生命周期归它；**我们不照搬**，herdr-core 才是生命周期权威。
@@ -180,7 +180,7 @@
 | Environment           | 我们管理的运行时：companion + 它连的 core                                   | machine / host / server      |
 | Machine               | herdr-core 内部的远端链接，地址前缀                                         | 不要指 Environment           |
 | CoreSession           | `HC_SESSION` 指定的 core 实例                                               | 不要叫 session               |
-| Account               | Herdbeat 服务上的用户身份                                                   | 不要叫 user                  |
+| Account               | Sigo 服务上的用户身份                                                       | 不要叫 user                  |
 | AccountSession        | 设备登录账号的会话（better-auth，Bearer）                                   | 永不当 AccessSession 用      |
 | AccessSession         | 设备登录环境的授权会话（DPoP 绑定）                                         | 不要叫 session               |
 | AccessPolicy          | 环境的新设备策略：直接信任或需批准                                          | 不要存云端                   |

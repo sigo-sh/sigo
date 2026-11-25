@@ -1,11 +1,11 @@
 ---
 name: desktop
-description: 用隔离 core 启动 Herdbeat 桌面工作台（Electron），验收本机 core 发现、终端查看、接管、布局和关窗找回，并留下实测证据。改 apps/desktop、桌面入口或本机 core 发现逻辑后，需要跑桌面真实 core 验收、给票附桌面证据，或排查桌面起不来/看不到终端时使用。移动端和纯浏览器验收不用本 skill；没有图形会话时按「未验证范围」如实记录。
+description: 用隔离 core 启动 Sigo 桌面工作台（Electron），验收本机 core 发现、终端查看、接管、布局和关窗找回，并留下实测证据。改 apps/desktop、桌面入口或本机 core 发现逻辑后，需要跑桌面真实 core 验收、给票附桌面证据，或排查桌面起不来/看不到终端时使用。移动端和纯浏览器验收不用本 skill；没有图形会话时按「未验证范围」如实记录。
 ---
 
 # 桌面启动与定向验收
 
-桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源，经自定义协议 `herdbeat-local://workbench/` 和主进程内的私有监听访问 core。工作台只连本机 core，不经过 Companion 或中继；主进程另在 utility process 里托管一个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Herdbeat Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止。
+桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源，经自定义协议 `sigo-local://workbench/` 和主进程内的私有监听访问 core。工作台只连本机 core，不经过 Companion 或中继；主进程另在 utility process 里托管一个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Sigo Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止。
 
 共享事实（隔离边界、证据格式、清理纪律）见 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md)；本 skill 只写桌面特有步骤。启动和产品行为见 [README.md](../../../README.md)「桌面本机工作台」。
 
@@ -17,7 +17,7 @@ description: 用隔离 core 启动 Herdbeat 桌面工作台（Electron），验�
 node --version                       # 需要 >= 24
 pnpm --version                       # packageManager 指定 10.34.3
 command -v hc && hc --version        # 真实 core CLI
-pnpm --filter @herdbeat/desktop exec electron --version
+pnpm --filter @sigo/desktop exec electron --version
 echo "${DISPLAY-}${WAYLAND_DISPLAY-}"   # Linux 必须有值；macOS 忽略
 ```
 
@@ -31,17 +31,17 @@ echo "${DISPLAY-}${WAYLAND_DISPLAY-}"   # Linux 必须有值；macOS 忽略
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm --filter @herdbeat/desktop start
+pnpm --filter @sigo/desktop start
 ```
 
-- `pnpm build` 必须先跑：主进程从 `@herdbeat/web/assets` 解析静态资源，未构建时窗口加载失败或空白。
+- `pnpm build` 必须先跑：主进程从 `@sigo/web/assets` 解析静态资源，未构建时窗口加载失败或空白。
 - `start` 等价于在 `apps/desktop` 执行 `electron .`，读取同目录 `dist/main.js`。桌面由 tsdown 构建（`apps/desktop/tsdown.config.ts`）：主进程输出 ESM 的 `dist/main.js`，sandbox preload 单独输出 CommonJS 的 `dist/preload.cjs`；`tsc` 只做 `--noEmit` 类型检查。
 - 日常桌面就是这条命令，可直接连本机已有 core。**做验收时不要用它**，改用下一节的隔离环境。
 - 退出用 Cmd+Q 或关窗（macOS 关窗后 app 仍在，可从 Dock 恢复）。关闭窗口或退出只断开查看连接，core 里的程序继续运行。
 
 ## 3. 隔离 core 与本机发现
 
-按 `docs/agents/acceptance.md` 的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)建立临时 HOME、XDG 目录和 `HERDBEAT_STATE_DIR`，再追加桌面差异：把 `HC_SOCKET` 指向 `herdr-core` 目录，用于验证本机发现。在仓库根目录执行：
+按 `docs/agents/acceptance.md` 的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)建立临时 HOME、XDG 目录和 `SIGO_STATE_DIR`，再追加桌面差异：把 `HC_SOCKET` 指向 `herdr-core` 目录，用于验证本机发现。在仓库根目录执行：
 
 ```sh
 export HC_SOCKET="$ROOT/herdr-core/$HC_SESSION.sock"
@@ -76,12 +76,12 @@ unset HC_SOCKET
 ```
 
 - 用本地 `electron` 可执行文件而不是 `pnpm`：临时 `HOME` 下 `pnpm` 是 corepack shim，会重新下载 pnpm；离线或不想污染缓存时直接用本地二进制，也避免 `--user-data-dir` 被额外的 `--` 吞掉。
-- `--user-data-dir` 隔离 Electron 配置和会话分区，避免和日常 Herdbeat 抢单实例状态。
+- `--user-data-dir` 隔离 Electron 配置和会话分区，避免和日常 Sigo 抢单实例状态。
 - 要直连指定 socket 时保留 `HC_SOCKET`，重启桌面即可。**不要**把 `HC_SOCKET` 指向日常 core 的 socket。
 
 ## 4. 定向验收步骤
 
-1. **本机发现**：窗口出现后 `Terminals` 区域列出 `desktop-probe` 和 `other-terminal`。验收环境不配 `HERDBEAT_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
+1. **本机发现**：窗口出现后 `Terminals` 区域列出 `desktop-probe` 和 `other-terminal`。验收环境不配 `SIGO_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
 2. **只读查看**：点击终端名，进入只读画面，状态显示 `Read only`。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
 3. **接管**：点 `Take control`，等待状态变为 `You have control`。接管时 PTY 尺寸随窗格变化，探针 `grid` 应更新，`pid` 保持不变。
 4. **输入**：在 `Terminal output` 上按 Enter 进入键盘输入，键入字符后核对探针 `keys` 的十六进制；按 Shift+Escape 回到输出导航。
@@ -94,29 +94,29 @@ unset HC_SOCKET
 
 ## 5. 自动验收命令
 
-账号登录与 Companion 生命周期另有 `tooling/tests/desktop-companion.spec.ts`（只需 `HERDBEAT_TEST_DESKTOP=1`，不需要 hc）：本地 Worker 当账号服务，登录后 Web「我的电脑」显示在线，关窗等过一次刷新仍在线，退出 App 后 Companion 进程消失、转为离线。手动验收登录时给桌面加 `HERDBEAT_SERVICE_ORIGIN=<服务 origin>`；不设时工作台不显示登录入口。
+账号登录与 Companion 生命周期另有 `tooling/tests/desktop-companion.spec.ts`（只需 `SIGO_TEST_DESKTOP=1`，不需要 hc）：本地 Worker 当账号服务，登录后 Web「我的电脑」显示在线，关窗等过一次刷新仍在线，退出 App 后 Companion 进程消失、转为离线。手动验收登录时给桌面加 `SIGO_SERVICE_ORIGIN=<服务 origin>`；不设时工作台不显示登录入口。
 
-「账号与设备」页（DeskDevices 画板，工作台顶栏人像按钮，`?view=account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `HERDBEAT_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `herdbeat devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
+「账号与设备」页（DeskDevices 画板，工作台顶栏人像按钮，`?view=account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
 
 ```sh
 # 全量：lint + 类型 + 构建 + Playwright 夹具；桌面真实 core 用例需下面两个变量才执行
-HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" pnpm test
 
 # 只跑桌面 spec（先 pnpm build；playwright 的 testDir 就是 tooling/tests）
-HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" \
+SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" \
   pnpm exec playwright test --config tooling/tests/playwright.config.ts desktop.spec.ts
 ```
 
 `tooling/tests/desktop.spec.ts` 会自己建 `/tmp/hbd-*`、启动 `hc server`、跑探针和第二个终端，用 `--user-data-dir` 启动 Electron，最后停 core 并删目录。用例名：`桌面离线发现 core，操作布局和终端，关窗后找回同一程序`，超时 50 秒。通过时控制台打印 `桌面真实终端探针 { before, active, direct }`，把这段 JSON 原样贴进证据。
 
-只设 `HERDBEAT_TEST_HC` 不设 `HERDBEAT_TEST_DESKTOP=1` 时，该用例打印 `需要可运行 Electron 的图形会话及隔离测试用的 hc。` 并跳过；跳过等于未验证，不是通过。
+只设 `SIGO_TEST_HC` 不设 `SIGO_TEST_DESKTOP=1` 时，该用例打印 `需要可运行 Electron 的图形会话及隔离测试用的 hc。` 并跳过；跳过等于未验证，不是通过。
 
 ## 6. 证据
 
 一次性证据放 `.scratch/<任务名>/`（已 gitignore），报告写绝对路径。至少包含：
 
 1. 结论：通过 / 不通过 / 部分通过。
-2. 环境：`hc --version`、`git rev-parse HEAD`、`pnpm --filter @herdbeat/desktop exec electron --version`、图形会话类型（macOS 登录会话 / X11 / Wayland）、core socket 绝对路径、终端地址。
+2. 环境：`hc --version`、`git rev-parse HEAD`、`pnpm --filter @sigo/desktop exec electron --version`、图形会话类型（macOS 登录会话 / X11 / Wayland）、core socket 绝对路径、终端地址。
 3. 操作与可观察结果：探针 `pid`、`grid`、`keys` 前后值；接管状态；布局和标签变化；关窗后重新打开的结果。
 4. 截图：macOS 用 `screencapture -x .scratch/<任务名>/01-terminals.png`；Linux 用当前图形会话的截图工具。需要精确到窗口时，可在临时 spec 里加 `page.screenshot({ path })`，不提交测试改动。
 5. 未验证项逐条写缺口和下一步。
@@ -130,27 +130,27 @@ kill "$DESKTOP_PID"                       # 只停本次桌面的主进程
 hc server stop                            # 只停 $HC_SOCKET 指向的 core
 rm -rf "$ROOT"
 unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
-  XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME HERDBEAT_STATE_DIR
+  XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME SIGO_STATE_DIR
 ```
 
 - 关窗后 macOS 的 app 进程可能还在，按 PID 结束；先用 `ps -o command= -p "$PID"` 确认命令行带本次 `--user-data-dir`。
-- **不要** `pkill Electron`、`pkill Herdbeat`、`pkill hc` 或按端口批量杀进程；日常桌面和日常 core 不属于本次运行。
+- **不要** `pkill Electron`、`pkill Sigo`、`pkill hc` 或按端口批量杀进程；日常桌面和日常 core 不属于本次运行。
 - 启动失败时同样执行清理；进程已退出就跳过对应步骤。
 
 ## 8. 失败诊断
 
-| 现象                                                | 先查                                                                                                                                            |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| spec 被跳过                                         | 两个变量都要设：`HERDBEAT_TEST_DESKTOP=1` 和绝对路径的 `HERDBEAT_TEST_HC`；再确认图形会话                                                       |
-| `_electron.launch` 超时或退出                       | Electron 运行时未下载（见前置条件）；Linux 无 `DISPLAY`/`WAYLAND_DISPLAY`；在 `apps/desktop` 前台跑 `./node_modules/.bin/electron .` 读 stderr  |
-| 窗口报 `ERR_FAILED ... herdbeat-local://workbench/` | 确认已 `pnpm build`（`apps/web/dist` 和 `apps/desktop/dist` 都在）；关掉本次 Electron 后重启一次。持续出现时看主进程 stderr                     |
-| 窗口空白或 404                                      | `@herdbeat/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsdown`                                                                  |
-| 终端列表为空                                        | `HC_SOCKET` 不是绝对路径、`HC_SESSION` 与 socket 文件名不匹配、socket 不在 XDG 目录下，或 core 没起；点 `Refresh terminals` 或 `Retry` 重新发现 |
-| 列表里出现日常 core                                 | 临时 `HOME` / `XDG_*` 没传进 Electron；确认启动命令的环境，并检查 `HERDBEAT_STATE_DIR`                                                          |
-| 停在 `Taking control…` 或拿不到控制                 | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再接管                                                                                   |
-| 桌面试图连中继或报网络错                            | 验收不配 `HERDBEAT_RELAY_ORIGIN`；测试里用不可达地址即可，桌面本机功能不依赖它                                                                  |
-| 输入后探针 `keys` 不变                              | 焦点不在终端：先在 `Terminal output` 按 Enter；确认状态是 `You have control` 而不是 `Read only`                                                 |
-| 临时 HOME 下 `pnpm` 卡在下载                        | corepack 在临时 `HOME` 里重新装 pnpm；改用 `apps/desktop/node_modules/.bin/electron`，或把 `COREPACK_HOME` 指向已有缓存                         |
+| 现象                                            | 先查                                                                                                                                            |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| spec 被跳过                                     | 两个变量都要设：`SIGO_TEST_DESKTOP=1` 和绝对路径的 `SIGO_TEST_HC`；再确认图形会话                                                               |
+| `_electron.launch` 超时或退出                   | Electron 运行时未下载（见前置条件）；Linux 无 `DISPLAY`/`WAYLAND_DISPLAY`；在 `apps/desktop` 前台跑 `./node_modules/.bin/electron .` 读 stderr  |
+| 窗口报 `ERR_FAILED ... sigo-local://workbench/` | 确认已 `pnpm build`（`apps/web/dist` 和 `apps/desktop/dist` 都在）；关掉本次 Electron 后重启一次。持续出现时看主进程 stderr                     |
+| 窗口空白或 404                                  | `@sigo/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsdown`                                                                      |
+| 终端列表为空                                    | `HC_SOCKET` 不是绝对路径、`HC_SESSION` 与 socket 文件名不匹配、socket 不在 XDG 目录下，或 core 没起；点 `Refresh terminals` 或 `Retry` 重新发现 |
+| 列表里出现日常 core                             | 临时 `HOME` / `XDG_*` 没传进 Electron；确认启动命令的环境，并检查 `SIGO_STATE_DIR`                                                              |
+| 停在 `Taking control…` 或拿不到控制             | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再接管                                                                                   |
+| 桌面试图连中继或报网络错                        | 验收不配 `SIGO_RELAY_ORIGIN`；测试里用不可达地址即可，桌面本机功能不依赖它                                                                      |
+| 输入后探针 `keys` 不变                          | 焦点不在终端：先在 `Terminal output` 按 Enter；确认状态是 `You have control` 而不是 `Read only`                                                 |
+| 临时 HOME 下 `pnpm` 卡在下载                    | corepack 在临时 `HOME` 里重新装 pnpm；改用 `apps/desktop/node_modules/.bin/electron`，或把 `COREPACK_HOME` 指向已有缓存                         |
 
 ## 9. 未验证范围
 
@@ -158,9 +158,9 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 - **Windows**：README 只声明 macOS 和 Linux；本 skill 未覆盖。
 - **Linux 图形会话**：步骤按通用 X11/Wayland 写，本机实测在 macOS；Linux 的 Electron 启动、截图工具和焦点行为需要另测。
-- **打包与分发**：`@herdbeat/desktop` 只有 tsdown 构建和 `electron .` 启动，没有打包配置；安装包、签名、自动更新未验证（见 HERD-33）。
+- **打包与分发**：`@sigo/desktop` 只有 tsdown 构建和 `electron .` 启动，没有打包配置；安装包、签名、自动更新未验证（见 SIGO-33）。
 - **Windows/Linux 的 app 生命周期**：`window-all-closed` 和重新启动分支与 macOS 的 `activate` 不同，只做代码核对，未实机验证。
 - **多 core 布局切换**：`Layout core` 需要两个隔离 core，自动用例只起一个。
 - **视觉回归**：用例断言角色和文本，不做像素比对；样式问题需人工看截图。
-- **真实 OAuth 与系统深链**：`desktop-companion.spec.ts` 用替身打开浏览器、直接向 App 投递 `open-url`，不注册系统协议处理程序；真实 GitHub/Google 登录和浏览器跳回 `com.herdbeat.desktop:` 需要手测（未打包的 `electron .` 在 macOS 上把深链交给通用 Electron.app，可能需要打包后才可靠）。
+- **真实 OAuth 与系统深链**：`desktop-companion.spec.ts` 用替身打开浏览器、直接向 App 投递 `open-url`，不注册系统协议处理程序；真实 GitHub/Google 登录和浏览器跳回 `pro.sigla.sigo.desktop:` 需要手测（未打包的 `electron .` 在 macOS 上把深链交给通用 Electron.app，可能需要打包后才可靠）。
 - **跨网终端查看**：托管 Companion 接入中继后的远程查看与接管走 web skill 和中继 spec，本 skill 只看登录、在线和生命周期。

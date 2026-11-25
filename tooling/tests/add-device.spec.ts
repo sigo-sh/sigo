@@ -18,9 +18,9 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// Seam 2：「添加手机」二维码。真实 Companion（`herdbeat login` 挂到账号）+ 本地 Worker（不涉及终端，不起 core）。
+// Seam 2：「添加手机」二维码。真实 Companion（`sigo login` 挂到账号）+ 本地 Worker（不涉及终端，不起 core）。
 // ticket 由环境本机签发（与桌面经 Companion 签发同一个本地存储），一次性登录交接凭据由账号服务按所有者会话签发；
-// 扫码一方走 @herdbeat/access/client 的真实流程（手机 App 用同一份代码），设备钥是不可导出的 P-256。
+// 扫码一方走 @sigo/access/client 的真实流程（手机 App 用同一份代码），设备钥是不可导出的 P-256。
 // 覆盖：开着「需批准」也一步受信；ticket 只能用一次；5 分钟后失效；服务给的环境公钥与二维码不一致时不连接。
 
 test.describe.configure({ mode: "serial" });
@@ -40,7 +40,7 @@ test.afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** 二维码里的环境公钥指纹：raw P-256 公钥的 SHA-256（base64url），按 HERD-35 口径独立手写。 */
+/** 二维码里的环境公钥指纹：raw P-256 公钥的 SHA-256（base64url），按 SIGO-35 口径独立手写。 */
 function fingerprint(pin: string) {
   return createHash("sha256").update(Buffer.from(pin, "base64url")).digest("base64url");
 }

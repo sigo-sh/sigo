@@ -1,5 +1,5 @@
-import { MOBILE_APP_ORIGIN } from "@herdbeat/accounts/contract";
-import { requestThroughRelay } from "@herdbeat/relay/client";
+import { MOBILE_APP_ORIGIN } from "@sigo/accounts/contract";
+import { requestThroughRelay } from "@sigo/relay/client";
 
 import { accountApi } from "../account/account-api.ts";
 import type { EnvironmentConnection, EnvironmentReply } from "./connection.ts";
@@ -7,7 +7,7 @@ import { loadOrCreateDevice } from "./device-key.ts";
 import { mobileDeviceLabel } from "./device-label.ts";
 import { AccessRefused, joinEnvironment } from "./join.ts";
 
-// 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道（与 Web 共用 @herdbeat/relay/client）。
+// 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道（与 Web 共用 @sigo/relay/client）。
 // 环境公钥（pin）和账号 JWT 来自账号服务；默认模式下 App 信任服务给出的 pin（ADR-0002「后果」）。
 
 /** 账号 JWT 15 分钟过期；提前换新，避免握手时恰好过期。 */

@@ -43,7 +43,7 @@ export async function routeGitHub(
 
 /**
  * 在 127.0.0.1 的空闲端口上起一个账号服务（「自建服务」）。`declaredOrigin` 模拟把
- * HERDBEAT_SERVICE_ORIGIN 配成别的地址；返回实际可访问的地址 `address`。
+ * SIGO_SERVICE_ORIGIN 配成别的地址；返回实际可访问的地址 `address`。
  */
 export async function startLocalService(options: {
   webOrigin: string;
@@ -108,7 +108,7 @@ export async function startAccountSite(
 /** 让页面以指定账号会话打开：把 Bearer 预置进 localStorage（与 Web 登录后保存的位置相同）。 */
 export async function signInAs(page: Page, service: TestService, sessionToken: string) {
   await page.addInitScript(([key, token]) => localStorage.setItem(key, token), [
-    `herdbeat-account:${service.origin.origin}`,
+    `sigo-account:${service.origin.origin}`,
     sessionToken,
   ] as const);
 }

@@ -165,7 +165,7 @@ function AlertDialogAction({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Action> &
   Partial<Pick<React.ComponentProps<typeof Button>, "variant" | "size">>) {
-  // Herdbeat Button 不提供 asChild，直接把按钮样式给 Radix Action，保住关闭语义。
+  // Sigo Button 不提供 asChild，直接把按钮样式给 Radix Action，保住关闭语义。
   return (
     <AlertDialogPrimitive.Action
       data-slot="alert-dialog-action"

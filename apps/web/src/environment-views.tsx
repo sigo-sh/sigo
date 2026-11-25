@@ -1,5 +1,5 @@
-import type { TerminalDirectory } from "@herdbeat/terminals/contract";
-import { terminalHref } from "@herdbeat/terminals/contract";
+import type { TerminalDirectory } from "@sigo/terminals/contract";
+import { terminalHref } from "@sigo/terminals/contract";
 
 import { environmentHref } from "./relay-route.ts";
 import {

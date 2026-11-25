@@ -1,4 +1,4 @@
-import { openBrowserChannel, TunnelSocket, waitForTunnel } from "@herdbeat/relay-tunnel";
+import { openBrowserChannel, TunnelSocket, waitForTunnel } from "@sigo/relay-tunnel";
 
 import {
   isAccountToken,

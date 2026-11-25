@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/companion",
+  "name": "@sigo/companion",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,15 +16,15 @@
     "devices": "node dist/main.js devices"
   },
   "dependencies": {
-    "@herdbeat/access": "workspace:*",
-    "@herdbeat/accounts": "workspace:*",
-    "@herdbeat/environment": "workspace:*",
-    "@herdbeat/layout": "workspace:*",
-    "@herdbeat/notifications": "workspace:*",
-    "@herdbeat/relay": "workspace:*",
-    "@herdbeat/terminals": "workspace:*"
+    "@sigo/access": "workspace:*",
+    "@sigo/accounts": "workspace:*",
+    "@sigo/environment": "workspace:*",
+    "@sigo/layout": "workspace:*",
+    "@sigo/notifications": "workspace:*",
+    "@sigo/relay": "workspace:*",
+    "@sigo/terminals": "workspace:*"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
+    "@sigo/typescript-config": "workspace:*"
   }
 }

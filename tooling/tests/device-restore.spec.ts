@@ -14,7 +14,7 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// 撤销与拒绝之后的恢复路径（取代旧的本机邀请）：只有环境本机的 `herdbeat devices restore` 能解除，
+// 撤销与拒绝之后的恢复路径（取代旧的本机邀请）：只有环境本机的 `sigo devices restore` 能解除，
 // 解除只删撤销记录，设备仍要经账号代签重新接入，并照常受「新设备需批准」约束。
 // 另验证旧版本机配对留下的数据在启动时被清掉。
 
@@ -47,7 +47,7 @@ async function requestAccess(device: TestDevice) {
   });
 }
 
-/** 设备在 `herdbeat devices` 里的 12 位短标识。 */
+/** 设备在 `sigo devices` 里的 12 位短标识。 */
 async function shortId(device: TestDevice) {
   const jwk = { crv: device.key.crv, kty: device.key.kty, x: device.key.x, y: device.key.y };
   const key = await crypto.subtle.importKey(

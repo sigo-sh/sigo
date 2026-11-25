@@ -1,4 +1,4 @@
-import type { CoreSessions } from "@herdbeat/environment/server";
+import type { CoreSessions } from "@sigo/environment/server";
 import { z } from "zod";
 
 import {

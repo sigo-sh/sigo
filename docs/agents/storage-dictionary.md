@@ -1,6 +1,6 @@
 # 存储数据字典
 
-本文件回答两个问题：Herdbeat 真正持久化了什么，以及改哪里时必须回来更新这份清单。它是手工维护的语义索引，不是从代码生成的产物。
+本文件回答两个问题：Sigo 真正持久化了什么，以及改哪里时必须回来更新这份清单。它是手工维护的语义索引，不是从代码生成的产物。
 
 **评估结论：手工数据字典有实际收益，生成式工具链没有。** 现有文档只讲状态归属和产品行为，不记录物理文件、key 形状、删除时机与明文/密文边界；这些信息能直接减少误改。现有持久化规模小、结构以内联 DDL 和 KV key 表达、没有迁移目录；生成器要解析 TypeScript 字符串或 import 带副作用的构造函数，维护成本高于结构本身。因此保留这份短清单，不引入 `schema-docs` skill，也不提交生成器。复核记录与依据见下文。
 
@@ -9,22 +9,22 @@
 
 ## 当前存储与权威源
 
-`HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`，Companion 和桌面共用。`openAccessDatabase`（`AccessStore` 构造时调用）与两个环境身份构造函数要求目录为 `0700`；`Notifications` 不自行检查（见下）。
+`SIGO_STATE_DIR` 默认为 `~/.sigo`，Companion 和桌面共用。`openAccessDatabase`（`AccessStore` 构造时调用）与两个环境身份构造函数要求目录为 `0700`；`Notifications` 不自行检查（见下）。
 
 | 存储                   | 所有者                              | 物理位置                                                             | 结构权威源                                                                             | 写入边界                                                                                                                                                              |
 | ---------------------- | ----------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access.sqlite`        | `access` / `AccessStore`            | `$HERDBEAT_STATE_DIR/access.sqlite`                                  | `contexts/access/src/infrastructure/access-database.ts` 的 `openAccessDatabase`        | `redeemGrant`、`AddDeviceTickets`（`ticket-store.ts`）、`createSession`、`confirmDevice`、`touchDevice`、`revokeDevice`、`disconnect`、`setPolicy`、`approve`、`deny` |
-| `environment.sqlite`   | `environment` 身份                  | `$HERDBEAT_STATE_DIR/environment.sqlite`                             | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts` | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读                                                                                                               |
-| `notifications.sqlite` | `notifications` / `Notifications`   | `$HERDBEAT_STATE_DIR/notifications.sqlite`                           | `contexts/notifications/src/server.ts` 构造函数                                        | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法                                                                                                          |
-| 云端 D1 `herdbeat`     | 云侧 context（`accounts`、`relay`） | Worker binding `DB`；本地由 Miniflare / wrangler 持久化              | 各 context 的 `src/infrastructure/schema.ts`（Drizzle）；迁移 `apps/relay/migrations/` | better-auth（经 `drizzleAdapter`）；`linkEnvironment`、`listEnvironmentLinks`                                                                                         |
+| `access.sqlite`        | `access` / `AccessStore`            | `$SIGO_STATE_DIR/access.sqlite`                                      | `contexts/access/src/infrastructure/access-database.ts` 的 `openAccessDatabase`        | `redeemGrant`、`AddDeviceTickets`（`ticket-store.ts`）、`createSession`、`confirmDevice`、`touchDevice`、`revokeDevice`、`disconnect`、`setPolicy`、`approve`、`deny` |
+| `environment.sqlite`   | `environment` 身份                  | `$SIGO_STATE_DIR/environment.sqlite`                                 | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts` | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读                                                                                                               |
+| `notifications.sqlite` | `notifications` / `Notifications`   | `$SIGO_STATE_DIR/notifications.sqlite`                               | `contexts/notifications/src/server.ts` 构造函数                                        | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法                                                                                                          |
+| 云端 D1 `sigo`         | 云侧 context（`accounts`、`relay`） | Worker binding `DB`；本地由 Miniflare / wrangler 持久化              | 各 context 的 `src/infrastructure/schema.ts`（Drizzle）；迁移 `apps/relay/migrations/` | better-auth（经 `drizzleAdapter`）；`linkEnvironment`、`listEnvironmentLinks`                                                                                         |
 | 中继 Durable Object    | `relay`（云端）                     | 每个环境一个 `EnvironmentRelay`（按环境 id 命名）                    | DO KV `lastSeenAt`（毫秒时间戳）；绑定见 `apps/relay/wrangler.jsonc`                   | Companion 通过挑战和断开时写 `lastSeenAt`；连接、延迟只在 WebSocket attachment                                                                                        |
-| 浏览器 IndexedDB       | `web`                               | 当前 origin 的 `herdbeat-device` v1                                  | `apps/web/src/device-key.ts`                                                           | `getOrCreateDeviceKey`                                                                                                                                                |
+| 浏览器 IndexedDB       | `web`                               | 当前 origin 的 `sigo-device` v1                                      | `apps/web/src/device-key.ts`                                                           | `getOrCreateDeviceKey`                                                                                                                                                |
 | 浏览器 Web Storage     | `web`                               | 当前 origin 的 `localStorage` / `sessionStorage`                     | `apps/web/src/relay-api.ts`、`viewport-preferences.ts`、`account-api.ts`               | 见下方 key 清单                                                                                                                                                       |
 | 浏览器 Cookie          | `web`                               | 当前 origin 的 `sidebar_state`                                       | `apps/web/src/ui/sidebar.tsx`                                                          | `SidebarProvider` 切换侧栏时写入；7 天过期，见下方 cookie 清单                                                                                                        |
 | 移动端设备钥           | `mobile`                            | iOS Secure Enclave（钥串存引用）/ Android Keystore（优先 StrongBox） | `apps/mobile/modules/device-key/`、`apps/mobile/src/environment/device-key.ts`         | `getOrCreateKey`（原生加锁查找或新建）；旧软件钥在 `loadDevice` 时删除                                                                                                |
-| 移动端 SecureStore     | `mobile`                            | iOS Keychain / Android Keystore（`expo-secure-store`）               | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`herdbeat.tsx`          | 见下方 key 清单                                                                                                                                                       |
+| 移动端 SecureStore     | `mobile`                            | iOS Keychain / Android Keystore（`expo-secure-store`）               | `apps/mobile/src/environment-api.ts`、`push-notifications.ts`、`sigo.tsx`              | 见下方 key 清单                                                                                                                                                       |
 | 桌面账号会话           | `desktop` / `DesktopAccount`        | Electron `userData/account-session.bin`                              | `apps/desktop/src/account.ts` 的 `storedSessionSchema`                                 | 登录兑换成功后写入（`safeStorage` 加密，`{service, token, account, provider?}`；不可加密时只在内存）；退出登录或 `/v1/account/environments` 回 401 时删除             |
-| core 布局文档          | herdr-core                          | core 自己的 document store，不在 `HERDBEAT_STATE_DIR`                | `contexts/layout/src/contract.ts`、`server.ts`                                         | `editLayout` 经 core 的 version CAS 写入                                                                                                                              |
+| core 布局文档          | herdr-core                          | core 自己的 document store，不在 `SIGO_STATE_DIR`                    | `contexts/layout/src/contract.ts`、`server.ts`                                         | `editLayout` 经 core 的 version CAS 写入                                                                                                                              |
 
 `wrangler.jsonc` 的 `new_sqlite_classes` 只声明 DO 的部署形态，不是应用表结构。DO 不写 `ctx.storage`。
 
@@ -41,7 +41,7 @@
 | `devices`            | `id` PK、`name`、`kind`、`added_via`、`added_at`、`last_active_at`、`confirmed`                            | 受信设备。`id` 是 SPKI DER 公钥的 SHA-256 十六进制，不存公钥。`name`/`kind`（phone、tablet、computer、browser）是设备在兑换 grant 时自报的，可为 NULL；`added_via` 为 `account`（grant，直接信任或经批准）或 `ticket`（扫「添加手机」二维码，直接已确认）；`added_at`、`last_active_at` 为毫秒时间戳，最近活跃按分钟粒度写入；`confirmed` 为 0 表示经账号自动信任、还没人选「是我」（「新设备已连接」待处理） |
 | `sessions`           | `digest` PK、`device_id`、`expires_at`                                                                     | 访问会话 token 的摘要；8 小时过期；`createSession` 顺手清理过期行                                                                                                                                                                                                                                                                                                                                             |
 | `used_grants`        | `jti` PK、`expires_at`                                                                                     | 已兑换的 BootstrapGrant 的 `jti`；保留到 grant 过期后 30 秒（时钟偏差），兑换时顺手清理过期行                                                                                                                                                                                                                                                                                                                 |
-| `revoked_devices`    | `id` PK、`revoked_at`                                                                                      | 本机撤销或拒绝过的设备标识；账号代签的 grant 不能让它重新受信，只有本机 `herdbeat devices restore`（所有者的明确操作）会移除该行                                                                                                                                                                                                                                                                              |
+| `revoked_devices`    | `id` PK、`revoked_at`                                                                                      | 本机撤销或拒绝过的设备标识；账号代签的 grant 不能让它重新受信，只有本机 `sigo devices restore`（所有者的明确操作）会移除该行                                                                                                                                                                                                                                                                                  |
 | `access_policy`      | `singleton`（固定 1）、`policy`                                                                            | AccessPolicy：`trust`（直接信任）或 `approve`（新设备需批准）；没有行即 `trust`。只由本机 CLI 或桌面「账号与设备」页（都经 `setLocalPolicy`，桌面由托管的 Companion 执行）或受信设备（`/api/policy`，要 AccessSession 加 `policy` 证明）写入                                                                                                                                                                  |
 | `pending_approvals`  | `device_id` PK、`session_digest` UNIQUE、`name`、`kind`、`code`、`requested_at`、`expires_at`、`denied_at` | PendingApproval。`session_digest` 是 `/api/grant` 回 202 时下发的 token 摘要，批准前不是会话；`code` 是环境一侧算出的核对码；`expires_at` = 请求时 + 10 分钟；`denied_at` 非空即已拒绝。同一设备再请求时整行替换（旧 token 失效）；兑换时顺手删除到期超过 1 小时的行                                                                                                                                          |
 | `add_device_tickets` | `digest` PK、`expires_at`、`redeemed_at`、`device_id`                                                      | AddDeviceTicket（「添加手机」二维码）。只存 ticket 的 SHA-256；`expires_at` = 签发时 + 5 分钟，作废时改为作废时刻；`redeemed_at`/`device_id` 非空即已被该设备兑换。签发时顺手删除到期超过 1 小时的行                                                                                                                                                                                                          |
@@ -60,15 +60,15 @@
 
 三个模块（`environment-identity.ts`、`relay-identity.ts`、`account-login.ts`）用各自连接打开同一个文件，只共享 `busy_timeout`，没有统一 schema 入口。
 
-| 表               | 字段                                                                       | 语义                                                                                                                                                                                                                                                                               |
-| ---------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `environment`    | `singleton`（固定 1）、`id`                                                | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值                                                                                                                                                                                                                            |
-| `relay_identity` | `singleton`（固定 1）、`secret`、`public`                                  | ECDSA P-256 私钥的 PKCS#8 BLOB 与 raw 公钥的 base64url；首次创建后不变                                                                                                                                                                                                             |
-| `account_link`   | `singleton`（固定 1）、`service`、`account_id`、`linked_at`、`unlinked_at` | `herdbeat login` 成功后环境挂在哪个服务（origin）的哪个账号上；再次登录覆盖并清空 `unlinked_at`。`herdbeat status` 或 Companion 启动时向服务确认（`checkAccountLink`），服务答复已解除时写 `unlinked_at`，之后不再查询，本机提示「账号已解除」。旧表缺该列时启动补列。不存账号会话 |
+| 表               | 字段                                                                       | 语义                                                                                                                                                                                                                                                                       |
+| ---------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment`    | `singleton`（固定 1）、`id`                                                | 环境的 UUID；首次创建后不变，Companion 与桌面读同一个值                                                                                                                                                                                                                    |
+| `relay_identity` | `singleton`（固定 1）、`secret`、`public`                                  | ECDSA P-256 私钥的 PKCS#8 BLOB 与 raw 公钥的 base64url；首次创建后不变                                                                                                                                                                                                     |
+| `account_link`   | `singleton`（固定 1）、`service`、`account_id`、`linked_at`、`unlinked_at` | `sigo login` 成功后环境挂在哪个服务（origin）的哪个账号上；再次登录覆盖并清空 `unlinked_at`。`sigo status` 或 Companion 启动时向服务确认（`checkAccountLink`），服务答复已解除时写 `unlinked_at`，之后不再查询，本机提示「账号已解除」。旧表缺该列时启动补列。不存账号会话 |
 
 - `loadRelayIdentity` 在检查库之前先生成密钥对，只在行不存在时写入；没有轮换或删除路径。
 - `public` 是 65 字节未压缩点，编码函数在 `packages/relay-tunnel/src/channel.ts`；中继与环境公钥校验共用同一形状。
-- `herdbeat login` 用设备码换到的账号会话只用于登记 EnvironmentLink，登记后立即退出，不落盘。
+- `sigo login` 用设备码换到的账号会话只用于登记 EnvironmentLink，登记后立即退出，不落盘。
 - 三张表都有 `CHECK (singleton = 1)`，不写 `PRAGMA foreign_keys`，因为没有外键。
 
 ## notifications.sqlite
@@ -99,16 +99,16 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 | `account_identities`    | `account`        | 第三方登录身份：`provider_id` + `provider_account_id` 唯一；`access_token` / `refresh_token` / `id_token` 用服务密钥加密（`encryptOAuthTokens`）；Apple 身份的 `refresh_token` 删号时用于调 Apple 撤销（iOS 原生登录由服务用授权码换来写入，撤销用的 client_id 取 `id_token` 的 aud）；`password` 恒为空；`account_id` 级联删除 |
 | `auth_verifications`    | `verification`   | 短期凭据：OAuth state（10 分钟）、Web 登录交接的一次性 token（存 SHA-256，3 分钟，兑换即删）、「添加手机」二维码的一次性登录交接（identifier `add-device-login:<SHA-256 base64url>`，value 为账号 id，5 分钟，兑换或桌面作废即删）                                                                                              |
 | `signing_keys`          | `jwks`           | 账号 JWT 的 Ed25519 签名钥；`private_key` 用服务密钥 AES-GCM 加密。换 `BETTER_AUTH_SECRET` 会让已有私钥无法解密，需同时清空此表                                                                                                                                                                                                 |
-| `device_authorizations` | `deviceCode`     | `herdbeat login` 的设备码（RFC 8628）：`device_code`、`user_code` 唯一；10 分钟过期，轮询间隔 5 秒；`account_id` 是 Web 确认页认领短码的账号（级联删除）；兑换、拒绝后轮询或过期后轮询时删行                                                                                                                                    |
-| `rate_limits`           | `rateLimit`      | 限流计数：better-auth 的 `key` 为 `cf-connecting-ip` 与路径；中继端点的 `key` 为 `herdbeat:<桶>:<IP>`（`grant`、`environments`，`rate-limit.ts` 固定窗口，`last_request` 存窗口起点）；条件更新保证并发不超额，过期行在窗口重置时清理                                                                                           |
+| `device_authorizations` | `deviceCode`     | `sigo login` 的设备码（RFC 8628）：`device_code`、`user_code` 唯一；10 分钟过期，轮询间隔 5 秒；`account_id` 是 Web 确认页认领短码的账号（级联删除）；兑换、拒绝后轮询或过期后轮询时删行                                                                                                                                        |
+| `rate_limits`           | `rateLimit`      | 限流计数：better-auth 的 `key` 为 `cf-connecting-ip` 与路径；中继端点的 `key` 为 `sigo:<桶>:<IP>`（`grant`、`environments`，`rate-limit.ts` 固定窗口，`last_request` 存窗口起点）；条件更新保证并发不超额，过期行在窗口重置时清理                                                                                               |
 
 `environment_links`（relay）：
 
-- 一行一个环境，主键 `environment_id`。`account_id` 是 `herdbeat login` 登记的 accounts 账号 id（共享发现密钥路径已删除）。仍没有外键：删号由 `unlinkAccountEnvironments` 在 better-auth `beforeDelete` 里显式删行；改为外键（`accounts.id`，级联删除）需要重建表，留给后续迁移。
+- 一行一个环境，主键 `environment_id`。`account_id` 是 `sigo login` 登记的 accounts 账号 id（共享发现密钥路径已删除）。仍没有外键：删号由 `unlinkAccountEnvironments` 在 better-auth `beforeDelete` 里显式删行；改为外键（`accounts.id`，级联删除）需要重建表，留给后续迁移。
 - `name` 是「我的电脑」显示名（Companion 主机名，≤64 字符），同账号同 key 重新登记时更新；旧路径为空。
-- 配额：`HERDBEAT_ENVIRONMENT_QUOTA`（默认 3，`contexts/relay` 的 `readEnvironmentQuota` 读取）；`linkEnvironment` 未传配额时的兜底为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）。删除账号时删掉该账号的全部行（`unlinkAccountEnvironments`）；没有单独解绑或轮换路径。
+- 配额：`SIGO_ENVIRONMENT_QUOTA`（默认 3，`contexts/relay` 的 `readEnvironmentQuota` 读取）；`linkEnvironment` 未传配额时的兜底为 `MAX_ENVIRONMENTS`（32）。配额判断与插入是同一条 `INSERT … SELECT … WHERE count < quota ON CONFLICT DO NOTHING`，与改名、回读放在同一个 `db.batch`。同一环境换 key 或被其他账号登记都返回 `different_key`（HTTP 409 `environment_taken`）。删除账号时删掉该账号的全部行（`unlinkAccountEnvironments`）；没有单独解绑或轮换路径。
 - 环境用 `POST /v1/environment-link`（`{ environmentId, accountId }` → `{ linked }`）查询自己是否仍挂在账号上，只回答调用方已知的配对是否存在。
-- 账号路径登记要带环境私钥对 `Herdbeat environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>` 的签名（`environmentLinkMessage`），证明不能换账号或换环境重放。
+- 账号路径登记要带环境私钥对 `Sigo environment link v1\0<服务 origin>\0<账号 id>\0<环境 id>` 的签名（`environmentLinkMessage`），证明不能换账号或换环境重放。
 - `public_key` 是环境公钥，不是秘密；`GET /v1/account/environments` 随列表下发给所属账号，浏览器用它核对端到端握手。
 - BootstrapGrant 不落库：中继签完即返回，一次性由环境的 `used_grants` 保证。
 
@@ -120,20 +120,20 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 
 IndexedDB：
 
-- 数据库 `herdbeat-device`，版本 1，object store `keys`（无 `keyPath`）。
+- 数据库 `sigo-device`，版本 1，object store `keys`（无 `keyPath`）。
 - key 为 `deviceKeyScope()`：`device:<服务 origin>:<environmentId>`（每台电脑一把钥）。旧版本机直连留下的 `device` 键不再读取。
 - value 是不可导出的 `CryptoKeyPair`。关闭页面或刷新不清除；清理站点数据会丢失，只能重新配对。
 
 `localStorage`（跨会话保留）：
 
-- `herdbeat-account:<服务 origin>` -> 账号 Bearer 会话 token（`account-api.ts`）。是凭据，但要跨标签页和重启保持登录，所以放 `localStorage`；退出或服务判定会话失效时删除。
-- `herdbeat:viewport:<JSON [environmentId, coreId, tabId, paneId, address]>` 及其 `:font`、`:scroll`（`:x` / `:y` 子键）、`:history` 后缀 -> 字号、滚动位置与历史偏移。
+- `sigo-account:<服务 origin>` -> 账号 Bearer 会话 token（`account-api.ts`）。是凭据，但要跨标签页和重启保持登录，所以放 `localStorage`；退出或服务判定会话失效时删除。
+- `sigo:viewport:<JSON [environmentId, coreId, tabId, paneId, address]>` 及其 `:font`、`:scroll`（`:x` / `:y` 子键）、`:history` 后缀 -> 字号、滚动位置与历史偏移。
 
 `sessionStorage`（标签页内保留）：
 
-- `herdbeat-relay-session:<服务 origin>:<environmentId>` -> 环境访问会话 token（AccessSession，只在加密响应头里下发，中继看不到）。
-- `herdbeat-relay-approval:<服务 origin>:<environmentId>` -> 等待批准中的 `{ code, expiresAt }`（`remote-access.ts`）：本设备算出的核对码与请求到期时间，刷新后仍显示同一个码，被拒绝后显示「已拒绝」。不是凭据；批准、过期、取消或改用已受信连接时删除。
-- `herdbeat-device-code:<服务 origin>` -> `herdbeat login` 等待确认的短码（`account-api.ts`）。跳去第三方登录再回来时用；确认、拒绝或短码失效后删除。短码本身不能换会话，只是待办标记。
+- `sigo-relay-session:<服务 origin>:<environmentId>` -> 环境访问会话 token（AccessSession，只在加密响应头里下发，中继看不到）。
+- `sigo-relay-approval:<服务 origin>:<environmentId>` -> 等待批准中的 `{ code, expiresAt }`（`remote-access.ts`）：本设备算出的核对码与请求到期时间，刷新后仍显示同一个码，被拒绝后显示「已拒绝」。不是凭据；批准、过期、取消或改用已受信连接时删除。
+- `sigo-device-code:<服务 origin>` -> `sigo login` 等待确认的短码（`account-api.ts`）。跳去第三方登录再回来时用；确认、拒绝或短码失效后删除。短码本身不能换会话，只是待办标记。
 
 前一项是凭据，关闭标签页即消失；不要写入 `localStorage`。账号 Bearer token 是唯一放在 `localStorage` 的凭据，理由见上。
 
@@ -148,17 +148,16 @@ Cookie（跨会话保留）：
 - 推送登记、推送密钥和登记的电脑使用 `WHEN_UNLOCKED_THIS_DEVICE_ONLY`。
 - 最近打开的终端链接未显式传 `keychainAccessible`，使用平台默认。
 
-- `herdbeat.device.<sha256(scope)>` -> **已废弃**：HERD-43 及以前的 P-256 软件私钥标量（base64），scope 为 `relay:<服务 origin>|<environmentId>`。HERD-46 起 `loadDevice` 读不到硬件钥时删除同名项，不迁入硬件；设备钥见「移动端设备钥」。
-- `herdbeat.push-registration.<sha256({"service","environmentId"} JSON)>` -> 该电脑的推送登记 UUID。
-- `herdbeat.push-key.<registration>` -> 推送 AES-256 密钥。
-- `herdbeat.push-computer.<registration>` -> 登记时的电脑 `{"service":<服务 origin>,"environmentId":…}`；点开提醒时据此经中继连回。旧版 `herdbeat.push-origin.<registration>` 不再读取，需在待处理页重新登记。
-- `herdbeat.last-terminal-link` -> 最近打开的终端链接（`herdbeat://remote?…`），不是秘密但同库保存。
-- `herdbeat.service` -> 用户在登录页选的自定义服务 origin（`account/service-choice.ts`）。切回官方时删除；读回值按 `readRelayOrigin` 校验，不合法时回到官方服务。不是秘密。
-- `<前缀>_cookie`、`<前缀>_session_data` -> expoClient 保存的账号会话 cookie 与缓存（`account/account-client.ts`）。前缀按服务分开（`account/service-storage.ts`）：官方服务 `herdbeat`，其他服务 `herdbeat_<scheme>_<host>[_<port>]`。是凭据；退出登录时 expoClient 清掉。
+- `sigo.push-registration.<sha256({"service","environmentId"} JSON)>` -> 该电脑的推送登记 UUID。
+- `sigo.push-key.<registration>` -> 推送 AES-256 密钥。
+- `sigo.push-computer.<registration>` -> 登记时的电脑 `{"service":<服务 origin>,"environmentId":…}`；点开提醒时据此经中继连回。
+- `sigo.last-terminal-link` -> 最近打开的终端链接（`sigo://remote?…`），不是秘密但同库保存。
+- `sigo.service` -> 用户在登录页选的自定义服务 origin（`account/service-choice.ts`）。切回官方时删除；读回值按 `readRelayOrigin` 校验，不合法时回到官方服务。不是秘密。
+- `<前缀>_cookie`、`<前缀>_session_data` -> expoClient 保存的账号会话 cookie 与缓存（`account/account-client.ts`）。前缀按服务分开（`account/service-storage.ts`）：官方服务 `sigo`，其他服务 `sigo_<scheme>_<host>[_<port>]`。是凭据；退出登录时 expoClient 清掉。
 
 ## 移动端设备钥
 
-原生模块 `HerdbeatDeviceKey`（`apps/mobile/modules/device-key`）。别名 = `herdbeat.device.<sha256(作用域)>`，作用域为 `relay:<服务 origin>|<环境 id>`（每台电脑一把），与旧 SecureStore 键同名。
+原生模块 `SigoDeviceKey`（`apps/mobile/modules/device-key`）。别名 = `sigo.device.<sha256(作用域)>`，作用域为 `relay:<服务 origin>|<环境 id>`（每台电脑一把）。
 
 - iOS：`kSecClassKey`，`kSecAttrApplicationTag` = 别名，`kSecAttrTokenIDSecureEnclave`，访问控制 `WhenUnlockedThisDeviceOnly` + `privateKeyUsage`。钥串只存 Secure Enclave 包裹的引用，私钥不可导出。只有模拟器回退为钥串里的软件钥（`simulatorKeychain`），真机拿不到 Secure Enclave 直接失败。
 - Android：`AndroidKeyStore` 别名，`PURPOSE_SIGN`、`secp256r1`、`SHA-256`；设备声明 StrongBox 时优先 StrongBox，分配失败退回 TEE。
@@ -166,7 +165,7 @@ Cookie（跨会话保留）：
 
 ## 外部与不覆盖
 
-- **herdr-core**：终端、status、turn、父子关系、屏幕字节、转录和 `herdr-app` 布局文档都归 core。Herdbeat 只经协议读写；`contexts/layout` 的 schema 是访问契约，不是本地表。
+- **herdr-core**：终端、status、turn、父子关系、屏幕字节、转录和 `herdr-app` 布局文档都归 core。Sigo 只经协议读写；`contexts/layout` 的 schema 是访问契约，不是本地表。
 - **未实现的云侧模型**：领域模型中的云端 `PresenceSnapshot` 与 `Delivery` 仍是目标，当前没有对应表或迁移，不要按领域模型补写。本文件的 `deliveries` 是 Companion 本地投递记录，不是那个云端聚合。
 - **其他后端**：除云端 D1 外，仓库没有 Postgres、Redis、对象存储或消息队列。
 - **配置与外部服务**：`BETTER_AUTH_SECRET`、OAuth 凭据、Expo/APNs/FCM、Electron/Chromium profile、OS 缓存都不在数据字典内。
@@ -175,7 +174,7 @@ Cookie（跨会话保留）：
 
 ## 验证方法
 
-结构以真实实例为准。下面的命令只写临时目录，不读写 `~/.herdbeat`：
+结构以真实实例为准。下面的命令只写临时目录，不读写 `~/.sigo`：
 
 ```sh
 pnpm build
@@ -200,7 +199,7 @@ rm -rf "$STATE"
 
 核对 `PRAGMA table_info`、`PRAGMA foreign_key_list`、`PRAGMA index_list` 与上文字段、外键、唯一约束一致。语义要读实际写路径，不能只看列名；例如 `notifications.sqlite` 的 `handled_at` 只有在 `run` 核对 core inbox 后才写。
 
-云端 D1 用 Miniflare 验证：`pnpm --filter @herdbeat/relay-worker test` 把 `apps/relay/migrations/` 套到全新 D1 上跑写路径；结构以 `wrangler d1 migrations apply DB --local --persist-to <临时目录>` 后的 `.schema` 为准。
+云端 D1 用 Miniflare 验证：`pnpm --filter @sigo/relay-worker test` 把 `apps/relay/migrations/` 套到全新 D1 上跑写路径；结构以 `wrangler d1 migrations apply DB --local --persist-to <临时目录>` 后的 `.schema` 为准。
 
 ## 更新触发
 
@@ -220,7 +219,7 @@ rm -rf "$STATE"
 
 - **规模**：3 个 SQLite 文件、7 张表、26 列、6 个唯一索引；中继是 1 个 KV 前缀。人工清单可以在一屏内读完。
 - **没有可提取的迁移源**：DDL 内联在 4 个 TypeScript 文件的构造函数里，没有 migration 目录、`user_version` 或 schema 版本表。生成器只能解析模板字符串，或 import 模块触发建库副作用；两者都比结构本身更难维护。
-- **变化慢**：截至复核时只有 3 次建表提交（HERD-3 的 access/environment、HERD-11 的 relay identity 与中继 KV、HERD-12 的 notifications）；HERD-5 只改了撤销与会话写路径，没有改 DDL。为这个频率维护提取器、渲染器和一致性门不划算。
+- **变化慢**：截至复核时只有 3 次建表提交（SIGO-3 的 access/environment、SIGO-11 的 relay identity 与中继 KV、SIGO-12 的 notifications）；SIGO-5 只改了撤销与会话写路径，没有改 DDL。为这个频率维护提取器、渲染器和一致性门不划算。
 - **自动生成不解决主要问题**：价值在「谁写、何时删、密钥在哪、明文还是密文」；这些只能读写路径和测试。生成器仍要人工注解，还会多一份需要守门的产物。
 - **守门成本**：要防字典落后，就得接入 `pnpm check` 或 CI；当前 `pnpm check` 的 lint、类型、构建和 Playwright 都不检查列清单。与其新增一个只为 26 列服务的门，不如在改动 DDL 的提交里按「更新触发」复核，并用真实实例输出作证据。
 

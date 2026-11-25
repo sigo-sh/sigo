@@ -13,7 +13,7 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 import { installTunnelProbe, pageAccessSession } from "./tunnel-probe.ts";
 
 // 浏览器工作台的观察、接管与布局：所有浏览器都经账号与中继打开电脑（与线上同一路径），
-// 环境是 `herdbeat login` 挂到账号的真实 Companion + 隔离 core。
+// 环境是 `sigo login` 挂到账号的真实 Companion + 隔离 core。
 
 /** 以账号所有者打开这台电脑，等目录出现。 */
 async function openComputer(linked: LinkedEnvironment, page: Page, href = linked.remoteHref) {
@@ -780,7 +780,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
   browser,
 }) => {
   test.setTimeout(90_000);
-  const root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "herdbeat-relay-"));
+  const root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "sigo-relay-"));
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let linked: LinkedEnvironment | undefined;
   const other = await browser.newContext();
@@ -788,7 +788,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
 
   try {
     core = await startCore(join(root, "core"), "relay-probe");
-    // 环境经 `herdbeat login` 挂到账号；Companion 凭环境密钥应答中继挑战，没有任何共享密钥。
+    // 环境经 `sigo login` 挂到账号；Companion 凭环境密钥应答中继挑战，没有任何共享密钥。
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const { site, owner: account } = linked;
     const { service } = site;
@@ -885,9 +885,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     // 中继只见密文：终端字节、AccessSession 都不以明文出现在浏览器与中继之间的帧里。
     const accessSession = await page.evaluate(
       () =>
-        Object.entries(sessionStorage).find(([key]) =>
-          key.startsWith("herdbeat-relay-session:"),
-        )?.[1],
+        Object.entries(sessionStorage).find(([key]) => key.startsWith("sigo-relay-session:"))?.[1],
     );
     expect(accessSession).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(relayFrames.length).toBeGreaterThan(0);

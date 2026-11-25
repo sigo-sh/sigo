@@ -30,7 +30,7 @@ async function identifier(token: string) {
 /** better-auth 插件：`issue`（要会话）、`redeem`（凭凭据）、`cancel`（要会话）。 */
 export function addDeviceLogin(): BetterAuthPlugin {
   return {
-    id: "herdbeat-add-device-login",
+    id: "sigo-add-device-login",
     endpoints: {
       issueAddDeviceLogin: createAuthEndpoint(
         `${ADD_DEVICE_LOGIN_PATH}/issue`,

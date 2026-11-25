@@ -1,4 +1,4 @@
-import { readAddDeviceLink, type AddDeviceCode } from "@herdbeat/access/contract";
+import { readAddDeviceLink, type AddDeviceCode } from "@sigo/access/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLastNotificationResponse } from "expo-notifications";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
@@ -100,7 +100,7 @@ function TerminalScreen({
   );
 }
 
-const LAST_TERMINAL_LINK = "herdbeat.last-terminal-link";
+const LAST_TERMINAL_LINK = "sigo.last-terminal-link";
 
 function MobileScreen() {
   const { width, height } = useWindowDimensions();
@@ -200,7 +200,7 @@ function MobileScreen() {
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
         {(!link || inbox || width <= height || !keyboardVisible) && (
           <Header
-            title={inbox ? "待处理事项" : (link?.reference.address ?? "Herdbeat")}
+            title={inbox ? "待处理事项" : (link?.reference.address ?? "Sigo")}
             {...(inbox
               ? {
                   left: (
@@ -294,7 +294,7 @@ function MobileScreen() {
                     accessibilityRole="header"
                     style={[styles.heading, { color: colors.foreground }]}
                   >
-                    连接 Herdbeat 服务
+                    连接 Sigo 服务
                   </Text>
                   <ServiceForm onChoose={serviceChoice.choose} />
                 </Card>
@@ -310,7 +310,7 @@ function MobileScreen() {
 /** 服务端状态（我的电脑、打开电脑、批准请求）的缓存，与 Web 一样用 React Query。 */
 const queryClient = new QueryClient();
 
-export function Herdbeat() {
+export function Sigo() {
   const fontsReady = useAppFonts();
   if (!fontsReady) return null;
   return (

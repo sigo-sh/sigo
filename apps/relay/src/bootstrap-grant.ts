@@ -3,7 +3,7 @@ import {
   WebCors,
   type AccountService,
   type AccountServiceConfig,
-} from "@herdbeat/accounts/server";
+} from "@sigo/accounts/server";
 import {
   BOOTSTRAP_GRANT_LIFETIME_SECONDS,
   BOOTSTRAP_GRANT_TYPE,
@@ -11,8 +11,8 @@ import {
   deviceKeyThumbprintInput,
   type BootstrapGrantError,
   type DeviceKey,
-} from "@herdbeat/relay/contract";
-import { isEnvironmentLinked } from "@herdbeat/relay/server";
+} from "@sigo/relay/contract";
+import { isEnvironmentLinked } from "@sigo/relay/server";
 
 import type { Database } from "./database.ts";
 

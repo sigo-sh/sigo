@@ -4,7 +4,7 @@ status: accepted
 
 # 云端数据统一用 Drizzle + D1
 
-云侧 context（accounts、relay，以及后来上云的 notifications）共用一个 D1 库 `herdbeat`。schema 和迁移统一用 Drizzle 管理，better-auth 也通过 `drizzleAdapter` 接入，不用它内置的 Kysely D1 方言和 `getMigrations`。这样整个库只有一套 schema 语言、一条迁移历史和一个漂移检查门。自建部署也走同一条 wrangler 路径，不需要在 Worker 里另开迁移端点。
+云侧 context（accounts、relay，以及后来上云的 notifications）共用一个 D1 库 `sigo`。schema 和迁移统一用 Drizzle 管理，better-auth 也通过 `drizzleAdapter` 接入，不用它内置的 Kysely D1 方言和 `getMigrations`。这样整个库只有一套 schema 语言、一条迁移历史和一个漂移检查门。自建部署也走同一条 wrangler 路径，不需要在 Worker 里另开迁移端点。
 
 ## 决定
 

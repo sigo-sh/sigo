@@ -1,4 +1,4 @@
-import type { TerminalReference } from "@herdbeat/terminals/contract";
+import type { TerminalReference } from "@sigo/terminals/contract";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 

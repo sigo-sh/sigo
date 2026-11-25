@@ -1,4 +1,4 @@
-import type { AccessPolicy, PendingApproval } from "@herdbeat/access/contract";
+import type { AccessPolicy, PendingApproval } from "@sigo/access/contract";
 
 import { DeviceIcon, KIND_LABELS } from "./device-views.tsx";
 import type { WaitingApproval } from "./remote-access.ts";
@@ -201,7 +201,7 @@ export function WaitingForApproval({
       <ol className="m-0 flex list-none flex-col gap-2 p-0 text-[13px]">
         <li className="flex gap-2">
           <span className="text-muted-foreground">1</span>
-          <span>电脑上 Herdbeat 会弹出「{deviceName} 请求访问」</span>
+          <span>电脑上 Sigo 会弹出「{deviceName} 请求访问」</span>
         </li>
         <li className="flex gap-2">
           <span className="text-muted-foreground">2</span>

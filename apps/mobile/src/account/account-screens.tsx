@@ -1,5 +1,5 @@
-import type { AccountProvider } from "@herdbeat/accounts/contract";
-import type { AccountEnvironments } from "@herdbeat/relay/contract";
+import type { AccountProvider } from "@sigo/accounts/contract";
+import type { AccountEnvironments } from "@sigo/relay/contract";
 import { useQuery } from "@tanstack/react-query";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { useEffect, useEffectEvent } from "react";
@@ -169,18 +169,16 @@ function useComputers(service: URL, onExpired: () => void) {
 function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: () => void }) {
   const colors = useThemeColors();
   const { copy, isCopied } = useCopy();
-  const copied = isCopied("herdbeat login");
+  const copied = isCopied("sigo login");
   return (
     <View style={styles.empty} testID="no-computer">
       <IconHero icon="laptop-outline" tone="info" size="lg" title="还没有电脑" className="px-3">
-        在电脑上装 Herdbeat，用 {name} 登录。{"\n"}电脑上线后会自动出现在这里。
+        在电脑上装 Sigo，用 {name} 登录。{"\n"}电脑上线后会自动出现在这里。
       </IconHero>
       <SettingsGroup footer={`命令行登录会显示一个短码，在这台${PHONE_NAME}上确认即可。`}>
         <SettingsRow
           label="服务器没有图形界面"
-          sub={
-            <Text style={[styles.command, { color: colors.mutedForeground }]}>herdbeat login</Text>
-          }
+          sub={<Text style={[styles.command, { color: colors.mutedForeground }]}>sigo login</Text>}
           leading={<RowIcon name="terminal-outline" />}
           control={
             <Button
@@ -188,7 +186,7 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
               variant="ghost"
               leftIcon={copied ? "checkmark" : "copy-outline"}
               accessibilityLabel="复制命令"
-              onPress={() => copy("herdbeat login")}
+              onPress={() => copy("sigo login")}
             >
               {copied ? "已复制" : "复制"}
             </Button>
@@ -234,7 +232,7 @@ export function ComputersScreen({
   name: string;
   email: string;
   onOpen: (computer: Computer) => void;
-  /** 在手机上确认 `herdbeat login` 的短码。 */
+  /** 在手机上确认 `sigo login` 的短码。 */
   onConfirmDevice: () => void;
   onSignOut: () => void;
   onDelete: () => Promise<void>;
@@ -248,7 +246,7 @@ export function ComputersScreen({
           <SettingsRow label={name} sub={`${email} · ${service.host}`} />
           <SettingsRow
             label="确认电脑登录"
-            sub="输入 herdbeat login 显示的短码"
+            sub="输入 sigo login 显示的短码"
             chevron
             accessibilityRole="button"
             onPress={onConfirmDevice}
@@ -278,7 +276,7 @@ export function ComputersScreen({
         </>
       )}
       {computers && computers.environments.length > 0 && (
-        <SettingsGroup caption="我的电脑" footer="在电脑上装 Herdbeat 并登录同一账号即可添加。">
+        <SettingsGroup caption="我的电脑" footer="在电脑上装 Sigo 并登录同一账号即可添加。">
           {computers.environments.map((computer) => (
             <SettingsRow
               key={computer.id}

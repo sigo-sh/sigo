@@ -11,7 +11,7 @@ export function accessSessionCookie(origin: URL): {
   const secure = origin.protocol === "https:";
   // Cookie 作用域不含端口。同一主机上的不同环境使用不同名称。
   const originId = createHash("sha256").update(origin.origin).digest("hex").slice(0, 24);
-  const name = `${secure ? "__Host-" : ""}herdbeat_session_${originId}`;
+  const name = `${secure ? "__Host-" : ""}sigo_session_${originId}`;
 
   function read(header: string | undefined): string | undefined {
     return header

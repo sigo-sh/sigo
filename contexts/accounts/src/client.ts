@@ -5,7 +5,7 @@ import {
   bootstrapGrantResponseSchema,
   type AccountEnvironments,
   type DeviceKey,
-} from "@herdbeat/relay/contract";
+} from "@sigo/relay/contract";
 
 import {
   ACCOUNT_AUTH_PATH,
@@ -92,7 +92,7 @@ export class AccountApi {
   }
 
   /**
-   * 读 `/.well-known/herdbeat` 判断服务能否用。网络失败（含 CORS、重定向、超时）都算连不上；
+   * 读 `/.well-known/sigo` 判断服务能否用。网络失败（含 CORS、重定向、超时）都算连不上；
    * 调用方取消时照常抛出。
    */
   async probe(signal?: AbortSignal): Promise<ServiceProbe> {
@@ -103,7 +103,7 @@ export class AccountApi {
       if (signal?.aborted) throw error;
       return { ok: false, reason: "unreachable" };
     }
-    if (!response.ok) return { ok: false, reason: "not_herdbeat" };
+    if (!response.ok) return { ok: false, reason: "not_sigo" };
     const body: unknown = await response.json().catch(() => undefined);
     return checkServiceMetadata(this.service, body, this.#options.webOrigin);
   }
@@ -164,7 +164,7 @@ export class AccountApi {
     return bootstrapGrantResponseSchema.parse(await response.json()).grant;
   }
 
-  /** `herdbeat login` 短码的当前状态；读取即把短码认领到当前账号。短码过期或无效时返回 undefined。 */
+  /** `sigo login` 短码的当前状态；读取即把短码认领到当前账号。短码过期或无效时返回 undefined。 */
   async readDeviceReview(
     userCode: string,
     signal?: AbortSignal,

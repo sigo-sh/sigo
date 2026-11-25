@@ -89,7 +89,7 @@ export type TrustedDevice = z.infer<typeof trustedDeviceSchema>;
 /**
  * AccessPolicy：环境的新设备策略。`trust` 让账号代签 grant 的新设备直接受信（「新设备已连接」）；
  * `approve` 即「新设备需批准」，新设备先进入 PendingApproval，核对码一致后由本机或受信设备批准。
- * 只存在环境里，只能在本机（`herdbeat devices approval`）或受信设备（`/api/policy`）上修改。
+ * 只存在环境里，只能在本机（`sigo devices approval`）或受信设备（`/api/policy`）上修改。
  */
 export const accessPolicySchema: z.ZodEnum<{ trust: "trust"; approve: "approve" }> = z.enum([
   "trust",

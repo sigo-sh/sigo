@@ -2,7 +2,7 @@
 // 流水线状态 CLI。状态文件是唯一事实源，放在 git common dir 下，所有 worktree 共用：
 //   <git common dir>/ticket-pipeline/<PARENT>.json
 //
-//   node state.mjs plan  <PARENT> [--resolved HERD-N]...  从 tracker 规划并建立/刷新状态
+//   node state.mjs plan  <PARENT> [--resolved SIGO-N]...  从 tracker 规划并建立/刷新状态
 //   node state.mjs show  <PARENT>                          打印状态表
 //   node state.mjs next  <PARENT>                          刷新 tracker 后列出各线下一张可开工的票
 //   node state.mjs set   <PARENT> <ID> key=value...        写 status/line/model/session/commit/note
@@ -19,7 +19,7 @@ import { readChildren } from "./tracker.mjs";
 
 const USAGE =
   "用法: node state.mjs <plan|show|next|set|ready> <PARENT> [...]\n" +
-  "  plan <PARENT> [--resolved HERD-N]...\n  show <PARENT>\n  next <PARENT>\n" +
+  "  plan <PARENT> [--resolved SIGO-N]...\n  show <PARENT>\n  next <PARENT>\n" +
   "  set <PARENT> <ID> key=value...\n  ready <PARENT> <ID>\n";
 
 function git(args) {

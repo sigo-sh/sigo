@@ -1,4 +1,4 @@
-import type { DeviceKind, TrustedDevice, TrustedDevices } from "@herdbeat/access/contract";
+import type { DeviceKind, TrustedDevice, TrustedDevices } from "@sigo/access/contract";
 
 import { LaptopIcon } from "./account-chrome.tsx";
 import { Alert, AlertDescription, Button, cn } from "./ui/index.ts";

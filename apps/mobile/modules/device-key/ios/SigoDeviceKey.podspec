@@ -1,11 +1,11 @@
 Pod::Spec.new do |s|
-  s.name           = 'HerdbeatDeviceKey'
+  s.name           = 'SigoDeviceKey'
   s.version        = '0.1.0'
-  s.summary        = 'Herdbeat 设备钥：Secure Enclave 中的不可导出 P-256 签名钥'
+  s.summary        = 'Sigo 设备钥：Secure Enclave 中的不可导出 P-256 签名钥'
   s.description    = s.summary
   s.license        = 'UNLICENSED'
-  s.author         = 'Herdbeat'
-  s.homepage       = 'https://herdbeat.sigla.pro'
+  s.author         = 'Sigo'
+  s.homepage       = 'https://sigo.sh'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
   s.source         = { git: '' }

@@ -12,7 +12,7 @@ import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_TYPE_RAMP, RADIUS } from "./rules.
  * - `shape.generated.ts` / `motion.generated.ts` / `typeRamp.generated.ts`：RN style 需要的数值。
  *
  * 与 Berth 的生成器相比，这里不投影交易涨跌、预测结果、屏型 / 层级和配色偏好：
- * Herdbeat 只有一套通用语义槽，移动端跟随 dark / light 两档。
+ * Sigo 只有一套通用语义槽，移动端跟随 dark / light 两档。
  */
 import type { ColorToken } from "./semantic.ts";
 import { COLOR_TOKENS } from "./semantic.ts";

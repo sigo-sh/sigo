@@ -1,6 +1,6 @@
 # Domain Docs
 
-工程 skill 探索代码前怎样读 Herdbeat 的领域文档。布局：**单 context**。
+工程 skill 探索代码前怎样读 Sigo 的领域文档。布局：**单 context**。
 
 ## 探索前先读
 

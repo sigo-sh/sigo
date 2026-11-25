@@ -17,9 +17,9 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// Seam 2：真实 Companion（`herdbeat login` 挂到账号）+ 隔离 core（HERDBEAT_TEST_HC 时为真实 core，否则协议夹具）
+// Seam 2：真实 Companion（`sigo login` 挂到账号）+ 隔离 core（SIGO_TEST_HC 时为真实 core，否则协议夹具）
 // + 本地 Worker。新设备经账号代签的 grant 接入后，环境本机与受信的 Web 都看到「新设备已连接」；
-// 「不是我，撤销」和 `herdbeat devices revoke` 都让该设备的会话立即断开，并删除它的推送登记。
+// 「不是我，撤销」和 `sigo devices revoke` 都让该设备的会话立即断开，并删除它的推送登记。
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(90_000);
@@ -81,10 +81,10 @@ test.beforeAll(async ({ browser }) => {
   env = {
     ...process.env,
     HOME: root,
-    HERDBEAT_STATE_DIR: join(root, "state"),
-    HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
+    SIGO_STATE_DIR: join(root, "state"),
+    SIGO_SERVICE_ORIGIN: site.service.origin.origin,
   };
-  delete env.HERDBEAT_RELAY_ORIGIN;
+  delete env.SIGO_RELAY_ORIGIN;
   trusted = await browser.newPage();
   await signInAs(trusted, site.service, owner.sessionToken);
   const login = runLogin(env);
@@ -93,7 +93,7 @@ test.beforeAll(async ({ browser }) => {
   const linked = await login.exit;
   expect(linked.code, linked.output).toBe(0);
 
-  companion = runCompanion({ ...env, HC_SOCKET: core.socketPath, HERDBEAT_PORT: "0" });
+  companion = runCompanion({ ...env, HC_SOCKET: core.socketPath, SIGO_PORT: "0" });
   await companion.origin;
   let environment: { id: string; publicKey: string } | undefined;
   await expect(async () => {
@@ -195,7 +195,7 @@ test("「是我」收起提示；设备列表显示名称、类型、添加方�
   await trusted.getByRole("link", { name: "全部终端" }).click();
 });
 
-test("herdbeat devices 列出设备、确认与撤销；撤销后浏览器的终端流立即断开", async ({ browser }) => {
+test("sigo devices 列出设备、确认与撤销；撤销后浏览器的终端流立即断开", async ({ browser }) => {
   const context = await browser.newContext();
   try {
     const other = await context.newPage();

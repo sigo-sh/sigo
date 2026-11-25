@@ -1,4 +1,4 @@
-import { readServiceAddress } from "@herdbeat/relay/contract";
+import { readServiceAddress } from "@sigo/relay/contract";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -8,7 +8,7 @@ import { accountApi } from "./account-api.ts";
 import { isOfficial, officialService } from "./service-choice.ts";
 import type { ServiceProblem } from "./use-account.ts";
 
-// IOSStateEmpty 画板底部的「服务器 · 官方」：点开填自建服务地址，读 `/.well-known/herdbeat` 校验通过才切换；
+// IOSStateEmpty 画板底部的「服务器 · 官方」：点开填自建服务地址，读 `/.well-known/sigo` 校验通过才切换；
 // 不通过时留在原服务并说明原因。
 
 type ChoiceProblem = ServiceProblem | { ok: false; reason: "invalid_address" };
@@ -20,12 +20,12 @@ export function serviceProblemText(problem: ChoiceProblem): string {
       return "服务地址要用 https:// 开头，不带路径。";
     case "unreachable":
       return "连不上这个地址，请检查地址和网络。";
-    case "not_herdbeat":
-      return "这个地址不是 Herdbeat 服务。";
+    case "not_sigo":
+      return "这个地址不是 Sigo 服务。";
     case "unsupported_version":
       return "这台服务器的版本比 App 新，请更新 App 后重试。";
     case "origin_mismatch":
-      return `这台服务器声明的地址是 ${new URL(problem.declared).host}，与填写的不一致。请检查它的 HERDBEAT_SERVICE_ORIGIN。`;
+      return `这台服务器声明的地址是 ${new URL(problem.declared).host}，与填写的不一致。请检查它的 SIGO_SERVICE_ORIGIN。`;
     case "web_not_allowed":
       // App 不检查 Web origin，不会出现；留着让判别联合完整。
       return "这台服务器不允许从这里登录。";

@@ -1,5 +1,5 @@
 // 分段控件 —— 互斥切换用（时间区间、订单类型、表单形态）。
-// iOS / Android 共用同一 JS 自绘件：选中态填充 + 分段等宽；平台原生 SwiftUI 分段归 HERD-20。
+// iOS / Android 共用同一 JS 自绘件：选中态填充 + 分段等宽；平台原生 SwiftUI 分段归 SIGO-20。
 // 读屏语义默认 `radio`（容器 radiogroup、状态 checked）；切整块内容时传 `tab`。
 import { Pressable, Text, View } from "react-native";
 

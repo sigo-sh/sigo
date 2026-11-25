@@ -4,7 +4,7 @@ import {
   observeCore,
   openActiveCore,
   readCoreDirectory,
-} from "@herdbeat/hc-rpc";
+} from "@sigo/hc-rpc";
 
 /** PTY 尺寸，直接沿用 hc-rpc 的线上形状。 */
 export type CoreGrid = Grid;

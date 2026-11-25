@@ -9,7 +9,7 @@
  * 重量级 `motion`**——逼消费方用 `m`，配合 app 根一次性 `<LazyMotion features={domAnimation}>`
  * 把动画特性懒加载。需要 layout 动画时再按需引 `domMax`。
  *
- * 动效 token 从 `@herdbeat/design-tokens` 推导，调用点不写 `duration: 0.2` 这类字面量。
+ * 动效 token 从 `@sigo/design-tokens` 推导，调用点不写 `duration: 0.2` 这类字面量。
  */
 export {
   m,

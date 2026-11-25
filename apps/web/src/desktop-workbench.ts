@@ -5,9 +5,9 @@ import {
   ticketStatusSchema,
   trustedDeviceSchema,
   type AccessPolicy,
-} from "@herdbeat/access/contract";
-import { accountProviderSchema } from "@herdbeat/accounts/contract";
-import { accountEnvironmentsSchema } from "@herdbeat/relay/contract";
+} from "@sigo/access/contract";
+import { accountProviderSchema } from "@sigo/accounts/contract";
+import { accountEnvironmentsSchema } from "@sigo/relay/contract";
 import { z } from "zod";
 
 /** 「账号与设备」页上的本机设备操作；由主进程转给本机 Companion 执行。 */

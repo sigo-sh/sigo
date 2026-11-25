@@ -1,4 +1,4 @@
-import { MAX_TERMINAL_INPUT_BYTES } from "@herdbeat/terminals/contract";
+import { MAX_TERMINAL_INPUT_BYTES } from "@sigo/terminals/contract";
 import { useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { Button, Label, Textarea } from "./ui/index.ts";

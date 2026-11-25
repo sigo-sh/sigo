@@ -1,4 +1,4 @@
-import type { DeviceKey } from "@herdbeat/relay/contract";
+import type { DeviceKey } from "@sigo/relay/contract";
 
 // 手机到环境的连接：经中继打开账号下的电脑（端到端加密隧道）。
 // 上层的环境 API（证明、观察、接管）只认这个接口，不关心字节走哪条路。

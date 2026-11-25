@@ -1,8 +1,8 @@
-import type { DeviceKind, PendingApproval, TrustedDevice } from "@herdbeat/access/contract";
-import { Access, MIN_DEVICE_PREFIX, type NewDevice } from "@herdbeat/access/server";
-import { PUSH_REGISTRATION_CASCADE } from "@herdbeat/notifications/server";
+import type { DeviceKind, PendingApproval, TrustedDevice } from "@sigo/access/contract";
+import { Access, MIN_DEVICE_PREFIX, type NewDevice } from "@sigo/access/server";
+import { PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 
-// `herdbeat devices`：环境本机查看能访问这台电脑的设备，对「新设备已连接」选「是我」或撤销，
+// `sigo devices`：环境本机查看能访问这台电脑的设备，对「新设备已连接」选「是我」或撤销，
 // 核对码一致后批准或拒绝新设备的访问请求，开关「新设备需批准」，以及解除误撤销或误拒绝。
 // 本机持有状态目录即为所有者，不需要设备证明；撤销、批准与 Web 上的同一事务语义，撤销时删除推送登记。
 
@@ -14,7 +14,7 @@ const KIND_LABELS: Record<DeviceKind, string> = {
 };
 const SHORT_ID = 12;
 const USAGE =
-  "用法：herdbeat devices [confirm <设备> | revoke <设备> | restore <设备> | approve <设备> | deny <设备> | approval on|off]";
+  "用法：sigo devices [confirm <设备> | revoke <设备> | restore <设备> | approve <设备> | deny <设备> | approval on|off]";
 
 function kindLabel(kind: DeviceKind | null) {
   return kind ? KIND_LABELS[kind] : "设备";
@@ -63,7 +63,7 @@ export function approvalRequestNotice(request: PendingApproval): string {
   const name = request.name ? `${request.name}（${kindLabel(request.kind)}）` : "一台未命名设备";
   return [
     `${name}请求访问这台电脑，核对码 ${request.code}（10 分钟内有效）。`,
-    `和设备上显示的码一致就运行 herdbeat devices approve ${short}；不是你运行 herdbeat devices deny ${short}。`,
+    `和设备上显示的码一致就运行 sigo devices approve ${short}；不是你运行 sigo devices deny ${short}。`,
   ].join("\n");
 }
 
@@ -73,7 +73,7 @@ export function newDeviceNotice({ id, label }: NewDevice): string {
   const name = label ? `${label.name}（${kindLabel(label.kind)}）` : "一台未命名设备";
   return [
     `新设备已连接：${name}刚通过你的账号连上这台电脑。`,
-    `是你就运行 herdbeat devices confirm ${short}；不是你运行 herdbeat devices revoke ${short} 立即撤销。`,
+    `是你就运行 sigo devices confirm ${short}；不是你运行 sigo devices revoke ${short} 立即撤销。`,
   ].join("\n");
 }
 
@@ -81,7 +81,7 @@ function list(access: Access): number {
   const now = Date.now();
   const policy = access.policy();
   console.log(
-    `新设备需批准：${policy === "approve" ? "开启" : "关闭"}（herdbeat devices approval on|off）`,
+    `新设备需批准：${policy === "approve" ? "开启" : "关闭"}（sigo devices approval on|off）`,
   );
   const requests = access.pendingApprovals();
   if (requests.length) {
@@ -98,7 +98,7 @@ function list(access: Access): number {
   const revoked = access.revokedDevices();
   if (revoked.length) {
     console.log(
-      `已撤销或拒绝（${revoked.length} 台），账号不能让它们再接入；误操作时运行 herdbeat devices restore <设备>：`,
+      `已撤销或拒绝（${revoked.length} 台），账号不能让它们再接入；误操作时运行 sigo devices restore <设备>：`,
     );
     for (const { id, revokedAt } of revoked)
       console.log(`  ${id.slice(0, SHORT_ID)}  ${day(revokedAt)}撤销`);
@@ -115,7 +115,7 @@ function restore(access: Access, target: string): number {
   }
   if (match === "not_found") {
     console.error(
-      `没有找到撤销过的设备 ${target}（至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 herdbeat devices 查看。`,
+      `没有找到撤销过的设备 ${target}（至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 sigo devices 查看。`,
     );
     return 1;
   }
@@ -150,7 +150,7 @@ function decide(access: Access, action: "approve" | "deny", target: string): num
   }
   if (match === "not_found") {
     console.error(
-      `没有找到等待批准的设备 ${target}（请求可能已过期或已处理，至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 herdbeat devices 查看。`,
+      `没有找到等待批准的设备 ${target}（请求可能已过期或已处理，至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 sigo devices 查看。`,
     );
     return 1;
   }
@@ -169,7 +169,7 @@ function decide(access: Access, action: "approve" | "deny", target: string): num
   return 0;
 }
 
-/** 执行 `herdbeat devices …`，返回进程退出码。 */
+/** 执行 `sigo devices …`，返回进程退出码。 */
 export function runDevicesCommand(stateDirectory: string, args: readonly string[]): number {
   const [action, target, ...rest] = args;
   const access = new Access(stateDirectory, undefined, [PUSH_REGISTRATION_CASCADE]);
@@ -198,7 +198,7 @@ function confirmOrRevoke(access: Access, action: "confirm" | "revoke", target: s
   }
   if (match === "not_found") {
     console.error(
-      `没有找到设备 ${target}（至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 herdbeat devices 查看。`,
+      `没有找到设备 ${target}（至少输入 ${MIN_DEVICE_PREFIX} 位）。运行 sigo devices 查看。`,
     );
     return 1;
   }
@@ -212,7 +212,7 @@ function confirmOrRevoke(access: Access, action: "confirm" | "revoke", target: s
   // 同一事务删会话、设备与推送登记。
   access.revokeLocalDevice(device.id);
   console.log(
-    `已撤销 ${name}：它在这台电脑上的会话已断开，账号也不能再让它重新接入（误撤销时运行 herdbeat devices restore 解除）。`,
+    `已撤销 ${name}：它在这台电脑上的会话已断开，账号也不能再让它重新接入（误撤销时运行 sigo devices restore 解除）。`,
   );
   return 0;
 }

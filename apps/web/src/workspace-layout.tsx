@@ -1,5 +1,5 @@
-import { layoutIds, type LayoutIntent, type LayoutNode } from "@herdbeat/layout/contract";
-import type { TerminalDirectory } from "@herdbeat/terminals/contract";
+import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
+import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { useState, type FormEvent, type ReactNode, type SetStateAction } from "react";
 
 import { useLayout } from "./layout-api.ts";
@@ -262,7 +262,7 @@ function CoreLayout({
                 };
                 const address = node.type === "block" ? node.content?.terminal : undefined;
                 const entry = core.terminals.find((item) => item.address === address);
-                const viewportKey = `herdbeat:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
+                const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
                 return (
                   <div className="layout-pane">
                     <div className="pane-actions">

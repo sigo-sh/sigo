@@ -8,7 +8,7 @@ import { createTestAccount } from "../../apps/relay/test/accounts.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runLogin } from "./companion-fixture.ts";
 
-// 真实 Companion：`herdbeat login` 挂到账号后，守护进程用环境密钥接入本地 Worker 的 EnvironmentRelay，
+// 真实 Companion：`sigo login` 挂到账号后，守护进程用环境密钥接入本地 Worker 的 EnvironmentRelay，
 // 不配置任何共享密钥。「我的电脑」显示在线和延迟；停掉 Companion 显示离线；中继重启后 Companion 自动重连。
 
 let site: AccountSite | undefined;
@@ -40,11 +40,11 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: root,
-    HERDBEAT_STATE_DIR: join(root, "state"),
-    HERDBEAT_SERVICE_ORIGIN: service.origin.origin,
+    SIGO_STATE_DIR: join(root, "state"),
+    SIGO_SERVICE_ORIGIN: service.origin.origin,
   };
   // 确保不会走旧的显式中继配置。
-  delete env.HERDBEAT_RELAY_ORIGIN;
+  delete env.SIGO_RELAY_ORIGIN;
 
   login = runLogin(env);
   await page.goto((await login.verification).href);
@@ -60,7 +60,7 @@ test("挂到账号的电脑用环境密钥连中继：在线带延迟、停掉�
   companion = runCompanion({
     ...env,
     HC_SOCKET: join(root, "missing-core.sock"),
-    HERDBEAT_PORT: "0",
+    SIGO_PORT: "0",
   });
   await companion.origin;
   await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });

@@ -1,4 +1,4 @@
-import { isRelayId, readRelayOrigin } from "@herdbeat/relay/contract";
+import { isRelayId, readRelayOrigin } from "@sigo/relay/contract";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
 

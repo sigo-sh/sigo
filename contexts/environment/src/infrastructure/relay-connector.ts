@@ -1,14 +1,14 @@
 import { request, type IncomingMessage } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { accessSessionCookie } from "@herdbeat/access/server";
+import { accessSessionCookie } from "@sigo/access/server";
 import {
   joinBytes,
   MAX_RESPONSE_CHUNK,
   openCompanionChannel,
   TunnelSocket,
   waitForTunnel,
-} from "@herdbeat/relay-tunnel";
+} from "@sigo/relay-tunnel";
 import {
   companionChallengeMessage,
   isRelayId,
@@ -27,7 +27,7 @@ import {
   type TunnelResponseHead,
   TUNNEL_HEARTBEAT_MS,
   TUNNEL_TIMEOUT_MS,
-} from "@herdbeat/relay/contract";
+} from "@sigo/relay/contract";
 
 interface Options {
   relay: URL;

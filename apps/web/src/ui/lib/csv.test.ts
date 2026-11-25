@@ -13,7 +13,7 @@ describe("downloadCsv", () => {
     vi.useFakeTimers();
     const createObjectURL = vi.fn((blob: Blob) => {
       expect(blob.type).toBe("text/csv;charset=utf-8");
-      return "blob:herdbeat";
+      return "blob:sigo";
     });
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
@@ -32,6 +32,6 @@ describe("downloadCsv", () => {
     expect(revokeObjectURL).not.toHaveBeenCalled();
 
     vi.runAllTimers();
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:herdbeat");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:sigo");
   });
 });

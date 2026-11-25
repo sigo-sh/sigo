@@ -5,7 +5,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 /**
- * 转 EIP-55 checksum 形态。非 0x + 40 位 hex 的输入原样返回——Herdbeat 的连接标识
+ * 转 EIP-55 checksum 形态。非 0x + 40 位 hex 的输入原样返回——Sigo 的连接标识
  * 不一定是 EVM 地址，组件不该把别的字符串改写成地址。
  */
 export function checksumAddress(address: string): string {

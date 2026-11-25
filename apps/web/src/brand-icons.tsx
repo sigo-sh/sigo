@@ -1,6 +1,6 @@
 // 登录页用到的标志，取自 WebPair 画板。第三方标志按其品牌规范保留原色，不走主题 token。
 
-export function HerdbeatMark() {
+export function SigoMark() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
       <rect x="1" y="1" width="18" height="18" rx="5" fill="var(--foreground)" />

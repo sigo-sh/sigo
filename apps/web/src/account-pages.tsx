@@ -1,4 +1,4 @@
-import type { AccountProvider } from "@herdbeat/accounts/contract";
+import type { AccountProvider } from "@sigo/accounts/contract";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
@@ -11,12 +11,12 @@ import { EnvironmentsPage } from "./environments-page.tsx";
 import { ServiceFooter, serviceProblemMessage } from "./service-switch.tsx";
 import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 
-// 账号路径的页面：登录（WebPair 画板）、`herdbeat login` 确认页与「我的电脑」（WebEnvironments 画板）。
+// 账号路径的页面：登录（WebPair 画板）、`sigo login` 确认页与「我的电脑」（WebEnvironments 画板）。
 
 export const PROVIDERS = {
   github: { label: "使用 GitHub 继续", icon: <GitHubMark />, variant: "primary" },
   google: { label: "使用 Google 继续", icon: <GoogleMark />, variant: "outline" },
-  // 服务配置了 Apple 时 Web 也提供（HERD-45）；设计稿 README 只在 iOS 上列 Apple，桌面不提供。
+  // 服务配置了 Apple 时 Web 也提供（SIGO-45）；设计稿 README 只在 iOS 上列 Apple，桌面不提供。
   apple: { label: "使用 Apple 继续", icon: <AppleMark />, variant: "outline" },
 } as const satisfies Record<
   AccountProvider,
@@ -45,7 +45,7 @@ function SignInPage({
       </header>
       <main data-layout="sign-in" className="flex w-full flex-1 flex-col gap-7">
         <div className="flex flex-col gap-2 text-center">
-          <h1 className="m-0 text-[22px] leading-7 font-semibold">登录 Herdbeat</h1>
+          <h1 className="m-0 text-[22px] leading-7 font-semibold">登录 Sigo</h1>
           <p className="m-0 text-[14px] leading-[21px]">
             登录后能看到你账号里的所有电脑，打开终端接着干活。
           </p>
@@ -93,7 +93,7 @@ function SignInPage({
           </li>
           <li className="flex gap-2.5">
             <LaptopIcon className="mt-0.5 flex-none" />
-            还没有电脑？在电脑上装 Herdbeat 并登录同一账号。
+            还没有电脑？在电脑上装 Sigo 并登录同一账号。
           </li>
         </ul>
       </main>

@@ -8,26 +8,26 @@ import { auditTicket, sectionOf } from "./audit.mjs";
 const fixture = (name) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
 
-const evidence = `## 验收证据 HERD-901
+const evidence = `## 验收证据 SIGO-901
 
-- 提交：\`a1b2c3d\`（\`feat: x (HERD-901)\`）
+- 提交：\`a1b2c3d\`（\`feat: x (SIGO-901)\`）
 - 质量门：\`pnpm check\` → 通过
 - 偏差：
   1. 只验到模拟器
 - 过渡物：
-  - \`.pnpmfile.cjs\` 给 typescript-eslint 用 TS 6，由 HERD-903 删除
+  - \`.pnpmfile.cjs\` 给 typescript-eslint 用 TS 6，由 SIGO-903 删除
 - 未验证：
   - 真机
 `;
 
 function input(overrides = {}) {
   return {
-    id: "HERD-901",
+    id: "SIGO-901",
     issue: { status: "done", description: "## 验收\n\n- [x] 能跑\n- [x] 真机（部分：见偏差 1）\n" },
     comments: [{ created_at: "2026-11-24T10:00:00Z", content: evidence }],
-    commits: [{ sha: "a1b2c3d", subject: "feat: x (HERD-901)" }],
+    commits: [{ sha: "a1b2c3d", subject: "feat: x (SIGO-901)" }],
     dirty: [],
-    siblings: ["HERD-901", "HERD-902", "HERD-903"],
+    siblings: ["SIGO-901", "SIGO-902", "SIGO-903"],
     ...overrides,
   };
 }
@@ -46,7 +46,7 @@ test("完整收尾全部通过，并交出偏差与过渡物去向", () => {
     状态: "ok",
   });
   assert.deepEqual(result.deviations, ["只验到模拟器"]);
-  assert.deepEqual(result.carry[0].to, ["HERD-903"]);
+  assert.deepEqual(result.carry[0].to, ["SIGO-903"]);
 });
 
 test("缺提交、脏工作区、空验收框、状态未推进都给出补发", () => {
@@ -80,7 +80,7 @@ test("in_review 记为提醒，不算失败", () => {
 });
 
 test("过渡物没有指向同父票的后续子票时失败", () => {
-  const content = evidence.replace("由 HERD-903 删除", "以后再删");
+  const content = evidence.replace("由 SIGO-903 删除", "以后再删");
   assert.equal(
     levels(auditTicket(input({ comments: [{ created_at: "x", content }] }))).过渡物,
     "fail",
@@ -90,7 +90,7 @@ test("过渡物没有指向同父票的后续子票时失败", () => {
 test("证据缺小节、缺提交 sha、缺 pnpm check 时失败；取最新一条证据", () => {
   const stale = {
     created_at: "2026-11-24T09:00:00Z",
-    content: "## 验收证据 HERD-901\n- 偏差：\n  无",
+    content: "## 验收证据 SIGO-901\n- 偏差：\n  无",
   };
   assert.equal(levels(auditTicket(input({ comments: [stale] }))).证据, "fail");
   assert.equal(levels(auditTicket(input({ comments: [stale, input().comments[0]] }))).证据, "ok");
@@ -105,16 +105,16 @@ test("小节解析支持行内值和缩进正文，「无」不算条目", () =>
   assert.equal(sectionOf("- 偏差：x", "过渡物"), null);
 });
 
-test("真实快照 HERD-53：旧版证据没有「过渡物」小节，按新约定会被拦下", () => {
+test("真实快照 SIGO-53：旧版证据没有「过渡物」小节，按新约定会被拦下", () => {
   const result = auditTicket({
-    id: "HERD-53",
-    issue: fixture("HERD-53.issue.json"),
-    comments: fixture("HERD-53.comments.json"),
+    id: "SIGO-53",
+    issue: fixture("SIGO-53.issue.json"),
+    comments: fixture("SIGO-53.comments.json"),
     commits: [
-      { sha: "2c33693c", subject: "build: add oxfmt format gate and drop prettier (HERD-53)" },
+      { sha: "2c33693c", subject: "build: add oxfmt format gate and drop prettier (SIGO-53)" },
     ],
     dirty: [],
-    siblings: ["HERD-53", "HERD-54"],
+    siblings: ["SIGO-53", "SIGO-54"],
   });
   assert.deepEqual(levels(result), {
     提交: "ok",

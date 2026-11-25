@@ -10,11 +10,11 @@ import { _electron, expect, test } from "@playwright/test";
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
-const hc = process.env.HERDBEAT_TEST_HC;
+const hc = process.env.SIGO_TEST_HC;
 
 test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序", async () => {
   test.skip(
-    process.env.HERDBEAT_TEST_DESKTOP !== "1" || !hc,
+    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
   );
   test.setTimeout(50_000);
@@ -29,7 +29,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     XDG_STATE_HOME: root,
     XDG_DATA_HOME: root,
     XDG_CACHE_HOME: root,
-    HERDBEAT_RELAY_ORIGIN: "https://127.0.0.1:1",
+    SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
     NODE_USE_ENV_PROXY: "1",
     HTTP_PROXY: "http://127.0.0.1:1",
   };

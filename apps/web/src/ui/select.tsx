@@ -5,7 +5,7 @@ import * as React from "react";
 
 import { cn } from "./lib/utils.ts";
 
-// 浮层面与行的样式来自 overlay 契约；Herdbeat 先在本文件内联，等 HERD-17 迁入完整浮层组件后复用它。
+// 浮层面与行的样式来自 overlay 契约；Sigo 先在本文件内联，等 SIGO-17 迁入完整浮层组件后复用它。
 const OVERLAY_CONTENT_CLASS =
   "bg-popover text-popover-foreground border-overlay-ring shadow-overlay z-(--z-overlay) border outline-hidden rounded-container p-1.5 [--border:var(--overlay-border)]";
 const OVERLAY_ITEM_BASE_CLASS =

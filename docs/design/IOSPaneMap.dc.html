@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Herdbeat iOS 窗格地图</title>
+<title>Sigo iOS 窗格地图</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -24,8 +24,8 @@ a{color:var(--tint)}a:hover{opacity:.8}
     <div aria-hidden="true" style="align-self: center; width: 36px; height: 5px; border-radius: 999px; background: var(--grab)"></div>
     <div style="display: flex; align-items: center; gap: 8px; padding: 14px 4px 14px">
       <div style="flex: 1; display: flex; flex-direction: column">
-        <span style="font-size: 20px; line-height: 25px; font-weight: 700">HERD-13 收尾</span>
-        <span style="font-size: 13px; color: var(--fg3)">herdbeat · herd-13 · 3 个窗格</span>
+        <span style="font-size: 20px; line-height: 25px; font-weight: 700">SIGO-13 收尾</span>
+        <span style="font-size: 13px; color: var(--fg3)">sigo · sigo-13 · 3 个窗格</span>
       </div>
       <button type="button" aria-label="关闭" style="width: 32px; height: 32px; border: 0; border-radius: 999px; background: var(--key); color: var(--fg2); display: grid; place-items: center">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
@@ -42,12 +42,12 @@ a{color:var(--tint)}a:hover{opacity:.8}
   tests 412 passed · 0 failed
 
 ● 子票状态
-  HERD-19 mobile forms done
-  HERD-20 mobile overlays done
-  HERD-21 mobile display done
-  HERD-22 completeness done
+  SIGO-19 mobile forms done
+  SIGO-20 mobile overlays done
+  SIGO-21 mobile display done
+  SIGO-22 completeness done
 
-准备在 Multica 勾选 HERD-13 验收。
+准备在 Multica 勾选 SIGO-13 验收。
 
 ? 把它们记为「未验证项」并推进 done 吗？
   ❯ 1 记为未验证，推进 done
@@ -58,9 +58,9 @@ a{color:var(--tint)}a:hover{opacity:.8}
         <span style="display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; font-size: 12px; font-weight: 600">
           <span style="width: 7px; height: 7px; border-radius: 999px; border: 1.5px solid var(--fg3); box-sizing: border-box"></span>zsh
         </span>
-        <span style="padding: 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 5.5px; line-height: 8px; color: var(--term-fg); white-space: pre; overflow: hidden">➜ herdbeat git:(feat/herd-13) gst
+        <span style="padding: 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 5.5px; line-height: 8px; color: var(--term-fg); white-space: pre; overflow: hidden">➜ sigo git:(feat/sigo-13) gst
 nothing to commit, working tree clean
-➜ herdbeat git:(feat/herd-13) █</span>
+➜ sigo git:(feat/sigo-13) █</span>
       </a>
       <a href="#" aria-label="pnpm dev:web，进行中，由 MacBook 操作" style="border-radius: 14px; background: var(--term); overflow: hidden; text-decoration: none; color: var(--fg); display: flex; flex-direction: column">
         <span style="display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; font-size: 12px; font-weight: 600">
@@ -106,7 +106,7 @@ class Component extends DCLogic {
     const map = (cols) => 'width: 34px; height: 24px; flex: none; display: grid; grid-template-columns: ' + cols + '; grid-template-rows: 1fr 1fr; gap: 2px;';
     const tabs = [
       { name: '桌面白屏排查', meta: 'desktop-fix · 等你处理 · 2 个窗格', sep: '0.5px solid var(--sep)', mapStyle: map('1fr 1fr'), cells: [cell('var(--needs)', true), cell('var(--key)', true)] },
-      { name: 'Review MR 769', meta: 'herd-13 · 进行中 · 1 个窗格', sep: '0', mapStyle: map('1fr'), cells: [cell('var(--work)', true)] }
+      { name: 'Review MR 769', meta: 'sigo-13 · 进行中 · 1 个窗格', sep: '0', mapStyle: map('1fr'), cells: [cell('var(--work)', true)] }
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', tabs };
   }

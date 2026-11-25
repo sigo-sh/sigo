@@ -1,4 +1,4 @@
-import { GrantRefused } from "@herdbeat/accounts/client";
+import { GrantRefused } from "@sigo/accounts/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { type DeviceSigner, type EnvironmentReply } from "./connection.ts";
@@ -42,7 +42,7 @@ const signal = new AbortController().signal;
 const PIN = "p".repeat(43);
 // 固定随机数（32 个 0x07 字节），期望的承诺与核对码按 contract 口径用 Python hashlib 独立算出。
 const NONCE = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
-const COMMITMENT = "S3RHnK-pWdAO5nz7K59dIZ4W4Lb6IoE1VqKu6b0xuck";
+const COMMITMENT = "fZVxZs-hEgB6ZWqI08SShsuSfggHLa6WmHol2nO-WK4";
 
 beforeEach(() => {
   vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
@@ -127,6 +127,6 @@ describe("joinEnvironment", () => {
       pin: async () => PIN,
     });
     await expect(joined).rejects.toBeInstanceOf(ApprovalPending);
-    await expect(joined).rejects.toMatchObject({ waiting: { code: "BFMX-8NUE", expiresAt } });
+    await expect(joined).rejects.toMatchObject({ waiting: { code: "YBQF-4W74", expiresAt } });
   });
 });

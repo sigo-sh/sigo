@@ -8,7 +8,7 @@ import { startService, type TestService } from "./service.ts";
 // Seam 1：「添加手机」二维码里的一次性账号登录交接凭据。桌面凭自己的 Bearer 会话签发，
 // 手机兑换后得到一条属于同一账号的新会话（不是桌面那条），凭据 5 分钟内有效、只能兑换一次，桌面可提前作废。
 
-const APP = "herdbeat://";
+const APP = "sigo://";
 
 function issue(service: TestService, bearer: string) {
   return service.fetch("/api/auth/add-device-login/issue", {

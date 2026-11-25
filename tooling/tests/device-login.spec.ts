@@ -9,7 +9,7 @@ import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runLogin } from "./companion-fixture.ts";
 
-// `herdbeat login`：真实 Companion CLI 申请设备码，用户在 Web 确认页批准，环境挂到账号后出现在「我的电脑」。
+// `sigo login`：真实 Companion CLI 申请设备码，用户在 Web 确认页批准，环境挂到账号后出现在「我的电脑」。
 // 服务是本地 Worker（Miniflare + 已提交迁移），GitHub 由替身扮演。CLI 按服务给的 5 秒间隔轮询。
 
 let site: AccountSite | undefined;
@@ -30,8 +30,8 @@ function startLogin(service: URL) {
   login = runLogin({
     ...process.env,
     HOME: root,
-    HERDBEAT_STATE_DIR: join(root, "state"),
-    HERDBEAT_SERVICE_ORIGIN: service.origin,
+    SIGO_STATE_DIR: join(root, "state"),
+    SIGO_SERVICE_ORIGIN: service.origin,
   });
   return login;
 }
@@ -58,7 +58,7 @@ test("未登录时先用 GitHub 登录，确认短码后 CLI 把这台电脑挂�
   const cli = startLogin(site.service.origin);
   const code = await openConfirmation(page, cli);
 
-  await expect(page.getByRole("heading", { name: "登录 Herdbeat" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
   await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
 
   await expect(page.getByRole("heading", { name: "确认登录这台电脑" })).toBeVisible();
@@ -83,7 +83,7 @@ test("未登录时先用 GitHub 登录，确认短码后 CLI 把这台电脑挂�
 });
 
 test("电脑配额已满时确认页提前提示，确认后 CLI 明确说明没有挂上", async ({ page }) => {
-  site = await startAccountSite({ bindings: { HERDBEAT_ENVIRONMENT_QUOTA: "1" } });
+  site = await startAccountSite({ bindings: { SIGO_ENVIRONMENT_QUOTA: "1" } });
   const d1 = await site.service.d1();
   const account = await createTestAccount(d1, { name: "grace" });
   await d1

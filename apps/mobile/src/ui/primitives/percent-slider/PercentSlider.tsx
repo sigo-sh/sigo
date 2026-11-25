@@ -3,8 +3,8 @@
 // 手势与可见轨道在 UI 线程更新，结束时才提交公开编辑意图；不引 slider 库。
 // 交互数学全在 React-free 纯函数 percentSliderMath（与渲染解耦、单测覆盖）。
 //
-// Herdbeat 版在 iOS / Android 共用同一 JS 自绘件（Berth 的 iOS SwiftUI 分支依赖 @expo/ui
-// 与 SwiftUIHost，属于 HERD-20 的导航/浮层范围）；两端 API 与行为一致。
+// Sigo 版在 iOS / Android 共用同一 JS 自绘件（Berth 的 iOS SwiftUI 分支依赖 @expo/ui
+// 与 SwiftUIHost，属于 SIGO-20 的导航/浮层范围）；两端 API 与行为一致。
 import { View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";

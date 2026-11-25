@@ -21,7 +21,7 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 
-// Seam 2：真实 Companion（`herdbeat login` 挂到账号）+ 本地 Worker + 账号夹具。设备经中继与环境端到端握手，
+// Seam 2：真实 Companion（`sigo login` 挂到账号）+ 本地 Worker + 账号夹具。设备经中继与环境端到端握手，
 // 在加密隧道里出示 BootstrapGrant 与持钥证明；Access 兑换后建立 TrustedDevice 与 AccessSession。
 // 被拒场景（重放、aud 指向别的环境、cnf 与设备密钥不符、其他账号）都打真实 Companion。
 
@@ -80,10 +80,10 @@ test.beforeAll(async ({ browser }) => {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: root,
-    HERDBEAT_STATE_DIR: join(root, "state"),
-    HERDBEAT_SERVICE_ORIGIN: site.service.origin.origin,
+    SIGO_STATE_DIR: join(root, "state"),
+    SIGO_SERVICE_ORIGIN: site.service.origin.origin,
   };
-  delete env.HERDBEAT_RELAY_ORIGIN;
+  delete env.SIGO_RELAY_ORIGIN;
   const page = await browser.newPage();
   await signInAs(page, site.service, owner.sessionToken);
   const login = runLogin(env);
@@ -96,7 +96,7 @@ test.beforeAll(async ({ browser }) => {
   companion = runCompanion({
     ...env,
     HC_SOCKET: join(root, "missing-core.sock"),
-    HERDBEAT_PORT: "0",
+    SIGO_PORT: "0",
   });
   await companion.origin;
   let environment: { id: string; publicKey: string } | undefined;
@@ -203,7 +203,7 @@ test("其他账号申请 grant 被中继拒绝；即使拿到给别的账号签�
       exp: now + 60,
       cnf: { jkt: Buffer.from(thumbprint).toString("base64url") },
     },
-    "herdbeat-grant+jwt",
+    "sigo-grant+jwt",
   );
   const rejected = await redeem(device, forged);
   expect(rejected.status).toBe(403);
@@ -220,7 +220,7 @@ test("其他账号申请 grant 被中继拒绝；即使拿到给别的账号签�
       exp: now + 60,
       cnf: { jkt: Buffer.from(thumbprint).toString("base64url") },
     },
-    "herdbeat-grant+jwt",
+    "sigo-grant+jwt",
   );
   expect((await redeem(device, genuine)).status).toBe(200);
 });

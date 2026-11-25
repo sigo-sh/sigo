@@ -5,15 +5,15 @@ import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
-import { DESKTOP_PROTOCOL } from "@herdbeat/accounts/contract";
-import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "@herdbeat/companion/workbench";
+import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
+import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "@sigo/companion/workbench";
 import {
   CoreSessions,
   discoverLocalCoreSockets,
   loadEnvironmentId,
-} from "@herdbeat/environment/server";
-import { readRelayOrigin } from "@herdbeat/relay/contract";
-import { listTerminals, TerminalControl } from "@herdbeat/terminals/server";
+} from "@sigo/environment/server";
+import { readRelayOrigin } from "@sigo/relay/contract";
+import { listTerminals, TerminalControl } from "@sigo/terminals/server";
 import { app, BrowserWindow, ipcMain, protocol, session, type IpcMainInvokeEvent } from "electron";
 import sirv from "sirv";
 
@@ -23,7 +23,7 @@ import { CompanionHost } from "./companion-host.ts";
 import { deviceActionSchema } from "./companion-messages.ts";
 import { createTray } from "./tray.ts";
 
-const scheme = "herdbeat-local";
+const scheme = "sigo-local";
 const host = "workbench";
 const workbenchUrl = `${scheme}://${host}/`;
 const directoryChannel = "discover-local-environment";
@@ -119,7 +119,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-app.setName("Herdbeat");
+app.setName("Sigo");
 
 // 深链（登录回调）和再次启动都交给已运行的实例；macOS 的 open-url 可能早于 ready 到达，先排队。
 const deepLinks: string[] = [];
@@ -151,7 +151,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 async function start() {
-  const stateDirectory = process.env.HERDBEAT_STATE_DIR || join(homedir(), ".herdbeat");
+  const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
   const environmentId = loadEnvironmentId(stateDirectory);
 
   // Companion 在 utility process 里常驻：关窗后仍在线，退出 App 时先让它优雅停止。
@@ -171,7 +171,7 @@ async function start() {
   });
 
   const account = new DesktopAccount({
-    service: readRelayOrigin(process.env.HERDBEAT_SERVICE_ORIGIN),
+    service: readRelayOrigin(process.env.SIGO_SERVICE_ORIGIN),
     stateDirectory,
     environmentId,
     onLinked: () => companion.refreshRelay(),
@@ -181,7 +181,7 @@ async function start() {
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
   const coreSessions = new CoreSessions(discoverLocalCoreSockets);
   const terminalControl = new TerminalControl(coreSessions, environmentId);
-  const assets = dirname(fileURLToPath(import.meta.resolve("@herdbeat/web/assets")));
+  const assets = dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
 
   // 私有监听只为复用 Companion 的流式响应。令牌由主进程添加，渲染进程无法读取。
@@ -195,7 +195,7 @@ async function start() {
       if (
         !current ||
         request.headers.authorization !== privateToken ||
-        request.headers["x-herdbeat-window"] !== current.id ||
+        request.headers["x-sigo-window"] !== current.id ||
         current.lifetime.signal.aborted
       ) {
         response.writeHead(403).end();
@@ -244,7 +244,7 @@ async function start() {
     });
   });
 
-  const desktopSession = session.fromPartition("persist:herdbeat-workbench");
+  const desktopSession = session.fromPartition("persist:sigo-workbench");
   desktopSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   desktopSession.setPermissionCheckHandler(() => false);
   desktopSession.protocol.handle(scheme, async (request) => {
@@ -260,7 +260,7 @@ async function start() {
     const contentType = request.headers.get("content-type");
     const headers = {
       authorization: privateToken,
-      "x-herdbeat-window": current.id,
+      "x-sigo-window": current.id,
       ...(contentType && { "content-type": contentType }),
     };
     const { signal } = current.lifetime;
@@ -338,7 +338,7 @@ async function start() {
 
   function openWindow() {
     const view = new BrowserWindow({
-      title: "Herdbeat",
+      title: "Sigo",
       width: 1280,
       height: 900,
       webPreferences: {

@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Herdbeat",
-    "slug": "herdbeat",
-    "scheme": "herdbeat",
+    "name": "Sigo",
+    "slug": "sigo",
+    "scheme": "sigo",
     "platforms": ["ios", "android"],
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -10,14 +10,14 @@
       "reactCompiler": true
     },
     "ios": {
-      "bundleIdentifier": "pro.sigla.herdbeat",
+      "bundleIdentifier": "pro.sigla.sigo",
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "连接局域网内的 Herdbeat 环境。"
+        "NSLocalNetworkUsageDescription": "连接局域网内的 Sigo 环境。"
       },
       "usesAppleSignIn": true
     },
     "android": {
-      "package": "pro.sigla.herdbeat"
+      "package": "pro.sigla.sigo"
     },
     "plugins": [
       "expo-secure-store",

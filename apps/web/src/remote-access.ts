@@ -1,5 +1,5 @@
-import { commitGrant, deviceVerificationCode } from "@herdbeat/access/client";
-import { approvalStatusSchema, grantPendingSchema } from "@herdbeat/access/contract";
+import { commitGrant, deviceVerificationCode } from "@sigo/access/client";
+import { approvalStatusSchema, grantPendingSchema } from "@sigo/access/contract";
 import { HTTPError } from "ky";
 import { z } from "zod";
 
@@ -44,7 +44,7 @@ export const waitingApprovalSchema: z.ZodObject<{ code: z.ZodString; expiresAt: 
 export type WaitingApproval = z.infer<typeof waitingApprovalSchema>;
 
 function approvalKey({ service, environmentId }: RemoteEnvironment) {
-  return `herdbeat-relay-approval:${service.origin}:${environmentId}`;
+  return `sigo-relay-approval:${service.origin}:${environmentId}`;
 }
 
 /** 本标签页里正在等待的批准（刷新后仍能显示同一个码与「已拒绝」）。 */

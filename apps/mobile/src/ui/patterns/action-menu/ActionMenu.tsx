@@ -10,7 +10,7 @@ import { ChoiceSheet } from "../choice-sheet/ChoiceSheet.tsx";
 export interface ActionMenuAction<K extends string> {
   readonly key: K;
   readonly label: string;
-  /** iOS 行首 SF Symbol（Android sheet 不画图标）；Herdbeat 公开 API 用字符串名。 */
+  /** iOS 行首 SF Symbol（Android sheet 不画图标）；Sigo 公开 API 用字符串名。 */
   readonly systemImage?: string;
   /** `destructive` = 破坏性动作。 */
   readonly tone?: "destructive";

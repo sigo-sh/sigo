@@ -1,5 +1,5 @@
 // Sign in with Apple 替身：作为 Miniflare outboundService 接住 Worker 发往 appleid.apple.com 的请求。
-// 实现 better-auth Apple provider 与 Herdbeat 自补的撤销用到的接口：JWKS、换 token、撤销 token。
+// 实现 better-auth Apple provider 与 Sigo 自补的撤销用到的接口：JWKS、换 token、撤销 token。
 // client_secret 按 Apple 的规则校验：ES256、kid 为开发者密钥 id、iss 为 Team ID、aud 为 Apple、sub 为 client_id。
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 
@@ -9,8 +9,8 @@ export const APPLE_AUTHORIZE_URL = "https://appleid.apple.com/auth/authorize";
 const APPLE_ISSUER = "https://appleid.apple.com";
 
 /** 测试服务的 Apple 配置：Web 用 Services ID，iOS 原生用 bundle id，二者共用一把开发者密钥。 */
-export const APPLE_SERVICES_ID = "test.herdbeat.web";
-export const APPLE_BUNDLE_ID = "test.herdbeat.app";
+export const APPLE_SERVICES_ID = "test.sigo.web";
+export const APPLE_BUNDLE_ID = "test.sigo.app";
 export const APPLE_TEAM_ID = "TEAM123456";
 export const APPLE_KEY_ID = "KEY1234567";
 

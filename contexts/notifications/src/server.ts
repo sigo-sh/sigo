@@ -7,7 +7,7 @@ import {
   type InboxRequest,
   type InboxResolution,
   type TerminalInbox,
-} from "@herdbeat/terminals/contract";
+} from "@sigo/terminals/contract";
 import { z } from "zod";
 
 import {
@@ -279,7 +279,7 @@ export class Notifications {
           "send",
           {
             to: recipient.token,
-            title: "Herdbeat",
+            title: "Sigo",
             body: "有待处理事项，打开应用查看。",
             channelId: "inbox",
             ttl: PUSH_TTL_SECONDS,

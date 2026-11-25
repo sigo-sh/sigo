@@ -1,5 +1,5 @@
-import { trustedDevicesSchema } from "@herdbeat/access/contract";
-import { terminalDirectorySchema } from "@herdbeat/terminals/contract";
+import { trustedDevicesSchema } from "@sigo/access/contract";
+import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 

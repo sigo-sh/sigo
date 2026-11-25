@@ -6,7 +6,7 @@ import { createTestAccount, type TestAccount } from "./accounts.ts";
 import { startService, type TestService } from "./service.ts";
 
 const WEB = "https://web.test";
-const CLIENT_ID = "herdbeat-cli";
+const CLIENT_ID = "sigo-cli";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
 interface DeviceCode {
@@ -22,7 +22,7 @@ function json(body: unknown) {
   return { "Content-Type": "application/json", body: JSON.stringify(body) };
 }
 
-/** CLI（`herdbeat login`）申请设备码：不带 Origin，也没有会话。 */
+/** CLI（`sigo login`）申请设备码：不带 Origin，也没有会话。 */
 async function requestCode(service: TestService, clientId = CLIENT_ID) {
   const { body, ...headers } = json({ client_id: clientId });
   return service.fetch("/api/auth/device/code", { method: "POST", headers, body });
@@ -78,7 +78,7 @@ async function skipInterval(service: TestService, deviceCode: string) {
     .run();
 }
 
-// Seam 1：`herdbeat login` 的设备码（RFC 8628）完整轮询，全部经 Worker 的 HTTP 入口。
+// Seam 1：`sigo login` 的设备码（RFC 8628）完整轮询，全部经 Worker 的 HTTP 入口。
 describe("设备码登录", () => {
   let service: TestService | undefined;
   afterEach(async () => {
@@ -104,7 +104,7 @@ describe("设备码登录", () => {
     assert.deepEqual((await poll(service, code.device_code)).body.error, "slow_down");
   });
 
-  test("只接受 herdbeat CLI 的 client_id", async () => {
+  test("只接受 sigo CLI 的 client_id", async () => {
     service = await startService();
     const response = await requestCode(service, "someone-else");
     assert.equal(response.status, 400);

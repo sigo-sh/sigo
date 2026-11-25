@@ -33,7 +33,7 @@ export function DesktopDevices() {
       {!data && devices.isError && (
         <div className="flex flex-col items-start gap-2">
           <Alert variant="destructive">
-            <AlertDescription>读不到本机设备：Herdbeat 的后台服务没有响应。</AlertDescription>
+            <AlertDescription>读不到本机设备：Sigo 的后台服务没有响应。</AlertDescription>
           </Alert>
           <Button type="button" variant="secondary" onClick={() => void devices.refetch()}>
             重试

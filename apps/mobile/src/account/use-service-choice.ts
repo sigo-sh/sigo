@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { forgetRelayConnections } from "../environment/relay.ts";
 import { loadServiceChoice, saveServiceChoice } from "./service-choice.ts";
 
-/** 当前用的 Herdbeat 服务：启动时读上次的选择，切换后立即生效并记住。 */
+/** 当前用的 Sigo 服务：启动时读上次的选择，切换后立即生效并记住。 */
 export function useServiceChoice() {
   const [choice, setChoice] = useState<{ ready: boolean; service?: URL }>({ ready: false });
 

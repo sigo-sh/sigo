@@ -28,7 +28,7 @@ function companionPids(electron: ElectronApplication) {
   return electron.evaluate(({ app: electronApp }) =>
     electronApp
       .getAppMetrics()
-      .filter((metric) => metric.type === "Utility" && metric.name === "Herdbeat Companion")
+      .filter((metric) => metric.type === "Utility" && metric.name === "Sigo Companion")
       .map((metric) => metric.pid),
   );
 }
@@ -45,7 +45,7 @@ function alive(pid: number) {
 test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍在线，退出 App 后 Companion 停止", async ({
   page,
 }) => {
-  test.skip(process.env.HERDBEAT_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(90_000);
   root = mkdtempSync("/tmp/hbdc-");
   const github = fakeGitHub();

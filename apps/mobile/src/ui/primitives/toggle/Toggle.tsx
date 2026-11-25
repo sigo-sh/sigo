@@ -1,5 +1,5 @@
 // 开关 —— 偏好 / 设置布尔项。
-// iOS / Android 共用同一 JS 自绘件（Herdbeat 没有 Berth 的 @expo/ui SwiftUI 分支，平台原生件归 HERD-20）。
+// iOS / Android 共用同一 JS 自绘件（Sigo 没有 Berth 的 @expo/ui SwiftUI 分支，平台原生件归 SIGO-20）。
 // 开态 = primary 轨道 + primary-foreground 滑块，关态 = switchTrackOff 轨 + switchThumbOff 滑块。
 // 点击触发的 state A→B ⇒ Reanimated 4 CSS transitions；颜色进 style 而非 className。
 // 不支持拖拽切换。

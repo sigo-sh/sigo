@@ -1,18 +1,18 @@
-import { requestThroughRelay } from "@herdbeat/relay/client";
-import type { TunnelRequest } from "@herdbeat/relay/contract";
+import { requestThroughRelay } from "@sigo/relay/client";
+import type { TunnelRequest } from "@sigo/relay/contract";
 
 import type { RemoteEnvironment } from "./relay-route.ts";
 import type { RemoteConnection } from "./remote-connection.ts";
 
 /**
- * 远程环境的 fetch：每个 `/api/*` 请求经中继开一条端到端加密隧道（@herdbeat/relay/client）。
+ * 远程环境的 fetch：每个 `/api/*` 请求经中继开一条端到端加密隧道（@sigo/relay/client）。
  * AccessSession 在加密响应头里下发，存在本标签页，不经过中继明文。
  */
 export function createRelayFetch(
   { service, environmentId }: RemoteEnvironment,
   connection: RemoteConnection,
 ): typeof fetch {
-  const sessionKey = `herdbeat-relay-session:${service.origin}:${environmentId}`;
+  const sessionKey = `sigo-relay-session:${service.origin}:${environmentId}`;
   return async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);

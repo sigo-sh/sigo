@@ -3,7 +3,7 @@ import {
   type ControlReceipt,
   type TerminalCommand,
   type TerminalControlEvent,
-} from "@herdbeat/terminals/contract";
+} from "@sigo/terminals/contract";
 import { HTTPError } from "ky";
 
 import { sendTerminalCommand } from "./environment-api.ts";

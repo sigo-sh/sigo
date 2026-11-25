@@ -22,12 +22,12 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
   const socketPath = join(root, "core.sock");
   const terminal = {
     address: "t1",
-    name: "herdbeat-directory-probe",
+    name: "sigo-directory-probe",
     title: "",
     state: "live",
   };
   // CI 在 Unix socket 边界复现 hc 的线协议。本地可切换到真实隔离 core。
-  const hc = process.env.HERDBEAT_TEST_HC;
+  const hc = process.env.SIGO_TEST_HC;
   const fixture = createServer((socket) => {
     let pending = "";
     socket.setEncoding("utf8");
@@ -47,7 +47,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
   const coreEnv: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: root,
-    HC_SESSION: "herdbeat-test",
+    HC_SESSION: "sigo-test",
     HC_SOCKET: socketPath,
     XDG_RUNTIME_DIR: root,
     XDG_CONFIG_HOME: root,

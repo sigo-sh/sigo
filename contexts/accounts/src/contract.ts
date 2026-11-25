@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** better-auth 挂载路径；OAuth 回调为 `${ACCOUNT_AUTH_PATH}/callback/<provider>`。 */
 export const ACCOUNT_AUTH_PATH = "/api/auth";
-export const SERVICE_METADATA_PATH = "/.well-known/herdbeat";
+export const SERVICE_METADATA_PATH = "/.well-known/sigo";
 /** Web 用顶层跳转开始登录，避免跨源 fetch 丢失 OAuth state cookie。 */
 export const WEB_SIGN_IN_PATH = "/v1/web/sign-in";
 /** 登录完成后，服务把一次性交接 token 放进 Web 地址的片段（#handoff=）交给 Web。 */
@@ -16,33 +16,33 @@ export const accountProviderSchema: z.ZodEnum<{
 }> = z.enum(["github", "google", "apple"]);
 export type AccountProvider = z.infer<typeof accountProviderSchema>;
 
-/** `/.well-known/herdbeat`：客户端按它确认服务地址可用、列出登录方式并找到 JWKS。 */
+/** `/.well-known/sigo`：客户端按它确认服务地址可用、列出登录方式并找到 JWKS。 */
 export const serviceMetadataSchema: z.ZodObject<{
-  service: z.ZodLiteral<"herdbeat">;
+  service: z.ZodLiteral<"sigo">;
   version: z.ZodNumber;
   providers: z.ZodArray<typeof accountProviderSchema>;
   jwks: z.ZodURL;
   web: z.ZodURL;
 }> = z.object({
-  service: z.literal("herdbeat"),
+  service: z.literal("sigo"),
   version: z.number().int().positive(),
   providers: z.array(accountProviderSchema),
   jwks: z.url(),
-  /** 服务允许登录的 Web origin（HERDBEAT_WEB_ORIGIN）：CORS 与设备码确认页都只认它。 */
+  /** 服务允许登录的 Web origin（SIGO_WEB_ORIGIN）：CORS 与设备码确认页都只认它。 */
   web: z.url(),
 });
 export type ServiceMetadata = z.infer<typeof serviceMetadataSchema>;
 
-/** 切换服务时 `/.well-known/herdbeat` 的判定结果；失败原因由各端翻成提示文案。 */
+/** 切换服务时 `/.well-known/sigo` 的判定结果；失败原因由各端翻成提示文案。 */
 export type ServiceCheck =
   | { ok: true; metadata: ServiceMetadata }
-  /** 不是 Herdbeat 服务（404、网页、其他 JSON）。 */
-  | { ok: false; reason: "not_herdbeat" }
+  /** 不是 Sigo 服务（404、网页、其他 JSON）。 */
+  | { ok: false; reason: "not_sigo" }
   /** 服务比客户端新，元数据版本不认识。 */
   | { ok: false; reason: "unsupported_version" }
-  /** 服务声明的 origin（HERDBEAT_SERVICE_ORIGIN）与填的地址不同：电脑验签和登录回调都会失败。 */
+  /** 服务声明的 origin（SIGO_SERVICE_ORIGIN）与填的地址不同：电脑验签和登录回调都会失败。 */
   | { ok: false; reason: "origin_mismatch"; declared: string }
-  /** 服务只允许另一个 Web 登录（HERDBEAT_WEB_ORIGIN）。 */
+  /** 服务只允许另一个 Web 登录（SIGO_WEB_ORIGIN）。 */
   | { ok: false; reason: "web_not_allowed"; web: string }
   /** 服务没配置任何登录方式（缺 OAuth 凭据）。 */
   | { ok: false; reason: "no_providers" };
@@ -56,12 +56,12 @@ export function checkServiceMetadata(
   body: unknown,
   webOrigin?: string,
 ): ServiceCheck {
-  const version = z.object({ service: z.literal("herdbeat"), version: z.number() }).safeParse(body);
-  if (!version.success) return { ok: false, reason: "not_herdbeat" };
+  const version = z.object({ service: z.literal("sigo"), version: z.number() }).safeParse(body);
+  if (!version.success) return { ok: false, reason: "not_sigo" };
   if (version.data.version > SERVICE_METADATA_VERSION)
     return { ok: false, reason: "unsupported_version" };
   const parsed = serviceMetadataSchema.safeParse(body);
-  if (!parsed.success) return { ok: false, reason: "not_herdbeat" };
+  if (!parsed.success) return { ok: false, reason: "not_sigo" };
   const metadata = parsed.data;
   const declared = new URL(metadata.jwks).origin;
   if (declared !== service.origin) return { ok: false, reason: "origin_mismatch", declared };
@@ -95,10 +95,10 @@ export function readWebHandoff(hash: string): WebHandoff | undefined {
   if (params.has("handoff") || params.has("error")) return { kind: "error" };
 }
 
-// ---- 手机登录（@better-auth/expo）：系统浏览器登录，服务把会话经 `herdbeat://` 深链交回 App。----
+// ---- 手机登录（@better-auth/expo）：系统浏览器登录，服务把会话经 `sigo://` 深链交回 App。----
 
 /** 手机 App 的深链 scheme（apps/mobile/app.json 的 `scheme`）。 */
-export const MOBILE_SCHEME = "herdbeat";
+export const MOBILE_SCHEME = "sigo";
 /**
  * App 的来源：expoClient 以 `expo-origin` 头报给账号服务（受信来源、登录落点只能在它之下），
  * 开中继隧道时也作为 WebSocket 的 Origin。浏览器网页不可能带这个来源。
@@ -124,10 +124,10 @@ export const addDeviceLoginSchema: z.ZodObject<{
 }> = z.object({ token: addDeviceLoginTokenSchema, expiresAt: z.number().int() });
 export type AddDeviceLogin = z.infer<typeof addDeviceLoginSchema>;
 
-// ---- 设备码登录（RFC 8628）：`herdbeat login` 在终端显示短码，用户在 Web 确认页批准。----
+// ---- 设备码登录（RFC 8628）：`sigo login` 在终端显示短码，用户在 Web 确认页批准。----
 
-/** `herdbeat login` 申请设备码时使用的 client_id；服务只接受它。 */
-export const DEVICE_CLIENT_ID = "herdbeat-cli";
+/** `sigo login` 申请设备码时使用的 client_id；服务只接受它。 */
+export const DEVICE_CLIENT_ID = "sigo-cli";
 export const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 /** Web 确认页的查询参数：服务签出的 verification_uri_complete 是 `${Web}/?service=…&user_code=…`。 */
 export const DEVICE_USER_CODE_PARAM = "user_code";
@@ -228,9 +228,9 @@ export const accountTokenSchema: z.ZodObject<{ token: z.ZodString }> = z.object(
 // ---- 桌面登录（@better-auth/electron）：系统浏览器登录，深链带回授权码，桌面主进程用 PKCE verifier 换会话。----
 
 /** 桌面 App 在 electron 插件里的 client_id。 */
-export const DESKTOP_CLIENT_ID = "herdbeat-desktop";
+export const DESKTOP_CLIENT_ID = "sigo-desktop";
 /** 桌面注册的深链协议（反向域名，electron 插件要求）。 */
-export const DESKTOP_PROTOCOL = "com.herdbeat.desktop";
+export const DESKTOP_PROTOCOL = "pro.sigla.sigo.desktop";
 /** 登录完成后系统浏览器跳回桌面的地址；授权码放在片段 `#token=` 里，不进服务器日志。 */
 export const DESKTOP_CALLBACK_URL: string = `${DESKTOP_PROTOCOL}:/auth/callback`;
 /** 桌面在系统浏览器里打开 `${DESKTOP_SIGN_IN_PATH}/<provider>?state=&code_challenge=` 开始登录。 */
@@ -261,7 +261,7 @@ const desktopHandoffTokenSchema = z.object({
 });
 
 /**
- * 读深链 `com.herdbeat.desktop:/auth/callback#token=<base64url(JSON{identifier,state})>`；
+ * 读深链 `pro.sigla.sigo.desktop:/auth/callback#token=<base64url(JSON{identifier,state})>`；
  * 不是桌面回调地址时返回 undefined，格式不对一律按失败处理。
  */
 export function readDesktopHandoff(link: string): DesktopHandoff | undefined {

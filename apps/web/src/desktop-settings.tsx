@@ -1,5 +1,5 @@
-import type { AccountProvider } from "@herdbeat/accounts/contract";
-import { terminalDirectorySchema } from "@herdbeat/terminals/contract";
+import type { AccountProvider } from "@sigo/accounts/contract";
+import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
 
 import { DesktopSignIn, linkText } from "./desktop-account.tsx";
@@ -143,8 +143,8 @@ function Computers() {
         </ul>
       )}
       <p className="m-0 text-[12px] leading-[18px]">
-        在别的电脑装 Herdbeat 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行{" "}
-        <code className="font-mono text-foreground">herdbeat login</code>。
+        在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行{" "}
+        <code className="font-mono text-foreground">sigo login</code>。
       </p>
     </section>
   );

@@ -29,7 +29,7 @@ test("Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持�
   await routeGitHub(page, github);
 
   await page.goto(entry);
-  await expect(page.getByRole("heading", { name: "登录 Herdbeat" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "使用 Google 继续" })).toBeVisible();
   await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
 
@@ -45,18 +45,18 @@ test("Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持�
   await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
   const token = await page.evaluate(
     (key) => localStorage.getItem(key),
-    `herdbeat-account:${service!.origin.origin}`,
+    `sigo-account:${service!.origin.origin}`,
   );
   expect(token).toBeTruthy();
 
   await page.getByRole("button", { name: "退出登录" }).click();
-  await expect(page.getByRole("heading", { name: "登录 Herdbeat" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
   const session = await service!.fetch("/api/auth/get-session", {
     headers: { Authorization: `Bearer ${token}` },
   });
   expect(await session.json()).toBeNull();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "登录 Herdbeat" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
 });
 
 test("在 GitHub 取消授权后回到登录页并提示重试", async ({ page }) => {
@@ -67,6 +67,6 @@ test("在 GitHub 取消授权后回到登录页并提示重试", async ({ page }
   await page.goto(entry);
   await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
   await expect(page.getByText("登录没有完成，请重试。")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "登录 Herdbeat" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
   expect(new URL(page.url()).hash).toBe("");
 });

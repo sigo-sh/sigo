@@ -1,6 +1,6 @@
 # implement-spec 模型路由
 
-`/implement-spec` 编排 HERD 子票时，按本文件给每个 subagent 选模型、建 worktree、收尾。`ticket-pipeline` 给每张子票开独立会话，选模型同样按本文件的「路由表」「Implementer 判据」「升级」；派会话、worktree 与收尾按它自己的 skill。
+`/implement-spec` 编排 SIGO 子票时，按本文件给每个 subagent 选模型、建 worktree、收尾。`ticket-pipeline` 给每张子票开独立会话，选模型同样按本文件的「路由表」「Implementer 判据」「升级」；派会话、worktree 与收尾按它自己的 skill。
 
 ## 派发前：路由表
 
@@ -8,9 +8,9 @@
 
 | 票号     | 标题 | 模型   | 理由（一句） |
 | -------- | ---- | ------ | ------------ |
-| HERD-<n> | …    | sonnet | …            |
+| SIGO-<n> | …    | sonnet | …            |
 
-每张子票都在表里，理由指向下文某条判据。中途改派时补一行「HERD-<n>：sonnet → opus，信号：…」。
+每张子票都在表里，理由指向下文某条判据。中途改派时补一行「SIGO-<n>：sonnet → opus，信号：…」。
 
 ## Implementer 判据
 

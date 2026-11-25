@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 你是**编排者**：排序、派活、放行、核对、交接、拍板，不写业务代码。每张子票由一个**新会话**用 `implement-ticket` skill 实现；跑完的会话不接下一张票，避免上下文串票。
 
-调用参数是父票号：`ticket-pipeline HERD-<n>`。开工前读 [AGENTS.md](../../../AGENTS.md)、[README.md](../../../README.md)、[Multica 约定](../../../docs/agents/multica.md) 和 [验收约定](../../../docs/agents/acceptance.md)。
+调用参数是父票号：`ticket-pipeline SIGO-<n>`。开工前读 [AGENTS.md](../../../AGENTS.md)、[README.md](../../../README.md)、[Multica 约定](../../../docs/agents/multica.md) 和 [验收约定](../../../docs/agents/acceptance.md)。
 
 `S=<实现 worktree>/.agents/skills/ticket-pipeline/scripts`。**状态文件**是唯一事实源：`<git common dir>/ticket-pipeline/<PARENT>.json`，所有 worktree 共用。每步先 `node $S/state.mjs show <PARENT>`，做完立刻 `set`；会话被压缩后从 `show` 续跑，不翻历史。
 
@@ -15,7 +15,7 @@ disable-model-invocation: true
 ```sh
 multica issue get <PARENT> --output json
 bash .agents/skills/worktree/worktree-manager.sh list
-bash .agents/skills/worktree/worktree-manager.sh create feat/herd-<n>-pipeline   # 已有就复用
+bash .agents/skills/worktree/worktree-manager.sh create feat/sigo-<n>-pipeline   # 已有就复用
 cd <脚本最后一行输出的绝对路径>
 pnpm install --frozen-lockfile
 ```
@@ -30,7 +30,7 @@ pnpm install --frozen-lockfile
 node $S/state.mjs plan <PARENT>
 ```
 
-它从 Multica 读子票，按 stage 与票号排序，给出 tracker 判定（ready / waiting / triage / blocked / review / done），并在首次运行时记下 base（当前 HEAD）。票面「阻塞于」引用父票之外的票：先 `multica issue get` 核实它是 `done` / `cancelled` / `in_review`，再 `plan <PARENT> --resolved HERD-<x>`。
+它从 Multica 读子票，按 stage 与票号排序，给出 tracker 判定（ready / waiting / triage / blocked / review / done），并在首次运行时记下 base（当前 HEAD）。票面「阻塞于」引用父票之外的票：先 `multica issue get` 核实它是 `done` / `cancelled` / `in_review`，再 `plan <PARENT> --resolved SIGO-<x>`。
 
 然后逐张定两件事，用 `set` 写进状态：
 

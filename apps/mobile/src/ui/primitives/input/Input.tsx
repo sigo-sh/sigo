@@ -1,4 +1,4 @@
-// 文本输入本体（Herdbeat 版 Berth `Input`）—— 全仓唯一的裸 TextInput 封装。
+// 文本输入本体（Sigo 版 Berth `Input`）—— 全仓唯一的裸 TextInput 封装。
 //
 // 契约相对裸 `TextInput` 只收紧两处：
 //   1. `placeholderTextColor` 不开放：从主题单点取，消费点不准再手写一遍。

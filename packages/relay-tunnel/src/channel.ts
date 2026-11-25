@@ -13,7 +13,7 @@ const signatureAlgorithm = { name: "ECDSA", hash: "SHA-256" };
 const pointLength = 65;
 const signatureLength = 64;
 const tagLength = 16;
-const responseContext = encoder.encode("Herdbeat relay v1 response");
+const responseContext = encoder.encode("Sigo relay v1 response");
 export const MAX_RESPONSE_CHUNK: number = MAX_TUNNEL_FRAME - tagLength - 1;
 
 export function joinBytes(first: Uint8Array, second: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -24,7 +24,7 @@ export function joinBytes(first: Uint8Array, second: Uint8Array): Uint8Array<Arr
 }
 
 function tunnelInfo(environmentId: string, ephemeral: Uint8Array) {
-  return joinBytes(encoder.encode(`Herdbeat relay v1 environment ${environmentId}\0`), ephemeral);
+  return joinBytes(encoder.encode(`Sigo relay v1 environment ${environmentId}\0`), ephemeral);
 }
 
 export function encodeEnvironmentKey(key: ArrayBuffer): string {

@@ -59,7 +59,7 @@ async function claimDeviceCode(service: TestService, account: TestAccount) {
   const code = await service.fetch("/api/auth/device/code", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ client_id: "herdbeat-cli" }),
+    body: JSON.stringify({ client_id: "sigo-cli" }),
   });
   const { user_code: userCode } = (await code.json()) as { user_code: string };
   const review = await service.fetch(`/api/auth/device?user_code=${userCode}`, {
@@ -147,7 +147,7 @@ describe("删除账号", () => {
     const code = await service.fetch("/api/auth/device/code", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client_id: "herdbeat-cli" }),
+      body: JSON.stringify({ client_id: "sigo-cli" }),
     });
     const { user_code: userCode } = (await code.json()) as { user_code: string };
     const approve = await service.fetch("/api/auth/device/approve", {

@@ -1,4 +1,4 @@
-import { trustedDevicesSchema, type AccessPolicy } from "@herdbeat/access/contract";
+import { trustedDevicesSchema, type AccessPolicy } from "@sigo/access/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 

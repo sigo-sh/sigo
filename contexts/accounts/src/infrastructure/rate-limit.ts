@@ -4,7 +4,7 @@ import type { AccountsDatabase } from "./auth.ts";
 import { rateLimits } from "./schema.ts";
 
 // 账号服务之外的端点（代签、「我的电脑」）按客户端 IP 限流，计数与 better-auth 同表（rate_limits），
-// key 带 `herdbeat:` 前缀与桶名，和 better-auth 的「IP + 路径」key 不会重叠。
+// key 带 `sigo:` 前缀与桶名，和 better-auth 的「IP + 路径」key 不会重叠。
 
 /** 一类端点的限流规则：每个 IP 在 `windowSeconds` 内最多 `max` 次。 */
 export interface RateLimitRule {
@@ -31,7 +31,7 @@ export async function consumeRateLimit(
     .insert(rateLimits)
     .values({
       id: crypto.randomUUID(),
-      key: `herdbeat:${rule.bucket}:${ip}`,
+      key: `sigo:${rule.bucket}:${ip}`,
       count: 1,
       lastRequest: now,
     })

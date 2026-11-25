@@ -2,7 +2,7 @@
 // 只读规划：读取 `multica issue children <PARENT> --output json`，按 stage 与
 // 票面「阻塞于」给出可开工顺序。不写 tracker，不写工作区。
 //
-//   node .agents/skills/ticket-pipeline/scripts/plan.mjs <children.json> [--resolved HERD-N]...
+//   node .agents/skills/ticket-pipeline/scripts/plan.mjs <children.json> [--resolved SIGO-N]...
 //
 // 输入形状以 tracker 实际输出为准：
 //   {stages: [{stage, total, done, issues}], total, unstaged: [issue]}
@@ -144,7 +144,7 @@ function main(argv) {
   const file = argv[2];
   if (file === undefined) {
     process.stderr.write(
-      "用法: node plan.mjs <children.json> [--resolved HERD-N]...\n" +
+      "用法: node plan.mjs <children.json> [--resolved SIGO-N]...\n" +
         "先从 multica issue children <PARENT> --output json 生成输入。\n",
     );
     return 2;

@@ -65,11 +65,11 @@ describe("BootstrapGrant 代签", () => {
     assert.equal(first.headers.get("access-control-allow-origin"), WEB);
     const { grant } = (await first.json()) as { grant: string };
 
-    assert.equal(decodeProtectedHeader(grant).typ, "herdbeat-grant+jwt");
+    assert.equal(decodeProtectedHeader(grant).typ, "sigo-grant+jwt");
     const { payload } = await jwtVerify(grant, await testSigningPublicKey(), {
       issuer: "https://service.test",
       audience: environment.id,
-      typ: "herdbeat-grant+jwt",
+      typ: "sigo-grant+jwt",
     });
     assert.equal(payload.sub, owner.accountId);
     assert.deepEqual(payload.cnf, { jkt: thumbprint(key) });

@@ -1,6 +1,6 @@
 ---
 name: triage-batch
-description: 批量分诊 Multica HERD 票。用户说「分诊 backlog」「triage 这批票」「清一下待定项」「哪些能开工」时使用。逐票核实票面前提，给出 ready-for-agent、blocked 或 cancelled 判定，写依据评论并改状态/标签；只改票面和状态，不写代码。
+description: 批量分诊 Multica SIGO 票。用户说「分诊 backlog」「triage 这批票」「清一下待定项」「哪些能开工」时使用。逐票核实票面前提，给出 ready-for-agent、blocked 或 cancelled 判定，写依据评论并改状态/标签；只改票面和状态，不写代码。
 ---
 
 你是**编排者**：拉清单、逐票核实、核对结果、汇总。分诊本身一次一张；需要并行时由用户另开会话，把票号分给各会话，不假设存在 pane 或子会话工具。
@@ -12,7 +12,7 @@ description: 批量分诊 Multica HERD 票。用户说「分诊 backlog」「tri
 默认队列：`backlog` / `todo` 里没有 `ready-for-agent` 的票，加上 `blocked` 里待复核的票。用户点名票号时以点名为准。
 
 ```sh
-PROJECT=$(multica project list --output json | jq -r '.[] | select(.title=="Herdbeat") | .id')
+PROJECT=$(multica project list --output json | jq -r '.[] | select(.title=="Sigo") | .id')
 RUN=".scratch/triage-batch/$(date +%Y%m%d-%H%M)"
 mkdir -p "$RUN"
 for issue_state in backlog todo blocked; do
@@ -73,7 +73,7 @@ git ls-files <路径>
 **blocked**：必须人或外部条件才能继续。
 
 - 需要产品/设计/法务决定，或外部账号、凭据、设备、服务。
-- 上游 `HERD-<n>` 未完成，且本票不能先做可独立交付的部分。
+- 上游 `SIGO-<n>` 未完成，且本票不能先做可独立交付的部分。
 - 验收标准无法核对，或票面前提已被证伪。
 - 写清楚「解除条件」：谁做什么、什么结果后回到 `todo`。
 

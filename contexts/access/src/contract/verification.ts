@@ -10,7 +10,7 @@ export const APPROVAL_LIFETIME_MS: number = 10 * 60 * 1000;
  * 承诺值是它的 SHA-256（base64url），取 grant 挑战时交给环境。
  */
 export function grantCommitmentMessage(deviceKey: DeviceProof["key"], nonce: string): string {
-  return `Herdbeat verification commitment v2\n${deviceKey.x}\n${deviceKey.y}\n${nonce}`;
+  return `Sigo verification commitment v1\n${deviceKey.x}\n${deviceKey.y}\n${nonce}`;
 }
 
 /**
@@ -26,7 +26,7 @@ export function verificationCodeMessage(
   challenge: string,
   nonce: string,
 ): string {
-  return `Herdbeat verification code v2\n${environmentKey}\n${deviceKey.x}\n${deviceKey.y}\n${challenge}\n${nonce}`;
+  return `Sigo verification code v1\n${environmentKey}\n${deviceKey.x}\n${deviceKey.y}\n${challenge}\n${nonce}`;
 }
 
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";

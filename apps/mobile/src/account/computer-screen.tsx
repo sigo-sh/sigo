@@ -1,4 +1,4 @@
-import type { TerminalReference } from "@herdbeat/terminals/contract";
+import type { TerminalReference } from "@sigo/terminals/contract";
 import { useState } from "react";
 
 import { cancelApproval } from "../environment-api.ts";
@@ -23,9 +23,9 @@ export const refusalMessages: Record<ComputerRefusal, string> = {
   not_in_account: "这台电脑已不在你的账号里。",
   grant_rejected: "这台电脑没有接受本机的接入凭据，请返回后重试。",
   device_revoked:
-    "这台手机已在电脑上被撤销。是误操作的话，在电脑上运行 herdbeat devices restore 解除后再打开。",
+    "这台手机已在电脑上被撤销。是误操作的话，在电脑上运行 sigo devices restore 解除后再打开。",
   approval_denied:
-    "电脑上拒绝了这台手机的访问请求。是误操作的话，在电脑上运行 herdbeat devices restore 解除后再打开。",
+    "电脑上拒绝了这台手机的访问请求。是误操作的话，在电脑上运行 sigo devices restore 解除后再打开。",
 };
 
 export function ComputerScreen({

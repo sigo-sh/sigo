@@ -101,7 +101,7 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
 
 test("加密提醒可重复打开，且每次以真实 core 核实当前事项", async ({ browser }) => {
   test.setTimeout(120_000);
-  const hc = process.env.HERDBEAT_TEST_HC;
+  const hc = process.env.SIGO_TEST_HC;
   test.skip(!hc, "需要隔离的真实 hc");
   const root = mkdtempSync("/tmp/herd-inbox-");
   const environment = {
@@ -169,7 +169,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
       browser,
       root,
       coreSocket: environment.HC_SOCKET,
-      env: { ...environment, HERDBEAT_EXPO_PUSH_ORIGIN: `http://127.0.0.1:${binding.port}` },
+      env: { ...environment, SIGO_EXPO_PUSH_ORIGIN: `http://127.0.0.1:${binding.port}` },
     });
     const device = await createDevice();
     const { state, proved } = deviceOn(linked, device, await linked.trust(device));
@@ -202,7 +202,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
     expect(data).toEqual({ registration, sealed: expect.any(String) });
     const packet = Buffer.from(data.sealed, "base64");
     const decipher = createDecipheriv("aes-256-gcm", key, packet.subarray(0, 12));
-    decipher.setAAD(Buffer.from(`Herdbeat push v1\n${registration}`));
+    decipher.setAAD(Buffer.from(`Sigo push v1\n${registration}`));
     decipher.setAuthTag(packet.subarray(-16));
     const notification = JSON.parse(
       Buffer.concat([decipher.update(packet.subarray(12, -16)), decipher.final()]).toString(),

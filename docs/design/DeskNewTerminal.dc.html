@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Herdbeat 新建终端</title>
+<title>Sigo 新建终端</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -21,7 +21,7 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
   <div aria-hidden="true" style="position: absolute; inset: 0; display: flex">
     <div style="width: 264px; flex: none; background: var(--panel); border-right: 1px solid var(--hair); padding: 84px 8px 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; color: var(--fg2)">
       <span style="height: 22px; display: flex; align-items: center; padding: 0 8px; font-size: 11px; color: var(--fg3)">等你处理 2</span>
-      <span style="height: 44px; display: flex; flex-direction: column; justify-content: center; padding: 0 8px; border-radius: 6px; background: var(--sel); color: var(--fg)">HERD-13 收尾<span style="font-size: 12px; color: var(--fg3)">推进 done 吗？</span></span>
+      <span style="height: 44px; display: flex; flex-direction: column; justify-content: center; padding: 0 8px; border-radius: 6px; background: var(--sel); color: var(--fg)">SIGO-13 收尾<span style="font-size: 12px; color: var(--fg3)">推进 done 吗？</span></span>
       <span style="height: 44px; display: flex; flex-direction: column; justify-content: center; padding: 0 8px">电脑卡顿排查<span style="font-size: 12px; color: var(--fg3)">需要 sudo，要继续吗？</span></span>
       <span style="height: 22px; display: flex; align-items: center; padding: 12px 8px 0; font-size: 11px; color: var(--fg3)">进行中 3</span>
       <span style="height: 28px; display: flex; align-items: center; padding: 0 8px">审查 MR 769</span>
@@ -30,7 +30,7 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
     </div>
     <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
       <div style="height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--hair); color: var(--fg2)">
-        <span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; background: var(--raised); color: var(--fg)">HERD-13 收尾</span>
+        <span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; background: var(--raised); color: var(--fg)">SIGO-13 收尾</span>
         <span style="height: 26px; display: flex; align-items: center; padding: 0 10px">桌面白屏排查</span>
         <span style="height: 26px; display: flex; align-items: center; padding: 0 10px">Review MR 769</span>
       </div>
@@ -40,15 +40,15 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
   tests   412 passed · 0 failed
 
 ● 子票状态
-  HERD-19  mobile forms     done
-  HERD-20  mobile overlays  done
+  SIGO-19  mobile forms     done
+  SIGO-20  mobile overlays  done
 
 ? 把它们记为「未验证项」并推进 done 吗？
   ❯ 1  记为未验证，推进 done
     2  先等我在 Android 上测完</pre>
-        <pre style="margin: 0; padding: 16px 18px; background: var(--bg); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg2); white-space: pre-wrap">➜ herdbeat git:(feat/herd-13) gst
+        <pre style="margin: 0; padding: 16px 18px; background: var(--bg); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg2); white-space: pre-wrap">➜ sigo git:(feat/sigo-13) gst
 nothing to commit, working tree clean
-➜ herdbeat git:(feat/herd-13) █</pre>
+➜ sigo git:(feat/sigo-13) █</pre>
       </div>
     </div>
   </div>
@@ -69,10 +69,10 @@ nothing to commit, working tree clean
           <span style="font-size: 12px; color: var(--fg3)">MacBook Pro</span>
           <span style="color: var(--fg3)">/</span>
           <span style="width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-h); color: var(--tile-h-fg)">H</span>
-          <span style="font-weight: 500">herdbeat</span>
+          <span style="font-weight: 500">sigo</span>
           <span style="color: var(--fg3)">/</span>
-          <span style="font-weight: 500">herd-13</span>
-          <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg3)">feat/herd-13-component-library</span>
+          <span style="font-weight: 500">sigo-13</span>
+          <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg3)">feat/sigo-13-component-library</span>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--fg3)" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg>
         </button>
         <span style="font-size: 12px; color: var(--fg3)">或 <a href="#">新建 worktree</a>，给这个任务单独一个分支</span>
@@ -94,7 +94,7 @@ nothing to commit, working tree clean
 
       <div style="display: flex; flex-direction: column; gap: 6px">
         <label for="name" style="font-size: 12px; font-weight: 500; color: var(--fg2)">任务名 <span style="font-weight: 400; color: var(--fg3)">可选，agent 会自己更新</span></label>
-        <input id="name" type="text" placeholder="例如：HERD-23 实现" style="height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit; box-sizing: border-box">
+        <input id="name" type="text" placeholder="例如：SIGO-23 实现" style="height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit; box-sizing: border-box">
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">

@@ -1,5 +1,5 @@
 // 下划线 tab：文字触发器 + 跟手指示条；可横滚并可自动滚选到选中项。
-// Herdbeat 词表：激活色 = 中性 `primary`，未激活 = `text-3`。
+// Sigo 词表：激活色 = 中性 `primary`，未激活 = `text-3`。
 import { useRef, type ReactNode } from "react";
 import {
   Pressable,

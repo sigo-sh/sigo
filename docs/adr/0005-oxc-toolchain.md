@@ -17,7 +17,7 @@ status: accepted
 - **Lint 用 oxlint**，删掉 ESLint、typescript-eslint 和 prettier：
   - `correctness`、`suspicious`、`perf` 三类按 error 处理，开 `--type-aware`（tsgolint v7）和 `--deny-warnings`。
   - 原生插件：`typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest`；web 加 `jsx-a11y`。
-  - `herdbeat/boundaries` 改写成 oxlint JS 插件。React Compiler 相关规则经 `jsPlugins` 加载 `eslint-plugin-react-hooks`。
+  - `sigo/boundaries` 改写成 oxlint JS 插件。React Compiler 相关规则经 `jsPlugins` 加载 `eslint-plugin-react-hooks`。
   - 关闭规则的注释必须写原因。
 - **格式化用 oxfmt**：默认风格，开 import 排序和 Tailwind class 排序。`oxfmt --check` 放进 `pnpm check`。首次全仓库格式化单独提交，并写进 `.git-blame-ignore-revs`。
 - **Web 用 Vite 8 + `@vitejs/plugin-react` v6**：React Compiler 走 Oxc 原生（`react({ compiler: true })`），不再用 Babel。

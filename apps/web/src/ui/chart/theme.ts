@@ -1,5 +1,5 @@
 // 图表主题常量（通过 CSS 变量自动适配 light/dark）。
-// Herdbeat 没有交易涨跌词汇：正负值统一走通用 success / destructive 语义色。
+// Sigo 没有交易涨跌词汇：正负值统一走通用 success / destructive 语义色。
 export const CHART_COLORS = {
   primary: "var(--chart-1)",
   positive: "var(--success)",

@@ -21,7 +21,7 @@ function findPackage(root, name) {
     const path = resolve(root, tier, name, "package.json");
     if (!existsSync(path)) continue;
     const manifest = JSON.parse(readFileSync(path, "utf8"));
-    if (manifest.name === `@herdbeat/${name}`) return { tier, manifest };
+    if (manifest.name === `@sigo/${name}`) return { tier, manifest };
   }
   return null;
 }
@@ -56,7 +56,7 @@ export function checkBoundary(root, file, specifier) {
     }
     return null;
   }
-  const match = /^@herdbeat\/([^/]+)(\/.*)?$/.exec(specifier);
+  const match = /^@sigo\/([^/]+)(\/.*)?$/.exec(specifier);
   if (!match) return null;
   const [, name, entry] = match;
   const destination = findPackage(root, name);

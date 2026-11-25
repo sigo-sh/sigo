@@ -1,5 +1,5 @@
 {
-  "name": "@herdbeat/access",
+  "name": "@sigo/access",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,11 +13,11 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
-    "@herdbeat/accounts": "workspace:*",
-    "@herdbeat/relay": "workspace:*",
+    "@sigo/accounts": "workspace:*",
+    "@sigo/relay": "workspace:*",
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@herdbeat/typescript-config": "workspace:*"
+    "@sigo/typescript-config": "workspace:*"
   }
 }

@@ -1,6 +1,6 @@
-# Herdbeat
+# Sigo
 
-登录 Herdbeat 账号后，在浏览器、iOS 和 Android 上打开自己的电脑，查看终端并接管操作。
+登录 Sigo 账号后，在浏览器、iOS 和 Android 上打开自己的电脑，查看终端并接管操作。
 
 ## 安装
 
@@ -13,7 +13,7 @@ pnpm build
 
 ## 启动 Companion
 
-1. 先按下文「把电脑挂到账号」用 `herdbeat login` 把这台电脑挂到你的 Herdbeat 账号。
+1. 先按下文「把电脑挂到账号」用 `sigo login` 把这台电脑挂到你的 Sigo 账号。
 2. 在运行 core 的机器上，用该 core 的 Unix socket 绝对路径启动 Companion。它出站连接账号所在服务的中继，不对外监听。
 
    ```sh
@@ -29,43 +29,43 @@ pnpm build
 
 在 **Workspace** 选择终端并命名，可创建空间或在当前空间新建标签。用 **Split right** 或 **Split down** 将所选终端加入当前标签。多 core 环境可用 **Layout core** 切换布局。每个 core 的布局更新会同步给其他已接入的浏览器。窄屏可以展开一个窗格，字号和滚动位置保存在当前浏览器。关闭窗格后，仍可在 **Terminals** 找回程序。
 
-`HERDBEAT_STATE_DIR` 默认为 `~/.herdbeat`。如果自定义，`login`、`devices` 和启动时使用同一目录，且目录仅允许当前用户访问。Companion 只在回环地址上监听一个系统分配的端口，供中继隧道转入 API，不提供页面；需要固定端口时设置 `HERDBEAT_PORT`。
+`SIGO_STATE_DIR` 默认为 `~/.sigo`。如果自定义，`login`、`devices` 和启动时使用同一目录，且目录仅允许当前用户访问。Companion 只在回环地址上监听一个系统分配的端口，供中继隧道转入 API，不提供页面；需要固定端口时设置 `SIGO_PORT`。
 
-单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `HERDBEAT_CORE_SOCKETS`，例如 `HERDBEAT_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。
+单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `SIGO_CORE_SOCKETS`，例如 `SIGO_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。
 
 ## 浏览器跨网连接
 
-跨网连接统一走 Herdbeat 账号和中继（ADR-0002）。同一个 Cloudflare Worker 提供账号服务（better-auth，数据在 D1 `herdbeat`）和中继。Companion 出站连接中继，用环境私钥签中继下发的挑战证明身份，不需要任何共享密钥；只有已挂到账号的环境能接入，换了密钥的环境会被拒。浏览器通过独立托管的 Herdbeat Web 工作台登录账号，在「我的电脑」点开在线的电脑即可查看和接管终端。
+跨网连接统一走 Sigo 账号和中继（ADR-0002）。同一个 Cloudflare Worker 提供账号服务（better-auth，数据在 D1 `sigo`）和中继。Companion 出站连接中继，用环境私钥签中继下发的挑战证明身份，不需要任何共享密钥；只有已挂到账号的环境能接入，换了密钥的环境会被拒。浏览器通过独立托管的 Sigo Web 工作台登录账号，在「我的电脑」点开在线的电脑即可查看和接管终端。
 
 ### 部署
 
 1. 运行 `pnpm build`。将 `apps/web/dist` 部署到你信任的 HTTPS 静态站点。这个站点的来源必须独立于 Worker，且由你控制发布权限。设置响应头 `Referrer-Policy: no-referrer`；如配置 CSP，将 Worker 的 HTTPS 和 WSS 地址加入 `connect-src`。
-2. 应用 D1 迁移：`pnpm --filter @herdbeat/relay-worker db:migrate:remote`（本地 `db:migrate:local`）。
+2. 应用 D1 迁移：`pnpm --filter @sigo/relay-worker db:migrate:remote`（本地 `db:migrate:local`）。
 3. 在 GitHub 注册 OAuth App，Authorization callback URL 填 `https://<Worker>/api/auth/callback/github`；在 Google Cloud 建 Web 应用类型的 OAuth 客户端，已授权的重定向 URI 填 `https://<Worker>/api/auth/callback/google`。只配其中一个时，登录页只显示该方式。
-4. Worker 变量：`HERDBEAT_WEB_ORIGIN` 设为静态站点的 origin，`HERDBEAT_SERVICE_ORIGIN` 设为 Worker 的 HTTPS origin。Secrets：`BETTER_AUTH_SECRET`（至少 32 字节随机值，可用 `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` 生成；更换会使已有会话和签名钥失效）、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。缺 `BETTER_AUTH_SECRET` 或 origin 时账号路由与浏览器隧道都不可用。在工作区之外创建 secrets 文件，从仓库根目录部署：
+4. Worker 变量：`SIGO_WEB_ORIGIN` 设为静态站点的 origin，`SIGO_SERVICE_ORIGIN` 设为 Worker 的 HTTPS origin。Secrets：`BETTER_AUTH_SECRET`（至少 32 字节随机值，可用 `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` 生成；更换会使已有会话和签名钥失效）、`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。缺 `BETTER_AUTH_SECRET` 或 origin 时账号路由与浏览器隧道都不可用。在工作区之外创建 secrets 文件，从仓库根目录部署：
 
    ```sh
-   pnpm --filter @herdbeat/relay-worker exec wrangler deploy \
-     --var HERDBEAT_WEB_ORIGIN:https://workbench.example.com \
-     --var HERDBEAT_SERVICE_ORIGIN:https://relay.example.com \
+   pnpm --filter @sigo/relay-worker exec wrangler deploy \
+     --var SIGO_WEB_ORIGIN:https://workbench.example.com \
+     --var SIGO_SERVICE_ORIGIN:https://relay.example.com \
      --secrets-file /absolute/path/to/relay-secrets.env
    ```
 
 ### 自建服务
 
-同一个 Worker 也可以一键部署到你自己的 Cloudflare 账号：用 `self-host` 分支上的一体包（「Deploy to Cloudflare」按钮，或 `pnpm --filter @herdbeat/relay-worker pack:self-host <目录>` 本地生成后用命令行部署），步骤和 OAuth App 注册见 [apps/relay/self-host/README.md](apps/relay/self-host/README.md)。Web 和手机登录页底部可以「使用自建服务器」：填服务地址（可省略 `https://`），客户端先读 `/.well-known/herdbeat` 校验，通过才切换，填错时说明原因并留在原服务。设计、idToken 结论和 Docker 评估见 [docs/self-host.md](docs/self-host.md)。
+同一个 Worker 也可以一键部署到你自己的 Cloudflare 账号：用 `self-host` 分支上的一体包（「Deploy to Cloudflare」按钮，或 `pnpm --filter @sigo/relay-worker pack:self-host <目录>` 本地生成后用命令行部署），步骤和 OAuth App 注册见 [apps/relay/self-host/README.md](apps/relay/self-host/README.md)。Web 和手机登录页底部可以「使用自建服务器」：填服务地址（可省略 `https://`），客户端先读 `/.well-known/sigo` 校验，通过才切换，填错时说明原因并留在原服务。设计、idToken 结论和 Docker 评估见 [docs/self-host.md](docs/self-host.md)。
 
-构建 Web 时可用 `VITE_HERDBEAT_OFFICIAL_SERVICE=<官方服务 origin>` 指定官方服务，登录页显示「服务器 · 官方」并提供「切回官方」；不设时同一份产物照样经 `?service=` 对接任意服务。
+构建 Web 时可用 `VITE_SIGO_OFFICIAL_SERVICE=<官方服务 origin>` 指定官方服务，登录页显示「服务器 · 官方」并提供「切回官方」；不设时同一份产物照样经 `?service=` 对接任意服务。
 
 ### 把电脑挂到账号
 
 没有图形界面的服务器用设备码把环境挂到账号：
 
 ```sh
-HERDBEAT_SERVICE_ORIGIN=https://<Worker> pnpm --filter @herdbeat/companion login
+SIGO_SERVICE_ORIGIN=https://<Worker> pnpm --filter @sigo/companion login
 ```
 
-终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `HERDBEAT_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文「启动 Companion」用 `HC_SOCKET` 启动 Companion，它会自动连到登录时的服务（也可用 `HERDBEAT_RELAY_ORIGIN` 显式指定）。
+终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `SIGO_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文「启动 Companion」用 `HC_SOCKET` 启动 Companion，它会自动连到登录时的服务（也可用 `SIGO_RELAY_ORIGIN` 显式指定）。
 
 ### 从浏览器打开
 
@@ -81,10 +81,10 @@ HERDBEAT_SERVICE_ORIGIN=https://<Worker> pnpm --filter @herdbeat/companion login
 环境本机用 CLI 做同样的事（设备用列表里的前 8 位以上标识指定）：
 
 ```sh
-pnpm --filter @herdbeat/companion devices                    # 列出设备，未确认的标「新设备，待确认」
-pnpm --filter @herdbeat/companion devices confirm <设备>     # 是我
-pnpm --filter @herdbeat/companion devices revoke <设备>      # 撤销：会话立即断开、推送登记删除
-pnpm --filter @herdbeat/companion devices restore <设备>     # 解除撤销或拒绝：设备可以再经账号接入
+pnpm --filter @sigo/companion devices                    # 列出设备，未确认的标「新设备，待确认」
+pnpm --filter @sigo/companion devices confirm <设备>     # 是我
+pnpm --filter @sigo/companion devices revoke <设备>      # 撤销：会话立即断开、推送登记删除
+pnpm --filter @sigo/companion devices restore <设备>     # 解除撤销或拒绝：设备可以再经账号接入
 ```
 
 撤销在同一事务里删除该设备的全部访问会话，正在打开的终端流一秒内断开；账号之后也不能再为它代签 grant。`devices` 列表末尾列出撤销或拒绝过的设备；`restore` 只删撤销记录，设备下次经账号打开这台电脑时重新接入，开着「新设备需批准」时仍要核对码。
@@ -94,9 +94,9 @@ pnpm --filter @herdbeat/companion devices restore <设备>     # 解除撤销或
 在 **设备** 页底部打开「新设备需批准」，或在环境本机运行 `devices approval on`。开启后，登录同一账号的新设备打开这台电脑时进入「等待 <电脑名> 批准」页，显示 `XXXX-XXXX` 核对码；同一个码出现在 Companion 的本机输出、`devices` 列表和受信浏览器顶部的「<设备名> 请求访问」横幅里。码一致才批准：
 
 ```sh
-pnpm --filter @herdbeat/companion devices approval on|off     # 开关只能在本机或受信设备上改
-pnpm --filter @herdbeat/companion devices approve <设备>       # 批准：同一事务建立受信设备与访问会话，新设备自动打开
-pnpm --filter @herdbeat/companion devices deny <设备>          # 拒绝：新设备显示「已拒绝」，账号也不能再为它代签
+pnpm --filter @sigo/companion devices approval on|off     # 开关只能在本机或受信设备上改
+pnpm --filter @sigo/companion devices approve <设备>       # 批准：同一事务建立受信设备与访问会话，新设备自动打开
+pnpm --filter @sigo/companion devices deny <设备>          # 拒绝：新设备显示「已拒绝」，账号也不能再为它代签
 ```
 
 核对码由环境公钥、设备公钥、本次 grant 挑战和设备随机数派生（设备在取挑战前先交随机数的承诺，看到挑战后换钥或换随机数都会被拒），10 分钟内有效；过期后等待页自动重新请求，换一个新码。云端代签的 grant 在批准前拿不到访问会话，也改不了开关。
@@ -105,9 +105,9 @@ pnpm --filter @herdbeat/companion devices deny <设备>          # 拒绝：新�
 
 ### 账号与删除
 
-「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份，此后不再为任何设备代签。电脑上运行 `pnpm --filter @herdbeat/companion status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
+「我的电脑」底部可以删除账号（会话须在一天内登录，否则先退出重新登录）：服务解除账号下全部电脑的链接，删除会话和登录身份，此后不再为任何设备代签。电脑上运行 `pnpm --filter @sigo/companion status`（Companion 启动时也会检查一次）会显示「账号已解除」；环境上已信任的设备不受影响，是否撤销由你决定。
 
-`https://<Worker>/.well-known/herdbeat` 返回服务版本、可用登录方式、JWKS 地址和允许登录的 Web origin；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
+`https://<Worker>/.well-known/sigo` 返回服务版本、可用登录方式、JWKS 地址和允许登录的 Web origin；Companion 用其中的 JWKS 验证 grant。Web 把账号会话 token 存在本站点的 `localStorage`，退出登录即删除并让服务端会话失效。
 
 ## 桌面本机工作台
 
@@ -116,24 +116,24 @@ pnpm --filter @herdbeat/companion devices deny <设备>          # 拒绝：新�
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm --filter @herdbeat/desktop start
+pnpm --filter @sigo/desktop start
 ```
 
 首次准备 Electron 时需要下载运行时。启动后，桌面从系统运行目录和 herdr-core 的本机状态目录发现 core，即使云端离线也能使用。用绝对路径设置 `HC_SOCKET` 可直连自定义 socket。新启动的 core 可用 **Refresh terminals** 或 **Retry** 重新发现。
 
 桌面和浏览器使用同一份 core 布局。选择终端后可新建标签、向右或向下分屏，使用 Tab 和 Enter 操作工作台。接管后，按 Enter 可从终端输出进入键盘输入，按 Shift+Escape 返回输出。使用拼音输入时，可在 **Reply draft** 用回车确认候选，再按一次回车提交草稿。直连时，接管约束当前桌面窗口内的输入。其他直连客户端和 Companion 仍可发送输入或调整 PTY 尺寸。
 
-关闭窗格、关闭窗口和退出 Herdbeat 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Herdbeat 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
+关闭窗格、关闭窗口和退出 Sigo 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Sigo 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
 
-桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `HERDBEAT_STATE_DIR`（默认 `~/.herdbeat`），本机监听端口由系统分配。设置 `HERDBEAT_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `com.herdbeat.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。不登录或断网时，桌面仍直接发现本机 core，不经过 Companion。关闭所有窗口后 Herdbeat 和 Companion 继续运行（macOS 从 Dock 找回窗口，Linux 用托盘菜单）；退出 Herdbeat 时 Companion 一起停止。同一状态目录不要再单独运行 `pnpm --filter @herdbeat/companion start`，两个 Companion 会争用同一个中继连接。
+桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `pro.sigla.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。不登录或断网时，桌面仍直接发现本机 core，不经过 Companion。关闭所有窗口后 Sigo 和 Companion 继续运行（macOS 从 Dock 找回窗口，Linux 用托盘菜单）；退出 Sigo 时 Companion 一起停止。同一状态目录不要再单独运行 `pnpm --filter @sigo/companion start`，两个 Companion 会争用同一个中继连接。
 
 在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
 
 ```sh
-HERDBEAT_TEST_DESKTOP=1 HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" pnpm test
 ```
 
-`desktop-companion.spec.ts` 只需 `HERDBEAT_TEST_DESKTOP=1`：本地 Worker 扮演账号服务、GitHub 由夹具替身，验证登录后 Web「我的电脑」在线、关窗后仍在线、退出后离线。
+`desktop-companion.spec.ts` 只需 `SIGO_TEST_DESKTOP=1`：本地 Worker 扮演账号服务、GitHub 由夹具替身，验证登录后 Web「我的电脑」在线、关窗后仍在线、退出后离线。
 
 ## 手机查看与接管
 
@@ -142,11 +142,11 @@ iOS 构建需要 Xcode 和 CocoaPods。Android 构建需要 JDK 17、Android SDK
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm --filter @herdbeat/mobile ios --device
-pnpm --filter @herdbeat/mobile android --device
+pnpm --filter @sigo/mobile ios --device
+pnpm --filter @sigo/mobile android --device
 ```
 
-构建时用 `EXPO_PUBLIC_HERDBEAT_SERVICE_ORIGIN` 指定服务地址。App 登录同一账号后在「我的电脑」打开电脑：首次打开时中继为本机设备钥代签一次性 grant，之后凭设备钥直接连接。冷启动恢复上次打开的终端。
+构建时用 `EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 指定服务地址。App 登录同一账号后在「我的电脑」打开电脑：首次打开时中继为本机设备钥代签一次性 grant，之后凭设备钥直接连接。冷启动恢复上次打开的终端。
 
 终端默认只读，可横向或纵向平移当前画面。选择「滚动终端历史」后，纵向手势滚动 Ghostty 的历史。长按可选择文字，也可用「读取屏幕文字」打开供 VoiceOver 或 TalkBack 朗读的可选文本。
 
@@ -160,7 +160,7 @@ pnpm --filter @herdbeat/mobile android --device
 
 打开电脑上的终端后，从终端页面打开「待处理事项」。列表读取该环境中由 core 报告为 `blocked` 的当前请求。点击条目或系统通知时，App 会再次向环境核实。旧请求分别显示已处理、被替代或原终端失效。有效请求先进入只读终端，可按需接管。core 缺少请求身份时，列表显示提示并提供终端入口。当前 core 没有可核验请求身份并防止重复执行的结构化提交接口，因此所有请求通过终端回复。
 
-启用后台通知需在 Expo 项目中为 Herdbeat 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。如果 Expo 项目启用了推送访问令牌，在运行 Companion 时设置 `HERDBEAT_EXPO_ACCESS_TOKEN`。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。提醒登记在某台电脑上；点开提醒时 App 经中继连回这台电脑核实请求。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
+启用后台通知需在 Expo 项目中为 Sigo 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。如果 Expo 项目启用了推送访问令牌，在运行 Companion 时设置 `SIGO_EXPO_ACCESS_TOKEN`。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。提醒登记在某台电脑上；点开提醒时 App 经中继连回这台电脑核实请求。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
 
 Companion 约每五秒读取一次 core 快照，按设备、终端和轮次去重，并分别保存投递、已读和已处理记录。两次读取之间已经解除的请求可能只出现在终端里。系统通知显示通用提示，Expo 只收到路由所需的 token、随机登记标识和 AES-256-GCM 密文。Expo 票据表示服务已受理，投递回执表示 APNs 或 FCM 已受理。用户点开后记录已读，core 状态变化决定请求是否已处理。发送结果未知时保留去重记录，当前请求仍可从待处理列表打开。撤销设备授权会一并删除其推送登记和投递记录。
 
@@ -169,13 +169,13 @@ Companion 约每五秒读取一次 core 快照，按设备、终端和轮次去�
 ```sh
 pnpm exec playwright install chromium
 pnpm check
-HERDBEAT_TEST_HC="$(command -v hc)" pnpm test
+SIGO_TEST_HC="$(command -v hc)" pnpm test
 python3 docs/prototypes/dual-viewer/replay.py
 ```
 
 `pnpm check` 依次跑格式检查、lint、类型检查和测试。测试段先核对 tokens 生成物、构建各包、检查 D1 迁移漂移，再用 `vitest run` 跑全部单元测试（web、mobile、relay、tooling 四个 project），最后跑 Playwright。格式由 oxfmt 统一（含 import 排序与 Tailwind/NativeWind class 排序），格式检查失败时运行 `pnpm format` 一键修正。首次全量格式化的提交登记在 `.git-blame-ignore-revs`，本地可用 `git config blame.ignoreRevsFile .git-blame-ignore-revs` 让 `git blame` 跳过它。lint 由 oxlint 完成（类型感知，任何 warning 都失败），规则与关闭原因见 `.oxlintrc.json`；禁用注释必须写 `-- 原因`。
 
-`pnpm check` 与 GitHub Actions 使用本地 Unix socket 协议夹具。设置 `HERDBEAT_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。只读验收同时运行两个含 `t7` 的 core，并读取探针 PID、PTY 尺寸和按键。双浏览器接管验收读取同一探针实际收到的字节和尺寸，并用真实 hc attach 验证直连边界。复跑双 viewer 原型和真实 CLI 验收需要 Python 3。加密推送验收使用真实隔离 core 和本地 Expo 替身，覆盖回执、重复打开、重启和过期反馈。
+`pnpm check` 与 GitHub Actions 使用本地 Unix socket 协议夹具。设置 `SIGO_TEST_HC` 后，浏览器验收会启动和停止真实的隔离 core。只读验收同时运行两个含 `t7` 的 core，并读取探针 PID、PTY 尺寸和按键。双浏览器接管验收读取同一探针实际收到的字节和尺寸，并用真实 hc attach 验证直连边界。复跑双 viewer 原型和真实 CLI 验收需要 Python 3。加密推送验收使用真实隔离 core 和本地 Expo 替身，覆盖回执、重复打开、重启和过期反馈。
 
 - [产品规格](./docs/specs/SPEC.md)和[交付切片](./docs/specs/TICKETS.md)
 - [术语](./GLOSSARY.md)和[领域模型](./docs/domain-model.md)

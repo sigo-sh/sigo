@@ -6,7 +6,7 @@ import {
   AccountSessionExpired,
   GrantRefused,
   StaleSessionError,
-} from "@herdbeat/accounts/client";
+} from "@sigo/accounts/client";
 import { afterEach, describe, test, vi } from "vitest";
 
 import { createTestAccount, seedSigningKey } from "./accounts.ts";

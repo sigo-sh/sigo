@@ -1,11 +1,11 @@
-# React 诊断评估（HERD-29）
+# React 诊断评估（SIGO-29）
 
 结论：**暂不接入 react-doctor，不改 `pnpm check`。** 当前收益不足以抵消误报、存量 error 和额外依赖；保留手工试用方式，并在 React 覆盖面或工具精度变化时重评。
 
 ## 实测环境
 
-- 仓库：Herdbeat；本评估在 HERD-29 的隔离 worktree 中执行，具体路径随机器和 worktree 变化，不写入文档
-- 基线：`16fb56b`（`feat/herd-23-project-skills`）
+- 仓库：Sigo；本评估在 SIGO-29 的隔离 worktree 中执行，具体路径随机器和 worktree 变化，不写入文档
+- 基线：`16fb56b`（`feat/sigo-23-project-skills`）
 - React Doctor：`0.9.23`，通过 `pnpm dlx` 临时运行，未写入依赖或 lockfile
 - React：Web 19.2，Mobile 19.2.3；两端均已启用 React Compiler
 - 执行：`pnpm dlx react-doctor@latest --no-telemetry --yes`，另跑 `--json` 取数量
@@ -15,7 +15,7 @@ pnpm dlx react-doctor@latest --no-telemetry --yes
 pnpm dlx react-doctor@latest --no-telemetry --json --yes > /tmp/herd29-doctor.json
 ```
 
-结果：扫描 `@herdbeat/web`、`@herdbeat/mobile` 共 24 个文件，约 2.8–3.7 秒；26 条诊断（8 error、18 warning），涉及 8 个文件。命令退出码为 1。
+结果：扫描 `@sigo/web`、`@sigo/mobile` 共 24 个文件，约 2.8–3.7 秒；26 条诊断（8 error、18 warning），涉及 8 个文件。命令退出码为 1。
 
 | 规则                                      | 数量      | 判断                                                                |
 | ----------------------------------------- | --------- | ------------------------------------------------------------------- |
@@ -36,20 +36,20 @@ pnpm dlx react-doctor@latest --no-telemetry --json --yes > /tmp/herd29-doctor.js
 
 ## 代表性验证
 
-2026-11-24 用两个临时文件模拟典型改动，只跑现有 lint 的对应规则，验证后删除，不提交。HERD-57 换成 oxlint 后用同样的探针重跑过，结果见下表第二行：
+2026-11-24 用两个临时文件模拟典型改动，只跑现有 lint 的对应规则，验证后删除，不提交。SIGO-57 换成 oxlint 后用同样的探针重跑过，结果见下表第二行：
 
-| 临时改动                                                                                                                                   | 结果                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `apps/web/src/__herd29-probe.tsx` 在 `if` 内调用 `useState`；`apps/web/src/__herd29-boundary.ts` 从客户端 import `@herdbeat/access/server` | `pnpm exec eslint <两个临时文件>` 报 2 个 error：`react-hooks/rules-of-hooks` 和 `herdbeat/boundaries`，退出码 1 |
-| 同上，文件名 `__herd57-*`（HERD-57，oxlint 1.95.0）                                                                                        | `pnpm exec oxlint <两个临时文件>` 报 2 个 error：`react(hooks)` 和 `herdbeat(boundaries)`，退出码 1              |
+| 临时改动                                                                                                                               | 结果                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `apps/web/src/__herd29-probe.tsx` 在 `if` 内调用 `useState`；`apps/web/src/__herd29-boundary.ts` 从客户端 import `@sigo/access/server` | `pnpm exec eslint <两个临时文件>` 报 2 个 error：`react-hooks/rules-of-hooks` 和 `sigo/boundaries`，退出码 1 |
+| 同上，文件名 `__herd57-*`（SIGO-57，oxlint 1.95.0）                                                                                    | `pnpm exec oxlint <两个临时文件>` 报 2 个 error：`react(hooks)` 和 `sigo(boundaries)`，退出码 1              |
 
-这两类代表性改动都由 `pnpm check` 的 lint 阶段拦截，不需要 react-doctor 才能发现；临时文件已删除。干净树上 `pnpm check` 通过：lint、类型、构建和 Playwright 共 9 passed / 2 skipped，跳过的是未设置 `HERDBEAT_TEST_HC` / `HERDBEAT_TEST_DESKTOP` 的真实 core 与桌面用例。
+这两类代表性改动都由 `pnpm check` 的 lint 阶段拦截，不需要 react-doctor 才能发现；临时文件已删除。干净树上 `pnpm check` 通过：lint、类型、构建和 Playwright 共 9 passed / 2 skipped，跳过的是未设置 `SIGO_TEST_HC` / `SIGO_TEST_DESKTOP` 的真实 core 与桌面用例。
 
 ## 与 `pnpm check` 的覆盖对比
 
 `pnpm check` 当前覆盖：
 
-- `oxlint`（type-aware、deny-warnings）：`correctness`/`suspicious`/`perf` 三类、原生 React hooks 规则、`apps/{web,mobile}` 经 JS 插件加载的 `eslint-plugin-react-hooks` Compiler 规则、`herdbeat/boundaries`。
+- `oxlint`（type-aware、deny-warnings）：`correctness`/`suspicious`/`perf` 三类、原生 React hooks 规则、`apps/{web,mobile}` 经 JS 插件加载的 `eslint-plugin-react-hooks` Compiler 规则、`sigo/boundaries`。
 - Vitest 的 `tooling` project（`tooling/tests/boundaries.test.mjs`）：跨包入口、React-free 分层、客户端不能 import `/server`。
 - `tsc --noEmit` 加全部 workspace 的 `types:check`：严格 TypeScript。
 - `turbo run build`：各端构建。

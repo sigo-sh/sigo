@@ -27,4 +27,4 @@ interface DeviceKeyModule {
   sign(alias: string, message: string): Promise<string>;
 }
 
-export const DeviceKeyNative = requireNativeModule<DeviceKeyModule>("HerdbeatDeviceKey");
+export const DeviceKeyNative = requireNativeModule<DeviceKeyModule>("SigoDeviceKey");

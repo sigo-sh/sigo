@@ -1,9 +1,9 @@
 ---
 name: dogfood
-description: 在限定功能面探索式巡检 Herdbeat Web 或移动端，复现未知问题，按「已知未完成 / 真实问题 / 未验证」交付带证据的报告。触发：「dogfood」「巡检 Herdbeat」「探索式测试」「bug hunt」「漫游找未知问题」「这轮修完再扫一遍相邻路径」。已知检查点走 web / mobile / desktop skill，可重跑回归走 e2e；不要用本 skill 代替它们。
+description: 在限定功能面探索式巡检 Sigo Web 或移动端，复现未知问题，按「已知未完成 / 真实问题 / 未验证」交付带证据的报告。触发：「dogfood」「巡检 Sigo」「探索式测试」「bug hunt」「漫游找未知问题」「这轮修完再扫一遍相邻路径」。已知检查点走 web / mobile / desktop skill，可重跑回归走 e2e；不要用本 skill 代替它们。
 ---
 
-# Herdbeat 探索式巡检
+# Sigo 探索式巡检
 
 隔离边界、证据字段和浏览器信任边界以 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md) 为准。Web 的启动事实与判据在 `web` skill，移动端在 `mobile` skill，浏览器操作在 `ego-browser` skill。本 skill 只写巡检循环、报告契约和投放时机。
 
@@ -38,7 +38,7 @@ description: 在限定功能面探索式巡检 Herdbeat Web 或移动端，复�
 
 ## 3. 准备隔离环境
 
-按验收约定创建临时 `HOME`、XDG 目录、显式 `HC_SOCKET` 和临时 `HERDBEAT_STATE_DIR`。不要连接日常 core，不要读写 `~/.herdbeat`。
+按验收约定创建临时 `HOME`、XDG 目录、显式 `HC_SOCKET` 和临时 `SIGO_STATE_DIR`。不要连接日常 core，不要读写 `~/.sigo`。
 
 Web：
 
@@ -142,7 +142,7 @@ sh .agents/skills/dogfood/references/report-check.sh .scratch/dogfood-<日期或
 - git HEAD：<40 位 sha>
 - hc：0.1.22
 - Companion：http://127.0.0.1:<port>
-- core socket：/tmp/herdbeat-dogfood.XXXXXX/core.sock
+- core socket：/tmp/sigo-dogfood.XXXXXX/core.sock
 - 平台：Web / Chromium <版本>
 - 设备：<浏览器或设备>
 
@@ -180,7 +180,7 @@ rm -rf "$ROOT"
 
 移动端另按 `mobile` skill 第 6 节移除本次 `adb reverse`、恢复旋转设置，并只在模拟器由本次启动时关闭它。
 
-完成判据：origin 不再响应、本次 core 已停止、临时目录已删除、没有改动日常 `~/.herdbeat`。不要 `pkill hc`、不要按端口批量杀进程、不要清理其他 worktree 的 Companion 或 core。证据留在 `.scratch`，报告写清理结果。
+完成判据：origin 不再响应、本次 core 已停止、临时目录已删除、没有改动日常 `~/.sigo`。不要 `pkill hc`、不要按端口批量杀进程、不要清理其他 worktree 的 Companion 或 core。证据留在 `.scratch`，报告写清理结果。
 
 ## 9. 何时开 Multica 票
 
