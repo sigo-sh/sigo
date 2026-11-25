@@ -67,7 +67,8 @@ function glyph(size: number, color: { r: number; g: number; b: number }): Buffer
     for (let x = 0; x < size; x++) {
       let covered = 0;
       for (let sy = 0; sy < 4; sy++)
-        for (let sx = 0; sx < 4; sx++) if (inside(x + (sx + 0.5) / 4, y + (sy + 0.5) / 4)) covered++;
+        for (let sx = 0; sx < 4; sx++)
+          if (inside(x + (sx + 0.5) / 4, y + (sy + 0.5) / 4)) covered++;
       const offset = (y * size + x) * 4;
       pixels[offset] = color.b;
       pixels[offset + 1] = color.g;

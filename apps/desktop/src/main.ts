@@ -453,10 +453,13 @@ async function start() {
   // 关掉所有窗口不退出：Companion 继续在线。所有平台都能从托盘（macOS 菜单栏）找回窗口或退出，macOS 另可从 Dock 找回。
   app.on("window-all-closed", () => undefined);
   // 账号状态可能要等账号服务回应，先按「重启中」画出托盘，马上用实际状态刷新。
-  tray = new SigoTray({ kind: "restarting" }, {
-    open: showWindow,
-    quit: () => app.quit(),
-  });
+  tray = new SigoTray(
+    { kind: "restarting" },
+    {
+      open: showWindow,
+      quit: () => app.quit(),
+    },
+  );
   void refreshTray();
   app.once("will-quit", () => {
     directAgent.destroy();

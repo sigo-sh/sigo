@@ -102,9 +102,7 @@ test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍�
 
   // 模拟 Companion 崩溃：托盘先显示「重启中」，退避重启后回到「在线」，Web 仍能看到在线。
   process.kill(companion!, "SIGKILL");
-  await expect
-    .poll(() => trayStatus(app!), { intervals: [50] })
-    .toBe("Companion 重启中");
+  await expect.poll(() => trayStatus(app!), { intervals: [50] }).toBe("Companion 重启中");
   await expect.poll(() => trayStatus(app!), { timeout: 20_000 }).toBe("在线");
   const [restarted] = await companionPids(app);
   expect(restarted).toBeDefined();
