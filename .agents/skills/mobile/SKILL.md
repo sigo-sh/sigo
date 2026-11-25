@@ -117,7 +117,7 @@ App 标识：iOS 为 `sh.sigo.app`，Android 包名同为 `sh.sigo.app`，深链
 
 ## 3. 账号登录并经中继打开电脑
 
-App 构建时注入账号服务地址 `EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 后，首页是「欢迎与登录」，登录后是「我的电脑」。本地验收不走真实 OAuth，用 `tooling/tests/mobile-account-site.ts` 起一套替身环境：本地 Worker（账号服务 + 中继）、GitHub 替身（前置代理把去 github.com 授权页的跳转直接改写成带授权码的回调）、以及用 `sigo login` 挂到同一账号的真实 Companion。
+App 构建时注入账号服务地址 `EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 后，首页是「欢迎与登录」，登录后是 Inbox / Spaces 底部标签（Spaces 即「我的电脑」）。本地验收不走真实 OAuth，用 `tooling/tests/mobile-account-site.ts` 起一套替身环境：本地 Worker（账号服务 + 中继）、GitHub 替身（前置代理把去 github.com 授权页的跳转直接改写成带授权码的回调）、以及用 `sigo login` 挂到同一账号的真实 Companion。
 
 ```sh
 pnpm build
@@ -133,7 +133,8 @@ EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:8788 pnpm exec expo start --por
 - 在 App 点「GitHub」→ 系统浏览器自动回到 App（替身用户 Ada Lovelace）→「我的电脑」出现在线的电脑 → 点开列出终端 → 点探针终端进入只读，后续按第 4 节验收。
 - 自建服务切换（SIGO-48）：`EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 是「官方」服务；欢迎页底部「使用自建服务器」/「更换服务器」填 `http://127.0.0.1:8788` 即切到替身服务（选择存 SecureStore `sigo.service`）。验切换时可把官方设成连不上的地址（如 `https://official.sigo.invalid`），首页显示「连不上这个地址」并保留切换入口。复用别的 worktree 的 iOS 构建时，App 按 Info.plist 的 `RCTMetroPort` 找 Metro，连不上会回落到 8081（可能是别的项目）：复制 `.app` 后 `plutil -replace RCTMetroPort -string <端口>` 再 `codesign -f -s - --deep` 安装。
 - 首次打开某台电脑走代签 grant，之后凭设备钥直接连接；电脑上 `sigo devices` 能看到这台手机（名称为机型）。
-- 终端页「待处理事项」与「登记加密提醒」也经中继访问这台电脑；点开提醒时 App 按登记时的服务与电脑连回去核实。
+- Inbox 标签为账号下每台在线电脑各订阅一条 Inbox 流并合并，左上角「全部电脑 ⌄」按电脑筛选；终端页右上「Inbox」盖在终端上打开同一页。「登记加密提醒」为在线的电脑逐台登记；点开提醒时 App 按登记时的服务与电脑连回去核实。
+- 多电脑 Inbox（SIGO-75）：再起第二个隔离 core（同一 `ROOT` 下另一个 `HC_SOCKET`/`HC_SESSION`），设 `MOBILE_SITE_SECOND_COMPUTER=<名字>`、`MOBILE_SITE_SECOND_CORE=<第二个 socket>`、`MOBILE_SITE_SECOND_STATE=<mkdir -m 700 的目录>` 后启动站点，日志多一行 `SECOND started`。`kill -USR1 <站点 pid>` 停掉 / 重启第二台的 Companion，用来验离线标记与恢复。
 - 真实 GitHub/Google 登录、真机都需要可信 HTTPS 服务地址和 OAuth 凭据，没有时标「未验证」。
 - 空状态与手机确认短码：`MOBILE_SITE_COMPUTER=none` 只起服务不挂电脑，App 登录后是「还没有电脑」。再用同一组隔离变量跑
   `SIGO_SERVICE_ORIGIN=<服务> node apps/companion/dist/main.js login`，在 App「输入电脑上的短码」里输入终端显示的码并确认，

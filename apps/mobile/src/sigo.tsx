@@ -29,7 +29,8 @@ import {
 } from "./app-signals.ts";
 import type { AccessRefusal } from "./environment/join.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
-import { InboxScreen } from "./inbox.tsx";
+import type { HomeTab } from "./home-tabs.tsx";
+import type { InboxVerification } from "./inbox/inbox-screen.tsx";
 import { useAppFonts } from "./platform/theme/fonts.ts";
 import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
@@ -108,8 +109,11 @@ function MobileScreen() {
   const foreground = useForeground();
   const [link, setLink] = useState<TerminalLink>();
   const [fromInbox, setFromInbox] = useState(false);
-  const [inbox, setInbox] = useState<PushInbox>();
-  const push = usePushResponses(foreground.active, setInbox);
+  /** 打开着终端时，首页（Inbox / Spaces）盖在终端上；终端保持挂载，草稿不丢。 */
+  const [overlay, setOverlay] = useState(false);
+  const [tab, setTab] = useState<HomeTab>("inbox");
+  const [verification, setVerification] = useState<InboxVerification>();
+  const push = usePushResponses(foreground.active, openPush);
   const colors = useThemeColors();
   const confirmDestructive = useConfirmDestructive();
   const selected = useRef(false);
@@ -127,6 +131,7 @@ function MobileScreen() {
     if (service?.origin !== target.origin) serviceChoice.choose(target);
     await addThisPhone(code, AbortSignal.timeout(60_000));
     selectLink(undefined);
+    setTab("spaces");
     setPairing(undefined);
     setPaired((current) => ({
       computer: { id: code.environmentId, name: code.computer },
@@ -138,7 +143,8 @@ function MobileScreen() {
     selected.current = true;
     setLink(next);
     setFromInbox(viaInbox);
-    setInbox(undefined);
+    setOverlay(false);
+    setVerification(undefined);
     push.dismiss();
     // 顺序写入，避免快速打开另一个链接时还原到旧引用。
     savingLink.current = savingLink.current
@@ -146,6 +152,14 @@ function MobileScreen() {
         next ? setItemAsync(LAST_TERMINAL_LINK, next.href) : deleteItemAsync(LAST_TERMINAL_LINK),
       )
       .catch(() => undefined);
+  }
+
+  /** 点按推送：切到推送所属的服务，进 Inbox 并先核对那项请求。 */
+  function openPush({ service: pushService, environmentId, target }: PushInbox) {
+    if (service?.origin !== pushService.origin) serviceChoice.choose(pushService);
+    setTab("inbox");
+    setOverlay(true);
+    setVerification(target && { environmentId, target });
   }
 
   function open(input: string, current: URL | undefined = service) {
@@ -198,92 +212,85 @@ function MobileScreen() {
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-        {(!link || inbox || width <= height || !keyboardVisible) && (
+        {link && (overlay || width <= height || !keyboardVisible) && (
           <Header
-            title={inbox ? "待处理事项" : (link?.reference.address ?? "Sigo")}
-            {...(inbox
+            title={overlay ? "" : link.reference.address}
+            {...(overlay
               ? {
                   left: (
-                    <Button size="small" variant="secondary" onPress={() => setInbox(undefined)}>
-                      返回
+                    <Button size="small" variant="secondary" onPress={() => setOverlay(false)}>
+                      返回终端
                     </Button>
                   ),
                 }
-              : {})}
-            {...(!inbox && link
-              ? {
+              : {
                   right: (
                     <View style={styles.headerActions}>
                       <Button
                         size="small"
                         variant="secondary"
-                        onPress={() =>
-                          setInbox({ service: link.service, environmentId: link.environmentId })
-                        }
+                        onPress={() => {
+                          setTab("inbox");
+                          setOverlay(true);
+                        }}
                       >
-                        待处理事项
+                        Inbox
                       </Button>
                       <Button
                         size="small"
                         variant="ghost"
                         onPress={() =>
                           confirmDestructive({
-                            title: "返回我的电脑？",
-                            message: "当前终端会关闭，可在我的电脑里重新打开。",
-                            confirmLabel: "返回",
-                            onConfirm: () => selectLink(undefined),
+                            title: "关闭终端？",
+                            message: "当前终端会关闭，可在 Spaces 里重新打开。",
+                            confirmLabel: "关闭",
+                            onConfirm: () => {
+                              selectLink(undefined);
+                              setTab("spaces");
+                            },
                           })
                         }
                       >
-                        我的电脑
+                        Spaces
                       </Button>
                     </View>
                   ),
-                }
-              : {})}
+                })}
           />
         )}
         {push.failed && (
           <View style={styles.alert}>
             <Callout tone="destructive" alert testID="push-decrypt-error">
-              无法解密此提醒。请打开这台电脑查看待处理事项。
+              无法解密此提醒。请在 Inbox 里查看。
             </Callout>
           </View>
         )}
         {link && (
-          <View style={inbox ? styles.hidden : styles.screen}>
+          <View style={overlay ? styles.hidden : styles.screen}>
             <TerminalScreen
               key={link.href}
               link={link}
-              active={foreground.active && !inbox && !push.pending}
+              active={foreground.active && !overlay && !push.pending}
               resume={foreground.resume}
               fromInbox={fromInbox}
             />
           </View>
         )}
-        {inbox ? (
-          <InboxScreen
-            key={JSON.stringify({ ...inbox, service: inbox.service.origin })}
-            service={inbox.service}
-            environmentId={inbox.environmentId}
-            {...(inbox.target && { initialTarget: inbox.target })}
-            active={foreground.active}
-            openTerminal={(reference) =>
-              selectLink(terminalLink(inbox.service, inbox.environmentId, reference), true)
-            }
-          />
-        ) : (
-          !link &&
+        {(!link || overlay) &&
           serviceChoice.ready &&
           (service ? (
             <AccountHome
               key={`${service.origin}:${paired?.nonce ?? 0}`}
               service={service}
+              active={foreground.active}
+              tab={tab}
+              onTab={setTab}
+              verification={verification}
               initialComputer={paired?.computer}
               onScan={() => setPairing({})}
               onChangeService={serviceChoice.choose}
-              onOpenTerminal={(computer, reference) =>
-                selectLink(terminalLink(service, computer.id, reference))
+              onOpenTerminal={(reference, viaInbox) =>
+                selectLink(terminalLink(service, reference.environmentId, reference), viaInbox)
               }
             />
           ) : (
@@ -300,8 +307,7 @@ function MobileScreen() {
                 </Card>
               </View>
             </View>
-          ))
-        )}
+          ))}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

@@ -5,7 +5,9 @@
 //
 // 环境变量：HC_SOCKET（隔离 core，必填）、SIGO_STATE_DIR（Companion 状态目录，必填）、
 // MOBILE_SERVICE_PORT（对 App 暴露的端口，默认 8788）、WEB_PORT（Web 静态站端口，默认 8789），给 0 时自动挑空闲端口；
-// MOBILE_SITE_COMPUTER=none（不预先挂电脑，验「还没有电脑」空状态，再在手机上确认 `sigo login` 的短码）。
+// MOBILE_SITE_COMPUTER=none（不预先挂电脑，验「还没有电脑」空状态，再在手机上确认 `sigo login` 的短码）；
+// MOBILE_SITE_SECOND_COMPUTER=<名字> 再挂第二台电脑（多电脑 Inbox 汇总），另需 MOBILE_SITE_SECOND_CORE（第二个隔离
+// core 的 socket）与 MOBILE_SITE_SECOND_STATE（第二个 Companion 的状态目录）；`kill -USR1 <pid>` 停掉 / 重启它的 Companion。
 // 挂了电脑时还会打印一行 `ADD_PHONE sigo://add?…`：桌面「添加手机」二维码的同款内容（环境本机签发的 ticket +
 // 替身账号的一次性登录交接），模拟器没有相机时用 `xcrun simctl openurl` 注入；`kill -USR2 <pid>` 再签一张新的。App 构建时设
 // EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:<端口>；Android 另需 adb reverse 该端口。
@@ -23,6 +25,7 @@ import { fakeGitHub, GITHUB_AUTHORIZE_URL } from "../../apps/relay/test/fake-git
 import { CookieJar, startService } from "../../apps/relay/test/service.ts";
 import { Access } from "../../contexts/access/src/application/access.ts";
 import { addDeviceLink } from "../../contexts/access/src/contract.ts";
+import { loginEnvironment } from "../../contexts/environment/src/infrastructure/account-login.ts";
 import { runCompanion, runLogin } from "./companion-fixture.ts";
 
 const MOBILE_ORIGIN = "sigo://";
@@ -201,8 +204,61 @@ async function linkComputer() {
   await companion.origin;
   console.log(`READY service=${front} web=${webEntry()} companion=${await companion.origin}`);
   stopCompanion = () => companion.stop();
+  if (process.env.MOBILE_SITE_SECOND_COMPUTER) await linkSecondComputer(bearer);
   await printAddPhoneLink(bearer);
   process.on("SIGUSR2", () => void printAddPhoneLink(bearer));
+}
+
+/** 第二台电脑：用指定名字登记到同一账号，起它自己的 Companion；USR1 停掉或重启它（验离线与恢复）。 */
+async function linkSecondComputer(bearer: string) {
+  const name = required("MOBILE_SITE_SECOND_COMPUTER");
+  const secondEnv: NodeJS.ProcessEnv = {
+    ...env,
+    HC_SOCKET: required("MOBILE_SITE_SECOND_CORE"),
+    SIGO_STATE_DIR: required("MOBILE_SITE_SECOND_STATE"),
+    SIGO_PORT: "0",
+  };
+  const authorization = { Authorization: `Bearer ${bearer}` };
+  let showCode: (code: string) => void = () => undefined;
+  const userCode = new Promise<string>((resolve) => (showCode = resolve));
+  const login = loginEnvironment({
+    service: new URL(front),
+    stateDirectory: required("MOBILE_SITE_SECOND_STATE"),
+    name,
+    onCode: (code) => showCode(code.user_code),
+  });
+  // 与第一台一样：替身账号在「网页」上确认短码。空闲连接可能已被代理关掉，失败时换新连接重试一次。
+  const approve = async (code: string) => {
+    await fetch(`${front}/api/auth/device?user_code=${code}`, { headers: authorization });
+    const approved = await fetch(`${front}/api/auth/device/approve`, {
+      method: "POST",
+      headers: { ...authorization, "Content-Type": "application/json" },
+      body: JSON.stringify({ userCode: code }),
+    });
+    if (!approved.ok) throw new Error(`Device approval failed: ${approved.status}`);
+  };
+  const code = await userCode;
+  await approve(code).catch(() => approve(code));
+  const outcome = await login;
+  if (outcome.kind !== "linked") throw new Error(`Second computer login failed: ${outcome.kind}`);
+  let second: ReturnType<typeof runCompanion> | undefined;
+  async function start() {
+    second = runCompanion(secondEnv);
+    console.log(`SECOND started ${name} companion=${await second.origin}`);
+  }
+  await start();
+  const stopFirst = stopCompanion;
+  stopCompanion = async () => {
+    await second?.stop();
+    await stopFirst();
+  };
+  process.on("SIGUSR1", () => {
+    if (second) {
+      const stopping = second;
+      second = undefined;
+      void stopping.stop().then(() => console.log(`SECOND stopped ${name}`));
+    } else void start();
+  });
 }
 
 /** 桌面「添加手机」二维码的同款内容：本机签 ticket，替身账号签一次性登录交接。 */

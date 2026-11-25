@@ -1,0 +1,329 @@
+import type { InboxTarget } from "@sigo/notifications/contract";
+import type { InboxEntry, TerminalReference } from "@sigo/terminals/contract";
+import { useEffect, useEffectEvent, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+
+import { refusalMessages } from "../account/computer-screen.tsx";
+import { EnvironmentError, openInboxItem } from "../environment-api.ts";
+import { AccessRefused } from "../environment/join.ts";
+import { relayConnectionFor } from "../environment/relay.ts";
+import { enablePush } from "../push-notifications.ts";
+import { Button, Callout, EmptyState, SectionTitle, SkeletonList } from "../ui/index.ts";
+import type { ComputerInbox } from "./account-inbox-feed.ts";
+import { InboxHeader } from "./inbox-header.tsx";
+import { markInboxRead, useInboxUnread } from "./inbox-reads.ts";
+import { FoldedRow, GroupSection, type RowContext } from "./inbox-rows.tsx";
+import {
+  accountInboxView,
+  effectiveFilter,
+  type ComputerFilter,
+  type DegradedComputer,
+} from "./inbox-view.ts";
+
+// 手机 Inbox 标签（IOSInbox / AndroidInbox）：账号下所有电脑的条目合并成四色分组，顶部按电脑筛选；
+// 离线电脑的条目保留并标为离线。点按推送或 blocked 条目时先向那台电脑核对请求，仍有效才进终端。
+
+const messages = {
+  handled: "这项请求已处理。",
+  superseded: "这项请求已被新请求替代。",
+  unverifiable: "无法核对原请求的身份。请从 Inbox 打开终端确认。",
+  terminal_unavailable: "原终端已结束或失效。",
+  core_unavailable: "暂时无法连接此 core，请重试。",
+};
+
+/** 要核对的请求：点按推送带来的，或点开的 blocked 条目。 */
+export interface InboxVerification {
+  environmentId: string;
+  target: InboxTarget;
+}
+
+function verificationFailure(error: unknown) {
+  if (error instanceof AccessRefused) return refusalMessages[error.reason];
+  if (error instanceof EnvironmentError && error.status === 404) return "此提醒已失效。";
+  return "暂时无法核对这项请求，请重试。";
+}
+
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/** 核对请求：仍有效就打开终端，否则说明原因。 */
+function useVerification(
+  service: URL,
+  initial: InboxVerification | undefined,
+  openTerminal: (reference: TerminalReference) => void,
+) {
+  const [verifying, setVerifying] = useState(initial);
+  const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
+  const navigate = useEffectEvent(openTerminal);
+  useEffect(() => {
+    if (!verifying) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    openInboxItem(relayConnectionFor(service, verifying.environmentId), verifying.target, signal)
+      .then(
+        (result) => {
+          if (signal.aborted) return;
+          if (result.status === "current") navigate(result.reference);
+          else setNotice({ text: messages[result.status], failed: false });
+        },
+        (error: unknown) => {
+          if (!signal.aborted) setNotice({ text: verificationFailure(error), failed: true });
+        },
+      )
+      .finally(() => {
+        if (!signal.aborted) setVerifying(undefined);
+      });
+    return () => controller.abort();
+  }, [service, verifying]);
+  return {
+    verifying: verifying !== undefined,
+    notice,
+    verify(next: InboxVerification) {
+      setNotice(undefined);
+      setVerifying(next);
+    },
+  };
+}
+
+export function InboxScreen({
+  service,
+  inboxes,
+  onRetry,
+  initialVerification,
+  openTerminal,
+}: {
+  service: URL;
+  inboxes: readonly ComputerInbox[];
+  onRetry: (environmentId: string) => void;
+  initialVerification?: InboxVerification | undefined;
+  openTerminal: (reference: TerminalReference) => void;
+}) {
+  const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
+  const [foldedOpen, setFoldedOpen] = useState(false);
+  const isUnread = useInboxUnread();
+  const now = useNow();
+  const verification = useVerification(service, initialVerification, openTerminal);
+  const filter = effectiveFilter(chosen, inboxes);
+  const view = accountInboxView(inboxes, filter);
+  const [attention, active, done, idle] = view.sections;
+  const entries = view.sections.reduce((count, { rows }) => count + rows.length, 0);
+
+  function open(entry: InboxEntry) {
+    markInboxRead(entry);
+    if (entry.state !== "blocked") return openTerminal(entry.reference);
+    verification.verify({
+      environmentId: entry.reference.environmentId,
+      target: entry.request ? { request: entry.request } : { terminal: entry.reference },
+    });
+  }
+
+  const context: RowContext = {
+    computers: view.computers,
+    isUnread,
+    now,
+    disabled: verification.verifying,
+    onOpen: open,
+  };
+  const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;
+  return (
+    <ScrollView contentContainerStyle={styles.content} testID="inbox-screen">
+      <InboxHeader inboxes={inboxes} filter={filter} onFilter={setFilter} />
+      <View style={styles.inset}>
+        {verification.notice && (
+          <Callout
+            tone={verification.notice.failed ? "destructive" : "info"}
+            alert={verification.notice.failed}
+            testID="inbox-notice"
+          >
+            {verification.notice.text}
+          </Callout>
+        )}
+        {verification.verifying && (
+          <SkeletonList
+            count={1}
+            accessibilityLabel="正在核实请求"
+            itemClassName="h-[52px] w-full rounded-card"
+          />
+        )}
+        {view.refused.map(({ computer, reason }) => (
+          <Callout
+            key={computer.id}
+            tone="destructive"
+            action={{ label: "重试", onPress: () => onRetry(computer.id) }}
+            testID={`inbox-refused-${computer.id}`}
+          >
+            {`${computer.name}：${reason}`}
+          </Callout>
+        ))}
+        {waiting && (
+          <SkeletonList
+            count={3}
+            accessibilityLabel="正在读取 Inbox"
+            itemClassName="h-[72px] w-full rounded-card"
+            className="gap-3"
+          />
+        )}
+        {view.degraded.map((degraded) => (
+          <Degraded
+            key={degraded.computer.id}
+            degraded={degraded}
+            single={inboxes.length === 1}
+            disabled={verification.verifying}
+            openTerminal={openTerminal}
+          />
+        ))}
+        {!waiting && entries === 0 && view.degraded.length === 0 && view.refused.length === 0 && (
+          <EmptyState
+            icon="file-tray-outline"
+            title={inboxes.length === 0 ? "还没有电脑" : "没有待处理事项"}
+            text={
+              inboxes.length === 0
+                ? "在电脑上装 Sigo 并登录同一账号，它的 agent 会出现在这里。"
+                : "电脑上的 agent 上报状态后会出现在这里。"
+            }
+            testID="inbox-none"
+          />
+        )}
+      </View>
+      <View>
+        {[attention, active].map(
+          (section) =>
+            section &&
+            section.rows.length > 0 && (
+              <GroupSection key={section.group} section={section} context={context} />
+            ),
+        )}
+        {(done?.rows.length ?? 0) + (idle?.rows.length ?? 0) > 0 && (
+          <FoldedRow
+            done={done?.rows.length ?? 0}
+            idle={idle?.rows.length ?? 0}
+            open={foldedOpen}
+            onToggle={() => setFoldedOpen(!foldedOpen)}
+          />
+        )}
+        {foldedOpen &&
+          [done, idle].map(
+            (section) =>
+              section &&
+              section.rows.length > 0 && (
+                <GroupSection key={section.group} section={section} context={context} />
+              ),
+          )}
+      </View>
+      <PushRegistration service={service} inboxes={inboxes} />
+    </ScrollView>
+  );
+}
+
+function Degraded({
+  degraded: { computer, offline, terminals },
+  single,
+  disabled,
+  openTerminal,
+}: {
+  degraded: DegradedComputer;
+  single: boolean;
+  disabled: boolean;
+  openTerminal: (reference: TerminalReference) => void;
+}) {
+  return (
+    <View style={styles.degraded} testID={`inbox-empty-${computer.id}`}>
+      <EmptyState
+        icon="file-tray-outline"
+        title={`${single ? "这台电脑" : computer.name}的终端还没有上报 agent 状态`}
+        text={
+          offline
+            ? "这台电脑现在离线。"
+            : terminals.length
+              ? "可以直接打开下面的终端查看。"
+              : "现在也没有运行中的终端。"
+        }
+      />
+      {!offline &&
+        terminals.map(({ reference, title }) => (
+          <Button
+            key={reference.coreId + reference.address}
+            variant="secondary"
+            size="regular"
+            full
+            accessibilityLabel={`打开终端 ${title}`}
+            disabled={disabled}
+            onPress={() => openTerminal(reference)}
+          >
+            {title}
+          </Button>
+        ))}
+    </View>
+  );
+}
+
+/** 依次为每台电脑登记；系统不允许通知时停下并返回 false。 */
+async function registerAll(service: URL, environmentIds: readonly string[], signal: AbortSignal) {
+  for (const environmentId of environmentIds)
+    if ((await enablePush(service, environmentId, signal)) !== "enabled") return false;
+  return true;
+}
+
+/** 为在线的电脑登记加密提醒（每台电脑各自保存这台手机的推送登记）。 */
+function PushRegistration({
+  service,
+  inboxes,
+}: {
+  service: URL;
+  inboxes: readonly ComputerInbox[];
+}) {
+  const [registering, setRegistering] = useState<AbortController>();
+  const [notice, setNotice] = useState("");
+  const targets = inboxes.filter(({ connected }) => connected).map(({ computer }) => computer.id);
+  useEffect(() => () => registering?.abort(), [registering]);
+
+  async function register() {
+    if (registering) return;
+    const controller = new AbortController();
+    setRegistering(controller);
+    setNotice("");
+    try {
+      const enabled = await registerAll(service, targets, controller.signal);
+      if (!controller.signal.aborted)
+        setNotice(enabled ? `已为 ${targets.length} 台电脑登记加密提醒。` : "此设备未允许通知。");
+    } catch {
+      if (!controller.signal.aborted) setNotice("无法登记提醒，请检查设备通知设置和网络连接。");
+    } finally {
+      setRegistering(undefined);
+    }
+  }
+
+  return (
+    <View style={[styles.inset, styles.push]}>
+      <SectionTitle>通知</SectionTitle>
+      <Button
+        size="regular"
+        full
+        loading={!!registering}
+        disabled={!!registering || targets.length === 0}
+        onPress={() => void register()}
+      >
+        登记加密提醒
+      </Button>
+      {notice !== "" && (
+        <Callout tone="info" testID="inbox-push-notice">
+          {notice}
+        </Callout>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingBottom: 120 },
+  degraded: { gap: 8 },
+  // 与 IOSInbox 的 16pt 边距一致（Inset 的 px-gutter 在 mobile 的 tailwind 配置里没有定义）。
+  inset: { gap: 12, paddingHorizontal: 16 },
+  push: { paddingTop: 24 },
+});

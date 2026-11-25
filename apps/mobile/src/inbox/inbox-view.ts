@@ -1,0 +1,136 @@
+import {
+  arrangeInbox,
+  type InboxEntry,
+  type InboxSection,
+  type InboxTerminal,
+} from "@sigo/terminals/contract";
+
+import type { AccountComputer, ComputerInbox } from "./account-inbox-feed.ts";
+
+// 手机 Inbox 的视图数据：多台电脑的 Inbox 合并成一份分组（分组映射与 helper 归属沿用 terminals 的
+// `arrangeInbox`，各端不自行映射），再按顶部的电脑筛选；以及行内的时长、kind 与说明文字。
+
+/** 顶部筛选：全部电脑，或只看一台。 */
+export type ComputerFilter = { kind: "all" } | { kind: "computer"; id: string };
+
+/** 一台电脑的降级说明：没有任何已上报终端，列出 live 终端供直接打开。 */
+export interface DegradedComputer {
+  computer: AccountComputer;
+  offline: boolean;
+  terminals: InboxTerminal[];
+}
+
+export interface AccountInboxView {
+  sections: InboxSection[];
+  /** 条目所属电脑：名字与是否离线（离线时条目保留、标为离线）。 */
+  computers: ReadonlyMap<string, { name: string; offline: boolean }>;
+  degraded: DegradedComputer[];
+  /** 被电脑拒绝、不再自动重连的电脑。 */
+  refused: { computer: AccountComputer; reason: string }[];
+  /** 还在等首个快照的在线电脑数；全部电脑都没有数据时界面显示加载中。 */
+  loading: number;
+  /** 等你处理的条目数（不受筛选影响，用于底部标签的角标）。 */
+  attention: number;
+}
+
+export function isOffline({ computer, connected }: ComputerInbox): boolean {
+  return !computer.online || !connected;
+}
+
+export function accountInboxView(
+  inboxes: readonly ComputerInbox[],
+  filter: ComputerFilter,
+): AccountInboxView {
+  const computers = new Map<string, { name: string; offline: boolean }>();
+  for (const inbox of inboxes)
+    computers.set(inbox.computer.id, { name: inbox.computer.name, offline: isOffline(inbox) });
+  const attention = inboxes
+    .flatMap(({ inbox }) => inbox?.entries ?? [])
+    .filter(({ group }) => group === "attention").length;
+  const shown = inboxes.filter(
+    ({ computer }) => filter.kind === "all" || computer.id === filter.id,
+  );
+  return {
+    sections: arrangeInbox(shown.flatMap(({ inbox }) => inbox?.entries ?? [])),
+    computers,
+    degraded: shown.flatMap((inbox) =>
+      inbox.inbox?.fallback
+        ? [{ computer: inbox.computer, offline: isOffline(inbox), terminals: inbox.inbox.fallback }]
+        : [],
+    ),
+    refused: shown.flatMap(({ computer, refused }) =>
+      refused ? [{ computer, reason: refused }] : [],
+    ),
+    loading: shown.filter(({ computer, inbox, refused }) => computer.online && !inbox && !refused)
+      .length,
+    attention,
+  };
+}
+
+/** 筛选里的电脑已不在账号里时回到全部。 */
+export function effectiveFilter(
+  filter: ComputerFilter,
+  inboxes: readonly ComputerInbox[],
+): ComputerFilter {
+  return filter.kind === "computer" && !inboxes.some(({ computer }) => computer.id === filter.id)
+    ? { kind: "all" }
+    : filter;
+}
+
+/**
+ * 等待时长：iOS 按 IOSInbox 画板写「4m」，Android 按 AndroidInbox 画板写「4 分钟」。
+ * 没有 `status_ms`（core 未给出进入状态的时间）时不显示。
+ */
+export function elapsed(since: number | null, now: number, style: "short" | "long"): string {
+  if (since === null) return "";
+  const minutes = Math.floor(Math.max(0, now - since) / 60_000);
+  if (minutes < 1) return "刚刚";
+  const [value, short, long] =
+    minutes < 60
+      ? [minutes, "m", "分钟"]
+      : minutes < 24 * 60
+        ? [Math.floor(minutes / 60), "h", "小时"]
+        : [Math.floor(minutes / (24 * 60)), "d", "天"];
+  return style === "short" ? `${value}${short}` : `${value} ${long}`;
+}
+
+const KINDS: Record<string, string> = {
+  permission: "要权限",
+  question: "提问",
+  auth: "要登录",
+};
+
+/** 等你处理条目的标签：blocked 按 core 的 `kind`（未知的 kind 原样显示），error 写「出错」。 */
+export function kindLabel(entry: InboxEntry): string | undefined {
+  if (entry.state === "error") return "出错";
+  if (entry.state !== "blocked") return undefined;
+  return entry.kind ? (KINDS[entry.kind] ?? entry.kind) : "等你回复";
+}
+
+/** 前台程序当前目录的最后一段：core 没有终端到 Space 的映射，与 Web / 桌面侧栏一样用它代替 Space 名。 */
+export function folderName(cwd: string | null): string {
+  return cwd?.split("/").findLast(Boolean) ?? "";
+}
+
+/** 条目的说明行：目录 · helper 数 · 电脑名（离线时注明）。 */
+export function entryMeta(
+  entry: InboxEntry,
+  helpers: number,
+  computer: { name: string; offline: boolean } | undefined,
+): string {
+  return [
+    folderName(entry.cwd),
+    helpers > 0 ? `${helpers} 个 helper` : "",
+    entry.progress === null ? "" : `${entry.progress}%`,
+    computer ? computer.name : "",
+    computer?.offline ? "离线" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** 行首方块里的字母：取目录名（没有时取标题）的首字符；画板是项目缩写，core 没有项目信息。 */
+export function tileLetter(entry: InboxEntry): string {
+  const first = (folderName(entry.cwd) || entry.title).codePointAt(0);
+  return first === undefined ? "" : String.fromCodePoint(first).toUpperCase();
+}

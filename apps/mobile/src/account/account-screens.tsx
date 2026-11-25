@@ -1,8 +1,5 @@
 import type { AccountProvider } from "@sigo/accounts/contract";
-import type { AccountEnvironments } from "@sigo/relay/contract";
-import { useQuery } from "@tanstack/react-query";
 import * as AppleAuthentication from "expo-apple-authentication";
-import { useEffect, useEffectEvent } from "react";
 import { Platform, StyleSheet, Text, useColorScheme, View } from "react-native";
 
 import { FONT_FAMILY } from "../platform/theme/fontFamily.ts";
@@ -20,11 +17,11 @@ import {
   useCopy,
   type IconName,
 } from "../ui/index.ts";
-import { accountApi, AccountSessionExpired } from "./account-api.ts";
 import { DeleteAccountGroup } from "./account-deletion.tsx";
 import { computerStatus } from "./computer-status.ts";
 import { isOfficial } from "./service-choice.ts";
 import { ServiceSwitch } from "./service-switch.tsx";
+import { useComputers, type Computer } from "./use-computers.ts";
 
 // 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine
 // （「把下载链接发到电脑」缺下载页、右上角设置缺设置页，暂不做；短码确认入口见 device-confirm.tsx）。
@@ -64,11 +61,6 @@ function AppleSignInButton({ disabled, onPress }: { disabled: boolean; onPress: 
 }
 
 const PHONE_NAME = Platform.OS === "ios" ? " iPhone " : "手机";
-
-/** 「我的电脑」后台刷新间隔：电脑上线后自动出现在列表里。 */
-const REFRESH_MS = 10_000;
-
-export type Computer = AccountEnvironments["environments"][number];
 
 export function WelcomeScreen({
   service,
@@ -142,28 +134,6 @@ export function WelcomeScreen({
       </View>
     </FormScrollView>
   );
-}
-
-function useComputers(service: URL, onExpired: () => void) {
-  const query = useQuery({
-    queryKey: ["account-environments", service.origin],
-    queryFn: ({ signal }) => accountApi(service).readEnvironments(signal),
-    refetchInterval: REFRESH_MS,
-    // 后台刷新失败时保留上次的列表，下一轮再试。
-    retry: false,
-  });
-  const expired = query.error instanceof AccountSessionExpired;
-  const onSessionExpired = useEffectEvent(onExpired);
-  // 会话失效是账号状态的外部变化：通知上层回到登录页。
-  useEffect(() => {
-    if (expired) onSessionExpired();
-  }, [expired]);
-  return {
-    computers: query.data,
-    readAt: query.dataUpdatedAt,
-    failed: query.isError && !expired,
-    retry: () => void query.refetch(),
-  };
 }
 
 function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: () => void }) {

@@ -1,0 +1,165 @@
+import type { InboxEntry, TerminalInbox } from "@sigo/terminals/contract";
+import { describe, expect, test } from "vitest";
+
+import { AccountInboxFeed, type ComputerInbox } from "./account-inbox-feed.ts";
+import { accountInboxView } from "./inbox-view.ts";
+
+function entry(environmentId: string, address: string, over: Partial<InboxEntry> = {}): InboxEntry {
+  return {
+    reference: { environmentId, coreId: "core", address },
+    group: "attention",
+    state: "blocked",
+    title: `${environmentId}/${address}`,
+    kind: "question",
+    message: "继续吗？",
+    progress: null,
+    since: 1_000,
+    turn: 1,
+    parent: null,
+    cwd: "/repo/sigo",
+    request: null,
+    ...over,
+  };
+}
+
+/** 手动推送的 Inbox 流：每台电脑一条，可推快照、可断开。 */
+class FakeStreams {
+  readonly #queues = new Map<string, { push: (inbox: TerminalInbox | Error) => void }>();
+  readonly opened: string[] = [];
+
+  follow = (environmentId: string, signal: AbortSignal): AsyncIterable<TerminalInbox> => {
+    this.opened.push(environmentId);
+    const pending: (TerminalInbox | Error)[] = [];
+    let wake: (() => void) | undefined;
+    this.#queues.set(environmentId, {
+      push(item) {
+        pending.push(item);
+        wake?.();
+      },
+    });
+    return {
+      async *[Symbol.asyncIterator]() {
+        while (!signal.aborted) {
+          const item = pending.shift();
+          if (item instanceof Error) throw item;
+          if (item) {
+            yield item;
+            continue;
+          }
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          });
+        }
+      },
+    };
+  };
+
+  push(environmentId: string, item: TerminalInbox | Error) {
+    this.#queues.get(environmentId)?.push(item);
+  }
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function names(inboxes: readonly ComputerInbox[]) {
+  return inboxes.map(({ computer, connected }) => `${computer.name}:${connected ? "on" : "off"}`);
+}
+
+describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
+  test("每台在线电脑各订阅一条流，合并后两台的条目都在，筛选后只剩一台", async () => {
+    const streams = new FakeStreams();
+    const feed = new AccountInboxFeed(streams.follow, () => undefined, 10);
+    feed.resume();
+    feed.sync([
+      { id: "mac", name: "MacBook", online: true },
+      { id: "vps", name: "vps-tokyo", online: true },
+    ]);
+    expect(streams.opened).toEqual(["mac", "vps"]);
+    streams.push("mac", { entries: [entry("mac", "t1")], fallback: null });
+    streams.push("vps", { entries: [entry("vps", "t2", { since: 2_000 })], fallback: null });
+    await tick();
+
+    const all = accountInboxView(feed.snapshot(), { kind: "all" });
+    expect(all.sections[0]?.rows.map(({ entry }) => entry.title)).toEqual(["vps/t2", "mac/t1"]);
+    expect(all.attention).toBe(2);
+
+    const vps = accountInboxView(feed.snapshot(), { kind: "computer", id: "vps" });
+    expect(vps.sections[0]?.rows.map(({ entry }) => entry.title)).toEqual(["vps/t2"]);
+    expect(vps.attention).toBe(2);
+    feed.suspend();
+  });
+
+  test("流断开后条目保留并标为离线，重连拿到新快照后恢复", async () => {
+    const streams = new FakeStreams();
+    const feed = new AccountInboxFeed(streams.follow, () => undefined, 10);
+    feed.resume();
+    feed.sync([{ id: "mac", name: "MacBook", online: true }]);
+    streams.push("mac", { entries: [entry("mac", "t1")], fallback: null });
+    await tick();
+    expect(names(feed.snapshot())).toEqual(["MacBook:on"]);
+
+    streams.push("mac", new Error("tunnel closed"));
+    await tick();
+    expect(names(feed.snapshot())).toEqual(["MacBook:off"]);
+    const offline = accountInboxView(feed.snapshot(), { kind: "all" });
+    expect(offline.sections[0]?.rows).toHaveLength(1);
+    expect(offline.computers.get("mac")).toEqual({ name: "MacBook", offline: true });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(streams.opened).toEqual(["mac", "mac"]);
+    streams.push("mac", {
+      entries: [entry("mac", "t1", { state: "working", group: "active" })],
+      fallback: null,
+    });
+    await tick();
+    const back = accountInboxView(feed.snapshot(), { kind: "all" });
+    expect(back.computers.get("mac")).toEqual({ name: "MacBook", offline: false });
+    expect(back.sections[1]?.rows).toHaveLength(1);
+    feed.suspend();
+  });
+
+  test("账号把电脑标为离线时停掉它的流但保留条目；移出账号连同条目删掉", async () => {
+    const streams = new FakeStreams();
+    const feed = new AccountInboxFeed(streams.follow, () => undefined, 10);
+    feed.resume();
+    feed.sync([
+      { id: "mac", name: "MacBook", online: true },
+      { id: "vps", name: "vps-tokyo", online: true },
+    ]);
+    streams.push("vps", { entries: [entry("vps", "t2")], fallback: null });
+    await tick();
+    feed.sync([
+      { id: "mac", name: "MacBook", online: true },
+      { id: "vps", name: "vps-tokyo", online: false },
+    ]);
+    expect(names(feed.snapshot())).toEqual(["MacBook:off", "vps-tokyo:off"]);
+    expect(feed.snapshot()[1]?.inbox?.entries).toHaveLength(1);
+
+    feed.sync([{ id: "mac", name: "MacBook", online: true }]);
+    expect(feed.snapshot().map(({ computer }) => computer.id)).toEqual(["mac"]);
+    feed.suspend();
+  });
+
+  test("被电脑拒绝时不自动重连，显示原因；暂停后不保持任何流", async () => {
+    const streams = new FakeStreams();
+    const refusal = new Error("refused");
+    const feed = new AccountInboxFeed(
+      streams.follow,
+      (error) => (error === refusal ? "已撤销" : undefined),
+      10,
+    );
+    feed.sync([{ id: "mac", name: "MacBook", online: true }]);
+    expect(streams.opened).toEqual([]);
+    feed.resume();
+    expect(streams.opened).toEqual(["mac"]);
+    streams.push("mac", refusal);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(streams.opened).toEqual(["mac"]);
+    expect(feed.snapshot()[0]?.refused).toBe("已撤销");
+    expect(accountInboxView(feed.snapshot(), { kind: "all" }).refused).toHaveLength(1);
+    feed.suspend();
+    feed.retry("mac");
+    expect(streams.opened).toEqual(["mac"]);
+  });
+});
