@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { handoffSchema, type Handoff } from "./handoff.ts";
 import { terminalReferenceSchema, type TerminalReference } from "./reference.ts";
 
 /** core `status.state` 的五个词（OSC 7501）。 */
@@ -109,6 +110,8 @@ export interface TerminalInbox {
   entries: InboxEntry[];
   /** 环境里没有任何已上报终端时的降级：列出 live 终端；有条目时为 null。 */
   fallback: InboxTerminal[] | null;
+  /** 接力条目：只有桌面托管的 Companion 在用户离开电脑后带上；Agent 投影本身不产出。 */
+  handoff?: Handoff | undefined;
 }
 
 const text = z.string().max(64 * 1024);
@@ -207,6 +210,7 @@ export function partitionSnoozed(entries: readonly InboxEntry[]): {
 export const terminalInboxSchema: z.ZodType<TerminalInbox> = z.object({
   entries: z.array(inboxEntrySchema),
   fallback: z.array(z.object({ reference: terminalReferenceSchema, title: text })).nullable(),
+  handoff: handoffSchema.optional(),
 });
 
 /**
@@ -236,8 +240,13 @@ export function compareInboxEntries(a: InboxEntry, b: InboxEntry): number {
   );
 }
 
-/** 两份 Inbox 之间的增量；任一侧处于降级时整体发新快照。 */
+/**
+ * 两份 Inbox 之间的增量；任一侧处于降级或接力条目变了时整体发新快照（接力只随快照下发，
+ * 不认识它的旧客户端照常解析）。
+ */
 export function diffInbox(previous: TerminalInbox, next: TerminalInbox): InboxEvent[] {
+  if (JSON.stringify(previous.handoff) !== JSON.stringify(next.handoff))
+    return [{ kind: "snapshot", inbox: next }];
   if (previous.fallback || next.fallback) {
     return JSON.stringify(previous) === JSON.stringify(next)
       ? []
@@ -267,7 +276,11 @@ export function applyInboxEvent(
   const entries = inbox.entries.filter((entry) => referenceKey(entry.reference) !== key);
   if (event.kind === "entry") entries.push(event.entry);
   entries.sort(compareInboxEntries);
-  return { entries, fallback: entries.length ? null : inbox.fallback };
+  return {
+    entries,
+    fallback: entries.length ? null : inbox.fallback,
+    ...(inbox.handoff && { handoff: inbox.handoff }),
+  };
 }
 
 const MAX_INBOX_EVENT_LENGTH = 4 * 1024 * 1024;

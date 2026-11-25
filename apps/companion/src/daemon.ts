@@ -27,6 +27,8 @@ import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/noti
 import { readRelayOrigin } from "@sigo/relay/contract";
 import {
   AgentProjection,
+  HandoffTracker,
+  listTerminals,
   readTerminalTail,
   TerminalControl,
   type TerminalTarget,
@@ -115,6 +117,13 @@ export interface Companion {
    * 看到「这台电脑」在操作，原先经本 Companion 持有的操作权被收回。
    */
   setComputerControl(target: TerminalTarget, held: boolean): void;
+  /**
+   * 同机桌面最后聚焦的终端（`null` 为没有）与聚焦起点（由宿主通道转来）。用于接力：
+   * 只有桌面托管的 Companion 会收到，命令行宿主没有接力。
+   */
+  setDesktopFocus(target: TerminalTarget | null, since: number): void;
+  /** 同机桌面报告电脑锁屏 / 空闲（away）或用户回来，与发生时间。 */
+  setDesktopPresence(away: boolean, at: number): void;
   /** 本机所有者的设备管理。 */
   devices: DeviceOwner;
   tickets: TicketIssuer;
@@ -199,13 +208,34 @@ async function runCompanion(
     options.pushOrigin,
     options.pushAccessToken,
   );
-  const terminalControl = new TerminalControl(coreSessions, environmentId);
   const agents = new AgentProjection(coreSessions, environmentId);
+  // 接力：离开时查一次终端名（Agent 用 Inbox 里的标题，与手机 Inbox 行一致），终端已不在就不产生。
+  const handoff = new HandoffTracker(environmentId, async (target, signal) => {
+    const entry = agents
+      .current()
+      ?.inbox.entries.find(
+        ({ reference }) =>
+          reference.coreId === target.coreId && reference.address === target.address,
+      );
+    if (entry) return entry.title;
+    const directory = await listTerminals(coreSessions, environmentId);
+    signal.throwIfAborted();
+    const terminal = directory.cores
+      .find(({ coreId }) => coreId === target.coreId)
+      ?.terminals.find(({ address, state }) => address === target.address && state === "live");
+    return terminal && (terminal.name || terminal.title || terminal.address);
+  });
+  // 有设备经本 Companion 打开了接力指向的终端（点了接力卡片或从别处打开）：接力消失。
+  const terminalControl = new TerminalControl(coreSessions, environmentId, {
+    onObserve: (target) => handoff.opened(target),
+  });
   const marks = new InboxMarks(stateDirectory, environmentId, {
     ...(options.inboxSnoozeMs !== undefined && { snoozeMs: options.inboxSnoozeMs }),
   });
   // Inbox 列表、Inbox 流和推送都读套上标记的投影。
   const inbox = marks.marked(agents);
+  // Inbox 列表与 Inbox 流另带接力条目；推送不看接力。
+  const inboxWithHandoff = handoff.attach(inbox);
   // 接管记录随终端结束删除：只留仍在 Inbox 里的终端（快速回复和过期页只用得到这些）。
   agents.subscribe(() => {
     const projected = agents.current();
@@ -242,7 +272,7 @@ async function runCompanion(
         const handled = handleApi(request, response, {
           access,
           notifications,
-          inbox,
+          inbox: inboxWithHandoff,
           marks,
           coreSessions,
           terminalControl,
@@ -280,6 +310,7 @@ async function runCompanion(
       void Promise.allSettled([...pendingApi, notifying, marking, projecting]).then(() => {
         notifications.close();
         marks.close();
+        handoff.close();
         access.close();
         lock.release();
         resolve();
@@ -364,6 +395,8 @@ async function runCompanion(
     port,
     refreshRelay,
     setComputerControl: (target, held) => terminalControl.setComputerControl(target, held),
+    setDesktopFocus: (target, since) => handoff.focus(target, since),
+    setDesktopPresence: (away, at) => handoff.presence(away, at),
     switchCore() {
       abortCoreStreams();
       agents.refresh();

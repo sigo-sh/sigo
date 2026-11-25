@@ -9,6 +9,12 @@ export {
   type TerminalControlOptions,
   type TerminalTarget,
 } from "./application/terminal-control.ts";
+export {
+  HandoffTracker,
+  type HandoffTrackerOptions,
+  type InboxProjectionSource,
+  type ResolveHandoffTitle,
+} from "./application/handoff-tracker.ts";
 export { AgentProjection } from "./infrastructure/agent-projection.ts";
 export { readInbox, type ProjectedInbox } from "./infrastructure/core-inbox.ts";
 export {

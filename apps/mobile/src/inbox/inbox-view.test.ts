@@ -123,4 +123,40 @@ describe("多台电脑合并", () => {
       id: "mac",
     });
   });
+
+  test("接力：取筛选范围内最近离开的在线电脑；离线电脑的不显示", () => {
+    const handoff = (environmentId: string, leftAt: number) => ({
+      reference: { environmentId, coreId: "core", address: "t7" },
+      title: `${environmentId} 终端`,
+      leftAt,
+      expiresAt: leftAt + 2 * 3_600_000,
+    });
+    const inboxes = [
+      {
+        computer: mac,
+        connected: true,
+        refused: undefined,
+        inbox: { entries: [], fallback: null, handoff: handoff("mac", NOW - 60_000) },
+      },
+      {
+        computer: vps,
+        connected: true,
+        refused: undefined,
+        inbox: { entries: [], fallback: null, handoff: handoff("vps", NOW - 120_000) },
+      },
+    ];
+    const all = accountInboxView(inboxes, { kind: "all" });
+    expect(all.handoff?.computer.name).toBe("MacBook");
+    expect(all.handoff?.handoff.title).toBe("mac 终端");
+    expect(accountInboxView(inboxes, { kind: "computer", id: "vps" }).handoff?.computer.id).toBe(
+      "vps",
+    );
+    const macOffline = [{ ...inboxes[0]!, connected: false }, inboxes[1]!];
+    expect(accountInboxView(macOffline, { kind: "all" }).handoff?.computer.id).toBe("vps");
+    expect(
+      accountInboxView([{ ...inboxes[0]!, inbox: { entries: [], fallback: null } }], {
+        kind: "all",
+      }).handoff,
+    ).toBeUndefined();
+  });
 });

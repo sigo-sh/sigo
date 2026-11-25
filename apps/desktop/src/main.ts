@@ -22,8 +22,9 @@ import sirv from "sirv";
 import { DesktopAccount } from "./account.ts";
 import { AddPhone } from "./add-phone.ts";
 import { CompanionHost } from "./companion-host.ts";
-import { deviceActionSchema } from "./companion-messages.ts";
+import { desktopFocusSchema, deviceActionSchema } from "./companion-messages.ts";
 import { CoreChoice } from "./core-choice.ts";
+import { watchPresence } from "./desktop-presence.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { QuitGuard } from "./quit-guard.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
@@ -57,6 +58,7 @@ const loginItemChannels = {
   set: "login-item-set",
   changed: "login-item-changed",
 } as const;
+const focusChannel = "workbench-focus";
 const addPhoneChannels = {
   start: "add-phone-start",
   status: "add-phone-status",
@@ -401,6 +403,22 @@ async function start() {
     return companion.state;
   });
 
+  // 接力：工作台报告最后聚焦的终端，主进程盖上聚焦起点转给托管的 Companion；电脑离开状态来自 powerMonitor。
+  let focusKey = "null";
+  function setFocus(terminal: { coreId: string; address: string } | null) {
+    const key = JSON.stringify(terminal && [terminal.coreId, terminal.address]);
+    if (key === focusKey) return;
+    focusKey = key;
+    companion.setDesktopFocus({ terminal, since: Date.now() });
+  }
+  ipcMain.handle(focusChannel, (event, terminal: unknown) => {
+    assertWorkbench(event);
+    const parsed = desktopFocusSchema.shape.terminal.safeParse(terminal);
+    if (!parsed.success) throw new Error("Invalid focus report.");
+    setFocus(parsed.data);
+  });
+  const stopPresence = watchPresence((presence) => companion.setDesktopPresence(presence));
+
   // 换 core：写入选择后通知托管的 Companion 丢掉旧 core 的流、下次连接重新取来源（不重启进程，中继不断），
   // 再重新载入工作台。
   const coreChoice = new CoreChoice(stateDirectory, () => {
@@ -463,6 +481,8 @@ async function start() {
     view.once("closed", () => {
       lifetime.abort();
       window = undefined;
+      // 窗口关了就没有聚焦的终端。
+      setFocus(null);
       // 窗口关了二维码也就不在屏幕上：作废还没用上的码。
       void addPhone.stop();
     });
@@ -497,6 +517,7 @@ async function start() {
   );
   void refreshTray();
   app.once("will-quit", () => {
+    stopPresence();
     projecting.abort();
     marks.close();
     directAgent.destroy();

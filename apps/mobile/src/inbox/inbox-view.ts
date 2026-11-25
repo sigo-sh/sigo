@@ -1,6 +1,7 @@
 import {
   arrangeInbox,
   partitionSnoozed,
+  type Handoff,
   type InboxEntry,
   type InboxSection,
   type InboxTerminal,
@@ -34,6 +35,8 @@ export interface AccountInboxView {
   loading: number;
   /** 等你处理的条目数（不受筛选影响，用于底部标签的角标）；静音和稍后提醒中的不算。 */
   attention: number;
+  /** 顶部「接着看」：筛选范围内在线电脑里最近离开的那台给出的接力；离线电脑的不显示（打不开）。 */
+  handoff: { handoff: Handoff; computer: AccountComputer } | undefined;
 }
 
 export function isOffline({ computer, connected }: ComputerInbox): boolean {
@@ -71,7 +74,21 @@ export function accountInboxView(
     loading: shown.filter(({ computer, inbox, refused }) => computer.online && !inbox && !refused)
       .length,
     attention,
+    handoff: latestHandoff(shown),
   };
+}
+
+function latestHandoff(
+  inboxes: readonly ComputerInbox[],
+): { handoff: Handoff; computer: AccountComputer } | undefined {
+  let latest: { handoff: Handoff; computer: AccountComputer } | undefined;
+  for (const inbox of inboxes) {
+    const handoff = inbox.inbox?.handoff;
+    if (!handoff || isOffline(inbox)) continue;
+    if (!latest || handoff.leftAt > latest.handoff.leftAt)
+      latest = { handoff, computer: inbox.computer };
+  }
+  return latest;
 }
 
 /** 筛选里的电脑已不在账号里时回到全部。 */

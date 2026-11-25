@@ -8,6 +8,8 @@ import {
   type DeviceAction,
   type DeviceResult,
   type ComputerControl,
+  type DesktopFocus,
+  type DesktopPresence,
   type HostMessage,
   type TicketAction,
   type TicketResult,
@@ -38,6 +40,9 @@ export class CompanionHost {
   readonly #requests = new Map<number, (result: DeviceResult | TicketResult | undefined) => void>();
   /** 工作台此刻持有操作权的终端；Companion 重启就绪后重新告知。 */
   readonly #computerControl = new Map<string, ComputerControl>();
+  /** 接力用的最近一次焦点与离开状态；Companion 重启就绪后按原时间补发，接力结果不变。 */
+  #desktopFocus: DesktopFocus | undefined;
+  #desktopPresence: DesktopPresence | undefined;
   readonly #onDevicesChange: () => void;
   readonly #onStateChange: (state: CompanionHostState) => void;
 
@@ -92,6 +97,10 @@ export class CompanionHost {
         this.#setState({ state: "running" });
         for (const control of this.#computerControl.values())
           this.#post({ kind: "computer-control", ...control });
+        // 先焦点后离开：Companion 按这个顺序才能复算出同一个接力。
+        if (this.#desktopFocus) this.#post({ kind: "desktop-focus", ...this.#desktopFocus });
+        if (this.#desktopPresence)
+          this.#post({ kind: "desktop-presence", ...this.#desktopPresence });
       } else if (message.data === "devices-changed") this.#onDevicesChange();
       else if (message.data.kind === "already-running") {
         this.#blockedBy = message.data.holder;
@@ -167,6 +176,18 @@ export class CompanionHost {
     if (control.held) this.#computerControl.set(key, control);
     else this.#computerControl.delete(key);
     this.#post({ kind: "computer-control", ...control });
+  }
+
+  /** 工作台最后聚焦的终端变了：转告 Companion（接力），并记住以便它重启后补发。 */
+  setDesktopFocus(focus: DesktopFocus): void {
+    this.#desktopFocus = focus;
+    this.#post({ kind: "desktop-focus", ...focus });
+  }
+
+  /** 电脑锁屏 / 空闲或用户回来：转告 Companion（接力），并记住以便它重启后补发。 */
+  setDesktopPresence(presence: DesktopPresence): void {
+    this.#desktopPresence = presence;
+    this.#post({ kind: "desktop-presence", ...presence });
   }
 
   /** 换了 core 选择：让 Companion 中止连向旧 core 的流，下次连接重新取来源；不重启进程，中继不断。 */

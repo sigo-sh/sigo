@@ -28,6 +28,9 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     select: (socket: string): Promise<unknown> =>
       electron.ipcRenderer.invoke("core-select", socket),
   },
+  // 接力：报告最后聚焦的终端（core + 地址，没有为 null），主进程转给本机 Companion。
+  reportFocus: (terminal: { coreId: string; address: string } | null): Promise<void> =>
+    electron.ipcRenderer.invoke("workbench-focus", terminal),
   // 「添加手机」：主进程签码并拼好二维码内容，渲染进程只画出来并查看状态。
   addPhone: {
     start: (): Promise<unknown> => electron.ipcRenderer.invoke("add-phone-start"),

@@ -16,6 +16,7 @@ import {
   type SetStateAction,
 } from "react";
 
+import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
@@ -114,6 +115,8 @@ export function TerminalObserver({
   const [writable, setWritable] = useState(false);
   const [taking, setTaking] = useState(false);
   const [operationError, setOperationError] = useState("");
+  // 接力：单个终端页打开即聚焦，布局里的窗格获得焦点时聚焦。
+  const focusHandlers = useDesktopFocus(reference, !viewportKey);
 
   function syncControl(viewer: ViewerConnection) {
     const writable = canWrite(viewer);
@@ -362,7 +365,7 @@ export function TerminalObserver({
   }
 
   return (
-    <section aria-labelledby={headingId}>
+    <section aria-labelledby={headingId} {...focusHandlers}>
       {viewportKey ? (
         <h3 id={headingId}>
           <a href={environmentHref(terminalHref(reference))}>{title}</a>

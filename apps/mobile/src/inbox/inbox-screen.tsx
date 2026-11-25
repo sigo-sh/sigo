@@ -10,6 +10,7 @@ import { relayConnectionFor } from "../environment/relay.ts";
 import { enablePush } from "../push-notifications.ts";
 import { Button, Callout, EmptyState, SectionTitle, SkeletonList } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
+import { HandoffCard } from "./inbox-handoff.tsx";
 import { InboxHeader } from "./inbox-header.tsx";
 import { FoldedRow, GroupSection, type RowContext } from "./inbox-rows.tsx";
 import {
@@ -118,6 +119,7 @@ export function InboxScreen({
   const filter = effectiveFilter(chosen, inboxes);
   const view = accountInboxView(inboxes, filter);
   const [attention, active, done, idle] = view.sections;
+  const { handoff } = view;
   const entries =
     view.sections.reduce((count, { rows }) => count + rows.length, 0) + view.snoozed.length;
   const later = view.snoozed.length
@@ -164,6 +166,14 @@ export function InboxScreen({
     <>
       <ScrollView contentContainerStyle={styles.content} testID="inbox-screen">
         <InboxHeader inboxes={inboxes} filter={filter} onFilter={setFilter} />
+        {handoff && (
+          <HandoffCard
+            handoff={handoff.handoff}
+            computerName={handoff.computer.name}
+            disabled={verification.verifying}
+            onOpen={() => openTerminal(handoff.handoff.reference)}
+          />
+        )}
         <View style={styles.inset}>
           {verification.notice && (
             <Callout

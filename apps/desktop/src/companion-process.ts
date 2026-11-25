@@ -75,6 +75,11 @@ process.parentPort.on("message", ({ data }: { data: unknown }) => {
     // 启动前收到的由主进程在 ready 后补发。
     const { coreId, address, held } = message.data;
     companion?.setComputerControl({ coreId, address }, held);
+  } else if (message.data.kind === "desktop-focus") {
+    // 同上：启动前收到的由主进程在 ready 后补发（带原来的聚焦起点）。
+    companion?.setDesktopFocus(message.data.terminal, message.data.since);
+  } else if (message.data.kind === "desktop-presence") {
+    companion?.setDesktopPresence(message.data.away, message.data.at);
   } else if (!companion) post({ kind: message.data.kind, id: message.data.id });
   else if (message.data.kind === "tickets") {
     const { id, request } = message.data;

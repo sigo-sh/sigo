@@ -54,6 +54,8 @@ export interface TerminalControlOptions {
    * 让经 Companion 查看的设备看到「这台电脑」接管。
    */
   onLeaseChange?: (target: TerminalTarget, held: boolean) => void;
+  /** 有设备经本实例打开某个终端的查看流时调用（Companion 据此清掉指向它的接力）。 */
+  onObserve?: (target: TerminalTarget) => void;
 }
 
 function targetKey({ coreId, address }: TerminalTarget) {
@@ -109,6 +111,7 @@ export class TerminalControl {
     this.#observers.set(streamId, { reference, session, group, publish });
     group.streams.add(streamId);
     publish(this.#event(group, streamId));
+    this.options.onObserve?.(group.target);
     return () => {
       this.#observers.delete(streamId);
       group.streams.delete(streamId);

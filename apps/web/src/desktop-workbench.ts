@@ -32,6 +32,8 @@ interface DesktopWorkbench {
   onCompanionChange(listener: () => void): () => void;
   /** core 选择：当前来源与本机候选；保存选择后主进程重新载入工作台。 */
   core: { state(): Promise<unknown>; select(socket: string): Promise<unknown> };
+  /** 接力：报告最后聚焦的终端（core + 地址，没有为 null）。 */
+  reportFocus(terminal: { coreId: string; address: string } | null): Promise<void>;
   /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
   addPhone: { start(): Promise<unknown>; status(): Promise<unknown>; stop(): Promise<void> };
   /** 「开机时在后台启动 Sigo」：读写系统登录项。 */

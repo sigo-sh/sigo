@@ -7,6 +7,7 @@ export { sameTerminalReference } from "./reference.ts";
 export { terminalReferenceSchema, type TerminalReference };
 export * from "./control-holder.ts";
 export * from "./inbox.ts";
+export * from "./handoff.ts";
 export * from "./quick-reply.ts";
 export * from "./inbox-arrangement.ts";
 

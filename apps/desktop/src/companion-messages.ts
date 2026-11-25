@@ -59,6 +59,19 @@ export const computerControlSchema = terminalReferenceSchema
   .extend({ held: z.boolean() });
 export type ComputerControl = z.infer<typeof computerControlSchema>;
 
+const timestampSchema = z.number().int().nonnegative();
+
+/** 工作台最后聚焦的终端（core + 地址；没有为 null）与聚焦起点：接力用。 */
+export const desktopFocusSchema = z.object({
+  terminal: terminalReferenceSchema.pick({ coreId: true, address: true }).nullable(),
+  since: timestampSchema,
+});
+export type DesktopFocus = z.infer<typeof desktopFocusSchema>;
+
+/** 电脑锁屏 / 空闲（away）或用户回来，与发生时间：接力用。 */
+export const desktopPresenceSchema = z.object({ away: z.boolean(), at: timestampSchema });
+export type DesktopPresence = z.infer<typeof desktopPresenceSchema>;
+
 /** 主进程 → Companion。 */
 export const hostMessageSchema = z.union([
   // switch-core：换了 core 选择，Companion 中止连向旧 core 的流，下次连接重新取来源。
@@ -67,6 +80,9 @@ export const hostMessageSchema = z.union([
   z.object({ kind: z.literal("tickets"), id: z.number().int(), request: ticketActionSchema }),
   // 工作台接管终端时告诉 Companion，经中继查看的设备显示「这台电脑」在操作。
   computerControlSchema.extend({ kind: z.literal("computer-control") }),
+  // 接力：工作台焦点与电脑离开状态，Companion 据此在 Inbox 流里带上接力条目。
+  desktopFocusSchema.extend({ kind: z.literal("desktop-focus") }),
+  desktopPresenceSchema.extend({ kind: z.literal("desktop-presence") }),
 ]);
 export type HostMessage = z.infer<typeof hostMessageSchema>;
 
