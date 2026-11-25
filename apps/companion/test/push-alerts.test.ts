@@ -192,9 +192,11 @@ test("假服务收到的明文只有占位文案，密封内容可解出标题�
   set([blocked("t1", secret)]);
   await expect.poll(() => expo.raw.length).toBe(1);
   const [raw] = expo.raw;
-  for (const text of [secret, "agent-t1", "git push", "private-repo", "t1"])
-    expect(raw).not.toContain(text);
   const [message] = expo.messages();
+  // 密封内容是随机 base64，可能碰巧含「t1」；明文检查只看密封内容以外的部分。
+  const plain = raw!.replace(message!.data.sealed, "");
+  for (const text of [secret, "agent-t1", "git push", "private-repo", "t1"])
+    expect(plain).not.toContain(text);
   expect(message).toMatchObject({
     title: "Sigo",
     body: "有新提醒，打开应用查看。",
