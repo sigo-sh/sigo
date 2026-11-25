@@ -172,7 +172,9 @@ if (command === "help" || command === "--help" || command === "-h") {
     process.exitCode = 1;
   } else {
     const { companion } = result;
-    const stop = () => void companion.stop();
+    // stop() 关闭存储、释放锁后直接退出：中继迟迟不回关闭帧时，残留的 WebSocket 不能让进程挂着；
+    // 进程退出即断开 TCP，中继随之看到离线。与桌面 utility process 的停止方式一致。
+    const stop = () => void companion.stop().then(() => process.exit());
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
     console.log(describeCore(await companion.core()));
