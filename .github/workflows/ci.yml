@@ -16,3 +16,22 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm check
+  desktop:
+    # 桌面 spec 默认跳过（需要 SIGO_TEST_DESKTOP=1 和图形会话），这里用 xvfb 补上，防止桌面断言在 main 上过期。
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      # Ubuntu 24.04 的 AppArmor 默认禁止非特权 user namespace，Electron 沙箱起不来。
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm build
+      - run: xvfb-run -a pnpm exec playwright test --config tooling/tests/playwright.config.ts desktop
+        env:
+          SIGO_TEST_DESKTOP: "1"

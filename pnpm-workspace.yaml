@@ -5,6 +5,7 @@ packages:
   - tooling/*
 
 onlyBuiltDependencies:
+  - electron
   - esbuild
 patchedDependencies:
   expo-libghostty@0.8.1: patches/expo-libghostty@0.8.1.patch
