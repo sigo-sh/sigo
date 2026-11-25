@@ -12,15 +12,15 @@ import type { TestService } from "../../apps/relay/test/service.ts";
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 
-/** 用隔离目录启动桌面；`root` 下放 Electron 配置与环境状态目录（`state`）。 */
-export async function launchDesktop(root: string, service: URL) {
+/** 用隔离目录启动桌面；`root` 下放 Electron 配置与环境状态目录（`state`）。`args` 追加到启动参数。 */
+export async function launchDesktop(root: string, service: URL, args: readonly string[] = []) {
   const app = await _electron.launch({
     executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
       cwd: desktop,
       encoding: "utf8",
     }).trim(),
     // 模拟钥匙串：会话加密落盘不碰系统钥匙串。
-    args: [desktop, `--user-data-dir=${join(root, "desktop")}`, "--use-mock-keychain"],
+    args: [desktop, `--user-data-dir=${join(root, "desktop")}`, "--use-mock-keychain", ...args],
     env: {
       HOME: root,
       PATH: process.env.PATH ?? "",
@@ -43,6 +43,13 @@ export async function launchDesktop(root: string, service: URL) {
       return Promise.resolve();
     };
     electronApp.setAsDefaultProtocolClient = () => true;
+    // 替身系统登录项：开机启动开关写进内存，不改这台机器的登录项（未打包时登记的是通用 Electron.app）。
+    const loginItem = { openAtLogin: false };
+    const settings = electronApp.getLoginItemSettings();
+    electronApp.setLoginItemSettings = ({ openAtLogin }) => {
+      if (openAtLogin !== undefined) loginItem.openAtLogin = openAtLogin;
+    };
+    electronApp.getLoginItemSettings = () => ({ ...settings, ...loginItem });
   });
   return app;
 }

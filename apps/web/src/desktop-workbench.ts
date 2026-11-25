@@ -27,6 +27,10 @@ interface DesktopWorkbench {
   devices(request: DesktopDeviceAction): Promise<unknown>;
   /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
   addPhone: { start(): Promise<unknown>; status(): Promise<unknown>; stop(): Promise<void> };
+  /** 「开机时在后台启动 Sigo」：读写系统登录项。 */
+  loginItem: { state(): Promise<unknown>; set(openAtLogin: boolean): Promise<unknown> };
+  /** 开机启动开关随账号自动改变时回调；返回取消订阅。 */
+  onLoginItemChange(listener: () => void): () => void;
   /** 主进程账号状态变化时回调；返回取消订阅。 */
   onAccountChange(listener: () => void): () => void;
   /** 有新设备、新请求或设备操作完成时回调；返回取消订阅。 */
@@ -94,3 +98,6 @@ export type AddPhoneCode = z.infer<typeof addPhoneCodeSchema>;
 
 /** 当前二维码的状态；主进程没有码时为 undefined。 */
 export const addPhoneStatusSchema = ticketStatusSchema.optional();
+
+/** 开机启动开关的当前值（以系统登录项为准）。 */
+export const desktopLoginItemSchema = z.object({ openAtLogin: z.boolean() });
