@@ -6,6 +6,7 @@
   "scripts": {
     "start": "expo start",
     "test": "vitest run",
+    "bundle:check": "node scripts/check-bundle.mjs",
     "ios": "node scripts/prepare-ghostty.mjs ios && expo run:ios",
     "android": "node scripts/prepare-ghostty.mjs android && expo run:android",
     "types:check": "tsc --noEmit"

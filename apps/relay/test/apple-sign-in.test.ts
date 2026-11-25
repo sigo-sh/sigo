@@ -14,7 +14,6 @@ import { CookieJar, startService, type TestService } from "./service.ts";
 
 // Seam 1：Sign in with Apple（Web 回调与 iOS 原生 idToken）与删号时撤销 Apple token。
 // Miniflare 跑已构建的 Worker，D1 套用已提交迁移；appleid.apple.com 由替身应答。
-// 每个用例要起 Miniflare 并走完整个 OAuth 往返，机器忙时会超过默认 5 秒，所以放宽到 30 秒。
 
 const WEB = "https://web.test";
 const APPLE = "https://appleid.apple.com";
@@ -113,7 +112,7 @@ function sessionCookie(response: Response) {
   }
 }
 
-describe("Sign in with Apple", { timeout: 30_000 }, () => {
+describe("Sign in with Apple", () => {
   let service: TestService | undefined;
   afterEach(async () => {
     await service?.dispose();
@@ -227,7 +226,7 @@ describe("Sign in with Apple", { timeout: 30_000 }, () => {
   });
 });
 
-describe("删号撤销 Apple token", { timeout: 30_000 }, () => {
+describe("删号撤销 Apple token", () => {
   let service: TestService | undefined;
   afterEach(async () => {
     await service?.dispose();

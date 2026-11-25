@@ -10,7 +10,7 @@
     "lint": "turbo run build && oxlint",
     "tokens:generate": "node packages/design-tokens/scripts/generate.ts",
     "tokens:check": "node packages/design-tokens/scripts/generate.ts --check",
-    "test": "pnpm tokens:check && pnpm build && pnpm db:check && vitest run && playwright test --config tooling/tests/playwright.config.ts",
+    "test": "pnpm tokens:check && pnpm build && pnpm db:check && pnpm --filter @sigo/mobile bundle:check && vitest run && playwright test --config tooling/tests/playwright.config.ts",
     "check": "pnpm format:check && pnpm lint && pnpm types:check && pnpm test",
     "start": "pnpm --filter @sigo/companion start",
     "audit:design": "node tooling/design-system/audit.mjs",
