@@ -4,7 +4,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { proofMessage } from "@sigo/access/contract";
+import { proofMessage, type ProofPurpose } from "@sigo/access/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
@@ -65,7 +65,7 @@ async function createDevice() {
   const key = { kty: "EC", crv: "P-256", x: jwk.x ?? "", y: jwk.y ?? "" };
   return {
     key,
-    async prove(purpose: string, challenge: string) {
+    async prove(purpose: ProofPurpose, challenge: string) {
       const signature = await crypto.subtle.sign(
         { name: "ECDSA", hash: "SHA-256" },
         keys.privateKey,
