@@ -2,7 +2,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { startCompanion, type Companion } from "@sigo/companion/daemon";
-import { discoverLocalCoreSockets } from "@sigo/environment/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
 
 import {
@@ -14,7 +13,7 @@ import {
 } from "./companion-messages.ts";
 
 // 桌面托管的 Companion：在 Electron utility process 里运行，关窗后继续在线，退出 App 时由主进程要求停止。
-// core 每次连接前重新发现，和桌面工作台看到的是同一组本机 core。
+// core 每次连接前按「HC_SOCKET → 保存的选择 → 本机扫描」重新取，和桌面工作台同一个来源。
 // 「账号与设备」页的设备操作和「添加手机」的 ticket 由主进程转来，在这里直接改本机 Access（不经云端）。
 
 function post(message: unknown) {
@@ -25,7 +24,6 @@ function post(message: unknown) {
 const relayOrigin = readRelayOrigin(process.env.SIGO_RELAY_ORIGIN);
 const companion = await startCompanion({
   stateDirectory: process.env.SIGO_STATE_DIR || join(homedir(), ".sigo"),
-  coreSockets: discoverLocalCoreSockets,
   // 中继是跨网入口，本机监听只给隧道转发用，端口由系统分配，避免与单独运行的 Companion 冲突。
   port: 0,
   ...(relayOrigin && { relayOrigin }),

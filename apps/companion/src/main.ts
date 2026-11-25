@@ -92,16 +92,20 @@ if (command === "login") {
 } else if (command === "devices") {
   process.exitCode = runDevicesCommand(stateDirectory, process.argv.slice(3));
 } else if (command === undefined) {
-  const socketPath = process.env.HC_SOCKET;
-  if (!socketPath || !isAbsolute(socketPath))
-    throw new Error("Set HC_SOCKET to the absolute path of an existing core socket.");
-
+  // core 按「HC_SOCKET → 保存的选择 → 本机扫描」取，与桌面同一个来源；
+  // SIGO_CORE_SOCKETS 只在多 core 时追加在 HC_SOCKET 之后，此时 HC_SOCKET 必填。
   const additionalSockets: unknown = JSON.parse(process.env.SIGO_CORE_SOCKETS || "[]");
   if (
     !Array.isArray(additionalSockets) ||
     !additionalSockets.every((path): path is string => typeof path === "string" && isAbsolute(path))
   )
     throw new Error("SIGO_CORE_SOCKETS must be a JSON array of absolute socket paths.");
+  const socketPath = process.env.HC_SOCKET;
+  if (socketPath && !isAbsolute(socketPath)) throw new Error("HC_SOCKET must be absolute.");
+  if (additionalSockets.length && !socketPath)
+    throw new Error("Set HC_SOCKET when using SIGO_CORE_SOCKETS.");
+  const coreSockets =
+    socketPath && additionalSockets.length ? [socketPath, ...additionalSockets] : undefined;
 
   // 本机回环端口只供中继隧道转入 API，默认由系统分配。
   const port = Number(process.env.SIGO_PORT || 0);
@@ -109,7 +113,7 @@ if (command === "login") {
   const relayOrigin = configuredRelayOrigin();
   const companion = await startCompanion({
     stateDirectory,
-    coreSockets: [socketPath, ...additionalSockets],
+    ...(coreSockets && { coreSockets }),
     port,
     ...(relayOrigin && { relayOrigin }),
     ...(process.env.SIGO_EXPO_PUSH_ORIGIN && {

@@ -11,11 +11,16 @@ import {
 import { Access } from "@sigo/access/server";
 import {
   checkAccountLink,
+  coreSocketSource,
   CoreSessions,
   loadAccountLink,
   loadEnvironmentId,
   loadRelayIdentity,
+  reportCores,
+  resolveCoreSource,
   runRelayConnector,
+  type CoreReport,
+  type CoreSource,
 } from "@sigo/environment/server";
 import { Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
@@ -26,8 +31,11 @@ import { handleApi } from "./http.ts";
 
 export interface CompanionOptions {
   stateDirectory: string;
-  /** 固定的 core socket 列表，或每次连接前重新发现（桌面托管时）。 */
-  coreSockets: ConstructorParameters<typeof CoreSessions>[0];
+  /**
+   * 固定的 core socket 列表（命令行 `SIGO_CORE_SOCKETS` 多 core 时）。不设时每次连接前按
+   * 「HC_SOCKET → 状态目录里保存的选择 → 本机扫描」重新取，与桌面工作台同一个来源。
+   */
+  coreSockets?: readonly string[];
   /** 本机回环监听端口（只供中继隧道转入 API）；0 由系统分配。 */
   port: number;
   /** 显式中继地址；不设时用 `sigo login` 或桌面登录挂上的服务。 */
@@ -84,6 +92,8 @@ export interface Companion {
    * 仍没有中继地址时只在本机提供服务。
    */
   refreshRelay(): void;
+  /** 此刻用哪个来源的 core、能不能连上；保存的 core 不在时报告 unreachable，不回退到扫描。 */
+  core(signal?: AbortSignal): Promise<CoreReport>;
   /** 本机所有者的设备管理。 */
   devices: DeviceOwner;
   tickets: TicketIssuer;
@@ -102,7 +112,12 @@ export function unlinkedNotice(service: string, trustedDevices: number): string 
 /** 启动 Companion 守护进程：本机 HTTP 服务、推送轮询，以及按账号链接出站连接中继。 */
 export async function startCompanion(options: CompanionOptions): Promise<Companion> {
   const { stateDirectory } = options;
-  const coreSessions = new CoreSessions(options.coreSockets);
+  const fixedSockets = options.coreSockets && [...options.coreSockets];
+  const coreSource = (): Promise<CoreSource> =>
+    fixedSockets
+      ? Promise.resolve({ kind: "explicit", sockets: fixedSockets })
+      : resolveCoreSource(stateDirectory);
+  const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory));
   const environmentId = loadEnvironmentId(stateDirectory);
   const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
@@ -263,6 +278,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
   return {
     port,
     refreshRelay,
+    core: async (signal) => reportCores(await coreSource(), signal),
     devices,
     tickets,
     stop() {

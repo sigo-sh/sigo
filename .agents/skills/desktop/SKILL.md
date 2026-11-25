@@ -62,11 +62,12 @@ python3 -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect(sys.argv
 
 输出 `{pid, grid: [cols, rows], keys: "<hex>"}`。输入和尺寸以这里为准，不要靠截图推断。
 
-桌面发现 core 的规则（`contexts/environment/src/infrastructure/local-core-sockets.ts`）：
+桌面、托管的 Companion 和命令行 Companion 取 core 的规则（`contexts/environment/src/infrastructure/core-source.ts` 与 `local-core-sockets.ts`）：
 
-1. 设置 `HC_SOCKET` 时只用它，且必须是绝对路径，否则启动报 `HC_SOCKET must be absolute.`。
-2. 未设置时扫 `xdg_runtime/herdr-core/*.sock`（跳过带 `.holder.` 的）和 `xdg_state/herdr-core/<name>/<name>.sock`；`xdg_state` 默认 `$HOME/.local/state`。
-3. 设置了 `HC_SESSION` 时只保留文件名为 `$HC_SESSION.sock` 的 socket。
+1. 设置 `HC_SOCKET` 时只用它，且必须是绝对路径，否则报 `HC_SOCKET must be an absolute socket path.`。此时界面不提供「更改」。
+2. 否则用 `$SIGO_STATE_DIR/environment.sqlite` 里保存的 core 选择（「更改」「换一个 socket」写入）。选中的 core 不在时显示「连不上本机 core」，不回退到扫描。
+3. 没选过时扫 `xdg_runtime/herdr-core/*.sock`（跳过带 `.holder.` 的）和 `xdg_state/herdr-core/<name>/<name>.sock`；`xdg_state` 默认 `$HOME/.local/state`。
+4. 扫描时设置了 `HC_SESSION` 只保留文件名为 `$HC_SESSION.sock` 的 socket。
 
 上面的 socket 位于 `XDG_RUNTIME_DIR/herdr-core` 且 basename 匹配 `HC_SESSION`，因此**在桌面进程环境里去掉 `HC_SOCKET`** 就能验证本机发现：
 

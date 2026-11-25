@@ -25,6 +25,8 @@ interface DesktopWorkbench {
   /** 「我的电脑」；未登录时为 undefined。 */
   environments(): Promise<unknown>;
   devices(request: DesktopDeviceAction): Promise<unknown>;
+  /** core 选择：当前来源与本机候选；保存选择后主进程重新载入工作台。 */
+  core: { state(): Promise<unknown>; select(socket: string): Promise<unknown> };
   /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
   addPhone: { start(): Promise<unknown>; status(): Promise<unknown>; stop(): Promise<void> };
   /** 主进程账号状态变化时回调；返回取消订阅。 */
@@ -94,3 +96,37 @@ export type AddPhoneCode = z.infer<typeof addPhoneCodeSchema>;
 
 /** 当前二维码的状态；主进程没有码时为 undefined。 */
 export const addPhoneStatusSchema = ticketStatusSchema.optional();
+
+const coreSourceSchema = z.object({
+  /** explicit：HC_SOCKET；selected：保存的选择；scanned：本机扫描。 */
+  kind: z.enum(["explicit", "selected", "scanned"]),
+  sockets: z.array(z.string()),
+});
+
+/** 桌面 core 状态：当前来源能否连上，以及本机扫描到的候选。 */
+export const desktopCoreSchema = z.object({
+  current: z.discriminatedUnion("state", [
+    z.object({
+      source: coreSourceSchema,
+      state: z.literal("reachable"),
+      coreIds: z.array(z.string()),
+    }),
+    z.object({ source: coreSourceSchema, state: z.literal("unreachable") }),
+  ]),
+  candidates: z.array(
+    z.discriminatedUnion("state", [
+      z.object({
+        socket: z.string(),
+        state: z.literal("reachable"),
+        coreId: z.string(),
+        terminals: z.number().int().nonnegative(),
+      }),
+      z.object({ socket: z.string(), state: z.literal("unreachable") }),
+    ]),
+  ),
+});
+export type DesktopCore = z.infer<typeof desktopCoreSchema>;
+export type DesktopCoreCandidate = DesktopCore["candidates"][number];
+
+/** 保存选择的结果：explicit 表示设了 HC_SOCKET，not_found 表示该 socket 已不在本机候选里。 */
+export const coreSelectOutcomeSchema = z.enum(["selected", "explicit", "not_found"]);

@@ -6,13 +6,12 @@ async function entries(path: string) {
   return readdir(path, { withFileTypes: true }).catch(() => []);
 }
 
-export async function discoverLocalCoreSockets(): Promise<string[]> {
-  const explicit = process.env.HC_SOCKET;
-  if (explicit) {
-    if (!isAbsolute(explicit)) throw new Error("HC_SOCKET must be absolute.");
-    return [explicit];
-  }
-
+/**
+ * 扫描本机 core：XDG 运行目录（Linux 另加 /run/user/<uid>）下的 `herdr-core/*.sock`，
+ * 以及 herdr-core 状态目录里的 `<name>/<name>.sock`。设了 HC_SESSION 时只留同名 socket。
+ * 不读 HC_SOCKET，也不读保存的选择；按什么顺序取 core 见 `resolveCoreSource`。
+ */
+export async function scanLocalCoreSockets(): Promise<string[]> {
   const uid = process.getuid?.();
   const runtimeRoots = [
     process.env.XDG_RUNTIME_DIR,
