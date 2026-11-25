@@ -8,14 +8,14 @@ disable-model-invocation: true
 
 调用参数是父票号：`ticket-pipeline SIGO-<n>`。开工前读 [AGENTS.md](../../../AGENTS.md)、[README.md](../../../README.md)、[Multica 约定](../../../docs/agents/multica.md) 和 [验收约定](../../../docs/agents/acceptance.md)。
 
-`S=<实现 worktree>/.agents/skills/ticket-pipeline/scripts`。**状态文件**是唯一事实源：`<git common dir>/ticket-pipeline/<PARENT>.json`，所有 worktree 共用。每步先 `node $S/state.mjs show <PARENT>`，做完立刻 `set`；会话被压缩后从 `show` 续跑，不翻历史。
+`T="node tooling/ticket/cli.mjs"`（在实现 worktree 根目录跑）。**状态文件**是唯一事实源：`<git common dir>/ticket-pipeline/<PARENT>.json`，所有 worktree 共用。每步先 `$T pipeline show <PARENT>`，做完立刻 `$T pipeline set`；会话被压缩后从 `show` 续跑，不翻历史。子票的 tracker 写入和放行由子会话的 `$T close` 完成，编排者只核对、交接、叫醒。
 
 ## 0. 实现 worktree
 
 ```sh
 multica issue get <PARENT> --output json
 bash .agents/skills/worktree/worktree-manager.sh list
-bash .agents/skills/worktree/worktree-manager.sh create feat/sigo-<n>-pipeline   # 已有就复用
+bash .agents/skills/worktree/worktree-manager.sh create feat/sigo-<n>-pipeline main   # 已有就复用
 cd <脚本最后一行输出的绝对路径>
 pnpm install --frozen-lockfile
 ```
@@ -27,12 +27,12 @@ pnpm install --frozen-lockfile
 ## 1. 规划
 
 ```sh
-node $S/state.mjs plan <PARENT>
+$T pipeline plan <PARENT>
 ```
 
-它从 Multica 读子票，按 stage 与票号排序，给出 tracker 判定（ready / waiting / triage / blocked / review / done），并在首次运行时记下 base（当前 HEAD）。票面「阻塞于」引用父票之外的票：先 `multica issue get` 核实它是 `done` / `cancelled` / `in_review`，再 `plan <PARENT> --resolved SIGO-<x>`。
+它从 Multica 读子票，按 stage 与票号排序，给出 tracker 判定（ready / waiting / triage / blocked / review / done），并在首次运行时记下 base（当前 HEAD）。票面「阻塞于」引用父票之外的票：先 `multica issue get` 核实它是 `done` / `cancelled` / `in_review`，再 `$T pipeline plan <PARENT> --resolved SIGO-<x>`。
 
-然后逐张定两件事，用 `set` 写进状态：
+然后逐张定两件事，用 `$T pipeline set <PARENT> <ID> key=value` 写进状态：
 
 - **线**（`line=`）：默认全部 `main`，在同一个实现 worktree 里串行。只有同 stage、改动文件不相交的票才另开一条线并行；会动根 `package.json`、`pnpm-lock.yaml`、`tooling/typescript-config`、`.oxlintrc.json` 或同一个 context 的票必须同线。拿不准就同线。
 - **模型**（`model=`）：按 [models.md](references/models.md)。
@@ -49,7 +49,7 @@ node $S/state.mjs plan <PARENT>
 
 ## 3. 派会话
 
-在 Claude 桌面按 [desktop.md](references/desktop.md) 做：**在用户确认的同一轮**，给每张 pending 票和统一 review 的修复轮各预开一个会话。每条线的第一张直接开工，其余排队等放行。开完 `set <PARENT> <ID> session=<会话名>`，开工的那张再加 `status=running`。
+在 Claude 桌面按 [desktop.md](references/desktop.md) 做：**在用户确认的同一轮**，给每张 pending 票和统一 review 的修复轮各预开一个会话。每条线的第一张直接开工，其余排队等放行。开完 `$T pipeline set <PARENT> <ID> session=<会话名>`，开工的那张再加 `status=running`。
 
 **完成**：每张 pending 票都有会话，首张已开工。
 
@@ -58,10 +58,10 @@ node $S/state.mjs plan <PARENT>
 子会话停下时，app 会叫醒编排者。每张票一个循环：
 
 1. **读汇报**：子会话的最后一条消息（提交、`pnpm check`、偏差、过渡物、未验证）。子会话提问就按最佳实践作答（`SendMessage`），属于暂停条件的转给用户。
-2. **核对**：`node $S/audit.mjs <PARENT> <ID>`。有 ✗ → 把输出里的「补发」原样 `SendMessage` 给该会话，等它再停下，回到 1。全 ✓ → 下一步；⚠ in_review 记进人工验收清单（还要验什么、为什么 agent 验不了）。
+2. **核对**：`$T audit <ID>`（子会话的 `close` 已跑过一次，这里是编排者自己复核）。有 ✗ → 把输出里的「补发」原样 `SendMessage` 给该会话，等它再停下，回到 1。全 ✓ → 下一步；⚠ in_review 记进人工验收清单（还要验什么、为什么 agent 验不了）。
 3. **交接**：audit 打出的偏差和过渡物逐条判断归属。影响后续子票的写到那张票的评论里：「上游 <ID>（<sha>）遗留：…」或「上游 <ID>（<sha>）过渡物：…，由本票删除」。只影响用户决策的记进待拍板清单。轮到接收过渡物的票收尾时，确认过渡物确实已删除。
-4. **放行**：`set <PARENT> <ID> status=done commit=<sha>`（in_review 的记 `status=review`）。这就是下一张的开工信号。随后 `SendMessage` 给同一条线的下一张：「<ID> 已放行，现在开工」。排队循环可能已经丢了，叫醒不能省。
-5. `node $S/state.mjs next <PARENT>` 看还有什么可开、什么在等。
+4. **放行**：`$T pipeline show <PARENT>` 确认该票已被 `close` 记为 done / review（没有就 `$T pipeline set <PARENT> <ID> status=done commit=<sha>` 补上）。随后 `SendMessage` 给同一条线的下一张：「<ID> 已放行，现在开工」。排队循环可能已经丢了，叫醒不能省。
+5. `$T pipeline next <PARENT>` 看还有什么可开、什么在等。
 
 升级、卡住、会话失联的处理见 [models.md](references/models.md)「升级」和 [failure-modes.md](references/failure-modes.md)。
 
@@ -69,26 +69,25 @@ node $S/state.mjs plan <PARENT>
 
 ## 5. 统一 review
 
-对 `<base>..HEAD` 跑 `code-review` skill（base 是 `show` 第二行）。结论写成 `.scratch/ticket-pipeline/<PARENT>/review.md`：每条发现标「要修」或「不修：<理由>」。写完文件即放行修复会话，再补一条 `SendMessage` 叫醒；它停下后用 `audit.mjs` 只看提交与工作区两项，确认修复提交带 `<PARENT>` 且工作区干净。
+对 `<base>..HEAD` 跑 `code-review` skill（base 是 `show` 第二行）。结论写成 `.scratch/ticket-pipeline/<PARENT>/review.md`：每条发现标「要修」或「不修：<理由>」。写完文件即放行修复会话，再补一条 `SendMessage` 叫醒；它停下后确认修复提交标题带 `(<PARENT>)`（`git log --oneline <base>..HEAD`）且 `git status --short` 为空。
 
 **完成**：每条发现要么已修，要么写明不修的理由。
 
 ## 6. 收口
 
 ```sh
+git rebase main        # main 前进过才需要；有非机械冲突停下问用户
 pnpm check
-git status --short
-git log --oneline main..HEAD
+$T start <PARENT> --here   # 父票已 in_progress 时只补证据模板
 ```
 
 - `pnpm check` 红 → 修一轮（修复提交带 `<PARENT>`）；同一症状仍红就停下问用户。
-- 工作区必须干净。
-- 父票验收标准逐条核对：能由本次执行证明的勾上，其余写偏差或留空并置 `in_review`。
-- 父票写一条证据评论，汇总子票提交、质量门、人工验收项、偏差、review 结论；然后 `done` 或 `in_review`。
-- 合入 `main` 前停下问用户。用户同意后在主检出 `git merge --ff-only`，再在主检出跑一次 `pnpm check`（主检出可能有本机文件）。不 push，除非用户明确要求。
-- 合入后用 `worktree` skill 清理实现 worktree 与分支，并删除状态文件。
+- 父票证据写 `.scratch/ticket/<PARENT>/evidence.md`：「命令与结果」汇总子票提交、人工验收项、review 结论；验收对照逐条核父票标准，本次执行能证明的勾 `[x]`。
+- `$T close <PARENT>`，有要人验的项加 `--in-review`。父票的提交核对把子票号也算在内。
+- 合入 `main` 前停下问用户。用户同意后 `$T land <PARENT>`：它在主检出核同一代码树的绿记录后 `merge --ff-only`，不重跑 check。不 push，除非用户明确要求。
+- 合入后在主检出跑 `$T cleanup <PARENT>`：证据归档到 `.scratch/ticket-archive/`，删实现 worktree、分支和状态文件。
 
-**完成**：`pnpm check` 绿、工作区干净、子票与父票状态和验收框一致、证据评论齐全。
+**完成**：父票 `close` 复核全 ✓，子票与父票状态和验收框一致，已合入并清理（或停在等用户同意合入）。
 
 ## 7. 汇报
 
@@ -107,4 +106,4 @@ git log --oneline main..HEAD
 
 ## 工作流自身的验证禁区
 
-开发或修改本 skill、`implement-ticket` 和 `scripts/` 时，只用 `multica issue get/list/children/comment list`、`git` 和 `scripts/fixtures/`；不对任何真实票执行 `create`、`update`、`comment add`、`label`、`status`。脚本只读 tracker，测试用 `pnpm exec vitest run .agents/skills/ticket-pipeline/scripts`。外部写操作在开发阶段一律标为未实测；只有用户明确要求跑某张父票的流水线时，才对目标票写入。
+开发或修改本 skill、`implement-ticket` 和 `tooling/ticket/` 时，测试只用假 tracker、临时 git 仓库和 `tooling/ticket/fixtures/`（`pnpm exec vitest run --project tooling tooling/ticket`）；对真实票只跑只读命令（`$T audit`、`$T pipeline show`）和 `--dry-run`，不对任何真实票执行写操作。tracker 写入在开发阶段一律标为未实测；只有用户明确要求跑某张票或某张父票的流水线时，才对目标票写入。

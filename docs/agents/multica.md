@@ -73,4 +73,6 @@ multica issue status <ID> cancelled --duplicate-of <原票>
 
 ## 开发期只读红线
 
-开发和验证票务 skill 时只允许 `issue get/list/children/comment list`、`issue-status list`、`label list`、`project list`、`jq`、`git` 和本地 fixture。**禁止**对真实票执行 `create`、`update`、`comment add`、`label add/remove`、`status`；写操作在开发阶段一律标为未实测。只有用户明确要求跑某批分诊或某张父票的流水线时，才可写入目标票。
+开发和验证票务 skill 与 `tooling/ticket/` 时只允许 `issue get/list/children/comment list`、`issue-status list`、`label list`、`project list`、`jq`、`git`、本地 fixture，以及 `tooling/ticket/cli.mjs` 的只读命令和 `--dry-run`；`tooling/ticket` 的测试只用假 tracker。**禁止**对真实票执行 `create`、`update`、`comment add`、`label add/remove`、`status`；写操作在开发阶段一律标为未实测。只有用户明确要求实现某张票、跑某批分诊或某张父票的流水线时，才可写入目标票。
+
+实现票的状态、验收框和证据评论由 `tooling/ticket/cli.mjs` 的 `start` / `close` 写入（正文经 stdin，带 `--no-start`），不手敲上面的写命令。

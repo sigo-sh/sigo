@@ -11,7 +11,7 @@ Sigo 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 - 实现或修改界面前，先在 [设计稿索引](./docs/design/README.md) 找对应画板。找到就按画板和 README 里的设计决策实现结构、状态、文案与交互，视觉值经 `packages/design-tokens` 和组件库落地；与设计稿不一致处记入票的偏差。没有对应画板时沿用 README 的设计决策和现有组件库。
 - 终端协议改动以隔离 core 验证。用临时 HOME、XDG 目录及显式 `HC_SOCKET`，结束时停止该 core。
 - `pnpm check` 是统一质量门。验收场景和启动步骤见 [README.md](./README.md)。
-- Sigo 票在 [Multica](https://multica.sigla.pro/sigo/issues)，用 `multica issue get SIGO-<n>` 读取。实现完成后勾验收、记录实测及偏差、推进 `done`。
+- Sigo 票在 [Multica](https://multica.sigla.pro/sigo/issues)，用 `multica issue get SIGO-<n>` 读取。票的开工、收尾、合入用 `node tooling/ticket/cli.mjs start|close|land|cleanup`，它负责勾验收、发证据、推状态；不手敲 tracker 写命令。
 
 ## 项目 skill
 
@@ -31,7 +31,7 @@ Sigo 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 | 把已核实架构候选整理为 SIGO 票                                            | `architecture-to-tickets` |
 | 批量分诊 SIGO 票                                                          | `triage-batch`            |
 | 编排父票：每张子票开独立会话，核对、交接、统一 review、收口               | `ticket-pipeline`         |
-| 在独立会话里实现一张子票（编排者开会话时的首条 prompt）                   | `implement-ticket`        |
+| 在独立会话里实现一张票（单票，或编排者开子会话时的首条 prompt）           | `implement-ticket`        |
 | 部署 Web 静态站与 Relay Worker，做上线核验和回退                          | `deploy`                  |
 | 出 Android APK、iOS 真机构建、评估 TestFlight                             | `ship-mobile`             |
 | 评估和准备桌面 dmg、签名、公证、分发                                      | `package-desktop`         |

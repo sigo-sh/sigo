@@ -27,13 +27,13 @@
 每条线的第一张：
 
 ```
-/implement-ticket SIGO-<n> parent=SIGO-<p> 收尾：只改本票范围；按 commit skill 提交、不 push；最终代码树上跑 pnpm check；证据含偏差、过渡物、未验证；audit 全 ✓ 后停下汇报。
+/implement-ticket SIGO-<n> 开工用 `start SIGO-<n> --here`。收尾：只改本票范围；按 commit skill 提交、不 push；最终代码树上跑 pnpm check；close 复核全 ✓ 后停下汇报。
 ```
 
-排在后面的票，在 `parent=` 之后加排队段：
+排在后面的票，在票号之后加排队段：
 
 ```
-/implement-ticket SIGO-<n> parent=SIGO-<p> 排队：开工前第一步先用 Bash run_in_background 跑 `until node .agents/skills/ticket-pipeline/scripts/state.mjs ready SIGO-<p> SIGO-<n>; do sleep 60; done`，等它结束或编排者发来「已放行」再开工，期间不做任何事。收尾：（同上）
+/implement-ticket SIGO-<n> 排队：开工前第一步先用 Bash run_in_background 跑 `until node tooling/ticket/cli.mjs pipeline ready SIGO-<p> SIGO-<n>; do sleep 60; done`，等它结束或编排者发来「已放行」再开工，期间不做任何事。开工用 `start SIGO-<n> --here`。收尾：（同上）
 ```
 
 统一 review 的修复会话（`name` 用父票号小写加 `-review`）：
@@ -45,7 +45,7 @@
 ## 放行顺序
 
 1. 上一张 audit 全 ✓，交接评论都已写到下游票上。
-2. `state.mjs set <PARENT> <上一张> status=done commit=<sha>`：排队循环据此退出。
+2. 上一张的 `close` 已在状态文件里记为 done / review，排队循环据此退出；`pipeline show` 没看到就 `pipeline set <PARENT> <上一张> status=done commit=<sha>` 补上。
 3. `SendMessage`：`to` = 下一张的会话名，`message` 第一行「SIGO-<上一张> 已放行，现在开工」。
 
 先写交接、再放行，下一张开工时上游遗留已经在票上。
@@ -56,4 +56,4 @@
 
 - `use_worktree: true`，`source_branch` = 实现分支，不传 `cwd`；brief 写明：不碰实现 worktree、只在自己分支提交、先 `pnpm install --frozen-lockfile`、按 failure-modes.md 预热新 worktree。
 - 这条线的票收尾后，编排者在实现 worktree 里 `git rebase` 或 `git merge --ff-only` 合回它的分支，再跑一次 `pnpm check`，然后才放行下一 stage。
-- 状态文件在 git common dir，另开的 worktree 里 `state.mjs ready` 读到的是同一份。
+- 状态文件在 git common dir，另开的 worktree 里 `pipeline ready` 读到的是同一份。
