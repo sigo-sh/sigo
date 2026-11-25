@@ -23,7 +23,8 @@ function post(message: unknown) {
 }
 
 const relayOrigin = readRelayOrigin(process.env.SIGO_RELAY_ORIGIN);
-const companion = await startCompanion({
+const started = await startCompanion({
+  host: "desktop",
   stateDirectory: process.env.SIGO_STATE_DIR || join(homedir(), ".sigo"),
   coreSockets: discoverLocalCoreSockets,
   // 中继是跨网入口，本机监听只给隧道转发用，端口由系统分配，避免与单独运行的 Companion 冲突。
@@ -31,6 +32,14 @@ const companion = await startCompanion({
   ...(relayOrigin && { relayOrigin }),
   onDevicesChange: () => post("devices-changed"),
 });
+// 状态目录已被另一个 Companion 持有（例如命令行的 sigo）：不启动第二个，进程留着不退出，
+// 免得 CompanionHost 按退避反复重启去抢锁；设备与 ticket 请求按失败应答。
+// 显示「已在命令行运行」和之后的恢复托管由 CompanionHost 的托管状态负责（SIGO-67）。
+const companion = started.kind === "started" ? started.companion : undefined;
+if (started.kind === "already_running") {
+  const { host, pid } = started.holder;
+  console.error(`Companion is already running (${host}, pid ${pid}); not starting another.`);
+}
 
 function runDeviceAction({ devices }: Companion, request: DeviceAction): DeviceResult {
   switch (request.action) {
@@ -62,11 +71,12 @@ async function runTicketAction(
 process.parentPort.on("message", ({ data }: { data: unknown }) => {
   const message = hostMessageSchema.safeParse(data);
   if (!message.success) return;
-  if (message.data === "refresh-relay") companion.refreshRelay();
+  if (message.data === "refresh-relay") companion?.refreshRelay();
   else if (message.data === "stop")
-    void companion.stop().then(() => {
+    void (companion?.stop() ?? Promise.resolve()).then(() => {
       process.exit(0);
     });
+  else if (!companion) post({ kind: message.data.kind, id: message.data.id });
   else if (message.data.kind === "tickets") {
     const { id, request } = message.data;
     runTicketAction(companion, request).then(

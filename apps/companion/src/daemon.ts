@@ -23,8 +23,18 @@ import { readInbox, TerminalControl } from "@sigo/terminals/server";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
+import {
+  acquireInstanceLock,
+  type CompanionHolder,
+  type CompanionHostKind,
+  type InstanceLock,
+} from "./instance-lock.ts";
+
+export type { CompanionHolder, CompanionHostKind } from "./instance-lock.ts";
 
 export interface CompanionOptions {
+  /** 宿主类型，记入单实例锁供 `sigo status` 和后到的一方显示；Companion 不按它改变行为。 */
+  host: CompanionHostKind;
   stateDirectory: string;
   /** 固定的 core socket 列表，或每次连接前重新发现（桌面托管时）。 */
   coreSockets: ConstructorParameters<typeof CoreSessions>[0];
@@ -91,6 +101,14 @@ export interface Companion {
   stop(): Promise<void>;
 }
 
+/**
+ * 启动结果。同一个状态目录同一时刻只能运行一个 Companion：已有活着的持有者时不启动，
+ * 返回 `already_running` 和持有者；持有者进程已不在时接管它留下的锁。
+ */
+export type CompanionStart =
+  | { kind: "started"; companion: Companion }
+  | { kind: "already_running"; holder: CompanionHolder };
+
 /** 「账号已解除」提示：云端不再为任何设备签凭据，环境上已信任的设备由用户自己决定去留。 */
 export function unlinkedNotice(service: string, trustedDevices: number): string {
   return [
@@ -99,11 +117,30 @@ export function unlinkedNotice(service: string, trustedDevices: number): string 
   ].join("\n");
 }
 
-/** 启动 Companion 守护进程：本机 HTTP 服务、推送轮询，以及按账号链接出站连接中继。 */
-export async function startCompanion(options: CompanionOptions): Promise<Companion> {
+/**
+ * 启动 Companion 守护进程：本机 HTTP 服务、推送轮询，以及按账号链接出站连接中继。
+ * 先对状态目录取单实例锁，`stop()` 关闭本地存储后释放；启动中途失败也释放。
+ */
+export async function startCompanion(options: CompanionOptions): Promise<CompanionStart> {
+  // 同时确保状态目录存在且私有。
+  const environmentId = loadEnvironmentId(options.stateDirectory);
+  const lock = await acquireInstanceLock(options.stateDirectory, options.host);
+  if (lock.kind === "held") return { kind: "already_running", holder: lock.holder };
+  try {
+    return { kind: "started", companion: await runCompanion(options, environmentId, lock.lock) };
+  } catch (error: unknown) {
+    lock.lock.release();
+    throw error;
+  }
+}
+
+async function runCompanion(
+  options: CompanionOptions,
+  environmentId: string,
+  lock: InstanceLock,
+): Promise<Companion> {
   const { stateDirectory } = options;
   const coreSessions = new CoreSessions(options.coreSockets);
-  const environmentId = loadEnvironmentId(stateDirectory);
   const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
   const access = new Access(
@@ -182,6 +219,7 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
       void Promise.allSettled([...pendingApi, notifying]).then(() => {
         notifications.close();
         access.close();
+        lock.release();
         resolve();
       });
     });

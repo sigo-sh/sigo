@@ -13,6 +13,7 @@ import { readRelayOrigin } from "@sigo/relay/contract";
 
 import { startCompanion, unlinkedNotice } from "./daemon.ts";
 import { runDevicesCommand } from "./devices-command.ts";
+import { readInstanceHolder, type CompanionHolder } from "./instance-lock.ts";
 
 const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
 /** 显式的 SIGO_RELAY_ORIGIN；不设时 Companion 用账号链接的服务。 */
@@ -66,6 +67,12 @@ function reportAccountLink(state: AccountLinkState, trustedDevices: number): num
   }
 }
 
+/** 锁持有者的一句话描述，`sigo status` 和启动被拒时共用。 */
+function describeHolder({ host, pid, startedAt }: CompanionHolder): string {
+  const since = new Date(startedAt).toLocaleString("zh-CN", { hour12: false });
+  return `${host === "desktop" ? "桌面 App" : "命令行"}（进程 ${pid}，${since} 起）`;
+}
+
 const command = process.argv[2];
 if (command === "login") {
   const service = readRelayOrigin(process.env.SIGO_SERVICE_ORIGIN);
@@ -89,6 +96,10 @@ if (command === "login") {
   } finally {
     access.close();
   }
+  const holder = await readInstanceHolder(stateDirectory);
+  console.log(
+    holder ? `Companion 正在运行：${describeHolder(holder)}。` : "Companion 没有在运行。",
+  );
 } else if (command === "devices") {
   process.exitCode = runDevicesCommand(stateDirectory, process.argv.slice(3));
 } else if (command === undefined) {
@@ -107,7 +118,8 @@ if (command === "login") {
   const port = Number(process.env.SIGO_PORT || 0);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid SIGO_PORT.");
   const relayOrigin = configuredRelayOrigin();
-  const companion = await startCompanion({
+  const result = await startCompanion({
+    host: "cli",
     stateDirectory,
     coreSockets: [socketPath, ...additionalSockets],
     port,
@@ -119,11 +131,17 @@ if (command === "login") {
       pushAccessToken: process.env.SIGO_EXPO_ACCESS_TOKEN,
     }),
   });
-  function stop() {
-    void companion.stop();
+  if (result.kind === "already_running") {
+    console.error(
+      `这台电脑上已有 Companion 在运行：${describeHolder(result.holder)}。先停掉它再启动。`,
+    );
+    process.exitCode = 1;
+  } else {
+    const { companion } = result;
+    const stop = () => void companion.stop();
+    process.once("SIGTERM", stop);
+    process.once("SIGINT", stop);
   }
-  process.once("SIGTERM", stop);
-  process.once("SIGINT", stop);
 } else {
   throw new Error("Usage: sigo [login|status|devices]");
 }

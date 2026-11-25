@@ -25,6 +25,7 @@ export function runCompanion(env: NodeJS.ProcessEnv) {
   });
   return {
     origin,
+    pid: child.pid,
     /** 守护进程至今的 stdout（本机提示，如「新设备已连接」）。 */
     output: () => printed,
     async stop() {
@@ -66,6 +67,16 @@ export function runLogin(env: NodeJS.ProcessEnv) {
       if (child.exitCode === null && child.signalCode === null) child.kill();
     },
   };
+}
+
+/** 启动守护进程并等它自行退出（例如已有 Companion 在运行时），返回退出码与合并后的 stdout、stderr。 */
+export function runCompanionToExit(env: NodeJS.ProcessEnv) {
+  const result = spawnSync(process.execPath, [companion], {
+    env,
+    encoding: "utf8",
+    timeout: 15_000,
+  });
+  return { code: result.status, output: result.stdout + result.stderr };
 }
 
 /** 运行 `sigo status`，返回退出码与合并后的 stdout、stderr。 */

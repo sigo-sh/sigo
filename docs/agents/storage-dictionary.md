@@ -16,6 +16,7 @@
 | `access.sqlite`        | `access` / `AccessStore`            | `$SIGO_STATE_DIR/access.sqlite`                                      | `contexts/access/src/infrastructure/access-database.ts` 的 `openAccessDatabase`        | `redeemGrant`、`AddDeviceTickets`（`ticket-store.ts`）、`createSession`、`confirmDevice`、`touchDevice`、`revokeDevice`、`disconnect`、`setPolicy`、`approve`、`deny` |
 | `environment.sqlite`   | `environment` 身份                  | `$SIGO_STATE_DIR/environment.sqlite`                                 | `contexts/environment/src/infrastructure/environment-identity.ts`、`relay-identity.ts` | `loadEnvironmentId`、`loadRelayIdentity` 首次插入后只读                                                                                                               |
 | `notifications.sqlite` | `notifications` / `Notifications`   | `$SIGO_STATE_DIR/notifications.sqlite`                               | `contexts/notifications/src/server.ts` 构造函数                                        | `register`、`revoke`、`recordRead`、`run` 内的收据与投递方法                                                                                                          |
+| `companion.lock`       | `companion` 单实例锁                | `$SIGO_STATE_DIR/companion.lock`（WAL，另有 `-wal`、`-shm`）         | `apps/companion/src/instance-lock.ts`                                                  | `startCompanion` 取锁时写持有者，`stop()` 时删除                                                                                                                      |
 | 云端 D1 `sigo`         | 云侧 context（`accounts`、`relay`） | Worker binding `DB`；本地由 Miniflare / wrangler 持久化              | 各 context 的 `src/infrastructure/schema.ts`（Drizzle）；迁移 `apps/relay/migrations/` | better-auth（经 `drizzleAdapter`）；`linkEnvironment`、`listEnvironmentLinks`                                                                                         |
 | 中继 Durable Object    | `relay`（云端）                     | 每个环境一个 `EnvironmentRelay`（按环境 id 命名）                    | DO KV `lastSeenAt`（毫秒时间戳）；绑定见 `apps/relay/wrangler.jsonc`                   | Companion 通过挑战和断开时写 `lastSeenAt`；连接、延迟只在 WebSocket attachment                                                                                        |
 | 浏览器 IndexedDB       | `web`                               | 当前 origin 的 `sigo-device` v1                                      | `apps/web/src/device-key.ts`                                                           | `getOrCreateDeviceKey`                                                                                                                                                |
@@ -30,7 +31,7 @@
 
 结构变化来源与代价：
 
-- 服务端表结构只来自 4 个构造函数里的 DDL 字符串。没有迁移目录、`schema` 版本或 `PRAGMA user_version`；`CREATE TABLE IF NOT EXISTS` 不会给已有库加列，改列必须另写迁移或重建状态目录。
+- 服务端表结构只来自 4 个构造函数和 `instance-lock.ts` 里的 DDL 字符串。没有迁移目录、`schema` 版本或 `PRAGMA user_version`；`CREATE TABLE IF NOT EXISTS` 不会给已有库加列，改列必须另写迁移或重建状态目录。
 - D1 结构来自 Drizzle schema，迁移由 `drizzle-kit generate` 生成、`wrangler d1 migrations apply` 应用；`pnpm db:check` 拦截 schema 与已提交迁移不一致。决策见 [ADR-0003](../adr/0003-drizzle-on-d1.md)。
 - 浏览器和移动端的 key scope 参与查找旧凭据；改 scope 等于让旧数据失效，需要兼容或让设备经账号重新接入。
 
@@ -85,6 +86,18 @@
 - `token` 置空表示 Expo 报 `DeviceNotRegistered` 后停止向该设备发新提醒，但保留历史回执。
 - 保留策略：撤销设备删除 `registrations` 并级联删除 `deliveries`（Access 以 `notifications` 别名 ATTACH 本文件，在撤销会话与设备的同一事务里删除，见 `PUSH_REGISTRATION_CASCADE`；改表名或主键列时同步它）；除此之外没有定期清理。`PUSH_TTL_SECONDS` 只限制查询与回执窗口，不删除行。
 - `Notifications` 构造函数不检查状态目录权限；Companion 先构造 `Access`，由后者建立并校验 `0700`。单独使用这个类时要自己保证目录私有。
+
+## companion.lock
+
+同一个状态目录同一时刻只运行一个 Companion（[ADR-0006](../adr/0006-desktop-hosted-companion.md)）。互斥靠 SQLite 的写锁，不靠文件是否存在：
+
+| 表       | 字段                                                          | 语义                                                                                                                                                                     |
+| -------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `holder` | `singleton`（固定 1）、`host`、`pid`、`started_at`、`attempt` | 当前持有者：宿主类型 `desktop` 或 `cli`（调用方传入，Companion 只记录）、进程号、启动时间（毫秒时间戳）；`attempt` 是本次取锁的随机 UUID，只用于区分自己和别人写下的记录 |
+
+- 持有者先提交 `holder` 行，再开一个 `BEGIN IMMEDIATE` 写事务并持有到 `stop()`。WAL 下拿不到写锁的一方仍能读到已提交的行，`startCompanion` 据此返回 `already_running`，`sigo status` 据此显示持有者（只试探写锁后立即回滚，不改数据）。
+- 删除时机：`stop()` 关闭本地存储后，在持有的事务里删掉自己的行再提交，锁随之释放。进程崩溃或被强制结束时由操作系统释放写锁，行留下来；下一个启动者拿到写锁后覆盖它，不需要手动删文件。
+- 文件本身不删除。手工删除 `companion.lock*` 只在确认没有 Companion 运行时才安全，否则会让两个 Companion 同时运行。
 
 ## 云端 D1
 
@@ -217,7 +230,7 @@ rm -rf "$STATE"
 
 ## 为什么不采纳生成式数据字典
 
-- **规模**：3 个 SQLite 文件、7 张表、26 列、6 个唯一索引；中继是 1 个 KV 前缀。人工清单可以在一屏内读完。
+- **规模**：4 个 SQLite 文件、8 张表、31 列、6 个唯一索引；中继是 1 个 KV 前缀。人工清单可以在一屏内读完。
 - **没有可提取的迁移源**：DDL 内联在 4 个 TypeScript 文件的构造函数里，没有 migration 目录、`user_version` 或 schema 版本表。生成器只能解析模板字符串，或 import 模块触发建库副作用；两者都比结构本身更难维护。
 - **变化慢**：截至复核时只有 3 次建表提交（SIGO-3 的 access/environment、SIGO-11 的 relay identity 与中继 KV、SIGO-12 的 notifications）；SIGO-5 只改了撤销与会话写路径，没有改 DDL。为这个频率维护提取器、渲染器和一致性门不划算。
 - **自动生成不解决主要问题**：价值在「谁写、何时删、密钥在哪、明文还是密文」；这些只能读写路径和测试。生成器仍要人工注解，还会多一份需要守门的产物。
