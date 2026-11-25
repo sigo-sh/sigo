@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { DesktopSignIn, linkText } from "./desktop-account.tsx";
 import { DesktopDevices } from "./desktop-devices.tsx";
+import { DesktopGeneral } from "./desktop-general.tsx";
 import {
   desktopWorkbench,
   type DesktopAccountState,
@@ -251,8 +252,16 @@ export function AccountIcon() {
   );
 }
 
-/** 「账号与设备」整页：左侧设置导航，右侧账号、我的电脑与设备。 */
-export function DesktopSettings() {
+/** 设置页：`general` 是「通用」，`account` 是「账号与设备」。 */
+export type DesktopSettingsPage = "general" | "account";
+
+const SETTINGS_PAGES: { page: DesktopSettingsPage; label: string }[] = [
+  { page: "general", label: "通用" },
+  { page: "account", label: "账号与设备" },
+];
+
+/** 设置整页：左侧设置导航，右侧当前页（「通用」或账号、我的电脑与设备）。 */
+export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
   return (
     <div className="flex min-h-dvh flex-wrap text-[13px] leading-[18px]">
       <aside
@@ -268,19 +277,37 @@ export function DesktopSettings() {
             返回工作台
           </span>
         </a>
-        <nav aria-label="设置">
-          <a
-            href="/?view=account"
-            aria-current="page"
-            className="flex h-[30px] items-center rounded-md bg-fill px-2.5"
-          >
-            <span className="font-medium text-foreground">账号与设备</span>
-          </a>
+        <nav aria-label="设置" className="flex flex-col gap-px">
+          {SETTINGS_PAGES.map((item) => (
+            <a
+              key={item.page}
+              href={`/?view=${item.page}`}
+              {...(item.page === page && { "aria-current": "page" as const })}
+              className={cn(
+                "flex h-[30px] items-center rounded-md px-2.5",
+                item.page === page ? "bg-fill" : "hover:bg-fill",
+              )}
+            >
+              <span
+                className={cn(
+                  item.page === page ? "font-medium text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {item.label}
+              </span>
+            </a>
+          ))}
         </nav>
       </aside>
       <main data-layout="settings" className="flex min-w-0 flex-[999_1_560px] flex-col gap-7">
-        <AccountSections />
-        <DesktopDevices />
+        {page === "general" ? (
+          <DesktopGeneral />
+        ) : (
+          <>
+            <AccountSections />
+            <DesktopDevices />
+          </>
+        )}
       </main>
     </div>
   );

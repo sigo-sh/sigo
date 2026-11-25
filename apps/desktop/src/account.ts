@@ -105,6 +105,11 @@ export class DesktopAccount {
     this.#session = this.#readSession();
   }
 
+  /** 本机是否持有账号会话（开机启动的默认值随它走）。 */
+  get signedIn(): boolean {
+    return this.#session !== undefined;
+  }
+
   /** 当前状态；首次读取时向服务查询可用登录方式，失败时按 GitHub、Google 显示。 */
   async state(): Promise<DesktopAccountState> {
     const { service } = this.#options;

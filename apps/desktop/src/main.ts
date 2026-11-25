@@ -18,6 +18,7 @@ import { AddPhone } from "./add-phone.ts";
 import { CompanionHost } from "./companion-host.ts";
 import { deviceActionSchema } from "./companion-messages.ts";
 import { CoreChoice } from "./core-choice.ts";
+import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { createTray } from "./tray.ts";
 
 const scheme = "sigo-local";
@@ -39,6 +40,11 @@ const devicesChannels = {
 const coreChannels = {
   state: "core-state",
   select: "core-select",
+} as const;
+const loginItemChannels = {
+  state: "login-item-state",
+  set: "login-item-set",
+  changed: "login-item-changed",
 } as const;
 const addPhoneChannels = {
   start: "add-phone-start",
@@ -171,13 +177,21 @@ async function start() {
     });
   });
 
+  // 开机启动开关：用户没改过时随账号走，登录开、退出关。
+  const loginItem = new LoginItem({
+    onChange: () => window?.view.webContents.send(loginItemChannels.changed),
+  });
   const account = new DesktopAccount({
     service: readRelayOrigin(process.env.SIGO_SERVICE_ORIGIN),
     stateDirectory,
     environmentId,
     onLinked: () => companion.refreshRelay(),
-    onChange: () => window?.view.webContents.send(accountChannels.changed),
+    onChange: () => {
+      loginItem.followAccount(account.signedIn);
+      window?.view.webContents.send(accountChannels.changed);
+    },
   });
+  loginItem.followAccount(account.signedIn);
   deliverDeepLink = (url) => void account.handleDeepLink(url);
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
   // 工作台和托管的 Companion 取 core 的来源相同：HC_SOCKET → 保存的选择 → 本机扫描。
@@ -336,6 +350,14 @@ async function start() {
     assertWorkbench(event);
     return coreChoice.select(socket);
   });
+  ipcMain.handle(loginItemChannels.state, (event) => {
+    assertWorkbench(event);
+    return loginItem.state();
+  });
+  ipcMain.handle(loginItemChannels.set, (event, openAtLogin: unknown) => {
+    assertWorkbench(event);
+    return loginItem.set(openAtLogin);
+  });
 
   // 「添加手机」：ticket 由本机 Companion 签发，登录交接凭据由账号服务签发，二维码内容在主进程拼好。
   const addPhone = new AddPhone(companion, account);
@@ -404,5 +426,6 @@ async function start() {
     server.close();
     server.closeAllConnections();
   });
-  openWindow();
+  // 开机启动时不开窗口：只有 Companion 在后台；从 Dock 或托盘再打开工作台。
+  if (!launchedAtLogin(process.argv)) openWindow();
 }

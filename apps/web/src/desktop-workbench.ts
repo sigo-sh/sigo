@@ -29,6 +29,10 @@ interface DesktopWorkbench {
   core: { state(): Promise<unknown>; select(socket: string): Promise<unknown> };
   /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
   addPhone: { start(): Promise<unknown>; status(): Promise<unknown>; stop(): Promise<void> };
+  /** 「开机时在后台启动 Sigo」：读写系统登录项。 */
+  loginItem: { state(): Promise<unknown>; set(openAtLogin: boolean): Promise<unknown> };
+  /** 开机启动开关随账号自动改变时回调；返回取消订阅。 */
+  onLoginItemChange(listener: () => void): () => void;
   /** 主进程账号状态变化时回调；返回取消订阅。 */
   onAccountChange(listener: () => void): () => void;
   /** 有新设备、新请求或设备操作完成时回调；返回取消订阅。 */
@@ -130,3 +134,6 @@ export type DesktopCoreCandidate = DesktopCore["candidates"][number];
 
 /** 保存选择的结果：explicit 表示设了 HC_SOCKET，not_found 表示该 socket 已不在本机候选里。 */
 export const coreSelectOutcomeSchema = z.enum(["selected", "explicit", "not_found"]);
+
+/** 开机启动开关的当前值（以系统登录项为准）。 */
+export const desktopLoginItemSchema = z.object({ openAtLogin: z.boolean() });

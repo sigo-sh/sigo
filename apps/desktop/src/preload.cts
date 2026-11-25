@@ -25,6 +25,17 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     status: (): Promise<unknown> => electron.ipcRenderer.invoke("add-phone-status"),
     stop: (): Promise<void> => electron.ipcRenderer.invoke("add-phone-stop"),
   },
+  // 开机启动开关：主进程读写系统登录项。
+  loginItem: {
+    state: (): Promise<unknown> => electron.ipcRenderer.invoke("login-item-state"),
+    set: (openAtLogin: boolean): Promise<unknown> =>
+      electron.ipcRenderer.invoke("login-item-set", openAtLogin),
+  },
+  onLoginItemChange: (listener: () => void): (() => void) => {
+    const notify = () => listener();
+    electron.ipcRenderer.on("login-item-changed", notify);
+    return () => electron.ipcRenderer.off("login-item-changed", notify);
+  },
   onDevicesChange: (listener: () => void): (() => void) => {
     const notify = () => listener();
     electron.ipcRenderer.on("devices-changed", notify);
