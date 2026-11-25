@@ -35,9 +35,12 @@ import { WorkspaceLayout } from "./workspace-layout.tsx";
 import "./styles.css";
 
 const target = readTerminalLink(window.location.search);
-// 桌面「账号与设备」设置页（DeskDevices 画板）。
+// 桌面设置页：「通用」与「账号与设备」（DeskDevices 画板）。
+const settingsView = new URLSearchParams(window.location.search).get("view");
 const desktopSettings =
-  desktopWorkbench && new URLSearchParams(window.location.search).get("view") === "account";
+  desktopWorkbench && (settingsView === "account" || settingsView === "general")
+    ? settingsView
+    : undefined;
 const view =
   !desktopWorkbench && new URLSearchParams(window.location.search).get("view") === "devices"
     ? "devices"
@@ -350,7 +353,7 @@ if (missingService && officialService) window.location.replace(serviceHome(offic
 createRoot(root).render(
   <QueryClientProvider client={new QueryClient()}>
     {desktopSettings ? (
-      <DesktopSettings />
+      <DesktopSettings page={desktopSettings} />
     ) : desktopWorkbench || remoteEnvironment ? (
       <App />
     ) : launch && serviceOrigin ? (
