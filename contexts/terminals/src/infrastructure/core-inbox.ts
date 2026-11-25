@@ -5,6 +5,7 @@ import {
   compareInboxEntries,
   inboxGroupOf,
   isAgentState,
+  NO_INBOX_MARK,
   terminalSchema,
   type InboxEntry,
   type InboxRequest,
@@ -92,6 +93,7 @@ function entryOf(reference: TerminalReference, terminal: CoreTerminal): InboxEnt
       : null;
   return {
     reference,
+    createdAt: createdAt ?? null,
     group: inboxGroupOf(state),
     state,
     title: status?.title || terminal.name || terminal.title || terminal.address,
@@ -103,6 +105,7 @@ function entryOf(reference: TerminalReference, terminal: CoreTerminal): InboxEnt
     parent: terminal.parent ? { ...reference, address: terminal.parent } : null,
     cwd: terminal.foreground?.cwd ?? null,
     request,
+    mark: NO_INBOX_MARK,
   };
 }
 

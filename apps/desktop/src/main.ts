@@ -8,10 +8,12 @@ import { fileURLToPath } from "node:url";
 import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
 import {
   handleWorkbenchApi,
+  markInboxFromWorkbench,
   MAX_WORKBENCH_BODY_BYTES,
   streamInbox,
 } from "@sigo/companion/workbench";
 import { CoreSessions, coreSocketSource, loadEnvironmentId } from "@sigo/environment/server";
+import { InboxMarks } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import { AgentProjection, listTerminals, TerminalControl } from "@sigo/terminals/server";
 import { app, BrowserWindow, ipcMain, protocol, session, type IpcMainInvokeEvent } from "electron";
@@ -233,6 +235,9 @@ async function start() {
   const agents = new AgentProjection(coreSessions, environmentId);
   const projecting = new AbortController();
   void agents.run(projecting.signal);
+  // Inbox 标记归环境：与同机 Companion 读写同一份 notifications.sqlite，到点与清理由 Companion 负责。
+  const marks = new InboxMarks(stateDirectory, environmentId);
+  const markedInbox = marks.marked(agents);
   const assets = dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
 
@@ -272,7 +277,18 @@ async function start() {
       }
       if (request.method === "POST" && request.url === "/api/inbox/stream") {
         request.resume();
-        void streamInbox(response, agents, { active: () => !signal.aborted, watch: watchWindow });
+        void streamInbox(response, markedInbox, {
+          active: () => !signal.aborted,
+          watch: watchWindow,
+        });
+        return;
+      }
+      if (request.method === "POST" && request.url === "/api/inbox/mark") {
+        void markInboxFromWorkbench(request, response, marks).catch((error: unknown) => {
+          console.error(error);
+          if (!response.headersSent) response.writeHead(500);
+          response.end();
+        });
         return;
       }
       void handleWorkbenchApi(
@@ -482,6 +498,7 @@ async function start() {
   void refreshTray();
   app.once("will-quit", () => {
     projecting.abort();
+    marks.close();
     directAgent.destroy();
     server.close();
     server.closeAllConnections();

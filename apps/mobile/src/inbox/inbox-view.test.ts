@@ -26,6 +26,8 @@ function entry(over: Partial<InboxEntry> = {}): InboxEntry {
     parent: null,
     cwd: "/Users/me/sigo",
     request: null,
+    createdAt: 1,
+    mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
     ...over,
   };
 }

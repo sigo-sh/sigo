@@ -11,9 +11,12 @@ import {
 import {
   applyInboxEvent,
   controlReceiptSchema,
+  inboxEntryIdentity,
   readInboxEvents,
   readTerminalEvents,
   terminalDirectorySchema,
+  type InboxEntry,
+  type InboxMarkAction,
   type TerminalInbox,
   type ControlReceipt,
   type ControlVersion,
@@ -123,6 +126,23 @@ export async function* subscribeInbox(
     inbox = applyInboxEvent(inbox, event);
     yield inbox;
   }
+}
+
+/** 记一次 Inbox 标记（已读、1 小时后提醒）；标记存在那台电脑上，结果经 Inbox 流回来。 */
+export async function markInboxEntry(
+  environment: EnvironmentConnection,
+  entry: InboxEntry,
+  action: InboxMarkAction,
+  signal: AbortSignal,
+) {
+  const reply = await postWithDevice(
+    environment,
+    "/api/inbox/mark",
+    "inbox",
+    { mark: { action, entry: inboxEntryIdentity(entry) } },
+    signal,
+  );
+  await reply.discard();
 }
 
 export async function openInboxItem(

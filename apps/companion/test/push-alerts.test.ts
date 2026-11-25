@@ -12,12 +12,13 @@ import {
   type PushContent,
 } from "@sigo/notifications/contract";
 import { fitPushContent, Notifications, type InboxSource } from "@sigo/notifications/server";
-import type {
-  InboxEntry,
-  InboxRequest,
-  InboxResolution,
-  TerminalInbox,
-  TerminalReference,
+import {
+  NO_INBOX_MARK,
+  type InboxEntry,
+  type InboxRequest,
+  type InboxResolution,
+  type TerminalInbox,
+  type TerminalReference,
 } from "@sigo/terminals/contract";
 import { afterEach, expect, test } from "vitest";
 
@@ -98,6 +99,8 @@ function entry(address: string, patch: Partial<InboxEntry>): InboxEntry {
     parent: null,
     cwd: null,
     request: null,
+    createdAt: 1,
+    mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
     ...patch,
   };
 }
@@ -312,4 +315,58 @@ test("超长内容先截掉末尾几行，再截问题文本，密封后不超�
   expect(kept.tail.length).toBeGreaterThan(0);
   expect(kept.tail.at(-1)).toBe(`5:${longLine}`);
   expect(kept.tail.length).toBeLessThan(6);
+});
+
+test("静音的终端不推送、不计入角标；取消静音后新请求照常推送", async () => {
+  const { expo, set } = await startPush();
+  const muted = { ...NO_INBOX_MARK, muted: true };
+  set([{ ...blocked("t10", "静音中的问题"), mark: muted }, blocked("t11", "另一个")]);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(1);
+  // 角标只算没静音的 t11。
+  expect(expo.messages()[0]!.badge).toBe(1);
+  set([blocked("t10", "新问题", 1, 2), blocked("t11", "另一个")]);
+  await expect.poll(() => expo.raw.length).toBe(2);
+  expect(expo.messages()[1]!.badge).toBe(2);
+});
+
+test("在别的设备标成已读、或在稍后提醒中的请求不再计入角标", async () => {
+  const { expo, set } = await startPush();
+  const one = blocked("t12", "一");
+  const two = blocked("t13", "二");
+  set([one, two]);
+  await expect.poll(() => expo.raw.length).toBe(2);
+  set([
+    { ...one, mark: { ...NO_INBOX_MARK, read: true } },
+    { ...two, mark: { ...NO_INBOX_MARK, snoozedUntil: Date.now() + 60_000 } },
+    blocked("t14", "三"),
+  ]);
+  await expect.poll(() => expo.raw.length).toBe(3);
+  expect(expo.messages()[2]!.badge).toBe(1);
+});
+
+test("稍后提醒到点后补推一次；同一次到点不重复，请求已被处理就不再推", async () => {
+  const { expo, key, set } = await startPush();
+  const ask = blocked("t15", "要继续吗？");
+  set([ask]);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  // 稍后提醒中：不推。
+  set([{ ...ask, mark: { ...NO_INBOX_MARK, snoozedUntil: Date.now() + 60_000 } }]);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(1);
+  // 到点、请求仍有效：补推一次，角标算上它。
+  const reminded = { ...ask, mark: { ...NO_INBOX_MARK, remindedAt: 123_456 } };
+  set([reminded]);
+  await expect.poll(() => expo.raw.length).toBe(2);
+  set([reminded]);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(2);
+  const second = expo.messages()[1]!;
+  expect(second.badge).toBe(1);
+  expect(open(key, second.data)).toMatchObject({ state: "blocked", message: "要继续吗？" });
+  // 期间请求被处理：环境丢掉了这次提醒（remindedAt 清空），之后不再补推。
+  set([entry("t15", { state: "working", group: "active", turn: 2 })]);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(2);
 });

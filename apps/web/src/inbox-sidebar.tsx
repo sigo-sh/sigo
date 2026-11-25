@@ -1,22 +1,27 @@
 import {
   arrangeInbox,
   nextAttention,
+  partitionSnoozed,
   sameTerminalReference,
   terminalHref,
   type InboxEntry,
   type InboxGroup,
+  type InboxMarkAction,
   type InboxSection,
   type TerminalReference,
 } from "@sigo/terminals/contract";
 import { useEffect, useState } from "react";
 
-import { markInboxRead, useInbox, useInboxReads } from "./inbox-api.ts";
+import { useInbox } from "./inbox-api.ts";
+import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 import { environmentHref } from "./relay-route.ts";
 import { Kbd } from "./ui/index.ts";
 import { navigate } from "./workbench-route.ts";
 
 // Main 画板的侧栏 Inbox：四色分组（琥珀 / 蓝 / 绿 / 灰，取 design-tokens 的 warning / working /
 // success / text-3），「已完成 N · 空闲 N」默认收成一行，helper 挂在父条目下，未读标题加粗。
+// 已读、稍后提醒、静音来自环境侧的 Inbox 标记（条目的 `mark`），所有受信设备一致；
+// 稍后提醒中的条目收进折叠行，到点后由环境放回未读。
 
 const GROUPS: Record<InboxGroup, { label: string; tone: string }> = {
   attention: { label: "等你处理", tone: "text-warning" },
@@ -32,8 +37,9 @@ function entryKey({ reference }: { reference: TerminalReference }) {
   return JSON.stringify([reference.environmentId, reference.coreId, reference.address]);
 }
 
+/** 打开终端；从条目打开时顺带标成已读（记不下也照常打开，下次打开再记）。 */
 function openEntry(reference: TerminalReference, entry?: InboxEntry) {
-  if (entry) markInboxRead(entry);
+  if (entry && !entry.mark.read) applyMark(entry, "read", () => undefined);
   navigate(environmentHref(terminalHref(reference)));
 }
 
@@ -108,53 +114,63 @@ function StateIcon({ group }: { group: InboxGroup }) {
 interface RowProps {
   entry: InboxEntry;
   current: TerminalReference | undefined;
-  unread: boolean;
   now: number;
+  onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
 }
 
-function EntryRow({ entry, current, unread, now }: RowProps) {
+function EntryRow({ entry, current, now, onMark }: RowProps) {
   const message = entry.group === "attention" ? entry.message : null;
+  const unread = !entry.mark.read;
   return (
-    <a
-      href={environmentHref(terminalHref(entry.reference))}
-      data-slot="inbox-row"
-      data-inbox-entry={entryKey(entry)}
-      data-group={entry.group}
-      data-unread={unread}
-      aria-current={current && sameTerminalReference(current, entry.reference) ? "page" : undefined}
-      onClick={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-        event.preventDefault();
-        openEntry(entry.reference, entry);
-      }}
-      className={`flex items-start gap-2 rounded-control px-2 text-[13px] leading-[18px] text-foreground no-underline hover:bg-fill aria-[current=page]:bg-fill-2 ${message ? "py-1.5" : "py-1"}`}
-    >
-      <StateIcon group={entry.group} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 gap-1.5">
-          <span
-            data-slot="inbox-title"
-            className={`truncate ${unread ? "font-semibold text-foreground" : "font-normal text-muted-foreground"}`}
-          >
-            {entry.title}
+    <div className="group flex items-start gap-0.5">
+      <a
+        href={environmentHref(terminalHref(entry.reference))}
+        data-slot="inbox-row"
+        data-inbox-entry={entryKey(entry)}
+        data-group={entry.group}
+        data-unread={unread}
+        aria-current={
+          current && sameTerminalReference(current, entry.reference) ? "page" : undefined
+        }
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          event.preventDefault();
+          openEntry(entry.reference, entry);
+        }}
+        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-[13px] leading-[18px] text-foreground no-underline hover:bg-fill aria-[current=page]:bg-fill-2 ${message ? "py-1.5" : "py-1"}`}
+      >
+        <StateIcon group={entry.group} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 gap-1.5">
+            <span
+              data-slot="inbox-title"
+              className={`truncate ${unread ? "font-semibold text-foreground" : "font-normal text-muted-foreground"}`}
+            >
+              {entry.title}
+            </span>
+            {entry.mark.muted && <MutedBadge />}
+            <span className="max-w-[45%] min-w-0 truncate text-text-3">
+              {folderName(entry.cwd)}
+            </span>
           </span>
-          <span className="max-w-[45%] min-w-0 truncate text-text-3">{folderName(entry.cwd)}</span>
+          {message && (
+            <span className="line-clamp-2 text-[12px] leading-4 text-muted-foreground">
+              {message}
+            </span>
+          )}
         </span>
-        {message && (
-          <span className="line-clamp-2 text-[12px] leading-4 text-muted-foreground">
-            {message}
-          </span>
-        )}
-      </span>
-      <span className="flex-none text-[11px] leading-[18px] text-text-3">
-        {elapsed(entry.since, now)}
-        {unread && <span className="sr-only">未读</span>}
-      </span>
-    </a>
+        <span className="flex-none text-[11px] leading-[18px] text-text-3">
+          {elapsed(entry.since, now)}
+          {unread && <span className="sr-only">未读</span>}
+        </span>
+      </a>
+      <InboxEntryMenu entry={entry} onMark={onMark} />
+    </div>
   );
 }
 
-function HelperRow({ entry, current, unread, now }: RowProps) {
+function HelperRow({ entry, current, now }: Omit<RowProps, "onMark">) {
+  const unread = !entry.mark.read;
   return (
     <a
       href={environmentHref(terminalHref(entry.reference))}
@@ -189,16 +205,18 @@ function HelperRow({ entry, current, unread, now }: RowProps) {
 
 function GroupList({
   section,
+  label = GROUPS[section.group].label,
   current,
-  isUnread,
   now,
+  onMark,
 }: {
   section: InboxSection;
+  /** 组名；稍后提醒那一组不按状态分组，单独命名。 */
+  label?: string;
   current: TerminalReference | undefined;
-  isUnread: (entry: InboxEntry) => boolean;
   now: number;
+  onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
 }) {
-  const { label } = GROUPS[section.group];
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
       <div className="flex h-[22px] items-center gap-1.5 px-2 text-[11px] font-medium text-text-3">
@@ -209,17 +227,11 @@ function GroupList({
       </div>
       {section.rows.map(({ entry, helpers }) => (
         <div key={entryKey(entry)} className="flex flex-col gap-px">
-          <EntryRow entry={entry} current={current} unread={isUnread(entry)} now={now} />
+          <EntryRow entry={entry} current={current} now={now} onMark={onMark} />
           {helpers.length > 0 && (
             <div role="group" aria-label={`${entry.title} 的 helper`} className="flex flex-col">
               {helpers.map((helper) => (
-                <HelperRow
-                  key={entryKey(helper)}
-                  entry={helper}
-                  current={current}
-                  unread={isUnread(helper)}
-                  now={now}
-                />
+                <HelperRow key={entryKey(helper)} entry={helper} current={current} now={now} />
               ))}
             </div>
           )}
@@ -275,18 +287,28 @@ export function InboxPanel({
   directoryVisible: boolean;
 }) {
   const { inbox, disconnected } = useInbox();
-  const isUnread = useInboxReads();
   const now = useNow();
   const [open, setOpen] = useState(true);
   const [foldedOpen, setFoldedOpen] = useState(false);
-  const sections = arrangeInbox(inbox?.entries ?? []);
+  const [markFailed, setMarkFailed] = useState(false);
+  function onMark(entry: InboxEntry, action: InboxMarkAction) {
+    setMarkFailed(false);
+    applyMark(entry, action, () => setMarkFailed(true));
+  }
+  const { entries, snoozed } = partitionSnoozed(inbox?.entries ?? []);
+  const sections = arrangeInbox(entries);
   useNextAttention(sections, current, (folded) => {
     setOpen(true);
     if (folded) setFoldedOpen(true);
   });
   const [attention, active, done, idle] = sections;
-  const attentionCount = attention?.rows.length ?? 0;
+  // 静音的终端留在 Inbox 里，但不计入角标。
+  const attentionCount = attention?.rows.filter(({ entry }) => !entry.mark.muted).length ?? 0;
   const folded = [done, idle].filter((section) => section && section.rows.length > 0);
+  // 稍后提醒中的条目各自成行（helper 不随父条目收起），放在折叠行最前。
+  const later: InboxSection | undefined = snoozed.length
+    ? { group: "attention", rows: snoozed.map((entry) => ({ entry, helpers: [] })) }
+    : undefined;
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -316,6 +338,11 @@ export function InboxPanel({
               Inbox 暂时断开，正在重连…
             </p>
           )}
+          {markFailed && (
+            <p role="alert" className="m-0 px-2 text-[12px] text-destructive">
+              没能记下标记，请重试。
+            </p>
+          )}
           {!inbox && !disconnected && (
             <p aria-live="polite" className="m-0 px-2 text-[12px] text-text-3">
               正在读取 Inbox…
@@ -336,12 +363,12 @@ export function InboxPanel({
                   key={section.group}
                   section={section}
                   current={current}
-                  isUnread={isUnread}
                   now={now}
+                  onMark={onMark}
                 />
               ),
           )}
-          {folded.length > 0 && (
+          {(folded.length > 0 || later) && (
             <button
               type="button"
               aria-expanded={foldedOpen}
@@ -349,7 +376,17 @@ export function InboxPanel({
               className="flex h-6 items-center gap-1.5 border-0 bg-transparent pr-2 pl-8 text-left text-[12px] text-text-3"
             >
               {`已完成 ${done?.rows.length ?? 0} · 空闲 ${idle?.rows.length ?? 0}`}
+              {later && ` · 稍后提醒 ${later.rows.length}`}
             </button>
+          )}
+          {foldedOpen && later && (
+            <GroupList
+              section={later}
+              label="稍后提醒"
+              current={current}
+              now={now}
+              onMark={onMark}
+            />
           )}
           {foldedOpen &&
             folded.map(
@@ -359,8 +396,8 @@ export function InboxPanel({
                     key={section.group}
                     section={section}
                     current={current}
-                    isUnread={isUnread}
                     now={now}
+                    onMark={onMark}
                   />
                 ),
             )}

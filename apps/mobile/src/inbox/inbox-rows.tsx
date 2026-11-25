@@ -1,14 +1,21 @@
-import type { InboxEntry, InboxGroup, InboxSection } from "@sigo/terminals/contract";
+import type {
+  InboxEntry,
+  InboxGroup,
+  InboxMarkAction,
+  InboxSection,
+} from "@sigo/terminals/contract";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { ThemePalette } from "../platform/theme/palette.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Icon, Tag } from "../ui/index.ts";
+import { Icon, SwipeActions, Tag, type SwipeAction } from "../ui/index.ts";
 import { elapsed, entryMeta, kindLabel, tileLetter } from "./inbox-view.ts";
 
 // Inbox 的分组与行：iOS 按 IOSInbox 画板（组名 + 计数、方块字母、标题后的状态点和时长、问题两行、
 // 说明行），Android 按 AndroidInbox 画板（Material 3：组名 · 计数用强调色、圆形字母、说明行前的状态点）。
 // 四色来自 design-tokens：等你处理 warning（琥珀）、进行中 working（唯一的蓝）、已完成 success、空闲 text-3。
+// 未读与否来自环境侧的 Inbox 标记（`entry.mark`）。左滑只放无害操作：已读、1 小时后（只对等你处理）；
+// 读屏用户经同名的无障碍动作做同样的事。
 
 const ANDROID = Platform.OS === "android";
 
@@ -21,10 +28,32 @@ export const GROUPS: Record<InboxGroup, { label: string; color: keyof ThemePalet
 
 export interface RowContext {
   computers: ReadonlyMap<string, { name: string; offline: boolean }>;
-  isUnread: (entry: InboxEntry) => boolean;
   now: number;
   disabled: boolean;
   onOpen: (entry: InboxEntry) => void;
+  onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
+}
+
+/** 条目可做的无害标记：没读过的可标已读，等你处理且没在稍后提醒中的可 1 小时后提醒。 */
+function markActions(entry: InboxEntry, context: RowContext): SwipeAction<InboxMarkAction>[] {
+  const actions: SwipeAction<InboxMarkAction>[] = [];
+  if (!entry.mark.read)
+    actions.push({
+      key: "read",
+      label: "已读",
+      icon: "checkmark",
+      tone: "neutral",
+      onPress: () => context.onMark(entry, "read"),
+    });
+  if (entry.group === "attention" && entry.mark.snoozedUntil === null)
+    actions.push({
+      key: "snooze",
+      label: "1 小时后",
+      icon: "time-outline",
+      tone: "primary",
+      onPress: () => context.onMark(entry, "snooze"),
+    });
+  return actions;
 }
 
 function entryTestId(entry: InboxEntry) {
@@ -42,86 +71,100 @@ function EntryRow({
 }) {
   const colors = useThemeColors();
   const computer = context.computers.get(entry.reference.environmentId);
-  const unread = context.isUnread(entry);
+  const unread = !entry.mark.read;
   const kind = kindLabel(entry);
   const ask = entry.group === "attention" ? entry.message : null;
   const meta = entryMeta(entry, helpers, computer);
   const time = elapsed(entry.since, context.now, ANDROID ? "long" : "short");
   const dot = <View style={[styles.dot, { backgroundColor: colors[GROUPS[entry.group].color] }]} />;
   const offline = computer?.offline === true;
+  const actions = offline || context.disabled ? [] : markActions(entry, context);
   return (
-    <Pressable
-      testID={entryTestId(entry)}
-      accessibilityRole="button"
-      accessibilityLabel={[
-        entry.title,
-        unread ? "未读" : "",
-        GROUPS[entry.group].label,
-        kind ?? "",
-        ask ?? "",
-        meta,
-      ]
-        .filter(Boolean)
-        .join("，")}
-      accessibilityState={{ disabled: context.disabled || offline }}
-      disabled={context.disabled || offline}
-      onPress={() => context.onOpen(entry)}
-      style={[ANDROID ? styles.androidRow : styles.iosRow, offline && styles.offline]}
-    >
-      <View
-        style={[ANDROID ? styles.androidTile : styles.iosTile, { backgroundColor: colors.fill }]}
+    <SwipeActions actions={actions} testID={`${entryTestId(entry)}-swipe`}>
+      <Pressable
+        testID={entryTestId(entry)}
+        accessibilityRole="button"
+        accessibilityLabel={[
+          entry.title,
+          unread ? "未读" : "",
+          entry.mark.muted ? "已静音" : "",
+          GROUPS[entry.group].label,
+          kind ?? "",
+          ask ?? "",
+          meta,
+        ]
+          .filter(Boolean)
+          .join("，")}
+        accessibilityState={{ disabled: context.disabled || offline }}
+        accessibilityActions={actions.map(({ key, label }) => ({ name: key, label }))}
+        onAccessibilityAction={({ nativeEvent }) =>
+          actions.find(({ key }) => key === nativeEvent.actionName)?.onPress()
+        }
+        disabled={context.disabled || offline}
+        onPress={() => context.onOpen(entry)}
+        style={[
+          ANDROID ? styles.androidRow : styles.iosRow,
+          { backgroundColor: colors.background },
+          offline && styles.offline,
+        ]}
       >
-        <Text style={[styles.tileText, { color: colors.foreground }]}>{tileLetter(entry)}</Text>
-      </View>
-      <View
-        style={[styles.body, !ANDROID && [styles.iosBody, { borderBottomColor: colors.border }]]}
-      >
-        <View style={styles.titleLine}>
-          <Text
-            numberOfLines={1}
-            style={[
-              ANDROID ? styles.androidTitle : styles.iosTitle,
-              unread
-                ? { fontWeight: "700", color: colors.foreground }
-                : { fontWeight: "400", color: colors.mutedForeground },
-            ]}
-          >
-            {entry.title}
-          </Text>
-          {!ANDROID && dot}
-          {time !== "" && (
-            <Text style={[ANDROID ? styles.androidTime : styles.iosTime, { color: colors.text3 }]}>
-              {time}
+        <View
+          style={[ANDROID ? styles.androidTile : styles.iosTile, { backgroundColor: colors.fill }]}
+        >
+          <Text style={[styles.tileText, { color: colors.foreground }]}>{tileLetter(entry)}</Text>
+        </View>
+        <View
+          style={[styles.body, !ANDROID && [styles.iosBody, { borderBottomColor: colors.border }]]}
+        >
+          <View style={styles.titleLine}>
+            <Text
+              numberOfLines={1}
+              style={[
+                ANDROID ? styles.androidTitle : styles.iosTitle,
+                unread
+                  ? { fontWeight: "700", color: colors.foreground }
+                  : { fontWeight: "400", color: colors.mutedForeground },
+              ]}
+            >
+              {entry.title}
+            </Text>
+            {!ANDROID && dot}
+            {time !== "" && (
+              <Text
+                style={[ANDROID ? styles.androidTime : styles.iosTime, { color: colors.text3 }]}
+              >
+                {time}
+              </Text>
+            )}
+          </View>
+          {ask && (
+            <Text
+              numberOfLines={2}
+              style={[
+                ANDROID ? styles.androidAsk : styles.iosAsk,
+                { color: ANDROID ? colors.mutedForeground : colors.foreground },
+              ]}
+            >
+              {ask}
             </Text>
           )}
+          <View style={styles.metaLine}>
+            {ANDROID && dot}
+            {kind && <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag>}
+            <Text numberOfLines={1} style={[styles.meta, { color: colors.text3 }]}>
+              {meta}
+            </Text>
+          </View>
         </View>
-        {ask && (
-          <Text
-            numberOfLines={2}
-            style={[
-              ANDROID ? styles.androidAsk : styles.iosAsk,
-              { color: ANDROID ? colors.mutedForeground : colors.foreground },
-            ]}
-          >
-            {ask}
-          </Text>
-        )}
-        <View style={styles.metaLine}>
-          {ANDROID && dot}
-          {kind && <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag>}
-          <Text numberOfLines={1} style={[styles.meta, { color: colors.text3 }]}>
-            {meta}
-          </Text>
-        </View>
-      </View>
-    </Pressable>
+      </Pressable>
+    </SwipeActions>
   );
 }
 
 /** helper 挂在父条目下：缩进的一行，状态点 + 标题 + 时长。 */
 function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext }) {
   const colors = useThemeColors();
-  const unread = context.isUnread(entry);
+  const unread = !entry.mark.read;
   const offline = context.computers.get(entry.reference.environmentId)?.offline === true;
   return (
     <Pressable
@@ -152,14 +195,21 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
   );
 }
 
-export function GroupSection({ section, context }: { section: InboxSection; context: RowContext }) {
+export function GroupSection({
+  section,
+  label = GROUPS[section.group].label,
+  testID = `inbox-group-${section.group}`,
+  context,
+}: {
+  section: InboxSection;
+  /** 组名；稍后提醒那一组不按状态分组，单独命名。 */
+  label?: string;
+  testID?: string;
+  context: RowContext;
+}) {
   const colors = useThemeColors();
-  const { label } = GROUPS[section.group];
   return (
-    <View
-      accessibilityLabel={`${label} ${section.rows.length} 项`}
-      testID={`inbox-group-${section.group}`}
-    >
+    <View accessibilityLabel={`${label} ${section.rows.length} 项`} testID={testID}>
       {ANDROID ? (
         <Text accessibilityRole="header" style={[styles.androidGroup, { color: colors.primary }]}>
           {`${label} · ${section.rows.length}`}
@@ -187,15 +237,17 @@ export function GroupSection({ section, context }: { section: InboxSection; cont
   );
 }
 
-/** 「已完成 N · 空闲 N」默认收成一行，点开展开两组。 */
+/** 「已完成 N · 空闲 N」默认收成一行，点开展开两组；有稍后提醒中的条目时一并收在这里。 */
 export function FoldedRow({
   done,
   idle,
+  snoozed,
   open,
   onToggle,
 }: {
   done: number;
   idle: number;
+  snoozed: number;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -209,7 +261,7 @@ export function FoldedRow({
       style={styles.folded}
     >
       <Text style={[styles.foldedText, { color: colors.mutedForeground }]}>
-        {`已完成 ${done} · 空闲 ${idle}`}
+        {`已完成 ${done} · 空闲 ${idle}${snoozed ? ` · 稍后提醒 ${snoozed}` : ""}`}
       </Text>
       <Icon
         accessible={false}

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
@@ -24,6 +25,7 @@ for line in sys.stdin:
     elif command == 'b': report('state=blocked:kind=question')
     elif command == 'd': report('state=done')
     elif command == 'i': report('state=idle')
+    elif command == 'q': sys.exit(0)
     elif command == 'c':
         subprocess.run([hc, 'run', '--bg', '--no-notify', '--name', 'helper', 'python3', '-u', '-c',
             "import time; print('\\x1b]7501;state=working\\x1b\\\\', end='', flush=True); time.sleep(600)"],
@@ -68,6 +70,7 @@ function isolatedCore(root: string, socket: string) {
     JSON.parse(core("get", address, "--json")) as {
       status: { state: string } | null;
       status_ms: number | null;
+      turn: number;
       parent: string | null;
     };
   writeFileSync(join(root, "probe.py"), PROBE);
@@ -228,6 +231,118 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     await expect.poll(() => style(titleOf(askB), "fontWeight")).toBe("400");
   } finally {
     try {
+      await linked?.dispose();
+    } finally {
+      try {
+        if (started) core("server", "stop");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
+test("Inbox 标记归环境：两台设备看到同一份已读、稍后提醒与静音，新 turn 变回未读", async ({
+  page,
+  browser,
+}) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  test.setTimeout(180_000);
+  const root = mkdtempSync("/tmp/sigo-inbox-marks-");
+  const socket = join(root, "hc.sock");
+  const { core, get, probe, report } = isolatedCore(root, socket);
+  let linked: LinkedEnvironment | undefined;
+  let started = false;
+  const other = await browser.newContext();
+  try {
+    core("server", "start");
+    started = true;
+    const ask = probe("ask");
+    const later = probe("later");
+    const quiet = probe("quiet");
+    // 稍后提醒缩短到 8 秒，观察到点后环境把条目放回未读。
+    linked = await startLinkedEnvironment({
+      browser,
+      root,
+      coreSocket: socket,
+      env: { SIGO_INBOX_SNOOZE_MS: "8000" },
+    });
+    const deviceB = await other.newPage();
+    for (const each of [page, deviceB]) {
+      await linked.signIn(each);
+      await each.setViewportSize({ width: 1280, height: 900 });
+      await each.goto(linked.remoteHref);
+    }
+    await linked.confirmDevices(page, deviceB);
+    for (const address of [ask, later, quiet]) await report(address, "b", "blocked");
+
+    const sidebarA = page.getByRole("complementary", { name: "侧栏" });
+    const sidebarB = deviceB.getByRole("complementary", { name: "侧栏" });
+    const row = (sidebar: Locator, address: string) =>
+      sidebar.locator(`[data-inbox-entry*='"${address}"']`);
+    const weight = (sidebar: Locator, address: string) =>
+      style(row(sidebar, address).locator("[data-slot=inbox-title]"), "fontWeight");
+    const menu = async (address: string, name: string, item: string) => {
+      await row(sidebarA, address).hover();
+      await sidebarA.getByRole("button", { name: `${name} 的更多操作` }).click();
+      await page.getByRole("menuitem", { name: item }).click();
+    };
+    for (const address of [ask, later, quiet])
+      await expect.poll(() => weight(sidebarB, address), { timeout: 20_000 }).toBe("600");
+    await expect(sidebarB.getByLabel("3 项等你处理")).toHaveText("3");
+
+    // 设备 A 从条目菜单标已读：设备 B 不刷新，条目变成已读样式（常规字重、次要色）。
+    await menu(ask, "ask", "标记已读");
+    await expect.poll(() => weight(sidebarB, ask), { timeout: 5000 }).toBe("400");
+    expect(await style(row(sidebarB, ask).locator("[data-slot=inbox-title]"), "color")).toBe(
+      await tokenColor(deviceB, "muted-foreground"),
+    );
+    expect(await weight(sidebarA, ask)).toBe("400");
+
+    // 探针进入新 turn（working 再 blocked，hc 的 turn 加一）：条目自动回到未读。
+    const turn = get(ask).turn;
+    await report(ask, "w", "working");
+    await report(ask, "b", "blocked");
+    expect(get(ask).turn).toBeGreaterThan(turn);
+    await expect.poll(() => weight(sidebarB, ask), { timeout: 10_000 }).toBe("600");
+
+    // 1 小时后提醒（这里 8 秒）：条目从等你处理收进折叠行，到点后请求仍有效就回到未读。
+    await menu(later, "later", "1 小时后提醒");
+    const attentionB = sidebarB.getByRole("region", { name: "等你处理" });
+    await expect(row(attentionB, later)).toHaveCount(0, { timeout: 5000 });
+    await expect(
+      sidebarB.getByRole("button", { name: "已完成 0 · 空闲 0 · 稍后提醒 1" }),
+    ).toBeVisible();
+    await expect(sidebarB.getByLabel("2 项等你处理")).toHaveText("2");
+    await expect(row(attentionB, later)).toHaveCount(1, { timeout: 20_000 });
+    expect(await weight(sidebarB, later)).toBe("600");
+
+    // 静音：条目留在 Inbox，标「已静音」，不计入角标。
+    await menu(quiet, "quiet", "静音这个终端");
+    await expect(row(sidebarB, quiet).getByText("已静音")).toHaveCount(1, { timeout: 5000 });
+    await expect(sidebarB.getByLabel("2 项等你处理")).toHaveText("2");
+    // 终端结束后静音失效：同名新终端照常计入，不带静音。
+    core("keys", quiet, "q", "enter");
+    await expect(row(sidebarB, quiet)).toHaveCount(0, { timeout: 15_000 });
+    const again = probe("quiet");
+    await report(again, "b", "blocked");
+    await expect(row(sidebarB, again)).toHaveCount(1, { timeout: 15_000 });
+    await expect(row(sidebarB, again).getByText("已静音")).toHaveCount(0);
+    await expect(sidebarB.getByLabel("3 项等你处理")).toHaveText("3");
+    const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), { readOnly: true });
+    try {
+      expect(db.prepare("SELECT COUNT(*) AS n FROM inbox_marks WHERE kind = 'mute'").get()?.n).toBe(
+        0,
+      );
+    } finally {
+      db.close();
+    }
+    await deviceB.screenshot({
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "inbox-marks-device-b.png"),
+    });
+  } finally {
+    try {
+      await other.close();
       await linked?.dispose();
     } finally {
       try {

@@ -18,6 +18,8 @@ function entry(environmentId: string, address: string, over: Partial<InboxEntry>
     parent: null,
     cwd: "/repo/sigo",
     request: null,
+    createdAt: 1,
+    mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
     ...over,
   };
 }

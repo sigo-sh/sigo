@@ -1,5 +1,6 @@
 import {
   arrangeInbox,
+  partitionSnoozed,
   type InboxEntry,
   type InboxSection,
   type InboxTerminal,
@@ -22,6 +23,8 @@ export interface DegradedComputer {
 
 export interface AccountInboxView {
   sections: InboxSection[];
+  /** 稍后提醒中的条目：不进分组，收在折叠行里；到点后环境把它放回未读。 */
+  snoozed: InboxEntry[];
   /** 条目所属电脑：名字与是否离线（离线时条目保留、标为离线）。 */
   computers: ReadonlyMap<string, { name: string; offline: boolean }>;
   degraded: DegradedComputer[];
@@ -29,7 +32,7 @@ export interface AccountInboxView {
   refused: { computer: AccountComputer; reason: string }[];
   /** 还在等首个快照的在线电脑数；全部电脑都没有数据时界面显示加载中。 */
   loading: number;
-  /** 等你处理的条目数（不受筛选影响，用于底部标签的角标）。 */
+  /** 等你处理的条目数（不受筛选影响，用于底部标签的角标）；静音和稍后提醒中的不算。 */
   attention: number;
 }
 
@@ -46,12 +49,16 @@ export function accountInboxView(
     computers.set(inbox.computer.id, { name: inbox.computer.name, offline: isOffline(inbox) });
   const attention = inboxes
     .flatMap(({ inbox }) => inbox?.entries ?? [])
-    .filter(({ group }) => group === "attention").length;
+    .filter(
+      ({ group, mark }) => group === "attention" && !mark.muted && mark.snoozedUntil === null,
+    ).length;
   const shown = inboxes.filter(
     ({ computer }) => filter.kind === "all" || computer.id === filter.id,
   );
+  const { entries, snoozed } = partitionSnoozed(shown.flatMap(({ inbox }) => inbox?.entries ?? []));
   return {
-    sections: arrangeInbox(shown.flatMap(({ inbox }) => inbox?.entries ?? [])),
+    sections: arrangeInbox(entries),
+    snoozed,
     computers,
     degraded: shown.flatMap((inbox) =>
       inbox.inbox?.fallback

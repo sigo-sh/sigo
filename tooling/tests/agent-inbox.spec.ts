@@ -95,6 +95,8 @@ function expectedEntry(coreId: string, terminal: CoreTerminal) {
             blockedAt: terminal.status_ms,
           }
         : null,
+    createdAt: terminal.created_ms,
+    mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
   };
 }
 

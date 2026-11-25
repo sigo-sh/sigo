@@ -18,15 +18,23 @@ export interface SwipeAction<K extends string> {
   readonly key: K;
   readonly label: string;
   readonly icon: IconName;
-  /** `info` = 常规，`warning` = 注意，`destructive` = 破坏性。 */
-  readonly tone: "info" | "warning" | "destructive";
+  /**
+   * `info` = 常规，`warning` = 注意，`destructive` = 破坏性；`neutral` = 中性灰底（如「已读」），
+   * `primary` = 强调色底（如「1 小时后」）。
+   */
+  readonly tone: "info" | "warning" | "destructive" | "neutral" | "primary";
   readonly onPress: () => void;
 }
 
-const TONE_BG: Record<SwipeAction<string>["tone"], string> = {
-  info: "bg-info",
-  warning: "bg-warning",
-  destructive: "bg-destructive",
+const TONES: Record<
+  SwipeAction<string>["tone"],
+  { bg: string; text: string; icon: "primaryForeground" | "foreground" }
+> = {
+  info: { bg: "bg-info", text: "text-primary-foreground", icon: "primaryForeground" },
+  warning: { bg: "bg-warning", text: "text-primary-foreground", icon: "primaryForeground" },
+  destructive: { bg: "bg-destructive", text: "text-primary-foreground", icon: "primaryForeground" },
+  neutral: { bg: "bg-fill-2", text: "text-foreground", icon: "foreground" },
+  primary: { bg: "bg-primary", text: "text-primary-foreground", icon: "primaryForeground" },
 };
 
 const NO_ACTIONS: readonly never[] = [];
@@ -106,14 +114,16 @@ function ActionPanel<K extends string>({
           testID={`${testID}-${action.key}`}
           accessibilityRole="button"
           accessibilityLabel={action.label}
-          className={`flex-1 items-center justify-center gap-[4px] ${TONE_BG[action.tone]}`}
+          className={`flex-1 items-center justify-center gap-[4px] ${TONES[action.tone].bg}`}
           onPress={() => {
             swipeable.close();
             action.onPress();
           }}
         >
-          <Icon name={action.icon} size={20} color={colors.primaryForeground} />
-          <Text className="text-label font-semibold text-primary-foreground">{action.label}</Text>
+          <Icon name={action.icon} size={20} color={colors[TONES[action.tone].icon]} />
+          <Text className={`text-label font-semibold ${TONES[action.tone].text}`}>
+            {action.label}
+          </Text>
         </Pressable>
       ))}
     </Animated.View>

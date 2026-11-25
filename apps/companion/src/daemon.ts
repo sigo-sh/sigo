@@ -23,7 +23,7 @@ import {
   type CoreReport,
   type CoreSource,
 } from "@sigo/environment/server";
-import { Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
+import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import {
   AgentProjection,
@@ -52,6 +52,8 @@ export interface CompanionOptions {
   /** Expo 推送网关配置，原样交给 Notifications。 */
   pushOrigin?: string;
   pushAccessToken?: string;
+  /** 「稍后提醒」的时长，默认 1 小时；验收时缩短以观察到点补推。 */
+  inboxSnoozeMs?: number;
   /** 有新设备接入、扫码兑换或新的批准请求时调用（桌面据此刷新「账号与设备」页）。 */
   onDevicesChange?(): void;
 }
@@ -199,6 +201,11 @@ async function runCompanion(
   );
   const terminalControl = new TerminalControl(coreSessions, environmentId);
   const agents = new AgentProjection(coreSessions, environmentId);
+  const marks = new InboxMarks(stateDirectory, environmentId, {
+    ...(options.inboxSnoozeMs !== undefined && { snoozeMs: options.inboxSnoozeMs }),
+  });
+  // Inbox 列表、Inbox 流和推送都读套上标记的投影。
+  const inbox = marks.marked(agents);
   const pendingApi = new Set<Promise<void>>();
   const shutdown = new AbortController();
   // 打开着 core 流的请求；换 core 或停止时一起中止。
@@ -229,7 +236,8 @@ async function runCompanion(
         const handled = handleApi(request, response, {
           access,
           notifications,
-          agents,
+          inbox,
+          marks,
           coreSessions,
           terminalControl,
           environmentId,
@@ -249,8 +257,9 @@ async function runCompanion(
     },
   );
   const projecting = agents.run(shutdown.signal);
+  const marking = marks.run(agents, shutdown.signal);
   const notifying = notifications.run(
-    agents,
+    inbox,
     () => access.trustedDeviceIds(),
     {
       viewing: (reference) => terminalControl.isObserved(reference),
@@ -262,8 +271,9 @@ async function runCompanion(
   const closed = new Promise<void>((resolve) => {
     server.once("close", () => {
       // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
-      void Promise.allSettled([...pendingApi, notifying, projecting]).then(() => {
+      void Promise.allSettled([...pendingApi, notifying, marking, projecting]).then(() => {
         notifications.close();
+        marks.close();
         access.close();
         lock.release();
         resolve();

@@ -98,6 +98,9 @@ importers:
       '@sigo/environment':
         specifier: workspace:*
         version: link:../../contexts/environment
+      '@sigo/notifications':
+        specifier: workspace:*
+        version: link:../../contexts/notifications
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay

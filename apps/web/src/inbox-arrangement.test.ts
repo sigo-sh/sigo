@@ -37,6 +37,8 @@ function entry(
     parent: parent ? { ...reference, address: parent } : null,
     cwd: null,
     request: null,
+    createdAt: 1,
+    mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
   };
 }
 

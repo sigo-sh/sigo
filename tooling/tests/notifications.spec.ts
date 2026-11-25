@@ -89,6 +89,8 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
         parent: null,
         cwd: null,
         request: null,
+        createdAt: null,
+        mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
       },
     ]);
     const target = { terminal: entries[0].reference };

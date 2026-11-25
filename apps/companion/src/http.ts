@@ -21,9 +21,11 @@ import type { CoreSessions } from "@sigo/environment/server";
 import { layoutEditSchema, layoutTargetSchema } from "@sigo/layout/contract";
 import { editLayout, readLayout } from "@sigo/layout/server";
 import { inboxTargetSchema, pushRegistrationSchema } from "@sigo/notifications/contract";
-import type { Notifications } from "@sigo/notifications/server";
+import type { InboxMarks, InboxSource, Notifications } from "@sigo/notifications/server";
 import {
   diffInbox,
+  inboxMarkRequestSchema,
+  requestIdentity,
   takeControlSchema,
   terminalInputSchema,
   terminalReferenceSchema,
@@ -31,7 +33,6 @@ import {
   type TerminalReference,
 } from "@sigo/terminals/contract";
 import {
-  type AgentProjection,
   listTerminals,
   observeTerminal,
   readInbox,
@@ -74,8 +75,10 @@ interface ApiOptions extends WorkbenchOptions {
   access: Access;
   origin: URL;
   notifications: Notifications;
-  /** 事件驱动的 Agent 投影：Inbox 列表与 Inbox 流都读它。 */
-  agents: AgentProjection;
+  /** 套上 Inbox 标记的 Agent 投影：Inbox 列表与 Inbox 流都读它。 */
+  inbox: InboxSource;
+  /** 环境侧的 Inbox 标记（已读、稍后提醒、静音）。 */
+  marks: InboxMarks;
   /** 换 core 时中止这条请求里打开着的 core 流（观察、接管、文档）；返回取消关注。 */
   watchCore: (controller: AbortController) => () => void;
 }
@@ -206,6 +209,7 @@ export async function handleApi(
     case "/api/inbox":
     case "/api/inbox/stream":
     case "/api/inbox/open":
+    case "/api/inbox/mark":
     case "/api/push/register": {
       if (!session || !access.hasSession(session)) return reject(response, 401, "session_required");
       const body = await readJson(request);
@@ -226,12 +230,13 @@ export async function handleApi(
         return send(response, 200, { registered: true });
       }
       if (request.url === "/api/inbox") {
-        const projected = options.agents.current();
+        const projected = options.inbox.current();
         if (!projected) return reject(response, 503, "core_unavailable");
         return send(response, 200, projected.inbox);
       }
+      if (request.url === "/api/inbox/mark") return applyInboxMark(response, options.marks, body);
       if (request.url === "/api/inbox/stream") {
-        return streamInbox(response, options.agents, {
+        return streamInbox(response, options.inbox, {
           active: () => access.hasSession(session),
           watch(controller) {
             const unwatchSession = access.watchAccessSession(session, controller);
@@ -258,6 +263,9 @@ export async function handleApi(
         () => ({ status: "core_unavailable" }) as const,
       );
       if (!access.hasSession(session)) return reject(response, 401, "session_required");
+      // 从提醒点开、请求仍有效：这条在所有设备上都算已读。
+      if (deliveryId && result.status === "current" && "createdAt" in pending)
+        options.marks.mark("read", requestIdentity(pending));
       return send(response, 200, {
         ...result,
         delivery: deliveryId && notifications.recordRead(device, deliveryId, result),
@@ -487,6 +495,29 @@ async function streamTerminal(
   }
 }
 
+/**
+ * 记一次 Inbox 标记（已读、稍后提醒、静音、取消静音）。Companion 先核对设备证明再调用；
+ * 桌面工作台直连时由主进程调用，写同一份 `notifications.sqlite`。
+ */
+export function applyInboxMark(response: ServerResponse, marks: InboxMarks, body: unknown): void {
+  const parsed =
+    typeof body === "object" && body && "mark" in body
+      ? inboxMarkRequestSchema.safeParse(body.mark)
+      : undefined;
+  if (!parsed?.success) return reject(response, 400, "invalid_request");
+  marks.mark(parsed.data.action, parsed.data.entry);
+  send(response, 200, { marked: true });
+}
+
+/** 桌面工作台的 `/api/inbox/mark`：读请求体后同 `applyInboxMark`。 */
+export async function markInboxFromWorkbench(
+  request: IncomingMessage,
+  response: ServerResponse,
+  marks: InboxMarks,
+): Promise<void> {
+  applyInboxMark(response, marks, await readJson(request));
+}
+
 /** 单条 Inbox 流积压超过这个字节数就断开，客户端重连后从新快照开始。 */
 const MAX_INBOX_BACKLOG_BYTES = 1024 * 1024;
 
@@ -496,7 +527,7 @@ const MAX_INBOX_BACKLOG_BYTES = 1024 * 1024;
  */
 export function streamInbox(
   response: ServerResponse,
-  agents: AgentProjection,
+  agents: Pick<InboxSource, "current" | "subscribe">,
   access: Pick<WorkbenchAccess, "active" | "watch">,
 ): Promise<void> {
   const first = agents.current();

@@ -24,12 +24,9 @@ import {
   type PushPlatform,
   type PushRegistration,
 } from "./contract.ts";
+import type { InboxSource } from "./inbox-marks.ts";
 
-/** 推送读的 Agent 投影：当前快照与变化通知（由 terminals 的 AgentProjection 提供）。 */
-export interface InboxSource {
-  current(): { inbox: TerminalInbox; resolve(request: InboxRequest): InboxResolution } | undefined;
-  subscribe(listener: () => void): () => void;
-}
+export { InboxMarks, SNOOZE_MS, type InboxMarksOptions, type InboxSource } from "./inbox-marks.ts";
 
 /** 推送循环向环境要的两件事：终端是否正被设备在前台查看，以及屏幕末尾几行。 */
 export interface PushContext {
@@ -103,7 +100,7 @@ interface Alert {
   target: InboxRequest | { terminal: TerminalReference };
 }
 
-function alertOf(entry: InboxEntry): Alert | undefined {
+function baseAlert(entry: InboxEntry): Alert | undefined {
   if (entry.state === "blocked") {
     // 身份不全的 blocked 无法核对，不推送。
     if (!entry.request) return;
@@ -116,6 +113,25 @@ function alertOf(entry: InboxEntry): Alert | undefined {
       target: { terminal: entry.reference },
     };
   }
+}
+
+/** 稍后提醒到点后补推的那一条：去重键带上到点时间，每台设备只补一次。 */
+function reminderKey(key: string, remindedAt: number) {
+  return JSON.stringify([key, "remind", remindedAt]);
+}
+
+/**
+ * 条目这一刻要推的提醒（按 Inbox 标记过滤）：静音、已读、稍后提醒中的都不推；
+ * 稍后提醒到点且请求仍有效时，除原提醒外再补推一次。
+ */
+function alertsOf(entry: InboxEntry): Alert[] {
+  const { mark } = entry;
+  if (mark.muted || mark.read || mark.snoozedUntil !== null) return [];
+  const alert = baseAlert(entry);
+  if (!alert) return [];
+  return mark.remindedAt === null
+    ? [alert]
+    : [alert, { ...alert, key: reminderKey(alert.key, mark.remindedAt) }];
 }
 
 const encoder = new TextEncoder();
@@ -427,66 +443,92 @@ export class Notifications {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const sending: Promise<void>[] = [];
+    const badges = this.#badges(entries);
     for (const entry of entries) {
-      const alert = alertOf(entry);
-      if (!alert) continue;
-      signal.throwIfAborted();
-      // 有设备正在前台看这个终端：只记去重、视为已读，不推送；查看结束后新的提醒照常推送。
-      const viewing = context.viewing(entry.reference);
-      const now = Date.now();
-      const due: { recipient: Recipient; id: string }[] = [];
-      for (const recipient of recipients) {
-        // 出错和已完成只提醒登记之后发生的，避免首次登记时把旧结果全推一遍。
-        if (alert.state !== "blocked" && (entry.since ?? 0) < recipient.registeredAt) continue;
-        const id = randomUUID();
-        const reserved = reserve.run(
-          id,
-          recipient.device,
-          alert.key,
-          JSON.stringify(alert.target),
-          viewing ? "suppressed" : "pending",
-          recipient.token,
-          now,
-          alert.state,
-          viewing ? now : null,
-        ).changes;
-        if (reserved && !viewing) due.push({ recipient, id });
-      }
-      if (!due.length) continue;
-      const tail = await context.tail(entry.reference, TAIL_LINES, signal).catch(() => []);
-      for (const { recipient, id } of due) {
-        const content = fitPushContent({
-          deliveryId: id,
-          state: alert.state,
-          title: entry.title,
-          message: entry.message,
-          tail,
-          thread: threadOf(entry.reference),
-        });
-        sending.push(this.#send(recipient, id, content, signal));
-      }
-      if (sending.length >= 20) {
-        await Promise.all(sending);
-        return true;
+      for (const alert of alertsOf(entry)) {
+        signal.throwIfAborted();
+        // 有设备正在前台看这个终端：只记去重、视为已读，不推送；查看结束后新的提醒照常推送。
+        const viewing = context.viewing(entry.reference);
+        const now = Date.now();
+        const due: { recipient: Recipient; id: string }[] = [];
+        for (const recipient of recipients) {
+          // 出错和已完成只提醒登记之后发生的，避免首次登记时把旧结果全推一遍。
+          if (alert.state !== "blocked" && (entry.since ?? 0) < recipient.registeredAt) continue;
+          const id = randomUUID();
+          const reserved = reserve.run(
+            id,
+            recipient.device,
+            alert.key,
+            JSON.stringify(alert.target),
+            viewing ? "suppressed" : "pending",
+            recipient.token,
+            now,
+            alert.state,
+            viewing ? now : null,
+          ).changes;
+          if (reserved && !viewing) due.push({ recipient, id });
+        }
+        if (!due.length) continue;
+        const tail = await context.tail(entry.reference, TAIL_LINES, signal).catch(() => []);
+        for (const { recipient, id } of due) {
+          const content = fitPushContent({
+            deliveryId: id,
+            state: alert.state,
+            title: entry.title,
+            message: entry.message,
+            tail,
+            thread: threadOf(entry.reference),
+          });
+          sending.push(this.#send(recipient, id, content, badges, signal));
+        }
+        if (sending.length >= 20) {
+          await Promise.all(sending);
+          return true;
+        }
       }
     }
     await Promise.all(sending);
     return false;
   }
 
-  /** 这台设备未读的等你处理条数（角标）：已读、已处理、前台查看时没推的都不算。 */
-  #unreadBlocked(device: string) {
-    const row = this.#db
-      .prepare(
-        `SELECT COUNT(*) AS count FROM deliveries
-         WHERE device = ? AND alert = 'blocked' AND state <> 'suppressed'
-           AND read_at IS NULL AND handled_at IS NULL AND sent_at > ?`,
-      )
-      .get(device, Date.now() - PUSH_TTL_SECONDS * 1000);
-    return typeof row?.count === "number" ? row.count : 0;
+  /**
+   * 每台设备的角标：仍在等你处理、没被环境标成已读 / 静音 / 稍后提醒，且推给这台设备后它还没读过的请求数。
+   * 前台查看时没推的（suppressed）不算；在投递之后才算，所以要在发送时（投递已落库）现算。
+   */
+  #badges(entries: TerminalInbox["entries"]): (device: string) => number {
+    const keys = new Map<string, string[]>();
+    for (const entry of entries) {
+      const { mark } = entry;
+      if (entry.state !== "blocked" || mark.read || mark.muted || mark.snoozedUntil !== null)
+        continue;
+      const alert = baseAlert(entry);
+      if (!alert) continue;
+      const own = [alert.key];
+      if (mark.remindedAt !== null) own.push(reminderKey(alert.key, mark.remindedAt));
+      keys.set(alert.key, own);
+    }
+    const unread = this.#db.prepare(
+      `SELECT request_key AS key FROM deliveries
+       WHERE device = ? AND alert = 'blocked' AND state <> 'suppressed'
+         AND read_at IS NULL AND handled_at IS NULL AND sent_at > ?`,
+    );
+    return (device) => {
+      const delivered = new Set(
+        unread
+          .all(device, Date.now() - PUSH_TTL_SECONDS * 1000)
+          .map(({ key }) => (typeof key === "string" ? key : "")),
+      );
+      return [...keys.values()].filter((own) => own.some((key) => delivered.has(key))).length;
+    };
   }
 
-  async #send(recipient: Recipient, id: string, content: PushContent, signal: AbortSignal) {
+  async #send(
+    recipient: Recipient,
+    id: string,
+    content: PushContent,
+    badges: (device: string) => number,
+    signal: AbortSignal,
+  ) {
     const update = this.#db.prepare(
       "UPDATE deliveries SET state = ?, ticket = ?, receipt_due = ? WHERE id = ?",
     );
@@ -495,7 +537,7 @@ export class Notifications {
         recipient,
         seal(recipient, content),
         content.state,
-        this.#unreadBlocked(recipient.device),
+        badges(recipient.device),
       );
       const { data: ticket } = z
         .object({ data: ticketSchema })

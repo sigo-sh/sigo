@@ -50,9 +50,32 @@ export const inboxRequestSchema: z.ZodObject<{
 /** 一次 blocked 请求的身份 `(coreId, address, created_ms, turn, status_ms)`。 */
 export type InboxRequest = z.infer<typeof inboxRequestSchema>;
 
+/**
+ * Inbox 标记（环境持有，所有受信设备一致）。已读与稍后提醒按条目身份记：同一终端进入新 turn、换了状态，
+ * 旧标记就不再算；静音按终端（地址 + 创建时间）记，终端结束后失效。
+ */
+export interface InboxMark {
+  read: boolean;
+  /** 稍后提醒的到点时间；到点前条目收进折叠行，到点后变回 null。 */
+  snoozedUntil: number | null;
+  /** 稍后提醒到点时请求仍有效：值是那次的到点时间，推送据此补推一次。 */
+  remindedAt: number | null;
+  muted: boolean;
+}
+
+/** 没有任何标记：投影产出的条目都从这里开始，由环境侧再套上标记。 */
+export const NO_INBOX_MARK: InboxMark = Object.freeze({
+  read: false,
+  snoozedUntil: null,
+  remindedAt: null,
+  muted: false,
+});
+
 /** 一个已上报终端的 Inbox 条目；字段原样来自 core 的 `terminal.get`。 */
 export interface InboxEntry {
   reference: TerminalReference;
+  /** `created_ms`：终端的创建时间，区分同一地址上先后出现的终端；core 没给时为 null。 */
+  createdAt: number | null;
   group: InboxGroup;
   /** `status.state`；已上报但状态被清空时为 null。 */
   state: AgentState | null;
@@ -73,6 +96,7 @@ export interface InboxEntry {
   cwd: string | null;
   /** 只有 blocked 条目带可核对的请求身份；身份不全时为 null。 */
   request: InboxRequest | null;
+  mark: InboxMark;
 }
 
 /** 降级时可直接打开的 live 终端。 */
@@ -89,8 +113,18 @@ export interface TerminalInbox {
 
 const text = z.string().max(64 * 1024);
 
+const timestamp = z.number().int().nonnegative();
+
+export const inboxMarkSchema: z.ZodType<InboxMark> = z.object({
+  read: z.boolean(),
+  snoozedUntil: timestamp.nullable(),
+  remindedAt: timestamp.nullable(),
+  muted: z.boolean(),
+});
+
 export const inboxEntrySchema: z.ZodType<InboxEntry> = z.object({
   reference: terminalReferenceSchema,
+  createdAt: timestamp.nullable(),
   group: z.enum(INBOX_GROUPS),
   state: z.enum(AGENT_STATES).nullable(),
   title: text,
@@ -102,7 +136,73 @@ export const inboxEntrySchema: z.ZodType<InboxEntry> = z.object({
   parent: terminalReferenceSchema.nullable(),
   cwd: text.nullable(),
   request: inboxRequestSchema.nullable(),
+  mark: inboxMarkSchema,
 });
+
+/**
+ * 条目身份：终端（地址 + 创建时间）× turn × 状态 × 进入状态的时间。blocked 时它就是请求身份
+ * `(coreId, address, created_ms, turn, status_ms)`；已读、稍后提醒按它记。
+ */
+export interface InboxEntryIdentity {
+  reference: TerminalReference;
+  createdAt: number | null;
+  turn: number;
+  state: AgentState | null;
+  since: number | null;
+}
+
+export const inboxEntryIdentitySchema: z.ZodType<InboxEntryIdentity> = z.object({
+  reference: terminalReferenceSchema,
+  createdAt: timestamp.nullable(),
+  turn: timestamp,
+  state: z.enum(AGENT_STATES).nullable(),
+  since: timestamp.nullable(),
+});
+
+export function inboxEntryIdentity({
+  reference,
+  createdAt,
+  turn,
+  state,
+  since,
+}: InboxEntryIdentity): InboxEntryIdentity {
+  return { reference, createdAt, turn, state, since };
+}
+
+/** 一次请求对应的条目身份（点开提醒核对为 current 时记已读用）。 */
+export function requestIdentity(request: InboxRequest): InboxEntryIdentity {
+  return {
+    reference: request.reference,
+    createdAt: request.createdAt,
+    turn: request.turn,
+    state: "blocked",
+    since: request.blockedAt,
+  };
+}
+
+/** 用户对一个条目做的标记操作：已读、1 小时后提醒、静音这个终端、取消静音。 */
+export const INBOX_MARK_ACTIONS = ["read", "snooze", "mute", "unmute"] as const;
+export type InboxMarkAction = (typeof INBOX_MARK_ACTIONS)[number];
+
+export const inboxMarkRequestSchema: z.ZodType<{
+  action: InboxMarkAction;
+  entry: InboxEntryIdentity;
+}> = z.object({
+  action: z.enum(INBOX_MARK_ACTIONS),
+  entry: inboxEntryIdentitySchema,
+});
+export type InboxMarkRequest = z.infer<typeof inboxMarkRequestSchema>;
+
+/** 稍后提醒中的条目从分组里拿出来，收进折叠行；其余照常分组。 */
+export function partitionSnoozed(entries: readonly InboxEntry[]): {
+  entries: InboxEntry[];
+  snoozed: InboxEntry[];
+} {
+  return {
+    entries: entries.filter(({ mark }) => mark.snoozedUntil === null),
+    snoozed: entries.filter(({ mark }) => mark.snoozedUntil !== null).sort(compareInboxEntries),
+  };
+}
 
 export const terminalInboxSchema: z.ZodType<TerminalInbox> = z.object({
   entries: z.array(inboxEntrySchema),

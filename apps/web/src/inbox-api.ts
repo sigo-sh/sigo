@@ -1,10 +1,12 @@
 import {
   applyInboxEvent,
+  inboxEntryIdentity,
   readInboxEvents,
   type InboxEntry,
+  type InboxMarkAction,
   type TerminalInbox,
 } from "@sigo/terminals/contract";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
 import { api, workbenchProof } from "./environment-api.ts";
 
@@ -86,57 +88,14 @@ export function useInbox(): InboxState {
   return state;
 }
 
-// —— 已读：过渡实现 ——
-// 领域模型把已读归环境（Inbox 标记，SIGO-77 落到 Companion 的 notifications.sqlite，所有受信设备一致）。
-// 在那之前先按本浏览器记：键是条目当前的请求身份，同一终端进入新 turn 或换了状态即变回未读。
-
-const READS_KEY = "sigo:inbox-read";
-const MAX_READS = 500;
-const readListeners = new Set<() => void>();
-let reads: readonly string[] = loadReads();
-
-function loadReads(): readonly string[] {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(READS_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
-  } catch {
-    // 存储不可用（隐私窗口、被禁用）时只在本页记住。
-    return [];
-  }
-}
-
-function readKey({ reference, turn, state, since }: InboxEntry) {
-  return JSON.stringify([
-    reference.environmentId,
-    reference.coreId,
-    reference.address,
-    turn,
-    state,
-    since,
-  ]);
-}
-
-export function markInboxRead(entry: InboxEntry) {
-  const key = readKey(entry);
-  if (reads.includes(key)) return;
-  reads = [...reads, key].slice(-MAX_READS);
-  try {
-    localStorage.setItem(READS_KEY, JSON.stringify(reads));
-  } catch {
-    // 写不进存储时本页仍按已读显示。
-  }
-  for (const listener of readListeners) listener();
-}
-
-function subscribeReads(listener: () => void) {
-  readListeners.add(listener);
-  return () => {
-    readListeners.delete(listener);
-  };
-}
-
-/** 当前已读键；条目的键不在里面就是未读。 */
-export function useInboxReads(): (entry: InboxEntry) => boolean {
-  const current = useSyncExternalStore(subscribeReads, () => reads);
-  return (entry) => !current.includes(readKey(entry));
+/**
+ * 记一次 Inbox 标记（已读、1 小时后提醒、静音、取消静音）。标记存在环境上，结果经 Inbox 流回来，
+ * 所有受信设备一致；这里不在本地先改，失败时由调用方提示。
+ */
+export async function markInbox(entry: InboxEntry, action: InboxMarkAction, signal?: AbortSignal) {
+  const proof = await workbenchProof("inbox", signal);
+  await api.post("/api/inbox/mark", {
+    json: { ...proof, mark: { action, entry: inboxEntryIdentity(entry) } },
+    ...(signal && { signal }),
+  });
 }

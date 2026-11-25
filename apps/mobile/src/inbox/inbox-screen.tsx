@@ -1,17 +1,16 @@
 import type { InboxTarget } from "@sigo/notifications/contract";
-import type { InboxEntry, TerminalReference } from "@sigo/terminals/contract";
+import type { InboxEntry, InboxMarkAction, TerminalReference } from "@sigo/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { refusalMessages } from "../account/computer-screen.tsx";
-import { EnvironmentError, openInboxItem } from "../environment-api.ts";
+import { EnvironmentError, markInboxEntry, openInboxItem } from "../environment-api.ts";
 import { AccessRefused } from "../environment/join.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 import { enablePush } from "../push-notifications.ts";
 import { Button, Callout, EmptyState, SectionTitle, SkeletonList } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { InboxHeader } from "./inbox-header.tsx";
-import { markInboxRead, useInboxUnread } from "./inbox-reads.ts";
 import { FoldedRow, GroupSection, type RowContext } from "./inbox-rows.tsx";
 import {
   accountInboxView,
@@ -22,6 +21,7 @@ import {
 
 // 手机 Inbox 标签（IOSInbox / AndroidInbox）：账号下所有电脑的条目合并成四色分组，顶部按电脑筛选；
 // 离线电脑的条目保留并标为离线。点按推送或 blocked 条目时先向那台电脑核对请求，仍有效才进终端。
+// 已读、稍后提醒存在各自那台电脑上（Inbox 标记），所有受信设备一致；这里只发标记，结果经 Inbox 流回来。
 
 const messages = {
   handled: "这项请求已处理。",
@@ -106,16 +106,37 @@ export function InboxScreen({
 }) {
   const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
   const [foldedOpen, setFoldedOpen] = useState(false);
-  const isUnread = useInboxUnread();
+  const [markFailed, setMarkFailed] = useState(false);
   const now = useNow();
   const verification = useVerification(service, initialVerification, openTerminal);
   const filter = effectiveFilter(chosen, inboxes);
   const view = accountInboxView(inboxes, filter);
   const [attention, active, done, idle] = view.sections;
-  const entries = view.sections.reduce((count, { rows }) => count + rows.length, 0);
+  const entries =
+    view.sections.reduce((count, { rows }) => count + rows.length, 0) + view.snoozed.length;
+  const later = view.snoozed.length
+    ? {
+        group: "attention" as const,
+        rows: view.snoozed.map((entry) => ({ entry, helpers: [] })),
+      }
+    : undefined;
+
+  /** 发一次标记；失败时提示，不在本地先改样式（标记以电脑为准）。 */
+  function mark(entry: InboxEntry, action: InboxMarkAction, quiet = false) {
+    setMarkFailed(false);
+    markInboxEntry(
+      relayConnectionFor(service, entry.reference.environmentId),
+      entry,
+      action,
+      AbortSignal.timeout(15_000),
+    ).catch(() => {
+      if (!quiet) setMarkFailed(true);
+    });
+  }
 
   function open(entry: InboxEntry) {
-    markInboxRead(entry);
+    // 点开即已读；记不下也照常打开，下次打开再记。
+    if (!entry.mark.read) mark(entry, "read", true);
     if (entry.state !== "blocked") return openTerminal(entry.reference);
     verification.verify({
       environmentId: entry.reference.environmentId,
@@ -125,10 +146,10 @@ export function InboxScreen({
 
   const context: RowContext = {
     computers: view.computers,
-    isUnread,
     now,
     disabled: verification.verifying,
     onOpen: open,
+    onMark: mark,
   };
   const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;
   return (
@@ -142,6 +163,11 @@ export function InboxScreen({
             testID="inbox-notice"
           >
             {verification.notice.text}
+          </Callout>
+        )}
+        {markFailed && (
+          <Callout tone="destructive" alert testID="inbox-mark-failed">
+            没能记下标记，请重试。
           </Callout>
         )}
         {verification.verifying && (
@@ -199,12 +225,21 @@ export function InboxScreen({
               <GroupSection key={section.group} section={section} context={context} />
             ),
         )}
-        {(done?.rows.length ?? 0) + (idle?.rows.length ?? 0) > 0 && (
+        {(done?.rows.length ?? 0) + (idle?.rows.length ?? 0) + view.snoozed.length > 0 && (
           <FoldedRow
             done={done?.rows.length ?? 0}
             idle={idle?.rows.length ?? 0}
+            snoozed={view.snoozed.length}
             open={foldedOpen}
             onToggle={() => setFoldedOpen(!foldedOpen)}
+          />
+        )}
+        {foldedOpen && later && (
+          <GroupSection
+            section={later}
+            label="稍后提醒"
+            testID="inbox-group-snoozed"
+            context={context}
           />
         )}
         {foldedOpen &&

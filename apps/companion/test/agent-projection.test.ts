@@ -172,6 +172,8 @@ test("快照加增量：未上报终端只进降级列表，上报后按分组�
           turn: 0,
           blockedAt: 5000,
         },
+        createdAt: 1000,
+        mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
       },
     ]);
   expect((await inbox())?.fallback).toBeNull();

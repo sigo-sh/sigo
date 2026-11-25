@@ -152,6 +152,11 @@ if (command === "help" || command === "--help" || command === "-h") {
   const port = Number(process.env.SIGO_PORT || 0);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid SIGO_PORT.");
   const relayOrigin = configuredRelayOrigin();
+  // 「稍后提醒」时长（毫秒），默认 1 小时；只为验收时观察到点补推而缩短。
+  const snooze = process.env.SIGO_INBOX_SNOOZE_MS;
+  const inboxSnoozeMs = snooze ? Number(snooze) : undefined;
+  if (inboxSnoozeMs !== undefined && !(Number.isInteger(inboxSnoozeMs) && inboxSnoozeMs > 0))
+    throw new Error("Invalid SIGO_INBOX_SNOOZE_MS.");
   const result = await startCompanion({
     host: "cli",
     stateDirectory,
@@ -164,6 +169,7 @@ if (command === "help" || command === "--help" || command === "-h") {
     ...(process.env.SIGO_EXPO_ACCESS_TOKEN && {
       pushAccessToken: process.env.SIGO_EXPO_ACCESS_TOKEN,
     }),
+    ...(inboxSnoozeMs !== undefined && { inboxSnoozeMs }),
   });
   if (result.kind === "already_running") {
     console.error(
