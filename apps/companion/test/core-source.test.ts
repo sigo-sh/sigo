@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
-import { saveCoreSelection } from "@sigo/environment/server";
+import { listCoreCandidates, loadCoreSelection, saveCoreSelection } from "@sigo/environment/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
@@ -136,4 +137,24 @@ test("没选过 core 时用本机扫描", async () => {
 
 test("保存选择时拒绝相对路径", () => {
   expect(() => saveCoreSelection(join(root, "state"), "relative.sock")).toThrow(/absolute/);
+});
+
+test("保存的选择被改坏时按非法记录拒绝，不当作没选过", () => {
+  const state = join(root, "state");
+  saveCoreSelection(state, join(root, "chosen.sock"));
+  const database = new DatabaseSync(join(state, "environment.sqlite"));
+  database.prepare("UPDATE core_selection SET socket = ?").run(42);
+  database.close();
+
+  expect(() => loadCoreSelection(state)).toThrow(/socket path/);
+});
+
+test("给出已扫描的 socket 时只探测这些，不再扫描本机", async () => {
+  await fakeCore(join(root, "herdr-core", "other.sock"), "other-core");
+  const given = join(root, "given.sock");
+  await fakeCore(given, "given-core");
+
+  expect(await listCoreCandidates({ scanned: [given] })).toEqual([
+    { socket: given, state: "reachable", coreId: "given-core", terminals: 1 },
+  ]);
 });

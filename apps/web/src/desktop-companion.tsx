@@ -1,11 +1,12 @@
+import {
+  companionHostStateSchema,
+  describeCompanionHolder,
+  type CompanionHostState,
+} from "@sigo/environment/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import {
-  desktopCompanionSchema,
-  desktopWorkbench,
-  type DesktopCompanionState,
-} from "./desktop-workbench.ts";
+import { desktopWorkbench } from "./desktop-workbench.ts";
 import { Alert, AlertDescription, Skeleton } from "./ui/index.ts";
 
 // 「账号与设备」页的 Companion 托管状态。没有对应画板：沿用设置页的分节标题和「通用」页的行样式。
@@ -13,7 +14,7 @@ import { Alert, AlertDescription, Skeleton } from "./ui/index.ts";
 const companionKey = ["desktop-companion"] as const;
 
 async function readCompanion() {
-  const state = desktopCompanionSchema.safeParse(await desktopWorkbench?.companion.state());
+  const state = companionHostStateSchema.safeParse(await desktopWorkbench?.companion.state());
   if (!state.success) throw new Error("Invalid companion state.");
   return state.data;
 }
@@ -36,7 +37,7 @@ function useDesktopCompanion() {
   });
 }
 
-function describe(state: DesktopCompanionState): { title: string; detail: string } {
+function describe(state: CompanionHostState): { title: string; detail: string } {
   switch (state.state) {
     case "running":
       return {
@@ -48,12 +49,10 @@ function describe(state: DesktopCompanionState): { title: string; detail: string
     case "stopped":
       return { title: "Companion 已停止", detail: "手机暂时无法连接这台电脑。" };
     case "blocked_by_cli": {
-      const { host, pid, startedAt } = state.holder;
-      const since = new Date(startedAt).toLocaleString("zh-CN", { hour12: false });
-      const where = host === "cli" ? "命令行" : "另一个 Sigo 桌面 App";
+      const { headline, detail } = describeCompanionHolder(state.holder);
       return {
-        title: `Companion 已在${where}运行`,
-        detail: `${where}（进程 ${pid}，${since} 起）正在为这台电脑运行 Companion，桌面不再启动第二个。它退出后，桌面会自动接管。`,
+        title: headline,
+        detail: `${detail}正在为这台电脑运行 Companion，桌面不再启动第二个。它退出后，桌面会自动接管。`,
       };
     }
   }

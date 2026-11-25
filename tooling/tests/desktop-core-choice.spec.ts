@@ -28,6 +28,16 @@ test.afterEach(async () => {
   root = undefined;
 });
 
+/** 主进程里托管 Companion 的 utility process。 */
+function companionPids(electron: ElectronApplication) {
+  return electron.evaluate(({ app: electronApp }) =>
+    electronApp
+      .getAppMetrics()
+      .filter((metric) => metric.type === "Utility" && metric.name === "Sigo Companion")
+      .map((metric) => metric.pid),
+  );
+}
+
 const terminalLink = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
 
 test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后保留", async ({ page }) => {
@@ -58,7 +68,9 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
     "这台电脑已出现在你所有设备上。",
   );
 
-  // 「更改」→ 选 core-b：主进程保存选择、重启 Companion 并重新载入工作台。
+  // 「更改」→ 选 core-b：主进程保存选择、通知 Companion 改用新 core（不重启进程）并重新载入工作台。
+  const [companionBefore] = await companionPids(app);
+  expect(companionBefore).toBeDefined();
   await local.getByRole("button", { name: "更改" }).click();
   const picker = window.getByRole("dialog", { name: "选择 core" });
   await expect(picker.getByRole("listitem", { name: "core-a" })).toContainText("个终端");
@@ -69,6 +81,8 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   await expect(terminalLink(window, "core-b")).toBeVisible();
   await expect(terminalLink(window, "core-a")).toHaveCount(0);
   await expect(window.getByRole("region", { name: "本机 core" })).toContainText("core-b");
+  // 换 core 不重启托管的 Companion：进程号不变。
+  expect(await companionPids(app)).toEqual([companionBefore]);
 
   // 同一账号在 Web 经中继打开这台电脑：托管的 Companion 也只给出 core-b。
   await routeGitHub(page, github);
@@ -81,6 +95,7 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   await expect(terminalLink(page, "core-a")).toHaveCount(0);
 
   // 接管 core-b 的终端发一个按键：真实 core 下由探针核对收到按键的进程（pid）就是 core-b 里的那个。
+  // Companion 仍是换 core 前的同一个进程。
   const screen = await captureScreen(page);
   const before = coreB.monitor ? await readProbe(coreB.monitor) : undefined;
   await terminalLink(page, "core-b").click();
@@ -94,6 +109,7 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
     expect((await readProbe(coreA.monitor)).keys).toBe("");
     console.log("中继接管落到的探针", { pid: after.pid, keys: after.keys });
   }
+  expect(await companionPids(app)).toEqual([companionBefore]);
 
   // 重启 App：选择保存在状态目录里，仍然只列 core-b。
   await app.close();

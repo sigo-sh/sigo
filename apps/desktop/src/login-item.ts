@@ -93,9 +93,14 @@ export class LoginItem {
     return { openAtLogin: readSystem() };
   }
 
-  /** 用户拨动开关：写系统登录项并记下选择，之后不再随账号改变。 */
+  /**
+   * 用户拨动开关：写系统登录项并记下选择，之后不再随账号改变。值来自渲染进程，不是布尔值时抛稳定的错误，
+   * 不把校验细节经 IPC 交给渲染进程。
+   */
   set(value: unknown): LoginItemState {
-    const openAtLogin = z.boolean().parse(value);
+    const parsed = choiceSchema.shape.openAtLogin.safeParse(value);
+    if (!parsed.success) throw new Error("Invalid login item setting.");
+    const openAtLogin = parsed.data;
     writeSystem(openAtLogin);
     this.#choice = openAtLogin;
     writeFileSync(this.#choiceFile, JSON.stringify({ openAtLogin }), { mode: 0o600 });

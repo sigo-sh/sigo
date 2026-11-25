@@ -16,6 +16,7 @@
     "@sigo/access": "workspace:*",
     "@sigo/accounts": "workspace:*",
     "@sigo/design-tokens": "workspace:*",
+    "@sigo/environment": "workspace:*",
     "@sigo/layout": "workspace:*",
     "@sigo/relay": "workspace:*",
     "@sigo/terminals": "workspace:*",

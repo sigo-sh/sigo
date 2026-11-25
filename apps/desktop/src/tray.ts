@@ -1,7 +1,12 @@
-import { dialog, Menu, nativeImage, Tray, type NativeImage } from "electron";
+import { BRAND_ACCENT, parseColor } from "@sigo/design-tokens";
+import {
+  describeCompanionHolder,
+  type CompanionHolder,
+  type CompanionHostState,
+} from "@sigo/environment/contract";
+import { Menu, nativeImage, Tray, type NativeImage } from "electron";
 
 import type { DesktopAccountState } from "./account.ts";
-import type { CompanionHostState } from "./companion-messages.ts";
 
 /**
  * 托盘第一行的 Companion 状态。`online` 表示 Companion 在运行且这台电脑挂在账号上（手机能经中继连上）；
@@ -9,13 +14,13 @@ import type { CompanionHostState } from "./companion-messages.ts";
  */
 export type TrayStatus =
   | { kind: "online" | "local_only" | "signed_out" | "restarting" | "stopped" }
-  | { kind: "blocked"; host: "desktop" | "cli" };
+  | { kind: "blocked"; holder: CompanionHolder };
 
 /** 由托管状态和桌面账号状态算出托盘状态。被挡住、重启中优先于账号状态。 */
 export function trayStatus(host: CompanionHostState, account: DesktopAccountState): TrayStatus {
   switch (host.state) {
     case "blocked_by_cli":
-      return { kind: "blocked", host: host.holder.host };
+      return { kind: "blocked", holder: host.holder };
     case "restarting":
     case "stopped":
       return { kind: host.state };
@@ -48,9 +53,7 @@ function statusLabel(status: TrayStatus): string {
     case "stopped":
       return "Companion 已停止";
     case "blocked":
-      return status.host === "cli"
-        ? "Companion 已在命令行运行"
-        : "Companion 已在另一个 Sigo 桌面 App 运行";
+      return describeCompanionHolder(status.holder).headline;
   }
 }
 
@@ -78,8 +81,16 @@ function glyph(size: number, color: { r: number; g: number; b: number }): Buffer
   return pixels;
 }
 
+/** 品牌靛蓝（浅色）的 8 位 RGB，来自 design-tokens。 */
+function brandRgb() {
+  const { r, g, b } = parseColor(BRAND_ACCENT.light, () => {
+    throw new Error("The brand accent must be a literal color.");
+  });
+  return { r: Math.round(r * 255), g: Math.round(g * 255), b: Math.round(b * 255) };
+}
+
 /**
- * macOS 用黑色模板图标，由系统按菜单栏深浅色着色；其他平台用品牌靛蓝（浅色 #4F57D9）。
+ * macOS 用黑色模板图标，由系统按菜单栏深浅色着色；其他平台用品牌靛蓝（`BRAND_ACCENT.light`）。
  * 位图在代码里生成，不依赖图片资源。
  */
 function trayIcon(): NativeImage {
@@ -92,80 +103,51 @@ function trayIcon(): NativeImage {
     image.setTemplateImage(true);
     return image;
   }
-  return nativeImage.createFromBitmap(glyph(16, { r: 0x4f, g: 0x57, b: 0xd9 }), {
-    width: 16,
-    height: 16,
-  });
-}
-
-/** 在线时退出前确认：退出会停止 Companion，手机就连不上这台电脑了。返回是否继续退出。 */
-async function confirmQuit(): Promise<boolean> {
-  const { response } = await dialog.showMessageBox({
-    type: "warning",
-    message: "退出 Sigo？",
-    detail: "退出后手机将无法连接这台电脑。",
-    buttons: ["退出", "取消"],
-    defaultId: 0,
-    cancelId: 1,
-  });
-  return response === 0;
+  return nativeImage.createFromBitmap(glyph(16, brandRgb()), { width: 16, height: 16 });
 }
 
 /**
  * 所有平台的托盘（macOS 菜单栏）：第一行只读显示 Companion 状态，下面是「打开 Sigo」和「退出 Sigo」。
- * 只有在线时退出才确认。
+ * 「退出 Sigo」只发起退出；在线时的确认由主进程在 before-quit 里统一处理，和应用菜单、Dock、Cmd+Q 一样。
  */
 export class SigoTray {
   readonly #tray: Tray;
   readonly #actions: { open: () => void; quit: () => void };
   #status: TrayStatus;
-  #confirming = false;
+  #label: string;
 
   constructor(status: TrayStatus, actions: { open: () => void; quit: () => void }) {
     this.#tray = new Tray(trayIcon());
     this.#actions = actions;
     this.#status = status;
+    this.#label = statusLabel(status);
     this.#render();
     // macOS 点菜单栏图标弹出菜单；其他平台单击直接找回窗口，右键弹菜单。
     if (process.platform !== "darwin") this.#tray.on("click", () => actions.open());
   }
 
+  /** 最近一次显示的状态；主进程据此决定退出前是否确认。 */
+  get status(): TrayStatus {
+    return this.#status;
+  }
+
   show(status: TrayStatus): void {
-    if (
-      status.kind === this.#status.kind &&
-      (status.kind !== "blocked" ||
-        (this.#status.kind === "blocked" && status.host === this.#status.host))
-    )
-      return;
     this.#status = status;
+    const label = statusLabel(status);
+    if (label === this.#label) return;
+    this.#label = label;
     this.#render();
   }
 
   #render() {
-    const label = statusLabel(this.#status);
-    this.#tray.setToolTip(`Sigo · ${label}`);
+    this.#tray.setToolTip(`Sigo · ${this.#label}`);
     this.#tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label, enabled: false },
+        { label: this.#label, enabled: false },
         { label: "打开 Sigo", click: () => this.#actions.open() },
         { type: "separator" },
-        { label: "退出 Sigo", click: () => void this.#quit() },
+        { label: "退出 Sigo", click: () => this.#actions.quit() },
       ]),
     );
-  }
-
-  async #quit() {
-    if (this.#status.kind !== "online") {
-      this.#actions.quit();
-      return;
-    }
-    // 确认框开着时再点一次不叠第二个。
-    if (this.#confirming) return;
-    this.#confirming = true;
-    try {
-      if (await confirmQuit()) this.#actions.quit();
-    } finally {
-      this.#confirming = false;
-    }
   }
 }

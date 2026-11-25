@@ -19,6 +19,7 @@ import { CompanionHost } from "./companion-host.ts";
 import { deviceActionSchema } from "./companion-messages.ts";
 import { CoreChoice } from "./core-choice.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
+import { QuitGuard } from "./quit-guard.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 
 const scheme = "sigo-local";
@@ -193,14 +194,10 @@ async function start() {
     },
   );
   companion.start();
-  let companionStopped = false;
-  app.on("before-quit", (event) => {
-    if (companionStopped) return;
-    event.preventDefault();
-    void companion.stop().finally(() => {
-      companionStopped = true;
-      app.quit();
-    });
+  // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
+  const quitGuard = new QuitGuard({
+    needsConfirmation: () => tray?.status.kind === "online",
+    beforeExit: () => companion.stop(),
   });
 
   // 开机启动开关：用户没改过时随账号走，登录开、退出关。
@@ -369,9 +366,10 @@ async function start() {
     return companion.state;
   });
 
-  // 换 core：写入选择后重启托管的 Companion、重新载入工作台，两边一起切到新 core。
-  const coreChoice = new CoreChoice(stateDirectory, async () => {
-    await companion.restart();
+  // 换 core：写入选择后通知托管的 Companion 丢掉旧 core 的流、下次连接重新取来源（不重启进程，中继不断），
+  // 再重新载入工作台。
+  const coreChoice = new CoreChoice(stateDirectory, () => {
+    companion.switchCore();
     window?.view.webContents.reload();
   });
   ipcMain.handle(coreChannels.state, (event) => {
@@ -419,6 +417,7 @@ async function start() {
         nodeIntegration: false,
       },
     });
+    quitGuard.watch(view);
     const lifetime = new AbortController();
     window = { view, lifetime, id: randomUUID() };
     view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

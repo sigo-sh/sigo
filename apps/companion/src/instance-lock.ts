@@ -4,19 +4,16 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import {
+  companionHolderSchema,
+  type CompanionHolder,
+  type CompanionHostKind,
+} from "@sigo/environment/contract";
+import { z } from "zod";
+
 // 状态目录的单实例锁。用 SQLite（WAL）的写锁做互斥：持有者整段运行期间开着一个写事务，
 // 进程退出或崩溃时由操作系统释放，不靠进程号判断残留。WAL 下读不受写锁阻塞，
 // 所以拿不到锁的一方仍能读到持有者已提交的记录。
-
-/** 谁在托管 Companion；Companion 只记录，不按它改变行为。 */
-export type CompanionHostKind = "desktop" | "cli";
-
-/** 锁的持有者。`startedAt` 为毫秒时间戳。 */
-export interface CompanionHolder {
-  host: CompanionHostKind;
-  pid: number;
-  startedAt: number;
-}
 
 export interface InstanceLock {
   /** 删除持有者记录并释放锁；可重复调用。 */
@@ -32,9 +29,15 @@ type Attempt =
   | { kind: "held"; holder: CompanionHolder }
   | { kind: "retry" };
 
-function isHostKind(value: unknown): value is CompanionHostKind {
-  return value === "desktop" || value === "cli";
-}
+/** holder 表的一行：列名按表结构，读回后收窄成持有者加本次尝试的标识。 */
+const holderRowSchema = z
+  .object({
+    host: companionHolderSchema.shape.host,
+    pid: companionHolderSchema.shape.pid,
+    started_at: companionHolderSchema.shape.startedAt,
+    attempt: z.string(),
+  })
+  .transform(({ started_at: startedAt, ...holder }) => ({ ...holder, startedAt }));
 
 /** 读回持有者记录；行缺失或字段不合法时返回 undefined。 */
 function readHolder(database: DatabaseSync): (CompanionHolder & { attempt: string }) | undefined {
@@ -42,18 +45,8 @@ function readHolder(database: DatabaseSync): (CompanionHolder & { attempt: strin
     const row = database
       .prepare("SELECT host, pid, started_at, attempt FROM holder WHERE singleton = 1")
       .get();
-    if (!row) return;
-    const { host, pid, started_at: startedAt, attempt } = row;
-    if (
-      !isHostKind(host) ||
-      typeof pid !== "number" ||
-      !Number.isInteger(pid) ||
-      pid <= 0 ||
-      typeof startedAt !== "number" ||
-      typeof attempt !== "string"
-    )
-      return;
-    return { host, pid, startedAt, attempt };
+    const holder = holderRowSchema.safeParse(row);
+    return holder.success ? holder.data : undefined;
   } catch {
     // 表还没建好或恰逢 WAL 恢复：按「暂时读不到」处理，由调用方重试。
     return;
@@ -132,9 +125,13 @@ function tryAcquire(database: DatabaseSync, host: CompanionHostKind): Attempt {
       release() {
         if (released) return;
         released = true;
-        database.prepare("DELETE FROM holder WHERE attempt = ?").run(attempt);
-        database.exec("COMMIT");
-        database.close();
+        try {
+          database.prepare("DELETE FROM holder WHERE attempt = ?").run(attempt);
+          database.exec("COMMIT");
+        } finally {
+          // DELETE 或 COMMIT 失败时也要关库：关闭连接会回滚事务并交还写锁。
+          database.close();
+        }
       },
     },
   };

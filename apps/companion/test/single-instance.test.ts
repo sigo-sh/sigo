@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { CompanionHostKind } from "@sigo/environment/contract";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { startCompanion, type CompanionHostKind, type CompanionStart } from "../src/daemon.ts";
+import { startCompanion, type CompanionStart } from "../src/daemon.ts";
 
 // 同一个状态目录同一时刻只能运行一个 Companion（ADR-0006）。只经 startCompanion 观察：
 // core socket 指向不存在的路径，没有账号链接也不设中继，所以不会出站。

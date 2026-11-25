@@ -1,0 +1,116 @@
+import { z } from "zod";
+
+// Environment 的跨进程结构：Companion 单实例锁的持有者、桌面对 Companion 的托管状态，以及 core 来源与候选。
+// Companion、桌面主进程与 Web 渲染进程都从这里推导类型，各端仍按外部输入 safeParse。
+
+/** 谁在托管 Companion；Companion 只记录，不按它改变行为。 */
+export const companionHostKindSchema: z.ZodEnum<{ desktop: "desktop"; cli: "cli" }> = z.enum([
+  "desktop",
+  "cli",
+]);
+export type CompanionHostKind = z.infer<typeof companionHostKindSchema>;
+
+/** 已在运行的 Companion（单实例锁的持有者）：宿主、进程号和毫秒启动时间。 */
+export const companionHolderSchema: z.ZodObject<{
+  host: typeof companionHostKindSchema;
+  pid: z.ZodNumber;
+  startedAt: z.ZodNumber;
+}> = z.object({
+  host: companionHostKindSchema,
+  pid: z.number().int().positive(),
+  startedAt: z.number().int().nonnegative(),
+});
+export type CompanionHolder = z.infer<typeof companionHolderSchema>;
+
+/**
+ * 桌面对 Companion 的托管状态。`restarting` 包括启动中和意外退出后等待退避重启；
+ * `blocked_by_cli` 表示状态目录已被另一个 Companion 持有（通常是命令行的 sigo），桌面低频重试。
+ */
+export const companionHostStateSchema: z.ZodDiscriminatedUnion<
+  [
+    z.ZodObject<{
+      state: z.ZodEnum<{ running: "running"; restarting: "restarting"; stopped: "stopped" }>;
+    }>,
+    z.ZodObject<{ state: z.ZodLiteral<"blocked_by_cli">; holder: typeof companionHolderSchema }>,
+  ],
+  "state"
+> = z.discriminatedUnion("state", [
+  z.object({ state: z.enum(["running", "restarting", "stopped"]) }),
+  z.object({ state: z.literal("blocked_by_cli"), holder: companionHolderSchema }),
+]);
+export type CompanionHostState = z.infer<typeof companionHostStateSchema>;
+
+/**
+ * 持有者的展示文案：`headline` 是一行状态（托盘、设置页标题），`detail` 是带进程号与启动时间的描述
+ * （`sigo status`、启动被拒、设置页说明）。
+ */
+export function describeCompanionHolder({ host, pid, startedAt }: CompanionHolder): {
+  headline: string;
+  detail: string;
+} {
+  const place = host === "desktop" ? "桌面 App" : "命令行";
+  const since = new Date(startedAt).toLocaleString("zh-CN", { hour12: false });
+  return {
+    headline: `Companion 已在${place}运行`,
+    detail: `${place}（进程 ${pid}，${since} 起）`,
+  };
+}
+
+/** core socket 路径的长度上限；绝对路径的判断在 `/server`（依赖 Node 的路径规则）。 */
+export const MAX_CORE_SOCKET_PATH = 4096;
+
+const coreSocketSchema = z.string().min(1).max(MAX_CORE_SOCKET_PATH);
+
+/** core socket 从哪来：explicit 是 HC_SOCKET（或调用方固定的列表），selected 是保存的选择，scanned 是本机扫描。 */
+export const coreSourceSchema: z.ZodObject<{
+  kind: z.ZodEnum<{ explicit: "explicit"; selected: "selected"; scanned: "scanned" }>;
+  sockets: z.ZodArray<z.ZodString>;
+}> = z.object({
+  kind: z.enum(["explicit", "selected", "scanned"]),
+  sockets: z.array(coreSocketSchema),
+});
+export type CoreSource = z.infer<typeof coreSourceSchema>;
+
+/** 一次可达性检查：reachable 时给出各 core 的 coreId。 */
+export const coreReportSchema: z.ZodDiscriminatedUnion<
+  [
+    z.ZodObject<{
+      source: typeof coreSourceSchema;
+      state: z.ZodLiteral<"reachable">;
+      coreIds: z.ZodArray<z.ZodString>;
+    }>,
+    z.ZodObject<{ source: typeof coreSourceSchema; state: z.ZodLiteral<"unreachable"> }>,
+  ],
+  "state"
+> = z.discriminatedUnion("state", [
+  z.object({
+    source: coreSourceSchema,
+    state: z.literal("reachable"),
+    coreIds: z.array(z.string()),
+  }),
+  z.object({ source: coreSourceSchema, state: z.literal("unreachable") }),
+]);
+export type CoreReport = z.infer<typeof coreReportSchema>;
+
+/** 本机扫描到的一个 core：连得上时带 coreId 和终端数。 */
+export const coreCandidateSchema: z.ZodDiscriminatedUnion<
+  [
+    z.ZodObject<{
+      socket: z.ZodString;
+      state: z.ZodLiteral<"reachable">;
+      coreId: z.ZodString;
+      terminals: z.ZodNumber;
+    }>,
+    z.ZodObject<{ socket: z.ZodString; state: z.ZodLiteral<"unreachable"> }>,
+  ],
+  "state"
+> = z.discriminatedUnion("state", [
+  z.object({
+    socket: coreSocketSchema,
+    state: z.literal("reachable"),
+    coreId: z.string(),
+    terminals: z.number().int().nonnegative(),
+  }),
+  z.object({ socket: coreSocketSchema, state: z.literal("unreachable") }),
+]);
+export type CoreCandidate = z.infer<typeof coreCandidateSchema>;

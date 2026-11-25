@@ -59,7 +59,7 @@ export async function launchDesktop(root: string, service: URL, args: readonly s
       if (openAtLogin !== undefined) loginItem.openAtLogin = openAtLogin;
     };
     electronApp.getLoginItemSettings = () => ({ ...settings, ...loginItem });
-    // 替身确认框：不弹原生对话框，记下文案，按 `quitDialogAnswer` 回答（默认点取消）。
+    // 替身确认框：不弹原生对话框，记下文案，按 `quitDialogAnswer` 回答（默认点取消，测试要退出时显式放行）。
     const dialogs: unknown[] = [];
     Reflect.set(globalThis, "quitDialogs", dialogs);
     Reflect.set(dialog, "showMessageBox", (...call: unknown[]) => {
@@ -68,6 +68,13 @@ export async function launchDesktop(root: string, service: URL, args: readonly s
       return Promise.resolve({ response: answer === "quit" ? 0 : 1, checkboxChecked: false });
     });
   });
+  // 在线时任何退出都要确认（before-quit 统一拦截），Playwright 的 close() 也走 app.quit()：
+  // 收尾关 App 时先让替身点「退出」，免得确认框默认取消把 close() 挂住。App 已退出时没什么可放行的。
+  const close = app.close.bind(app);
+  app.close = async () => {
+    await answerQuitDialog(app, "quit").catch(() => undefined);
+    await close();
+  };
   return app;
 }
 

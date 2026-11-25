@@ -9,6 +9,7 @@ import {
   type TrustedDevice,
 } from "@sigo/access/contract";
 import { Access } from "@sigo/access/server";
+import type { CompanionHolder, CompanionHostKind } from "@sigo/environment/contract";
 import {
   checkAccountLink,
   coreSocketSource,
@@ -28,14 +29,7 @@ import { readInbox, TerminalControl } from "@sigo/terminals/server";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
-import {
-  acquireInstanceLock,
-  type CompanionHolder,
-  type CompanionHostKind,
-  type InstanceLock,
-} from "./instance-lock.ts";
-
-export type { CompanionHolder, CompanionHostKind } from "./instance-lock.ts";
+import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
 
 export interface CompanionOptions {
   /** 宿主类型，记入单实例锁供 `sigo status` 和后到的一方显示；Companion 不按它改变行为。 */
@@ -102,6 +96,11 @@ export interface Companion {
    * 仍没有中继地址时只在本机提供服务。
    */
   refreshRelay(): void;
+  /**
+   * 换了 core 选择：中止连向旧 core 的流（观察与接管随之释放），之后每次连接按来源重新取 core。
+   * 中继连接不断。
+   */
+  switchCore(): void;
   /** 此刻用哪个来源的 core、能不能连上；保存的 core 不在时报告 unreachable，不回退到扫描。 */
   core(signal?: AbortSignal): Promise<CoreReport>;
   /** 本机所有者的设备管理。 */
@@ -190,6 +189,14 @@ async function runCompanion(
   );
   const terminalControl = new TerminalControl(coreSessions, environmentId);
   const pendingApi = new Set<Promise<void>>();
+  // 打开着 core 流的请求；换 core 时一起中止。
+  const coreStreams = new Set<AbortController>();
+  function watchCore(controller: AbortController) {
+    coreStreams.add(controller);
+    return () => {
+      coreStreams.delete(controller);
+    };
+  }
   let origin = new URL(`http://127.0.0.1:${options.port}`);
   const server = createServer(
     { requestTimeout: 10_000, headersTimeout: 5_000 },
@@ -209,6 +216,7 @@ async function runCompanion(
           terminalControl,
           environmentId,
           origin,
+          watchCore,
         }).catch((error: unknown) => {
           console.error(error);
           if (!response.headersSent) response.writeHead(500);
@@ -316,6 +324,10 @@ async function runCompanion(
   return {
     port,
     refreshRelay,
+    switchCore() {
+      for (const controller of coreStreams) controller.abort();
+      coreStreams.clear();
+    },
     core: async (signal) => reportCores(await coreSource(), signal),
     devices,
     tickets,

@@ -19,7 +19,8 @@ import {
 
 // 桌面内置 Companion：登录走 @better-auth/electron（系统浏览器由测试替身走完，GitHub 由夹具扮演），
 // 登录后这台电脑出现在 Web「我的电脑」并在线；关窗后 Companion 仍在线，退出 App 后它停止、电脑转为离线。
-// 托盘（SIGO-69）：第一行显示 Companion 状态；在线时从托盘退出要确认，取消后 App 与 Companion 照常运行。
+// 托盘（SIGO-69）：第一行显示 Companion 状态；在线时从托盘、应用菜单或 app.quit() 退出都要确认，
+// 取消后 App 与 Companion 照常运行。
 // 托盘菜单由 desktop-tray-probe.cjs 记下，确认框由夹具替身回答，不弹原生对话框。
 
 let site: AccountSite | undefined;
@@ -120,6 +121,20 @@ test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍�
   expect(alive(restarted!)).toBe(true);
   expect(await trayStatus(app)).toBe("在线");
 
+  // 不经托盘的退出（应用菜单、Dock、Cmd+Q 都调 app.quit()）同样先确认；取消后照常运行。
+  await app.evaluate(({ app: electronApp }) => electronApp.quit());
+  await expect.poll(async () => (await quitDialogs(app!)).length).toBe(2);
+  await page.waitForTimeout(1_000);
+  expect(alive(restarted!)).toBe(true);
+  expect(await trayStatus(app)).toBe("在线");
+  // macOS 的 Cmd+Q、应用菜单「退出」与 Dock「退出」都是向 NSApp 发 terminate:，也走同一个关口。
+  if (process.platform === "darwin") {
+    await app.evaluate(({ Menu }) => Menu.sendActionToFirstResponder("terminate:"));
+    await expect.poll(async () => (await quitDialogs(app!)).length).toBe(3);
+    await page.waitForTimeout(1_000);
+    expect(alive(restarted!)).toBe(true);
+  }
+
   // 确认退出：App 退出、Companion 停止，Web 上这台电脑转为离线。
   await answerQuitDialog(app, "quit");
   await quitFromTray(app);
@@ -157,7 +172,8 @@ test("命令行 Companion 先运行时托盘显示「已在命令行运行」，
   cli = undefined;
   await expect.poll(() => trayStatus(app!), { timeout: 25_000 }).toBe("未登录");
 
-  // 不在线：退出不弹确认，直接退出（确认框替身默认点「取消」，弹了就退不出去）。
+  // 不在线：退出不弹确认，直接退出（显式让替身点「取消」，弹了就退不出去）。
+  await answerQuitDialog(app, "cancel");
   await quitFromTray(app);
   app = undefined;
 });

@@ -71,6 +71,8 @@ interface ApiOptions extends WorkbenchOptions {
   access: Access;
   origin: URL;
   notifications: Notifications;
+  /** 换 core 时中止这条请求里打开着的 core 流（观察、接管、文档）；返回取消关注。 */
+  watchCore: (controller: AbortController) => () => void;
 }
 
 export async function handleApi(
@@ -262,8 +264,16 @@ export async function handleApi(
             ? undefined
             : "invalid_proof";
         },
-        watch: (controller) =>
-          session ? access.watchAccessSession(session, controller) : () => {},
+        watch(controller) {
+          const unwatchSession = session
+            ? access.watchAccessSession(session, controller)
+            : () => {};
+          const unwatchCore = options.watchCore(controller);
+          return () => {
+            unwatchSession();
+            unwatchCore();
+          };
+        },
       });
   }
 }

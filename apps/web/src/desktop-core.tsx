@@ -15,7 +15,7 @@ import { useDesktopCore, useSelectCore } from "./use-desktop.ts";
 
 // 桌面 core 选择：DeskCoreMissing 画板第 1 步（「已连上本机 herdr-core」与「更改」）和
 // DeskStateCoreLost 画板（「连不上本机 core」与「换一个 socket」）。候选来自主进程的本机扫描，
-// 选中后主进程保存选择、重启托管的 Companion 并重新载入工作台。
+// 选中后主进程保存选择、通知托管的 Companion 改用新 core（不重启进程），并重新载入工作台。
 
 /** socket 的展示名：`default.sock` 显示为「默认 core」，其余取文件名。 */
 export function coreName(socket: string) {
@@ -72,7 +72,7 @@ function CorePicker({
                 <li
                   key={candidate.socket}
                   aria-label={coreName(candidate.socket)}
-                  className="flex items-center gap-3 rounded-[10px] border border-border bg-sidebar px-3.5 py-3"
+                  className="flex items-center gap-3 rounded-container border border-border bg-sidebar px-3.5 py-3"
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="font-medium">{coreName(candidate.socket)}</span>
@@ -135,7 +135,7 @@ export function DesktopCoreCard() {
   return (
     <section aria-label="本机 core" className="flex flex-col gap-2.5 text-[13px]">
       <span className="text-[14px] font-semibold">已连上本机 herdr-core</span>
-      <div className="flex items-center gap-3 rounded-[10px] border border-border bg-sidebar px-3.5 py-3">
+      <div className="flex items-center gap-3 rounded-container border border-border bg-sidebar px-3.5 py-3">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">
             {sockets.length === 1 && first ? coreName(first) : `${sockets.length} 个 core`}
@@ -169,7 +169,7 @@ export function DesktopCoreLost({ retrying, onRetry }: { retrying: boolean; onRe
     <section aria-label="连不上本机 core" className="flex flex-col gap-3 text-[13px]">
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-3.5 rounded-[10px] border border-border bg-warning/10 px-[18px] py-3.5"
+        className="flex flex-wrap items-center gap-3.5 rounded-container border border-border bg-warning/10 px-4.5 py-3.5"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-semibold">连不上本机 core</span>

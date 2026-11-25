@@ -7,6 +7,7 @@ import {
   type AccessPolicy,
 } from "@sigo/access/contract";
 import { accountProviderSchema } from "@sigo/accounts/contract";
+import { coreCandidateSchema, coreReportSchema } from "@sigo/environment/contract";
 import { accountEnvironmentsSchema } from "@sigo/relay/contract";
 import { z } from "zod";
 
@@ -107,33 +108,10 @@ export type AddPhoneCode = z.infer<typeof addPhoneCodeSchema>;
 /** 当前二维码的状态；主进程没有码时为 undefined。 */
 export const addPhoneStatusSchema = ticketStatusSchema.optional();
 
-const coreSourceSchema = z.object({
-  /** explicit：HC_SOCKET；selected：保存的选择；scanned：本机扫描。 */
-  kind: z.enum(["explicit", "selected", "scanned"]),
-  sockets: z.array(z.string()),
-});
-
 /** 桌面 core 状态：当前来源能否连上，以及本机扫描到的候选。 */
 export const desktopCoreSchema = z.object({
-  current: z.discriminatedUnion("state", [
-    z.object({
-      source: coreSourceSchema,
-      state: z.literal("reachable"),
-      coreIds: z.array(z.string()),
-    }),
-    z.object({ source: coreSourceSchema, state: z.literal("unreachable") }),
-  ]),
-  candidates: z.array(
-    z.discriminatedUnion("state", [
-      z.object({
-        socket: z.string(),
-        state: z.literal("reachable"),
-        coreId: z.string(),
-        terminals: z.number().int().nonnegative(),
-      }),
-      z.object({ socket: z.string(), state: z.literal("unreachable") }),
-    ]),
-  ),
+  current: coreReportSchema,
+  candidates: z.array(coreCandidateSchema),
 });
 export type DesktopCore = z.infer<typeof desktopCoreSchema>;
 export type DesktopCoreCandidate = DesktopCore["candidates"][number];
@@ -143,17 +121,3 @@ export const coreSelectOutcomeSchema = z.enum(["selected", "explicit", "not_foun
 
 /** 开机启动开关的当前值（以系统登录项为准）。 */
 export const desktopLoginItemSchema = z.object({ openAtLogin: z.boolean() });
-
-/** 已在运行的 Companion：宿主、进程号与毫秒启动时间。 */
-const companionHolderSchema = z.object({
-  host: z.enum(["desktop", "cli"]),
-  pid: z.number().int(),
-  startedAt: z.number(),
-});
-
-/** 桌面对 Companion 的托管状态；blocked_by_cli 时带上已在运行的那个 Companion。 */
-export const desktopCompanionSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.enum(["running", "restarting", "stopped"]) }),
-  z.object({ state: z.literal("blocked_by_cli"), holder: companionHolderSchema }),
-]);
-export type DesktopCompanionState = z.infer<typeof desktopCompanionSchema>;

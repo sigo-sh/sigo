@@ -1,5 +1,6 @@
 export { MODES, absent, isAbsent, modeOf, resolveTokenValue } from "./modes.ts";
 export type { Absent, Mode, ModeValues, Platform, Scheme, TokenValue } from "./modes.ts";
+export { BRAND_ACCENT, BRAND_ACCENT_USAGE } from "./brand.ts";
 export { BUTTON_SIZES, BUTTON_VARIANTS } from "./controls.ts";
 export type { ButtonSize, ButtonVariant } from "./controls.ts";
 export * as primitives from "./primitives.ts";

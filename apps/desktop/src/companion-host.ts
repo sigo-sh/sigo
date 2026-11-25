@@ -1,10 +1,9 @@
+import type { CompanionHolder, CompanionHostState } from "@sigo/environment/contract";
 import { utilityProcess, type UtilityProcess } from "electron";
 
 import {
   companionMessageSchema,
   deviceResultSchema,
-  type CompanionHolder,
-  type CompanionHostState,
   ticketResultSchema,
   type DeviceAction,
   type DeviceResult,
@@ -29,7 +28,6 @@ export class CompanionHost {
   readonly #entry: string;
   #child: UtilityProcess | undefined;
   #stopping = false;
-  #restarting = false;
   #restartDelay = 1_000;
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
   /** 本次启动收到的持有者；子进程退出时据此决定低频重试还是退避重启。 */
@@ -101,7 +99,7 @@ export class CompanionHost {
       this.#child = undefined;
       // 进行中的设备操作结果未知：按失败交回，由用户在页面上核对后重试。
       for (const settle of this.#requests.values()) settle(undefined);
-      if (this.#stopping || this.#restarting) return;
+      if (this.#stopping) return;
       if (this.#blockedBy) {
         this.#restartTimer = setTimeout(() => this.start(), BLOCKED_RETRY_MS);
         return;
@@ -158,20 +156,9 @@ export class CompanionHost {
     return true;
   }
 
-  /** 换了 core：优雅停止当前进程后立即重新启动，断开连向旧 core 的流。退出 App 期间不再启动。 */
-  async restart(): Promise<void> {
-    if (this.#stopping) return;
-    clearTimeout(this.#restartTimer);
-    this.#restarting = true;
-    this.#setState({ state: "restarting" });
-    try {
-      await this.#halt();
-    } finally {
-      this.#restarting = false;
-    }
-    if (this.#stopping) return;
-    this.#restartDelay = 1_000;
-    this.start();
+  /** 换了 core 选择：让 Companion 中止连向旧 core 的流，下次连接重新取来源；不重启进程，中继不断。 */
+  switchCore(): void {
+    this.#post("switch-core");
   }
 
   async stop(): Promise<void> {

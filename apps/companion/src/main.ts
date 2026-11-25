@@ -4,6 +4,7 @@ import { isAbsolute, join } from "node:path";
 
 import { Access } from "@sigo/access/server";
 import { formatUserCode } from "@sigo/accounts/contract";
+import { describeCompanionHolder } from "@sigo/environment/contract";
 import {
   checkAccountLink,
   loginEnvironment,
@@ -15,7 +16,7 @@ import { readRelayOrigin } from "@sigo/relay/contract";
 
 import { startCompanion, unlinkedNotice } from "./daemon.ts";
 import { runDevicesCommand } from "./devices-command.ts";
-import { readInstanceHolder, type CompanionHolder } from "./instance-lock.ts";
+import { readInstanceHolder } from "./instance-lock.ts";
 
 const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
 /** 显式的 SIGO_RELAY_ORIGIN；不设时 Companion 用账号链接的服务。 */
@@ -67,12 +68,6 @@ function reportAccountLink(state: AccountLinkState, trustedDevices: number): num
       console.error(`暂时连不上 ${state.link.service}，无法确认这台电脑是否仍挂在账号上。`);
       return 1;
   }
-}
-
-/** 锁持有者的一句话描述，`sigo status` 和启动被拒时共用。 */
-function describeHolder({ host, pid, startedAt }: CompanionHolder): string {
-  const since = new Date(startedAt).toLocaleString("zh-CN", { hour12: false });
-  return `${host === "desktop" ? "桌面 App" : "命令行"}（进程 ${pid}，${since} 起）`;
 }
 
 const coreSourceNames = {
@@ -131,7 +126,9 @@ if (command === "help" || command === "--help" || command === "-h") {
   }
   const holder = await readInstanceHolder(stateDirectory);
   console.log(
-    holder ? `Companion 正在运行：${describeHolder(holder)}。` : "Companion 没有在运行。",
+    holder
+      ? `Companion 正在运行：${describeCompanionHolder(holder).detail}。`
+      : "Companion 没有在运行。",
   );
 } else if (command === "devices") {
   process.exitCode = runDevicesCommand(stateDirectory, process.argv.slice(3));
@@ -170,7 +167,7 @@ if (command === "help" || command === "--help" || command === "-h") {
   });
   if (result.kind === "already_running") {
     console.error(
-      `这台电脑上已有 Companion 在运行：${describeHolder(result.holder)}。先停掉它再启动。`,
+      `这台电脑上已有 Companion 在运行：${describeCompanionHolder(result.holder).detail}。先停掉它再启动。`,
     );
     process.exitCode = 1;
   } else {

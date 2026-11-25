@@ -1,6 +1,14 @@
 import { isAbsolute, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { z } from "zod";
+
+import {
+  MAX_CORE_SOCKET_PATH,
+  type CoreCandidate,
+  type CoreReport,
+  type CoreSource,
+} from "../contract.ts";
 import { CoreSessions } from "./core-sessions.ts";
 import { loadEnvironmentId } from "./environment-identity.ts";
 import { scanLocalCoreSockets } from "./local-core-sockets.ts";
@@ -9,23 +17,20 @@ import { scanLocalCoreSockets } from "./local-core-sockets.ts";
 // 顺序是显式 HC_SOCKET → 状态目录里保存的选择 → 本机扫描。保存的 core 不在时不回退到扫描，
 // 由调用方报告「不可达」并让用户改选。
 
-/** core socket 从哪来：explicit 是 HC_SOCKET（或调用方固定的列表），selected 是保存的选择，scanned 是本机扫描。 */
-export interface CoreSource {
-  kind: "explicit" | "selected" | "scanned";
-  sockets: string[];
+/** core socket 路径：非空、不超过 `MAX_CORE_SOCKET_PATH` 的绝对路径。外部送来的 socket 都按它收窄。 */
+export const coreSocketPathSchema: z.ZodString = z
+  .string()
+  .min(1)
+  .max(MAX_CORE_SOCKET_PATH)
+  .refine((socket) => isAbsolute(socket));
+
+function assertSocketPath(socket: unknown, name: string): string {
+  const parsed = coreSocketPathSchema.safeParse(socket);
+  if (!parsed.success) throw new Error(`${name} must be an absolute socket path.`);
+  return parsed.data;
 }
 
-/** 一次可达性检查：reachable 时给出各 core 的 coreId。 */
-export type CoreReport =
-  | { source: CoreSource; state: "reachable"; coreIds: string[] }
-  | { source: CoreSource; state: "unreachable" };
-
-const MAX_SOCKET_PATH = 4096;
-
-function assertSocketPath(socket: string, name: string) {
-  if (!socket || socket.length > MAX_SOCKET_PATH || !isAbsolute(socket))
-    throw new Error(`${name} must be an absolute socket path.`);
-}
+const coreSelectionRowSchema = z.object({ socket: z.unknown() });
 
 function openSelectionDatabase(directory: string): DatabaseSync {
   loadEnvironmentId(directory);
@@ -57,13 +62,11 @@ export function saveCoreSelection(directory: string, socket: string): void {
 export function loadCoreSelection(directory: string): string | undefined {
   const database = openSelectionDatabase(directory);
   try {
-    const socket = database
-      .prepare("SELECT socket FROM core_selection WHERE singleton = 1")
-      .get()?.socket;
-    if (socket === undefined) return undefined;
-    if (typeof socket !== "string") throw new Error("Invalid core selection.");
-    assertSocketPath(socket, "The saved core selection");
-    return socket;
+    const row = database.prepare("SELECT socket FROM core_selection WHERE singleton = 1").get();
+    if (row === undefined) return undefined;
+    const parsed = coreSelectionRowSchema.safeParse(row);
+    if (!parsed.success) throw new Error("Invalid core selection.");
+    return assertSocketPath(parsed.data.socket, "The saved core selection");
   } finally {
     database.close();
   }
@@ -73,8 +76,7 @@ export function loadCoreSelection(directory: string): string | undefined {
 export async function resolveCoreSource(directory: string): Promise<CoreSource> {
   const explicit = process.env.HC_SOCKET;
   if (explicit) {
-    assertSocketPath(explicit, "HC_SOCKET");
-    return { kind: "explicit", sockets: [explicit] };
+    return { kind: "explicit", sockets: [assertSocketPath(explicit, "HC_SOCKET")] };
   }
   const selected = loadCoreSelection(directory);
   if (selected) return { kind: "selected", sockets: [selected] };
@@ -97,19 +99,20 @@ export async function reportCores(source: CoreSource, signal?: AbortSignal): Pro
   }
 }
 
-/** 本机扫描到的一个 core：连得上时带 coreId 和终端数。 */
-export type CoreCandidate =
-  | { socket: string; state: "reachable"; coreId: string; terminals: number }
-  | { socket: string; state: "unreachable" };
-
 function countTerminals(directory: unknown): number {
   if (typeof directory !== "object" || directory === null || !("terminals" in directory)) return 0;
   return Array.isArray(directory.terminals) ? directory.terminals.length : 0;
 }
 
-/** 「更改」「换一个 socket」里列出的候选：本机扫描结果，逐个探测是否可达。 */
-export async function listCoreCandidates(signal?: AbortSignal): Promise<CoreCandidate[]> {
-  const sockets = await scanLocalCoreSockets();
+/**
+ * 「更改」「换一个 socket」里列出的候选：本机扫描结果，逐个探测是否可达。调用方刚扫描过时传入
+ * `scanned`（例如 `resolveCoreSource` 给出的 scanned 来源），不再扫第二遍。
+ */
+export async function listCoreCandidates(
+  options: { scanned?: readonly string[]; signal?: AbortSignal } = {},
+): Promise<CoreCandidate[]> {
+  const { signal } = options;
+  const sockets = options.scanned ?? (await scanLocalCoreSockets());
   return Promise.all(
     sockets.map(async (socket): Promise<CoreCandidate> => {
       try {

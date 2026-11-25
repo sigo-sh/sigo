@@ -1,14 +1,13 @@
-import { isAbsolute } from "node:path";
-
 import {
+  coreSocketPathSchema,
   listCoreCandidates,
   reportCores,
   resolveCoreSource,
   saveCoreSelection,
   type CoreCandidate,
   type CoreReport,
+  type CoreSource,
 } from "@sigo/environment/server";
-import { z } from "zod";
 
 // 桌面的 core 选择：「首次启动」页的「更改」和「连不上 core」页的「换一个 socket」都经这里。
 // 选择写进状态目录，工作台和托管的 Companion 用同一个来源（HC_SOCKET → 保存的选择 → 本机扫描）。
@@ -19,25 +18,28 @@ export interface DesktopCoreState {
   candidates: CoreCandidate[];
 }
 
-/** 渲染进程送来的 socket：外部输入，先收窄成绝对路径。 */
-const selectedSocketSchema = z.string().min(1).max(4096).refine(isAbsolute);
+/** 来源本身就是本机扫描时，候选直接用这次扫描的结果，不再扫第二遍。 */
+function scannedBy(source: CoreSource): { scanned?: readonly string[] } {
+  return source.kind === "scanned" ? { scanned: source.sockets } : {};
+}
 
 export type CoreSelectOutcome = "selected" | "explicit" | "not_found";
 
 export class CoreChoice {
   readonly #stateDirectory: string;
-  readonly #onSelect: () => Promise<void>;
+  readonly #onSelect: () => void;
 
-  /** `onSelect` 在选择写入后调用：让工作台和托管的 Companion 一起切到新 core。 */
-  constructor(stateDirectory: string, onSelect: () => Promise<void>) {
+  /** `onSelect` 在选择写入后调用：通知托管的 Companion 下次连接重新取来源，并重新载入工作台。 */
+  constructor(stateDirectory: string, onSelect: () => void) {
     this.#stateDirectory = stateDirectory;
     this.#onSelect = onSelect;
   }
 
   async state(): Promise<DesktopCoreState> {
+    const source = await resolveCoreSource(this.#stateDirectory);
     const [current, candidates] = await Promise.all([
-      resolveCoreSource(this.#stateDirectory).then((source) => reportCores(source)),
-      listCoreCandidates(),
+      reportCores(source),
+      listCoreCandidates(scannedBy(source)),
     ]);
     return { current, candidates };
   }
@@ -47,14 +49,15 @@ export class CoreChoice {
    * 选中的 core 此刻连不上也照样保存，由「连不上 core」页提示并允许再改选。
    */
   async select(input: unknown): Promise<CoreSelectOutcome> {
-    const socket = selectedSocketSchema.safeParse(input);
+    // 渲染进程送来的 socket 是外部输入，先收窄成绝对路径。
+    const socket = coreSocketPathSchema.safeParse(input);
     if (!socket.success) throw new Error("Invalid core socket.");
     const source = await resolveCoreSource(this.#stateDirectory);
     if (source.kind === "explicit") return "explicit";
-    const candidates = await listCoreCandidates();
+    const candidates = await listCoreCandidates(scannedBy(source));
     if (!candidates.some((candidate) => candidate.socket === socket.data)) return "not_found";
     saveCoreSelection(this.#stateDirectory, socket.data);
-    await this.#onSelect();
+    this.#onSelect();
     return "selected";
   }
 }

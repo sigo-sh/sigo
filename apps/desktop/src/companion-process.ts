@@ -66,6 +66,7 @@ process.parentPort.on("message", ({ data }: { data: unknown }) => {
   const message = hostMessageSchema.safeParse(data);
   if (!message.success) return;
   if (message.data === "refresh-relay") companion?.refreshRelay();
+  else if (message.data === "switch-core") companion?.switchCore();
   else if (message.data === "stop")
     void (companion?.stop() ?? Promise.resolve()).then(() => {
       process.exit(0);

@@ -84,6 +84,19 @@ test("开机启动默认随账号：登录后开启、退出登录后关闭；�
   await expect.poll(() => openAtLogin(electron)).toBe(true);
   await signOut(window);
   expect(await openAtLogin(electron)).toBe(true);
+
+  // 渲染进程送来非布尔值：主进程回一个稳定的错误，不把校验细节经 IPC 带回，登录项不变。
+  const rejected = await window.evaluate(() =>
+    Reflect.get(window, "desktopWorkbench")
+      .loginItem.set("yes")
+      .then(
+        () => "accepted",
+        (error: unknown) => String(error),
+      ),
+  );
+  expect(rejected).toContain("Invalid login item setting.");
+  expect(rejected).not.toMatch(/expected|invalid_type|ZodError/);
+  expect(await openAtLogin(electron)).toBe(true);
 });
 
 test("开机启动时不打开窗口，只在后台运行 Companion；点 Dock 图标再打开工作台", async () => {

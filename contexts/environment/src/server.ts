@@ -5,16 +5,15 @@ export { runRelayConnector } from "./infrastructure/relay-connector.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
 export { scanLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";
 export {
+  coreSocketPathSchema,
   coreSocketSource,
   listCoreCandidates,
   loadCoreSelection,
   reportCores,
   resolveCoreSource,
   saveCoreSelection,
-  type CoreCandidate,
-  type CoreReport,
-  type CoreSource,
 } from "./infrastructure/core-source.ts";
+export type { CoreCandidate, CoreReport, CoreSource } from "./contract.ts";
 export {
   linkEnvironmentToAccount,
   loginEnvironment,
