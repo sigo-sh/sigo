@@ -20,10 +20,14 @@ export const layoutViewSchema = layoutSnapshotSchema.extend({
 });
 export type LayoutView = z.infer<typeof layoutViewSchema>;
 
-/** 一台电脑上一个 core 的布局查询；侧栏按电脑汇总多个 core、多台电脑时用 useQueries 共用同一份缓存。 */
+/**
+ * 一台电脑上一个 core 的布局查询；侧栏按电脑汇总多个 core、多台电脑时用 useQueries 共用同一份缓存。
+ * 还没选出电脑或 core（弹窗没有落点）时不请求，免得每 3 秒拿空 coreId 打一次环境。
+ */
 export function layoutQuery(environmentId: string, coreId: string) {
   return queryOptions({
     queryKey: ["layout", environmentId, coreId],
+    enabled: Boolean(environmentId && coreId),
     retry: false,
     refetchInterval: 3000,
     queryFn: async ({ signal }) => {

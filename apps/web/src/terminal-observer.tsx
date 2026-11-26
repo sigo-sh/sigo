@@ -525,13 +525,13 @@ export function TerminalObserver({
     >
       {!viewportKey && (
         <>
-          <a href={environmentHref("/")}>All terminals</a>
+          <a href={environmentHref("/")}>全部终端</a>
           <h1 id={headingId}>{title}</h1>
           {!desktopWorkbench && !remoteEnvironment && (
             <a
               href={`sigo://observe?link=${encodeURIComponent(new URL(terminalHref(reference), window.location.origin).href)}`}
             >
-              Open in Sigo mobile
+              在 Sigo 手机端打开
             </a>
           )}
           <div className="core flex items-center gap-2">

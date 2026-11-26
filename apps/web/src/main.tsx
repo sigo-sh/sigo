@@ -177,7 +177,7 @@ function App() {
         <div role="status" className="flex items-center gap-3">
           <Skeleton className="h-4 w-48" />
           <span className="sr-only">
-            {desktopWorkbench ? "Discovering local cores…" : "Checking this browser…"}
+            {desktopWorkbench ? "正在查找本机 core…" : "正在核对这个浏览器…"}
           </span>
         </div>
       )}
@@ -191,13 +191,13 @@ function App() {
           <section aria-labelledby="unavailable-heading">
             <CardHeader>
               <CardTitle>
-                <h1 id="unavailable-heading">Environment unavailable</h1>
+                <h1 id="unavailable-heading">连不上这台电脑</h1>
               </CardTitle>
             </CardHeader>
             <CardContent>
               <Alert variant="destructive">
                 <AlertDescription>
-                  Check that the Companion and core are running, then retry.
+                  确认电脑上的 Companion 和 core 正在运行，然后重试。
                 </AlertDescription>
               </Alert>
               <Button
@@ -206,7 +206,7 @@ function App() {
                 disabled={environment.isFetching}
                 onClick={() => void environment.refetch()}
               >
-                Retry
+                重试
               </Button>
             </CardContent>
           </section>
@@ -246,8 +246,8 @@ function App() {
           <section>
             <CardHeader>
               <CardTitle>
-                <a href={environmentHref("/")}>All terminals</a>
-                <h1>Terminal unavailable</h1>
+                <a href={environmentHref("/")}>全部终端</a>
+                <h1>终端不可用</h1>
               </CardTitle>
             </CardHeader>
             <CardContent>

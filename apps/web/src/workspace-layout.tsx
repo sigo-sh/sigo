@@ -16,7 +16,7 @@ import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar, PaneHeading } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
-import { paneAttention, paneEntry } from "./pane-status.ts";
+import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
 import { environmentHref } from "./relay-route.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
@@ -512,7 +512,7 @@ function WorkspacePane({
             <PaneHeading
               status={reported?.group ?? "idle"}
               title={title}
-              agent={reported?.agent ?? null}
+              agent={agentLabel(reported?.agent ?? null)}
               worktree={worktree ?? null}
               condition={
                 exited

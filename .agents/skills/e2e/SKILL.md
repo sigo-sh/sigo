@@ -42,7 +42,7 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 - 未受信设备凭密钥 `POST /api/connect` 返回 401；没有会话的 `/api/terminals`、会话用途的 `/api/challenge` 返回 401。
 - 浏览器第一次打开电脑只申请一次 grant（数 `POST …/grant` 请求），刷新和「重新连接」不再申请。
 - 拿到别人的 AccessSession 但没有设备钥：会话用途请求 403。
-- `Sign out` 后旧会话请求 401，「重新连接」凭设备钥恢复。
+- 「退出这台电脑」后旧会话请求 401，「重新连接」凭设备钥恢复。
 - Companion 本机监听没有页面（`GET /` 404），也没有 `/api/pair`。
 
 参考 `tooling/tests/pairing.spec.ts`、`bootstrap-grant.spec.ts`。
@@ -222,7 +222,7 @@ pnpm check
 - 探针连接失败或一直超时：core 是否 `server start`、`HC_SOCKET` 是否一致、探针是否在 `t7`、前 6 个占位终端是否创建成功。
 - 401 / 403：隧道请求是否带了当前 AccessSession、grant 是否过期或已用、设备是否被撤销、设备签名 purpose 是否匹配。
 - 接管两个都 200：请求没有同时到达，或被路由放行两次；检查 `page.route` 的 `times` 和释放顺序，以及服务端代次比较。
-- canvas 一直为空：`captureScreen` 是否在 `goto` 前安装、canvas 是否真的绘制、页面是否停在「无法打开这台电脑」或「Environment unavailable」。
+- canvas 一直为空：`captureScreen` 是否在 `goto` 前安装、canvas 是否真的绘制、页面是否停在「无法打开这台电脑」或「连不上这台电脑」。
 - `direct-viewer.py` 报「直连 CLI 未收到探针画面」：`hc attach` 地址是否 `t7`、hc 版本是否支持 framed attach、探针是否已启动。
 - 只有真实 core 红、夹具绿：优先怀疑线协议或 PTY 行为变化，不要改夹具来迁就实现。
 - 间歇超时（换着用例挂、单跑能过）：在基线提交上用 `--repeat-each=10 --workers=6` 加压复现。基线也挂就是已有 bug，按 `diagnosing-bugs` 定位，或开票记录复现命令；基线稳定就是本次改动引入的。只有这两步都做了，才能在报告里写「抖动」。先例：SIGO-62 前，多个 spec 轮流超时，根因是 Companion 停止时卡在未回复的 core 请求和中继 WebSocket 的关闭握手上。

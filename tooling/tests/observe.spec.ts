@@ -88,7 +88,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     await expect(retained.getByRole("alert")).toHaveCount(0);
     // AccessSession 按标签页保存：退出这一页不影响同一浏览器另一页的查看。
     await page.getByRole("link", { name: /账号与设备/ }).click();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "退出这台电脑" }).click();
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     core.update("s");
     await expect.poll(retainedScreen).toContain("KEYS[7273]");
@@ -155,9 +155,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     const anonymous = await browser.newPage();
     try {
       await anonymous.goto(pathB.href);
-      await expect(
-        anonymous.getByRole("heading", { name: "Environment unavailable" }),
-      ).toBeVisible();
+      await expect(anonymous.getByRole("heading", { name: "连不上这台电脑" })).toBeVisible();
       await expect(anonymous.locator("canvas")).toHaveCount(0);
       expect((await environmentRequest(target, "/api/observe", {}, null)).status).toBe(401);
     } finally {
@@ -229,7 +227,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[6263]");
     await page.getByRole("link", { name: /账号与设备/ }).click();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "退出这台电脑" }).click();
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     await expect(page.locator("canvas")).toHaveCount(0);
   } finally {
@@ -1037,7 +1035,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     // 已受信设备再次打开：凭设备密钥直接连接，不再申请 grant。
     const terminalUrl = page.url();
     await page.getByRole("link", { name: /账号与设备/ }).click();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "退出这台电脑" }).click();
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     await page.getByRole("button", { name: "重新连接" }).click();
     await expect(page.getByRole("link", { name: "全部终端" })).toBeVisible();
@@ -1058,7 +1056,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       });
     });
     await tampered.goto(remoteHref.href);
-    await expect(tampered.getByRole("heading", { name: "Environment unavailable" })).toBeVisible();
+    await expect(tampered.getByRole("heading", { name: "连不上这台电脑" })).toBeVisible();
     await expect(tampered.locator("canvas")).toHaveCount(0);
 
     // 在新握手上重放旧请求密文，环境应拒绝。
@@ -1073,7 +1071,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
         socket.onMessage(() => server.send(oldRequest));
       });
       await device.goto(remoteHref.href);
-      await expect(device.getByRole("heading", { name: "Environment unavailable" })).toBeVisible();
+      await expect(device.getByRole("heading", { name: "连不上这台电脑" })).toBeVisible();
     } finally {
       await replayed.close();
     }

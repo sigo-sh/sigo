@@ -269,7 +269,7 @@ test("Web：远端电脑失联时保留调暗的最后一帧，「重试」后�
     await expect.poll(screen).toContain("KEYS[61]");
     await expect(viewport).toHaveAttribute("data-lost", "true");
     await expect(page.getByRole("button", { name: "重新连接终端" })).toHaveCount(0);
-    await expect(page.getByText("Environment unavailable")).toHaveCount(0);
+    await expect(page.getByText("连不上这台电脑")).toHaveCount(0);
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
     await page.screenshot({ path: join(evidence, "computer-lost.png") });
 

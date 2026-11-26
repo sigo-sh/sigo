@@ -3,6 +3,7 @@ import { NO_INBOX_MARK } from "@sigo/terminals/contract";
 import { expect, test } from "vitest";
 
 import {
+  agentLabel,
   agoLabel,
   exitLabel,
   holderName,
@@ -133,4 +134,15 @@ test("接管提示：西文名后空一格；只回显可见的短输入", () =>
   expect(undeliveredKey("\x1b[A")).toBeUndefined();
   expect(undeliveredKey("a very long pasted line")).toBeUndefined();
   expect(undeliveredKey(" ")).toBeUndefined();
+});
+
+test("agent 名：claude-code 显示成 claude，其余原样，没上报为空", () => {
+  // `claude-code` 是真实 Claude Code 经 core 上报的 status.app（hc get 核实）。
+  expect(agentLabel("claude-code")).toBe("claude");
+  expect(agentLabel("codex")).toBe("codex");
+  expect(agentLabel("opencode")).toBe("opencode");
+  expect(agentLabel("my-agent")).toBe("my-agent");
+  expect(agentLabel("constructor")).toBe("constructor");
+  expect(agentLabel("  ")).toBeNull();
+  expect(agentLabel(null)).toBeNull();
 });

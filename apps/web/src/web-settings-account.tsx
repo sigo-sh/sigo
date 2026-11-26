@@ -128,7 +128,7 @@ function ComputerSection() {
           loading={logout.isPending}
           onClick={() => logout.mutate()}
         >
-          Sign out
+          退出这台电脑
         </Button>
       </div>
     );

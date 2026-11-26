@@ -16,6 +16,18 @@ export function waitingEntries(entries: readonly InboxEntry[]): InboxEntry[] {
   return (attention?.rows ?? []).flatMap(({ entry }) => (entry.mark.muted ? [] : [entry]));
 }
 
+const AGENT_LABELS: ReadonlyMap<string, string> = new Map([["claude-code", "claude"]]);
+
+/**
+ * agent 在界面上的名字。core 原样转发 `status.app`：Claude Code 上报的是 `claude-code`，显示成预设里的
+ * `claude`；其余值（codex、opencode 和不认识的）原样显示。窗格副标题和 ⌘K 共用。
+ */
+export function agentLabel(app: string | null): string | null {
+  const name = app?.trim();
+  if (!name) return null;
+  return AGENT_LABELS.get(name) ?? name;
+}
+
 /** 窗格终端在 Inbox 里的条目；没上报过状态的终端没有条目。 */
 export function paneEntry(
   entries: readonly InboxEntry[],

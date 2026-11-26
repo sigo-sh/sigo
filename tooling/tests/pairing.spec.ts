@@ -153,12 +153,12 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     // 另一个没登录账号的浏览器打开同一地址看不到终端。
     const anonymous = await other.newPage();
     await anonymous.goto(linked.remoteHref);
-    await expect(anonymous.getByRole("heading", { name: "Environment unavailable" })).toBeVisible();
+    await expect(anonymous.getByRole("heading", { name: "连不上这台电脑" })).toBeVisible();
     await expect(anonymous.getByRole("link", { name: terminal.name, exact: true })).toHaveCount(0);
 
     // 退出后会话失效；重新连接凭设备钥直接接入，不再申请 grant。
     await page.getByRole("link", { name: /账号与设备/ }).click();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "退出这台电脑" }).click();
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     const challenge = await environmentRequest(
       target,

@@ -1,6 +1,7 @@
 import type { InboxEntry, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 
 import type { ComputerSpace } from "./computer-spaces.ts";
+import { agentLabel } from "./pane-status.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
 
 // ⌘K 命令面板的数据（Main 画板 F3，DeskPalette）：把当前可见电脑上的终端、Space 和动作摊成可搜索的行。
@@ -106,6 +107,7 @@ export function terminalPaletteRows({
         entry.title,
         meta,
         entry.message ?? undefined,
+        agentLabel(entry.agent) ?? undefined,
         entry.agent ?? undefined,
         reference.address,
       ]),

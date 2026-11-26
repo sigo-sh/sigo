@@ -188,7 +188,7 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 | `SIGO_CORE_SOCKETS must be a JSON array of absolute socket paths.`         | 额外 socket 必须是 JSON 数组且为绝对路径，只能指向本次隔离环境。                                                                                               |
 | `Invalid SIGO_PORT.`                                                       | `SIGO_PORT` 不是 0–65535 的整数。验收用 `0` 让系统分配。                                                                                                       |
 | `site.log` 没有 `READY`                                                    | 读日志。常见原因是未 `pnpm build`（缺 Worker 或 Web 构建）、`HC_SOCKET` 未导出、状态目录不可写。                                                               |
-| 页面显示 `Environment unavailable`                                         | core 未运行、Companion 未连上中继，或没登录账号。核对 `READY` 行与「我的电脑」在线状态，恢复后点 `Retry`。                                                     |
+| 页面显示「连不上这台电脑」                                                 | core 未运行、Companion 未连上中继，或没登录账号。核对 `READY` 行与「我的电脑」在线状态，恢复后点「重试」。                                                     |
 | 页面显示「无法打开这台电脑」                                               | 账号里没有这台电脑，或本浏览器已在电脑上被撤销/拒绝。按提示核对；误撤销用 `sigo devices restore <设备>`。                                                      |
 | 终端页显示 `This terminal link is unavailable.`                            | 链接中的 environment/core/terminal 已失效。回目录点 `Refresh terminals`，用 `hc get "$ADDRESS"` 核对地址。                                                     |
 | 显示 `The terminal stream ended.` 或 `Could not open this terminal.`       | 程序结束、core 断开或观察流中断。查 `hc ls --all`、`hc get "$ADDRESS"` 和 Companion 日志；仍在运行则点 `Reconnect viewer`。                                    |
