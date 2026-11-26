@@ -21,6 +21,7 @@ import {
 import type { RepositoryProjection } from "@sigo/environment/contract";
 import type { CoreSession, CoreSessions, RepositoryProjector } from "@sigo/environment/server";
 import {
+  isUnsupportedIntent,
   layoutEditSchema,
   layoutTargetSchema,
   paneTerminals,
@@ -487,6 +488,8 @@ export async function handleWorkbenchApi(
       if (access.authorize(purpose, body)) return reject(response, 403, "invalid_proof");
       const edit = editing ? layoutEditSchema.safeParse(body) : undefined;
       const target = edit ?? layoutTargetSchema.safeParse(body);
+      if (edit && !edit.success && isUnsupportedIntent(body))
+        return reject(response, 400, "unsupported_intent");
       if (!target.success) return reject(response, 400, "invalid_request");
 
       const controller = new AbortController();

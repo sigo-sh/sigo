@@ -27,3 +27,9 @@ DeskNewTerminal 画板要求 Sigo 能请 core 新开一个终端：选电脑、S
 - `create-terminal` intent 进入 layout 的 contract，三端共用；手机端的新建终端可以直接复用，只需要补界面。
 - 新建 worktree 会在仓库旁边产生一个目录。删除 worktree 不在本 ADR 范围内，以后另行决定。worktree 建好后开终端或写布局失败时，目录和分支保留；同一次新建的重试复用它（目录已是同名分支的工作树）。
 - `git worktree add` 是环境唯一会写仓库、会做 checkout 的 git 调用。除 ADR-0009 的覆盖项外，还把仓库自己配置（local / worktree 作用域）的 filter 驱动置空，并关掉子模块递归和自动 gc；用户全局配置的 filter（如 git-lfs）照常生效。
+
+## 协议变更：删除 `create-space` / `create-tab`（SIGO-111，SIGO-97 记录）
+
+- 在 `create-terminal` 之前，新 Space 和新标签靠 `create-space` / `create-tab` 两个 intent 放进一个已有终端。SIGO-111 起新 Space、新标签都经 `create-terminal` 开出新终端再放置，这两个 intent 从 layout contract 删除。这是线上协议变更：旧客户端发来的这两种 intent 环境不再执行。
+- 早期项目不做兼容层，不把旧 intent 映射成 `create-terminal`。环境对不认得的 intent 种类回 `400 unsupported_intent`，和形状不对的 `400 invalid_request` 区分开，旧客户端和排查的人能看出是协议变了，而不是请求坏了。
+- 写布局遇到版本冲突时，`create-terminal` 按最新文档重新放置（放置目标仍在时，有限次重试）；目标已被删、重试用完或写失败才收回刚开的终端。收回用独立的超时，不随已中止的请求一起失败。

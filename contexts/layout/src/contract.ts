@@ -289,6 +289,20 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
 ]);
 export type LayoutIntent = z.infer<typeof layoutIntentSchema>;
 
+/** 环境认得的 intent 种类。 */
+export const layoutIntentKinds: readonly LayoutIntent["kind"][] = layoutIntentSchema.options.map(
+  (option) => option.shape.kind.value,
+);
+
+/**
+ * 请求体里的 intent 种类不认得（例如 SIGO-111 起删掉的 `create-space` / `create-tab`）。环境据此回
+ * `unsupported_intent`，和形状不对的 `invalid_request` 区分开，旧客户端能看出是协议变了（ADR-0008）。
+ */
+export function isUnsupportedIntent(body: unknown): boolean {
+  const kind = z.object({ intent: z.object({ kind: z.string() }) }).safeParse(body);
+  return kind.success && !(layoutIntentKinds as readonly string[]).includes(kind.data.intent.kind);
+}
+
 export const layoutTargetSchema: z.ZodObject<{
   coreId: z.ZodString;
 }> = z.object({ coreId: id });
