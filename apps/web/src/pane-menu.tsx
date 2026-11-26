@@ -2,7 +2,7 @@ import { Ellipsis, Maximize2, Minimize2, Type, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { TERMINAL_FONT_SIZE, useAppearance } from "./appearance.ts";
-import { shortcutHint } from "./shortcuts.ts";
+import { shortcutActive, shortcutHint } from "./shortcuts.ts";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -142,7 +142,7 @@ function PaneMenuItems({
           <Item variant="destructive" disabled={close.disabled} onSelect={close.onClose}>
             <X aria-hidden="true" />
             关闭窗格
-            <Shortcut>{shortcutHint("close-pane")}</Shortcut>
+            {shortcutActive("close-pane") && <Shortcut>{shortcutHint("close-pane")}</Shortcut>}
           </Item>
         </>
       )}

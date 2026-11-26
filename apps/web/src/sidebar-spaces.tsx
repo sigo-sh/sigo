@@ -7,6 +7,7 @@ import { useId, useState, type FormEvent } from "react";
 import { computerSpaces } from "./computer-spaces.ts";
 import { layoutQuery, useLayout } from "./layout-api.ts";
 import { environmentHref } from "./relay-route.ts";
+import { paneTerminals } from "./tab-status.ts";
 import {
   Alert,
   AlertDescription,
@@ -23,7 +24,6 @@ import {
   StatusDot,
 } from "./ui/index.ts";
 import { navigate, spaceHref } from "./workbench-route.ts";
-import { paneTerminals } from "./workspace-layout.tsx";
 
 // 侧栏 Spaces 段的一个电脑分组（Main 画板）：组头是在线点、电脑名和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
 // 跨电脑（F6）之前只有本机这一组；目录能读到就说明这台电脑在线。

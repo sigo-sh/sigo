@@ -3,11 +3,14 @@ import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { useInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
+import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import { Alert, AlertDescription, Button, PaneFrame } from "./ui/index.ts";
+import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 
 // 工作台的标签栏和窗格区（Main 画板主区，路线文档线 G）。当前 core 由侧栏选中的 Space 决定；
 // 选中的标签、焦点窗格和展开的窗格是本机视图状态，放在这一层，标签栏、窗格和快捷键共用，不写进布局。
@@ -98,6 +101,7 @@ function CoreWorkspace({
   notices: ReactNode;
 }) {
   const { layout, edit } = useLayout(environmentId, core.coreId);
+  const { inbox } = useInbox();
   // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。
   const [selection, select] = useState<{ spaceId: string; tabId?: string }>({ spaceId: "" });
   const [expandedPane, expand] = useState<string>();
@@ -105,6 +109,8 @@ function CoreWorkspace({
 
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
+  // 没起名时的展示名与侧栏 Spaces 一致：Space N、标签 N。
+  const spaceName = space && (space.name?.trim() || `Space ${spaces.indexOf(space) + 1}`);
   const tab =
     (selection.spaceId === space?.id
       ? space.tabs.find(({ id }) => id === selection.tabId)
@@ -118,13 +124,15 @@ function CoreWorkspace({
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
   const live = core.terminals.filter(({ state }) => state === "live");
 
-  function submit(intent: LayoutIntent) {
+  function submit(intent: LayoutIntent, onApplied?: () => void) {
     if (!layout.data || disabled) return;
     edit.mutate(
       { version: layout.data.version, intent },
       {
         onSuccess: ({ obsolete }) => {
-          if (obsolete || intent.kind !== "split-pane") return;
+          if (obsolete) return;
+          onApplied?.();
+          if (intent.kind !== "split-pane") return;
           focusPane(layoutIds(intent).paneId);
           expand(undefined);
         },
@@ -173,24 +181,39 @@ function CoreWorkspace({
     if (focused && focusedNode?.type === "block") close(focused);
   });
 
-  const tabBar = space && (
-    <nav className="workspace-tabs" aria-label="标签">
-      {space.tabs.map(({ id, name }, index) => (
-        <Button
-          key={id}
-          type="button"
-          variant="ghost"
-          size="small"
-          aria-pressed={id === tab?.id}
-          onClick={() => {
-            select({ spaceId: space.id, tabId: id });
-            expand(undefined);
-          }}
-        >
-          {name || `标签 ${index + 1}`}
-        </Button>
-      ))}
-    </nav>
+  function selectTab(tabId: string) {
+    if (!space) return;
+    select({ spaceId: space.id, tabId });
+    expand(undefined);
+  }
+
+  /** 关掉选中的标签后选它右边的（没有就左边的），和浏览器标签一致。 */
+  function closeTab(tabId: string) {
+    if (!space) return;
+    const index = space.tabs.findIndex(({ id }) => id === tabId);
+    const neighbour = space.tabs[index + 1] ?? space.tabs[index - 1];
+    submit({ kind: "close-tab", spaceId: space.id, tabId }, () => {
+      if (tabId === tab?.id && neighbour) selectTab(neighbour.id);
+    });
+  }
+
+  const tabBar = space && spaceName && (
+    <WorkspaceTabBar
+      space={{ name: spaceName }}
+      tabs={space.tabs.map(({ id, name, root }, index) => ({
+        id,
+        name: name?.trim() || `标签 ${index + 1}`,
+        status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
+      }))}
+      selectedTabId={tab?.id}
+      disabled={disabled}
+      onSelect={selectTab}
+      onRename={({ tabId }, name) =>
+        submit({ kind: "rename", spaceId: space.id, ...(tabId && { tabId }), name })
+      }
+      onClose={closeTab}
+      onMove={(tabId, index) => submit({ kind: "move-tab", spaceId: space.id, tabId, index })}
+    />
   );
   const tools = space && (
     <>
@@ -386,13 +409,6 @@ function findPane(node: LayoutNode, paneId: string): LayoutNode | undefined {
 
 function containsPane(node: LayoutNode, paneId: string): boolean {
   return findPane(node, paneId) !== undefined;
-}
-
-export function paneTerminals(node: LayoutNode): string[] {
-  if (node.type === "row" || node.type === "column")
-    return (node.children ?? []).flatMap(paneTerminals);
-  const terminal = node.type === "block" ? node.content?.terminal : undefined;
-  return terminal ? [terminal] : [];
 }
 
 function LayoutTree({

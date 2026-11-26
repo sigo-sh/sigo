@@ -118,6 +118,14 @@ function applyIntent(document: LayoutDocument, intent: LayoutIntent): LayoutDocu
 
   const space = document.spaces.find(({ id }) => id === intent.spaceId);
   if (!space) return undefined;
+  const withSpace = (next: LayoutDocument["spaces"][number] | undefined): LayoutDocument => ({
+    ...document,
+    spaces: document.spaces.flatMap((item) => (item === space ? (next ? [next] : []) : [item])),
+  });
+  if (intent.kind === "rename" && intent.tabId === undefined) {
+    if (space.name === intent.name) return document;
+    return withSpace({ ...space, name: intent.name });
+  }
   if (intent.kind === "create-tab") {
     const { tabId, paneId } = layoutIds(intent);
     if (space.tabs.some(({ id }) => id === tabId)) return document;
@@ -132,16 +140,29 @@ function applyIntent(document: LayoutDocument, intent: LayoutIntent): LayoutDocu
 
   const tab = space.tabs.find(({ id }) => id === intent.tabId);
   if (!tab) return undefined;
+  // 和关闭最后一个窗格一致：Space 的最后一个标签关掉后，Space 一并去掉。
+  if (intent.kind === "close-tab") {
+    const tabs = space.tabs.filter((item) => item !== tab);
+    return withSpace(tabs.length ? { ...space, tabs } : undefined);
+  }
+  if (intent.kind === "rename") {
+    if (tab.name === intent.name) return document;
+    return withSpace({
+      ...space,
+      tabs: space.tabs.map((item) => (item === tab ? { ...tab, name: intent.name } : item)),
+    });
+  }
+  if (intent.kind === "move-tab") {
+    const from = space.tabs.indexOf(tab);
+    const to = Math.min(intent.index, space.tabs.length - 1);
+    if (from === to) return document;
+    return withSpace({ ...space, tabs: space.tabs.toSpliced(from, 1).toSpliced(to, 0, tab) });
+  }
   if (ids && hasPane(tab.root, ids.paneId)) return document;
   const root = editPane(tab.root, intent);
   if (root === undefined) return undefined;
   const tabs = space.tabs.flatMap((item) =>
     item === tab ? (root ? [{ ...tab, root }] : []) : [item],
   );
-  return {
-    ...document,
-    spaces: document.spaces.flatMap((item) =>
-      item === space ? (tabs.length ? [{ ...space, tabs }] : []) : [item],
-    ),
-  };
+  return withSpace(tabs.length ? { ...space, tabs } : undefined);
 }

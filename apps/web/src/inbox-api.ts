@@ -6,7 +6,7 @@ import {
   type InboxMarkAction,
   type TerminalInbox,
 } from "@sigo/terminals/contract";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 import { api, workbenchProof } from "./environment-api.ts";
 
@@ -74,18 +74,44 @@ export interface InboxState {
   disconnected: boolean;
 }
 
-export function useInbox(): InboxState {
-  const [state, setState] = useState<InboxState>({ inbox: undefined, disconnected: false });
-  useEffect(() => {
+// 侧栏 Inbox 和标签栏状态点共用一条订阅：第一个使用者挂上时开始跟流，最后一个卸下时停掉并清空。
+const EMPTY_INBOX: InboxState = { inbox: undefined, disconnected: false };
+let inboxState = EMPTY_INBOX;
+const inboxListeners = new Set<() => void>();
+let inboxController: AbortController | undefined;
+
+function setInboxState(next: InboxState | ((current: InboxState) => InboxState)) {
+  inboxState = typeof next === "function" ? next(inboxState) : next;
+  for (const listener of inboxListeners) listener();
+}
+
+function subscribeInbox(listener: () => void) {
+  inboxListeners.add(listener);
+  if (!inboxController) {
     const controller = new AbortController();
+    inboxController = controller;
     void followInbox(
       controller.signal,
-      (inbox) => setState({ inbox, disconnected: false }),
-      () => setState((current) => ({ ...current, disconnected: true })),
+      (inbox) => {
+        if (!controller.signal.aborted) setInboxState({ inbox, disconnected: false });
+      },
+      () => {
+        if (!controller.signal.aborted)
+          setInboxState((current) => ({ ...current, disconnected: true }));
+      },
     );
-    return () => controller.abort();
-  }, []);
-  return state;
+  }
+  return () => {
+    inboxListeners.delete(listener);
+    if (inboxListeners.size || !inboxController) return;
+    inboxController.abort();
+    inboxController = undefined;
+    inboxState = EMPTY_INBOX;
+  };
+}
+
+export function useInbox(): InboxState {
+  return useSyncExternalStore(subscribeInbox, () => inboxState);
 }
 
 /**

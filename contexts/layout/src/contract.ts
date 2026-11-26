@@ -122,42 +122,65 @@ const creationId = z.uuid();
 const terminal = id;
 const tabTarget = { spaceId: id, tabId: id };
 const paneTarget = { ...tabTarget, paneId: id };
-export const layoutIntentSchema: z.ZodDiscriminatedUnion<
+type CreateSpaceIntentSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"create-space">;
+  id: z.ZodUUID;
+  name: z.ZodString;
+  terminal: z.ZodString;
+}>;
+type CreateTabIntentSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"create-tab">;
+  id: z.ZodUUID;
+  spaceId: z.ZodString;
+  name: z.ZodString;
+  terminal: z.ZodString;
+}>;
+type SplitPaneIntentSchema = z.ZodObject<{
+  id: z.ZodUUID;
+  terminal: z.ZodString;
+  direction: z.ZodEnum<{ right: "right"; down: "down" }>;
+  paneId: z.ZodString;
+  spaceId: z.ZodString;
+  tabId: z.ZodString;
+  kind: z.ZodLiteral<"split-pane">;
+}>;
+type ClosePaneIntentSchema = z.ZodObject<{
+  paneId: z.ZodString;
+  spaceId: z.ZodString;
+  tabId: z.ZodString;
+  kind: z.ZodLiteral<"close-pane">;
+}>;
+type CloseTabIntentSchema = z.ZodObject<{
+  spaceId: z.ZodString;
+  tabId: z.ZodString;
+  kind: z.ZodLiteral<"close-tab">;
+}>;
+type RenameIntentSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"rename">;
+  spaceId: z.ZodString;
+  tabId: z.ZodOptional<z.ZodString>;
+  name: z.ZodString;
+}>;
+type MoveTabIntentSchema = z.ZodObject<{
+  spaceId: z.ZodString;
+  tabId: z.ZodString;
+  kind: z.ZodLiteral<"move-tab">;
+  index: z.ZodNumber;
+}>;
+type LayoutIntentSchema = z.ZodDiscriminatedUnion<
   [
-    z.ZodObject<{
-      kind: z.ZodLiteral<"create-space">;
-      id: z.ZodUUID;
-      name: z.ZodString;
-      terminal: z.ZodString;
-    }>,
-    z.ZodObject<{
-      kind: z.ZodLiteral<"create-tab">;
-      id: z.ZodUUID;
-      spaceId: z.ZodString;
-      name: z.ZodString;
-      terminal: z.ZodString;
-    }>,
-    z.ZodObject<{
-      id: z.ZodUUID;
-      terminal: z.ZodString;
-      direction: z.ZodEnum<{
-        right: "right";
-        down: "down";
-      }>;
-      paneId: z.ZodString;
-      spaceId: z.ZodString;
-      tabId: z.ZodString;
-      kind: z.ZodLiteral<"split-pane">;
-    }>,
-    z.ZodObject<{
-      paneId: z.ZodString;
-      spaceId: z.ZodString;
-      tabId: z.ZodString;
-      kind: z.ZodLiteral<"close-pane">;
-    }>,
+    CreateSpaceIntentSchema,
+    CreateTabIntentSchema,
+    SplitPaneIntentSchema,
+    ClosePaneIntentSchema,
+    CloseTabIntentSchema,
+    RenameIntentSchema,
+    MoveTabIntentSchema,
   ],
   "kind"
-> = z.discriminatedUnion("kind", [
+>;
+
+export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("create-space"), id: creationId, name, terminal }),
   z.object({
     kind: z.literal("create-tab"),
@@ -174,6 +197,11 @@ export const layoutIntentSchema: z.ZodDiscriminatedUnion<
     direction: z.enum(["right", "down"]),
   }),
   z.object({ kind: z.literal("close-pane"), ...paneTarget }),
+  z.object({ kind: z.literal("close-tab"), ...tabTarget }),
+  // 重命名 Space（不带 tabId）或其中的标签（带 tabId），两者共用一个 intent。
+  z.object({ kind: z.literal("rename"), spaceId: id, tabId: id.optional(), name }),
+  // 把标签挪到同一 Space 里的第 index 位（从 0 起，超出时放到最后）。
+  z.object({ kind: z.literal("move-tab"), ...tabTarget, index: z.number().int().nonnegative() }),
 ]);
 export type LayoutIntent = z.infer<typeof layoutIntentSchema>;
 
@@ -183,42 +211,7 @@ export const layoutTargetSchema: z.ZodObject<{
 export const layoutEditSchema: z.ZodObject<{
   coreId: z.ZodString;
   version: z.ZodNumber;
-  intent: z.ZodDiscriminatedUnion<
-    [
-      z.ZodObject<{
-        kind: z.ZodLiteral<"create-space">;
-        id: z.ZodUUID;
-        name: z.ZodString;
-        terminal: z.ZodString;
-      }>,
-      z.ZodObject<{
-        kind: z.ZodLiteral<"create-tab">;
-        id: z.ZodUUID;
-        spaceId: z.ZodString;
-        name: z.ZodString;
-        terminal: z.ZodString;
-      }>,
-      z.ZodObject<{
-        id: z.ZodUUID;
-        terminal: z.ZodString;
-        direction: z.ZodEnum<{
-          right: "right";
-          down: "down";
-        }>;
-        paneId: z.ZodString;
-        spaceId: z.ZodString;
-        tabId: z.ZodString;
-        kind: z.ZodLiteral<"split-pane">;
-      }>,
-      z.ZodObject<{
-        paneId: z.ZodString;
-        spaceId: z.ZodString;
-        tabId: z.ZodString;
-        kind: z.ZodLiteral<"close-pane">;
-      }>,
-    ],
-    "kind"
-  >;
+  intent: LayoutIntentSchema;
 }> = layoutTargetSchema.extend({
   version,
   intent: layoutIntentSchema,

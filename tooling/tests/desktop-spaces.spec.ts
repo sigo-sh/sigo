@@ -182,8 +182,8 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   );
   // 主区换到新 Space：只有一个未命名标签（create-space 不带标签名），不再是 sigo 的「Main」。
   const tabBar = window.getByRole("region", { name: "标签栏" });
-  await expect(tabBar.getByRole("button", { name: "标签 1", pressed: true })).toBeVisible();
-  await expect(tabBar.getByRole("button", { name: "Main" })).toHaveCount(0);
+  await expect(tabBar.getByRole("tab", { name: "标签 1", selected: true })).toBeVisible();
+  await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveCount(0);
   console.log("桌面新建写入 core-b", { version: layoutB.version, space: desktopSpace?.id });
 
   // Web：登录后经中继打开这台电脑，侧栏是同一组件，再验一遍分组、同名附 core 名和 `+`。

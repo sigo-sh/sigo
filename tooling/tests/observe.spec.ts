@@ -738,8 +738,8 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     if (!left || !right) throw new Error("Both desktop panes should be visible.");
     expect(right.x).toBeGreaterThan(left.x);
 
-    await expect(phone.getByRole("button", { name: "Review" })).toHaveAttribute(
-      "aria-pressed",
+    await expect(phone.getByRole("tab", { name: "Review" })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
     await paneMenu(panes(phone).first(), "展开窗格");
@@ -826,6 +826,44 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     await expect(phone.getByText("布局已在别的设备上改动", { exact: false })).toBeVisible();
     await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(4);
+
+    // G2 标签操作写回布局，另一台设备随之看到：电脑双击改名、拖动排序，手机经右键菜单关闭。
+    const current = (await layoutRpc(core.socketPath, "doc.get")).result;
+    const notes = {
+      id: "tb-notes",
+      name: "Notes",
+      root: { type: "row", id: "tb-notes", children: [{ ...stalePane, id: "p-notes" }] },
+    };
+    current.value.spaces[0].tabs.push(notes);
+    expect(
+      (await layoutRpc(core.socketPath, "doc.set", { version: 4, value: current.value })).result,
+    ).toEqual({ version: 5 });
+    const tabsOf = (device: Page) => device.getByRole("tablist", { name: "标签" }).getByRole("tab");
+    for (const device of [page, phone])
+      await expect(tabsOf(device)).toHaveText(["Review", "Notes"], { timeout: 10_000 });
+    await expect(page.locator('[data-slot="space-breadcrumb"]')).toHaveText("EEngineering/");
+    await expect(tabsOf(page).first()).toHaveAttribute("data-status", "idle");
+    await tabsOf(page).filter({ hasText: "Review" }).dblclick();
+    await page.getByLabel("标签名称").fill("评审");
+    await page.getByLabel("标签名称").press("Enter");
+    await expect(tabsOf(phone)).toHaveText(["评审", "Notes"], { timeout: 10_000 });
+    await tabsOf(page)
+      .filter({ hasText: "Notes" })
+      .dragTo(tabsOf(page).filter({ hasText: "评审" }));
+    await expect(tabsOf(phone)).toHaveText(["Notes", "评审"], { timeout: 10_000 });
+    await tabsOf(phone).filter({ hasText: "评审" }).click({ button: "right" });
+    await phone.getByRole("menuitem", { name: "关闭标签" }).click();
+    await expect(tabsOf(page)).toHaveText(["Notes"], { timeout: 10_000 });
+    const afterTabs = (await layoutRpc(core.socketPath, "doc.get")).result;
+    expect(afterTabs.version).toBe(8);
+    expect(afterTabs.value.spaces[0].tabs.map(({ id }: { id: string }) => id)).toEqual([
+      "tb-notes",
+    ]);
+    expect(afterTabs.value.futureLayout).toEqual(value.futureLayout);
+    // Web 上关窗格的 ⌘W 留给浏览器：窗格菜单里不写这个键位。
+    await panes(page).first().getByRole("button", { name: "窗格菜单" }).click();
+    await expect(page.getByRole("menuitem", { name: "关闭窗格" })).toHaveText("关闭窗格");
+    await page.keyboard.press("Escape");
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {
     await phone.close();

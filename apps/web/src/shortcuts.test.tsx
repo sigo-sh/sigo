@@ -81,6 +81,20 @@ describe("统一键位层（Web）", () => {
     expect(reached).toHaveBeenCalledTimes(1);
   });
 
+  test("Web 的关闭窗格组合留给浏览器，关窗格和标签只走菜单与中键", () => {
+    const onClose = vi.fn();
+    function ClosePane() {
+      useShortcut("close-pane", onClose);
+      return <textarea aria-label="终端输入" />;
+    }
+    const { getByLabelText } = render(<ClosePane />);
+    const terminal = getByLabelText("终端输入");
+    expect(
+      fireEvent.keyDown(terminal, { key: "W", code: "KeyW", ctrlKey: true, shiftKey: true }),
+    ).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   test("组件卸载后处理器随之移除", () => {
     const onNext = vi.fn();
     const { unmount } = render(<NextAttention onNext={onNext} />);

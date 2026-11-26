@@ -15,6 +15,14 @@ import { desktopWorkbench } from "./desktop-workbench.ts";
 
 export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
+/** Web 上不接、照常交给浏览器的快捷键。 */
+const BROWSER_RESERVED: ReadonlySet<ShortcutId> = new Set(["settings", "close-pane"]);
+
+/** 这个快捷键在当前端是否生效（Web 上浏览器保留的键不生效，菜单里也不写键位）。 */
+export function shortcutActive(id: ShortcutId): boolean {
+  return Boolean(desktopWorkbench) || !BROWSER_RESERVED.has(id);
+}
+
 const handlers = new Map<ShortcutId, () => void>();
 
 function dispatch(id: ShortcutId) {
@@ -25,7 +33,8 @@ function onKeyDown(event: KeyboardEvent) {
   const id = matchShortcut(event, isApple);
   if (!id) return;
   // Web 只有齿轮入口设置；⌘, 留给浏览器（Web 没有「通用」设置，桌面才接这个键）。
-  if (id === "settings" && !desktopWorkbench) return;
+  // ⌘W 也留给浏览器关页面（页面拦不住，拦下也会和用户预期冲突）；Web 上关窗格、关标签走菜单和中键。
+  if (!shortcutActive(id)) return;
   event.preventDefault();
   event.stopPropagation();
   dispatch(id);

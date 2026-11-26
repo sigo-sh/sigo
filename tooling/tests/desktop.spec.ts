@@ -308,10 +308,10 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const paneFrames = page.locator('[data-slot="pane-frame"]');
     expect(await box(paneFrames.first())).toEqual(panesBox);
 
-    const tabs = page.getByRole("navigation", { name: "标签" });
-    await tabs.getByRole("button", { name: "Second tab" }).press("Enter");
-    await expect(tabs.getByRole("button", { name: "Second tab" })).toHaveAttribute(
-      "aria-pressed",
+    const tabs = page.getByRole("tablist", { name: "标签" });
+    await tabs.getByRole("tab", { name: "Second tab" }).press("Enter");
+    await expect(tabs.getByRole("tab", { name: "Second tab" })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
     // ⌘D 拆分焦点窗格（主进程截获）；新窗格放这个标签里还没显示的终端，并取得焦点。
@@ -371,7 +371,48 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     expect(
       JSON.parse(run("ls", "--json")).terminals.map(({ name }: { name: string }) => name),
     ).toContain("other-terminal");
-    await tabs.getByRole("button", { name: "Main" }).press("Enter");
+    await tabs.getByRole("tab", { name: "Main" }).press("Enter");
+    await expect(outputs).toHaveCount(1);
+
+    // G2 标签栏：面包屑是 Space 首字母方块和名字，标签带状态点（探针终端没有 agent 上报，为空闲）。
+    const tabBar = page.getByRole("region", { name: "标签栏" });
+    await expect(tabBar.locator('[data-slot="space-breadcrumb"]')).toHaveText("EEngineering/");
+    await expect(tabs.getByRole("tab", { name: "Main" })).toHaveAttribute("data-status", "idle");
+    await expect(
+      tabs.getByRole("tab", { name: "Main" }).locator('[data-slot="status-dot"]'),
+    ).toHaveAttribute("data-tone", "idle");
+    await expect(tabBar.getByRole("button", { name: "新建标签" })).toBeDisabled();
+    // ⌘⇧D 向下拆分焦点窗格（主进程截获），新窗格在下方；⌘W 再关掉它。
+    await nativeKey(app, "D", ["meta", "shift"]);
+    await expect(outputs).toHaveCount(2);
+    const [upper, lower] = [await box(paneFrames.first()), await box(paneFrames.last())];
+    expect(lower.y).toBeGreaterThan(upper.y);
+    expect(upper.width).toBe(panesBox.width);
+    await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
+    await nativeKey(app, "W", ["meta"]);
+    await expect(outputs).toHaveCount(1);
+    // 双击重命名、拖动排序、中键关闭，逐个写回 core 的布局。
+    const tabNames = async () =>
+      (await layoutRpc(coreSocket, "doc.get")).result.value.spaces[0].tabs.map(
+        ({ name }: { name: string }) => name,
+      );
+    await tabs.getByRole("tab", { name: "Main" }).dblclick();
+    await tabBar.getByLabel("标签名称").fill("主线");
+    await tabBar.getByLabel("标签名称").press("Enter");
+    await expect(tabs.getByRole("tab", { name: "主线" })).toHaveAttribute("aria-selected", "true");
+    await expect.poll(tabNames).toEqual(["主线", "Second tab"]);
+    await tabs
+      .getByRole("tab", { name: "Second tab" })
+      .dragTo(tabs.getByRole("tab", { name: "主线" }));
+    await expect.poll(tabNames).toEqual(["Second tab", "主线"]);
+    await expect(tabs.getByRole("tab")).toHaveText(["Second tab", "主线"]);
+    await tabs.getByRole("tab", { name: "主线" }).click({ button: "middle" });
+    await expect.poll(tabNames).toEqual(["Second tab"]);
+    // 关掉的是选中的标签：改选它旁边的标签。
+    await expect(tabs.getByRole("tab", { name: "Second tab" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(outputs).toHaveCount(1);
 
     // 直接在窗格的终端里输入，探针核对到达程序的字节。
@@ -454,7 +495,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       app = await launch();
     }
     page = await app.firstWindow({ timeout: 10_000 });
-    await expect(page.getByRole("button", { name: "Second tab" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Second tab" })).toBeVisible();
     // 设置页「通用」里能改本机 core（工作台不再放 core 卡片）。
     await page.goto(new URL("/?view=general", page.url()).href);
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(

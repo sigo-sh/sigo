@@ -170,16 +170,6 @@ caption {
   margin: 0;
   padding: 24px;
 }
-.workspace-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  overflow-x: auto;
-}
-.workspace-tabs [aria-pressed="true"] {
-  background: var(--selected);
-}
 /* 窗格平铺无间隙，分隔线由 PaneFrame 的发丝描边给出；布局树撑满窗格区。 */
 .workspace-tree {
   flex: 1 1 0;
@@ -319,11 +309,6 @@ aside[data-layout="settings"] a {
   padding: 0 10px 0 8px;
   border-bottom: 1px solid var(--hair);
   font-size: 13px;
-}
-.workbench-tabs nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 .workbench-tabs-fill {
   flex: 1;
