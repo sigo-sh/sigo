@@ -46,7 +46,7 @@ interface ButtonProps {
 const VARIANT_BG = {
   accent: "bg-accent",
   primary: "bg-primary",
-  secondary: "bg-fill-2",
+  secondary: "bg-key",
   outline: "bg-transparent border border-border",
   ghost: "bg-transparent",
   link: "bg-transparent",

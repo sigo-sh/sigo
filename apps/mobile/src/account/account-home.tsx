@@ -53,7 +53,7 @@ export function AccountHome({
   if (state.kind === "loading") return <LoadingPanel label="正在读取账号" />;
   if (state.kind === "unavailable")
     return (
-      <FormScrollView contentContainerClassName="p-4 gap-3">
+      <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4 gap-3">
         <Callout
           tone="destructive"
           alert

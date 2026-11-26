@@ -51,7 +51,10 @@ export function WaitingForApproval({
 }) {
   return (
     <View className="flex-1" testID="waiting-approval">
-      <FormScrollView contentContainerClassName="px-4 pt-6 pb-6 gap-5">
+      <FormScrollView
+        className="bg-grouped-background"
+        contentContainerClassName="px-4 pt-6 pb-6 gap-5"
+      >
         <IconHero
           icon="shield-checkmark-outline"
           tone="warning"

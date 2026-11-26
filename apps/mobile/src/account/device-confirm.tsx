@@ -73,7 +73,11 @@ export function DeviceConfirmScreen({
 
   if (step.kind === "done")
     return (
-      <FormScrollView contentContainerClassName="p-6 gap-8" testID="device-confirm-done">
+      <FormScrollView
+        className="bg-grouped-background"
+        contentContainerClassName="p-6 gap-8"
+        testID="device-confirm-done"
+      >
         <IconHero
           icon={step.approved ? "checkmark-circle-outline" : "close-circle-outline"}
           tone={step.approved ? "success" : "neutral"}
@@ -92,7 +96,11 @@ export function DeviceConfirmScreen({
 
   if (step.kind === "confirm")
     return (
-      <FormScrollView contentContainerClassName="p-4 gap-6" testID="device-confirm">
+      <FormScrollView
+        className="bg-grouped-background"
+        contentContainerClassName="p-4 gap-6"
+        testID="device-confirm"
+      >
         <IconHero icon="laptop-outline" tone="info" size="lg" title="确认登录这台电脑">
           运行 sigo login 的电脑会挂到 {accountName} 的账号上。先核对终端里显示的短码：
         </IconHero>
@@ -140,7 +148,11 @@ export function DeviceConfirmScreen({
     if (code && !busy) run("review", review(service, code));
   }
   return (
-    <FormScrollView contentContainerClassName="p-4 gap-6" testID="device-code-entry">
+    <FormScrollView
+      className="bg-grouped-background"
+      contentContainerClassName="p-4 gap-6"
+      testID="device-code-entry"
+    >
       <IconHero icon="terminal-outline" tone="info" size="lg" title="确认电脑登录">
         在电脑上运行 sigo login，输入终端里显示的短码。
       </IconHero>

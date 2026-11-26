@@ -68,7 +68,9 @@ export function HomeTabs({
             showInSpaces={showInSpaces}
           />
         </View>
+        {/* Spaces 是设置式分组页：标签栏让出的底部也铺 grouped-background，不露出白底。 */}
         <View
+          className="bg-grouped-background"
           style={
             tab === "spaces"
               ? [styles.root, { paddingBottom: HOME_TAB_BAR_CLEARANCE }]

@@ -86,7 +86,7 @@ export function WelcomeScreen({
   const apple = Platform.OS === "ios" && providers.includes("apple") && isOfficial(service);
   const browserProviders = providers.filter((provider) => provider !== "apple");
   return (
-    <FormScrollView contentContainerClassName="p-6 gap-10">
+    <FormScrollView className="bg-grouped-background" contentContainerClassName="p-6 gap-10">
       <View style={styles.hero}>
         <Text accessibilityRole="header" className="text-display font-bold text-foreground">
           离开电脑，{"\n"}也能接着干活

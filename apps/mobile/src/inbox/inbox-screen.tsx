@@ -19,6 +19,7 @@ import {
   effectiveFilter,
   type ComputerFilter,
   type DegradedComputer,
+  isOffline,
 } from "./inbox-view.ts";
 import { QuickReply } from "./quick-reply.tsx";
 
@@ -197,6 +198,22 @@ export function InboxScreen({
               itemClassName="h-[52px] w-full rounded-card"
             />
           )}
+          {/* IOSStateOffline：离线电脑顶部一张「连不上」卡片，条目保留为失联前的状态。 */}
+          {inboxes
+            .filter(
+              (inbox) =>
+                isOffline(inbox) &&
+                !view.degraded.some(({ computer }) => computer.id === inbox.computer.id),
+            )
+            .map(({ computer }) => (
+              <ComputerUnreachable
+                key={computer.id}
+                name={computer.name}
+                reason="那台机器上的 agent 照常运行，恢复后这里自动更新。"
+                onRetry={() => onRetry(computer.id)}
+                testID={`inbox-offline-${computer.id}`}
+              />
+            ))}
           {view.refused.map(({ computer, reason }) => (
             <ComputerUnreachable
               key={computer.id}
