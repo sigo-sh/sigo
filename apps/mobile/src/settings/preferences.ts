@@ -60,12 +60,22 @@ export async function loadPreferences(): Promise<Preferences> {
   return current;
 }
 
-/** 改一项偏好：先改内存（界面立即反映），再写存储。 */
+/** 改一项偏好：先改内存（界面立即反映），再写存储；写失败时内存回到原值并继续抛出。 */
 export async function setPreference(key: keyof Preferences, value: boolean): Promise<void> {
   await loadPreferences();
+  const previous = current[key];
   current = { ...current, [key]: value };
   notify();
-  await setItemAsync(PREFERENCE_KEYS[key], value ? "1" : "0");
+  try {
+    await setItemAsync(PREFERENCE_KEYS[key], value ? "1" : "0");
+  } catch (error) {
+    // 只回滚这一项、且仅当期间没有再被改过，免得盖掉后来的改动。
+    if (current[key] === value) {
+      current = { ...current, [key]: previous };
+      notify();
+    }
+    throw error;
+  }
 }
 
 function subscribe(listener: () => void) {

@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const stored = new Map<string, string>();
+let failWrites = false;
 vi.mock("expo-secure-store", () => ({
   getItemAsync: vi.fn(async (key: string) => stored.get(key) ?? null),
-  setItemAsync: vi.fn(async (key: string, value: string) => void stored.set(key, value)),
+  setItemAsync: vi.fn(async (key: string, value: string) => {
+    if (failWrites) throw new Error("keychain unavailable");
+    stored.set(key, value);
+  }),
 }));
 
 beforeEach(() => {
   stored.clear();
+  failWrites = false;
   vi.resetModules();
 });
 
@@ -38,5 +43,14 @@ describe("设置页的本机偏好", () => {
     vi.resetModules();
     const next = await import("./preferences.ts");
     expect((await next.loadPreferences()).doneOnlyWhenAway).toBe(false);
+  });
+
+  it("写存储失败时内存回到原值，并把错误抛给调用方", async () => {
+    const { loadPreferences, setPreference } = await import("./preferences.ts");
+    expect((await loadPreferences()).confirmTakeover).toBe(false);
+    failWrites = true;
+    await expect(setPreference("confirmTakeover", true)).rejects.toThrow("keychain unavailable");
+    expect((await loadPreferences()).confirmTakeover).toBe(false);
+    expect(stored.has("sigo.confirm-takeover")).toBe(false);
   });
 });
