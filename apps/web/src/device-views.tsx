@@ -101,29 +101,29 @@ export function DeviceRow({
   return (
     <li
       aria-label={name}
-      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-border"
+      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-hair"
     >
-      <span className="grid size-8 flex-none place-items-center rounded-lg bg-fill-2 text-muted-foreground">
+      <span className="grid size-8 flex-none place-items-center rounded-container bg-fill-2 text-muted-foreground">
         <DeviceIcon kind={device.kind} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
           <span
             id={`device-${device.id}`}
-            className="truncate text-[14px] font-medium text-foreground"
+            className="truncate text-body-lg font-medium text-foreground"
           >
             {name}
           </span>
-          {current && <span className="text-[12px] text-muted-foreground">这个浏览器</span>}
+          {current && <span className="text-body-sm text-muted-foreground">这个浏览器</span>}
         </span>
-        <span className="text-[12px] text-muted-foreground">{meta}</span>
+        <span className="text-body-sm text-muted-foreground">{meta}</span>
       </span>
-      <span className="flex flex-none items-center gap-1.5 text-[12px] text-muted-foreground">
+      <span className="flex flex-none items-center gap-1.5 text-body-sm text-muted-foreground">
         <span
           aria-hidden="true"
           className={cn(
-            "size-[7px] rounded-full",
-            device.online ? "bg-success" : "bg-muted-foreground",
+            "size-1.75 rounded-full",
+            device.online ? "bg-status-done" : "bg-status-idle",
           )}
         />
         {activity}
@@ -159,7 +159,7 @@ export function DeviceList({
 }) {
   return (
     <section aria-labelledby="devices-heading" className="flex flex-col gap-3">
-      <h2 id="devices-heading" className="m-0 text-[15px] font-semibold">
+      <h2 id="devices-heading" className="m-0 text-title font-semibold">
         能访问这台电脑的设备
       </h2>
       {failed && (
@@ -233,9 +233,9 @@ export function NewDeviceBanner({
   return (
     <div
       role="status"
-      className="flex items-center gap-3 bg-primary/10 px-4 py-3 text-[13px] not-first:border-t not-first:border-border"
+      className="flex items-center gap-3 bg-accent-dim px-4 py-3 text-body not-first:border-t not-first:border-hair"
     >
-      <span className="flex-none text-primary">
+      <span className="flex-none text-accent">
         <DeviceIcon kind={device.kind} />
       </span>
       <span className="flex-1">{deviceName(device)} 刚通过你的账号连上这台电脑。</span>

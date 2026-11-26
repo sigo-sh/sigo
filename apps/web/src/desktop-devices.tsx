@@ -17,7 +17,7 @@ export function DesktopDevices() {
   return (
     <section aria-labelledby="local-devices-heading" className="flex flex-col gap-2.5">
       <div className="flex items-center gap-3">
-        <h2 id="local-devices-heading" className="m-0 flex-1 text-[13px] font-semibold">
+        <h2 id="local-devices-heading" className="m-0 flex-1 text-body font-semibold">
           能访问这台电脑的设备
         </h2>
         {account?.kind === "signed_in" && <AddPhoneButton account={account} />}
@@ -29,7 +29,7 @@ export function DesktopDevices() {
           </AlertDescription>
         </Alert>
       )}
-      {devices.isPending && <Skeleton className="h-[62px] w-full" />}
+      {devices.isPending && <Skeleton className="h-15.5 w-full" />}
       {!data && devices.isError && (
         <div className="flex flex-col items-start gap-2">
           <Alert variant="destructive">
@@ -41,7 +41,7 @@ export function DesktopDevices() {
         </div>
       )}
       {data && (
-        <div className="flex flex-col overflow-hidden rounded-container border border-border text-[13px]">
+        <div className="flex flex-col overflow-hidden rounded-container border border-border text-body">
           {unconfirmed.map((device) => (
             <NewDeviceBanner
               key={device.id}
@@ -62,11 +62,11 @@ export function DesktopDevices() {
             />
           ))}
           {data.devices.length === 0 ? (
-            <p className="m-0 px-4 py-3.5 not-first:border-t not-first:border-border">
+            <p className="m-0 px-4 py-3.5 not-first:border-t not-first:border-hair">
               还没有设备能访问这台电脑。登录同一账号的手机或浏览器打开这台电脑后会出现在这里。
             </p>
           ) : (
-            <ul className="m-0 list-none p-0 not-first:border-t not-first:border-border">
+            <ul className="m-0 list-none p-0 not-first:border-t not-first:border-hair">
               {data.devices.map((device) => (
                 <DeviceRow
                   key={device.id}

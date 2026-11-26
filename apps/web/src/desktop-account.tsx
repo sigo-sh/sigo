@@ -25,7 +25,7 @@ export function DesktopAccount() {
 
   if (state.kind === "signed_in")
     return (
-      <section aria-label="账号" className="flex flex-col gap-1 text-[13px]">
+      <section aria-label="账号" className="flex flex-col gap-1 text-body">
         <span className="font-semibold">已登录 {state.account.name}</span>
         <span className={state.link === "linked" ? "text-muted-foreground" : "text-destructive"}>
           {linkText(state)}
@@ -44,7 +44,7 @@ export function DesktopSignIn({
 }) {
   if (state.kind === "signing_in")
     return (
-      <section aria-label="账号" className="flex items-center gap-3 text-[13px]">
+      <section aria-label="账号" className="flex items-center gap-3 text-body">
         <span>在浏览器中完成登录…</span>
         <Button type="button" size="small" onClick={() => void desktopWorkbench?.cancelSignIn()}>
           取消
@@ -55,7 +55,7 @@ export function DesktopSignIn({
   // 没有对应画板：已用 `sigo login` 挂到账号时，说明手机照常能连，登录入口保持不变。
   const { linked } = state;
   return (
-    <section aria-label="账号" className="flex flex-col gap-2 text-[13px]">
+    <section aria-label="账号" className="flex flex-col gap-2 text-body">
       <span className="font-semibold">
         {linked ? "已挂到账号，桌面未登录" : "登录，让手机也能用"}
       </span>

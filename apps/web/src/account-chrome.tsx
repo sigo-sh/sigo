@@ -8,7 +8,7 @@ import { Alert, AlertDescription, Button } from "./ui/index.ts";
 
 export function Brand() {
   return (
-    <span className="flex items-center gap-2.5 text-[14px] font-semibold">
+    <span className="flex items-center gap-2.5 text-body-lg font-semibold">
       <SigoMark />
       Sigo
     </span>
@@ -30,10 +30,10 @@ export function AccountHeader({ service, name }: { service: URL; name: string })
       <header>
         <Brand />
         <span className="flex-1" />
-        <span className="flex items-center gap-2 text-[12px] font-normal text-muted-foreground">
+        <span className="flex items-center gap-2 text-body-sm font-normal text-muted-foreground">
           <span
             aria-hidden="true"
-            className="grid size-6 place-items-center rounded-full bg-fill-2 text-[11px] font-semibold text-foreground"
+            className="grid size-6 place-items-center rounded-full bg-fill-2 text-caption font-semibold text-foreground"
           >
             {name.slice(0, 1).toUpperCase()}
           </span>

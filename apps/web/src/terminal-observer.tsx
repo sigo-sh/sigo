@@ -16,6 +16,7 @@ import {
   type SetStateAction,
 } from "react";
 
+import { resolvedTheme, useResolvedTheme } from "./appearance.ts";
 import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
@@ -40,12 +41,44 @@ import {
 } from "./viewer-commands.ts";
 import { readViewportPreference, saveViewportPreference } from "./viewport-preferences.ts";
 
+/** 终端等宽字体（`--font-mono`，JetBrains Mono）先加载好再量字宽，否则首屏按回退字体算出网格。 */
+async function loadMonoFont() {
+  try {
+    await document.fonts.load(`14px ${terminalFontFamily()}`);
+  } catch {
+    // 字体加载失败时按回退等宽字体显示，不挡终端。
+  }
+}
+
 async function loadGhostty() {
   const [{ Ghostty, Terminal }, { default: wasmUrl }] = await Promise.all([
     import("ghostty-web"),
     import("ghostty-web/ghostty-vt.wasm?url"),
+    loadMonoFont(),
   ]);
   return { Terminal, ghostty: await Ghostty.load(wasmUrl) };
+}
+
+function rootToken(name: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function terminalFontFamily() {
+  return rootToken("--font-mono") || "monospace";
+}
+
+/**
+ * 终端配色取当前主题的 `terminal-*` token。Ghostty 在创建时把前景、背景写进 WASM 终端，
+ * 打开后不能换色，所以主题变了要重建终端（见 TerminalObserver 的主题 effect）。
+ */
+function terminalTheme() {
+  const foreground = rootToken("--terminal-foreground");
+  return {
+    background: rootToken("--terminal-background"),
+    foreground,
+    cursor: foreground,
+    brightBlack: rootToken("--terminal-dim"),
+  };
 }
 
 let ghostty: ReturnType<typeof loadGhostty> | undefined;
@@ -65,6 +98,8 @@ export const terminalControlScope = desktopWorkbench
 type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 interface ViewerConnection extends ViewerCommands {
   terminal?: Terminal;
+  /** 终端创建时的主题；主题变了且没在操作时重连，按新配色重画。 */
+  scheme?: "dark" | "light";
   targetGrid?: TerminalGrid;
   painting?: boolean;
 }
@@ -264,8 +299,10 @@ export function TerminalObserver({
               rows: event.rows,
               disableStdin: true,
               fontSize: currentFontSize(),
-              theme: { background: "#101317", foreground: "#eaedf0" },
+              fontFamily: terminalFontFamily(),
+              theme: terminalTheme(),
             });
+            viewer.scheme = resolvedTheme();
             const focused = document.activeElement;
             opened.open(element);
             viewer.terminal = opened;
@@ -353,6 +390,17 @@ export function TerminalObserver({
     setStatus("connecting");
     setAttempt((value) => value + 1);
   }
+
+  // 终端配色随主题：只读查看时重连，按新配色重画；正在操作时不重连（会丢控制权），
+  // 下次打开再换色。
+  const theme = useResolvedTheme();
+  const repaintForTheme = useEffectEvent(() => {
+    const viewer = connection.current;
+    if (viewer?.terminal && viewer.scheme !== theme && !canWrite(viewer)) retry();
+  });
+  useEffect(() => {
+    repaintForTheme();
+  }, [theme]);
 
   function changeFontSize(size: number) {
     setFontSize(size);

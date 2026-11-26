@@ -45,10 +45,8 @@ function SignInPage({
       </header>
       <main data-layout="sign-in" className="flex w-full flex-1 flex-col gap-7">
         <div className="flex flex-col gap-2 text-center">
-          <h1 className="m-0 text-[22px] leading-7 font-semibold">登录 Sigo</h1>
-          <p className="m-0 text-[14px] leading-[21px]">
-            登录后能看到你账号里的所有电脑，打开终端接着干活。
-          </p>
+          <h1 className="m-0 text-headline font-semibold">登录 Sigo</h1>
+          <p className="m-0 text-body-lg">登录后能看到你账号里的所有电脑，打开终端接着干活。</p>
         </div>
         {accountDeleted && (
           <Alert role="status">
@@ -86,7 +84,7 @@ function SignInPage({
               );
             })}
         </div>
-        <ul className="m-0 flex list-none flex-col gap-2.5 border-t border-border pt-4 pl-0 text-[12px] leading-[18px] text-muted-foreground">
+        <ul className="m-0 flex list-none flex-col gap-2.5 border-t border-border pt-4 pl-0 text-body-sm text-muted-foreground">
           <li className="flex gap-2.5">
             <LockIcon />
             终端内容端到端加密，中继和我们都看不到。

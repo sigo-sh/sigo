@@ -29,7 +29,7 @@ export function InboxEntryMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`${entry.title} 的更多操作`}
-        className="grid size-6 flex-none place-items-center rounded-control border-0 bg-transparent p-0 text-text-3 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-fill-2 focus-visible:opacity-100 data-[state=open]:opacity-100"
+        className="grid size-6 flex-none place-items-center rounded-control border-0 bg-transparent p-0 text-text-3 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover focus-visible:opacity-100 data-[state=open]:opacity-100"
       >
         <Ellipsis className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>

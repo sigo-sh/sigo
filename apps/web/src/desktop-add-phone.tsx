@@ -39,7 +39,7 @@ function QrCode({ link }: { link: string }) {
   for (let y = 0; y < modules.size; y++)
     for (let x = 0; x < modules.size; x++) if (modules.get(y, x)) cells.push({ x, y });
   return (
-    <div className="box-border size-[212px] rounded-[12px] bg-white p-3.5">
+    <div className="box-border size-qr-code rounded-surface bg-white p-3.5">
       <svg
         role="img"
         aria-label="添加手机用的二维码"
@@ -80,12 +80,12 @@ function PhoneDoneIcon() {
 function Step({ index, title, children }: { index: number; title: string; children: string }) {
   return (
     <li className="flex gap-3">
-      <span className="grid size-[22px] flex-none place-items-center rounded-full bg-fill text-[12px] font-semibold">
+      <span className="grid size-5.5 flex-none place-items-center rounded-full bg-fill text-body-sm font-semibold">
         {index}
       </span>
       <span className="flex flex-col gap-0.5">
         <span className="font-semibold">{title}</span>
-        <span className="leading-[19px] text-muted-foreground">{children}</span>
+        <span className="text-body text-muted-foreground">{children}</span>
       </span>
     </li>
   );
@@ -124,31 +124,31 @@ function AddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => vo
   const server = officialService?.host === account.server ? "官方服务器" : account.server;
   return (
     <>
-      <div className="flex flex-wrap gap-7 px-6 pt-[18px] pb-6">
-        <div className="flex w-[212px] flex-none flex-col items-center gap-2.5">
+      <div className="flex flex-wrap gap-7 px-6 pt-4.5 pb-6">
+        <div className="flex w-qr-code flex-none flex-col items-center gap-2.5">
           {redeemed ? (
             <div
               role="status"
-              className="flex size-[212px] flex-col items-center justify-center gap-3 rounded-[12px] bg-success/10 text-success"
+              className="flex size-qr-code flex-col items-center justify-center gap-3 rounded-surface bg-status-done-dim text-status-done"
             >
               <PhoneDoneIcon />
-              <span className="text-[14px] font-semibold">{redeemed.name ?? "手机"} 已连接</span>
+              <span className="text-body-lg font-semibold">{redeemed.name ?? "手机"} 已连接</span>
             </div>
           ) : active ? (
             <>
               <QrCode link={active.link} />
-              <span className="text-[12px] text-muted-foreground">
+              <span className="text-body-sm text-muted-foreground">
                 {remaining(active.expiresAt, now)} 后刷新 · 只能用一次
               </span>
             </>
           ) : (
-            <div className="grid size-[212px] place-items-center rounded-[12px] bg-fill">
+            <div className="grid size-qr-code place-items-center rounded-surface bg-fill">
               {code.isPending && <Spinner />}
             </div>
           )}
         </div>
 
-        <div className="flex min-w-[260px] flex-1 flex-col gap-[18px]">
+        <div className="flex min-w-65 flex-1 flex-col gap-4.5">
           <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
             <Step index={1} title="用手机相机扫码">
               没装 Sigo 会先打开 App Store 或 Google Play，装好后自动继续。
@@ -161,13 +161,13 @@ function AddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => vo
           <div className="flex items-center gap-2.5 rounded-lg border border-border bg-sidebar px-3 py-2.5">
             <span
               aria-hidden="true"
-              className="grid size-6 flex-none place-items-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary"
+              className="grid size-6 flex-none place-items-center rounded-full bg-accent-dim text-caption font-semibold text-accent"
             >
               {account.account.name.slice(0, 1).toUpperCase()}
             </span>
             <span className="flex flex-1 flex-col">
               <span className="font-medium">{account.account.name}</span>
-              <span className="text-[12px] text-muted-foreground">
+              <span className="text-body-sm text-muted-foreground">
                 {provider ? `${provider} 账号` : account.account.email} · {server}
               </span>
             </span>
@@ -209,7 +209,7 @@ function AddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => vo
           )}
         </div>
       </div>
-      <footer className="border-t border-border px-6 py-3 text-[12px] leading-[18px] text-muted-foreground">
+      <footer className="border-t border-border px-6 py-3 text-body-sm text-muted-foreground">
         不方便扫码？在手机上打开 Sigo，用同一个{provider ? ` ${provider} ` : ""}账号登录也行。
       </footer>
     </>
@@ -247,10 +247,8 @@ export function AddPhoneButton({ account }: { account: SignedIn }) {
         aria-describedby={undefined}
         className="gap-0 p-0"
       >
-        <header className="flex items-center gap-3 pt-4 pr-[18px] pl-6">
-          <DialogTitle className="flex-1 text-[16px] leading-[22px] font-semibold">
-            添加手机
-          </DialogTitle>
+        <header className="flex items-center gap-3 pt-4 pr-4.5 pl-6">
+          <DialogTitle className="flex-1 text-title font-semibold">添加手机</DialogTitle>
           <DialogClose asChild>
             <Button type="button" variant="ghost" size="small" aria-label="关闭">
               <svg

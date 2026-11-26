@@ -68,14 +68,14 @@ export function ApprovalBanner({
   return (
     <div
       role="status"
-      className="flex items-center gap-3.5 bg-warning/10 px-4 py-3.5 text-[13px] not-first:border-t not-first:border-border"
+      className="flex items-center gap-3.5 bg-status-attention-dim px-4 py-3.5 text-body not-first:border-t not-first:border-hair"
     >
-      <span className="grid size-8 flex-none place-items-center rounded-lg bg-fill-2 text-warning">
+      <span className="grid size-8 flex-none place-items-center rounded-container bg-fill-2 text-status-attention">
         <DeviceIcon kind={request.kind} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="font-medium text-foreground">{name} 请求访问</span>
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-body-sm text-muted-foreground">
           核对{kind}上显示的码{" "}
           <span className="font-mono tracking-wider text-foreground">{request.code}</span> ·{" "}
           {minutesLeft(request.expiresAt, now)} 分钟后失效
@@ -116,8 +116,8 @@ export function ApprovalPolicyRow({
   return (
     <div className="flex items-center gap-3.5">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[14px] font-medium text-foreground">新设备需批准</span>
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-body-lg font-medium text-foreground">新设备需批准</span>
+        <span className="text-body-sm text-muted-foreground">
           关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。
         </span>
       </span>
@@ -177,28 +177,28 @@ export function WaitingForApproval({
       className="mx-auto flex max-w-md flex-col gap-5 py-10"
     >
       <div className="flex flex-col gap-2">
-        <h1 id="approval-heading" className="m-0 text-[22px] font-semibold">
+        <h1 id="approval-heading" className="m-0 text-headline font-semibold">
           等待 {environmentName} 批准
         </h1>
-        <p className="m-0 text-[14px] text-muted-foreground">
+        <p className="m-0 text-body-lg text-muted-foreground">
           这台电脑开了「新设备需批准」。在电脑或任意已连接的设备上核对下面的码。
         </p>
       </div>
       <div className="flex flex-col items-center gap-2 rounded-container border border-border px-4 py-5">
-        <span id="verification-code-label" className="text-[12px] text-muted-foreground">
+        <span id="verification-code-label" className="text-body-sm text-muted-foreground">
           核对码
         </span>
         <output
           aria-labelledby="verification-code-label"
-          className="font-mono text-[28px] font-semibold tracking-[0.12em] text-foreground"
+          className="font-mono text-display font-semibold tracking-[0.12em] text-foreground"
         >
           {waiting.code}
         </output>
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-body-sm text-muted-foreground">
           {minutesLeft(waiting.expiresAt, now)} 分钟后失效，过期会自动换一个
         </span>
       </div>
-      <ol className="m-0 flex list-none flex-col gap-2 p-0 text-[13px]">
+      <ol className="m-0 flex list-none flex-col gap-2 p-0 text-body">
         <li className="flex gap-2">
           <span className="text-muted-foreground">1</span>
           <span>电脑上 Sigo 会弹出「{deviceName} 请求访问」</span>
@@ -209,7 +209,7 @@ export function WaitingForApproval({
         </li>
       </ol>
       <div className="flex items-center justify-between gap-3">
-        <span role="status" className="text-[13px] text-muted-foreground">
+        <span role="status" className="text-body text-muted-foreground">
           等待批准…
         </span>
         <Button

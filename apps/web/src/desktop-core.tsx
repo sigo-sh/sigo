@@ -56,8 +56,8 @@ function CorePicker({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="default" className="flex flex-col gap-4">
-        <DialogTitle className="text-[16px] leading-[22px] font-semibold">选择 core</DialogTitle>
-        <DialogDescription className="text-[13px] text-muted-foreground">
+        <DialogTitle className="text-title font-semibold">选择 core</DialogTitle>
+        <DialogDescription className="text-body text-muted-foreground">
           工作台和后台的 Companion 会一起切到选中的 core，重启 Sigo 后仍然保留。
         </DialogDescription>
         {core.candidates.length === 0 ? (
@@ -76,15 +76,15 @@ function CorePicker({
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="font-medium">{coreName(candidate.socket)}</span>
-                    <span className="truncate font-mono text-[12px] text-muted-foreground">
+                    <span className="truncate font-mono text-body-sm text-muted-foreground">
                       {candidate.socket}
                     </span>
-                    <span className="text-[12px] text-muted-foreground">
+                    <span className="text-body-sm text-muted-foreground">
                       {candidateDetail(candidate)}
                     </span>
                   </span>
                   {inUse ? (
-                    <span className="text-[12px] text-muted-foreground">正在使用</span>
+                    <span className="text-body-sm text-muted-foreground">正在使用</span>
                   ) : (
                     <Button
                       type="button"
@@ -133,14 +133,14 @@ export function DesktopCoreCard() {
         : `${coreName(candidate.socket)} ${candidateDetail(candidate)}`,
     );
   return (
-    <section aria-label="本机 core" className="flex flex-col gap-2.5 text-[13px]">
-      <span className="text-[14px] font-semibold">已连上本机 herdr-core</span>
+    <section aria-label="本机 core" className="flex flex-col gap-2.5 text-body">
+      <span className="text-body-lg font-semibold">已连上本机 herdr-core</span>
       <div className="flex items-center gap-3 rounded-container border border-border bg-sidebar px-3.5 py-3">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">
             {sockets.length === 1 && first ? coreName(first) : `${sockets.length} 个 core`}
           </span>
-          <span className="text-[12px] text-muted-foreground">
+          <span className="text-body-sm text-muted-foreground">
             {[explicit ? "由 HC_SOCKET 指定" : "", ...terminals].filter(Boolean).join(" · ")}
           </span>
         </span>
@@ -166,14 +166,14 @@ export function DesktopCoreLost({ retrying, onRetry }: { retrying: boolean; onRe
   if (sockets.length) detail = `${sockets.join("、")} 没有响应。`;
   if (explicit) detail += "core 由 HC_SOCKET 指定，改选前先去掉这个环境变量。";
   return (
-    <section aria-label="连不上本机 core" className="flex flex-col gap-3 text-[13px]">
+    <section aria-label="连不上本机 core" className="flex flex-col gap-3 text-body">
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-3.5 rounded-container border border-border bg-warning/10 px-4.5 py-3.5"
+        className="flex flex-wrap items-center gap-3.5 rounded-container border border-hair bg-status-attention-dim px-4.5 py-3.5"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-semibold">连不上本机 core</span>
-          <span className="text-[12px] break-all text-muted-foreground">{detail}</span>
+          <span className="text-body-sm break-all text-muted-foreground">{detail}</span>
         </span>
         <Button
           type="button"
@@ -193,7 +193,7 @@ export function DesktopCoreLost({ retrying, onRetry }: { retrying: boolean; onRe
           </Button>
         )}
       </div>
-      <p className="m-0 text-[12px] text-muted-foreground">
+      <p className="m-0 text-body-sm text-muted-foreground">
         终端跑在 core 里。如果 core 进程本身停了，先在终端里用 <code>hc ls</code> 确认终端是否还在。
       </p>
       {core && !explicit && <CorePicker core={core} open={picking} onOpenChange={setPicking} />}

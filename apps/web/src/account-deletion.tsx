@@ -54,10 +54,10 @@ export function DeleteAccountSection({
       aria-labelledby="delete-account-title"
       className="flex flex-col items-start gap-2 border-t border-border pt-5"
     >
-      <h2 id="delete-account-title" className="m-0 text-[14px] font-semibold text-foreground">
+      <h2 id="delete-account-title" className="m-0 text-body-lg font-semibold text-foreground">
         删除账号
       </h2>
-      <p className="m-0 text-[12px] leading-[18px]">
+      <p className="m-0 text-body-sm">
         账号里的电脑全部解除链接，登录记录一并删除，无法恢复。电脑上已信任的设备不受影响。
       </p>
       <AlertDialog onOpenChange={(open) => open || removal.reset()}>

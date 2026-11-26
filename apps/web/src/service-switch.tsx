@@ -56,7 +56,7 @@ function ServiceForm({ onCancel }: { onCancel: () => void }) {
     attempt.mutate(typeof input === "string" ? input : "");
   }
   return (
-    <form onSubmit={submit} className="flex w-full max-w-[360px] flex-col gap-2 text-left">
+    <form onSubmit={submit} className="flex w-full max-w-90 flex-col gap-2 text-left">
       <Label htmlFor="service-address">服务地址</Label>
       <Input
         id="service-address"
@@ -89,7 +89,7 @@ export function ServiceFooter({ service }: { service: URL }) {
   const [editing, setEditing] = useState(false);
   const official = isOfficial(service);
   return (
-    <footer className="flex flex-col items-center gap-3 p-5 text-[12px] text-muted-foreground">
+    <footer className="flex flex-col items-center gap-3 p-5 text-body-sm text-muted-foreground">
       <span className="flex flex-wrap items-center justify-center gap-1.5">
         服务器 · {official ? "官方" : service.host}
         {!editing && (

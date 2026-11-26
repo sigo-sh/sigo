@@ -12,7 +12,7 @@ interface PaneFrameProps extends Omit<React.ComponentProps<"section">, "title"> 
 }
 
 /**
- * 工作台窗格框（Main 画板）：34px 标题栏 + 内容区。焦点窗格内描一圈 `pane-focus-ring`、
+ * 工作台窗格框（Main 画板）：窗格平铺、无圆角，相邻窗格只隔一条发丝线；34px 标题栏 + 内容区。焦点窗格内描一圈 `pane-focus-ring`、
  * 标题栏铺 `pane-focus-head`；其余窗格内容 `opacity .6`，一眼能看出键盘在哪个窗格。
  */
 function PaneFrame({ focused, title, actions, className, children, ...props }: PaneFrameProps) {
@@ -21,7 +21,7 @@ function PaneFrame({ focused, title, actions, className, children, ...props }: P
       data-slot="pane-frame"
       data-focused={focused}
       className={cn(
-        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-container bg-card ring-1 ring-inset",
+        "flex min-h-0 min-w-0 flex-col overflow-hidden bg-card ring-1 ring-inset",
         focused ? "ring-pane-focus-ring" : "ring-hair",
         className,
       )}

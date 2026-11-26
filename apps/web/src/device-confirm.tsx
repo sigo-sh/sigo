@@ -22,9 +22,9 @@ function myComputersHref(service: URL) {
 function Finished({ service, title, children }: { service: URL; title: string; children: string }) {
   return (
     <div className="flex flex-col gap-4 text-center">
-      <h1 className="m-0 text-[22px] leading-7 font-semibold">{title}</h1>
-      <p className="m-0 text-[14px] leading-[21px]">{children}</p>
-      <a className="text-[13px]" href={myComputersHref(service)}>
+      <h1 className="m-0 text-headline font-semibold">{title}</h1>
+      <p className="m-0 text-body-lg">{children}</p>
+      <a className="text-body" href={myComputersHref(service)}>
         查看我的电脑
       </a>
     </div>
@@ -42,7 +42,7 @@ function QuotaNotice({ service }: { service: URL }) {
   const { quota, environments: list } = environments.data;
   if (list.length < quota) return null;
   return (
-    <Alert className="text-warning">
+    <Alert className="text-status-attention">
       <AlertDescription>
         电脑已达上限（{list.length} / {quota}{" "}
         台）。确认后，新电脑会挂不上；已经挂在账号上的电脑重新登录不受影响。
@@ -116,14 +116,14 @@ function Confirmation({
   return (
     <div className="flex flex-col gap-7">
       <div className="flex flex-col gap-2 text-center">
-        <h1 className="m-0 text-[22px] leading-7 font-semibold">确认登录这台电脑</h1>
-        <p className="m-0 text-[14px] leading-[21px]">
+        <h1 className="m-0 text-headline font-semibold">确认登录这台电脑</h1>
+        <p className="m-0 text-body-lg">
           运行 sigo login 的电脑会挂到 {accountName} 的账号上。先核对终端里显示的短码：
         </p>
       </div>
       <p
         aria-label="短码"
-        className="m-0 rounded-container border border-border py-4 text-center font-mono text-[24px] leading-8 font-medium tracking-[0.12em]"
+        className="m-0 rounded-container border border-border py-4 text-center font-mono text-display-sm font-medium tracking-[0.12em]"
       >
         {formatUserCode(userCode)}
       </p>
@@ -155,7 +155,7 @@ function Confirmation({
           不是我，拒绝
         </Button>
       </div>
-      <p className="m-0 text-[12px] leading-[18px] text-muted-foreground">
+      <p className="m-0 text-body-sm text-muted-foreground">
         短码和终端里的不一致，或者不是你刚运行的命令，请选择拒绝。
       </p>
     </div>

@@ -64,10 +64,10 @@ export function DesktopCompanion() {
   const text = companion.data && describe(companion.data);
   return (
     <section aria-labelledby="companion-heading" className="flex flex-col gap-2.5">
-      <h2 id="companion-heading" className="m-0 text-[13px] font-semibold">
+      <h2 id="companion-heading" className="m-0 text-body font-semibold">
         Companion
       </h2>
-      {companion.isPending && <Skeleton className="h-[62px] w-full" />}
+      {companion.isPending && <Skeleton className="h-15.5 w-full" />}
       {companion.isError && (
         <Alert variant="destructive">
           <AlertDescription>读不到 Companion 状态。</AlertDescription>
@@ -78,8 +78,8 @@ export function DesktopCompanion() {
           role="status"
           className="flex flex-col gap-0.5 rounded-container border border-border px-4 py-3.5"
         >
-          <span className="text-[14px] font-medium text-foreground">{text.title}</span>
-          <span className="text-[12px] text-muted-foreground">{text.detail}</span>
+          <span className="text-body-lg font-medium text-foreground">{text.title}</span>
+          <span className="text-body-sm text-muted-foreground">{text.detail}</span>
         </div>
       )}
     </section>

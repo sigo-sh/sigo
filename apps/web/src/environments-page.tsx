@@ -55,33 +55,33 @@ function EnvironmentRow({
   const { status, meta } = describe(environment, now);
   const content = (
     <>
-      <span className="grid size-9 flex-none place-items-center rounded-lg bg-fill-2 text-muted-foreground">
+      <span className="grid size-9 flex-none place-items-center rounded-container bg-fill-2 text-muted-foreground">
         <LaptopIcon size={18} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
-          <span className="truncate text-[14px] font-semibold text-foreground">
+          <span className="truncate text-body-lg font-semibold text-foreground">
             {environment.name}
           </span>
           <span
             aria-hidden="true"
             className={cn(
-              "size-[7px] flex-none rounded-full",
-              environment.online ? "bg-success" : "border-[1.5px] border-muted-foreground",
+              "size-1.75 flex-none rounded-full",
+              environment.online ? "bg-status-done" : "border border-status-idle",
             )}
           />
-          <span className="text-[12px] text-muted-foreground">{status}</span>
+          <span className="text-body-sm text-muted-foreground">{status}</span>
         </span>
-        <span className="text-[12px] text-muted-foreground">{meta}</span>
+        <span className="text-body-sm text-muted-foreground">{meta}</span>
       </span>
     </>
   );
-  const row = "flex items-center gap-3.5 px-[18px] py-4";
+  const row = "flex items-center gap-3.5 px-4.5 py-4";
   return (
     <li
       aria-label={environment.name}
       className={cn(
-        "not-first:border-t not-first:border-border",
+        "not-first:border-t not-first:border-hair",
         !environment.online && "opacity-60",
       )}
     >
@@ -91,7 +91,7 @@ function EnvironmentRow({
           className={cn(row, "text-foreground no-underline hover:bg-fill")}
         >
           {content}
-          <span className="w-[90px] flex-none text-right text-[12px] text-muted-foreground">
+          <span className="w-22.5 flex-none text-right text-body-sm text-muted-foreground">
             打开 →
           </span>
         </a>
@@ -116,7 +116,7 @@ function EnvironmentList({ service }: { service: URL }) {
   if (environments.isPending)
     return (
       <div role="status" className="flex flex-col gap-2">
-        <Skeleton className="h-[69px] w-full" />
+        <Skeleton className="h-17.25 w-full" />
         <span className="sr-only">正在读取电脑…</span>
       </div>
     );
@@ -135,11 +135,11 @@ function EnvironmentList({ service }: { service: URL }) {
   const { quota, environments: list } = environments.data;
   return (
     <>
-      <p className="m-0 -mt-3 text-[12px] leading-[18px] text-muted-foreground">
+      <p className="m-0 -mt-3 text-body-sm text-muted-foreground">
         电脑 {list.length} / {quota} 台，手机和浏览器不占名额。
       </p>
       {list.length >= quota && (
-        <Alert className="text-warning">
+        <Alert className="text-status-attention">
           <AlertDescription>
             电脑已达上限（{list.length} / {quota} 台）。新电脑运行 sigo login 会挂不上。
           </AlertDescription>
@@ -148,7 +148,7 @@ function EnvironmentList({ service }: { service: URL }) {
       {list.length === 0 ? (
         <section
           aria-label="电脑列表"
-          className="rounded-container border border-border px-[18px] py-8 text-center text-muted-foreground"
+          className="rounded-container border border-border px-4.5 py-8 text-center text-muted-foreground"
         >
           还没有电脑挂到这个账号。
         </section>
@@ -178,11 +178,11 @@ export function EnvironmentsPage({ service, name }: { service: URL; name: string
       <AccountHeader service={service} name={name} />
       <main data-layout="environments" className="flex flex-col gap-6">
         <div className="flex flex-col gap-1.5">
-          <h1 className="m-0 text-[22px] leading-7 font-semibold">我的电脑</h1>
+          <h1 className="m-0 text-headline font-semibold">我的电脑</h1>
           <p className="m-0">通过中继连接，内容端到端加密，中继看不到终端里的字。</p>
         </div>
         <EnvironmentList service={service} />
-        <p className="m-0 text-[12px] leading-[18px]">
+        <p className="m-0 text-body-sm">
           在电脑上装 Sigo 并登录 {name}，它会自动出现在这里。没有图形界面的服务器运行{" "}
           <code className="font-mono">sigo login</code>。
         </p>

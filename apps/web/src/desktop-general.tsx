@@ -54,10 +54,10 @@ export function DesktopGeneral() {
   const setLoginItem = useSetLoginItem();
   return (
     <section aria-labelledby="startup-heading" className="flex flex-col gap-2.5">
-      <h2 id="startup-heading" className="m-0 text-[13px] font-semibold">
+      <h2 id="startup-heading" className="m-0 text-body font-semibold">
         启动
       </h2>
-      {loginItem.isPending && <Skeleton className="h-[62px] w-full" />}
+      {loginItem.isPending && <Skeleton className="h-15.5 w-full" />}
       {loginItem.isError && (
         <Alert variant="destructive">
           <AlertDescription>读不到开机启动设置。</AlertDescription>
@@ -66,8 +66,8 @@ export function DesktopGeneral() {
       {loginItem.data && (
         <div className="flex items-center gap-3.5 rounded-container border border-border px-4 py-3.5">
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[14px] font-medium text-foreground">开机时在后台启动 Sigo</span>
-            <span className="text-[12px] text-muted-foreground">
+            <span className="text-body-lg font-medium text-foreground">开机时在后台启动 Sigo</span>
+            <span className="text-body-sm text-muted-foreground">
               开机后不打开窗口，只在后台保持这台电脑在线，手机随时能连上。登录账号后默认开启。
             </span>
           </span>
