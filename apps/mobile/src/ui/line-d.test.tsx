@@ -228,7 +228,7 @@ describe("KeyCap / SpaceTile / Button accent", () => {
     const renderer = render(<SpaceTile letter="H" tone={2} />);
     const tile = renderer.container.queryAll((e) => e.type === "View")[0];
     expect(tile?.props.className).toContain("bg-tile-2");
-    expect(tile?.props.className).toContain("rounded-[10px]");
+    expect(tile?.props.className).toContain("rounded-lg");
     await act(async () => renderer.unmount());
   });
 

@@ -4,6 +4,7 @@
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { androidMetrics } from "../../../platform/theme/shape.generated.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 import {
@@ -13,8 +14,9 @@ import {
   type TabBarProps,
 } from "../home-tab-bar/tabBarProps.ts";
 
-/** M3 NavigationBar 的标签区底部留白；有系统手势条时取更大的安全区。 */
-const MIN_BOTTOM = 12;
+/** M3 NavigationBar 高度（不含系统导航条）与标签区底部留白；有系统手势条时取更大的安全区。 */
+const BAR_HEIGHT = androidMetrics["navigation-bar-height"];
+const MIN_BOTTOM = androidMetrics["navigation-bar-bottom"];
 
 function NavigationBadge({ count }: { count: number }) {
   if (count === 0) return null;
@@ -23,7 +25,7 @@ function NavigationBadge({ count }: { count: number }) {
       accessible={false}
       className="absolute right-[12px] top-0 h-[16px] min-w-[16px] items-center justify-center rounded-full bg-destructive px-[4px]"
     >
-      <Text className="text-[11px] leading-[16px] text-destructive-foreground">
+      <Text className="text-caption text-destructive-foreground">
         {badgeText(count)}
       </Text>
     </View>
@@ -57,7 +59,7 @@ function NavigationItem<Key extends string>({
           accessible={false}
           name={item.icon}
           size={22}
-          color={selected ? colors.foreground : colors.mutedForeground}
+          color={selected ? colors.accentDimForeground : colors.mutedForeground}
         />
         <NavigationBadge count={item.badge ?? 0} />
       </View>
@@ -78,7 +80,7 @@ export function NavigationBar<Key extends string>({ items, selected, onSelect }:
       accessibilityRole="tablist"
       testID="navigation-bar"
       className="flex-row bg-card"
-      style={{ height: 80 - MIN_BOTTOM + bottom, paddingBottom: bottom }}
+      style={{ height: BAR_HEIGHT - MIN_BOTTOM + bottom, paddingBottom: bottom }}
     >
       {items.map((item) => (
         <NavigationItem

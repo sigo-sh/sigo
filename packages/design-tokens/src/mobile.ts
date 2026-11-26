@@ -1,7 +1,15 @@
 import { parseColor, type Rgba } from "./color.ts";
 import { resolveTokenValue, type Mode } from "./modes.ts";
 import { MOTION_DURATION, MOTION_EASING } from "./motion.ts";
-import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_LAYOUT, MOBILE_TYPE_RAMP, RADIUS } from "./rules.ts";
+import {
+  ANDROID_METRICS,
+  CONTROL_HEIGHTS,
+  ELEVATION,
+  IOS_METRICS,
+  MOBILE_LAYOUT,
+  MOBILE_TYPE_RAMP,
+  RADIUS,
+} from "./rules.ts";
 /**
  * mobile 壳的生成产物（React-free）。源仍是本包的 semantic / rules / motion。
  *
@@ -9,7 +17,8 @@ import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_LAYOUT, MOBILE_TYPE_RAMP, RADIUS }
  * - `palette.generated.ts`：ios / android × dark / light 的 camelCase 调色板 + className token 表；
  * - `colors.generated.js`：tailwind.config.js 的 color 映射（只写 `var(--color-*)`，不写色值）；
  * - `borderRadius.generated.js` / `fontSize.generated.js` / `spacing.generated.js`：Tailwind 圆角、字号档与布局间距；
- * - `shape.generated.ts` / `motion.generated.ts` / `typeRamp.generated.ts`：RN style 需要的数值。
+ * - `shape.generated.ts` / `motion.generated.ts` / `typeRamp.generated.ts`：RN style 需要的数值；
+ * - `elevation.generated.ts`：ios / android × dark / light 的 RN `boxShadow` 串。
  *
  * 平台差异只在 mode 值里：调色板与字号阶梯各出 ios / android 两份，运行时按 `Platform.OS`
  * 选用（字号的 className 侧由 tailwind.config.js 按 `NATIVEWIND_OS` 选用）。
@@ -264,6 +273,9 @@ export function renderMobileShape(): string {
   const metrics = Object.entries(IOS_METRICS).map(
     ([name, value]) => `  ${JSON.stringify(name)}: ${value},`,
   );
+  const androidMetrics = Object.entries(ANDROID_METRICS).map(
+    ([name, value]) => `  ${JSON.stringify(name)}: ${value},`,
+  );
   return [
     HEADER,
     "",
@@ -281,6 +293,52 @@ export function renderMobileShape(): string {
     "export const iosMetrics = {",
     ...metrics,
     "} as const;",
+    "",
+    "/** Android（M3）实测尺寸（dp）。 */",
+    "export const androidMetrics = {",
+    ...androidMetrics,
+    "} as const;",
+    "",
+  ].join("\n");
+}
+
+/** mobile 四档的阴影：只在部分档出现的阴影是可选键，四档都缺的（hover）不产出。 */
+export function renderMobileElevation(): string {
+  const entries = Object.entries(ELEVATION).flatMap(([name, values]) => {
+    const byMode = MOBILE_MODES.map((mode) => resolveTokenValue(values[mode]));
+    if (byMode.every((value) => value === undefined)) return [];
+    return [{ name, values, everywhere: byMode.every((value) => value !== undefined) }];
+  });
+  const modes = MOBILE_PLATFORMS.flatMap((platform) => [
+    `  ${platform}: {`,
+    ...(["dark", "light"] as const).flatMap((scheme) => [
+      `    ${scheme}: {`,
+      ...entries.flatMap(({ name, values }) => {
+        const value = resolveTokenValue(values[`${platform}-${scheme}`]);
+        return value === undefined ? [] : [`      ${camelToken(name)}: ${JSON.stringify(value)},`];
+      }),
+      "    },",
+    ]),
+    "  },",
+  ]);
+  return [
+    HEADER,
+    "",
+    "/** 阴影键 = ELEVATION 名的 camelCase；只在部分档出现的阴影是可选键。 */",
+    "export interface GeneratedElevations {",
+    ...entries.map(
+      ({ name, everywhere }) => `  readonly ${camelToken(name)}${everywhere ? "" : "?"}: string;`,
+    ),
+    "}",
+    "",
+    "/** mobile 四档阴影（RN boxShadow 串）：ios / android × dark / light。 */",
+    "export const generatedElevations: {",
+    "  readonly [Platform in 'ios' | 'android']: {",
+    "    readonly [Scheme in 'dark' | 'light']: GeneratedElevations;",
+    "  };",
+    "} = {",
+    ...modes,
+    "};",
     "",
   ].join("\n");
 }
@@ -333,6 +391,7 @@ export function renderMobileThemeArtifacts(): readonly MobileThemeArtifact[] {
       content: renderMobileTypeRamp(),
     },
     { path: `${themeDir}/shape.generated.ts`, content: renderMobileShape() },
+    { path: `${themeDir}/elevation.generated.ts`, content: renderMobileElevation() },
     { path: `${themeDir}/motion.generated.ts`, content: renderMobileMotion() },
   ];
 }

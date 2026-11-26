@@ -242,6 +242,20 @@ export const IOS_METRICS_USAGE: Readonly<Record<keyof typeof IOS_METRICS, string
   "tab-bar-inset": "Floating tab bar side inset.",
 } as const satisfies Readonly<Record<keyof typeof IOS_METRICS, string>>;
 
+/**
+ * mobile Android（Material 3）实测尺寸（dp），与 `IOS_METRICS` 对称。
+ */
+export const ANDROID_METRICS = {
+  "navigation-bar-height": 80,
+  "navigation-bar-bottom": 12,
+} as const;
+
+export const ANDROID_METRICS_USAGE: Readonly<Record<keyof typeof ANDROID_METRICS, string>> = {
+  "navigation-bar-height": "M3 NavigationBar height, without the system navigation inset.",
+  "navigation-bar-bottom":
+    "M3 NavigationBar label-area bottom padding; replaced by a larger system inset when present.",
+} as const satisfies Readonly<Record<keyof typeof ANDROID_METRICS, string>>;
+
 /** 间距：Tailwind 默认 4px 网格，两壳同一套。 */
 export const SPACING_UNIT_PX = 4;
 
@@ -330,13 +344,19 @@ export function webRem(px: number): string {
  * mobile 字号阶梯：语义名两端相同，值按 OS 投影。
  * - ios：Apple text styles（caption1 12/16、footnote 13/18、subheadline 15/20、headline 17/22、
  *   title3 20/25、title2 22/28、title1 28/34、largeTitle 34/41）。caption2 11/13 与 callout 16/21
- *   没有对应语义名，画板里只零星出现。
+ *   没有对应语义名，画板里只零星出现。`caption-sm` 是标签栏条目字（UITabBarItem 10pt），
+ *   `keycap` 是终端按键栏的等宽键面字（不叫 key：会和颜色槽 text-key 撞名）（IOSTerminal 画板 14px），两者都不是 Apple text style。
  * - android：Material 3 type scale（labelSmall 11/16、bodySmall 12/16、bodyMedium 14/20、
  *   titleMedium 16/24、titleLarge 22/28、headlineSmall 24/32、headlineMedium 28/36、
  *   headlineLarge 32/40、displaySmall 36/44）。
  */
 export const MOBILE_TYPE_RAMP = {
   ios: {
+    "caption-sm": {
+      size: 10,
+      lineHeight: 12,
+      usage: "Tab bar item labels (UITabBarItem 10pt, IOSInbox floating tab bar).",
+    },
     caption: {
       size: 12,
       lineHeight: 16,
@@ -346,6 +366,11 @@ export const MOBILE_TYPE_RAMP = {
       size: 13,
       lineHeight: 18,
       usage: "footnote: secondary labels, meta lines, section headers, small buttons.",
+    },
+    keycap: {
+      size: 14,
+      lineHeight: 18,
+      usage: "Terminal key-bar glyphs, monospace (IOSTerminal key caps).",
     },
     body: {
       size: 15,
@@ -384,6 +409,11 @@ export const MOBILE_TYPE_RAMP = {
     },
   },
   android: {
+    "caption-sm": {
+      size: 11,
+      lineHeight: 16,
+      usage: "labelSmall: the smallest M3 step; Android has no 10sp tab label.",
+    },
     caption: {
       size: 11,
       lineHeight: 16,
@@ -393,6 +423,11 @@ export const MOBILE_TYPE_RAMP = {
       size: 12,
       lineHeight: 16,
       usage: "bodySmall: secondary labels, meta lines, small buttons.",
+    },
+    keycap: {
+      size: 14,
+      lineHeight: 20,
+      usage: "bodyMedium: terminal key-bar glyphs, monospace.",
     },
     body: {
       size: 14,
@@ -473,6 +508,14 @@ export const ELEVATION: {
     readonly "android-dark": Absent;
     readonly "android-light": Absent;
   };
+  readonly floating: {
+    readonly "web-dark": Absent;
+    readonly "web-light": Absent;
+    readonly "ios-dark": "0px 8px 30px rgba(0,0,0,0.25)";
+    readonly "ios-light": "0px 8px 30px rgba(0,0,0,0.25)";
+    readonly "android-dark": Absent;
+    readonly "android-light": Absent;
+  };
 } = {
   overlay: {
     "web-dark": "0 10px 30px -6px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.45)",
@@ -498,10 +541,19 @@ export const ELEVATION: {
     "android-dark": absent("mobile 无 hover"),
     "android-light": absent("mobile 无 hover"),
   },
+  floating: {
+    "web-dark": absent("web 没有悬浮玻璃件"),
+    "web-light": absent("web 没有悬浮玻璃件"),
+    "ios-dark": "0px 8px 30px rgba(0,0,0,0.25)",
+    "ios-light": "0px 8px 30px rgba(0,0,0,0.25)",
+    "android-dark": absent("Android 标签栏贴底（M3 NavigationBar），不悬浮"),
+    "android-light": absent("Android 标签栏贴底（M3 NavigationBar），不悬浮"),
+  },
 } as const satisfies Readonly<Record<string, ModeValues>>;
 
 export const ELEVATION_USAGE: Readonly<Record<keyof typeof ELEVATION, string>> = {
   overlay: "Popover, dropdown, tooltip, toast.",
   modal: "Dialog, sheet. One step above overlay.",
   "card-hover": "Card hover. Web dark relies on the card-hover surface lift instead.",
+  floating: "Floating glass that hovers over content: the iOS floating tab bar (IOSInbox).",
 } as const satisfies Readonly<Record<keyof typeof ELEVATION, string>>;

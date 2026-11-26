@@ -4,8 +4,10 @@
 
 export const typeRamps = {
   ios: {
+    captionSm: { size: 10, lineHeight: 12 },
     caption: { size: 12, lineHeight: 16 },
     label: { size: 13, lineHeight: 18 },
+    keycap: { size: 14, lineHeight: 18 },
     body: { size: 15, lineHeight: 20 },
     title: { size: 17, lineHeight: 22 },
     titleLg: { size: 20, lineHeight: 25 },
@@ -15,8 +17,10 @@ export const typeRamps = {
     displayLg: { size: 34, lineHeight: 41 },
   },
   android: {
+    captionSm: { size: 11, lineHeight: 16 },
     caption: { size: 11, lineHeight: 16 },
     label: { size: 12, lineHeight: 16 },
+    keycap: { size: 14, lineHeight: 20 },
     body: { size: 14, lineHeight: 20 },
     title: { size: 16, lineHeight: 24 },
     titleLg: { size: 22, lineHeight: 28 },

@@ -22,6 +22,7 @@ export interface GeneratedThemePalette {
   readonly accent: string;
   readonly accentForeground: string;
   readonly accentDim: string;
+  readonly accentDimForeground: string;
   readonly ring: string;
   readonly statusAttention: string;
   readonly statusAttentionDim: string;
@@ -110,6 +111,7 @@ export const generatedPalettes: {
       accent: "#8B93FF",
       accentForeground: "#0B0B0D",
       accentDim: "rgba(139,147,255,0.16)",
+      accentDimForeground: "#8B93FF",
       ring: "#8B93FF",
       statusAttention: "#FF9F0A",
       statusAttentionDim: "rgba(255,159,10,0.16)",
@@ -190,6 +192,7 @@ export const generatedPalettes: {
       accent: "#4F57D9",
       accentForeground: "#FFFFFF",
       accentDim: "rgba(79,87,217,0.1)",
+      accentDimForeground: "#4F57D9",
       ring: "#4F57D9",
       statusAttention: "#C2410C",
       statusAttentionDim: "rgba(194,65,12,0.1)",
@@ -270,6 +273,7 @@ export const generatedPalettes: {
       accent: "#BCC2FF",
       accentForeground: "#232A8E",
       accentDim: "#3A41A6",
+      accentDimForeground: "#DFE0FF",
       ring: "#BCC2FF",
       statusAttention: "#FFB86B",
       statusAttentionDim: "#40300F",
@@ -344,6 +348,7 @@ export const generatedPalettes: {
       accent: "#4F57D9",
       accentForeground: "#FFFFFF",
       accentDim: "#DFE0FF",
+      accentDimForeground: "#00105C",
       ring: "#4F57D9",
       statusAttention: "#A44E00",
       statusAttentionDim: "#FFDDB7",
@@ -427,6 +432,7 @@ export const generatedThemeClassTokens = [
   { token: "accent", key: "accent", channels: true },
   { token: "accent-foreground", key: "accentForeground", channels: true },
   { token: "accent-dim", key: "accentDim", channels: false },
+  { token: "accent-dim-foreground", key: "accentDimForeground", channels: true },
   { token: "ring", key: "ring", channels: true },
   { token: "status-attention", key: "statusAttention", channels: true },
   { token: "status-attention-dim", key: "statusAttentionDim", channels: false },

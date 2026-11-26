@@ -141,6 +141,7 @@ export type ColorTokenName =
   | "accent"
   | "accent-foreground"
   | "accent-dim"
+  | "accent-dim-foreground"
   | "ring"
   | "pane-focus-ring"
   | "pane-focus-head"
@@ -340,6 +341,16 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "accent-dim": {
     usage: "Accent tinted fill: selected chip, iPad sidebar selection, Android primary-container.",
     values: family("accentDim"),
+  },
+  "accent-dim-foreground": {
+    usage:
+      "Icons and text on an accent-dim fill: the selected Android navigation icon (M3 on-secondary-container). Web and iOS follow the accent.",
+    values: modes(
+      [ref("accent"), ref("accent")],
+      [ref("accent"), ref("accent")],
+      [ANDROID.dark.onAccentDim, ANDROID.light.onAccentDim],
+    ),
+    contrast: { on: ["accent-dim"], role: "icon" },
   },
   ring: {
     usage: "Focus ring. Follows the accent.",

@@ -45,8 +45,12 @@ function themeBridge(): string[] {
 
   const radii = webRadiusDeclarations().map(({ name, value }) => `  --radius-${name}: ${value};`);
 
-  const shadows = Object.keys(ELEVATION).map(
-    (name) => `  --shadow-${name}: var(--elevation-${name});`,
+  // 只桥接 web 有值的阴影；mobile 专用档（floating）不产出 shadow-* 工具类。
+  const shadows = Object.entries(ELEVATION).flatMap(([name, values]) =>
+    resolveTokenValue(values["web-dark"]) === undefined &&
+    resolveTokenValue(values["web-light"]) === undefined
+      ? []
+      : [`  --shadow-${name}: var(--elevation-${name});`],
   );
 
   const easings = Object.entries(MOTION_EASING).map(

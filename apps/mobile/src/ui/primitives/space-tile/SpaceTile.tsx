@@ -14,7 +14,7 @@ const TONE_CLASS = {
 } as const satisfies Record<SpaceTileTone, { readonly bg: string; readonly text: string }>;
 
 const SHAPE = {
-  ios: { box: "h-[36px] w-[36px] rounded-[10px]", weight: "font-semibold" },
+  ios: { box: "h-[36px] w-[36px] rounded-lg", weight: "font-semibold" },
   android: { box: "h-[40px] w-[40px] rounded-full", weight: "font-medium" },
 } as const;
 

@@ -21,6 +21,7 @@ module.exports = {
   "accent": "rgb(var(--color-accent) / <alpha-value>)",
   "accent-foreground": "rgb(var(--color-accent-foreground) / <alpha-value>)",
   "accent-dim": "var(--color-accent-dim)",
+  "accent-dim-foreground": "rgb(var(--color-accent-dim-foreground) / <alpha-value>)",
   "ring": "rgb(var(--color-ring) / <alpha-value>)",
   "status-attention": "rgb(var(--color-status-attention) / <alpha-value>)",
   "status-attention-dim": "var(--color-status-attention-dim)",

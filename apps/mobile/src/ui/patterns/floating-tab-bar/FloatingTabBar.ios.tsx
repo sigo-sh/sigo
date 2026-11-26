@@ -4,6 +4,7 @@
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useElevations } from "../../../platform/theme/elevation.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import { supportsLiquidGlass } from "../../foundation/liquidGlass.ts";
 import { GlassBackdrop } from "../../primitives/glass-backdrop/GlassBackdrop.tsx";
@@ -17,7 +18,6 @@ import {
 
 /** 胶囊外沿到屏幕底边的最小距离；有 Home 指示条时贴着安全区略往下收。 */
 const MIN_BOTTOM = 16;
-const SHADOW = "0px 8px 30px rgba(0, 0, 0, 0.25)";
 
 /** 内容区要给悬浮标签栏让出的底部高度（胶囊 62 + 留白）。 */
 export const FLOATING_TAB_BAR_CLEARANCE = 96;
@@ -29,7 +29,7 @@ function TabBadge({ count }: { count: number }) {
       accessible={false}
       className="absolute left-[60px] top-[4px] h-[18px] min-w-[18px] items-center justify-center rounded-full bg-badge px-[5px]"
     >
-      <Text className="text-[12px] font-semibold leading-[18px] text-destructive-foreground">
+      <Text className="text-caption font-semibold text-destructive-foreground">
         {badgeText(count)}
       </Text>
     </View>
@@ -62,7 +62,7 @@ function FloatingTab<Key extends string>({
         color={selected ? colors.accent : colors.foreground}
       />
       <Text
-        className={`text-[10px] ${selected ? "font-semibold text-accent" : "font-medium text-foreground"}`}
+        className={`text-caption-sm ${selected ? "font-semibold text-accent" : "font-medium text-foreground"}`}
       >
         {item.label}
       </Text>
@@ -77,6 +77,7 @@ export function FloatingTabBar<Key extends string>({
   onSelect,
 }: TabBarProps<Key>) {
   const colors = useThemeColors();
+  const { floating } = useElevations();
   const insets = useSafeAreaInsets();
   const glass = supportsLiquidGlass(Platform);
   const highlight = colors.glassHighlight ?? "transparent";
@@ -90,7 +91,9 @@ export function FloatingTabBar<Key extends string>({
         accessibilityRole="tablist"
         testID="floating-tab-bar"
         className={`h-[62px] flex-row items-center rounded-full p-[4px] ${glass ? "" : "border-[0.5px] border-glass-edge bg-glass"}`}
-        style={{ boxShadow: `inset 0px 1px 0px ${highlight}, ${SHADOW}` }}
+        style={{
+          boxShadow: [`inset 0px 1px 0px ${highlight}`, floating].filter(Boolean).join(", "),
+        }}
       >
         {glass && <GlassBackdrop shape="capsule" />}
         {items.map((item) => (

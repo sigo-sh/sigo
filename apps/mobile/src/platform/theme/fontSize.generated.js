@@ -4,8 +4,10 @@
 // 语义名两端相同、值按 OS 投影；tailwind.config.js 按 NATIVEWIND_OS 取一份。
 module.exports = {
   ios: {
+    "caption-sm": ["10px", { lineHeight: "12px" }],
     "caption": ["12px", { lineHeight: "16px" }],
     "label": ["13px", { lineHeight: "18px" }],
+    "keycap": ["14px", { lineHeight: "18px" }],
     "body": ["15px", { lineHeight: "20px" }],
     "title": ["17px", { lineHeight: "22px" }],
     "title-lg": ["20px", { lineHeight: "25px" }],
@@ -15,8 +17,10 @@ module.exports = {
     "display-lg": ["34px", { lineHeight: "41px" }],
   },
   android: {
+    "caption-sm": ["11px", { lineHeight: "16px" }],
     "caption": ["11px", { lineHeight: "16px" }],
     "label": ["12px", { lineHeight: "16px" }],
+    "keycap": ["14px", { lineHeight: "20px" }],
     "body": ["14px", { lineHeight: "20px" }],
     "title": ["16px", { lineHeight: "24px" }],
     "title-lg": ["22px", { lineHeight: "28px" }],

@@ -20,6 +20,8 @@ export type { RefResolver, Rgba } from "./color.ts";
 export { CONTRAST_MIN } from "./contrast.ts";
 export type { ContrastRequirement, ContrastRole, ContrastWaiver, Surface } from "./contrast.ts";
 export {
+  ANDROID_METRICS,
+  ANDROID_METRICS_USAGE,
   CONTROL_HEIGHTS,
   CONTROL_HEIGHTS_USAGE,
   ELEVATION,
@@ -63,6 +65,7 @@ export {
   MOBILE_MODES,
   camelToken,
   renderMobileBorderRadius,
+  renderMobileElevation,
   renderMobileFontSize,
   renderMobileMotion,
   renderMobilePalette,

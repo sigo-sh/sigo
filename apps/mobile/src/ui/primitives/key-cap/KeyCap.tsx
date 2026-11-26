@@ -34,11 +34,11 @@ export function KeyCap({
       disabled={disabled}
       onPress={onPress}
       hitSlop={hitSlopFor(KEY_HEIGHT)}
-      className={`h-[36px] min-w-[36px] items-center justify-center rounded-[8px] px-[6px] ${
+      className={`h-[36px] min-w-[36px] items-center justify-center rounded-md px-[6px] ${
         active ? "bg-key-active" : "bg-key active:bg-key-active"
       } ${disabled ? "opacity-40" : ""}`}
     >
-      <Text className="font-mono text-[14px] text-foreground">{label}</Text>
+      <Text className="font-mono text-keycap text-foreground">{label}</Text>
     </Pressable>
   );
 }

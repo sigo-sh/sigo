@@ -54,3 +54,9 @@ export const iosMetrics = {
   "tab-bar-height": 62,
   "tab-bar-inset": 21,
 } as const;
+
+/** Android（M3）实测尺寸（dp）。 */
+export const androidMetrics = {
+  "navigation-bar-height": 80,
+  "navigation-bar-bottom": 12,
+} as const;

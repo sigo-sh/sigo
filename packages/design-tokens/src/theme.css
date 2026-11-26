@@ -25,6 +25,7 @@
   --accent: #4F57D9;
   --accent-foreground: #FFFFFF;
   --accent-dim: rgba(79,87,217,0.1);
+  --accent-dim-foreground: var(--accent);
   --ring: var(--accent);
   --pane-focus-ring: rgba(79,87,217,0.55);
   --pane-focus-head: rgba(79,87,217,0.05);
@@ -125,6 +126,7 @@
   --accent: #8B93FF;
   --accent-foreground: #0B0B0D;
   --accent-dim: rgba(139,147,255,0.14);
+  --accent-dim-foreground: var(--accent);
   --ring: var(--accent);
   --pane-focus-ring: rgba(139,147,255,0.6);
   --pane-focus-head: rgba(139,147,255,0.07);
@@ -215,6 +217,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-dim: var(--accent-dim);
+  --color-accent-dim-foreground: var(--accent-dim-foreground);
   --color-ring: var(--ring);
   --color-pane-focus-ring: var(--pane-focus-ring);
   --color-pane-focus-head: var(--pane-focus-head);
