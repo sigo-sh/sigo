@@ -47,3 +47,4 @@ status: accepted
 - 我们要维护一个 expo-notifications 补丁，直到上游合入。
 - 竞品对照：Happy、Omnara 在权限请求和任务完成时推送，Agentfy、AgentWatch、CodeLight 用一个全局实时活动显示 agent 状态。Sigo 的不同之处在于提醒内容和实时活动详情都端到端加密，并且锁屏上的答复要解锁、要核对请求仍有效。
 - iOS 加 NSE 和 Widget Extension 后不能再只用 Expo Go 验收，需要 dev client 或真机构建。
+- 实时活动的结束偏离了「归零 30 分钟后网关发 end」：push-to-start 启动后，App 要上报这个实时活动的更新 token，网关才发得了 end；App 从没被唤起上报时锁屏会一直挂着旧计数。补救分两层：start 和 update 都带 `stale-date`（上报 TTL 加归零时长，共 1 小时），让系统把久未更新的计数标成过期；App 回到前台时再登记一次安装，网关回应 `active: false`（已结束或计数已归零）就在本地立即结束实时活动。Widget 目前没有为过期状态单独设计外观，系统只是把它标成过期；锁屏上仍可能看到最多 8 小时的旧计数，直到用户打开 App。

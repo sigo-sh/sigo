@@ -19,6 +19,8 @@ interface LiveActivityModule {
   pushToStartToken(): string | null;
   /** 开始观察 token 与实时活动生命周期（不能叫 startObserving：Expo 事件机制保留了它）。 */
   observeTokens(): void;
+  /** 立即结束本机所有 Sigo 实时活动（网关那边已结束或计数已归零时，回到前台调用）。 */
+  endActivities(): Promise<void>;
   addListener<E extends keyof LiveActivityEvents>(
     event: E,
     listener: LiveActivityEvents[E],

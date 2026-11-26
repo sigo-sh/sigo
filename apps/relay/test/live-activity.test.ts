@@ -23,6 +23,10 @@ import {
   pushGatewayPath,
   type LiveActivityState,
 } from "@sigo/notifications/contract";
+import {
+  LIVE_ACTIVITY_IDLE_END_MS,
+  LIVE_ACTIVITY_REPORT_TTL_MS,
+} from "@sigo/notifications/gateway";
 import { Notifications, type InboxSource } from "@sigo/notifications/server";
 import { ENVIRONMENT_REQUEST_SCHEME, environmentRequestMessage } from "@sigo/relay/contract";
 import type {
@@ -62,6 +66,8 @@ interface ApnsCall {
     attributes?: { installation: string };
     alert?: { title: string; body: string };
     "dismissal-date"?: number;
+    "stale-date"?: number;
+    timestamp: number;
   };
 }
 
@@ -516,4 +522,55 @@ test("电脑上报的计数：静音不计，稍后提醒中的不算等你处�
   // 同一轮完成又出现一次不重复计；另一个终端完成再加一。
   set([done, entry(laptop.id, "t6", "done")]);
   await expect.poll(row).toMatchObject({ waiting: 0, working: 0, done_today: 2 });
+});
+
+test("start 和 update 带 stale-date；登记安装的回应告诉 App 网关这边的实时活动是否还在", async () => {
+  const { service, apns, account, laptop } = await fixture();
+  const installation = randomUUID();
+  const registered = async (body: object) => {
+    const response = await putInstallation(service, account, installation, {
+      apnsEnvironment: "sandbox",
+      ...body,
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  // 还没启动：App 回到前台时据此结束本地残留的实时活动。
+  expect(await registered({ startToken: START_TOKEN })).toEqual({
+    registered: true,
+    active: false,
+  });
+
+  const { source, set } = projection();
+  const { notifications } = runComputer(service, laptop, source);
+  notifications.register("phone", {
+    registration: randomUUID(),
+    encryptionKey: randomBytes(32).toString("base64"),
+    token: "ExpoPushToken[live-activity-phone]",
+    platform: "ios",
+    liveActivity: { installation, displayKey: randomBytes(32).toString("base64") },
+  });
+  set([entry(laptop.id, "t1", "blocked")]);
+  await expect.poll(() => apns.calls.length).toBe(1);
+  // App 没上报更新 token 时网关发不了 end：stale-date 让系统把过时的计数标成过期。
+  const staleAfter = (LIVE_ACTIVITY_REPORT_TTL_MS + LIVE_ACTIVITY_IDLE_END_MS) / 1000;
+  const [start] = apns.calls;
+  if (!start) throw new Error("Missing start push.");
+  expect(start.aps["stale-date"]).toBe(start.aps.timestamp + staleAfter);
+  expect(await registered({})).toEqual({ registered: true, active: true });
+
+  expect(await registered({ activity: { token: ACTIVITY_TOKEN } })).toEqual({
+    registered: true,
+    active: true,
+  });
+  await expect.poll(() => apns.calls.length).toBe(2);
+  const update = apns.calls[1];
+  if (!update) throw new Error("Missing update push.");
+  expect(update.aps.event).toBe("update");
+  expect(update.aps["stale-date"]).toBe(update.aps.timestamp + staleAfter);
+
+  // 计数归零：网关还没发 end，但 App 回到前台时可以先在本地结束。
+  set([]);
+  await expect.poll(() => apns.calls.length).toBe(3);
+  expect(await registered({})).toEqual({ registered: true, active: false });
 });

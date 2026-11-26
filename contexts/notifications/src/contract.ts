@@ -447,6 +447,16 @@ export const liveActivityInstallationSchema: z.ZodObject<{
   .strict();
 export type LiveActivityInstallation = z.infer<typeof liveActivityInstallationSchema>;
 
+/**
+ * 登记安装的回应。`active` 为 false：网关这边实时活动已结束或计数已归零，App 可以在本地结束它。
+ * 旧版服务不回 `active`，App 当作不知道、不动本地的实时活动。
+ */
+export const liveActivityRegisteredSchema: z.ZodObject<{
+  registered: z.ZodLiteral<true>;
+  active: z.ZodOptional<z.ZodBoolean>;
+}> = z.object({ registered: z.literal(true), active: z.boolean().optional() });
+export type LiveActivityRegistered = z.infer<typeof liveActivityRegisteredSchema>;
+
 export const LIVE_ACTIVITY_INSTALLATIONS_PREFIX = "/v1/live-activity/installations/";
 
 export function liveActivityInstallationPath(installation: string): string {

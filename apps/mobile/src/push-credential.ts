@@ -116,26 +116,18 @@ export async function gatewayCredentialFor(
 }
 
 /**
- * 登录自建服务时，实时活动 token 登记到官方网关（用安装密钥，不要账号会话）。返回 false 表示这个服务
- * 不走官方网关，调用方按原来的账号会话登记到服务本身。
+ * 登录自建服务时，实时活动 token 登记到官方网关（用安装密钥，不要账号会话）。返回 undefined 表示这个服务
+ * 不走官方网关，调用方按原来的账号会话登记到服务本身；null 表示走官方网关但还没有安装密钥。
  */
 export async function registerLiveActivityWithGateway(
   service: URL,
   body: LiveActivityInstallation,
-): Promise<boolean> {
+): Promise<Response | null | undefined> {
   const gateway = gatewayFor(service);
-  if (!gateway) return false;
+  if (!gateway) return;
   const own = await installation(true);
-  if (!own) return true;
-  const response = await call(
-    gateway,
-    pushInstallationPath(own.id, "live-activity"),
-    "PUT",
-    own.secret,
-    body,
-  );
-  await response.body?.cancel();
-  return true;
+  if (!own) return null;
+  return call(gateway, pushInstallationPath(own.id, "live-activity"), "PUT", own.secret, body);
 }
 
 /**

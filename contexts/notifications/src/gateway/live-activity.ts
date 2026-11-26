@@ -6,6 +6,7 @@ import {
   LIVE_ACTIVITY_ATTRIBUTES_TYPE,
   liveActivityInstallationSchema,
   liveActivityReportSchema,
+  type LiveActivityRegistered,
   type LiveActivityState,
 } from "../contract.ts";
 import type { ApnsClient } from "./apns.ts";
@@ -29,6 +30,12 @@ export const LIVE_ACTIVITY_REPORT_TTL_MS: number = 30 * 60 * 1000;
 export const LIVE_ACTIVITY_IDLE_END_MS: number = 30 * 60 * 1000;
 /** 系统让实时活动最多活跃 8 小时；之后要等新请求再 push-to-start。 */
 export const LIVE_ACTIVITY_MAX_MS: number = 8 * 60 * 60 * 1000;
+/**
+ * start / update 带的 stale-date：这么久没有新内容，系统把实时活动标成过期。上报 TTL 之后网关已不再
+ * 计入这台电脑、再归零这么久就会结束；App 没上报更新 token 时网关发不了 end，靠它不让旧计数一直当真。
+ */
+export const LIVE_ACTIVITY_STALE_MS: number =
+  LIVE_ACTIVITY_REPORT_TTL_MS + LIVE_ACTIVITY_IDLE_END_MS;
 /** 过期上报的清理线：远超 TTL，只为不留垃圾行。 */
 const REPORT_RETENTION_MS = 24 * 60 * 60 * 1000;
 /** 上报与安装登记的请求体上限。 */
@@ -195,6 +202,7 @@ export function planLiveActivity(row: InstallationRow, summary: Summary, now: nu
   const started = row.startedAt?.getTime();
   const active = started !== undefined && now < started + LIVE_ACTIVITY_MAX_MS;
   const timestamp = Math.floor(now / 1000);
+  const staleDate = timestamp + LIVE_ACTIVITY_STALE_MS / 1000;
 
   if (!active) {
     // 没有进行中的实时活动时不计归零时间，免得定时清扫一直重算这个账号。
@@ -213,6 +221,7 @@ export function planLiveActivity(row: InstallationRow, summary: Summary, now: nu
             timestamp,
             event: "start",
             "content-state": state,
+            "stale-date": staleDate,
             "attributes-type": LIVE_ACTIVITY_ATTRIBUTES_TYPE,
             attributes: { installation: row.installation },
             // push-to-start 必须带 alert，否则 APNs 接受但设备不启动；文案只有计数。
@@ -257,7 +266,9 @@ export function planLiveActivity(row: InstallationRow, summary: Summary, now: nu
       kind: "update",
       token: row.activityToken,
       priority: waitingChanged ? 10 : 5,
-      payload: { aps: { timestamp, event: "update", "content-state": state } },
+      payload: {
+        aps: { timestamp, event: "update", "content-state": state, "stale-date": staleDate },
+      },
     },
     next: { sentState: encoded, ...seen },
   };
@@ -370,6 +381,7 @@ export async function handleLiveActivityReport(
  * 手机 `PUT` / `DELETE` 一台安装：`accountId` 是账号会话认出的账号；登录自建服务的手机用安装密钥证明身份，
  * `accountId` 为 null。同一安装换了账号（或在官方与自建之间切换）时，旧的实时活动状态作废。
  * 新的更新 token 意味着新的实时活动：清掉上次发出的状态，马上补发一次当前计数。
+ * `PUT` 的回应带 `active`：网关这边实时活动已结束或计数已归零时为 false，App 回到前台时据此在本地结束。
  */
 export async function handleLiveActivityInstallation(
   request: Request,
@@ -418,7 +430,19 @@ export async function handleLiveActivityInstallation(
     .onConflictDoUpdate({ target: liveActivityInstallations.installation, set: base });
   if (accountId === null) await refreshInstallationLiveActivity(installation, options);
   else await refreshLiveActivities(accountId, options);
-  return json({ registered: true });
+  const [current] = await db
+    .select({
+      startedAt: liveActivityInstallations.startedAt,
+      zeroSince: liveActivityInstallations.zeroSince,
+    })
+    .from(liveActivityInstallations)
+    .where(owned)
+    .limit(1);
+  const registered: LiveActivityRegistered = {
+    registered: true,
+    active: current?.startedAt != null && current.zeroSince === null,
+  };
+  return json(registered);
 }
 
 /**

@@ -72,6 +72,14 @@ public final class LiveActivityModule: Module {
       self.observeTokens()
     }
 
+    /// 立即结束本机所有 Sigo 实时活动：网关那边已结束或计数已归零，但没有更新 token 发不了 end 时由 App 收尾。
+    AsyncFunction("endActivities") { () async in
+      guard #available(iOS 17.2, *) else { return }
+      for activity in Activity<SigoActivityAttributes>.activities {
+        await activity.end(nil, dismissalPolicy: .immediate)
+      }
+    }
+
     OnDestroy {
       self.tasks.forEach { $0.cancel() }
     }
