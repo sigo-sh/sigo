@@ -167,6 +167,39 @@ describe("设备码登录", () => {
     assert.deepEqual([expired.status, expired.body.error], [400, "expired_token"]);
   });
 
+  test("按 5 秒间隔轮询满 10 分钟也不会被限流", async () => {
+    service = await startService();
+    const code = (await (await requestCode(service)).json()) as DeviceCode;
+    const d1 = await service.d1();
+    // 每轮把设备码上次轮询时间和限流计数的上次请求时间都往前拨 5 秒，代替真实等待。
+    for (let round = 0; round < code.expires_in / code.interval; round += 1) {
+      await d1.batch([
+        d1
+          .prepare("UPDATE device_authorizations SET last_polled_at = last_polled_at - 5000")
+          .bind(),
+        d1.prepare("UPDATE rate_limits SET last_request = last_request - 5000").bind(),
+      ]);
+      const polled = await poll(service, code.device_code);
+      assert.deepEqual(
+        [round, polled.status, polled.body.error],
+        [round, 400, "authorization_pending"],
+      );
+    }
+  });
+
+  test("同一 IP 连续猛刷轮询，4 秒内第 11 次被限流", async () => {
+    service = await startService();
+    const code = (await (await requestCode(service)).json()) as DeviceCode;
+    for (let attempt = 0; attempt < 10; attempt += 1)
+      assert.equal((await poll(service, code.device_code)).status, 400);
+    const limited = await service.fetch("/api/auth/device/token", {
+      method: "POST",
+      ...json({ grant_type: DEVICE_GRANT, device_code: code.device_code, client_id: CLIENT_ID }),
+    });
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get("x-retry-after")) > 0);
+  });
+
   test("短码被一个账号认领后，其他账号不能批准", async () => {
     service = await startService();
     const d1 = await service.d1();

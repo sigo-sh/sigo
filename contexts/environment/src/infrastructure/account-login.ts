@@ -106,15 +106,36 @@ async function requestCode(service: URL, signal?: AbortSignal) {
   return code.data;
 }
 
-/** 按 RFC 8628 §3.5 轮询：pending 继续等，slow_down 每次加 5 秒。 */
+/**
+ * 限流响应（429）的 `Retry-After` / `X-Retry-After`，单位毫秒。
+ * better-auth 只给 `X-Retry-After` 秒数；标准 `Retry-After` 也可能是 HTTP 日期。读不出返回 undefined。
+ */
+function retryAfterMs(headers: Headers): number | undefined {
+  const value = (headers.get("Retry-After") ?? headers.get("X-Retry-After"))?.trim();
+  if (value === undefined) return undefined;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
+}
+
+/**
+ * 按 RFC 8628 §3.5 轮询：pending 继续等，slow_down 每次加 5 秒。
+ * 服务限流（429）也按 slow_down 处理：有 Retry-After 就至少等这么久，没有就加 5 秒；设备码过期后不再轮询。
+ */
 async function pollToken(
   service: URL,
   code: DeviceCode,
   signal?: AbortSignal,
 ): Promise<{ kind: "token"; token: string } | { kind: "denied" } | { kind: "expired" }> {
   let interval = code.interval * 1000;
+  /** 服务限流时要求至少等待的时长，只作用于下一次轮询。 */
+  let retryAfter = 0;
+  const expiresAt = Date.now() + code.expires_in * 1000;
   for (;;) {
-    await wait(interval, signal);
+    const delay = Math.max(interval, retryAfter);
+    retryAfter = 0;
+    if (Date.now() + delay >= expiresAt) return { kind: "expired" };
+    await wait(delay, signal);
     const response = await request(service, ACCOUNT_AUTH_PATH + "/device/token", {
       body: JSON.stringify({
         grant_type: DEVICE_GRANT_TYPE,
@@ -128,6 +149,12 @@ async function pollToken(
       const token = deviceTokenSchema.safeParse(body);
       if (!token.success) throw new LoginServiceError("Unexpected device token.");
       return { kind: "token", token: token.data.access_token };
+    }
+    if (response.status === 429) {
+      const requested = retryAfterMs(response.headers);
+      if (requested === undefined) interval += 5000;
+      else retryAfter = requested;
+      continue;
     }
     const error = deviceTokenErrorSchema.safeParse(body);
     switch (error.success ? error.data.error : undefined) {

@@ -212,6 +212,12 @@ function createAuth(
       modelName: "rateLimits",
       window: 60,
       max: 100,
+      // better-auth 的计数只在静默满一个 window 后清零，按 5 秒间隔轮询设备码会一直累加，约 8 分钟就打满默认规则。
+      // 轮询节奏由设备码插件按码限制（过快回 slow_down），这里 window 取得比轮询间隔短：
+      // 正常轮询每次都重新计数，同一 IP 连续猛刷则 4 秒内最多 10 次。
+      customRules: {
+        "/device/token": { window: 4, max: 10 },
+      },
     },
     advanced: {
       // Cloudflare 边缘覆盖写入 cf-connecting-ip，客户端伪造不了；不读 x-forwarded-for。
