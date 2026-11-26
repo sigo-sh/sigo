@@ -17,6 +17,7 @@ import {
   ELEVATION,
   IOS_METRICS,
   MOBILE_TYPE_RAMP,
+  RADIUS,
   WEB_DENSITY,
   WEB_LAYOUT,
   WEB_RADIUS,
@@ -176,6 +177,7 @@ test("web 圆角、布局与密度 token 固定", () => {
   assert.ok(WEB_DENSITY.compact.row < WEB_LAYOUT.row);
   assert.ok(WEB_DENSITY.compact["row-dense"] < WEB_LAYOUT["row-dense"]);
   assert.equal(IOS_METRICS["grouped-radius"], 22);
+  assert.equal(RADIUS.grouped, IOS_METRICS["grouped-radius"]);
 });
 
 test("字号阶梯单调、行高不小于字号", () => {

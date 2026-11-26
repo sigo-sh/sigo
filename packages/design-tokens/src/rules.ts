@@ -207,7 +207,8 @@ export const IOS_METRICS = {
   "slider-thumb-width": 37,
   "slider-thumb-height": 24,
   "search-field": 44,
-  "grouped-radius": RADIUS.grouped,
+  // 与 RADIUS.grouped 同值（isolatedDeclarations 不允许引用常量），tokens.test.ts 断言两者一致。
+  "grouped-radius": 22,
   "sheet-radius": 38,
   "sheet-radius-bottom": 54,
   "sheet-inset": 8,
