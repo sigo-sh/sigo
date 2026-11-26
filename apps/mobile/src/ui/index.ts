@@ -172,6 +172,11 @@ export {
   type SettingsRowProps,
 } from "./patterns/settings-row/SettingsRow.tsx";
 export { SwipeTabs, type SwipeTabSpec } from "./patterns/swipe-tabs/SwipeTabs.tsx";
+export { ActionCard } from "./patterns/action-card/ActionCard.tsx";
+export { ListItem, useListItemInsets } from "./patterns/list-item/ListItem.tsx";
+export { ListSectionHeader } from "./patterns/list-section-header/ListSectionHeader.tsx";
+// Android 页面顶栏（M3 small top app bar）；iOS 用大标题，不引用它。
+export { TopAppBar } from "./patterns/top-app-bar/TopAppBar.android.tsx";
 // 首页底部标签栏：Metro 按后缀分派到 FloatingTabBar（iOS 悬浮玻璃胶囊）或 NavigationBar（Android M3）。
 export { HOME_TAB_BAR_CLEARANCE, HomeTabBar } from "./patterns/home-tab-bar/HomeTabBar.tsx";
 export type { TabBarItem, TabBarProps } from "./patterns/home-tab-bar/tabBarProps.ts";

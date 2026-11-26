@@ -1,12 +1,13 @@
-import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { useMobilePlatform } from "../platform/theme/themeState.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Chip, GlassBackdrop, Icon, Menu } from "../ui/index.ts";
+import { Chip, GlassBackdrop, Icon, Menu, TopAppBar } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { isOffline, type ComputerFilter } from "./inbox-view.ts";
 
 // Inbox 顶部：按电脑筛选。iOS（IOSInbox）是左上角玻璃胶囊「全部电脑 ⌄」下拉，下面是大标题；
-// Android（AndroidInbox）是小标题加一排筛选 chip。
+// Android（AndroidInbox）是 M3 top app bar 加一排筛选 chip。
 
 const ALL = "all";
 
@@ -34,19 +35,14 @@ export function InboxHeader({
   onFilter: (filter: ComputerFilter) => void;
 }) {
   const colors = useThemeColors();
+  const android = useMobilePlatform() === "android";
   const current = inboxes.find(
     ({ computer }) => filter.kind === "computer" && computer.id === filter.id,
   );
-  if (Platform.OS === "android")
+  if (android)
     return (
       <View>
-        <Text
-          accessibilityRole="header"
-          style={styles.androidTitle}
-          className="text-title-lg text-foreground"
-        >
-          Inbox
-        </Text>
+        <TopAppBar title="Inbox" />
         {inboxes.length > 1 && (
           <ScrollView
             horizontal
@@ -135,6 +131,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 4,
   },
-  androidTitle: { paddingHorizontal: 16, paddingVertical: 18 },
   chips: { gap: 8, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
 });

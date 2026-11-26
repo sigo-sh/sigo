@@ -5,6 +5,8 @@ import { useMobilePlatform } from "../platform/theme/themeState.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import {
   Icon,
+  ListItem,
+  ListSectionHeader,
   SpaceTile,
   spaceTileTone,
   STATUS_LABEL,
@@ -13,6 +15,7 @@ import {
   Tag,
   UnreadTitle,
   unreadLabel,
+  useListItemInsets,
   type SwipeAction,
 } from "../ui/index.ts";
 import { elapsed, entryMeta, kindLabel, tileLetter, tileName } from "./inbox-view.ts";
@@ -22,6 +25,7 @@ import { elapsed, entryMeta, kindLabel, tileLetter, tileName } from "./inbox-vie
 // 状态点与组名来自组件库 StatusBadge（design-tokens 的 status-* 槽），未读字重与颜色来自 UnreadTitle。
 // 未读与否来自环境侧的 Inbox 标记（`entry.mark`）。左滑只放无害操作：已读、1 小时后（只对等你处理）；
 // 读屏用户经同名的无障碍动作做同样的事。
+// 行骨架、组名、缩进的平台样式归组件库 ListItem / ListSectionHeader；这里只按画板摆内容（状态点位置、时长写法）。
 // 平台分支和组件库一样经 ThemeProvider 的 useMobilePlatform() 取，不在模块级读 Platform.OS。
 
 function useAndroid(): boolean {
@@ -73,7 +77,6 @@ function EntryRow({
   helpers: number;
   context: RowContext;
 }) {
-  const colors = useThemeColors();
   const android = useAndroid();
   const computer = context.computers.get(entry.reference.environmentId);
   const unread = !entry.mark.read;
@@ -92,7 +95,9 @@ function EntryRow({
   ];
   return (
     <SwipeActions actions={actions} testID={`${entryTestId(entry)}-swipe`}>
-      <Pressable
+      <ListItem
+        leading={<SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />}
+        dimmed={offline}
         testID={entryTestId(entry)}
         accessibilityRole="button"
         accessibilityLabel={[
@@ -116,44 +121,32 @@ function EntryRow({
         disabled={context.disabled || offline}
         onPress={() => context.onOpen(entry)}
         {...(canReply && { onLongPress: () => context.onQuickReply(entry) })}
-        style={[
-          android ? styles.androidRow : styles.iosRow,
-          { backgroundColor: colors.background },
-          offline && styles.offline,
-        ]}
       >
-        <View style={!android && styles.iosTile}>
-          <SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />
-        </View>
-        <View
-          style={[styles.body, !android && [styles.iosBody, { borderBottomColor: colors.border }]]}
-        >
-          <View style={styles.titleLine}>
-            <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-title">
-              {entry.title}
-            </UnreadTitle>
-            {!android && dot}
-            {time !== "" && (
-              <Text className={`${android ? "text-label" : "text-body"} text-text-3`}>{time}</Text>
-            )}
-          </View>
-          {ask && (
-            <Text
-              numberOfLines={2}
-              className={`text-body ${android ? "text-muted-foreground" : "text-foreground"}`}
-            >
-              {ask}
-            </Text>
+        <View style={styles.line}>
+          <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-title">
+            {entry.title}
+          </UnreadTitle>
+          {!android && dot}
+          {time !== "" && (
+            <Text className={`${android ? "text-label" : "text-body"} text-text-3`}>{time}</Text>
           )}
-          <View style={styles.metaLine}>
-            {android && dot}
-            {kind && <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag>}
-            <Text numberOfLines={1} className="shrink text-label text-text-3">
-              {meta}
-            </Text>
-          </View>
         </View>
-      </Pressable>
+        {ask && (
+          <Text
+            numberOfLines={2}
+            className={`text-body ${android ? "text-muted-foreground" : "text-foreground"}`}
+          >
+            {ask}
+          </Text>
+        )}
+        <View style={styles.line}>
+          {android && dot}
+          {kind && <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag>}
+          <Text numberOfLines={1} className="shrink text-label text-text-3">
+            {meta}
+          </Text>
+        </View>
+      </ListItem>
     </SwipeActions>
   );
 }
@@ -162,6 +155,7 @@ function EntryRow({
 function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext }) {
   const colors = useThemeColors();
   const android = useAndroid();
+  const insets = useListItemInsets();
   const unread = !entry.mark.read;
   const offline = context.computers.get(entry.reference.environmentId)?.offline === true;
   return (
@@ -176,8 +170,7 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
       onPress={() => context.onOpen(entry)}
       style={[
         styles.helper,
-        android ? styles.androidHelper : styles.iosHelper,
-        { borderLeftColor: colors.border },
+        { marginLeft: insets.nested, borderLeftColor: colors.border },
         offline && styles.offline,
       ]}
     >
@@ -204,25 +197,9 @@ export function GroupSection({
   testID?: string;
   context: RowContext;
 }) {
-  const android = useAndroid();
   return (
     <View accessibilityLabel={`${label} ${section.rows.length} 项`} testID={testID}>
-      {android ? (
-        <Text
-          accessibilityRole="header"
-          style={styles.androidGroup}
-          className="text-body font-medium text-primary"
-        >
-          {`${label} · ${section.rows.length}`}
-        </Text>
-      ) : (
-        <View style={styles.iosGroup}>
-          <Text accessibilityRole="header" className="text-body font-semibold text-foreground">
-            {label}
-          </Text>
-          <Text className="text-body text-text-3">{section.rows.length}</Text>
-        </View>
-      )}
+      <ListSectionHeader label={label} count={section.rows.length} />
       {section.rows.map(({ entry, helpers }) => (
         <View key={JSON.stringify(entry.reference)}>
           <EntryRow entry={entry} helpers={helpers.length} context={context} />
@@ -250,14 +227,14 @@ export function FoldedRow({
   onToggle: () => void;
 }) {
   const colors = useThemeColors();
-  const android = useAndroid();
+  const insets = useListItemInsets();
   return (
     <Pressable
       testID="inbox-folded"
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       onPress={onToggle}
-      style={[styles.folded, android ? styles.androidFolded : styles.iosFolded]}
+      style={[styles.folded, { marginLeft: insets.footer }]}
     >
       <Text className="text-body text-muted-foreground">
         {`已完成 ${done} · 空闲 ${idle}${snoozed ? ` · 稍后提醒 ${snoozed}` : ""}`}
@@ -273,26 +250,8 @@ export function FoldedRow({
 }
 
 const styles = StyleSheet.create({
-  iosRow: { flexDirection: "row", gap: 12, paddingLeft: 20 },
-  androidRow: {
-    minHeight: 72,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
   offline: { opacity: 0.55 },
-  iosTile: { paddingTop: 12 },
-  body: { flex: 1, minWidth: 0, gap: 2 },
-  iosBody: {
-    gap: 1,
-    paddingVertical: 10,
-    paddingRight: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  titleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  metaLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  line: { flexDirection: "row", alignItems: "center", gap: 6 },
   helper: {
     minHeight: 36,
     flexDirection: "row",
@@ -302,21 +261,6 @@ const styles = StyleSheet.create({
     paddingRight: 16,
     borderLeftWidth: 1,
   },
-  iosHelper: { marginLeft: 38 },
-  androidHelper: { marginLeft: 36 },
-  iosGroup: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 6,
-    paddingTop: 14,
-    paddingHorizontal: 20,
-    paddingBottom: 4,
-  },
-  androidGroup: {
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 4,
-  },
   folded: {
     minHeight: 44,
     marginTop: 6,
@@ -324,6 +268,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  iosFolded: { marginLeft: 64 },
-  androidFolded: { marginLeft: 16 },
 });
