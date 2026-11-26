@@ -309,18 +309,19 @@ export function renderMobileElevation(): string {
     if (byMode.every((value) => value === undefined)) return [];
     return [{ name, values, everywhere: byMode.every((value) => value !== undefined) }];
   });
-  const modes = MOBILE_PLATFORMS.flatMap((platform) => [
-    `  ${platform}: {`,
-    ...(["dark", "light"] as const).flatMap((scheme) => [
-      `    ${scheme}: {`,
-      ...entries.flatMap(({ name, values }) => {
+  const modes: string[] = [];
+  for (const platform of MOBILE_PLATFORMS) {
+    modes.push(`  ${platform}: {`);
+    for (const scheme of ["dark", "light"] as const) {
+      modes.push(`    ${scheme}: {`);
+      for (const { name, values } of entries) {
         const value = resolveTokenValue(values[`${platform}-${scheme}`]);
-        return value === undefined ? [] : [`      ${camelToken(name)}: ${JSON.stringify(value)},`];
-      }),
-      "    },",
-    ]),
-    "  },",
-  ]);
+        if (value !== undefined) modes.push(`      ${camelToken(name)}: ${JSON.stringify(value)},`);
+      }
+      modes.push("    },");
+    }
+    modes.push("  },");
+  }
   return [
     HEADER,
     "",
