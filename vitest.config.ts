@@ -9,13 +9,7 @@ export default defineConfig({
       "apps/relay/vitest.config.ts",
       "apps/companion/vitest.config.ts",
       "apps/desktop/vitest.config.ts",
-      {
-        test: {
-          name: "design-tokens",
-          environment: "node",
-          include: ["packages/design-tokens/src/**/*.test.ts"],
-        },
-      },
+      "packages/design-tokens/vitest.config.ts",
       {
         test: {
           name: "tooling",
