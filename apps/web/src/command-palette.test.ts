@@ -1,0 +1,125 @@
+import { NO_INBOX_MARK, type InboxEntry } from "@sigo/terminals/contract";
+import { describe, expect, test } from "vitest";
+
+import {
+  actionPaletteRows,
+  filterPaletteRows,
+  spacePaletteRows,
+  terminalPaletteRows,
+} from "./command-palette.ts";
+import { terminalSpaceKey } from "./terminal-spaces.ts";
+
+// ⌘K 行数据（SIGO-106）：Inbox 条目 + 普通 live 终端、Space、动作；查询按空白拆词，中文按子串。
+
+const environmentId = "env-1";
+
+const cores = [
+  {
+    coreId: "core-1",
+    name: "main",
+    terminals: [
+      { address: "t1", name: "zsh", title: "", state: "live" as const },
+      { address: "t2", name: "pnpm dev", title: "", state: "live" as const },
+      { address: "t3", name: "finished", title: "", state: "finished" as const },
+    ],
+  },
+];
+
+function entry(overrides: Partial<InboxEntry>): InboxEntry {
+  return {
+    reference: { environmentId, coreId: "core-1", address: "t2" },
+    createdAt: 1,
+    group: "attention",
+    state: "blocked",
+    title: "SIGO-13 收尾",
+    agent: "claude",
+    kind: "question",
+    message: "推进 done 吗？",
+    progress: null,
+    since: 2,
+    turn: 1,
+    parent: null,
+    cwd: "/repo/sigo",
+    request: null,
+    mark: NO_INBOX_MARK,
+    ...overrides,
+  };
+}
+
+describe("终端行", () => {
+  test("Inbox 条目在前，普通 live 终端补在后面，同地址不重复，finished 不列", () => {
+    const rows = terminalPaletteRows({
+      environmentId,
+      computer: "MacBook Pro",
+      cores,
+      entries: [entry({})],
+      spaceNames: new Map([[terminalSpaceKey("core-1", "t1"), "高层"]]),
+    });
+    expect(rows.map(({ title }) => title)).toEqual(["SIGO-13 收尾", "zsh"]);
+    expect(rows[0]).toMatchObject({
+      meta: "MacBook Pro · sigo",
+      status: "attention",
+      tile: "SIGO-13 收尾",
+    });
+    expect(rows[1]).toMatchObject({
+      meta: "MacBook Pro · 高层",
+      status: null,
+      tile: "高层",
+      reference: { environmentId, coreId: "core-1", address: "t1" },
+    });
+  });
+
+  test("别的环境的 Inbox 条目不进当前电脑的结果", () => {
+    const rows = terminalPaletteRows({
+      environmentId,
+      computer: "MacBook Pro",
+      cores,
+      entries: [entry({ reference: { environmentId: "env-2", coreId: "core-1", address: "t2" } })],
+      spaceNames: new Map(),
+    });
+    expect(rows.map(({ title }) => title)).toEqual(["zsh", "pnpm dev"]);
+  });
+});
+
+describe("查询", () => {
+  test("按空白拆词，逐词子串匹配；中文和电脑名都能搜", () => {
+    const rows = terminalPaletteRows({
+      environmentId,
+      computer: "MacBook Pro",
+      cores,
+      entries: [entry({})],
+      spaceNames: new Map([[terminalSpaceKey("core-1", "t1"), "高层"]]),
+    });
+    expect(filterPaletteRows(rows, "SIGO")).toHaveLength(1);
+    expect(filterPaletteRows(rows, "高层").map(({ title }) => title)).toEqual(["zsh"]);
+    expect(filterPaletteRows(rows, "macbook 高层").map(({ title }) => title)).toEqual(["zsh"]);
+    expect(filterPaletteRows(rows, "macbook sigo")).toHaveLength(1);
+    expect(filterPaletteRows(rows, "不存在的")).toHaveLength(0);
+    expect(filterPaletteRows(rows, "  ")).toHaveLength(rows.length);
+  });
+
+  test("Space 行带电脑名，同名 Space 才带 core 名", () => {
+    const rows = spacePaletteRows(
+      [
+        { coreId: "core-1", spaceId: "sp-1", name: "sigo", core: undefined },
+        { coreId: "core-2", spaceId: "sp-2", name: "sigo", core: "work" },
+      ],
+      "MacBook Pro",
+    );
+    expect(rows.map(({ meta }) => meta)).toEqual(["MacBook Pro", "MacBook Pro · work"]);
+    expect(filterPaletteRows(rows, "pro work")).toHaveLength(1);
+  });
+
+  test("动作只列新建 Space、设置和添加手机；新建终端等 G5", () => {
+    const rows = actionPaletteRows({ canCreateSpace: true, addPhone: true, settingsHint: "⌘," });
+    expect(rows.map(({ id }) => id)).toEqual(["new-space", "settings", "add-phone"]);
+    expect(rows.map(({ label }) => label)).not.toContain("新建终端");
+    expect(rows[1]?.hint).toBe("⌘,");
+    // Web：没有添加手机，也不写 ⌘,。
+    expect(
+      actionPaletteRows({ canCreateSpace: false, addPhone: false, settingsHint: undefined }).map(
+        ({ id }) => id,
+      ),
+    ).toEqual(["settings"]);
+  });
+});

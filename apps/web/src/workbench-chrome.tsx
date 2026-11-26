@@ -1,9 +1,10 @@
-import { PanelLeft, Settings } from "lucide-react";
+import { PanelLeft, Search, Settings } from "lucide-react";
 import { useState } from "react";
 
 import { AccountIcon } from "./account-chrome.tsx";
 import { AddPhoneFooterButton } from "./desktop-add-phone.tsx";
-import { cn } from "./ui/index.ts";
+import { shortcutHint } from "./shortcuts.ts";
+import { cn, Kbd } from "./ui/index.ts";
 
 // 侧栏框架（Main 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。
 // 桌面和 Web 共用；红绿灯由系统画在侧栏顶行，Web 没有，「添加手机」也只由桌面壳传进来。
@@ -66,6 +67,24 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
     >
       <PanelLeft width={16} height={16} aria-hidden="true" />
     </button>
+  );
+}
+
+/** 侧栏顶行下方的「跳转到终端或 Space」：点开 ⌘K 命令面板（Main 画板 F3）。 */
+export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div className="flex-none px-2 pb-1">
+      <button
+        type="button"
+        aria-label="跳转到终端或 Space"
+        onClick={onOpen}
+        className="flex h-7.5 w-full items-center gap-2 rounded-control border border-hair bg-card px-2 text-left text-body-sm text-text-3 hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <Search aria-hidden="true" className="size-3.5 flex-none" />
+        <span className="min-w-0 flex-1 truncate">跳转到终端或 Space</span>
+        <Kbd>{shortcutHint("command-palette")}</Kbd>
+      </button>
+    </div>
   );
 }
 

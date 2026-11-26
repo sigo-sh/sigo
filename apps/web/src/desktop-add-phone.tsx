@@ -258,7 +258,7 @@ function AddPhoneBody({
 }
 
 /** 添加手机对话框：共用外壳；正文按账号状态决定出二维码还是提示先登录。 */
-function AddPhoneDialog({
+export function AddPhoneDialog({
   open,
   onOpenChange,
   account,

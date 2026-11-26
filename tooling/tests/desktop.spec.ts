@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { _electron, expect, test } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
+import { nativeKey } from "./desktop-keyboard.ts";
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
@@ -15,21 +16,6 @@ const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url
 const hc = process.env.SIGO_TEST_HC;
 
 type ElectronApp = Awaited<ReturnType<typeof _electron.launch>>;
-type Modifier = "meta" | "control" | "shift" | "alt";
-/**
- * 按真实键盘的路径送一次按键：经主进程 before-input-event（统一键位层在这里截获），再到页面。
- * Playwright 的 page.keyboard 走 CDP，直接进渲染进程，测不到主进程截获。
- */
-async function nativeKey(app: ElectronApp, keyCode: string, modifiers: Modifier[] = []) {
-  await app.evaluate(
-    ({ BrowserWindow }, [code, mods]) => {
-      const contents = BrowserWindow.getAllWindows()[0]!.webContents;
-      contents.sendInputEvent({ type: "keyDown", keyCode: code, modifiers: mods });
-      contents.sendInputEvent({ type: "keyUp", keyCode: code, modifiers: mods });
-    },
-    [keyCode, modifiers] as const,
-  );
-}
 
 test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序", async () => {
   test.skip(
@@ -453,6 +439,12 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       ["J", ["control"]],
     ] as const)
       await nativeKey(app, key, [...modifiers]);
+    // 登记的 ⌘K 打开命令面板（终端有焦点时也生效），不会再作为 ^K 进终端。
+    const paletteDialog = page.getByRole("dialog", { name: "命令面板" });
+    await expect(paletteDialog).toBeVisible();
+    await expect(page.getByRole("option", { name: /新建终端/ })).toHaveCount(0);
+    await nativeKey(app, "Escape");
+    await expect(paletteDialog).toHaveCount(0);
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b040a");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();

@@ -17,15 +17,17 @@ import { portalScopeId, usePortalContainer } from "./portal-container.tsx";
  * - `default` 480px：表单 / 确认 / 详情
  * - `lg` 560px：内容自带多列
  * - `xl` 720px：宽表格
+ * - `palette` 640px：命令面板（DeskPalette）
  * 移动端恒为底部 sheet 撑满宽度，档位不生效。
  */
-type DialogSize = "sm" | "default" | "lg" | "xl";
+type DialogSize = "sm" | "default" | "lg" | "xl" | "palette";
 
 const DIALOG_SIZE_CLASS: Record<DialogSize, string> = {
   sm: "sm:max-w-105",
   default: "sm:max-w-120",
   lg: "sm:max-w-140",
   xl: "sm:max-w-180",
+  palette: "sm:max-w-160",
 };
 
 // ==================== 弹窗栈 ====================
