@@ -1,4 +1,4 @@
-// 键值行：label 左、value 右。标签在上数值在下的统计格走 `Stat`。
+// 键值行：label 左、value 右。
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 

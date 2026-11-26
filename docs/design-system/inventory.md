@@ -357,19 +357,19 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 
 ## 排除项与理由
 
-| 项                                                                                                                                                                                          | 理由                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Berth 交易业务组件（buy-sell-button、side-badge、asset-avatar、hold-button、mobile trading 的 ArrowPair / CandlePreview / ChangeBadge / ChatAssetCard / Coin / SideToggle / SignedText 等） | 携带 Berth 涨跌、资产、下单业务规则与命名，父票明确排除；`Stat` 已提取通用部分到 `primitives/stat`，`flat` 的买卖按钮同样排除                                                                                                         |
-| SignedText / ChangeBadge / Coin（与 asset-avatar）                                                                                                                                          | 只保留 `Stat` 的可复用展示部分：它只认 label / value / tone，不判断正负。`SignedText` 把涨跌方向与符号配色绑进文本，`ChangeBadge` 绑定行情涨跌幅，`Coin` 绑定资产身份与品牌图标；强行抽通用件等于把交易语义塞进原语，故不另建通用组件 |
-| Berth 品牌资源（logo-loading、`sigla-wave` keyframes、share-card 色板）                                                                                                                     | Sigo 不能把 Berth 品牌标当自有品牌                                                                                                                                                                                                    |
-| locale-provider / i18n 文案装配                                                                                                                                                             | 与 Berth 应用装配和文案目录绑定；Sigo 目前没有同构 i18n 层。通用 `direction` provider 已单独迁入（接口）                                                                                                                              |
-| web widgets chat                                                                                                                                                                            | 依赖 Berth `@sigla/chat-kernel` AST 与 web 会话壳；Sigo web 无聊天消费面，mobile 的通用聊天结构件已迁移                                                                                                                               |
-| web widgets 交易件（buy-sell-toggle / order-book / tradingview / MarketStatCell）                                                                                                           | 买卖方向、盘口、行情图表与统计，均为 Berth 交易业务                                                                                                                                                                                   |
-| nav-icons / TradeIcon / fixedColors                                                                                                                                                         | Berth 导航与业务色板专属                                                                                                                                                                                                              |
-| Screen `headerOverlap` / `PUSH_HEADER_BASE_OPTIONS`                                                                                                                                         | 绑定 expo-router 原生导航头；Sigo 两端都是 in-page JS 页头                                                                                                                                                                            |
-| Storybook / Gallery / `*.card.tsx` / `stories/` / gallery-kit / testing / 各 `*TestFake`、`*TestUtils`                                                                                      | 开发展示与测试工具，不是产品组件                                                                                                                                                                                                      |
-| use-long-press-copy-address                                                                                                                                                                 | 账户地址业务；通用 `useCopy` 已迁入                                                                                                                                                                                                   |
-| 交易终端画布（ghostty-web / expo-libghostty）                                                                                                                                               | 父票明确保留 Sigo 终端专用实现，不替换                                                                                                                                                                                                |
+| 项                                                                                                                                                                                          | 理由                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Berth 交易业务组件（buy-sell-button、side-badge、asset-avatar、hold-button、mobile trading 的 ArrowPair / CandlePreview / ChangeBadge / ChatAssetCard / Coin / SideToggle / SignedText 等） | 携带 Berth 涨跌、资产、下单业务规则与命名，父票明确排除；`Stat` 曾提取通用部分到 `primitives/stat`（SIGO-91 已移除），`flat` 的买卖按钮同样排除                                                                                                             |
+| SignedText / ChangeBadge / Coin（与 asset-avatar）                                                                                                                                          | 当时只保留 `Stat` 的可复用展示部分（SIGO-91 已移除）：它只认 label / value / tone，不判断正负。`SignedText` 把涨跌方向与符号配色绑进文本，`ChangeBadge` 绑定行情涨跌幅，`Coin` 绑定资产身份与品牌图标；强行抽通用件等于把交易语义塞进原语，故不另建通用组件 |
+| Berth 品牌资源（logo-loading、`sigla-wave` keyframes、share-card 色板）                                                                                                                     | Sigo 不能把 Berth 品牌标当自有品牌                                                                                                                                                                                                                          |
+| locale-provider / i18n 文案装配                                                                                                                                                             | 与 Berth 应用装配和文案目录绑定；Sigo 目前没有同构 i18n 层。通用 `direction` provider 已单独迁入（接口）                                                                                                                                                    |
+| web widgets chat                                                                                                                                                                            | 依赖 Berth `@sigla/chat-kernel` AST 与 web 会话壳；Sigo web 无聊天消费面，mobile 的通用聊天结构件已迁移                                                                                                                                                     |
+| web widgets 交易件（buy-sell-toggle / order-book / tradingview / MarketStatCell）                                                                                                           | 买卖方向、盘口、行情图表与统计，均为 Berth 交易业务                                                                                                                                                                                                         |
+| nav-icons / TradeIcon / fixedColors                                                                                                                                                         | Berth 导航与业务色板专属                                                                                                                                                                                                                                    |
+| Screen `headerOverlap` / `PUSH_HEADER_BASE_OPTIONS`                                                                                                                                         | 绑定 expo-router 原生导航头；Sigo 两端都是 in-page JS 页头                                                                                                                                                                                                  |
+| Storybook / Gallery / `*.card.tsx` / `stories/` / gallery-kit / testing / 各 `*TestFake`、`*TestUtils`                                                                                      | 开发展示与测试工具，不是产品组件                                                                                                                                                                                                                            |
+| use-long-press-copy-address                                                                                                                                                                 | 账户地址业务；通用 `useCopy` 已迁入                                                                                                                                                                                                                         |
+| 交易终端画布（ghostty-web / expo-libghostty）                                                                                                                                               | 父票明确保留 Sigo 终端专用实现，不替换                                                                                                                                                                                                                      |
 
 ## 依赖版本与偏差
 
@@ -393,7 +393,7 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 | embla-carousel-react                             | ^8.6.0                                                          | ^8.6.0                               | 一致                                                                                                                                                |
 | motion                                           | ^12.40.0                                                        | ^12.43.0                             | 同主版本；只经 `apps/web/src/ui/motion` 入口取 `m` / token                                                                                          |
 | react-resizable-panels                           | ^4.7.1                                                          | ^4.24.1                              | 同主版本；沿用 v4 的 `Group` / `Panel` / `Separator` API                                                                                            |
-| recharts                                         | ^3.8.1                                                          | ^3.11.1                              | 同主版本；tooltip payload 类型随 3.x 小版本收紧，已按 v3 类型适配                                                                                   |
+| recharts                                         | ^3.8.1                                                          | ^3.11.1                              | 已移除（SIGO-91）：图表件删除后不再依赖                                                                                                             |
 | Expo                                             | ~58.0.19                                                        | ~58.0.26（实际 58.0.26）             | SIGO-15 升级；`expo install --fix` 选择 SDK 58 最新补丁                                                                                             |
 | React Native                                     | 0.88.0                                                          | 0.88.1（实际）                       | 同 minor；SDK 58 要求 0.88.1 补丁，按 `expo install --check` 对齐                                                                                   |
 | React（mobile）                                  | 19.3.0                                                          | 19.3.0                               | 一致                                                                                                                                                |
@@ -518,8 +518,9 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 
 ### 落点与改造
 
-- `apps/mobile/src/ui/primitives`：`Input`（含数字键盘「完成」条）、`Checkbox`、`Chip`、`DropButton`、`FieldError`、`PercentSlider`（含 `percentSliderMath` / `usePercentSliderInteraction`）、`Segmented`、`TimePicker`、`Toggle`。
+- `apps/mobile/src/ui/primitives`：`Input`（含数字键盘「完成」条）、`Checkbox`、`Chip`、`DropButton`、`FieldError`、`Segmented`、`TimePicker`、`Toggle`。
 - `apps/mobile/src/ui/patterns`：`Field`、`SearchField`、`TextareaField`、`HoldButton`。
+- `PercentSlider`（含 `percentSliderMath` / `usePercentSliderInteraction`）当时一并迁入，SIGO-91 因无壳层消费者移除。
 - `apps/mobile/src/ui/infra`：`FormScrollView` 与 `KEYBOARD_BOTTOM_OFFSET`。
 - 唯一公开入口仍是 `apps/mobile/src/ui/index.ts`；纯函数同比导出，供调用点与测试复用。
 
@@ -535,7 +536,7 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 
 - 去 `@sigla/trade-settings`：`HoldButton` 自带本地计时（默认 900ms，`duration` 可覆盖），满时长提交一次，松手 / 滑走 / 禁用取消。
 - 去 Lingui / haptics / `useThemeElevation`：文案为简体中文常量；不触发触觉；进度层按按钮变体映射前景遮盖色，不引入 elevation token。
-- `PercentSlider` / `Segmented` / `Toggle` 在 iOS 与 Android 共用同一 JS 自绘件：Berth 的 iOS 分支依赖 `@expo/ui` 与 `SwiftUIHost`，归 SIGO-20；两端 API、读屏状态与 `testID` 锚点对齐，视觉沿用 Berth Android 退化件。
+- `Segmented` / `Toggle` 在 iOS 与 Android 共用同一 JS 自绘件：Berth 的 iOS 分支依赖 `@expo/ui` 与 `SwiftUIHost`，归 SIGO-20；两端 API、读屏状态与 `testID` 锚点对齐，视觉沿用 Berth Android 退化件。
 - `TimePicker` 采用 `@react-native-community/datetimepicker@9.2.1`：iOS compact 系统控件、Android 系统时间对话框；时分格式跟随设备 locale。
 - `FormScrollView` 不依赖 keyboard-controller：iOS 打开原生键盘 inset，Android 依赖 `adjustResize` + 壳层 `KeyboardAvoidingView`；`bottomOffset` 保留公开契约但不消费。
 - 仅有配对 / 终端回复 / 待处理事项三处产品消费点；其余组件按公开接口测试覆盖，未做逐组件真机视觉像素验收。
@@ -544,7 +545,6 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 
 - `Input`：`Input.test.tsx`（placeholder 色、可访问名、props 透传、中文「完成」条）。
 - `Checkbox` / `Chip` / `DropButton` / `FieldError`：各自 `*.test.tsx`（选中态、按钮 / checkbox 语义、纯视觉形态、alert 播报）。
-- `PercentSlider`：`percentSliderMath.test.tsx`（几何 / 吸附 / 钳制纯函数）与 `PercentSlider.test.tsx`（受控值、拖拽实时提交、点按吸附、拒绝回弹）。
 - `Segmented`：`Segmented.test.tsx`（radio / tab 语义、选中态、`testID` 锚点、点按回调）。
 - `TimePicker`：`TimePicker.test.tsx`（iOS compact 属性与回调、Android 胶囊与系统对话框、minuteInterval）。
 - `Toggle`：`Toggle.test.tsx`（switch 语义、开合态锚点、点按取反、禁用）。
@@ -624,7 +624,7 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 - `flat` 在 SIGO-18 只迁入 `FlatButton` / `FlatBadge`；SIGO-22 已补齐其余通用封装（买卖按钮仍排除）。
 - `ItemSeparator` 直接使用 Radix Separator 原语，未 import `ui/separator`（该文件归 SIGO-17）；外观与将来组件一致。
 - `motion` 不进入 `ui/index.ts` 主入口，消费方从 `apps/web/src/ui/motion/index.ts` 取，避免首屏 bundle 拉入 `motion`。
-- 图表布局与像素未做截图验收：jsdom 无布局，只验证外框、空数据、主题变量、环形 / 趋势 SVG 路径。真实浏览器中的 recharts 尺寸需后续页面接入时验证。
+- 图表布局与像素未做截图验收：jsdom 无布局，只验证外框、空数据、主题变量、环形 / 趋势 SVG 路径。图表件与 recharts 已在 SIGO-91 移除。
 - 未新增 Playwright：本轮没有新增用户操作流，只改了现有展示结构，现有 spec 已覆盖设备撤销与目录链接回归。
 
 ## 验证记录（SIGO-17）
@@ -696,7 +696,7 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 
 ### SIGO-21 排除项
 
-- 交易业务件继续排除：`ArrowPair`、`CandlePreview`、`ChangeBadge`、`ChatAssetCard`、`Coin`、`SideToggle`、`SignedText`、`NavIcons` / `TradeIcon`；`Stat` 只提取标签 + 数值的通用部分。
+- 交易业务件继续排除：`ArrowPair`、`CandlePreview`、`ChangeBadge`、`ChatAssetCard`、`Coin`、`SideToggle`、`SignedText`、`NavIcons` / `TradeIcon`；`Stat` 当时只提取标签 + 数值的通用部分，SIGO-91 已移除。
 - `useLongPressCopyAddress` 仍排除（账户地址业务）；通用 `useCopy` 已迁入。
 - Berth 的 `MessageRow` / `CardSlot` 未纳入 SIGO-21 清单；SIGO-22 完整性核对后已迁入，见聊天公开行为证据。
 
