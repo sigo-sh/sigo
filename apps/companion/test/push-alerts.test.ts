@@ -153,7 +153,16 @@ function projection() {
   };
 }
 
-async function startPush(options: { tail?: string[]; platform?: "ios" | "android" } = {}) {
+async function startPush(
+  options: {
+    tail?: string[];
+    platform?: "ios" | "android";
+    /** 登记里的「只在离开电脑时提醒」；不传时不带这个字段（旧版 App）。 */
+    doneOnlyWhenAway?: boolean;
+    /** 电脑初始是否没人在用；默认离开，其余用例不受这项偏好影响。 */
+    away?: boolean;
+  } = {},
+) {
   const expo = await fakeExpo();
   const directory = mkdtempSync(join(tmpdir(), "sigo-push-"));
   const notifications = new Notifications(directory, expo.origin);
@@ -164,8 +173,10 @@ async function startPush(options: { tail?: string[]; platform?: "ios" | "android
     encryptionKey: key.toString("base64"),
     token: "ExpoPushToken[phone]",
     platform: options.platform ?? "ios",
+    ...(options.doneOnlyWhenAway !== undefined && { doneOnlyWhenAway: options.doneOnlyWhenAway }),
   });
   const viewing = new Set<string>();
+  const presence = { away: options.away ?? true };
   const { source, set } = projection();
   const shutdown = new AbortController();
   const running = notifications.run(
@@ -173,6 +184,7 @@ async function startPush(options: { tail?: string[]; platform?: "ios" | "android
     () => ["phone"],
     {
       viewing: ({ address }) => viewing.has(address),
+      away: () => presence.away,
       tail: async () => options.tail ?? [],
     },
     shutdown.signal,
@@ -183,7 +195,7 @@ async function startPush(options: { tail?: string[]; platform?: "ios" | "android
     notifications.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  return { expo, key, set, viewing, notifications };
+  return { expo, key, set, viewing, presence, notifications };
 }
 
 test("假服务收到的明文只有占位文案，密封内容可解出标题、问题和末尾几行", async () => {
@@ -268,6 +280,39 @@ test("有设备在前台查看该终端时不推送；查看结束后新请求�
   // 被压下的那条不计入未读角标。
   expect(second.badge).toBe(1);
   expect(notifications.open("phone", open(key, second.data).deliveryId)).toMatchObject({ turn: 2 });
+});
+
+test("只在离开电脑时提醒：电脑有人在用时 done 不推、之后也不补推，离开后的 done 照常推", async () => {
+  const { expo, key, set, presence } = await startPush({ doneOnlyWhenAway: true, away: false });
+  set([entry("t21", { group: "done", state: "done", turn: 1 }), blocked("t22", "仍要等你")]);
+  // 等你处理不受这项偏好影响。
+  await expect.poll(() => expo.raw.length).toBe(1);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(1);
+  expect(open(key, expo.messages()[0]!.data).state).toBe("blocked");
+  // 离开后：在场时完成的那一轮不补推，离开后完成的新一轮照常推。
+  presence.away = true;
+  set([entry("t21", { group: "done", state: "done", turn: 1 }), blocked("t22", "仍要等你")]);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(1);
+  set([entry("t21", { group: "done", state: "done", turn: 2 }), blocked("t22", "仍要等你")]);
+  await expect.poll(() => expo.raw.length).toBe(2);
+  expect(open(key, expo.messages()[1]!.data).state).toBe("done");
+});
+
+test("只在离开电脑时提醒关掉：电脑有人在用时 done 也推送", async () => {
+  const { expo, key, set } = await startPush({ doneOnlyWhenAway: false, away: false });
+  set([entry("t23", { group: "done", state: "done" })]);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  expect(open(key, expo.messages()[0]!.data).state).toBe("done");
+});
+
+test("旧版 App 的登记没有这项偏好：按开处理，电脑有人在用时 done 不推", async () => {
+  const { expo, set } = await startPush({ away: false });
+  set([entry("t24", { group: "done", state: "done" }), blocked("t25", "要处理")]);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(1);
 });
 
 test("角标等于未读的等你处理数，读过的不再计入", async () => {
@@ -436,12 +481,18 @@ test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之
   legacy.close();
   const migratedAt = Date.now();
   const notifications = new Notifications(directory, expo.origin);
+  // SIGO-93 的列：旧登记补成「只在离开电脑时提醒」开。
+  const migrated = new DatabaseSync(join(directory, "notifications.sqlite"));
+  expect(migrated.prepare("SELECT done_only_when_away AS value FROM registrations").get()).toEqual({
+    value: 1,
+  });
+  migrated.close();
   const { source, set } = projection();
   const shutdown = new AbortController();
   const running = notifications.run(
     source,
     () => ["phone"],
-    { viewing: () => false, tail: async () => [] },
+    { viewing: () => false, away: () => true, tail: async () => [] },
     shutdown.signal,
   );
   cleanup.push(async () => {

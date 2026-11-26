@@ -417,6 +417,9 @@ async function start() {
     if (!parsed.success) throw new Error("Invalid focus report.");
     setFocus(parsed.data);
   });
+  // 工作台开着即有人在用：先报一次「在场」（trackPresence 以在场起步、只报翻转），Companion 据此
+  // 区分「有桌面且在场」与「命令行宿主、没人看」，决定已完成要不要推（只在离开电脑时提醒）。
+  companion.setDesktopPresence({ away: false, at: Date.now() });
   const stopPresence = watchPresence((presence) => companion.setDesktopPresence(presence));
 
   // 换 core：写入选择后通知托管的 Companion 丢掉旧 core 的流、下次连接重新取来源（不重启进程，中继不断），

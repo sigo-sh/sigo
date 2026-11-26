@@ -23,15 +23,21 @@ import {
   type PushContent,
   type PushPlatform,
   type PushRegistration,
+  type PushRegistrationInput,
 } from "./contract.ts";
 import type { InboxSource } from "./inbox-marks.ts";
 
 export { InboxMarks, SNOOZE_MS, type InboxMarksOptions, type InboxSource } from "./inbox-marks.ts";
 
-/** 推送循环向环境要的两件事：终端是否正被设备在前台查看，以及屏幕末尾几行。 */
+/** 推送循环向环境要的三件事：终端是否正被设备在前台查看、电脑是否没人在用，以及屏幕末尾几行。 */
 export interface PushContext {
   /** 有受信设备正在前台查看这个终端时为 true，此时不推送。 */
   viewing(reference: TerminalReference): boolean;
+  /**
+   * 电脑此刻没人在用：桌面报告锁屏 / 空闲，或根本没有桌面报告离开状态（命令行宿主）。
+   * 登记了「只在离开电脑时提醒」的设备，只在这时收到已完成。
+   */
+  away(): boolean;
   /** 终端屏幕末尾至多 `lines` 行；读不到时返回空数组。 */
   tail(reference: TerminalReference, lines: number, signal: AbortSignal): Promise<string[]>;
 }
@@ -45,6 +51,11 @@ const ticketSchema = z.object({
 const recipientSchema = pushRegistrationSchema.extend({
   device: z.string(),
   registeredAt: z.number().int(),
+  // SQLite 没有布尔：列里存 0 / 1。
+  doneOnlyWhenAway: z
+    .number()
+    .int()
+    .transform((value) => value !== 0),
 });
 type Recipient = z.infer<typeof recipientSchema>;
 const receiptRequestSchema = z.object({
@@ -274,6 +285,8 @@ export class Notifications {
     if (this.#addColumn("registrations", "registered_at", "INTEGER NOT NULL DEFAULT 0"))
       this.#db.prepare("UPDATE registrations SET registered_at = ?").run(Date.now());
     this.#addColumn("deliveries", "alert", "TEXT NOT NULL DEFAULT 'blocked'");
+    // SIGO-93：「完成 · 只在离开电脑时提醒」。旧登记没有这项偏好，按默认开（1）处理。
+    this.#addColumn("registrations", "done_only_when_away", "INTEGER NOT NULL DEFAULT 1");
   }
 
   /** 列不存在时补上，返回是否新加了列。 */
@@ -284,14 +297,16 @@ export class Notifications {
     return true;
   }
 
-  register(device: string, registration: PushRegistration): void {
+  register(device: string, registration: PushRegistrationInput): void {
     this.#db
       .prepare(
         `
-      INSERT INTO registrations (device, registration, key, token, platform, registered_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO registrations (device, registration, key, token, platform, registered_at,
+        done_only_when_away)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(device) DO UPDATE SET registration=excluded.registration, key=excluded.key,
         token=excluded.token, platform=excluded.platform,
+        done_only_when_away=excluded.done_only_when_away,
         registered_at=CASE WHEN registered_at = 0 THEN excluded.registered_at ELSE registered_at END
     `,
       )
@@ -302,6 +317,7 @@ export class Notifications {
         registration.token,
         registration.platform,
         Date.now(),
+        (registration.doneOnlyWhenAway ?? true) ? 1 : 0,
       );
     this.#wake.abort();
   }
@@ -451,7 +467,8 @@ export class Notifications {
     const trusted = new Set(trustedDeviceIds());
     const recipients = this.#db
       .prepare(
-        `SELECT device, registration, key AS encryptionKey, token, platform, registered_at AS registeredAt
+        `SELECT device, registration, key AS encryptionKey, token, platform, registered_at AS registeredAt,
+           done_only_when_away AS doneOnlyWhenAway
          FROM registrations WHERE token <> '' AND platform IN ('ios', 'android')`,
       )
       .all()
@@ -468,24 +485,27 @@ export class Notifications {
         signal.throwIfAborted();
         // 有设备正在前台看这个终端：只记去重、视为已读，不推送；查看结束后新的提醒照常推送。
         const viewing = context.viewing(entry.reference);
+        // 电脑有人在用时，登记了「只在离开电脑时提醒」的设备不收已完成：同样只记去重，之后离开也不补推。
+        const present = alert.state === "done" && !context.away();
         const now = Date.now();
         const due: { recipient: Recipient; id: string }[] = [];
         for (const recipient of recipients) {
           // 出错和已完成只提醒登记之后发生的，避免首次登记时把旧结果全推一遍。
           if (alert.state !== "blocked" && (entry.since ?? 0) < recipient.registeredAt) continue;
+          const quiet = viewing || (present && recipient.doneOnlyWhenAway);
           const id = randomUUID();
           const reserved = reserve.run(
             id,
             recipient.device,
             alert.key,
             JSON.stringify(alert.target),
-            viewing ? "suppressed" : "pending",
+            quiet ? "suppressed" : "pending",
             recipient.token,
             now,
             alert.state,
             viewing ? now : null,
           ).changes;
-          if (reserved && !viewing) due.push({ recipient, id });
+          if (reserved && !quiet) due.push({ recipient, id });
         }
         if (!due.length) continue;
         const tail = await context.tail(entry.reference, TAIL_LINES, signal).catch(() => []);

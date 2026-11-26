@@ -14,6 +14,7 @@ export const pushRegistrationSchema: z.ZodObject<{
   encryptionKey: z.ZodString;
   token: z.ZodString;
   platform: z.ZodEnum<{ ios: "ios"; android: "android" }>;
+  doneOnlyWhenAway: z.ZodDefault<z.ZodBoolean>;
 }> = z.object({
   registration: z.uuid(),
   encryptionKey: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
@@ -22,8 +23,15 @@ export const pushRegistrationSchema: z.ZodObject<{
     .max(256)
     .regex(/^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$/),
   platform: z.enum(PUSH_PLATFORMS),
+  /**
+   * 设置页「完成 · 只在离开电脑时提醒」：开着时，电脑有人在用（桌面报告未离开）就不推已完成。
+   * 旧版 App 的登记没有这个字段，按默认开处理。
+   */
+  doneOnlyWhenAway: z.boolean().default(true),
 });
 export type PushRegistration = z.infer<typeof pushRegistrationSchema>;
+/** 登记的输入形状：`doneOnlyWhenAway` 可缺省（旧版 App）。 */
+export type PushRegistrationInput = z.input<typeof pushRegistrationSchema>;
 
 /**
  * 密封内容（base64）的上限。APNs 与 Expo 限制整条推送 4 KB，密文之外还要放 `aps` 与登记号，
@@ -138,7 +146,7 @@ export const deliverySchema: z.ZodObject<{
   readAt: z.ZodNullable<z.ZodNumber>;
   handledAt: z.ZodNullable<z.ZodNumber>;
 }> = z.object({
-  // suppressed：当时有设备在前台查看这个终端，没有推送，只留下去重记录。
+  // suppressed：当时有设备在前台查看这个终端，或电脑有人在用而设备只要离开时的已完成；没有推送，只留下去重记录。
   state: z.enum(["pending", "submitted", "provider_accepted", "failed", "unknown", "suppressed"]),
   readAt: z.number().int().nullable(),
   handledAt: z.number().int().nullable(),
