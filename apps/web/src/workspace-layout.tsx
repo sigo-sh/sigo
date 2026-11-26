@@ -1,22 +1,26 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
+import type { LayoutIntent, LayoutNode } from "@sigo/layout/contract";
 import type { InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { useCoreLink } from "./core-link.ts";
 import { rerunTerminal } from "./environment-api.ts";
 import { useInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
+import type { PlacementChoice } from "./new-terminal.ts";
+import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar, PaneHeading } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
 import { paneAttention, paneEntry } from "./pane-status.ts";
+import { environmentHref } from "./relay-route.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { Alert, AlertDescription, Button, PaneFrame } from "./ui/index.ts";
+import { navigate, spaceHref } from "./workbench-route.ts";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
@@ -52,7 +56,7 @@ export function Workspace({
   return (
     <CoreWorkspace
       key={core.coreId}
-      environmentId={directory.environmentId}
+      directory={directory}
       core={core}
       spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
       refreshTerminals={refreshTerminals}
@@ -94,20 +98,21 @@ function WorkspaceFrame({
 }
 
 function CoreWorkspace({
-  environmentId,
+  directory,
   core,
   spaceId,
   refreshTerminals,
   leading,
   notices,
 }: {
-  environmentId: string;
+  directory: TerminalDirectory;
   core: Core;
   spaceId: string | undefined;
   refreshTerminals: () => void;
   leading: ReactNode;
   notices: ReactNode;
 }) {
+  const { environmentId } = directory;
   const { layout, edit, refresh: refreshLayout } = useLayout(environmentId, core.coreId);
   const { inbox } = useInbox();
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
@@ -116,6 +121,8 @@ function CoreWorkspace({
   const [selection, select] = useState<{ spaceId: string; tabId?: string }>({ spaceId: "" });
   const [expandedPane, expand] = useState<string>();
   const [focusedPane, focusPane] = useState<string>();
+  // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时放新标签，拆分按钮和 ⌘D / ⌘⇧D 打开时预选拆分方向。
+  const [creating, setCreating] = useState<PlacementChoice>();
 
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
@@ -132,7 +139,6 @@ function CoreWorkspace({
   const focused =
     tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
-  const live = core.terminals.filter(({ state }) => state === "live");
 
   function submit(intent: LayoutIntent, onApplied?: () => void) {
     if (!layout.data || disabled) return;
@@ -142,49 +148,47 @@ function CoreWorkspace({
         onSuccess: ({ obsolete }) => {
           if (obsolete) return;
           onApplied?.();
-          if (intent.kind !== "split-pane") return;
-          focusPane(layoutIds(intent).paneId);
-          expand(undefined);
         },
       },
     );
   }
 
-  /**
-   * 新窗格放哪个终端：先找这个标签里还没显示的运行中终端，没有就和焦点窗格显示同一个终端（焦点窗格的终端已不在时取第一个运行中的）。
-   * 新建终端（ADR-0008 的 create-terminal，SIGO-111）上线后拆分改为新建。
-   */
-  function terminalForSplit() {
-    if (!tab) return undefined;
-    const shown = new Set(paneTerminals(tab.root));
-    const current = focusedNode?.content?.terminal;
-    return (
-      live.find(({ address }) => !shown.has(address))?.address ??
-      live.find(({ address }) => address === current)?.address ??
-      live[0]?.address
-    );
+  const canSplit = !disabled && focusedNode?.type === "block";
+
+  // 布局里出现目录还没有的终端（别的设备刚新建的终端）时重读一次目录，窗格才能连上它。
+  const unknownTerminals = tab
+    ? paneTerminals(tab.root)
+        .filter((address) => !core.terminals.some((terminal) => terminal.address === address))
+        .join(" ")
+    : "";
+  const refreshDirectory = useEffectEvent(refreshTerminals);
+  useEffect(() => {
+    if (unknownTerminals) refreshDirectory();
+  }, [unknownTerminals]);
+
+  /** 拆分焦点窗格：新窗格放一个新终端，先在弹窗里选运行什么（不再挑已有终端）。 */
+  function split(direction: "right" | "down") {
+    if (canSplit) setCreating(direction);
   }
 
-  const canSplit = !disabled && focusedNode?.type === "block" && !!terminalForSplit();
-
-  function split(direction: "right" | "down") {
-    const terminal = terminalForSplit();
-    if (!space || !tab || !focused || focusedNode?.type !== "block" || !terminal) return;
-    submit({
-      kind: "split-pane",
-      spaceId: space.id,
-      tabId: tab.id,
-      paneId: focused,
-      id: crypto.randomUUID(),
-      terminal,
-      direction,
-    });
+  /** 新终端建成：同一个 core 里直接选中它所在的标签和窗格；换了 Space 时跟着切过去。 */
+  function created({ coreId, spaceId: target, tabId, paneId }: CreatedTerminal) {
+    setCreating(undefined);
+    refreshTerminals();
+    if (coreId === core.coreId) {
+      if (tabId) select({ spaceId: target, tabId });
+      focusPane(paneId);
+      expand(undefined);
+    }
+    if (coreId !== core.coreId || target !== space?.id)
+      navigate(environmentHref(spaceHref(coreId, target)));
   }
 
   function close(paneId: string) {
     if (space && tab) submit({ kind: "close-pane", spaceId: space.id, tabId: tab.id, paneId });
   }
 
+  useShortcut("new-terminal", () => setCreating("tab"));
   useShortcut("split-right", () => split("right"));
   useShortcut("split-down", () => split("down"));
   useShortcut("close-pane", () => {
@@ -223,6 +227,7 @@ function CoreWorkspace({
       }
       onClose={closeTab}
       onMove={(tabId, index) => submit({ kind: "move-tab", spaceId: space.id, tabId, index })}
+      onNewTerminal={() => setCreating("tab")}
     />
   );
   const tools = space && (
@@ -244,8 +249,26 @@ function CoreWorkspace({
     </>
   );
 
+  const focusedCwd = focusedNode?.content?.terminal
+    ? core.terminals.find(({ address }) => address === focusedNode.content?.terminal)?.cwd
+    : undefined;
+
   return (
     <WorkspaceFrame tabs={tabBar} tools={tools} leading={leading} notices={notices}>
+      {creating && (
+        <NewTerminalDialog
+          directory={directory}
+          current={space && { coreId: core.coreId, spaceId: space.id, cwd: focusedCwd }}
+          focused={
+            space && tab && focused && focusedNode?.type === "block"
+              ? { coreId: core.coreId, spaceId: space.id, tabId: tab.id, paneId: focused }
+              : undefined
+          }
+          initialPlacement={creating}
+          onCreated={created}
+          onClose={() => setCreating(undefined)}
+        />
+      )}
       {layout.isPending && (
         <p role="status" className="workspace-empty">
           正在读取布局…

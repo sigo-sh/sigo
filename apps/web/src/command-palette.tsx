@@ -1,7 +1,7 @@
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { terminalHref } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
-import { Plus, Settings as SettingsIcon, Smartphone } from "lucide-react";
+import { Plus, Settings as SettingsIcon, Smartphone, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -20,7 +20,7 @@ import { AddPhoneDialog } from "./desktop-add-phone.tsx";
 import { useInbox } from "./inbox-api.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { environmentHref } from "./relay-route.ts";
-import { shortcutActive, shortcutHint } from "./shortcuts.ts";
+import { runShortcut, shortcutActive, shortcutHint } from "./shortcuts.ts";
 import {
   Command,
   CommandEmpty,
@@ -41,13 +41,20 @@ import { useDesktopAccount, stopAddPhone } from "./use-desktop.ts";
 import { navigate, spaceHref } from "./workbench-route.ts";
 
 // ⌘K 命令面板（Main 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
-// 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建 Space、设置、添加手机这些动作。
-// 新建终端等 G5（SIGO-111）的 `create-terminal` 上线后再列出。
+// 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
+// 新建终端和 ⌘T 是同一个动作：交给主区打开 DeskNewTerminal 弹窗。
 
 const EMPTY_SPACE_NAMES: ReadonlyMap<string, string> = new Map();
 
 function ActionIcon({ id }: { id: PaletteActionId }) {
-  const Icon = id === "new-space" ? Plus : id === "settings" ? SettingsIcon : Smartphone;
+  const Icon =
+    id === "new-terminal"
+      ? SquareTerminal
+      : id === "new-space"
+        ? Plus
+        : id === "settings"
+          ? SettingsIcon
+          : Smartphone;
   return (
     <span className="grid size-4.5 flex-none place-items-center rounded-mark bg-fill-2 text-muted-foreground">
       <Icon aria-hidden="true" className="size-3.5" />
@@ -107,6 +114,8 @@ export function CommandPalette({
   // Web 上 ⌘, 留给浏览器，动作行也不写这个键位。
   const settingsHint = shortcutActive("settings") ? shortcutHint("settings") : undefined;
   const actions = actionPaletteRows({
+    canCreateTerminal: spaces.length > 0,
+    newTerminalHint: shortcutActive("new-terminal") ? shortcutHint("new-terminal") : undefined,
     canCreateSpace: Boolean(directory?.cores.length),
     addPhone,
     settingsHint,
@@ -147,6 +156,10 @@ export function CommandPalette({
     }
     if (row.id === "new-space") {
       setCreatingSpace(true);
+      return;
+    }
+    if (row.id === "new-terminal") {
+      runShortcut("new-terminal");
       return;
     }
     setAddingPhone(true);

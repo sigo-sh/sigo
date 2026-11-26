@@ -122,23 +122,60 @@ const creationId = z.uuid();
 const terminal = id;
 const tabTarget = { spaceId: id, tabId: id };
 const paneTarget = { ...tabTarget, paneId: id };
-type CreateSpaceIntentSchema = z.ZodObject<{
-  kind: z.ZodLiteral<"create-space">;
+const direction: z.ZodEnum<{ right: "right"; down: "down" }> = z.enum(["right", "down"]);
+
+/** 新终端放在哪：新 Space、某个 Space 的新标签，或拆分某个窗格（ADR-0008）。 */
+type TerminalPlacementSchema = z.ZodDiscriminatedUnion<
+  [
+    z.ZodObject<{ kind: z.ZodLiteral<"space">; name: z.ZodString }>,
+    z.ZodObject<{ kind: z.ZodLiteral<"tab">; spaceId: z.ZodString }>,
+    z.ZodObject<{
+      kind: z.ZodLiteral<"split">;
+      direction: typeof direction;
+      paneId: z.ZodString;
+      spaceId: z.ZodString;
+      tabId: z.ZodString;
+    }>,
+  ],
+  "kind"
+>;
+export const terminalPlacementSchema: TerminalPlacementSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("space"), name }),
+  z.object({ kind: z.literal("tab"), spaceId: id }),
+  z.object({ kind: z.literal("split"), ...paneTarget, direction }),
+]);
+export type TerminalPlacement = z.infer<typeof terminalPlacementSchema>;
+
+/** 运行什么：只开登录 shell，或在登录 shell 里跑一条命令（agent 预设只是命令文本的预填）。 */
+type TerminalLaunchSchema = z.ZodDiscriminatedUnion<
+  [
+    z.ZodObject<{ kind: z.ZodLiteral<"shell"> }>,
+    z.ZodObject<{ kind: z.ZodLiteral<"command">; command: z.ZodString }>,
+  ],
+  "kind"
+>;
+export const MAX_TERMINAL_COMMAND_LENGTH = 1000;
+export const terminalLaunchSchema: TerminalLaunchSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("shell") }),
+  z.object({
+    kind: z.literal("command"),
+    command: z.string().trim().min(1).max(MAX_TERMINAL_COMMAND_LENGTH),
+  }),
+]);
+export type TerminalLaunch = z.infer<typeof terminalLaunchSchema>;
+
+type CreateTerminalIntentSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"create-terminal">;
   id: z.ZodUUID;
-  name: z.ZodString;
-  terminal: z.ZodString;
-}>;
-type CreateTabIntentSchema = z.ZodObject<{
-  kind: z.ZodLiteral<"create-tab">;
-  id: z.ZodUUID;
-  spaceId: z.ZodString;
-  name: z.ZodString;
-  terminal: z.ZodString;
+  placement: TerminalPlacementSchema;
+  run: TerminalLaunchSchema;
+  worktree: z.ZodNullable<z.ZodString>;
+  name: z.ZodOptional<z.ZodString>;
 }>;
 type SplitPaneIntentSchema = z.ZodObject<{
   id: z.ZodUUID;
   terminal: z.ZodString;
-  direction: z.ZodEnum<{ right: "right"; down: "down" }>;
+  direction: typeof direction;
   paneId: z.ZodString;
   spaceId: z.ZodString;
   tabId: z.ZodString;
@@ -177,8 +214,7 @@ type ResizeSplitIntentSchema = z.ZodObject<{
 }>;
 type LayoutIntentSchema = z.ZodDiscriminatedUnion<
   [
-    CreateSpaceIntentSchema,
-    CreateTabIntentSchema,
+    CreateTerminalIntentSchema,
     SplitPaneIntentSchema,
     ClosePaneIntentSchema,
     CloseTabIntentSchema,
@@ -190,20 +226,24 @@ type LayoutIntentSchema = z.ZodDiscriminatedUnion<
 >;
 
 export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("create-space"), id: creationId, name, terminal }),
+  // 新建终端（ADR-0008）：环境先经 core run 开终端，再按 placement 写布局；写布局失败就 kill 刚开的终端。
+  // worktree 是环境给出的工作树标识（仓库投影里的工作树），由环境解析成 cwd；Space 没有所在仓库时为 null，用主目录。
+  // name 是任务名：写进终端 labels、窗格标题，放新标签时也作标签名。
   z.object({
-    kind: z.literal("create-tab"),
+    kind: z.literal("create-terminal"),
     id: creationId,
-    spaceId: id,
-    name,
-    terminal,
+    placement: terminalPlacementSchema,
+    run: terminalLaunchSchema,
+    worktree: z.string().min(1).max(4096).nullable(),
+    name: name.optional(),
   }),
+  // 把一个已有终端放进焦点窗格旁边的新窗格。
   z.object({
     kind: z.literal("split-pane"),
     ...paneTarget,
     id: creationId,
     terminal,
-    direction: z.enum(["right", "down"]),
+    direction,
   }),
   z.object({ kind: z.literal("close-pane"), ...paneTarget }),
   z.object({ kind: z.literal("close-tab"), ...tabTarget }),

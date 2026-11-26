@@ -237,6 +237,14 @@ export class Access {
     return this.#store.sessionDevice(session) !== undefined;
   }
 
+  /**
+   * 这条访问会话能否接管终端：受信设备的有效会话即可。新建终端和接管共用这一个判定（ADR-0008），
+   * 以后收紧接管时新建一起收紧。
+   */
+  mayControlTerminals(session: string): boolean {
+    return this.hasSession(session);
+  }
+
   /** AccessSession 所属受信设备的显示名（未命名为 null）；会话无效时为 undefined。 */
   sessionDeviceName(session: string): string | null | undefined {
     const deviceId = this.#store.sessionDevice(session);

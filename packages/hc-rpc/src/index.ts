@@ -239,6 +239,40 @@ export async function runCoreTerminal(
   }
 }
 
+/**
+ * 结束一个终端的程序并把它从目录里移除（`terminal.kill` 后 `terminal.rm`），不留下已结束的记录。
+ * 终端已经不在时视为完成。核对过 core 身份才发送。
+ */
+export async function killCoreTerminal(
+  path: string,
+  coreId: string,
+  address: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    for (const [id, method] of [
+      [2, "terminal.kill"],
+      [3, "terminal.rm"],
+    ] as const) {
+      socket.write(request(id, method, { terminal: address }) + "\n");
+      try {
+        readReply(await reader.line(), id);
+      } catch (error) {
+        if (error instanceof CoreRpcError && error.kind === "not_found") return;
+        throw error;
+      }
+    }
+  } finally {
+    socket.destroy();
+  }
+}
+
 /** 终端当前屏幕的文字（`terminal.read`，不带历史）；终端不存在时返回 undefined。 */
 export async function readCoreScreen(
   path: string,

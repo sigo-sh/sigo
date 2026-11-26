@@ -2,6 +2,7 @@ import type { InboxGroup } from "@sigo/terminals/contract";
 import { ArrowLeft, ArrowRight, Pencil, Plus, X } from "lucide-react";
 import { useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
+import { shortcutActive, shortcutHint } from "./shortcuts.ts";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -37,6 +38,7 @@ export function WorkspaceTabBar({
   onRename,
   onClose,
   onMove,
+  onNewTerminal,
 }: {
   space: { name: string };
   tabs: readonly WorkspaceTab[];
@@ -48,7 +50,10 @@ export function WorkspaceTabBar({
   onRename: (target: { tabId?: string }, name: string) => void;
   onClose: (tabId: string) => void;
   onMove: (tabId: string, index: number) => void;
+  onNewTerminal: () => void;
 }) {
+  // Web 上 ⌘T 留给浏览器（新开标签页），提示里不写键位。
+  const newTerminalHint = shortcutActive("new-terminal") ? shortcutHint("new-terminal") : undefined;
   const [editing, setEditing] = useState<Editing>();
   const [dropTarget, setDropTarget] = useState<string>();
 
@@ -166,13 +171,14 @@ export function WorkspaceTabBar({
             </TabMenu>
           ),
         )}
-        {/* 新建标签接新建终端弹窗（G5，ADR-0008）；在那之前只占位。 */}
+        {/* `+` 打开新建终端弹窗（ADR-0008），默认放新标签。 */}
         <button
           type="button"
-          aria-label="新建标签"
-          title="新建标签"
-          disabled
-          className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-text-3 disabled:opacity-50"
+          aria-label="新建终端"
+          title={newTerminalHint ? `新建终端 ${newTerminalHint}` : "新建终端"}
+          disabled={disabled}
+          onClick={onNewTerminal}
+          className="grid size-7 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-text-3 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
         >
           <Plus aria-hidden="true" className="size-3.5" />
         </button>

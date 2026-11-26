@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { homedir, userInfo } from "node:os";
 
 import {
   changePolicySchema,
@@ -18,14 +19,20 @@ import {
   type Access,
 } from "@sigo/access/server";
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import type { CoreSessions, RepositoryProjector } from "@sigo/environment/server";
+import type { CoreSession, CoreSessions, RepositoryProjector } from "@sigo/environment/server";
 import {
   layoutEditSchema,
   layoutTargetSchema,
   paneTerminals,
   type LayoutDocument,
 } from "@sigo/layout/contract";
-import { editLayout, readLayout, replaceTerminal } from "@sigo/layout/server";
+import {
+  createTerminal,
+  editLayout,
+  readLayout,
+  replaceTerminal,
+  type TerminalLauncher,
+} from "@sigo/layout/server";
 import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
   resolveAlert,
@@ -314,6 +321,7 @@ export async function handleApi(
           name: session ? (access.sessionDeviceName(session) ?? null) : null,
         }),
         active: () => !!session && access.hasSession(session),
+        mayControl: () => !!session && access.mayControlTerminals(session),
         authorize: (purpose, body) => {
           const proof = proofSchema.safeParse(body);
           if (!proof.success) return purpose === "observe" ? "invalid_request" : "invalid_proof";
@@ -337,7 +345,7 @@ export async function handleApi(
 
 /** 仓库投影的来源：投影组件，加上某个 core 上终端的前台 cwd（地址 → cwd）。 */
 export interface WorkbenchRepositories {
-  projector: RepositoryProjector;
+  projector: Pick<RepositoryProjector, "project">;
   cwds: (coreId: string) => ReadonlyMap<string, string>;
 }
 
@@ -347,6 +355,43 @@ interface WorkbenchOptions {
   environmentId: string;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；Companion 在 F6 接入。 */
   repositories?: WorkbenchRepositories;
+}
+
+/** 环境用户的登录 shell 和主目录：新建终端包成 `[shell, "-l", "-c", 命令]`，没有仓库的 Space 在主目录里开。 */
+function loginShell(): string {
+  try {
+    const { shell } = userInfo();
+    if (shell) return shell;
+  } catch {
+    // 有的系统账号查不到 passwd 记录，退回环境变量。
+  }
+  return process.env.SHELL || "/bin/sh";
+}
+
+/**
+ * 新建终端在某个 core 上的落点（ADR-0008）：工作树标识只认这个 Space 所在仓库投影里的工作树，
+ * 由环境解析成路径；Space 没有所在仓库（或环境没接仓库投影）时只接受 null，用主目录。
+ */
+export function coreTerminalLauncher(
+  core: Pick<CoreSession, "run" | "kill">,
+  repositories: WorkbenchRepositories | undefined,
+  coreId: string,
+  signal: AbortSignal,
+  home: string = homedir(),
+): TerminalLauncher {
+  return {
+    async cwd(space, worktree) {
+      const projection =
+        space && repositories
+          ? (await projectSpaceRepositories(repositories, coreId, { spaces: [space] }))[space.id]
+          : undefined;
+      if (!projection) return worktree === null ? home : undefined;
+      return projection.worktrees.find(({ path }) => path === worktree)?.path;
+    },
+    run: ({ argv, cwd, labels }) =>
+      core.run({ argv, cwd, name: null, labels, keep: false }, signal),
+    kill: (address) => core.kill(address, signal),
+  };
 }
 
 /**
@@ -375,6 +420,10 @@ export async function projectSpaceRepositories(
 
 interface WorkbenchAccess {
   controlScopeId: string;
+  /**
+   * 能否接管这台环境上的终端。新建终端和接管共用这一个判定（ADR-0008：权限等同接管）。
+   */
+  mayControl: () => boolean;
   /** 这一方接管后，其他查看者看到的接手者。 */
   holder: () => ControlHolder;
   active: () => boolean;
@@ -441,8 +490,20 @@ export async function handleWorkbenchApi(
           if (!access.active()) return reject(response, 401, "session_required");
           return send(response, 200, repositories ? { ...snapshot, repositories } : snapshot);
         }
-        const result = await editLayout(documents, edit.data);
+        const { intent } = edit.data;
+        if (intent.kind === "create-terminal" && !access.mayControl())
+          return reject(response, 403, "control_denied");
+        const result =
+          intent.kind === "create-terminal"
+            ? await createTerminal(
+                documents,
+                coreTerminalLauncher(core, options.repositories, core.coreId, controller.signal),
+                loginShell(),
+                { ...edit.data, intent },
+              )
+            : await editLayout(documents, edit.data);
         if (!access.active()) return reject(response, 401, "session_required");
+        if (result.kind === "rejected") return reject(response, 400, "invalid_worktree");
         if (result.kind === "conflict") return send(response, 409, result.snapshot);
         return send(response, 200, {
           snapshot: result.snapshot,
@@ -499,6 +560,7 @@ export async function handleWorkbenchApi(
     case "/api/terminal/control":
     case "/api/terminal/input": {
       if (!access.active()) return reject(response, 401, "session_required");
+      if (!access.mayControl()) return reject(response, 403, "control_denied");
       const body = await readJson(request);
       if (!access.active()) return reject(response, 401, "session_required");
       // 通过 Companion 的流绑定访问会话，直连桌面的流绑定本机窗口。

@@ -1,0 +1,295 @@
+import { layoutIds } from "@sigo/layout/contract";
+import type { TerminalDirectory } from "@sigo/terminals/contract";
+import { useQueries } from "@tanstack/react-query";
+import { HTTPError } from "ky";
+import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+
+import { computerSpaces } from "./computer-spaces.ts";
+import { layoutQuery, useLayout } from "./layout-api.ts";
+import {
+  canSplit,
+  createTerminalIntent,
+  defaultTarget,
+  isRunPresetId,
+  presetOf,
+  RUN_PRESETS,
+  terminalTargets,
+  type FocusedPane,
+  type PlacementChoice,
+  type RunPresetId,
+} from "./new-terminal.ts";
+import { isApple } from "./shortcuts.ts";
+import { TargetPicker } from "./terminal-target-picker.tsx";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Input,
+  Kbd,
+  Label,
+  SegmentedToggleGroup,
+  SegmentedToggleGroupItem,
+} from "./ui/index.ts";
+
+// 新建终端弹窗（DeskNewTerminal 画板，ADR-0008）：选落点（电脑 / Space / worktree）、运行什么、任务名、放在哪，
+// ⌘↵ 创建。标签栏 `+`、⌘T、⌘K「新建终端」和拆分按钮都打开它；拆分按钮预先选好「右侧 / 下方拆分」。
+// 本票只有本机电脑和已有 worktree：跨电脑见 F6b，新建 worktree 见 G5b。
+
+const LAST_RUN_KEY = "sigo:new-terminal:last-run";
+
+function readLastRun(): RunPresetId | undefined {
+  try {
+    const stored = localStorage.getItem(LAST_RUN_KEY);
+    return isRunPresetId(stored) ? stored : undefined;
+  } catch {
+    // 无痕窗口或禁用存储时读不到，退回默认预设。
+    return undefined;
+  }
+}
+
+function saveLastRun(id: RunPresetId | undefined) {
+  try {
+    if (id) localStorage.setItem(LAST_RUN_KEY, id);
+  } catch {
+    // 记不住上次用过的预设只影响默认选中项。
+  }
+}
+
+/** ⌘↵（Windows / Linux 上 Ctrl+↵）创建；输入法组字时的回车不算。 */
+function submitOnModEnter(event: KeyboardEvent<HTMLFormElement>) {
+  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing)
+    return;
+  event.preventDefault();
+  event.currentTarget.requestSubmit();
+}
+
+export interface CreatedTerminal {
+  coreId: string;
+  spaceId: string;
+  tabId: string | undefined;
+  paneId: string;
+}
+
+export function NewTerminalDialog({
+  directory,
+  current,
+  focused,
+  initialPlacement,
+  onCreated,
+  onClose,
+}: {
+  directory: TerminalDirectory;
+  /** 打开时所在的 Space 和焦点窗格终端的 cwd：默认落点取它所在的 worktree。 */
+  current: { coreId: string; spaceId: string; cwd?: string | undefined } | undefined;
+  /** 当前标签的焦点窗格；拆分作用于它。 */
+  focused: FocusedPane | undefined;
+  initialPlacement: PlacementChoice;
+  onCreated: (created: CreatedTerminal) => void;
+  onClose: () => void;
+}) {
+  const ids = { command: useId(), name: useId(), where: useId() };
+  const { environmentId, cores } = directory;
+  const layouts = useQueries({
+    queries: cores.map(({ coreId }) => layoutQuery(environmentId, coreId)),
+  });
+  const targets = terminalTargets(
+    computerSpaces(
+      cores,
+      layouts.map(({ data }) => data),
+    ),
+  );
+  const [chosen, choose] = useState<string>();
+  const target = targets.find(({ key }) => key === chosen) ?? defaultTarget(targets, current);
+  const [command, setCommand] = useState<string>(() => {
+    const last = readLastRun();
+    return RUN_PRESETS.find(({ id }) => id === (last ?? "claude"))?.command ?? "";
+  });
+  const [lastRun] = useState(readLastRun);
+  const [placement, setPlacement] = useState<PlacementChoice>(initialPlacement);
+  const splittable = canSplit(target, focused);
+  const where: PlacementChoice = splittable ? placement : "tab";
+  // 每次打开弹窗用一个 id：同一次的重试不会开出第二个终端（环境按 id 去重）。
+  const [id] = useState(() => crypto.randomUUID());
+  const { layout, edit } = useLayout(environmentId, target?.coreId ?? "");
+  const computer = directory.name || "这台电脑";
+  const checked = presetOf(command);
+
+  function submit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (!target || !layout.data || edit.isPending) return;
+    const name = event ? new FormData(event.currentTarget).get("name") : undefined;
+    const intent = createTerminalIntent({
+      id,
+      target,
+      placement: where,
+      focused,
+      command,
+      name: typeof name === "string" ? name : "",
+    });
+    if (!intent) return;
+    saveLastRun(checked);
+    edit.mutate(
+      { version: layout.data.version, intent },
+      {
+        onSuccess: ({ obsolete }) => {
+          if (obsolete) return;
+          const { tabId, paneId } = layoutIds(intent);
+          onCreated({
+            coreId: target.coreId,
+            spaceId: target.spaceId,
+            tabId: intent.placement.kind === "tab" ? tabId : focused?.tabId,
+            paneId,
+          });
+        },
+      },
+    );
+  }
+
+  let problem = "";
+  if (!targets.length && layouts.every(({ data }) => data))
+    problem = "这台电脑上还没有 Space，先在侧栏新建一个。";
+  else if (layout.isError) problem = "读不到这个 Space 的布局，稍后重试。";
+  else if (edit.error instanceof HTTPError && edit.error.response.status === 400)
+    problem = "这个 worktree 已经不在了，请重新选择。";
+  else if (edit.error) problem = "没有建成，请重试。";
+  else if (edit.data?.obsolete) problem = "要拆分的窗格已经不在了，请重新选择放在哪。";
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="lg" anchor="top" className="gap-0 overflow-hidden p-0">
+        <div className="flex items-center justify-between px-5 pt-4 pb-1">
+          <DialogTitle className="text-title font-semibold">新建终端</DialogTitle>
+        </div>
+        <DialogDescription className="sr-only">
+          在这台电脑的 core 里开一个新终端，放进布局。
+        </DialogDescription>
+        {/* styles.css 给全站 form 设了窄栏网格（不在 Tailwind 层里，类名压不过），这里用行内样式还原成整宽。 */}
+        <form
+          style={{ display: "block", maxWidth: "none", margin: 0 }}
+          onSubmit={submit}
+          onKeyDown={submitOnModEnter}
+        >
+          <div className="flex flex-col gap-4.5 px-5 pt-3 pb-5">
+            <div className="flex flex-col gap-1.5">
+              <span id={ids.where} className="text-body-sm font-medium text-muted-foreground">
+                在哪里
+              </span>
+              <TargetPicker
+                labelledBy={ids.where}
+                computer={computer}
+                targets={targets}
+                target={target}
+                onChoose={choose}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-body-sm font-medium text-muted-foreground">运行</span>
+              <div role="radiogroup" aria-label="运行什么" className="grid grid-cols-4 gap-1.5">
+                {RUN_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked === preset.id}
+                    onClick={() => setCommand(preset.command)}
+                    className="flex h-13 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-control border border-input bg-card px-2.5 text-left text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:border-accent aria-checked:bg-accent-dim"
+                  >
+                    <span className="max-w-full truncate font-medium">{preset.label}</span>
+                    <span className="text-label text-text-3">
+                      {preset.id === "shell"
+                        ? "登录 shell"
+                        : preset.id === lastRun
+                          ? "上次用过"
+                          : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <Label htmlFor={ids.command} className="sr-only">
+                命令
+              </Label>
+              <Input
+                id={ids.command}
+                value={command}
+                placeholder="只开登录 shell，或输入要运行的命令"
+                maxLength={1000}
+                spellCheck={false}
+                autoComplete="off"
+                className="font-mono"
+                onChange={(event) => setCommand(event.currentTarget.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={ids.name} className="text-body-sm font-medium text-muted-foreground">
+                任务名 <span className="font-normal text-text-3">可选，agent 会自己更新</span>
+              </Label>
+              <Input
+                id={ids.name}
+                name="name"
+                maxLength={100}
+                placeholder="例如：SIGO-23 实现"
+                autoComplete="off"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-body-sm font-medium text-muted-foreground">放在</span>
+              <SegmentedToggleGroup
+                type="single"
+                segmentSize="sm"
+                aria-label="放在哪里"
+                className="w-full"
+                value={where}
+                onValueChange={(value) => {
+                  if (value === "tab" || value === "right" || value === "down") setPlacement(value);
+                }}
+              >
+                <SegmentedToggleGroupItem value="tab" className="flex-1">
+                  新标签
+                </SegmentedToggleGroupItem>
+                <SegmentedToggleGroupItem value="right" className="flex-1" disabled={!splittable}>
+                  右侧拆分
+                </SegmentedToggleGroupItem>
+                <SegmentedToggleGroupItem value="down" className="flex-1" disabled={!splittable}>
+                  下方拆分
+                </SegmentedToggleGroupItem>
+              </SegmentedToggleGroup>
+            </div>
+
+            {problem && (
+              <Alert variant="destructive">
+                <AlertDescription>{problem}</AlertDescription>
+              </Alert>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 border-t border-border px-5 py-3">
+            <span className="flex-1 text-body-sm text-text-3">
+              终端跑在 core 里，关掉窗口也不会停
+            </span>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              取消
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!target || !layout.data || edit.isPending}
+              loading={edit.isPending}
+            >
+              创建{" "}
+              <Kbd className="bg-transparent text-current opacity-70">
+                {isApple ? "⌘↵" : "Ctrl+↵"}
+              </Kbd>
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

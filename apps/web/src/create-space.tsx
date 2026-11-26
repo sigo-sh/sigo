@@ -4,7 +4,6 @@ import { useId, useState, type FormEvent } from "react";
 
 import { useLayout } from "./layout-api.ts";
 import { environmentHref } from "./relay-route.ts";
-import { paneTerminals } from "./tab-status.ts";
 import {
   Alert,
   AlertDescription,
@@ -24,8 +23,8 @@ type Core = TerminalDirectory["cores"][number];
 
 /**
  * 侧栏组头 `+` 和 ⌘K「新建 Space」共用（Main 画板 F2/F3）：在这台电脑上新建 Space。
- * 多个 core 时选写进哪个 core 的布局（只列 core 展示名）。布局 intent `create-space` 要带一个已有终端作第一个窗格：
- * 取这个 core 上还没放进任何窗格的运行中终端，都放过了就取第一个运行中的。新建终端（ADR-0008，G5）上线后改为同时开一个新终端。
+ * 多个 core 时选写进哪个 core 的布局（只列 core 展示名）。新 Space 的第一个窗格是同时开的新终端
+ * （ADR-0008 的 create-terminal，放在新 Space）：新 Space 还没有所在仓库，在环境用户的主目录开登录 shell。
  */
 export function CreateSpaceDialog({
   environmentId,
@@ -45,23 +44,23 @@ export function CreateSpaceDialog({
   const [coreId, setCoreId] = useState(initialCore ?? "");
   const core = cores.find((candidate) => candidate.coreId === coreId) ?? cores[0];
   const { layout, edit } = useLayout(environmentId, core?.coreId ?? "");
-  const shown = new Set(
-    (layout.data?.value?.spaces ?? []).flatMap(({ tabs }) =>
-      tabs.flatMap(({ root }) => paneTerminals(root)),
-    ),
-  );
-  const live = core?.terminals.filter(({ state }) => state === "live") ?? [];
-  const terminal = (live.find(({ address }) => !shown.has(address)) ?? live[0])?.address;
+  // 每次打开弹窗用一个 id：重试不会开出第二个终端（环境按 id 去重）。
+  const [id] = useState(() => crypto.randomUUID());
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = new FormData(event.currentTarget).get("name");
-    if (!core || !terminal || !layout.data || typeof name !== "string" || !name.trim()) return;
-    const id = crypto.randomUUID();
+    if (!core || !layout.data || typeof name !== "string" || !name.trim()) return;
     edit.mutate(
       {
         version: layout.data.version,
-        intent: { kind: "create-space", id, name: name.trim(), terminal },
+        intent: {
+          kind: "create-terminal",
+          id,
+          placement: { kind: "space", name: name.trim() },
+          run: { kind: "shell" },
+          worktree: null,
+        },
       },
       {
         onSuccess: ({ obsolete }) => {
@@ -76,8 +75,6 @@ export function CreateSpaceDialog({
   let problem = "";
   if (!core) problem = "这台电脑上还没有 core。";
   else if (layout.isError) problem = "读不到这个 core 的布局，稍后重试。";
-  else if (layout.data && !terminal)
-    problem = "这个 core 上还没有运行中的终端，先在终端里启动一个程序。";
   else if (edit.isError) problem = "没有建成，请重试。";
 
   return (
@@ -85,7 +82,7 @@ export function CreateSpaceDialog({
       <DialogContent size="default" className="flex flex-col gap-4">
         <DialogTitle className="text-title font-semibold">新建 Space</DialogTitle>
         <DialogDescription className="text-body text-muted-foreground">
-          新 Space 先放一个这台电脑上正在运行的终端。
+          新 Space 会在主目录开一个终端，之后可以用新建终端换到仓库的 worktree 里。
         </DialogDescription>
         <form className="flex flex-col gap-3" onSubmit={submit}>
           <div className="grid gap-1">
@@ -125,11 +122,7 @@ export function CreateSpaceDialog({
             <Button type="button" variant="secondary" onClick={onClose}>
               取消
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={!terminal || !layout.data || edit.isPending}
-            >
+            <Button type="submit" variant="primary" disabled={!layout.data || edit.isPending}>
               新建
             </Button>
           </div>

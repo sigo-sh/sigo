@@ -21,6 +21,8 @@ const BROWSER_RESERVED: ReadonlySet<ShortcutId> = new Set([
   "close-pane",
   // ⌘⇧T 是浏览器「重新打开关掉的标签」；Web 上接回只给按钮（DeskStatePanes 的键位只在桌面）。
   "reclaim-control",
+  // ⌘T 是浏览器「新标签页」，页面拦不住；Web 上新建终端走标签栏 `+` 和 ⌘K。
+  "new-terminal",
 ]);
 
 /** 这个快捷键在当前端是否生效（Web 上浏览器保留的键不生效，菜单里也不写键位）。 */
@@ -43,6 +45,13 @@ function onKeyDown(event: KeyboardEvent) {
   event.preventDefault();
   event.stopPropagation();
   dispatch(id);
+}
+
+/** 不经按键直接执行一个快捷键的动作（⌘K 面板里的同名动作）；没有接上处理器时什么也不做。 */
+export function runShortcut(id: ShortcutId): boolean {
+  const handler = handlers.get(id);
+  handler?.();
+  return Boolean(handler);
 }
 
 /** 开始收快捷键；返回停止函数（测试用）。整个页面只调一次。 */

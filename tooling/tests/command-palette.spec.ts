@@ -10,7 +10,7 @@ import { nativeKey } from "./desktop-keyboard.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // F3（SIGO-106）：侧栏搜索框和 ⌘K 打开命令面板；能搜普通 live 终端、上报过 agent 状态的终端和 Space，
-// 动作（新建 Space、设置、添加手机）能执行；新建终端等 G5 不列。
+// 动作（新建终端、新建 Space、设置、添加手机）能执行；Web 上 ⌘T 留给浏览器，新建终端走 ⌘K 动作。
 // 期望值来自独立来源：终端名和地址由 hc 启动时给出，Space 直接写 core 的 herdr-app 布局文档。
 // Web 经中继跑一遍；桌面直连本机 core，快捷键走 nativeKey（主进程 before-input-event）。
 
@@ -130,7 +130,7 @@ test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, 
   test.setTimeout(180_000);
   const root = mkdtempSync("/tmp/sigo-palette-web-");
   const socket = join(root, "hc.sock");
-  const { start, report, stop } = isolatedCore(root, socket);
+  const { core, start, report, stop } = isolatedCore(root, socket);
   let linked: LinkedEnvironment | undefined;
   let started = false;
   try {
@@ -152,9 +152,9 @@ test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, 
       timeout: 20_000,
     });
 
-    // 点搜索框打开；新建终端（G5）不列，Web 没有「添加手机」。
+    // 点搜索框打开；新建终端列出但不写 ⌘T（Web 上留给浏览器），Web 没有「添加手机」。
     let palette = await openPalette(page);
-    await expect(palette.getByRole("option", { name: /新建终端/ })).toHaveCount(0);
+    await expect(palette.getByRole("option", { name: "新建终端" })).toHaveText("新建终端");
     await expect(palette.getByRole("option", { name: "添加手机" })).toHaveCount(0);
     await expect(palette.getByRole("option", { name: "设置" })).toBeVisible();
 
@@ -190,6 +190,57 @@ test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, 
     await palette.getByRole("option", { name: /^Palette Space / }).click();
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Palette Space", {
       timeout: 20_000,
+    });
+
+    // Web 上 ⌘T 由浏览器保留：页面不拦（不 preventDefault），也不打开新建终端弹窗。
+    const browserKept = await page.evaluate((apple) => {
+      const event = new KeyboardEvent("keydown", {
+        key: "t",
+        code: "KeyT",
+        metaKey: apple,
+        ctrlKey: !apple,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.body.dispatchEvent(event);
+      return !event.defaultPrevented;
+    }, process.platform === "darwin");
+    expect(browserKept).toBe(true);
+    const newTerminal = page.getByRole("dialog", { name: "新建终端" });
+    await expect(newTerminal).toHaveCount(0);
+    // 标签栏 `+` 的提示里也不写 ⌘T。
+    await expect(
+      page.getByRole("region", { name: "标签栏" }).getByRole("button", { name: "新建终端" }),
+    ).toHaveAttribute("title", "新建终端");
+
+    // 动作：新建终端打开弹窗，在新标签里开登录 shell，core 里核对 labels 和进程。
+    palette = await searchPalette(page, "新建终端");
+    await palette.getByRole("option", { name: "新建终端" }).click();
+    await expect(newTerminal).toBeVisible();
+    await expect(newTerminal.getByRole("button", { name: "在哪里" })).toContainText(
+      "Palette Space",
+    );
+    await newTerminal.getByRole("radio", { name: /shell/ }).click();
+    await newTerminal.getByLabel("任务名").fill("网页任务");
+    await newTerminal.getByRole("button", { name: /创建/ }).click();
+    await expect(newTerminal).toHaveCount(0);
+    await expect(
+      page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "网页任务" }),
+    ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
+    // 新终端的地址从布局里取（新标签的第一个窗格），再到 core 里核对。
+    const layout = (await layoutRpc(socket, "doc.get")).result.value;
+    const madeTab = layout.spaces[0].tabs.find(({ name }: { name: string }) => name === "网页任务");
+    const made = { address: madeTab?.root.children[0].content.terminal as string };
+    expect(made.address).toMatch(/^t\d+$/);
+    const facts = JSON.parse(core("get", made.address, "--json"));
+    expect(facts).toMatchObject({
+      state: "live",
+      labels: { "sigo.space": "sp-palette", "sigo.name": "网页任务" },
+    });
+    expect(facts.argv.slice(1)).toEqual(["-l"]);
+    expect(facts.pid).toBeGreaterThan(0);
+    await page.screenshot({
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-new-terminal.png"),
     });
 
     // 动作：新建 Space 打开对话框并写进布局。
@@ -279,7 +330,7 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板",
     await nativeKey(app, "K", ["meta"]);
     let palette = paletteOf(page);
     await expect(palette).toBeVisible();
-    await expect(palette.getByRole("option", { name: /新建终端/ })).toHaveCount(0);
+    await expect(palette.getByRole("option", { name: /新建终端/ })).toContainText("⌘T");
     await expect(palette.getByRole("option", { name: "添加手机" })).toBeVisible();
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-agent");
     await palette.getByRole("option", { name: /palette-agent/ }).click();

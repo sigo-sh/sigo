@@ -58,6 +58,7 @@ export async function startCore(root: string, name: string, socketPath = join(ro
         socketPath,
         monitor,
         writeOutput: undefined,
+        runs: undefined,
         update: (value: string) => run("keys", "t7", value),
         direct: (cols: number, rows: number) =>
           spawn("python3", [directViewer, hc, "t7", String(cols), String(rows)], {
@@ -77,6 +78,17 @@ export async function startCore(root: string, name: string, socketPath = join(ro
 
   let keys = "";
   let document = { version: 0, value: null as unknown };
+  // 新建终端（terminal.run）开出的终端：地址从 t8 起，画面和 t7 共用同一份夹具输出。
+  type FixtureTerminal = {
+    address: string;
+    name: string | null;
+    state: "live" | "finished";
+    argv?: string[];
+    cwd?: string | null;
+    labels?: Record<string, string>;
+  };
+  const terminals: FixtureTerminal[] = [{ address: "t7", name, state: "live" }];
+  const runs: FixtureTerminal[] = [];
   let size = { cols: 80, rows: 24 };
   const viewers = new Set<Socket>();
   function resizeViewers(grid: typeof size) {
@@ -148,7 +160,39 @@ export async function startCore(root: string, name: string, socketPath = join(ro
           });
           framed = params.framed === true;
         } else if (method === "terminal.list") {
-          reply({ terminals: [{ address: "t7", name, state: "live" }] });
+          reply({
+            terminals: terminals
+              .filter(({ state }) => params.all === true || state === "live")
+              .map(({ address, name, state }) => ({ address, name, state })),
+          });
+        } else if (method === "terminal.run") {
+          const terminal: FixtureTerminal = {
+            address: `t${7 + terminals.length}`,
+            name: params.name ?? null,
+            state: "live",
+            argv: params.argv,
+            cwd: params.cwd,
+            labels: params.labels,
+          };
+          terminals.push(terminal);
+          runs.push(terminal);
+          reply({ address: terminal.address });
+        } else if (method === "terminal.kill" || method === "terminal.rm") {
+          const index = terminals.findIndex(({ address }) => address === params.terminal);
+          const terminal = terminals[index];
+          if (!terminal) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "not_found" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          if (method === "terminal.kill") terminal.state = "finished";
+          else terminals.splice(index, 1);
+          reply(method === "terminal.kill" ? terminal : { removed: terminal.address });
         } else if (method === "events.subscribe") {
           // Companion 的 Agent 投影订阅：给快照后保持连接，夹具终端不上报状态，不再发事件。
           // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）。
@@ -176,14 +220,12 @@ export async function startCore(root: string, name: string, socketPath = join(ro
           }
         } else {
           expect(method).toBe("terminal.attach");
-          expect(params).toMatchObject({
-            terminal: "t7",
-            resize_notifications: params.observe,
-          });
+          expect(params).toMatchObject({ resize_notifications: params.observe });
+          expect(terminals.map(({ address }) => address)).toContain(params.terminal);
           reply({
             channel: 1,
             resize_notifications: params.observe,
-            terminal: { address: "t7" },
+            terminal: { address: params.terminal },
           });
           const grid = Buffer.alloc(4);
           observing = params.observe;
@@ -203,6 +245,8 @@ export async function startCore(root: string, name: string, socketPath = join(ro
     socketPath,
     monitor: undefined,
     direct: undefined,
+    /** 夹具收到的 terminal.run（新建终端）；真实 core 用 `hc ls` 核对。 */
+    runs,
     writeOutput(value: string) {
       for (const viewer of viewers) viewer.write(fixtureFrame(1, 0, Buffer.from(value)));
     },

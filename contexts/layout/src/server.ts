@@ -20,7 +20,7 @@ export interface CoreDocuments {
   ): Promise<{ kind: "result"; value: unknown } | { kind: "conflict" }>;
 }
 
-type EditResult =
+export type EditResult =
   | { kind: "conflict"; snapshot: LayoutSnapshot }
   | { kind: "settled"; snapshot: LayoutSnapshot; obsolete: boolean };
 
@@ -35,6 +35,8 @@ export async function editLayout(
   const snapshot = await readLayout(documents);
   if (snapshot.version !== version) return { kind: "conflict", snapshot };
 
+  if (intent.kind === "create-terminal")
+    throw new TypeError("create-terminal goes through createTerminal.");
   const value = applyIntent(snapshot.value ?? { spaces: [] }, intent);
   if (!value || value === snapshot.value) return { kind: "settled", snapshot, obsolete: !value };
   const result = await documents.write(DOCUMENT, version, value);
@@ -47,8 +49,8 @@ export async function editLayout(
   };
 }
 
-function pane(id: string, terminal: string): LayoutNode {
-  return { id, type: "block", content: { terminal } };
+function pane(id: string, terminal: string, title?: string): LayoutNode {
+  return { id, type: "block", ...(title && { title }), content: { terminal } };
 }
 
 function hasPane(node: LayoutNode, id: string): boolean {
@@ -59,21 +61,30 @@ function hasPane(node: LayoutNode, id: string): boolean {
   );
 }
 
-type PaneEdit = Extract<LayoutIntent, { kind: "split-pane" | "close-pane" }>;
+/** 拆分或关闭某个窗格；新窗格放 `terminal`（拆分时必填）。 */
+interface PaneEdit {
+  kind: "split-pane" | "close-pane";
+  id?: string;
+  paneId: string;
+  direction?: "right" | "down";
+  terminal?: string;
+  title?: string | undefined;
+}
 
 function editPane(node: LayoutNode, intent: PaneEdit): LayoutNode | null | undefined {
   if (node.type === "block" && node.id === intent.paneId) {
     if (intent.kind === "close-pane") return null;
-    const { paneId, groupId } = layoutIds(intent);
+    if (!intent.id || !intent.terminal) return undefined;
+    const { paneId, groupId } = layoutIds({ id: intent.id });
     const weight = node.size?.weight;
     return {
       id: groupId,
-      type: intent.direction === "right" ? "row" : "column",
+      type: intent.direction === "down" ? "column" : "row",
       ...(weight !== undefined && { size: { weight } }),
       children: [
         node,
         {
-          ...pane(paneId, intent.terminal),
+          ...pane(paneId, intent.terminal, intent.title),
           ...(weight !== undefined && { size: { weight } }),
         },
       ],
@@ -119,53 +130,88 @@ function resizeSplit(node: LayoutNode, intent: ResizeSplit): LayoutNode | undefi
   return undefined;
 }
 
-function newTab(tabId: string, paneId: string, terminal: string, name?: string) {
+function newTab(tabId: string, paneId: string, terminal: string, name?: string, title?: string) {
   return {
     id: tabId,
     ...(name && { name }),
-    root: { id: tabId, type: "row", children: [pane(paneId, terminal)] },
+    root: { id: tabId, type: "row", children: [pane(paneId, terminal, title)] },
   };
 }
 
-function applyIntent(document: LayoutDocument, intent: LayoutIntent): LayoutDocument | undefined {
-  const ids = "id" in intent ? layoutIds(intent) : undefined;
-  if (intent.kind === "create-space") {
-    const { spaceId, tabId, paneId } = layoutIds(intent);
-    if (document.spaces.some(({ id }) => id === spaceId)) return document;
+type CreateTerminal = Extract<LayoutIntent, { kind: "create-terminal" }>;
+type Space = LayoutDocument["spaces"][number];
+
+/** 新建终端的放置目标还在不在：新 Space 总在；新标签要 Space 在；拆分要 Space、标签和窗格都在。 */
+function placementTarget(document: LayoutDocument, { placement }: CreateTerminal) {
+  if (placement.kind === "space") return { space: undefined };
+  const space = document.spaces.find(({ id }) => id === placement.spaceId);
+  if (!space) return undefined;
+  if (placement.kind === "tab") return { space };
+  const tab = space.tabs.find(({ id }) => id === placement.tabId);
+  if (!tab || !hasPane(tab.root, placement.paneId)) return undefined;
+  return { space };
+}
+
+/** 把已经开好的终端按 placement 放进布局；目标不在时返回 undefined。 */
+function placeTerminal(
+  document: LayoutDocument,
+  intent: CreateTerminal,
+  address: string,
+): LayoutDocument | undefined {
+  const { placement, name } = intent;
+  const { spaceId, tabId, paneId } = layoutIds(intent);
+  if (placement.kind === "space")
     return {
       ...document,
       spaces: [
         ...document.spaces,
         {
           id: spaceId,
-          name: intent.name,
+          name: placement.name,
           folder: "",
-          tabs: [newTab(tabId, paneId, intent.terminal)],
+          tabs: [newTab(tabId, paneId, address, undefined, name)],
         },
       ],
     };
+  if (placement.kind === "tab") {
+    const space = document.spaces.find(({ id }) => id === placement.spaceId);
+    if (!space) return undefined;
+    const tab = newTab(tabId, paneId, address, name, name);
+    return withSpace(document, space, { ...space, tabs: [...space.tabs, tab] });
   }
+  return applyIntent(document, {
+    kind: "split-pane",
+    id: intent.id,
+    spaceId: placement.spaceId,
+    tabId: placement.tabId,
+    paneId: placement.paneId,
+    direction: placement.direction,
+    terminal: address,
+    ...(name && { title: name }),
+  });
+}
 
-  const space = document.spaces.find(({ id }) => id === intent.spaceId);
-  if (!space) return undefined;
-  const withSpace = (next: LayoutDocument["spaces"][number] | undefined): LayoutDocument => ({
+function withSpace(
+  document: LayoutDocument,
+  space: Space,
+  next: Space | undefined,
+): LayoutDocument {
+  return {
     ...document,
     spaces: document.spaces.flatMap((item) => (item === space ? (next ? [next] : []) : [item])),
-  });
+  };
+}
+
+type AppliedIntent =
+  | Exclude<LayoutIntent, { kind: "create-terminal" }>
+  | (Extract<LayoutIntent, { kind: "split-pane" }> & { title?: string });
+
+function applyIntent(document: LayoutDocument, intent: AppliedIntent): LayoutDocument | undefined {
+  const space = document.spaces.find(({ id }) => id === intent.spaceId);
+  if (!space) return undefined;
   if (intent.kind === "rename" && intent.tabId === undefined) {
     if (space.name === intent.name) return document;
-    return withSpace({ ...space, name: intent.name });
-  }
-  if (intent.kind === "create-tab") {
-    const { tabId, paneId } = layoutIds(intent);
-    if (space.tabs.some(({ id }) => id === tabId)) return document;
-    const tab = newTab(tabId, paneId, intent.terminal, intent.name);
-    return {
-      ...document,
-      spaces: document.spaces.map((item) =>
-        item === space ? { ...space, tabs: [...space.tabs, tab] } : item,
-      ),
-    };
+    return withSpace(document, space, { ...space, name: intent.name });
   }
 
   const tab = space.tabs.find(({ id }) => id === intent.tabId);
@@ -173,11 +219,11 @@ function applyIntent(document: LayoutDocument, intent: LayoutIntent): LayoutDocu
   // 和关闭最后一个窗格一致：Space 的最后一个标签关掉后，Space 一并去掉。
   if (intent.kind === "close-tab") {
     const tabs = space.tabs.filter((item) => item !== tab);
-    return withSpace(tabs.length ? { ...space, tabs } : undefined);
+    return withSpace(document, space, tabs.length ? { ...space, tabs } : undefined);
   }
   if (intent.kind === "rename") {
     if (tab.name === intent.name) return document;
-    return withSpace({
+    return withSpace(document, space, {
       ...space,
       tabs: space.tabs.map((item) => (item === tab ? { ...tab, name: intent.name } : item)),
     });
@@ -186,24 +232,113 @@ function applyIntent(document: LayoutDocument, intent: LayoutIntent): LayoutDocu
     const from = space.tabs.indexOf(tab);
     const to = Math.min(intent.index, space.tabs.length - 1);
     if (from === to) return document;
-    return withSpace({ ...space, tabs: space.tabs.toSpliced(from, 1).toSpliced(to, 0, tab) });
+    return withSpace(document, space, {
+      ...space,
+      tabs: space.tabs.toSpliced(from, 1).toSpliced(to, 0, tab),
+    });
   }
   if (intent.kind === "resize-split") {
     const root = resizeSplit(tab.root, intent);
     if (!root) return undefined;
     if (root === tab.root) return document;
-    return withSpace({
+    return withSpace(document, space, {
       ...space,
       tabs: space.tabs.map((item) => (item === tab ? { ...tab, root } : item)),
     });
   }
-  if (ids && hasPane(tab.root, ids.paneId)) return document;
+  if (intent.kind === "split-pane" && hasPane(tab.root, layoutIds(intent).paneId)) return document;
   const root = editPane(tab.root, intent);
   if (root === undefined) return undefined;
   const tabs = space.tabs.flatMap((item) =>
     item === tab ? (root ? [{ ...tab, root }] : []) : [item],
   );
-  return withSpace(tabs.length ? { ...space, tabs } : undefined);
+  return withSpace(document, space, tabs.length ? { ...space, tabs } : undefined);
+}
+
+/** 新终端写进 core 的 labels：所属 Space 和任务名（ADR-0008）。 */
+export const TERMINAL_SPACE_LABEL = "sigo.space";
+export const TERMINAL_NAME_LABEL = "sigo.name";
+
+/** 环境一侧开终端的能力：解析工作树、经 core run 开终端、收回终端。 */
+export interface TerminalLauncher {
+  /**
+   * 工作树标识对应的 cwd。`space` 为 undefined 表示新 Space（还没有仓库）。
+   * 标识不属于该 Space 所在仓库（或 Space 没有仓库却给了标识）时返回 undefined。
+   */
+  cwd(space: Space | undefined, worktree: string | null): Promise<string | undefined>;
+  run(request: { argv: string[]; cwd: string; labels: Record<string, string> }): Promise<string>;
+  kill(address: string): Promise<void>;
+}
+
+/**
+ * 新终端的 argv：一律包成用户登录 shell，拿到和用户 shell 一致的 PATH；只开 shell 时不带 `-c`。
+ */
+export function terminalArgv(shell: string, run: CreateTerminal["run"]): string[] {
+  return run.kind === "shell" ? [shell, "-l"] : [shell, "-l", "-c", run.command];
+}
+
+type CreateResult = EditResult | { kind: "rejected"; reason: "worktree" };
+
+/**
+ * 原子的新建终端（ADR-0008）：核对版本和放置目标，解析工作树，经 core run 开终端，再写布局。
+ * 写布局冲突或失败时 kill 刚开的终端，布局不变；同一个 id 已经放进布局时不再开终端。
+ */
+export async function createTerminal(
+  documents: CoreDocuments,
+  launcher: TerminalLauncher,
+  shell: string,
+  { version, intent }: LayoutEdit & { intent: CreateTerminal },
+): Promise<CreateResult> {
+  const snapshot = await readLayout(documents);
+  if (snapshot.version !== version) return { kind: "conflict", snapshot };
+  const document = snapshot.value ?? { spaces: [] };
+  const { spaceId, paneId } = layoutIds(intent);
+  if (
+    document.spaces.some(
+      ({ id, tabs }) => id === spaceId || tabs.some(({ root }) => hasPane(root, paneId)),
+    )
+  )
+    return { kind: "settled", snapshot, obsolete: false };
+  const target = placementTarget(document, intent);
+  if (!target) return { kind: "settled", snapshot, obsolete: true };
+  const cwd = await launcher.cwd(target.space, intent.worktree);
+  if (cwd === undefined) return { kind: "rejected", reason: "worktree" };
+
+  const address = await launcher.run({
+    argv: terminalArgv(shell, intent.run),
+    cwd,
+    labels: {
+      [TERMINAL_SPACE_LABEL]:
+        intent.placement.kind === "space" ? spaceId : intent.placement.spaceId,
+      ...(intent.name && { [TERMINAL_NAME_LABEL]: intent.name }),
+    },
+  });
+  try {
+    const value = placeTerminal(document, intent, address);
+    if (!value) throw new Error("Placement target disappeared.");
+    const result = await documents.write(DOCUMENT, version, value);
+    if (result.kind === "conflict") {
+      await reclaim(launcher, address);
+      return { kind: "conflict", snapshot: await readLayout(documents) };
+    }
+    return {
+      kind: "settled",
+      snapshot: { ...layoutVersionSchema.parse(result.value), value },
+      obsolete: false,
+    };
+  } catch (error) {
+    await reclaim(launcher, address);
+    throw error;
+  }
+}
+
+/** 收回没放进布局的终端；收回本身失败不掩盖原来的错误。 */
+async function reclaim(launcher: TerminalLauncher, address: string) {
+  try {
+    await launcher.kill(address);
+  } catch {
+    // 收回是尽力而为：core 断开时终端也随之不可达，调用方照常收到写布局失败。
+  }
 }
 
 function swapTerminal(node: LayoutNode, from: string, to: string): LayoutNode {

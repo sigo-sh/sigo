@@ -69,16 +69,6 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         monitor,
       ),
     ) as { address: string };
-    run(
-      "run",
-      "--bg",
-      "--no-parent",
-      "--no-notify",
-      "--name",
-      "other-terminal",
-      "/bin/sleep",
-      "120",
-    );
     // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
     skipOnboarding(root);
     const launch = () =>
@@ -254,10 +244,6 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     ).toBe(413);
 
     // 新建 Space 的入口归侧栏 `+`（SIGO-101）：先把两个标签写进 core 的布局。
-    const otherAddress = (
-      JSON.parse(run("ls", "--json")) as { terminals: { name: string | null; address: string }[] }
-    ).terminals.find(({ name }) => name === "other-terminal")?.address;
-    if (!otherAddress) throw new Error("没有 other-terminal。");
     const tabOf = (id: string, name: string) => ({
       id,
       name,
@@ -302,11 +288,46 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       "aria-selected",
       "true",
     );
-    // ⌘D 拆分焦点窗格（主进程截获）；新窗格放这个标签里还没显示的终端，并取得焦点。
+    // ⌘D 拆分焦点窗格（主进程截获）：打开新建终端弹窗并预选「右侧拆分」，⌘↵ 创建；
+    // 新窗格放 core 新开的终端（ADR-0008），并取得焦点。
     await nativeKey(app, "D", ["meta"]);
+    const creating = page.getByRole("dialog", { name: "新建终端" });
+    await expect(creating).toBeVisible();
+    await expect(creating.getByRole("radio", { name: "右侧拆分" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    // 这个 Space 的终端不在 git 仓库里：落点是主目录。
+    await expect(creating.getByRole("button", { name: "在哪里" })).toContainText("Engineering");
+    await expect(creating.getByRole("button", { name: "在哪里" })).toContainText("主目录");
+    await creating.getByRole("radio", { name: /shell/ }).click();
+    await creating.getByLabel("任务名").fill("右侧 shell");
+    await page.screenshot({
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-new-terminal.png"),
+    });
+    await nativeKey(app, "Enter", ["meta"]);
+    await expect(creating).toHaveCount(0);
     await expect(outputs).toHaveCount(2);
-    await expect(paneFrames.last()).toContainText("other-terminal");
+    await expect(paneFrames.last()).toContainText("右侧 shell");
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
+    // 在 core 里核对：窗格放的是新开的终端（不是已有的），它的 cwd 是主目录、有进程、labels 带 Space 和任务名。
+    const secondTab = (await layoutRpc(coreSocket, "doc.get")).result.value.spaces[0].tabs[1];
+    expect(secondTab.root.children[0]).toMatchObject({
+      type: "row",
+      children: [{ id: "p-tb-second" }, { type: "block", title: "右侧 shell" }],
+    });
+    const created = {
+      address: secondTab.root.children[0].children[1].content.terminal as string,
+    };
+    expect(created.address).not.toBe(address);
+    const facts = JSON.parse(run("get", created.address, "--json"));
+    expect(facts).toMatchObject({
+      state: "live",
+      cwd: root,
+      labels: { "sigo.space": "sp-eng", "sigo.name": "右侧 shell" },
+    });
+    expect(facts.argv.slice(1)).toEqual(["-l"]);
+    expect(facts.pid).toBeGreaterThan(0);
     await expect(paneFrames.first()).toHaveAttribute("data-focused", "false");
     // 两格铺满窗格区，只隔一条发丝线；焦点窗格内描靛蓝边，非焦点窗格只有终端内容 60% 不透明度。
     const [left, right] = [await box(paneFrames.first()), await box(paneFrames.last())];
@@ -351,14 +372,14 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await page.getByRole("menuitem", { name: "字号" }).click();
     await page.getByRole("menuitemradio", { name: "18 px" }).click();
     await expect.poll(width).toBeGreaterThan(before18 * 1.2);
-    // ⌘W 关闭焦点窗格（other-terminal 那格）。
+    // ⌘W 关闭焦点窗格（新建的那格）；终端仍在 core 里运行。
     await paneFrames.last().click();
     await nativeKey(app, "W", ["meta"]);
     await expect(outputs).toHaveCount(1);
-    await expect(paneFrames.first()).not.toContainText("other-terminal");
+    await expect(paneFrames.first()).not.toContainText("右侧 shell");
     expect(
-      JSON.parse(run("ls", "--json")).terminals.map(({ name }: { name: string }) => name),
-    ).toContain("other-terminal");
+      JSON.parse(run("ls", "--json")).terminals.map(({ address }: { address: string }) => address),
+    ).toContain(created.address);
     await tabs.getByRole("tab", { name: "Main" }).press("Enter");
     await expect(outputs).toHaveCount(1);
 
@@ -369,9 +390,21 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(
       tabs.getByRole("tab", { name: "Main" }).locator('[data-slot="status-dot"]'),
     ).toHaveAttribute("data-tone", "idle");
-    await expect(tabBar.getByRole("button", { name: "新建标签" })).toBeDisabled();
-    // ⌘⇧D 向下拆分焦点窗格（主进程截获），新窗格在下方；⌘W 再关掉它。
+    // 标签栏 `+` 打开新建终端弹窗，默认放新标签；取消后什么也不建。
+    await tabBar.getByRole("button", { name: "新建终端" }).click();
+    await expect(creating.getByRole("radio", { name: "新标签" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await creating.getByRole("button", { name: "取消" }).click();
+    await expect(creating).toHaveCount(0);
+    // ⌘⇧D 向下拆分焦点窗格（主进程截获）：弹窗预选「下方拆分」，新窗格在下方；⌘W 再关掉它。
     await nativeKey(app, "D", ["meta", "shift"]);
+    await expect(creating.getByRole("radio", { name: "下方拆分" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await creating.getByRole("button", { name: /创建/ }).click();
     await expect(outputs).toHaveCount(2);
     const [upper, lower] = [await box(paneFrames.first()), await box(paneFrames.last())];
     expect(lower.y).toBeGreaterThan(upper.y);
@@ -437,14 +470,15 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     for (const [key, modifiers] of [
       ["Escape", []],
       ["D", ["control"]],
-      ["K", ["meta"]],
+      // ⌘K 放最后：面板打开后会接走焦点，之后的按键不再进终端。
       ["J", ["control"]],
+      ["K", ["meta"]],
     ] as const)
       await nativeKey(app, key, [...modifiers]);
     // 登记的 ⌘K 打开命令面板（终端有焦点时也生效），不会再作为 ^K 进终端。
     const paletteDialog = page.getByRole("dialog", { name: "命令面板" });
     await expect(paletteDialog).toBeVisible();
-    await expect(page.getByRole("option", { name: /新建终端/ })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: /新建终端/ })).toContainText("⌘T");
     await nativeKey(app, "Escape");
     await expect(paletteDialog).toHaveCount(0);
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b040a");
@@ -476,6 +510,31 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       cli.stdin.end();
       expect((await cliClosed)[0]).toBe(0);
     }
+
+    // ⌘T 打开新建终端弹窗（主进程截获），⌘↵ 在新标签里开命令；新标签被选中，命令在登录 shell 里跑。
+    await nativeKey(app, "T", ["meta"]);
+    await expect(creating).toBeVisible();
+    await creating
+      .getByRole("textbox", { name: "命令" })
+      .fill("printf 'NEW-TAB-%s' \"$HOME\"; exec sh");
+    await creating.getByLabel("任务名").fill("新标签任务");
+    await nativeKey(app, "Enter", ["meta"]);
+    await expect(tabs.getByRole("tab", { name: "新标签任务" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(paneFrames.first()).toContainText("新标签任务");
+    const newTab = (await layoutRpc(coreSocket, "doc.get")).result.value.spaces[0].tabs.find(
+      ({ name }: { name: string }) => name === "新标签任务",
+    );
+    const tabTerminal = newTab?.root.children[0].content.terminal as string | undefined;
+    if (!tabTerminal) throw new Error("布局里没有新标签。");
+    expect(JSON.parse(run("get", tabTerminal, "--json")).labels).toEqual({
+      "sigo.space": "sp-eng",
+      "sigo.name": "新标签任务",
+    });
+    await expect.poll(() => run("read", tabTerminal)).toContain(`NEW-TAB-${root}`);
+    await tabs.getByRole("tab", { name: "Second tab" }).click();
 
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
     await expect.poll(() => app?.windows().length ?? 0).toBe(0);

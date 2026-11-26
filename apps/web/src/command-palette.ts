@@ -35,7 +35,7 @@ export interface PaletteSpace {
   searchText: string;
 }
 
-export type PaletteActionId = "new-space" | "settings" | "add-phone";
+export type PaletteActionId = "new-terminal" | "new-space" | "settings" | "add-phone";
 
 export interface PaletteAction {
   kind: "action";
@@ -150,19 +150,31 @@ export function spacePaletteRows(
 }
 
 /**
- * 动作行。新建终端要等 G5（SIGO-111 的 `create-terminal` intent 和 DeskNewTerminal）上线后再出现，
- * 现在不列出来，避免点了只打开一个做不了事的弹窗。
+ * 动作行：新建终端（打开 DeskNewTerminal，ADR-0008）、新建 Space、设置、添加手机。
+ * 新建终端要有 Space 可放；Web 上 ⌘T 留给浏览器，`newTerminalHint` 为空。
  */
 export function actionPaletteRows({
+  canCreateTerminal,
+  newTerminalHint,
   canCreateSpace,
   addPhone,
   settingsHint,
 }: {
+  canCreateTerminal: boolean;
+  newTerminalHint: string | undefined;
   canCreateSpace: boolean;
   addPhone: boolean;
   settingsHint: string | undefined;
 }): PaletteAction[] {
   const rows: PaletteAction[] = [];
+  if (canCreateTerminal)
+    rows.push({
+      kind: "action",
+      id: "new-terminal",
+      label: "新建终端",
+      hint: newTerminalHint,
+      searchText: searchText(["新建终端", "new terminal"]),
+    });
   if (canCreateSpace)
     rows.push({
       kind: "action",

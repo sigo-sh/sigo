@@ -326,6 +326,8 @@ async function start() {
           controlScopeId: current.id,
           holder: () => ({ kind: "computer" }),
           active: () => !signal.aborted,
+          // 本机窗口就是这台电脑的使用者，能接管也就能新建终端。
+          mayControl: () => !signal.aborted,
           authorize: () => undefined,
           watch: watchWindow,
         },

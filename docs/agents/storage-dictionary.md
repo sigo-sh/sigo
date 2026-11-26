@@ -195,6 +195,7 @@ IndexedDB：
 - `sigo:viewport:<JSON [environmentId, coreId, tabId, paneId, address]>` 及其 `:font`、`:scroll`（`:x` / `:y` 子键）、`:history` 后缀 -> 字号、滚动位置与历史偏移。
 - `sigo:sidebar-collapsed` -> `true` / `false`，工作台侧栏是否收起（`workbench-chrome.tsx`）。底栏收起、⌘\ 或标签栏的展开按钮写入；读不到或坏值时按展开处理。桌面渲染器与 Web 各有自己的 origin / 会话分区，所以这份 key 就是「按设备」保存，不是账号级偏好。
 - `sigo:appearance` -> 外观偏好 JSON `{theme: "system"|"dark"|"light", density: "comfortable"|"compact", doneFolded: boolean, terminalFont: "jetbrains-mono"|"sf-mono"|"berkeley-mono", terminalFontSize: 10–20 的整数, terminalScheme: "sigo"|"contrast"|"paper"|"theme"}`（`appearance.ts`，桌面「外观」页写入，终端视图读字体、字号、配色）。读回按 zod 逐项校验，坏值各自落回默认（跟随系统、舒适、折叠、JetBrains Mono、13、跟随主题），其他项保留；不随退出登录删除。窗格自己的 `:font` 调过时优先于 `terminalFontSize`。
+- `sigo:new-terminal:last-run` -> `claude` / `codex` / `opencode` / `shell`，新建终端弹窗上次用的运行预设（`new-terminal.tsx`）。创建时写入（命令改成自定义时不写），下次打开时默认选中并标「上次用过」；读不到或坏值时默认 `claude`。按设备保存，不随退出登录删除。
 
 `sessionStorage`（标签页内保留）：
 

@@ -550,6 +550,21 @@ async function setPaneFont(pane: Locator, size: string) {
 
 const panes = (device: Page) => device.locator('[data-slot="pane-frame"]');
 
+/**
+ * 拆分焦点窗格：标签栏拆分按钮打开新建终端弹窗（预选方向），点「创建」开一个登录 shell 放进新窗格（ADR-0008）。
+ * Web 上 ⌘↵ 也能创建，这里点按钮，和手机触屏一致。
+ */
+async function splitWithNewTerminal(device: Page, direction: "向右拆分" | "向下拆分") {
+  await device.getByRole("button", { name: direction }).click();
+  const dialog = device.getByRole("dialog", { name: "新建终端" });
+  await expect(
+    dialog.getByRole("radio", { name: direction === "向右拆分" ? "右侧拆分" : "下方拆分" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await dialog.getByRole("radio", { name: /shell/ }).click();
+  await dialog.getByRole("button", { name: /创建/ }).click();
+  return dialog;
+}
+
 test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关掉后可从侧栏找回同一程序", async ({
   page,
   browser,
@@ -594,8 +609,8 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
       });
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
-    // 拆分在标签栏右侧，作用于焦点窗格；另一台浏览器看到同一布局。
-    await page.getByRole("button", { name: "向右拆分" }).click();
+    // 拆分在标签栏右侧，作用于焦点窗格，新窗格放新开的终端；另一台浏览器看到同一布局。
+    await splitWithNewTerminal(page, "向右拆分");
     await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(2, {
       timeout: 10_000,
     });
@@ -694,11 +709,11 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     const lastEdit = async () =>
       (await phoneProbe.requests(editPath)).at(-1)?.body as { version: number } | undefined;
     await phoneProbe.hold(editPath);
-    await phone.getByRole("button", { name: "向下拆分" }).click();
+    await splitWithNewTerminal(phone, "向下拆分");
     try {
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(1);
-      await page.getByRole("button", { name: "向右拆分" }).click();
+      await splitWithNewTerminal(page, "向右拆分");
       await expect(page.getByRole("region", { name: "Terminal output" })).toHaveCount(2);
     } finally {
       await phoneProbe.release();
@@ -710,6 +725,10 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
         timeout: 10_000,
       });
     const afterConflict = (await layoutRpc(core.socketPath, "doc.get")).result;
+    // 两个新窗格各放一个新开的终端（夹具从 t8 起编号），不是已有的 t7。
+    const newTerminal = expect.stringMatching(/^t(?!7$)\d+$/);
+    // 被扣住的那次以版本 1 提交时环境直接回冲突、不开终端，重放后才开：一共只开了两个。
+    if (core.runs) expect(core.runs.map(({ argv }) => argv?.slice(1))).toEqual([["-l"], ["-l"]]);
     expect(Object.hasOwn(afterConflict.value, "__proto__")).toBe(true);
     expect(afterConflict.value["__proto__"]).toEqual({ keep: true });
     expect(afterConflict).toMatchObject({
@@ -730,9 +749,9 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
                       children: [
                         {
                           type: "column",
-                          children: [existingPane, { content: { terminal: "t7" } }],
+                          children: [existingPane, { content: { terminal: newTerminal } }],
                         },
-                        { content: { terminal: "t7" } },
+                        { content: { terminal: newTerminal } },
                       ],
                     },
                     stalePane,
@@ -828,7 +847,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     const stale = (device: Page) => panes(device).filter({ hasText: "终端已不可用（t99999）" });
     await stale(phone).click();
     await phoneProbe.hold(editPath);
-    await phone.getByRole("button", { name: "向下拆分" }).click();
+    const phoneDialog = await splitWithNewTerminal(phone, "向下拆分");
     try {
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(3);
@@ -837,8 +856,11 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     } finally {
       await phoneProbe.release();
     }
-    await expect(phone.getByText("布局已在别的设备上改动", { exact: false })).toBeVisible();
+    // 环境发现要拆分的窗格已不在，不开终端，弹窗提示重新选择放在哪。
+    await expect(phoneDialog.getByText("要拆分的窗格已经不在了", { exact: false })).toBeVisible();
+    await phoneDialog.getByRole("button", { name: "取消" }).click();
     await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
+    if (core.runs) expect(core.runs).toHaveLength(2);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(4);
 
     // G2 标签操作写回布局，另一台设备随之看到：电脑双击改名、拖动排序，手机经右键菜单关闭。

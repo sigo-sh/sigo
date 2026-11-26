@@ -176,11 +176,20 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   const layoutB = await readLayout(coreB.socketPath);
   const desktopSpace = layoutB.value.spaces.find(({ name }) => name === "桌面新建");
   expect(desktopSpace).toBeDefined();
-  expect(JSON.stringify(desktopSpace)).toContain('"terminal":"t7"');
+  // 新 Space 的第一个窗格放同时开的新终端（ADR-0008）：主目录里的登录 shell，labels 写新 Space。
+  const firstPane = JSON.stringify(desktopSpace).match(/"terminal":"(t\d+)"/)?.[1];
+  expect(firstPane).toMatch(/^t(?!7$)\d+$/);
+  if (coreB.runs)
+    expect(coreB.runs).toEqual([
+      expect.objectContaining({
+        address: firstPane,
+        labels: { "sigo.space": desktopSpace?.id },
+      }),
+    ]);
   expect((await readLayout(coreA.socketPath)).value.spaces.map(({ name }) => name)).not.toContain(
     "桌面新建",
   );
-  // 主区换到新 Space：只有一个未命名标签（create-space 不带标签名），不再是 sigo 的「Main」。
+  // 主区换到新 Space：只有一个未命名标签（新 Space 不带标签名），不再是 sigo 的「Main」。
   const tabBar = window.getByRole("region", { name: "标签栏" });
   await expect(tabBar.getByRole("tab", { name: "标签 1", selected: true })).toBeVisible();
   await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveCount(0);

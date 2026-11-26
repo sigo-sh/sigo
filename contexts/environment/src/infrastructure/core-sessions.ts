@@ -1,6 +1,7 @@
 import {
   callCoreDocument,
   type CoreRunRequest,
+  killCoreTerminal,
   type Grid,
   type CoreSubscriptionMessage,
   observeCore,
@@ -44,8 +45,10 @@ export interface CoreSession {
   observe(address: string, signal: AbortSignal): ReturnType<typeof observeCore>;
   /** 单个终端的事实（`terminal.get`，运行中或已结束）；不存在时为 undefined。 */
   terminal(address: string, signal: AbortSignal): Promise<unknown>;
-  /** 起一个新终端，返回新地址（重新运行已退出的程序）。 */
+  /** 起一个新终端，返回新地址（重新运行已退出的程序、新建终端）。 */
   run(request: CoreRunRequest, signal: AbortSignal): Promise<string>;
+  /** 结束终端并从目录移除；新建终端写布局失败时收回刚开的终端。 */
+  kill(address: string, signal: AbortSignal): Promise<void>;
   /** 终端当前屏幕的文字；终端不存在时为 undefined。 */
   screen(address: string, signal: AbortSignal): Promise<string | undefined>;
   openActive(
@@ -112,6 +115,8 @@ export class CoreSessions {
             readCoreTerminal(path, coreId, address, signal),
           run: (request: CoreRunRequest, signal: AbortSignal) =>
             runCoreTerminal(path, coreId, request, signal),
+          kill: (address: string, signal: AbortSignal) =>
+            killCoreTerminal(path, coreId, address, signal),
           screen: (address: string, signal: AbortSignal) =>
             readCoreScreen(path, coreId, address, signal),
           openActive: (address: string, grid: CoreGrid, signal: AbortSignal) =>

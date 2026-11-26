@@ -110,16 +110,41 @@ describe("查询", () => {
     expect(filterPaletteRows(rows, "pro work")).toHaveLength(1);
   });
 
-  test("动作只列新建 Space、设置和添加手机；新建终端等 G5", () => {
-    const rows = actionPaletteRows({ canCreateSpace: true, addPhone: true, settingsHint: "⌘," });
-    expect(rows.map(({ id }) => id)).toEqual(["new-space", "settings", "add-phone"]);
-    expect(rows.map(({ label }) => label)).not.toContain("新建终端");
-    expect(rows[1]?.hint).toBe("⌘,");
-    // Web：没有添加手机，也不写 ⌘,。
+  test("动作列新建终端、新建 Space、设置和添加手机；Web 上新建终端不写 ⌘T", () => {
+    const rows = actionPaletteRows({
+      canCreateTerminal: true,
+      newTerminalHint: "⌘T",
+      canCreateSpace: true,
+      addPhone: true,
+      settingsHint: "⌘,",
+    });
+    expect(rows.map(({ id }) => id)).toEqual([
+      "new-terminal",
+      "new-space",
+      "settings",
+      "add-phone",
+    ]);
+    expect(rows[0]).toMatchObject({ label: "新建终端", hint: "⌘T" });
+    expect(filterPaletteRows(rows, "new terminal").map(({ id }) => id)).toEqual(["new-terminal"]);
+    expect(rows[2]?.hint).toBe("⌘,");
+    // Web：⌘T 留给浏览器，没有添加手机，也不写 ⌘,；还没有 Space 时不列新建终端。
+    const web = actionPaletteRows({
+      canCreateTerminal: true,
+      newTerminalHint: undefined,
+      canCreateSpace: false,
+      addPhone: false,
+      settingsHint: undefined,
+    });
+    expect(web.map(({ id }) => id)).toEqual(["new-terminal", "settings"]);
+    expect(web[0]?.hint).toBeUndefined();
     expect(
-      actionPaletteRows({ canCreateSpace: false, addPhone: false, settingsHint: undefined }).map(
-        ({ id }) => id,
-      ),
+      actionPaletteRows({
+        canCreateTerminal: false,
+        newTerminalHint: undefined,
+        canCreateSpace: false,
+        addPhone: false,
+        settingsHint: undefined,
+      }).map(({ id }) => id),
     ).toEqual(["settings"]);
   });
 });
