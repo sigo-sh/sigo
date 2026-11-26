@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Monitor } from "lucide-react";
 
 import type { TerminalTarget } from "./new-terminal.ts";
 import {
@@ -7,11 +7,15 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   SpaceTile,
 } from "./ui/index.ts";
 
-/** 「在哪里」：画板的面包屑按钮（电脑 / Space / worktree 分支），点开按 Space 列出各工作树。 */
+/**
+ * 「在哪里」：画板的面包屑按钮（电脑 / Space / worktree 分支），点开按 Space 列出各工作树；
+ * 有多台电脑时先按电脑分段（F6b），段头是电脑名。
+ */
 export function TargetPicker({
   labelledBy,
   computer,
@@ -25,7 +29,7 @@ export function TargetPicker({
   target: TerminalTarget | undefined;
   onChoose: (key: string) => void;
 }) {
-  const spaces = [...new Set(targets.map(({ coreId, spaceId }) => `${coreId}\n${spaceId}`))];
+  const computers = [...new Set(targets.map(({ environmentId }) => environmentId))];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -52,24 +56,23 @@ export function TargetPicker({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-(--radix-dropdown-menu-trigger-width)">
         <DropdownMenuRadioGroup value={target?.key ?? ""} onValueChange={onChoose}>
-          {spaces.map((space) => {
-            const items = targets.filter(
-              ({ coreId, spaceId }) => `${coreId}\n${spaceId}` === space,
-            );
-            const [first] = items;
-            if (!first) return null;
+          {computers.map((environmentId, index) => {
+            const own = targets.filter((item) => item.environmentId === environmentId);
             return (
-              <div key={space}>
-                <DropdownMenuLabel className="flex items-center gap-2">
-                  <SpaceTile name={first.spaceName} />
-                  {first.spaceName}
-                </DropdownMenuLabel>
-                {items.map((item) => (
-                  <DropdownMenuRadioItem key={item.key} value={item.key}>
-                    <span className="font-medium">{item.worktreeName ?? "主目录"}</span>
-                    {item.branch && <span className="text-text-3">{item.branch}</span>}
-                  </DropdownMenuRadioItem>
-                ))}
+              <div key={environmentId} role="group" aria-label={own[0]?.computer}>
+                {computers.length > 1 && (
+                  <>
+                    {index > 0 && <DropdownMenuSeparator />}
+                    <DropdownMenuLabel
+                      data-slot="target-computer"
+                      className="flex items-center gap-2 text-caption text-text-3"
+                    >
+                      <Monitor aria-hidden="true" className="size-3" />
+                      {own[0]?.computer}
+                    </DropdownMenuLabel>
+                  </>
+                )}
+                <SpaceGroups items={own} />
               </div>
             );
           })}
@@ -77,4 +80,28 @@ export function TargetPicker({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** 一台电脑上的落点：按 Space 分组，段头是 Space 图块和名字。 */
+function SpaceGroups({ items }: { items: readonly TerminalTarget[] }) {
+  const spaces = [...new Set(items.map(({ coreId, spaceId }) => `${coreId}\n${spaceId}`))];
+  return spaces.map((space) => {
+    const own = items.filter(({ coreId, spaceId }) => `${coreId}\n${spaceId}` === space);
+    const [first] = own;
+    if (!first) return null;
+    return (
+      <div key={space}>
+        <DropdownMenuLabel className="flex items-center gap-2">
+          <SpaceTile name={first.spaceName} />
+          {first.spaceName}
+        </DropdownMenuLabel>
+        {own.map((item) => (
+          <DropdownMenuRadioItem key={item.key} value={item.key}>
+            <span className="font-medium">{item.worktreeName ?? "主目录"}</span>
+            {item.branch && <span className="text-text-3">{item.branch}</span>}
+          </DropdownMenuRadioItem>
+        ))}
+      </div>
+    );
+  });
 }

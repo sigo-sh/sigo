@@ -59,8 +59,9 @@ export function ComputerSpaces({
   const { name } = computer;
   const header = HEADER[status];
   const loaded = Boolean(directory) && layouts.every(({ data }) => data);
-  // 新建 Space 走布局 intent：本机（Web 上是当前那台）先开放；对远端电脑新建由 SIGO-114 接上。
-  const canCreate = computer.local;
+  // 新建 Space 走布局 intent（F6b）：远端电脑经主进程和中继转发，由那台电脑的 Access 校验本设备受信后执行；
+  // 等批准、被拒或离线时那台电脑不会接受，组头不给 `+`。
+  const canCreate = computer.local || status === "online";
   return (
     <section
       aria-label={name}

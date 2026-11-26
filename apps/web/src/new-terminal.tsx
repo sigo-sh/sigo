@@ -1,5 +1,4 @@
 import { layoutIds } from "@sigo/layout/contract";
-import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -15,11 +14,14 @@ import {
   presetOf,
   RUN_PRESETS,
   terminalTargets,
+  type CurrentPlace,
   type FocusedPane,
   type PlacementChoice,
   type RunPresetId,
+  type DialogComputer,
+  type TerminalTarget,
   type WorktreeDraft,
-  worktreeFailure,
+  createFailure,
 } from "./new-terminal.ts";
 import { NewWorktreeFields } from "./new-worktree-fields.tsx";
 import { isApple } from "./shortcuts.ts";
@@ -41,7 +43,9 @@ import {
 
 // 新建终端弹窗（DeskNewTerminal 画板，ADR-0008）：选落点（电脑 / Space / worktree）、运行什么、任务名、放在哪，
 // ⌘↵ 创建。标签栏 `+`、⌘T、⌘K「新建终端」和拆分按钮都打开它；拆分按钮预先选好「右侧 / 下方拆分」。
-// 「或 新建 worktree」让环境先建工作树（G5b），终端开在新工作树里。跨电脑见 F6b。
+// 「或 新建 worktree」让环境先建工作树（G5b），终端开在新工作树里。
+// 桌面登录账号后落点可以选账号下其他在线电脑（F6b）：create-terminal intent 经主进程和中继发给那台电脑，
+// 由那台电脑的 Access 校验本设备受信后执行；Web 一页只打开一台电脑。
 
 const LAST_RUN_KEY = "sigo:new-terminal:last-run";
 
@@ -72,6 +76,7 @@ function submitOnModEnter(event: KeyboardEvent<HTMLFormElement>) {
 }
 
 export interface CreatedTerminal {
+  environmentId: string;
   coreId: string;
   spaceId: string;
   tabId: string | undefined;
@@ -79,16 +84,17 @@ export interface CreatedTerminal {
 }
 
 export function NewTerminalDialog({
-  directory,
+  computers,
   current,
   focused,
   initialPlacement,
   onCreated,
   onClose,
 }: {
-  directory: TerminalDirectory;
+  /** 可选的电脑，主区那台在最前。 */
+  computers: readonly DialogComputer[];
   /** 打开时所在的 Space 和焦点窗格终端的 cwd：默认落点取它所在的 worktree。 */
-  current: { coreId: string; spaceId: string; cwd?: string | undefined } | undefined;
+  current: CurrentPlace | undefined;
   /** 当前标签的焦点窗格；拆分作用于它。 */
   focused: FocusedPane | undefined;
   initialPlacement: PlacementChoice;
@@ -96,16 +102,21 @@ export function NewTerminalDialog({
   onClose: () => void;
 }) {
   const ids = { command: useId(), name: useId(), where: useId() };
-  const { environmentId, cores } = directory;
-  const layouts = useQueries({
-    queries: cores.map(({ coreId }) => layoutQuery(environmentId, coreId)),
-  });
-  const targets = terminalTargets(
-    computerSpaces(
-      cores,
-      layouts.map(({ data }) => data),
-    ),
+  const places = computers.flatMap((computer) =>
+    computer.cores.map(({ coreId }) => ({ environmentId: computer.environmentId, coreId })),
   );
+  const layouts = useQueries({
+    queries: places.map(({ environmentId, coreId }) => layoutQuery(environmentId, coreId)),
+  });
+  // 布局查询按电脑、再按 core 平铺；逐台切回各自的 core 段。
+  const targets: TerminalTarget[] = [];
+  for (let index = 0, offset = 0; index < computers.length; index++) {
+    const computer = computers[index];
+    if (!computer) continue;
+    const views = layouts.slice(offset, offset + computer.cores.length).map(({ data }) => data);
+    offset += computer.cores.length;
+    targets.push(...terminalTargets(computer, computerSpaces(computer.cores, views)));
+  }
   const [chosen, choose] = useState<string>();
   const target = targets.find(({ key }) => key === chosen) ?? defaultTarget(targets, current);
   const [command, setCommand] = useState<string>(() => {
@@ -118,8 +129,10 @@ export function NewTerminalDialog({
   const where: PlacementChoice = splittable ? placement : "tab";
   // 每次打开弹窗用一个 id：同一次的重试不会开出第二个终端（环境按 id 去重）。
   const [id] = useState(() => crypto.randomUUID());
-  const { layout, edit } = useLayout(environmentId, target?.coreId ?? "");
-  const computer = directory.name || "这台电脑";
+  const { layout, edit } = useLayout(
+    target?.environmentId ?? computers[0]?.environmentId ?? "",
+    target?.coreId ?? "",
+  );
   const checked = presetOf(command);
   const [worktreeDraft, setWorktreeDraft] = useState<WorktreeDraft>();
   // 落点换到没有仓库的 Space（主目录）时，新建 worktree 不再适用。
@@ -157,6 +170,7 @@ export function NewTerminalDialog({
           if (obsolete) return;
           const { tabId, paneId } = layoutIds(intent);
           onCreated({
+            environmentId: target.environmentId,
             coreId: target.coreId,
             spaceId: target.spaceId,
             tabId: intent.placement.kind === "tab" ? tabId : focused?.tabId,
@@ -170,7 +184,7 @@ export function NewTerminalDialog({
             .json()
             .catch(() => undefined);
           const code = typeof body === "object" && body && "error" in body ? body.error : undefined;
-          setRejection(worktreeFailure(code));
+          setRejection(createFailure(code));
         },
       },
     );
@@ -191,7 +205,7 @@ export function NewTerminalDialog({
           <DialogTitle className="text-title font-semibold">新建终端</DialogTitle>
         </div>
         <DialogDescription className="sr-only">
-          在这台电脑的 core 里开一个新终端，放进布局。
+          在选中电脑的 core 里开一个新终端，放进布局。
         </DialogDescription>
         {/* styles.css 给全站 form 设了窄栏网格（不在 Tailwind 层里，类名压不过），这里用行内样式还原成整宽。 */}
         <form
@@ -206,7 +220,7 @@ export function NewTerminalDialog({
               </span>
               <TargetPicker
                 labelledBy={ids.where}
-                computer={computer}
+                computer={target?.computer ?? computers[0]?.name ?? "这台电脑"}
                 targets={targets}
                 target={target}
                 onChoose={choose}

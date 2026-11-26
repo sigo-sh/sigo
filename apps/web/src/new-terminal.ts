@@ -4,16 +4,56 @@ import {
   type NewWorktree,
   type TerminalPlacement,
 } from "@sigo/layout/contract";
+import type { TerminalDirectory } from "@sigo/terminals/contract";
 
 import type { ComputerSpace } from "./computer-spaces.ts";
+import type { Computer } from "./computers.ts";
 import { cwdInWorktree, worktreeName } from "./worktree-rows.ts";
 
 // 新建终端弹窗（DeskNewTerminal，ADR-0008）的纯逻辑：可选的落点、运行预设、放置方式，以及拼出 create-terminal intent。
 
-/** 「在哪里」的一个选项：某个 Space 的某个工作树；Space 没有所在仓库时只有一项，开在环境用户的主目录。 */
+/** 落点所在的电脑：桌面登录账号后可以是账号下任一台在线电脑（F6b），Web 上只有当前这台。 */
+export interface TargetComputer {
+  environmentId: string;
+  name: string;
+}
+
+/** 弹窗里可选的一台电脑：电脑名和它的 core 列表。 */
+export interface DialogComputer extends TargetComputer {
+  cores: TerminalDirectory["cores"];
+}
+
+/**
+ * 弹窗可选的电脑：主区那台在最前（用它最新的目录），其余是侧栏里在线、读得到目录且有 core 的电脑。
+ * 等批准、被拒、离线的电脑不列：那台电脑不会接受本设备的布局 intent。
+ */
+export function dialogComputers(
+  current: TerminalDirectory,
+  computers: readonly Computer[],
+): DialogComputer[] {
+  const listed = computers.find(({ environmentId }) => environmentId === current.environmentId);
+  const others = computers.flatMap(({ environmentId, name, status, directory }) =>
+    environmentId !== current.environmentId && status === "online" && directory?.cores.length
+      ? [{ environmentId, name, cores: directory.cores }]
+      : [],
+  );
+  return [
+    {
+      environmentId: current.environmentId,
+      name: listed?.name || current.name || "这台电脑",
+      cores: current.cores,
+    },
+    ...others,
+  ];
+}
+
+/** 「在哪里」的一个选项：某台电脑上某个 Space 的某个工作树；Space 没有所在仓库时只有一项，开在环境用户的主目录。 */
 export interface TerminalTarget {
-  /** 选项的本地键（core、Space、工作树），只用于界面。 */
+  /** 选项的本地键（电脑、core、Space、工作树），只用于界面。 */
   key: string;
+  environmentId: string;
+  /** 电脑名，面包屑第一段。 */
+  computer: string;
   coreId: string;
   spaceId: string;
   spaceName: string;
@@ -25,15 +65,20 @@ export interface TerminalTarget {
   branch: string | undefined;
 }
 
-/** 这台电脑上所有 Space 的落点：有仓库的 Space 每个工作树一项（主工作树在前），没有仓库的 Space 一项。 */
-export function terminalTargets(spaces: readonly ComputerSpace[]): TerminalTarget[] {
+/** 一台电脑上所有 Space 的落点：有仓库的 Space 每个工作树一项（主工作树在前），没有仓库的 Space 一项。 */
+export function terminalTargets(
+  computer: TargetComputer,
+  spaces: readonly ComputerSpace[],
+): TerminalTarget[] {
+  const { environmentId, name: computerName } = computer;
   return spaces.flatMap(({ coreId, spaceId, name, repository }): TerminalTarget[] => {
-    const base = { coreId, spaceId, spaceName: name };
+    const base = { environmentId, computer: computerName, coreId, spaceId, spaceName: name };
+    const prefix = `${environmentId}\n${coreId}\n${spaceId}\n`;
     if (!repository?.worktrees.length)
       return [
         {
           ...base,
-          key: `${coreId}\n${spaceId}\n`,
+          key: prefix,
           worktree: null,
           worktreeName: undefined,
           branch: undefined,
@@ -41,7 +86,7 @@ export function terminalTargets(spaces: readonly ComputerSpace[]): TerminalTarge
       ];
     return repository.worktrees.map((worktree) => ({
       ...base,
-      key: `${coreId}\n${spaceId}\n${worktree.path}`,
+      key: prefix + worktree.path,
       worktree: worktree.path,
       worktreeName: worktreeName(worktree.path),
       branch: worktree.branch ?? worktree.head ?? undefined,
@@ -49,19 +94,30 @@ export function terminalTargets(spaces: readonly ComputerSpace[]): TerminalTarge
   });
 }
 
+/** 打开弹窗时所在的位置：主区那台电脑上的 Space，以及焦点窗格终端的 cwd。 */
+export interface CurrentPlace {
+  environmentId: string;
+  coreId: string;
+  spaceId: string;
+  cwd?: string | undefined;
+}
+
+function samePlace(
+  a: { environmentId: string; coreId: string; spaceId: string },
+  b: { environmentId: string; coreId: string; spaceId: string },
+) {
+  return a.environmentId === b.environmentId && a.coreId === b.coreId && a.spaceId === b.spaceId;
+}
+
 /**
  * 弹窗打开时默认的落点：当前 Space 里焦点窗格终端所在的工作树；不在任何工作树里时取该 Space 的第一项
- * （主工作树），没有当前 Space 时取第一项。
+ * （主工作树），没有当前 Space 时取第一项（主区那台电脑排在最前）。
  */
 export function defaultTarget(
   targets: readonly TerminalTarget[],
-  current: { coreId: string; spaceId: string; cwd?: string | undefined } | undefined,
+  current: CurrentPlace | undefined,
 ): TerminalTarget | undefined {
-  const inSpace = current
-    ? targets.filter(
-        ({ coreId, spaceId }) => coreId === current.coreId && spaceId === current.spaceId,
-      )
-    : [];
+  const inSpace = current ? targets.filter((target) => samePlace(target, current)) : [];
   const cwd = current?.cwd;
   return (
     (cwd ? inSpace.find(({ worktree }) => worktree && cwdInWorktree(cwd, worktree)) : undefined) ??
@@ -90,19 +146,18 @@ export function presetOf(command: string): RunPresetId | undefined {
 
 export type PlacementChoice = "tab" | "right" | "down";
 
-/** 焦点窗格：拆分只作用于当前 Space 里当前标签的焦点窗格。 */
+/** 焦点窗格：拆分只作用于主区那台电脑当前 Space 里当前标签的焦点窗格。 */
 export interface FocusedPane {
+  environmentId: string;
   coreId: string;
   spaceId: string;
   tabId: string;
   paneId: string;
 }
 
-/** 选中的落点能不能拆分：落点要是焦点窗格所在的 Space。 */
+/** 选中的落点能不能拆分：落点要是焦点窗格所在的 Space（同一台电脑）。 */
 export function canSplit(target: TerminalTarget | undefined, focused: FocusedPane | undefined) {
-  return Boolean(
-    target && focused && target.coreId === focused.coreId && target.spaceId === focused.spaceId,
-  );
+  return Boolean(target && focused && samePlace(target, focused));
 }
 
 /** 拼出 create-terminal intent；拆分但焦点窗格不在这个 Space 时返回 undefined。 */
@@ -183,4 +238,28 @@ export const WORKTREE_FAILURES = {
 
 export function worktreeFailure(code: unknown): string | undefined {
   return Object.entries(WORKTREE_FAILURES).find(([key]) => key === code)?.[1];
+}
+
+/**
+ * 落点所在电脑不让本设备新建终端时的错误码（Companion 的 control_denied、会话失效，以及桌面主进程转发另一台电脑时的
+ * 接入失败码）对应的提示。
+ */
+const ACCESS_FAILURES: Readonly<Record<string, string>> = {
+  control_denied: "这台电脑没有让本设备新建终端。",
+  session_required: "这台电脑没有让本设备新建终端。",
+  approval_pending: "这台电脑还没批准本设备，批准后再新建。",
+  approval_denied: "这台电脑拒绝了本设备。",
+  device_revoked: "这台电脑已撤销本设备。",
+  grant_rejected: "这台电脑拒绝了本设备。",
+  not_in_account: "这台电脑已不在账号里。",
+  computer_unreachable: "连不上这台电脑，稍后重试。",
+};
+
+/** 新建终端被拒时给用户看的提示；未知码返回 undefined（弹窗用通用的「没有建成」）。 */
+export function createFailure(code: unknown): string | undefined {
+  if (typeof code !== "string") return undefined;
+  return (
+    worktreeFailure(code) ??
+    (Object.hasOwn(ACCESS_FAILURES, code) ? ACCESS_FAILURES[code] : undefined)
+  );
 }

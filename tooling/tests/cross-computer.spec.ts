@@ -2,11 +2,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type ElectronApplication, type Locator } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
-import { runCompanion, runLogin } from "./companion-fixture.ts";
+import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
 import { layoutRpc } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
@@ -14,10 +14,14 @@ import {
   createDevice,
   environmentRequest,
   proveDevice,
+  proveGrant,
   randomToken,
+  type TestDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
+// F6b（SIGO-114）：对另一台电脑新建 Space 和终端。布局 intent 经中继的端到端加密隧道发给那台电脑，
+// 由它的 Access 校验本设备受信后执行；未受信、待批准、已撤销的设备一律被拒，core 上不多出终端。
 // F6a（SIGO-112）：跨电脑只读汇总。Companion 和桌面主进程用同一个仓库投影组件，布局读取经中继只发给受信设备；
 // 桌面登录账号后经主进程和中继读账号下其他电脑的目录、布局（含仓库投影）和 Inbox，侧栏按电脑分组，
 // 「全部电脑」筛选让 Inbox、Spaces 和 ⌘K 只看一台。期望值来自独立来源：测试自己用 git 造仓库、
@@ -52,6 +56,16 @@ function isolatedCore(root: string, socket: string) {
     start() {
       exec(hc!, ["server", "start"]);
       started = true;
+    },
+    /** core 上全部终端（含已结束）的地址。 */
+    terminals() {
+      const listed = JSON.parse(exec(hc!, ["ls", "--all", "--json"])) as {
+        terminals: { address: string }[];
+      };
+      return listed.terminals.map(({ address }) => address).sort();
+    },
+    get(address: string) {
+      return JSON.parse(exec(hc!, ["get", address, "--json"])) as { cwd: string };
     },
     run(name: string, cwd: string, ...argv: string[]) {
       const reply = exec(hc!, [
@@ -206,6 +220,199 @@ test.describe("经中继读另一台电脑的布局", () => {
   });
 });
 
+type LayoutDocument = {
+  value: {
+    spaces: {
+      id: string;
+      name: string;
+      tabs: { name: string; root: { children: { content?: { terminal: string } }[] } }[];
+    }[];
+  };
+};
+
+async function readCoreLayout(socket: string) {
+  return (await layoutRpc(socket, "doc.get")).result as LayoutDocument & { version: number };
+}
+
+/** 设备名在 `sigo devices` 列表里的短 id。 */
+function deviceId(env: NodeJS.ProcessEnv, name: string) {
+  const listed = runDevices(env).output;
+  const match = new RegExp(`^\\s*([0-9a-f]{12})\\s+${name}\\s`, "m").exec(listed);
+  if (!match?.[1]) throw new Error(listed);
+  return match[1];
+}
+
+test.describe("经中继对另一台电脑新建 Space 和终端", () => {
+  let linked: LinkedEnvironment | undefined;
+  let core: ReturnType<typeof isolatedCore> | undefined;
+  let root: string | undefined;
+
+  test.afterEach(async () => {
+    await linked?.dispose();
+    core?.stop();
+    if (root) rmSync(root, { recursive: true, force: true });
+    linked = undefined;
+    core = undefined;
+    root = undefined;
+  });
+
+  test("受信设备新建 Space 和终端成功；未受信、待批准、已撤销的设备被拒，core 上没有新终端", async ({
+    browser,
+  }) => {
+    test.skip(!hc, "需要隔离测试用的 hc。");
+    test.setTimeout(150_000);
+    root = realpathSync(mkdtempSync("/tmp/sigo-cross-create-"));
+    const coreRoot = join(root, "core");
+    core = isolatedCore(coreRoot, join(coreRoot, "core.sock"));
+    const repo = makeRepository(core, coreRoot, "beta");
+    core.start();
+    const first = core.run("beta-shell", repo, "/bin/sh");
+    await writeSpaces(core.socket, [space("sp-beta", "beta", first)]);
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socket });
+    const { target, env } = linked;
+
+    // 所有请求都走 environmentRequest：经中继的端到端加密隧道（中继只转密文），与 Web、桌面主进程同一条路。
+    const trusted = await createDevice();
+    const session = await linked.trust(trusted, { name: "MacBook Pro", kind: "computer" });
+    const directory = await environmentRequest(
+      target,
+      "/api/terminals",
+      await proveDevice(target, trusted, "directory", session),
+      session,
+    );
+    expect(directory.status).toBe(200);
+    const coreId = (directory.body as { cores: { coreId: string }[] }).cores[0]?.coreId;
+    if (!coreId) throw new Error("Missing core.");
+
+    const edit = async (
+      device: TestDevice,
+      token: string | null,
+      intent: object,
+      proof?: object,
+    ) => {
+      const { version } = await readCoreLayout(core!.socket);
+      return environmentRequest(
+        target,
+        "/api/layout/edit",
+        {
+          ...(proof ?? (await proveDevice(target, device, "layout-edit", token))),
+          coreId,
+          version,
+          intent,
+        },
+        token,
+      );
+    };
+    const createSpace = (name: string) => ({
+      kind: "create-terminal",
+      id: crypto.randomUUID(),
+      placement: { kind: "space", name },
+      run: { kind: "shell" },
+      worktree: null,
+    });
+
+    // 受信设备：新建 Space「gamma」（第一个窗格是主目录里的新终端），再在 beta 的 feat/x 工作树里开新标签。
+    const created = await edit(trusted, session, createSpace("gamma"));
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    const afterSpace = await readCoreLayout(core.socket);
+    const gamma = afterSpace.value.spaces.find(({ name }) => name === "gamma");
+    const gammaTerminal = gamma?.tabs[0]?.root.children[0]?.content?.terminal;
+    expect(gammaTerminal).toMatch(/^t\d+$/);
+    expect(core.terminals()).toContain(gammaTerminal);
+    // 新 Space 没有所在仓库：终端开在环境用户的主目录（Companion 的 HOME）。
+    expect(core.get(gammaTerminal!).cwd).toBe(root);
+
+    const worktree = join(coreRoot, "beta-feat");
+    const tab = await edit(trusted, session, {
+      kind: "create-terminal",
+      id: crypto.randomUUID(),
+      placement: { kind: "tab", spaceId: "sp-beta" },
+      run: { kind: "command", command: "/bin/sh" },
+      worktree,
+      name: "remote-task",
+    });
+    expect(tab.status, JSON.stringify(tab.body)).toBe(200);
+    const remoteTask = (await readCoreLayout(core.socket)).value.spaces
+      .find(({ id }) => id === "sp-beta")
+      ?.tabs.find(({ name }) => name === "remote-task")?.root.children[0]?.content?.terminal;
+    expect(remoteTask).toMatch(/^t\d+$/);
+    expect(core.get(remoteTask!).cwd).toBe(worktree);
+
+    const terminals = core.terminals();
+    const layout = await readCoreLayout(core.socket);
+    const unchanged = async () => {
+      expect(core!.terminals()).toEqual(terminals);
+      expect((await readCoreLayout(core!.socket)).value).toEqual(layout.value);
+    };
+
+    // 未受信设备没有 AccessSession：自签证明也被拒。
+    const stranger = await createDevice();
+    const anonymous = await edit(
+      stranger,
+      null,
+      createSpace("stranger"),
+      await stranger.prove("layout-edit", randomToken()),
+    );
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body).toEqual({ error: "session_required" });
+    // 借用受信设备的会话、用自己的钥签名：证明对不上。
+    const borrowed = await edit(stranger, session, createSpace("borrowed"));
+    expect(borrowed.status).toBe(403);
+    expect(borrowed.body).toEqual({ error: "invalid_proof" });
+    await unchanged();
+
+    // 「新设备需批准」开启后，账号代签的 grant 只换来待批准的会话：拿不到挑战，也新建不了。
+    expect(runDevices(env, "approval", "on").code).toBe(0);
+    const waiting = await createDevice();
+    const grant = await linked.site.service.fetch(
+      `/v1/account/environments/${target.environmentId}/grant`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${linked.owner.sessionToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ key: waiting.key }),
+      },
+    );
+    expect(grant.status).toBe(200);
+    const pending = await environmentRequest(target, "/api/grant", {
+      ...(await proveGrant(target, waiting)),
+      grant: ((await grant.json()) as { grant: string }).grant,
+      device: { name: "Waiting", kind: "computer" },
+    });
+    expect(pending.status).toBe(202);
+    const pendingSession = pending.session ?? null;
+    expect(pendingSession).toEqual(expect.any(String));
+    const challenge = await environmentRequest(
+      target,
+      "/api/challenge",
+      { purpose: "layout-edit" },
+      pendingSession,
+    );
+    expect(challenge.status).toBe(401);
+    const unapproved = await edit(
+      waiting,
+      pendingSession,
+      createSpace("waiting"),
+      await waiting.prove("layout-edit", randomToken()),
+    );
+    expect(unapproved.status).toBe(401);
+    await unchanged();
+
+    // 在那台电脑上撤销受信设备：它原来的会话随之失效，再新建被拒。
+    expect(runDevices(env, "revoke", deviceId(env, "MacBook Pro")).code).toBe(0);
+    const revoked = await edit(
+      trusted,
+      session,
+      createSpace("revoked"),
+      await trusted.prove("layout-edit", randomToken()),
+    );
+    expect(revoked.status).toBe(401);
+    await unchanged();
+  });
+});
+
 test.describe("Web 经 Companion 的仓库投影", () => {
   let linked: LinkedEnvironment | undefined;
   let core: ReturnType<typeof isolatedCore> | undefined;
@@ -332,18 +539,15 @@ test.describe("桌面汇总账号下的电脑", () => {
   const group = (sidebar: Locator, index: number) =>
     sidebar.locator('[data-slot="computer-spaces"]').nth(index);
 
-  test("两台电脑挂同一账号：侧栏两组各自的 Space、分支和 Inbox，筛选只看一台，远端掉线显示离线点", async ({
-    page,
-  }) => {
-    test.skip(
-      process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-      "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-    );
-    test.setTimeout(240_000);
+  /**
+   * 两台电脑挂同一 GitHub 账号：本机（桌面）一个 core，Space「alpha」里有等你处理的 agent；另一台电脑独立的状态目录与
+   * core，仓库 beta 的 Space「beta」里有 agent，`sigo login` 挂到同一账号后 Companion 常驻。`approval` 时那台电脑先开
+   * 「新设备需批准」。
+   */
+  async function twoComputers(page: Page, options: { approval?: boolean } = {}) {
     root = realpathSync(mkdtempSync("/tmp/sigo-cross-desktop-"));
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
 
-    // 本机（桌面）：一个 core，Space「alpha」里有一个等你处理的 agent。
     const localRoot = join(root, "local");
     mkdirSync(join(localRoot, "herdr-core"), { recursive: true, mode: 0o700 });
     const local = isolatedCore(
@@ -355,30 +559,32 @@ test.describe("桌面汇总账号下的电脑", () => {
     const alphaAgent = local.run("alpha-agent", localRoot, ...blockedAgent());
     await writeSpaces(local.socket, [space("sp-alpha", "alpha", alphaAgent)]);
 
-    // 另一台电脑：独立的状态目录与 core，`sigo login` 挂到同一个 GitHub 账号，Companion 常驻。
     const remoteRoot = join(root, "remote");
-    const remote = isolatedCore(join(remoteRoot, "core"), join(remoteRoot, "core", "core.sock"));
-    cores.push(remote);
-    const repo = makeRepository(remote, join(remoteRoot, "core"), "beta");
-    remote.start();
-    const betaAgent = remote.run("beta-agent", repo, ...blockedAgent());
-    await writeSpaces(remote.socket, [space("sp-beta", "beta", betaAgent)]);
+    const remoteCore = isolatedCore(
+      join(remoteRoot, "core"),
+      join(remoteRoot, "core", "core.sock"),
+    );
+    cores.push(remoteCore);
+    const repo = makeRepository(remoteCore, join(remoteRoot, "core"), "beta");
+    remoteCore.start();
+    const betaAgent = remoteCore.run("beta-agent", repo, ...blockedAgent());
+    await writeSpaces(remoteCore.socket, [space("sp-beta", "beta", betaAgent)]);
 
     const github = fakeGitHub();
     site = await startAccountSite({ github });
     const { service } = site;
     await routeGitHub(page, github);
-    const remoteEnv: NodeJS.ProcessEnv = {
+    const env: NodeJS.ProcessEnv = {
       ...process.env,
       HOME: remoteRoot,
       SIGO_STATE_DIR: join(remoteRoot, "state"),
       SIGO_SERVICE_ORIGIN: service.origin.origin,
-      HC_SOCKET: remote.socket,
+      HC_SOCKET: remoteCore.socket,
       SIGO_CORE_SOCKETS: "[]",
       SIGO_PORT: "0",
     };
-    delete remoteEnv.SIGO_RELAY_ORIGIN;
-    const login = runLogin(remoteEnv);
+    delete env.SIGO_RELAY_ORIGIN;
+    const login = runLogin(env);
     await page.goto((await login.verification).href);
     await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
     await page.getByRole("button", { name: "确认登录" }).click();
@@ -390,8 +596,28 @@ test.describe("桌面汇总账号下的电脑", () => {
     )
       .prepare("UPDATE environment_links SET name = 'vps-tokyo'")
       .run();
-    companion = runCompanion(remoteEnv);
+    if (options.approval) expect(runDevices(env, "approval", "on").code).toBe(0);
+    companion = runCompanion(env);
     await companion.origin;
+    return {
+      localRoot,
+      local,
+      remote: { core: remoteCore, root: remoteRoot, repo, env },
+      service,
+      github,
+      evidence,
+    };
+  }
+
+  test("两台电脑挂同一账号：侧栏两组各自的 Space、分支和 Inbox，筛选只看一台，远端掉线显示离线点", async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+      "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+    );
+    test.setTimeout(240_000);
+    const { localRoot, service, github, evidence } = await twoComputers(page);
 
     // 桌面未登录：只有本机一组，没有「全部电脑」筛选。
     app = await launchDesktop(localRoot, service.origin);
@@ -472,7 +698,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true");
 
     // 远端掉线：组头换成离线点，已读到的 Space 仍然列出；主区窗格保留最后一帧并显示失联条。
-    await companion.stop();
+    await companion?.stop();
     await expect(group(spaces, 1).locator('[data-slot="status-dot"]').first()).toHaveAttribute(
       "title",
       "离线",
@@ -484,5 +710,122 @@ test.describe("桌面汇总账号下的电脑", () => {
       { timeout: 45_000 },
     );
     await window.screenshot({ path: join(evidence, "cross-computer-offline.png") });
+  });
+
+  test("对远端电脑新建 Space 和终端：等那台电脑批准前没有 `+`，批准后组头 `+` 和新建终端都落在那台 core 上", async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+      "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+    );
+    test.setTimeout(240_000);
+    const { localRoot, local, remote, service, github, evidence } = await twoComputers(page, {
+      approval: true,
+    });
+    app = await launchDesktop(localRoot, service.origin);
+    const window = await app.firstWindow({ timeout: 10_000 });
+    const spaces = window.locator('[data-slot="sidebar-spaces"]');
+    await expect(spaceRow(spaces, "alpha")).toBeVisible({ timeout: 20_000 });
+    await signInDesktop(app, window, service, github);
+    await window.goto(new URL("/", window.url()).href);
+    await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(2, {
+      timeout: 30_000,
+    });
+    const home = group(spaces, 0);
+    const tokyo = group(spaces, 1);
+    const create = (computer: Locator) =>
+      computer.getByRole("button", { name: "在这台机器新建 Space" });
+
+    // 那台电脑开着「新设备需批准」：组头是等批准的琥珀点和核对码，没有 `+`；新建终端的落点里也没有它。
+    await expect(tokyo.locator('[data-slot="status-dot"]').first()).toHaveAttribute(
+      "title",
+      "等待这台电脑批准",
+      { timeout: 30_000 },
+    );
+    const approval = tokyo.locator('[data-slot="computer-approval"]');
+    await expect(approval).toContainText(/核对码 [0-9A-Z]{4}-[0-9A-Z]{4}/);
+    const code = /核对码 ([0-9A-Z]{4}-[0-9A-Z]{4})/.exec((await approval.textContent()) ?? "")?.[1];
+    await expect(create(home)).toBeVisible();
+    await expect(create(tokyo)).toHaveCount(0);
+    await window.screenshot({ path: join(evidence, "remote-create-approval.png") });
+    await nativeKey(app, "T", ["meta"]);
+    const dialog = window.getByRole("dialog", { name: "新建终端" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "在哪里" }).click();
+    await expect(window.getByRole("menuitemradio", { name: /alpha|主目录/ }).first()).toBeVisible();
+    await expect(window.getByRole("group", { name: "vps-tokyo" })).toHaveCount(0);
+    await window.keyboard.press("Escape");
+    await dialog.getByRole("button", { name: "取消" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // 在那台电脑上按核对码批准：组头转为在线，出现 `+`。
+    const listed = runDevices(remote.env).output;
+    const pending = new RegExp(`^\\s*([0-9a-f]{12})\\s.*核对码 ${code}`, "m").exec(listed)?.[1];
+    expect(pending, listed).toBeDefined();
+    const approved = runDevices(remote.env, "approve", pending!);
+    expect(approved.code, approved.output).toBe(0);
+    await expect(tokyo.locator('[data-slot="status-dot"]').first()).toHaveAttribute(
+      "title",
+      "在线",
+      { timeout: 45_000 },
+    );
+    await expect(create(tokyo)).toBeVisible({ timeout: 30_000 });
+
+    // 组头 `+`：在 vps-tokyo 上新建 Space「gamma」。主区换到那台电脑的 gamma，那台 core 的布局里有它和它的新终端。
+    await create(tokyo).click();
+    const spaceDialog = window.getByRole("dialog", { name: "新建 Space" });
+    await spaceDialog.getByLabel("名称").fill("gamma");
+    await spaceDialog.getByRole("button", { name: "新建" }).click();
+    await expect(spaceDialog).toHaveCount(0, { timeout: 30_000 });
+    await expect(window).toHaveURL(/computer=/, { timeout: 20_000 });
+    await expect(spaceRow(group(spaces, 1), "gamma")).toHaveAttribute("aria-pressed", "true", {
+      timeout: 30_000,
+    });
+    const remoteLayout = await readCoreLayout(remote.core.socket);
+    const gamma = remoteLayout.value.spaces.find(({ name }) => name === "gamma");
+    const gammaTerminal = gamma?.tabs[0]?.root.children[0]?.content?.terminal;
+    expect(gammaTerminal).toMatch(/^t\d+$/);
+    expect(remote.core.terminals()).toContain(gammaTerminal);
+    // 本机 core 没有 gamma。
+    expect((await readCoreLayout(local.socket)).value.spaces.map(({ name }) => name)).toEqual([
+      "alpha",
+    ]);
+    await window.screenshot({ path: join(evidence, "remote-create-space.png") });
+
+    // 回到本机的 alpha，⌘T 新建终端，落点选 vps-tokyo / beta / beta-feat：终端开在那台 core 的工作树里，主区跟过去。
+    await spaceRow(group(spaces, 0), "alpha").click();
+    await expect(window).not.toHaveURL(/computer=/, { timeout: 20_000 });
+    await expect(window.locator('[data-slot="pane-frame"]').first()).toContainText("alpha-agent", {
+      timeout: 30_000,
+    });
+    const localTerminals = local.terminals();
+    await nativeKey(app, "T", ["meta"]);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "在哪里" }).click();
+    const remoteTargets = window.getByRole("group", { name: "vps-tokyo" });
+    await expect(remoteTargets).toBeVisible({ timeout: 20_000 });
+    await remoteTargets.getByRole("menuitemradio", { name: /beta-feat/ }).click();
+    const where = dialog.getByRole("button", { name: "在哪里" });
+    await expect(where).toContainText("vps-tokyo");
+    await expect(where).toContainText("feat/x");
+    // 落点不在主区的 Space：只能开新标签。
+    await expect(dialog.getByRole("radio", { name: "右侧拆分" })).toBeDisabled();
+    await dialog.getByRole("radio", { name: /shell/ }).click();
+    await dialog.getByLabel("任务名").fill("remote-task");
+    await window.screenshot({ path: join(evidence, "remote-new-terminal-dialog.png") });
+    await dialog.getByRole("button", { name: /创建/ }).click();
+    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+    await expect(window).toHaveURL(/computer=/, { timeout: 20_000 });
+    const task = (await readCoreLayout(remote.core.socket)).value.spaces
+      .find(({ id }) => id === "sp-beta")
+      ?.tabs.find(({ name }) => name === "remote-task")?.root.children[0]?.content?.terminal;
+    expect(task).toMatch(/^t\d+$/);
+    expect(remote.core.get(task!).cwd).toBe(join(remote.root, "core", "beta-feat"));
+    expect(local.terminals()).toEqual(localTerminals);
+    await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true", {
+      timeout: 30_000,
+    });
+    await window.screenshot({ path: join(evidence, "remote-new-terminal.png") });
   });
 });

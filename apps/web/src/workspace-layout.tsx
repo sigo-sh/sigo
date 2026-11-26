@@ -5,12 +5,13 @@ import { useMutation } from "@tanstack/react-query";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
+import { computerLinks, useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { rerunTerminal } from "./environment-api.ts";
 import { useComputerInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
-import type { PlacementChoice } from "./new-terminal.ts";
+import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar, PaneHeading } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
@@ -114,6 +115,8 @@ function CoreWorkspace({
 }) {
   const { environmentId } = directory;
   const { layout, edit, refresh: refreshLayout } = useLayout(environmentId, core.coreId);
+  // 新建终端可以落在账号下其他在线电脑上（F6b）；建好后跟侧栏一样经 computerLinks 换到那台电脑。
+  const { computers } = useComputers(directory);
   const { inbox } = useComputerInbox(environmentId);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
@@ -171,9 +174,19 @@ function CoreWorkspace({
     if (canSplit) setCreating(direction);
   }
 
-  /** 新终端建成：同一个 core 里直接选中它所在的标签和窗格；换了 Space 时跟着切过去。 */
-  function created({ coreId, spaceId: target, tabId, paneId }: CreatedTerminal) {
+  /** 新终端建成：同一个 core 里直接选中它所在的标签和窗格；换了 Space 或电脑时跟着切过去。 */
+  function created({
+    environmentId: computer,
+    coreId,
+    spaceId: target,
+    tabId,
+    paneId,
+  }: CreatedTerminal) {
     setCreating(undefined);
+    if (computer !== environmentId) {
+      computerLinks(computers).open(computer, spaceHref(coreId, target));
+      return;
+    }
     refreshTerminals();
     if (coreId === core.coreId) {
       if (tabId) select({ spaceId: target, tabId });
@@ -257,11 +270,19 @@ function CoreWorkspace({
     <WorkspaceFrame tabs={tabBar} tools={tools} leading={leading} notices={notices}>
       {creating && (
         <NewTerminalDialog
-          directory={directory}
-          current={space && { coreId: core.coreId, spaceId: space.id, cwd: focusedCwd }}
+          computers={dialogComputers(directory, computers)}
+          current={
+            space && { environmentId, coreId: core.coreId, spaceId: space.id, cwd: focusedCwd }
+          }
           focused={
             space && tab && focused && focusedNode?.type === "block"
-              ? { coreId: core.coreId, spaceId: space.id, tabId: tab.id, paneId: focused }
+              ? {
+                  environmentId,
+                  coreId: core.coreId,
+                  spaceId: space.id,
+                  tabId: tab.id,
+                  paneId: focused,
+                }
               : undefined
           }
           initialPlacement={creating}

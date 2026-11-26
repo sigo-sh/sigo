@@ -5,6 +5,8 @@ import {
   canSplit,
   createTerminalIntent,
   defaultTarget,
+  createFailure,
+  dialogComputers,
   parseWorktreeDraft,
   presetOf,
   terminalTargets,
@@ -30,9 +32,15 @@ const spaces: ComputerSpace[] = [
   { coreId: "core", spaceId: "sp-misc", name: "misc", core: undefined },
 ];
 
+const home = { environmentId: "env-home", name: "MacBook Pro" };
+const tokyo = { environmentId: "env-tokyo", name: "vps-tokyo" };
+const tokyoSpaces: ComputerSpace[] = [
+  { coreId: "core", spaceId: "sp-sigo", name: "sigo", core: undefined },
+];
+
 describe("新建终端的落点", () => {
   test("有仓库的 Space 每个工作树一项，没有仓库的 Space 一项（主目录，标识为 null）", () => {
-    const targets = terminalTargets(spaces);
+    const targets = terminalTargets(home, spaces);
     expect(
       targets.map(({ spaceName, worktree, worktreeName, branch }) => [
         spaceName,
@@ -48,14 +56,32 @@ describe("新建终端的落点", () => {
   });
 
   test("默认落点取焦点终端所在的工作树，不在工作树里时取该 Space 的主工作树", () => {
-    const targets = terminalTargets(spaces);
-    const current = { coreId: "core", spaceId: "sp-sigo" };
+    const targets = terminalTargets(home, spaces);
+    const current = { environmentId: "env-home", coreId: "core", spaceId: "sp-sigo" };
     expect(
       defaultTarget(targets, { ...current, cwd: "/r/sigo.worktrees/sigo-13/src" })?.worktree,
     ).toBe("/r/sigo.worktrees/sigo-13");
     expect(defaultTarget(targets, { ...current, cwd: "/tmp" })?.worktree).toBe("/r/sigo");
-    expect(defaultTarget(targets, { coreId: "core", spaceId: "sp-misc" })?.spaceName).toBe("misc");
+    expect(
+      defaultTarget(targets, { environmentId: "env-home", coreId: "core", spaceId: "sp-misc" })
+        ?.spaceName,
+    ).toBe("misc");
     expect(defaultTarget(targets, undefined)?.spaceName).toBe("sigo");
+  });
+
+  test("多台电脑的落点各带电脑名，键不冲突；默认落点按电脑区分同 id 的 Space", () => {
+    const targets = [...terminalTargets(home, spaces), ...terminalTargets(tokyo, tokyoSpaces)];
+    expect(new Set(targets.map(({ key }) => key)).size).toBe(targets.length);
+    const remote = targets.at(-1);
+    expect(remote).toMatchObject({
+      environmentId: "env-tokyo",
+      computer: "vps-tokyo",
+      spaceId: "sp-sigo",
+      worktree: null,
+    });
+    expect(
+      defaultTarget(targets, { environmentId: "env-tokyo", coreId: "core", spaceId: "sp-sigo" }),
+    ).toBe(remote);
   });
 });
 
@@ -69,8 +95,14 @@ describe("运行预设", () => {
 });
 
 describe("create-terminal intent", () => {
-  const [sigo, , misc] = terminalTargets(spaces);
-  const focused = { coreId: "core", spaceId: "sp-sigo", tabId: "tb-1", paneId: "p-1" };
+  const [sigo, , misc] = terminalTargets(home, spaces);
+  const focused = {
+    environmentId: "env-home",
+    coreId: "core",
+    spaceId: "sp-sigo",
+    tabId: "tb-1",
+    paneId: "p-1",
+  };
   const id = "00000000-0000-4000-8000-000000000001";
 
   test("新标签带工作树标识、命令和任务名；空命令只开 shell，空任务名不带", () => {
@@ -128,10 +160,30 @@ describe("create-terminal intent", () => {
     ).toBeUndefined();
     expect(canSplit(sigo, undefined)).toBe(false);
   });
+
+  test("另一台电脑上同 id 的 Space 不能拆分主区的焦点窗格，只能开新标签", () => {
+    const [remote] = terminalTargets(tokyo, tokyoSpaces);
+    if (!remote) throw new Error("targets");
+    expect(canSplit(remote, focused)).toBe(false);
+    expect(
+      createTerminalIntent({
+        id,
+        target: remote,
+        placement: "right",
+        focused,
+        command: "",
+        name: "",
+      }),
+    ).toBeUndefined();
+    expect(
+      createTerminalIntent({ id, target: remote, placement: "tab", focused, command: "", name: "" })
+        ?.placement,
+    ).toEqual({ kind: "tab", spaceId: "sp-sigo" });
+  });
 });
 
 describe("新建 worktree", () => {
-  const [main, , misc] = terminalTargets(spaces);
+  const [main, , misc] = terminalTargets(home, spaces);
 
   test("分支留空时用名字；名字和分支按线上规则粗筛", () => {
     expect(parseWorktreeDraft({ name: " sigo-23 ", branch: "" })).toEqual({
@@ -178,5 +230,52 @@ describe("新建 worktree", () => {
     expect(worktreeFailure("invalid_branch")).toBe("分支名不合法，换一个试试。");
     expect(worktreeFailure("toString")).toBeUndefined();
     expect(worktreeFailure(undefined)).toBeUndefined();
+  });
+
+  test("那台电脑不让本设备新建时给出原因，worktree 错误码照旧，未知码不给提示", () => {
+    expect(createFailure("control_denied")).toBe("这台电脑没有让本设备新建终端。");
+    expect(createFailure("approval_pending")).toBe("这台电脑还没批准本设备，批准后再新建。");
+    expect(createFailure("invalid_branch")).toBe("分支名不合法，换一个试试。");
+    expect(createFailure("constructor")).toBeUndefined();
+    expect(createFailure(403)).toBeUndefined();
+  });
+});
+
+describe("可选的电脑", () => {
+  const directory = (environmentId: string, name: string) => ({
+    environmentId,
+    name,
+    cores: [{ coreId: "core", name: "", terminals: [] }],
+  });
+  const computer = (
+    environmentId: string,
+    name: string,
+    status: "online" | "offline" | "approval" | "refused",
+    local = false,
+  ) => ({
+    environmentId,
+    name,
+    local,
+    current: local,
+    status,
+    approvalCode: undefined,
+    directory: directory(environmentId, name),
+  });
+
+  test("主区那台在前，其余只列在线的电脑；等批准、被拒、离线的不列", () => {
+    const current = directory("env-home", "host");
+    const listed = dialogComputers(current, [
+      computer("env-home", "MacBook Pro", "online", true),
+      computer("env-tokyo", "vps-tokyo", "online"),
+      computer("env-wait", "waiting", "approval"),
+      computer("env-no", "refused", "refused"),
+      computer("env-off", "offline", "offline"),
+    ]);
+    expect(listed.map(({ environmentId, name }) => [environmentId, name])).toEqual([
+      ["env-home", "MacBook Pro"],
+      ["env-tokyo", "vps-tokyo"],
+    ]);
+    // Web 没有电脑列表时用目录里的名字。
+    expect(dialogComputers(current, []).map(({ name }) => name)).toEqual(["host"]);
   });
 });
