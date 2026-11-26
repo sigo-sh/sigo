@@ -82,6 +82,8 @@
 | `deliveries`            | `id` PK、`device`、`request_key`、`request`、`state`、`ticket`、`receipt_due`、`sent_to`、`sent_at`、`read_at`、`handled_at`、`alert`、`replaced_at` | 每次提醒投递的去重与回执记录；`alert` 是 `blocked` / `error` / `done`；`replaced_at` 是请求被别处处理后已发「已在别处处理」替换的时间（每条只替换一次）                                    |
 | `inbox_marks`           | (`core_id`, `address`, `kind`) PK、`created_at`、`turn`、`state`、`since`、`until`、`fired`、`marked_at`                                             | Inbox 标记（已读、稍后提醒、静音），环境持有、所有受信设备一致；每个终端每种标记最多一行，新标记覆盖旧标记                                                                                 |
 | `gateway_registrations` | `device` PK、`service`、`token`、`platform`                                                                                                          | 已同步到服务端推送网关的设备登记：登记在哪个服务（origin）、同步时的 token 与平台。不随设备撤销级联删除，推送循环据此去原服务删掉撤销设备、失效 token 或换了服务的登记，网关确认后才删本行 |
+| `live_activity_keys`    | `device` PK（外键 `registrations.device`，级联删除）、`installation`、`key`                                                                          | 手机推送登记时附带的实时活动登记（SIGO-82）：账号层安装号（UUID）和展示密钥（AES-256 base64），环境用它密封实时活动里的最前一条等你处理。登记不带这一项时删除                              |
+| `done_turns`            | (`day`, `turn`) PK                                                                                                                                   | 「今天完成」：`day` 是电脑本地日期，`turn` 是 `sha256([environmentId, coreId, address, createdAt, turn])` 的前 22 位 base64url；行数即计数。每轮推送循环删掉不是今天的行                   |
 
 - `request_key` 是去重键：稍后提醒到点补推的那条是 `[原去重键, "remind", until]` 的 JSON，每台设备每次到点只补一次；`blocked` 为 `[environmentId, coreId, address, createdAt, turn]`，`error` / `done` 为 `[environmentId, coreId, address, turn, state]` 的 JSON；`UNIQUE (device, request_key)` 保证同一设备对同一轮请求、同一 turn 的同一结果只建一条投递。
 - `request` 是点开提醒时核对的对象：`blocked` 为 `InboxRequest` 的 JSON，`error` / `done` 为 `{"terminal": TerminalReference}`；只含终端引用、时间戳和 turn，不含终端字节或请求正文。Expo 实际收到的是 `sealed`（AES-GCM 密文 + IV + tag，base64 不超过 `MAX_SEALED_PUSH_LENGTH`），明文是 `pushContentSchema`（投递号、状态、标题、问题文本、屏幕末尾几行、终端归组标识）；解密密钥只在环境侧与手机钥匙串，Expo 不持有。
@@ -93,6 +95,7 @@
 - 保留策略：撤销设备删除 `registrations` 并级联删除 `deliveries`（Access 以 `notifications` 别名 ATTACH 本文件，在撤销会话与设备的同一事务里删除，见 `PUSH_REGISTRATION_CASCADE`；改表名或主键列时同步它）；除此之外没有定期清理。`PUSH_TTL_SECONDS` 只限制查询与回执窗口，不删除行。
 - `inbox_marks`：`kind` 取 `read` / `snooze` / `mute`。已读与稍后提醒记条目身份 `created_at`（终端 `created_ms`）、`turn`、`state`、`since`（`status_ms`），与条目当前身份一致才算，所以新 turn、换状态自动变回未读；静音只记 `created_at`，同一地址上的新终端不受影响。`until` 是稍后提醒的到点时间，由环境按自己的时钟算（`SNOOZE_MS`，1 小时）；`fired = 1` 表示到点时请求仍有效，已清掉同身份的已读并等推送补推一次。写入方：`/api/inbox/mark`（Companion 核对设备证明后、桌面工作台直连时由主进程）`InboxMarks.mark`；点开提醒核对为 `current` 时记已读。删除方：`unmute`；`InboxMarks.settle`（Companion 的 `marks.run`）在到点时请求已变就删稍后提醒、补推后条目又变就删、core 在而终端已结束（`resolve` 为 `terminal_unavailable`）就删该终端全部标记。core 断开时不删。不含终端字节或问题文本。
 - `inbox_marks` 由 Companion 与桌面主进程各开一个连接读写；订阅者按 `PRAGMA data_version` 每 500 ms 发现另一进程的写入。不随设备撤销删除（标记属于环境，不属于设备）。
+- 实时活动上报（SIGO-82）不落盘：上次报给网关的内容和时间只在内存，内容没变时每 10 分钟心跳重报；推送循环停止时向网关 `DELETE` 本电脑的上报。
 - `Notifications` 构造函数不检查状态目录权限；Companion 先构造 `Access`，由后者建立并校验 `0700`。单独使用这个类时要自己保证目录私有。
 
 ## companion.lock
@@ -145,6 +148,17 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 - 网关请求用环境私钥签 `Sigo environment request v1\0<方法>\0<路径>\0<毫秒时间戳>\0<请求体 SHA-256 base64url>`（`environmentRequestMessage`），服务用 `environment_links.public_key` 验签，时间戳偏差超过 5 分钟即拒绝。
 - 限流桶 `push`：每 IP 每分钟 600 次，记在 `rate_limits`（`sigo:push:<IP>`）。
 
+`live_activity_reports`、`live_activity_installations`（notifications 网关的锁屏实时活动，SIGO-82，迁移 `0004_live_activity.sql`）：
+
+| 表                            | 字段                                                                                                                                                                               | 语义                                                                                                                                                                                                                                                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `live_activity_reports`       | `environment_id` PK（外键 `environment_links`，级联删除）、`waiting`、`working`、`done_today`、`front_since`、`front_sealed`、`reported_at`                                        | 每台电脑最近一次上报：三个计数，最前一条等你处理进入的时间（只用来在电脑之间挑最前一条），以及按安装号密封的最前一条 `{"<安装号>":"<base64 密文>"}`。Companion 用环境签名的 `PUT/DELETE /v1/push/environments/<环境>/live-activity` 写删；30 分钟没刷新不计入，24 小时后由定时清扫删除                          |
+| `live_activity_installations` | `installation` PK、`account_id`（索引）、`apns_environment`、`start_token`、`activity_token`、`started_at`、`sent_state`、`front_seen`、`waiting_seen`、`zero_since`、`updated_at` | 账号下一台手机：APNs 环境（`sandbox` / `production`）、push-to-start token、当前实时活动的更新 token 与开始时间、上次发出的 `content-state`（计数和密文）、看到的最前一条与等你处理数、归零起点。手机用账号会话 `PUT/DELETE /v1/live-activity/installations/<安装号>` 写删；删号时由 `beforeDeleteAccount` 删除 |
+
+- 网关和 APNs 只看得到计数与密文：最前一条的标题和问题由环境用手机的展示密钥密封（附加数据 `Sigo live activity v1\n<安装号>`），网关只按安装号原样转发；`front_seen` 是 `<环境 id>\n<进入时间>`，不含内容。
+- APNs token 失效（410 或 `BadDeviceToken`）时：push-to-start token 置空，等手机重新登记；更新 token 置空并视为实时活动已结束。
+- Worker 定时任务（`*/5 * * * *`）重算有进行中实时活动或在归零计时的账号：归零满 30 分钟发 `end`，开始满 8 小时视为系统已结束。
+
 ## 中继 Durable Object
 
 - 不持久化任何数据。在线状态、隧道与 WebSocket 归属只在内存与 attachment；进程重启后由 Companion 重连重建。Worker 经 RPC `onlineEnvironments` 查询在线状态。
@@ -187,10 +201,15 @@ Cookie（跨会话保留）：
 - `sigo.push-registration.<sha256({"service","environmentId"} JSON)>` -> 该电脑的推送登记 UUID。
 - `sigo.push-key.<registration>` -> 推送 AES-256 密钥。
 - `sigo.push-computer.<registration>` -> 登记时的电脑 `{"service":<服务 origin>,"environmentId":…}`；点开提醒时据此经中继连回。
+- `sigo.live-activity.installation`、`sigo.live-activity.display-key` -> 锁屏实时活动的账号层安装号与展示密钥（SIGO-82，`live-activity.ts`），`AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`。展示密钥只用于实时活动，不复用推送密钥；同一份另写在 App Group 文件（见下）。
 - `sigo.push-pending-marks` -> 锁着时没能送出的通知动作 `[{"envelope":<密封信封>,"action":"read"|"snooze"}]`（最多 50 条，`notification-actions.ts`）。只含密文和登记号；回到前台补发成功后删除。
 - `sigo.last-terminal-link` -> 最近打开的终端链接（`sigo://remote?…`），不是秘密但同库保存。
 - `sigo.service` -> 用户在登录页选的自定义服务 origin（`account/service-choice.ts`）。切回官方时删除；读回值按 `readRelayOrigin` 校验，不合法时回到官方服务。不是秘密。
 - `<前缀>_cookie`、`<前缀>_session_data` -> expoClient 保存的账号会话 cookie 与缓存（`account/account-client.ts`）。前缀按服务分开（`account/service-storage.ts`）：官方服务 `sigo`，其他服务 `sigo_<scheme>_<host>[_<port>]`。是凭据；退出登录时 expoClient 清掉。
+
+## 移动端 App Group 文件
+
+- `group.sh.sigo.app` 容器里的 `live-activity-key.json` -> `{"installation":<安装号>,"key":<展示密钥 base64>}`（SIGO-82）。主 App 的原生模块 `SigoLiveActivity` 写（`completeUntilFirstUserAuthentication`），锁屏实时活动的 Widget Extension 只读（扩展写 App Group 会得到 513）。放文件而不是钥匙串，因为 Widget 渲染时读钥匙串返回 `-25291`（SIGO-73）。每次 `liveActivityKey()` 都会重写，文件丢了下次打开 App 补回。
 
 ## 移动端设备钥
 
