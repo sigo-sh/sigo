@@ -9,6 +9,7 @@ import {
   type DeviceResult,
   type ComputerControl,
   type DeviceControl,
+  type TerminalViewers,
   type DesktopFocus,
   type DesktopPresence,
   type HostMessage,
@@ -47,6 +48,11 @@ export class CompanionHost {
   /** 设备经 Companion 持有的终端；Companion 退出时这些操作权随之失效。 */
   readonly #deviceControl = new Map<string, DeviceControl>();
   #onDeviceControl: ((control: DeviceControl) => void) | undefined;
+  /** 工作台正在查看的终端；Companion 重启就绪后重新告知。 */
+  readonly #computerViewers = new Map<string, TerminalViewers>();
+  /** 设备经 Companion 查看的终端；Companion 退出时这些查看流随之断开。 */
+  readonly #deviceViewers = new Map<string, TerminalViewers>();
+  #onDeviceViewers: ((viewers: TerminalViewers) => void) | undefined;
   readonly #onDevicesChange: () => void;
   readonly #onStateChange: (state: CompanionHostState) => void;
 
@@ -101,6 +107,8 @@ export class CompanionHost {
         this.#setState({ state: "running" });
         for (const control of this.#computerControl.values())
           this.#post({ kind: "computer-control", ...control });
+        for (const viewers of this.#computerViewers.values())
+          this.#post({ kind: "computer-viewers", ...viewers });
         // 先焦点后离开：Companion 按这个顺序才能复算出同一个接力。
         if (this.#desktopFocus) this.#post({ kind: "desktop-focus", ...this.#desktopFocus });
         if (this.#desktopPresence)
@@ -109,6 +117,9 @@ export class CompanionHost {
       else if (message.data.kind === "device-control") {
         const { kind: _, ...control } = message.data;
         this.#setDeviceControl(control);
+      } else if (message.data.kind === "device-viewers") {
+        const { kind: _, ...viewers } = message.data;
+        this.#setDeviceViewers(viewers);
       } else if (message.data.kind === "already-running") {
         this.#blockedBy = message.data.holder;
         this.#setState({ state: "blocked_by_cli", holder: message.data.holder });
@@ -121,6 +132,8 @@ export class CompanionHost {
       // 经这个 Companion 的接管随它一起结束。
       for (const control of this.#deviceControl.values())
         this.#setDeviceControl({ ...control, holder: null });
+      for (const viewers of this.#deviceViewers.values())
+        this.#setDeviceViewers({ ...viewers, viewers: [] });
       // 进行中的设备操作结果未知：按失败交回，由用户在页面上核对后重试。
       for (const settle of this.#requests.values()) settle(undefined);
       if (this.#stopping) return;
@@ -199,6 +212,27 @@ export class CompanionHost {
     if (control.holder) this.#deviceControl.set(key, control);
     else this.#deviceControl.delete(key);
     this.#onDeviceControl?.(control);
+  }
+
+  /** 工作台查看某个终端的情况变了：转告 Companion（在场投影），并记住以便它重启后补发。 */
+  setComputerViewers(viewers: TerminalViewers): void {
+    const key = JSON.stringify([viewers.coreId, viewers.address]);
+    if (viewers.viewers.length) this.#computerViewers.set(key, viewers);
+    else this.#computerViewers.delete(key);
+    this.#post({ kind: "computer-viewers", ...viewers });
+  }
+
+  /** 交给工作台：设备经 Companion 查看的终端变了时调用；挂上时先补上当前在看的。 */
+  followDeviceViewers(listener: (viewers: TerminalViewers) => void): void {
+    this.#onDeviceViewers = listener;
+    for (const viewers of this.#deviceViewers.values()) listener(viewers);
+  }
+
+  #setDeviceViewers(viewers: TerminalViewers) {
+    const key = JSON.stringify([viewers.coreId, viewers.address]);
+    if (viewers.viewers.length) this.#deviceViewers.set(key, viewers);
+    else this.#deviceViewers.delete(key);
+    this.#onDeviceViewers?.(viewers);
   }
 
   /** 工作台最后聚焦的终端变了：转告 Companion（接力），并记住以便它重启后补发。 */

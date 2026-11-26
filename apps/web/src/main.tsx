@@ -1,6 +1,7 @@
-import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
+import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import { readTerminalLink } from "@sigo/terminals/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { readAccountLaunch } from "./account-launch.ts";
@@ -34,9 +35,11 @@ import {
 import { useDesktopEnvironments, useOnboarding } from "./use-desktop.ts";
 import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
+import { viewerNames } from "./viewer-presence.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { readSpaceSelection, useLocationSearch } from "./workbench-route.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
+import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { Workspace } from "./workspace-layout.tsx";
 
 import "./styles.css";
@@ -62,10 +65,12 @@ function OpenTerminal({
   directory,
   reference,
   onConnectionEnd,
+  onViewers,
 }: {
   directory: TerminalDirectory;
   reference: TerminalReference;
   onConnectionEnd: () => void;
+  onViewers: (viewers: readonly ControlHolder[]) => void;
 }) {
   const core =
     directory.environmentId === reference.environmentId
@@ -78,6 +83,7 @@ function OpenTerminal({
       title={terminal?.name || terminal?.title || reference.address}
       coreName={directory.cores.length > 1 ? core?.name || undefined : undefined}
       onConnectionEnd={onConnectionEnd}
+      onViewers={onViewers}
     />
   );
 }
@@ -106,6 +112,8 @@ function App() {
   const target = readTerminalLink(search);
   const selectedSpace = target.kind === "directory" ? readSpaceSelection(search) : undefined;
   const terminalKey = target.kind === "terminal" ? JSON.stringify(target.reference) : "";
+  // 单个终端页的在场投影（SIGO-115）：标签栏右侧写「iPhone 正在查看」。
+  const [pageViewers, setPageViewers] = useState<readonly ControlHolder[]>([]);
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
   // 桌面连不上本机 core 时也保留上次读到的目录：工作台调暗留在原处，横幅压在上面（DeskStateCoreLost）。
   // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
@@ -257,6 +265,7 @@ function App() {
           directory={result.directory}
           reference={target.reference}
           onConnectionEnd={environment.refetch}
+          onViewers={setPageViewers}
         />
       )}
       {remoteEnvironment && (result?.kind === "disconnected" || result?.kind === "refused") && (
@@ -348,11 +357,16 @@ function App() {
               <section className="workbench-tabs" aria-label="标签栏">
                 {leading}
                 <div className="workbench-tabs-fill" />
+                {target.kind === "terminal" && (
+                  <ViewerPresence names={viewerNames([pageViewers], Boolean(desktopWorkbench))} />
+                )}
               </section>
               <div className="workbench-panes">{notices}</div>
+              <WorkbenchStatusBar
+                directory={result?.kind === "directory" ? result.directory : undefined}
+              />
             </>
           )}
-          <footer className="workbench-status" aria-label="状态栏" />
         </div>
       </CoreLinkContext>
     );

@@ -2,16 +2,17 @@ import { randomUUID } from "node:crypto";
 
 import type { CoreSessions } from "@sigo/environment/server";
 
-import type {
-  ControlHolder,
-  ControlReceipt,
-  ControlVersion,
-  InboxHandler,
-  QuickReplyInput,
-  TerminalCommand,
-  TerminalControlEvent,
-  TerminalGrid,
-  TerminalReference,
+import {
+  MAX_VIEWERS,
+  type ControlHolder,
+  type ControlReceipt,
+  type ControlVersion,
+  type InboxHandler,
+  type QuickReplyInput,
+  type TerminalCommand,
+  type TerminalControlEvent,
+  type TerminalGrid,
+  type TerminalReference,
 } from "../contract.ts";
 import { findLiveTerminal } from "../infrastructure/core-directory.ts";
 
@@ -20,6 +21,8 @@ type ActiveViewer = Awaited<ReturnType<Awaited<ReturnType<typeof findLiveTermina
 interface Observer {
   reference: TerminalReference;
   session: string;
+  /** 这条查看流在其他查看者那里显示的身份（在场投影）。 */
+  viewer: ControlHolder;
   group: TerminalObservers;
   publish: (event: TerminalControlEvent) => void;
 }
@@ -61,6 +64,12 @@ export interface TerminalControlOptions {
   onDeviceControl?: (target: TerminalTarget, holder: ControlHolder | null) => void;
   /** 有设备经本实例打开某个终端的查看流时调用（Companion 据此清掉指向它的接力）。 */
   onObserve?: (target: TerminalTarget) => void;
+  /**
+   * 经本实例查看某个终端的一方变了时调用（每个访问会话一项，空数组是没人在看了）。只含本实例自己的
+   * 查看流，不含经 {@link TerminalControl.setRemoteViewers} 转来的：桌面宿主和同机 Companion 互相转告，
+   * 各自的查看者合起来就是这台环境上的在场投影。
+   */
+  onViewersChange?: (target: TerminalTarget, viewers: ControlHolder[]) => void;
 }
 
 function targetKey({ coreId, address }: TerminalTarget) {
@@ -89,6 +98,10 @@ export class TerminalControl {
   readonly #announced = new Map<string, string>();
   /** 每个终端最近一次经 Sigo 的接管或输入：谁、何时、快速回复发了什么。 */
   readonly #records = new Map<string, InboxHandler>();
+  /** 不经本实例查看流、由同机另一方转告的查看者（桌面工作台 ↔ Companion），按终端。 */
+  readonly #remoteViewers = new Map<string, ControlHolder[]>();
+  /** 上次经 onViewersChange 告知的本实例查看者（按终端），没人在看的终端不记。 */
+  readonly #announcedViewers = new Map<string, string>();
 
   private readonly coreSessions: CoreSessions;
   private readonly environmentId: string;
@@ -104,7 +117,16 @@ export class TerminalControl {
     this.options = options;
   }
 
-  watch(reference: TerminalReference, session: string, publish: Observer["publish"]): () => void {
+  /**
+   * 打开一条查看流。`viewer` 是这条流在其他查看者的在场投影里的身份；同一访问会话的多条流只算一个，
+   * 也不出现在自己收到的投影里。
+   */
+  watch(
+    reference: TerminalReference,
+    session: string,
+    publish: Observer["publish"],
+    viewer: ControlHolder = COMPUTER,
+  ): () => void {
     const key = targetKey(reference);
     const group = this.#terminals.get(key) ?? {
       key,
@@ -115,17 +137,33 @@ export class TerminalControl {
     };
     const streamId = randomUUID();
     this.#terminals.set(key, group);
-    this.#observers.set(streamId, { reference, session, group, publish });
+    this.#observers.set(streamId, { reference, session, viewer, group, publish });
     group.streams.add(streamId);
-    publish(this.#event(group, streamId));
+    // 新流拿到当前状态；已在看的流的在场投影多了这一方（版本不变，进行中的接管不受影响）。
+    this.#publish(group);
     this.options.onObserve?.(group.target);
     return () => {
-      this.#observers.delete(streamId);
+      if (!this.#observers.delete(streamId)) return;
       group.streams.delete(streamId);
       const lease = group.lease;
       if (lease?.streamId === streamId) this.#release(group, lease);
+      else this.#publish(group);
       if (!group.streams.size) this.#terminals.delete(key);
     };
+  }
+
+  /**
+   * 同机另一方（桌面工作台或 Companion）告知它那边正在查看某个终端的一方；空数组是那边没人在看了。
+   * 本实例的查看者在在场投影里看到它们。
+   */
+  setRemoteViewers(target: TerminalTarget, viewers: readonly ControlHolder[]): void {
+    const key = targetKey(target);
+    const next = viewers.slice(0, MAX_VIEWERS);
+    if (JSON.stringify(this.#remoteViewers.get(key) ?? []) === JSON.stringify(next)) return;
+    if (next.length) this.#remoteViewers.set(key, next);
+    else this.#remoteViewers.delete(key);
+    const group = this.#terminals.get(key);
+    if (group) this.#publish(group);
   }
 
   /** 是否有设备正经这个实例打开着该终端的查看流（手机退到后台时会关掉查看流）。 */
@@ -311,6 +349,32 @@ export class TerminalControl {
       this.options.onLeaseChange?.(group.target, held);
     }
     this.#announce(group.key, group.target);
+    this.#announceViewers(group);
+  }
+
+  /** 本实例查看这个终端的各方，每个访问会话一项（按打开先后）。 */
+  #localViewers(group: TerminalObservers, except?: string): Map<string, ControlHolder> {
+    const viewers = new Map<string, ControlHolder>();
+    for (const streamId of group.streams) {
+      const observer = this.#observers.get(streamId);
+      if (observer && observer.session !== except && !viewers.has(observer.session))
+        viewers.set(observer.session, observer.viewer);
+    }
+    return viewers;
+  }
+
+  /** 本实例的查看者变了才告知同机另一方。 */
+  #announceViewers(group: TerminalObservers) {
+    if (!this.options.onViewersChange) return;
+    const viewers = [...this.#localViewers(group).values()].slice(0, MAX_VIEWERS);
+    const announced = viewers.length ? JSON.stringify(viewers) : undefined;
+    if (this.#announcedViewers.get(group.key) === announced) return;
+    if (announced) this.#announcedViewers.set(group.key, announced);
+    else this.#announcedViewers.delete(group.key);
+    this.options.onViewersChange(
+      { coreId: group.target.coreId, address: group.target.address },
+      viewers,
+    );
   }
 
   /** 设备持有者变了才告知：经本实例接管生效的设备，或快速回复后留下的设备。 */
@@ -327,6 +391,20 @@ export class TerminalControl {
   }
 
   #event(group: TerminalObservers, streamId: string): TerminalControlEvent {
+    const presence = this.#presence(group, streamId);
+    return presence.length
+      ? { ...this.#control(group, streamId), viewers: presence }
+      : this.#control(group, streamId);
+  }
+
+  /** 收到事件的这条流以外，还在看这个终端的各方：本实例的其他会话，加上同机另一方转告的。 */
+  #presence(group: TerminalObservers, streamId: string): ControlHolder[] {
+    const session = this.#observers.get(streamId)?.session;
+    const local = [...this.#localViewers(group, session).values()];
+    return [...local, ...(this.#remoteViewers.get(group.key) ?? [])].slice(0, MAX_VIEWERS);
+  }
+
+  #control(group: TerminalObservers, streamId: string): TerminalControlEvent {
     const lease = group.lease;
     const version = { kind: "control", streamId, generation: group.generation } as const;
     if (lease?.active)

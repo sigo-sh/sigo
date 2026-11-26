@@ -472,6 +472,10 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     await expect(two.locator('[data-slot="space-behind"]')).toHaveText("↓1");
     // Web 一页只开一台电脑：没有「全部电脑」筛选。
     await expect(page.getByRole("button", { name: "按电脑筛选" })).toHaveCount(0);
+    // G7（SIGO-115）状态栏：一页一台电脑在线，焦点终端在主工作树 beta 的 main 上。
+    const status = page.getByRole("contentinfo", { name: "状态栏" });
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 台电脑在线");
+    await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main");
     await page.screenshot({ path: join(evidence, "web-space-repository.png") });
 
     // 新建终端：在 beta 的 worktree feat/x 里开 shell，core 里核对 cwd。
@@ -493,6 +497,10 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     await expect(
       page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "wt-task" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
+    // 焦点落到新终端：状态栏的分支换成它所在的工作树 beta-feat 的 feat/x。
+    await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta-feat · feat/x", {
+      timeout: 20_000,
+    });
     const layout = (await layoutRpc(core.socket, "doc.get")).result as {
       value: {
         spaces: {
@@ -658,6 +666,12 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(agentRow("beta-agent")).toBeVisible({ timeout: 30_000 });
     await expect(agentRow("beta-agent").locator('[data-slot="inbox-space"]')).toHaveText("beta");
     await expect(agentRow("alpha-agent").locator('[data-slot="inbox-space"]')).toHaveText("alpha");
+    // G7（SIGO-115）状态栏：两台电脑在线；主区本机 alpha 不在 git 仓库里，不写分支。
+    const status = window.getByRole("contentinfo", { name: "状态栏" });
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("2 台电脑在线", {
+      timeout: 30_000,
+    });
+    await expect(status.locator('[data-slot="status-branch"]')).toHaveCount(0);
     await window.screenshot({ path: join(evidence, "cross-computer-all.png") });
 
     // 筛到 vps-tokyo：Inbox 和 Spaces 只剩那台；⌘K 的范围标签写电脑名，只搜得到那台的 Space。
@@ -696,6 +710,11 @@ test.describe("桌面汇总账号下的电脑", () => {
     const pane = window.locator('[data-slot="pane-frame"]').first();
     await expect(pane).toContainText("beta-agent", { timeout: 30_000 });
     await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true");
+    // 状态栏的分支跟着焦点终端换到那台电脑的 beta 主工作树。
+    await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main", {
+      timeout: 30_000,
+    });
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("2 台电脑在线");
 
     // 远端掉线：组头换成离线点，已读到的 Space 仍然列出；主区窗格保留最后一帧并显示失联条。
     await companion?.stop();
@@ -709,6 +728,8 @@ test.describe("桌面汇总账号下的电脑", () => {
       /vps-tokyo (刚刚失联|失联 \d+ 分钟) · 这是失联前的画面/,
       { timeout: 45_000 },
     );
+    // 主区那台电脑失联：状态栏只剩本机在线。
+    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 台电脑在线");
     await window.screenshot({ path: join(evidence, "cross-computer-offline.png") });
   });
 

@@ -277,10 +277,17 @@ async function start() {
   const terminalControl = new TerminalControl(coreSessions, environmentId, {
     onLeaseChange: ({ coreId, address }, held) =>
       companion.setComputerControl({ coreId, address, held }),
+    // 在场投影：工作台在看的终端告诉 Companion，经它查看的设备看到「这台电脑正在查看」。
+    onViewersChange: ({ coreId, address }, viewers) =>
+      companion.setComputerViewers({ coreId, address, viewers }),
   });
   // 反方向：设备经 Companion 接管时，工作台收回自己的操作权，控制胶囊写出设备名。
   companion.followDeviceControl(({ coreId, address, holder }) =>
     terminalControl.setDeviceControl({ coreId, address }, holder),
+  );
+  // 设备经 Companion 查看的终端：工作台标签栏写「iPhone 正在查看」。
+  companion.followDeviceViewers(({ coreId, address, viewers }) =>
+    terminalControl.setRemoteViewers({ coreId, address }, viewers),
   );
   // 侧栏 Inbox：工作台直连本机 core，用与 Companion 同一份 Agent 投影（每 5 s 重新解析 core 来源）。
   const agents = new AgentProjection(coreSessions, environmentId);

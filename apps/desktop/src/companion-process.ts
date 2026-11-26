@@ -31,6 +31,8 @@ const started = await startCompanion({
   onDevicesChange: () => post("devices-changed"),
   onDeviceControl: ({ coreId, address }, holder) =>
     post({ kind: "device-control", coreId, address, holder }),
+  onDeviceViewers: ({ coreId, address }, viewers) =>
+    post({ kind: "device-viewers", coreId, address, viewers }),
 });
 // 状态目录已被另一个 Companion 持有（例如命令行的 sigo）：不启动第二个，把持有者告诉主进程，
 // 由 CompanionHost 进入 blocked_by_cli、请本进程停止并低频重试。停止前设备与 ticket 请求按失败应答。
@@ -77,6 +79,10 @@ process.parentPort.on("message", ({ data }: { data: unknown }) => {
     // 启动前收到的由主进程在 ready 后补发。
     const { coreId, address, held } = message.data;
     companion?.setComputerControl({ coreId, address }, held);
+  } else if (message.data.kind === "computer-viewers") {
+    // 同上：启动前收到的由主进程在 ready 后补发。
+    const { coreId, address, viewers } = message.data;
+    companion?.setComputerViewers({ coreId, address }, viewers);
   } else if (message.data.kind === "desktop-focus") {
     // 同上：启动前收到的由主进程在 ready 后补发（带原来的聚焦起点）。
     companion?.setDesktopFocus(message.data.terminal, message.data.since);

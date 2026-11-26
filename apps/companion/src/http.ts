@@ -637,11 +637,17 @@ async function streamTerminal(
           "Cache-Control": "no-store, no-transform",
           "X-Accel-Buffering": "no",
         });
-        unwatchControl = terminalControl.watch(reference, access.controlScopeId, (event) => {
-          if (response.destroyed) return;
-          if (response.writableLength > 6 * 1024 * 1024) response.destroy();
-          else response.write(JSON.stringify(event) + "\n");
-        });
+        unwatchControl = terminalControl.watch(
+          reference,
+          access.controlScopeId,
+          (event) => {
+            if (response.destroyed) return;
+            if (response.writableLength > 6 * 1024 * 1024) response.destroy();
+            else response.write(JSON.stringify(event) + "\n");
+          },
+          // 在场投影里这条流显示的身份：设备用它在环境里的显示名，桌面工作台是「这台电脑」。
+          access.holder(),
+        );
       }
       const payload =
         event.kind === "data"

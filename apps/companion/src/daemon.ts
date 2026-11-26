@@ -65,6 +65,8 @@ export interface CompanionOptions {
   onDevicesChange?(): void;
   /** 某台设备经本 Companion 接管或放下终端时调用（桌面据此让工作台显示设备在操作）。 */
   onDeviceControl?(target: TerminalTarget, holder: ControlHolder | null): void;
+  /** 经本 Companion 查看某个终端的设备变了时调用（桌面据此在标签栏显示「iPhone 正在查看」）。 */
+  onDeviceViewers?(target: TerminalTarget, viewers: ControlHolder[]): void;
 }
 
 /** 环境本机看到的设备视图：本机持有状态目录即所有者，不需要设备证明。 */
@@ -124,6 +126,11 @@ export interface Companion {
    * 看到「这台电脑」在操作，原先经本 Companion 持有的操作权被收回。
    */
   setComputerControl(target: TerminalTarget, held: boolean): void;
+  /**
+   * 同机桌面工作台正在查看某个终端（由宿主通道转来，空数组是不看了）：经本 Companion 查看的设备
+   * 在在场投影里看到「这台电脑」。
+   */
+  setComputerViewers(target: TerminalTarget, viewers: ControlHolder[]): void;
   /**
    * 同机桌面最后聚焦的终端（`null` 为没有）与聚焦起点（由宿主通道转来）。用于接力：
    * 只有桌面托管的 Companion 会收到，命令行宿主没有接力。
@@ -273,6 +280,10 @@ async function runCompanion(
     ...(options.onDeviceControl && {
       onDeviceControl: (target: TerminalTarget, holder: ControlHolder | null) =>
         options.onDeviceControl?.(target, holder),
+    }),
+    ...(options.onDeviceViewers && {
+      onViewersChange: (target: TerminalTarget, viewers: ControlHolder[]) =>
+        options.onDeviceViewers?.(target, viewers),
     }),
   });
   /** 桌面最近一次报告的离开状态；undefined 是没有桌面报告过（命令行宿主），按离开处理。 */
@@ -446,6 +457,7 @@ async function runCompanion(
     port,
     refreshRelay,
     setComputerControl: (target, held) => terminalControl.setComputerControl(target, held),
+    setComputerViewers: (target, viewers) => terminalControl.setRemoteViewers(target, viewers),
     setDesktopFocus: (target, since) => handoff.focus(target, since),
     setDesktopPresence(away, at) {
       desktopAway = away;

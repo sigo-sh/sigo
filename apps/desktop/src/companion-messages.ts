@@ -5,7 +5,11 @@ import {
   trustedDeviceSchema,
 } from "@sigo/access/contract";
 import { companionHolderSchema } from "@sigo/environment/contract";
-import { controlHolderSchema, terminalReferenceSchema } from "@sigo/terminals/contract";
+import {
+  controlHolderSchema,
+  MAX_VIEWERS,
+  terminalReferenceSchema,
+} from "@sigo/terminals/contract";
 import { z } from "zod";
 
 // 主进程与托管 Companion（utility process）之间的消息。两端互为外部输入，都按 schema 收窄。
@@ -67,6 +71,15 @@ export type DeviceControl = z.infer<typeof deviceControlSchema>;
 
 const timestampSchema = z.number().int().nonnegative();
 
+/**
+ * 在场投影的一段：某个终端此刻经这一方（工作台或 Companion）查看的各方，空数组是没人在看了。
+ * 两边互相转告，合起来就是这台环境上的在场投影。
+ */
+export const terminalViewersSchema = terminalReferenceSchema
+  .pick({ coreId: true, address: true })
+  .extend({ viewers: z.array(controlHolderSchema).max(MAX_VIEWERS) });
+export type TerminalViewers = z.infer<typeof terminalViewersSchema>;
+
 /** 工作台最后聚焦的终端（core + 地址；没有为 null）与聚焦起点：接力用。 */
 export const desktopFocusSchema = z.object({
   terminal: terminalReferenceSchema.pick({ coreId: true, address: true }).nullable(),
@@ -86,6 +99,8 @@ export const hostMessageSchema = z.union([
   z.object({ kind: z.literal("tickets"), id: z.number().int(), request: ticketActionSchema }),
   // 工作台接管终端时告诉 Companion，经中继查看的设备显示「这台电脑」在操作。
   computerControlSchema.extend({ kind: z.literal("computer-control") }),
+  // 工作台正在查看的终端：经中继查看的设备在标签栏看到「这台电脑正在查看」。
+  terminalViewersSchema.extend({ kind: z.literal("computer-viewers") }),
   // 接力：工作台焦点与电脑离开状态，Companion 据此在 Inbox 流里带上接力条目。
   desktopFocusSchema.extend({ kind: z.literal("desktop-focus") }),
   desktopPresenceSchema.extend({ kind: z.literal("desktop-presence") }),
@@ -101,6 +116,8 @@ export const companionMessageSchema = z.union([
   z.enum(["ready", "devices-changed"]),
   z.object({ kind: z.literal("already-running"), holder: companionHolderSchema }),
   deviceControlSchema.extend({ kind: z.literal("device-control") }),
+  // 设备经 Companion 查看的终端：工作台标签栏据此写「iPhone 正在查看」。
+  terminalViewersSchema.extend({ kind: z.literal("device-viewers") }),
   z.object({
     kind: z.literal("devices"),
     id: z.number().int(),

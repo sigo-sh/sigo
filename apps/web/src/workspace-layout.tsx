@@ -1,12 +1,13 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
 import type { LayoutIntent, LayoutNode } from "@sigo/layout/contract";
-import type { InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
+import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { computerLinks, useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
+import { desktopWorkbench } from "./desktop-workbench.ts";
 import { rerunTerminal } from "./environment-api.ts";
 import { useComputerInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
@@ -21,7 +22,9 @@ import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { Alert, AlertDescription, Button, PaneFrame } from "./ui/index.ts";
+import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
 import { navigate, spaceHref } from "./workbench-route.ts";
+import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
@@ -50,7 +53,13 @@ export function Workspace({
     directory.cores.find(({ coreId }) => coreId === selectedSpace?.coreId) ?? directory.cores[0];
   if (!core)
     return (
-      <WorkspaceFrame tabs={null} tools={null} leading={leading} notices={notices}>
+      <WorkspaceFrame
+        tabs={null}
+        tools={null}
+        leading={leading}
+        notices={notices}
+        status={<WorkbenchStatusBar directory={directory} />}
+      >
         <p className="workspace-empty">这台电脑上还没有 core。</p>
       </WorkspaceFrame>
     );
@@ -67,12 +76,13 @@ export function Workspace({
   );
 }
 
-/** 标签栏 + 窗格区两块，落在工作台壳的 grid 区域里。 */
+/** 标签栏 + 窗格区 + 状态栏三块，落在工作台壳的 grid 区域里。 */
 function WorkspaceFrame({
   tabs,
   tools,
   leading,
   notices,
+  status,
   children,
 }: {
   tabs: ReactNode;
@@ -80,6 +90,8 @@ function WorkspaceFrame({
   tools: ReactNode;
   leading: ReactNode;
   notices: ReactNode;
+  /** 底部状态栏：焦点终端的分支在这一层才知道。 */
+  status: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -94,6 +106,7 @@ function WorkspaceFrame({
         {notices}
         {children}
       </div>
+      {status}
     </>
   );
 }
@@ -124,6 +137,8 @@ function CoreWorkspace({
   const [selection, select] = useState<{ spaceId: string; tabId?: string }>({ spaceId: "" });
   const [expandedPane, expand] = useState<string>();
   const [focusedPane, focusPane] = useState<string>();
+  // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
+  const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
   // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时放新标签，拆分按钮和 ⌘D / ⌘⇧D 打开时预选拆分方向。
   const [creating, setCreating] = useState<PlacementChoice>();
 
@@ -157,6 +172,22 @@ function CoreWorkspace({
   }
 
   const canSplit = !disabled && focusedNode?.type === "block";
+
+  function reportViewers(paneId: string, viewers: readonly ControlHolder[]) {
+    setPaneViewers((current) => {
+      if (JSON.stringify(current[paneId] ?? []) === JSON.stringify(viewers)) return current;
+      const next = { ...current };
+      if (viewers.length) next[paneId] = viewers;
+      else delete next[paneId];
+      return next;
+    });
+  }
+  const viewers = tab
+    ? viewerNames(
+        paneIds(tab.root).map((id) => paneViewers[id] ?? []),
+        Boolean(desktopWorkbench),
+      )
+    : [];
 
   // 布局里出现目录还没有的终端（别的设备刚新建的终端）时重读一次目录，窗格才能连上它。
   const unknownTerminals = tab
@@ -245,6 +276,7 @@ function CoreWorkspace({
   );
   const tools = space && (
     <>
+      <ViewerPresence names={viewers} />
       <SplitButton
         label="向右拆分"
         hint={shortcutHint("split-right")}
@@ -262,12 +294,30 @@ function CoreWorkspace({
     </>
   );
 
-  const focusedCwd = focusedNode?.content?.terminal
-    ? core.terminals.find(({ address }) => address === focusedNode.content?.terminal)?.cwd
+  const focusedAddress = focusedNode?.content?.terminal;
+  const focusedCwd = focusedAddress
+    ? core.terminals.find(({ address }) => address === focusedAddress)?.cwd
+    : undefined;
+  // 状态栏的「worktree · 分支」：已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变），普通终端退回目录里的。
+  const focusedReported = focusedAddress
+    ? paneEntry(inbox?.entries ?? [], {
+        environmentId,
+        coreId: core.coreId,
+        address: focusedAddress,
+      })
+    : undefined;
+  const branch = space
+    ? focusedBranchLabel(layout.data?.repositories?.[space.id], focusedReported?.cwd ?? focusedCwd)
     : undefined;
 
   return (
-    <WorkspaceFrame tabs={tabBar} tools={tools} leading={leading} notices={notices}>
+    <WorkspaceFrame
+      tabs={tabBar}
+      tools={tools}
+      leading={leading}
+      notices={notices}
+      status={<WorkbenchStatusBar directory={directory} branch={branch} />}
+    >
       {creating && (
         <NewTerminalDialog
           computers={dialogComputers(directory, computers)}
@@ -349,6 +399,7 @@ function CoreWorkspace({
                   onClose={() => close(node.id)}
                   refreshTerminals={refreshTerminals}
                   refreshLayout={refreshLayout}
+                  onViewers={(viewers) => reportViewers(node.id, viewers)}
                 />
               );
             }}
@@ -403,6 +454,7 @@ function WorkspacePane({
   onClose,
   refreshTerminals,
   refreshLayout,
+  onViewers,
 }: {
   viewportKey: string;
   node: LayoutNode;
@@ -421,6 +473,7 @@ function WorkspacePane({
   refreshTerminals: () => void;
   /** 重新运行后环境已把窗格改放新终端，立刻重读布局。 */
   refreshLayout: () => void;
+  onViewers: (viewers: readonly ControlHolder[]) => void;
 }) {
   const [fontSize, setFontSize] = usePaneFontSize(`${viewportKey}:font`);
   const { address } = reference;
@@ -511,10 +564,17 @@ function WorkspacePane({
       frame={frame}
       exited={exited}
       focused={focused}
+      onViewers={onViewers}
     />
   ) : (
     frame(undefined, <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>)
   );
+}
+
+/** 布局树里所有窗格的 id（深度优先）。 */
+function paneIds(node: LayoutNode): string[] {
+  if (node.type === "row" || node.type === "column") return (node.children ?? []).flatMap(paneIds);
+  return [node.id];
 }
 
 /** 布局树里第一个窗格（深度优先）。 */

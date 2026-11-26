@@ -153,6 +153,9 @@ export const controlReceiptSchema: z.ZodObject<{
 });
 export type ControlReceipt = z.infer<typeof controlReceiptSchema>;
 
+/** 在场投影里一个终端最多列出的查看者。 */
+export const MAX_VIEWERS = 32;
+
 const terminalControlEventSchema: z.ZodObject<{
   streamId: z.ZodUUID;
   generation: z.ZodUUID;
@@ -163,11 +166,17 @@ const terminalControlEventSchema: z.ZodObject<{
     other: "other";
   }>;
   holder: z.ZodOptional<typeof controlHolderSchema>;
+  viewers: z.ZodOptional<z.ZodArray<typeof controlHolderSchema>>;
 }> = controlVersionSchema.extend({
   kind: z.literal("control"),
   owner: z.enum(["none", "self", "other"]),
   /** owner 为 other 时带上接手的一方。 */
   holder: controlHolderSchema.optional(),
+  /**
+   * 在场投影：此刻还有谁开着这个终端的查看流（不含收到事件的这一方）。只经受信的查看流下发；
+   * 没有别人在看时省略。
+   */
+  viewers: z.array(controlHolderSchema).max(MAX_VIEWERS).optional(),
 });
 export type TerminalControlEvent = z.infer<typeof terminalControlEventSchema>;
 
@@ -188,6 +197,7 @@ export const terminalObserveEventSchema: z.ZodDiscriminatedUnion<
         other: "other";
       }>;
       holder: z.ZodOptional<typeof controlHolderSchema>;
+      viewers: z.ZodOptional<z.ZodArray<typeof controlHolderSchema>>;
     }>,
     z.ZodObject<{
       kind: z.ZodLiteral<"data">;

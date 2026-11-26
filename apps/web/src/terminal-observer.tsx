@@ -132,6 +132,7 @@ export function TerminalObserver({
   frame,
   exited = false,
   focused = true,
+  onViewers,
 }: {
   reference: TerminalReference;
   title: string;
@@ -151,6 +152,8 @@ export function TerminalObserver({
   exited?: boolean;
   /** 焦点窗格：⌘⇧T 先接回它。单个终端页始终是。 */
   focused?: boolean;
+  /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
+  onViewers?: (viewers: readonly ControlHolder[]) => void;
 }) {
   const { environmentId, coreId, address } = reference;
   const headingId = useId();
@@ -180,7 +183,10 @@ export function TerminalObserver({
   // 本机 core 断开：保留最后一帧（由工作台调暗），不显示本窗格的断线提示。恢复后由上层换 key 重新挂载、重连终端流。
   const coreLink = useCoreLink();
 
+  const reportViewers = useEffectEvent((viewers: readonly ControlHolder[]) => onViewers?.(viewers));
+
   function syncControl(viewer: ViewerConnection) {
+    reportViewers(viewer.control?.viewers ?? []);
     const writable = canWrite(viewer);
     if (viewer.terminal) {
       viewer.terminal.options.disableStdin = !writable;
@@ -430,6 +436,7 @@ export function TerminalObserver({
     });
     return () => {
       controller.abort();
+      reportViewers([]);
       clearTimeout(resizeTimer);
       resizeObserver.disconnect();
       window.removeEventListener("resize", scheduleResize);
