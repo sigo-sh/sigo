@@ -16,7 +16,7 @@ const device: DeviceSigner = {
   key: { kty: "EC", crv: "P-256", x: "x".repeat(43), y: "y".repeat(43) },
   sign: async () => new Uint8Array(64),
 };
-const DIRECTORY = { environmentId: "env-1", cores: [] };
+const DIRECTORY = { environmentId: "env-1", name: "MacBook Pro", cores: [] };
 const signal = new AbortController().signal;
 
 function reply(status: number, body: unknown): EnvironmentReply {
