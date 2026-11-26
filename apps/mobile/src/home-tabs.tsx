@@ -6,6 +6,7 @@ import { useComputers } from "./account/use-computers.ts";
 import { InboxScreen, type InboxVerification } from "./inbox/inbox-screen.tsx";
 import { accountInboxView } from "./inbox/inbox-view.ts";
 import { useAccountInbox } from "./inbox/use-account-inbox.ts";
+import { useLiveActivitySync } from "./live-activity.ts";
 import { HOME_TAB_BAR_CLEARANCE, HomeTabBar, type TabBarItem } from "./ui/index.ts";
 
 // 登录后的首页：手机屏幕放不下桌面的侧栏，用 Inbox / Spaces 底部标签，名字与桌面一致（设计决策）。
@@ -51,6 +52,7 @@ export function HomeTabs({
   onExpired: () => void;
 }) {
   const { computers } = useComputers(service, onExpired);
+  useLiveActivitySync(service);
   const { inboxes, retry } = useAccountInbox(service, computers?.environments, active);
   const attention = accountInboxView(inboxes, { kind: "all" }).attention;
   return (

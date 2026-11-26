@@ -41,6 +41,7 @@ import { z } from "zod";
 import { registerPush } from "./environment-api.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import type { ComputerInbox } from "./inbox/account-inbox-feed.ts";
+import { liveActivityKey } from "./live-activity.ts";
 import { pushActions, stalePresented } from "./push-actions.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -122,6 +123,8 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
     await setItemAsync(computerSlot(registration), JSON.stringify(computer), privateStorage);
     await setItemAsync(idSlot, registration, privateStorage);
   }
+  // 支持实时活动的 iOS 顺带交出展示密钥：电脑用它密封实时活动里的最前一条等你处理。
+  const liveActivity = await liveActivityKey();
   await registerPush(
     relayConnectionFor(service, environmentId),
     {
@@ -129,6 +132,7 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
       encryptionKey: key,
       token,
       platform: Platform.OS === "ios" ? "ios" : "android",
+      ...(liveActivity && { liveActivity }),
     },
     signal,
   );

@@ -6,7 +6,7 @@ import {
 import {
   inboxOpenResponseSchema,
   type InboxTarget,
-  type PushRegistration,
+  type PushRegistrationWithLiveActivity,
 } from "@sigo/notifications/contract";
 import {
   applyInboxEvent,
@@ -199,7 +199,7 @@ export async function openInboxItem(
 
 export async function registerPush(
   environment: EnvironmentConnection,
-  registration: PushRegistration,
+  registration: PushRegistrationWithLiveActivity,
   signal: AbortSignal,
 ) {
   const reply = await postWithDevice(

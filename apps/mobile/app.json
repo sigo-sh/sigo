@@ -23,6 +23,7 @@
       "expo-secure-store",
       "expo-notifications",
       "./plugins/with-notification-service.js",
+      "./plugins/with-live-activity.js",
       [
         "expo-build-properties",
         {

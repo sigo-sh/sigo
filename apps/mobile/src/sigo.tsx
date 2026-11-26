@@ -30,6 +30,7 @@ import {
 import type { AccessRefusal } from "./environment/join.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import type { HomeTab } from "./home-tabs.tsx";
+import { isInboxLink } from "./inbox/inbox-link.ts";
 import type { InboxVerification } from "./inbox/inbox-screen.tsx";
 import { useAppFonts } from "./platform/theme/fonts.ts";
 import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
@@ -162,6 +163,13 @@ function MobileScreen() {
   }
 
   function open(input: string, current: URL | undefined = service) {
+    // 锁屏实时活动点开：进 Inbox（开着终端时盖在终端上）。
+    if (isInboxLink(input)) {
+      selected.current = true;
+      setTab("inbox");
+      setOverlay(true);
+      return;
+    }
     // 系统相机扫到桌面「添加手机」的二维码：打开扫码确认页（服务以二维码为准，确认时再切换）。
     const code = readAddDeviceLink(input);
     if (code) {
