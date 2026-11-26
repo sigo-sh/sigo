@@ -3,6 +3,7 @@ import { createRoot, type TestInstance } from "test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { paletteFor } from "../platform/theme/palette.ts";
+import { PlatformContext } from "../platform/theme/themeState.ts";
 import { FloatingTabBar } from "./patterns/floating-tab-bar/FloatingTabBar.ios.tsx";
 import type { TabBarItem } from "./patterns/home-tab-bar/tabBarProps.ts";
 import { NavigationBar } from "./patterns/navigation-bar/NavigationBar.android.tsx";
@@ -110,8 +111,12 @@ describe("StatusBadge", () => {
 });
 
 describe("UnreadTitle", () => {
-  function titleClass(unread: boolean): string {
-    const renderer = render(<UnreadTitle unread={unread}>标题</UnreadTitle>);
+  function titleClass(unread: boolean, os: "ios" | "android" = "ios"): string {
+    const renderer = render(
+      <PlatformContext value={os}>
+        <UnreadTitle unread={unread}>标题</UnreadTitle>
+      </PlatformContext>,
+    );
     const className = String(
       renderer.container.queryAll((e) => e.type === "Text")[0]?.props.className,
     );
@@ -125,10 +130,9 @@ describe("UnreadTitle", () => {
   });
 
   it("Android 未读 500 + 前景色，已读 400 + muted", () => {
-    platform.OS = "android";
-    expect(titleClass(true)).toContain("font-medium text-foreground");
-    expect(titleClass(true)).not.toContain("font-bold");
-    expect(titleClass(false)).toContain("font-normal text-muted-foreground");
+    expect(titleClass(true, "android")).toContain("font-medium text-foreground");
+    expect(titleClass(true, "android")).not.toContain("font-bold");
+    expect(titleClass(false, "android")).toContain("font-normal text-muted-foreground");
   });
 
   it("读屏片段只在未读时给「未读」", () => {
