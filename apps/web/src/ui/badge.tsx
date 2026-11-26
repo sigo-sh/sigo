@@ -35,7 +35,7 @@ const variantColorStyles: Record<string, Record<string, string>> = {
     brand: "bg-primary/20 text-primary",
     orange: "bg-status-attention/20 text-status-attention",
     green: "bg-status-done/20 text-status-done",
-    blue: "bg-accent/20 text-accent",
+    accent: "bg-accent/20 text-accent",
     red: "bg-destructive/20 text-destructive",
   },
   secondary: {
@@ -43,7 +43,7 @@ const variantColorStyles: Record<string, Record<string, string>> = {
     brand: "bg-primary/20 border-primary text-primary",
     orange: "bg-status-attention/20 border-status-attention text-status-attention",
     green: "bg-status-done/20 border-status-done text-status-done",
-    blue: "bg-accent/20 border-accent text-accent",
+    accent: "bg-accent/20 border-accent text-accent",
     red: "bg-destructive/20 border-destructive text-destructive",
   },
   outline: {
@@ -51,13 +51,13 @@ const variantColorStyles: Record<string, Record<string, string>> = {
     brand: "border-primary text-primary",
     orange: "border-status-attention text-status-attention",
     green: "border-status-done text-status-done",
-    blue: "border-accent text-accent",
+    accent: "border-accent text-accent",
     red: "border-destructive text-destructive",
   },
 };
 
 type BadgeVariant = "default" | "secondary" | "outline";
-type BadgeColor = "default" | "brand" | "orange" | "green" | "blue" | "red";
+type BadgeColor = "default" | "brand" | "orange" | "green" | "accent" | "red";
 
 function Badge({
   className,
