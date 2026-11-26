@@ -142,7 +142,6 @@ describe("GridCell", () => {
     act(() => (button?.props.onPress as () => void)());
     expect(onPress).toHaveBeenCalledTimes(1);
   });
-
 });
 
 describe("IconHero / CardButton", () => {
