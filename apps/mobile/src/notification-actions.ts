@@ -1,3 +1,4 @@
+import { PUSH_PLACEHOLDER } from "@sigo/notifications/contract";
 import { requestIdentity, type InboxRequest } from "@sigo/terminals/contract";
 import { requireOptionalNativeModule } from "expo";
 import {
@@ -70,12 +71,25 @@ async function readPendingMarks() {
   }
 }
 
-async function queueMark(envelope: unknown, action: "read" | "snooze") {
-  const pending = await readPendingMarks();
-  await setItemAsync(
-    PENDING_MARKS,
-    JSON.stringify([...pending, { envelope, action }].slice(-50)),
-    pendingStorage,
+type PendingMark = z.infer<typeof pendingMarksSchema>[number];
+
+/** 待补发队列的读改写串行执行：补发写回时不会覆盖期间新记下的标记。 */
+let queue: Promise<void> = Promise.resolve();
+
+function withQueue(task: () => Promise<void>): Promise<void> {
+  const next = queue.then(task);
+  queue = next.catch(() => undefined);
+  return next;
+}
+
+async function writePendingMarks(marks: PendingMark[]) {
+  if (marks.length) await setItemAsync(PENDING_MARKS, JSON.stringify(marks), pendingStorage);
+  else await deleteItemAsync(PENDING_MARKS, pendingStorage);
+}
+
+function queueMark(envelope: unknown, action: "read" | "snooze") {
+  return withQueue(async () =>
+    writePendingMarks([...(await readPendingMarks()), { envelope, action }].slice(-50)),
   );
 }
 
@@ -90,20 +104,38 @@ async function sendMark(envelope: unknown, action: "read" | "snooze") {
   );
 }
 
-/** 回到前台时补发锁着时记下的已读 / 稍后提醒；还发不出去的留到下次。 */
-export async function flushPendingMarks(): Promise<void> {
+let flushing: Promise<void> | undefined;
+
+/** 回到前台时补发锁着时记下的已读 / 稍后提醒；还发不出去的留到下次。同时只有一次补发。 */
+export function flushPendingMarks(): Promise<void> {
+  flushing ??= flush().finally(() => {
+    flushing = undefined;
+  });
+  return flushing;
+}
+
+async function flush() {
   const pending = await readPendingMarks();
-  if (!pending.length) return;
-  const left = [];
+  const sent: string[] = [];
   for (const mark of pending) {
     try {
       await sendMark(mark.envelope, mark.action);
+      sent.push(JSON.stringify(mark));
     } catch {
-      left.push(mark);
+      // 还发不出去：留在队列里。
     }
   }
-  if (left.length) await setItemAsync(PENDING_MARKS, JSON.stringify(left), pendingStorage);
-  else await deleteItemAsync(PENDING_MARKS, pendingStorage);
+  if (!sent.length) return;
+  // 发送期间可能又记下了新标记：重新读队列，只删掉已发出的那几条。
+  await withQueue(async () => {
+    const left = [];
+    for (const mark of await readPendingMarks()) {
+      const index = sent.indexOf(JSON.stringify(mark));
+      if (index === -1) left.push(mark);
+      else sent.splice(index, 1);
+    }
+    await writePendingMarks(left);
+  });
 }
 
 /** 换成一条本地通知，点开进快速回复页；替换键相同的旧通知（Android tag）被它替换。 */
@@ -125,8 +157,18 @@ async function notifyOutcome(
   });
 }
 
+const UNCONFIRMED = "没能确认是否送达。点开核对这项请求。";
+
 async function reply(envelope: unknown, input: Parameters<typeof replyInboxRequest>[2]) {
-  const { computer, content } = await decryptPush(envelope);
+  let decrypted;
+  try {
+    decrypted = await decryptPush(envelope);
+  } catch {
+    // 解不开（设备钥丢失、登记已撤销）：没拿到标题和替换键，用占位标题提示去 App 里核对。
+    await notifyOutcome(envelope, PUSH_PLACEHOLDER.title, UNCONFIRMED, null);
+    return;
+  }
+  const { computer, content } = decrypted;
   const request: InboxRequest | null = content.state === "blocked" ? content.request : null;
   if (!request) return;
   try {
@@ -145,12 +187,7 @@ async function reply(envelope: unknown, input: Parameters<typeof replyInboxReque
     );
   } catch {
     // 断线或超时：可能送达也可能没有，不自动重发。
-    await notifyOutcome(
-      envelope,
-      content.title,
-      "没能确认是否送达。点开核对这项请求。",
-      content.collapse,
-    );
+    await notifyOutcome(envelope, content.title, UNCONFIRMED, content.collapse);
   }
 }
 
