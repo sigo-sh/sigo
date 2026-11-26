@@ -338,6 +338,8 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 Sigo 自有件，不来自 Berth；按 `docs/design/` 画板实现，色值只走 `packages/design-tokens` 的槽。
 
+HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.ios.tsx` / `.android.tsx` 一直没进包（iOS bundle 里没有任何 `.ios.tsx`）。SIGO-87 在 `apps/mobile/metro.config.js` 里先试同名平台文件再回落，GlassBackdrop、Icon（SF Symbols）、Menu 等 iOS 原生件从此真正生效。
+
 | 组件                                  | 层         | 依赖 / 平台差异                                                                            | 结果                                     |
 | ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------ | ---------------------------------------- |
 | Button `accent` 变体                  | primitives | `accent` / `accent-foreground`；主 CTA 默认变体                                            | 已迁入                                   |
