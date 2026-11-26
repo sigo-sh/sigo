@@ -25,7 +25,7 @@ export function ReactionBar({
           disabled={readOnly}
           onPress={() => onReact(reaction.emoji)}
           className={`rounded-full border px-2 py-0.5 ${
-            reaction.mine ? "border-info/40 bg-info/10" : "border-hair bg-fill-2"
+            reaction.mine ? "border-accent/40 bg-accent/10" : "border-hair bg-fill-2"
           }`}
         >
           <Text className="text-caption text-foreground">

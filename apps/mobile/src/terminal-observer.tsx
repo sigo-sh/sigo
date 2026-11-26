@@ -160,7 +160,7 @@ export function TerminalObserver({
       : control?.owner === "other"
         ? `${holderLabel(control.holder)}正在操作`
         : statusLabels.observing;
-  const statusTone = control?.owner === "other" ? "warning" : controlling ? "success" : "info";
+  const statusTone = control?.owner === "other" ? "warning" : controlling ? "success" : "accent";
 
   function measureGrid() {
     const frame = bounds.current;

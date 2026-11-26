@@ -63,7 +63,7 @@ p {
   color: var(--muted-foreground);
 }
 a {
-  color: var(--info);
+  color: var(--accent);
   text-underline-offset: 0.18em;
 }
 a + h1 {

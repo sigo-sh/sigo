@@ -76,7 +76,7 @@ const Toaster = ({ containerAriaLabel = "Notifications", ...props }: ToasterProp
             error:
               "[&_[data-title]]:!text-destructive [&_[data-description]]:!text-destructive [&_[data-icon]]:!text-destructive",
             warning:
-              "[&_[data-title]]:!text-warning [&_[data-description]]:!text-warning [&_[data-icon]]:!text-warning",
+              "[&_[data-title]]:!text-status-attention [&_[data-description]]:!text-status-attention [&_[data-icon]]:!text-status-attention",
           },
         }}
         style={

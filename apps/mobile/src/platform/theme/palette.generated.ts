@@ -71,18 +71,6 @@ export interface GeneratedThemePalette {
   readonly switchTrackOff: string;
   readonly switchTrackOn: string;
   readonly switchThumbOff: string;
-  readonly chart1: string;
-  readonly chart2: string;
-  readonly chart3: string;
-  readonly chart4: string;
-  readonly chart5: string;
-  readonly chartCursorFill: string;
-  readonly chartGrid: string;
-  readonly chartAxisText: string;
-  readonly info: string;
-  readonly working: string;
-  readonly success: string;
-  readonly warning: string;
 }
 
 /** mobile 四档语义色：ios / android × dark / light。 */
@@ -161,18 +149,6 @@ export const generatedPalettes: {
       switchTrackOff: "rgba(120,120,128,0.36)",
       switchTrackOn: "#8B93FF",
       switchThumbOff: "#FFFFFF",
-      chart1: "#319cfc",
-      chart2: "#f3821d",
-      chart3: "#fbca1f",
-      chart4: "#fc726c",
-      chart5: "#3fc168",
-      chartCursorFill: "rgba(255,255,255,0.06)",
-      chartGrid: "#0b0b0b",
-      chartAxisText: "rgba(235,235,245,0.62)",
-      info: "#8B93FF",
-      working: "#0A84FF",
-      success: "#30D158",
-      warning: "#FF9F0A",
     },
     light: {
       background: "#FFFFFF",
@@ -243,18 +219,6 @@ export const generatedPalettes: {
       switchTrackOff: "rgba(120,120,128,0.16)",
       switchTrackOn: "#4F57D9",
       switchThumbOff: "#FFFFFF",
-      chart1: "#1f7dcf",
-      chart2: "#ca6a10",
-      chart3: "#c09915",
-      chart4: "#c34f4b",
-      chart5: "#1b9247",
-      chartCursorFill: "rgba(0,0,0,0.06)",
-      chartGrid: "#bebebe",
-      chartAxisText: "rgba(60,60,67,0.72)",
-      info: "#4F57D9",
-      working: "#007AFF",
-      success: "#248A3D",
-      warning: "#C2410C",
     },
   },
   android: {
@@ -321,18 +285,6 @@ export const generatedPalettes: {
       switchTrackOff: "#34353B",
       switchTrackOn: "#BCC2FF",
       switchThumbOff: "#FFFFFF",
-      chart1: "#319cfc",
-      chart2: "#f3821d",
-      chart3: "#fbca1f",
-      chart4: "#fc726c",
-      chart5: "#3fc168",
-      chartCursorFill: "rgba(255,255,255,0.06)",
-      chartGrid: "#2c2d32",
-      chartAxisText: "#C6C5D0",
-      info: "#BCC2FF",
-      working: "#8DCDFF",
-      success: "#7FDB9B",
-      warning: "#FFB86B",
     },
     light: {
       background: "#FBF8FF",
@@ -397,18 +349,6 @@ export const generatedPalettes: {
       switchTrackOff: "#E3E1EA",
       switchTrackOn: "#4F57D9",
       switchThumbOff: "#FFFFFF",
-      chart1: "#1f7dcf",
-      chart2: "#ca6a10",
-      chart3: "#c09915",
-      chart4: "#c34f4b",
-      chart5: "#1b9247",
-      chartCursorFill: "rgba(0,0,0,0.06)",
-      chartGrid: "#c9c6ce",
-      chartAxisText: "#46464F",
-      info: "#4F57D9",
-      working: "#0061A4",
-      success: "#1B6D35",
-      warning: "#A44E00",
     },
   },
 };
@@ -486,16 +426,4 @@ export const generatedThemeClassTokens = [
   { token: "switch-track-off", key: "switchTrackOff", channels: false },
   { token: "switch-track-on", key: "switchTrackOn", channels: true },
   { token: "switch-thumb-off", key: "switchThumbOff", channels: true },
-  { token: "chart-1", key: "chart1", channels: true },
-  { token: "chart-2", key: "chart2", channels: true },
-  { token: "chart-3", key: "chart3", channels: true },
-  { token: "chart-4", key: "chart4", channels: true },
-  { token: "chart-5", key: "chart5", channels: true },
-  { token: "chart-cursor-fill", key: "chartCursorFill", channels: false },
-  { token: "chart-grid", key: "chartGrid", channels: true },
-  { token: "chart-axis-text", key: "chartAxisText", channels: false },
-  { token: "info", key: "info", channels: true },
-  { token: "working", key: "working", channels: true },
-  { token: "success", key: "success", channels: true },
-  { token: "warning", key: "warning", channels: true },
 ] as const;

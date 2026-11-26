@@ -5,9 +5,9 @@ import { test } from "vitest";
 import { toneClass } from "./toneClass.ts";
 
 test("tone 映射到通用状态色", () => {
-  assert.equal(toneClass("success"), "text-success");
-  assert.equal(toneClass("warning"), "text-warning");
-  assert.equal(toneClass("info"), "text-info");
+  assert.equal(toneClass("success"), "text-status-done");
+  assert.equal(toneClass("warning"), "text-status-attention");
+  assert.equal(toneClass("accent"), "text-accent");
   assert.equal(toneClass("destructive"), "text-destructive");
   assert.equal(toneClass("neutral"), "text-text-3");
 });

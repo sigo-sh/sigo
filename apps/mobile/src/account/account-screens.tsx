@@ -139,7 +139,7 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
   const copied = isCopied("sigo login");
   return (
     <View style={styles.empty} testID="no-computer">
-      <IconHero icon="laptop-outline" tone="info" size="lg" title="还没有电脑" className="px-3">
+      <IconHero icon="laptop-outline" tone="accent" size="lg" title="还没有电脑" className="px-3">
         在电脑上装 Sigo，用 {name} 登录。{"\n"}电脑上线后会自动出现在这里。
       </IconHero>
       <SettingsGroup footer={`命令行登录会显示一个短码，在这台${PHONE_NAME}上确认即可。`}>
@@ -275,7 +275,7 @@ function StatusDot({ online }: { online: boolean }) {
   const colors = useThemeColors();
   return (
     <View style={styles.dotBox}>
-      <View style={[styles.dot, { backgroundColor: online ? colors.success : colors.text3 }]} />
+      <View style={[styles.dot, { backgroundColor: online ? colors.statusDone : colors.text3 }]} />
     </View>
   );
 }

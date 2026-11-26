@@ -9,10 +9,6 @@
  * mobile 产物只认 hex / rgba，所以 ios / android 一律写 sRGB 字面量。
  */
 
-export function oklch(lightness: number, chroma: number, hue: number): string {
-  return `oklch(${lightness} ${chroma} ${hue})`;
-}
-
 /** 引用另一个 token（`var(--name)`），随作用域重解析；mobile 生成器按同 mode 展开。 */
 export function ref(token: string): string {
   return `var(--${token})`;
@@ -353,27 +349,3 @@ export const WEB_FILLS = {
   dark: { fill: 12, fill2: 8, fill3: 4 },
   light: { fill: 8, fill2: 6, fill3: 4 },
 } as const;
-
-/**
- * 分类序列色 ramp：蓝 / 橙 / 黄 / 红 / 绿。index 0/1 是最常见的那对，别调序。
- * dark 彩度上限 C=0.17；黄的可用高明度区更窄，别把 L 拉平。stage 4 删除 chart 槽。
- */
-export const CHART_RAMP: {
-  readonly light: readonly [string, string, string, string, string];
-  readonly dark: readonly [string, string, string, string, string];
-} = {
-  light: [
-    oklch(0.58, 0.15, 250),
-    oklch(0.625, 0.15, 55),
-    oklch(0.7, 0.1388, 90),
-    oklch(0.58, 0.15, 25),
-    oklch(0.58, 0.15, 150),
-  ],
-  dark: [
-    oklch(0.68, 0.17, 250),
-    oklch(0.72, 0.17, 55),
-    oklch(0.8575, 0.17, 90),
-    oklch(0.7175, 0.17, 25),
-    oklch(0.72, 0.17, 150),
-  ],
-};

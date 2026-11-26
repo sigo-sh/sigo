@@ -137,7 +137,7 @@ export function MessageActions({
                       accessibilityState={{ selected: active }}
                       onPress={() => react(emoji)}
                       className={`h-[44px] w-[44px] items-center justify-center rounded-full ${
-                        active ? "border border-info/40 bg-info/10" : "bg-fill-2"
+                        active ? "border border-accent/40 bg-accent/10" : "bg-fill-2"
                       }`}
                     >
                       <Text className="text-title">{emoji}</Text>

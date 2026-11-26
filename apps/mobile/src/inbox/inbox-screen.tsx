@@ -179,7 +179,7 @@ export function InboxScreen({
         <Inset className="gap-3">
           {verification.notice && (
             <Callout
-              tone={verification.notice.failed ? "destructive" : "info"}
+              tone={verification.notice.failed ? "destructive" : "accent"}
               alert={verification.notice.failed}
               testID="inbox-notice"
             >
@@ -408,7 +408,7 @@ function PushRegistration({
         登记加密提醒
       </Button>
       {notice !== "" && (
-        <Callout tone="info" testID="inbox-push-notice">
+        <Callout tone="accent" testID="inbox-push-notice">
           {notice}
         </Callout>
       )}

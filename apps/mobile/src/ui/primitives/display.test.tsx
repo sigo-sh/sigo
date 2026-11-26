@@ -13,7 +13,6 @@ import { Row } from "./row/Row.tsx";
 import { SectionTitle } from "./section-title/SectionTitle.tsx";
 import { SortControl } from "./sort-control/SortControl.tsx";
 import { SortHeader } from "./sort-header/SortHeader.tsx";
-import { Stat } from "./stat/Stat.tsx";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -87,10 +86,10 @@ describe("布局展示原语", () => {
 describe("Row", () => {
   it("左标签右数值；testID 落数值，divider / inset / tone 生效", () => {
     const renderer = render(
-      <Row label="环境" value="https://example.test" tone="info" divider inset testID="env" />,
+      <Row label="环境" value="https://example.test" tone="accent" divider inset testID="env" />,
     );
     const value = byTestID(renderer, "env");
-    expect(value.props.className).toContain("text-info");
+    expect(value.props.className).toContain("text-accent");
     const root = renderer.container.children[0] as TestInstance;
     expect(root.props.className).toContain("border-t");
     expect(root.props.className).toContain("px-3.5");
@@ -121,7 +120,7 @@ describe("Row", () => {
   });
 });
 
-describe("GridCell / Stat", () => {
+describe("GridCell", () => {
   it("GridCell 渲染 label 与 value；有 onPress 才是按钮", () => {
     const onPress = vi.fn();
     const renderer = render(
@@ -144,22 +143,6 @@ describe("GridCell / Stat", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it("Stat 的数值派生 -value，可带 card 外观与 trailing", () => {
-    const renderer = render(
-      <Stat
-        label="在线"
-        value="3"
-        tone="success"
-        variant="card"
-        trailing={<Text>台</Text>}
-        testID="online"
-      />,
-    );
-    const value = byTestID(renderer, "online-value");
-    expect(textOf(value)).toBe("3");
-    expect(value.props.className).toContain("text-success");
-    expect(textOf(byTestID(renderer, "online"))).toContain("台");
-  });
 });
 
 describe("IconHero / CardButton", () => {
@@ -176,7 +159,7 @@ describe("IconHero / CardButton", () => {
     const tile = renderer.container.queryAll(
       (element) => element.props.importantForAccessibility === "no-hide-descendants",
     )[0];
-    expect(tile?.props.className).toContain("bg-success/10");
+    expect(tile?.props.className).toContain("bg-status-done/10");
   });
 
   it("CardButton 是按钮；disabled 时报 disabled 并阻断点按", () => {

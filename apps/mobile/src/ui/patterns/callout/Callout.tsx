@@ -11,7 +11,7 @@ import { IconButton } from "../../primitives/icon-button/IconButton.tsx";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 
 /** tone 一并决定底色、文字色与图标。 */
-export type CalloutTone = "destructive" | "warning" | "info" | "neutral";
+export type CalloutTone = "destructive" | "warning" | "accent" | "neutral";
 type CalloutSize = "sm" | "md";
 
 export interface CalloutAction {
@@ -37,16 +37,16 @@ const TONE_STYLE: Record<
     iconColor: "destructive",
   },
   warning: {
-    bg: "bg-warning/10",
-    text: "text-warning",
+    bg: "bg-status-attention/10",
+    text: "text-status-attention",
     icon: "warning-outline",
-    iconColor: "warning",
+    iconColor: "statusAttention",
   },
-  info: {
-    bg: "bg-info/10",
-    text: "text-info",
+  accent: {
+    bg: "bg-accent/10",
+    text: "text-accent",
     icon: "information-circle-outline",
-    iconColor: "info",
+    iconColor: "accent",
   },
   neutral: {
     bg: "bg-fill-2",

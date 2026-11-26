@@ -69,7 +69,7 @@ function MenuControl<T extends string>({ menu }: { menu: SettingsRowMenu<T> }) {
 }
 
 function WarningDot() {
-  return <View className="h-[6px] w-[6px] rounded-full bg-warning" />;
+  return <View className="h-[6px] w-[6px] rounded-full bg-status-attention" />;
 }
 
 function RowSub({ children }: { children: ReactNode }) {

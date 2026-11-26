@@ -3,14 +3,12 @@
  * mobile 同名的 camelCase 键由生成器机械投影。
  *
  * 语义名只讲用途，不带平台名；平台差异只写在 mode 值里（web / ios / android × dark / light）。
- * 值来自 `docs/design` 三族画板，见 `primitives.ts`。`info`、`working`、`success`、`warning`、
- * `sidebar-*` 是迁移期别名（`ref()` 指向新槽），由 SIGO-84 stage 4 删除。
+ * 值来自 `docs/design` 三族画板，见 `primitives.ts`。
  */
 import type { ContrastRequirement } from "./contrast.ts";
 import { absent, type Absent, type ModeValues, type TokenValue } from "./modes.ts";
 import {
   ANDROID,
-  CHART_RAMP,
   type FamilyPalette,
   foregroundWash,
   IOS,
@@ -76,10 +74,6 @@ function webOnly(dark: string, light: string = dark): ModeValues {
 /** iOS 独有槽。 */
 function iosOnly(dark: string, light: string, android: Absent = NOT_ON_ANDROID): ModeValues {
   return modes([NOT_ON_WEB, NOT_ON_WEB], [dark, light], [android, android]);
-}
-
-function chart(index: 0 | 1 | 2 | 3 | 4, usage: string): ColorToken {
-  return { usage, values: same(CHART_RAMP.dark[index], CHART_RAMP.light[index]) };
 }
 
 function tile(index: 0 | 1 | 2 | 3, part: "fill" | "foreground"): ModeValues {
@@ -191,26 +185,7 @@ export type ColorTokenName =
   | "disabled-text"
   | "switch-track-off"
   | "switch-track-on"
-  | "switch-thumb-off"
-  | "chart-1"
-  | "chart-2"
-  | "chart-3"
-  | "chart-4"
-  | "chart-5"
-  | "chart-cursor-fill"
-  | "chart-grid"
-  | "chart-axis-text"
-  | "info"
-  | "working"
-  | "success"
-  | "warning"
-  | "sidebar-foreground"
-  | "sidebar-primary"
-  | "sidebar-primary-foreground"
-  | "sidebar-accent"
-  | "sidebar-accent-foreground"
-  | "sidebar-border"
-  | "sidebar-ring";
+  | "switch-thumb-off";
 
 export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   // —— 面 ——
@@ -605,74 +580,5 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "switch-thumb-off": {
     usage: "White thumb of system controls, white in every scheme.",
     values: same("#FFFFFF"),
-  },
-
-  // —— 图表（stage 4 删除） ——
-  "chart-1": chart(0, "Categorical series 1, blue."),
-  "chart-2": chart(1, "Categorical series 2, orange."),
-  "chart-3": chart(2, "Categorical series 3, yellow."),
-  "chart-4": chart(3, "Categorical series 4, red."),
-  "chart-5": chart(4, "Categorical series 5, green."),
-  "chart-cursor-fill": {
-    usage: "Crosshair band on charts.",
-    values: same("rgba(255,255,255,0.06)", "rgba(0,0,0,0.06)"),
-    bridge: false,
-  },
-  "chart-grid": {
-    usage: "Chart grid lines on background. Decorative separator.",
-    values: same(
-      mix(ref("background"), ref("foreground"), 15),
-      mix(ref("background"), ref("foreground"), 20),
-    ),
-  },
-  "chart-axis-text": {
-    usage: "Chart axis labels on background.",
-    values: same(ref("muted-foreground")),
-  },
-
-  // —— 迁移期别名（stage 4 删除） ——
-  info: {
-    usage: "Deprecated alias of accent.",
-    values: same(ref("accent")),
-  },
-  working: {
-    usage: "Deprecated alias of status-active.",
-    values: same(ref("status-active")),
-  },
-  success: {
-    usage: "Deprecated alias of status-done.",
-    values: same(ref("status-done")),
-  },
-  warning: {
-    usage: "Deprecated alias of status-attention.",
-    values: same(ref("status-attention")),
-  },
-  "sidebar-foreground": {
-    usage: "Deprecated alias of foreground.",
-    values: webOnly(ref("foreground")),
-  },
-  "sidebar-primary": {
-    usage: "Deprecated alias of selected (active sidebar item).",
-    values: webOnly(ref("selected")),
-  },
-  "sidebar-primary-foreground": {
-    usage: "Deprecated alias of foreground.",
-    values: webOnly(ref("foreground")),
-  },
-  "sidebar-accent": {
-    usage: "Deprecated alias of hover.",
-    values: webOnly(ref("hover")),
-  },
-  "sidebar-accent-foreground": {
-    usage: "Deprecated alias of foreground.",
-    values: webOnly(ref("foreground")),
-  },
-  "sidebar-border": {
-    usage: "Deprecated alias of hair.",
-    values: webOnly(ref("hair")),
-  },
-  "sidebar-ring": {
-    usage: "Deprecated alias of ring.",
-    values: webOnly(ref("ring")),
   },
 };

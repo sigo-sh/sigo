@@ -59,8 +59,8 @@ const VARIANT_FOREGROUND = {
   primary: { text: "text-primary-foreground", token: "primaryForeground" },
   secondary: { text: "text-foreground", token: "foreground" },
   outline: { text: "text-foreground", token: "foreground" },
-  ghost: { text: "text-info", token: "info" },
-  link: { text: "text-info", token: "info" },
+  ghost: { text: "text-accent", token: "accent" },
+  link: { text: "text-accent", token: "accent" },
   destructive: { text: "text-destructive-foreground", token: "destructiveForeground" },
 } satisfies Record<Variant, { readonly text: string; readonly token: keyof ThemePalette }>;
 

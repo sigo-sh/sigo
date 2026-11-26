@@ -259,7 +259,7 @@ export function QuickReply({
                   ]}
                 >
                   <Text
-                    className={`flex-1 text-title ${item.warn ? "text-warning" : "text-foreground"}`}
+                    className={`flex-1 text-title ${item.warn ? "text-status-attention" : "text-foreground"}`}
                   >
                     {item.label}
                   </Text>
@@ -267,7 +267,7 @@ export function QuickReply({
                     accessible={false}
                     name={item.icon}
                     size={18}
-                    color={item.warn ? colors.warning : colors.foreground}
+                    color={item.warn ? colors.statusAttention : colors.foreground}
                   />
                 </Pressable>
               ))}

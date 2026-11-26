@@ -19,19 +19,23 @@ export interface SwipeAction<K extends string> {
   readonly label: string;
   readonly icon: IconName;
   /**
-   * `info` = 常规，`warning` = 注意，`destructive` = 破坏性；`neutral` = 中性灰底（如「已读」），
+   * `accent` = 常规（品牌强调色底），`warning` = 注意，`destructive` = 破坏性；`neutral` = 中性灰底（如「已读」），
    * `primary` = 强调色底（如「1 小时后」）。
    */
-  readonly tone: "info" | "warning" | "destructive" | "neutral" | "primary";
+  readonly tone: "accent" | "warning" | "destructive" | "neutral" | "primary";
   readonly onPress: () => void;
 }
 
 const TONES: Record<
   SwipeAction<string>["tone"],
-  { bg: string; text: string; icon: "primaryForeground" | "foreground" }
+  { bg: string; text: string; icon: "accentForeground" | "primaryForeground" | "foreground" }
 > = {
-  info: { bg: "bg-info", text: "text-primary-foreground", icon: "primaryForeground" },
-  warning: { bg: "bg-warning", text: "text-primary-foreground", icon: "primaryForeground" },
+  accent: { bg: "bg-accent", text: "text-accent-foreground", icon: "accentForeground" },
+  warning: {
+    bg: "bg-status-attention",
+    text: "text-primary-foreground",
+    icon: "primaryForeground",
+  },
   destructive: { bg: "bg-destructive", text: "text-primary-foreground", icon: "primaryForeground" },
   neutral: { bg: "bg-fill-2", text: "text-foreground", icon: "foreground" },
   primary: { bg: "bg-primary", text: "text-primary-foreground", icon: "primaryForeground" },

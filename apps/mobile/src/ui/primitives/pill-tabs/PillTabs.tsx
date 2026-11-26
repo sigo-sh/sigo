@@ -220,7 +220,7 @@ export function PillTabs<Value extends string>({
             {optionDot(option) && (
               <View
                 testID={anchor(testID, `dot-${key}`)}
-                className="ml-0.5 h-1.5 w-1.5 rounded-full bg-info"
+                className="ml-0.5 h-1.5 w-1.5 rounded-full bg-accent"
               />
             )}
           </Pressable>

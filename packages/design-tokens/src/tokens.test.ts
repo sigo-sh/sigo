@@ -86,13 +86,13 @@ test("关键槽取画板值", () => {
   assert.equal(BRAND_ACCENT.light, "#4F57D9");
 });
 
-test("迁移期别名指向新槽", () => {
-  for (const mode of MODES) {
-    assert.equal(tokenLiteral("info", mode), "var(--accent)");
-    assert.equal(tokenLiteral("working", mode), "var(--status-active)");
-  }
-  assert.equal(tokenLiteral("sidebar-primary", "web-dark"), "var(--selected)");
-  assert.equal(tokenLiteral("sidebar-accent", "web-dark"), "var(--hover)");
+test("迁移期别名与图表槽不再回到词表", () => {
+  const names = new Set<string>(Object.keys(COLOR_TOKENS));
+  const removed = /^(info|working|success|warning|sidebar-.+|chart-.+)$/;
+  assert.deepEqual(
+    [...names].filter((name) => removed.test(name)),
+    [],
+  );
 });
 
 test("平台专用槽只在本平台产出", () => {

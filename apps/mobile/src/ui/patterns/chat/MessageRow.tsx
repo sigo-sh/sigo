@@ -217,7 +217,7 @@ export function MessageRow({
                     key: "reply",
                     label: "回复",
                     icon: "arrow-undo-outline",
-                    tone: "info",
+                    tone: "accent",
                     onPress: () => onAction("reply"),
                   },
                 ]

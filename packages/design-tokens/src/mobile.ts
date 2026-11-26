@@ -78,7 +78,7 @@ function formatRgba({ r, g, b, alpha }: Rgba): string {
 
 /**
  * RN 不认 oklch / color-mix：mobile 产物只保留 hex / rgba。
- * 语义槽在 mobile 档已基本是 hex，图表 ramp 仍是 oklch，这里统一落成 sRGB。
+ * 语义槽在 mobile 档已基本是 hex，`ref()` / `mix()` 派生值在这里统一落成 sRGB。
  */
 function normalizeMobileColor(value: string, mode: MobileMode): string {
   if (/^#[0-9a-f]{6}$/i.test(value) || /^rgba?\(/i.test(value)) return value;

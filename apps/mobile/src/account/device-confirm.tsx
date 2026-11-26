@@ -101,7 +101,7 @@ export function DeviceConfirmScreen({
         contentContainerClassName="p-4 gap-6"
         testID="device-confirm"
       >
-        <IconHero icon="laptop-outline" tone="info" size="lg" title="确认登录这台电脑">
+        <IconHero icon="laptop-outline" tone="accent" size="lg" title="确认登录这台电脑">
           运行 sigo login 的电脑会挂到 {accountName} 的账号上。先核对终端里显示的短码：
         </IconHero>
         <Card pad="xl" radius="grouped" className="items-center">
@@ -153,7 +153,7 @@ export function DeviceConfirmScreen({
       contentContainerClassName="p-4 gap-6"
       testID="device-code-entry"
     >
-      <IconHero icon="terminal-outline" tone="info" size="lg" title="确认电脑登录">
+      <IconHero icon="terminal-outline" tone="accent" size="lg" title="确认电脑登录">
         在电脑上运行 sigo login，输入终端里显示的短码。
       </IconHero>
       <Field

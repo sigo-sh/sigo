@@ -16,7 +16,7 @@ const VARIANT_CLASS = {
   secondary: "bg-fill-2 text-foreground hover:bg-fill-2/80",
   outline: "border border-border text-foreground hover:bg-fill hover:text-foreground",
   ghost: "text-foreground hover:bg-fill hover:text-foreground",
-  link: "text-info underline-offset-4 hover:underline",
+  link: "text-accent underline-offset-4 hover:underline",
   destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
 } satisfies Record<ButtonVariant, string>;
 
