@@ -726,19 +726,19 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
       await expect.poll(readDesktop).toContain("NEW-OUTPUT");
       expect(await readPhone()).toContain("HISTORY-00");
     }
-    await phone.getByRole("combobox", { name: /^Font size/ }).selectOption("22");
+    await phone.getByRole("combobox", { name: /^Font size/ }).selectOption("18");
     await phoneOutput.evaluate((element) => element.scrollTo(120, 80));
     await expect.poll(() => phoneOutput.evaluate((output) => output.scrollLeft)).toBe(120);
     await phone.getByRole("button", { name: "Show all panes" }).click();
-    await expect(phone.getByLabel("Font size").last()).toHaveValue("14");
-    await expect(phone.getByLabel("Font size").first()).toHaveValue("22");
-    await expect(page.getByLabel("Font size").first()).toHaveValue("14");
+    await expect(phone.getByLabel("Font size").last()).toHaveValue("13");
+    await expect(phone.getByLabel("Font size").first()).toHaveValue("18");
+    await expect(page.getByLabel("Font size").first()).toHaveValue("13");
     expect(await desktopPanes.first().boundingBox()).toEqual(left);
     expect(await desktopPanes.last().boundingBox()).toEqual(right);
     expect(await desktopPanes.first().evaluate((output) => output.scrollLeft)).toBe(0);
 
     await phone.reload();
-    await expect(phone.getByLabel("Font size").first()).toHaveValue("22");
+    await expect(phone.getByLabel("Font size").first()).toHaveValue("18");
     await expect
       .poll(() =>
         phone

@@ -16,11 +16,23 @@ import {
   type SetStateAction,
 } from "react";
 
-import { resolvedTheme, useResolvedTheme, type ResolvedTheme } from "./appearance.ts";
+import {
+  readAppearance,
+  resolvedTheme,
+  TERMINAL_FONT_SIZE,
+  useAppearance,
+  useResolvedTheme,
+} from "./appearance.ts";
 import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
+import {
+  currentTerminalPalette,
+  ghosttyTheme,
+  terminalFontFamily,
+  terminalLook,
+} from "./terminal-appearance.ts";
 import { TerminalReply } from "./terminal-reply.tsx";
 import {
   Alert,
@@ -41,10 +53,10 @@ import {
 } from "./viewer-commands.ts";
 import { readViewportPreference, saveViewportPreference } from "./viewport-preferences.ts";
 
-/** 终端等宽字体（`--font-mono`，JetBrains Mono）先加载好再量字宽，否则首屏按回退字体算出网格。 */
+/** 随包的 JetBrains Mono 先加载好再量字宽，否则首屏按回退字体算出网格。本机字体不需要加载。 */
 async function loadMonoFont() {
   try {
-    await document.fonts.load(`14px ${terminalFontFamily()}`);
+    await document.fonts.load(`14px ${terminalFontFamily("jetbrains-mono")}`);
   } catch {
     // 字体加载失败时按回退等宽字体显示，不挡终端。
   }
@@ -59,26 +71,34 @@ async function loadGhostty() {
   return { Terminal, ghostty: await Ghostty.load(wasmUrl) };
 }
 
-function rootToken(name: string) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-function terminalFontFamily() {
-  return rootToken("--font-mono") || "monospace";
-}
-
 /**
- * 终端配色取当前主题的 `terminal-*` token。Ghostty 在创建时把前景、背景写进 WASM 终端，
- * 打开后不能换色，所以主题变了要重建终端（见 TerminalObserver 的主题 effect）。
+ * 终端配色取外观偏好（DeskAppearance「终端 · 配色」）落到的调色板。Ghostty 在创建时把前景、背景
+ * 写进 WASM 终端，打开后不能换色，所以配色或主题变了要重建终端（见 TerminalObserver 的配色 effect）。
+ * 字体和字号可以在打开后改。
  */
-function terminalTheme() {
-  const foreground = rootToken("--terminal-foreground");
+function currentTerminalLook() {
+  const appearance = readAppearance();
+  const theme = resolvedTheme(appearance.theme);
   return {
-    background: rootToken("--terminal-background"),
-    foreground,
-    cursor: foreground,
-    brightBlack: rootToken("--terminal-dim"),
+    look: terminalLook(appearance, theme),
+    theme: ghosttyTheme(currentTerminalPalette(appearance, theme)),
+    fontFamily: terminalFontFamily(appearance.terminalFont),
   };
+}
+
+const PANE_FONT_SIZES = Array.from(
+  { length: TERMINAL_FONT_SIZE.max - TERMINAL_FONT_SIZE.min + 1 },
+  (_, index) => TERMINAL_FONT_SIZE.min + index,
+);
+
+/** 就地换字号和字体；Ghostty 重量字宽，画布随之变大或变小。 */
+function setTerminalFont(terminal: Terminal, fontSize: number, fontFamily: string) {
+  if (terminal.options.fontSize !== fontSize) terminal.options.fontSize = fontSize;
+  if (terminal.options.fontFamily !== fontFamily) terminal.options.fontFamily = fontFamily;
+}
+
+function clampFontSize(size: number) {
+  return Math.min(TERMINAL_FONT_SIZE.max, Math.max(TERMINAL_FONT_SIZE.min, size));
 }
 
 let ghostty: ReturnType<typeof loadGhostty> | undefined;
@@ -98,8 +118,8 @@ export const terminalControlScope = desktopWorkbench
 type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 interface ViewerConnection extends ViewerCommands {
   terminal?: Terminal;
-  /** 终端创建时的主题；主题变了且没在操作时重连，按新配色重画。 */
-  scheme?: ResolvedTheme;
+  /** 终端创建时的调色板；配色变了且没在操作时重连，按新配色重画。 */
+  look?: ReturnType<typeof terminalLook>;
   targetGrid?: TerminalGrid;
   painting?: boolean;
 }
@@ -138,9 +158,14 @@ export function TerminalObserver({
   const fontKey = viewportKey && `${viewportKey}:font`;
   const scrollKey = viewportKey && `${viewportKey}:scroll`;
   const historyKey = viewportKey && `${viewportKey}:history`;
-  const [fontSize, setFontSize] = useState(() =>
-    Math.min(24, Math.max(10, readViewportPreference(fontKey, 14))),
-  );
+  // 窗格自己的字号（布局里每格可单独调）；没调过时用外观偏好里的终端字号。
+  const [paneFontSize, setPaneFontSize] = useState(() => {
+    const stored = readViewportPreference(fontKey, -1);
+    return stored < 0 ? undefined : clampFontSize(stored);
+  });
+  const appearance = useAppearance();
+  const fontSize = paneFontSize ?? appearance.terminalFontSize;
+  const fontFamily = terminalFontFamily(appearance.terminalFont);
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const connection = useRef<ViewerConnection>(null);
@@ -293,16 +318,19 @@ export function TerminalObserver({
           if (terminal) {
             terminal.resize(event.cols, event.rows);
           } else {
+            const { look, theme, fontFamily } = currentTerminalLook();
             const opened = new emulator.Terminal({
               ghostty: emulator.ghostty,
               cols: event.cols,
               rows: event.rows,
               disableStdin: true,
               fontSize: currentFontSize(),
-              fontFamily: terminalFontFamily(),
-              theme: terminalTheme(),
+              fontFamily,
+              theme,
             });
-            viewer.scheme = resolvedTheme();
+            viewer.look = look;
+            // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
+            container?.style.setProperty("--terminal-background", theme.background ?? "");
             const focused = document.activeElement;
             opened.open(element);
             viewer.terminal = opened;
@@ -391,25 +419,33 @@ export function TerminalObserver({
     setAttempt((value) => value + 1);
   }
 
-  // 终端配色随主题：只读查看时重连，按新配色重画；正在操作时不重连（会丢控制权），
+  // 终端配色随外观偏好和主题：只读查看时重连，按新配色重画；正在操作时不重连（会丢控制权），
   // 下次打开再换色。
-  const theme = useResolvedTheme();
-  const repaintForTheme = useEffectEvent(() => {
+  const look = terminalLook(appearance, useResolvedTheme());
+  const repaintForLook = useEffectEvent(() => {
     const viewer = connection.current;
-    if (viewer?.terminal && viewer.scheme !== theme && !canWrite(viewer)) retry();
+    if (viewer?.terminal && viewer.look !== look && !canWrite(viewer)) retry();
   });
   useEffect(() => {
-    repaintForTheme();
-  }, [theme]);
+    repaintForLook();
+  }, [look]);
+
+  // 字体和字号就地改渲染器。只读时只缩放本地画面，不发尺寸，电脑上的 PTY 不变；
+  // 操作中按新字宽重算行列并发尺寸（resizeViewer 只在可写时发）。
+  const applyFont = useEffectEvent(() => {
+    const viewer = connection.current;
+    const terminal = viewer?.terminal;
+    if (!viewer || !terminal || !viewport.current) return;
+    setTerminalFont(terminal, fontSize, fontFamily);
+    resizeViewer(viewer, viewport.current);
+  });
+  useEffect(() => {
+    applyFont();
+  }, [fontSize, fontFamily]);
 
   function changeFontSize(size: number) {
-    setFontSize(size);
+    setPaneFontSize(size);
     saveViewportPreference(fontKey, size);
-    const viewer = connection.current;
-    if (viewer?.terminal && viewport.current) {
-      viewer.terminal.options.fontSize = size;
-      resizeViewer(viewer, viewport.current);
-    }
   }
 
   return (
@@ -509,7 +545,7 @@ export function TerminalObserver({
             value={fontSize}
             onChange={(event) => changeFontSize(Number(event.target.value))}
           >
-            {[10, 12, 14, 16, 18, 20, 22, 24].map((size) => (
+            {PANE_FONT_SIZES.map((size) => (
               <NativeSelectOption key={size} value={size}>
                 {size} px
               </NativeSelectOption>

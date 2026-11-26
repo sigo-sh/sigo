@@ -148,7 +148,7 @@ IndexedDB：
 
 - `sigo-account:<服务 origin>` -> 账号 Bearer 会话 token（`account-api.ts`）。是凭据，但要跨标签页和重启保持登录，所以放 `localStorage`；退出或服务判定会话失效时删除。
 - `sigo:viewport:<JSON [environmentId, coreId, tabId, paneId, address]>` 及其 `:font`、`:scroll`（`:x` / `:y` 子键）、`:history` 后缀 -> 字号、滚动位置与历史偏移。
-- `sigo:appearance` -> 外观偏好 JSON `{theme: "system"|"dark"|"light", density: "comfortable"|"compact", doneFolded: boolean}`（`appearance.ts`，桌面「外观」页写入）。读回按 zod 校验，坏值落回默认（跟随系统、舒适、折叠）；不随退出登录删除。
+- `sigo:appearance` -> 外观偏好 JSON `{theme: "system"|"dark"|"light", density: "comfortable"|"compact", doneFolded: boolean, terminalFont: "jetbrains-mono"|"sf-mono"|"berkeley-mono", terminalFontSize: 10–20 的整数, terminalScheme: "sigo"|"contrast"|"paper"|"theme"}`（`appearance.ts`，桌面「外观」页写入，终端视图读字体、字号、配色）。读回按 zod 逐项校验，坏值各自落回默认（跟随系统、舒适、折叠、JetBrains Mono、13、跟随主题），其他项保留；不随退出登录删除。窗格自己的 `:font` 调过时优先于 `terminalFontSize`。
 
 `sessionStorage`（标签页内保留）：
 

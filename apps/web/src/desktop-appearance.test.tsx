@@ -87,9 +87,81 @@ describe("DesktopAppearance", () => {
 
   test("存储里是坏值时按默认外观显示", () => {
     localStorage.setItem("sigo:appearance", '{"theme":"neon","density":3}');
-    expect(readAppearance()).toEqual({ theme: "system", density: "comfortable", doneFolded: true });
+    expect(readAppearance()).toEqual({
+      theme: "system",
+      density: "comfortable",
+      doneFolded: true,
+      terminalFont: "jetbrains-mono",
+      terminalFontSize: 13,
+      terminalScheme: "theme",
+    });
     localStorage.setItem("sigo:appearance", "not json");
     expect(readAppearance().theme).toBe("system");
+  });
+});
+
+describe("DesktopAppearance 终端分节", () => {
+  beforeEach(() => {
+    stop = startAppearance();
+  });
+
+  test("默认 JetBrains Mono、13px、配色跟随主题", () => {
+    render(<DesktopAppearance />);
+    expect(screen.getByRole("combobox", { name: "终端字体" })).toHaveValue("jetbrains-mono");
+    expect(screen.getByRole("slider", { name: "终端字号" })).toHaveAttribute("aria-valuenow", "13");
+    expect(screen.getByText("13px")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "跟随主题" })).toBeChecked();
+  });
+
+  test("本机没装的字体选项禁用并写「未安装」，随包字体可选", () => {
+    // jsdom 没有 OffscreenCanvas，量不出本机字体，SF Mono 与 Berkeley Mono 都按未安装。
+    render(<DesktopAppearance />);
+    expect(screen.getByRole("option", { name: "JetBrains Mono" })).toBeEnabled();
+    expect(screen.getByRole("option", { name: "SF Mono（未安装）" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Berkeley Mono（未安装）" })).toBeDisabled();
+  });
+
+  test("字号用方向键调、配色点卡片，都存进 sigo:appearance", async () => {
+    const user = userEvent.setup();
+    render(<DesktopAppearance />);
+    const slider = screen.getByRole("slider", { name: "终端字号" });
+    act(() => slider.focus());
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(readAppearance().terminalFontSize).toBe(15);
+    expect(screen.getByText("15px")).toBeInTheDocument();
+    await user.keyboard("{End}");
+    expect(readAppearance().terminalFontSize).toBe(20);
+
+    await user.click(screen.getByRole("radio", { name: "高对比" }));
+    expect(screen.getByRole("radio", { name: "高对比" })).toBeChecked();
+    expect(JSON.parse(localStorage.getItem("sigo:appearance") ?? "{}")).toMatchObject({
+      terminalScheme: "contrast",
+      terminalFontSize: 20,
+    });
+  });
+
+  test("终端三项是坏值时各自落回默认，其他项保留", () => {
+    localStorage.setItem(
+      "sigo:appearance",
+      JSON.stringify({
+        theme: "dark",
+        terminalFont: "comic-sans",
+        terminalFontSize: 42,
+        terminalScheme: "neon",
+      }),
+    );
+    expect(readAppearance()).toMatchObject({
+      theme: "dark",
+      terminalFont: "jetbrains-mono",
+      terminalFontSize: 13,
+      terminalScheme: "theme",
+    });
+    for (const size of [9, 21, 13.5, "13"]) {
+      localStorage.setItem("sigo:appearance", JSON.stringify({ terminalFontSize: size }));
+      expect(readAppearance().terminalFontSize).toBe(13);
+    }
+    localStorage.setItem("sigo:appearance", JSON.stringify({ terminalFontSize: 18 }));
+    expect(readAppearance().terminalFontSize).toBe(18);
   });
 });
 
