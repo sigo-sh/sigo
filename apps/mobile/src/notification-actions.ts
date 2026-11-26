@@ -1,4 +1,5 @@
 import { requestIdentity, type InboxRequest } from "@sigo/terminals/contract";
+import { requireOptionalNativeModule } from "expo";
 import {
   addNotificationResponseReceivedListener,
   dismissNotificationAsync,
@@ -12,6 +13,7 @@ import {
   getItemAsync,
   setItemAsync,
 } from "expo-secure-store";
+import { Platform } from "react-native";
 import { z } from "zod";
 
 import { markInboxEntry, replyInboxRequest } from "./environment-api.ts";
@@ -38,6 +40,21 @@ const pendingStorage = { keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY
 const pendingMarksSchema = z.array(
   z.object({ envelope: z.unknown(), action: z.enum(["read", "snooze"]) }),
 );
+
+/**
+ * iOS：系统为后台动作拉起 App 后，原生层（`patches/expo-notifications@58.1.9.patch`）先不交还后台时间，
+ * 等这里处理完再结束，否则 App 会在经中继发出按键前被挂起。最长约 25 秒由原生层兜底。
+ */
+const emitter = requireOptionalNativeModule<{ finishNotificationResponse?: (key: string) => void }>(
+  "ExpoNotificationsEmitter",
+);
+
+function finishResponse(response: NotificationResponse) {
+  if (Platform.OS !== "ios") return;
+  emitter?.finishNotificationResponse?.(
+    `${response.notification.request.identifier}\n${response.actionIdentifier}`,
+  );
+}
 
 /** 本地通知 data 上的标记：点开它进快速回复页（看过期说明或现状），而不是核对后进终端。 */
 export const OPEN_QUICK_REPLY = "sigo.quickReply";
@@ -164,7 +181,7 @@ function receive(response: NotificationResponse) {
   const key = `${response.notification.request.identifier}\n${response.actionIdentifier}`;
   if (handled === key) return;
   handled = key;
-  void handle(response);
+  void handle(response).finally(() => finishResponse(response));
 }
 
 /**

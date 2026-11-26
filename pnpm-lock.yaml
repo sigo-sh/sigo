@@ -9,7 +9,7 @@ patchedDependencies:
     hash: ea43a521c6b4d1c4ef0895ed79680eec94d8cb41b38c989b71cf229058a3d008
     path: patches/expo-libghostty@0.8.1.patch
   expo-notifications@58.1.9:
-    hash: 867f3314fc2459537205cd9d7d2e528dd5ad3e1c47e2020cb1bf5e1041b1b412
+    hash: 30a963c6f4e7fe46f5d72d4d36d7c7deea46fb9661f7b1db9b1069a7da53b7ae
     path: patches/expo-notifications@58.1.9.patch
 
 importers:
@@ -218,7 +218,7 @@ importers:
         version: 58.0.5(expo@58.0.26)(react@19.3.0)
       expo-notifications:
         specifier: ~58.1.9
-        version: 58.1.9(patch_hash=867f3314fc2459537205cd9d7d2e528dd5ad3e1c47e2020cb1bf5e1041b1b412)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
+        version: 58.1.9(patch_hash=30a963c6f4e7fe46f5d72d4d36d7c7deea46fb9661f7b1db9b1069a7da53b7ae)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
       expo-secure-store:
         specifier: ~58.0.3
         version: 58.0.3(expo@58.0.26)
@@ -12461,7 +12461,7 @@ snapshots:
       react: 19.3.1
     optional: true
 
-  expo-notifications@58.1.9(patch_hash=867f3314fc2459537205cd9d7d2e528dd5ad3e1c47e2020cb1bf5e1041b1b412)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2):
+  expo-notifications@58.1.9(patch_hash=30a963c6f4e7fe46f5d72d4d36d7c7deea46fb9661f7b1db9b1069a7da53b7ae)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2):
     dependencies:
       '@expo/image-utils': 0.12.7(typescript@7.0.2)
       abort-controller: 3.0.0
