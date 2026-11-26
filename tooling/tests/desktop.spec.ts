@@ -15,8 +15,6 @@ const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py"
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
 
-type ElectronApp = Awaited<ReturnType<typeof _electron.launch>>;
-
 test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
