@@ -18,6 +18,15 @@ Cloudflare 的「Deploy to Cloudflare」按钮要求按钮指向的仓库或子�
 
 电脑挂到自建服务：装好 `sigo` 命令（README「安装」）后运行 `SIGO_SERVICE_ORIGIN=https://<自建服务> sigo login`，确认后 `sigo start`，Companion 自动连到登录时的服务。服务器上要常驻时，按 README「常驻运行」用 systemd user unit 或 launchd 托管 `sigo start`。
 
+## 锁屏通知与实时活动经官方网关
+
+只有官方持有 `sh.sigo.app` 的 APNs key，自建服务发不了实时活动；官方 Expo 项目开了增强推送安全时也发不了锁屏通知。所以自建服务的推送统一经官方网关（ADR-0007、SIGO-83）：
+
+- 官方 App 登录自建服务时，在官方服务上登记一个推送安装（安装号 + 只在手机里的安装密钥），为每台电脑领一份推送凭据，随推送登记经端到端加密交给电脑。
+- 电脑（Companion）拿凭据把密封投递、回执查询和实时活动上报交给官方网关 `/v1/push/credential/*`。官方网关不认来源服务器，只认凭据，每份凭据每分钟 120 次；官方网关只看得到 token、计数和密文。
+- 电脑撤销设备时到官方网关作废这份凭据；App 退出自建服务的账号（或删号）时删除整个推送安装，所有电脑手里的凭据随之失效。
+- 构建里没有官方服务（`EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 为空）的 App 不领凭据；Companion 没有凭据时照旧走自建服务自己的网关或直连 Expo。
+
 ## 登录页切换服务
 
 - **Web**（WebPair 画板底部）：显示「服务器 · 官方」或「服务器 · <host>」。官方服务地址由构建期变量 `VITE_SIGO_OFFICIAL_SERVICE` 注入；不设时（例如自建 Web、测试构建）没有「官方」，按钮叫「更换服务器」，在自定义服务上另有「切回官方」。当前服务只放在地址栏 `?service=`，切换就是跳到 `/?service=<新服务>`，每台服务的 Bearer 会话本来就按服务 origin 分开存。
