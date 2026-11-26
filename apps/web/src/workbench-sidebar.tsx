@@ -84,12 +84,12 @@ function CoreSpaces({
   return (
     <section aria-label={showCore ? `Core ${coreId}` : "Spaces"} className="flex flex-col gap-px">
       {showCore && (
-        <div className="flex h-[22px] items-center px-2 text-[11px] font-medium text-text-3">
+        <div className="flex h-5.5 items-center px-2 text-caption font-medium text-text-3">
           <code className="truncate">{coreId}</code>
         </div>
       )}
       {layout.data && spaces.length === 0 && (
-        <p className="m-0 px-2 text-[12px] text-text-3">还没有 Space</p>
+        <p className="m-0 px-2 text-body-sm text-text-3">还没有 Space</p>
       )}
       {spaces.map(({ id, name }, index) => {
         const label = name || `Space ${index + 1}`;
@@ -99,7 +99,8 @@ function CoreSpaces({
             type="button"
             aria-pressed={id === shown}
             onClick={() => navigate(environmentHref(spaceHref(coreId, id)))}
-            className="flex h-7 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-[13px] text-foreground hover:bg-fill aria-pressed:bg-fill-2"
+            data-slot="space-row"
+            className="flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-foreground hover:bg-hover aria-pressed:bg-selected"
           >
             <SpaceTile name={label} />
             <span className="min-w-0 flex-1 truncate font-medium">{label}</span>

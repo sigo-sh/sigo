@@ -11,6 +11,7 @@ import {
 } from "@sigo/terminals/contract";
 import { useEffect, useState } from "react";
 
+import { useAppearance } from "./appearance.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 import { environmentHref } from "./relay-route.ts";
@@ -83,7 +84,7 @@ function EntryRow({ entry, current, now, onMark }: RowProps) {
           event.preventDefault();
           openEntry(entry.reference, entry);
         }}
-        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-[13px] leading-[18px] text-foreground no-underline hover:bg-fill aria-[current=page]:bg-fill-2 ${message ? "py-1.5" : "py-1"}`}
+        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
       >
         <StatusDot status={entry.group} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -97,12 +98,10 @@ function EntryRow({ entry, current, now, onMark }: RowProps) {
             </span>
           </span>
           {message && (
-            <span className="line-clamp-2 text-[12px] leading-4 text-muted-foreground">
-              {message}
-            </span>
+            <span className="line-clamp-2 text-label text-muted-foreground">{message}</span>
           )}
         </span>
-        <span className="flex-none text-[11px] leading-[18px] text-text-3">
+        <span className="flex-none text-caption leading-4.5 text-text-3">
           {elapsed(entry.since, now)}
         </span>
       </a>
@@ -126,13 +125,13 @@ function HelperRow({ entry, current, now }: Omit<RowProps, "onMark">) {
         event.preventDefault();
         openEntry(entry.reference, entry);
       }}
-      className="ml-2 flex h-6 items-center gap-2 border-l border-hair pr-2 pl-[15px] text-[12px] text-muted-foreground no-underline hover:bg-fill aria-[current=page]:bg-fill-2"
+      className="ml-2 flex h-6 items-center gap-2 border-l border-hair pr-2 pl-3.75 text-body-sm text-muted-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
     >
       <StatusDot status={entry.group} variant="dot" />
       <UnreadTitle data-slot="inbox-title" unread={unread} className="min-w-0 flex-1">
         {entry.title}
       </UnreadTitle>
-      <span className="text-[11px] text-text-3">{elapsed(entry.since, now)}</span>
+      <span className="text-caption text-text-3">{elapsed(entry.since, now)}</span>
     </a>
   );
 }
@@ -153,7 +152,7 @@ function GroupList({
 }) {
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
-      <div className="flex h-[22px] items-center gap-1.5 px-2 text-[11px] font-medium text-text-3">
+      <div className="flex h-5.5 items-center gap-1.5 px-2 text-caption font-medium text-text-3">
         <span>{label}</span>
         <span className="opacity-75">{section.rows.length}</span>
         <span className="flex-1" />
@@ -220,7 +219,7 @@ export function InboxBadge({ state }: { state: InboxState }) {
   return (
     <span
       aria-label={`${count} 项等你处理`}
-      className="ml-0.5 h-4 min-w-4 rounded-full bg-status-attention px-1 text-center text-[10px] leading-4 font-bold text-background"
+      className="ml-0.5 h-4 min-w-4 rounded-full bg-status-attention px-1 text-center text-caption font-bold text-background"
     >
       {count}
     </span>
@@ -243,7 +242,10 @@ export function InboxPanel({
 }) {
   const { inbox, disconnected } = state;
   const now = useNow();
-  const [foldedOpen, setFoldedOpen] = useState(false);
+  // 「已完成 · 空闲」默认按外观设置折叠或展开；用户点过折叠行之后以点的为准。
+  const { doneFolded } = useAppearance();
+  const [foldedToggle, setFoldedOpen] = useState<boolean>();
+  const foldedOpen = foldedToggle ?? !doneFolded;
   const [markFailed, setMarkFailed] = useState(false);
   function onMark(entry: InboxEntry, action: InboxMarkAction) {
     setMarkFailed(false);
@@ -265,17 +267,17 @@ export function InboxPanel({
   return (
     <>
       {disconnected && (
-        <p aria-live="polite" className="m-0 px-2 text-[12px] text-text-3">
+        <p aria-live="polite" className="m-0 px-2 text-body-sm text-text-3">
           Inbox 暂时断开，正在重连…
         </p>
       )}
       {markFailed && (
-        <p role="alert" className="m-0 px-2 text-[12px] text-destructive">
+        <p role="alert" className="m-0 px-2 text-body-sm text-destructive">
           没能记下标记，请重试。
         </p>
       )}
       {!inbox && !disconnected && (
-        <p aria-live="polite" className="m-0 px-2 text-[12px] text-text-3">
+        <p aria-live="polite" className="m-0 px-2 text-body-sm text-text-3">
           正在读取 Inbox…
         </p>
       )}
@@ -304,7 +306,7 @@ export function InboxPanel({
           type="button"
           aria-expanded={foldedOpen}
           onClick={() => setFoldedOpen(!foldedOpen)}
-          className="flex h-6 items-center gap-1.5 border-0 bg-transparent pr-2 pl-8 text-left text-[12px] text-text-3"
+          className="flex h-6 items-center gap-1.5 border-0 bg-transparent pr-2 pl-8 text-left text-body-sm text-text-3"
         >
           {`已完成 ${done?.rows.length ?? 0} · 空闲 ${idle?.rows.length ?? 0}`}
           {later && ` · 稍后提醒 ${later.rows.length}`}
@@ -341,7 +343,7 @@ function Fallback({
 }) {
   return (
     <section aria-label="降级说明" className="flex flex-col gap-1 px-2">
-      <p className="m-0 text-[12px] leading-4 text-muted-foreground">
+      <p className="m-0 text-label text-muted-foreground">
         这台电脑的终端还没有上报 agent 状态。
         {directoryVisible ? "可以从终端列表直接打开。" : "可以直接打开下面的终端。"}
       </p>
@@ -356,7 +358,7 @@ function Fallback({
               event.preventDefault();
               openEntry(reference);
             }}
-            className="truncate rounded-control px-2 py-1 text-[13px] text-foreground no-underline hover:bg-fill aria-[current=page]:bg-fill-2"
+            className="truncate rounded-control px-2 py-1 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
           >
             {title}
           </a>

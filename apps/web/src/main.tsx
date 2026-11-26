@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 
 import { readAccountLaunch } from "./account-launch.ts";
 import { AccountApp } from "./account-pages.tsx";
+import { startAppearance } from "./appearance.ts";
 import { ApprovalPolicySwitch, ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { DesktopAccount } from "./desktop-account.tsx";
 import { DesktopCoreCard, DesktopCoreLost } from "./desktop-core.tsx";
@@ -40,7 +41,8 @@ import "./styles.css";
 // 桌面设置页：「通用」与「账号与设备」（DeskDevices 画板）。
 const settingsView = new URLSearchParams(window.location.search).get("view");
 const desktopSettings =
-  desktopWorkbench && (settingsView === "account" || settingsView === "general")
+  desktopWorkbench &&
+  (settingsView === "account" || settingsView === "general" || settingsView === "appearance")
     ? settingsView
     : undefined;
 const view =
@@ -143,7 +145,7 @@ function App() {
               href="/?view=account"
               aria-label="账号与设备"
               title="账号与设备"
-              className="grid size-[30px] place-items-center rounded-md hover:bg-fill"
+              className="grid size-7.5 place-items-center rounded-md hover:bg-fill"
             >
               <span className="text-muted-foreground">
                 <AccountIcon />
@@ -364,14 +366,17 @@ function App() {
 function MissingService() {
   return (
     <main data-layout="sign-in" className="flex w-full flex-1 flex-col gap-3">
-      <h1 className="m-0 text-[22px] leading-7 font-semibold">打开 Sigo</h1>
-      <p className="m-0 text-[14px] leading-[21px]">
+      <h1 className="m-0 text-headline font-semibold">打开 Sigo</h1>
+      <p className="m-0 text-body-lg">
         这个地址缺少服务参数。请从你的 Sigo 服务给出的链接打开，或在电脑上运行 sigo login
         后按提示的地址登录。
       </p>
     </main>
   );
 }
+
+// 主题与密度先写到根元素，首帧就按偏好上色。
+startAppearance();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root.");

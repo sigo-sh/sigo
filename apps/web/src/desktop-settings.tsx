@@ -3,6 +3,7 @@ import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
 
 import { DesktopSignIn, linkText } from "./desktop-account.tsx";
+import { DesktopAppearance } from "./desktop-appearance.tsx";
 import { DesktopCompanion } from "./desktop-companion.tsx";
 import { DesktopDevices } from "./desktop-devices.tsx";
 import { DesktopGeneral } from "./desktop-general.tsx";
@@ -80,27 +81,27 @@ function ComputerRow({
   return (
     <li
       aria-label={environment.name}
-      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-border"
+      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-hair"
     >
       <span
         aria-hidden="true"
         className={cn(
-          "size-[7px] flex-none rounded-full",
-          environment.online ? "bg-success" : "border-[1.5px] border-muted-foreground",
+          "size-1.75 flex-none rounded-full",
+          environment.online ? "bg-status-done" : "border border-status-idle",
         )}
       />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
           <span className="truncate font-medium text-foreground">{environment.name}</span>
           {environment.self && (
-            <span className="flex h-[18px] items-center rounded-sm bg-primary/10 px-1.5 text-[11px] font-medium text-primary">
+            <span className="flex h-4.5 items-center rounded-mark bg-accent-dim px-1.5 text-caption font-medium text-accent">
               这台电脑
             </span>
           )}
         </span>
-        <span className="text-[12px] text-muted-foreground">{meta}</span>
+        <span className="text-body-sm text-text-3">{meta}</span>
       </span>
-      <span className="text-[12px] text-muted-foreground">{status}</span>
+      <span className="text-body-sm text-muted-foreground">{status}</span>
     </li>
   );
 }
@@ -112,16 +113,16 @@ function Computers() {
   return (
     <section aria-labelledby="computers-heading" className="flex flex-col gap-2.5">
       <div className="flex items-baseline gap-3">
-        <h2 id="computers-heading" className="m-0 flex-1 text-[13px] font-semibold">
+        <h2 id="computers-heading" className="m-0 flex-1 text-body font-semibold">
           我的电脑
         </h2>
         {data && (
-          <span className="text-[12px] text-muted-foreground">
+          <span className="text-body-sm text-text-3">
             {data.environments.length} / {data.quota} 台 · 手机和浏览器不占名额
           </span>
         )}
       </div>
-      {environments.isPending && <Skeleton className="h-[62px] w-full" />}
+      {environments.isPending && <Skeleton className="h-15.5 w-full" />}
       {!data && environments.isError && (
         <div className="flex flex-col items-start gap-2">
           <Alert variant="destructive">
@@ -133,7 +134,7 @@ function Computers() {
         </div>
       )}
       {data && (
-        <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-border p-0 text-[13px]">
+        <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-hair p-0 text-body">
           {data.environments.map((environment) => (
             <ComputerRow
               key={environment.id}
@@ -144,7 +145,7 @@ function Computers() {
           ))}
         </ul>
       )}
-      <p className="m-0 text-[12px] leading-[18px]">
+      <p className="m-0 text-body-sm text-text-3">
         在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行{" "}
         <code className="font-mono text-foreground">sigo login</code>。
       </p>
@@ -164,13 +165,13 @@ function SignedInAccount({
       <div className="flex flex-wrap items-center gap-3.5">
         <span
           aria-hidden="true"
-          className="grid size-10 flex-none place-items-center rounded-full bg-primary/10 text-[15px] font-semibold text-primary"
+          className="grid size-10 flex-none place-items-center rounded-full bg-accent-dim text-title font-semibold text-accent"
         >
           {state.account.name.slice(0, 1).toUpperCase()}
         </span>
-        <span className="flex min-w-[200px] flex-1 flex-col gap-0.5">
-          <span className="text-[16px] font-semibold">{state.account.name}</span>
-          <span className="text-[12px] text-muted-foreground">
+        <span className="flex min-w-50 flex-1 flex-col gap-0.5">
+          <span className="text-title font-semibold">{state.account.name}</span>
+          <span className="text-body-sm text-text-3">
             {provider ? `${provider} 登录` : state.account.email} ·{" "}
             {officialService?.host === state.server ? "官方服务器" : state.server} · 端到端加密
           </span>
@@ -204,7 +205,7 @@ function AccountSections() {
   if (!state) return <Skeleton className="h-10 w-full" />;
   if (state.kind === "unavailable")
     return (
-      <section aria-label="账号" className="text-[13px] text-muted-foreground">
+      <section aria-label="账号" className="text-body text-muted-foreground">
         没有配置账号服务：这台电脑只在本机使用，其他设备无法经账号连接。
       </section>
     );
@@ -253,25 +254,26 @@ export function AccountIcon() {
   );
 }
 
-/** 设置页：`general` 是「通用」，`account` 是「账号与设备」。 */
-export type DesktopSettingsPage = "general" | "account";
+/** 设置页：`general` 是「通用」，`appearance` 是「外观」，`account` 是「账号与设备」。 */
+export type DesktopSettingsPage = "general" | "appearance" | "account";
 
 const SETTINGS_PAGES: { page: DesktopSettingsPage; label: string }[] = [
   { page: "general", label: "通用" },
+  { page: "appearance", label: "外观" },
   { page: "account", label: "账号与设备" },
 ];
 
-/** 设置整页：左侧设置导航，右侧当前页（「通用」或账号、我的电脑与设备）。 */
+/** 设置整页：左侧设置导航，右侧当前页（「通用」「外观」或账号、我的电脑与设备）。 */
 export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
   return (
-    <div className="flex min-h-dvh flex-wrap text-[13px] leading-[18px]">
+    <div className="flex min-h-dvh flex-wrap text-body">
       <aside
         data-layout="settings"
-        className="flex max-w-[240px] flex-[1_1_220px] flex-col gap-px border-r border-border bg-sidebar px-2 pt-[52px] pb-2"
+        className="flex max-w-60 flex-[1_1_220px] flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"
       >
         <a
           href="/"
-          className="mb-2.5 flex h-[30px] items-center gap-2 rounded-md px-2 hover:bg-fill"
+          className="mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-hover"
         >
           <span className="flex items-center gap-2 text-muted-foreground">
             <BackIcon />
@@ -285,8 +287,8 @@ export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
               href={`/?view=${item.page}`}
               {...(item.page === page && { "aria-current": "page" as const })}
               className={cn(
-                "flex h-[30px] items-center rounded-md px-2.5",
-                item.page === page ? "bg-fill" : "hover:bg-fill",
+                "flex h-7.5 items-center rounded-control px-2.5",
+                item.page === page ? "bg-selected" : "hover:bg-hover",
               )}
             >
               <span
@@ -303,6 +305,8 @@ export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
       <main data-layout="settings" className="flex min-w-0 flex-[999_1_560px] flex-col gap-7">
         {page === "general" ? (
           <DesktopGeneral />
+        ) : page === "appearance" ? (
+          <DesktopAppearance />
         ) : (
           <>
             <AccountSections />
