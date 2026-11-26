@@ -329,7 +329,11 @@ test("Inbox 标记归环境：两台设备看到同一份已读、稍后提醒�
     await expect(row(sidebarB, again)).toHaveCount(1, { timeout: 15_000 });
     await expect(row(sidebarB, again).getByText("已静音")).toHaveCount(0);
     await expect(sidebarB.getByLabel("3 项等你处理")).toHaveText("3");
-    const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), { readOnly: true });
+    const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), {
+      readOnly: true,
+      // Companion 的推送循环可能正在写：等锁释放，不当作失败。
+      timeout: 5000,
+    });
     try {
       expect(db.prepare("SELECT COUNT(*) AS n FROM inbox_marks WHERE kind = 'mute'").get()?.n).toBe(
         0,

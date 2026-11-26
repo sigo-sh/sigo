@@ -64,7 +64,11 @@ function newDeviceNotice(page: Page, name: string) {
 }
 
 function pushRegistrations() {
-  const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), { readOnly: true });
+  const db = new DatabaseSync(join(root, "state", "notifications.sqlite"), {
+    readOnly: true,
+    // Companion 的推送循环可能正在写：等锁释放，不当作失败。
+    timeout: 5000,
+  });
   try {
     return db.prepare("SELECT count(*) AS count FROM registrations").get()?.count;
   } finally {
