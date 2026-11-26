@@ -1,6 +1,6 @@
-import { ApprovalBanner, ApprovalPolicyRow, ApprovalRequests } from "./approval-views.tsx";
+import { ApprovalBanner, ApprovalPolicyRow } from "./approval-views.tsx";
 import { AddPhoneButton } from "./desktop-add-phone.tsx";
-import { DeviceRow, NewDeviceBanner, NewDeviceNotices } from "./device-views.tsx";
+import { DeviceRow, NewDeviceBanner } from "./device-views.tsx";
 import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 import { useDesktopAccount, useLocalDeviceAction, useLocalDevices } from "./use-desktop.ts";
 
@@ -92,29 +92,9 @@ export function DesktopDevices() {
   );
 }
 
-/** 工作台顶部：新设备与批准请求要及时处理，不必先打开设置页。 */
-export function DesktopDeviceNotices() {
-  const devices = useLocalDevices();
-  const act = useLocalDeviceAction();
-  const data = devices.data;
-  if (!data) return null;
-  return (
-    <>
-      <ApprovalRequests
-        requests={data.approvals}
-        now={devices.dataUpdatedAt}
-        pending={act.isPending}
-        failed={act.isError}
-        onApprove={(deviceId) => act.mutate({ action: "approve", deviceId })}
-        onDeny={(deviceId) => act.mutate({ action: "deny", deviceId })}
-      />
-      <NewDeviceNotices
-        devices={data.devices.filter(({ confirmed }) => !confirmed)}
-        pending={act.isPending}
-        failed={false}
-        onConfirm={(deviceId) => act.mutate({ action: "confirm", deviceId })}
-        onRevoke={(deviceId) => act.mutate({ action: "revoke", deviceId })}
-      />
-    </>
-  );
+/** 待处理的设备通知数（新设备待确认、批准请求）：工作台的账号入口上带角标。Web 和桌面以外为 0。 */
+export function useDeviceNoticeCount() {
+  const data = useLocalDevices().data;
+  if (!data) return 0;
+  return data.approvals.length + data.devices.filter(({ confirmed }) => !confirmed).length;
 }

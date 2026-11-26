@@ -134,7 +134,7 @@ export function DesktopCoreCard() {
     );
   return (
     <section aria-label="本机 core" className="flex flex-col gap-2.5 text-body">
-      <span className="text-body-lg font-semibold">已连上本机 herdr-core</span>
+      <h2 className="m-0 text-body font-semibold">已连上本机 herdr-core</h2>
       <div className="flex items-center gap-3 rounded-container border border-border bg-sidebar px-3.5 py-3">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">

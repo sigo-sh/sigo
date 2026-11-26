@@ -1,110 +1,122 @@
 import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
 import type { TerminalDirectory } from "@sigo/terminals/contract";
-import { useState, type FormEvent, type ReactNode, type SetStateAction } from "react";
+import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { useLayout } from "./layout-api.ts";
-import { environmentHref } from "./relay-route.ts";
-import { TerminalObserver, terminalControlScope } from "./terminal-observer.tsx";
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  ButtonGroup,
-  Input,
-  Label,
-  NativeSelect,
-  NativeSelectOption,
-  PaneFrame,
-} from "./ui/index.ts";
-import { navigate, spaceHref } from "./workbench-route.ts";
+import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
+import { shortcutHint, useShortcut } from "./shortcuts.ts";
+import { TerminalObserver } from "./terminal-observer.tsx";
+import { Alert, AlertDescription, Button, PaneFrame } from "./ui/index.ts";
+
+// 工作台的标签栏和窗格区（Main 画板主区，路线文档线 G）。当前 core 由侧栏选中的 Space 决定；
+// 选中的标签、焦点窗格和展开的窗格是本机视图状态，放在这一层，标签栏、窗格和快捷键共用，不写进布局。
 
 type Core = TerminalDirectory["cores"][number];
 
-export function WorkspaceLayout({
+export function Workspace({
   directory,
-  refreshTerminals,
   selectedSpace,
+  refreshTerminals,
+  actions,
+  notices,
 }: {
   directory: TerminalDirectory;
-  refreshTerminals: () => void;
-  /** 侧栏 Spaces 里选中的 Space（地址栏里的 `space`）；没选时显示第一个。 */
+  /** 侧栏 Spaces 里选中的 Space（地址栏里的 `space`）；没选时显示第一个 core 的第一个 Space。 */
   selectedSpace: { coreId: string; spaceId: string } | undefined;
+  refreshTerminals: () => void;
+  /** 标签栏右侧的工作台操作（过渡，见 main.tsx）。 */
+  actions: ReactNode;
+  /** 窗格区顶部的提示（连接错误、新设备等）。 */
+  notices: ReactNode;
 }) {
-  const [chosenCore, setCore] = useState("");
-  const selectedCore = selectedSpace?.coreId ?? chosenCore;
-  const core = directory.cores.find(({ coreId }) => coreId === selectedCore) ?? directory.cores[0];
-  if (!core) return null;
+  const core =
+    directory.cores.find(({ coreId }) => coreId === selectedSpace?.coreId) ?? directory.cores[0];
+  if (!core)
+    return (
+      <WorkspaceFrame tabs={null} tools={null} actions={actions} notices={notices}>
+        <p className="workspace-empty">这台电脑上还没有 core。</p>
+      </WorkspaceFrame>
+    );
   return (
-    <section className="workspace" aria-labelledby="workspace-heading">
-      <div className="workspace-heading">
-        <h1 id="workspace-heading">Workspace</h1>
-        {directory.cores.length > 1 && (
-          <div className="grid gap-1">
-            <Label htmlFor="layout-core">Layout core</Label>
-            <NativeSelect
-              id="layout-core"
-              value={core.coreId}
-              onChange={(event) => {
-                setCore(event.target.value);
-                if (selectedSpace) navigate(environmentHref("/"));
-              }}
-            >
-              {directory.cores.map(({ coreId }) => (
-                <NativeSelectOption key={coreId}>{coreId}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-        )}
-      </div>
-      <CoreLayout
-        key={core.coreId}
-        environmentId={directory.environmentId}
-        core={core}
-        refreshTerminals={refreshTerminals}
-        spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
-      />
-    </section>
+    <CoreWorkspace
+      key={core.coreId}
+      environmentId={directory.environmentId}
+      core={core}
+      spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
+      refreshTerminals={refreshTerminals}
+      actions={actions}
+      notices={notices}
+    />
   );
 }
 
-function CoreLayout({
+/** 标签栏 + 窗格区两块，落在工作台壳的 grid 区域里。 */
+function WorkspaceFrame({
+  tabs,
+  tools,
+  actions,
+  notices,
+  children,
+}: {
+  tabs: ReactNode;
+  /** 标签栏右侧作用于焦点窗格的按钮（拆分）。 */
+  tools: ReactNode;
+  actions: ReactNode;
+  notices: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <section className="workbench-tabs" aria-label="标签栏">
+        {tabs}
+        <div className="workbench-tabs-fill" />
+        {tools}
+        {actions}
+      </section>
+      <div className="workbench-panes">
+        {notices}
+        {children}
+      </div>
+    </>
+  );
+}
+
+function CoreWorkspace({
   environmentId,
   core,
-  refreshTerminals,
   spaceId,
+  refreshTerminals,
+  actions,
+  notices,
 }: {
   environmentId: string;
   core: Core;
-  refreshTerminals: () => void;
   spaceId: string | undefined;
+  refreshTerminals: () => void;
+  actions: ReactNode;
+  notices: ReactNode;
 }) {
   const { layout, edit } = useLayout(environmentId, core.coreId);
   // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。
-  const [selection, select] = useState<{ spaceId: string; tabId?: string }>({
-    spaceId: "",
-  });
+  const [selection, select] = useState<{ spaceId: string; tabId?: string }>({ spaceId: "" });
   const [expandedPane, expand] = useState<string>();
-  // 焦点窗格只是本机视图状态（键盘在哪个窗格），不写进布局。
   const [focusedPane, focusPane] = useState<string>();
-  const [selectedTerminal, chooseTerminal] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  function updateDraft(key: string, value: SetStateAction<string>) {
-    setDrafts((current) => {
-      const draft = typeof value === "function" ? value(current[key] ?? "") : value;
-      return { ...current, [key]: draft };
-    });
-  }
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
   const tab =
     (selection.spaceId === space?.id
       ? space.tabs.find(({ id }) => id === selection.tabId)
       : undefined) ?? space?.tabs[0];
-  const live = core.terminals.filter(({ state }) => state === "live");
-  const terminal =
-    live.find(({ address }) => address === selectedTerminal)?.address ?? live[0]?.address;
   const disabled = !layout.data || layout.isError || edit.isPending;
+  const expanded =
+    tab && expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
+  // 没点过任何窗格时，焦点落在第一个窗格。
+  const focused =
+    tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
+  const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
+  const live = core.terminals.filter(({ state }) => state === "live");
 
   function submit(intent: LayoutIntent) {
     if (!layout.data || disabled) return;
@@ -112,52 +124,109 @@ function CoreLayout({
       { version: layout.data.version, intent },
       {
         onSuccess: ({ obsolete }) => {
-          if (obsolete) return;
-          if (intent.kind === "create-space") {
-            navigate(environmentHref(spaceHref(core.coreId, layoutIds(intent).spaceId)));
-            expand(undefined);
-          }
-          if (intent.kind === "create-tab") {
-            select({ spaceId: intent.spaceId, tabId: layoutIds(intent).tabId });
-            expand(undefined);
-          }
+          if (obsolete || intent.kind !== "split-pane") return;
+          focusPane(layoutIds(intent).paneId);
+          expand(undefined);
         },
       },
     );
   }
 
-  function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!terminal) return;
-    const form = new FormData(
-      event.currentTarget,
-      event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null,
-    );
-    const name = form.get("name");
-    if (typeof name !== "string" || !name.trim()) return;
-    const id = crypto.randomUUID();
-    submit(
-      form.get("action") === "tab" && space
-        ? { kind: "create-tab", id, name, terminal, spaceId: space.id }
-        : { kind: "create-space", id, name, terminal },
+  /**
+   * 新窗格放哪个终端：先找这个标签里还没显示的运行中终端，没有就和焦点窗格显示同一个终端（焦点窗格的终端已不在时取第一个运行中的）。
+   * 新建终端（ADR-0008 的 create-terminal，SIGO-111）上线后拆分改为新建。
+   */
+  function terminalForSplit() {
+    if (!tab) return undefined;
+    const shown = new Set(paneTerminals(tab.root));
+    const current = focusedNode?.content?.terminal;
+    return (
+      live.find(({ address }) => !shown.has(address))?.address ??
+      live.find(({ address }) => address === current)?.address ??
+      live[0]?.address
     );
   }
 
-  const expanded =
-    tab && expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
+  const canSplit = !disabled && focusedNode?.type === "block" && !!terminalForSplit();
+
+  function split(direction: "right" | "down") {
+    const terminal = terminalForSplit();
+    if (!space || !tab || !focused || focusedNode?.type !== "block" || !terminal) return;
+    submit({
+      kind: "split-pane",
+      spaceId: space.id,
+      tabId: tab.id,
+      paneId: focused,
+      id: crypto.randomUUID(),
+      terminal,
+      direction,
+    });
+  }
+
+  function close(paneId: string) {
+    if (space && tab) submit({ kind: "close-pane", spaceId: space.id, tabId: tab.id, paneId });
+  }
+
+  useShortcut("split-right", () => split("right"));
+  useShortcut("split-down", () => split("down"));
+  useShortcut("close-pane", () => {
+    if (focused && focusedNode?.type === "block") close(focused);
+  });
+
+  const tabBar = space && (
+    <nav className="workspace-tabs" aria-label="标签">
+      {space.tabs.map(({ id, name }, index) => (
+        <Button
+          key={id}
+          type="button"
+          variant="ghost"
+          size="small"
+          aria-pressed={id === tab?.id}
+          onClick={() => {
+            select({ spaceId: space.id, tabId: id });
+            expand(undefined);
+          }}
+        >
+          {name || `标签 ${index + 1}`}
+        </Button>
+      ))}
+    </nav>
+  );
+  const tools = space && (
+    <>
+      <SplitButton
+        label="向右拆分"
+        hint={shortcutHint("split-right")}
+        icon={<SquareSplitHorizontal aria-hidden="true" />}
+        disabled={!canSplit}
+        onClick={() => split("right")}
+      />
+      <SplitButton
+        label="向下拆分"
+        hint={shortcutHint("split-down")}
+        icon={<SquareSplitVertical aria-hidden="true" />}
+        disabled={!canSplit}
+        onClick={() => split("down")}
+      />
+    </>
+  );
 
   return (
-    <>
-      {layout.isPending && <p role="status">Loading shared layout…</p>}
+    <WorkspaceFrame tabs={tabBar} tools={tools} actions={actions} notices={notices}>
+      {layout.isPending && (
+        <p role="status" className="workspace-empty">
+          正在读取布局…
+        </p>
+      )}
       {layout.isError && (
         <Alert variant="destructive">
-          <AlertDescription>Could not load the shared layout. Retrying…</AlertDescription>
+          <AlertDescription>读不到布局，正在重试…</AlertDescription>
         </Alert>
       )}
       {edit.isError && (
         <Alert variant="destructive">
           <AlertDescription>
-            <span>Could not confirm the layout change.</span>
+            <span>布局改动没有确认。</span>
             <Button
               type="button"
               variant="secondary"
@@ -165,191 +234,137 @@ function CoreLayout({
               disabled={disabled}
               onClick={() => edit.variables && submit(edit.variables.intent)}
             >
-              Retry change
+              重试
             </Button>
           </AlertDescription>
         </Alert>
       )}
-      {edit.data?.obsolete && (
-        <p role="status">The item changed on another device. Choose a current pane or tab.</p>
+      {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
+      {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
+      {space && tab && (
+        <div className="workspace-tree">
+          <LayoutTree
+            key={tab.id}
+            node={tab.root}
+            expanded={expanded}
+            renderPane={(node) => {
+              const address = node.type === "block" ? node.content?.terminal : undefined;
+              const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
+              return (
+                <WorkspacePane
+                  key={viewportKey}
+                  viewportKey={viewportKey}
+                  node={node}
+                  reference={{ environmentId, coreId: core.coreId, address: address ?? "" }}
+                  entry={core.terminals.find((item) => item.address === address)}
+                  focused={focused === node.id}
+                  expanded={expanded === node.id}
+                  onFocus={() => focusPane(node.id)}
+                  onToggleExpand={() => expand(expanded ? undefined : node.id)}
+                  closeDisabled={disabled}
+                  onClose={() => close(node.id)}
+                  refreshTerminals={refreshTerminals}
+                />
+              );
+            }}
+          />
+        </div>
       )}
-      {layout.data && (
-        <>
-          <form className="layout-form" onSubmit={create}>
-            <div className="grid gap-1">
-              <Label htmlFor="terminal-for-new-panes">Terminal for new panes</Label>
-              <NativeSelect
-                id="terminal-for-new-panes"
-                value={terminal ?? ""}
-                disabled={!terminal}
-                onChange={(event) => chooseTerminal(event.target.value)}
-              >
-                {!terminal && (
-                  <NativeSelectOption value="">No running terminals</NativeSelectOption>
-                )}
-                {live.map(({ address, name, title }) => (
-                  <NativeSelectOption key={address} value={address}>
-                    {name || title || address} ({address})
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-            <div className="grid w-56 gap-1">
-              <Label htmlFor="layout-name">Layout name</Label>
-              <Input id="layout-name" name="name" maxLength={100} required disabled={!terminal} />
-            </div>
-            <Button
-              name="action"
-              value="space"
-              type="submit"
-              variant="primary"
-              disabled={disabled || !terminal}
-            >
-              New space
-            </Button>
-            {space && (
-              <Button
-                name="action"
-                value="tab"
-                type="submit"
-                variant="secondary"
-                disabled={disabled || !terminal}
-              >
-                New tab
-              </Button>
-            )}
-          </form>
-          {space && (
-            <nav className="layout-picker" aria-label="Tabs">
-              {space.tabs.map(({ id, name }, index) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant="secondary"
-                  size="small"
-                  aria-pressed={id === tab?.id}
-                  onClick={() => {
-                    select({ spaceId: space.id, tabId: id });
-                    expand(undefined);
-                  }}
-                >
-                  {name || `Tab ${index + 1}`}
-                </Button>
-              ))}
-            </nav>
-          )}
-          {tab && <p>{terminalControlScope}</p>}
-          {space && tab && (
-            <LayoutTree
-              key={tab.id}
-              node={tab.root}
-              expanded={expanded}
-              renderPane={(node) => {
-                const target = {
-                  spaceId: space.id,
-                  tabId: tab.id,
-                  paneId: node.id,
-                };
-                const split = (direction: "right" | "down") => {
-                  if (terminal)
-                    submit({
-                      ...target,
-                      kind: "split-pane",
-                      id: crypto.randomUUID(),
-                      terminal,
-                      direction,
-                    });
-                };
-                const address = node.type === "block" ? node.content?.terminal : undefined;
-                const entry = core.terminals.find((item) => item.address === address);
-                const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
-                const title = node.title || entry?.name || entry?.title || address || "Pane";
-                const focused =
-                  (focusedPane !== undefined && containsPane(tab.root, focusedPane)
-                    ? focusedPane
-                    : firstPane(tab.root)) === node.id;
-                return (
-                  <PaneFrame
-                    className="layout-pane"
-                    focused={focused}
-                    title={title}
-                    onFocusCapture={() => focusPane(node.id)}
-                    onPointerDownCapture={() => focusPane(node.id)}
-                    actions={
-                      <ButtonGroup>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="small"
-                          onClick={() => expand(expanded ? undefined : node.id)}
-                        >
-                          {expanded ? "Show all panes" : "Expand pane"}
-                        </Button>
-                        {node.type === "block" && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="small"
-                              disabled={disabled || !terminal}
-                              onClick={() => split("right")}
-                            >
-                              Split right
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="small"
-                              disabled={disabled || !terminal}
-                              onClick={() => split("down")}
-                            >
-                              Split down
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="small"
-                              disabled={disabled}
-                              onClick={() => submit({ ...target, kind: "close-pane" })}
-                            >
-                              Close pane
-                            </Button>
-                          </>
-                        )}
-                      </ButtonGroup>
-                    }
-                  >
-                    {entry?.state === "live" && address ? (
-                      <TerminalObserver
-                        key={viewportKey}
-                        viewportKey={viewportKey}
-                        draft={drafts[viewportKey] ?? ""}
-                        setDraft={(value) => updateDraft(viewportKey, value)}
-                        reference={{
-                          environmentId,
-                          coreId: core.coreId,
-                          address,
-                        }}
-                        title={node.title || entry.name || entry.title || address}
-                        onConnectionEnd={refreshTerminals}
-                      />
-                    ) : (
-                      <p role="status">
-                        {address ? `Terminal unavailable (${address})` : "Pane content unavailable"}
-                      </p>
-                    )}
-                  </PaneFrame>
-                );
-              }}
-            />
-          )}
-        </>
-      )}
-    </>
+    </WorkspaceFrame>
   );
 }
 
-/** 布局树里第一个窗格（深度优先）：没点过任何窗格时，焦点落在这里。 */
+function SplitButton({
+  label,
+  hint,
+  icon,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  hint: string;
+  icon: ReactNode;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="small"
+      iconOnly
+      aria-label={label}
+      title={`${label} ${hint}`}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon}
+    </Button>
+  );
+}
+
+function WorkspacePane({
+  viewportKey,
+  node,
+  reference,
+  entry,
+  focused,
+  expanded,
+  onFocus,
+  onToggleExpand,
+  closeDisabled,
+  onClose,
+  refreshTerminals,
+}: {
+  viewportKey: string;
+  node: LayoutNode;
+  reference: { environmentId: string; coreId: string; address: string };
+  entry: Core["terminals"][number] | undefined;
+  focused: boolean;
+  expanded: boolean;
+  onFocus: () => void;
+  onToggleExpand: () => void;
+  closeDisabled: boolean;
+  onClose: () => void;
+  refreshTerminals: () => void;
+}) {
+  const [fontSize, setFontSize] = usePaneFontSize(`${viewportKey}:font`);
+  const { address } = reference;
+  const live = entry?.state === "live" && !!address;
+  const title = node.title || entry?.name || entry?.title || address || "窗格";
+  const menu = {
+    expanded,
+    onToggleExpand,
+    ...(live && { font: { size: fontSize, onChange: setFontSize } }),
+    ...(node.type === "block" && { close: { disabled: closeDisabled, onClose } }),
+  };
+  return (
+    <PaneContextMenu {...menu}>
+      <PaneFrame
+        className="layout-pane"
+        focused={focused}
+        title={title}
+        onFocusCapture={onFocus}
+        onPointerDownCapture={onFocus}
+        actions={<PaneMenuButton {...menu} />}
+      >
+        {live ? (
+          <TerminalObserver
+            viewportKey={viewportKey}
+            paneFontSize={fontSize}
+            reference={reference}
+            title={title}
+            onConnectionEnd={refreshTerminals}
+          />
+        ) : (
+          <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>
+        )}
+      </PaneFrame>
+    </PaneContextMenu>
+  );
+}
+
+/** 布局树里第一个窗格（深度优先）。 */
 function firstPane(node: LayoutNode): string {
   if (node.type === "row" || node.type === "column") {
     const [child] = node.children ?? [];
@@ -358,10 +373,26 @@ function firstPane(node: LayoutNode): string {
   return node.id;
 }
 
+function findPane(node: LayoutNode, paneId: string): LayoutNode | undefined {
+  if (node.type === "row" || node.type === "column") {
+    for (const child of node.children ?? []) {
+      const found = findPane(child, paneId);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  return node.id === paneId ? node : undefined;
+}
+
 function containsPane(node: LayoutNode, paneId: string): boolean {
+  return findPane(node, paneId) !== undefined;
+}
+
+function paneTerminals(node: LayoutNode): string[] {
   if (node.type === "row" || node.type === "column")
-    return node.children?.some((child) => containsPane(child, paneId)) ?? false;
-  return node.id === paneId;
+    return (node.children ?? []).flatMap(paneTerminals);
+  const terminal = node.type === "block" ? node.content?.terminal : undefined;
+  return terminal ? [terminal] : [];
 }
 
 function LayoutTree({

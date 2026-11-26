@@ -219,14 +219,11 @@ export function InboxBadge({ state }: { state: InboxState }) {
 export function InboxPanel({
   state,
   current,
-  directoryVisible,
   onReveal,
 }: {
   state: InboxState;
   /** 当前打开的终端（终端页），用于高亮和 ⌘J 的起点。 */
   current: TerminalReference | undefined;
-  /** 主区已经列出全部终端（工作台目录页）时，降级说明不再重复列一遍。 */
-  directoryVisible: boolean;
   /** ⌘J 跳到的条目需要露出来：展开 Inbox 段。 */
   onReveal: () => void;
 }) {
@@ -271,13 +268,7 @@ export function InboxPanel({
           正在读取 Inbox…
         </p>
       )}
-      {inbox?.fallback && (
-        <Fallback
-          terminals={inbox.fallback}
-          current={current}
-          directoryVisible={directoryVisible}
-        />
-      )}
+      {inbox?.fallback && <Fallback terminals={inbox.fallback} current={current} />}
       {[attention, active].map(
         (section) =>
           section &&
@@ -325,34 +316,30 @@ export function InboxPanel({
 function Fallback({
   terminals,
   current,
-  directoryVisible,
 }: {
   terminals: { reference: TerminalReference; title: string }[];
   current: TerminalReference | undefined;
-  directoryVisible: boolean;
 }) {
   return (
     <section aria-label="降级说明" className="flex flex-col gap-1 px-2">
       <p className="m-0 text-label text-muted-foreground">
-        这台电脑的终端还没有上报 agent 状态。
-        {directoryVisible ? "可以从终端列表直接打开。" : "可以直接打开下面的终端。"}
+        这台电脑的终端还没有上报 agent 状态。可以直接打开下面的终端。
       </p>
-      {!directoryVisible &&
-        terminals.map(({ reference, title }) => (
-          <a
-            key={entryKey({ reference })}
-            href={environmentHref(terminalHref(reference))}
-            aria-current={current && sameTerminalReference(current, reference) ? "page" : undefined}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-              event.preventDefault();
-              openEntry(reference);
-            }}
-            className="truncate rounded-control px-2 py-1 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
-          >
-            {title}
-          </a>
-        ))}
+      {terminals.map(({ reference, title }) => (
+        <a
+          key={entryKey({ reference })}
+          href={environmentHref(terminalHref(reference))}
+          aria-current={current && sameTerminalReference(current, reference) ? "page" : undefined}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+            event.preventDefault();
+            openEntry(reference);
+          }}
+          className="truncate rounded-control px-2 py-1 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
+        >
+          {title}
+        </a>
+      ))}
     </section>
   );
 }

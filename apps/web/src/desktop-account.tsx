@@ -2,7 +2,6 @@ import { PROVIDERS } from "./account-pages.tsx";
 import { desktopWorkbench, type DesktopAccountState } from "./desktop-workbench.ts";
 import { officialService } from "./service-choice.ts";
 import { Alert, AlertDescription, Button } from "./ui/index.ts";
-import { useDesktopAccount } from "./use-desktop.ts";
 
 // 桌面登录入口，文案取自 DeskCoreMissing 画板第 2 步。账号会话留在主进程，这里只显示状态并发起登录。
 
@@ -17,23 +16,6 @@ export function linkText(state: Extract<DesktopAccountState, { kind: "signed_in"
     case "failed":
       return "这台电脑还没挂到账号：连不上账号服务。";
   }
-}
-
-export function DesktopAccount() {
-  const state = useDesktopAccount().data;
-  if (!desktopWorkbench || !state || state.kind === "unavailable") return null;
-
-  if (state.kind === "signed_in")
-    return (
-      <section aria-label="账号" className="flex flex-col gap-1 text-body">
-        <span className="font-semibold">已登录 {state.account.name}</span>
-        <span className={state.link === "linked" ? "text-muted-foreground" : "text-destructive"}>
-          {linkText(state)}
-        </span>
-      </section>
-    );
-
-  return <DesktopSignIn state={state} />;
 }
 
 /** 未登录或登录中的「账号」区域：登录方式按钮，或等待浏览器完成登录。 */

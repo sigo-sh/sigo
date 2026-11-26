@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import { _electron, expect, test } from "@playwright/test";
 
+import { layoutRpc } from "./core-fixture.ts";
+
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
@@ -200,46 +202,122 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       }),
     ).toBe(413);
 
-    const layout = page.getByRole("region", { name: "Workspace" });
-    await layout.getByLabel("Layout name").fill("Engineering");
-    const newSpace = layout.getByRole("button", { name: "New space" });
-    await expect(newSpace).toBeEnabled();
-    await newSpace.press("Enter");
-    await expect(layout.getByRole("region", { name: "Terminal output" })).toHaveCount(1);
-    await layout.getByLabel("Layout name").fill("Second tab");
-    await layout.getByRole("button", { name: "New tab" }).press("Enter");
-    const secondTab = layout
-      .getByRole("navigation", { name: "Tabs" })
-      .getByRole("button", { name: "Second tab" });
-    await expect(secondTab).toHaveAttribute("aria-pressed", "true");
-    await layout.getByLabel("Terminal for new panes").selectOption({
-      label: "other-terminal (t2)",
+    // 新建 Space 的入口归侧栏 `+`（SIGO-101）：先把两个标签写进 core 的布局。
+    const otherAddress = (
+      JSON.parse(run("ls", "--json")) as { terminals: { name: string | null; address: string }[] }
+    ).terminals.find(({ name }) => name === "other-terminal")?.address;
+    if (!otherAddress) throw new Error("没有 other-terminal。");
+    const tabOf = (id: string, name: string) => ({
+      id,
+      name,
+      root: {
+        type: "row",
+        id,
+        children: [{ id: `p-${id}`, type: "block", content: { terminal: address } }],
+      },
     });
-    const split = layout.getByRole("button", { name: "Split right" });
-    await expect(split).toBeEnabled();
-    await split.press("Enter");
-    await expect(layout.getByRole("region", { name: "Terminal output" })).toHaveCount(2);
-    await layout
-      .getByRole("navigation", { name: "Tabs" })
-      .getByRole("button")
-      .first()
-      .press("Enter");
-    await expect(layout.getByRole("region", { name: "Terminal output" })).toHaveCount(1);
+    const seeded = await layoutRpc(coreSocket, "doc.set", {
+      version: 0,
+      value: {
+        spaces: [
+          {
+            id: "sp-eng",
+            name: "Engineering",
+            folder: "",
+            tabs: [tabOf("tb-main", "Main"), tabOf("tb-second", "Second tab")],
+          },
+        ],
+      },
+    });
+    expect(seeded.result).toEqual({ version: 1 });
 
-    await page
-      .getByRole("region", { name: "Terminals", exact: true })
-      .getByRole("link", { name: "desktop-probe" })
-      .press("Enter");
-    await expect(
-      page.getByText(
-        /Other direct clients and Companion connections can still send input and resize/,
-      ),
-    ).toBeVisible();
+    // 主区清场：没有调试式控件、终端表格和回复框，窗格区铺满。
+    for (const gone of ["Layout name", "Terminal for new panes", "Reply draft", "Font size"])
+      await expect(page.getByLabel(gone)).toHaveCount(0);
+    for (const gone of ["New space", "New tab", "Refresh terminals", "Split right", "Close pane"])
+      await expect(page.getByRole("button", { name: gone })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Terminals", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "本机 core" })).toHaveCount(0);
+    await expect(page.getByText(/Closing this window|Control applies/)).toHaveCount(0);
+    const outputs = page.getByRole("region", { name: "Terminal output" });
+    await expect(outputs).toHaveCount(1, { timeout: 10_000 });
+    const panesBox = await box(page.locator(".workbench-panes"));
+    const paneFrames = page.locator('[data-slot="pane-frame"]');
+    expect(await box(paneFrames.first())).toEqual(panesBox);
+
+    const tabs = page.getByRole("navigation", { name: "标签" });
+    await tabs.getByRole("button", { name: "Second tab" }).press("Enter");
+    await expect(tabs.getByRole("button", { name: "Second tab" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // ⌘D 拆分焦点窗格（主进程截获）；新窗格放这个标签里还没显示的终端，并取得焦点。
+    await nativeKey(app, "D", ["meta"]);
+    await expect(outputs).toHaveCount(2);
+    await expect(paneFrames.last()).toContainText("other-terminal");
+    await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
+    await expect(paneFrames.first()).toHaveAttribute("data-focused", "false");
+    // 两格铺满窗格区，只隔一条发丝线；焦点窗格内描靛蓝边，非焦点窗格只有终端内容 60% 不透明度。
+    const [left, right] = [await box(paneFrames.first()), await box(paneFrames.last())];
+    expect(left.height).toBe(panesBox.height);
+    expect(left.width + right.width).toBe(panesBox.width);
+    const look = (pane: ReturnType<typeof page.locator>) =>
+      pane.evaluate((element) => ({
+        ring: getComputedStyle(element).boxShadow,
+        head: getComputedStyle(element.querySelector('[data-slot="pane-frame-head"]')!).opacity,
+        content: getComputedStyle(element.querySelector('[data-slot="pane-frame-content"]')!)
+          .opacity,
+      }));
+    // 焦点描边取 pane-focus-ring（靛蓝，随主题），按浏览器解析后的颜色比对。
+    const focusRing = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--pane-focus-ring)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    expect(focusRing).toMatch(/^rgba\((79, 87, 217|139, 147, 255), /);
+    expect((await look(paneFrames.last())).ring).toContain(focusRing);
+    expect((await look(paneFrames.first())).ring).not.toContain(focusRing);
+    // 焦点切换时透明度有过渡，等它停下再读。
+    await expect.poll(() => look(paneFrames.first())).toMatchObject({ head: "1", content: "0.6" });
+    await expect.poll(() => look(paneFrames.last())).toMatchObject({ head: "1", content: "1" });
+
+    // 窗格菜单：展开 / 还原、字号、关闭。
+    const menu = async (pane: ReturnType<typeof page.locator>, item: string) => {
+      await pane.getByRole("button", { name: "窗格菜单" }).click();
+      await page.getByRole("menuitem", { name: item }).click();
+    };
+    await menu(paneFrames.first(), "展开窗格");
+    await expect(outputs).toHaveCount(1);
+    await menu(paneFrames.first(), "还原窗格");
+    await expect(outputs).toHaveCount(2);
+    const canvas = paneFrames.first().locator("canvas");
+    const width = () => canvas.evaluate((element) => element.getBoundingClientRect().width);
+    const before18 = await width();
+    await paneFrames.first().getByRole("button", { name: "窗格菜单" }).click();
+    await page.getByRole("menuitem", { name: "字号" }).click();
+    await page.getByRole("menuitemradio", { name: "18 px" }).click();
+    await expect.poll(width).toBeGreaterThan(before18 * 1.2);
+    // ⌘W 关闭焦点窗格（other-terminal 那格）。
+    await paneFrames.last().click();
+    await nativeKey(app, "W", ["meta"]);
+    await expect(outputs).toHaveCount(1);
+    await expect(paneFrames.first()).not.toContainText("other-terminal");
+    expect(
+      JSON.parse(run("ls", "--json")).terminals.map(({ name }: { name: string }) => name),
+    ).toContain("other-terminal");
+    await tabs.getByRole("button", { name: "Main" }).press("Enter");
+    await expect(outputs).toHaveCount(1);
+
+    // 直接在窗格的终端里输入，探针核对到达程序的字节。
     const before = await readProbe();
-    await page.getByRole("button", { name: "Take control" }).press("Enter");
+    await paneFrames.first().getByRole("button", { name: "Take control" }).press("Enter");
     await expect(page.getByText("You have control")).toBeVisible();
-    const draft = page.getByLabel("Reply draft");
-    await draft.focus();
+    const output = outputs.first();
+    await output.press("Enter");
+    await expect(output).not.toBeFocused();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.imeSetComposition", {
       text: "你好",
@@ -257,18 +335,15 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     });
     await cdp.send("Input.insertText", { text: "你好" });
     await cdp.send("Input.dispatchKeyEvent", { ...candidate, type: "keyUp" });
-    await expect(draft).toHaveValue("你好");
-    expect((await readProbe()).keys).toBe("");
-    await draft.press("Enter");
+    // 选字的回车不进终端。
+    await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd");
+    await nativeKey(app, "Enter");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d");
-    const output = page.getByRole("region", { name: "Terminal output" });
-    await output.press("Enter");
     await page.keyboard.press("Control+c");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d03");
-    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的 ⌘D、⌘K（处理器还没接上）被主进程拦下，不进终端。
+    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的 ⌘K 被主进程拦下，不进终端。
     for (const [key, modifiers] of [
       ["Escape", []],
-      ["D", ["meta"]],
       ["D", ["control"]],
       ["K", ["meta"]],
       ["J", ["control"]],
@@ -317,9 +392,15 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     }
     page = await app.firstWindow({ timeout: 10_000 });
     await expect(page.getByRole("button", { name: "Second tab" })).toBeVisible();
+    // 设置页「通用」里能改本机 core（工作台不再放 core 卡片）。
+    await page.goto(new URL("/?view=general", page.url()).href);
+    await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
+      "已连上本机 herdr-core",
+    );
+    await page.getByRole("link", { name: "返回工作台" }).click();
     await page
-      .getByRole("region", { name: "Terminals", exact: true })
-      .getByRole("link", { name: "desktop-probe" })
+      .getByRole("complementary", { name: "侧栏" })
+      .getByRole("link", { name: "desktop-probe", exact: true })
       .click();
     await expect(page.getByText("Read only", { exact: true })).toBeVisible();
     await expect.poll(readProbe).toEqual({ ...before, keys: keysWithCli });

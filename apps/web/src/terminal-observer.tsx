@@ -6,23 +6,9 @@ import type {
 import { terminalHref } from "@sigo/terminals/contract";
 import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
-import {
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
-import {
-  readAppearance,
-  resolvedTheme,
-  TERMINAL_FONT_SIZE,
-  useAppearance,
-  useResolvedTheme,
-} from "./appearance.ts";
+import { readAppearance, resolvedTheme, useAppearance, useResolvedTheme } from "./appearance.ts";
 import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
@@ -33,17 +19,7 @@ import {
   terminalFontFamily,
   terminalLook,
 } from "./terminal-appearance.ts";
-import { TerminalReply } from "./terminal-reply.tsx";
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  Kbd,
-  Label,
-  NativeSelect,
-  NativeSelectOption,
-  Separator,
-} from "./ui/index.ts";
+import { Alert, AlertDescription, Button, Separator } from "./ui/index.ts";
 import {
   canWrite,
   dataCommand,
@@ -51,11 +27,7 @@ import {
   type CommandResult,
   type ViewerCommands,
 } from "./viewer-commands.ts";
-import {
-  readViewportPreference,
-  removeViewportPreference,
-  saveViewportPreference,
-} from "./viewport-preferences.ts";
+import { readViewportPreference, saveViewportPreference } from "./viewport-preferences.ts";
 
 /** 随包的 JetBrains Mono 先加载好再量字宽，否则首屏按回退字体算出网格。本机字体不需要加载。 */
 async function loadMonoFont() {
@@ -90,22 +62,10 @@ function currentTerminalLook() {
   };
 }
 
-const PANE_FONT_SIZES = Array.from(
-  { length: TERMINAL_FONT_SIZE.max - TERMINAL_FONT_SIZE.min + 1 },
-  (_, index) => TERMINAL_FONT_SIZE.min + index,
-);
-
-/** 窗格字号下拉里「跟随外观」的值：不存窗格字号，用外观偏好。 */
-const FOLLOW_APPEARANCE = "";
-
 /** 就地换字号和字体；Ghostty 重量字宽，画布随之变大或变小。 */
 function setTerminalFont(terminal: Terminal, fontSize: number, fontFamily: string) {
   if (terminal.options.fontSize !== fontSize) terminal.options.fontSize = fontSize;
   if (terminal.options.fontFamily !== fontFamily) terminal.options.fontFamily = fontFamily;
-}
-
-function clampFontSize(size: number) {
-  return Math.min(TERMINAL_FONT_SIZE.max, Math.max(TERMINAL_FONT_SIZE.min, size));
 }
 
 let ghostty: ReturnType<typeof loadGhostty> | undefined;
@@ -118,10 +78,6 @@ function terminalEmulator() {
   return ghostty;
 }
 
-export const terminalControlScope = desktopWorkbench
-  ? "Control applies within this Sigo desktop window. Other direct clients and Companion connections can still send input and resize the terminal."
-  : "Control applies to devices connected through this Companion. Direct CLI clients can still send input and resize the terminal.";
-
 type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 interface ViewerConnection extends ViewerCommands {
   terminal?: Terminal;
@@ -131,16 +87,13 @@ interface ViewerConnection extends ViewerCommands {
   painting?: boolean;
 }
 
+/** 接管后终端铺满视口：视口由窗格区撑开（不限高），行列按视口内尺寸和字宽算。 */
 function preferredGrid(viewport: HTMLElement, terminal: Terminal): TerminalGrid {
   const metrics = terminal.renderer?.getMetrics();
   if (!metrics?.width || !metrics.height) return { cols: terminal.cols, rows: terminal.rows };
-  const maxHeight = Number.parseFloat(getComputedStyle(viewport).maxHeight);
   return {
     cols: Math.max(2, Math.floor((viewport.clientWidth - 16) / metrics.width)),
-    rows: Math.max(
-      2,
-      Math.floor((maxHeight || Math.min(window.innerHeight * 0.7, 760)) / metrics.height),
-    ),
+    rows: Math.max(2, Math.floor((viewport.clientHeight - 16) / metrics.height)),
   };
 }
 
@@ -148,29 +101,21 @@ export function TerminalObserver({
   reference,
   title,
   onConnectionEnd,
-  draft,
-  setDraft,
   viewportKey,
+  paneFontSize,
 }: {
   reference: TerminalReference;
   title: string;
   onConnectionEnd: () => void;
-  draft: string;
-  setDraft: Dispatch<SetStateAction<string>>;
+  /** 布局窗格：滚动位置按这个键存在本机；单个终端页没有。 */
   viewportKey?: string;
+  /** 窗格自己的字号（窗格菜单里调）；没有时跟随外观偏好。 */
+  paneFontSize?: number | undefined;
 }) {
   const { environmentId, coreId, address } = reference;
   const headingId = useId();
-  const keyboardHelpId = useId();
-  const fontKey = viewportKey && `${viewportKey}:font`;
   const scrollKey = viewportKey && `${viewportKey}:scroll`;
   const historyKey = viewportKey && `${viewportKey}:history`;
-  // 窗格自己的字号（布局里每格可单独调）；没调过或选了「跟随外观」时用外观偏好里的终端字号。
-  // 旧版存下的值（含默认存下的 14、被夹到 20 的更大值）当作显式选择，可在下拉里切回跟随。
-  const [paneFontSize, setPaneFontSize] = useState(() => {
-    const stored = readViewportPreference(fontKey, -1);
-    return stored < 0 ? undefined : clampFontSize(stored);
-  });
   const appearance = useAppearance();
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
@@ -205,7 +150,7 @@ export function TerminalObserver({
       if (result !== "accepted" && viewer.targetGrid === grid) delete viewer.targetGrid;
       if (result === "unknown" && connection.current === viewer) {
         syncControl(viewer);
-        setOperationError("Could not confirm the terminal size. Take control to try again.");
+        setOperationError("没能确认终端尺寸，重新接管后再试。");
       }
     });
   }
@@ -229,7 +174,7 @@ export function TerminalObserver({
         !viewer.signal.aborted &&
         !(error instanceof HTTPError && error.response.status === 409)
       ) {
-        setOperationError("Could not take control. Try again.");
+        setOperationError("接管没有成功，请重试。");
       }
     } finally {
       if (connection.current === viewer) setTaking(false);
@@ -239,9 +184,9 @@ export function TerminalObserver({
   function reportInput(viewer: ViewerConnection, result: CommandResult) {
     if (result === "unknown") {
       if (connection.current === viewer) syncControl(viewer);
-      setOperationError("Input delivery is unknown. Check the terminal before sending again.");
+      setOperationError("不确定输入是否送达，先看一眼终端再继续输入。");
     } else if (result === "unsent" && !viewer.signal.aborted) {
-      setOperationError((current) => current || "Input was not sent.");
+      setOperationError((current) => current || "输入没有发出。");
     }
   }
 
@@ -254,19 +199,9 @@ export function TerminalObserver({
     if (command) {
       void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result));
     } else {
-      setOperationError("Input is too long. Send it in smaller parts.");
+      setOperationError("输入太长，分几次发。");
     }
   });
-
-  async function sendDraft(value: string): Promise<CommandResult> {
-    const viewer = connection.current;
-    const command = dataCommand(value);
-    if (!viewer || !command) return "unsent";
-    setOperationError("");
-    const result = await enqueueCommand(viewer, command);
-    reportInput(viewer, result);
-    return result;
-  }
 
   useEffect(() => {
     const element = host.current;
@@ -451,20 +386,13 @@ export function TerminalObserver({
     applyFont();
   }, [fontSize, fontFamily]);
 
-  /** `undefined`：跟随外观，删掉窗格自己的存储。 */
-  function changeFontSize(size: number | undefined) {
-    setPaneFontSize(size);
-    if (size === undefined) removeViewportPreference(fontKey);
-    else saveViewportPreference(fontKey, size);
-  }
-
   return (
-    <section aria-labelledby={headingId} {...focusHandlers}>
-      {viewportKey ? (
-        <h3 id={headingId}>
-          <a href={environmentHref(terminalHref(reference))}>{title}</a>
-        </h3>
-      ) : (
+    <section
+      className="terminal-view"
+      {...(viewportKey ? { "aria-label": title } : { "aria-labelledby": headingId })}
+      {...focusHandlers}
+    >
+      {!viewportKey && (
         <>
           <a href={environmentHref("/")}>All terminals</a>
           <h1 id={headingId}>{title}</h1>
@@ -484,98 +412,66 @@ export function TerminalObserver({
           </div>
         </>
       )}
-      <p role="status">
-        {status === "connecting"
-          ? "Opening read-only view…"
-          : writable
-            ? "You have control"
-            : owner === "other"
-              ? desktopWorkbench
-                ? "Another pane has control"
-                : "Another device has control"
-              : "Read only"}
-      </p>
-      {status === "unavailable" && (
-        <Alert variant="destructive">
-          <AlertDescription>This terminal link is unavailable.</AlertDescription>
-        </Alert>
-      )}
-      {status === "closed" && (
-        <Alert variant="destructive">
-          <AlertDescription>The terminal stream ended.</AlertDescription>
-        </Alert>
-      )}
-      {status === "error" && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            Could not open this terminal. Check the environment and try again.
-          </AlertDescription>
-        </Alert>
-      )}
-      {(status === "closed" || status === "error") && (
-        <Button type="button" variant="secondary" onClick={retry}>
-          Reconnect viewer
-        </Button>
-      )}
-      {status === "viewing" && (
-        <div className="terminal-control">
+      {/* 控制状态与接管：G3（SIGO-104）换成窗格标题栏里的控制胶囊。 */}
+      <div className="terminal-control">
+        <p role="status">
+          {status === "connecting"
+            ? "Opening read-only view…"
+            : writable
+              ? "You have control"
+              : owner === "other"
+                ? desktopWorkbench
+                  ? "Another pane has control"
+                  : "Another device has control"
+                : "Read only"}
+        </p>
+        {status === "viewing" && (
           <Button
             type="button"
             variant="primary"
+            size="small"
             onClick={() => void takeControl()}
             disabled={writable || taking}
             loading={taking}
           >
             {taking ? "Taking control…" : "Take control"}
           </Button>
-          {!viewportKey && <p>{terminalControlScope}</p>}
-          {writable && (
-            <p id={keyboardHelpId}>
-              Press <Kbd>Enter</Kbd> from the output to focus terminal input. Press <Kbd>Shift</Kbd>
-              +<Kbd>Escape</Kbd> to return to the output.
-            </p>
-          )}
-        </div>
+        )}
+        {(status === "closed" || status === "error") && (
+          <Button type="button" variant="secondary" size="small" onClick={retry}>
+            重新连接终端
+          </Button>
+        )}
+      </div>
+      {status === "unavailable" && (
+        <Alert variant="destructive">
+          <AlertDescription>终端链接已失效。</AlertDescription>
+        </Alert>
+      )}
+      {status === "closed" && (
+        <Alert variant="destructive">
+          <AlertDescription>终端连接已断开。</AlertDescription>
+        </Alert>
+      )}
+      {status === "error" && (
+        <Alert variant="destructive">
+          <AlertDescription>打不开这个终端，确认电脑在线后重试。</AlertDescription>
+        </Alert>
       )}
       {operationError && (
         <Alert
           variant="destructive"
-          dismissLabel="Dismiss terminal error"
+          dismissLabel="关闭提示"
           onDismiss={() => setOperationError("")}
         >
           <AlertDescription>{operationError}</AlertDescription>
         </Alert>
-      )}
-      {fontKey && status === "viewing" && (
-        <div className="pane-font">
-          <Label htmlFor={`${headingId}-font-size`}>Font size</Label>
-          <NativeSelect
-            id={`${headingId}-font-size`}
-            size="sm"
-            value={paneFontSize ?? FOLLOW_APPEARANCE}
-            onChange={(event) =>
-              changeFontSize(
-                event.target.value === FOLLOW_APPEARANCE ? undefined : Number(event.target.value),
-              )
-            }
-          >
-            <NativeSelectOption value={FOLLOW_APPEARANCE}>
-              Match appearance ({appearance.terminalFontSize} px)
-            </NativeSelectOption>
-            {PANE_FONT_SIZES.map((size) => (
-              <NativeSelectOption key={size} value={size}>
-                {size} px
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
       )}
       <div
         ref={viewport}
         className="terminal-viewport"
         role="region"
         aria-label="Terminal output"
-        aria-describedby={writable ? keyboardHelpId : undefined}
         tabIndex={0}
         onScroll={(event) => {
           if (!scrollKey || !event.currentTarget.clientWidth) return;
@@ -618,13 +514,6 @@ export function TerminalObserver({
           }}
         />
       </div>
-      <TerminalReply
-        connected={status === "viewing"}
-        draft={draft}
-        setDraft={setDraft}
-        writable={writable}
-        onSend={sendDraft}
-      />
     </section>
   );
 }

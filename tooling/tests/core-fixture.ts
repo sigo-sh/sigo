@@ -151,7 +151,12 @@ export async function startCore(root: string, name: string, socketPath = join(ro
           reply({ terminals: [{ address: "t7", name, state: "live" }] });
         } else if (method === "events.subscribe") {
           // Companion 的 Agent 投影订阅：给快照后保持连接，夹具终端不上报状态，不再发事件。
-          reply({ channel: null, seq: 0, terminals: [{ address: "t7", name, state: "live" }] });
+          // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）。
+          reply({
+            channel: null,
+            seq: 0,
+            terminals: [{ address: "t7", name, state: "live", foreground: { cwd: "/" } }],
+          });
         } else if (method === "doc.get") {
           expect(params.name).toBe("herdr-app");
           reply(document);
@@ -263,4 +268,45 @@ export async function captureScreen(page: Page) {
         { timeout: 1000 },
       )
       .catch(() => "");
+}
+
+/** 直接读写 core 里的共享布局文档（herdr-app），用来预置或核对布局。 */
+export async function layoutRpc(
+  socketPath: string,
+  method: "doc.get" | "doc.set",
+  params: object = {},
+) {
+  const socket = createConnection(socketPath).setEncoding("utf8");
+  try {
+    socket.write(
+      [
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "hello",
+          params: { generation: 1 },
+        }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method,
+          params: { name: "herdr-app", ...params },
+        }),
+        "",
+      ].join("\n"),
+    );
+    let pending = "";
+    for await (const chunk of socket) {
+      pending += chunk;
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        const reply = JSON.parse(line);
+        if (reply.id === 2) return reply;
+      }
+    }
+    throw new Error("Core did not reply.");
+  } finally {
+    socket.destroy();
+  }
 }

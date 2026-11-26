@@ -17,7 +17,9 @@ interface PaneFrameProps extends Omit<React.ComponentProps<"section">, "title"> 
  */
 function PaneFrame({ focused, title, actions, className, children, ...props }: PaneFrameProps) {
   return (
+    // 先展开外来属性：作为右键菜单等触发器（asChild）时，自己的 data-slot 不被覆盖。
     <section
+      {...props}
       data-slot="pane-frame"
       data-focused={focused}
       className={cn(
@@ -25,7 +27,6 @@ function PaneFrame({ focused, title, actions, className, children, ...props }: P
         focused ? "ring-pane-focus-ring" : "ring-hair",
         className,
       )}
-      {...props}
     >
       <header
         data-slot="pane-frame-head"

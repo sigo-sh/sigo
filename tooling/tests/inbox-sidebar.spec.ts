@@ -128,19 +128,15 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     await linked.confirmDevices(page);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
 
-    // 降级：还没有任何终端上报。目录页只给说明（主区已列出终端），终端页列出可直接打开的终端。
+    // 降级：还没有任何终端上报。目录页和终端页都列出可直接打开的终端（主区不再有终端表格）。
     await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
       timeout: 20_000,
     });
-    await expect(sidebar.getByRole("link")).toHaveCount(0);
-    await page
-      .getByRole("region", { name: "Terminals" })
-      .getByRole("link", { name: "plain" })
-      .click();
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
     const fallback = sidebar.getByRole("region", { name: "降级说明" });
     for (const name of ["plain", "ask-a", "build"])
       await expect(fallback.getByRole("link", { name, exact: true })).toBeVisible();
+    await fallback.getByRole("link", { name: "plain", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
     await expect(fallback.getByRole("link", { name: "plain" })).toHaveAttribute(
       "aria-current",
       "page",

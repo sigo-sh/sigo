@@ -1,13 +1,12 @@
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createConnection } from "node:net";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { signInAs } from "./account-fixture.ts";
-import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
+import { captureScreen, layoutRpc, readProbe, startCore } from "./core-fixture.ts";
 import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { installTunnelProbe, pageAccessSession } from "./tunnel-probe.ts";
@@ -211,7 +210,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
       const stale = new URL(pathB);
       stale.searchParams.set(field, value);
       await page.goto(stale.href);
-      await expect(page.getByRole("alert")).toContainText("This terminal link is unavailable");
+      await expect(page.getByRole("alert")).toContainText("终端链接已失效");
       await expect(page.locator("canvas")).toHaveCount(0);
     }
     await page.goto(pathB.href);
@@ -270,7 +269,12 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     const original = core.monitor ? await readProbe(core.monitor) : undefined;
     const controlPath = "/api/terminal/control";
     const take = (device: Page) => device.getByRole("button", { name: "Take control" });
-    const draft = (device: Page) => device.getByRole("textbox", { name: "Reply draft" });
+    // 桌面和 Web 没有回复框：接管后直接在终端里输入。
+    const typeInTerminal = async (device: Page, text: string) => {
+      await device.getByRole("region", { name: "Terminal output" }).press("Enter");
+      await device.keyboard.type(text);
+      await device.keyboard.press("Enter");
+    };
     // 两边的接管请求都扣在页面里，凑齐后同时放行：它们带着同一代次，只能有一个成功。
     await Promise.all([first.probe.hold(controlPath), second.probe.hold(controlPath)]);
     await Promise.all([take(page).click(), take(other).click()]);
@@ -290,16 +294,10 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     const firstWon = (await page.getByRole("status").textContent()) === "You have control";
     const winner = firstWon ? page : other;
     const loser = firstWon ? other : page;
-    for (const device of [page, other]) {
-      await expect(
-        device.getByText(/Direct CLI clients can still send input and resize/),
-      ).toBeVisible();
-    }
 
     const winnerInputs = (firstWon ? first : second).inputs;
     const loserInputs = (firstWon ? second : first).inputs;
-    await draft(winner).fill("A");
-    await draft(winner).press("Enter");
+    await typeInTerminal(winner, "A");
     await expect.poll(firstScreen).toContain("KEYS[410d]");
     const oldInput = (await winnerInputs()).find(({ command }) => command.kind === "data");
     if (!oldInput) throw new Error("未捕获终端输入。");
@@ -328,8 +326,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       ),
     );
     expect(stale).toEqual([409, 409]);
-    await draft(loser).fill("B");
-    await draft(loser).press("Enter");
+    await typeInTerminal(loser, "B");
     await expect.poll(firstScreen).toContain("KEYS[410d420d]");
     if (core.monitor && beforeHandoff && core.direct) {
       const monitor = core.monitor;
@@ -391,7 +388,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
   }
 });
 
-test("中文候选回车不提交，断线保留草稿并以只读恢复", async ({ page, browser }) => {
+test("直接在终端里输入：中文候选回车不进终端，断线后以只读恢复", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/hb-rr-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let linked: LinkedEnvironment | undefined;
@@ -409,12 +406,15 @@ test("中文候选回车不提交，断线保留草稿并以只读恢复", async
     await openComputer(linked, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
+    // 桌面和 Web 没有回复框，只在手机端保留。
+    await expect(page.getByRole("textbox", { name: "Reply draft" })).toHaveCount(0);
     const take = page.getByRole("button", { name: "Take control" });
-    const draft = page.getByRole("textbox", { name: "Reply draft" });
-    const send = page.getByRole("button", { name: "Send reply" });
+    const reconnect = page.getByRole("button", { name: "重新连接终端" });
+    const output = page.getByRole("region", { name: "Terminal output" });
     await take.click();
     await expect(page.getByRole("status")).toHaveText("You have control");
-    await draft.focus();
+    await output.press("Enter");
+    await expect(output).not.toBeFocused();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.imeSetComposition", {
       text: "nihao",
@@ -435,62 +435,54 @@ test("中文候选回车不提交，断线保留草稿并以只读恢复", async
       ...candidateEnter,
       type: "keyUp",
     });
-    await expect(draft).toHaveValue("你好");
-    expect(await typed()).toEqual([]);
-    await expect.poll(screen).toContain("KEYS[]");
+    // 选字的回车不进终端，只有确认的文字进。
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd]");
+    expect(await typed()).toEqual(["你好"]);
 
-    // 环境收到第一条文字输入后丢掉它的回复：页面不知道是否送达。
+    // 环境收到下一条文字输入后丢掉它的回复：页面不知道是否送达。
     await probe.lose("/api/terminal/input", '"kind":"data"');
-    await draft.press("Enter");
-    await expect(page.getByText(/Input delivery is unknown/)).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/不确定输入是否送达/)).toBeVisible();
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
-    await draft.fill("保留草稿");
     await linked.companion.stop();
-    await expect(page.getByRole("button", { name: "Reconnect viewer" })).toBeVisible();
-    await expect(draft).toHaveValue("保留草稿");
-    await expect(send).toBeDisabled();
+    await expect(reconnect).toBeVisible();
 
     await linked.restartCompanion();
     core.update("d");
-    await page.getByRole("button", { name: "Reconnect viewer" }).click();
+    await reconnect.click();
     await expect(page.getByRole("status")).toHaveText("Read only");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64]");
-    await expect(draft).toHaveValue("保留草稿");
-    await expect(send).toBeDisabled();
-    expect(await typed()).toEqual(["你好\r"]);
+    expect(await typed()).toEqual(["你好", "\r"]);
     if (core.monitor) {
       const after = await readProbe(core.monitor);
       expect(after.keys).toBe("e4bda0e5a5bd0d64");
       console.log("真实断线探针", after);
     }
 
-    await take.click();
-    await expect(send).toBeEnabled();
-    await send.click();
-    await expect(draft).toHaveValue("");
-    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64e4bf9de79599e88d89e7a8bf0d]");
-    const output = page.getByRole("region", { name: "Terminal output" });
+    // 只读时按键不进终端。
     await output.press("Enter");
+    await page.keyboard.type("q");
+    expect(await typed()).toEqual(["你好", "\r"]);
+
+    await take.click();
+    await expect(page.getByRole("status")).toHaveText("You have control");
+    await output.press("Enter");
+    await page.keyboard.type("x");
     await page.keyboard.press("Control+c");
-    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64e4bf9de79599e88d89e7a8bf0d03]");
-    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的组合（处理器还没接上）被键位层拦下，不进终端。
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647803]");
+    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的组合被键位层拦下，不进终端。
     const mod = process.platform === "darwin" ? "Meta" : "Control+Shift";
     for (const key of ["Escape", `${mod}+d`, "Control+d", `${mod}+k`, "Control+j"])
       await page.keyboard.press(key);
-    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64e4bf9de79599e88d89e7a8bf0d031b040a]");
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d6478031b040a]");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(draft).toBeFocused();
 
-    await draft.fill("会话恢复草稿");
     // 从页面之外结束访问会话，浏览器凭设备钥重新接入后以只读恢复。
     const session = (await pageAccessSession(page)) ?? null;
     expect((await environmentRequest(linked.target, "/api/logout", {}, session)).status).toBe(200);
-    await page.getByRole("button", { name: "Reconnect viewer" }).click();
+    await reconnect.click();
     await expect(page.getByRole("status")).toHaveText("Read only");
-    await expect(draft).toHaveValue("会话恢复草稿");
-    await expect(send).toBeDisabled();
   } finally {
     await linked?.dispose();
     try {
@@ -501,7 +493,39 @@ test("中文候选回车不提交，断线保留草稿并以只读恢复", async
   }
 });
 
-test("两个浏览器共享空间，关闭窗格后可从目录找回同一程序", async ({ page, browser }) => {
+/** 打开窗格的 `⋯` 菜单，点一项。 */
+async function paneMenu(pane: Locator, item: string) {
+  await pane.getByRole("button", { name: "窗格菜单" }).click();
+  await pane.page().getByRole("menuitem", { name: item }).click();
+}
+
+/** 窗格菜单「字号」里选中的一项（「跟随外观（N px）」或「N px」）。 */
+async function paneFont(pane: Locator) {
+  const page = pane.page();
+  await pane.getByRole("button", { name: "窗格菜单" }).click();
+  await page.getByRole("menuitem", { name: "字号" }).click();
+  const checked = page.locator('[role="menuitemradio"][aria-checked="true"]');
+  const text = (await checked.textContent())?.trim() ?? "";
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  return text;
+}
+
+async function setPaneFont(pane: Locator, size: string) {
+  const page = pane.page();
+  await pane.getByRole("button", { name: "窗格菜单" }).click();
+  await page.getByRole("menuitem", { name: "字号" }).click();
+  await page.getByRole("menuitemradio", { name: size }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+const panes = (device: Page) => device.locator('[data-slot="pane-frame"]');
+
+test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关掉后可从侧栏找回同一程序", async ({
+  page,
+  browser,
+}) => {
   const root = mkdtempSync("/tmp/hb-layout-");
   const phone = await browser.newPage({
     viewport: { width: 360, height: 800 },
@@ -516,16 +540,44 @@ test("两个浏览器共享空间，关闭窗格后可从目录找回同一程�
       await expect(client.getByRole("link", { name: "layout-probe" })).toBeVisible();
     }
     await linked.confirmDevices(page, phone);
-
-    await page.getByLabel("Layout name").fill("Engineering");
-    await page.getByRole("button", { name: "New space" }).click();
-    await expect(phone.getByRole("button", { name: "Engineering", exact: true })).toBeVisible({
-      timeout: 10_000,
+    // 新建 Space 的入口归侧栏 `+`（SIGO-101）：这里直接写进 core 的布局。
+    const href = await page.getByRole("link", { name: "layout-probe" }).getAttribute("href");
+    const terminal = new URL(href ?? "", linked.remoteHref).searchParams.get("terminal");
+    if (!terminal) throw new Error("侧栏链接缺少终端地址。");
+    const pane = { id: "p-eng", type: "block", content: { terminal } };
+    const value = {
+      spaces: [
+        {
+          id: "sp-eng",
+          name: "Engineering",
+          folder: "",
+          tabs: [
+            { id: "tb-eng", name: "Main", root: { type: "row", id: "tb-eng", children: [pane] } },
+          ],
+        },
+      ],
+    };
+    expect((await layoutRpc(core.socketPath, "doc.set", { version: 0, value })).result).toEqual({
+      version: 1,
     });
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    for (const client of [page, phone])
+      await expect(client.getByRole("region", { name: "Terminal output" })).toHaveCount(1, {
+        timeout: 10_000,
+      });
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
-    await phone.getByRole("button", { name: "Close pane" }).click();
+    // 拆分在标签栏右侧，作用于焦点窗格；另一台浏览器看到同一布局。
+    await page.getByRole("button", { name: "向右拆分" }).click();
+    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(2, {
+      timeout: 10_000,
+    });
+    await paneMenu(panes(phone).first(), "关闭窗格");
+    await expect(page.getByRole("region", { name: "Terminal output" })).toHaveCount(1, {
+      timeout: 10_000,
+    });
+    // 右键菜单与 `⋯` 是同一组菜单项。
+    await panes(phone).first().click({ button: "right" });
+    await phone.getByRole("menuitem", { name: "关闭窗格" }).click();
     await expect(page.getByRole("button", { name: "Engineering", exact: true })).toHaveCount(0, {
       timeout: 10_000,
     });
@@ -543,43 +595,7 @@ test("两个浏览器共享空间，关闭窗格后可从目录找回同一程�
   }
 });
 
-async function layoutRpc(socketPath: string, method: "doc.get" | "doc.set", params: object = {}) {
-  const socket = createConnection(socketPath).setEncoding("utf8");
-  try {
-    socket.write(
-      [
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "hello",
-          params: { generation: 1 },
-        }),
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: 2,
-          method,
-          params: { name: "herdr-app", ...params },
-        }),
-        "",
-      ].join("\n"),
-    );
-    let pending = "";
-    for await (const chunk of socket) {
-      pending += chunk;
-      const lines = pending.split("\n");
-      pending = lines.pop() ?? "";
-      for (const line of lines) {
-        const reply = JSON.parse(line);
-        if (reply.id === 2) return reply;
-      }
-    }
-    throw new Error("Core did not reply.");
-  } finally {
-    socket.destroy();
-  }
-}
-
-test("布局冲突重放有效修改，手机独立展开并记住字号和滚动", async ({ page, browser }) => {
+test("布局冲突重放有效修改，手机经窗格菜单独立展开并记住字号和滚动", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/hb-layout-");
   const phone = await browser.newPage({
     viewport: { width: 360, height: 800 },
@@ -639,40 +655,32 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
     await page.setViewportSize({ width: 1280, height: 900 });
     for (const client of [page, phone]) {
       await openComputer(linked, client);
-      await expect(client.getByText("Terminal unavailable (t99999)")).toBeVisible();
+      await expect(client.getByText("终端已不可用（t99999）")).toBeVisible();
     }
     await linked.confirmDevices(page, phone);
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
-    await page.getByRole("textbox", { name: "Reply draft" }).fill("Keep this draft");
-
     // 固定两个设备提交同一版本的顺序，避免依赖请求碰巧重叠：手机的修改先扣在页面里。
+    // 两边都拆分焦点窗格（没点过时是第一个窗格 p-first）。
     const editPath = "/api/layout/edit";
     const lastEdit = async () =>
       (await phoneProbe.requests(editPath)).at(-1)?.body as { version: number } | undefined;
     await phoneProbe.hold(editPath);
-    await phone.getByLabel("Layout name").fill("Follow-up");
-    await phone.getByRole("button", { name: "New tab" }).click();
+    await phone.getByRole("button", { name: "向下拆分" }).click();
     try {
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(1);
-      await page.getByRole("button", { name: "Split right" }).first().click();
+      await page.getByRole("button", { name: "向右拆分" }).click();
       await expect(page.getByRole("region", { name: "Terminal output" })).toHaveCount(2);
     } finally {
       await phoneProbe.release();
     }
     // 版本 1 的修改撞上版本 2：页面按新快照重放，再以版本 2 提交。
     await expect.poll(async () => (await lastEdit())?.version).toBe(2);
-    await expect(phone.getByRole("button", { name: "Follow-up" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(page.getByRole("button", { name: "Follow-up" })).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(page.getByRole("textbox", { name: "Reply draft" }).first()).toHaveValue(
-      "Keep this draft",
-    );
+    for (const client of [page, phone])
+      await expect(client.getByRole("region", { name: "Terminal output" })).toHaveCount(3, {
+        timeout: 10_000,
+      });
     const afterConflict = (await layoutRpc(core.socketPath, "doc.get")).result;
     expect(Object.hasOwn(afterConflict.value, "__proto__")).toBe(true);
     expect(afterConflict.value["__proto__"]).toEqual({ keep: true });
@@ -691,14 +699,19 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
                   children: [
                     {
                       type: "row",
-                      children: [existingPane, { content: { terminal: "t7" } }],
+                      children: [
+                        {
+                          type: "column",
+                          children: [existingPane, { content: { terminal: "t7" } }],
+                        },
+                        { content: { terminal: "t7" } },
+                      ],
                     },
                     stalePane,
                     futurePane,
                   ],
                 },
               },
-              { name: "Follow-up" },
             ],
           },
         ],
@@ -711,9 +724,11 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
     if (!left || !right) throw new Error("Both desktop panes should be visible.");
     expect(right.x).toBeGreaterThan(left.x);
 
-    await phone.getByRole("button", { name: "Review" }).click();
-    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(2);
-    await phone.getByRole("button", { name: "Expand pane" }).first().click();
+    await expect(phone.getByRole("button", { name: "Review" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await paneMenu(panes(phone).first(), "展开窗格");
     const phoneOutput = phone.getByRole("region", { name: "Terminal output" });
     await expect(phoneOutput).toHaveCount(1);
     if (core.writeOutput) {
@@ -731,20 +746,22 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
       await expect.poll(readDesktop).toContain("NEW-OUTPUT");
       expect(await readPhone()).toContain("HISTORY-00");
     }
-    await phone.getByRole("combobox", { name: /^Font size/ }).selectOption("18");
+    await setPaneFont(panes(phone).first(), "18 px");
     await phoneOutput.evaluate((element) => element.scrollTo(120, 80));
     await expect.poll(() => phoneOutput.evaluate((output) => output.scrollLeft)).toBe(120);
-    await phone.getByRole("button", { name: "Show all panes" }).click();
-    // 没调过字号的窗格跟随外观（下拉值为空串「Match appearance」）。
-    await expect(phone.getByLabel("Font size").last()).toHaveValue("");
-    await expect(phone.getByLabel("Font size").first()).toHaveValue("18");
-    await expect(page.getByLabel("Font size").first()).toHaveValue("");
+    await paneMenu(panes(phone).first(), "还原窗格");
+    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
+    // 没调过字号的窗格跟随外观。
+    expect(await paneFont(panes(phone).nth(1))).toMatch(/^跟随外观/);
+    expect(await paneFont(panes(phone).first())).toBe("18 px");
+    expect(await paneFont(panes(page).first())).toMatch(/^跟随外观/);
     expect(await desktopPanes.first().boundingBox()).toEqual(left);
     expect(await desktopPanes.last().boundingBox()).toEqual(right);
     expect(await desktopPanes.first().evaluate((output) => output.scrollLeft)).toBe(0);
 
     await phone.reload();
-    await expect(phone.getByLabel("Font size").first()).toHaveValue("18");
+    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
+    expect(await paneFont(panes(phone).first())).toBe("18 px");
     await expect
       .poll(() =>
         phone
@@ -755,9 +772,8 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
       .toBe(120);
 
     // 调过字号的窗格切回「跟随外观」：外观字号改了，窗格画面随之变大，刷新后仍跟随。
-    const phoneFont = phone.getByLabel("Font size").first();
-    await phoneFont.selectOption("");
-    await expect(phoneFont).toHaveValue("");
+    await setPaneFont(panes(phone).first(), "跟随外观（13 px）");
+    expect(await paneFont(panes(phone).first())).toMatch(/^跟随外观/);
     const phoneCanvas = phone
       .getByRole("region", { name: "Terminal output" })
       .first()
@@ -777,22 +793,24 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
     });
     await expect.poll(canvasWidth).toBeGreaterThan(following * 1.2);
     await phone.reload();
-    await expect(phone.getByLabel("Font size").first()).toHaveValue("");
+    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
+    expect(await paneFont(panes(phone).first())).toMatch(/^跟随外观/);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(3);
+    // 手机拆分失效窗格（先点它取得焦点）扣在页面里，同时电脑经窗格菜单关掉这个窗格：手机的修改过期。
+    const stale = (device: Page) => panes(device).filter({ hasText: "终端已不可用（t99999）" });
+    await stale(phone).click();
     await phoneProbe.hold(editPath);
-    await phone.getByRole("button", { name: "Split down" }).last().click();
+    await phone.getByRole("button", { name: "向下拆分" }).click();
     try {
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(3);
-      await page.getByRole("button", { name: "Close pane" }).last().click();
-      await expect(page.getByText("Terminal unavailable (t99999)")).toHaveCount(0);
+      await paneMenu(stale(page), "关闭窗格");
+      await expect(page.getByText("终端已不可用（t99999）")).toHaveCount(0);
     } finally {
       await phoneProbe.release();
     }
-    await expect(
-      phone.getByText("The item changed on another device.", { exact: false }),
-    ).toBeVisible();
-    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(2);
+    await expect(phone.getByText("布局已在别的设备上改动", { exact: false })).toBeVisible();
+    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(4);
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {
@@ -871,9 +889,10 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect.poll(remoteScreen).toContain("KEYS[]");
     expect(grantRequests).toBe(1);
     await page.getByRole("button", { name: "Take control" }).click();
-    await expect(page.getByRole("button", { name: "Send reply" })).toBeDisabled();
-    await page.getByRole("textbox", { name: "Reply draft" }).fill("a");
-    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByText("You have control")).toBeVisible();
+    await page.getByRole("region", { name: "Terminal output" }).press("Enter");
+    await page.keyboard.type("a");
+    await page.keyboard.press("Enter");
     await expect.poll(remoteScreen).toContain("KEYS[610d]");
     await expect.poll(directScreen).toContain("KEYS[610d]");
     const running = core.monitor && (await readProbe(core.monitor));
@@ -890,12 +909,10 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       console.log("跨网接管探针", running, await readProbe(monitor));
     }
     const resized = core.monitor && (await readProbe(core.monitor));
-    const draft = page.getByRole("textbox", { name: "Reply draft" });
-    await draft.fill("保留跨网草稿");
 
     let offline: Awaited<ReturnType<typeof readProbe>> | undefined;
     await service.restart(async () => {
-      await expect(page.getByRole("button", { name: "Reconnect viewer" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "重新连接终端" })).toBeVisible();
       // 中继不在时两台浏览器都断开，core 照常运行。
       core?.update("z");
       offline = core?.monitor ? await readProbe(core.monitor) : undefined;
@@ -907,9 +924,8 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect
       .poll(async () => (await environments())[0]?.online, { timeout: 15_000 })
       .toBe(true);
-    await page.getByRole("button", { name: "Reconnect viewer" }).click();
+    await page.getByRole("button", { name: "重新连接终端" }).click();
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
-    await expect(draft).toHaveValue("保留跨网草稿");
     await expect(page.getByRole("button", { name: "Take control" })).toBeVisible();
     if (core.monitor && offline) expect(await readProbe(core.monitor)).toEqual(offline);
 

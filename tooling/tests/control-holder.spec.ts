@@ -205,8 +205,8 @@ test("桌面工作台接管后，经中继查看的设备看到「这台电脑�
       const receipt = await a.take();
       const window = await app.firstWindow({ timeout: 10_000 });
       await window
-        .getByRole("region", { name: "Terminals", exact: true })
-        .getByRole("link", { name: "desk-probe" })
+        .getByRole("complementary", { name: "侧栏" })
+        .getByRole("link", { name: "desk-probe", exact: true })
         .press("Enter");
       await window.getByRole("button", { name: "Take control" }).press("Enter");
       await expect(window.getByText("You have control")).toBeVisible();

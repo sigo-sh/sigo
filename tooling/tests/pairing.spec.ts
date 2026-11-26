@@ -25,6 +25,8 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     name: "sigo-directory-probe",
     title: "",
     state: "live",
+    // 带前台进程的终端进 Inbox 降级列表：侧栏是打开终端的入口。
+    foreground: { cwd: "/" },
   };
   // CI 在 Unix socket 边界复现 hc 的线协议。本地可切换到真实隔离 core。
   const hc = process.env.SIGO_TEST_HC;
@@ -39,7 +41,10 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
         const result =
           method === "hello"
             ? { core: { id: "fixture-core" }, generation: 1 }
-            : { terminals: [terminal] };
+            : method === "events.subscribe"
+              ? // Inbox 投影的订阅：给快照后保持连接，不再发事件。
+                { channel: null, seq: 0, terminals: [terminal] }
+              : { terminals: [terminal] };
         socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
       }
     });
@@ -124,12 +129,14 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     });
     await linked.signIn(page);
     await page.goto(linked.remoteHref);
-    await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toContainText(
-      terminal.address,
+    // 侧栏列出这台电脑的终端，链接指向它的地址。
+    await expect(page.getByRole("link", { name: terminal.name, exact: true })).toHaveAttribute(
+      "href",
+      new RegExp(`terminal=${terminal.address}&`),
     );
     expect(grants).toBe(1);
     await page.reload();
-    await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toBeVisible();
+    await expect(page.getByRole("link", { name: terminal.name, exact: true })).toBeVisible();
     expect(grants).toBe(1);
 
     // 拿到这个浏览器的 AccessSession 也不够：会话用途的请求还要设备钥签名。
@@ -147,7 +154,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     const anonymous = await other.newPage();
     await anonymous.goto(linked.remoteHref);
     await expect(anonymous.getByRole("heading", { name: "Environment unavailable" })).toBeVisible();
-    await expect(anonymous.getByRole("row", { name: new RegExp(terminal.name) })).toHaveCount(0);
+    await expect(anonymous.getByRole("link", { name: terminal.name, exact: true })).toHaveCount(0);
 
     // 退出后会话失效；重新连接凭设备钥直接接入，不再申请 grant。
     await page.getByRole("button", { name: "Sign out" }).click();
@@ -160,7 +167,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     );
     expect(challenge.status).toBe(401);
     await page.getByRole("button", { name: "重新连接" }).click();
-    await expect(page.getByRole("row", { name: new RegExp(terminal.name) })).toBeVisible();
+    await expect(page.getByRole("link", { name: terminal.name, exact: true })).toBeVisible();
     expect(grants).toBe(1);
   } finally {
     await other.close();

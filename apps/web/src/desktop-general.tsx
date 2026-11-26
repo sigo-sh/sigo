@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { DesktopCoreCard } from "./desktop-core.tsx";
 import { desktopLoginItemSchema, desktopWorkbench } from "./desktop-workbench.ts";
 import { Alert, AlertDescription, Skeleton, Switch } from "./ui/index.ts";
 
@@ -48,8 +49,17 @@ function useSetLoginItem() {
   });
 }
 
-/** 「通用」页：开机时在后台启动 Sigo。 */
+/** 「通用」页：开机时在后台启动 Sigo；本机 core（工作台不再放 core 卡片，改 core 在这里）。 */
 export function DesktopGeneral() {
+  return (
+    <>
+      <LoginItemSection />
+      <DesktopCoreCard />
+    </>
+  );
+}
+
+function LoginItemSection() {
   const loginItem = useLoginItem();
   const setLoginItem = useSetLoginItem();
   return (

@@ -39,6 +39,7 @@ function companionPids(electron: ElectronApplication) {
 }
 
 const terminalLink = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+const workbench = "sigo-local://workbench/";
 
 test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后保留", async ({ page }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
@@ -59,14 +60,16 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   // 没选过 core：本机扫描到两个，工作台两个 core 的终端都列出。
   await expect(terminalLink(window, "core-a")).toBeVisible();
   await expect(terminalLink(window, "core-b")).toBeVisible();
+  // 工作台不放 core 卡片：本机 core 在设置页「通用」里看和改。
+  await expect(window.getByRole("region", { name: "本机 core" })).toHaveCount(0);
+  await window.goto(`${workbench}?view=account`);
+  await signInDesktop(app, window, site.service, github);
+  await expect(window.getByRole("button", { name: "退出登录" })).toBeVisible();
+  await expect(window.getByText("这台电脑还没挂到账号")).toHaveCount(0);
+  await window.goto(`${workbench}?view=general`);
   const local = window.getByRole("region", { name: "本机 core" });
   await expect(local).toContainText("已连上本机 herdr-core");
   await expect(local).toContainText("2 个 core");
-
-  await signInDesktop(app, window, site.service, github);
-  await expect(window.getByRole("region", { name: "账号" })).toContainText(
-    "这台电脑已出现在你所有设备上。",
-  );
 
   // 「更改」→ 选 core-b：主进程保存选择、通知 Companion 改用新 core（不重启进程）并重新载入工作台。
   const [companionBefore] = await companionPids(app);
@@ -78,14 +81,18 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
     .getByRole("listitem", { name: "core-b" })
     .getByRole("button", { name: "使用" })
     .click();
+  // 主进程重新载入当前页（设置页），之后回工作台只列 core-b。
+  await expect(window.getByRole("region", { name: "本机 core" })).toContainText("core-b");
+  await window.goto(workbench);
   await expect(terminalLink(window, "core-b")).toBeVisible();
   await expect(terminalLink(window, "core-a")).toHaveCount(0);
-  await expect(window.getByRole("region", { name: "本机 core" })).toContainText("core-b");
   // 换 core 不重启托管的 Companion：进程号不变。
   expect(await companionPids(app)).toEqual([companionBefore]);
 
   // 同一账号在 Web 经中继打开这台电脑：托管的 Companion 也只给出 core-b。
   await routeGitHub(page, github);
+  // 读画面的钩子要在页面载入前装上（侧栏打开终端是页内导航）。
+  const screen = await captureScreen(page);
   await page.goto(site.entry);
   await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
   const row = page.getByRole("listitem", { name: hostname() });
@@ -96,12 +103,13 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
 
   // 接管 core-b 的终端发一个按键：真实 core 下由探针核对收到按键的进程（pid）就是 core-b 里的那个。
   // Companion 仍是换 core 前的同一个进程。
-  const screen = await captureScreen(page);
   const before = coreB.monitor ? await readProbe(coreB.monitor) : undefined;
   await terminalLink(page, "core-b").click();
   await page.getByRole("button", { name: "Take control" }).click();
-  await page.getByRole("textbox", { name: "Reply draft" }).fill("a");
-  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByRole("status")).toHaveText("You have control");
+  await page.getByRole("region", { name: "Terminal output" }).press("Enter");
+  await page.keyboard.type("a");
+  await page.keyboard.press("Enter");
   await expect.poll(screen).toContain("KEYS[610d]");
   if (coreB.monitor && coreA.monitor && before) {
     const after = await readProbe(coreB.monitor);
@@ -117,7 +125,9 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   window = await app.firstWindow({ timeout: 10_000 });
   await expect(terminalLink(window, "core-b")).toBeVisible();
   await expect(terminalLink(window, "core-a")).toHaveCount(0);
+  await window.goto(`${workbench}?view=general`);
   await expect(window.getByRole("region", { name: "本机 core" })).toContainText("core-b");
+  await window.goto(workbench);
 
   // 选中的 core 停了：不悄悄回到扫描结果，而是「连不上本机 core」，用「换一个 socket」改选 core-a。
   await coreB.stop();

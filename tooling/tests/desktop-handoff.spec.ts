@@ -90,8 +90,8 @@ test("桌面接力：只扫一眼不产生；聚焦超过 30 秒后锁屏出现�
     const window = await app.firstWindow({ timeout: 10_000 });
     const openProbe = () =>
       window
-        .getByRole("region", { name: "Terminals", exact: true })
-        .getByRole("link", { name: "handoff-probe" })
+        .getByRole("complementary", { name: "侧栏" })
+        .getByRole("link", { name: "handoff-probe", exact: true })
         .press("Enter");
     try {
       // 只扫一眼：打开终端几秒就锁屏，没有接力。

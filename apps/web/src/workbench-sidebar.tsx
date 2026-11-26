@@ -38,12 +38,7 @@ export function WorkbenchSidebar({
           // ⌘J 的处理器挂在 Inbox 里，收起时也要在。
           keepMounted: true,
           content: (
-            <InboxPanel
-              state={inbox}
-              current={current}
-              directoryVisible={!current}
-              onReveal={() => setInboxOpen(true)}
-            />
+            <InboxPanel state={inbox} current={current} onReveal={() => setInboxOpen(true)} />
           ),
         }}
         bottom={{

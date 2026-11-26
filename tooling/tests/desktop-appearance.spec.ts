@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
 
 import { startAccountSite, type AccountSite } from "./account-fixture.ts";
-import { startCore } from "./core-fixture.ts";
+import { layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 
 // DeskAppearance（SIGO-88）：「外观」页切到紧凑后根元素 data-density=compact，工作台侧栏 Space 行变矮；
@@ -41,9 +41,32 @@ test("外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开
   app = await launchDesktop(root, site.service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
 
-  // 建一个 Space，侧栏 Spaces 段出现一行。
-  await window.getByLabel("Layout name").fill("Agents");
-  await window.getByRole("button", { name: "New space" }).click();
+  // 布局里有一个 Space，侧栏 Spaces 段出现一行（新建 Space 的入口归侧栏 `+`，SIGO-101）。
+  const core = cores[0]!;
+  const seeded = await layoutRpc(core.socketPath, "doc.set", {
+    version: 0,
+    value: {
+      spaces: [
+        {
+          id: "sp-agents",
+          name: "Agents",
+          folder: "",
+          tabs: [
+            {
+              id: "tb-agents",
+              name: "Main",
+              root: {
+                type: "row",
+                id: "tb-agents",
+                children: [{ id: "p-agents", type: "block", content: { terminal: "t7" } }],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(seeded.result).toEqual({ version: 1 });
   const spaceRow = window.locator('[data-slot="space-row"]').first();
   await expect(spaceRow).toBeVisible();
   const height = () => spaceRow.evaluate((element) => element.getBoundingClientRect().height);
