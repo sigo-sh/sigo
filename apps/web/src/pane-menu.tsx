@@ -150,17 +150,27 @@ function PaneMenuItems({
   );
 }
 
+/**
+ * 菜单收起时 Radix 把焦点还给 `⋯`。用户在菜单收起的动画里已经点到别处（另一个窗格的终端）时，
+ * 焦点留在那里，不抢回来；用键盘选完菜单项（焦点随菜单一起卸下、落在 body）才还给 `⋯`。
+ */
+function keepFocusElsewhere(event: Event) {
+  const active = document.activeElement;
+  if (active && active !== document.body) event.preventDefault();
+}
+
 /** 窗格标题栏右侧的 `⋯`。 */
 export function PaneMenuButton(props: PaneMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="窗格菜单"
+        data-pane-menu=""
         className="grid size-6 flex-none place-items-center rounded-control border-0 bg-transparent p-0 text-text-3 hover:bg-hover data-[state=open]:bg-hover"
       >
         <Ellipsis className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" onCloseAutoFocus={keepFocusElsewhere}>
         <PaneMenuItems parts={DROPDOWN} {...props} />
       </DropdownMenuContent>
     </DropdownMenu>

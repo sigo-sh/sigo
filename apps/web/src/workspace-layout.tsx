@@ -1,14 +1,15 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import type { LayoutIntent, LayoutNode } from "@sigo/layout/contract";
+import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
 import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { computerLinks, useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { rerunTerminal } from "./environment-api.ts";
+import { captureFocus, returnFocus } from "./focus-return.ts";
 import { useComputerInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
@@ -16,6 +17,7 @@ import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar, PaneHeading } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
+import { pendingPaneFocus, requestPaneFocus, useProvideSplitBeside } from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
 import { environmentHref } from "./relay-route.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
@@ -133,23 +135,35 @@ function CoreWorkspace({
   const { inbox } = useComputerInbox(environmentId);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
-  // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。
-  const [selection, select] = useState<{ spaceId: string; tabId?: string }>({ spaceId: "" });
+  // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。从终端页或别的 core 新建终端后换到这里时，
+  // 选中等着拿焦点的新窗格所在的标签（布局读到前还不知道是哪个标签，按窗格 id 记）。
+  const [selection, select] = useState<{
+    spaceId: string;
+    tabId?: string;
+    paneId?: string | undefined;
+  }>(() => ({ spaceId: "", paneId: pendingPaneFocus() }));
   const [expandedPane, expand] = useState<string>();
-  const [focusedPane, focusPane] = useState<string>();
+  const [focusedPane, focusPane] = useState(pendingPaneFocus);
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
   // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时放新标签，拆分按钮和 ⌘D / ⌘⇧D 打开时预选拆分方向。
   const [creating, setCreating] = useState<PlacementChoice>();
+  // 打开新建终端弹窗前的焦点；取消时还回去（弹窗没有 Trigger，Radix 自己还不了）。
+  const creatingOpener = useRef<HTMLElement | null>(null);
 
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
   // 没起名时的展示名与侧栏 Spaces 一致：Space N、标签 N。
   const spaceName = space && (space.name?.trim() || `Space ${spaces.indexOf(space) + 1}`);
+  const requestedPane = selection.paneId;
   const tab =
     (selection.spaceId === space?.id
       ? space.tabs.find(({ id }) => id === selection.tabId)
-      : undefined) ?? space?.tabs[0];
+      : undefined) ??
+    (requestedPane
+      ? space?.tabs.find(({ root }) => containsPane(root, requestedPane))
+      : undefined) ??
+    space?.tabs[0];
   const disabled = !layout.data || layout.isError || edit.isPending;
   const expanded =
     tab && expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
@@ -200,10 +214,50 @@ function CoreWorkspace({
     if (unknownTerminals) refreshDirectory();
   }, [unknownTerminals]);
 
+  /** 打开新建终端弹窗，记下此刻的焦点。 */
+  function openCreating(placement: PlacementChoice) {
+    creatingOpener.current = captureFocus();
+    setCreating(placement);
+  }
+
+  /** 取消新建：焦点还给打开前的元素；它已不在（例如从 ⌘K 打开）时交还焦点窗格的终端。 */
+  function cancelCreating() {
+    setCreating(undefined);
+    const fallback = focused;
+    returnFocus(creatingOpener.current, () => fallback && requestPaneFocus(fallback));
+    creatingOpener.current = null;
+  }
+
   /** 拆分焦点窗格：新窗格放一个新终端，先在弹窗里选运行什么（不再挑已有终端）。 */
   function split(direction: "right" | "down") {
-    if (canSplit) setCreating(direction);
+    if (canSplit) openCreating(direction);
   }
+
+  // ⌘K 里对已有终端按 ⌘↵：拆分焦点窗格，在右侧新窗格里打开它（split-pane intent），焦点跟过去。
+  useProvideSplitBeside(
+    canSplit && space && tab && focused ? { environmentId, coreId: core.coreId } : undefined,
+    (address) => {
+      if (!space || !tab || !focused) return;
+      const id = crypto.randomUUID();
+      const { paneId } = layoutIds({ id });
+      submit(
+        {
+          kind: "split-pane",
+          id,
+          spaceId: space.id,
+          tabId: tab.id,
+          paneId: focused,
+          terminal: address,
+          direction: "right",
+        },
+        () => {
+          focusPane(paneId);
+          expand(undefined);
+          requestPaneFocus(paneId);
+        },
+      );
+    },
+  );
 
   /** 新终端建成：同一个 core 里直接选中它所在的标签和窗格；换了 Space 或电脑时跟着切过去。 */
   function created({
@@ -214,13 +268,16 @@ function CoreWorkspace({
     paneId,
   }: CreatedTerminal) {
     setCreating(undefined);
+    creatingOpener.current = null;
+    // 新窗格的终端挂上后拿到 DOM 焦点（换了 Space、core 或电脑也一样）。
+    requestPaneFocus(paneId);
     if (computer !== environmentId) {
       computerLinks(computers).open(computer, spaceHref(coreId, target));
       return;
     }
     refreshTerminals();
     if (coreId === core.coreId) {
-      if (tabId) select({ spaceId: target, tabId });
+      select({ spaceId: target, ...(tabId && { tabId }), paneId });
       focusPane(paneId);
       expand(undefined);
     }
@@ -232,7 +289,7 @@ function CoreWorkspace({
     if (space && tab) submit({ kind: "close-pane", spaceId: space.id, tabId: tab.id, paneId });
   }
 
-  useShortcut("new-terminal", () => setCreating("tab"));
+  useShortcut("new-terminal", () => openCreating("tab"));
   useShortcut("split-right", () => split("right"));
   useShortcut("split-down", () => split("down"));
   useShortcut("close-pane", () => {
@@ -271,7 +328,7 @@ function CoreWorkspace({
       }
       onClose={closeTab}
       onMove={(tabId, index) => submit({ kind: "move-tab", spaceId: space.id, tabId, index })}
-      onNewTerminal={() => setCreating("tab")}
+      onNewTerminal={() => openCreating("tab")}
     />
   );
   const tools = space && (
@@ -337,7 +394,7 @@ function CoreWorkspace({
           }
           initialPlacement={creating}
           onCreated={created}
-          onClose={() => setCreating(undefined)}
+          onClose={cancelCreating}
         />
       )}
       {layout.isPending && (
@@ -392,6 +449,7 @@ function CoreWorkspace({
                   repository={layout.data?.repositories?.[space.id]}
                   inbox={inbox?.entries ?? []}
                   focused={focused === node.id}
+                  paneId={node.id}
                   expanded={expanded === node.id}
                   onFocus={() => focusPane(node.id)}
                   onToggleExpand={() => expand(expanded ? undefined : node.id)}
@@ -447,6 +505,7 @@ function WorkspacePane({
   repository,
   inbox,
   focused,
+  paneId,
   expanded,
   onFocus,
   onToggleExpand,
@@ -465,6 +524,8 @@ function WorkspacePane({
   /** Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取。 */
   inbox: readonly InboxEntry[];
   focused: boolean;
+  /** 布局里的窗格 id：新建终端后由 requestPaneFocus 把焦点交给它。 */
+  paneId: string;
   expanded: boolean;
   onFocus: () => void;
   onToggleExpand: () => void;
@@ -523,7 +584,10 @@ function WorkspacePane({
               }
             />
           }
-          onFocusCapture={onFocus}
+          // 窗格菜单收起时 Radix 把焦点还给 `⋯`；那不算用户聚焦这个窗格，否则刚点了别的窗格会被拉回来。
+          onFocusCapture={(event) => {
+            if (!isPaneMenuTrigger(event.target)) onFocus();
+          }}
           onPointerDownCapture={onFocus}
           actions={
             <>
@@ -564,11 +628,16 @@ function WorkspacePane({
       frame={frame}
       exited={exited}
       focused={focused}
+      paneId={paneId}
       onViewers={onViewers}
     />
   ) : (
     frame(undefined, <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>)
   );
+}
+
+function isPaneMenuTrigger(target: EventTarget) {
+  return target instanceof Element && target.closest("[data-pane-menu]") !== null;
 }
 
 /** 布局树里所有窗格的 id（深度优先）。 */

@@ -77,8 +77,13 @@ export function WorkbenchSidebar({
       if (target?.isConnected) target.focus({ preventScroll: true });
     });
   }
+  /** 面板开着时再按 ⌘K 收起，和 Esc 一样把焦点还回去（不能当成又打开一次，否则会把面板里的输入框记成还焦点的目标）。 */
+  function dismissPalette() {
+    setPaletteOpen(false);
+    restorePaletteFocus();
+  }
   // ⌘K 与侧栏搜索框打开同一个面板；终端有焦点时由键位层先拦下。
-  useShortcut("command-palette", openPalette);
+  useShortcut("command-palette", () => (paletteOpen ? dismissPalette() : openPalette()));
   return (
     <aside className="workbench-sidebar" aria-label="侧栏">
       {/* 顶行 44px：桌面的红绿灯由系统画在左侧，右侧是收起按钮；空白处可拖动窗口。 */}
@@ -135,6 +140,7 @@ export function WorkbenchSidebar({
         onOpenChange={setPaletteOpen}
         computers={visible}
         scope={scope}
+        filtered={visible.length !== computers.length}
         links={links}
         entries={inbox.inbox?.entries ?? []}
         spaceNames={spaceNames}

@@ -4,6 +4,8 @@ import { describe, expect, test } from "vitest";
 import {
   actionPaletteRows,
   filterPaletteRows,
+  highlightMatch,
+  newSpaceTarget,
   spacePaletteRows,
   terminalPaletteRows,
 } from "./command-palette.ts";
@@ -149,5 +151,69 @@ describe("查询", () => {
         settingsHint: undefined,
       }).map(({ id }) => id),
     ).toEqual(["settings"]);
+  });
+});
+
+describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
+  const directoryOf = (environmentId: string) => ({ environmentId, name: environmentId, cores });
+  const local = { local: true, directory: directoryOf("env-local") };
+  const remote = { local: false, directory: directoryOf("env-vps") };
+  const offline = { local: false, directory: undefined };
+  // 本机 1 个 Space，vps 3 个。
+  const spaces = [
+    { environmentId: "env-local" },
+    { environmentId: "env-vps" },
+    { environmentId: "env-vps" },
+    { environmentId: "env-vps" },
+  ];
+
+  test("全部电脑时落本机，默认名只数本机的 Space", () => {
+    expect(newSpaceTarget([remote, local], false, spaces)).toMatchObject({
+      directory: { environmentId: "env-local" },
+      suggestedName: "Space 2",
+    });
+  });
+
+  test("筛选到一台时落那台，默认名只数那台的 Space", () => {
+    expect(newSpaceTarget([remote], true, spaces)).toMatchObject({
+      directory: { environmentId: "env-vps" },
+      suggestedName: "Space 4",
+    });
+  });
+
+  test("落点没有目录或没有 core 时不能新建", () => {
+    expect(newSpaceTarget([offline], true, spaces)).toBeUndefined();
+    expect(newSpaceTarget([remote], false, spaces)).toBeUndefined();
+    const empty = { local: true, directory: { ...directoryOf("x"), cores: [] } };
+    expect(newSpaceTarget([empty], false, spaces)).toBeUndefined();
+  });
+});
+
+describe("命中高亮（SIGO-97 B10）", () => {
+  test("标出标题里第一处命中，大小写不敏感，保留原文大小写", () => {
+    expect(highlightMatch("zsh — herd-13", "herd")).toEqual({
+      pre: "zsh — ",
+      hit: "herd",
+      post: "-13",
+    });
+    expect(highlightMatch("SIGO-13 收尾", "sigo")).toEqual({
+      pre: "",
+      hit: "SIGO",
+      post: "-13 收尾",
+    });
+  });
+
+  test("多个词取标题里命中的最长那个；中文按子串", () => {
+    expect(highlightMatch("pnpm dev — herdbeat-web", "web herdbeat")).toEqual({
+      pre: "pnpm dev — ",
+      hit: "herdbeat",
+      post: "-web",
+    });
+    expect(highlightMatch("新建终端", "终端")).toEqual({ pre: "新建", hit: "终端", post: "" });
+  });
+
+  test("只命中副标题或空查询时不标", () => {
+    expect(highlightMatch("zsh", "macbook")).toEqual({ pre: "zsh", hit: "", post: "" });
+    expect(highlightMatch("zsh", "  ")).toEqual({ pre: "zsh", hit: "", post: "" });
   });
 });

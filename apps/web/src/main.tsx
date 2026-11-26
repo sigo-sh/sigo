@@ -21,6 +21,7 @@ import { desktopComputer, environmentHref, remoteEnvironment } from "./relay-rou
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
 import { officialService, serviceHome } from "./service-choice.ts";
 import { startShortcuts, useShortcut } from "./shortcuts.ts";
+import { StandaloneNewTerminal } from "./standalone-new-terminal.tsx";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import {
   Alert,
@@ -365,6 +366,10 @@ function App() {
               <WorkbenchStatusBar
                 directory={result?.kind === "directory" ? result.directory : undefined}
               />
+              {/* 终端页没有窗格区：⌘T 与 ⌘K「新建终端」由这里打开新建终端弹窗。 */}
+              {result?.kind === "directory" && target.kind === "terminal" && (
+                <StandaloneNewTerminal directory={result.directory} reference={target.reference} />
+              )}
             </>
           )}
         </div>

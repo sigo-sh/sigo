@@ -1,7 +1,7 @@
 import { fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { startShortcuts, useShortcut } from "./shortcuts.ts";
+import { startShortcuts, useShortcut, useShortcutHandled } from "./shortcuts.ts";
 
 // jsdom 的 userAgent 不是 Apple：登记的组合是 Ctrl+Shift（带 ⇧ 的再加 Alt）。
 
@@ -101,5 +101,34 @@ describe("统一键位层（Web）", () => {
     unmount();
     fireEvent.keyDown(document.body, { key: "J", code: "KeyJ", ctrlKey: true, shiftKey: true });
     expect(onNext).not.toHaveBeenCalled();
+  });
+
+  test("处理器挂上、卸下时，订阅方看到能不能执行（⌘K 据此列出新建终端）", () => {
+    function Workspace() {
+      useShortcut("new-terminal", () => undefined);
+      return null;
+    }
+    function Palette() {
+      return <p>{useShortcutHandled("new-terminal") ? "能新建" : "不能新建"}</p>;
+    }
+    const { getByText, rerender } = render(
+      <>
+        <Palette />
+      </>,
+    );
+    expect(getByText("不能新建")).toBeTruthy();
+    rerender(
+      <>
+        <Palette />
+        <Workspace />
+      </>,
+    );
+    expect(getByText("能新建")).toBeTruthy();
+    rerender(
+      <>
+        <Palette />
+      </>,
+    );
+    expect(getByText("不能新建")).toBeTruthy();
   });
 });

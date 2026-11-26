@@ -5,7 +5,7 @@ import {
   shortcutLabel,
   type ShortcutId,
 } from "@sigo/keymap";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
 
@@ -31,6 +31,17 @@ export function shortcutActive(id: ShortcutId): boolean {
 }
 
 const handlers = new Map<ShortcutId, () => void>();
+// 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
+const listeners = new Set<() => void>();
+
+function changed() {
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 function dispatch(id: ShortcutId) {
   handlers.get(id)?.();
@@ -70,11 +81,20 @@ export function useShortcut(id: ShortcutId, handler: () => void): void {
   const run = useEffectEvent(handler);
   useEffect(() => {
     const current = () => run();
+    const had = handlers.has(id);
     handlers.set(id, current);
+    if (!had) changed();
     return () => {
-      if (handlers.get(id) === current) handlers.delete(id);
+      if (handlers.get(id) !== current) return;
+      handlers.delete(id);
+      changed();
     };
   }, [id]);
+}
+
+/** 这个快捷键此刻有没有接上处理器；处理器挂上、卸下时重新渲染。 */
+export function useShortcutHandled(id: ShortcutId): boolean {
+  return useSyncExternalStore(subscribe, () => handlers.has(id));
 }
 
 /** 界面提示里的键位文字（⌘J / Ctrl+Shift+J）。 */

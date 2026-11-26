@@ -22,6 +22,7 @@ import {
   type PaneConnection,
 } from "./pane-chrome.tsx";
 import { registerReclaim } from "./pane-reclaim.ts";
+import { settlePaneFocus, usePaneFocusRequest } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
 import {
@@ -133,6 +134,7 @@ export function TerminalObserver({
   frame,
   exited = false,
   focused = true,
+  paneId,
   onViewers,
 }: {
   reference: TerminalReference;
@@ -153,6 +155,8 @@ export function TerminalObserver({
   exited?: boolean;
   /** 焦点窗格：⌘⇧T 先接回它。单个终端页始终是。 */
   focused?: boolean;
+  /** 布局窗格的 id：新建终端后或弹窗取消时，主区经 requestPaneFocus 把 DOM 焦点交给这个窗格的终端。 */
+  paneId?: string;
   /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
   onViewers?: (viewers: readonly ControlHolder[]) => void;
 }) {
@@ -181,10 +185,18 @@ export function TerminalObserver({
   const [undelivered, setUndelivered] = useState<string>();
   // 接力：单个终端页打开即聚焦，布局里的窗格获得焦点时聚焦。
   const focusHandlers = useDesktopFocus(reference, !viewportKey);
+  const focusRequested = usePaneFocusRequest() === paneId && paneId !== undefined;
   // 本机 core 断开：保留最后一帧（由工作台调暗），不显示本窗格的断线提示。恢复后由上层换 key 重新挂载、重连终端流。
   const coreLink = useCoreLink();
 
   const reportViewers = useEffectEvent((viewers: readonly ControlHolder[]) => onViewers?.(viewers));
+
+  // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
+  useEffect(() => {
+    if (!focusRequested || !paneId) return;
+    viewport.current?.focus({ preventScroll: true });
+    settlePaneFocus(paneId);
+  }, [focusRequested, paneId]);
 
   function syncControl(viewer: ViewerConnection) {
     reportViewers(viewer.control?.viewers ?? []);

@@ -1,11 +1,13 @@
 import { terminalHref, type InboxEntry } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 import { Plus, Settings as SettingsIcon, Smartphone, SquareTerminal } from "lucide-react";
-import { useState } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 
 import {
   actionPaletteRows,
   filterPaletteRows,
+  highlightMatch,
+  newSpaceTarget,
   spacePaletteRows,
   terminalPaletteRows,
   type PaletteAction,
@@ -18,7 +20,14 @@ import type { Computer, ComputerLinks } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
 import { AddPhoneDialog } from "./desktop-add-phone.tsx";
 import { layoutQuery } from "./layout-api.ts";
-import { runShortcut, shortcutActive, shortcutHint } from "./shortcuts.ts";
+import { useSplitBeside } from "./pane-requests.ts";
+import {
+  isApple,
+  runShortcut,
+  shortcutActive,
+  shortcutHint,
+  useShortcutHandled,
+} from "./shortcuts.ts";
 import {
   Command,
   CommandEmpty,
@@ -41,9 +50,34 @@ import { spaceHref } from "./workbench-route.ts";
 // ⌘K 命令面板（Main 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
 // 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
 // 「可见电脑」跟随侧栏的「全部电脑」筛选（SIGO-112），输入框右侧的标签写出当前范围。
-// 新建终端和 ⌘T 是同一个动作：交给主区打开 DeskNewTerminal 弹窗。
+// 新建终端和 ⌘T 是同一个动作：交给主区打开 DeskNewTerminal 弹窗；没有接上 ⌘T 处理器时不列。
+// 对终端行按 ⌘↵（Windows / Linux 上 Ctrl+↵）在主区焦点窗格右侧打开它（split-pane），只限主区那个 core 的终端。
 
 const EMPTY_SPACE_NAMES: ReadonlyMap<string, string> = new Map();
+
+/** 行标题里的命中片段用强调色（DeskPalette 画板）。 */
+function Highlighted({ text, query }: { text: string; query: string }): ReactNode {
+  const { pre, hit, post } = highlightMatch(text, query);
+  if (!hit) return text;
+  return (
+    <>
+      {pre}
+      <mark data-slot="palette-hit" className="bg-transparent text-accent">
+        {hit}
+      </mark>
+      {post}
+    </>
+  );
+}
+
+/** ⌘↵ / Ctrl+↵；输入法组字时的回车不算。 */
+function isSplitEnter(event: KeyboardEvent) {
+  return (
+    event.key === "Enter" &&
+    (isApple ? event.metaKey : event.ctrlKey) &&
+    !event.nativeEvent.isComposing
+  );
+}
 
 function ActionIcon({ id }: { id: PaletteActionId }) {
   const Icon =
@@ -66,6 +100,7 @@ export function CommandPalette({
   onOpenChange,
   computers,
   scope,
+  filtered,
   links,
   entries,
   spaceNames = EMPTY_SPACE_NAMES,
@@ -79,6 +114,8 @@ export function CommandPalette({
   computers: readonly Computer[];
   /** 搜索范围：「全部电脑」或筛选出的那台电脑名。 */
   scope: string;
+  /** 侧栏筛选到了一台电脑：新建 Space 落在那台，否则落本机。 */
+  filtered: boolean;
   links: ComputerLinks;
   /** 可见电脑合起来的 Inbox 条目（与侧栏同一份）。 */
   entries: readonly InboxEntry[];
@@ -88,10 +125,25 @@ export function CommandPalette({
   settingsHref: string;
   /** 桌面才有「添加手机」。 */
   addPhone: boolean;
-  /** 用户关掉面板（Esc、点外面）时把焦点还给打开前的元素；选了结果不调用。 */
+  /**
+   * 把焦点还给打开面板前的元素：用户关掉面板（Esc、点外面）时，以及从面板打开的新建 Space、添加手机被取消时。
+   * 选了终端或 Space 不调用，焦点跟随新页面。
+   */
   onDismiss?: () => void;
 }) {
   const [query, setQuery] = useState("");
+  // cmdk 当前选中的行；⌘↵ 作用于它。
+  const [selected, setSelected] = useState("");
+  // 面板关上（不论从哪里关的，包括再按一次 ⌘K）就清空查询，下次打开从头搜。每次打开换一代内容：
+  // 关上时紧接着开了别的弹窗，Radix 的退场动画可能停在半路，旧内容以 closed 状态一直挂着；
+  // 再打开若复用它，焦点陷阱不会重新挂上，输入框拿不到焦点。
+  const [wasOpen, setWasOpen] = useState(open);
+  const [generation, setGeneration] = useState(0);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setGeneration(generation + 1);
+    else setQuery("");
+  }
   const [creatingSpace, setCreatingSpace] = useState(false);
   const [addingPhone, setAddingPhone] = useState(false);
   const account = useDesktopAccount().data;
@@ -129,14 +181,22 @@ export function CommandPalette({
       spaceNames,
     }),
   );
-  // 新建 Space 放在主区那台电脑上（本机）；对远端电脑新建由 SIGO-114 接上。
-  const home = computers.find(({ current, local }) => current && local)?.directory;
+  // 新建 Space 落在筛选出的那台电脑，「全部电脑」时落本机；默认名只数那台电脑上的 Space。
+  const spaceHome = newSpaceTarget(
+    computers,
+    filtered,
+    perComputer.flatMap(({ directory, spaces: rows }) =>
+      rows.map(() => ({ environmentId: directory.environmentId })),
+    ),
+  );
+  const splitBeside = useSplitBeside();
+  const canCreateTerminal = useShortcutHandled("new-terminal");
   // Web 上 ⌘, 留给浏览器，动作行也不写这个键位。
   const settingsHint = shortcutActive("settings") ? shortcutHint("settings") : undefined;
   const actions = actionPaletteRows({
-    canCreateTerminal: spaces.length > 0,
+    canCreateTerminal: canCreateTerminal && spaces.length > 0,
     newTerminalHint: shortcutActive("new-terminal") ? shortcutHint("new-terminal") : undefined,
-    canCreateSpace: Boolean(home?.cores.length),
+    canCreateSpace: Boolean(spaceHome),
     addPhone,
     settingsHint,
   });
@@ -151,16 +211,27 @@ export function CommandPalette({
 
   function change(next: boolean) {
     onOpenChange(next);
-    if (!next) {
-      setQuery("");
-      onDismiss?.();
-    }
+    if (!next) onDismiss?.();
   }
 
   /** 选了结果就离开面板：焦点跟随新页面或新对话框，不还回打开前的元素。 */
   function close() {
-    setQuery("");
     onOpenChange(false);
+  }
+
+  /** ⌘↵：选中的是主区那个 core 的终端时，在焦点窗格右侧打开；其他行照常由 ↵ 处理。 */
+  function splitSelected(event: KeyboardEvent<HTMLDivElement>) {
+    if (!isSplitEnter(event) || !splitBeside) return;
+    const row = terminalRows.find(({ id }) => id === selected);
+    if (
+      !row ||
+      row.reference.environmentId !== splitBeside.environmentId ||
+      row.reference.coreId !== splitBeside.coreId
+    )
+      return;
+    event.preventDefault();
+    close();
+    splitBeside.split(row.reference.address);
   }
 
   function chooseTerminal(row: PaletteTerminal) {
@@ -194,6 +265,7 @@ export function CommandPalette({
     <>
       <Dialog open={open} onOpenChange={change}>
         <DialogContent
+          key={generation}
           anchor="top"
           size="palette"
           showCloseButton={false}
@@ -204,7 +276,13 @@ export function CommandPalette({
             <DialogTitle>命令面板</DialogTitle>
             <DialogDescription>搜索终端、Space 或命令</DialogDescription>
           </DialogHeader>
-          <Command shouldFilter={false} label="命令面板">
+          <Command
+            shouldFilter={false}
+            label="命令面板"
+            value={selected}
+            onValueChange={setSelected}
+            onKeyDown={splitSelected}
+          >
             <CommandInput
               value={query}
               onValueChange={setQuery}
@@ -233,7 +311,9 @@ export function CommandPalette({
                     >
                       <SpaceTile name={row.tile} />
                       <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="truncate font-medium">{row.title}</span>
+                        <span className="truncate font-medium">
+                          <Highlighted text={row.title} query={query} />
+                        </span>
                         <span className="min-w-0 truncate text-body-sm text-text-3">
                           {row.meta}
                         </span>
@@ -254,7 +334,9 @@ export function CommandPalette({
                     >
                       <SpaceTile name={row.name} />
                       <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="truncate font-medium">{row.name}</span>
+                        <span className="truncate font-medium">
+                          <Highlighted text={row.name} query={query} />
+                        </span>
                         <span className="min-w-0 truncate text-body-sm text-text-3">
                           {row.meta}
                         </span>
@@ -274,7 +356,9 @@ export function CommandPalette({
                     >
                       <ActionIcon id={row.id} />
                       <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="truncate font-medium">{row.label}</span>
+                        <span className="truncate font-medium">
+                          <Highlighted text={row.label} query={query} />
+                        </span>
                       </span>
                       {row.hint && <CommandShortcut>{row.hint}</CommandShortcut>}
                     </CommandItem>
@@ -285,26 +369,31 @@ export function CommandPalette({
             <div className="flex h-9 items-center gap-4 border-t border-hair px-4 text-caption text-text-3">
               <span>↑↓ 选择</span>
               <span>↵ 打开</span>
+              {splitBeside && <span>{isApple ? "⌘↵" : "Ctrl+↵"} 在右侧窗格打开</span>}
               <span className="flex-1" />
               <span>esc 关闭</span>
             </div>
           </Command>
         </DialogContent>
       </Dialog>
-      {creatingSpace && home && home.cores.length > 0 && (
+      {creatingSpace && spaceHome && (
         <CreateSpaceDialog
-          environmentId={home.environmentId}
-          cores={home.cores}
-          initialCore={home.cores[0]?.coreId}
-          suggestedName={`Space ${spaces.length + 1}`}
+          environmentId={spaceHome.directory.environmentId}
+          cores={spaceHome.directory.cores}
+          initialCore={spaceHome.directory.cores[0]?.coreId}
+          suggestedName={spaceHome.suggestedName}
           onClose={() => setCreatingSpace(false)}
+          onReturnFocus={onDismiss}
+          open={(path) => links.open(spaceHome.directory.environmentId, path)}
         />
       )}
       <AddPhoneDialog
         open={addingPhone}
         onOpenChange={(next) => {
           setAddingPhone(next);
-          if (!next) stopAddPhone();
+          if (next) return;
+          stopAddPhone();
+          onDismiss?.();
         }}
         account={account}
       />

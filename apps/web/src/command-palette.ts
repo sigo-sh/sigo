@@ -8,7 +8,8 @@ import { terminalSpaceKey } from "./terminal-spaces.ts";
 // 终端 = Inbox 条目（上报过状态）加普通 live 终端，同一地址只留 Inbox 那条；普通 live 终端没有 cwd，
 // 副标题只写电脑名。结果都标出所在电脑，终端再带 Space 名或 cwd 目录名。
 
-type Core = TerminalDirectory["cores"][number];
+type Directory = TerminalDirectory;
+type Core = Directory["cores"][number];
 type InboxGroup = InboxEntry["group"];
 
 export interface PaletteTerminal {
@@ -214,4 +215,46 @@ export function filterPaletteRows<T extends { searchText: string }>(
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return [...rows];
   return rows.filter((row) => tokens.every((token) => row.searchText.includes(token)));
+}
+
+/**
+ * ⌘K「新建 Space」落在哪台电脑：侧栏筛选到一台时就是那台，「全部电脑」时是本机（Web 上就是打开的这台）。
+ * 那台电脑还没读到目录或没有 core 时不能新建。默认名「Space N」只数那台电脑上已有的 Space。
+ */
+export function newSpaceTarget(
+  visible: readonly { local: boolean; directory: Directory | undefined }[],
+  filtered: boolean,
+  spaces: readonly { environmentId: string }[],
+): { directory: Directory; suggestedName: string } | undefined {
+  const computer = filtered ? visible[0] : visible.find(({ local }) => local);
+  const directory = computer?.directory;
+  if (!directory?.cores.length) return undefined;
+  const count = spaces.filter(({ environmentId }) => environmentId === directory.environmentId);
+  return { directory, suggestedName: `Space ${count.length + 1}` };
+}
+
+/**
+ * 行标题里要用强调色标出的命中片段（DeskPalette 画板）：查询词里最长的、出现在标题里的那个，取第一处。
+ * 没有命中（只匹配到副标题或地址）时 `hit` 为空。
+ */
+export function highlightMatch(
+  text: string,
+  query: string,
+): { pre: string; hit: string; post: string } {
+  const lower = text.toLowerCase();
+  // 个别字符转小写后长度会变，下标对不上原文，这时不标。
+  if (lower.length !== text.length) return { pre: text, hit: "", post: "" };
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  let best: { index: number; length: number } | undefined;
+  for (const token of tokens) {
+    const index = lower.indexOf(token);
+    if (index < 0) continue;
+    if (!best || token.length > best.length) best = { index, length: token.length };
+  }
+  if (!best) return { pre: text, hit: "", post: "" };
+  return {
+    pre: text.slice(0, best.index),
+    hit: text.slice(best.index, best.index + best.length),
+    post: text.slice(best.index + best.length),
+  };
 }

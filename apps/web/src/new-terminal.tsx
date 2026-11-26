@@ -4,6 +4,7 @@ import { HTTPError } from "ky";
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { computerSpaces } from "./computer-spaces.ts";
+import { keepCloseFocus } from "./focus-return.ts";
 import { layoutQuery, useLayout } from "./layout-api.ts";
 import {
   canSplit,
@@ -200,7 +201,13 @@ export function NewTerminalDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="lg" anchor="top" className="gap-0 overflow-hidden p-0">
+      <DialogContent
+        size="lg"
+        anchor="top"
+        className="gap-0 overflow-hidden p-0"
+        // 焦点由打开方处理：取消时还给打开前的元素，建成后交给新窗格的终端。
+        onCloseAutoFocus={keepCloseFocus}
+      >
         <div className="flex items-center justify-between px-5 pt-4 pb-1">
           <DialogTitle className="text-title font-semibold">新建终端</DialogTitle>
         </div>

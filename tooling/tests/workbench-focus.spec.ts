@@ -1,0 +1,322 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import { layoutRpc } from "./core-fixture.ts";
+import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+
+// SIGO-97 统一 review B 段：工作台的焦点去向和 ⌘K 动作。Web 经中继跑真实隔离 core。
+// - B1 新建终端 / 新建 Space：取消后焦点还给打开前的元素（不落 body）；建成后新窗格的终端拿到 DOM 焦点。
+// - B2 ⌘K 开着再按 ⌘K：收起并把焦点还给终端，不把面板输入框记成还焦点的目标。
+// - B3 单个终端页：⌘K 的「新建终端」能用，建好后换到那个 Space，新标签选中、新窗格有焦点。
+// - B9 ⌘K 对已有终端按 ⌘↵：拆分焦点窗格，右侧新窗格放这个终端（core 文档里核对）。
+// - B10 ⌘K 命中片段用强调色标出。
+// - B11 窗格菜单收起把焦点还给 `⋯` 时，不把焦点窗格拉回菜单所在的窗格。
+// 期望值来自独立来源：窗格 id 与终端地址读 core 的 herdr-app 文档，焦点读浏览器 document.activeElement。
+
+const hc = process.env.SIGO_TEST_HC;
+const mod = process.platform === "darwin" ? "Meta" : "Control";
+
+function isolatedCore(root: string, socket: string) {
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: root,
+    HC_SOCKET: socket,
+    XDG_RUNTIME_DIR: root,
+    XDG_CONFIG_HOME: root,
+    XDG_STATE_HOME: root,
+    XDG_DATA_HOME: root,
+    XDG_CACHE_HOME: root,
+  };
+  const core = (...args: string[]) =>
+    execFileSync(hc!, args, { env, cwd: root, encoding: "utf8", timeout: 15_000 });
+  const run = (name: string) =>
+    (
+      JSON.parse(
+        core("run", "--bg", "--no-parent", "--no-notify", "--name", name, "/bin/sleep", "600"),
+      ) as { address: string }
+    ).address;
+  return {
+    start() {
+      core("server", "start");
+      return { left: run("focus-left"), right: run("focus-right"), extra: run("focus-extra") };
+    },
+    stop() {
+      core("server", "stop");
+    },
+  };
+}
+
+interface LayoutNode {
+  id: string;
+  type: string;
+  content?: { terminal?: string };
+  children?: LayoutNode[];
+}
+interface LayoutTab {
+  id: string;
+  name?: string;
+  root: LayoutNode;
+}
+interface LayoutSpace {
+  id: string;
+  name?: string;
+  tabs: LayoutTab[];
+}
+
+/** 一个 Space、一个标签，左右两格。 */
+async function writeLayout(socket: string, left: string, right: string) {
+  const { version } = (await layoutRpc(socket, "doc.get")).result as { version: number };
+  const value = {
+    spaces: [
+      {
+        id: "sp-focus",
+        name: "Focus Space",
+        folder: "",
+        tabs: [
+          {
+            id: "tb-focus",
+            name: "Main",
+            root: {
+              type: "row",
+              id: "tb-focus",
+              children: [
+                { id: "p-left", type: "block", content: { terminal: left } },
+                { id: "p-right", type: "block", content: { terminal: right } },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+  expect((await layoutRpc(socket, "doc.set", { version, value })).result).toEqual({
+    version: version + 1,
+  });
+}
+
+async function readSpaces(socket: string): Promise<LayoutSpace[]> {
+  return ((await layoutRpc(socket, "doc.get")).result as { value: { spaces: LayoutSpace[] } }).value
+    .spaces;
+}
+
+function blocks(node: LayoutNode): LayoutNode[] {
+  return node.type === "block" ? [node] : (node.children ?? []).flatMap(blocks);
+}
+
+/** 焦点所在元素属于哪个窗格（布局窗格 id 由页面上标题对应的终端名定位，这里直接比 DOM 包含关系）。 */
+async function focusInside(target: Locator) {
+  return target.evaluate((element) => element.contains(document.activeElement));
+}
+
+async function activeLabel(page: Page) {
+  return page.evaluate(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) return "body";
+    return active.getAttribute("aria-label") ?? active.textContent?.trim() ?? active.tagName;
+  });
+}
+
+const paneByTitle = (page: Page, title: string) =>
+  page.locator('[data-slot="pane-frame"]').filter({
+    has: page.locator('[data-slot="pane-title"]', { hasText: title }),
+  });
+
+test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧打开、窗格菜单不抢焦点", async ({
+  page,
+  browser,
+}) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  test.setTimeout(240_000);
+  const root = mkdtempSync("/tmp/sigo-focus-web-");
+  const socket = join(root, "hc.sock");
+  const { start, stop } = isolatedCore(root, socket);
+  let linked: LinkedEnvironment | undefined;
+  let started = false;
+  try {
+    const { left, right, extra } = start();
+    started = true;
+    await writeLayout(socket, left, right);
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
+    await linked.signIn(page);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto(linked.remoteHref);
+    await linked.confirmDevices(page);
+    const leftPane = paneByTitle(page, "focus-left");
+    const rightPane = paneByTitle(page, "focus-right");
+    await expect(leftPane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(rightPane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+      timeout: 30_000,
+    });
+    const tabBar = page.getByRole("region", { name: "标签栏" });
+    const newTerminal = page.getByRole("dialog", { name: "新建终端" });
+    const palette = page.getByRole("dialog", { name: "命令面板" });
+
+    // B11：焦点窗格在右边时，键盘把焦点挪到左窗格的 `⋯`（菜单收起时 Radix 就是这样还焦点的），焦点窗格不变。
+    await rightPane.getByRole("region", { name: "Terminal output" }).click();
+    await expect(rightPane).toHaveAttribute("data-focused", "true");
+    await leftPane.getByRole("button", { name: "窗格菜单" }).focus();
+    await expect(leftPane.getByRole("button", { name: "窗格菜单" })).toBeFocused();
+    await expect(rightPane).toHaveAttribute("data-focused", "true");
+    await expect(leftPane).not.toHaveAttribute("data-focused", "true");
+    // 完整走一遍：在左窗格菜单里选字号，菜单收起后马上点右窗格，焦点窗格留在右边。
+    await leftPane.getByRole("button", { name: "窗格菜单" }).click();
+    await expect(leftPane).toHaveAttribute("data-focused", "true");
+    await page.getByRole("menuitem", { name: "字号" }).hover();
+    await page.getByRole("menuitemradio", { name: "16 px" }).click();
+    await rightPane.getByRole("region", { name: "Terminal output" }).click();
+    // 等过菜单收起的动画和还焦点的时机，再核对焦点窗格。
+    await page.waitForTimeout(600);
+    await expect(rightPane).toHaveAttribute("data-focused", "true");
+    await expect(leftPane).not.toHaveAttribute("data-focused", "true");
+
+    // B1：标签栏 `+` 打开、取消后焦点回到 `+`，不落 body。
+    const plus = tabBar.getByRole("button", { name: "新建终端" });
+    await plus.focus();
+    await plus.press("Enter");
+    await expect(newTerminal).toBeVisible();
+    await newTerminal.getByRole("button", { name: "取消" }).click();
+    await expect(newTerminal).toHaveCount(0);
+    await expect(plus).toBeFocused();
+
+    // B1：从 ⌘K 打开（打开前的元素是面板输入框，已随面板卸下），Esc 取消后焦点交还焦点窗格（右）的终端。
+    await rightPane.getByRole("region", { name: "Terminal output" }).focus();
+    await page.keyboard.press(`${mod}+k`);
+    await expect(palette).toBeVisible();
+    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
+    await palette.getByRole("option", { name: "新建终端" }).click();
+    await expect(newTerminal).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(newTerminal).toHaveCount(0);
+    await expect.poll(() => focusInside(rightPane)).toBe(true);
+    expect(await activeLabel(page)).toBe("Terminal output");
+
+    // B2：终端有焦点时 ⌘K 打开，再按一次 ⌘K 收起，焦点回到终端（不是面板输入框、不是 body）。
+    await page.keyboard.press(`${mod}+k`);
+    await expect(palette).toBeVisible();
+    await expect(palette.getByPlaceholder("搜索终端、Space 或命令")).toBeFocused();
+    await page.keyboard.press(`${mod}+k`);
+    await expect(palette).toHaveCount(0);
+    await expect.poll(() => focusInside(rightPane)).toBe(true);
+    expect(await activeLabel(page)).toBe("Terminal output");
+
+    // B10：命中片段用强调色标出，原文大小写保留。
+    await page.keyboard.press(`${mod}+k`);
+    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("EXTRA");
+    const extraRow = palette.getByRole("option", { name: /focus-extra/ });
+    await expect(extraRow.locator('[data-slot="palette-hit"]')).toHaveText("extra");
+    await expect(extraRow.locator('[data-slot="palette-hit"]')).toHaveCSS(
+      "color",
+      await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.className = "text-accent";
+        document.body.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      }),
+    );
+    // B9：底栏写出 ⌘↵ 在右侧窗格打开；对 focus-extra 按 ⌘↵，焦点窗格（右）右侧多一格放它。
+    await expect(palette).toContainText("在右侧窗格打开");
+    await expect(extraRow).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press(`${mod}+Enter`);
+    await expect(palette).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const [space] = await readSpaces(socket);
+        return blocks(space!.tabs[0]!.root).map(({ content }) => content?.terminal);
+      })
+      .toEqual([left, right, extra]);
+    const extraPane = paneByTitle(page, "focus-extra");
+    await expect(extraPane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(extraPane).toHaveAttribute("data-focused", "true");
+    await expect.poll(() => focusInside(extraPane)).toBe(true);
+
+    // B1：建成后新窗格的终端拿到 DOM 焦点（不是 body，也不是打开前的元素）。
+    await plus.click();
+    await expect(newTerminal).toBeVisible();
+    await newTerminal.getByRole("radio", { name: /shell/ }).click();
+    await newTerminal.getByLabel("任务名").fill("焦点任务");
+    await newTerminal.getByRole("button", { name: /创建/ }).click();
+    await expect(newTerminal).toHaveCount(0);
+    await expect(
+      page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "焦点任务" }),
+    ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
+    const madePane = paneByTitle(page, "焦点任务");
+    await expect(madePane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect.poll(() => focusInside(madePane), { timeout: 20_000 }).toBe(true);
+
+    // B1：侧栏组头 `+` 新建 Space，取消后焦点回到 `+`；建成后新 Space 的终端拿到焦点。
+    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const newSpace = page.getByRole("dialog", { name: "新建 Space" });
+    const spacePlus = sidebar.getByRole("button", { name: "在这台机器新建 Space" });
+    await spacePlus.click();
+    await expect(newSpace).toBeVisible();
+    await newSpace.getByRole("button", { name: "取消" }).click();
+    await expect(newSpace).toHaveCount(0);
+    await expect(spacePlus).toBeFocused();
+    await spacePlus.click();
+    await newSpace.getByLabel("名称").fill("Focus Made");
+    await newSpace.getByRole("button", { name: "新建" }).click();
+    await expect(newSpace).toHaveCount(0);
+    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Focus Made", {
+      timeout: 20_000,
+    });
+    const madeSpace = (await readSpaces(socket)).find(({ name }) => name === "Focus Made");
+    const [spacePane] = blocks(madeSpace!.tabs[0]!.root);
+    expect(spacePane?.content?.terminal).toMatch(/^t\d+$/);
+    const newSpacePane = page.locator('[data-slot="pane-frame"]');
+    await expect(newSpacePane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect.poll(() => focusInside(newSpacePane), { timeout: 20_000 }).toBe(true);
+    await expect(newSpacePane.getByRole("button", { name: "窗格菜单" })).not.toBeFocused();
+
+    // B3：单个终端页（从 ⌘K 打开 focus-left）也能新建终端，建好后回到它所在的 Space、新标签选中并有焦点。
+    await page.keyboard.press(`${mod}+k`);
+    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("focus-left");
+    await palette.getByRole("option", { name: /focus-left/ }).click();
+    await expect(page).toHaveURL(/terminal=/, { timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: "focus-left" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.keyboard.press(`${mod}+k`);
+    await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
+    await palette.getByRole("option", { name: "新建终端" }).click();
+    await expect(newTerminal).toBeVisible();
+    await expect(newTerminal.getByRole("button", { name: "在哪里" })).toContainText("Focus Space");
+    await newTerminal.getByRole("radio", { name: /shell/ }).click();
+    await newTerminal.getByLabel("任务名").fill("终端页任务");
+    await newTerminal.getByRole("button", { name: /创建/ }).click();
+    await expect(newTerminal).toHaveCount(0);
+    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Focus Space", {
+      timeout: 20_000,
+    });
+    await expect(
+      page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "终端页任务" }),
+    ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
+    const standalonePane = paneByTitle(page, "终端页任务");
+    await expect.poll(() => focusInside(standalonePane), { timeout: 20_000 }).toBe(true);
+    await page.screenshot({
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-workbench-focus.png"),
+    });
+  } finally {
+    try {
+      await linked?.dispose();
+    } finally {
+      try {
+        if (started) stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});
