@@ -502,12 +502,10 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     // 从页面之外结束访问会话，浏览器凭设备钥重新接入后以只读恢复。
     const session = (await pageAccessSession(page)) ?? null;
     expect((await environmentRequest(linked.target, "/api/logout", {}, session)).status).toBe(200);
-    // 断开时胶囊不写「只读」，只给「重新连接终端」：真正接回来才算。重新接入要经中继换新会话，
-    // 并行负载下第一次可能打不开，此时界面给出错误和同一个按钮，再点一次。
-    await expect(async () => {
-      if (await reconnect.isVisible()) await reconnect.click();
-      await expect(page.getByRole("status")).toHaveText("只读", { timeout: 10_000 });
-    }).toPass({ timeout: 45_000 });
+    // 断开时胶囊不写「只读」，只给「重新连接终端」：真正接回来才算。流断开后页面经中继重新接入、换新会话；
+    // 在这之前点的重连要等它接完再连，点一次就要回来（SIGO-97 B12：以前第一次必然 401、要再点一次）。
+    await reconnect.click();
+    await expect(page.getByRole("status")).toHaveText("只读", { timeout: 30_000 });
     await expect(reconnect).toHaveCount(0);
   } finally {
     await linked?.dispose();

@@ -31,6 +31,7 @@ import {
   terminalLook,
 } from "./terminal-appearance.ts";
 import { Alert, AlertDescription, Separator } from "./ui/index.ts";
+import { useEnvironmentRenewing } from "./use-environment.ts";
 import {
   canWrite,
   dataCommand,
@@ -446,9 +447,19 @@ export function TerminalObserver({
     };
   }, [environmentId, coreId, address, attempt, onConnectionEnd, scrollKey, historyKey]);
 
+  // 环境在重读（终端流断开后经中继重新接入）时，点「重新连接终端」先排队，读完再连：
+  // 否则这次连接还带着已失效的会话，第一次必然打不开（SIGO-97 B12）。
+  const renewing = useEnvironmentRenewing();
+  const [retryQueued, setRetryQueued] = useState(false);
+  if (retryQueued && !renewing) {
+    setRetryQueued(false);
+    setAttempt(attempt + 1);
+  }
+
   function retry() {
     setStatus("connecting");
-    setAttempt((value) => value + 1);
+    if (renewing) setRetryQueued(true);
+    else setAttempt((value) => value + 1);
   }
 
   // 终端配色随外观偏好和主题：只读查看时重连，按新配色重画；正在操作时不重连（会丢控制权），

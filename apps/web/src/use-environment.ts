@@ -1,6 +1,6 @@
 import { trustedDevicesSchema } from "@sigo/access/contract";
 import { terminalDirectorySchema } from "@sigo/terminals/contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
@@ -84,6 +84,14 @@ async function readRemoteEnvironment(view: "terminals" | "devices", signal: Abor
   }
   if (joined) return waitingForApproval(joined);
   return readEnvironment(view, key, signal);
+}
+
+/**
+ * 环境正在重读（含会话失效后经中继重新接入、换新会话）。终端流断开会触发重读；这期间点「重新连接终端」
+ * 发出的请求还带着旧会话，会被拒（401）。重连按钮等它读完再连。
+ */
+export function useEnvironmentRenewing(): boolean {
+  return useIsFetching({ queryKey: ["environment"] }) > 0;
 }
 
 /** 工作台读到的环境状态；「已退出」只由退出操作写入。 */
