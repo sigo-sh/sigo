@@ -13,12 +13,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, test } from "vitest";
+import { afterEach, beforeEach, test, vi } from "vitest";
 
 import { checkProof, runCheck } from "./check.mjs";
 import { dirtyPaths } from "./git.mjs";
 import { Blocked, cleanup, close, evidencePath, land, resolveBranch, start } from "./lifecycle.mjs";
 import { hasState, loadState, saveState } from "./pipeline/state.mjs";
+
+// 每个用例要串行起多次 git 与 CLI 子进程；整仓 pnpm check 在高负载机器上会超过默认 5 秒，放宽到 30 秒。
+vi.setConfig({ testTimeout: 30_000 });
 
 /** 测试不读本机进程表：满负载下 lsof 太慢，残留进程判定由 processes.test 覆盖。 */
 const noProcesses = () => [];
