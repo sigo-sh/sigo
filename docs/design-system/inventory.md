@@ -50,7 +50,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | avatar                 | ui  | stable       | 通用     | Radix                                 | 已迁入（接口）                                                             |
 | badge                  | ui  | stable       | 通用     | CVA                                   | 已迁入                                                                     |
 | breadcrumb             | ui  | stable       | 通用     | Radix Slot                            | 已迁入                                                                     |
-| button                 | ui  | stable       | 通用     | CVA、token 词表                       | 已迁入                                                                     |
+| button                 | ui  | stable       | 通用     | CVA、token 词表                       | 已迁入；SIGO-86 加 web 专用 `accent` 变体                                  |
 | button-group           | ui  | stable       | 通用     | CVA、Slot                             | 已迁入                                                                     |
 | buy-sell-button        | ui  | stable       | 业务     | 涨跌色与交易动作                      | 排除                                                                       |
 | calendar               | ui  | stable       | 通用     | react-day-picker                      | 已迁入                                                                     |
@@ -86,6 +86,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | navigation-menu        | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
 | number-field           | ui  | stable       | 通用     | 数字输入、步进                        | 已迁入；labelTooltip 暂用 title                                            |
 | pagination             | ui  | stable       | 通用     | 导航组合件                            | 已迁入                                                                     |
+| pane-frame             | ui  | stable       | 通用     | `pane-focus-*` 槽                     | 已迁入（SIGO-86）；工作台窗格焦点框                                        |
 | popover                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
 | portal-container       | ui  | stable       | 通用     | 浮层挂载点                            | 已迁入                                                                     |
 | progress               | ui  | stable       | 通用     | Radix                                 | 已迁入（接口，修正 aria-valuenow）                                         |
@@ -97,7 +98,10 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | separator              | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
 | sheet                  | ui  | stable       | 通用     | Radix Dialog                          | 已迁入                                                                     |
 | side-badge             | ui  | business     | 业务     | BUY / SELL / LONG / SHORT             | 排除                                                                       |
-| sidebar                | ui  | stable       | 通用     | 导航组合件                            | 已迁入                                                                     |
+| sidebar                | ui  | stable       | 通用     | 导航组合件                            | 已迁入；SIGO-86 改用 `selected` / `hover` 槽                               |
+| space-tile             | ui  | stable       | 通用     | `tile-1..4` 槽                        | 已迁入（SIGO-86）；工作台侧栏 Spaces                                       |
+| split-sidebar          | ui  | stable       | 通用     | Radix Collapsible                     | 已迁入（SIGO-86）；工作台侧栏 Inbox / Spaces                               |
+| status-badge           | ui  | stable       | 通用     | `status-*` 槽                         | 已迁入（SIGO-86）；侧栏 Inbox 状态图形与分组名                             |
 | skeleton               | ui  | stable       | 通用     | 纯展示                                | 已迁入                                                                     |
 | slider                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
 | sonner                 | ui  | stable       | 通用     | sonner                                | 已迁入                                                                     |
@@ -109,20 +113,21 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | toggle                 | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
 | toggle-group           | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
 | tooltip                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
+| unread-title           | ui  | stable       | 通用     | 纯展示                                | 已迁入（SIGO-86）；侧栏 Inbox 标题                                         |
 
 ### web patterns
 
-| 组件        | 层       | 成熟度 | 归属   | 依赖                   | 结果           |
-| ----------- | -------- | ------ | ------ | ---------------------- | -------------- |
-| data-table  | patterns | stable | 通用   | TanStack Virtual、排序 | 已迁入         |
-| empty-state | patterns | stable | 通用   | 纯展示                 | 已迁入         |
-| filter-bar  | patterns | stable | 通用   | 表单控件               | 已迁入（接口） |
-| list-row    | patterns | stable | 通用   | 纯展示                 | 已迁入         |
-| page-header | patterns | stable | 通用   | 纯展示                 | 已迁入         |
-| panel       | patterns | stable | 通用   | Card                   | 已迁入         |
-| settings    | patterns | stable | 通用   | 表单控件               | 已迁入（接口） |
-| stat-tile   | patterns | stable | 通用   | 纯展示                 | 已迁入（接口） |
-| templates   | patterns | stable | 展示卡 | Storybook 组合示例     | 排除（非组件） |
+| 组件        | 层       | 成熟度 | 归属   | 依赖                   | 结果                                 |
+| ----------- | -------- | ------ | ------ | ---------------------- | ------------------------------------ |
+| data-table  | patterns | stable | 通用   | TanStack Virtual、排序 | 已迁入                               |
+| empty-state | patterns | stable | 通用   | 纯展示                 | 已迁入                               |
+| filter-bar  | patterns | stable | 通用   | 表单控件               | 已迁入（接口）                       |
+| list-row    | patterns | stable | 通用   | 纯展示                 | 已迁入                               |
+| page-header | patterns | stable | 通用   | 纯展示                 | 已迁入                               |
+| panel       | patterns | stable | 通用   | Card                   | 已迁入                               |
+| settings    | patterns | stable | 通用   | 表单控件               | 已迁入（接口）；SIGO-86 加主题单选卡 |
+| stat-tile   | patterns | stable | 通用   | 纯展示                 | 已迁入（接口）                       |
+| templates   | patterns | stable | 展示卡 | Storybook 组合示例     | 排除（非组件）                       |
 
 ### web chart / motion / hooks / lib
 

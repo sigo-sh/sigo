@@ -1,0 +1,61 @@
+import type * as React from "react";
+
+import { cn } from "./lib/utils.ts";
+
+interface PaneFrameProps extends Omit<React.ComponentProps<"section">, "title"> {
+  /** 焦点窗格：描边和标题栏底色走 `pane-focus-*`；非焦点窗格内容暗化。 */
+  focused: boolean;
+  /** 标题栏左侧：终端名等。 */
+  title: React.ReactNode;
+  /** 标题栏右侧动作。 */
+  actions?: React.ReactNode;
+}
+
+/**
+ * 工作台窗格框（Main 画板）：34px 标题栏 + 内容区。焦点窗格内描一圈 `pane-focus-ring`、
+ * 标题栏铺 `pane-focus-head`；其余窗格内容 `opacity .6`，一眼能看出键盘在哪个窗格。
+ */
+function PaneFrame({ focused, title, actions, className, children, ...props }: PaneFrameProps) {
+  return (
+    <section
+      data-slot="pane-frame"
+      data-focused={focused}
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-container bg-card ring-1 ring-inset",
+        focused ? "ring-pane-focus-ring" : "ring-hair",
+        className,
+      )}
+      {...props}
+    >
+      <header
+        data-slot="pane-frame-head"
+        className={cn(
+          "flex min-h-8.5 flex-none flex-wrap items-center gap-2 border-b border-hair py-1 pr-2.5 pl-3.5 text-body",
+          focused && "bg-pane-focus-head",
+        )}
+      >
+        <div
+          className={cn(
+            "min-w-0 flex-1 truncate font-medium",
+            focused ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {title}
+        </div>
+        {actions && <div className="flex max-w-full flex-wrap items-center gap-1">{actions}</div>}
+      </header>
+      <div
+        data-slot="pane-frame-content"
+        className={cn(
+          "min-h-0 flex-1 p-3 transition-opacity",
+          focused ? "opacity-100" : "opacity-60",
+        )}
+      >
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export { PaneFrame };
+export type { PaneFrameProps };

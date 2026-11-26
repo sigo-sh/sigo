@@ -28,4 +28,11 @@ describe("Button", () => {
 
     expect(clicks).toBe(0);
   });
+
+  test("accent 变体走品牌强调色", () => {
+    render(<Button variant="accent">新建终端</Button>);
+    const button = screen.getByRole("button", { name: "新建终端" });
+    expect(button).toHaveClass("bg-accent", "text-accent-foreground");
+    expect(button).toHaveAttribute("data-variant", "accent");
+  });
 });

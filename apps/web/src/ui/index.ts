@@ -259,6 +259,8 @@ export {
   navigationMenuTriggerStyle,
 } from "./navigation-menu.tsx";
 export { NumberField, SuffixDivider } from "./number-field.tsx";
+export { PaneFrame } from "./pane-frame.tsx";
+export type { PaneFrameProps } from "./pane-frame.tsx";
 export type { NumberFieldProps } from "./number-field.tsx";
 export {
   Pagination,
@@ -341,6 +343,12 @@ export {
   useSidebar,
 } from "./sidebar.tsx";
 export { Skeleton } from "./skeleton.tsx";
+export { SpaceTile, spaceTileTone } from "./space-tile.tsx";
+export type { SpaceTileProps, SpaceTileTone } from "./space-tile.tsx";
+export { SplitSidebar } from "./split-sidebar.tsx";
+export type { SplitSidebarProps, SplitSidebarSection } from "./split-sidebar.tsx";
+export { StatusDot, StatusLabel, statusLabel, statusTone } from "./status-badge.tsx";
+export type { Status, StatusDotProps, StatusLabelProps } from "./status-badge.tsx";
 export { Slider } from "./slider.tsx";
 export type { SliderProps } from "./slider.tsx";
 export { toast, Toaster } from "./sonner.tsx";
@@ -366,6 +374,8 @@ export {
   TooltipTrigger,
 } from "./tooltip.tsx";
 export type { TooltipContentProps } from "./tooltip.tsx";
+export { UnreadTitle } from "./unread-title.tsx";
+export type { UnreadTitleProps } from "./unread-title.tsx";
 
 // 模式组件：无领域逻辑的组合件。
 export {
@@ -379,6 +389,8 @@ export {
   ListRowGroup,
   PageHeader,
   Panel,
+  SettingsChoiceCard,
+  SettingsChoiceGroup,
   SettingsGroup,
   SettingsRow,
   SettingsSection,
@@ -399,6 +411,8 @@ export type {
   ListRowProps,
   PageHeaderProps,
   PanelProps,
+  SettingsChoiceCardProps,
+  SettingsChoiceGroupProps,
   SettingsRowProps,
   SettingsSectionProps,
   StatTileProps,

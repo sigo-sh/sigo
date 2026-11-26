@@ -1,7 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { SettingsGroup, SettingsRow, SettingsSection } from "./settings.tsx";
+import {
+  SettingsChoiceCard,
+  SettingsChoiceGroup,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSection,
+} from "./settings.tsx";
 
 describe("Settings 模式", () => {
   it("小节以标题为名成为 region，分组卡与行都在其中", () => {
@@ -75,5 +81,26 @@ describe("Settings 模式", () => {
 
     expect(screen.getByText("wide")).toBeInTheDocument();
     expect(errors).toEqual([]);
+  });
+
+  it("单选卡：选中描 accent 加 accent-dim 光晕，未选描 hair", () => {
+    render(
+      <SettingsChoiceGroup aria-label="主题">
+        <SettingsChoiceCard selected>跟随系统</SettingsChoiceCard>
+        <SettingsChoiceCard selected={false}>深色</SettingsChoiceCard>
+      </SettingsChoiceGroup>,
+    );
+    expect(screen.getByRole("radiogroup", { name: "主题" })).toBeInTheDocument();
+    const on = screen.getByRole("radio", { name: "跟随系统" });
+    const off = screen.getByRole("radio", { name: "深色" });
+    expect(on).toHaveAttribute("aria-checked", "true");
+    expect(off).toHaveAttribute("aria-checked", "false");
+    for (const card of [on, off])
+      expect(card).toHaveClass(
+        "border-hair",
+        "aria-checked:border-accent",
+        "aria-checked:ring-[3px]",
+        "aria-checked:ring-accent-dim",
+      );
   });
 });

@@ -20,7 +20,18 @@ export { PageHeader } from "./page-header.tsx";
 export type { PageHeaderProps } from "./page-header.tsx";
 export { Panel } from "./panel.tsx";
 export type { PanelProps } from "./panel.tsx";
-export { SettingsGroup, SettingsRow, SettingsSection } from "./settings.tsx";
-export type { SettingsRowProps, SettingsSectionProps } from "./settings.tsx";
+export {
+  SettingsChoiceCard,
+  SettingsChoiceGroup,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSection,
+} from "./settings.tsx";
+export type {
+  SettingsChoiceCardProps,
+  SettingsChoiceGroupProps,
+  SettingsRowProps,
+  SettingsSectionProps,
+} from "./settings.tsx";
 export { StatTile, StatTileGroup } from "./stat-tile.tsx";
 export type { StatTileProps } from "./stat-tile.tsx";

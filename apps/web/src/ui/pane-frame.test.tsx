@@ -1,0 +1,45 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, test } from "vitest";
+
+import { PaneFrame } from "./pane-frame.tsx";
+
+function parts() {
+  const frame = document.querySelector('[data-slot="pane-frame"]');
+  const head = document.querySelector('[data-slot="pane-frame-head"]');
+  const content = document.querySelector('[data-slot="pane-frame-content"]');
+  return { frame, head, content };
+}
+
+describe("PaneFrame", () => {
+  test("焦点窗格：焦点描边、淡色标题栏，内容不暗化", () => {
+    render(
+      <PaneFrame focused title="claude" actions={<button type="button">Split right</button>}>
+        终端内容
+      </PaneFrame>,
+    );
+    const { frame, head, content } = parts();
+
+    expect(frame).toHaveClass("ring-1", "ring-inset", "ring-pane-focus-ring");
+    expect(frame).toHaveAttribute("data-focused", "true");
+    expect(head).toHaveClass("bg-pane-focus-head");
+    expect(content).toHaveClass("opacity-100");
+    expect(content).not.toHaveClass("opacity-60");
+    expect(screen.getByText("claude")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Split right" })).toBeInTheDocument();
+  });
+
+  test("非焦点窗格：无焦点描边，内容 opacity-60", () => {
+    render(
+      <PaneFrame focused={false} title="zsh">
+        终端内容
+      </PaneFrame>,
+    );
+    const { frame, head, content } = parts();
+
+    expect(frame).not.toHaveClass("ring-pane-focus-ring");
+    expect(frame).toHaveClass("ring-hair");
+    expect(head).not.toHaveClass("bg-pane-focus-head");
+    expect(content).toHaveClass("opacity-60");
+    expect(content).toHaveTextContent("终端内容");
+  });
+});

@@ -19,6 +19,13 @@ const VARIANT_CLASS = {
   destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
 } satisfies Record<ButtonVariant, string>;
 
+// web 额外的品牌强调按钮（靛蓝实底）。只在 web 壳用，暂不进跨端词表；mobile 需要时再把
+// `accent` 加进 design-tokens 的 BUTTON_VARIANTS。
+const WEB_VARIANT_CLASS = {
+  ...VARIANT_CLASS,
+  accent: "bg-accent text-accent-foreground hover:bg-accent/90",
+};
+
 const SIZE_CLASS = {
   small: "h-6.5 gap-1 px-1.5 py-1 text-label leading-[18px] [&_svg:not([class*='size-'])]:size-4",
   regular: "h-8.5 gap-1 px-2 py-1.5 text-label leading-[18px] [&_svg:not([class*='size-'])]:size-4",
@@ -35,7 +42,7 @@ const buttonVariants = cva(
   "inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
-      variant: VARIANT_CLASS,
+      variant: WEB_VARIANT_CLASS,
       size: SIZE_CLASS,
       iconOnly: { true: "", false: "" },
       radius: {

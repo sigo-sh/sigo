@@ -128,5 +128,60 @@ function SettingsRow({
   );
 }
 
-export { SettingsGroup, SettingsRow, SettingsSection };
-export type { SettingsRowProps, SettingsSectionProps };
+interface SettingsChoiceGroupProps extends React.ComponentProps<"div"> {
+  /** 读屏用的组名，如「主题」。 */
+  "aria-label": string;
+}
+
+/** 单选卡组（DeskAppearance 的主题 / 终端配色）：等宽网格，键盘用 Tab 逐卡、空格选中。 */
+function SettingsChoiceGroup({ className, ...props }: SettingsChoiceGroupProps) {
+  return (
+    <div
+      data-slot="settings-choice-group"
+      role="radiogroup"
+      className={cn("grid auto-cols-fr grid-flow-col gap-3", className)}
+      {...props}
+    />
+  );
+}
+
+interface SettingsChoiceCardProps extends Omit<React.ComponentProps<"button">, "type" | "role"> {
+  selected: boolean;
+  /** 卡片上半部的示意图（装饰，读屏只读卡名）。 */
+  preview?: React.ReactNode;
+}
+
+/** 单选卡：未选描 `hair`，选中描 `accent` 并外扩 3px `accent-dim` 光晕。 */
+function SettingsChoiceCard({
+  selected,
+  preview,
+  className,
+  children,
+  ...props
+}: SettingsChoiceCardProps) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      data-slot="settings-choice-card"
+      className={cn(
+        "flex cursor-pointer flex-col gap-2 rounded-container border border-hair bg-card p-2.5 text-left text-body text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "aria-checked:border-accent aria-checked:ring-[3px] aria-checked:ring-accent-dim",
+        className,
+      )}
+      {...props}
+    >
+      {preview !== undefined && <span aria-hidden="true">{preview}</span>}
+      <span className="font-medium">{children}</span>
+    </button>
+  );
+}
+
+export { SettingsChoiceCard, SettingsChoiceGroup, SettingsGroup, SettingsRow, SettingsSection };
+export type {
+  SettingsChoiceCardProps,
+  SettingsChoiceGroupProps,
+  SettingsRowProps,
+  SettingsSectionProps,
+};
