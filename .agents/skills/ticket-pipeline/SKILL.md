@@ -37,7 +37,7 @@ $T pipeline plan <PARENT>
 - **线**（`line=`）：默认全部 `main`，在同一个实现 worktree 里串行。只有同 stage、改动文件不相交的票才另开一条线并行；会动根 `package.json`、`pnpm-lock.yaml`、`tooling/typescript-config`、`.oxlintrc.json` 或同一个 context 的票必须同线。拿不准就同线。
 - **模型**（`model=`）：按 [models.md](references/models.md)。
 
-流水线外的票（人工 QA 等）记 `status=skip note=<原因>`；缺 `ready-for-agent` 的先用 `triage-batch` 分诊。
+流水线外的票（人工 QA 等）记 `status=skip note=<原因>`，然后重跑一次 `$T pipeline plan <PARENT>`：skip 的票不再挡后续阶段，但票面显式「阻塞于」它的票仍等待。缺 `ready-for-agent` 的先用 `triage-batch` 分诊。
 
 **完成**：每张非 done 票都有线和模型；跳过的有原因。
 
@@ -49,18 +49,23 @@ $T pipeline plan <PARENT>
 
 ## 3. 派会话
 
-在 Claude 桌面按 [desktop.md](references/desktop.md) 做：**在用户确认的同一轮**，给每张 pending 票和统一 review 的修复轮各预开一个会话。每条线的第一张直接开工，其余排队等放行。开完 `$T pipeline set <PARENT> <ID> session=<会话名>`，开工的那张再加 `status=running`。
+按运行环境二选一：
 
-**完成**：每张 pending 票都有会话，首张已开工。
+- 有 `start_session`（Claude 桌面）：按 [desktop.md](references/desktop.md)，**在用户确认的同一轮**给每张 pending 票和统一 review 的修复轮各预开一个会话，每条线的第一张直接开工，其余排队等放行。
+- 没有（Claude Code CLI 等终端）：按 [hc.md](references/hc.md)，每条线只开第一张，后面的在上一张放行时再开。
+
+开完 `$T pipeline set <PARENT> <ID> session=<会话名>`，开工的那张再加 `status=running`。
+
+**完成**：每条线的首张已开工并有会话名；桌面另要求每张 pending 票都已预开。
 
 ## 4. 逐张收
 
-子会话停下时，app 会叫醒编排者。每张票一个循环：
+子会话停下时编排者被叫醒（桌面由 app 叫醒，hc 由后台的 `hc wait` 返回）。下文的「发给会话」在桌面是 `SendMessage`，在 hc 是 `hc send <会话名>`。每张票一个循环：
 
-1. **读汇报**：子会话的最后一条消息（提交、`pnpm check`、偏差、过渡物、未验证）。子会话提问就按最佳实践作答（`SendMessage`），属于暂停条件的转给用户。
-2. **核对**：`$T audit <ID>`（子会话的 `close` 已跑过一次，这里是编排者自己复核）。有 ✗ → 把输出里的「补发」原样 `SendMessage` 给该会话，等它再停下，回到 1。全 ✓ → 下一步；⚠ in_review 记进人工验收清单（还要验什么、为什么 agent 验不了）。
+1. **读汇报**：子会话的最后一条消息（提交、`pnpm check`、偏差、过渡物、未验证）。子会话提问就按最佳实践作答并发给会话，属于暂停条件的转给用户。
+2. **核对**：`$T audit <ID>`（子会话的 `close` 已跑过一次，这里是编排者自己复核）。有 ✗ → 把输出里的「补发」原样发给该会话，等它再停下，回到 1。全 ✓ → 下一步；⚠ in_review 记进人工验收清单（还要验什么、为什么 agent 验不了）。
 3. **交接**：audit 打出的偏差和过渡物逐条判断归属。影响后续子票的写到那张票的评论里：「上游 <ID>（<sha>）遗留：…」或「上游 <ID>（<sha>）过渡物：…，由本票删除」。只影响用户决策的记进待拍板清单。轮到接收过渡物的票收尾时，确认过渡物确实已删除。
-4. **放行**：`$T pipeline show <PARENT>` 确认该票已被 `close` 记为 done / review（没有就 `$T pipeline set <PARENT> <ID> status=done commit=<sha>` 补上）。随后 `SendMessage` 给同一条线的下一张：「<ID> 已放行，现在开工」。排队循环可能已经丢了，叫醒不能省。
+4. **放行**：`$T pipeline show <PARENT>` 确认该票已被 `close` 记为 done / review（没有就 `$T pipeline set <PARENT> <ID> status=done commit=<sha>` 补上）。随后叫醒同一条线的下一张：桌面发「<ID> 已放行，现在开工」，排队循环可能已经丢了，叫醒不能省；hc 此时才按 hc.md 开下一张的会话。
 5. `$T pipeline next <PARENT>` 看还有什么可开、什么在等。
 
 升级、卡住、会话失联的处理见 [models.md](references/models.md)「升级」和 [failure-modes.md](references/failure-modes.md)。
@@ -69,7 +74,7 @@ $T pipeline plan <PARENT>
 
 ## 5. 统一 review
 
-对 `<base>..HEAD` 跑 `code-review` skill（base 是 `show` 第二行）。结论写成 `.scratch/ticket-pipeline/<PARENT>/review.md`：每条发现标「要修」或「不修：<理由>」。写完文件即放行修复会话，再补一条 `SendMessage` 叫醒；它停下后确认修复提交标题带 `(<PARENT>)`（`git log --oneline <base>..HEAD`）且 `git status --short` 为空。
+对 `<base>..HEAD` 跑 `code-review` skill（base 是 `show` 第二行）。结论写成 `.scratch/ticket-pipeline/<PARENT>/review.md`：每条发现标「要修」或「不修：<理由>」。写完文件即放行修复会话（桌面补一条消息叫醒，hc 此时开修复会话）；它停下后确认修复提交标题带 `(<PARENT>)`（`git log --oneline <base>..HEAD`）且 `git status --short` 为空。
 
 **完成**：每条发现要么已修，要么写明不修的理由。
 

@@ -38,7 +38,8 @@ multica issue comment list <ID> --output json --compact
 
 按 AGENTS.md、GLOSSARY.md 和领域模型实现，只改本票范围。先跑最小可观察命令（定向测试、单包 `types:check`、`oxlint <文件>`）。
 
-- **实测**：改了用户可见行为或终端协议，按 `web` / `mobile` / `desktop` skill 实测，用隔离 core，只清理本次启动的资源。
+- **实测**：改了用户可见行为或终端协议，按 `web` / `mobile` / `desktop` skill 实测，用隔离 core（临时 HOME/XDG、显式 `HC_SOCKET`），只清理本次启动的资源。会话由 hc 启动时，环境里的 `HC_SOCKET` 指向大佬日常在用的 core：起隔离 core 前覆盖它，不对它的终端做任何操作。
+- **独自实现**：不开子代理或 hc 子终端来写代码。
 - **设备锁**：模拟器、Electron 在一台机器上只有一份。占用前 `until mkdir "$(git rev-parse --git-common-dir)/ticket-pipeline/device.lock" 2>/dev/null; do sleep 20; done`，用完 `rmdir` 同一路径；能靠读代码和自动化测试定论的不占设备。
 - **过渡物**：为衔接后续子票临时加的东西（兼容 hook、规则覆盖、临时依赖），写清由哪张同父票的后续子票删除。找不到合适的票，或本票没有父票，就当场去掉。
 
@@ -70,7 +71,9 @@ $T close <ID> --in-review        # 有 [ ] 项要人验（真机、图形会话�
 $T close <ID> --blocked <原因>   # 依赖或外部条件卡住；不要求提交和 check
 ```
 
-`close` 先核：工作区干净、有本票提交、HEAD 代码树有绿的 check 记录、证据格式合法且逐条对上票面原文、过渡物指向同父票子票。核过后按证据回写验收框，发证据评论，推状态，属于流水线时把本票在状态文件里记为放行，最后跑只读复核。有 ✗ 就按提示改，再跑一次 `close`。
+停下前先停掉本会话启动的后台 shell、Metro、Companion、Electron 和隔离 core：它们会让会话一直显示 working，编排者收不到停下信号。
+
+`close` 先核：工作区干净、本 worktree 没有残留后台进程、有本票提交、HEAD 代码树有绿的 check 记录、证据格式合法且逐条对上票面原文、过渡物指向同父票子票。核过后按证据回写验收框，发证据评论，推状态，属于流水线时把本票在状态文件里记为放行，最后跑只读复核。有 ✗ 就按提示改，再跑一次 `close`。
 
 **完成**：`close` 退出 0，复核全 ✓（⚠ 只是提醒）。
 
