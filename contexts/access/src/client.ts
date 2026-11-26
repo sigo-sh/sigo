@@ -1,14 +1,35 @@
 import {
   challengeResponseSchema,
   environmentKeyFingerprint,
-  formatVerificationCode,
-  grantCommitmentMessage,
   proofMessage,
-  verificationCodeMessage,
   type AddDeviceCode,
   type DeviceLabel,
   type DeviceProof,
 } from "./contract.ts";
+
+export {
+  commitGrant,
+  deviceVerificationCode,
+  type GrantHandshake,
+  type Sha256,
+} from "./client/grant.ts";
+export {
+  AccessRefused,
+  ApprovalPending,
+  EnvironmentError,
+  expectOk,
+  joinEnvironment,
+  proveDevice,
+  readJson,
+  type AccessRefusal,
+  type DeviceSigner,
+  type EnvironmentPost,
+  type EnvironmentReply,
+  type GrantIssuer,
+  type GrantRefusalCheck,
+  type JoinOptions,
+  type WaitingApproval,
+} from "./client/join.ts";
 
 // 扫码设备一侧的「添加设备」流程（React-free，手机与 Seam 2 测试共用）：
 // 一次性登录交接换账号会话 → 读账号服务给的环境公钥并与二维码里的指纹核对 → 只有一致才用这把公钥
@@ -58,42 +79,6 @@ function base64url(bytes: Uint8Array) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-
-/** 平台的 SHA-256：Web 用 `crypto.subtle`，手机用 noble。 */
-export type Sha256 = (bytes: Uint8Array) => Uint8Array | Promise<Uint8Array>;
-
-/** 设备一侧的 grant 握手：随机数在兑换时揭示，承诺随 `grant` 挑战请求交给环境。 */
-export interface GrantHandshake {
-  nonce: string;
-  commitment: string;
-}
-
-/**
- * 设备锁定环境公钥（pin）之后、取 grant 挑战之前调用：生成 32 字节随机数并算出承诺。
- * 每次 grant 都要新生成，不要复用。
- */
-export async function commitGrant(
-  key: DeviceProof["key"],
-  sha256: Sha256,
-): Promise<GrantHandshake> {
-  const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const digest = await sha256(new TextEncoder().encode(grantCommitmentMessage(key, nonce)));
-  return { nonce, commitment: base64url(digest) };
-}
-
-/**
- * 设备一侧的核对码：账号给出的环境公钥（隧道 pin）、本设备公钥、它签过的 grant 挑战和自己揭示的随机数。
- * 绝不采用环境回的码：中间人换了 pin，两侧的码就对不上。
- */
-export async function deviceVerificationCode(
-  pin: string,
-  proof: Pick<DeviceProof, "key" | "challenge">,
-  nonce: string,
-  sha256: Sha256,
-): Promise<string> {
-  const message = verificationCodeMessage(pin, proof.key, proof.challenge, nonce);
-  return formatVerificationCode(await sha256(new TextEncoder().encode(message)));
 }
 
 function errorCode(body: unknown) {

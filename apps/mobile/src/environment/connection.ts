@@ -1,41 +1,17 @@
-import type { DeviceKey } from "@sigo/relay/contract";
+import type { DeviceSigner, EnvironmentPost } from "@sigo/access/client";
 
 // 手机到环境的连接：经中继打开账号下的电脑（端到端加密隧道）。
 // 上层的环境 API（证明、观察、接管）只认这个接口，不关心字节走哪条路。
+// 回复、错误与签名钥的形状和桌面主进程共用（@sigo/access/client）。
 
-/** 环境以非 2xx 回复；code 是响应体里的稳定错误码（没有时为 undefined）。 */
-export class EnvironmentError extends Error {
-  override name = "EnvironmentError";
-  readonly status: number;
-  readonly code: string | undefined;
-
-  constructor(status: number, code?: string) {
-    super(`Environment returned HTTP ${status}`);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-export interface EnvironmentReply {
-  status: number;
-  /** 逐块读响应体；读完或提前结束都会释放连接。 */
-  chunks(): AsyncGenerator<Uint8Array, void, undefined>;
-  /** 不读响应体时释放连接。 */
-  discard(): Promise<void>;
-}
-
-/** 环境的 `POST /api/*`：不因状态码抛错，由调用方判断。 */
-export type EnvironmentPost = (
-  path: string,
-  body: object,
-  signal: AbortSignal,
-) => Promise<EnvironmentReply>;
-
-/** 本设备的签名钥：公钥以 JWK 出示，签名为 P-256 ECDSA（SHA-256，P1363），在硬件里完成。 */
-export interface DeviceSigner {
-  key: DeviceKey;
-  sign(message: Uint8Array): Promise<Uint8Array>;
-}
+export {
+  EnvironmentError,
+  expectOk,
+  readJson,
+  type DeviceSigner,
+  type EnvironmentPost,
+  type EnvironmentReply,
+} from "@sigo/access/client";
 
 export interface EnvironmentConnection {
   /** 连接身份：服务与环境 id；用于设备钥的存储键。 */
@@ -48,36 +24,4 @@ export interface EnvironmentConnection {
    * 无法接入时抛 EnvironmentError(401) 或 AccessRefused。
    */
   join(signal: AbortSignal): Promise<void>;
-}
-
-/** 读完响应体并按 JSON 解析（只给小响应用；终端流走 chunks）。 */
-export async function readJson(reply: EnvironmentReply): Promise<unknown> {
-  const parts: Uint8Array[] = [];
-  let length = 0;
-  for await (const chunk of reply.chunks()) {
-    parts.push(chunk);
-    length += chunk.byteLength;
-  }
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const part of parts) {
-    bytes.set(part, offset);
-    offset += part.byteLength;
-  }
-  const text = new TextDecoder().decode(bytes);
-  return text ? (JSON.parse(text) as unknown) : undefined;
-}
-
-/** 非 2xx 时读出错误码并抛 EnvironmentError；2xx 原样返回。 */
-export async function expectOk(reply: EnvironmentReply): Promise<EnvironmentReply> {
-  if (reply.status >= 200 && reply.status < 300) return reply;
-  let code: string | undefined;
-  try {
-    const body = await readJson(reply);
-    if (typeof body === "object" && body && "error" in body && typeof body.error === "string")
-      code = body.error;
-  } catch {
-    // 错误体不是 JSON：只按状态码处理。
-  }
-  throw new EnvironmentError(reply.status, code);
 }
