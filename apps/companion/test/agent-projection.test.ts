@@ -20,7 +20,7 @@ interface FakeTerminal {
   title: string;
   state: "live" | "finished";
   reported: boolean;
-  status: { state: string; kind?: string; msg?: string } | null;
+  status: { state: string; app?: string; kind?: string; msg?: string } | null;
   created_ms: number;
   status_ms: number | null;
   turn: number;
@@ -151,7 +151,7 @@ test("快照加增量：未上报终端只进降级列表，上报后按分组�
     ],
   });
   await expect.poll(() => core.subscribers.size).toBe(1);
-  core.report("t2", { state: "blocked", kind: "question", msg: "继续吗？" }, 5000);
+  core.report("t2", { state: "blocked", app: "codex", kind: "question", msg: "继续吗？" }, 5000);
   await expect
     .poll(async () => (await inbox())?.entries)
     .toEqual([
@@ -160,6 +160,7 @@ test("快照加增量：未上报终端只进降级列表，上报后按分组�
         group: "attention",
         state: "blocked",
         title: "agent",
+        agent: "codex",
         kind: "question",
         message: "继续吗？",
         progress: null,
