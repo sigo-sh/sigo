@@ -4,7 +4,7 @@ import { Button } from "../ui/index.ts";
 
 /**
  * 连不上的电脑（IOSStateOffline）：Inbox 顶部一张卡片，空心圆点 + 「某电脑 连不上」+ 原因，右侧「重试」。
- * 卡片底色是 card-plain（白底页面上的灰卡，深色是 #1C1C1E 档），圆点用空闲色描边。
+ * 卡片底色是 card-plain token（浅色是白底页面上的灰卡，深色取它的 dark mode 档），圆点用 status-idle 描边。
  */
 export function ComputerUnreachable({
   name,
