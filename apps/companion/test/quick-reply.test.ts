@@ -303,3 +303,24 @@ test("桌面一侧收到设备接管：查看者看到设备名；设备放下�
   expect(before).toMatchObject({ owner: "other", holder: COMPUTER });
   viewer.stop();
 });
+
+test("没有查看流时持有者变化也告知：这台电脑接回后，同一台设备再次快速回复仍告知桌面", async () => {
+  const { context, request } = await start();
+  const announced: unknown[] = [];
+  const control = new TerminalControl(context.coreSessions, "env-1", {
+    onDeviceControl: (target, holder) => announced.push({ target, holder }),
+  });
+  const target = { coreId: "core-1", address: "t7" };
+  await control.reply(request.reference, PHONE, { kind: "key", key: "1" }, signal());
+  control.setComputerControl(request.reference, true);
+  await control.reply(request.reference, PHONE, { kind: "key", key: "2" }, signal());
+  expect(announced).toEqual([
+    { target, holder: PHONE },
+    { target, holder: null },
+    { target, holder: PHONE },
+  ]);
+  // 设备放下（经 #remote 记下的持有被清掉）同样告知，之后这台电脑放下不再重复告知。
+  control.setDeviceControl(request.reference, null);
+  control.setComputerControl(request.reference, false);
+  expect(announced.slice(3)).toEqual([{ target, holder: null }]);
+});

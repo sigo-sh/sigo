@@ -295,7 +295,8 @@ export class TerminalControl {
       this.#record(key, { holder: COMPUTER, at: Date.now(), input: null });
     } else this.#remote.delete(key);
     const group = this.#terminals.get(key);
-    if (!group) return;
+    // 没有查看流时也要告知：否则 #announced 停在旧设备，同一台设备再次快速回复时会被当成没变。
+    if (!group) return this.#announce(key, target);
     if (held && group.lease) return this.#release(group, group.lease);
     if (group.lease?.active) return;
     group.generation = randomUUID();
@@ -317,7 +318,7 @@ export class TerminalControl {
       this.#remote.delete(key);
     }
     const group = this.#terminals.get(key);
-    if (!group) return;
+    if (!group) return this.#announce(key, target);
     if (holder && group.lease) return this.#release(group, group.lease);
     if (group.lease?.active) return;
     group.generation = randomUUID();
