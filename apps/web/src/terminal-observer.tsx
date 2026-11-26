@@ -10,6 +10,7 @@ import { HTTPError } from "ky";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { readAppearance, resolvedTheme, useAppearance, useResolvedTheme } from "./appearance.ts";
+import { useCoreLink } from "./core-link.ts";
 import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
@@ -147,6 +148,8 @@ export function TerminalObserver({
   const [operationError, setOperationError] = useState("");
   // 接力：单个终端页打开即聚焦，布局里的窗格获得焦点时聚焦。
   const focusHandlers = useDesktopFocus(reference, !viewportKey);
+  // 本机 core 断开：保留最后一帧（由工作台调暗），不显示本窗格的断线提示。恢复后由上层换 key 重新挂载、重连终端流。
+  const coreLink = useCoreLink();
 
   function syncControl(viewer: ViewerConnection) {
     const writable = canWrite(viewer);
@@ -454,17 +457,17 @@ export function TerminalObserver({
           {chrome.grid}
         </div>
       )}
-      {status === "unavailable" && (
+      {status === "unavailable" && !coreLink.lost && (
         <Alert variant="destructive">
           <AlertDescription>终端链接已失效。</AlertDescription>
         </Alert>
       )}
-      {status === "closed" && (
+      {status === "closed" && !coreLink.lost && (
         <Alert variant="destructive">
           <AlertDescription>终端连接已断开。</AlertDescription>
         </Alert>
       )}
-      {status === "error" && (
+      {status === "error" && !coreLink.lost && (
         <Alert variant="destructive">
           <AlertDescription>打不开这个终端，确认电脑在线后重试。</AlertDescription>
         </Alert>

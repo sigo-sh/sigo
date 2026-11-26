@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { _electron, expect, test, type Locator } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
+import { skipOnboarding } from "./desktop-fixture.ts";
 
 // F5a（SIGO-107）：桌面主进程按终端 cwd 推出 Space 所在仓库，Space 行显示分支、「N 个 worktree」和 ↓N。
 // 期望值来自独立来源：测试自己用 git 造仓库、工作树和上游提交，直接写 core 的布局文档，不经 UI。
@@ -128,6 +129,10 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
       space("sp-sigo", "sigo", inRepo),
       space("sp-misc", "misc", inPlain),
     ]);
+
+    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
+
+    skipOnboarding(root);
 
     app = await _electron.launch({
       executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {

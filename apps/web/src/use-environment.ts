@@ -18,6 +18,8 @@ import {
 
 /** 等待批准时多久查一次状态：批准后新设备要「自动打开」。 */
 const APPROVAL_POLL_MS = 2_000;
+/** 桌面多久读一次本机 core 目录：没开窗格时也要及时发现 core 断开。断开后的重读由退避重连负责。 */
+const DESKTOP_DIRECTORY_POLL_MS = 5_000;
 
 async function readEnvironment(
   view: "terminals" | "devices",
@@ -100,8 +102,14 @@ export function useEnvironment(view: "terminals" | "devices") {
     queryKey,
     retry: false,
     // 参数显式标注：否则 data 的类型要从 queryFn 推断，与本回调循环引用。
-    refetchInterval: ({ state }: { state: { data?: { kind: string } | undefined } }) =>
-      state.data?.kind === "approval" ? APPROVAL_POLL_MS : false,
+    refetchInterval: ({
+      state,
+    }: {
+      state: { data?: { kind: string } | undefined; status: string };
+    }) => {
+      if (desktopWorkbench) return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
+      return state.data?.kind === "approval" ? APPROVAL_POLL_MS : false;
+    },
     queryFn: async ({ signal }): Promise<EnvironmentState> => {
       if (desktopWorkbench)
         return {

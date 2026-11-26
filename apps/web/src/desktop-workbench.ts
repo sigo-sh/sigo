@@ -35,7 +35,14 @@ interface DesktopWorkbench {
   /** 托管状态变化时回调；返回取消订阅。 */
   onCompanionChange(listener: () => void): () => void;
   /** core 选择：当前来源与本机候选；保存选择后主进程重新载入工作台。 */
-  core: { state(): Promise<unknown>; select(socket: string): Promise<unknown> };
+  core: {
+    state(): Promise<unknown>;
+    select(socket: string): Promise<unknown>;
+    /** 连接日志：工作台读本机 core 的成败记录。 */
+    log(): Promise<unknown>;
+  };
+  /** 首次启动引导：是否还要显示；走完后记下，之后的启动直接进工作台。 */
+  onboarding: { state(): Promise<unknown>; complete(): Promise<unknown> };
   /** 接力：报告最后聚焦的终端（core + 地址，没有为 null）。 */
   reportFocus(terminal: { coreId: string; address: string } | null): Promise<void>;
   /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
@@ -127,3 +134,16 @@ export const coreSelectOutcomeSchema = z.enum(["selected", "explicit", "not_foun
 
 /** 开机启动开关的当前值（以系统登录项为准）。 */
 export const desktopLoginItemSchema = z.object({ openAtLogin: z.boolean() });
+
+/** 连接日志：工作台读本机 core 的成败（连上、连不上、改选），按时间先后。 */
+export const coreLogSchema = z.array(
+  z.object({
+    at: z.number().int(),
+    kind: z.enum(["connected", "unreachable", "selected"]),
+    detail: z.string(),
+  }),
+);
+export type CoreLogEntry = z.infer<typeof coreLogSchema>[number];
+
+/** 首次启动引导是否还没走完。 */
+export const desktopOnboardingSchema = z.object({ pending: z.boolean() });

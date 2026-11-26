@@ -35,6 +35,12 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("core-state"),
     select: (socket: string): Promise<unknown> =>
       electron.ipcRenderer.invoke("core-select", socket),
+    log: (): Promise<unknown> => electron.ipcRenderer.invoke("core-log"),
+  },
+  // 首次启动引导：是否还要显示，以及走完后记下。
+  onboarding: {
+    state: (): Promise<unknown> => electron.ipcRenderer.invoke("onboarding-state"),
+    complete: (): Promise<unknown> => electron.ipcRenderer.invoke("onboarding-complete"),
   },
   // 接力：报告最后聚焦的终端（core + 地址，没有为 null），主进程转给本机 Companion。
   reportFocus: (terminal: { coreId: string; address: string } | null): Promise<void> =>

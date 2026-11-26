@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
 
+import { skipOnboarding } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // SIGO-74：Main 画板的侧栏 Inbox。真实隔离 core 里的探针按 stdin 指令上报 OSC 7501，
@@ -394,6 +395,8 @@ test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理
     started = true;
     const ask = probe("desk-ask");
     const busy = probe("desk-busy");
+    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
+    skipOnboarding(root);
     app = await _electron.launch({
       executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
         cwd: desktop,

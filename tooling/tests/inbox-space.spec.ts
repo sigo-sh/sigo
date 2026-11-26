@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { _electron, expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
+import { skipOnboarding } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // F4（SIGO-102）：Inbox 行副标题显示终端所属的 Space 名；终端不在任何窗格里时退回 cwd 的目录名。
@@ -168,6 +169,8 @@ test("桌面：Inbox 行副标题显示 Space 名，不在窗格时退回目录�
   try {
     const address = start();
     started = true;
+    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
+    skipOnboarding(root);
     app = await _electron.launch({
       executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
         cwd: new URL("../../apps/desktop/", import.meta.url).pathname,

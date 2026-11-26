@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { _electron, expect, test } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
+import { skipOnboarding } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
@@ -78,6 +79,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       "/bin/sleep",
       "120",
     );
+    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
+    skipOnboarding(root);
     const launch = () =>
       _electron.launch({
         executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
@@ -112,6 +115,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "companion",
         "onCompanionChange",
         "core",
+        "onboarding",
         "reportFocus",
         "addPhone",
         "loginItem",

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { _electron, expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
+import { skipOnboarding } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
@@ -241,6 +242,8 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板",
     started = true;
     report(agent, "b");
     await writeSpaces(socket, [space("sp-palette", "Palette Space", shell)]);
+    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
+    skipOnboarding(root);
     app = await _electron.launch({
       executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
         cwd: desktopDir,

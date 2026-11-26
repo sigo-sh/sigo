@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,8 +14,26 @@ import type { TestService } from "../../apps/relay/test/service.ts";
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const trayProbe = fileURLToPath(new URL("./desktop-tray-probe.cjs", import.meta.url));
 
-/** 用隔离目录启动桌面；`root` 下放 Electron 配置与环境状态目录（`state`）。`args` 追加到启动参数。 */
-export async function launchDesktop(root: string, service: URL, args: readonly string[] = []) {
+/**
+ * 记下首次启动引导已走完（`root/desktop` 是桌面的 userData）：只验工作台的用例直接进工作台。
+ * 引导本身由 desktop-core-lost.spec 从空目录验。
+ */
+export function skipOnboarding(root: string) {
+  mkdirSync(join(root, "desktop"), { recursive: true });
+  writeFileSync(join(root, "desktop", "onboarding.json"), JSON.stringify({ completedAt: 0 }));
+}
+
+/**
+ * 用隔离目录启动桌面；`root` 下放 Electron 配置（`desktop`）与环境状态目录（`state`）。`args` 追加到启动参数。
+ * 默认跳过首次启动引导；`firstLaunch` 为 true 时按 userData 里的实际状态来。
+ */
+export async function launchDesktop(
+  root: string,
+  service: URL,
+  args: readonly string[] = [],
+  { firstLaunch = false }: { firstLaunch?: boolean } = {},
+) {
+  if (!firstLaunch) skipOnboarding(root);
   const app = await _electron.launch({
     executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
       cwd: desktop,

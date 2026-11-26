@@ -301,7 +301,9 @@ aside[data-layout="settings"][data-platform="web"] {
 main[data-layout="settings"][data-platform="web"] {
   padding-top: 24px;
 }
-main[data-layout="settings"] h2 {
+/* 首次启动引导（DeskCoreMissing）的步骤标题与设置页同字号：两步标题一致。 */
+main[data-layout="settings"] h2,
+main[data-layout="welcome"] h2 {
   margin: 0;
   font-size: 13px;
   line-height: 18px;
@@ -373,6 +375,20 @@ aside[data-layout="settings"] a {
   display: flex;
   flex-direction: column;
   overflow: auto;
+}
+/* DeskStateCoreLost：本机 core 断开时，横幅在窗格区顶部、说明行在底部，中间的最后一帧调暗去色、不接受指针。
+   标签栏同样调暗（侧栏收起时的展开按钮除外）；侧栏和底栏照常可用。 */
+.core-lost-footer {
+  order: 1;
+  margin-top: auto;
+}
+.workbench-shell[data-core="lost"] {
+  & :is(.workspace-tree, .workbench > .terminal-view, .workbench-tabs > :not(button)) {
+    opacity: 0.45;
+    filter: saturate(0);
+    pointer-events: none;
+    user-select: none;
+  }
 }
 .workbench-status {
   grid-area: status;

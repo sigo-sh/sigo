@@ -3,6 +3,7 @@ import type { InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { useCoreLink } from "./core-link.ts";
 import { useInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
@@ -105,6 +106,8 @@ function CoreWorkspace({
 }) {
   const { layout, edit } = useLayout(environmentId, core.coreId);
   const { inbox } = useInbox();
+  // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
+  const coreLink = useCoreLink();
   // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。
   const [selection, select] = useState<{ spaceId: string; tabId?: string }>({ spaceId: "" });
   const [expandedPane, expand] = useState<string>();
@@ -244,7 +247,7 @@ function CoreWorkspace({
           正在读取布局…
         </p>
       )}
-      {layout.isError && (
+      {layout.isError && !coreLink.lost && (
         <Alert variant="destructive">
           <AlertDescription>读不到布局，正在重试…</AlertDescription>
         </Alert>
@@ -282,7 +285,8 @@ function CoreWorkspace({
               const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
               return (
                 <WorkspacePane
-                  key={viewportKey}
+                  // 本机 core 断开后恢复：换 key 重新挂载，窗格重新连上终端流。
+                  key={`${viewportKey}:${coreLink.recoveries}`}
                   viewportKey={viewportKey}
                   node={node}
                   reference={{ environmentId, coreId: core.coreId, address: address ?? "" }}

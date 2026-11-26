@@ -4,10 +4,12 @@ import { useEffect } from "react";
 import {
   addPhoneCodeSchema,
   addPhoneStatusSchema,
+  coreLogSchema,
   coreSelectOutcomeSchema,
   desktopAccountSchema,
   desktopCoreSchema,
   desktopEnvironmentsSchema,
+  desktopOnboardingSchema,
   desktopWorkbench,
   deviceActionResultSchema,
   localDevicesSchema,
@@ -204,5 +206,57 @@ export function useSelectCore() {
   return useMutation({
     mutationFn: selectCore,
     onSettled: () => queryClient.invalidateQueries({ queryKey: coreKey }),
+  });
+}
+
+async function readCoreLog() {
+  const log = coreLogSchema.safeParse(await desktopWorkbench?.core.log());
+  if (!log.success) throw new Error("Invalid core log.");
+  return log.data;
+}
+
+/** 连接日志：对话框打开时读，开着时每秒重读，跟上自动重连的结果。 */
+export function useCoreLog(open: boolean) {
+  return useQuery({
+    queryKey: [...coreKey, "log"],
+    queryFn: readCoreLog,
+    enabled: open && Boolean(desktopWorkbench),
+    retry: false,
+    gcTime: 0,
+    refetchInterval: 1_000,
+  });
+}
+
+const onboardingKey = ["desktop-onboarding"] as const;
+
+async function readOnboarding() {
+  const state = desktopOnboardingSchema.safeParse(await desktopWorkbench?.onboarding.state());
+  if (!state.success) throw new Error("Invalid onboarding state.");
+  return state.data;
+}
+
+/** 首次启动引导还要不要显示。 */
+export function useOnboarding() {
+  return useQuery({
+    queryKey: onboardingKey,
+    queryFn: readOnboarding,
+    enabled: Boolean(desktopWorkbench),
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+/** 走完首次启动引导：主进程记下后进工作台。 */
+export function useCompleteOnboarding() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const state = desktopOnboardingSchema.safeParse(
+        await desktopWorkbench?.onboarding.complete(),
+      );
+      if (!state.success) throw new Error("Invalid onboarding state.");
+      return state.data;
+    },
+    onSuccess: (state) => queryClient.setQueryData(onboardingKey, state),
   });
 }

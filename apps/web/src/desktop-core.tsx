@@ -14,11 +14,11 @@ import {
 } from "./ui/index.ts";
 import { useDesktopCore, useSelectCore } from "./use-desktop.ts";
 
-// 桌面 core 选择：DeskCoreMissing 画板第 1 步（「已连上本机 herdr-core」与「更改」）和
-// DeskStateCoreLost 画板（「连不上本机 core」与「换一个 socket」）。候选来自主进程的本机扫描，
+// 桌面 core 选择：DeskCoreMissing 画板第 1 步（「已连上本机 herdr-core」与「更改」，首次启动引导和
+// 设置页「通用」共用）和 DeskStateCoreLost 画板的「换一个 socket」（见 desktop-core-lost.tsx）。候选来自主进程的本机扫描，
 // 选中后主进程保存选择、通知托管的 Companion 改用新 core（不重启进程），并重新载入工作台。
 
-function sourceSockets(core: DesktopCore) {
+export function sourceSockets(core: DesktopCore) {
   return core.current.source.sockets;
 }
 
@@ -28,7 +28,7 @@ function candidateDetail(candidate: DesktopCoreCandidate | undefined) {
 }
 
 /** 「选择 core」对话框：列出本机扫描到的 core，选一个保存。 */
-function CorePicker({
+export function CorePicker({
   core,
   open,
   onOpenChange,
@@ -142,52 +142,6 @@ export function DesktopCoreCard() {
         )}
       </div>
       {!explicit && <CorePicker core={core} open={picking} onOpenChange={setPicking} />}
-    </section>
-  );
-}
-
-/** 「连不上 core」：当前来源没有响应时的提示、立即重连与换一个 socket。 */
-export function DesktopCoreLost({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
-  const query = useDesktopCore();
-  const core = query.data;
-  const [picking, setPicking] = useState(false);
-  const sockets = core ? sourceSockets(core) : [];
-  const explicit = core?.current.source.kind === "explicit";
-  let detail = "本机没有找到 herdr-core。先在终端里运行 hc server start。";
-  if (sockets.length) detail = `${sockets.join("、")} 没有响应。`;
-  if (explicit) detail += "core 由 HC_SOCKET 指定，改选前先去掉这个环境变量。";
-  return (
-    <section aria-label="连不上本机 core" className="flex flex-col gap-3 text-body">
-      <div
-        role="alert"
-        className="flex flex-wrap items-center gap-3.5 rounded-container border border-hair bg-status-attention-dim px-4.5 py-3.5"
-      >
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="font-semibold">连不上本机 core</span>
-          <span className="text-body-sm break-all text-muted-foreground">{detail}</span>
-        </span>
-        <Button
-          type="button"
-          size="small"
-          variant="primary"
-          disabled={retrying}
-          onClick={() => {
-            onRetry();
-            void query.refetch();
-          }}
-        >
-          立即重连
-        </Button>
-        {core && !explicit && (
-          <Button type="button" size="small" variant="outline" onClick={() => setPicking(true)}>
-            换一个 socket
-          </Button>
-        )}
-      </div>
-      <p className="m-0 text-body-sm text-muted-foreground">
-        终端跑在 core 里。如果 core 进程本身停了，先在终端里用 <code>hc ls</code> 确认终端是否还在。
-      </p>
-      {core && !explicit && <CorePicker core={core} open={picking} onOpenChange={setPicking} />}
     </section>
   );
 }

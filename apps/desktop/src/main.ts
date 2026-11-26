@@ -30,8 +30,10 @@ import { AddPhone } from "./add-phone.ts";
 import { CompanionHost } from "./companion-host.ts";
 import { desktopFocusSchema, deviceActionSchema } from "./companion-messages.ts";
 import { CoreChoice } from "./core-choice.ts";
+import { CoreLog } from "./core-log.ts";
 import { watchPresence } from "./desktop-presence.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
+import { Onboarding } from "./onboarding.ts";
 import { QuitGuard } from "./quit-guard.ts";
 import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
@@ -59,6 +61,11 @@ const companionChannels = {
 const coreChannels = {
   state: "core-state",
   select: "core-select",
+  log: "core-log",
+} as const;
+const onboardingChannels = {
+  state: "onboarding-state",
+  complete: "onboarding-complete",
 } as const;
 const loginItemChannels = {
   state: "login-item-state",
@@ -381,9 +388,22 @@ async function start() {
     )
       throw new Error("Invalid local workbench sender.");
   }
+  // 连接日志：工作台读目录的成败（「连不上本机 core」横幅里的「查看连接日志」）。
+  const coreLog = new CoreLog();
   ipcMain.handle(directoryChannel, async (event) => {
     assertWorkbench(event);
-    return listTerminals(coreSessions, environmentId);
+    try {
+      const directory = await listTerminals(coreSessions, environmentId);
+      coreLog.connected(
+        await coreSessions.sockets(),
+        directory.cores.reduce((sum, core) => sum + core.terminals.length, 0),
+      );
+      return directory;
+    } catch (error) {
+      // 日志只是辅助：读不到来源时按「没找到 socket」记，不掩盖原来的错误。
+      coreLog.unreachable(await coreSessions.sockets().catch(() => []), error);
+      throw error;
+    }
   });
   ipcMain.handle(accountChannels.state, (event) => {
     assertWorkbench(event);
@@ -450,9 +470,25 @@ async function start() {
     assertWorkbench(event);
     return coreChoice.state();
   });
-  ipcMain.handle(coreChannels.select, (event, socket: unknown) => {
+  ipcMain.handle(coreChannels.select, async (event, socket: unknown) => {
     assertWorkbench(event);
-    return coreChoice.select(socket);
+    const outcome = await coreChoice.select(socket);
+    if (outcome === "selected" && typeof socket === "string") coreLog.selected(socket);
+    return outcome;
+  });
+  ipcMain.handle(coreChannels.log, (event) => {
+    assertWorkbench(event);
+    return coreLog.entries();
+  });
+  // 首次启动引导：完成标记在 userData，只有工作台窗口能读写。
+  const onboarding = new Onboarding(app.getPath("userData"));
+  ipcMain.handle(onboardingChannels.state, (event) => {
+    assertWorkbench(event);
+    return onboarding.state();
+  });
+  ipcMain.handle(onboardingChannels.complete, (event) => {
+    assertWorkbench(event);
+    return onboarding.complete();
   });
   ipcMain.handle(loginItemChannels.state, (event) => {
     assertWorkbench(event);

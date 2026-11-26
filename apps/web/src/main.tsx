@@ -7,9 +7,11 @@ import { readAccountLaunch } from "./account-launch.ts";
 import { AccountApp } from "./account-pages.tsx";
 import { startAppearance } from "./appearance.ts";
 import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
-import { DesktopCoreLost } from "./desktop-core.tsx";
+import { CoreLinkContext, useCoreReconnect } from "./core-link.ts";
+import { DesktopCoreLost, DesktopCoreLostFooter } from "./desktop-core-lost.tsx";
 import { useDeviceNoticeCount } from "./desktop-devices.tsx";
 import { SettingsShell } from "./desktop-settings.tsx";
+import { DesktopWelcome } from "./desktop-welcome.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 import { NewDeviceNotices } from "./device-views.tsx";
@@ -28,6 +30,7 @@ import {
   CardTitle,
   Skeleton,
 } from "./ui/index.ts";
+import { useOnboarding } from "./use-desktop.ts";
 import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
@@ -101,8 +104,12 @@ function App() {
   const selectedSpace = target.kind === "directory" ? readSpaceSelection(search) : undefined;
   const terminalKey = target.kind === "terminal" ? JSON.stringify(target.reference) : "";
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
+  // 桌面连不上本机 core 时也保留上次读到的目录：工作台调暗留在原处，横幅压在上面（DeskStateCoreLost）。
   const terminalPage = target.kind === "terminal";
-  const result = !environment.isError || terminalPage ? environment.data : undefined;
+  const result =
+    !environment.isError || terminalPage || desktopWorkbench ? environment.data : undefined;
+  const coreLost = Boolean(desktopWorkbench) && environment.isError;
+  const reconnect = useCoreReconnect(environment);
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   // 受信设备在工作台各页都能看到「新设备已连接」；桌面直接连本机 core，不经 Access。
   const newDevices = useNewDevices(isTrusted && !desktopWorkbench);
@@ -152,12 +159,6 @@ function App() {
         <Alert variant="destructive">
           <AlertDescription>{errorText}</AlertDescription>
         </Alert>
-      )}
-      {desktopWorkbench && environment.isError && !result && (
-        <DesktopCoreLost
-          retrying={environment.isFetching}
-          onRetry={() => void environment.refetch()}
-        />
       )}
       {!desktopWorkbench && environment.isError && !result && (
         <Card asChild>
@@ -233,7 +234,8 @@ function App() {
       )}
       {result?.kind === "directory" && target.kind === "terminal" && (
         <OpenTerminal
-          key={terminalKey}
+          // 本机 core 断开后恢复：换 key 重新挂载，重新连上终端流。
+          key={`${terminalKey}:${reconnect.snapshot.recoveries}`}
           directory={result.directory}
           reference={target.reference}
           onConnectionEnd={environment.refetch}
@@ -274,34 +276,63 @@ function App() {
     </main>
   );
 
+  // 横幅在主区顶部、说明和连接日志在主区底部，中间是调暗的最后一帧（窗格区是纵向 flex，底部一行靠 order 排到最后）。
+  const notices = (
+    <>
+      {coreLost && (
+        <DesktopCoreLost
+          reconnect={reconnect.snapshot}
+          retrying={environment.isFetching}
+          hasFrame={Boolean(result)}
+          onRetry={reconnect.retryNow}
+        />
+      )}
+      {content}
+      {coreLost && <DesktopCoreLostFooter />}
+    </>
+  );
   // Main 画板四块：侧栏 ｜ 标签栏 / 窗格区 / 状态栏。各块内容归线 F（侧栏）和线 G（标签栏、窗格区、状态栏）。
   // 目录页的标签栏和窗格区由 Workspace 给出（选中的标签、焦点窗格在那一层）；终端页只有一个终端。
   if (sidebar)
     return (
-      <div className="workbench-shell" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
-        {sidebar}
-        {workspacePage ? (
-          <Workspace
-            key={result.directory.environmentId}
-            directory={result.directory}
-            selectedSpace={selectedSpace}
-            refreshTerminals={environment.refetch}
-            leading={leading}
-            notices={content}
-          />
-        ) : (
-          <>
-            <section className="workbench-tabs" aria-label="标签栏">
-              {leading}
-              <div className="workbench-tabs-fill" />
-            </section>
-            <div className="workbench-panes">{content}</div>
-          </>
-        )}
-        <footer className="workbench-status" aria-label="状态栏" />
-      </div>
+      <CoreLinkContext value={{ lost: coreLost, recoveries: reconnect.snapshot.recoveries }}>
+        <div
+          className="workbench-shell"
+          data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
+          data-core={coreLost ? "lost" : undefined}
+        >
+          {sidebar}
+          {workspacePage ? (
+            <Workspace
+              key={result.directory.environmentId}
+              directory={result.directory}
+              selectedSpace={selectedSpace}
+              refreshTerminals={environment.refetch}
+              leading={leading}
+              notices={notices}
+            />
+          ) : (
+            <>
+              <section className="workbench-tabs" aria-label="标签栏">
+                {leading}
+                <div className="workbench-tabs-fill" />
+              </section>
+              <div className="workbench-panes">{notices}</div>
+            </>
+          )}
+          <footer className="workbench-status" aria-label="状态栏" />
+        </div>
+      </CoreLinkContext>
     );
   return content;
+}
+
+/** 桌面入口：首次启动先走引导（DeskCoreMissing），走完后直接进工作台。读不到引导状态时不拦着。 */
+function DesktopEntry() {
+  const onboarding = useOnboarding();
+  if (onboarding.isPending) return null;
+  if (onboarding.data?.pending) return <DesktopWelcome />;
+  return <App />;
 }
 
 /** 没带服务地址打开：Web 只经账号和中继打开电脑，引导用户从服务的登录链接进入。 */
@@ -339,7 +370,9 @@ createRoot(root).render(
       <SettingsShell page={desktopSettings} platform="desktop" />
     ) : webSettings && remoteEnvironment ? (
       <SettingsShell page={webSettings} platform="web" service={remoteEnvironment.service} />
-    ) : desktopWorkbench || remoteEnvironment ? (
+    ) : desktopWorkbench ? (
+      <DesktopEntry />
+    ) : remoteEnvironment ? (
       <App />
     ) : launch && serviceOrigin ? (
       <AccountApp service={serviceOrigin} launch={launch} />

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { _electron, expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
+import { skipOnboarding } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // G3（SIGO-104）：窗格标题栏（状态图标、标题、agent 名、列×行、控制胶囊）和等你回复条。
@@ -233,6 +234,8 @@ test("桌面：窗格标题栏显示状态、agent 名、core 行列和控制胶
     core.report(terminals.ask, "a");
     core.report(terminals.plain, "b");
     await writeLayout(socket, terminals.ask, terminals.plain);
+    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
+    skipOnboarding(root);
     app = await _electron.launch({
       executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
         cwd: new URL("../../apps/desktop/", import.meta.url).pathname,
