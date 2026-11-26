@@ -368,7 +368,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     site = await startAccountSite({ github });
     const { service } = site;
     await routeGitHub(page, github);
-    const remoteEnv = {
+    const remoteEnv: NodeJS.ProcessEnv = {
       ...process.env,
       HOME: remoteRoot,
       SIGO_STATE_DIR: join(remoteRoot, "state"),
