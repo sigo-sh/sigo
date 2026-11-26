@@ -84,6 +84,7 @@ const loginItemChannels = {
   changed: "login-item-changed",
 } as const;
 const focusChannel = "workbench-focus";
+const retryComputerChannel = "remote-computer-retry";
 const addPhoneChannels = {
   start: "add-phone-start",
   status: "add-phone-status",
@@ -483,6 +484,12 @@ async function start() {
   ipcMain.handle(accountChannels.environments, (event) => {
     assertWorkbench(event);
     return account.environments();
+  });
+  // 组头「重试」：忘掉那台电脑的被拒记录和缓存的中继材料，下一次读目录重新接入。
+  ipcMain.handle(retryComputerChannel, (event, environmentId: unknown) => {
+    assertWorkbench(event);
+    if (!isRelayId(environmentId)) throw new Error("Invalid environment id.");
+    remoteComputers.retry(environmentId);
   });
   // 设备操作只交给本机 Companion：开关、批准、撤销都写环境本地，不经云端。
   ipcMain.handle(devicesChannels.request, async (event, request: unknown) => {

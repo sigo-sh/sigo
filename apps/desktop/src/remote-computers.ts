@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   AccessRefused,
   ApprovalPending,
+  EnvironmentError,
   joinEnvironment,
   proveDevice,
   readJson,
@@ -24,6 +25,13 @@ import { DESKTOP_APP_ORIGIN } from "@sigo/accounts/contract";
 import { requestThroughRelay, type RelayTunnelTarget } from "@sigo/relay/client";
 import type { DeviceKey } from "@sigo/relay/contract";
 import { z } from "zod";
+
+import {
+  Refusals,
+  RelayTargets,
+  type RelayTarget,
+  type RelayTargetSource,
+} from "./remote-access-cache.ts";
 
 // 桌面汇总账号下其他电脑（SIGO-112）：主进程是那台电脑眼里的一台受信设备。每台电脑一把 P-256 设备钥，
 // 私钥只在主进程（落盘时用系统钥匙串加密），渲染进程拿不到；AccessSession 只留在内存。
@@ -77,12 +85,7 @@ export interface KeyVault {
 }
 
 /** 经中继请求另一台电脑要的账号材料，由桌面账号提供。 */
-export interface RemoteAccount {
-  readonly service: URL | undefined;
-  relayTarget(
-    environmentId: string,
-    signal: AbortSignal,
-  ): Promise<{ service: URL; credential: string; pin: string } | undefined>;
+export interface RemoteAccount extends RelayTargetSource {
   issueGrant(environmentId: string, key: DeviceKey, signal: AbortSignal): Promise<string>;
 }
 
@@ -100,7 +103,6 @@ export interface RemoteComputersOptions {
 interface ComputerAccess {
   session: string | null;
   waiting: WaitingApproval | undefined;
-  refused: RemoteComputerFailure | undefined;
   joining: Promise<void> | undefined;
 }
 
@@ -143,16 +145,27 @@ export class RemoteComputers {
   readonly #file: string;
   readonly #computers = new Map<string, ComputerAccess>();
   readonly #signers = new Map<string, Promise<DeviceSigner>>();
+  readonly #targets: RelayTargets;
+  readonly #refusals = new Refusals();
   #stored: StoredKeys | undefined;
 
   constructor(options: RemoteComputersOptions) {
     this.#options = options;
     this.#file = join(options.directory, "remote-devices.bin");
+    this.#targets = new RelayTargets(options.account);
   }
 
-  /** 退出账号或换账号：丢掉各电脑的 AccessSession 与等待中的批准；设备钥保留，再登录仍是同一台受信设备。 */
+  /** 退出账号或换账号：丢掉各电脑的 AccessSession、等待中的批准、被拒记录和缓存的中继材料；设备钥保留，再登录仍是同一台受信设备。 */
   reset(): void {
     this.#computers.clear();
+    this.#refusals.clear();
+    this.#targets.forget();
+  }
+
+  /** 用户在组头手动重试：忘掉这台电脑的被拒记录和中继材料，下一个请求重新接入。 */
+  retry(environmentId: string): void {
+    this.#refusals.clear(environmentId);
+    this.#targets.forget(environmentId);
   }
 
   /** 转发一个环境接口；失败时回稳定错误码（不抛错）。 */
@@ -167,16 +180,26 @@ export class RemoteComputers {
     const body = readBody(bytes);
     if (!body) return json(400, { error: "invalid_request" });
     try {
-      const target = await this.#options.account.relayTarget(environmentId, signal);
+      const target = await this.#targets.target(environmentId);
+      signal.throwIfAborted();
       if (!target) return failure(403, "not_in_account");
       const access = this.#access(environmentId);
       for (let attempt = 0; attempt < 2; attempt++) {
         const ready = await this.#ensureAccess(environmentId, target, access, signal);
         if (ready) return ready;
         const post = this.#post(environmentId, target, access);
-        const proof: Partial<DeviceProof> = purpose
-          ? await proveDevice(post, await this.#signer(environmentId), purpose, signal)
-          : {};
+        let proof: Partial<DeviceProof> = {};
+        try {
+          if (purpose)
+            proof = await proveDevice(post, await this.#signer(environmentId), purpose, signal);
+        } catch (error) {
+          // 取证明挑战时会话已失效（被那台电脑撤销或过期）：和转发回 401 一样，重新接入一次。
+          if (error instanceof EnvironmentError && error.status === 401 && attempt === 0) {
+            access.session = null;
+            continue;
+          }
+          throw error;
+        }
         const reply = await post(path, { ...body, ...proof }, signal);
         // AccessSession 过期或被那台电脑清掉：重新接入一次再发。
         if (reply.status === 401 && attempt === 0) {
@@ -191,6 +214,8 @@ export class RemoteComputers {
       if (signal.aborted) throw error;
       if (error instanceof AccessRefused) return failure(403, error.reason);
       console.error(error);
+      // 可能是那台电脑换了公钥或 JWT 已失效：下次重读账号服务。
+      this.#targets.forget(environmentId);
       return failure(503, "computer_unreachable");
     }
   }
@@ -198,17 +223,13 @@ export class RemoteComputers {
   #access(environmentId: string): ComputerAccess {
     let access = this.#computers.get(environmentId);
     if (!access) {
-      access = { session: null, waiting: undefined, refused: undefined, joining: undefined };
+      access = { session: null, waiting: undefined, joining: undefined };
       this.#computers.set(environmentId, access);
     }
     return access;
   }
 
-  #post(
-    environmentId: string,
-    target: { service: URL; credential: string; pin: string },
-    access: ComputerAccess,
-  ) {
+  #post(environmentId: string, target: RelayTarget, access: ComputerAccess) {
     const openSocket = this.#options.openSocket ?? openDesktopSocket;
     return async (path: string, body: object, signal: AbortSignal): Promise<RemoteReply> => {
       const response = await requestThroughRelay(
@@ -232,11 +253,12 @@ export class RemoteComputers {
    */
   async #ensureAccess(
     environmentId: string,
-    target: { service: URL; credential: string; pin: string },
+    target: RelayTarget,
     access: ComputerAccess,
     signal: AbortSignal,
   ): Promise<Response | undefined> {
-    if (access.refused) return failure(403, access.refused);
+    const refused = this.#refusals.current(environmentId);
+    if (refused) return failure(403, refused);
     const post = this.#post(environmentId, target, access);
     if (access.waiting) {
       const status = approvalStatusSchema.parse(
@@ -245,7 +267,9 @@ export class RemoteComputers {
       if (status.state === "pending")
         return failure(403, "approval_pending", { ...access.waiting, expiresAt: status.expiresAt });
       if (status.state === "denied") {
-        access.refused = "approval_denied";
+        access.waiting = undefined;
+        access.session = null;
+        this.#refusals.refuse(environmentId, "approval_denied");
         return failure(403, "approval_denied");
       }
       access.waiting = undefined;
@@ -265,7 +289,7 @@ export class RemoteComputers {
         return failure(403, "approval_pending", error.waiting);
       }
       if (error instanceof AccessRefused) {
-        access.refused = error.reason;
+        this.#refusals.refuse(environmentId, error.reason);
         access.session = null;
       }
       throw error;
@@ -275,7 +299,7 @@ export class RemoteComputers {
 
   async #join(
     environmentId: string,
-    target: { service: URL; credential: string; pin: string },
+    target: RelayTarget,
     access: ComputerAccess,
     signal: AbortSignal,
   ) {

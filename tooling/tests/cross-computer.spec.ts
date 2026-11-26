@@ -733,6 +733,46 @@ test.describe("桌面汇总账号下的电脑", () => {
     await window.screenshot({ path: join(evidence, "cross-computer-offline.png") });
   });
 
+  test("远端电脑撤销本机：组头「无法访问」；那台电脑恢复后点「重试」立刻重新接入", async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+      "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+    );
+    test.setTimeout(240_000);
+    const { localRoot, remote, service, github, evidence } = await twoComputers(page);
+    app = await launchDesktop(localRoot, service.origin);
+    const window = await app.firstWindow({ timeout: 10_000 });
+    const spaces = window.locator('[data-slot="sidebar-spaces"]');
+    await expect(spaceRow(spaces, "alpha")).toBeVisible({ timeout: 20_000 });
+    await signInDesktop(app, window, service, github);
+    await window.goto(new URL("/", window.url()).href);
+    const tokyo = group(spaces, 1);
+    const dot = tokyo.locator('[data-slot="status-dot"]').first();
+    await expect(dot).toHaveAttribute("title", "在线", { timeout: 45_000 });
+
+    // 那台电脑撤销本机：下一次读目录被拒，组头写「无法访问」并给「重试」。
+    const desktopDevice = /^\s+([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+    expect(desktopDevice).toBeDefined();
+    expect(runDevices(remote.env, "revoke", desktopDevice!).code).toBe(0);
+    await expect(dot).toHaveAttribute("title", "无法访问", { timeout: 45_000 });
+    const refused = tokyo.locator('[data-slot="computer-refused"]');
+    await expect(refused).toContainText("这台电脑拒绝了访问");
+    await window.screenshot({ path: join(evidence, "remote-refused.png") });
+
+    // 那台电脑解除撤销：被拒记录还在有效期内，组头仍是「无法访问」（不随 10 秒一次的轮询自己恢复）……
+    expect(runDevices(remote.env, "restore", desktopDevice!).code).toBe(0);
+    await window.waitForTimeout(12_000);
+    await expect(dot).toHaveAttribute("title", "无法访问");
+    // ……点「重试」主进程忘掉被拒记录，重新接入后回到在线。
+    await refused.getByRole("button", { name: "重试" }).click();
+    await expect(dot).toHaveAttribute("title", "在线", { timeout: 30_000 });
+    await expect(refused).toHaveCount(0);
+    await expect(spaceRow(tokyo, "beta")).toBeVisible({ timeout: 30_000 });
+    await window.screenshot({ path: join(evidence, "remote-retried.png") });
+  });
+
   test("对远端电脑新建 Space 和终端：等那台电脑批准前没有 `+`，批准后组头 `+` 和新建终端都落在那台 core 上", async ({
     page,
   }) => {

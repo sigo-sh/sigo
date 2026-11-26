@@ -29,6 +29,8 @@ interface DesktopWorkbench {
   signOut(): Promise<void>;
   /** 「我的电脑」；未登录时为 undefined。 */
   environments(): Promise<unknown>;
+  /** 账号下另一台电脑被拒后手动重试：主进程忘掉被拒记录，下一次请求重新接入。 */
+  retryComputer(environmentId: string): Promise<void>;
   devices(request: DesktopDeviceAction): Promise<unknown>;
   /** 本机 Companion 的托管状态。 */
   companion: { state(): Promise<unknown> };

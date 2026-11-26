@@ -213,25 +213,17 @@ export class DesktopAccount {
     return this.#options.service;
   }
 
-  /**
-   * 经中继打开账号下另一台电脑要的材料：账号 JWT（中继凭它放行隧道）和账号列出的环境公钥（pin）。
-   * 未登录、会话已失效或账号里没有这台电脑时返回 undefined。
-   */
-  async relayTarget(
-    environmentId: string,
-    signal: AbortSignal,
-  ): Promise<{ service: URL; credential: string; pin: string } | undefined> {
-    const { service } = this.#options;
-    if (!service) return;
-    const read = await this.#withSession(async (api) => {
-      const [credential, { environments }] = await Promise.all([
-        api.readAccountToken(signal),
-        api.readEnvironments(signal),
-      ]);
-      const pin = environments.find(({ id }) => id === environmentId)?.publicKey;
-      return pin ? { credential, pin } : undefined;
-    });
-    return read && { service, ...read };
+  /** 经中继打开账号下另一台电脑时给中继看的账号 JWT；未登录或会话已失效时为 undefined。 */
+  async relayCredential(signal: AbortSignal): Promise<string | undefined> {
+    if (!this.#options.service) return;
+    return this.#withSession((api) => api.readAccountToken(signal));
+  }
+
+  /** 账号列出的这台电脑的环境公钥（核对端到端握手的 pin）；未登录或账号里没有它时为 undefined。 */
+  async environmentPin(environmentId: string, signal: AbortSignal): Promise<string | undefined> {
+    if (!this.#options.service) return;
+    const listed = await this.#withSession((api) => api.readEnvironments(signal));
+    return listed?.environments.find(({ id }) => id === environmentId)?.publicKey;
   }
 
   /**

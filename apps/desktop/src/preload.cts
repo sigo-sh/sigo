@@ -18,6 +18,9 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   cancelSignIn: (): Promise<void> => electron.ipcRenderer.invoke("account-cancel-sign-in"),
   signOut: (): Promise<void> => electron.ipcRenderer.invoke("account-sign-out"),
   environments: (): Promise<unknown> => electron.ipcRenderer.invoke("account-environments"),
+  // 账号下另一台电脑被拒后，组头「重试」让主进程忘掉被拒记录。
+  retryComputer: (environmentId: string): Promise<void> =>
+    electron.ipcRenderer.invoke("remote-computer-retry", environmentId),
   // 设备：主进程转给本机 Companion 执行，渲染进程只发请求、拿结果。
   devices: (request: unknown): Promise<unknown> =>
     electron.ipcRenderer.invoke("devices-request", request),

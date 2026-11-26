@@ -1,13 +1,14 @@
 import type { InboxEntry } from "@sigo/terminals/contract";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { GitBranch, Plus } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer, ComputerLinks, ComputerStatus } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
+import { desktopWorkbench } from "./desktop-workbench.ts";
 import { layoutQuery } from "./layout-api.ts";
-import { SpaceTile, StatusDot, statusLabel } from "./ui/index.ts";
+import { Button, SpaceTile, StatusDot, statusLabel } from "./ui/index.ts";
 import { spaceHref } from "./workbench-route.ts";
 import { spaceWorktrees } from "./worktree-rows.ts";
 
@@ -45,6 +46,12 @@ export function ComputerSpaces({
     queries: cores.map(({ coreId }) => layoutQuery(environmentId, coreId)),
   });
   const [creating, setCreating] = useState(false);
+  const queryClient = useQueryClient();
+  // 被拒的记录在主进程里有有效期；用户在这里重试时立刻忘掉它，并重新读这台电脑的目录。
+  async function retry() {
+    await desktopWorkbench?.retryComputer(environmentId);
+    await queryClient.invalidateQueries({ queryKey: ["computer-directory", environmentId] });
+  }
   const spaces = computerSpaces(
     cores,
     layouts.map(({ data }) => data),
@@ -94,7 +101,14 @@ export function ComputerSpaces({
         </p>
       )}
       {status === "refused" && (
-        <p className="m-0 px-2 text-body-sm text-text-3">这台电脑拒绝了访问，或已不在账号里。</p>
+        <p data-slot="computer-refused" className="m-0 px-2 text-body-sm text-text-3">
+          这台电脑拒绝了访问，或已不在账号里。
+          {!computer.local && desktopWorkbench && (
+            <Button type="button" variant="link" size="small" onClick={() => void retry()}>
+              重试
+            </Button>
+          )}
+        </p>
       )}
       {!directory && status === "offline" && (
         <p className="m-0 px-2 text-body-sm text-text-3">离线，还没读到 Space。</p>
