@@ -20,6 +20,9 @@ import { dirtyPaths } from "./git.mjs";
 import { Blocked, cleanup, close, evidencePath, land, resolveBranch, start } from "./lifecycle.mjs";
 import { hasState, loadState, saveState } from "./pipeline/state.mjs";
 
+/** 测试不读本机进程表：满负载下 lsof 太慢，残留进程判定由 processes.test 覆盖。 */
+const noProcesses = () => [];
+
 const run = (cwd, args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
@@ -149,16 +152,25 @@ test("close：check 记录、提交、证据齐了才写；回写验收框、发
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
 
-  assert.throws(() => close("SIGO-1", { cwd: dir, tracker }), /没跑过 pnpm check/);
+  assert.throws(
+    () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
+    /没跑过 pnpm check/,
+  );
   commitAndCheck(dir, "SIGO-1");
-  assert.throws(() => close("SIGO-1", { cwd: dir, tracker }), /证据 .* 要改/);
+  assert.throws(
+    () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
+    /证据 .* 要改/,
+  );
 
   fillEvidence(dir, "SIGO-1");
   writeFileSync(join(dir, "stray.txt"), "x");
-  assert.throws(() => close("SIGO-1", { cwd: dir, tracker }), /工作区不干净：stray.txt/);
+  assert.throws(
+    () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
+    /工作区不干净：stray.txt/,
+  );
   rmSync(join(dir, "stray.txt"));
 
-  const report = close("SIGO-1", { cwd: dir, tracker });
+  const report = close("SIGO-1", { cwd: dir, processes: noProcesses, tracker });
   assert.equal(report.exitCode, 0, report.text);
   assert.match(report.text, /SIGO-1 → done/);
   assert.match(tracker.issues.get("SIGO-1").description, /- \[x\] 能跑\n- \[x\] 真机/);
@@ -168,7 +180,7 @@ test("close：check 记录、提交、证据齐了才写；回写验收框、发
     ["status", "SIGO-1", "done"],
   ]);
 
-  close("SIGO-1", { cwd: dir, tracker });
+  close("SIGO-1", { cwd: dir, processes: noProcesses, tracker });
   assert.equal(tracker.writes.length, 4);
 });
 
@@ -177,14 +189,23 @@ test("close：check 失败、缺提交时拒绝；未验证项要显式 --in-rev
   const dir = startTicket(tracker, "SIGO-1");
   fillEvidence(dir, "SIGO-1", { real: "[ ] 真机 → 没有设备" });
   runCheck(dir, { run: () => 0 });
-  assert.throws(() => close("SIGO-1", { cwd: dir, tracker }), /没有标题含 SIGO-1 的提交/);
+  assert.throws(
+    () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
+    /没有标题含 SIGO-1 的提交/,
+  );
 
   commitAndCheck(dir, "SIGO-1", 1);
-  assert.throws(() => close("SIGO-1", { cwd: dir, tracker }), /pnpm check 失败（退出码 1）/);
+  assert.throws(
+    () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
+    /pnpm check 失败（退出码 1）/,
+  );
 
   runCheck(dir, { run: () => 0 });
-  assert.throws(() => close("SIGO-1", { cwd: dir, tracker }), /还有未验证的验收标准：\n- 真机/);
-  const report = close("SIGO-1", { cwd: dir, tracker, inReview: true });
+  assert.throws(
+    () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
+    /还有未验证的验收标准：\n- 真机/,
+  );
+  const report = close("SIGO-1", { cwd: dir, processes: noProcesses, tracker, inReview: true });
   assert.equal(report.exitCode, 0, report.text);
   assert.match(report.text, /SIGO-1 → in_review/);
   assert.match(report.text, /⚠ 验收框：1 项未勾（in_review）/);
@@ -194,7 +215,7 @@ test("close：check 失败、缺提交时拒绝；未验证项要显式 --in-rev
 test("close --blocked：动手前就卡住，模板原样也能收，复核不报 ✗", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");
-  const report = close("SIGO-1", { cwd: dir, tracker, blocked: "缺真机" });
+  const report = close("SIGO-1", { cwd: dir, processes: noProcesses, tracker, blocked: "缺真机" });
   assert.equal(report.exitCode, 0, report.text);
   assert.equal(tracker.issues.get("SIGO-1").status, "blocked");
   const comment = tracker.comments("SIGO-1")[0].content;
@@ -208,10 +229,10 @@ test("父票的提交只带子票号也算本票提交，复核通过", () => {
     issue(11, { parent_issue_id: "uuid-10", status: "done" }),
   ]);
   const dir = createWorktree(root, "feat/sigo-10-pipeline");
-  start("SIGO-10", { cwd: dir, tracker, here: true });
+  start("SIGO-10", { cwd: dir, processes: noProcesses, tracker, here: true });
   commitAndCheck(dir, "SIGO-11");
   fillEvidence(dir, "SIGO-10");
-  const report = close("SIGO-10", { cwd: dir, tracker });
+  const report = close("SIGO-10", { cwd: dir, processes: noProcesses, tracker });
   assert.equal(report.exitCode, 0, report.text);
   assert.match(report.text, /✓ 提交：\w+ feat: x \(SIGO-11\)/);
 });
@@ -250,10 +271,10 @@ test("流水线子票：--here 共用父票 worktree，close 自动放行状态�
     resolved: [],
     tickets: [{ id: "SIGO-11", status: "running", line: "main", model: "opus", commit: "" }],
   });
-  assert.equal(start("SIGO-11", { cwd: dir, tracker, here: true }), dir);
+  assert.equal(start("SIGO-11", { cwd: dir, processes: noProcesses, tracker, here: true }), dir);
   commitAndCheck(dir, "SIGO-11");
   fillEvidence(dir, "SIGO-11");
-  close("SIGO-11", { cwd: dir, tracker });
+  close("SIGO-11", { cwd: dir, processes: noProcesses, tracker });
   const ticket = loadState(dir, "SIGO-10").tickets[0];
   assert.equal(ticket.status, "done");
   assert.equal(ticket.commit, run(dir, ["rev-parse", "--short", "HEAD"]));

@@ -29,6 +29,7 @@ import {
 } from "./git.mjs";
 import { applyVerdicts, blockersOf, criteriaOf, startProblems } from "./issue.mjs";
 import { hasState, loadState, removeState, saveState } from "./pipeline/state.mjs";
+import { leftoversOf, processTable } from "./processes.mjs";
 import { childrenOf, parentOf } from "./tracker.mjs";
 
 export class Blocked extends Error {}
@@ -142,7 +143,13 @@ const LOCAL_STATUS = { done: "done", in_review: "review", blocked: "blocked" };
  */
 export function close(
   id,
-  { cwd, tracker, inReview = false, blocked = /** @type {string | null} */ (null) },
+  {
+    cwd,
+    tracker,
+    inReview = false,
+    blocked = /** @type {string | null} */ (null),
+    processes = processTable,
+  },
 ) {
   const dir = toplevel(cwd);
   const branch = currentBranch(dir);
@@ -219,12 +226,19 @@ export function close(
   if (tracker.dryRun)
     return { text: `${lines.join("\n")}\n（dry-run：未写 tracker，跳过复核）\n`, exitCode: 0 };
 
-  const report = audit(id, { cwd: dir, tracker });
+  const report = audit(id, { cwd: dir, tracker, processes });
   return { text: `${lines.join("\n")}\n\n${report.text}`, exitCode: report.exitCode };
 }
 
-/** 只读复核。 */
-export function audit(id, { cwd, tracker }) {
+/** 只在执行会话所在的 worktree 里查残留进程；主检出上跑着大佬自己的进程，不查。 */
+function leftoversIn(dir, processes) {
+  const rows = processes();
+  if (rows.length === 0) return [];
+  return dir === mainRoot(dir) ? undefined : leftoversOf(rows, { dir, self: process.pid });
+}
+
+/** 只读复核。processes 读本机进程表，测试可换成固定表。 */
+export function audit(id, { cwd, tracker, processes = processTable }) {
   const dir = toplevel(cwd);
   const issue = tracker.get(id);
   const parent = parentOf(tracker, issue);
@@ -237,6 +251,7 @@ export function audit(id, { cwd, tracker }) {
       commits: ticketCommits(dir, [id, ...ownChildren]),
       dirty: dirtyPaths(dir),
       siblings: parent ? childrenOf(tracker, parent).map((child) => child.identifier) : [],
+      leftovers: leftoversIn(dir, processes),
     }),
   );
 }

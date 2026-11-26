@@ -1,4 +1,4 @@
-// 单票只读复核：提交、工作区、验收框、证据评论、tracker 状态、过渡物去向。
+// 单票只读复核：提交、工作区、后台进程、验收框、证据评论、tracker 状态、过渡物去向。
 // ✗ 项附带可原样发回执行会话的「补发」。close 已在写入前拦下大部分问题，这里复核 tracker 与 git 是否一致。
 import { itemsOf, numbersOf, sectionOf } from "./evidence.mjs";
 import { listPaths } from "./git.mjs";
@@ -8,11 +8,12 @@ const KEY = /\bSIGO-\d+\b/g;
 /**
  * 按票当前状态判：done 要求全部勾选；in_review / blocked 允许留空框（提醒）；blocked 不要求提交和质量门。
  * commits 由调用方按票号（父票含子票号）筛好，这里不再二次过滤。
+ * leftovers 是本 worktree 的残留进程（见 processes.mjs）；不在 worktree 里复核时不传，跳过这一项。
  * @param {{id: string, issue: {status: string, description: string},
  *   comments: {content: string, created_at: string}[], commits: {sha: string, subject: string}[],
- *   dirty: string[], siblings: string[]}} input
+ *   dirty: string[], siblings: string[], leftovers?: {pid: number, command: string}[]}} input
  */
-export function auditTicket({ id, issue, comments, commits, dirty, siblings }) {
+export function auditTicket({ id, issue, comments, commits, dirty, siblings, leftovers }) {
   const checks = [];
   const ok = (label, detail = "") => checks.push({ level: "ok", label, detail });
   const warn = (label, detail) => checks.push({ level: "warn", label, detail });
@@ -36,6 +37,16 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings }) {
       listPaths(dirty),
       `工作区还有未提交文件：${listPaths(dirty)}。属于本票就提交，调试产物就删除，然后汇报。`,
     );
+
+  if (leftovers?.length === 0) ok("后台进程", "无残留");
+  else if (leftovers) {
+    const listed = leftovers.map((row) => `${row.pid} ${row.command.slice(0, 80)}`).join("；");
+    fail(
+      "后台进程",
+      listed,
+      `停掉本会话启动的后台进程（${leftovers.map((row) => row.pid).join(", ")}），再停下汇报：它们让会话一直显示 working，编排者的 hc wait 收不到停下信号。`,
+    );
+  }
 
   // 取最新一条证据评论。
   const evidence = comments
