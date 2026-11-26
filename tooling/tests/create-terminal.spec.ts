@@ -214,27 +214,55 @@ test.describe("create-terminal 接 core 文档", () => {
     });
   });
 
-  test("写布局失败时 kill 刚开的终端，布局不变", async () => {
-    // 读完、开好终端之后，别的设备抢先写了布局：本次写入版本冲突。
+  test("写布局冲突按最新文档重新放置；目标被删或写失败时 kill 刚开的终端，布局不变", async () => {
+    // 读完、开好终端之后，别的设备抢先改了 Space 名：放置目标还在，按最新文档重新放置，终端保留。
     const { launcher, runs, kills } = fakeLauncher();
-    const other = { ...seed, spaces: [{ ...seed.spaces[0], name: "别的设备改了名" }] };
-    const conflicted = coreDocuments(core.socketPath, async () => {
-      expect(
-        (await layoutRpc(core.socketPath, "doc.set", { version: 1, value: other })).result,
-      ).toEqual({
-        version: 2,
+    const renamed = { ...seed, spaces: [{ ...seed.spaces[0], name: "别的设备改了名" }] };
+    let raced = false;
+    const racing = (value: object) =>
+      coreDocuments(core.socketPath, async () => {
+        if (raced) return;
+        raced = true;
+        const { version } = (await layoutRpc(core.socketPath, "doc.get")).result;
+        expect((await layoutRpc(core.socketPath, "doc.set", { version, value })).result).toEqual({
+          version: version + 1,
+        });
       });
-    });
-    const edit = create(1, {
-      placement: { kind: "tab", spaceId: "sp-a" },
-      run: { kind: "shell" },
-      worktree: null,
-    });
-    const result = await createTerminal(conflicted, launcher, SHELL, edit);
-    expect(result).toMatchObject({ kind: "conflict", snapshot: { version: 2 } });
-    expect(runs).toHaveLength(1);
-    expect(kills).toEqual(["t101"]);
-    expect(await document()).toEqual({ version: 2, value: other });
+    const rebased = await createTerminal(
+      racing(renamed),
+      launcher,
+      SHELL,
+      create(1, {
+        placement: { kind: "tab", spaceId: "sp-a" },
+        run: { kind: "shell" },
+        worktree: null,
+      }),
+    );
+    expect(rebased).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 3 } });
+    expect(kills).toEqual([]);
+    const placed = await document();
+    expect(placed.version).toBe(3);
+    expect(placed.value.spaces[0].name).toBe("别的设备改了名");
+    expect(JSON.stringify(placed.value)).toContain('"terminal":"t101"');
+
+    // 别的设备抢先删掉了放置目标所在的 Space：收回刚开的终端，按过期回复，布局是别人写的那份。
+    raced = false;
+    const removed = { ...seed, spaces: [] };
+    const obsolete = await createTerminal(
+      racing(removed),
+      launcher,
+      SHELL,
+      create(3, {
+        placement: { kind: "tab", spaceId: "sp-a" },
+        run: { kind: "shell" },
+        worktree: null,
+      }),
+    );
+    expect(obsolete).toMatchObject({ kind: "settled", obsolete: true, snapshot: { version: 4 } });
+    expect(runs).toHaveLength(2);
+    expect(kills).toEqual(["t102"]);
+    expect(await document()).toEqual({ version: 4, value: removed });
+    const other = removed;
 
     // core 写文档直接出错：同样收回终端，错误照常抛给调用方，布局不变。
     const broken: CoreDocuments = {
@@ -248,15 +276,15 @@ test.describe("create-terminal 接 core 文档", () => {
         broken,
         launcher,
         SHELL,
-        create(2, {
-          placement: { kind: "tab", spaceId: "sp-a" },
+        create(4, {
+          placement: { kind: "space", name: "新的" },
           run: { kind: "shell" },
           worktree: null,
         }),
       ),
     ).rejects.toThrow("core went away");
-    expect(kills).toEqual(["t101", "t102"]);
-    expect(await document()).toEqual({ version: 2, value: other });
+    expect(kills).toEqual(["t102", "t103"]);
+    expect(await document()).toEqual({ version: 4, value: other });
   });
 
   test("版本过期、目标不在、工作树被拒时不开终端；同一个 id 重发不再开第二个", async () => {

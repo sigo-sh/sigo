@@ -395,9 +395,13 @@ export function coreTerminalLauncher(
     },
     run: ({ argv, cwd, labels }) =>
       core.run({ argv, cwd, name: null, labels, keep: false }, signal),
-    kill: (address) => core.kill(address, signal),
+    // 收回发生在请求已中止（设备断开、会话失效）之后也要做完，不能沿用请求的 signal。
+    kill: (address) => core.kill(address, AbortSignal.timeout(RECLAIM_TIMEOUT_MS)),
   };
 }
+
+/** 收回没放进布局的终端时等 core 的上限；与请求生命周期无关。 */
+const RECLAIM_TIMEOUT_MS = 10_000;
 
 /**
  * 各 Space 的仓库投影，按 Space id 索引；没有仓库的 Space 不出现。

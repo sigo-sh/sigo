@@ -293,9 +293,22 @@ type CreateResult =
   | EditResult
   | { kind: "rejected"; reason: "worktree" | `worktree-${WorktreeRejection}` };
 
+/** 同一个 id 的新建终端已经放进布局：新 Space 已在，或新窗格已在某个标签里。 */
+function alreadyPlaced(document: LayoutDocument, intent: CreateTerminal): boolean {
+  const { spaceId, paneId } = layoutIds(intent);
+  return document.spaces.some(
+    ({ id, tabs }) => id === spaceId || tabs.some(({ root }) => hasPane(root, paneId)),
+  );
+}
+
+/** 写布局遇到版本冲突时，按最新文档重新放置的次数上限（含第一次）。 */
+const PLACE_ATTEMPTS = 3;
+
 /**
  * 原子的新建终端（ADR-0008）：核对版本和放置目标，解析工作树（要新建 worktree 时先建好），经 core run
- * 开终端，再写布局。写布局冲突或失败时 kill 刚开的终端，布局不变；同一个 id 已经放进布局时不再开终端。
+ * 开终端，再写布局。写布局遇到版本冲突时重读文档：放置目标还在就按最新文档重新放置，有限次重试；
+ * 目标已不在（obsolete）、同一个 id 已被并发的同一次请求放好、重试用完或写布局失败时 kill 刚开的终端，
+ * 布局不变。同一个 id 已经放进布局时不再开终端。
  * 已经建好的 worktree 不回收（删除 worktree 不在 ADR-0008 范围内），同一次的重试会复用它。
  */
 export async function createTerminal(
@@ -307,13 +320,7 @@ export async function createTerminal(
   const snapshot = await readLayout(documents);
   if (snapshot.version !== version) return { kind: "conflict", snapshot };
   const document = snapshot.value ?? { spaces: [] };
-  const { spaceId, paneId } = layoutIds(intent);
-  if (
-    document.spaces.some(
-      ({ id, tabs }) => id === spaceId || tabs.some(({ root }) => hasPane(root, paneId)),
-    )
-  )
-    return { kind: "settled", snapshot, obsolete: false };
+  if (alreadyPlaced(document, intent)) return { kind: "settled", snapshot, obsolete: false };
   const target = placementTarget(document, intent);
   if (!target) return { kind: "settled", snapshot, obsolete: true };
   let cwd = await launcher.cwd(target.space, intent.worktree);
@@ -331,26 +338,51 @@ export async function createTerminal(
     cwd,
     labels: {
       [TERMINAL_SPACE_LABEL]:
-        intent.placement.kind === "space" ? spaceId : intent.placement.spaceId,
+        intent.placement.kind === "space" ? layoutIds(intent).spaceId : intent.placement.spaceId,
       ...(intent.name && { [TERMINAL_NAME_LABEL]: intent.name }),
     },
   });
+  let placed: { result: EditResult; placed: boolean };
   try {
-    const value = placeTerminal(document, intent, address);
-    if (!value) throw new Error("Placement target disappeared.");
-    const result = await documents.write(DOCUMENT, version, value);
-    if (result.kind === "conflict") {
-      await reclaim(launcher, address);
-      return { kind: "conflict", snapshot: await readLayout(documents) };
-    }
-    return {
-      kind: "settled",
-      snapshot: { ...layoutVersionSchema.parse(result.value), value },
-      obsolete: false,
-    };
+    placed = await placeWithRetry(documents, intent, address, snapshot);
   } catch (error) {
     await reclaim(launcher, address);
     throw error;
+  }
+  if (!placed.placed) await reclaim(launcher, address);
+  return placed.result;
+}
+
+/** 把已开好的终端写进布局；版本冲突时按最新文档重新放置。`placed` 为 false 时终端没进布局，由调用方收回。 */
+async function placeWithRetry(
+  documents: CoreDocuments,
+  intent: CreateTerminal,
+  address: string,
+  initial: LayoutSnapshot,
+): Promise<{ result: EditResult; placed: boolean }> {
+  let current = initial;
+  for (let attempt = 1; ; attempt++) {
+    const value = placeTerminal(current.value ?? { spaces: [] }, intent, address);
+    // 放置目标在冲突期间被删掉了：和一开始就不在一样，按过期处理。
+    if (!value)
+      return { result: { kind: "settled", snapshot: current, obsolete: true }, placed: false };
+    const result = await documents.write(DOCUMENT, current.version, value);
+    if (result.kind === "result")
+      return {
+        result: {
+          kind: "settled",
+          snapshot: { ...layoutVersionSchema.parse(result.value), value },
+          obsolete: false,
+        },
+        placed: true,
+      };
+    const latest = await readLayout(documents);
+    // 同一个 id 已被并发的同一次请求放好：回复和那次一致，这次开的终端多余。
+    if (alreadyPlaced(latest.value ?? { spaces: [] }, intent))
+      return { result: { kind: "settled", snapshot: latest, obsolete: false }, placed: false };
+    if (attempt >= PLACE_ATTEMPTS)
+      return { result: { kind: "conflict", snapshot: latest }, placed: false };
+    current = latest;
   }
 }
 
