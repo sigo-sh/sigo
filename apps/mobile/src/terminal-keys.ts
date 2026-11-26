@@ -6,15 +6,46 @@
 // 只有 ctrl（5）」这一种：真正的 CSI-u 键码不会落在控制字符区间，其他序列原样保留。
 
 const ESC = 0x1b;
-const CSI_CTRL = /\x1b\[(\d{1,2});5u/g;
+const LEFT_BRACKET = 0x5b; // [
+const SEMICOLON = 0x3b; // ;
+const CTRL = 0x35; // 5
+const U = 0x75; // u
+const DIGIT_0 = 0x30;
+const DIGIT_9 = 0x39;
+
+/** 在 `offset` 处读 `ESC [ n ; 5 u`（n 一到两位、0 < n < 32）：命中时返回控制字符与序列长度。 */
+function ctrlChord(
+  bytes: readonly number[],
+  offset: number,
+): { byte: number; length: number } | undefined {
+  if (bytes[offset] !== ESC || bytes[offset + 1] !== LEFT_BRACKET) return;
+  let cursor = offset + 2;
+  let value = 0;
+  while (cursor < offset + 4) {
+    const digit = bytes[cursor];
+    if (digit === undefined || digit < DIGIT_0 || digit > DIGIT_9) break;
+    value = value * 10 + digit - DIGIT_0;
+    cursor += 1;
+  }
+  if (cursor === offset + 2) return;
+  if (bytes[cursor] !== SEMICOLON || bytes[cursor + 1] !== CTRL || bytes[cursor + 2] !== U) return;
+  if (value <= 0 || value >= 0x20) return;
+  return { byte: value, length: cursor + 3 - offset };
+}
 
 /** 把 ghostty 误编码的 ctrl 组合键（`ESC [ n ; 5 u`，n < 32）还原成单字节控制字符。 */
 export function legacyControlKeys(bytes: readonly number[]): number[] {
-  if (!bytes.includes(ESC)) return [...bytes];
-  const text = String.fromCharCode(...bytes);
-  const fixed = text.replace(CSI_CTRL, (sequence, code: string) => {
-    const value = Number(code);
-    return value > 0 && value < 0x20 ? String.fromCharCode(value) : sequence;
-  });
-  return Array.from(fixed, (char) => char.charCodeAt(0));
+  const out: number[] = [];
+  let offset = 0;
+  while (offset < bytes.length) {
+    const chord = ctrlChord(bytes, offset);
+    if (chord) {
+      out.push(chord.byte);
+      offset += chord.length;
+    } else {
+      out.push(bytes[offset] ?? 0);
+      offset += 1;
+    }
+  }
+  return out;
 }
