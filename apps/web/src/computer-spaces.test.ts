@@ -1,7 +1,7 @@
 import type { LayoutSnapshot } from "@sigo/layout/contract";
 import { describe, expect, test } from "vitest";
 
-import { computerSpaces } from "./computer-spaces.ts";
+import { computerSpaces, spaceRepository } from "./computer-spaces.ts";
 
 function layout(...names: (string | null)[]): LayoutSnapshot {
   return {
@@ -42,6 +42,56 @@ describe("computerSpaces", () => {
       ["x", undefined],
       ["x", undefined],
       ["Space 3", undefined],
+    ]);
+  });
+});
+
+describe("spaceRepository", () => {
+  const worktree = (path: string, branch: string | null) => ({ path, branch });
+
+  test("一个工作树只写分支，多个时附「N 个 worktree」，落后时给出 ↓N", () => {
+    expect(
+      spaceRepository({
+        branch: "develop",
+        head: null,
+        behind: 3,
+        worktrees: [worktree("/b", "develop")],
+      }),
+    ).toEqual({ label: "develop", behind: 3 });
+    expect(
+      spaceRepository({
+        branch: "main",
+        head: null,
+        behind: 0,
+        worktrees: [worktree("/e", "main"), worktree("/e-x", "feat/x")],
+      }),
+    ).toEqual({ label: "main · 2 个 worktree", behind: undefined });
+  });
+
+  test("分离 HEAD 用短提交号；没有上游不显示 ↓；没有仓库时为空", () => {
+    expect(
+      spaceRepository({
+        branch: null,
+        head: "1a2b3c4",
+        behind: null,
+        worktrees: [worktree("/s", null)],
+      }),
+    ).toEqual({ label: "1a2b3c4", behind: undefined });
+    expect(spaceRepository(undefined)).toBeUndefined();
+  });
+
+  test("Space 行按 Space id 取布局回复里的仓库投影，没有的只显示名字", () => {
+    const rows = computerSpaces(cores.slice(0, 1), [
+      {
+        ...layout("sigo", "misc"),
+        repositories: {
+          "sp-0": { branch: "main", head: null, behind: 4, worktrees: [worktree("/s", "main")] },
+        },
+      },
+    ]);
+    expect(rows.map(({ name, repository }) => [name, repository])).toEqual([
+      ["sigo", { label: "main", behind: 4 }],
+      ["misc", undefined],
     ]);
   });
 });

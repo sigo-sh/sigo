@@ -309,6 +309,19 @@ export function spaceOfTerminal(
   return undefined;
 }
 
+function collectTerminals(node: LayoutNode, into: string[]): void {
+  if (node.type === "row" || node.type === "column")
+    for (const child of node.children ?? []) collectTerminals(child, into);
+  else if (node.type === "block" && node.content?.terminal) into.push(node.content.terminal);
+}
+
+/** Space 各标签里每个窗格放的终端，按布局顺序，一个窗格一项（同一终端放进两个窗格就出现两次）。 */
+export function paneTerminals(space: LayoutDocument["spaces"][number]): string[] {
+  const terminals: string[] = [];
+  for (const { root } of space.tabs) collectTerminals(root, terminals);
+  return terminals;
+}
+
 export function layoutIds(intent: { id: string }) {
   const suffix = intent.id.replaceAll("-", "");
   return {

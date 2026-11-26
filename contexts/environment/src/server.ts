@@ -35,3 +35,9 @@ export {
   type AccountLink,
   type AccountLinkState,
 } from "./infrastructure/account-link.ts";
+export {
+  parseWorktreeList,
+  RepositoryProjector,
+  type RepositoryProjectorOptions,
+} from "./infrastructure/repository-projection.ts";
+export type { RepositoryProjection, RepositoryWorktree } from "./contract.ts";

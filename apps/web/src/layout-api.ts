@@ -1,3 +1,4 @@
+import { repositoryProjectionSchema } from "@sigo/environment/contract";
 import {
   layoutReceiptSchema,
   layoutSnapshotSchema,
@@ -6,8 +7,18 @@ import {
 } from "@sigo/layout/contract";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
+import { z } from "zod";
 
 import { api, workbenchProof } from "./environment-api.ts";
+
+/**
+ * 布局读取的回复：布局快照，加上环境算出的各 Space 仓库投影（按 Space id 索引，ADR-0009）。
+ * 没有接入仓库投影的环境（F6 前的 Companion）不带这一项，Space 行只显示名字。
+ */
+export const layoutViewSchema = layoutSnapshotSchema.extend({
+  repositories: z.record(z.string(), repositoryProjectionSchema).optional(),
+});
+export type LayoutView = z.infer<typeof layoutViewSchema>;
 
 /** 一个 core 的布局查询；侧栏按电脑汇总多个 core 时用 useQueries 共用同一份缓存。 */
 export function layoutQuery(environmentId: string, coreId: string) {
@@ -23,7 +34,7 @@ export function layoutQuery(environmentId: string, coreId: string) {
           signal,
         })
         .json();
-      return layoutSnapshotSchema.parse(reply);
+      return layoutViewSchema.parse(reply);
     },
   });
 }
@@ -35,8 +46,11 @@ export function useLayout(environmentId: string, coreId: string) {
   const layout = useQuery(query);
 
   function publish(snapshot: LayoutSnapshot) {
-    client.setQueryData<LayoutSnapshot>(queryKey, (current) =>
-      current && current.version > snapshot.version ? current : snapshot,
+    // 写入回执只带布局；仓库投影沿用上次读到的，等下次读取再刷新。
+    client.setQueryData<LayoutView>(queryKey, (current) =>
+      current && current.version > snapshot.version
+        ? current
+        : { ...snapshot, ...(current?.repositories && { repositories: current.repositories }) },
     );
   }
 

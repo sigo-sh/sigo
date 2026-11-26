@@ -61,6 +61,17 @@ export class AgentProjection {
     return this.#projected;
   }
 
+  /** 这个 core 上 live 终端的前台 cwd（地址 → cwd）；仓库投影按它推出 Space 所在仓库。 */
+  cwds(coreId: string): ReadonlyMap<string, string> {
+    const cwds = new Map<string, string>();
+    for (const core of this.#cores.values()) {
+      if (core.coreId !== coreId) continue;
+      for (const { address, state, foreground } of core.terminals.values())
+        if (state === "live" && foreground?.cwd) cwds.set(address, foreground.cwd);
+    }
+    return cwds;
+  }
+
   /** 投影每次变化后调用 listener；返回取消订阅。 */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);

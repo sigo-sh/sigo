@@ -12,7 +12,12 @@ import {
   MAX_WORKBENCH_BODY_BYTES,
   streamInbox,
 } from "@sigo/companion/workbench";
-import { CoreSessions, coreSocketSource, loadEnvironmentId } from "@sigo/environment/server";
+import {
+  CoreSessions,
+  coreSocketSource,
+  loadEnvironmentId,
+  RepositoryProjector,
+} from "@sigo/environment/server";
 import type { ShortcutId } from "@sigo/keymap";
 import { InboxMarks } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
@@ -246,6 +251,13 @@ async function start() {
   // Inbox 标记归环境：与同机 Companion 读写同一份 notifications.sqlite，到点与清理由 Companion 负责。
   const marks = new InboxMarks(stateDirectory, environmentId);
   const markedInbox = marks.marked(agents);
+  // 仓库投影（ADR-0009）：本机由主进程用只读 git 算，随布局读取一起下发；cwd 取自同一份 Agent 投影。
+  const repositoryProjector = new RepositoryProjector();
+  projecting.signal.addEventListener("abort", () => repositoryProjector.close(), { once: true });
+  const repositories = {
+    projector: repositoryProjector,
+    cwds: (coreId: string) => agents.cwds(coreId),
+  };
   const assets = dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
   const serveAssets = sirv(assets, { etag: true });
 
@@ -302,7 +314,7 @@ async function start() {
       void handleWorkbenchApi(
         request,
         response,
-        { coreSessions, terminalControl, environmentId },
+        { coreSessions, terminalControl, environmentId, repositories },
         {
           controlScopeId: current.id,
           holder: () => ({ kind: "computer" }),

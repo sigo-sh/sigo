@@ -17,8 +17,14 @@ import {
   SESSION_LIFETIME_SECONDS,
   type Access,
 } from "@sigo/access/server";
-import type { CoreSessions } from "@sigo/environment/server";
-import { layoutEditSchema, layoutTargetSchema } from "@sigo/layout/contract";
+import type { RepositoryProjection } from "@sigo/environment/contract";
+import type { CoreSessions, RepositoryProjector } from "@sigo/environment/server";
+import {
+  layoutEditSchema,
+  layoutTargetSchema,
+  paneTerminals,
+  type LayoutDocument,
+} from "@sigo/layout/contract";
 import { editLayout, readLayout } from "@sigo/layout/server";
 import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
@@ -327,10 +333,42 @@ export async function handleApi(
   }
 }
 
+/** 仓库投影的来源：投影组件，加上某个 core 上终端的前台 cwd（地址 → cwd）。 */
+export interface WorkbenchRepositories {
+  projector: RepositoryProjector;
+  cwds: (coreId: string) => ReadonlyMap<string, string>;
+}
+
 interface WorkbenchOptions {
   coreSessions: CoreSessions;
   terminalControl: TerminalControl;
   environmentId: string;
+  /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；Companion 在 F6 接入。 */
+  repositories?: WorkbenchRepositories;
+}
+
+/**
+ * 各 Space 的仓库投影，按 Space id 索引；没有仓库的 Space 不出现。
+ * 每个窗格按它的终端 cwd 投一票，由投影组件选出 Space 所在仓库。
+ */
+export async function projectSpaceRepositories(
+  { projector, cwds }: WorkbenchRepositories,
+  coreId: string,
+  document: LayoutDocument | null,
+): Promise<Record<string, RepositoryProjection>> {
+  const terminals = cwds(coreId);
+  const entries = await Promise.all(
+    (document?.spaces ?? []).map(async (space) => {
+      const paneCwds = paneTerminals(space).flatMap((terminal) => {
+        const cwd = terminals.get(terminal);
+        return cwd ? [cwd] : [];
+      });
+      return [space.id, await projector.project(paneCwds)] as const;
+    }),
+  );
+  const repositories: Record<string, RepositoryProjection> = {};
+  for (const [spaceId, projection] of entries) if (projection) repositories[spaceId] = projection;
+  return repositories;
 }
 
 interface WorkbenchAccess {
@@ -391,8 +429,15 @@ export async function handleWorkbenchApi(
         const documents = core.documents(controller.signal);
         if (!edit?.success) {
           const snapshot = await readLayout(documents);
+          const repositories =
+            options.repositories &&
+            (await projectSpaceRepositories(
+              options.repositories,
+              target.data.coreId,
+              snapshot.value,
+            ));
           if (!access.active()) return reject(response, 401, "session_required");
-          return send(response, 200, snapshot);
+          return send(response, 200, repositories ? { ...snapshot, repositories } : snapshot);
         }
         const result = await editLayout(documents, edit.data);
         if (!access.active()) return reject(response, 401, "session_required");

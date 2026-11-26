@@ -127,3 +127,38 @@ export function coreDisplayName(socket: string): string {
       ?.replace(/\.sock$/, "") || socket;
   return name === "default" ? "默认 core" : name;
 }
+
+const repositoryPath = z.string().min(1).max(MAX_CORE_SOCKET_PATH);
+const repositoryBranch = z.string().min(1).max(256).nullable();
+
+type RepositoryWorktreeSchema = z.ZodObject<{
+  path: z.ZodString;
+  branch: z.ZodNullable<z.ZodString>;
+}>;
+type RepositoryProjectionSchema = z.ZodObject<{
+  branch: z.ZodNullable<z.ZodString>;
+  head: z.ZodNullable<z.ZodString>;
+  behind: z.ZodNullable<z.ZodNumber>;
+  worktrees: z.ZodArray<RepositoryWorktreeSchema>;
+}>;
+
+/** 仓库的一个工作树：检出目录和它当前的分支（分离 HEAD 或裸仓库时为 null）。 */
+export const repositoryWorktreeSchema: RepositoryWorktreeSchema = z.object({
+  path: repositoryPath,
+  branch: repositoryBranch,
+});
+export type RepositoryWorktree = z.infer<typeof repositoryWorktreeSchema>;
+
+/**
+ * Space 所在仓库的投影（ADR-0009）：由环境用只读 git 算出，随布局投影下发。
+ * `branch` 是主工作树当前分支，分离 HEAD 时为 null，此时 `head` 是短提交号；
+ * `behind` 是本地上游跟踪引用领先 HEAD 的提交数，没有上游时为 null；
+ * `worktrees` 是 `git worktree list` 的全部工作树，主工作树在第一个。
+ */
+export const repositoryProjectionSchema: RepositoryProjectionSchema = z.object({
+  branch: repositoryBranch,
+  head: z.string().min(1).max(64).nullable(),
+  behind: z.number().int().nonnegative().nullable(),
+  worktrees: z.array(repositoryWorktreeSchema).max(256),
+});
+export type RepositoryProjection = z.infer<typeof repositoryProjectionSchema>;

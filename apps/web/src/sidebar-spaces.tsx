@@ -75,11 +75,25 @@ export function ComputerSpaces({
           <span className="flex min-w-0 flex-1 items-baseline gap-2">
             <span className="truncate font-medium">{space.name}</span>
             {space.core && (
-              <span data-slot="space-core" className="truncate text-caption text-text-3">
+              <span data-slot="space-core" className="flex-none text-caption text-text-3">
                 {space.core}
               </span>
             )}
+            {space.repository?.label && (
+              <span data-slot="space-branch" className="min-w-0 truncate text-caption text-text-3">
+                {space.repository.label}
+              </span>
+            )}
           </span>
+          {space.repository?.behind && (
+            <span
+              data-slot="space-behind"
+              title="落后远端"
+              className="flex-none font-mono text-caption text-status-attention"
+            >
+              ↓{space.repository.behind}
+            </span>
+          )}
         </button>
       ))}
       {creating && cores.length > 0 && (
