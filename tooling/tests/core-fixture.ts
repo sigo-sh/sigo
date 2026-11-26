@@ -89,6 +89,8 @@ export async function startCore(root: string, name: string, socketPath = join(ro
   };
   const terminals: FixtureTerminal[] = [{ address: "t7", name, state: "live" }];
   const runs: FixtureTerminal[] = [];
+  // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
+  let nextAddress = 8;
   let size = { cols: 80, rows: 24 };
   const viewers = new Set<Socket>();
   function resizeViewers(grid: typeof size) {
@@ -167,7 +169,7 @@ export async function startCore(root: string, name: string, socketPath = join(ro
           });
         } else if (method === "terminal.run") {
           const terminal: FixtureTerminal = {
-            address: `t${7 + terminals.length}`,
+            address: `t${nextAddress++}`,
             name: params.name ?? null,
             state: "live",
             argv: params.argv,
@@ -276,26 +278,58 @@ export async function readProbe(path: string) {
 
 export async function captureScreen(page: Page) {
   await page.addInitScript(() => {
-    const paints = new WeakMap<HTMLCanvasElement, Map<string, string>>();
+    // 按坐标记下画到 canvas 上的每个字；渲染器清行（整行 fillRect 背景）、清屏（整画布 fillRect）
+    // 或 clearRect 时把落在矩形里的字一并删掉，否则旧格子会一直留着，「保留最后一帧」之类的断言会假绿。
+    const paints = new WeakMap<HTMLCanvasElement, Map<string, [number, number, string]>>();
     const queued = new WeakSet<HTMLCanvasElement>();
-    const fillText = CanvasRenderingContext2D.prototype.fillText;
-    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
-      if (maxWidth === undefined) fillText.call(this, text, x, y);
-      else fillText.call(this, text, x, y, maxWidth);
-      const canvas = this.canvas;
+    const publish = (canvas: HTMLCanvasElement, cells: Map<string, [number, number, string]>) => {
+      if (queued.has(canvas)) return;
+      queued.add(canvas);
+      queueMicrotask(() => {
+        queued.delete(canvas);
+        canvas.dataset.painted = JSON.stringify(
+          [...cells.entries()].map(([key, [, , text]]) => [key, text]),
+        );
+      });
+    };
+    const cellsOf = (canvas: HTMLCanvasElement) => {
       let cells = paints.get(canvas);
       if (!cells) {
         cells = new Map();
         paints.set(canvas, cells);
       }
-      cells.set(`${y},${x}`, text);
-      if (!queued.has(canvas)) {
-        queued.add(canvas);
-        queueMicrotask(() => {
-          queued.delete(canvas);
-          canvas.dataset.painted = JSON.stringify([...cells.entries()]);
-        });
+      return cells;
+    };
+    const erase = (canvas: HTMLCanvasElement, x: number, y: number, w: number, h: number) => {
+      const cells = paints.get(canvas);
+      if (!cells?.size) return;
+      const [left, right] = w < 0 ? [x + w, x] : [x, x + w];
+      const [top, bottom] = h < 0 ? [y + h, y] : [y, y + h];
+      let erased = false;
+      for (const [key, [cx, cy]] of cells) {
+        if (cx >= left && cx < right && cy >= top && cy <= bottom) {
+          cells.delete(key);
+          erased = true;
+        }
       }
+      if (erased) publish(canvas, cells);
+    };
+    const prototype = CanvasRenderingContext2D.prototype;
+    const { fillText, fillRect, clearRect } = prototype;
+    prototype.fillText = function (text, x, y, maxWidth) {
+      if (maxWidth === undefined) fillText.call(this, text, x, y);
+      else fillText.call(this, text, x, y, maxWidth);
+      const cells = cellsOf(this.canvas);
+      cells.set(`${y},${x}`, [x, y, text]);
+      publish(this.canvas, cells);
+    };
+    prototype.fillRect = function (x, y, w, h) {
+      fillRect.call(this, x, y, w, h);
+      erase(this.canvas, x, y, w, h);
+    };
+    prototype.clearRect = function (x, y, w, h) {
+      clearRect.call(this, x, y, w, h);
+      erase(this.canvas, x, y, w, h);
     };
   });
   return (canvas = page.locator("canvas")) =>
