@@ -1,9 +1,6 @@
-// 未读标题：未读用前景色加粗（iOS 700，Android M3 500），已读用 400 + muted。
-// 字重差异是排版规范（Apple HIG / Material 3），不是色值；颜色只走 token。
+// 未读标题：未读用前景色加粗 700（IOSInbox、AndroidInbox 画板一致），已读用 400 + muted。颜色只走 token。
 import type { ReactNode } from "react";
 import { Text, type StyleProp, type TextStyle } from "react-native";
-
-import { useMobilePlatform, type MobilePlatform } from "../../../platform/theme/themeState.ts";
 
 /** 未读读屏片段；拼进所在行的 accessibilityLabel。 */
 export const UNREAD_LABEL = "未读";
@@ -13,9 +10,8 @@ export function unreadLabel(unread: boolean): string {
   return unread ? UNREAD_LABEL : "";
 }
 
-export function unreadTitleClassName(unread: boolean, platform: MobilePlatform): string {
-  if (!unread) return "font-normal text-muted-foreground";
-  return `${platform === "android" ? "font-medium" : "font-bold"} text-foreground`;
+export function unreadTitleClassName(unread: boolean): string {
+  return unread ? "font-bold text-foreground" : "font-normal text-muted-foreground";
 }
 
 interface UnreadTitleProps {
@@ -34,11 +30,10 @@ export function UnreadTitle({
   numberOfLines,
   style,
 }: UnreadTitleProps) {
-  const platform = useMobilePlatform();
   return (
     <Text
       numberOfLines={numberOfLines}
-      className={`${unreadTitleClassName(unread, platform)} ${className ?? ""}`}
+      className={`${unreadTitleClassName(unread)} ${className ?? ""}`}
       style={style}
     >
       {children}

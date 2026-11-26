@@ -29,9 +29,8 @@ describe("UnreadTitle", () => {
     expect(titleClass(false)).toContain("font-normal text-muted-foreground");
   });
 
-  it("Android 未读 500 + 前景色，已读 400 + muted", () => {
-    expect(titleClass(true, "android")).toContain("font-medium text-foreground");
-    expect(titleClass(true, "android")).not.toContain("font-bold");
+  it("Android 与画板一致：未读 700 + 前景色，已读 400 + muted", () => {
+    expect(titleClass(true, "android")).toContain("font-bold text-foreground");
     expect(titleClass(false, "android")).toContain("font-normal text-muted-foreground");
   });
 
