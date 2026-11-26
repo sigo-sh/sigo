@@ -426,6 +426,7 @@ test("提醒按状态分级、带末尾几行，有设备在前台查看时不�
     const withdrawn = JSON.parse(raw[byState("handled")]!);
     expect(withdrawn).toMatchObject({
       interruptionLevel: "passive",
+      priority: "high",
       collapseId: asked.collapseId,
       badge: 0,
     });

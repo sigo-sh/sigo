@@ -298,8 +298,12 @@ export function pushMessage(
   content: Pick<PushContent, "state" | "collapse">,
   badge: number,
 ): { to: string } & SealedPushMessage {
-  // 「已在别处处理」只是安静地替换原通知。
-  const tier = ALERT_TIERS[content.state === "handled" ? "done" : content.state];
+  // 「已在别处处理」安静地替换原通知（passive），但必须高优先级：APNs priority 5 会被 iOS 延后甚至丢弃，
+  // 锁屏上的原通知就一直留着（SIGO-80 真机实测；priority 10 + passive 原地替换）。
+  const tier =
+    content.state === "handled"
+      ? ({ interruptionLevel: "passive", priority: "high" } as const)
+      : ALERT_TIERS[content.state];
   const common = {
     to: recipient.token,
     ttl: PUSH_TTL_SECONDS,

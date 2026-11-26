@@ -529,6 +529,8 @@ test("请求被别处处理后，用同一替换键发一条「已在别处处�
     body: "有新提醒，打开应用查看。",
     mutableContent: true,
     interruptionLevel: "passive",
+    // 低优先级会被 iOS 延后或丢弃，原通知就替换不掉。
+    priority: "high",
     collapseId: original.collapseId,
     badge: 0,
   });
