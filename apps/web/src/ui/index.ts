@@ -62,15 +62,6 @@ export {
   CarouselPrevious,
 } from "./carousel.tsx";
 export type { CarouselApi } from "./carousel.tsx";
-export {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartStyle,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "./chart.tsx";
-export type { ChartConfig } from "./chart.tsx";
 export { Checkbox, checkboxVariants } from "./checkbox.tsx";
 export { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible.tsx";
 export {
@@ -396,8 +387,6 @@ export {
   SettingsGroup,
   SettingsRow,
   SettingsSection,
-  StatTile,
-  StatTileGroup,
 } from "./patterns/index.ts";
 export type {
   DataTableCardCollapse,
@@ -417,36 +406,7 @@ export type {
   SettingsChoiceGroupProps,
   SettingsRowProps,
   SettingsSectionProps,
-  StatTileProps,
 } from "./patterns/index.ts";
-
-// 图表：recharts 封装与纯 SVG 图元。
-export {
-  AreaChart,
-  BarChart,
-  ComposedChart,
-  LineChart,
-  RingChart,
-  TrendChart,
-} from "./chart/index.ts";
-export type {
-  AreaChartProps,
-  AreaSeriesConfig,
-  BarChartProps,
-  ComposedChartProps,
-  ComposedSeriesConfig,
-  LineChartProps,
-  LineSeriesConfig,
-  RingChartProps,
-  TrendChartProps,
-} from "./chart/index.ts";
-export {
-  AXIS_STYLE,
-  CHART_COLORS,
-  GRID_STYLE,
-  TOOLTIP_STYLE,
-  getAreaGradientStops,
-} from "./chart/index.ts";
 
 // 通用 hook：只在 web 壳内使用。
 export { useCloseDialogOnRouteChange } from "./hooks/use-close-dialog-on-route-change.ts";

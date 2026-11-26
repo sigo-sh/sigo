@@ -31,6 +31,9 @@ const WEB_EXCLUSIONS = {
   "ui/logo-loading": "Berth 品牌加载件",
   "ui/side-badge": "BUY / SELL / LONG / SHORT 交易徽标",
   "patterns/templates": "Storybook 组合示例，不是组件",
+  chart: "图表件无壳层消费者，SIGO-91 移除（含 recharts 依赖与 chart-* token）",
+  "ui/chart": "recharts 容器无壳层消费者，SIGO-91 移除",
+  "patterns/stat-tile": "统计格无壳层消费者，SIGO-91 随图表件移除",
 };
 
 /** 重命名 / 合并：源项 → Sigo 相对路径。 */
@@ -52,8 +55,47 @@ const WIDGETS_TARGETS = {
   "ratio-slider/RatioSlider": "ui/ratio-slider",
 };
 
+/** SIGO-91：图表 / 地址 / 统计件在 Sigo 壳里没有消费者，整组移除。 */
+const REMOVED_BY_SIGO_91 = "图表 / 地址 / 统计件无壳层消费者，SIGO-91 移除";
+
 /** mobile 公开导出名排除（源 index.ts 的符号）。 */
 const MOBILE_EXPORT_EXCLUSIONS = {
+  PercentSlider: REMOVED_BY_SIGO_91,
+  PERCENT_NOTCHES: REMOVED_BY_SIGO_91,
+  clampPercent: REMOVED_BY_SIGO_91,
+  notchInBand: REMOVED_BY_SIGO_91,
+  positionToPercent: REMOVED_BY_SIGO_91,
+  snapToNotch: REMOVED_BY_SIGO_91,
+  Stat: REMOVED_BY_SIGO_91,
+  StatSize: REMOVED_BY_SIGO_91,
+  StatTone: REMOVED_BY_SIGO_91,
+  StatVariant: REMOVED_BY_SIGO_91,
+  CopyableAddress: REMOVED_BY_SIGO_91,
+  checksumAddress: REMOVED_BY_SIGO_91,
+  shortAddress: REMOVED_BY_SIGO_91,
+  Blockie: REMOVED_BY_SIGO_91,
+  AreaCurve: REMOVED_BY_SIGO_91,
+  areaCurvePoints: REMOVED_BY_SIGO_91,
+  pointsToAreaPath: REMOVED_BY_SIGO_91,
+  pointsToPolyline: REMOVED_BY_SIGO_91,
+  CurvePoint: REMOVED_BY_SIGO_91,
+  Sparkline: REMOVED_BY_SIGO_91,
+  ScrubCrosshair: REMOVED_BY_SIGO_91,
+  ScrubDot: REMOVED_BY_SIGO_91,
+  ScrubReadout: REMOVED_BY_SIGO_91,
+  ScrubTimestamp: REMOVED_BY_SIGO_91,
+  ScrubTrack: REMOVED_BY_SIGO_91,
+  ScrubTrackPoint: REMOVED_BY_SIGO_91,
+  useChartScrubGesture: REMOVED_BY_SIGO_91,
+  NO_HIT: REMOVED_BY_SIGO_91,
+  hitTestPlotX: REMOVED_BY_SIGO_91,
+  nearestPointIndexByX: REMOVED_BY_SIGO_91,
+  scrubValueAt: REMOVED_BY_SIGO_91,
+  stackReadoutY: REMOVED_BY_SIGO_91,
+  stackReadoutYByAnchor: REMOVED_BY_SIGO_91,
+  ScrubPlotBox: REMOVED_BY_SIGO_91,
+  ScrubPoint: REMOVED_BY_SIGO_91,
+  ScrubStackLimits: REMOVED_BY_SIGO_91,
   fixedColors: "固定业务色板（奖牌 / 网络 / 币种 / 预测），Sigo 无对应业务",
   SignedTone: "涨跌方向 tone 词表，已改为通用状态色",
   MarketListEmpty: "已改名 ListEmpty 迁入",
@@ -93,12 +135,18 @@ const MOBILE_PATH_EXCLUSIONS = {
   "infra/pull-refresh-control/pullRefreshTestUtils": "组件测试工具，不进产品",
   "patterns/choice-sheet/choiceSheetTestFake": "组件测试替身，不进产品",
   "patterns/skeleton-list/skeletonListTestFake": "组件测试替身，不进产品",
+  "primitives/area-curve": REMOVED_BY_SIGO_91,
+  "primitives/blockie": REMOVED_BY_SIGO_91,
+  "primitives/chart-scrub-layer": REMOVED_BY_SIGO_91,
+  "primitives/copyable-address": REMOVED_BY_SIGO_91,
+  "primitives/percent-slider": REMOVED_BY_SIGO_91,
+  "primitives/sparkline": REMOVED_BY_SIGO_91,
+  "trading/stat": REMOVED_BY_SIGO_91,
 };
 
 /** mobile 路径别名：源 → Sigo。 */
 const MOBILE_PATH_ALIASES = {
   "primitives/market-list-empty/MarketListEmpty": "primitives/list-empty/ListEmpty",
-  "trading/stat/Stat": "primitives/stat/Stat",
 };
 
 /** 平台后缀文件允许用无后缀基实现替代。 */
@@ -150,8 +198,16 @@ function exportNames(text) {
   return names;
 }
 
+function webExclusion(item) {
+  for (const [prefix, reason] of Object.entries(WEB_EXCLUSIONS)) {
+    if (item === prefix || item.startsWith(`${prefix}/`)) return reason;
+  }
+  return undefined;
+}
+
 function webResult(item) {
-  if (WEB_EXCLUSIONS[item]) return { status: "excluded", reason: WEB_EXCLUSIONS[item] };
+  const reason = webExclusion(item);
+  if (reason) return { status: "excluded", reason };
   const target = WEB_ALIASES[item] ?? item;
   const [layer, name] = target.split("/");
   const dir = layer === "ui" ? join(ROOT, "apps/web/src/ui") : join(ROOT, "apps/web/src/ui", layer);

@@ -23,14 +23,6 @@ export { Checkbox } from "./primitives/checkbox/Checkbox.tsx";
 export { Chip } from "./primitives/chip/Chip.tsx";
 export { DropButton } from "./primitives/drop-button/DropButton.tsx";
 export { FieldError } from "./primitives/field-error/FieldError.tsx";
-export { PercentSlider } from "./primitives/percent-slider/PercentSlider.tsx";
-export {
-  PERCENT_NOTCHES,
-  clampPercent,
-  notchInBand,
-  positionToPercent,
-  snapToNotch,
-} from "./primitives/percent-slider/percentSliderMath.ts";
 export { Segmented } from "./primitives/segmented/Segmented.tsx";
 export { TimePicker } from "./primitives/time-picker/TimePicker.tsx";
 export { Toggle } from "./primitives/toggle/Toggle.tsx";
@@ -69,12 +61,11 @@ export { SpaceTile } from "./primitives/space-tile/SpaceTile.tsx";
 export { spaceTileTone, type SpaceTileTone } from "@sigo/design-tokens";
 export { KeyCap } from "./primitives/key-cap/KeyCap.tsx";
 
-// 数据展示：布局、键值行、统计格、空态、排序。
+// 数据展示：布局、键值行、空态、排序。
 export { Inset } from "./primitives/inset/Inset.tsx";
 export { Row, type RowSize, type RowTone } from "./primitives/row/Row.tsx";
 export { SectionTitle } from "./primitives/section-title/SectionTitle.tsx";
 export { GridCell, type GridCellTone } from "./primitives/grid-cell/GridCell.tsx";
-export { Stat, type StatSize, type StatTone, type StatVariant } from "./primitives/stat/Stat.tsx";
 export {
   IconHero,
   type IconHeroSize,
@@ -91,41 +82,8 @@ export { SortControl } from "./primitives/sort-control/SortControl.tsx";
 export { SortHeader, type SortHeaderSize } from "./primitives/sort-header/SortHeader.tsx";
 export type { SortDirection } from "./primitives/sort-control/sortDirection.ts";
 
-// 地址 / 地址可视化 / 二维码。
-export { CopyableAddress } from "./primitives/copyable-address/CopyableAddress.tsx";
-export { checksumAddress, shortAddress } from "./primitives/copyable-address/addressFormat.ts";
-export { Blockie } from "./primitives/blockie/Blockie.tsx";
+// 二维码。
 export { QrCard, type QrCardSize } from "./primitives/qr-card/QrCard.tsx";
-
-// 图表：面积曲线、迷你走势、scrub（拖动读数）视觉件 + 手势 + 命中数学。
-export { AreaCurve } from "./primitives/area-curve/AreaCurve.tsx";
-export {
-  areaCurvePoints,
-  pointsToAreaPath,
-  pointsToPolyline,
-  type CurvePoint,
-} from "./primitives/area-curve/areaCurveMath.ts";
-export { Sparkline } from "./primitives/sparkline/Sparkline.tsx";
-export {
-  ScrubCrosshair,
-  ScrubDot,
-  ScrubReadout,
-  ScrubTimestamp,
-  type ScrubTrack,
-  type ScrubTrackPoint,
-} from "./primitives/chart-scrub-layer/ChartScrubLayer.tsx";
-export { useChartScrubGesture } from "./primitives/chart-scrub-layer/useChartScrubGesture.ts";
-export {
-  NO_HIT,
-  hitTestPlotX,
-  nearestPointIndexByX,
-  scrubValueAt,
-  stackReadoutY,
-  stackReadoutYByAnchor,
-  type ScrubPlotBox,
-  type ScrubPoint,
-  type ScrubStackLimits,
-} from "./primitives/chart-scrub-layer/chartScrubMath.ts";
 
 // patterns：组合其他原语、仍零业务。
 export { Field, type FieldProps, type FieldSize } from "./patterns/field/Field.tsx";

@@ -33,5 +33,3 @@ export type {
   SettingsRowProps,
   SettingsSectionProps,
 } from "./settings.tsx";
-export { StatTile, StatTileGroup } from "./stat-tile.tsx";
-export type { StatTileProps } from "./stat-tile.tsx";
