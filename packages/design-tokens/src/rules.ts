@@ -248,12 +248,16 @@ export const IOS_METRICS_USAGE: Readonly<Record<keyof typeof IOS_METRICS, string
 export const ANDROID_METRICS = {
   "navigation-bar-height": 80,
   "navigation-bar-bottom": 12,
+  "top-app-bar-height": 64,
+  "list-item-height": 72,
 } as const;
 
 export const ANDROID_METRICS_USAGE: Readonly<Record<keyof typeof ANDROID_METRICS, string>> = {
   "navigation-bar-height": "M3 NavigationBar height, without the system navigation inset.",
   "navigation-bar-bottom":
     "M3 NavigationBar label-area bottom padding; replaced by a larger system inset when present.",
+  "top-app-bar-height": "M3 small top app bar height.",
+  "list-item-height": "M3 three-line list item minimum height (leading avatar, title, supporting text).",
 } as const satisfies Readonly<Record<keyof typeof ANDROID_METRICS, string>>;
 
 /** 间距：Tailwind 默认 4px 网格，两壳同一套。 */

@@ -59,4 +59,6 @@ export const iosMetrics = {
 export const androidMetrics = {
   "navigation-bar-height": 80,
   "navigation-bar-bottom": 12,
+  "top-app-bar-height": 64,
+  "list-item-height": 72,
 } as const;
