@@ -81,8 +81,8 @@ test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍�
   // 托盘菜单：状态行、打开、分隔线、退出；没登录时状态是「未登录」。
   await expect.poll(() => trayLabels(app!)).toEqual(["未登录", "打开 Sigo", "---", "退出 Sigo"]);
   await signInDesktop(app, window, service, github);
-  await expect(account).toContainText("已登录 Ada Lovelace");
-  await expect(account).toContainText("这台电脑已出现在你所有设备上。");
+  await expect(account).toContainText("Ada Lovelace");
+  await expect(account).toContainText("端到端加密");
 
   // 同一 GitHub 账号在 Web 登录，「我的电脑」里出现这台桌面且在线。
   await routeGitHub(page, github);

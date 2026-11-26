@@ -159,7 +159,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
           .evaluate((element) => getComputedStyle(element).getPropertyValue("-webkit-app-region"));
       expect(await region(".workbench-titlebar")).toBe("drag");
       expect(await region(".workbench-tabs")).toBe("drag");
-      expect(await region(".workbench-tabs a")).toBe("no-drag");
+      expect(await region(".workbench-titlebar button")).toBe("no-drag");
       expect(
         await app.evaluate(({ BrowserWindow }) =>
           BrowserWindow.getAllWindows()[0]?.getWindowButtonPosition(),
@@ -190,6 +190,69 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
 
     // 没有配置账号服务：只在本机使用，不显示登录入口。
     await expect(page.getByRole("region", { name: "账号" })).toHaveCount(0);
+
+    // 旧的「Sigo / Local core / 头像」顶栏已删：侧栏收在底栏，入口只有三个。
+    await expect(page.getByText("Local core")).toHaveCount(0);
+    const footer = page.getByLabel("底栏");
+    await expect(footer.getByRole("button", { name: "添加手机" })).toBeVisible();
+    await expect(footer.getByRole("link", { name: /账号与设备/ })).toBeVisible();
+    await expect(footer.getByRole("link", { name: "设置" })).toBeVisible();
+
+    // 「添加手机」未登录也能打开，只提示先去登录。
+    await footer.getByRole("button", { name: "添加手机" }).click();
+    const addPhone = page.getByRole("dialog", { name: "添加手机" });
+    await expect(addPhone).toContainText("先登录账号");
+    await addPhone.getByRole("button", { name: "关闭" }).click();
+    await expect(addPhone).toHaveCount(0);
+
+    // 头像进「账号与设备」，齿轮进设置。
+    await footer.getByRole("link", { name: /账号与设备/ }).click();
+    await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("没有配置账号服务");
+    await page.getByRole("link", { name: "返回工作台" }).click();
+    await expect(terminal()).toBeVisible();
+    await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
+    await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
+      "已连上本机 herdr-core",
+    );
+    await page.getByRole("link", { name: "返回工作台" }).click();
+    await expect(terminal()).toBeVisible();
+
+    // ⌘\ 收起侧栏；收起后标签栏左侧出现展开按钮，刷新（重启后）保持。
+    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    await sidebar.getByRole("button", { name: "收起侧栏" }).click();
+    await expect(sidebar).toBeHidden();
+    const expand = page.getByRole("button", { name: "展开侧栏" });
+    await expect(expand).toBeVisible();
+    const collapsedTabs = await box(page.getByRole("region", { name: "标签栏" }));
+    expect(collapsedTabs).toMatchObject({ x: 0, width: viewport.width });
+    expect(
+      await expand.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const tabs = element.closest(".workbench-tabs")?.getBoundingClientRect();
+        return !!tabs && box.left - tabs.left >= 72;
+      }),
+    ).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
+    await expect(sidebar).toBeHidden();
+    await page.getByRole("button", { name: "展开侧栏" }).click();
+    await expect(sidebar).toBeVisible();
+    // 终端有焦点时 ⌘\ 也生效（主进程截获）。
+    await page.getByRole("link", { name: "desktop-probe", exact: true }).click();
+    await page.getByRole("region", { name: "Terminal output" }).first().focus();
+    await nativeKey(app, "\\", ["meta"]);
+    await expect(sidebar).toBeHidden();
+    await nativeKey(app, "\\", ["meta"]);
+    await expect(sidebar).toBeVisible();
+    // ⌘, 在终端有焦点时也打开设置（主进程菜单拦截）。
+    await page.getByRole("region", { name: "Terminal output" }).first().focus();
+    await nativeKey(app, ",", ["meta"]);
+    await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
+      "已连上本机 herdr-core",
+    );
+    await page.getByRole("link", { name: "返回工作台" }).click();
+    await expect(terminal()).toBeVisible();
 
     expect(
       await page.evaluate(async () => {

@@ -252,6 +252,13 @@ main[data-layout="settings"] {
   padding: 52px 32px 32px;
   margin: 0 auto;
 }
+/* Web 设置壳没有系统标题栏，不需要给红绿灯留 52px。 */
+aside[data-layout="settings"][data-platform="web"] {
+  padding-top: 12px;
+}
+main[data-layout="settings"][data-platform="web"] {
+  padding-top: 24px;
+}
 main[data-layout="settings"] h2 {
   margin: 0;
   font-size: 13px;
@@ -287,10 +294,21 @@ aside[data-layout="settings"] a {
   font-size: 13px;
   line-height: 18px;
 }
-/* 侧栏顶行与标签栏同高，桌面的红绿灯落在这一行里。 */
+/* 侧栏顶行与标签栏同高：桌面的红绿灯落在左侧，右侧是收起按钮。 */
 .workbench-titlebar {
   flex: none;
   height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 12px;
+}
+/* 收起侧栏：整栏隐藏，主区占满；展开按钮进标签栏最左侧（见 Workbench）。 */
+.workbench-shell[data-sidebar="collapsed"] {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.workbench-shell[data-sidebar="collapsed"] .workbench-sidebar {
+  display: none;
 }
 .workbench-tabs {
   grid-area: tabs;
@@ -347,6 +365,14 @@ aside[data-layout="settings"] a {
   :root:not([data-titlebar="inset"]) .workbench-titlebar {
     display: none;
   }
+  .workbench-shell[data-sidebar="collapsed"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 44px minmax(0, 1fr) 28px;
+    grid-template-areas:
+      "tabs"
+      "panes"
+      "status";
+  }
 }
 
 /* macOS 桌面窗口没有系统标题栏（hiddenInset）：侧栏顶行、标签栏空白处和顶栏可拖动窗口，
@@ -362,9 +388,13 @@ aside[data-layout="settings"] a {
     -webkit-app-region: drag;
   }
   &
-    :is(.workbench-tabs, body > #root > header)
+    :is(.workbench-tabs, .workbench-titlebar, body > #root > header)
     :is(a, button, input, select, textarea, [role="button"]) {
     -webkit-app-region: no-drag;
+  }
+  /* 侧栏收起后标签栏顶到窗口左边：给红绿灯留位，展开按钮排在它后面。 */
+  & .workbench-shell[data-sidebar="collapsed"] .workbench-tabs {
+    padding-left: 84px;
   }
   & body > #root > header {
     padding-left: 84px;

@@ -45,7 +45,19 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     const revokedSession = (await pageAccessSession(revoked)) ?? null;
     const before = core.monitor && (await readProbe(core.monitor));
 
-    await page.getByRole("link", { name: "设备", exact: true }).click();
+    // 底栏：Web 没有「添加手机」，齿轮开同一个设置壳（只有外观与账号与设备），头像开账号与设备。
+    const footer = page.getByLabel("底栏");
+    await expect(footer.getByRole("button", { name: "添加手机" })).toHaveCount(0);
+    await footer.getByRole("link", { name: "设置" }).click();
+    await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
+    const settingsNav = page.getByRole("navigation", { name: "设置" });
+    await expect(settingsNav.getByRole("link", { name: "外观" })).toBeVisible();
+    await expect(settingsNav.getByRole("link", { name: "账号与设备" })).toBeVisible();
+    await expect(settingsNav.getByRole("link", { name: "通用" })).toHaveCount(0);
+    await page.getByRole("link", { name: "全部终端" }).click();
+    await expect(page.getByRole("link", { name: "revocation-probe" })).toBeVisible();
+
+    await page.getByRole("link", { name: /账号与设备/ }).click();
     await expect(page.getByText("这个浏览器", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "撤销", exact: true }).click();
     await expect(page.getByRole("button", { name: "撤销", exact: true })).toHaveCount(0);
@@ -75,6 +87,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     await expect(retained.getByRole("status")).toHaveText("Read only");
     await expect(retained.getByRole("alert")).toHaveCount(0);
     // AccessSession 按标签页保存：退出这一页不影响同一浏览器另一页的查看。
+    await page.getByRole("link", { name: /账号与设备/ }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     core.update("s");
@@ -215,6 +228,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     }
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[6263]");
+    await page.getByRole("link", { name: /账号与设备/ }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     await expect(page.locator("canvas")).toHaveCount(0);
@@ -942,9 +956,13 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       expect(captured.indexOf(plaintext)).toBe(-1);
 
     // 已受信设备再次打开：凭设备密钥直接连接，不再申请 grant。
+    const terminalUrl = page.url();
+    await page.getByRole("link", { name: /账号与设备/ }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     await page.getByRole("button", { name: "重新连接" }).click();
+    await expect(page.getByRole("link", { name: "全部终端" })).toBeVisible();
+    await page.goto(terminalUrl);
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     expect(grantRequests).toBe(1);
 
@@ -982,7 +1000,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     }
 
     // 本机撤销后远程浏览器立即失去访问，账号也不能再为它代签。
-    await direct.getByRole("link", { name: "设备", exact: true }).click();
+    await direct.getByRole("link", { name: /账号与设备/ }).click();
     await direct.getByRole("button", { name: "撤销", exact: true }).click();
     await expect(page.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible();
     await expect(page.getByText("已在电脑上被撤销")).toBeVisible();

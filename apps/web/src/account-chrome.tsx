@@ -58,6 +58,25 @@ export function AccountHeader({ service, name }: { service: URL; name: string })
   );
 }
 
+/** 账号用人像圆圈（设计决策：设置用齿轮，账号用人像圆圈）。 */
+export function AccountIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="6.5" />
+      <circle cx="8" cy="6.5" r="2.2" />
+      <path d="M3.8 12.6c.9-1.6 2.4-2.4 4.2-2.4s3.3.8 4.2 2.4" />
+    </svg>
+  );
+}
+
 export function LaptopIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <svg

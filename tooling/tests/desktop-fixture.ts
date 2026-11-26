@@ -85,7 +85,12 @@ export async function signInDesktop(
   service: TestService,
   github: ReturnType<typeof fakeGitHub>,
 ) {
-  const account = window.getByRole("region", { name: "账号" });
+  // 工作台不再放账号卡片；账号区域在设置页「账号与设备」。已经在这一页时直接用。
+  let account = window.getByRole("region", { name: "账号" });
+  if ((await account.count()) === 0) {
+    await window.goto(new URL("/?view=account", window.url()).href);
+    account = window.getByRole("region", { name: "账号" });
+  }
   await account.getByRole("button", { name: "使用 GitHub 继续" }).click();
   await expect(account).toContainText("在浏览器中完成登录");
   const opened = await app.evaluate(() => Reflect.get(globalThis, "openedUrls") as string[]);

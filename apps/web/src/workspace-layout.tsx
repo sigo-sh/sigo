@@ -18,15 +18,15 @@ export function Workspace({
   directory,
   selectedSpace,
   refreshTerminals,
-  actions,
+  leading,
   notices,
 }: {
   directory: TerminalDirectory;
   /** 侧栏 Spaces 里选中的 Space（地址栏里的 `space`）；没选时显示第一个 core 的第一个 Space。 */
   selectedSpace: { coreId: string; spaceId: string } | undefined;
   refreshTerminals: () => void;
-  /** 标签栏右侧的工作台操作（过渡，见 main.tsx）。 */
-  actions: ReactNode;
+  /** 标签栏最左侧的控件（侧栏收起后的展开按钮）。 */
+  leading: ReactNode;
   /** 窗格区顶部的提示（连接错误、新设备等）。 */
   notices: ReactNode;
 }) {
@@ -34,7 +34,7 @@ export function Workspace({
     directory.cores.find(({ coreId }) => coreId === selectedSpace?.coreId) ?? directory.cores[0];
   if (!core)
     return (
-      <WorkspaceFrame tabs={null} tools={null} actions={actions} notices={notices}>
+      <WorkspaceFrame tabs={null} tools={null} leading={leading} notices={notices}>
         <p className="workspace-empty">这台电脑上还没有 core。</p>
       </WorkspaceFrame>
     );
@@ -45,7 +45,7 @@ export function Workspace({
       core={core}
       spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
       refreshTerminals={refreshTerminals}
-      actions={actions}
+      leading={leading}
       notices={notices}
     />
   );
@@ -55,24 +55,24 @@ export function Workspace({
 function WorkspaceFrame({
   tabs,
   tools,
-  actions,
+  leading,
   notices,
   children,
 }: {
   tabs: ReactNode;
   /** 标签栏右侧作用于焦点窗格的按钮（拆分）。 */
   tools: ReactNode;
-  actions: ReactNode;
+  leading: ReactNode;
   notices: ReactNode;
   children: ReactNode;
 }) {
   return (
     <>
       <section className="workbench-tabs" aria-label="标签栏">
+        {leading}
         {tabs}
         <div className="workbench-tabs-fill" />
         {tools}
-        {actions}
       </section>
       <div className="workbench-panes">
         {notices}
@@ -87,14 +87,14 @@ function CoreWorkspace({
   core,
   spaceId,
   refreshTerminals,
-  actions,
+  leading,
   notices,
 }: {
   environmentId: string;
   core: Core;
   spaceId: string | undefined;
   refreshTerminals: () => void;
-  actions: ReactNode;
+  leading: ReactNode;
   notices: ReactNode;
 }) {
   const { layout, edit } = useLayout(environmentId, core.coreId);
@@ -212,7 +212,7 @@ function CoreWorkspace({
   );
 
   return (
-    <WorkspaceFrame tabs={tabBar} tools={tools} actions={actions} notices={notices}>
+    <WorkspaceFrame tabs={tabBar} tools={tools} leading={leading} notices={notices}>
       {layout.isPending && (
         <p role="status" className="workspace-empty">
           正在读取布局…

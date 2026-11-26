@@ -99,7 +99,7 @@ unset HC_SOCKET
 
 同一个状态目录只运行一个 Companion：`tooling/tests/desktop-blocked-by-cli.spec.ts`（只需 `SIGO_TEST_DESKTOP=1`）覆盖两种启动顺序。命令行 `sigo` 先运行时，桌面「账号与设备」页的「Companion」一节显示「Companion 已在命令行运行」和持有者进程号，桌面不留托管进程；停掉命令行后约 10 秒内恢复为「Companion 正在运行」。桌面先运行时，命令行报错退出，`sigo status` 显示持有者是「桌面 App」。
 
-「账号与设备」页（DeskDevices 画板，工作台顶栏人像按钮，`?view=account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
+「账号与设备」页（DeskDevices 画板，工作台侧栏底栏的人像按钮，`?view=account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
 
 接力（SIGO-79）由 `tooling/tests/desktop-handoff.spec.ts` 覆盖（只需 `SIGO_TEST_DESKTOP=1`，约 50 秒）：工作台焦点经宿主通道报给托管 Companion，锁屏 / 解锁用 `app.evaluate(({ powerMonitor }) => powerMonitor.emit("lock-screen"))` 注入，**不锁真实屏幕**。断言只扫一眼不产生、聚焦超过 30 秒后锁屏经中继的 Inbox 流带上指向同一终端的 `handoff`、解锁或设备打开查看流后消失。手机卡片的界面验收走 mobile skill：桌面托管 Companion 挂到 `mobile-account-site.ts`（`MOBILE_SITE_COMPUTER=none` 后用 `sigo login` + 手机输短码挂上，再起桌面）。
 

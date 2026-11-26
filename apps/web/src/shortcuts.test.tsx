@@ -65,6 +65,22 @@ describe("统一键位层（Web）", () => {
     expect(reached).not.toHaveBeenCalled();
   });
 
+  test("Web 的设置组合留给浏览器，不拦 ⌘/Ctrl+,", () => {
+    const { getByLabelText } = render(<NextAttention onNext={() => undefined} />);
+    const terminal = getByLabelText("终端输入");
+    const reached = vi.fn();
+    terminal.addEventListener("keydown", reached);
+    expect(
+      fireEvent.keyDown(terminal, {
+        key: ",",
+        code: "Comma",
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+    ).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(1);
+  });
+
   test("组件卸载后处理器随之移除", () => {
     const onNext = vi.fn();
     const { unmount } = render(<NextAttention onNext={onNext} />);

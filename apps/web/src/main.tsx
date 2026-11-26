@@ -6,17 +6,17 @@ import { createRoot } from "react-dom/client";
 import { readAccountLaunch } from "./account-launch.ts";
 import { AccountApp } from "./account-pages.tsx";
 import { startAppearance } from "./appearance.ts";
-import { ApprovalPolicySwitch, ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
+import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { DesktopCoreLost } from "./desktop-core.tsx";
 import { useDeviceNoticeCount } from "./desktop-devices.tsx";
-import { AccountIcon, DesktopSettings } from "./desktop-settings.tsx";
+import { SettingsShell } from "./desktop-settings.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { browserDeviceLabel } from "./device-label.ts";
-import { DeviceList, NewDeviceNotices } from "./device-views.tsx";
+import { NewDeviceNotices } from "./device-views.tsx";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
 import { officialService, serviceHome } from "./service-choice.ts";
-import { startShortcuts } from "./shortcuts.ts";
+import { startShortcuts, useShortcut } from "./shortcuts.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import {
   Alert,
@@ -30,23 +30,29 @@ import {
 } from "./ui/index.ts";
 import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
+import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { readSpaceSelection, useLocationSearch } from "./workbench-route.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { Workspace } from "./workspace-layout.tsx";
 
 import "./styles.css";
 
-// 桌面设置页：「通用」与「账号与设备」（DeskDevices 画板）。
+// 桌面设置页：「通用」「外观」「账号与设备」；Web 设置壳只开「外观」和「账号与设备」（底栏齿轮）。
 const settingsView = new URLSearchParams(window.location.search).get("view");
 const desktopSettings =
   desktopWorkbench &&
   (settingsView === "account" || settingsView === "general" || settingsView === "appearance")
     ? settingsView
     : undefined;
-const view =
-  !desktopWorkbench && new URLSearchParams(window.location.search).get("view") === "devices"
-    ? "devices"
-    : "terminals";
+// Web 旧的 `?view=devices` 设备页并进「账号与设备」，保留链接可用。
+const webSettings =
+  !desktopWorkbench &&
+  remoteEnvironment &&
+  (settingsView === "account" || settingsView === "appearance" || settingsView === "devices")
+    ? settingsView === "devices"
+      ? "account"
+      : settingsView
+    : undefined;
 
 function OpenTerminal({
   directory,
@@ -80,23 +86,22 @@ const REFUSALS: Record<RemoteRefusal, string> = {
   approval_denied: "电脑上拒绝了这个浏览器的访问请求。不是你本人操作时，检查账号是否被盗用。",
 };
 
-/** 「我的电脑」：远程环境所属服务的账号首页。 */
-function accountHome(service: URL) {
-  const url = new URL("/", window.location.origin);
-  url.searchParams.set("service", service.origin);
-  return url.pathname + url.search;
-}
-
 function App() {
-  const { environment, authorize, logout } = useEnvironment(view);
-  const { confirm, revoke, approve, deny, policy } = useDeviceActions();
+  const { environment, authorize, logout } = useEnvironment("terminals");
+  const { confirm, revoke, approve, deny } = useDeviceActions();
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+  // 侧栏收起和设置由统一键位层分发；⌘, 只有桌面接（Web 留给浏览器）。
+  useShortcut("toggle-sidebar", toggleSidebar);
+  useShortcut("settings", () => {
+    if (desktopWorkbench) window.location.assign("/?view=general");
+  });
   // 工作台内导航（Inbox、⌘J、侧栏 Space）只改地址栏，目标终端随地址变化。
   const search = useLocationSearch();
   const target = readTerminalLink(search);
   const selectedSpace = target.kind === "directory" ? readSpaceSelection(search) : undefined;
   const terminalKey = target.kind === "terminal" ? JSON.stringify(target.reference) : "";
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
-  const terminalPage = view === "terminals" && target.kind === "terminal";
+  const terminalPage = target.kind === "terminal";
   const result = !environment.isError || terminalPage ? environment.data : undefined;
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   // 受信设备在工作台各页都能看到「新设备已连接」；桌面直接连本机 core，不经 Access。
@@ -107,63 +112,30 @@ function App() {
   let errorText = "";
   if (authorize.isError) errorText = refusal ? REFUSALS[refusal] : "连接失败，确认电脑在线后重试。";
   if (logout.isError) errorText = "退出没有成功，请重试。";
+  // 底栏入口与角标：桌面路径和 Web 路径各用自己的设置页；设备通知数两边来源不同。
+  const webNoticeCount = newDevices.data
+    ? newDevices.data.approvals.length + newDevices.data.devices.length
+    : 0;
+  const chrome = {
+    accountHref: desktopWorkbench ? "/?view=account" : environmentHref("/?view=account"),
+    settingsHref: desktopWorkbench ? "/?view=general" : environmentHref("/?view=appearance"),
+    noticeCount: desktopWorkbench ? deviceNotices : webNoticeCount,
+    addPhone: Boolean(desktopWorkbench),
+  };
   // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
-  const sidebar = result?.kind === "directory" && target.kind !== "invalid" && (
-    <WorkbenchSidebar
-      directory={result.directory}
-      current={target.reference}
-      selectedSpace={selectedSpace}
-    />
-  );
-
-  // 顶栏操作：进了工作台壳就放在标签栏右侧（过渡，SIGO-100 删顶栏时改由侧栏底栏承接）。
-  const actions = (
-    <>
-      {remoteEnvironment && <a href={accountHome(remoteEnvironment.service)}>我的电脑</a>}
-      {desktopWorkbench && (
-        <nav aria-label="Desktop">
-          <span>Local core</span>
-          <a
-            href="/?view=account"
-            aria-label={
-              deviceNotices ? `账号与设备，${deviceNotices} 条设备通知待处理` : "账号与设备"
-            }
-            title="账号与设备"
-            className="relative grid size-7.5 place-items-center rounded-md hover:bg-fill"
-          >
-            <span className="text-muted-foreground">
-              <AccountIcon />
-            </span>
-            {deviceNotices > 0 && (
-              <span
-                aria-hidden="true"
-                data-slot="notice-dot"
-                className="absolute top-1 right-1 size-2 rounded-full bg-status-attention"
-              />
-            )}
-          </a>
-        </nav>
-      )}
-      {!desktopWorkbench && (isTrusted || environment.isError) && (
-        <nav aria-label="Environment">
-          {view === "devices" ? (
-            <a href={environmentHref("/")}>全部终端</a>
-          ) : (
-            <a href={environmentHref("/?view=devices")}>设备</a>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="small"
-            disabled={logout.isPending}
-            onClick={() => logout.mutate()}
-          >
-            Sign out
-          </Button>
-        </nav>
-      )}
-    </>
-  );
+  // 桌面连不上本机 core 时也保留侧栏和底栏，账号与设置才有入口。
+  const sidebar = target.kind !== "invalid" &&
+    (result?.kind === "directory" || desktopWorkbench) && (
+      <WorkbenchSidebar
+        directory={result?.kind === "directory" ? result.directory : undefined}
+        current={target.reference}
+        selectedSpace={selectedSpace}
+        chrome={chrome}
+        onCollapse={toggleSidebar}
+      />
+    );
+  // 侧栏收起后，展开按钮放在标签栏最左侧。
+  const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
 
   const workspacePage = result?.kind === "directory" && target.kind === "directory";
   const content = (
@@ -198,9 +170,7 @@ function App() {
             <CardContent>
               <Alert variant="destructive">
                 <AlertDescription>
-                  {view === "devices"
-                    ? "Check that the Companion is running, then retry."
-                    : "Check that the Companion and core are running, then retry."}
+                  Check that the Companion and core are running, then retry.
                 </AlertDescription>
               </Alert>
               <Button
@@ -239,26 +209,9 @@ function App() {
         <NewDeviceNotices
           devices={newDevices.data.devices}
           pending={confirm.isPending || revoke.isPending}
-          failed={(confirm.isError || revoke.isError) && view !== "devices"}
+          failed={confirm.isError || revoke.isError}
           onConfirm={(deviceId) => confirm.mutate(deviceId)}
           onRevoke={(deviceId) => revoke.mutate(deviceId)}
-        />
-      )}
-      {result?.kind === "devices" && (
-        <DeviceList
-          devices={result.devices}
-          now={environment.dataUpdatedAt}
-          pending={revoke.isPending}
-          failed={revoke.isError}
-          onRevoke={(deviceId) => revoke.mutate(deviceId)}
-        />
-      )}
-      {result?.kind === "devices" && (
-        <ApprovalPolicySwitch
-          policy={result.devices.policy}
-          pending={policy.isPending}
-          failed={policy.isError}
-          onChange={(next) => policy.mutate(next)}
         />
       )}
       {result?.kind === "directory" && target.kind === "invalid" && (
@@ -325,7 +278,7 @@ function App() {
   // 目录页的标签栏和窗格区由 Workspace 给出（选中的标签、焦点窗格在那一层）；终端页只有一个终端。
   if (sidebar)
     return (
-      <div className="workbench-shell">
+      <div className="workbench-shell" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
         {sidebar}
         {workspacePage ? (
           <Workspace
@@ -333,14 +286,14 @@ function App() {
             directory={result.directory}
             selectedSpace={selectedSpace}
             refreshTerminals={environment.refetch}
-            actions={actions}
+            leading={leading}
             notices={content}
           />
         ) : (
           <>
             <section className="workbench-tabs" aria-label="标签栏">
+              {leading}
               <div className="workbench-tabs-fill" />
-              {actions}
             </section>
             <div className="workbench-panes">{content}</div>
           </>
@@ -348,15 +301,7 @@ function App() {
         <footer className="workbench-status" aria-label="状态栏" />
       </div>
     );
-  return (
-    <>
-      <header>
-        <span>Sigo</span>
-        {actions}
-      </header>
-      {content}
-    </>
-  );
+  return content;
 }
 
 /** 没带服务地址打开：Web 只经账号和中继打开电脑，引导用户从服务的登录链接进入。 */
@@ -391,7 +336,9 @@ if (missingService && officialService) window.location.replace(serviceHome(offic
 createRoot(root).render(
   <QueryClientProvider client={new QueryClient()}>
     {desktopSettings ? (
-      <DesktopSettings page={desktopSettings} />
+      <SettingsShell page={desktopSettings} platform="desktop" />
+    ) : webSettings && remoteEnvironment ? (
+      <SettingsShell page={webSettings} platform="web" service={remoteEnvironment.service} />
     ) : desktopWorkbench || remoteEnvironment ? (
       <App />
     ) : launch && serviceOrigin ? (

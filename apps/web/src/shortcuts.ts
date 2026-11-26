@@ -24,6 +24,8 @@ function dispatch(id: ShortcutId) {
 function onKeyDown(event: KeyboardEvent) {
   const id = matchShortcut(event, isApple);
   if (!id) return;
+  // Web 只有齿轮入口设置；⌘, 留给浏览器（Web 没有「通用」设置，桌面才接这个键）。
+  if (id === "settings" && !desktopWorkbench) return;
   event.preventDefault();
   event.stopPropagation();
   dispatch(id);

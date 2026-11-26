@@ -6,27 +6,42 @@ import { InboxBadge, InboxPanel } from "./inbox-sidebar.tsx";
 import { useLayout } from "./layout-api.ts";
 import { environmentHref } from "./relay-route.ts";
 import { SpaceTile, SplitSidebar } from "./ui/index.ts";
+import { SidebarCollapseButton, WorkbenchFooter } from "./workbench-chrome.tsx";
 import { navigate, spaceHref } from "./workbench-route.ts";
 
-// Main 画板侧栏：上半 Inbox、下半 Spaces，两段各自折叠和滚动，Spaces 最多占 45%（SplitSidebar）。
+// Main 画板侧栏：顶行收起按钮、上半 Inbox、下半 Spaces、底栏三个入口。
+// 两段各自折叠和滚动，Spaces 最多占 45%（SplitSidebar）；收起状态由壳层保存。
 
 export function WorkbenchSidebar({
   directory,
   current,
   selectedSpace,
+  chrome,
+  onCollapse,
 }: {
-  directory: TerminalDirectory;
+  /** 本机 core 目录；桌面在 core 连不上时也保留侧栏，让底栏入口仍可用。 */
+  directory: TerminalDirectory | undefined;
   /** 当前打开的终端（终端页）。 */
   current: TerminalReference | undefined;
   /** 工作台主区正在显示的 Space；终端页为 undefined。 */
   selectedSpace: { coreId: string; spaceId: string } | undefined;
+  /** 底栏入口与角标；由壳层按平台给出。 */
+  chrome: {
+    accountHref: string;
+    settingsHref: string;
+    noticeCount: number;
+    addPhone: boolean;
+  };
+  onCollapse: () => void;
 }) {
   const inbox = useInbox();
   const [inboxOpen, setInboxOpen] = useState(true);
   return (
     <aside className="workbench-sidebar" aria-label="侧栏">
-      {/* 顶行 44px：桌面的红绿灯落在这里，空白处可拖动窗口；内容（收起按钮等）归 F1。 */}
-      <div className="workbench-titlebar" />
+      {/* 顶行 44px：桌面的红绿灯由系统画在左侧，右侧是收起按钮；空白处可拖动窗口。 */}
+      <div className="workbench-titlebar">
+        <SidebarCollapseButton onCollapse={onCollapse} />
+      </div>
       <SplitSidebar
         aria-label="Inbox 与 Spaces"
         top={{
@@ -44,19 +59,24 @@ export function WorkbenchSidebar({
         bottom={{
           slot: "sidebar-spaces",
           title: "Spaces",
-          content: directory.cores.map(({ coreId }, index) => (
-            <CoreSpaces
-              key={coreId}
-              environmentId={directory.environmentId}
-              coreId={coreId}
-              showCore={directory.cores.length > 1}
-              selected={selectedSpace?.coreId === coreId ? selectedSpace.spaceId : undefined}
-              // 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space。
-              selectsFirst={!current && !selectedSpace && index === 0}
-            />
-          )),
+          content: directory ? (
+            directory.cores.map(({ coreId }, index) => (
+              <CoreSpaces
+                key={coreId}
+                environmentId={directory.environmentId}
+                coreId={coreId}
+                showCore={directory.cores.length > 1}
+                selected={selectedSpace?.coreId === coreId ? selectedSpace.spaceId : undefined}
+                // 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space。
+                selectsFirst={!current && !selectedSpace && index === 0}
+              />
+            ))
+          ) : (
+            <p className="m-0 px-2 text-body-sm text-text-3">这台电脑上没有可用的 core。</p>
+          ),
         }}
       />
+      <WorkbenchFooter {...chrome} />
     </aside>
   );
 }

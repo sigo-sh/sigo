@@ -105,8 +105,7 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
     return { reply, challenge: proof.challenge, nonce: proof.nonce };
   }
 
-  // 从工作台右上的人像按钮进入「账号与设备」。
-  await window.getByRole("link", { name: "账号与设备" }).click();
+  // 进入「账号与设备」（登录后就在这一页）。
   await expect(window.getByRole("heading", { name: "我的电脑" })).toBeVisible();
   const account = window.getByRole("region", { name: "账号" });
   await expect(account).toContainText("Ada Lovelace");
@@ -143,6 +142,11 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   const asked = await requestAccess(ipad, { name: "iPad Air", kind: "tablet" });
   expect(asked.reply.status).toBe(202);
   const code = await verificationCode(target.pin, ipad.key, asked.challenge, asked.nonce);
+  // 有未处理的设备通知时，工作台底栏头像带角标；入口仍进同一页。
+  await window.getByRole("link", { name: "返回工作台" }).click();
+  const avatar = window.getByLabel("底栏").getByRole("link", { name: /账号与设备/ });
+  await expect(avatar).toHaveAccessibleName(/1 条设备通知待处理/);
+  await avatar.click();
   const request = devices.getByRole("status").filter({ hasText: "iPad Air 请求访问" });
   await expect(request).toBeVisible({ timeout: 10_000 });
   await expect(request).toContainText(code);

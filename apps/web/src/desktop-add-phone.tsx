@@ -14,7 +14,12 @@ import {
   DialogTitle,
   Spinner,
 } from "./ui/index.ts";
-import { stopAddPhone, useAddPhoneCode, useAddPhoneStatus } from "./use-desktop.ts";
+import {
+  stopAddPhone,
+  useAddPhoneCode,
+  useAddPhoneStatus,
+  useDesktopAccount,
+} from "./use-desktop.ts";
 
 // 桌面「添加手机」：DeskAddPhone 画板。二维码由主进程拼好（环境本机签的 AddDeviceTicket + 一次性登录交接），
 // 这里只负责画出来、倒计时、过期换新码，以及在手机兑换后显示「已连接」。关掉对话框即作废还没用上的码。
@@ -101,7 +106,29 @@ function useClock() {
   return now;
 }
 
-function AddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => void }) {
+function AddPhoneSignedOutBody({ reason }: { reason: "signed_out" | "unlinked" }) {
+  return (
+    <div className="flex flex-col items-start gap-4 px-6 py-6">
+      <Alert variant="destructive">
+        <AlertDescription>
+          {reason === "signed_out"
+            ? "先登录账号，并让这台电脑挂到账号上，再添加手机。"
+            : "这台电脑还没挂到账号上。先到「账号与设备」登录，或运行 sigo login。"}
+        </AlertDescription>
+      </Alert>
+      <Button
+        type="button"
+        variant="primary"
+        size="small"
+        onClick={() => window.location.assign("/?view=account")}
+      >
+        打开账号与设备
+      </Button>
+    </div>
+  );
+}
+
+function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => void }) {
   const [attempt, setAttempt] = useState(0);
   const now = useClock();
   const code = useAddPhoneCode(attempt);
@@ -216,31 +243,32 @@ function AddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => vo
   );
 }
 
-/** 设备一节标题行右侧的「添加手机」按钮与对话框；只在已登录且这台电脑已挂到账号时出现。 */
-export function AddPhoneButton({ account }: { account: SignedIn }) {
-  const [open, setOpen] = useState(false);
-  function change(next: boolean) {
-    setOpen(next);
-    if (!next) stopAddPhone();
-  }
-  if (account.link !== "linked") return null;
+/** 对话框正文：已登录并挂到账号时出二维码；未登录也能打开，只提示先去登录。 */
+function AddPhoneBody({
+  account,
+  onDone,
+}: {
+  account: DesktopAccountState | undefined;
+  onDone: () => void;
+}) {
+  if (!account || account.kind !== "signed_in")
+    return <AddPhoneSignedOutBody reason="signed_out" />;
+  if (account.link !== "linked") return <AddPhoneSignedOutBody reason="unlinked" />;
+  return <LinkedAddPhoneBody account={account} onDone={onDone} />;
+}
+
+/** 添加手机对话框：共用外壳；正文按账号状态决定出二维码还是提示先登录。 */
+function AddPhoneDialog({
+  open,
+  onOpenChange,
+  account,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  account: DesktopAccountState | undefined;
+}) {
   return (
-    <Dialog open={open} onOpenChange={change}>
-      <Button type="button" size="small" onClick={() => change(true)}>
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <path d="M8 3v10M3 8h10" />
-        </svg>
-        添加手机
-      </Button>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         size="xl"
         showCloseButton={false}
@@ -266,8 +294,72 @@ export function AddPhoneButton({ account }: { account: SignedIn }) {
             </Button>
           </DialogClose>
         </header>
-        <AddPhoneBody account={account} onDone={() => change(false)} />
+        <AddPhoneBody account={account} onDone={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** 侧栏底栏的「添加手机」：未登录也能打开，对话框里提示先去账号与设备登录。 */
+export function AddPhoneFooterButton() {
+  const [open, setOpen] = useState(false);
+  const account = useDesktopAccount().data;
+  function change(next: boolean) {
+    setOpen(next);
+    if (!next) stopAddPhone();
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => change(true)}
+        className="flex h-7.5 flex-1 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-body-sm text-muted-foreground hover:bg-hover"
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          aria-hidden="true"
+        >
+          <rect x="4.5" y="1.5" width="7" height="13" rx="1.6" />
+          <path d="M7 12.5h2" />
+        </svg>
+        <span className="flex-1 text-left">添加手机</span>
+      </button>
+      <AddPhoneDialog open={open} onOpenChange={change} account={account} />
+    </>
+  );
+}
+
+/** 设备一节标题行右侧的「添加手机」按钮与对话框；只在已登录且这台电脑已挂到账号时出现。 */
+export function AddPhoneButton({ account }: { account: SignedIn }) {
+  const [open, setOpen] = useState(false);
+  function change(next: boolean) {
+    setOpen(next);
+    if (!next) stopAddPhone();
+  }
+  if (account.link !== "linked") return null;
+  return (
+    <>
+      <Button type="button" size="small" onClick={() => change(true)}>
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="M8 3v10M3 8h10" />
+        </svg>
+        添加手机
+      </Button>
+      <AddPhoneDialog open={open} onOpenChange={change} account={account} />
+    </>
   );
 }

@@ -150,7 +150,7 @@ test.afterAll(async () => {
 
 test("受信 Web 开启「新设备需批准」；云端代签的 grant 只得到待批准，改不了开关", async () => {
   expect(runDevices(env).output).toContain("新设备需批准：关闭");
-  await trusted.getByRole("link", { name: "设备", exact: true }).click();
+  await trusted.getByRole("link", { name: /账号与设备/ }).click();
   const toggle = trusted.getByRole("switch", { name: "新设备需批准" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();

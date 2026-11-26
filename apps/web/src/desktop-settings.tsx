@@ -12,9 +12,11 @@ import {
   type DesktopAccountState,
   type DesktopEnvironments,
 } from "./desktop-workbench.ts";
+import { environmentHref } from "./relay-route.ts";
 import { officialService } from "./service-choice.ts";
 import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
 import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "./use-desktop.ts";
+import { WebSettingsAccount } from "./web-settings-account.tsx";
 
 // 桌面「账号与设备」设置页：DeskDevices 画板。账号与「我的电脑」来自账号服务（主进程持 Bearer），
 // 设备、批准请求与「新设备需批准」开关来自环境本机（主进程转给托管的 Companion），不登录也能管理。
@@ -235,58 +237,59 @@ function BackIcon() {
   );
 }
 
-/** 账号用人像圆圈（设计决策：设置用齿轮，账号用人像圆圈）。 */
-export function AccountIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      aria-hidden="true"
-    >
-      <circle cx="8" cy="8" r="6.5" />
-      <circle cx="8" cy="6.5" r="2.2" />
-      <path d="M3.8 12.6c.9-1.6 2.4-2.4 4.2-2.4s3.3.8 4.2 2.4" />
-    </svg>
-  );
-}
-
 /** 设置页：`general` 是「通用」，`appearance` 是「外观」，`account` 是「账号与设备」。 */
 export type DesktopSettingsPage = "general" | "appearance" | "account";
 
-const SETTINGS_PAGES: { page: DesktopSettingsPage; label: string }[] = [
+const DESKTOP_PAGES: { page: DesktopSettingsPage; label: string }[] = [
   { page: "general", label: "通用" },
   { page: "appearance", label: "外观" },
   { page: "account", label: "账号与设备" },
 ];
 
-/** 设置整页：左侧设置导航，右侧当前页（「通用」「外观」或账号、我的电脑与设备）。 */
-export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
+const WEB_PAGES: { page: DesktopSettingsPage; label: string }[] = [
+  { page: "appearance", label: "外观" },
+  { page: "account", label: "账号与设备" },
+];
+
+/**
+ * 设置整页：左侧设置导航，右侧当前页。桌面有「通用」「外观」「账号」「我的电脑」与设备；
+ * Web 经底栏齿轮进入同一个壳，只有「外观」和「账号与设备」（core 选择只属于桌面）。
+ */
+export function SettingsShell({
+  page,
+  platform,
+  service,
+}: {
+  page: DesktopSettingsPage;
+  platform: "desktop" | "web";
+  /** Web 设置页所属的账号服务（用于账号与设备一节和返回链接）。 */
+  service?: URL;
+}) {
+  const pages = platform === "desktop" ? DESKTOP_PAGES : WEB_PAGES;
+  const href = (path: string) => (platform === "desktop" ? path : environmentHref(path));
   return (
     <div className="flex min-h-dvh flex-wrap text-body">
       {/* 窗口没有系统标题栏时，顶部 44px 留作拖动区（样式只在 macOS 桌面生效）。 */}
       <div className="window-drag" aria-hidden="true" />
       <aside
         data-layout="settings"
+        data-platform={platform}
         className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"
       >
         <a
-          href="/"
+          href={href("/")}
           className="mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-hover"
         >
           <span className="flex items-center gap-2 text-muted-foreground">
             <BackIcon />
-            返回工作台
+            {platform === "desktop" ? "返回工作台" : "全部终端"}
           </span>
         </a>
         <nav aria-label="设置" className="flex flex-col gap-px">
-          {SETTINGS_PAGES.map((item) => (
+          {pages.map((item) => (
             <a
               key={item.page}
-              href={`/?view=${item.page}`}
+              href={href(`/?view=${item.page}`)}
               {...(item.page === page && { "aria-current": "page" as const })}
               className={cn(
                 "flex h-7.5 items-center rounded-control px-2.5",
@@ -306,12 +309,17 @@ export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
       </aside>
       <main
         data-layout="settings"
+        data-platform={platform}
         className="flex min-w-0 shrink grow-999 basis-140 flex-col gap-7"
       >
         {page === "general" ? (
           <DesktopGeneral />
         ) : page === "appearance" ? (
           <DesktopAppearance />
+        ) : platform === "web" ? (
+          service ? (
+            <WebSettingsAccount service={service} />
+          ) : null
         ) : (
           <>
             <AccountSections />

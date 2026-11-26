@@ -157,6 +157,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     await expect(anonymous.getByRole("link", { name: terminal.name, exact: true })).toHaveCount(0);
 
     // 退出后会话失效；重新连接凭设备钥直接接入，不再申请 grant。
+    await page.getByRole("link", { name: /账号与设备/ }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     const challenge = await environmentRequest(
@@ -167,6 +168,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     );
     expect(challenge.status).toBe(401);
     await page.getByRole("button", { name: "重新连接" }).click();
+    await page.getByRole("link", { name: "全部终端" }).click();
     await expect(page.getByRole("link", { name: terminal.name, exact: true })).toBeVisible();
     expect(grants).toBe(1);
   } finally {

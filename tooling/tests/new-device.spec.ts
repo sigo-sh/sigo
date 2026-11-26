@@ -185,7 +185,7 @@ test("「是我」收起提示；设备列表显示名称、类型、添加方�
   await expect(trusted.getByRole("link", { name: "device-probe" })).toBeVisible();
   await expect(newDeviceNotice(trusted, "iPad Air")).toHaveCount(0);
 
-  await trusted.getByRole("link", { name: "设备", exact: true }).click();
+  await trusted.getByRole("link", { name: /账号与设备/ }).click();
   const list = trusted.getByRole("region", { name: "能访问这台电脑的设备" });
   const row = list.getByRole("listitem", { name: "iPad Air" });
   await expect(row).toContainText("平板");

@@ -75,7 +75,6 @@ test("桌面「添加手机」：扫码一步登录并信任（开着需批准�
   await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
   expect(runDevices(env, "approval", "on").code).toBe(0);
 
-  await window.getByRole("link", { name: "账号与设备" }).click();
   const devices = window.getByRole("region", { name: "能访问这台电脑的设备" });
   await devices.getByRole("button", { name: "添加手机" }).click();
   const dialog = window.getByRole("dialog", { name: "添加手机" });
