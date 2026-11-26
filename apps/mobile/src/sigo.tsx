@@ -262,6 +262,8 @@ function MobileScreen() {
   // 窄窗口：打开着终端时首页（Inbox / Spaces）盖在终端上；双栏时两栏同时可见，没有「盖住」这一说。
   const showHome = !link || overlay;
   const terminalVisible = layout.split ? !inlineReply : !overlay;
+  // 双栏里内联回复只盖住终端视图，终端流和接管状态保持；窄窗口被首页盖住时才停流。
+  const terminalActive = layout.split || terminalVisible;
 
   const home =
     serviceChoice.ready &&
@@ -376,10 +378,10 @@ function MobileScreen() {
                   <TerminalScreen
                     key={link.href}
                     link={link}
-                    active={foreground.active && terminalVisible && !push.pending}
+                    active={foreground.active && terminalActive && !push.pending}
                     resume={foreground.resume}
                     fromInbox={fromInbox}
-                    keyboardInput={layout.split}
+                    keyboardInput={layout.split && terminalVisible}
                   />
                 </View>
               )}
