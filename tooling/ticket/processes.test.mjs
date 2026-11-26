@@ -42,3 +42,18 @@ test("残留进程：会话 CLI、当前命令的祖先、编排者的 hc wait �
   const found = new Set(leftoversOf(rows, { dir, self: 12 }).map((row) => row.pid));
   for (const pid of [10, 11, 12, 30, 40, 41]) assert.equal(found.has(pid), false, `pid ${pid}`);
 });
+
+test("残留进程：调用命令同组的管道进程和 caffeinate 不算，会话 CLI 的进程组照查", () => {
+  const piped = [
+    { pid: 10, ppid: 1, pgid: 10, cwd: dir, command: "claude --model opus" },
+    { pid: 50, ppid: 10, pgid: 50, cwd: dir, command: "/bin/zsh -c node cli.mjs close | head -5" },
+    { pid: 51, ppid: 50, pgid: 50, cwd: dir, command: "node tooling/ticket/cli.mjs close SIGO-71" },
+    { pid: 52, ppid: 50, pgid: 50, cwd: dir, command: "head -5" },
+    { pid: 53, ppid: 50, pgid: 50, cwd: dir, command: "tail -f /tmp/log" },
+    { pid: 60, ppid: 10, pgid: 60, cwd: dir, command: "/usr/bin/caffeinate -i -t 300" },
+    { pid: 61, ppid: 10, pgid: 10, cwd: dir, command: "node apps/companion/dist/main.js start" },
+    { pid: 62, ppid: 1, pgid: 62, cwd: dir, command: "tail -f apps/companion.log" },
+  ];
+  const found = leftoversOf(piped, { dir, self: 51 }).map((row) => row.pid);
+  assert.deepEqual(found, [61, 62]);
+});
