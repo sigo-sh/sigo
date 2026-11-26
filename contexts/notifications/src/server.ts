@@ -789,7 +789,7 @@ export class Notifications {
     const rows = this.#db
       .prepare(
         `SELECT d.id, d.device, d.request, r.registration, r.key AS encryptionKey, r.token,
-           r.platform, r.registered_at AS registeredAt
+           r.platform, r.registered_at AS registeredAt, r.done_only_when_away AS doneOnlyWhenAway
          FROM deliveries d JOIN registrations r ON r.device = d.device
          WHERE d.alert = 'blocked' AND d.read_at IS NULL
            AND d.replaced_at IS NULL AND d.state IN ('submitted', 'provider_accepted', 'unknown')
