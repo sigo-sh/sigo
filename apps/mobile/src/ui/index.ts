@@ -65,11 +65,8 @@ export {
   unreadLabel,
   unreadTitleClassName,
 } from "./primitives/unread-title/UnreadTitle.tsx";
-export {
-  SpaceTile,
-  spaceTileTone,
-  type SpaceTileTone,
-} from "./primitives/space-tile/SpaceTile.tsx";
+export { SpaceTile } from "./primitives/space-tile/SpaceTile.tsx";
+export { spaceTileTone, type SpaceTileTone } from "@sigo/design-tokens";
 export { KeyCap } from "./primitives/key-cap/KeyCap.tsx";
 
 // 数据展示：布局、键值行、统计格、空态、排序。

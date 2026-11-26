@@ -60,6 +60,8 @@ export {
 } from "./motion.ts";
 export type { CubicBezier, Duration, Spring } from "./motion.ts";
 export { tokenColor, tokenLiteral } from "./resolve.ts";
+export { spaceTileTone } from "./tile.ts";
+export type { SpaceTileTone } from "./tile.ts";
 export { renderWebThemeCss } from "./css.ts";
 export {
   MOBILE_MODES,

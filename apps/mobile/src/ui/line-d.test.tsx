@@ -9,7 +9,7 @@ import type { TabBarItem } from "./patterns/home-tab-bar/tabBarProps.ts";
 import { NavigationBar } from "./patterns/navigation-bar/NavigationBar.android.tsx";
 import { Button } from "./primitives/button/Button.tsx";
 import { KeyCap } from "./primitives/key-cap/KeyCap.tsx";
-import { SpaceTile, spaceTileTone } from "./primitives/space-tile/SpaceTile.tsx";
+import { SpaceTile } from "./primitives/space-tile/SpaceTile.tsx";
 import {
   STATUS_LABEL,
   StatusDot,
@@ -222,9 +222,7 @@ describe("KeyCap / SpaceTile / Button accent", () => {
     await act(async () => renderer.unmount());
   });
 
-  it("SpaceTile 同名同色，四档取 tile-n 槽", async () => {
-    expect(spaceTileTone("herdbeat")).toBe(spaceTileTone("herdbeat"));
-    expect(new Set(["a", "b", "c", "d"].map(spaceTileTone))).toEqual(new Set([1, 2, 3, 4]));
+  it("SpaceTile 四档取 tile-n 槽", async () => {
     const renderer = render(<SpaceTile letter="H" tone={2} />);
     const tile = renderer.container.queryAll((e) => e.type === "View")[0];
     expect(tile?.props.className).toContain("bg-tile-2");

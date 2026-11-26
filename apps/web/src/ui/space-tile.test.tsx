@@ -1,7 +1,8 @@
+import { spaceTileTone } from "@sigo/design-tokens";
 import { render } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 
-import { SpaceTile, spaceTileTone } from "./space-tile.tsx";
+import { SpaceTile } from "./space-tile.tsx";
 
 function tile() {
   return document.querySelector('[data-slot="space-tile"]');
@@ -15,11 +16,7 @@ describe("SpaceTile", () => {
     expect(tile()).toHaveAttribute("aria-hidden", "true");
   });
 
-  test("不给 tone 时按名字稳定取四色之一", () => {
-    const tones = new Set(["alpha", "beta", "gamma", "delta", "sigo", "main"].map(spaceTileTone));
-    for (const tone of tones) expect([1, 2, 3, 4]).toContain(tone);
-    expect(spaceTileTone("sigo")).toBe(spaceTileTone("sigo"));
-
+  test("不给 tone 时按共享的 spaceTileTone 取色", () => {
     render(<SpaceTile name="sigo" />);
     expect(tile()).toHaveClass(`bg-tile-${spaceTileTone("sigo")}`);
   });
