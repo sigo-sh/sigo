@@ -17,3 +17,12 @@ export function saveViewportPreference(key: string | undefined, value: number) {
     // 存储不可用时，仍可在当前视图调整显示。
   }
 }
+
+export function removeViewportPreference(key: string | undefined) {
+  if (!key) return;
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // 存储不可用时，仍可在当前视图调整显示。
+  }
+}

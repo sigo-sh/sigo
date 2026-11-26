@@ -6,10 +6,10 @@ import { Chip } from "../../primitives/chip/Chip.tsx";
 import { TopAppBar } from "../top-app-bar/TopAppBar.android.tsx";
 import type { FilterHeaderProps } from "./filterHeaderProps.ts";
 
-export function FilterHeader({ title, filter }: FilterHeaderProps) {
+export function FilterHeader({ title, filter, actions }: FilterHeaderProps) {
   return (
     <View>
-      <TopAppBar title={title} />
+      <TopAppBar title={title} {...(actions && { actions })} />
       {filter && (
         <ScrollView
           horizontal

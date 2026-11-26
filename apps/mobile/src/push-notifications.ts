@@ -44,6 +44,7 @@ import type { ComputerInbox } from "./inbox/account-inbox-feed.ts";
 import { liveActivityKey } from "./live-activity-key.ts";
 import { pushActions, stalePresented } from "./push-actions.ts";
 import { gatewayCredentialFor } from "./push-credential.ts";
+import { loadPreferences } from "./settings/preferences.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 /**
@@ -133,6 +134,7 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
     { registration, token, platform },
     signal,
   );
+  const { doneOnlyWhenAway } = await loadPreferences();
   await registerPush(
     relayConnectionFor(service, environmentId),
     {
@@ -140,12 +142,37 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
       encryptionKey: key,
       token,
       platform,
+      doneOnlyWhenAway,
       ...(liveActivity && { liveActivity }),
       ...(gatewayCredential && { gatewayCredential }),
     },
     signal,
   );
   return "enabled";
+}
+
+/** 依次为每台电脑登记；系统不允许通知时停下并返回 false。 */
+export async function registerPushAll(
+  service: URL,
+  environmentIds: readonly string[],
+  signal: AbortSignal,
+): Promise<boolean> {
+  for (const environmentId of environmentIds)
+    if ((await enablePush(service, environmentId, signal)) !== "enabled") return false;
+  return true;
+}
+
+/**
+ * 推送偏好改了：系统已允许通知时，为这些电脑各重新登记一次（偏好随登记存在电脑上），返回 true。
+ * 还没允许通知时不弹系统授权，只留本机偏好，等用户登记提醒时一并带上，返回 false。
+ */
+export async function syncPushPreference(
+  service: URL,
+  environmentIds: readonly string[],
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!(await getPermissionsAsync()).granted) return false;
+  return registerPushAll(service, environmentIds, signal);
 }
 
 /** 解开一条推送的密封内容，并找回它属于哪台电脑。密钥或登记找不到、内容被篡改时抛错。 */

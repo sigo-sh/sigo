@@ -9,6 +9,7 @@ import {
   type ResolvedTheme,
   type ThemePreference,
 } from "./appearance.ts";
+import { TerminalAppearance } from "./desktop-terminal-appearance.tsx";
 import {
   cn,
   SegmentedToggleGroup,
@@ -19,8 +20,8 @@ import {
   SettingsRow,
 } from "./ui/index.ts";
 
-// 桌面「外观」设置页：DeskAppearance 画板。主题（跟随系统 / 深色 / 浅色）、布局密度、
-// 侧栏已完成折叠。画板里的「终端」分节（字体、字号、配色）本票不做，记偏差。
+// 桌面「外观」设置页：DeskAppearance 画板。主题（跟随系统 / 深色 / 浅色）、终端（字体、字号、
+// 配色，见 desktop-terminal-appearance.tsx）、布局密度、侧栏已完成折叠。
 
 const THEMES: { value: ThemePreference; label: string }[] = [
   { value: "system", label: "跟随系统" },
@@ -88,6 +89,9 @@ export function DesktopAppearance() {
             </SettingsChoiceCard>
           ))}
         </SettingsChoiceGroup>
+      </Section>
+      <Section id="terminal-heading" title="终端">
+        <TerminalAppearance appearance={appearance} />
       </Section>
       <Section id="layout-heading" title="布局">
         <SettingsGroup>

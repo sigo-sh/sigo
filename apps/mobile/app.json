@@ -11,6 +11,7 @@
     },
     "ios": {
       "bundleIdentifier": "sh.sigo.app",
+      "supportsTablet": true,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "连接局域网内的 Sigo 环境。"
       },

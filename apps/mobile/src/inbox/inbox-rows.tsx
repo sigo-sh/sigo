@@ -1,4 +1,10 @@
-import type { InboxEntry, InboxMarkAction, InboxSection } from "@sigo/terminals/contract";
+import {
+  sameTerminalReference,
+  type InboxEntry,
+  type InboxMarkAction,
+  type InboxSection,
+  type TerminalReference,
+} from "@sigo/terminals/contract";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useMobilePlatform } from "../platform/theme/themeState.ts";
@@ -38,6 +44,8 @@ export interface RowContext {
   computers: ReadonlyMap<string, { name: string; offline: boolean }>;
   now: number;
   disabled: boolean;
+  /** 宽窗口侧栏里高亮的终端（右栏正在看的那个），行底用 accent 淡底（线 D Q3）。 */
+  selected: TerminalReference | undefined;
   onOpen: (entry: InboxEntry) => void;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   /** 长按等你处理的请求：打开快速回复。 */
@@ -87,6 +95,8 @@ function EntryRow({
   const meta = entryMeta(entry, helpers, computer);
   const time = elapsed(entry.since, context.now, timeStyle);
   const offline = computer?.offline === true;
+  const selected =
+    context.selected !== undefined && sameTerminalReference(context.selected, entry.reference);
   const actions = offline || context.disabled ? [] : markActions(entry, context);
   const canReply =
     entry.state === "blocked" && entry.request !== null && !offline && !context.disabled;
@@ -99,6 +109,7 @@ function EntryRow({
       <ListItem
         leading={<SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />}
         dimmed={offline}
+        selected={selected}
         testID={entryTestId(entry)}
         accessibilityRole="button"
         accessibilityLabel={[
@@ -112,7 +123,10 @@ function EntryRow({
         ]
           .filter(Boolean)
           .join("，")}
-        accessibilityState={{ disabled: context.disabled || offline }}
+        accessibilityState={{
+          disabled: context.disabled || offline,
+          selected,
+        }}
         accessibilityActions={a11yActions}
         onAccessibilityAction={({ nativeEvent }) =>
           nativeEvent.actionName === "reply"

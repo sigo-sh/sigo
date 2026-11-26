@@ -33,14 +33,25 @@ export function InboxHeader({
   inboxes,
   filter,
   onFilter,
+  onSettings,
 }: {
   inboxes: readonly ComputerInbox[];
   filter: ComputerFilter;
   onFilter: (filter: ComputerFilter) => void;
+  /** 右上角齿轮：打开设置页。 */
+  onSettings: () => void;
 }) {
   return (
     <FilterHeader
       title="Inbox"
+      actions={[
+        {
+          icon: "settings-outline",
+          accessibilityLabel: "设置",
+          onPress: onSettings,
+          testID: "inbox-settings",
+        },
+      ]}
       {...(inboxes.length > 1 && {
         filter: {
           label: "按电脑筛选",

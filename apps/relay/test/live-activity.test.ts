@@ -243,7 +243,7 @@ function runComputer(service: TestService, environment: TestEnvironment, source:
   const running = notifications.run(
     source,
     () => [...trusted],
-    { viewing: () => false, tail: async () => [] },
+    { viewing: () => false, away: () => true, tail: async () => [] },
     shutdown.signal,
   );
   cleanup.push(async () => {

@@ -12,7 +12,7 @@ import { refusalMessages } from "../account/computer-screen.tsx";
 import { EnvironmentError, markInboxEntry, openInboxItem } from "../environment-api.ts";
 import { AccessRefused } from "../environment/join.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
-import { enablePush } from "../push-notifications.ts";
+import { registerPushAll } from "../push-notifications.ts";
 import { Button, Callout, EmptyState, Inset, SectionTitle, SkeletonList } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { ComputerUnreachable } from "./computer-unreachable.tsx";
@@ -60,7 +60,20 @@ function verificationFailure(error: unknown) {
   return "暂时无法核对这项请求，请重试。";
 }
 
-function useNow() {
+/**
+ * 宽窗口（iPad 双栏）里在右栏内联打开的快速回复：条目、请求和菜单动作都由 Inbox 交出去，
+ * 右栏照手机的快速回复渲染（同一套核对、过期页和接管确认），只是不弹页。
+ */
+export interface InlineQuickReply {
+  entry: InboxEntry;
+  request: InboxRequest;
+  computerName: string;
+  onMark: (action: InboxMarkAction) => void;
+  onShowInSpaces: () => void;
+}
+
+/** 每 30 秒走一次的当前时间：Inbox 与快速回复的等待时长用。 */
+export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -113,16 +126,26 @@ export function InboxScreen({
   inboxes,
   onRetry,
   initialVerification,
+  selected,
+  onInlineReply,
   openTerminal,
   showInSpaces,
+  onSettings,
 }: {
   service: URL;
   inboxes: readonly ComputerInbox[];
   onRetry: (environmentId: string) => void;
   initialVerification?: InboxVerification | undefined;
-  openTerminal: (reference: TerminalReference) => void;
+  /** 宽窗口侧栏里高亮的条目（右栏正在看的终端）。 */
+  selected?: TerminalReference | undefined;
+  /** 给出时（宽窗口）长按快速回复交给右栏内联打开，不弹页。 */
+  onInlineReply?: ((reply: InlineQuickReply) => void) | undefined;
+  /** `title`：点开条目时已知的终端标题。 */
+  openTerminal: (reference: TerminalReference, title?: string) => void;
   /** 快速回复菜单「在 Space 中显示」：切到 Spaces 并打开这台电脑。 */
   showInSpaces: (computer: { id: string; name: string }) => void;
+  /** 顶栏右上角齿轮。 */
+  onSettings: () => void;
 }) {
   const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
   /** 打开的快速回复：长按等你处理条目，或从推送带来的请求（条目是同一终端现在的那条）。 */
@@ -181,10 +204,24 @@ export function InboxScreen({
   function open(entry: InboxEntry) {
     // 点开即已读；记不下也照常打开，下次打开再记。
     if (!entry.mark.read) mark(entry, "read", true);
-    if (entry.state !== "blocked") return openTerminal(entry.reference);
+    if (entry.state !== "blocked") return openTerminal(entry.reference, entry.title);
     verification.verify({
       environmentId: entry.reference.environmentId,
       target: entry.request ? { request: entry.request } : { terminal: entry.reference },
+    });
+  }
+
+  function quickReply(entry: InboxEntry) {
+    if (!entry.request) return;
+    if (!onInlineReply) return setReplying({ entry, request: entry.request });
+    const computer = view.computers.get(entry.reference.environmentId);
+    onInlineReply({
+      entry,
+      request: entry.request,
+      computerName: computer?.name ?? "",
+      onMark: (action) => mark(entry, action),
+      onShowInSpaces: () =>
+        showInSpaces({ id: entry.reference.environmentId, name: computer?.name ?? "" }),
     });
   }
 
@@ -192,24 +229,28 @@ export function InboxScreen({
     computers: view.computers,
     now,
     disabled: verification.verifying,
+    selected,
     onOpen: open,
     onMark: mark,
-    onQuickReply: (entry) => {
-      if (entry.request) setReplying({ entry, request: entry.request });
-    },
+    onQuickReply: quickReply,
   };
   const replyComputer = replying && view.computers.get(replying.entry.reference.environmentId);
   const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;
   return (
     <>
       <ScrollView contentContainerStyle={styles.content} testID="inbox-screen">
-        <InboxHeader inboxes={inboxes} filter={filter} onFilter={setFilter} />
+        <InboxHeader
+          inboxes={inboxes}
+          filter={filter}
+          onFilter={setFilter}
+          onSettings={onSettings}
+        />
         {handoff && (
           <HandoffCard
             handoff={handoff.handoff}
             computerName={handoff.computer.name}
             disabled={verification.verifying}
-            onOpen={() => openTerminal(handoff.handoff.reference)}
+            onOpen={() => openTerminal(handoff.handoff.reference, handoff.handoff.title)}
           />
         )}
         <Inset className="gap-3">
@@ -338,7 +379,7 @@ export function InboxScreen({
           onClose={() => setReplying(undefined)}
           onOpenTerminal={() => {
             setReplying(undefined);
-            openTerminal(replying.entry.reference);
+            openTerminal(replying.entry.reference, replying.entry.title);
           }}
           onMark={(action) => mark(replying.entry, action)}
           onShowInSpaces={() =>
@@ -362,7 +403,7 @@ function Degraded({
   degraded: DegradedComputer;
   single: boolean;
   disabled: boolean;
-  openTerminal: (reference: TerminalReference) => void;
+  openTerminal: (reference: TerminalReference, title?: string) => void;
 }) {
   return (
     <View style={styles.degraded} testID={`inbox-empty-${computer.id}`}>
@@ -386,20 +427,13 @@ function Degraded({
             full
             accessibilityLabel={`打开终端 ${title}`}
             disabled={disabled}
-            onPress={() => openTerminal(reference)}
+            onPress={() => openTerminal(reference, title)}
           >
             {title}
           </Button>
         ))}
     </View>
   );
-}
-
-/** 依次为每台电脑登记；系统不允许通知时停下并返回 false。 */
-async function registerAll(service: URL, environmentIds: readonly string[], signal: AbortSignal) {
-  for (const environmentId of environmentIds)
-    if ((await enablePush(service, environmentId, signal)) !== "enabled") return false;
-  return true;
 }
 
 /** 为在线的电脑登记加密提醒（每台电脑各自保存这台手机的推送登记）。 */
@@ -421,7 +455,7 @@ function PushRegistration({
     setRegistering(controller);
     setNotice("");
     try {
-      const enabled = await registerAll(service, targets, controller.signal);
+      const enabled = await registerPushAll(service, targets, controller.signal);
       if (!controller.signal.aborted)
         setNotice(enabled ? `已为 ${targets.length} 台电脑登记加密提醒。` : "此设备未允许通知。");
     } catch {

@@ -20,7 +20,7 @@ import { dirtyPaths } from "./git.mjs";
 import { Blocked, cleanup, close, evidencePath, land, resolveBranch, start } from "./lifecycle.mjs";
 import { hasState, loadState, saveState } from "./pipeline/state.mjs";
 
-// 每个用例要串行起多次 git 与 CLI 子进程；整仓 pnpm check 在高负载机器上会超过默认 5 秒，放宽到 30 秒。
+// 每个用例同步起多个真实 git 子进程（worktree、commit、check 记录），整套并发跑时会超过默认 5s。
 vi.setConfig({ testTimeout: 30_000 });
 
 /** 测试不读本机进程表：满负载下 lsof 太慢，残留进程判定由 processes.test 覆盖。 */

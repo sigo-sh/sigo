@@ -205,7 +205,7 @@ function run(notifications: Notifications, source: InboxSource, directory: strin
   const running = notifications.run(
     source,
     () => [...trusted],
-    { viewing: () => false, tail: async () => SECRET_TAIL },
+    { viewing: () => false, away: () => true, tail: async () => SECRET_TAIL },
     shutdown.signal,
   );
   cleanup.push(async () => {

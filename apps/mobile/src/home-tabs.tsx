@@ -1,16 +1,33 @@
 import type { TerminalReference } from "@sigo/terminals/contract";
-import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useComputers } from "./account/use-computers.ts";
-import { InboxScreen, type InboxVerification } from "./inbox/inbox-screen.tsx";
+import {
+  InboxScreen,
+  type InboxVerification,
+  type InlineQuickReply,
+} from "./inbox/inbox-screen.tsx";
 import { accountInboxView } from "./inbox/inbox-view.ts";
 import { useAccountInbox } from "./inbox/use-account-inbox.ts";
 import { useLiveActivitySync } from "./live-activity.ts";
-import { HOME_TAB_BAR_CLEARANCE, HomeTabBar, type TabBarItem } from "./ui/index.ts";
+import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { SettingsScreen } from "./settings/settings-screen.tsx";
+import { usePushPreferenceSync } from "./settings/use-push-preference-sync.ts";
+import { SidebarSearchResults } from "./split/sidebar-search-results.tsx";
+import { searchSidebar } from "./split/sidebar-search.ts";
+import {
+  HOME_TAB_BAR_CLEARANCE,
+  HomeTabBar,
+  Icon,
+  SearchField,
+  type TabBarItem,
+} from "./ui/index.ts";
 
 // 登录后的首页：手机屏幕放不下桌面的侧栏，用 Inbox / Spaces 底部标签，名字与桌面一致（设计决策）。
 // iOS 是悬浮玻璃胶囊（IOSInbox），Android 是 Material 3 底部导航栏（AndroidInbox），由组件库 HomeTabBar 分派。
+// 宽窗口（iPad 双栏，IPadSplit）是侧栏：顶部「跳转到终端或 Space」，Inbox 在上、Spaces 停靠底部（最多 45%），
+// 两段同时可见、各自滚动，Spaces 可折叠；没有底部标签。两种布局用同一棵树，跨断点切换不丢筛选和展开状态。
 
 export type HomeTab = "inbox" | "spaces";
 
@@ -29,6 +46,9 @@ function tabItems(attention: number): TabBarItem<HomeTab>[] {
 
 export function HomeTabs({
   service,
+  split,
+  selected,
+  onInlineReply,
   active,
   tab,
   onTab,
@@ -36,9 +56,17 @@ export function HomeTabs({
   spaces,
   openTerminal,
   showInSpaces,
+  account,
+  onOpenAccount,
   onExpired,
 }: {
   service: URL;
+  /** 宽窗口的侧栏布局（iPad 双栏）；否则是手机的底部标签。 */
+  split: boolean;
+  /** 侧栏里高亮的终端：右栏正在看的那个。 */
+  selected: TerminalReference | undefined;
+  /** 宽窗口下快速回复在右栏内联打开，不弹页。 */
+  onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
   /** App 在前台：后台时停掉所有 Inbox 流。 */
   active: boolean;
   tab: HomeTab;
@@ -46,43 +74,127 @@ export function HomeTabs({
   /** 点按推送带来的请求，进 Inbox 后先核对。 */
   verification: InboxVerification | undefined;
   spaces: ReactNode;
-  openTerminal: (reference: TerminalReference) => void;
+  /** `title`：侧栏点开时已知的终端标题，右栏标题用它。 */
+  openTerminal: (reference: TerminalReference, title?: string) => void;
   /** 切到 Spaces 并打开这台电脑。 */
   showInSpaces: (computer: { id: string; name: string }) => void;
+  /** 设置页账号组显示的账号。 */
+  account: { name: string; email: string };
+  /** 设置页账号行：切到 Spaces 的「我的电脑」（账号页）。 */
+  onOpenAccount: () => void;
   onExpired: () => void;
 }) {
-  const { computers } = useComputers(service, onExpired);
+  const { computers, readAt } = useComputers(service, onExpired);
   useLiveActivitySync(service);
   const { inboxes, retry } = useAccountInbox(service, computers?.environments, active);
+  usePushPreferenceSync(service, inboxes);
   const attention = accountInboxView(inboxes, { kind: "all" }).attention;
+  /** 设置页盖在两个标签上；标签保持挂载，关掉后筛选和展开状态还在。 */
+  const [settings, setSettings] = useState(false);
+  const [query, setQuery] = useState("");
+  const [spacesOpen, setSpacesOpen] = useState(true);
+  const colors = useThemeColors();
+  const searching = split && query.trim() !== "";
   return (
     <View style={styles.root}>
-      <View style={styles.root}>
-        {/* 两个标签都保持挂载：切换时保留筛选、展开状态和核对结果，不重复核对推送带来的请求。 */}
-        <View style={tab === "inbox" ? styles.root : styles.hidden}>
-          <InboxScreen
-            key={JSON.stringify(verification ?? null)}
-            service={service}
-            inboxes={inboxes}
-            onRetry={retry}
-            initialVerification={verification}
-            openTerminal={openTerminal}
-            showInSpaces={showInSpaces}
+      {settings && (
+        <SettingsScreen
+          service={service}
+          account={account}
+          computers={computers?.environments}
+          readAt={readAt}
+          inboxes={inboxes}
+          onDone={() => setSettings(false)}
+          onOpenAccount={() => {
+            setSettings(false);
+            onOpenAccount();
+          }}
+          onOpenComputer={(computer) => {
+            setSettings(false);
+            showInSpaces(computer);
+          }}
+        />
+      )}
+      <View style={settings ? styles.hidden : styles.root}>
+        {split && (
+          <View style={styles.search}>
+            <SearchField
+              placeholder="跳转到终端或 Space"
+              value={query}
+              onChangeText={setQuery}
+              testID="sidebar-search"
+              clearTestID="sidebar-search-clear"
+            />
+          </View>
+        )}
+        {searching && (
+          <SidebarSearchResults
+            result={searchSidebar(inboxes, query)}
+            onOpenTerminal={(reference, title) => {
+              setQuery("");
+              openTerminal(reference, title);
+            }}
+            onOpenComputer={(computer) => {
+              setQuery("");
+              setSpacesOpen(true);
+              showInSpaces(computer);
+            }}
           />
-        </View>
-        {/* Spaces 是设置式分组页：标签栏让出的底部也铺 grouped-background，不露出白底。 */}
-        <View
-          className="bg-grouped-background"
-          style={
-            tab === "spaces"
-              ? [styles.root, { paddingBottom: HOME_TAB_BAR_CLEARANCE }]
-              : styles.hidden
-          }
-        >
-          {spaces}
+        )}
+        <View style={searching ? styles.hidden : styles.root}>
+          {/* 两个标签都保持挂载：切换时保留筛选、展开状态和核对结果，不重复核对推送带来的请求。 */}
+          <View style={split || tab === "inbox" ? styles.root : styles.hidden}>
+            <InboxScreen
+              key={JSON.stringify(verification ?? null)}
+              service={service}
+              inboxes={inboxes}
+              onRetry={retry}
+              initialVerification={verification}
+              selected={selected}
+              onInlineReply={onInlineReply}
+              openTerminal={openTerminal}
+              showInSpaces={showInSpaces}
+              onSettings={() => setSettings(true)}
+            />
+          </View>
+          {split && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Spaces"
+              accessibilityState={{ expanded: spacesOpen }}
+              testID="sidebar-spaces-toggle"
+              onPress={() => setSpacesOpen(!spacesOpen)}
+              style={[styles.spacesHeader, { borderTopColor: colors.border }]}
+            >
+              <Text className="flex-1 text-title-lg font-semibold text-foreground">Spaces</Text>
+              <Icon
+                accessible={false}
+                name={spacesOpen ? "chevron-down" : "chevron-up"}
+                size={14}
+                color={colors.mutedForeground}
+              />
+            </Pressable>
+          )}
+          {/* Spaces 是设置式分组页：标签栏让出的底部也铺 grouped-background，不露出白底。 */}
+          <View
+            className="bg-grouped-background"
+            style={
+              split
+                ? spacesOpen
+                  ? styles.docked
+                  : styles.hidden
+                : tab === "spaces"
+                  ? [styles.root, { paddingBottom: HOME_TAB_BAR_CLEARANCE }]
+                  : styles.hidden
+            }
+          >
+            {spaces}
+          </View>
         </View>
       </View>
-      <HomeTabBar items={tabItems(attention)} selected={tab} onSelect={onTab} />
+      {!settings && !split && (
+        <HomeTabBar items={tabItems(attention)} selected={tab} onSelect={onTab} />
+      )}
     </View>
   );
 }
@@ -90,4 +202,16 @@ export function HomeTabs({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   hidden: { display: "none" },
+  search: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  spacesHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  /** Spaces 停靠底部，最多占侧栏 45%（设计决策）；内容自己滚动。 */
+  docked: { height: "45%" },
 });

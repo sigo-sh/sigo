@@ -25,7 +25,7 @@ import {
   PUSH_PLACEHOLDER,
   type LiveActivityState,
   type PushContent,
-  type PushRegistrationForGateway,
+  type PushRegistrationForGatewayInput,
 } from "@sigo/notifications/contract";
 import { PUSH_CREDENTIAL_RATE_LIMIT } from "@sigo/notifications/gateway";
 import { Notifications, type InboxSource } from "@sigo/notifications/server";
@@ -327,7 +327,7 @@ function runComputer(selfHosted: TestService, environment: TestEnvironment, sour
   const running = notifications.run(
     source,
     () => [...trusted],
-    { viewing: () => false, tail: async () => SECRET_TAIL },
+    { viewing: () => false, away: () => true, tail: async () => SECRET_TAIL },
     shutdown.signal,
   );
   cleanup.push(async () => {
@@ -352,7 +352,7 @@ test("自建服务的电脑拿凭据经官方网关送达，回执也经凭据�
   const key = randomBytes(32);
   const { source, set } = projection();
   const { notifications } = runComputer(selfHosted, environment, source);
-  const pushRegistration: PushRegistrationForGateway = {
+  const pushRegistration: PushRegistrationForGatewayInput = {
     registration,
     encryptionKey: key.toString("base64"),
     token: TOKEN,

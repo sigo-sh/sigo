@@ -5,10 +5,11 @@ import type {
   TerminalReference,
 } from "@sigo/terminals/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { previewInboxRequest, replyInboxRequest } from "../environment-api.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
+import { confirmTakeover } from "../settings/takeover-confirm.ts";
 
 /** 回复经中继要核对、发送、重读三次往返；文本粘贴后 core 还要等约 5 秒判断这一轮是否开始。 */
 const REPLY_TIMEOUT_MS = 25_000;
@@ -37,6 +38,9 @@ export function useQuickReply(
     gcTime: 0,
   });
   const [stale, setStale] = useState<StaleRequest>();
+  /** 「接管前确认」弹窗还开着：这期间也算忙，不再弹第二个确认、不重复发送。 */
+  const [confirming, setConfirming] = useState(false);
+  const confirmingNow = useRef(false);
   const send = useMutation({
     mutationFn: (input: QuickReplyInput) =>
       replyInboxRequest(connection, request, input, AbortSignal.timeout(REPLY_TIMEOUT_MS)),
@@ -54,12 +58,20 @@ export function useQuickReply(
   else if (preview.isError) view = { kind: "failed" };
   return {
     view,
-    sending: send.isPending,
+    sending: send.isPending || confirming,
     /** 上一次发送没拿到回执：可能送达也可能没有。 */
     unconfirmed: send.isError,
     reload: () => void preview.refetch(),
+    /** 回复即接管：开了「接管前确认」时先问一次，取消就不发。 */
     reply: (input: QuickReplyInput, onSent?: () => void) => {
-      if (!send.isPending) send.mutate(input, { onSuccess: () => onSent?.() });
+      if (send.isPending || confirmingNow.current) return;
+      confirmingNow.current = true;
+      setConfirming(true);
+      void confirmTakeover().then((confirmed) => {
+        confirmingNow.current = false;
+        setConfirming(false);
+        if (confirmed) send.mutate(input, { onSuccess: () => onSent?.() });
+      });
     },
   };
 }

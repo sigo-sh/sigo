@@ -36,7 +36,9 @@ import {
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { confirmTakeover } from "./settings/takeover-confirm.ts";
 import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
+import { legacyControlKeys } from "./terminal-keys.ts";
 import type { TerminalLink } from "./terminal-link.ts";
 import { holderLabel, TerminalLostControl } from "./terminal-lost-control.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
@@ -64,7 +66,8 @@ interface TerminalSurface {
   viewportText(): Promise<string>;
 }
 
-type Operation = "take" | "resize" | "send";
+/** `confirm`：「接管前确认」弹窗还开着，期间按忙处理，不叠第二个确认。 */
+type Operation = "confirm" | "take" | "resize" | "send";
 
 interface Viewer {
   signal: AbortSignal;
@@ -74,6 +77,8 @@ interface Viewer {
   pending?: Operation;
   /** 「接回来并发送」：接管生效后要发送一次的草稿。 */
   resend?: string;
+  /** 硬件键盘直接打进终端、还没发出去的字节（按序合并，一次只发一个请求）。 */
+  keys?: number[];
 }
 
 function writable(viewer: Viewer) {
@@ -85,12 +90,13 @@ function writable(viewer: Viewer) {
 }
 
 const NativeTerminal = requireNativeView<{
-  readOnly: true;
+  readOnly: boolean;
   style: ViewStyle;
   theme: { background: string; foreground: string; cursorColor: string };
   ref: Ref<TerminalSurface>;
   onResize: (event: { nativeEvent: GridMetrics }) => void;
   onTextSelection: (event: { nativeEvent: { text: string } }) => void;
+  onInput: (event: { nativeEvent: { data: string } }) => void;
 }>("ExpoLibghostty");
 
 const initialViewport = { width: 160, height: 96 };
@@ -115,6 +121,7 @@ export function TerminalObserver({
   setReplyUnconfirmed,
   onAccessRequired,
   onRetry,
+  keyboardInput = false,
 }: {
   link: TerminalLink;
   environment: EnvironmentConnection;
@@ -125,6 +132,11 @@ export function TerminalObserver({
   /** 环境不再接受本设备：带拒绝原因；没有原因（只有 401）时按「凭据未被接受」处理。 */
   onAccessRequired: (reason?: AccessRefusal) => void;
   onRetry: () => void;
+  /**
+   * 接管后终端视图直接收键（iPad 双栏）：原生 expo-libghostty 把硬件键盘（含 ctrl / alt）和点按终端
+   * 弹出的键盘编码成终端字节，经同一条接管通道发出。手机仍只用回复草稿。
+   */
+  keyboardInput?: boolean;
 }) {
   const terminal = useRef<TerminalSurface>(null);
   const viewer = useRef<Viewer | undefined>(undefined);
@@ -217,9 +229,25 @@ export function TerminalObserver({
     setLost(undefined);
   }
 
+  /**
+   * 只读时发送即接管（设计决策「输入即接管」）：开了「接管前确认」先问一次，取消就什么都不发；
+   * 确认后接管，接管生效再发这份草稿。
+   */
+  async function takeOverAndSend() {
+    const connection = viewer.current;
+    if (!connection || connection.pending || connection.signal.aborted) return;
+    connection.pending = "confirm";
+    setOperation("confirm");
+    const confirmed = await confirmTakeover();
+    delete connection.pending;
+    if (connection.signal.aborted) return;
+    setOperation(undefined);
+    if (confirmed) await takeBackAndSend();
+  }
+
   async function takeBackAndSend() {
     const connection = viewer.current;
-    if (!connection || !draft || connection.pending) return;
+    if (!connection || !draft || connection.pending || connection.signal.aborted) return;
     connection.resend = draft;
     if (!(await takeControl())) {
       delete connection.resend;
@@ -308,7 +336,11 @@ export function TerminalObserver({
       );
     } finally {
       delete connection.pending;
-      if (!connection.signal.aborted) setOperation(undefined);
+      if (!connection.signal.aborted) {
+        setOperation(undefined);
+        // 发送期间按下的键接着发。
+        flushKeys(connection);
+      }
     }
   }
 
@@ -328,6 +360,27 @@ export function TerminalObserver({
     if (status === "observing" && AppState.currentState === "active")
       AccessibilityInfo.announceForAccessibility(controlLabel);
   }, [status, controlLabel]);
+
+  /** 原生终端视图收到的按键字节：排队按序发出，前一个请求结束再发下一批，不丢键也不乱序。 */
+  function sendKeys(base64: string) {
+    const connection = viewer.current;
+    if (!connection || !writable(connection)) return;
+    const bytes = legacyControlKeys(Array.from(atob(base64), (char) => char.charCodeAt(0)));
+    connection.keys = [...(connection.keys ?? []), ...bytes];
+    flushKeys(connection);
+  }
+
+  function flushKeys(connection: Viewer) {
+    const keys = connection.keys;
+    if (!keys?.length || connection.pending) return;
+    if (!writable(connection)) {
+      delete connection.keys;
+      return;
+    }
+    const batch = keys.slice(0, MAX_TERMINAL_INPUT_BYTES);
+    connection.keys = keys.slice(batch.length);
+    void runCommand({ kind: "data", data: btoa(String.fromCharCode(...batch)) });
+  }
 
   function sendText(text: string) {
     if (!text) return;
@@ -541,7 +594,8 @@ export function TerminalObserver({
           >
             <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
               <NativeTerminal
-                readOnly
+                readOnly={!(keyboardInput && controlling)}
+                onInput={({ nativeEvent }) => sendKeys(nativeEvent.data)}
                 // 终端配色随主题：terminal-* token，dark / light 切换时原生视图就地换色。
                 theme={{
                   background: colors.terminalBackground,
@@ -579,7 +633,7 @@ export function TerminalObserver({
             onTakeBackAndSend={() => void takeBackAndSend()}
           />
         )}
-        {controlling && (
+        {(controlling || (status === "observing" && control && !lost)) && (
           <>
             <Divider />
             <Card pad="sm" className="flex-row items-center gap-2">
@@ -593,23 +647,31 @@ export function TerminalObserver({
                   },
                 ]}
                 accessibilityLabel="回复草稿"
-                placeholder="回复草稿"
+                placeholder={controlling ? "回复草稿" : "回复草稿，发送即接管"}
                 multiline
                 submitBehavior="newline"
                 disableFullscreenUI
                 autoCapitalize="none"
                 autoCorrect={false}
-                editable={operation !== "send"}
+                editable={operation !== "send" && operation !== "take"}
                 value={draft}
                 onChangeText={setDraft}
               />
               <Button
                 size="regular"
                 loading={operation === "send"}
-                disabled={!!operation || !draft}
-                onPress={() => sendText(draft)}
+                disabled={!!operation || !draft || (!controlling && !preferredGrid)}
+                onPress={() => {
+                  if (controlling) sendText(draft);
+                  else void takeOverAndSend();
+                }}
+                testID="terminal-send"
               >
-                {operation === "send" ? "正在发送…" : "发送回复"}
+                {operation === "send"
+                  ? "正在发送…"
+                  : operation === "take"
+                    ? "正在接管…"
+                    : "发送回复"}
               </Button>
             </Card>
           </>

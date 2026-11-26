@@ -125,7 +125,10 @@ export interface Companion {
    * 只有桌面托管的 Companion 会收到，命令行宿主没有接力。
    */
   setDesktopFocus(target: TerminalTarget | null, since: number): void;
-  /** 同机桌面报告电脑锁屏 / 空闲（away）或用户回来，与发生时间。 */
+  /**
+   * 同机桌面报告电脑锁屏 / 空闲（away）或用户回来，与发生时间。用于接力，也用于「只在离开电脑时提醒」：
+   * 没有桌面报告过（命令行宿主）时按离开处理。
+   */
   setDesktopPresence(away: boolean, at: number): void;
   /** 本机所有者的设备管理。 */
   devices: DeviceOwner;
@@ -257,6 +260,8 @@ async function runCompanion(
   const terminalControl = new TerminalControl(coreSessions, environmentId, {
     onObserve: (target) => handoff.opened(target),
   });
+  /** 桌面最近一次报告的离开状态；undefined 是没有桌面报告过（命令行宿主），按离开处理。 */
+  let desktopAway: boolean | undefined;
   const marks = new InboxMarks(stateDirectory, environmentId, {
     ...(options.inboxSnoozeMs !== undefined && { snoozeMs: options.inboxSnoozeMs }),
   });
@@ -327,6 +332,7 @@ async function runCompanion(
     () => access.trustedDeviceIds(),
     {
       viewing: (reference) => terminalControl.isObserved(reference),
+      away: () => desktopAway !== false,
       tail: (reference, lines, signal) =>
         readTerminalTail(coreSessions, environmentId, reference, lines, signal),
     },
@@ -424,7 +430,10 @@ async function runCompanion(
     refreshRelay,
     setComputerControl: (target, held) => terminalControl.setComputerControl(target, held),
     setDesktopFocus: (target, since) => handoff.focus(target, since),
-    setDesktopPresence: (away, at) => handoff.presence(away, at),
+    setDesktopPresence(away, at) {
+      desktopAway = away;
+      handoff.presence(away, at);
+    },
     switchCore() {
       abortCoreStreams();
       agents.refresh();

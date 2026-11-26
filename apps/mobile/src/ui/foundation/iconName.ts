@@ -68,6 +68,7 @@ export const ICON_SF_SYMBOLS = {
   "help-circle-outline": "questionmark.circle",
   "information-circle-outline": "info.circle",
   "key-outline": "key",
+  "keypad-outline": "keyboard",
   "laptop-outline": "laptopcomputer",
   "layers-outline": "square.3.layers.3d",
   "lock-closed-outline": "lock",
