@@ -91,23 +91,35 @@ export async function handlePushGateway(
         .where(lt(pushForwards.forwardedAt, new Date(now - PUSH_FORWARD_RETENTION_MS))),
       db
         .insert(pushForwards)
-        .values({ environmentId, id: send.id, device: send.device, forwardedAt: new Date(now) })
+        .values({
+          environmentId,
+          id: send.id,
+          device: send.device,
+          token: registration.token,
+          forwardedAt: new Date(now),
+        })
         .onConflictDoNothing()
         .returning({ id: pushForwards.id }),
     ]);
     if (!reserved.length) return failure("duplicate", 409);
+    const forward = and(
+      eq(pushForwards.environmentId, environmentId),
+      eq(pushForwards.id, send.id),
+    );
     let ticket: ExpoTicket;
     try {
       ({ data: ticket } = sendResponseSchema.parse(
         await expo("send", { ...send.message, to: registration.token }, options.expoAccessToken),
       ));
     } catch {
+      // 没转发出去：放掉占下的 id，同一 id 可以重试。
+      await db.delete(pushForwards).where(forward);
       return failure("provider_unavailable", 502);
     }
     await db
       .update(pushForwards)
       .set({ ticket: ticket.id ?? null })
-      .where(and(eq(pushForwards.environmentId, environmentId), eq(pushForwards.id, send.id)));
+      .where(forward);
     // token 已失效：网关不再为这台设备持有它，环境下次登记时换上新 token。
     if (ticket.details?.error === "DeviceNotRegistered")
       await removeToken(db, environmentId, send.device, registration.token);
@@ -117,7 +129,7 @@ export async function handlePushGateway(
   const receipts = parse(pushGatewayReceiptsSchema, body);
   if (!receipts) return failure("invalid_request", 400);
   const forwards = await db
-    .select({ ticket: pushForwards.ticket, device: pushForwards.device })
+    .select({ ticket: pushForwards.ticket, device: pushForwards.device, token: pushForwards.token })
     .from(pushForwards)
     .where(
       and(
@@ -126,7 +138,7 @@ export async function handlePushGateway(
       ),
     );
   const owned = new Map(
-    forwards.flatMap(({ ticket, device }) => (ticket ? [[ticket, device]] : [])),
+    forwards.flatMap(({ ticket, ...sent }) => (ticket ? [[ticket, sent]] : [])),
   );
   if (!owned.size) return json({ data: {} });
   let data: Record<string, ExpoTicket>;
@@ -138,19 +150,13 @@ export async function handlePushGateway(
     return failure("provider_unavailable", 502);
   }
   const visible: Record<string, ExpoTicket> = {};
-  for (const [ticket, device] of owned) {
+  for (const [ticket, { device, token }] of owned) {
     const receipt = data[ticket];
     if (!receipt) continue;
     visible[ticket] = receipt;
-    if (receipt.details?.error === "DeviceNotRegistered")
-      await db
-        .delete(pushRegistrations)
-        .where(
-          and(
-            eq(pushRegistrations.environmentId, environmentId),
-            eq(pushRegistrations.device, device),
-          ),
-        );
+    // 只删发这条时的 token：环境此后重新登记的新 token 不受旧回执影响。
+    if (receipt.details?.error === "DeviceNotRegistered" && token)
+      await removeToken(db, environmentId, device, token);
   }
   return json({ data: visible });
 }

@@ -90,12 +90,25 @@ export async function handlePushInstallationRequest(
   return handlePushInstallation(request, route, body, options);
 }
 
+/**
+ * 凭据路由每个 IP 每分钟的次数：在查凭据之前先挡住拿伪造凭据刷库的请求。一个出口后面可能有多台
+ * 自建服务的电脑，取得比单份凭据的上限（每分钟 120 次）宽得多。
+ */
+const PUSH_CREDENTIAL_IP_RATE_LIMIT: RateLimitRule = {
+  bucket: "push-credential",
+  max: 600,
+  windowSeconds: 60,
+};
+
 /** 自建服务的 Companion 拿推送凭据转发：网关只认凭据、按凭据限流，不看来源服务器（SIGO-83）。 */
 export async function handlePushCredentialRequest(
   request: Request,
   action: PushCredentialAction,
   options: PushCredentialOptions,
+  accounts: AccountService | undefined,
 ): Promise<Response> {
+  if (accounts && !(await accounts.consumeRateLimit(request, PUSH_CREDENTIAL_IP_RATE_LIMIT)))
+    return reject("rate_limited", 429);
   const body = await readBody(request);
   if (body === undefined) return reject("invalid_request", 413);
   return handlePushCredential(request, action, body, options);

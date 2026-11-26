@@ -186,7 +186,7 @@ export default {
       return handlePushInstallationRequest(request, installationRoute, gatewayOptions(), accounts);
     const credentialAction = readPushCredentialPath(url.pathname);
     if (credentialAction)
-      return handlePushCredentialRequest(request, credentialAction, gatewayOptions());
+      return handlePushCredentialRequest(request, credentialAction, gatewayOptions(), accounts);
 
     const route = matchRoute(url);
     if (!route) return new Response(null, { status: 404 });

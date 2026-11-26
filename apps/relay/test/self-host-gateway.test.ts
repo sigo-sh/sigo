@@ -51,6 +51,8 @@ const SECRET_TITLE = "private-agent";
 const SECRET_TAIL = ["$ git push --force", "remote: private-repo"];
 const TOKEN = "ExpoPushToken[self-host-phone]";
 const START_TOKEN = "c3".repeat(32);
+/** 凭据路由每个 IP 每分钟的上限（apps/relay/src/push-gateway.ts）。 */
+const PUSH_CREDENTIAL_IP_RATE_LIMIT = 600;
 const apnsKey = generateKeyPairSync("ec", { namedCurve: "P-256" });
 
 interface ExpoMessage {
@@ -72,10 +74,16 @@ interface ApnsCall {
 function fakeProviders() {
   const sent: string[] = [];
   const receipts: string[][] = [];
+  const tickets: string[] = [];
+  const unregistered = new Set<string>();
+  const state = { unavailable: false };
   const apns: ApnsCall[] = [];
   return {
     sent,
     receipts,
+    tickets,
+    unregistered,
+    state,
     apns,
     messages: () => sent.map((body) => JSON.parse(body) as ExpoMessage),
     async outbound(request: Request) {
@@ -83,12 +91,24 @@ function fakeProviders() {
       const body = await request.text();
       if (url.origin === "https://exp.host") {
         if (url.pathname.endsWith("/send")) {
+          if (state.unavailable) return new Response(null, { status: 503 });
           sent.push(body);
-          return Response.json({ data: { status: "ok", id: randomUUID() } });
+          const id = randomUUID();
+          tickets.push(id);
+          return Response.json({ data: { status: "ok", id } });
         }
         const { ids } = JSON.parse(body) as { ids: string[] };
         receipts.push(ids);
-        return Response.json({ data: Object.fromEntries(ids.map((id) => [id, { status: "ok" }])) });
+        return Response.json({
+          data: Object.fromEntries(
+            ids.map((id) => [
+              id,
+              unregistered.has(id)
+                ? { status: "error", details: { error: "DeviceNotRegistered" } }
+                : { status: "ok" },
+            ]),
+          ),
+        });
       }
       if (url.hostname === "api.sandbox.push.apple.com") {
         const [header = "", claims = "", signature = ""] = (
@@ -575,4 +595,80 @@ test("自建服务的电脑经凭据上报实时活动：官方网关按安装�
   });
   expect(await rows(officialService, "live_activity_installations")).toEqual([]);
   expect(await rows(officialService, "push_credential_reports")).toEqual([]);
+});
+
+test("凭据回执报 DeviceNotRegistered 时作废发它时的凭据；换了 token 的新凭据不受旧回执影响", async () => {
+  const { official, officialService } = await fixture();
+  const owner = phone();
+  const registration = randomUUID();
+  const sendPath = pushCredentialPath("send");
+  const receiptsPath = pushCredentialPath("receipts");
+  const send = (credential: string) =>
+    withCredential(officialService, credential, "POST", sendPath, {
+      id: randomUUID(),
+      message: sealedMessage(),
+    });
+
+  // 旧 token 发出一条，手机换了 token 重新领凭据，随后旧 ticket 的回执才报 token 失效。
+  const old = await credentialFor(officialService, owner, registration);
+  expect((await send(old)).status).toBe(200);
+  const stale = official.tickets.at(-1)!;
+  const renewedResponse = await issue(officialService, owner, {
+    registration,
+    token: "ExpoPushToken[renewed]",
+  });
+  const { credential: renewed } = (await renewedResponse.json()) as { credential: string };
+  official.unregistered.add(stale);
+  const staleReceipt = await withCredential(officialService, renewed, "POST", receiptsPath, {
+    ids: [stale],
+  });
+  expect(staleReceipt.status).toBe(200);
+  expect((await send(renewed)).status).toBe(200);
+
+  // 当前 token 的回执报失效：凭据作废，之后经它的调用被拒，手机下次打开 App 重新领。
+  const current = official.tickets.at(-1)!;
+  official.unregistered.add(current);
+  expect(
+    (await withCredential(officialService, renewed, "POST", receiptsPath, { ids: [current] }))
+      .status,
+  ).toBe(200);
+  expect(await rows(officialService, "push_credentials")).toEqual([]);
+  expect((await send(renewed)).status).toBe(401);
+});
+
+test("经凭据转发时 Expo 失败不占住转发 id：同一 id 可以重试", async () => {
+  const { official, officialService } = await fixture();
+  const credential = await credentialFor(officialService, phone(), randomUUID());
+  const body = { id: randomUUID(), message: sealedMessage() };
+  const send = () =>
+    withCredential(officialService, credential, "POST", pushCredentialPath("send"), body);
+  official.state.unavailable = true;
+  const failed = await send();
+  expect(failed.status).toBe(502);
+  expect(await rows(officialService, "push_credential_forwards")).toEqual([]);
+  official.state.unavailable = false;
+  expect((await send()).status).toBe(200);
+  expect((await send()).status).toBe(409);
+});
+
+test("凭据路由在查凭据之前按 IP 限流：同一 IP 超过上限被拒，其他 IP 不受影响", async () => {
+  const { officialService } = await fixture();
+  const attempt = (ip: string) =>
+    officialService.fetch(pushCredentialPath("send"), {
+      ip,
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${randomBytes(32).toString("base64url")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ id: randomUUID(), message: sealedMessage() }),
+    });
+  const statuses = new Set<number>();
+  for (let index = 0; index < PUSH_CREDENTIAL_IP_RATE_LIMIT; index += 1)
+    statuses.add((await attempt("203.0.113.9")).status);
+  expect([...statuses]).toEqual([401]);
+  const limited = await attempt("203.0.113.9");
+  expect(limited.status).toBe(429);
+  expect(await limited.json()).toEqual({ error: "rate_limited" });
+  expect((await attempt("203.0.113.10")).status).toBe(401);
 });

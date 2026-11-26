@@ -44,26 +44,50 @@ interface ExpoMessage {
   [field: string]: unknown;
 }
 
-/** 假 Expo Push：记录 send 的原文，回执一律 ok。既能作 Worker 的外发替身，也能作直连的 HTTP 服务。 */
+/**
+ * 假 Expo Push：记录 send 的原文，回执默认 ok。既能作 Worker 的外发替身，也能作直连的 HTTP 服务。
+ * `unavailable` 为 true 时 send 回 503；`unregistered` 里的 ticket 回执报 DeviceNotRegistered。
+ */
 function fakeExpo() {
   const sent: string[] = [];
   const receipts: string[][] = [];
+  const tickets: string[] = [];
+  const unregistered = new Set<string>();
+  const state = { unavailable: false };
   async function handle(path: string, body: string) {
     if (path.endsWith("/send")) {
       sent.push(body);
-      return { data: { status: "ok", id: randomUUID() } };
+      const id = randomUUID();
+      tickets.push(id);
+      return { data: { status: "ok", id } };
     }
     const { ids } = JSON.parse(body) as { ids: string[] };
     receipts.push(ids);
-    return { data: Object.fromEntries(ids.map((id) => [id, { status: "ok" }])) };
+    return {
+      data: Object.fromEntries(
+        ids.map((id) => [
+          id,
+          unregistered.has(id)
+            ? { status: "error", details: { error: "DeviceNotRegistered" } }
+            : { status: "ok" },
+        ]),
+      ),
+    };
   }
   return {
     sent,
     receipts,
+    tickets,
+    unregistered,
+    state,
     messages: () => sent.map((body) => JSON.parse(body) as ExpoMessage),
     async outbound(request: Request) {
       const url = new URL(request.url);
       if (url.origin !== "https://exp.host") return new Response(null, { status: 599 });
+      if (state.unavailable && url.pathname.endsWith("/send")) {
+        await request.body?.cancel();
+        return new Response(null, { status: 503 });
+      }
       return Response.json(await handle(url.pathname, await request.text()));
     },
     async listen() {
@@ -226,6 +250,16 @@ async function gatewayRows(service: TestService) {
   return { registrations: registrations.results, forwards: forwards.results };
 }
 
+function sealedMessage() {
+  return {
+    ttl: 60,
+    priority: "high",
+    data: { registration: randomUUID(), sealed: randomBytes(64).toString("base64") },
+    title: PUSH_PLACEHOLDER.title,
+    body: PUSH_PLACEHOLDER.body,
+  };
+}
+
 /** 环境签名的网关请求（Companion 之外直接打网关，验证网关自己的拒绝）。 */
 async function signedRequest(
   service: TestService,
@@ -383,6 +417,7 @@ test("网关存储只有 token 和转发记录，没有标题、问题和终端�
       environment_id: environment.id,
       id: expect.any(String),
       device: "phone",
+      token: TOKEN,
       ticket: expect.any(String),
       forwarded_at: expect.any(Number),
     },
@@ -521,4 +556,83 @@ test("服务没有网关（切换期的旧版服务）时改为直连 Expo", asy
   set([blocked(environment.id)]);
   await expect.poll(() => direct.sent.length).toBe(1);
   expect(direct.messages()[0]).toMatchObject({ to: TOKEN });
+});
+
+test("旧 ticket 的回执报 DeviceNotRegistered 时，只删发它时的 token，不删环境新登记的 token", async () => {
+  const { service, environment, viaGateway } = await gatewayFixture();
+  const registrationPath = pushGatewayPath(environment.id, "registrations", "phone");
+  const put = (token: string) =>
+    signedRequest(service, environment, "PUT", registrationPath, { token, platform: "ios" });
+  expect((await put("ExpoPushToken[old]")).status).toBe(200);
+  const sent = await signedRequest(
+    service,
+    environment,
+    "POST",
+    pushGatewayPath(environment.id, "send"),
+    {
+      id: randomUUID(),
+      device: "phone",
+      message: sealedMessage(),
+    },
+  );
+  expect(sent.status).toBe(200);
+  const ticket = only(viaGateway.tickets);
+  // 手机换了 token，环境重新登记；随后旧 ticket 的回执才报 token 失效。
+  expect((await put("ExpoPushToken[new]")).status).toBe(200);
+  viaGateway.unregistered.add(ticket);
+  const receipts = await signedRequest(
+    service,
+    environment,
+    "POST",
+    pushGatewayPath(environment.id, "receipts"),
+    { ids: [ticket] },
+  );
+  expect(await receipts.json()).toEqual({
+    data: { [ticket]: { status: "error", details: { error: "DeviceNotRegistered" } } },
+  });
+  expect((await gatewayRows(service)).registrations).toEqual([
+    expect.objectContaining({ device: "phone", token: "ExpoPushToken[new]" }),
+  ]);
+
+  // 回执对应的还是当前 token 时照常删掉。
+  expect(
+    (
+      await signedRequest(service, environment, "POST", pushGatewayPath(environment.id, "send"), {
+        id: randomUUID(),
+        device: "phone",
+        message: sealedMessage(),
+      })
+    ).status,
+  ).toBe(200);
+  const current = viaGateway.tickets.at(-1)!;
+  viaGateway.unregistered.add(current);
+  await signedRequest(service, environment, "POST", pushGatewayPath(environment.id, "receipts"), {
+    ids: [current],
+  });
+  expect((await gatewayRows(service)).registrations).toEqual([]);
+});
+
+test("Expo 调用失败时不占住转发 id：同一 id 可以重试", async () => {
+  const { service, environment, viaGateway } = await gatewayFixture();
+  expect(
+    (
+      await signedRequest(
+        service,
+        environment,
+        "PUT",
+        pushGatewayPath(environment.id, "registrations", "phone"),
+        { token: TOKEN, platform: "ios" },
+      )
+    ).status,
+  ).toBe(200);
+  const send = { id: randomUUID(), device: "phone", message: sealedMessage() };
+  const sendPath = pushGatewayPath(environment.id, "send");
+  viaGateway.state.unavailable = true;
+  const failed = await signedRequest(service, environment, "POST", sendPath, send);
+  expect(failed.status).toBe(502);
+  expect(await failed.json()).toEqual({ error: "provider_unavailable" });
+  expect((await gatewayRows(service)).forwards).toEqual([]);
+  viaGateway.state.unavailable = false;
+  expect((await signedRequest(service, environment, "POST", sendPath, send)).status).toBe(200);
+  expect((await signedRequest(service, environment, "POST", sendPath, send)).status).toBe(409);
 });

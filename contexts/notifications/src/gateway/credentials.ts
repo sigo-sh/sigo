@@ -249,35 +249,38 @@ export async function handlePushCredential(
         .where(lt(pushCredentialForwards.forwardedAt, new Date(now - PUSH_FORWARD_RETENTION_MS))),
       db
         .insert(pushCredentialForwards)
-        .values({ registration, id: send.id, forwardedAt: new Date(now) })
+        .values({ registration, id: send.id, token, forwardedAt: new Date(now) })
         .onConflictDoNothing()
         .returning({ id: pushCredentialForwards.id }),
     ]);
     if (!reserved.length) return failure("duplicate", 409);
+    const forward = and(
+      eq(pushCredentialForwards.registration, registration),
+      eq(pushCredentialForwards.id, send.id),
+    );
     let ticket: ExpoTicket;
     try {
       ({ data: ticket } = sendResponseSchema.parse(
         await expo("send", { ...send.message, to: token }, options.expoAccessToken),
       ));
     } catch {
+      // 没转发出去：放掉占下的 id，同一 id 可以重试。
+      await db.delete(pushCredentialForwards).where(forward);
       return failure("provider_unavailable", 502);
     }
     await db
       .update(pushCredentialForwards)
       .set({ ticket: ticket.id ?? null })
-      .where(
-        and(
-          eq(pushCredentialForwards.registration, registration),
-          eq(pushCredentialForwards.id, send.id),
-        ),
-      );
+      .where(forward);
+    if (ticket.details?.error === "DeviceNotRegistered")
+      await removeCredentialToken(registration, installation, token, options);
     return json({ data: ticket });
   }
 
   const receipts = parse(pushGatewayReceiptsSchema, body);
   if (!receipts) return failure("invalid_request", 400);
   const owned = await db
-    .select({ ticket: pushCredentialForwards.ticket })
+    .select({ ticket: pushCredentialForwards.ticket, token: pushCredentialForwards.token })
     .from(pushCredentialForwards)
     .where(
       and(
@@ -285,17 +288,40 @@ export async function handlePushCredential(
         inArray(pushCredentialForwards.ticket, receipts.ids),
       ),
     );
-  const tickets = owned.flatMap(({ ticket }) => (ticket ? [ticket] : []));
-  if (!tickets.length) return json({ data: {} });
+  const sent = new Map(owned.flatMap(({ ticket, token }) => (ticket ? [[ticket, token]] : [])));
+  if (!sent.size) return json({ data: {} });
   let data: Record<string, ExpoTicket>;
   try {
     ({ data } = receiptsResponseSchema.parse(
-      await expo("getReceipts", { ids: tickets }, options.expoAccessToken),
+      await expo("getReceipts", { ids: [...sent.keys()] }, options.expoAccessToken),
     ));
   } catch {
     return failure("provider_unavailable", 502);
   }
-  return json({
-    data: Object.fromEntries(tickets.flatMap((id) => (data[id] ? [[id, data[id]]] : []))),
-  });
+  const visible: Record<string, ExpoTicket> = {};
+  for (const [ticket, sentToken] of sent) {
+    const receipt = data[ticket];
+    if (!receipt) continue;
+    visible[ticket] = receipt;
+    if (receipt.details?.error === "DeviceNotRegistered" && sentToken)
+      await removeCredentialToken(registration, installation, sentToken, options);
+  }
+  return json({ data: visible });
+}
+
+/**
+ * token 已失效（与环境网关的 removeToken 同义）：凭据仍是这个 token 时作废，经它的转发和上报随之删除；
+ * 手机下次打开 App 用新 token 重新领。凭据已换成别的 token 时不动。
+ */
+async function removeCredentialToken(
+  registration: string,
+  installation: string,
+  token: string,
+  options: PushCredentialOptions,
+) {
+  const removed = await options.db
+    .delete(pushCredentials)
+    .where(and(eq(pushCredentials.registration, registration), eq(pushCredentials.token, token)))
+    .returning({ registration: pushCredentials.registration });
+  if (removed.length) await refreshInstallationLiveActivity(installation, options);
 }

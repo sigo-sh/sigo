@@ -43,6 +43,13 @@
       "when": 1795697958996,
       "tag": "0005_self_host_gateway",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795699526146,
+      "tag": "0006_forward_token",
+      "breakpoints": true
     }
   ]
 }

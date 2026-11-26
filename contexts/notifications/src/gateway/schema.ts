@@ -58,8 +58,9 @@ export const pushRegistrations: Table<
 );
 
 /**
- * 转发记录：哪次转发（环境给的 id）发给了哪台设备、Expo 回的 ticket。重放同一 id 即拒绝；
- * 查回执时只认本环境转发过的 ticket。保留 PUSH_FORWARD_RETENTION_MS 后清理。
+ * 转发记录：哪次转发（环境给的 id）发给了哪台设备的哪个 token、Expo 回的 ticket。重放同一 id 即拒绝；
+ * 查回执时只认本环境转发过的 ticket，回执报 token 失效时只删仍是这个 token 的登记。
+ * 保留 PUSH_FORWARD_RETENTION_MS 后清理。
  */
 export const pushForwards: Table<
   "push_forwards",
@@ -67,6 +68,7 @@ export const pushForwards: Table<
     environmentId: NotNull<Text<"environment_id">>;
     id: NotNull<Text<"id">>;
     device: NotNull<Text<"device">>;
+    token: Text<"token">;
     ticket: Text<"ticket">;
     forwardedAt: NotNull<Timestamp<"forwarded_at">>;
   }
@@ -78,6 +80,7 @@ export const pushForwards: Table<
       .references(() => environmentLinks.environmentId, { onDelete: "cascade" }),
     id: text("id").notNull(),
     device: text("device").notNull(),
+    token: text("token"),
     ticket: text("ticket"),
     forwardedAt: timestamp("forwarded_at").notNull(),
   },
@@ -215,6 +218,7 @@ export const pushCredentialForwards: Table<
   {
     registration: NotNull<Text<"registration">>;
     id: NotNull<Text<"id">>;
+    token: Text<"token">;
     ticket: Text<"ticket">;
     forwardedAt: NotNull<Timestamp<"forwarded_at">>;
   }
@@ -225,6 +229,7 @@ export const pushCredentialForwards: Table<
       .notNull()
       .references(() => pushCredentials.registration, { onDelete: "cascade" }),
     id: text("id").notNull(),
+    token: text("token"),
     ticket: text("ticket"),
     forwardedAt: timestamp("forwarded_at").notNull(),
   },
