@@ -55,20 +55,20 @@ class FakeCore {
         const terminal = this.terminals.find(({ address }) => address === params?.terminal);
         if (method === "hello") reply({ core: { id: "core-1" }, generation: 1 });
         else if (method === "terminal.list") reply({ terminals: this.terminals });
-        else if (method === "terminal.get")
-          terminal
-            ? reply({ ...terminal, cwd: "/work", name: null, labels: {}, keep: false })
-            : fail("not_found");
-        else if (method === "terminal.run") {
+        else if (method === "terminal.get") {
+          if (!terminal) return fail("not_found");
+          reply({ ...terminal, cwd: "/work", name: null, labels: {}, keep: false });
+        } else if (method === "terminal.run") {
           const run = this.beforeRun;
           this.beforeRun = undefined;
           await run?.();
           const address = `t${this.#next++}`;
           this.terminals.push({ address, state: "live", argv: params.argv });
           reply({ address });
-        } else if (method === "terminal.kill")
-          terminal ? reply({ ...terminal }) : fail("not_found");
-        else if (method === "terminal.rm") {
+        } else if (method === "terminal.kill") {
+          if (!terminal) return fail("not_found");
+          reply({ ...terminal });
+        } else if (method === "terminal.rm") {
           if (!terminal) return fail("not_found");
           this.terminals = this.terminals.filter((item) => item !== terminal);
           reply({ removed: terminal.address });

@@ -69,7 +69,7 @@ function newTab(version: number): LayoutEdit & { intent: { kind: "create-termina
       run: { kind: "shell" },
       worktree: null,
     },
-  } as LayoutEdit & { intent: { kind: "create-terminal" } };
+  };
 }
 
 function terminalsOf(document: LayoutDocument): string[] {
