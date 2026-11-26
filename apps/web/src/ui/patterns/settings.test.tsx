@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -85,9 +86,9 @@ describe("Settings 模式", () => {
 
   it("单选卡：选中描 accent 加 accent-dim 光晕，未选描 hair", () => {
     render(
-      <SettingsChoiceGroup aria-label="主题">
-        <SettingsChoiceCard selected>跟随系统</SettingsChoiceCard>
-        <SettingsChoiceCard selected={false}>深色</SettingsChoiceCard>
+      <SettingsChoiceGroup aria-label="主题" defaultValue="system">
+        <SettingsChoiceCard value="system">跟随系统</SettingsChoiceCard>
+        <SettingsChoiceCard value="dark">深色</SettingsChoiceCard>
       </SettingsChoiceGroup>,
     );
     expect(screen.getByRole("radiogroup", { name: "主题" })).toBeInTheDocument();
@@ -102,5 +103,50 @@ describe("Settings 模式", () => {
         "aria-checked:ring-[3px]",
         "aria-checked:ring-accent-dim",
       );
+  });
+
+  it("方向键在卡间移动，Tab 进组只停在选中卡", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <SettingsChoiceGroup aria-label="主题" defaultValue="system" onValueChange={onValueChange}>
+        <SettingsChoiceCard value="system">跟随系统</SettingsChoiceCard>
+        <SettingsChoiceCard value="dark">深色</SettingsChoiceCard>
+        <SettingsChoiceCard value="light">浅色</SettingsChoiceCard>
+      </SettingsChoiceGroup>,
+    );
+    await user.tab();
+    expect(screen.getByRole("radio", { name: "跟随系统" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "深色" })).toHaveAttribute("tabindex", "-1");
+
+    // 浏览器里方向键移焦即选中；jsdom 只移焦，选中用空格确认（同 radio-group.test）。
+    await user.keyboard("{ArrowRight}");
+    const dark = screen.getByRole("radio", { name: "深色" });
+    expect(dark).toHaveFocus();
+    await user.keyboard(" ");
+    expect(dark).toHaveAttribute("aria-checked", "true");
+    expect(onValueChange).toHaveBeenLastCalledWith("dark");
+  });
+
+  it("选中且聚焦：焦点环走 outline、选中光晕走 ring，两者不抢同一属性", async () => {
+    const user = userEvent.setup();
+    render(
+      <SettingsChoiceGroup aria-label="主题" defaultValue="system">
+        <SettingsChoiceCard value="system">跟随系统</SettingsChoiceCard>
+      </SettingsChoiceGroup>,
+    );
+    await user.tab();
+    const card = screen.getByRole("radio", { name: "跟随系统" });
+    expect(card).toHaveFocus();
+    expect(card).toHaveAttribute("aria-checked", "true");
+    expect(card).toHaveClass(
+      "focus-visible:outline-2",
+      "focus-visible:outline-ring/50",
+      "aria-checked:ring-[3px]",
+      "aria-checked:ring-accent-dim",
+    );
+    const classes = [...card.classList];
+    expect(classes.filter((name) => name.startsWith("focus-visible:ring"))).toEqual([]);
+    expect(classes.filter((name) => name.startsWith("aria-checked:outline"))).toEqual([]);
   });
 });

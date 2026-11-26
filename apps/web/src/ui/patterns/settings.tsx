@@ -1,7 +1,8 @@
-import { Slot } from "radix-ui";
+import { RadioGroup as RadioGroupPrimitive, Slot } from "radix-ui";
 import * as React from "react";
 
 import { cn } from "../lib/utils.ts";
+import { RadioGroup } from "../radio-group.tsx";
 
 interface SettingsSectionProps extends Omit<React.ComponentProps<"section">, "title"> {
   /** 小节标题（`title` 600，h2） */
@@ -128,45 +129,41 @@ function SettingsRow({
   );
 }
 
-interface SettingsChoiceGroupProps extends React.ComponentProps<"div"> {
+interface SettingsChoiceGroupProps extends React.ComponentProps<typeof RadioGroup> {
   /** 读屏用的组名，如「主题」。 */
   "aria-label": string;
 }
 
-/** 单选卡组（DeskAppearance 的主题 / 终端配色）：等宽网格，键盘用 Tab 逐卡、空格选中。 */
+/**
+ * 单选卡组（DeskAppearance 的主题 / 终端配色）：等宽网格。基于 Radix RadioGroup，
+ * Tab 进组落在选中卡上，方向键在卡间移动并选中（roving tabindex）。
+ */
 function SettingsChoiceGroup({ className, ...props }: SettingsChoiceGroupProps) {
   return (
-    <div
+    <RadioGroup
       data-slot="settings-choice-group"
-      role="radiogroup"
       className={cn("grid auto-cols-fr grid-flow-col gap-3", className)}
       {...props}
     />
   );
 }
 
-interface SettingsChoiceCardProps extends Omit<React.ComponentProps<"button">, "type" | "role"> {
-  selected: boolean;
+interface SettingsChoiceCardProps extends React.ComponentProps<typeof RadioGroupPrimitive.Item> {
   /** 卡片上半部的示意图（装饰，读屏只读卡名）。 */
   preview?: React.ReactNode;
 }
 
-/** 单选卡：未选描 `hair`，选中描 `accent` 并外扩 3px `accent-dim` 光晕。 */
-function SettingsChoiceCard({
-  selected,
-  preview,
-  className,
-  children,
-  ...props
-}: SettingsChoiceCardProps) {
+/**
+ * 单选卡：未选描 `hair`，选中描 `accent` 并外扩 3px `accent-dim` 光晕（box-shadow ring）。
+ * 焦点环走 `outline`，与选中光晕分属两个属性，选中且聚焦时两者同时可见。
+ */
+function SettingsChoiceCard({ preview, className, children, ...props }: SettingsChoiceCardProps) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
+    <RadioGroupPrimitive.Item
       data-slot="settings-choice-card"
       className={cn(
-        "flex cursor-pointer flex-col gap-2 rounded-container border border-hair bg-card p-2.5 text-left text-body text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "flex cursor-pointer flex-col gap-2 rounded-container border border-hair bg-card p-2.5 text-left text-body text-foreground outline-none",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50",
         "aria-checked:border-accent aria-checked:ring-[3px] aria-checked:ring-accent-dim",
         className,
       )}
@@ -174,7 +171,7 @@ function SettingsChoiceCard({
     >
       {preview !== undefined && <span aria-hidden="true">{preview}</span>}
       <span className="font-medium">{children}</span>
-    </button>
+    </RadioGroupPrimitive.Item>
   );
 }
 
