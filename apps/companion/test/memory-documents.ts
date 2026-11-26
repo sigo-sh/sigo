@@ -6,7 +6,16 @@ import type { CoreDocuments } from "@sigo/layout/server";
  * `beforeWrite` 里排队的改动在下一次写入前抢先落下，模拟读写之间别的设备写入（并发写）。
  * 这里守布局 server 的分支逻辑；hc 线协议见 tooling/tests 里的真实 core 用例。
  */
-export function memoryDocuments(initial: object) {
+export interface MemoryDocuments {
+  documents: CoreDocuments;
+  /** 下一次写入前抢先落下的改动（并发写），按顺序各用一次。 */
+  beforeWrite: ((value: LayoutDocument) => LayoutDocument)[];
+  /** 别的设备直接写一版（不经 server），返回新版本号。 */
+  replace(value: LayoutDocument): number;
+  current(): { version: number; value: LayoutDocument };
+}
+
+export function memoryDocuments(initial: object): MemoryDocuments {
   let current = { version: 1, value: structuredClone(initial) as LayoutDocument };
   const beforeWrite: ((value: LayoutDocument) => LayoutDocument)[] = [];
   const documents: CoreDocuments = {
@@ -23,7 +32,6 @@ export function memoryDocuments(initial: object) {
       return { kind: "result", value: { version: current.version } };
     },
   };
-  /** 别的设备直接写一版（不经 server）。 */
   const replace = (value: LayoutDocument) => {
     current = { version: current.version + 1, value: structuredClone(value) };
     return current.version;
