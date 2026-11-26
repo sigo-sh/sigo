@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import { useInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
+import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import { PaneAttentionBar, PaneHeading } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
 import { paneAttention, paneEntry } from "./pane-status.ts";
@@ -272,6 +273,10 @@ function CoreWorkspace({
             key={tab.id}
             node={tab.root}
             expanded={expanded}
+            resizeDisabled={disabled}
+            onResize={({ splitId, sizes }) =>
+              submit({ kind: "resize-split", spaceId: space.id, tabId: tab.id, splitId, sizes })
+            }
             renderPane={(node) => {
               const address = node.type === "block" ? node.content?.terminal : undefined;
               const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
@@ -420,47 +425,4 @@ function firstPane(node: LayoutNode): string {
     return child ? firstPane(child) : node.id;
   }
   return node.id;
-}
-
-function findPane(node: LayoutNode, paneId: string): LayoutNode | undefined {
-  if (node.type === "row" || node.type === "column") {
-    for (const child of node.children ?? []) {
-      const found = findPane(child, paneId);
-      if (found) return found;
-    }
-    return undefined;
-  }
-  return node.id === paneId ? node : undefined;
-}
-
-function containsPane(node: LayoutNode, paneId: string): boolean {
-  return findPane(node, paneId) !== undefined;
-}
-
-function LayoutTree({
-  node,
-  expanded,
-  renderPane,
-}: {
-  node: LayoutNode;
-  expanded: string | undefined;
-  renderPane: (node: LayoutNode) => ReactNode;
-}) {
-  const hidden = !!expanded && !containsPane(node, expanded);
-  const weight = node.size?.weight;
-  const style = typeof weight === "number" && weight > 0 ? { flexGrow: weight } : undefined;
-  if (node.type === "row" || node.type === "column") {
-    return (
-      <div className={`layout-branch layout-${node.type}`} hidden={hidden} style={style}>
-        {node.children?.map((child) => (
-          <LayoutTree key={child.id} node={child} expanded={expanded} renderPane={renderPane} />
-        ))}
-      </div>
-    );
-  }
-  return (
-    <div className="layout-leaf" hidden={hidden} style={style}>
-      {renderPane(node)}
-    </div>
-  );
 }

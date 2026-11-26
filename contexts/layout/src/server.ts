@@ -89,6 +89,36 @@ function editPane(node: LayoutNode, intent: PaneEdit): LayoutNode | null | undef
   return undefined;
 }
 
+type ResizeSplit = Extract<LayoutIntent, { kind: "resize-split" }>;
+
+/** 改 splitId 那组子节点的权重；节点不在或子节点对不上时返回 undefined（过期）。 */
+function resizeSplit(node: LayoutNode, intent: ResizeSplit): LayoutNode | undefined {
+  if (node.type !== "row" && node.type !== "column") return undefined;
+  const children = node.children ?? [];
+  if (node.id === intent.splitId) {
+    if (
+      children.length !== intent.sizes.length ||
+      children.some((child, index) => child.id !== intent.sizes[index]?.id)
+    )
+      return undefined;
+    if (children.every((child, index) => child.size?.weight === intent.sizes[index]?.weight))
+      return node;
+    return {
+      ...node,
+      children: children.map((child, index) => ({
+        ...child,
+        size: { ...child.size, weight: intent.sizes[index]?.weight ?? 1 },
+      })),
+    };
+  }
+  for (const [index, child] of children.entries()) {
+    const updated = resizeSplit(child, intent);
+    if (updated === undefined) continue;
+    return updated === child ? node : { ...node, children: children.toSpliced(index, 1, updated) };
+  }
+  return undefined;
+}
+
 function newTab(tabId: string, paneId: string, terminal: string, name?: string) {
   return {
     id: tabId,
@@ -157,6 +187,15 @@ function applyIntent(document: LayoutDocument, intent: LayoutIntent): LayoutDocu
     const to = Math.min(intent.index, space.tabs.length - 1);
     if (from === to) return document;
     return withSpace({ ...space, tabs: space.tabs.toSpliced(from, 1).toSpliced(to, 0, tab) });
+  }
+  if (intent.kind === "resize-split") {
+    const root = resizeSplit(tab.root, intent);
+    if (!root) return undefined;
+    if (root === tab.root) return document;
+    return withSpace({
+      ...space,
+      tabs: space.tabs.map((item) => (item === tab ? { ...tab, root } : item)),
+    });
   }
   if (ids && hasPane(tab.root, ids.paneId)) return document;
   const root = editPane(tab.root, intent);

@@ -167,6 +167,14 @@ type MoveTabIntentSchema = z.ZodObject<{
   kind: z.ZodLiteral<"move-tab">;
   index: z.ZodNumber;
 }>;
+type SplitSizeSchema = z.ZodObject<{ id: z.ZodString; weight: z.ZodNumber }>;
+type ResizeSplitIntentSchema = z.ZodObject<{
+  spaceId: z.ZodString;
+  tabId: z.ZodString;
+  kind: z.ZodLiteral<"resize-split">;
+  splitId: z.ZodString;
+  sizes: z.ZodArray<SplitSizeSchema>;
+}>;
 type LayoutIntentSchema = z.ZodDiscriminatedUnion<
   [
     CreateSpaceIntentSchema,
@@ -176,6 +184,7 @@ type LayoutIntentSchema = z.ZodDiscriminatedUnion<
     CloseTabIntentSchema,
     RenameIntentSchema,
     MoveTabIntentSchema,
+    ResizeSplitIntentSchema,
   ],
   "kind"
 >;
@@ -202,6 +211,17 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
   z.object({ kind: z.literal("rename"), spaceId: id, tabId: id.optional(), name }),
   // 把标签挪到同一 Space 里的第 index 位（从 0 起，超出时放到最后）。
   z.object({ kind: z.literal("move-tab"), ...tabTarget, index: z.number().int().nonnegative() }),
+  // 拖动分隔线松手后写回一组窗格的权重：splitId 是 row/column 节点，sizes 按顺序列出它的全部子节点。
+  // 子节点和发起拖动时对不上（被别的设备拆分、关闭或换序）时按过期处理，不写入。
+  z.object({
+    kind: z.literal("resize-split"),
+    ...tabTarget,
+    splitId: id,
+    sizes: z
+      .array(z.object({ id, weight: z.number().positive().max(1_000_000) }))
+      .min(2)
+      .max(64),
+  }),
 ]);
 export type LayoutIntent = z.infer<typeof layoutIntentSchema>;
 

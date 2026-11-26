@@ -1,4 +1,4 @@
-// 布局 server 的标签 intent（close-tab、rename、move-tab）接 core 文档：成功写回、版本冲突、目标过期。
+// 布局 server 的标签 intent（close-tab、rename、move-tab）和分隔线 intent（resize-split）接 core 文档：成功写回、版本冲突、目标过期。
 // 设了 SIGO_TEST_HC 时连隔离的真实 core（临时 HOME/XDG、显式 HC_SOCKET），否则用协议夹具的同一份文档语义。
 import { mkdtempSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -209,13 +209,225 @@ test.describe("布局标签 intent 接 core 文档", () => {
   });
 });
 
-test("线上 schema 拒绝空名字、负序号和缺目标的标签 intent", () => {
+// 一个标签：左边一格，右边上下两格（嵌套 column）。权重和 size 里的未知字段要原样保留。
+const splitSeed = {
+  spaces: [
+    {
+      id: "sp-s",
+      name: "split",
+      folder: "",
+      tabs: [
+        {
+          id: "tb-s",
+          name: "Main",
+          root: {
+            id: "tb-s",
+            type: "row",
+            children: [
+              { ...pane("p-left"), size: { weight: 1, futureSize: "keep" } },
+              {
+                id: "g-right",
+                type: "column",
+                futureGroup: 1,
+                children: [pane("p-top"), pane("p-bottom")],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  ],
+};
+const resize = (
+  splitId: string,
+  sizes: [string, number][],
+  target: { spaceId?: string; tabId?: string } = {},
+): LayoutIntent => ({
+  kind: "resize-split",
+  spaceId: target.spaceId ?? "sp-s",
+  tabId: target.tabId ?? "tb-s",
+  splitId,
+  sizes: sizes.map(([id, weight]) => ({ id, weight })),
+});
+
+test.describe("布局分隔线 intent 接 core 文档", () => {
+  let root: string;
+  let core: Awaited<ReturnType<typeof startCore>>;
+  const document = async () => (await layoutRpc(core.socketPath, "doc.get")).result;
+  const tabRoot = async () => (await document()).value.spaces[0].tabs[0].root;
+
+  test.beforeEach(async () => {
+    root = mkdtempSync("/tmp/hb-split-");
+    core = await startCore(join(root, basename(root)), "split-probe");
+    expect(
+      (await layoutRpc(core.socketPath, "doc.set", { version: 0, value: splitSeed })).result,
+    ).toEqual({ version: 1 });
+  });
+
+  test.afterEach(async () => {
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("resize-split 写回一组子节点的权重，保留其它字段；权重没变时不写", async () => {
+    const documents = coreDocuments(core.socketPath);
+    expect(
+      await editLayout(
+        documents,
+        edit(
+          1,
+          resize("tb-s", [
+            ["p-left", 1.5],
+            ["g-right", 0.5],
+          ]),
+        ),
+      ),
+    ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 2 } });
+    // 嵌套的 column 单独调整，不动外层。
+    expect(
+      await editLayout(
+        documents,
+        edit(
+          2,
+          resize("g-right", [
+            ["p-top", 0.25],
+            ["p-bottom", 1.75],
+          ]),
+        ),
+      ),
+    ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 3 } });
+    expect(await tabRoot()).toEqual({
+      id: "tb-s",
+      type: "row",
+      children: [
+        { ...pane("p-left"), size: { weight: 1.5, futureSize: "keep" } },
+        {
+          id: "g-right",
+          type: "column",
+          futureGroup: 1,
+          size: { weight: 0.5 },
+          children: [
+            { ...pane("p-top"), size: { weight: 0.25 } },
+            { ...pane("p-bottom"), size: { weight: 1.75 } },
+          ],
+        },
+      ],
+    });
+
+    const same = await editLayout(
+      documents,
+      edit(
+        3,
+        resize("g-right", [
+          ["p-top", 0.25],
+          ["p-bottom", 1.75],
+        ]),
+      ),
+    );
+    expect(same).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 3 } });
+    expect((await document()).version).toBe(3);
+  });
+
+  test("版本落后或读写之间被别的设备改动时返回冲突和当前快照，不写入", async () => {
+    const intent = resize("tb-s", [
+      ["p-left", 3],
+      ["g-right", 1],
+    ]);
+    // 另一台设备先把这组拖成 1:3。
+    await editLayout(
+      coreDocuments(core.socketPath),
+      edit(
+        1,
+        resize("tb-s", [
+          ["p-left", 1],
+          ["g-right", 3],
+        ]),
+      ),
+    );
+    const stale = await editLayout(coreDocuments(core.socketPath), edit(1, intent));
+    expect(stale.kind).toBe("conflict");
+    expect(stale.snapshot.version).toBe(2);
+    expect(stale.snapshot.value?.spaces[0]?.tabs[0]?.root.children?.[1]?.size).toEqual({
+      weight: 3,
+    });
+
+    // 读到版本 2 后、写入前，别的设备又写了一次：core 拒绝 doc.set，返回最新快照。
+    const racing = coreDocuments(core.socketPath, async () => {
+      await layoutRpc(core.socketPath, "doc.set", { version: 2, value: (await document()).value });
+    });
+    const result = await editLayout(racing, edit(2, intent));
+    expect(result.kind).toBe("conflict");
+    expect(result.snapshot.version).toBe(3);
+    expect((await tabRoot()).children.map(({ size }: { size?: unknown }) => size)).toEqual([
+      { weight: 1, futureSize: "keep" },
+      { weight: 3 },
+    ]);
+  });
+
+  test("目标分组不在或子节点对不上时标为过期，不写入", async () => {
+    const documents = coreDocuments(core.socketPath);
+    const sizes: [string, number][] = [
+      ["p-left", 2],
+      ["g-right", 1],
+    ];
+    for (const intent of [
+      resize("g-gone", sizes),
+      resize("tb-s", sizes, { tabId: "tb-gone" }),
+      resize("tb-s", sizes, { spaceId: "sp-gone" }),
+      // 窗格不是分组。
+      resize("p-left", sizes),
+      // 子节点顺序、数量和起拖时不同（别的设备拆分、关闭或换了位置）。
+      resize("tb-s", [
+        ["g-right", 1],
+        ["p-left", 2],
+      ]),
+      resize("tb-s", [...sizes, ["p-new", 1]]),
+      resize("g-right", [
+        ["p-top", 1],
+        ["p-gone", 1],
+      ]),
+    ])
+      expect(await editLayout(documents, edit(1, intent))).toMatchObject({
+        kind: "settled",
+        obsolete: true,
+        snapshot: { version: 1 },
+      });
+    expect((await document()).version).toBe(1);
+  });
+});
+
+test("线上 schema 拒绝空名字、负序号、缺目标的标签 intent 和非法权重", () => {
   for (const intent of [
     { kind: "rename", spaceId: "sp-a", name: "   " },
     { kind: "rename", spaceId: "sp-a", tabId: "", name: "x" },
     { kind: "move-tab", spaceId: "sp-a", tabId: "tb-1", index: -1 },
     { kind: "move-tab", spaceId: "sp-a", tabId: "tb-1", index: 0.5 },
     { kind: "close-tab", spaceId: "sp-a" },
+    { kind: "resize-split", spaceId: "sp-a", tabId: "tb-1", splitId: "tb-1", sizes: [] },
+    {
+      kind: "resize-split",
+      spaceId: "sp-a",
+      tabId: "tb-1",
+      splitId: "tb-1",
+      sizes: [
+        { id: "a", weight: 0 },
+        { id: "b", weight: 1 },
+      ],
+    },
+    {
+      kind: "resize-split",
+      spaceId: "sp-a",
+      tabId: "tb-1",
+      splitId: "tb-1",
+      sizes: [
+        { id: "a", weight: Number.POSITIVE_INFINITY },
+        { id: "b", weight: 1 },
+      ],
+    },
+    { kind: "resize-split", spaceId: "sp-a", tabId: "tb-1", sizes: [] },
   ])
     expect(
       layoutEditSchema.safeParse({ coreId: "core", version: 1, intent }).success,
