@@ -65,11 +65,12 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 
 ## 视觉值回退门
 
-`pnpm lint` 里的 `sigo/shell-hex-color` 与 `sigo/shell-visual-literal`（`tooling/oxlint-plugin-sigo.mjs`，单测在 `tooling/tests/boundaries.test.mjs`）只管壳代码，组件库 `ui/` 不在范围内：
+`pnpm lint` 里的 `sigo/shell-visual-literal`（`tooling/oxlint-plugin-sigo.mjs`，范围表是规则上方的 `SHELL_SCOPES`，单测在 `tooling/tests/boundaries.test.mjs`）只管壳代码，组件库 `ui/` 和测试不在范围内：
 
-- web：`apps/web/src` 下 `ui/` 以外的 `.tsx` 不写 `[…px]` 任意值类名和字面色值（`#hex`、`rgb()`、`oklch()` 等），尺寸走 Tailwind 刻度或 token utility，颜色走语义槽。
-- mobile：`apps/mobile/src` 下 `ui/`、`platform/theme/` 以外的代码不写字面色值和 `fontSize`；字号走 `text-*` 字号档，颜色走 `useThemeColors()` 或语义类名。
-- 暂不覆盖：`apps/web/src/styles.css` 里 header、表格、工作台旧样式的 px，等 Main 工作台主区按画板重构时一起清；web 的 `.ts`（终端配色）；mobile 壳 NativeWind 的布局任意值（如 `h-[52px]`）。
+- web：`apps/web/src` 下 `ui/` 以外的 `.ts` / `.tsx` 不写字面色值（`#hex`、`rgb()`、`oklch()`、类名里的 `-[#hex]` 等）、`[…px]` 任意值类名、样式对象里的 px 值（`width: "12px"`），以及 `fontSize` / `lineHeight` / `letterSpacing` 的写死数字。尺寸走 Tailwind 刻度或 token utility，颜色走语义槽。
+- mobile：`apps/mobile/src` 下 `ui/`、`platform/theme/` 以外的代码不写字面色值，样式对象不写 `fontSize` / `lineHeight` / `letterSpacing`；字号走 `text-*` 字号档，颜色走 `useThemeColors()` 或语义类名。
+- 不拦：图标 `size={18}` 这类尺寸、`fontWeight`。
+- 暂不覆盖（只豁免 lint，不豁免上面「颜色、字号、圆角不写死」的规范）：`apps/web/src/styles.css` 里 header、表格、工作台旧样式的 px，等 Main 工作台主区按画板重构时一起清；mobile 壳 NativeWind 的布局任意值（如 `h-[52px]`）。
 
 ## 约束
 

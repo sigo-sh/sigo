@@ -65,8 +65,7 @@
     ],
     "sigo/boundaries": "error",
     "sigo/disable-reason": "error",
-    "sigo/shell-hex-color": "error",
-    // web 壳 tsx 禁任意 px 与字面色值；mobile 壳样式禁字面色值与 fontSize。styles.css 的 px 留给 Main 重构，不在此规则内。
+    // 壳代码禁字面色值和写死的字号，web 另禁 px 值；范围表见插件。styles.css 的 px 留给 Main 重构，不在此规则内。
     "sigo/shell-visual-literal": "error",
     "react/exhaustive-deps": "error",
     // 关闭原因：web/mobile 都用 react-jsx 自动运行时，不需要 React 在作用域内。
