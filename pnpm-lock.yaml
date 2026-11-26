@@ -101,6 +101,9 @@ importers:
       '@sigo/environment':
         specifier: workspace:*
         version: link:../../contexts/environment
+      '@sigo/keymap':
+        specifier: workspace:*
+        version: link:../../packages/keymap
       '@sigo/notifications':
         specifier: workspace:*
         version: link:../../contexts/notifications
@@ -380,6 +383,9 @@ importers:
       '@sigo/environment':
         specifier: workspace:*
         version: link:../../contexts/environment
+      '@sigo/keymap':
+        specifier: workspace:*
+        version: link:../../packages/keymap
       '@sigo/layout':
         specifier: workspace:*
         version: link:../../contexts/layout
@@ -639,6 +645,12 @@ importers:
         version: link:../../tooling/typescript-config
 
   packages/hc-rpc:
+    devDependencies:
+      '@sigo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+
+  packages/keymap:
     devDependencies:
       '@sigo/typescript-config':
         specifier: workspace:*

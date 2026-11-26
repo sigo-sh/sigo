@@ -25,6 +25,8 @@ export function WorkbenchSidebar({
   const [inboxOpen, setInboxOpen] = useState(true);
   return (
     <aside className="workbench-sidebar" aria-label="侧栏">
+      {/* 顶行 44px：桌面的红绿灯落在这里，空白处可拖动窗口；内容（收起按钮等）归 F1。 */}
+      <div className="workbench-titlebar" />
       <SplitSidebar
         aria-label="Inbox 与 Spaces"
         top={{
@@ -33,7 +35,7 @@ export function WorkbenchSidebar({
           adornment: <InboxBadge state={inbox} />,
           open: inboxOpen,
           onOpenChange: setInboxOpen,
-          // ⌘J 监听在 Inbox 里，收起时也要在。
+          // ⌘J 的处理器挂在 Inbox 里，收起时也要在。
           keepMounted: true,
           content: (
             <InboxPanel

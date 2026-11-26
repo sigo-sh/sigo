@@ -1,0 +1,58 @@
+import {
+  isShortcutId,
+  matchShortcut,
+  shortcutById,
+  shortcutLabel,
+  type ShortcutId,
+} from "@sigo/keymap";
+import { useEffect, useEffectEvent } from "react";
+
+import { desktopWorkbench } from "./desktop-workbench.ts";
+
+// 统一键位层的工作台一侧：快捷键只在 @sigo/keymap 登记，这里只负责收键和分发。
+// 桌面由主进程在页面之前截获并发来 id；Web 在 window 的 capture 阶段匹配，赶在终端之前拦下。
+// 登记过的组合一律拦下（处理器还没接上的也一样，键位先占住）；没登记的按键不碰，照常进终端。
+
+export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+const handlers = new Map<ShortcutId, () => void>();
+
+function dispatch(id: ShortcutId) {
+  handlers.get(id)?.();
+}
+
+function onKeyDown(event: KeyboardEvent) {
+  const id = matchShortcut(event, isApple);
+  if (!id) return;
+  event.preventDefault();
+  event.stopPropagation();
+  dispatch(id);
+}
+
+/** 开始收快捷键；返回停止函数（测试用）。整个页面只调一次。 */
+export function startShortcuts(): () => void {
+  if (desktopWorkbench) {
+    return desktopWorkbench.onShortcut((id) => {
+      if (isShortcutId(id)) dispatch(id);
+    });
+  }
+  window.addEventListener("keydown", onKeyDown, true);
+  return () => window.removeEventListener("keydown", onKeyDown, true);
+}
+
+/** 给登记过的快捷键接上处理器；同一个快捷键同时只有一个处理器，后挂上的生效。 */
+export function useShortcut(id: ShortcutId, handler: () => void): void {
+  const run = useEffectEvent(handler);
+  useEffect(() => {
+    const current = () => run();
+    handlers.set(id, current);
+    return () => {
+      if (handlers.get(id) === current) handlers.delete(id);
+    };
+  }, [id]);
+}
+
+/** 界面提示里的键位文字（⌘J / Ctrl+Shift+J）。 */
+export function shortcutHint(id: ShortcutId): string {
+  return shortcutLabel(shortcutById(id), isApple);
+}

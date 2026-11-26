@@ -18,6 +18,10 @@ export type DesktopDeviceAction =
   | { action: "policy"; policy: AccessPolicy };
 
 interface DesktopWorkbench {
+  /** `inset`：macOS 窗口没有系统标题栏，红绿灯压在页面左上角，页面要留位置并给出拖动区。 */
+  titleBar: "inset" | "native";
+  /** 主进程截获的快捷键 id（未校验）；返回取消订阅。 */
+  onShortcut(listener: (id: unknown) => void): () => void;
   discover(): Promise<unknown>;
   account(): Promise<unknown>;
   signIn(provider: string): Promise<void>;

@@ -243,23 +243,20 @@ aside[data-layout="settings"] a {
   text-decoration: none;
 }
 
-/* Main 画板：侧栏 256–272px，全高；窄屏时叠在主区上方。 */
+/* Main 画板四块：侧栏（264px，全高）｜ 标签栏 44px / 窗格区 / 状态栏 28px。窄屏时侧栏叠在上方。 */
 .workbench-shell {
-  display: flex;
-  align-items: stretch;
-  min-height: calc(100vh - 57px);
-}
-.workbench-shell > main {
-  flex: 1 1 0;
-  min-width: 0;
-  /* 窄屏改成纵向排列时，auto 外边距会让主区按内容撑宽；限定为容器宽度。 */
-  width: 100%;
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr) 28px;
+  grid-template-areas:
+    "sidebar tabs"
+    "sidebar panes"
+    "sidebar status";
+  height: 100dvh;
 }
 .workbench-sidebar {
-  flex: 0 0 264px;
-  position: sticky;
-  top: 0;
-  height: calc(100vh - 57px);
+  grid-area: sidebar;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--sidebar);
@@ -267,16 +264,90 @@ aside[data-layout="settings"] a {
   font-size: 13px;
   line-height: 18px;
 }
+/* 侧栏顶行与标签栏同高，桌面的红绿灯落在这一行里。 */
+.workbench-titlebar {
+  flex: none;
+  height: 44px;
+}
+.workbench-tabs {
+  grid-area: tabs;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 8px;
+  border-bottom: 1px solid var(--hair);
+  font-size: 13px;
+}
+.workbench-tabs nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workbench-tabs-fill {
+  flex: 1;
+  align-self: stretch;
+}
+.workbench-panes {
+  grid-area: panes;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.workbench-status {
+  grid-area: status;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  border-top: 1px solid var(--hair);
+  font-size: 11px;
+}
 @media (max-width: 720px) {
   .workbench-shell {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 44px minmax(0, 1fr) 28px;
+    grid-template-areas:
+      "sidebar"
+      "tabs"
+      "panes"
+      "status";
   }
   .workbench-sidebar {
-    position: static;
-    flex-basis: auto;
-    height: auto;
-    max-height: 50vh;
+    max-height: 50dvh;
     border-right: 0;
     border-bottom: 1px solid var(--hair);
+  }
+  :root:not([data-titlebar="inset"]) .workbench-titlebar {
+    display: none;
+  }
+}
+
+/* macOS 桌面窗口没有系统标题栏（hiddenInset）：侧栏顶行、标签栏空白处和顶栏可拖动窗口，
+   顶栏左侧给红绿灯留位；里面的控件不参与拖动。 */
+.window-drag {
+  display: none;
+}
+:root[data-titlebar="inset"] {
+  & .workbench-titlebar,
+  & .workbench-tabs,
+  & body > #root > header,
+  & .window-drag {
+    -webkit-app-region: drag;
+  }
+  &
+    :is(.workbench-tabs, body > #root > header)
+    :is(a, button, input, select, textarea, [role="button"]) {
+    -webkit-app-region: no-drag;
+  }
+  & body > #root > header {
+    padding-left: 84px;
+  }
+  & .window-drag {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: 44px;
   }
 }

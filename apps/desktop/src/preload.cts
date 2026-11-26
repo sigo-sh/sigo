@@ -2,6 +2,14 @@
 const electron: typeof import("electron") = require("electron");
 
 electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
+  // macOS 窗口没有系统标题栏（hiddenInset），工作台自己留出红绿灯和拖动区。
+  titleBar: process.platform === "darwin" ? "inset" : "native",
+  // 统一键位层：主进程截获登记过的快捷键（含菜单点选）后发来 id，渲染进程按登记表校验再分发。
+  onShortcut: (listener: (id: unknown) => void): (() => void) => {
+    const notify = (_event: unknown, id: unknown) => listener(id);
+    electron.ipcRenderer.on("workbench-shortcut", notify);
+    return () => electron.ipcRenderer.off("workbench-shortcut", notify);
+  },
   discover: (): Promise<unknown> => electron.ipcRenderer.invoke("discover-local-environment"),
   // 账号：渲染进程只拿到展示状态，会话 token 留在主进程。
   account: (): Promise<unknown> => electron.ipcRenderer.invoke("account-state"),

@@ -17,7 +17,6 @@ const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
-const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 const SIDEBAR_MENU_SKELETON_WIDTH = "70%";
 
 // 侧栏私有视口判断；不导出，避免与后续通用 use-mobile 重复。
@@ -101,21 +100,7 @@ function SidebarProvider({
     return isMobile ? setOpenMobile((value) => !value) : setOpen(!open);
   }
 
-  // 快捷键订阅只注册一次；用 effect event 读最新的侧栏状态，避免每次渲染重新绑定。
-  const toggleFromShortcut = React.useEffectEvent(toggleSidebar);
-
-  // Cmd/Ctrl+B 切换侧栏。
-  React.useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        toggleFromShortcut();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  // 快捷键只在 @sigo/keymap 登记（统一键位层），组件库不自带全局按键监听。
 
   const state: SidebarContextProps["state"] = open ? "expanded" : "collapsed";
 

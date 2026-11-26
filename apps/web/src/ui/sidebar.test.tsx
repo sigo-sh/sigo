@@ -32,20 +32,6 @@ describe("Sidebar", () => {
     await user.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
     expect(sidebarState()).toBe("expanded");
   });
-
-  test("Cmd/Ctrl+B 切换侧栏", async () => {
-    const user = userEvent.setup();
-    render(
-      <SidebarProvider>
-        <Sidebar aria-label="Workspace navigation">
-          <SidebarContent>Environment list</SidebarContent>
-        </Sidebar>
-      </SidebarProvider>,
-    );
-
-    await user.keyboard("{Control>}b{/Control}");
-    expect(sidebarState()).toBe("collapsed");
-  });
 });
 
 describe("SidebarMenuSkeleton", () => {

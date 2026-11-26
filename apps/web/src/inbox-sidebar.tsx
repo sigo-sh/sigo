@@ -15,6 +15,7 @@ import { useAppearance } from "./appearance.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 import { environmentHref } from "./relay-route.ts";
+import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "./ui/index.ts";
 import { navigate } from "./workbench-route.ts";
 
@@ -22,9 +23,6 @@ import { navigate } from "./workbench-route.ts";
 // 「已完成 N · 空闲 N」默认收成一行，helper 挂在父条目下，未读标题加粗（UnreadTitle）。
 // 已读、稍后提醒、静音来自环境侧的 Inbox 标记（条目的 `mark`），所有受信设备一致；
 // 稍后提醒中的条目收进折叠行，到点后由环境放回未读。
-
-/** ⌘J：macOS 用 Command；其他平台用 Ctrl（与浏览器、桌面惯例一致）。 */
-const isApple = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 function entryKey({ reference }: { reference: TerminalReference }) {
   return JSON.stringify([reference.environmentId, reference.coreId, reference.address]);
@@ -156,7 +154,7 @@ function GroupList({
         <span>{label}</span>
         <span className="opacity-75">{section.rows.length}</span>
         <span className="flex-1" />
-        {section.group === "attention" && <Kbd>{isApple ? "⌘J" : "Ctrl J"}</Kbd>}
+        {section.group === "attention" && <Kbd>{shortcutHint("next-attention")}</Kbd>}
       </div>
       {section.rows.map(({ entry, helpers }) => (
         <div key={entryKey(entry)} className="flex flex-col gap-px">
@@ -181,25 +179,17 @@ function useNextAttention(
   reveal: (folded: boolean) => void,
 ) {
   const [focusKey, setFocusKey] = useState<string>();
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      const modifier = isApple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-      if (!modifier || event.altKey || event.shiftKey || event.key.toLowerCase() !== "j") return;
-      const next = nextAttention(sections, current);
-      if (!next) return;
-      // 捕获阶段拦下，避免终端把它当成按键发给程序。
-      event.preventDefault();
-      event.stopPropagation();
-      // 目标在「已完成 · 空闲」折叠行里（挂在那里的 helper）时一并展开。
-      const visible = sections
-        .slice(0, 2)
-        .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
-      reveal(!visible);
-      setFocusKey(entryKey(next));
-      openEntry(next.reference, next);
-    }
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+  // 键位在 @sigo/keymap 登记；终端有焦点时也由键位层先拦下，不会当成按键发给程序。
+  useShortcut("next-attention", () => {
+    const next = nextAttention(sections, current);
+    if (!next) return;
+    // 目标在「已完成 · 空闲」折叠行里（挂在那里的 helper）时一并展开。
+    const visible = sections
+      .slice(0, 2)
+      .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
+    reveal(!visible);
+    setFocusKey(entryKey(next));
+    openEntry(next.reference, next);
   });
   useEffect(() => {
     if (!focusKey) return;

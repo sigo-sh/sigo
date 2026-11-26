@@ -267,6 +267,8 @@ const SETTINGS_PAGES: { page: DesktopSettingsPage; label: string }[] = [
 export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
   return (
     <div className="flex min-h-dvh flex-wrap text-body">
+      {/* 窗口没有系统标题栏时，顶部 44px 留作拖动区（样式只在 macOS 桌面生效）。 */}
+      <div className="window-drag" aria-hidden="true" />
       <aside
         data-layout="settings"
         className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"

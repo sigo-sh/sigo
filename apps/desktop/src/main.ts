@@ -13,6 +13,7 @@ import {
   streamInbox,
 } from "@sigo/companion/workbench";
 import { CoreSessions, coreSocketSource, loadEnvironmentId } from "@sigo/environment/server";
+import type { ShortcutId } from "@sigo/keymap";
 import { InboxMarks } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import { AgentProjection, listTerminals, TerminalControl } from "@sigo/terminals/server";
@@ -27,6 +28,7 @@ import { CoreChoice } from "./core-choice.ts";
 import { watchPresence } from "./desktop-presence.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { QuitGuard } from "./quit-guard.ts";
+import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 
 const scheme = "sigo-local";
@@ -460,11 +462,23 @@ async function start() {
     return addPhone.stop();
   });
 
+  // 统一键位层：菜单点选和截获的按键都只发给当前工作台窗口；没开窗口时先把它打开。
+  function dispatchShortcut(id: ShortcutId) {
+    if (window) window.view.webContents.send(shortcutChannel, id);
+    else showWindow();
+  }
+  installAppMenu(dispatchShortcut);
+
   function openWindow() {
     const view = new BrowserWindow({
       title: "Sigo",
       width: 1280,
       height: 900,
+      // Main 画板：没有系统标题栏，红绿灯落在侧栏顶部 44px 的行里（纵向居中）。
+      ...(process.platform === "darwin" && {
+        titleBarStyle: "hiddenInset" as const,
+        trafficLightPosition: { x: 16, y: 16 },
+      }),
       webPreferences: {
         session: desktopSession,
         preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
@@ -477,6 +491,7 @@ async function start() {
     const lifetime = new AbortController();
     window = { view, lifetime, id: randomUUID() };
     view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    interceptShortcuts(view.webContents, dispatchShortcut);
     view.webContents.on("will-navigate", (event, url) => {
       if (!isWorkbench(url)) event.preventDefault();
     });

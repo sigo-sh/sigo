@@ -14,6 +14,25 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
+// 登记表里的 ⌘J：Apple 上是 ⌘，其他平台是 Ctrl+Shift（@sigo/keymap）。
+const nextAttentionKey = process.platform === "darwin" ? "Meta+j" : "Control+Shift+j";
+
+type ElectronApp = Awaited<ReturnType<typeof _electron.launch>>;
+type Modifier = "meta" | "control" | "shift" | "alt";
+/**
+ * 按真实键盘的路径送一次按键：经主进程 before-input-event（统一键位层在这里截获），再到页面。
+ * Playwright 的 page.keyboard 走 CDP，直接进渲染进程，测不到主进程截获。
+ */
+async function nativeKey(app: ElectronApp, keyCode: string, modifiers: Modifier[] = []) {
+  await app.evaluate(
+    ({ BrowserWindow }, [code, mods]) => {
+      const contents = BrowserWindow.getAllWindows()[0]!.webContents;
+      contents.sendInputEvent({ type: "keyDown", keyCode: code, modifiers: mods });
+      contents.sendInputEvent({ type: "keyUp", keyCode: code, modifiers: mods });
+    },
+    [keyCode, modifiers] as const,
+  );
+}
 
 const PROBE = String.raw`
 import subprocess, sys
@@ -216,11 +235,15 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     expect(await style(titleOf(askB), "fontWeight")).toBe("600");
 
     // ⌘J：从当前终端起依次走过等你处理，到末尾回到开头；焦点落在侧栏对应条目上。
+    // 每次都先让终端拿到焦点：键位层在 capture 阶段先拦下，不当成按键交给终端。
     let currentIndex = order.findIndex(({ address }) => address === askA);
     for (let press = 0; press < 3; press++) {
       currentIndex = (currentIndex + 1) % order.length;
       const next = order[currentIndex]!;
-      await page.keyboard.press("ControlOrMeta+j");
+      const output = page.getByRole("region", { name: "Terminal output" });
+      await output.focus();
+      await expect(output).toBeFocused();
+      await page.keyboard.press(nextAttentionKey);
       await expect(page).toHaveURL(new RegExp(`terminal=${next.address}(&|$)`));
       await expect(page.locator(":focus")).toHaveAttribute(
         "data-inbox-entry",
@@ -369,7 +392,7 @@ test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理
   const socket = join(root, "herdr-core", "default.sock");
   const { core, probe, report } = isolatedCore(root, socket);
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  let app: ElectronApp | undefined;
   try {
     core("server", "start");
     started = true;
@@ -419,16 +442,25 @@ test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理
     );
     expect(await style(attention.locator("[data-slot=inbox-title]"), "fontWeight")).toBe("600");
 
-    await page.keyboard.press("Meta+j");
+    await nativeKey(app, "J", ["meta"]);
     await expect(page).toHaveURL(new RegExp(`terminal=${ask}(&|$)`));
     await expect(page.locator(":focus")).toHaveAttribute(
       "data-inbox-entry",
       new RegExp(`"${ask}"`),
     );
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    const output = page.getByRole("region", { name: "Terminal output" });
+    await expect(output).toBeVisible();
     await expect
       .poll(() => style(attention.locator("[data-slot=inbox-title]"), "fontWeight"))
       .toBe("400");
+
+    // 终端有焦点时 ⌘J 仍由主进程先截获：跳到下一个等你处理，而不是把按键发给终端。
+    await report(busy, "b", "blocked");
+    await expect(attention.locator("[data-slot=inbox-title]")).toHaveCount(2, { timeout: 15_000 });
+    await output.focus();
+    await expect(output).toBeFocused();
+    await nativeKey(app, "J", ["meta"]);
+    await expect(page).toHaveURL(new RegExp(`terminal=${busy}(&|$)`));
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-inbox.png"),
     });

@@ -12,6 +12,23 @@ const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py"
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
 
+type ElectronApp = Awaited<ReturnType<typeof _electron.launch>>;
+type Modifier = "meta" | "control" | "shift" | "alt";
+/**
+ * 按真实键盘的路径送一次按键：经主进程 before-input-event（统一键位层在这里截获），再到页面。
+ * Playwright 的 page.keyboard 走 CDP，直接进渲染进程，测不到主进程截获。
+ */
+async function nativeKey(app: ElectronApp, keyCode: string, modifiers: Modifier[] = []) {
+  await app.evaluate(
+    ({ BrowserWindow }, [code, mods]) => {
+      const contents = BrowserWindow.getAllWindows()[0]!.webContents;
+      contents.sendInputEvent({ type: "keyDown", keyCode: code, modifiers: mods });
+      contents.sendInputEvent({ type: "keyUp", keyCode: code, modifiers: mods });
+    },
+    [keyCode, modifiers] as const,
+  );
+}
+
 test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
@@ -97,6 +114,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     ).toEqual({
       require: "undefined",
       bridge: [
+        "titleBar",
+        "onShortcut",
         "discover",
         "account",
         "signIn",
@@ -107,6 +126,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "companion",
         "onCompanionChange",
         "core",
+        "reportFocus",
         "addPhone",
         "loginItem",
         "onLoginItemChange",
@@ -114,6 +134,58 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "onAccountChange",
       ],
     });
+    // Main 画板四块：侧栏全高 ｜ 标签栏 44px / 窗格区 / 状态栏 28px。
+    const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const box = async (locator: ReturnType<typeof page.locator>) => {
+      const found = await locator.boundingBox();
+      if (!found) throw new Error("区域不可见。");
+      return found;
+    };
+    const sidebarBox = await box(page.getByRole("complementary", { name: "侧栏" }));
+    const tabsBox = await box(page.getByRole("region", { name: "标签栏" }));
+    const statusBox = await box(page.getByRole("contentinfo", { name: "状态栏" }));
+    expect(sidebarBox).toMatchObject({ x: 0, y: 0, width: 264, height: viewport.height });
+    expect(tabsBox).toMatchObject({ x: 264, y: 0, height: 44, width: viewport.width - 264 });
+    expect(statusBox).toMatchObject({ x: 264, height: 28, y: viewport.height - 28 });
+    if (process.platform === "darwin") {
+      // hiddenInset：侧栏顶行和标签栏空白处是窗口拖动区，标签栏里的控件不是。
+      expect(await page.evaluate(() => document.documentElement.dataset.titlebar)).toBe("inset");
+      const region = (selector: string) =>
+        page
+          .locator(selector)
+          .first()
+          .evaluate((element) => getComputedStyle(element).getPropertyValue("-webkit-app-region"));
+      expect(await region(".workbench-titlebar")).toBe("drag");
+      expect(await region(".workbench-tabs")).toBe("drag");
+      expect(await region(".workbench-tabs a")).toBe("no-drag");
+      expect(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0]?.getWindowButtonPosition(),
+        ),
+      ).toEqual({ x: 16, y: 16 });
+
+      // 应用菜单列出登记表里的全部快捷键。
+      expect(
+        await app.evaluate(({ Menu }) =>
+          (Menu.getApplicationMenu()?.items ?? []).flatMap((top) =>
+            (top.submenu?.items ?? [])
+              .filter((item) => item.accelerator && !item.role)
+              .map((item) => [top.label, item.label, item.accelerator]),
+          ),
+        ),
+      ).toEqual([
+        ["Sigo", "设置…", "Command+,"],
+        ["视图", "命令面板", "Command+K"],
+        ["视图", "收起侧栏", "Command+\\"],
+        ["终端", "下一个等你处理", "Command+J"],
+        ["终端", "新建终端", "Command+T"],
+        ["终端", "向右拆分", "Command+D"],
+        ["终端", "向下拆分", "Command+Shift+D"],
+        ["终端", "关闭窗格", "Command+W"],
+        ["终端", "接回控制", "Command+Shift+T"],
+      ]);
+    }
+
     // 没有配置账号服务：只在本机使用，不显示登录入口。
     await expect(page.getByRole("region", { name: "账号" })).toHaveCount(0);
 
@@ -193,6 +265,16 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await output.press("Enter");
     await page.keyboard.press("Control+c");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d03");
+    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的 ⌘D、⌘K（处理器还没接上）被主进程拦下，不进终端。
+    for (const [key, modifiers] of [
+      ["Escape", []],
+      ["D", ["meta"]],
+      ["D", ["control"]],
+      ["K", ["meta"]],
+      ["J", ["control"]],
+    ] as const)
+      await nativeKey(app, key, [...modifiers]);
+    await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b040a");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
     const active = await readProbe();

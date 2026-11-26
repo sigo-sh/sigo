@@ -15,6 +15,7 @@
     "@sigo/companion": "workspace:*",
     "@sigo/design-tokens": "workspace:*",
     "@sigo/environment": "workspace:*",
+    "@sigo/keymap": "workspace:*",
     "@sigo/notifications": "workspace:*",
     "@sigo/relay": "workspace:*",
     "@sigo/terminals": "workspace:*",

@@ -473,6 +473,11 @@ test("中文候选回车不提交，断线保留草稿并以只读恢复", async
     await output.press("Enter");
     await page.keyboard.press("Control+c");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64e4bf9de79599e88d89e7a8bf0d03]");
+    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的组合（处理器还没接上）被键位层拦下，不进终端。
+    const mod = process.platform === "darwin" ? "Meta" : "Control+Shift";
+    for (const key of ["Escape", `${mod}+d`, "Control+d", `${mod}+k`, "Control+j"])
+      await page.keyboard.press(key);
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64e4bf9de79599e88d89e7a8bf0d031b040a]");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
     await page.keyboard.press("Tab");

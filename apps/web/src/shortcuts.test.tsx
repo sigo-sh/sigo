@@ -1,0 +1,75 @@
+import { fireEvent, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { startShortcuts, useShortcut } from "./shortcuts.ts";
+
+// jsdom 的 userAgent 不是 Apple：登记的组合是 Ctrl+Shift（带 ⇧ 的再加 Alt）。
+
+function NextAttention({ onNext }: { onNext: () => void }) {
+  useShortcut("next-attention", onNext);
+  return <textarea aria-label="终端输入" />;
+}
+
+describe("统一键位层（Web）", () => {
+  let stop: () => void;
+  beforeEach(() => {
+    stop = startShortcuts();
+  });
+  afterEach(() => stop());
+
+  test("终端有焦点时，登记的组合在 capture 阶段被拦下并交给处理器", () => {
+    const onNext = vi.fn();
+    const { getByLabelText } = render(<NextAttention onNext={onNext} />);
+    const terminal = getByLabelText("终端输入");
+    const reached = vi.fn();
+    terminal.addEventListener("keydown", reached);
+    terminal.focus();
+
+    const delivered = fireEvent.keyDown(terminal, {
+      key: "J",
+      code: "KeyJ",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(delivered).toBe(false);
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(reached).not.toHaveBeenCalled();
+  });
+
+  test("没登记的按键原样到达终端", () => {
+    const onNext = vi.fn();
+    const { getByLabelText } = render(<NextAttention onNext={onNext} />);
+    const terminal = getByLabelText("终端输入");
+    const reached = vi.fn();
+    terminal.addEventListener("keydown", reached);
+
+    for (const press of [
+      { key: "c", code: "KeyC", ctrlKey: true },
+      { key: "j", code: "KeyJ", ctrlKey: true },
+      { key: "Escape", code: "Escape" },
+      { key: "b", code: "KeyB", altKey: true },
+    ])
+      expect(fireEvent.keyDown(terminal, press)).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(4);
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
+  test("登记了但还没接处理器的组合也被拦下，不进终端", () => {
+    const { getByLabelText } = render(<NextAttention onNext={() => undefined} />);
+    const terminal = getByLabelText("终端输入");
+    const reached = vi.fn();
+    terminal.addEventListener("keydown", reached);
+    expect(
+      fireEvent.keyDown(terminal, { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true }),
+    ).toBe(false);
+    expect(reached).not.toHaveBeenCalled();
+  });
+
+  test("组件卸载后处理器随之移除", () => {
+    const onNext = vi.fn();
+    const { unmount } = render(<NextAttention onNext={onNext} />);
+    unmount();
+    fireEvent.keyDown(document.body, { key: "J", code: "KeyJ", ctrlKey: true, shiftKey: true });
+    expect(onNext).not.toHaveBeenCalled();
+  });
+});
