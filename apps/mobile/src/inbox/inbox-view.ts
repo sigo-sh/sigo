@@ -153,12 +153,12 @@ export function entryMeta(
     .join(" · ");
 }
 
-/** 行首方块里的字母：取目录名（没有时取标题）的首字符；画板是项目缩写，core 没有项目信息。 */
 /** 方块代表的 Space：工作目录名，没有时用标题。字母和配色都由它决定。 */
 export function tileName(entry: InboxEntry): string {
   return folderName(entry.cwd) || entry.title;
 }
 
+/** 行首方块里的字母：取目录名（没有时取标题）的首字符；画板是项目缩写，core 没有项目信息。 */
 export function tileLetter(entry: InboxEntry): string {
   const first = tileName(entry).codePointAt(0);
   return first === undefined ? "" : String.fromCodePoint(first).toUpperCase();
