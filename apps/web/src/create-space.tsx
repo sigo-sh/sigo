@@ -21,6 +21,11 @@ import { navigate, spaceHref } from "./workbench-route.ts";
 
 type Core = TerminalDirectory["cores"][number];
 
+/** 默认在主区这台电脑里打开新 Space。 */
+function openInThisComputer(path: string) {
+  navigate(environmentHref(path));
+}
+
 /**
  * 侧栏组头 `+` 和 ⌘K「新建 Space」共用（Main 画板 F2/F3）：在这台电脑上新建 Space。
  * 多个 core 时选写进哪个 core 的布局（只列 core 展示名）。新 Space 的第一个窗格是同时开的新终端
@@ -32,7 +37,7 @@ export function CreateSpaceDialog({
   initialCore,
   suggestedName,
   onClose,
-  open = (path) => navigate(environmentHref(path)),
+  open = openInThisComputer,
 }: {
   environmentId: string;
   cores: readonly Core[];
