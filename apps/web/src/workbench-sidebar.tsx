@@ -2,7 +2,15 @@ import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contr
 import { useRef, useState } from "react";
 
 import { CommandPalette } from "./command-palette.tsx";
-import { useInbox } from "./inbox-api.ts";
+import { ComputerFilter } from "./computer-filter.tsx";
+import {
+  computerLinks,
+  mergeInboxes,
+  useComputerFilter,
+  useComputers,
+  visibleComputers,
+} from "./computers.ts";
+import { useInboxes } from "./inbox-api.ts";
 import { InboxBadge, InboxPanel } from "./inbox-sidebar.tsx";
 import { useShortcut } from "./shortcuts.ts";
 import { ComputerSpaces } from "./sidebar-spaces.tsx";
@@ -16,7 +24,8 @@ import {
 
 // Main 画板侧栏：顶行收起按钮、上半 Inbox、下半 Spaces、底栏三个入口。
 // 两段各自折叠和滚动，Spaces 最多占 45%（SplitSidebar）；收起状态由壳层保存。
-// Spaces 按电脑分组（ComputerSpaces），不按 core。
+// Spaces 按电脑分组（ComputerSpaces），不按 core。登录账号后桌面汇总账号下所有电脑（SIGO-112），
+// Spaces 段头的「全部电脑」下拉可以只看一台；Inbox、Spaces 和 ⌘K 都跟着筛选。
 
 export function WorkbenchSidebar({
   directory,
@@ -25,7 +34,7 @@ export function WorkbenchSidebar({
   chrome,
   onCollapse,
 }: {
-  /** 本机 core 目录；桌面在 core 连不上时也保留侧栏，让底栏入口仍可用。 */
+  /** 主区那台电脑的目录；桌面在本机 core 连不上时也保留侧栏，让底栏入口仍可用。 */
   directory: TerminalDirectory | undefined;
   /** 当前打开的终端（终端页）。 */
   current: TerminalReference | undefined;
@@ -40,9 +49,17 @@ export function WorkbenchSidebar({
   };
   onCollapse: () => void;
 }) {
-  const inbox = useInbox();
+  const { computers, signedIn } = useComputers(directory);
+  const { filter, setFilter } = useComputerFilter();
+  const visible = visibleComputers(computers, signedIn ? filter : "all");
+  const links = computerLinks(computers);
+  const inboxes = useInboxes(visible.map(({ environmentId }) => environmentId));
+  const inbox = mergeInboxes(visible, inboxes);
   // Inbox 行副标题用「终端 → Space」映射，布局与 Spaces 段共用同一份查询。
-  const spaceNames = useTerminalSpaceNames(directory);
+  const spaceNames = useTerminalSpaceNames(
+    visible.flatMap(({ directory: shown }) => (shown ? [shown] : [])),
+  );
+  const scope = visible.length === computers.length ? "全部电脑" : (visible[0]?.name ?? "全部电脑");
   const [inboxOpen, setInboxOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // 打开命令面板前的焦点（多半是终端）；Esc 或点外面关掉时还回去，接着就能输入。
@@ -84,6 +101,7 @@ export function WorkbenchSidebar({
               state={inbox}
               current={current}
               spaceNames={spaceNames}
+              links={links}
               onReveal={() => setInboxOpen(true)}
             />
           ),
@@ -91,13 +109,21 @@ export function WorkbenchSidebar({
         bottom={{
           slot: "sidebar-spaces",
           title: "Spaces",
-          content: directory ? (
-            <ComputerSpaces
-              directory={directory}
-              selected={selectedSpace}
-              selectsFirst={!current && !selectedSpace}
-              entries={inbox.inbox?.entries ?? []}
-            />
+          // 未登录时只有本机，不显示筛选。
+          action: signedIn && (
+            <ComputerFilter computers={computers} filter={filter} onChange={setFilter} />
+          ),
+          content: visible.some(({ directory: shown, local }) => shown || !local) ? (
+            visible.map((computer) => (
+              <ComputerSpaces
+                key={computer.environmentId}
+                computer={computer}
+                links={links}
+                selected={computer.current ? selectedSpace : undefined}
+                selectsFirst={computer.current && !current && !selectedSpace}
+                entries={inbox.inbox?.entries ?? []}
+              />
+            ))
           ) : (
             <p className="m-0 px-2 text-body-sm text-text-3">这台电脑上没有可用的 core。</p>
           ),
@@ -107,7 +133,10 @@ export function WorkbenchSidebar({
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
-        directory={directory}
+        computers={visible}
+        scope={scope}
+        links={links}
+        entries={inbox.inbox?.entries ?? []}
         spaceNames={spaceNames}
         settingsHref={chrome.settingsHref}
         addPhone={chrome.addPhone}

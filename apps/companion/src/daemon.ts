@@ -18,6 +18,7 @@ import {
   loadEnvironmentId,
   loadRelayIdentity,
   reportCores,
+  RepositoryProjector,
   resolveCoreSource,
   runRelayConnector,
   type CoreReport,
@@ -243,6 +244,13 @@ async function runCompanion(
         },
   });
   const agents = new AgentProjection(coreSessions, environmentId);
+  // 仓库投影（ADR-0009）：与桌面主进程同一组件，用只读 git 按终端 cwd 算各 Space 的分支、worktree 和落后数，
+  // 随布局读取经中继发给受信设备（布局读取要受信设备的持钥证明）。cwd 取自同一份 Agent 投影。
+  const repositoryProjector = new RepositoryProjector();
+  const repositories = {
+    projector: repositoryProjector,
+    cwds: (coreId: string) => agents.cwds(coreId),
+  };
   // 接力：离开时查一次终端名（Agent 用 Inbox 里的标题，与手机 Inbox 行一致），终端已不在就不产生。
   const handoff = new HandoffTracker(environmentId, async (target, signal) => {
     const entry = agents
@@ -317,6 +325,7 @@ async function runCompanion(
           coreSessions,
           terminalControl,
           environmentId,
+          repositories,
           origin,
           watchCore,
         }).catch((error: unknown) => {
@@ -352,6 +361,7 @@ async function runCompanion(
         notifications.close();
         marks.close();
         handoff.close();
+        repositoryProjector.close();
         access.close();
         lock.release();
         resolve();

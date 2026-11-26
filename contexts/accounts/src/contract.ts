@@ -233,6 +233,11 @@ export const DESKTOP_CLIENT_ID = "sigo-desktop";
 export const DESKTOP_PROTOCOL = "sh.sigo.desktop";
 /** 登录完成后系统浏览器跳回桌面的地址；授权码放在片段 `#token=` 里，不进服务器日志。 */
 export const DESKTOP_CALLBACK_URL: string = `${DESKTOP_PROTOCOL}:/auth/callback`;
+/**
+ * 桌面主进程经中继打开账号下其他电脑时 WebSocket 的 Origin（与手机的 `sigo://` 同理）：
+ * 网页带不出这个来源，中继据此只放行 Web 站点和两个 App。
+ */
+export const DESKTOP_APP_ORIGIN: string = `${DESKTOP_PROTOCOL}://`;
 /** 桌面在系统浏览器里打开 `${DESKTOP_SIGN_IN_PATH}/<provider>?state=&code_challenge=` 开始登录。 */
 export const DESKTOP_SIGN_IN_PATH = "/v1/desktop/sign-in";
 /** OAuth 回调后的交接页：读出 electron 插件写在服务域的授权码，深链交给桌面。 */

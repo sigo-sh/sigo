@@ -7,7 +7,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { useCoreLink } from "./core-link.ts";
 import { rerunTerminal } from "./environment-api.ts";
-import { useInbox } from "./inbox-api.ts";
+import { useComputerInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import type { PlacementChoice } from "./new-terminal.ts";
@@ -114,7 +114,7 @@ function CoreWorkspace({
 }) {
   const { environmentId } = directory;
   const { layout, edit, refresh: refreshLayout } = useLayout(environmentId, core.coreId);
-  const { inbox } = useInbox();
+  const { inbox } = useComputerInbox(environmentId);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
   // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。

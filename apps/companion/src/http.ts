@@ -353,7 +353,7 @@ interface WorkbenchOptions {
   coreSessions: CoreSessions;
   terminalControl: TerminalControl;
   environmentId: string;
-  /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；Companion 在 F6 接入。 */
+  /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
 }
 

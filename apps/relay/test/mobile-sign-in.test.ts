@@ -122,7 +122,7 @@ describe("App 以自己的来源开中继隧道", () => {
     return response.status;
   }
 
-  test("App 来源放行；其他网页来源仍被拒", async () => {
+  test("App 来源（手机、桌面主进程）放行；其他网页来源仍被拒", async () => {
     service = await startService();
     const d1 = await service.d1();
     await seedSigningKey(d1);
@@ -142,6 +142,8 @@ describe("App 以自己的来源开中继隧道", () => {
     const path = `/v1/environments/${environmentId}/browser`;
     // 环境不在线时 DO 回 503；能走到 DO 就说明 Worker 的来源与账号检查已放行。
     assert.notEqual(await upgrade(path, MOBILE_ORIGIN, jwt.token), 403);
+    // 桌面主进程经中继汇总账号下其他电脑（SIGO-112），用桌面深链协议做来源。
+    assert.notEqual(await upgrade(path, "sh.sigo.desktop://", jwt.token), 403);
     assert.equal(await upgrade(path, "https://evil.test", jwt.token), 403);
   });
 });

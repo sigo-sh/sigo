@@ -20,7 +20,7 @@ import {
   loadAccountLink,
   type LinkOutcome,
 } from "@sigo/environment/server";
-import type { AccountEnvironments } from "@sigo/relay/contract";
+import type { AccountEnvironments, DeviceKey } from "@sigo/relay/contract";
 import { app, safeStorage, shell } from "electron";
 import { z } from "zod";
 
@@ -206,6 +206,49 @@ export class DesktopAccount {
         Object.assign(environment, { self: environment.id === this.#options.environmentId }),
       ),
     };
+  }
+
+  /** 账号服务 origin；未配置时桌面只在本机使用。 */
+  get service(): URL | undefined {
+    return this.#options.service;
+  }
+
+  /**
+   * 经中继打开账号下另一台电脑要的材料：账号 JWT（中继凭它放行隧道）和账号列出的环境公钥（pin）。
+   * 未登录、会话已失效或账号里没有这台电脑时返回 undefined。
+   */
+  async relayTarget(
+    environmentId: string,
+    signal: AbortSignal,
+  ): Promise<{ service: URL; credential: string; pin: string } | undefined> {
+    const { service } = this.#options;
+    if (!service) return;
+    const read = await this.#withSession(async (api) => {
+      const [credential, { environments }] = await Promise.all([
+        api.readAccountToken(signal),
+        api.readEnvironments(signal),
+      ]);
+      const pin = environments.find(({ id }) => id === environmentId)?.publicKey;
+      return pin ? { credential, pin } : undefined;
+    });
+    return read && { service, ...read };
+  }
+
+  /**
+   * 为本机持有的、另一台电脑上的设备钥申请一次性 BootstrapGrant。账号会话失效时清掉本地会话，
+   * 错误照常抛出（AccountSessionExpired / GrantRefused），由接入流程按「账号里没有这台电脑」处理。
+   */
+  async issueGrant(environmentId: string, key: DeviceKey, signal: AbortSignal): Promise<string> {
+    const session = this.#session;
+    const api = this.#api();
+    if (!api) throw new AccountSessionExpired("Not signed in.");
+    try {
+      return await api.requestBootstrapGrant(environmentId, key, signal);
+    } catch (error) {
+      if (error instanceof AccountSessionExpired && this.#session === session)
+        this.#forgetSession();
+      throw error;
+    }
   }
 
   /** 已登录且这台电脑已挂到该账号时，放进「添加手机」二维码的账号信息。 */

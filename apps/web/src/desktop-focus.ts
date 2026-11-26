@@ -2,10 +2,15 @@ import type { TerminalReference } from "@sigo/terminals/contract";
 import { useEffect } from "react";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
+import { desktopComputer } from "./relay-route.ts";
 
 // 接力（桌面）：工作台把最后聚焦的终端报给主进程，主进程盖上聚焦起点转给本机 Companion。
 // 单个终端页打开即算聚焦；布局里的窗格在获得焦点或被点按时算聚焦。终端视图卸载时，若它仍是最后聚焦的，
-// 报告「没有聚焦」。窗口失焦不改变最后聚焦的终端。Web 与命令行宿主不报告。
+// 报告「没有聚焦」。窗口失焦不改变最后聚焦的终端。Web 与命令行宿主不报告；主区看的是另一台电脑时
+// 也不报告（接力只说这台电脑上的终端）。
+
+/** 只有主区是本机时才报告焦点。 */
+const reporting = Boolean(desktopWorkbench) && !desktopComputer;
 
 let reported: string | undefined;
 
@@ -38,12 +43,12 @@ function release(reference: TerminalReference) {
 export function useDesktopFocus(reference: TerminalReference, standalone: boolean) {
   const { environmentId, coreId, address } = reference;
   useEffect(() => {
-    if (!desktopWorkbench) return;
+    if (!reporting) return;
     const current = { environmentId, coreId, address };
     if (standalone) focus(current);
     return () => release(current);
   }, [environmentId, coreId, address, standalone]);
-  if (!desktopWorkbench) return {};
+  if (!reporting) return {};
   return {
     onFocusCapture: () => focus(reference),
     onPointerDownCapture: () => focus(reference),

@@ -16,7 +16,7 @@ import { desktopWorkbench } from "./desktop-workbench.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 import { NewDeviceNotices } from "./device-views.tsx";
 import { reclaimTakenTerminal } from "./pane-reclaim.ts";
-import { environmentHref, remoteEnvironment } from "./relay-route.ts";
+import { desktopComputer, environmentHref, remoteEnvironment } from "./relay-route.ts";
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
 import { officialService, serviceHome } from "./service-choice.ts";
 import { startShortcuts, useShortcut } from "./shortcuts.ts";
@@ -31,7 +31,7 @@ import {
   CardTitle,
   Skeleton,
 } from "./ui/index.ts";
-import { useOnboarding } from "./use-desktop.ts";
+import { useDesktopEnvironments, useOnboarding } from "./use-desktop.ts";
 import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
@@ -109,19 +109,23 @@ function App() {
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
   // 桌面连不上本机 core 时也保留上次读到的目录：工作台调暗留在原处，横幅压在上面（DeskStateCoreLost）。
   // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
+  // 桌面主区看账号下另一台电脑（SIGO-112）时同样处理：那台电脑失联不是本机 core 断开。
   const terminalPage = target.kind === "terminal";
+  const remoteComputer =
+    (!desktopWorkbench && Boolean(remoteEnvironment)) || Boolean(desktopComputer);
   const computer = useComputerLoss(
-    !desktopWorkbench &&
-      Boolean(remoteEnvironment) &&
-      environment.isError &&
-      environment.data?.kind === "directory",
+    remoteComputer && environment.isError && environment.data?.kind === "directory",
     environment.errorUpdatedAt,
   );
+  const localCore = Boolean(desktopWorkbench) && !desktopComputer;
   const result =
-    !environment.isError || terminalPage || desktopWorkbench || computer.lost
+    !environment.isError || terminalPage || localCore || computer.lost
       ? environment.data
       : undefined;
-  const coreLost = Boolean(desktopWorkbench) && environment.isError;
+  const coreLost = localCore && environment.isError;
+  // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
+  const listed = useDesktopEnvironments(Boolean(desktopComputer)).data?.environments;
+  const listedName = listed?.find(({ id }) => id === desktopComputer)?.name;
   const reconnect = useCoreReconnect(environment);
   const recoveries = reconnect.snapshot.recoveries + computer.recoveries;
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
@@ -144,7 +148,7 @@ function App() {
     addPhone: Boolean(desktopWorkbench),
   };
   // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
-  // 桌面连不上本机 core 时也保留侧栏和底栏，账号与设置才有入口。
+  // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
   const sidebar = target.kind !== "invalid" &&
     (result?.kind === "directory" || desktopWorkbench) && (
       <WorkbenchSidebar
@@ -174,7 +178,7 @@ function App() {
           <AlertDescription>{errorText}</AlertDescription>
         </Alert>
       )}
-      {!desktopWorkbench && environment.isError && !result && (
+      {(!desktopWorkbench || desktopComputer) && environment.isError && !result && (
         <Card asChild>
           <section aria-labelledby="unavailable-heading">
             <CardHeader>
@@ -316,7 +320,7 @@ function App() {
           computer:
             computer.lost && result?.kind === "directory"
               ? {
-                  name: result.directory.name || "这台电脑",
+                  name: listedName || result.directory.name || "这台电脑",
                   since: computer.since,
                   retrying: environment.isFetching,
                   retry: () => void environment.refetch(),

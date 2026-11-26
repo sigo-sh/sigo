@@ -32,14 +32,19 @@ export function terminalSpaceNames(
   return names;
 }
 
-/** 工作台里各 core 的「终端 → Space 展示名」；沿用侧栏 Spaces 的布局查询缓存。 */
-export function useTerminalSpaceNames(directory: TerminalDirectory | undefined) {
-  const queries = directory
-    ? directory.cores.map(({ coreId }) => layoutQuery(directory.environmentId, coreId))
-    : [];
-  const layouts = useQueries({ queries });
+/**
+ * 工作台里各电脑、各 core 的「终端 → Space 展示名」；沿用侧栏 Spaces 的布局查询缓存。
+ * core id 由 core 自己生成，跨电脑也不重复，映射键不另带电脑。
+ */
+export function useTerminalSpaceNames(directories: readonly TerminalDirectory[]) {
+  const cores = directories.flatMap(({ environmentId, cores }) =>
+    cores.map((core) => ({ environmentId, core })),
+  );
+  const layouts = useQueries({
+    queries: cores.map(({ environmentId, core }) => layoutQuery(environmentId, core.coreId)),
+  });
   return terminalSpaceNames(
-    directory?.cores ?? [],
+    cores.map(({ core }) => core),
     layouts.map(({ data }) => data),
   );
 }

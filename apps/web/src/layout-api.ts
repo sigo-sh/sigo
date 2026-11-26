@@ -9,18 +9,18 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { HTTPError } from "ky";
 import { z } from "zod";
 
-import { api, workbenchProof } from "./environment-api.ts";
+import { computerApi, workbenchProof } from "./environment-api.ts";
 
 /**
  * 布局读取的回复：布局快照，加上环境算出的各 Space 仓库投影（按 Space id 索引，ADR-0009）。
- * 没有接入仓库投影的环境（F6 前的 Companion）不带这一项，Space 行只显示名字。
+ * 没有接入仓库投影的环境（旧版 Companion）不带这一项，Space 行只显示名字。
  */
 export const layoutViewSchema = layoutSnapshotSchema.extend({
   repositories: z.record(z.string(), repositoryProjectionSchema).optional(),
 });
 export type LayoutView = z.infer<typeof layoutViewSchema>;
 
-/** 一个 core 的布局查询；侧栏按电脑汇总多个 core 时用 useQueries 共用同一份缓存。 */
+/** 一台电脑上一个 core 的布局查询；侧栏按电脑汇总多个 core、多台电脑时用 useQueries 共用同一份缓存。 */
 export function layoutQuery(environmentId: string, coreId: string) {
   return queryOptions({
     queryKey: ["layout", environmentId, coreId],
@@ -28,7 +28,7 @@ export function layoutQuery(environmentId: string, coreId: string) {
     refetchInterval: 3000,
     queryFn: async ({ signal }) => {
       const proof = await workbenchProof("layout-read", signal);
-      const reply = await api
+      const reply = await computerApi(environmentId)
         .post("/api/layout", {
           json: { ...proof, coreId },
           signal,
@@ -60,7 +60,7 @@ export function useLayout(environmentId: string, coreId: string) {
       for (let attempt = 0; attempt < 5; attempt++) {
         const proof = await workbenchProof("layout-edit");
         try {
-          const reply = await api
+          const reply = await computerApi(environmentId)
             .post("/api/layout/edit", {
               json: { ...proof, coreId, version: expected, intent },
             })

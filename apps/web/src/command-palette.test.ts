@@ -105,8 +105,11 @@ describe("查询", () => {
         { coreId: "core-2", spaceId: "sp-2", name: "sigo", core: "work" },
       ],
       "MacBook Pro",
+      "env-1",
     );
     expect(rows.map(({ meta }) => meta)).toEqual(["MacBook Pro", "MacBook Pro · work"]);
+    // 行记下所在电脑：选中后打开那台电脑上的 Space（SIGO-112）。
+    expect(rows.map(({ environmentId }) => environmentId)).toEqual(["env-1", "env-1"]);
     expect(filterPaletteRows(rows, "pro work")).toHaveLength(1);
   });
 

@@ -15,14 +15,23 @@ import {
 import {
   CoreSessions,
   coreSocketSource,
+  environmentName,
   loadEnvironmentId,
   RepositoryProjector,
 } from "@sigo/environment/server";
 import type { ShortcutId } from "@sigo/keymap";
 import { InboxMarks } from "@sigo/notifications/server";
-import { readRelayOrigin } from "@sigo/relay/contract";
+import { isRelayId, readRelayOrigin } from "@sigo/relay/contract";
 import { AgentProjection, listTerminals, TerminalControl } from "@sigo/terminals/server";
-import { app, BrowserWindow, ipcMain, protocol, session, type IpcMainInvokeEvent } from "electron";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  protocol,
+  safeStorage,
+  session,
+  type IpcMainInvokeEvent,
+} from "electron";
 import sirv from "sirv";
 
 import { DesktopAccount } from "./account.ts";
@@ -35,6 +44,7 @@ import { watchPresence } from "./desktop-presence.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { Onboarding } from "./onboarding.ts";
 import { QuitGuard } from "./quit-guard.ts";
+import { RemoteComputers } from "./remote-computers.ts";
 import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 
@@ -87,6 +97,14 @@ function isWorkbench(url: string) {
     !parsed.username &&
     !parsed.password
   );
+}
+
+/** 账号下另一台电脑的环境接口：`/remote/<环境 id>/api/…`（SIGO-112）。 */
+function readRemotePath(pathname: string) {
+  const match = /^\/remote\/([^/]+)(\/api\/.+)$/.exec(pathname);
+  return match?.[1] && match[2] && isRelayId(match[1])
+    ? { environmentId: match[1], path: match[2] }
+    : undefined;
 }
 
 async function readBody(request: Request) {
@@ -232,10 +250,23 @@ async function start() {
     environmentId,
     onLinked: () => companion.refreshRelay(),
     onChange: () => {
+      // 退出或换账号：丢掉各电脑的 AccessSession，下次按新账号重新接入。
+      if (!account.signedIn) remoteComputers.reset();
       loginItem.followAccount(account.signedIn);
       window?.view.webContents.send(accountChannels.changed);
       void refreshTray();
     },
+  });
+  // 账号下其他电脑（SIGO-112）：主进程持各电脑的设备钥，经中继转发工作台的只读汇总与查看请求。
+  const remoteComputers = new RemoteComputers({
+    account,
+    directory: app.getPath("userData"),
+    vault: {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (text) => safeStorage.encryptString(text),
+      decrypt: (data) => safeStorage.decryptString(data),
+    },
+    label: { name: environmentName(), kind: "computer" },
   });
   loginItem.followAccount(account.signedIn);
   deliverDeepLink = (url) => void account.handleDeepLink(url);
@@ -353,13 +384,25 @@ async function start() {
   desktopSession.protocol.handle(scheme, async (request) => {
     const current = window;
     const url = new URL(request.url);
-    const api = url.pathname.startsWith("/api/");
+    const remote = readRemotePath(url.pathname);
+    const api = url.pathname.startsWith("/api/") || Boolean(remote);
     if (!current || !isWorkbench(request.url) || request.method !== (api ? "POST" : "GET"))
       return new Response(null, { status: 403 });
 
+    // 账号下另一台电脑：经中继转发；指向本机时按本机接口处理（渲染进程不用分辨哪台是自己）。
+    if (remote && remote.environmentId !== environmentId) {
+      const body = await readBody(request);
+      if (body === undefined) return new Response(null, { status: 413 });
+      return remoteComputers.request(
+        remote.environmentId,
+        remote.path,
+        body,
+        current.lifetime.signal,
+      );
+    }
     // 固定出站目标、方法和请求头。自定义协议的 URL 无法指定其他本地服务。
     const destination = new URL(`http://127.0.0.1:${port}`);
-    destination.pathname = url.pathname;
+    destination.pathname = remote ? remote.path : url.pathname;
     const contentType = request.headers.get("content-type");
     const headers = {
       authorization: privateToken,

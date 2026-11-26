@@ -19,6 +19,20 @@ export interface RemoteEnvironment {
 export const remoteEnvironment: RemoteEnvironment | undefined =
   service && isRelayId(id) ? { service, environmentId: id } : undefined;
 
+// 桌面主区打开账号下另一台电脑（SIGO-112）：`?computer=<环境 id>`。请求经主进程和中继转给那台电脑，
+// 设备钥和 AccessSession 都在主进程；不带这个参数时主区是本机。
+const computer = desktopWorkbench ? location.searchParams.get("computer") : null;
+
+/** 桌面主区正在显示的另一台电脑；本机（或 Web）时为 undefined。 */
+export const desktopComputer: string | undefined = isRelayId(computer) ? computer : undefined;
+
+/** 桌面上另一台电脑里的页面地址；本机的页面不带 `computer`。 */
+export function desktopComputerHref(environmentId: string | undefined, path: string) {
+  const url = new URL(path, window.location.origin);
+  if (environmentId) url.searchParams.set("computer", environmentId);
+  return url.pathname + url.search;
+}
+
 /** 账号「我的电脑」里打开某个环境的地址。 */
 export function remoteEnvironmentHref(service: URL, environmentId: string, path = "/") {
   const url = new URL(path, window.location.origin);
@@ -27,11 +41,11 @@ export function remoteEnvironmentHref(service: URL, environmentId: string, path 
   return url.pathname + url.search;
 }
 
-/** 环境内的链接：远程时保留服务与环境参数。 */
+/** 环境内的链接：远程时保留服务与环境参数，桌面看另一台电脑时保留 `computer`。 */
 export function environmentHref(path: string) {
-  return remoteEnvironment
-    ? remoteEnvironmentHref(remoteEnvironment.service, remoteEnvironment.environmentId, path)
-    : path;
+  if (remoteEnvironment)
+    return remoteEnvironmentHref(remoteEnvironment.service, remoteEnvironment.environmentId, path);
+  return desktopComputer ? desktopComputerHref(desktopComputer, path) : path;
 }
 
 /** 设备钥按服务与环境分开存，不同环境看到的是不同的设备公钥。 */

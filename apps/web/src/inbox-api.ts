@@ -8,15 +8,18 @@ import {
 } from "@sigo/terminals/contract";
 import { useSyncExternalStore } from "react";
 
-import { api, workbenchProof } from "./environment-api.ts";
+import { computerApi, workbenchProof } from "./environment-api.ts";
 
 /** 流断开后重新订阅的间隔。 */
 const RESUBSCRIBE_MS = 3000;
 
-/** 订阅 Inbox 流（NDJSON）：Web 经中继带设备证明，桌面工作台直连本机 core 的同一份投影。 */
-async function* inboxEvents(signal: AbortSignal) {
+/** 订阅一台电脑的 Inbox 流（NDJSON）：Web 经中继带设备证明，桌面经主进程（本机直连，其他电脑经中继）。 */
+async function* inboxEvents(environmentId: string, signal: AbortSignal) {
   const proof = await workbenchProof("inbox", signal);
-  const response = await api.post("/api/inbox/stream", { json: proof, signal });
+  const response = await computerApi(environmentId).post("/api/inbox/stream", {
+    json: proof,
+    signal,
+  });
   if (!response.body) throw new Error("Missing inbox stream.");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   async function* chunks() {
@@ -48,6 +51,7 @@ function pause(ms: number, signal: AbortSignal) {
 
 /** 一直跟着 Inbox 流：流结束或失败（core 断开、会话失效）后稍等再从新快照开始。 */
 async function followInbox(
+  environmentId: string,
   signal: AbortSignal,
   update: (inbox: TerminalInbox) => void,
   fail: () => void,
@@ -55,7 +59,7 @@ async function followInbox(
   while (!signal.aborted) {
     let inbox: TerminalInbox | undefined;
     try {
-      for await (const event of inboxEvents(signal)) {
+      for await (const event of inboxEvents(environmentId, signal)) {
         inbox = applyInboxEvent(inbox, event);
         update(inbox);
       }
@@ -74,44 +78,102 @@ export interface InboxState {
   disconnected: boolean;
 }
 
-// 侧栏 Inbox 和标签栏状态点共用一条订阅：第一个使用者挂上时开始跟流，最后一个卸下时停掉并清空。
+// 每台电脑一条 Inbox 订阅，侧栏汇总、标签栏状态点和 ⌘K 共用：第一个使用者挂上时开始跟流，
+// 最后一个卸下后稍等再停（重新渲染时订阅函数会换一次，不能因此断流重连）。
 const EMPTY_INBOX: InboxState = { inbox: undefined, disconnected: false };
-let inboxState = EMPTY_INBOX;
-const inboxListeners = new Set<() => void>();
-let inboxController: AbortController | undefined;
+/** 最后一个使用者卸下后多久停掉这台电脑的流。 */
+const RELEASE_MS = 2_000;
 
-function setInboxState(next: InboxState | ((current: InboxState) => InboxState)) {
-  inboxState = typeof next === "function" ? next(inboxState) : next;
-  for (const listener of inboxListeners) listener();
+interface InboxStore {
+  state: InboxState;
+  listeners: Set<() => void>;
+  controller: AbortController | undefined;
+  release: ReturnType<typeof setTimeout> | undefined;
 }
 
-function subscribeInbox(listener: () => void) {
-  inboxListeners.add(listener);
-  if (!inboxController) {
+const stores = new Map<string, InboxStore>();
+
+function inboxStore(environmentId: string): InboxStore {
+  let store = stores.get(environmentId);
+  if (!store) {
+    store = { state: EMPTY_INBOX, listeners: new Set(), controller: undefined, release: undefined };
+    stores.set(environmentId, store);
+  }
+  return store;
+}
+
+function setInboxState(store: InboxStore, next: (current: InboxState) => InboxState) {
+  store.state = next(store.state);
+  for (const listener of store.listeners) listener();
+}
+
+function subscribeInbox(environmentId: string, listener: () => void) {
+  const store = inboxStore(environmentId);
+  store.listeners.add(listener);
+  clearTimeout(store.release);
+  store.release = undefined;
+  if (!store.controller) {
     const controller = new AbortController();
-    inboxController = controller;
+    store.controller = controller;
     void followInbox(
+      environmentId,
       controller.signal,
       (inbox) => {
-        if (!controller.signal.aborted) setInboxState({ inbox, disconnected: false });
+        if (!controller.signal.aborted)
+          setInboxState(store, () => ({ inbox, disconnected: false }));
       },
       () => {
         if (!controller.signal.aborted)
-          setInboxState((current) => ({ ...current, disconnected: true }));
+          setInboxState(store, (current) => ({ ...current, disconnected: true }));
       },
     );
   }
   return () => {
-    inboxListeners.delete(listener);
-    if (inboxListeners.size || !inboxController) return;
-    inboxController.abort();
-    inboxController = undefined;
-    inboxState = EMPTY_INBOX;
+    store.listeners.delete(listener);
+    if (store.listeners.size || !store.controller) return;
+    clearTimeout(store.release);
+    store.release = setTimeout(() => {
+      if (store.listeners.size) return;
+      store.controller?.abort();
+      store.controller = undefined;
+      store.release = undefined;
+      store.state = EMPTY_INBOX;
+    }, RELEASE_MS);
   };
 }
 
-export function useInbox(): InboxState {
-  return useSyncExternalStore(subscribeInbox, () => inboxState);
+/** 一台电脑的 Inbox；还不知道是哪台电脑时为空。 */
+export function useComputerInbox(environmentId: string | undefined): InboxState {
+  return useSyncExternalStore(
+    (listener) => (environmentId ? subscribeInbox(environmentId, listener) : () => undefined),
+    () => (environmentId ? inboxStore(environmentId).state : EMPTY_INBOX),
+  );
+}
+
+// 多台电脑的快照：各台状态都没变时返回同一个数组，useSyncExternalStore 才不会反复重渲染。
+// 按电脑组合分开缓存：侧栏和 ⌘K 可能同时订阅不同的组合。
+const snapshots = new Map<string, readonly InboxState[]>();
+
+function inboxSnapshot(environmentIds: readonly string[]): readonly InboxState[] {
+  const key = environmentIds.join("\n");
+  const states = environmentIds.map((environmentId) => inboxStore(environmentId).state);
+  const last = snapshots.get(key);
+  if (last && last.every((state, index) => state === states[index])) return last;
+  snapshots.set(key, states);
+  return states;
+}
+
+/** 侧栏按电脑汇总：各台电脑的 Inbox，顺序与传入的环境 id 一致。 */
+export function useInboxes(environmentIds: readonly string[]): readonly InboxState[] {
+  return useSyncExternalStore(
+    (listener) => {
+      const stops = environmentIds.map((environmentId) => subscribeInbox(environmentId, listener));
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    () => inboxSnapshot(environmentIds),
+  );
 }
 
 /**
@@ -120,7 +182,7 @@ export function useInbox(): InboxState {
  */
 export async function markInbox(entry: InboxEntry, action: InboxMarkAction, signal?: AbortSignal) {
   const proof = await workbenchProof("inbox", signal);
-  await api.post("/api/inbox/mark", {
+  await computerApi(entry.reference.environmentId).post("/api/inbox/mark", {
     json: { ...proof, mark: { action, entry: inboxEntryIdentity(entry) } },
     ...(signal && { signal }),
   });

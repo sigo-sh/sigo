@@ -6,7 +6,7 @@ import { HTTPError } from "ky";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { getOrCreateDeviceKey } from "./device-key.ts";
 import { api, connection, proveDevice } from "./environment-api.ts";
-import { remoteEnvironment } from "./relay-route.ts";
+import { desktopComputer, remoteEnvironment } from "./relay-route.ts";
 import {
   clearWaitingApproval,
   joinRemoteEnvironment,
@@ -20,6 +20,8 @@ import {
 const APPROVAL_POLL_MS = 2_000;
 /** 桌面多久读一次本机 core 目录：没开窗格时也要及时发现 core 断开。断开后的重读由退避重连负责。 */
 const DESKTOP_DIRECTORY_POLL_MS = 5_000;
+/** 桌面看另一台电脑时多久读一次它的目录：经中继，失联后也照常重试（窗格保留最后一帧，DeskStatePanes）。 */
+const REMOTE_DIRECTORY_POLL_MS = 10_000;
 
 async function readEnvironment(
   view: "terminals" | "devices",
@@ -107,10 +109,19 @@ export function useEnvironment(view: "terminals" | "devices") {
     }: {
       state: { data?: { kind: string } | undefined; status: string };
     }) => {
+      if (desktopWorkbench && desktopComputer) return REMOTE_DIRECTORY_POLL_MS;
       if (desktopWorkbench) return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
       return state.data?.kind === "approval" ? APPROVAL_POLL_MS : false;
     },
     queryFn: async ({ signal }): Promise<EnvironmentState> => {
+      // 桌面主区看账号下另一台电脑：主进程补持钥证明并经中继读那台电脑的目录。
+      if (desktopWorkbench && desktopComputer)
+        return {
+          kind: "directory",
+          directory: terminalDirectorySchema.parse(
+            await api.post("/api/terminals", { json: {}, signal }).json(),
+          ),
+        } as const;
       if (desktopWorkbench)
         return {
           kind: "directory",

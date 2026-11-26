@@ -9,11 +9,11 @@ import {
   type TerminalGrid,
   type TerminalReference,
 } from "@sigo/terminals/contract";
-import ky from "ky";
+import ky, { type KyInstance } from "ky";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { loadDeviceKey, signChallenge } from "./device-key.ts";
-import { remoteEnvironment, type RemoteEnvironment } from "./relay-route.ts";
+import { desktopComputer, remoteEnvironment, type RemoteEnvironment } from "./relay-route.ts";
 import { remoteConnection } from "./remote-connection.ts";
 
 export const connection = remoteEnvironment && remoteConnection(remoteEnvironment);
@@ -25,10 +25,41 @@ function remoteFetch(remote: RemoteEnvironment): typeof fetch {
   return async (input, init) => (await transport)(input, init);
 }
 
-export const api = ky.create({
+/**
+ * 桌面经主进程打开账号下的某台电脑：`/api/x` 改写成 `/remote/<环境 id>/api/x`，主进程补持钥证明并经中继转发；
+ * 指向本机时主进程按本机接口处理。
+ */
+function desktopComputerFetch(environmentId: string): typeof fetch {
+  return (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    url.pathname = `/remote/${environmentId}${url.pathname}`;
+    return fetch(new Request(url, request));
+  };
+}
+
+/** 当前页面这台电脑的环境接口：Web 经中继，桌面主区看另一台电脑时经主进程，否则是本机。 */
+export const api: KyInstance = ky.create({
   retry: 0,
   ...(remoteEnvironment && { fetch: remoteFetch(remoteEnvironment) }),
+  ...(desktopComputer && { fetch: desktopComputerFetch(desktopComputer) }),
 });
+
+const computerApis = new Map<string, KyInstance>();
+
+/**
+ * 某台电脑的环境接口（侧栏按电脑汇总时用）。桌面上每台电脑（含本机）都经主进程的 `/remote/<id>`；
+ * Web 一页只打开一台电脑，就是 `api`。
+ */
+export function computerApi(environmentId: string): KyInstance {
+  if (!desktopWorkbench) return api;
+  let client = computerApis.get(environmentId);
+  if (!client) {
+    client = ky.create({ retry: 0, fetch: desktopComputerFetch(environmentId) });
+    computerApis.set(environmentId, client);
+  }
+  return client;
+}
 
 export async function proveDevice(
   purpose: ProofPurpose,

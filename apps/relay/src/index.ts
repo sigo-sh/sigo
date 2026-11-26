@@ -1,4 +1,4 @@
-import { MOBILE_APP_ORIGIN } from "@sigo/accounts/contract";
+import { DESKTOP_APP_ORIGIN, MOBILE_APP_ORIGIN } from "@sigo/accounts/contract";
 import {
   createAccountService,
   readAccountServiceConfig,
@@ -197,9 +197,9 @@ export default {
     const relay = env.ENVIRONMENT_RELAY.getByName(route.id);
 
     if (route.role === "browser") {
-      // 浏览器只认独立托管的 Web；手机 App 以自己的 scheme 为来源（网页带不出这个 Origin）。
+      // 浏览器只认独立托管的 Web；手机 App 和桌面主进程以自己的 scheme 为来源（网页带不出这个 Origin）。
       const origin = request.headers.get("Origin");
-      if (origin !== webOrigin && origin !== MOBILE_APP_ORIGIN)
+      if (origin !== webOrigin && origin !== MOBILE_APP_ORIGIN && origin !== DESKTOP_APP_ORIGIN)
         return new Response(null, { status: 403 });
       if (protocols.length !== 2) return new Response(null, { status: 426 });
       const account = await browserAccount(protocols[1], accounts);

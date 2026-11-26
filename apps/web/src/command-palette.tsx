@@ -1,5 +1,4 @@
-import type { TerminalDirectory } from "@sigo/terminals/contract";
-import { terminalHref } from "@sigo/terminals/contract";
+import { terminalHref, type InboxEntry } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 import { Plus, Settings as SettingsIcon, Smartphone, SquareTerminal } from "lucide-react";
 import { useState } from "react";
@@ -15,11 +14,10 @@ import {
   type PaletteTerminal,
 } from "./command-palette.ts";
 import { computerSpaces } from "./computer-spaces.ts";
+import type { Computer, ComputerLinks } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
 import { AddPhoneDialog } from "./desktop-add-phone.tsx";
-import { useInbox } from "./inbox-api.ts";
 import { layoutQuery } from "./layout-api.ts";
-import { environmentHref } from "./relay-route.ts";
 import { runShortcut, shortcutActive, shortcutHint } from "./shortcuts.ts";
 import {
   Command,
@@ -38,10 +36,11 @@ import {
   StatusDot,
 } from "./ui/index.ts";
 import { useDesktopAccount, stopAddPhone } from "./use-desktop.ts";
-import { navigate, spaceHref } from "./workbench-route.ts";
+import { spaceHref } from "./workbench-route.ts";
 
 // ⌘K 命令面板（Main 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
 // 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
+// 「可见电脑」跟随侧栏的「全部电脑」筛选（SIGO-112），输入框右侧的标签写出当前范围。
 // 新建终端和 ⌘T 是同一个动作：交给主区打开 DeskNewTerminal 弹窗。
 
 const EMPTY_SPACE_NAMES: ReadonlyMap<string, string> = new Map();
@@ -65,7 +64,10 @@ function ActionIcon({ id }: { id: PaletteActionId }) {
 export function CommandPalette({
   open,
   onOpenChange,
-  directory,
+  computers,
+  scope,
+  links,
+  entries,
   spaceNames = EMPTY_SPACE_NAMES,
   settingsHref,
   addPhone,
@@ -73,8 +75,13 @@ export function CommandPalette({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 当前可见电脑；core 连不上时没有，只剩动作可用。 */
-  directory: TerminalDirectory | undefined;
+  /** 按筛选可见的电脑；读不到目录的电脑只剩动作可用。 */
+  computers: readonly Computer[];
+  /** 搜索范围：「全部电脑」或筛选出的那台电脑名。 */
+  scope: string;
+  links: ComputerLinks;
+  /** 可见电脑合起来的 Inbox 条目（与侧栏同一份）。 */
+  entries: readonly InboxEntry[];
   /** 终端 → Space 名（F4）；与侧栏 Inbox 共用同一份映射。 */
   spaceNames?: ReadonlyMap<string, string>;
   /** 设置页入口；桌面和 Web 各用自己的设置壳。 */
@@ -87,41 +94,59 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [creatingSpace, setCreatingSpace] = useState(false);
   const [addingPhone, setAddingPhone] = useState(false);
-  const inbox = useInbox();
   const account = useDesktopAccount().data;
+  const shown = computers.flatMap(({ directory, name }) =>
+    directory ? [{ directory, name }] : [],
+  );
   // 与侧栏 Spaces 段共用同一组布局查询，结果进 React Query 缓存，不额外请求。
+  const cores = shown.flatMap(({ directory }) =>
+    directory.cores.map(({ coreId }) => ({ environmentId: directory.environmentId, coreId })),
+  );
   const layouts = useQueries({
-    queries: directory
-      ? directory.cores.map(({ coreId }) => layoutQuery(directory.environmentId, coreId))
-      : [],
+    queries: cores.map(({ environmentId, coreId }) => layoutQuery(environmentId, coreId)),
   });
-  const computer = directory?.name || "这台电脑";
-  const spaces = directory
-    ? computerSpaces(
-        directory.cores,
-        layouts.map(({ data }) => data),
-      )
-    : [];
-  const terminals = directory
-    ? terminalPaletteRows({
-        environmentId: directory.environmentId,
-        computer,
-        cores: directory.cores,
-        entries: inbox.inbox?.entries ?? [],
-        spaceNames,
-      })
-    : [];
+  const layoutOf = new Map(
+    cores.map(({ environmentId, coreId }, index) => [
+      `${environmentId}\n${coreId}`,
+      layouts[index]?.data,
+    ]),
+  );
+  const perComputer = shown.map(({ directory, name }) => ({
+    directory,
+    name,
+    spaces: computerSpaces(
+      directory.cores,
+      directory.cores.map(({ coreId }) => layoutOf.get(`${directory.environmentId}\n${coreId}`)),
+    ),
+  }));
+  const spaces = perComputer.flatMap(({ spaces: rows }) => rows);
+  const terminals = perComputer.flatMap(({ directory, name }) =>
+    terminalPaletteRows({
+      environmentId: directory.environmentId,
+      computer: name,
+      cores: directory.cores,
+      entries,
+      spaceNames,
+    }),
+  );
+  // 新建 Space 放在主区那台电脑上（本机）；对远端电脑新建由 SIGO-114 接上。
+  const home = computers.find(({ current, local }) => current && local)?.directory;
   // Web 上 ⌘, 留给浏览器，动作行也不写这个键位。
   const settingsHint = shortcutActive("settings") ? shortcutHint("settings") : undefined;
   const actions = actionPaletteRows({
     canCreateTerminal: spaces.length > 0,
     newTerminalHint: shortcutActive("new-terminal") ? shortcutHint("new-terminal") : undefined,
-    canCreateSpace: Boolean(directory?.cores.length),
+    canCreateSpace: Boolean(home?.cores.length),
     addPhone,
     settingsHint,
   });
   const terminalRows = filterPaletteRows(terminals, query);
-  const spaceRows = filterPaletteRows(spacePaletteRows(spaces, computer), query);
+  const spaceRows = filterPaletteRows(
+    perComputer.flatMap(({ directory, name, spaces: rows }) =>
+      spacePaletteRows(rows, name, directory.environmentId),
+    ),
+    query,
+  );
   const actionRows = filterPaletteRows(actions, query);
 
   function change(next: boolean) {
@@ -140,12 +165,12 @@ export function CommandPalette({
 
   function chooseTerminal(row: PaletteTerminal) {
     close();
-    navigate(environmentHref(terminalHref(row.reference)));
+    links.open(row.reference.environmentId, terminalHref(row.reference));
   }
 
   function chooseSpace(row: PaletteSpace) {
     close();
-    navigate(environmentHref(spaceHref(row.coreId, row.spaceId)));
+    links.open(row.environmentId, spaceHref(row.coreId, row.spaceId));
   }
 
   function chooseAction(row: PaletteAction) {
@@ -186,6 +211,14 @@ export function CommandPalette({
               placeholder="搜索终端、Space 或命令"
               aria-label="搜索终端、Space 或命令"
               autoFocus
+              trailing={
+                <span
+                  data-slot="palette-scope"
+                  className="flex h-5.5 flex-none items-center rounded-full bg-fill-2 px-2 text-caption whitespace-nowrap text-muted-foreground"
+                >
+                  {scope}
+                </span>
+              }
             />
             <CommandList>
               <CommandEmpty>没有找到结果</CommandEmpty>
@@ -258,11 +291,11 @@ export function CommandPalette({
           </Command>
         </DialogContent>
       </Dialog>
-      {creatingSpace && directory && directory.cores.length > 0 && (
+      {creatingSpace && home && home.cores.length > 0 && (
         <CreateSpaceDialog
-          environmentId={directory.environmentId}
-          cores={directory.cores}
-          initialCore={directory.cores[0]?.coreId}
+          environmentId={home.environmentId}
+          cores={home.cores}
+          initialCore={home.cores[0]?.coreId}
           suggestedName={`Space ${spaces.length + 1}`}
           onClose={() => setCreatingSpace(false)}
         />

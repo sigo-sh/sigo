@@ -32,12 +32,15 @@ export function CreateSpaceDialog({
   initialCore,
   suggestedName,
   onClose,
+  open = (path) => navigate(environmentHref(path)),
 }: {
   environmentId: string;
   cores: readonly Core[];
   initialCore: string | undefined;
   suggestedName: string;
   onClose: () => void;
+  /** 建好后打开新 Space；侧栏按电脑汇总时由组头给出（新 Space 可能不在主区那台电脑上）。 */
+  open?: (path: string) => void;
 }) {
   const nameId = useId();
   const coreFieldId = useId();
@@ -65,8 +68,7 @@ export function CreateSpaceDialog({
       {
         onSuccess: ({ obsolete }) => {
           onClose();
-          if (!obsolete)
-            navigate(environmentHref(spaceHref(core.coreId, layoutIds({ id }).spaceId)));
+          if (!obsolete) open(spaceHref(core.coreId, layoutIds({ id }).spaceId));
         },
       },
     );

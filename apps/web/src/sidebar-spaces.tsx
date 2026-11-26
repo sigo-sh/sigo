@@ -1,35 +1,46 @@
-import type { InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
+import type { InboxEntry } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 import { GitBranch, Plus } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { computerSpaces } from "./computer-spaces.ts";
+import type { Computer, ComputerLinks, ComputerStatus } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
 import { layoutQuery } from "./layout-api.ts";
-import { environmentHref } from "./relay-route.ts";
 import { SpaceTile, StatusDot, statusLabel } from "./ui/index.ts";
-import { navigate, spaceHref } from "./workbench-route.ts";
+import { spaceHref } from "./workbench-route.ts";
 import { spaceWorktrees } from "./worktree-rows.ts";
 
 // 侧栏 Spaces 段的一个电脑分组（Main 画板）：组头是在线点、电脑名和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
-// 跨电脑（F6）之前只有本机这一组；目录能读到就说明这台电脑在线。
+// 登录账号后每台电脑一组（SIGO-112）：远端掉线时组头换成离线点，已读到的 Space 照常列出。
 
 type Selection = { coreId: string; spaceId: string };
 
+/** 组头状态点：在线绿、离线灰、等批准琥珀；无法访问也按离线显示，旁边写原因。 */
+const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label: string }> = {
+  online: { dot: "done", label: "在线" },
+  offline: { dot: "idle", label: "离线" },
+  approval: { dot: "attention", label: "等待这台电脑批准" },
+  refused: { dot: "idle", label: "无法访问" },
+};
+
 export function ComputerSpaces({
-  directory,
+  computer,
+  links,
   selected,
   selectsFirst,
   entries,
 }: {
-  directory: TerminalDirectory;
+  computer: Computer;
+  links: ComputerLinks;
   selected: Selection | undefined;
   /** 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space，侧栏也把它标为选中。 */
   selectsFirst: boolean;
   /** 当前 Inbox 条目：worktree 子行的状态点按终端 cwd 取最高的 agent 状态。 */
   entries: readonly InboxEntry[];
 }) {
-  const { environmentId, cores } = directory;
+  const { environmentId, directory, status } = computer;
+  const cores = directory?.cores ?? [];
   const layouts = useQueries({
     queries: cores.map(({ coreId }) => layoutQuery(environmentId, coreId)),
   });
@@ -45,24 +56,48 @@ export function ComputerSpaces({
         ({ coreId, spaceId }) => coreId === selected.coreId && spaceId === selected.spaceId,
       )) ||
     (selectsFirst ? first : undefined);
-  const name = directory.name || "这台电脑";
-  const loaded = layouts.every(({ data }) => data);
+  const { name } = computer;
+  const header = HEADER[status];
+  const loaded = Boolean(directory) && layouts.every(({ data }) => data);
+  // 新建 Space 走布局 intent：本机（Web 上是当前那台）先开放；对远端电脑新建由 SIGO-114 接上。
+  const canCreate = computer.local;
   return (
-    <section aria-label={name} data-slot="computer-spaces" className="flex flex-col gap-px">
+    <section
+      aria-label={name}
+      data-slot="computer-spaces"
+      data-status={status}
+      className="flex flex-col gap-px"
+    >
       {/* 组头吸顶：Space 多、段内滚动时 `+` 仍在手边。 */}
       <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-sidebar pr-1 pl-2 text-caption font-medium text-text-3">
-        <StatusDot status="done" variant="dot" title="在线" />
+        <StatusDot status={header.dot} variant="dot" title={header.label} />
+        <span className="sr-only">{header.label}</span>
         <span className="min-w-0 flex-1 truncate">{name}</span>
-        <button
-          type="button"
-          aria-label="在这台机器新建 Space"
-          disabled={cores.length === 0}
-          onClick={() => setCreating(true)}
-          className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-text-3 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <Plus aria-hidden="true" className="size-3" />
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            aria-label="在这台机器新建 Space"
+            disabled={cores.length === 0}
+            onClick={() => setCreating(true)}
+            className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-text-3 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <Plus aria-hidden="true" className="size-3" />
+          </button>
+        )}
       </div>
+      {status === "approval" && (
+        <p data-slot="computer-approval" className="m-0 px-2 text-body-sm text-text-3">
+          {computer.approvalCode
+            ? `在那台电脑上批准这台电脑，核对码 ${computer.approvalCode}`
+            : "在那台电脑上批准这台电脑"}
+        </p>
+      )}
+      {status === "refused" && (
+        <p className="m-0 px-2 text-body-sm text-text-3">这台电脑拒绝了访问，或已不在账号里。</p>
+      )}
+      {!directory && status === "offline" && (
+        <p className="m-0 px-2 text-body-sm text-text-3">离线，还没读到 Space。</p>
+      )}
       {loaded && spaces.length === 0 && (
         <p className="m-0 px-2 text-body-sm text-text-3">还没有 Space</p>
       )}
@@ -82,7 +117,7 @@ export function ComputerSpaces({
             <button
               type="button"
               aria-pressed={current}
-              onClick={() => navigate(environmentHref(spaceHref(space.coreId, space.spaceId)))}
+              onClick={() => links.open(environmentId, spaceHref(space.coreId, space.spaceId))}
               data-slot="space-row"
               className="flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-foreground hover:bg-hover aria-pressed:bg-selected"
             >
@@ -157,6 +192,7 @@ export function ComputerSpaces({
           initialCore={shown?.coreId ?? cores[0]?.coreId}
           suggestedName={`Space ${spaces.length + 1}`}
           onClose={() => setCreating(false)}
+          open={(path) => links.open(environmentId, path)}
         />
       )}
     </section>

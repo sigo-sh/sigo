@@ -8,6 +8,8 @@ interface SplitSidebarSection {
   title: React.ReactNode;
   /** 标题后的附加物：计数角标等。放在折叠按钮里，随按钮一起读出。 */
   adornment?: React.ReactNode;
+  /** 段头右侧的独立控件（如「全部电脑」筛选）；在折叠按钮之外，单独可聚焦。 */
+  action?: React.ReactNode;
   content: React.ReactNode;
   /** 受控展开；不给时按 `defaultOpen`（默认展开）自管。 */
   open?: boolean;
@@ -49,6 +51,7 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
   const {
     title,
     adornment,
+    action,
     content,
     open,
     defaultOpen = true,
@@ -68,6 +71,7 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
           {title}
           {adornment}
         </CollapsibleTrigger>
+        {action}
       </div>
       {/* 段头固定，只有内容区滚动（Main 画板）。 */}
       <CollapsibleContent

@@ -27,6 +27,7 @@ export interface PaletteTerminal {
 export interface PaletteSpace {
   kind: "space";
   id: string;
+  environmentId: string;
   coreId: string;
   spaceId: string;
   name: string;
@@ -137,10 +138,12 @@ export function terminalPaletteRows({
 export function spacePaletteRows(
   spaces: readonly ComputerSpace[],
   computer: string,
+  environmentId: string,
 ): PaletteSpace[] {
   return spaces.map((space) => ({
     kind: "space",
     id: `space:${space.coreId}:${space.spaceId}`,
+    environmentId,
     coreId: space.coreId,
     spaceId: space.spaceId,
     name: space.name,

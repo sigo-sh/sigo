@@ -12,15 +12,14 @@ import {
 import { useEffect, useState } from "react";
 
 import { useAppearance } from "./appearance.ts";
+import type { ComputerLinks } from "./computers.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 import { waitingEntries } from "./pane-status.ts";
-import { environmentHref } from "./relay-route.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "./ui/index.ts";
 import { useNow } from "./use-now.ts";
-import { navigate } from "./workbench-route.ts";
 
 // Main 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
 // 「已完成 N · 空闲 N」默认收成一行，helper 挂在父条目下，未读标题加粗（UnreadTitle）。
@@ -31,10 +30,17 @@ function entryKey({ reference }: { reference: TerminalReference }) {
   return JSON.stringify([reference.environmentId, reference.coreId, reference.address]);
 }
 
-/** 打开终端；从条目打开时顺带标成已读（记不下也照常打开，下次打开再记）。 */
-function openEntry(reference: TerminalReference, entry?: InboxEntry) {
+/**
+ * 打开终端；从条目打开时顺带标成已读（记不下也照常打开，下次打开再记）。
+ * 条目可能在另一台电脑上（SIGO-112），地址由侧栏按电脑给出。
+ */
+function openEntry(links: ComputerLinks, reference: TerminalReference, entry?: InboxEntry) {
   if (entry && !entry.mark.read) applyMark(entry, "read", () => undefined);
-  navigate(environmentHref(terminalHref(reference)));
+  links.open(reference.environmentId, terminalHref(reference));
+}
+
+function entryHref(links: ComputerLinks, reference: TerminalReference) {
+  return links.href(reference.environmentId, terminalHref(reference));
 }
 
 function elapsed(since: number | null, now: number) {
@@ -57,9 +63,10 @@ interface RowProps {
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   /** 终端所在 Space 的名字（F4）；不在任何窗格里时为 undefined，副标题退回目录名。 */
   spaceNames: ReadonlyMap<string, string>;
+  links: ComputerLinks;
 }
 
-function EntryRow({ entry, current, now, onMark, spaceNames }: RowProps) {
+function EntryRow({ entry, current, now, onMark, spaceNames, links }: RowProps) {
   const spaceName = spaceNames.get(
     terminalSpaceKey(entry.reference.coreId, entry.reference.address),
   );
@@ -68,7 +75,7 @@ function EntryRow({ entry, current, now, onMark, spaceNames }: RowProps) {
   return (
     <div className="group flex items-start gap-0.5">
       <a
-        href={environmentHref(terminalHref(entry.reference))}
+        href={entryHref(links, entry.reference)}
         data-slot="inbox-row"
         data-inbox-entry={entryKey(entry)}
         data-group={entry.group}
@@ -79,7 +86,7 @@ function EntryRow({ entry, current, now, onMark, spaceNames }: RowProps) {
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
           event.preventDefault();
-          openEntry(entry.reference, entry);
+          openEntry(links, entry.reference, entry);
         }}
         className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
       >
@@ -111,15 +118,17 @@ function HelperRow({
   entry,
   current,
   now,
+  links,
 }: {
   entry: InboxEntry;
   current: TerminalReference | undefined;
   now: number;
+  links: ComputerLinks;
 }) {
   const unread = !entry.mark.read;
   return (
     <a
-      href={environmentHref(terminalHref(entry.reference))}
+      href={entryHref(links, entry.reference)}
       data-slot="inbox-helper"
       data-inbox-entry={entryKey(entry)}
       data-group={entry.group}
@@ -128,7 +137,7 @@ function HelperRow({
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
         event.preventDefault();
-        openEntry(entry.reference, entry);
+        openEntry(links, entry.reference, entry);
       }}
       className="ml-2 flex h-6 items-center gap-2 border-l border-hair pr-2 pl-3.75 text-body-sm text-muted-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
     >
@@ -148,6 +157,7 @@ function GroupList({
   now,
   onMark,
   spaceNames,
+  links,
 }: {
   section: InboxSection;
   /** 组名；稍后提醒那一组不按状态分组，单独命名。 */
@@ -156,6 +166,7 @@ function GroupList({
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   spaceNames: ReadonlyMap<string, string>;
+  links: ComputerLinks;
 }) {
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
@@ -173,11 +184,18 @@ function GroupList({
             now={now}
             onMark={onMark}
             spaceNames={spaceNames}
+            links={links}
           />
           {helpers.length > 0 && (
             <div role="group" aria-label={`${entry.title} 的 helper`} className="flex flex-col">
               {helpers.map((helper) => (
-                <HelperRow key={entryKey(helper)} entry={helper} current={current} now={now} />
+                <HelperRow
+                  key={entryKey(helper)}
+                  entry={helper}
+                  current={current}
+                  now={now}
+                  links={links}
+                />
               ))}
             </div>
           )}
@@ -191,6 +209,7 @@ function GroupList({
 function useNextAttention(
   sections: InboxSection[],
   current: TerminalReference | undefined,
+  links: ComputerLinks,
   reveal: (folded: boolean) => void,
 ) {
   const [focusKey, setFocusKey] = useState<string>();
@@ -204,7 +223,7 @@ function useNextAttention(
       .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
     reveal(!visible);
     setFocusKey(entryKey(next));
-    openEntry(next.reference, next);
+    openEntry(links, next.reference, next);
   });
   useEffect(() => {
     if (!focusKey) return;
@@ -234,6 +253,7 @@ export function InboxPanel({
   state,
   current,
   spaceNames,
+  links,
   onReveal,
 }: {
   state: InboxState;
@@ -241,6 +261,8 @@ export function InboxPanel({
   current: TerminalReference | undefined;
   /** 终端 → Space 名（F4），Inbox 行副标题优先显示 Space 名。 */
   spaceNames: ReadonlyMap<string, string>;
+  /** 打开某台电脑上的终端（侧栏按电脑汇总）。 */
+  links: ComputerLinks;
   /** ⌘J 跳到的条目需要露出来：展开 Inbox 段。 */
   onReveal: () => void;
 }) {
@@ -257,7 +279,7 @@ export function InboxPanel({
   }
   const { entries, snoozed } = partitionSnoozed(inbox?.entries ?? []);
   const sections = arrangeInbox(entries);
-  useNextAttention(sections, current, (folded) => {
+  useNextAttention(sections, current, links, (folded) => {
     onReveal();
     if (folded) setFoldedOpen(true);
   });
@@ -285,7 +307,7 @@ export function InboxPanel({
           正在读取 Inbox…
         </p>
       )}
-      {inbox?.fallback && <Fallback terminals={inbox.fallback} current={current} />}
+      {inbox?.fallback && <Fallback terminals={inbox.fallback} current={current} links={links} />}
       {[attention, active].map(
         (section) =>
           section &&
@@ -297,6 +319,7 @@ export function InboxPanel({
               now={now}
               onMark={onMark}
               spaceNames={spaceNames}
+              links={links}
             />
           ),
       )}
@@ -319,6 +342,7 @@ export function InboxPanel({
           now={now}
           onMark={onMark}
           spaceNames={spaceNames}
+          links={links}
         />
       )}
       {foldedOpen &&
@@ -332,6 +356,7 @@ export function InboxPanel({
                 now={now}
                 onMark={onMark}
                 spaceNames={spaceNames}
+                links={links}
               />
             ),
         )}
@@ -342,9 +367,11 @@ export function InboxPanel({
 function Fallback({
   terminals,
   current,
+  links,
 }: {
   terminals: { reference: TerminalReference; title: string }[];
   current: TerminalReference | undefined;
+  links: ComputerLinks;
 }) {
   return (
     <section aria-label="降级说明" className="flex flex-col gap-1 px-2">
@@ -354,12 +381,12 @@ function Fallback({
       {terminals.map(({ reference, title }) => (
         <a
           key={entryKey({ reference })}
-          href={environmentHref(terminalHref(reference))}
+          href={entryHref(links, reference)}
           aria-current={current && sameTerminalReference(current, reference) ? "page" : undefined}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
             event.preventDefault();
-            openEntry(reference);
+            openEntry(links, reference);
           }}
           className="truncate rounded-control px-2 py-1 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
         >
