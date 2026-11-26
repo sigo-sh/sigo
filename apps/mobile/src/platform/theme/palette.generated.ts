@@ -13,6 +13,7 @@ export interface GeneratedThemePalette {
   readonly sidebar?: string;
   readonly mutedForeground: string;
   readonly text3: string;
+  readonly requestText: string;
   readonly hair: string;
   readonly border: string;
   readonly input: string;
@@ -91,6 +92,7 @@ export const generatedPalettes: {
       sidebar: "#111113",
       mutedForeground: "rgba(235,235,245,0.62)",
       text3: "rgba(235,235,245,0.48)",
+      requestText: "#FFFFFF",
       hair: "rgba(84,84,88,0.55)",
       border: "rgba(84,84,88,0.55)",
       input: "rgba(84,84,88,0.55)",
@@ -161,6 +163,7 @@ export const generatedPalettes: {
       sidebar: "#F2F2F7",
       mutedForeground: "rgba(60,60,67,0.72)",
       text3: "rgba(60,60,67,0.62)",
+      requestText: "#000000",
       hair: "rgba(60,60,67,0.22)",
       border: "rgba(60,60,67,0.22)",
       input: "rgba(60,60,67,0.22)",
@@ -232,6 +235,7 @@ export const generatedPalettes: {
       modal: "#292A30",
       mutedForeground: "#C6C5D0",
       text3: "#A09FAA",
+      requestText: "#C6C5D0",
       hair: "#46464F",
       border: "#46464F",
       input: "#46464F",
@@ -296,6 +300,7 @@ export const generatedPalettes: {
       modal: "#E4E1EA",
       mutedForeground: "#46464F",
       text3: "#5F5E69",
+      requestText: "#46464F",
       hair: "#C6C5D0",
       border: "#C6C5D0",
       input: "#C6C5D0",
@@ -368,6 +373,7 @@ export const generatedThemeClassTokens = [
   { token: "sidebar", key: "sidebar", channels: true },
   { token: "muted-foreground", key: "mutedForeground", channels: false },
   { token: "text-3", key: "text3", channels: false },
+  { token: "request-text", key: "requestText", channels: true },
   { token: "hair", key: "hair", channels: false },
   { token: "border", key: "border", channels: false },
   { token: "input", key: "input", channels: false },

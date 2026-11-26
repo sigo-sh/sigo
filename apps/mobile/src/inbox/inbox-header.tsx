@@ -1,13 +1,9 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-
-import { useMobilePlatform } from "../platform/theme/themeState.ts";
-import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Chip, GlassBackdrop, Icon, Menu, TopAppBar } from "../ui/index.ts";
+import { FilterHeader, type FilterHeaderOption } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { isOffline, type ComputerFilter } from "./inbox-view.ts";
 
-// Inbox 顶部：按电脑筛选。iOS（IOSInbox）是左上角玻璃胶囊「全部电脑 ⌄」下拉，下面是大标题；
-// Android（AndroidInbox）是 M3 top app bar 加一排筛选 chip。
+// Inbox 顶部：按电脑筛选。iOS（IOSInbox）是玻璃胶囊下拉加大标题，Android（AndroidInbox）是 M3
+// top app bar 加一排筛选 chip；两端的差异归组件库 FilterHeader，这里只给一份筛选项。
 
 const ALL = "all";
 
@@ -21,8 +17,16 @@ function filterOf(value: string): ComputerFilter {
     : { kind: "all" };
 }
 
-function computerLabel(inbox: ComputerInbox) {
-  return isOffline(inbox) ? `${inbox.computer.name}（离线）` : inbox.computer.name;
+function filterOptions(inboxes: readonly ComputerInbox[]): FilterHeaderOption[] {
+  return [
+    { value: ALL, label: "全部电脑", testID: "inbox-filter-all" },
+    ...inboxes.map((inbox) => ({
+      value: filterValue({ kind: "computer", id: inbox.computer.id }),
+      label: isOffline(inbox) ? `${inbox.computer.name}（离线）` : inbox.computer.name,
+      triggerLabel: inbox.computer.name,
+      testID: `inbox-filter-${inbox.computer.id}`,
+    })),
+  ];
 }
 
 export function InboxHeader({
@@ -34,102 +38,18 @@ export function InboxHeader({
   filter: ComputerFilter;
   onFilter: (filter: ComputerFilter) => void;
 }) {
-  const colors = useThemeColors();
-  const android = useMobilePlatform() === "android";
-  const current = inboxes.find(
-    ({ computer }) => filter.kind === "computer" && computer.id === filter.id,
-  );
-  if (android)
-    return (
-      <View>
-        <TopAppBar title="Inbox" />
-        {inboxes.length > 1 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            accessibilityLabel="按电脑筛选"
-            contentContainerStyle={styles.chips}
-          >
-            <Chip
-              on={filter.kind === "all"}
-              {...(filter.kind === "all" && { leftIcon: "checkmark" as const })}
-              onPress={() => onFilter({ kind: "all" })}
-              testID="inbox-filter-all"
-            >
-              全部电脑
-            </Chip>
-            {inboxes.map((inbox) => {
-              const on = current === inbox;
-              return (
-                <Chip
-                  key={inbox.computer.id}
-                  on={on}
-                  {...(on && { leftIcon: "checkmark" as const })}
-                  onPress={() => onFilter({ kind: "computer", id: inbox.computer.id })}
-                  testID={`inbox-filter-${inbox.computer.id}`}
-                >
-                  {computerLabel(inbox)}
-                </Chip>
-              );
-            })}
-          </ScrollView>
-        )}
-      </View>
-    );
   return (
-    <View>
-      {inboxes.length > 1 && (
-        <View style={styles.iosBar}>
-          <Menu
-            title="按电脑筛选"
-            testID="inbox-filter"
-            accessibilityLabel={`按电脑筛选，当前${current ? current.computer.name : "全部电脑"}`}
-            value={filterValue(filter)}
-            options={[
-              { value: ALL, label: "全部电脑" },
-              ...inboxes.map((inbox) => ({
-                value: filterValue({ kind: "computer", id: inbox.computer.id }),
-                label: computerLabel(inbox),
-              })),
-            ]}
-            onSelect={(value) => onFilter(filterOf(value))}
-          >
-            <View style={styles.capsule}>
-              <GlassBackdrop shape="capsule" />
-              <Text className="text-body font-medium text-foreground">
-                {current ? current.computer.name : "全部电脑"}
-              </Text>
-              <Icon accessible={false} name="chevron-down" size={12} color={colors.foreground} />
-            </View>
-          </Menu>
-        </View>
-      )}
-      <Text
-        accessibilityRole="header"
-        style={styles.iosTitle}
-        className="text-display font-bold text-foreground"
-      >
-        Inbox
-      </Text>
-    </View>
+    <FilterHeader
+      title="Inbox"
+      {...(inboxes.length > 1 && {
+        filter: {
+          label: "按电脑筛选",
+          options: filterOptions(inboxes),
+          value: filterValue(filter),
+          onSelect: (value: string) => onFilter(filterOf(value)),
+          testID: "inbox-filter",
+        },
+      })}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  iosBar: { height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 },
-  capsule: {
-    height: 44,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    overflow: "hidden",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  iosTitle: {
-    paddingTop: 6,
-    paddingHorizontal: 20,
-    paddingBottom: 4,
-  },
-  chips: { gap: 8, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
-});

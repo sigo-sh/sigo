@@ -133,6 +133,14 @@ export { SwipeTabs, type SwipeTabSpec } from "./patterns/swipe-tabs/SwipeTabs.ts
 export { ActionCard } from "./patterns/action-card/ActionCard.tsx";
 export { ListItem, useListItemInsets } from "./patterns/list-item/ListItem.tsx";
 export { ListSectionHeader } from "./patterns/list-section-header/ListSectionHeader.tsx";
+// 状态列表行内容与带筛选的页头：Metro 按后缀分派 iOS / Android 实现，页面只调用一次。
+export { StatusEntryContent } from "./patterns/status-entry/StatusEntryContent.tsx";
+export type { StatusEntryContentProps } from "./patterns/status-entry/statusEntryProps.ts";
+export { FilterHeader } from "./patterns/filter-header/FilterHeader.tsx";
+export type {
+  FilterHeaderOption,
+  FilterHeaderProps,
+} from "./patterns/filter-header/filterHeaderProps.ts";
 // Android 页面顶栏（M3 small top app bar）；iOS 用大标题，不引用它。
 export { TopAppBar } from "./patterns/top-app-bar/TopAppBar.android.tsx";
 // 首页底部标签栏：Metro 按后缀分派到 FloatingTabBar（iOS 悬浮玻璃胶囊）或 NavigationBar（Android M3）。

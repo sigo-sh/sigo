@@ -340,20 +340,22 @@ Sigo 自有件，不来自 Berth；按 `docs/design/` 画板实现，色值只�
 
 HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.ios.tsx` / `.android.tsx` 一直没进包（iOS bundle 里没有任何 `.ios.tsx`）。SIGO-87 在 `apps/mobile/metro.config.js` 里先试同名平台文件再回落，GlassBackdrop、Icon（SF Symbols）、Menu 等 iOS 原生件从此真正生效。
 
-| 组件                                  | 层         | 依赖 / 平台差异                                                                                      | 结果                                     |
-| ------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Button `accent` 变体                  | primitives | `accent` / `accent-foreground`；主 CTA 默认变体                                                      | 已迁入                                   |
-| StatusDot / StatusLabel / statusColor | primitives | `status-*` 四槽；取值同 web（attention / active / done / idle）                                      | 已迁入（Inbox 行、待处理请求页）         |
-| UnreadTitle / unreadLabel             | primitives | 未读 700 + `foreground`（两端画板一致）；已读 400 + `muted-foreground`                               | 已迁入（Inbox 行）                       |
-| SpaceTile / spaceTileTone             | primitives | `tile-1…4`；iOS 36pt 圆角 10，Android 40dp 圆                                                        | 已迁入（接口）；页面消费归 stage 3       |
-| KeyCap                                | primitives | `key` / `key-active`，等宽字体                                                                       | 已迁入（接口）；终端按键栏消费归 stage 3 |
-| FloatingTabBar（`.ios.tsx`）          | patterns   | 62pt 悬浮胶囊；iOS 26+ `glassEffect`，更早用 `glass` / `glass-edge`；`selected` + `accent`           | 已迁入（经 HomeTabBar）                  |
-| NavigationBar（`.android.tsx`）       | patterns   | M3 80dp，`card` 底，选中 pill `primary-dim`；角标用 `destructive`（Android 无 `badge` 槽）           | 已迁入（经 HomeTabBar）                  |
-| HomeTabBar / HOME_TAB_BAR_CLEARANCE   | patterns   | 按文件后缀分派到上两件                                                                               | 已迁入（首页标签）                       |
-| TopAppBar（`.android.tsx`）           | patterns   | M3 small top app bar 64dp（`top-app-bar-height`），标题 `title-lg` 400                               | 已迁入（Android Inbox）                  |
-| ListItem / useListItemInsets          | patterns   | iOS 分隔线行（前导下移 12、hairline `border`）；Android M3 三行 list item 72dp（`list-item-height`） | 已迁入（Inbox 行）                       |
-| ListSectionHeader                     | patterns   | iOS 组名 600 + 计数 `text-3`；Android「组名 · N」500 `primary`                                       | 已迁入（Inbox 组名）                     |
-| ActionCard                            | patterns   | `card-plain` 底 + `primary` 动作胶囊；iOS 圆角 20 带 `primary-dim` 图标方块，Android 圆角 16 无方块  | 已迁入（Inbox 接力卡片）                 |
+| 组件                                      | 层         | 依赖 / 平台差异                                                                                                                                                    | 结果                                     |
+| ----------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| Button `accent` 变体                      | primitives | `accent` / `accent-foreground`；主 CTA 默认变体                                                                                                                    | 已迁入                                   |
+| StatusDot / StatusLabel / statusColor     | primitives | `status-*` 四槽；取值同 web（attention / active / done / idle）                                                                                                    | 已迁入（Inbox 行、待处理请求页）         |
+| UnreadTitle / unreadLabel                 | primitives | 未读 700 + `foreground`（两端画板一致）；已读 400 + `muted-foreground`                                                                                             | 已迁入（Inbox 行）                       |
+| SpaceTile / spaceTileTone                 | primitives | `tile-1…4`；iOS 36pt 圆角 10，Android 40dp 圆                                                                                                                      | 已迁入（接口）；页面消费归 stage 3       |
+| KeyCap                                    | primitives | `key` / `key-active`，等宽字体                                                                                                                                     | 已迁入（接口）；终端按键栏消费归 stage 3 |
+| FloatingTabBar（`.ios.tsx`）              | patterns   | 62pt 悬浮胶囊；iOS 26+ `glassEffect`，更早用 `glass` / `glass-edge`；`selected` + `accent`                                                                         | 已迁入（经 HomeTabBar）                  |
+| NavigationBar（`.android.tsx`）           | patterns   | M3 80dp，`card` 底，选中 pill `primary-dim`；角标用 `destructive`（Android 无 `badge` 槽）                                                                         | 已迁入（经 HomeTabBar）                  |
+| HomeTabBar / HOME_TAB_BAR_CLEARANCE       | patterns   | 按文件后缀分派到上两件                                                                                                                                             | 已迁入（首页标签）                       |
+| TopAppBar（`.android.tsx`）               | patterns   | M3 small top app bar 64dp（`top-app-bar-height`），标题 `title-lg` 400                                                                                             | 已迁入（Android Inbox）                  |
+| ListItem / useListItemInsets              | patterns   | iOS 分隔线行（前导下移 12、hairline `border`）；Android M3 三行 list item 72dp（`list-item-height`）                                                               | 已迁入（Inbox 行）                       |
+| ListSectionHeader                         | patterns   | iOS 组名 600 + 计数 `text-3`；Android「组名 · N」500 `primary`                                                                                                     | 已迁入（Inbox 组名）                     |
+| ActionCard                                | patterns   | `card-plain` 底 + `primary` 动作胶囊；iOS 圆角 20 带 `primary-dim` 图标方块，Android 圆角 16 无方块                                                                | 已迁入（Inbox 接力卡片）                 |
+| StatusEntryContent（`.ios` / `.android`） | patterns   | 状态列表行内容：iOS 状态点跟标题、时长 `body`；Android 状态点在说明行前、时长 `label`；请求摘要两端 `request-text`（iOS `foreground`，Android `muted-foreground`） | 已迁入（Inbox 行，SIGO-84 review）       |
+| FilterHeader（`.ios` / `.android`）       | patterns   | 带筛选的页头，一份筛选项：iOS 玻璃胶囊下拉 + 大标题；Android TopAppBar + 筛选 chip                                                                                 | 已迁入（Inbox 顶部，SIGO-84 review）     |
 
 ## 排除项与理由
 

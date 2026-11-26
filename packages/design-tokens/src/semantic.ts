@@ -128,6 +128,7 @@ export type ColorTokenName =
   | "primary-dim"
   | "muted-foreground"
   | "text-3"
+  | "request-text"
   | "hair"
   | "border"
   | "input"
@@ -258,6 +259,16 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     usage: "Tertiary text and idle status. Never for essential information.",
     values: family("text3"),
     contrast: { on: ["background", "card"], role: "icon" },
+  },
+  "request-text": {
+    usage:
+      "Excerpt of a pending request in an Inbox row: primary text on iOS (IOSInbox), secondary on Android (AndroidInbox on-surface-variant).",
+    values: modes(
+      [NOT_ON_WEB, NOT_ON_WEB],
+      [ref("foreground"), ref("foreground")],
+      [ref("muted-foreground"), ref("muted-foreground")],
+    ),
+    contrast: { on: ["background", "card"], role: "text" },
   },
   hair: {
     usage: "Hairline divider that reads on any surface (iOS separator, Android outline-variant).",

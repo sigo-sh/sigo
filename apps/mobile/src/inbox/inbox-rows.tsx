@@ -11,6 +11,7 @@ import {
   spaceTileTone,
   STATUS_LABEL,
   StatusDot,
+  StatusEntryContent,
   SwipeActions,
   Tag,
   UnreadTitle,
@@ -25,11 +26,12 @@ import { elapsed, entryMeta, kindLabel, tileLetter, tileName } from "./inbox-vie
 // 状态点与组名来自组件库 StatusBadge（design-tokens 的 status-* 槽），未读字重与颜色来自 UnreadTitle。
 // 未读与否来自环境侧的 Inbox 标记（`entry.mark`）。左滑只放无害操作：已读、1 小时后（只对等你处理）；
 // 读屏用户经同名的无障碍动作做同样的事。
-// 行骨架、组名、缩进的平台样式归组件库 ListItem / ListSectionHeader；这里只按画板摆内容（状态点位置、时长写法）。
-// 平台分支和组件库一样经 ThemeProvider 的 useMobilePlatform() 取，不在模块级读 Platform.OS。
+// 行骨架、组名、缩进归组件库 ListItem / ListSectionHeader，行内容（状态点位置、时长字号、请求摘要色）
+// 归 StatusEntryContent；页面不按平台选样式，只按平台选时长的文案写法（useMobilePlatform()）。
 
-function useAndroid(): boolean {
-  return useMobilePlatform() === "android";
+/** 时长写法是文案而非样式：Android 画板写「12 分钟」，iOS 画板写「12m」。 */
+function useTimeStyle(): "long" | "short" {
+  return useMobilePlatform() === "android" ? "long" : "short";
 }
 
 export interface RowContext {
@@ -77,14 +79,13 @@ function EntryRow({
   helpers: number;
   context: RowContext;
 }) {
-  const android = useAndroid();
+  const timeStyle = useTimeStyle();
   const computer = context.computers.get(entry.reference.environmentId);
   const unread = !entry.mark.read;
   const kind = kindLabel(entry);
   const ask = entry.group === "attention" ? entry.message : null;
   const meta = entryMeta(entry, helpers, computer);
-  const time = elapsed(entry.since, context.now, android ? "long" : "short");
-  const dot = <StatusDot status={entry.group} />;
+  const time = elapsed(entry.since, context.now, timeStyle);
   const offline = computer?.offline === true;
   const actions = offline || context.disabled ? [] : markActions(entry, context);
   const canReply =
@@ -122,30 +123,22 @@ function EntryRow({
         onPress={() => context.onOpen(entry)}
         {...(canReply && { onLongPress: () => context.onQuickReply(entry) })}
       >
-        <View style={styles.line}>
-          <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-title">
-            {entry.title}
-          </UnreadTitle>
-          {!android && dot}
-          {time !== "" && (
-            <Text className={`${android ? "text-label" : "text-body"} text-text-3`}>{time}</Text>
-          )}
-        </View>
-        {ask && (
-          <Text
-            numberOfLines={2}
-            className={`text-body ${android ? "text-muted-foreground" : "text-foreground"}`}
-          >
-            {ask}
-          </Text>
-        )}
-        <View style={styles.line}>
-          {android && dot}
-          {kind && <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag>}
-          <Text numberOfLines={1} className="shrink text-label text-text-3">
-            {meta}
-          </Text>
-        </View>
+        <StatusEntryContent
+          title={
+            <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-title">
+              {entry.title}
+            </UnreadTitle>
+          }
+          status={<StatusDot status={entry.group} />}
+          time={time}
+          request={ask}
+          tag={
+            kind ? (
+              <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag>
+            ) : null
+          }
+          meta={meta}
+        />
       </ListItem>
     </SwipeActions>
   );
@@ -154,7 +147,7 @@ function EntryRow({
 /** helper 挂在父条目下：缩进的一行，状态点 + 标题 + 时长。 */
 function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext }) {
   const colors = useThemeColors();
-  const android = useAndroid();
+  const timeStyle = useTimeStyle();
   const insets = useListItemInsets();
   const unread = !entry.mark.read;
   const offline = context.computers.get(entry.reference.environmentId)?.offline === true;
@@ -179,7 +172,7 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
         {entry.title}
       </UnreadTitle>
       <Text className="shrink text-label text-text-3">
-        {elapsed(entry.since, context.now, android ? "long" : "short")}
+        {elapsed(entry.since, context.now, timeStyle)}
       </Text>
     </Pressable>
   );
@@ -251,7 +244,6 @@ export function FoldedRow({
 
 const styles = StyleSheet.create({
   offline: { opacity: 0.55 },
-  line: { flexDirection: "row", alignItems: "center", gap: 6 },
   helper: {
     minHeight: 36,
     flexDirection: "row",

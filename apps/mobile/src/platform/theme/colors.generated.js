@@ -12,6 +12,7 @@ module.exports = {
   "sidebar": "rgb(var(--color-sidebar) / <alpha-value>)",
   "muted-foreground": "var(--color-muted-foreground)",
   "text-3": "var(--color-text-3)",
+  "request-text": "rgb(var(--color-request-text) / <alpha-value>)",
   "hair": "var(--color-hair)",
   "border": "var(--color-border)",
   "input": "var(--color-input)",

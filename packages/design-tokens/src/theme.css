@@ -170,6 +170,7 @@
   --color-sidebar: var(--sidebar);
   --color-muted-foreground: var(--muted-foreground);
   --color-text-3: var(--text-3);
+  --color-request-text: var(--request-text);
   --color-hair: var(--hair);
   --color-border: var(--border);
   --color-input: var(--input);
