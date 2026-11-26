@@ -2,6 +2,7 @@ import type { ButtonVariant } from "@sigo/design-tokens";
 // 按钮 —— Sigo 版 Berth `Btn`：NativeWind className，变体 / 尺寸 / 全宽 / 禁用 / loading / 左右图标。
 // 词表来自 @sigo/design-tokens 的 ButtonVariant（去掉交易方向与预测结果档）；
 // 纯文字档（ghost / link）不描边、不吃横向内边距，触达面由 hitSlop 补。
+// mobile 另加 `accent`（品牌强调色填充 + accent-foreground），是主 CTA 的默认变体（IOS* 画板的 `--tint` 填充）。
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -14,7 +15,7 @@ import { capsule } from "../../foundation/radius.ts";
 import { Icon } from "../icon/Icon.tsx";
 import { OnFillSpinner } from "../spinner/Spinner.tsx";
 
-type Variant = ButtonVariant;
+type Variant = ButtonVariant | "accent";
 type Size = ButtonSize;
 
 interface ButtonProps {
@@ -43,6 +44,7 @@ interface ButtonProps {
 }
 
 const VARIANT_BG = {
+  accent: "bg-accent",
   primary: "bg-primary",
   secondary: "bg-fill-2",
   outline: "bg-transparent border border-border",
@@ -53,6 +55,7 @@ const VARIANT_BG = {
 
 // 同一颗按钮里转圈、图标与文字同色：className 与 imperative token 并排写死在一张表里。
 const VARIANT_FOREGROUND = {
+  accent: { text: "text-accent-foreground", token: "accentForeground" },
   primary: { text: "text-primary-foreground", token: "primaryForeground" },
   secondary: { text: "text-foreground", token: "foreground" },
   outline: { text: "text-foreground", token: "foreground" },
@@ -114,7 +117,7 @@ export function Button({
   onPress,
   onPressIn,
   onPressOut,
-  variant = "primary",
+  variant = "accent",
   size = "large",
   leftIcon,
   rightIcon,

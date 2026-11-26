@@ -1,30 +1,26 @@
-import type {
-  InboxEntry,
-  InboxGroup,
-  InboxMarkAction,
-  InboxSection,
-} from "@sigo/terminals/contract";
+import type { InboxEntry, InboxMarkAction, InboxSection } from "@sigo/terminals/contract";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
-import type { ThemePalette } from "../platform/theme/palette.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Icon, SwipeActions, Tag, type SwipeAction } from "../ui/index.ts";
+import {
+  Icon,
+  STATUS_LABEL,
+  StatusDot,
+  SwipeActions,
+  Tag,
+  UnreadTitle,
+  unreadLabel,
+  type SwipeAction,
+} from "../ui/index.ts";
 import { elapsed, entryMeta, kindLabel, tileLetter } from "./inbox-view.ts";
 
 // Inbox 的分组与行：iOS 按 IOSInbox 画板（组名 + 计数、方块字母、标题后的状态点和时长、问题两行、
 // 说明行），Android 按 AndroidInbox 画板（Material 3：组名 · 计数用强调色、圆形字母、说明行前的状态点）。
-// 四色来自 design-tokens：等你处理 warning（琥珀）、进行中 working（唯一的蓝）、已完成 success、空闲 text-3。
+// 状态点与组名来自组件库 StatusBadge（design-tokens 的 status-* 槽），未读字重与颜色来自 UnreadTitle。
 // 未读与否来自环境侧的 Inbox 标记（`entry.mark`）。左滑只放无害操作：已读、1 小时后（只对等你处理）；
 // 读屏用户经同名的无障碍动作做同样的事。
 
 const ANDROID = Platform.OS === "android";
-
-export const GROUPS: Record<InboxGroup, { label: string; color: keyof ThemePalette }> = {
-  attention: { label: "等你处理", color: "warning" },
-  active: { label: "进行中", color: "working" },
-  done: { label: "已完成", color: "success" },
-  idle: { label: "空闲", color: "text3" },
-};
 
 export interface RowContext {
   computers: ReadonlyMap<string, { name: string; offline: boolean }>;
@@ -78,7 +74,7 @@ function EntryRow({
   const ask = entry.group === "attention" ? entry.message : null;
   const meta = entryMeta(entry, helpers, computer);
   const time = elapsed(entry.since, context.now, ANDROID ? "long" : "short");
-  const dot = <View style={[styles.dot, { backgroundColor: colors[GROUPS[entry.group].color] }]} />;
+  const dot = <StatusDot status={entry.group} />;
   const offline = computer?.offline === true;
   const actions = offline || context.disabled ? [] : markActions(entry, context);
   const canReply =
@@ -94,9 +90,9 @@ function EntryRow({
         accessibilityRole="button"
         accessibilityLabel={[
           entry.title,
-          unread ? "未读" : "",
+          unreadLabel(unread),
           entry.mark.muted ? "已静音" : "",
-          GROUPS[entry.group].label,
+          STATUS_LABEL[entry.group],
           kind ?? "",
           ask ?? "",
           meta,
@@ -128,17 +124,9 @@ function EntryRow({
           style={[styles.body, !ANDROID && [styles.iosBody, { borderBottomColor: colors.border }]]}
         >
           <View style={styles.titleLine}>
-            <Text
-              numberOfLines={1}
-              style={[
-                ANDROID ? styles.androidTitle : styles.iosTitle,
-                unread
-                  ? { fontWeight: "700", color: colors.foreground }
-                  : { fontWeight: "400", color: colors.mutedForeground },
-              ]}
-            >
+            <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-title">
               {entry.title}
-            </Text>
+            </UnreadTitle>
             {!ANDROID && dot}
             {time !== "" && (
               <Text
@@ -181,24 +169,23 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
     <Pressable
       testID={entryTestId(entry)}
       accessibilityRole="button"
-      accessibilityLabel={`helper ${entry.title}，${unread ? "未读，" : ""}${GROUPS[entry.group].label}`}
+      accessibilityLabel={["helper " + entry.title, unreadLabel(unread), STATUS_LABEL[entry.group]]
+        .filter(Boolean)
+        .join("，")}
       accessibilityState={{ disabled: context.disabled || offline }}
       disabled={context.disabled || offline}
       onPress={() => context.onOpen(entry)}
       style={[styles.helper, { borderLeftColor: colors.border }, offline && styles.offline]}
     >
-      <View style={[styles.smallDot, { backgroundColor: colors[GROUPS[entry.group].color] }]} />
-      <Text
+      <StatusDot status={entry.group} size="sm" />
+      <UnreadTitle
+        unread={unread}
         numberOfLines={1}
-        style={[
-          styles.helperTitle,
-          unread
-            ? { fontWeight: "700", color: colors.foreground }
-            : { color: colors.mutedForeground },
-        ]}
+        className="min-w-0 flex-1"
+        style={styles.helperTitle}
       >
         {entry.title}
-      </Text>
+      </UnreadTitle>
       <Text style={[styles.meta, { color: colors.text3 }]}>
         {elapsed(entry.since, context.now, ANDROID ? "long" : "short")}
       </Text>
@@ -208,7 +195,7 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
 
 export function GroupSection({
   section,
-  label = GROUPS[section.group].label,
+  label = STATUS_LABEL[section.group],
   testID = `inbox-group-${section.group}`,
   context,
 }: {
@@ -319,12 +306,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   titleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  iosTitle: { flex: 1, minWidth: 0, fontSize: 17, lineHeight: 22 },
-  androidTitle: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 24 },
   iosTime: { fontSize: 15 },
   androidTime: { fontSize: 12 },
-  dot: { width: 8, height: 8, borderRadius: 999 },
-  smallDot: { width: 6, height: 6, borderRadius: 999 },
   iosAsk: { fontSize: 15, lineHeight: 20 },
   androidAsk: { fontSize: 14, lineHeight: 20 },
   metaLine: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -339,7 +322,7 @@ const styles = StyleSheet.create({
     paddingRight: 16,
     borderLeftWidth: 1,
   },
-  helperTitle: { flex: 1, minWidth: 0, fontSize: 14 },
+  helperTitle: { fontSize: 14 },
   iosGroup: {
     flexDirection: "row",
     alignItems: "baseline",

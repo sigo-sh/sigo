@@ -334,6 +334,21 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | SignedText    | stable | 交易业务 | 盈亏 / 涨跌符号色    | 排除；通用带符号数值不在迁移范围                                                |
 | Stat          | stable | 通用展示 | 标签 + 数值          | 已迁入；提取到 `primitives/stat`（`trading/stat` 只保留交易语义，未单独建目录） |
 
+### mobile 线 D 新增（SIGO-87）
+
+Sigo 自有件，不来自 Berth；按 `docs/design/` 画板实现，色值只走 `packages/design-tokens` 的槽。
+
+| 组件                                  | 层         | 依赖 / 平台差异                                                                            | 结果                                     |
+| ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| Button `accent` 变体                  | primitives | `accent` / `accent-foreground`；主 CTA 默认变体                                            | 已迁入                                   |
+| StatusDot / StatusLabel / statusColor | primitives | `status-*` 四槽；取值同 web（attention / active / done / idle）                            | 已迁入（Inbox 行、待处理请求页）         |
+| UnreadTitle / unreadLabel             | primitives | 未读 iOS 700、Android 500 + `foreground`；已读 400 + `muted-foreground`                    | 已迁入（Inbox 行）                       |
+| SpaceTile / spaceTileTone             | primitives | `tile-1…4`；iOS 36pt 圆角 10，Android 40dp 圆                                              | 已迁入（接口）；页面消费归 stage 3       |
+| KeyCap                                | primitives | `key` / `key-active`，等宽字体                                                             | 已迁入（接口）；终端按键栏消费归 stage 3 |
+| FloatingTabBar（`.ios.tsx`）          | patterns   | 62pt 悬浮胶囊；iOS 26+ `glassEffect`，更早用 `glass` / `glass-edge`；`selected` + `accent` | 已迁入（经 HomeTabBar）                  |
+| NavigationBar（`.android.tsx`）       | patterns   | M3 80dp，`card` 底，选中 pill `primary-dim`；角标用 `destructive`（Android 无 `badge` 槽） | 已迁入（经 HomeTabBar）                  |
+| HomeTabBar / HOME_TAB_BAR_CLEARANCE   | patterns   | 按文件后缀分派到上两件                                                                     | 已迁入（首页标签）                       |
+
 ## 排除项与理由
 
 | 项                                                                                                                                                                                          | 理由                                                                                                                                                                                                                                  |

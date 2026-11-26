@@ -51,6 +51,27 @@ export {
   type GlassBackdropShape,
 } from "./primitives/glass-backdrop/GlassBackdrop.tsx";
 
+// 线 D（SIGO-87）：状态徽标、未读标题、Space 方块、终端按键。
+export {
+  STATUS_LABEL,
+  StatusDot,
+  StatusLabel,
+  statusColor,
+  type Status,
+} from "./primitives/status-badge/StatusBadge.tsx";
+export {
+  UNREAD_LABEL,
+  UnreadTitle,
+  unreadLabel,
+  unreadTitleClassName,
+} from "./primitives/unread-title/UnreadTitle.tsx";
+export {
+  SpaceTile,
+  spaceTileTone,
+  type SpaceTileTone,
+} from "./primitives/space-tile/SpaceTile.tsx";
+export { KeyCap } from "./primitives/key-cap/KeyCap.tsx";
+
 // 数据展示：布局、键值行、统计格、空态、排序。
 export { Inset } from "./primitives/inset/Inset.tsx";
 export { Row, type RowSize, type RowTone } from "./primitives/row/Row.tsx";
@@ -154,6 +175,9 @@ export {
   type SettingsRowProps,
 } from "./patterns/settings-row/SettingsRow.tsx";
 export { SwipeTabs, type SwipeTabSpec } from "./patterns/swipe-tabs/SwipeTabs.tsx";
+// 首页底部标签栏：Metro 按后缀分派到 FloatingTabBar（iOS 悬浮玻璃胶囊）或 NavigationBar（Android M3）。
+export { HOME_TAB_BAR_CLEARANCE, HomeTabBar } from "./patterns/home-tab-bar/HomeTabBar.tsx";
+export type { TabBarItem, TabBarProps } from "./patterns/home-tab-bar/tabBarProps.ts";
 
 // 聊天组合件：只认结构类型，不 import 业务 context；卡片渲染由壳注册。
 export { Bubble } from "./patterns/chat/Bubble.tsx";

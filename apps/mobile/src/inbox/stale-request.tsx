@@ -3,8 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { FONT_FAMILY } from "../platform/theme/fontFamily.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Button, GlassIconButton, Icon } from "../ui/index.ts";
-import { GROUPS } from "./inbox-rows.tsx";
+import { Button, GlassIconButton, Icon, statusColor } from "../ui/index.ts";
 import { folderName } from "./inbox-view.ts";
 import { agentNow, ago, describeInput, handlerName, staleCopy } from "./quick-reply-view.ts";
 
@@ -77,7 +76,7 @@ export function StaleRequestPanel({
               style={[
                 styles.dot,
                 agent.group
-                  ? { backgroundColor: colors[GROUPS[agent.group].color] }
+                  ? { backgroundColor: colors[statusColor(agent.group)] }
                   : { borderWidth: 1.5, borderColor: colors.text3 },
               ]}
             />
