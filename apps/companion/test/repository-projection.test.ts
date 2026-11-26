@@ -35,6 +35,11 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, env: gitEnv, encoding: "utf8", stdio: "pipe" });
 }
 
+/** 工作树 HEAD 的 7 位短提交号，独立于投影组件向 git 询问。 */
+function headOf(cwd: string): string {
+  return git(cwd, "rev-parse", "--short=7", "HEAD").trim();
+}
+
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "sigo-repo-")));
   projector = new RepositoryProjector({ debounceMs: 20 });
@@ -83,8 +88,8 @@ test("分支、工作树、落后数正确，切分支、上游新提交、新�
     head: null,
     behind: 0,
     worktrees: [
-      { path: main, branch: "main" },
-      { path: feature, branch: "feat/x" },
+      { path: main, branch: "main", head: headOf(main) },
+      { path: feature, branch: "feat/x", head: headOf(feature) },
     ],
   });
 
@@ -119,12 +124,16 @@ test("分支、工作树、落后数正确，切分支、上游新提交、新�
   const third = join(root, "third");
   git(main, "worktree", "add", "-q", "--detach", third);
   const added = await until(cwds, (p) => p?.worktrees.length === 3);
-  expect(added?.worktrees.at(-1)).toEqual({ path: third, branch: null });
+  expect(added?.worktrees.at(-1)).toEqual({ path: third, branch: null, head: headOf(third) });
 
   // 链接工作树里切分支：它那一行的分支跟着变。
   git(feature, "switch", "-q", "-c", "feat/y");
   const renamed = await until(cwds, (p) => p?.worktrees[1]?.branch === "feat/y");
-  expect(renamed?.worktrees[1]).toEqual({ path: feature, branch: "feat/y" });
+  expect(renamed?.worktrees[1]).toEqual({
+    path: feature,
+    branch: "feat/y",
+    head: headOf(feature),
+  });
 });
 
 test("cwd 变化后改投窗格最多的仓库，分离 HEAD 时给短提交号", async () => {
@@ -141,7 +150,7 @@ test("cwd 变化后改投窗格最多的仓库，分离 HEAD 时给短提交号"
     branch: null,
     head: sha.slice(0, 7),
     behind: null,
-    worktrees: [{ path: second, branch: null }],
+    worktrees: [{ path: second, branch: null, head: sha.slice(0, 7) }],
   });
   // 平票取先出现的仓库。
   expect((await projector.project([second, main]))?.head).toBe(sha.slice(0, 7));

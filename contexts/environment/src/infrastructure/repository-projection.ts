@@ -221,7 +221,11 @@ export class RepositoryProjector {
       branch: main.branch,
       head: main.branch === null && main.head ? main.head.slice(0, 7) : null,
       behind: Number.isSafeInteger(count) && count >= 0 ? count : null,
-      worktrees: worktrees.map(({ path, branch }) => ({ path, branch })),
+      worktrees: worktrees.map(({ path, branch, head }) => ({
+        path,
+        branch,
+        head: head ? head.slice(0, 7) : null,
+      })),
     });
     return projection.success ? projection.data : undefined;
   }

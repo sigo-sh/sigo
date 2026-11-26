@@ -1,3 +1,4 @@
+import type { RepositoryProjection } from "@sigo/environment/contract";
 import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
 import type { InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
@@ -15,6 +16,7 @@ import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { Alert, AlertDescription, Button, PaneFrame } from "./ui/index.ts";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
+import { worktreeNameAt } from "./worktree-rows.ts";
 
 // 工作台的标签栏和窗格区（Main 画板主区，路线文档线 G）。当前 core 由侧栏选中的 Space 决定；
 // 选中的标签、焦点窗格和展开的窗格是本机视图状态，放在这一层，标签栏、窗格和快捷键共用，不写进布局。
@@ -291,6 +293,7 @@ function CoreWorkspace({
                   node={node}
                   reference={{ environmentId, coreId: core.coreId, address: address ?? "" }}
                   entry={core.terminals.find((item) => item.address === address)}
+                  repository={layout.data?.repositories?.[space.id]}
                   inbox={inbox?.entries ?? []}
                   focused={focused === node.id}
                   expanded={expanded === node.id}
@@ -343,6 +346,7 @@ function WorkspacePane({
   node,
   reference,
   entry,
+  repository,
   inbox,
   focused,
   expanded,
@@ -356,6 +360,8 @@ function WorkspacePane({
   node: LayoutNode;
   reference: { environmentId: string; coreId: string; address: string };
   entry: Core["terminals"][number] | undefined;
+  /** 当前 Space 所在仓库的投影；副标题的 worktree 和后续 F5 数据从这里取。 */
+  repository: RepositoryProjection | undefined;
   /** Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取。 */
   inbox: readonly InboxEntry[];
   focused: boolean;
@@ -371,6 +377,8 @@ function WorkspacePane({
   const live = entry?.state === "live" && !!address;
   const reported = address ? paneEntry(inbox, reference) : undefined;
   const attention = address ? paneAttention(inbox, reference) : undefined;
+  // 已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变）；普通终端退回目录里的 cwd。
+  const worktree = worktreeNameAt(repository, reported?.cwd ?? entry?.cwd);
   const title = node.title || reported?.title || entry?.name || entry?.title || address || "窗格";
   const menu = {
     expanded,
@@ -390,6 +398,7 @@ function WorkspacePane({
               status={reported?.group ?? "idle"}
               title={title}
               agent={reported?.agent ?? null}
+              worktree={worktree ?? null}
             />
           }
           onFocusCapture={onFocus}

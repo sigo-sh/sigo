@@ -134,6 +134,7 @@ const repositoryBranch = z.string().min(1).max(256).nullable();
 type RepositoryWorktreeSchema = z.ZodObject<{
   path: z.ZodString;
   branch: z.ZodNullable<z.ZodString>;
+  head: z.ZodDefault<z.ZodNullable<z.ZodString>>;
 }>;
 type RepositoryProjectionSchema = z.ZodObject<{
   branch: z.ZodNullable<z.ZodString>;
@@ -142,10 +143,14 @@ type RepositoryProjectionSchema = z.ZodObject<{
   worktrees: z.ZodArray<RepositoryWorktreeSchema>;
 }>;
 
-/** 仓库的一个工作树：检出目录和它当前的分支（分离 HEAD 或裸仓库时为 null）。 */
+/**
+ * 仓库的一个工作树：检出目录、当前分支（分离 HEAD 或裸仓库时为 null）和 HEAD 的 7 位短提交号。
+ * 分离 HEAD 时界面用 `head` 代替分支名。
+ */
 export const repositoryWorktreeSchema: RepositoryWorktreeSchema = z.object({
   path: repositoryPath,
   branch: repositoryBranch,
+  head: repositoryBranch.default(null),
 });
 export type RepositoryWorktree = z.infer<typeof repositoryWorktreeSchema>;
 

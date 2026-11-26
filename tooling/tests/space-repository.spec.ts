@@ -156,9 +156,9 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
 
-    // 仓库 Space：主工作树分支、2 个 worktree、落后 2。
+    // 仓库 Space：主工作树分支、落后 2；当前 Space 的数量让给 worktree 子行（F5b）。
     const sigo = row(sidebar, "sigo");
-    await expect(sigo.locator('[data-slot="space-branch"]')).toHaveText("main · 2 个 worktree", {
+    await expect(sigo.locator('[data-slot="space-branch"]')).toHaveText("main", {
       timeout: 20_000,
     });
     await expect(sigo.locator('[data-slot="space-behind"]')).toHaveText("↓2");
@@ -173,7 +173,7 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
 
     // 主工作树切到没有上游的分支：分支跟着变，↓N 消失。
     git(repo, "switch", "-q", "-c", "topic");
-    await expect(sigo.locator('[data-slot="space-branch"]')).toHaveText("topic · 2 个 worktree", {
+    await expect(sigo.locator('[data-slot="space-branch"]')).toHaveText("topic", {
       timeout: 15_000,
     });
     await expect(sigo.locator('[data-slot="space-behind"]')).toHaveCount(0);

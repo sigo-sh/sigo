@@ -21,27 +21,20 @@ export const terminalSchema: z.ZodObject<{
     live: "live";
     finished: "finished";
   }>;
+  cwd: z.ZodOptional<z.ZodString>;
 }> = z.object({
   address: referencePart,
   name: z.string().nullable().default(null),
   title: z.string().default(""),
   state: z.enum(["live", "finished"]),
+  /** 前台进程当前目录；窗格副标题据此找到 worktree。旧版 core 不带时为 undefined。 */
+  cwd: z.string().max(4096).optional(),
 });
 
 export const coreDirectorySchema: z.ZodObject<{
   coreId: z.ZodString;
   name: z.ZodDefault<z.ZodString>;
-  terminals: z.ZodArray<
-    z.ZodObject<{
-      address: z.ZodString;
-      name: z.ZodDefault<z.ZodNullable<z.ZodString>>;
-      title: z.ZodDefault<z.ZodString>;
-      state: z.ZodEnum<{
-        live: "live";
-        finished: "finished";
-      }>;
-    }>
-  >;
+  terminals: z.ZodArray<typeof terminalSchema>;
 }> = z.object({
   coreId: referencePart,
   /** core 的展示名（socket 文件名）；同一台电脑上出现同名 Space 时用它区分，界面不显示 coreId。 */
@@ -52,23 +45,7 @@ export const coreDirectorySchema: z.ZodObject<{
 export const terminalDirectorySchema: z.ZodObject<{
   environmentId: z.ZodString;
   name: z.ZodDefault<z.ZodString>;
-  cores: z.ZodArray<
-    z.ZodObject<{
-      coreId: z.ZodString;
-      name: z.ZodDefault<z.ZodString>;
-      terminals: z.ZodArray<
-        z.ZodObject<{
-          address: z.ZodString;
-          name: z.ZodDefault<z.ZodNullable<z.ZodString>>;
-          title: z.ZodDefault<z.ZodString>;
-          state: z.ZodEnum<{
-            live: "live";
-            finished: "finished";
-          }>;
-        }>
-      >;
-    }>
-  >;
+  cores: z.ZodArray<typeof coreDirectorySchema>;
 }> = z.object({
   environmentId: referencePart,
   /** 电脑名（环境的主机名，与挂账号时同一来源），侧栏 Spaces 分组头显示它。 */

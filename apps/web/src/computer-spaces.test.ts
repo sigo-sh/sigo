@@ -47,51 +47,68 @@ describe("computerSpaces", () => {
 });
 
 describe("spaceRepository", () => {
-  const worktree = (path: string, branch: string | null) => ({ path, branch });
+  const worktree = (path: string, branch: string | null, head: string) => ({ path, branch, head });
 
   test("一个工作树只写分支，多个时附「N 个 worktree」，落后时给出 ↓N", () => {
+    const develop = worktree("/b", "develop", "0a1b2c3");
     expect(
       spaceRepository({
         branch: "develop",
         head: null,
         behind: 3,
-        worktrees: [worktree("/b", "develop")],
+        worktrees: [develop],
       }),
-    ).toEqual({ label: "develop", behind: 3 });
+    ).toEqual({ branch: "develop", label: "develop", behind: 3, worktrees: [develop] });
+    const main = worktree("/e", "main", "1111111");
+    const feature = worktree("/e-x", "feat/x", "2222222");
     expect(
       spaceRepository({
         branch: "main",
         head: null,
         behind: 0,
-        worktrees: [worktree("/e", "main"), worktree("/e-x", "feat/x")],
+        worktrees: [main, feature],
       }),
-    ).toEqual({ label: "main · 2 个 worktree", behind: undefined });
+    ).toEqual({
+      branch: "main",
+      label: "main · 2 个 worktree",
+      behind: undefined,
+      worktrees: [main, feature],
+    });
   });
 
   test("分离 HEAD 用短提交号；没有上游不显示 ↓；没有仓库时为空", () => {
+    const detached = worktree("/s", null, "1a2b3c4");
     expect(
       spaceRepository({
         branch: null,
         head: "1a2b3c4",
         behind: null,
-        worktrees: [worktree("/s", null)],
+        worktrees: [detached],
       }),
-    ).toEqual({ label: "1a2b3c4", behind: undefined });
+    ).toEqual({
+      branch: "1a2b3c4",
+      label: "1a2b3c4",
+      behind: undefined,
+      worktrees: [detached],
+    });
     expect(spaceRepository(undefined)).toBeUndefined();
   });
 
   test("Space 行按 Space id 取布局回复里的仓库投影，没有的只显示名字", () => {
+    const main = worktree("/s", "main", "3333333");
     const rows = computerSpaces(cores.slice(0, 1), [
       {
         ...layout("sigo", "misc"),
         repositories: {
-          "sp-0": { branch: "main", head: null, behind: 4, worktrees: [worktree("/s", "main")] },
+          "sp-0": { branch: "main", head: null, behind: 4, worktrees: [main] },
         },
       },
     ]);
-    expect(rows.map(({ name, repository }) => [name, repository])).toEqual([
-      ["sigo", { label: "main", behind: 4 }],
-      ["misc", undefined],
+    expect(
+      rows.map(({ name, repository }) => [name, repository?.label, repository?.behind]),
+    ).toEqual([
+      ["sigo", "main", 4],
+      ["misc", undefined, undefined],
     ]);
   });
 });

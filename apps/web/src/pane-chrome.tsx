@@ -9,26 +9,30 @@ import { useNow } from "./use-now.ts";
 
 // 窗格标题栏的各项与等你回复条（Main 画板「窗格标题栏」「等你回复条」，路线文档 G3）。
 
-/** 标题栏左半：状态图标、标题、副标题（agent 名；worktree 由 F5 补上）。 */
+/** 标题栏左半：状态图标、标题、副标题（agent 名 · worktree，Main 画板 G3/F5）。 */
 export function PaneHeading({
   status,
   title,
   agent,
+  worktree,
 }: {
   /** Inbox 分组；没上报过状态的终端按空闲画。 */
   status: InboxGroup;
   title: string;
   agent: string | null;
+  /** 终端 cwd 所在的工作树目录名；没有仓库投影或不在工作树里时为 null。 */
+  worktree: string | null;
 }) {
+  const subtitle = [agent, worktree].filter((part): part is string => Boolean(part)).join(" · ");
   return (
     <span className="flex min-w-0 items-center gap-2">
       <StatusDot status={status} />
       <span data-slot="pane-title" className="truncate">
         {title}
       </span>
-      {agent && (
+      {subtitle && (
         <span data-slot="pane-subtitle" className="truncate font-normal text-text-3">
-          {agent}
+          {subtitle}
         </span>
       )}
     </span>

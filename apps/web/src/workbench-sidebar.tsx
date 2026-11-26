@@ -96,6 +96,7 @@ export function WorkbenchSidebar({
               directory={directory}
               selected={selectedSpace}
               selectsFirst={!current && !selectedSpace}
+              entries={inbox.inbox?.entries ?? []}
             />
           ) : (
             <p className="m-0 px-2 text-body-sm text-text-3">这台电脑上没有可用的 core。</p>

@@ -1,4 +1,4 @@
-import type { RepositoryProjection } from "@sigo/environment/contract";
+import type { RepositoryProjection, RepositoryWorktree } from "@sigo/environment/contract";
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 
 import type { LayoutView } from "./layout-api.ts";
@@ -18,21 +18,31 @@ export interface ComputerSpace {
 }
 
 export interface SpaceRepository {
-  /** 「main」或「main · 2 个 worktree」；分离 HEAD 时用短提交号代替分支名。 */
+  /** 主工作树当前分支；分离 HEAD 时是短提交号。 */
+  branch: string;
+  /** 「main」或「main · 2 个 worktree」；非当前 Space 行用整串。 */
   label: string;
   /** 落后上游的提交数，大于 0 才有。 */
   behind: number | undefined;
+  /** `git worktree list` 的全部工作树，主工作树在第一个。 */
+  worktrees: RepositoryWorktree[];
 }
 
-/** Space 行的仓库摘要：主工作树分支，多于一个工作树时附「N 个 worktree」，落后上游时给出 ↓N。 */
+/**
+ * Space 行的仓库摘要：主工作树分支，多于一个工作树时附「N 个 worktree」，落后上游时给出 ↓N。
+ * 当前 Space 展开 worktree 子行时只取 `branch`，把数量让给子行（Main 画板）。
+ */
 export function spaceRepository(projection: RepositoryProjection | undefined) {
   if (!projection) return undefined;
   const { branch, head, behind, worktrees } = projection;
-  const parts = [branch ?? head ?? ""].filter(Boolean);
+  const current = branch ?? head ?? "";
+  const parts = [current].filter(Boolean);
   if (worktrees.length > 1) parts.push(`${worktrees.length} 个 worktree`);
   return {
+    branch: current,
     label: parts.join(" · "),
     behind: behind && behind > 0 ? behind : undefined,
+    worktrees,
   } satisfies SpaceRepository;
 }
 

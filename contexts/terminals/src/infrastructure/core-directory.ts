@@ -1,4 +1,5 @@
 import { environmentName, type CoreSession, type CoreSessions } from "@sigo/environment/server";
+import { z } from "zod";
 
 import {
   coreDirectorySchema,
@@ -8,11 +9,29 @@ import {
 
 export class TerminalUnavailable extends Error {}
 
+/** core `terminal.list` 的终端记录里本层用得上的字段；其余字段 coreDirectorySchema 会丢掉。 */
+const coreTerminalSchema = z.object({
+  address: z.string(),
+  name: z.string().nullable().optional(),
+  title: z.string().optional(),
+  state: z.enum(["live", "finished"]),
+  cwd: z.string().max(4096).optional(),
+  foreground: z.object({ cwd: z.string().max(4096).optional() }).nullish(),
+});
+
+const coreTerminalListSchema = z.object({
+  terminals: z.array(coreTerminalSchema).optional(),
+});
+
 function projectCoreDirectory({ coreId, name, directory }: CoreSession) {
-  const terminals =
-    typeof directory === "object" && directory && "terminals" in directory
-      ? directory.terminals
-      : undefined;
+  const listed = coreTerminalListSchema.safeParse(directory);
+  // 前台进程的 cwd 比启动目录新；窗格副标题用它在仓库投影里找 worktree。
+  const terminals = listed.success
+    ? listed.data.terminals?.map(({ foreground, ...terminal }) => {
+        const cwd = foreground?.cwd ?? terminal.cwd;
+        return cwd ? Object.assign(terminal, { cwd }) : terminal;
+      })
+    : undefined;
   return coreDirectorySchema.parse({ coreId, name, terminals });
 }
 
