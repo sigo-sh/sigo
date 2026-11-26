@@ -9,6 +9,8 @@ module.exports = {
   lg: "10px",
   xl: "12px",
   card: "14px",
+  banner: "18px",
   sheet: "20px",
+  grouped: "22px",
   full: "999px",
 };

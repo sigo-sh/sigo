@@ -212,7 +212,9 @@ export function renderMobileBorderRadius(): string {
 }
 
 export function renderMobileSpacing(): string {
-  const spacing = Object.entries(MOBILE_LAYOUT).map(([name, value]) => `  ${name}: "${value}px",`);
+  const spacing = Object.entries(MOBILE_LAYOUT).map(
+    ([name, value]) => `  ${JSON.stringify(name)}: "${value}px",`,
+  );
   return [
     JS_HEADER,
     "// tailwind.config.js 的 theme.extend.spacing：布局 token（px-gutter …），4px 网格仍用 Tailwind 默认档。",

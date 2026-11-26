@@ -21,10 +21,10 @@ export function ComputerUnreachable({
     <View
       accessibilityRole="summary"
       testID={testID}
-      className="flex-row items-start gap-3 rounded-[22px] bg-card-plain px-4 py-[14px]"
+      className="flex-row items-start gap-3 rounded-grouped bg-card-plain px-4 py-banner-pad"
     >
-      <View className="mt-[5px] h-[10px] w-[10px] rounded-full border-2 border-status-idle" />
-      <View className="flex-1 gap-[3px]">
+      <View className="mt-dot-offset h-2.5 w-2.5 rounded-full border-2 border-status-idle" />
+      <View className="flex-1 gap-line-gap">
         <Text className="text-body font-semibold text-foreground">{`${name} 连不上`}</Text>
         <Text className="text-label text-muted-foreground">{reason}</Text>
       </View>

@@ -17,7 +17,7 @@ export function TerminalConnectionBanner({
     <View
       accessibilityRole="alert"
       testID="terminal-connection-banner"
-      className="mx-4 my-1 flex-row items-center gap-3 rounded-[18px] bg-status-attention-dim px-[14px] py-3"
+      className="mx-4 my-1 flex-row items-center gap-3 rounded-banner bg-status-attention-dim px-banner-pad py-3"
     >
       <View className="flex-1">
         <Text className="text-body font-semibold text-foreground">{title}</Text>

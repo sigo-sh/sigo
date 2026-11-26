@@ -2,7 +2,7 @@ import type { ControlHolder } from "@sigo/terminals/contract";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
-import { Button, Card, Divider, GlassBackdrop, Icon, Input } from "./ui/index.ts";
+import { Button, Card, Divider, GlassBackdrop, Icon, Input, RAD } from "./ui/index.ts";
 
 /** 接手者在手机上的称呼：桌面工作台是「这台电脑」，未命名的设备是「另一台设备」。 */
 export function holderLabel(holder: ControlHolder | undefined): string {
@@ -36,10 +36,10 @@ export function TerminalLostControl({
       <View
         accessibilityRole="alert"
         testID="terminal-lost-control"
-        className="mx-3 my-1 flex-row items-start gap-3 overflow-hidden rounded-[22px] px-4 py-[14px]"
+        className="mx-3 my-1 flex-row items-start gap-3 overflow-hidden rounded-grouped px-4 py-banner-pad"
       >
-        <GlassBackdrop shape={{ cornerRadius: 22 }} />
-        <View className="h-[36px] w-[36px] items-center justify-center rounded-lg bg-key">
+        <GlassBackdrop shape={{ cornerRadius: RAD.grouped }} />
+        <View className="h-9 w-9 items-center justify-center rounded-lg bg-key">
           <Icon accessible={false} name="laptop-outline" size={18} color={colors.foreground} />
         </View>
         <View className="flex-1 gap-0.5">

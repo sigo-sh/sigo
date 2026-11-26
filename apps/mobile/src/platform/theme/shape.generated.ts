@@ -9,7 +9,9 @@ export const fixedRadius = {
   lg: 10,
   xl: 12,
   card: 14,
+  banner: 18,
   sheet: 20,
+  grouped: 22,
   full: 999,
 } as const;
 

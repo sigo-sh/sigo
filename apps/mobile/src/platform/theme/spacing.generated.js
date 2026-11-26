@@ -2,5 +2,8 @@
 // 源：packages/design-tokens；改值改源后运行 pnpm tokens:generate。
 // tailwind.config.js 的 theme.extend.spacing：布局 token（px-gutter …），4px 网格仍用 Tailwind 默认档。
 module.exports = {
-  gutter: "16px",
+  "gutter": "16px",
+  "banner-pad": "14px",
+  "line-gap": "3px",
+  "dot-offset": "5px",
 };

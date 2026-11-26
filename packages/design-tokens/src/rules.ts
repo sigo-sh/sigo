@@ -16,7 +16,9 @@ export const RADIUS = {
   lg: 10,
   xl: 12,
   card: 14,
+  banner: 18,
   sheet: 20,
+  grouped: 22,
   full: 999,
 } as const;
 
@@ -27,7 +29,10 @@ export const RADIUS_USAGE: Readonly<Record<keyof typeof RADIUS, string>> = {
   lg: "Fixed: containers.",
   xl: "Fixed: text input shells (Field, amount / price boxes).",
   card: "Fixed: cards, tall input shells.",
+  banner: "Fixed: inline status banners above the terminal (connection lost).",
   sheet: "Fixed: bottom-sheet top corners.",
+  grouped:
+    "Fixed: iOS inset grouped radius (IOS_METRICS grouped-radius) for state cards and glass banners.",
   full: "Capsule when the height is unknown (dots, avatars). Known heights use capsuleRadius(h).",
 } as const satisfies Readonly<Record<keyof typeof RADIUS, string>>;
 
@@ -131,10 +136,17 @@ export const WEB_DENSITY = {
  */
 export const MOBILE_LAYOUT = {
   gutter: 16,
+  "banner-pad": 14,
+  "line-gap": 3,
+  "dot-offset": 5,
 } as const;
 
 export const MOBILE_LAYOUT_USAGE: Readonly<Record<keyof typeof MOBILE_LAYOUT, string>> = {
   gutter: "Screen-edge inline padding of lists and sections (Inset primitive, px-gutter).",
+  "banner-pad":
+    "Padding of state cards and banners (py on IOSStateOffline / LostControl, px on Reconnect).",
+  "line-gap": "Gap between a card's title line and its secondary line.",
+  "dot-offset": "Top offset that centres a 10pt status dot on the first body line of a state card.",
 } as const satisfies Readonly<Record<keyof typeof MOBILE_LAYOUT, string>>;
 
 /** 控件高度刻度（px）。 */
@@ -195,7 +207,7 @@ export const IOS_METRICS = {
   "slider-thumb-width": 37,
   "slider-thumb-height": 24,
   "search-field": 44,
-  "grouped-radius": 22,
+  "grouped-radius": RADIUS.grouped,
   "sheet-radius": 38,
   "sheet-radius-bottom": 54,
   "sheet-inset": 8,
