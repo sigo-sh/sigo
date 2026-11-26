@@ -1,4 +1,5 @@
 import type { ApnsEnvironment } from "../contract.ts";
+import { base64url } from "./base64url.ts";
 
 // APNs 直连（token 认证，.p8）：实时活动推送只对 token 认证的连接开放，Expo Push 代发不了。
 // 只用 WebCrypto 与 fetch，Worker 内可跑。APNs 只收 HTTP/2：线上 Worker 的外发经 Cloudflare 升到
@@ -34,13 +35,6 @@ const HOSTS: Record<ApnsEnvironment, string> = {
 /** Apple 要求 provider token 20–60 分钟内复用，超过 1 小时作废。 */
 const TOKEN_REUSE_MS = 40 * 60 * 1000;
 const APNS_TIMEOUT_MS = 10_000;
-
-function base64url(bytes: Uint8Array | string) {
-  const data = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
-  let binary = "";
-  for (const byte of data) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
 
 function pkcs8(pem: string) {
   const body = pem.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "").replace(/\s+/g, "");

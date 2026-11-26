@@ -9,6 +9,7 @@ import {
   type PushCredentialAction,
   type PushInstallationRoute,
 } from "../contract.ts";
+import { base64url } from "./base64url.ts";
 import {
   expo,
   failure,
@@ -46,21 +47,13 @@ export const PUSH_CREDENTIAL_RATE_LIMIT = { max: 120, windowMs: 60_000 } as cons
 export const MAX_PUSH_CREDENTIALS_PER_INSTALLATION = 64;
 
 async function digest(secret: string): Promise<string> {
-  const hash = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret)),
+  return base64url(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))),
   );
-  return btoa(String.fromCharCode(...hash))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
 }
 
 function randomSecret(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
+  return base64url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 /** `Authorization: Bearer <密钥>`，形状不对时 undefined。 */

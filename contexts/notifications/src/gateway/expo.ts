@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { PushGatewayError } from "../contract.ts";
 
-// 网关转发 Expo Push 与回 JSON 的共用部分：环境签名的网关（handler.ts）和推送凭据（credentials.ts）都用。
+// 网关转发 Expo Push 与回 JSON 的共用部分：环境签名的网关（handler.ts）、推送凭据（credentials.ts）和实时活动（live-activity.ts）都用。
 
 const EXPO_PUSH = "https://exp.host/--/api/v2/push/";
 const EXPO_TIMEOUT_MS = 5000;

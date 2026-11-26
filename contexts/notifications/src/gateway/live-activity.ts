@@ -9,6 +9,7 @@ import {
   type LiveActivityState,
 } from "../contract.ts";
 import type { ApnsClient } from "./apns.ts";
+import { failure, json, parse } from "./expo.ts";
 import type { PushGatewayDatabase } from "./handler.ts";
 import {
   liveActivityInstallations,
@@ -53,19 +54,6 @@ interface Summary {
 
 const sealedSchema = z.record(z.string(), z.string());
 const sentWaitingSchema = z.object({ waiting: z.number() });
-
-function json(body: object, status = 200) {
-  return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-function parse<T>(schema: z.ZodType<T>, body: string): T | undefined {
-  try {
-    const parsed = schema.safeParse(JSON.parse(body));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 const reportColumns = {
   waiting: liveActivityReports.waiting,
@@ -368,7 +356,7 @@ export async function handleLiveActivityReport(
       .where(eq(liveActivityReports.environmentId, environmentId));
   } else if (request.method === "PUT") {
     const row = readLiveActivityReport(body, now);
-    if (!row) return json({ error: "invalid_request" }, 400);
+    if (!row) return failure("invalid_request", 400);
     await db
       .insert(liveActivityReports)
       .values({ environmentId, ...row })
@@ -401,7 +389,7 @@ export async function handleLiveActivityInstallation(
   }
   if (request.method !== "PUT") return new Response(null, { status: 405 });
   const registration = parse(liveActivityInstallationSchema, body);
-  if (!registration) return json({ error: "invalid_request" }, 400);
+  if (!registration) return failure("invalid_request", 400);
 
   const base = {
     accountId,
