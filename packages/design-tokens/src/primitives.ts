@@ -268,6 +268,111 @@ export const TERMINAL: Schemes<{
   light: { background: "#FCFCFD", foreground: "#27272A", dim: "#6B6B75" },
 };
 
+/** ANSI 16 色，顺序同 SGR 30–37 / 90–97。 */
+export type AnsiPalette = readonly [
+  black: string,
+  red: string,
+  green: string,
+  yellow: string,
+  blue: string,
+  magenta: string,
+  cyan: string,
+  white: string,
+  brightBlack: string,
+  brightRed: string,
+  brightGreen: string,
+  brightYellow: string,
+  brightBlue: string,
+  brightMagenta: string,
+  brightCyan: string,
+  brightWhite: string,
+];
+
+export interface TerminalPalette {
+  readonly background: string;
+  readonly foreground: string;
+  readonly dim: string;
+  readonly ansi: AnsiPalette;
+}
+
+/**
+ * 桌面终端配色（DeskAppearance「终端 · 配色」）。底、前景、dim 与 ANSI 绿 / 琥珀取画板卡片预览，
+ * 其余 ANSI 色按同一明度补齐，过对比度闸（前景、dim 与彩色 ANSI 在本档底上 ≥ 4.5:1）。
+ * Sigo 与纸张就是跟随主题的 `TERMINAL` 深 / 浅两档（纸张底取 `TERMINAL.light` 的 #FCFCFD，
+ * 画板卡片写 #FBFBFC，差一级，沿用三端已有的终端底）。「跟随主题」不是第四套色，见 `terminalPalette`。
+ */
+export const TERMINAL_SCHEMES: {
+  readonly sigo: TerminalPalette;
+  readonly contrast: TerminalPalette;
+  readonly paper: TerminalPalette;
+} = {
+  sigo: {
+    ...TERMINAL.dark,
+    ansi: [
+      "#2A2A30",
+      "#F07070",
+      "#45C07F",
+      "#F2A33A",
+      "#6FA3FF",
+      "#C98BF0",
+      "#4FC1D6",
+      "#D4D4D9",
+      TERMINAL.dark.dim,
+      "#FF9494",
+      "#6FD9A0",
+      "#FFC266",
+      "#98B9FF",
+      "#DDAAF7",
+      "#7DD8E8",
+      "#F4F4F6",
+    ],
+  },
+  contrast: {
+    background: "#000000",
+    foreground: "#FFFFFF",
+    dim: "#B5B5BD",
+    ansi: [
+      "#3F3F46",
+      "#FF7A7A",
+      "#5BE08F",
+      "#FFC266",
+      "#8AB4FF",
+      "#E59CFF",
+      "#6EE7F2",
+      "#E4E4E7",
+      "#B5B5BD",
+      "#FFA3A3",
+      "#8CF0B4",
+      "#FFD999",
+      "#B3CDFF",
+      "#F0C2FF",
+      "#A5F3FC",
+      "#FFFFFF",
+    ],
+  },
+  paper: {
+    ...TERMINAL.light,
+    ansi: [
+      "#27272A",
+      "#B91C1C",
+      "#15803D",
+      "#B45309",
+      "#1D4ED8",
+      "#A21CAF",
+      "#0E7490",
+      "#A1A1AA",
+      TERMINAL.light.dim,
+      "#991B1B",
+      "#166534",
+      "#92400E",
+      "#1E40AF",
+      "#86198F",
+      "#155E75",
+      "#D4D4D8",
+    ],
+  },
+};
+
 export interface Tile {
   readonly fill: string;
   readonly foreground: string;

@@ -61,6 +61,9 @@ export {
 export type { CubicBezier, Duration, Spring } from "./motion.ts";
 export { tokenColor, tokenLiteral } from "./resolve.ts";
 export { spaceTileTone } from "./tile.ts";
+export { TERMINAL_SCHEME_NAMES, terminalPalette, terminalPaletteName } from "./terminal.ts";
+export type { TerminalPaletteName, TerminalScheme } from "./terminal.ts";
+export type { AnsiPalette, TerminalPalette } from "./primitives.ts";
 export type { SpaceTileTone } from "./tile.ts";
 export { renderWebThemeCss } from "./css.ts";
 export {

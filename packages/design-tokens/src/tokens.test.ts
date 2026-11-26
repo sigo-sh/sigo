@@ -6,12 +6,13 @@ import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 
 import { BRAND_ACCENT } from "./brand.ts";
-import { composite, contrastRatio, isInGamut, type Rgba, withAlpha } from "./color.ts";
+import { composite, contrastRatio, isInGamut, parseColor, type Rgba, withAlpha } from "./color.ts";
 import { CONTRAST_MIN, type Surface } from "./contrast.ts";
 import { renderWebThemeCss } from "./css.ts";
 import { renderMobileThemeArtifacts } from "./mobile.ts";
 import { MODES, isAbsent, platformOf, type Mode } from "./modes.ts";
 import { MOTION_DURATION, MOTION_EASING, MOTION_SPRING } from "./motion.ts";
+import { TERMINAL_SCHEMES } from "./primitives.ts";
 import { tokenColor, tokenLiteral } from "./resolve.ts";
 import {
   ELEVATION,
@@ -25,6 +26,7 @@ import {
   webRadiusDeclarations,
 } from "./rules.ts";
 import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
+import { terminalPalette, terminalPaletteName } from "./terminal.ts";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const TOKENS = COLOR_TOKENS as Readonly<Record<string, ColorToken>>;
@@ -253,4 +255,31 @@ test("web 的 tailwind-merge 清单登记了全部字号与圆角档", () => {
   const utils = readFileSync(join(repo, "apps/web/src/ui/lib/utils.ts"), "utf8");
   for (const name of Object.keys(WEB_TYPE_RAMP)) assert.ok(utils.includes(`"${name}"`), name);
   for (const { name } of webRadiusDeclarations()) assert.ok(utils.includes(`"${name}"`), name);
+});
+
+test("终端配色三档：前景、dim 与彩色 ANSI 在本档底上达到 4.5:1", () => {
+  const solid = (value: string) => parseColor(value, () => undefined);
+  for (const [name, palette] of Object.entries(TERMINAL_SCHEMES)) {
+    const background = solid(palette.background);
+    const chromatic = palette.ansi.filter((_, index) => index % 8 !== 0 && index % 8 !== 7);
+    assert.equal(chromatic.length, 12);
+    for (const value of [palette.foreground, palette.dim, ...chromatic]) {
+      const ratio = contrastRatio(solid(value), background);
+      assert.ok(ratio >= CONTRAST_MIN.text, `${name} ${value} ${ratio.toFixed(2)}`);
+    }
+  }
+});
+
+test("终端「跟随主题」深色是 Sigo、浅色是纸张，与 terminal-* token 同值", () => {
+  assert.equal(terminalPaletteName("theme", "dark"), "sigo");
+  assert.equal(terminalPaletteName("theme", "light"), "paper");
+  assert.equal(terminalPaletteName("contrast", "light"), "contrast");
+  for (const [mode, palette] of [
+    ["web-dark", terminalPalette("theme", "dark")],
+    ["web-light", terminalPalette("theme", "light")],
+  ] as const) {
+    assert.equal(tokenLiteral("terminal-background", mode), palette.background);
+    assert.equal(tokenLiteral("terminal-foreground", mode), palette.foreground);
+    assert.equal(tokenLiteral("terminal-dim", mode), palette.dim);
+  }
 });
