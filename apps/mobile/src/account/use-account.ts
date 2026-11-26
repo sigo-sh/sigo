@@ -2,6 +2,7 @@ import type { AccountProvider } from "@sigo/accounts/contract";
 import { useEffect, useState } from "react";
 
 import { forgetRelayConnections } from "../environment/relay.ts";
+import { forgetGatewayInstallation } from "../push-credential.ts";
 import { accountApi, type ServiceProbe } from "./account-api.ts";
 import { deleteAccount, signIn, signInWithApple, signOut } from "./account-client.ts";
 
@@ -67,6 +68,8 @@ export function useAccount(service: URL) {
 
   async function endSession() {
     try {
+      // 退出自建服务的账号：官方网关上的推送凭据一并作废（SIGO-83）。
+      await forgetGatewayInstallation(service);
       await signOut(service);
     } finally {
       forgetRelayConnections();
@@ -77,6 +80,7 @@ export function useAccount(service: URL) {
   /** 删除账号；失败时抛出（StaleSessionError / AppleRevokeError / 其他），由界面提示。 */
   async function removeAccount() {
     await deleteAccount(service);
+    await forgetGatewayInstallation(service);
     forgetRelayConnections();
     setAccountDeleted(true);
     setAttempt((value) => value + 1);

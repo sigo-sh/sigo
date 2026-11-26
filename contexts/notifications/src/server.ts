@@ -31,9 +31,14 @@ import {
   type LiveActivityFront,
   type LiveActivityReport,
   type PushRegistration,
-  type PushRegistrationWithLiveActivity,
+  type PushRegistrationForGateway,
   type SealedPushMessage,
 } from "./contract.ts";
+import {
+  CREDENTIAL_VIA_PREFIX,
+  GatewayCredentials,
+  LIVE_ACTIVITY_HEARTBEAT_MS,
+} from "./gateway-credentials.ts";
 import type { InboxSource } from "./inbox-marks.ts";
 import { PushGatewayClient, type PushGatewayConfig } from "./push-gateway-client.ts";
 
@@ -41,8 +46,9 @@ export { InboxMarks, SNOOZE_MS, type InboxMarksOptions, type InboxSource } from 
 export type { PushGatewayConfig } from "./push-gateway-client.ts";
 
 /**
- * 推送怎么发出去。切换期两条路并存：有 `gateway` 且挂着的服务有网关时，设备登记同步到网关、
- * 投递交给网关转发；服务没有网关（旧版）或没挂账号时直连 Expo Push。
+ * 推送怎么发出去。切换期几条路并存：有 `gateway` 时，手机登记附了官方网关凭据（登录自建服务的官方 App）
+ * 就拿凭据交给官方网关；否则挂着的服务有网关时，设备登记同步到网关、投递交给网关转发；服务没有网关
+ *（旧版）或没挂账号时直连 Expo Push。
  */
 export interface NotificationsOptions {
   /** 直连 Expo Push 的地址：只认 https://exp.host 和本机测试地址。 */
@@ -285,9 +291,6 @@ function nextMidnight(now: number) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
 }
 
-/** 计数没变时多久重报一次，让网关知道这台电脑还在（网关 30 分钟没刷新就不计入）。 */
-const LIVE_ACTIVITY_HEARTBEAT_MS = 10 * 60 * 1000;
-
 /**
  * Expo Push 消息。iOS 发占位文案并带 `mutableContent`，由 Notification Service Extension 解密后改写；
  * Android 发只有 data 的消息，App 在显示前解密。可见字段里没有标题、问题或终端内容。
@@ -342,6 +345,8 @@ export class Notifications {
   readonly #provider: URL;
   readonly #accessToken: string | undefined;
   readonly #gateway: PushGatewayClient | undefined;
+  /** 登录自建服务的手机附来的官方网关凭据；直连 Expo 时不用。 */
+  readonly #credentials: GatewayCredentials | undefined;
   /** 唤醒推送循环：投影变化、新登记、设备撤销或还有未发完的投递。 */
   #wake = new AbortController();
 
@@ -397,6 +402,8 @@ export class Notifications {
         day TEXT NOT NULL, turn TEXT NOT NULL, PRIMARY KEY (day, turn)
       );
     `);
+    // SIGO-83：官方网关签发的推送凭据。
+    this.#credentials = this.#gateway && new GatewayCredentials(this.#db, this.#gateway);
   }
 
   /** 列不存在时补上，返回是否新加了列。 */
@@ -407,7 +414,7 @@ export class Notifications {
     return true;
   }
 
-  register(device: string, registration: PushRegistrationWithLiveActivity): void {
+  register(device: string, registration: PushRegistrationForGateway): void {
     this.#db
       .prepare(
         `
@@ -434,6 +441,7 @@ export class Notifications {
         )
         .run(device, registration.liveActivity.installation, registration.liveActivity.displayKey);
     else this.#db.prepare("DELETE FROM live_activity_keys WHERE device = ?").run(device);
+    this.#credentials?.remember(device, registration.registration, registration.gatewayCredential);
     this.#wake.abort();
   }
 
@@ -550,6 +558,13 @@ export class Notifications {
         this.#db.prepare("DELETE FROM registrations WHERE device = ?").run(device);
     }
     await this.#syncGateway(trusted, signal);
+    await this.#credentials?.sync((device) => {
+      if (!trusted.has(device)) return;
+      const row = this.#db
+        .prepare("SELECT registration FROM registrations WHERE device = ? AND token <> ''")
+        .get(device);
+      return typeof row?.registration === "string" ? row.registration : undefined;
+    }, signal);
     await this.#reportLiveActivity(source, trusted, signal).catch(() => {
       // 网关暂时不可用：下一轮重报。
       this.#liveActivity = undefined;
@@ -578,9 +593,13 @@ export class Notifications {
       .get(Date.now() - PUSH_TTL_SECONDS * 1000);
     const receipt = typeof due?.due === "number" ? due.due : undefined;
     // 实时活动：跨零点清零「今天完成」，并按心跳重报。
-    const liveActivity =
-      this.#liveActivity &&
-      Math.min(this.#liveActivity.at + LIVE_ACTIVITY_HEARTBEAT_MS, nextMidnight(Date.now()));
+    const heartbeats = [
+      this.#liveActivity && this.#liveActivity.at + LIVE_ACTIVITY_HEARTBEAT_MS,
+      this.#credentials?.nextHeartbeat(),
+    ].filter((at) => at !== undefined);
+    const liveActivity = heartbeats.length
+      ? Math.min(...heartbeats, nextMidnight(Date.now()))
+      : undefined;
     const at =
       receipt === undefined
         ? liveActivity
@@ -616,7 +635,7 @@ export class Notifications {
     const gateway = this.#gateway;
     const service = gateway?.service();
     const projected = source.current();
-    if (!gateway || !service || !projected) return;
+    if (!gateway || !projected) return;
     const now = Date.now();
     const entries = projected.inbox.entries.filter(({ mark }) => !mark.muted);
     const today = localDay(now);
@@ -645,13 +664,47 @@ export class Notifications {
     const first = waiting[0];
     const front = first && fitLiveActivityFront({ title: first.title, message: first.message });
     const keys = this.#db
-      .prepare("SELECT device, installation, key FROM live_activity_keys ORDER BY device")
+      .prepare(
+        `SELECT k.device, k.installation, k.key, r.registration FROM live_activity_keys k
+         JOIN registrations r ON r.device = k.device ORDER BY k.device`,
+      )
       .all()
       .map((row) =>
-        z.object({ device: z.string(), installation: z.uuid(), key: z.string() }).parse(row),
+        z
+          .object({
+            device: z.string(),
+            installation: z.uuid(),
+            key: z.string(),
+            registration: z.string(),
+          })
+          .parse(row),
       )
       .filter(({ device }) => trusted.has(device))
       .slice(0, MAX_LIVE_ACTIVITY_INSTALLATIONS);
+    const report = (only?: string): LiveActivityReport => ({
+      counts,
+      front: front
+        ? {
+            since: first.since ?? 0,
+            sealed: Object.fromEntries(
+              keys
+                .filter(({ installation }) => only === undefined || installation === only)
+                .map(({ installation, key }) => [
+                  installation,
+                  sealWith(key, liveActivityAssociatedData(installation), JSON.stringify(front)),
+                ]),
+            ),
+          }
+        : null,
+    });
+    // 经凭据的手机各报一份，只带它自己的密文（SIGO-83）。
+    await this.#credentials?.reportLiveActivity(
+      keys,
+      report,
+      JSON.stringify([counts, first?.since, front]),
+      signal,
+    );
+    if (!service) return;
     const signature = JSON.stringify([counts, first?.since, front, keys]);
     const reported = this.#liveActivity;
     if (
@@ -660,25 +713,11 @@ export class Notifications {
       now - reported.at < LIVE_ACTIVITY_HEARTBEAT_MS
     )
       return;
-    const report: LiveActivityReport = {
-      counts,
-      front: front
-        ? {
-            since: first.since ?? 0,
-            sealed: Object.fromEntries(
-              keys.map(({ installation, key }) => [
-                installation,
-                sealWith(key, liveActivityAssociatedData(installation), JSON.stringify(front)),
-              ]),
-            ),
-          }
-        : null,
-    };
     const reply = await gateway.request(
       service,
       "PUT",
       pushGatewayPath(gateway.environmentId, "live-activity"),
-      report,
+      report(),
       signal,
     );
     this.#liveActivity =
@@ -687,6 +726,7 @@ export class Notifications {
 
   /** 推送循环停下（Companion 退出）时，从网关撤掉这台电脑的计数。尽力而为，过期也会被网关忽略。 */
   async #retireLiveActivity() {
+    await this.#credentials?.retireLiveActivity();
     const gateway = this.#gateway;
     const reported = this.#liveActivity;
     if (!gateway || !reported) return;
@@ -936,16 +976,23 @@ export class Notifications {
     const postpone = this.#db.prepare("UPDATE deliveries SET receipt_due = ? WHERE id = ?");
     for (const { id } of deliveries) postpone.run(now + RECEIPT_RETRY_MS, id);
     // 回执按投递发出的那条路查：直连的问 Expo，经网关的问同一个网关；换了服务就查不到，到期作罢。
+    // 经凭据的再按设备分：每台设备用自己的凭据查。
     const routes = new Map<string, typeof deliveries>();
-    for (const delivery of deliveries)
-      routes.set(delivery.via, [...(routes.get(delivery.via) ?? []), delivery]);
+    for (const delivery of deliveries) {
+      const key = delivery.via.startsWith(CREDENTIAL_VIA_PREFIX)
+        ? `${delivery.via}\n${delivery.device}`
+        : delivery.via;
+      routes.set(key, [...(routes.get(key) ?? []), delivery]);
+    }
     const update = this.#db.prepare("UPDATE deliveries SET state = ? WHERE id = ?");
     for (const [via, group] of routes) {
       try {
         const ids = group.map(({ ticket }) => ticket);
-        const body = via
-          ? await this.#gatewayReceipts(via, ids, signal)
-          : await this.#expo("getReceipts", { ids }, signal);
+        const body = via.startsWith(CREDENTIAL_VIA_PREFIX)
+          ? await this.#credentialReceipts(via, group[0]?.device, ids, signal)
+          : via
+            ? await this.#gatewayReceipts(via, ids, signal)
+            : await this.#expo("getReceipts", { ids }, signal);
         if (body === undefined) continue;
         const { data } = z.object({ data: z.record(z.string(), ticketSchema) }).parse(body);
         for (const { id, device, ticket, token } of group) {
@@ -958,6 +1005,26 @@ export class Notifications {
         // 回执查询可安全重试。
       }
     }
+  }
+
+  /** 经凭据的回执用这台设备此刻的凭据查（换过凭据也查得到同一登记的转发）。 */
+  async #credentialReceipts(
+    via: string,
+    device: string | undefined,
+    ids: string[],
+    signal: AbortSignal,
+  ) {
+    const registration = this.#db
+      .prepare("SELECT registration FROM registrations WHERE device = ?")
+      .get(device ?? "")?.registration;
+    const route =
+      typeof registration === "string" && device
+        ? this.#credentials?.route(device, registration)
+        : undefined;
+    if (!route || `${CREDENTIAL_VIA_PREFIX}${route.gateway.origin}` !== via.split("\n")[0]) return;
+    const reply = await this.#credentials?.receipts(route, ids, signal);
+    if (reply?.kind !== "ok") throw new Error("Push gateway receipts failed.");
+    return reply.body;
   }
 
   async #gatewayReceipts(via: string, ids: string[], signal: AbortSignal) {
@@ -1053,6 +1120,16 @@ export class Notifications {
     forwardId: string,
     signal: AbortSignal,
   ): Promise<{ body: unknown; via: string }> {
+    const { to: _to, ...sealed } = message;
+    // 登录自建服务的官方 App 附了凭据：交给官方网关。凭据作废或网关是旧版时往下走原来的路。
+    const route = this.#credentials?.route(recipient.device, recipient.registration);
+    if (route) {
+      const reply = await this.#credentials?.send(route, forwardId, sealed, signal);
+      if (reply?.kind === "ok")
+        return { body: reply.body, via: `${CREDENTIAL_VIA_PREFIX}${route.gateway.origin}` };
+      if (reply?.kind === "error" && reply.error !== "invalid_credential")
+        throw new Error("Push gateway request failed.");
+    }
     const gateway = this.#gateway;
     const service = gateway?.service();
     const synced =
@@ -1063,7 +1140,6 @@ export class Notifications {
         )
         .get(recipient.device, service.origin, recipient.token);
     if (gateway && service && synced) {
-      const { to: _token, ...sealed } = message;
       const reply = await gateway.request(
         service,
         "POST",

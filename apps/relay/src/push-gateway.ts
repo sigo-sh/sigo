@@ -1,10 +1,17 @@
 import type { AccountService, RateLimitRule } from "@sigo/accounts/server";
-import type { PushGatewayRoute } from "@sigo/notifications/contract";
+import type {
+  PushCredentialAction,
+  PushGatewayRoute,
+  PushInstallationRoute,
+} from "@sigo/notifications/contract";
 import {
   handleLiveActivityReport,
+  handlePushCredential,
   handlePushGateway,
+  handlePushInstallation,
   MAX_PUSH_GATEWAY_BODY,
   type ApnsClient,
+  type PushCredentialOptions,
 } from "@sigo/notifications/gateway";
 import { findEnvironmentLink, verifyEnvironmentRequest } from "@sigo/relay/server";
 
@@ -51,4 +58,45 @@ export async function handlePushGatewayRequest(
       apns,
     });
   return handlePushGateway(request, route, body, { db, expoAccessToken });
+}
+
+/** 手机为推送凭据调用的路由每个 IP 每分钟的次数：开 App、登记电脑时才调用。 */
+const PUSH_INSTALLATION_RATE_LIMIT: RateLimitRule = {
+  bucket: "push-installation",
+  max: 60,
+  windowSeconds: 60,
+};
+
+async function readBody(request: Request): Promise<string | undefined> {
+  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_PUSH_GATEWAY_BODY) return;
+  const body = await request.text();
+  return body.length > MAX_PUSH_GATEWAY_BODY ? undefined : body;
+}
+
+/**
+ * 官方 App 用安装密钥管理推送安装：领推送凭据、登记实时活动 token、退出时删除（SIGO-83）。
+ * 不要账号会话：登录自建服务的手机在官方服务上没有账号。
+ */
+export async function handlePushInstallationRequest(
+  request: Request,
+  route: PushInstallationRoute,
+  options: PushCredentialOptions,
+  accounts: AccountService | undefined,
+): Promise<Response> {
+  if (accounts && !(await accounts.consumeRateLimit(request, PUSH_INSTALLATION_RATE_LIMIT)))
+    return reject("rate_limited", 429);
+  const body = await readBody(request);
+  if (body === undefined) return reject("invalid_request", 413);
+  return handlePushInstallation(request, route, body, options);
+}
+
+/** 自建服务的 Companion 拿推送凭据转发：网关只认凭据、按凭据限流，不看来源服务器（SIGO-83）。 */
+export async function handlePushCredentialRequest(
+  request: Request,
+  action: PushCredentialAction,
+  options: PushCredentialOptions,
+): Promise<Response> {
+  const body = await readBody(request);
+  if (body === undefined) return reject("invalid_request", 413);
+  return handlePushCredential(request, action, body, options);
 }

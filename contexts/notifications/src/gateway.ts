@@ -15,7 +15,15 @@ export {
   LIVE_ACTIVITY_MAX_MS,
   LIVE_ACTIVITY_REPORT_TTL_MS,
   MAX_LIVE_ACTIVITY_BODY,
+  refreshInstallationLiveActivity,
   refreshLiveActivities,
   sweepLiveActivities,
   type LiveActivityGatewayOptions,
 } from "./gateway/live-activity.ts";
+export {
+  handlePushCredential,
+  handlePushInstallation,
+  MAX_PUSH_CREDENTIALS_PER_INSTALLATION,
+  PUSH_CREDENTIAL_RATE_LIMIT,
+  type PushCredentialOptions,
+} from "./gateway/credentials.ts";

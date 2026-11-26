@@ -41,8 +41,9 @@ import { z } from "zod";
 import { registerPush } from "./environment-api.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import type { ComputerInbox } from "./inbox/account-inbox-feed.ts";
-import { liveActivityKey } from "./live-activity.ts";
+import { liveActivityKey } from "./live-activity-key.ts";
 import { pushActions, stalePresented } from "./push-actions.ts";
+import { gatewayCredentialFor } from "./push-credential.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 /**
@@ -125,14 +126,22 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
   }
   // 支持实时活动的 iOS 顺带交出展示密钥：电脑用它密封实时活动里的最前一条等你处理。
   const liveActivity = await liveActivityKey();
+  const platform = Platform.OS === "ios" ? "ios" : "android";
+  // 登录自建服务时附上官方网关凭据：电脑经官方网关发锁屏通知和实时活动（SIGO-83）。
+  const gatewayCredential = await gatewayCredentialFor(
+    service,
+    { registration, token, platform },
+    signal,
+  );
   await registerPush(
     relayConnectionFor(service, environmentId),
     {
       registration,
       encryptionKey: key,
       token,
-      platform: Platform.OS === "ios" ? "ios" : "android",
+      platform,
       ...(liveActivity && { liveActivity }),
+      ...(gatewayCredential && { gatewayCredential }),
     },
     signal,
   );

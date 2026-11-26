@@ -20,10 +20,7 @@ import {
 import type { CoreSessions } from "@sigo/environment/server";
 import { layoutEditSchema, layoutTargetSchema } from "@sigo/layout/contract";
 import { editLayout, readLayout } from "@sigo/layout/server";
-import {
-  inboxTargetSchema,
-  pushRegistrationWithLiveActivitySchema,
-} from "@sigo/notifications/contract";
+import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
   resolveAlert,
   type InboxMarks,
@@ -239,7 +236,7 @@ export async function handleApi(
       if (!device) return reject(response, 403, "invalid_proof");
       const { notifications, coreSessions, environmentId } = options;
       if (registering) {
-        const registration = pushRegistrationWithLiveActivitySchema.safeParse(body);
+        const registration = pushRegistrationForGatewaySchema.safeParse(body);
         if (!registration.success) return reject(response, 400, "invalid_request");
         notifications.register(device, registration.data);
         return send(response, 200, { registered: true });

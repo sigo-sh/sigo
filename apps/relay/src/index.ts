@@ -8,7 +8,9 @@ import {
 } from "@sigo/accounts/server";
 import {
   readLiveActivityInstallationPath,
+  readPushCredentialPath,
   readPushGatewayPath,
+  readPushInstallationPath,
 } from "@sigo/notifications/contract";
 import { forgetLiveActivityAccount, sweepLiveActivities } from "@sigo/notifications/gateway";
 import {
@@ -34,7 +36,11 @@ import {
   readApns,
   type ApnsBindings,
 } from "./live-activity.ts";
-import { handlePushGatewayRequest } from "./push-gateway.ts";
+import {
+  handlePushCredentialRequest,
+  handlePushGatewayRequest,
+  handlePushInstallationRequest,
+} from "./push-gateway.ts";
 import { matchRoute } from "./routes.ts";
 
 export { EnvironmentRelay } from "./environment-relay.ts";
@@ -168,6 +174,19 @@ export default {
         env.EXPO_ACCESS_TOKEN,
         readApns(env),
       );
+
+    // 自建服务经官方网关（SIGO-83）：手机用安装密钥领凭据，Companion 拿凭据转发；都不依赖账号会话。
+    const gatewayOptions = () => ({
+      db,
+      expoAccessToken: env.EXPO_ACCESS_TOKEN,
+      apns: readApns(env),
+    });
+    const installationRoute = readPushInstallationPath(url.pathname);
+    if (installationRoute)
+      return handlePushInstallationRequest(request, installationRoute, gatewayOptions(), accounts);
+    const credentialAction = readPushCredentialPath(url.pathname);
+    if (credentialAction)
+      return handlePushCredentialRequest(request, credentialAction, gatewayOptions());
 
     const route = matchRoute(url);
     if (!route) return new Response(null, { status: 404 });

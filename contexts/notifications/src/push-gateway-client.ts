@@ -41,9 +41,7 @@ export class PushGatewayClient {
   service(): URL | undefined {
     const service = this.#config.service();
     if (!service) return;
-    const until = this.#unsupported.get(service.origin);
-    if (until !== undefined && until > Date.now()) return;
-    return service;
+    return this.supports(service) ? service : undefined;
   }
 
   async request(
@@ -63,12 +61,58 @@ export class PushGatewayClient {
         bodyDigest: createHash("sha256").update(text).digest("base64url"),
       }),
     );
-    const response = await fetch(new URL(path, service), {
+    return this.#send(
+      service,
       method,
-      headers: {
-        ...(text && { "Content-Type": "application/json" }),
+      path,
+      text,
+      {
         Authorization: `${ENVIRONMENT_REQUEST_SCHEME} ${timestamp}.${signature}`,
       },
+      signal,
+    );
+  }
+
+  /**
+   * 拿推送凭据向（官方）网关发请求（SIGO-83）：不签名，凭据就是授权。网关没有凭据路由（旧版）时
+   * 与 {@link request} 一样记为 unsupported，一小时内不再走这个网关。
+   */
+  async credentialRequest(
+    gateway: URL,
+    credential: string,
+    method: "PUT" | "DELETE" | "POST",
+    path: string,
+    body: object | undefined,
+    signal: AbortSignal,
+  ): Promise<GatewayReply> {
+    const text = body === undefined ? "" : JSON.stringify(body);
+    return this.#send(
+      gateway,
+      method,
+      path,
+      text,
+      { Authorization: `Bearer ${credential}` },
+      signal,
+    );
+  }
+
+  /** 这个网关此刻能不能走：一小时内判定过没有网关路由的不走。 */
+  supports(gateway: URL): boolean {
+    const until = this.#unsupported.get(gateway.origin);
+    return until === undefined || until <= Date.now();
+  }
+
+  async #send(
+    service: URL,
+    method: "PUT" | "DELETE" | "POST",
+    path: string,
+    text: string,
+    headers: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<GatewayReply> {
+    const response = await fetch(new URL(path, service), {
+      method,
+      headers: { ...(text && { "Content-Type": "application/json" }), ...headers },
       ...(text && { body: text }),
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(GATEWAY_TIMEOUT_MS)]),

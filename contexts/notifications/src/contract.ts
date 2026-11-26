@@ -307,6 +307,7 @@ export const pushGatewayErrorSchema: z.ZodObject<{
   error: z.ZodEnum<{
     invalid_request: "invalid_request";
     invalid_signature: "invalid_signature";
+    invalid_credential: "invalid_credential";
     device_not_registered: "device_not_registered";
     duplicate: "duplicate";
     provider_unavailable: "provider_unavailable";
@@ -316,6 +317,7 @@ export const pushGatewayErrorSchema: z.ZodObject<{
   error: z.enum([
     "invalid_request",
     "invalid_signature",
+    "invalid_credential",
     "device_not_registered",
     "duplicate",
     "provider_unavailable",
@@ -456,3 +458,115 @@ export function readLiveActivityInstallationPath(pathname: string): string | und
   const installation = pathname.slice(LIVE_ACTIVITY_INSTALLATIONS_PREFIX.length);
   return z.uuid().safeParse(installation).success ? installation : undefined;
 }
+
+// ---- 自建服务经官方网关（ADR-0007、SIGO-83）----
+// 官方 App 在官方网关登记一个安装（安装号 + 只有手机知道的安装密钥），为每台电脑（每份推送登记）
+// 领一份推送凭据。凭据随推送登记经端到端加密交给电脑；自建服务的 Companion 拿它把密封投递和实时活动
+// 上报交给官方网关。网关只认凭据，不认来源服务器，按凭据限流；电脑撤销设备或 App 退出时凭据失效。
+// 网关只存安装密钥和凭据的 SHA-256，不存原文。
+
+/** 32 字节随机数的 base64url：安装密钥和推送凭据都是这个形状。 */
+const gatewaySecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+export const pushInstallationSecretSchema: z.ZodString = gatewaySecret;
+export const pushCredentialSchema: z.ZodString = gatewaySecret;
+
+export const PUSH_INSTALLATIONS_PREFIX = "/v1/push/installations/";
+export const PUSH_CREDENTIAL_PATH = "/v1/push/credential";
+
+/** 手机（安装密钥）调用的路由：`DELETE` 整个安装、`POST credentials` 领凭据、`PUT live-activity` 登记实时活动 token。 */
+export interface PushInstallationRoute {
+  installation: string;
+  action: "installation" | "credentials" | "live-activity";
+}
+
+export function pushInstallationPath(
+  installation: string,
+  ...rest: [] | ["credentials"] | ["live-activity"]
+): string {
+  return PUSH_INSTALLATIONS_PREFIX + [installation, ...rest].map(encodeURIComponent).join("/");
+}
+
+export function readPushInstallationPath(pathname: string): PushInstallationRoute | undefined {
+  if (!pathname.startsWith(PUSH_INSTALLATIONS_PREFIX)) return;
+  const [installation, action, extra] = pathname.slice(PUSH_INSTALLATIONS_PREFIX.length).split("/");
+  if (!installation || !z.uuid().safeParse(installation).success || extra !== undefined) return;
+  if (action === undefined) return { installation, action: "installation" };
+  if (action === "credentials" || action === "live-activity") return { installation, action };
+}
+
+/** Companion（推送凭据）调用的路由：`DELETE` 凭据本身、`POST send` / `receipts`、`PUT` / `DELETE live-activity`。 */
+export type PushCredentialAction = "credential" | "send" | "receipts" | "live-activity";
+
+export function pushCredentialPath(
+  ...rest: [] | ["send"] | ["receipts"] | ["live-activity"]
+): string {
+  return [PUSH_CREDENTIAL_PATH, ...rest].join("/");
+}
+
+export function readPushCredentialPath(pathname: string): PushCredentialAction | undefined {
+  if (pathname === PUSH_CREDENTIAL_PATH) return "credential";
+  if (!pathname.startsWith(`${PUSH_CREDENTIAL_PATH}/`)) return;
+  const action = pathname.slice(PUSH_CREDENTIAL_PATH.length + 1);
+  if (action === "send" || action === "receipts" || action === "live-activity") return action;
+}
+
+/**
+ * 手机 `POST installations/<安装号>/credentials`：为一份推送登记（一台电脑）领凭据。同一登记再领一次
+ * 会换新凭据（旧的随即失效）并更新 token。第一次领凭据时安装随之建立，安装密钥从此固定。
+ */
+export const pushCredentialRequestSchema: z.ZodObject<{
+  registration: z.ZodUUID;
+  token: z.ZodString;
+  platform: z.ZodEnum<{ ios: "ios"; android: "android" }>;
+}> = pushRegistrationSchema.pick({ registration: true, token: true, platform: true }).strict();
+export type PushCredentialRequest = z.infer<typeof pushCredentialRequestSchema>;
+
+export const pushCredentialIssuedSchema: z.ZodObject<{ credential: z.ZodString }> = z.object({
+  credential: pushCredentialSchema,
+});
+
+/** 推送登记里附带的凭据：哪个官方网关签发的，以及凭据本身。只有登录自建服务的官方 App 带。 */
+export const gatewayCredentialSchema: z.ZodObject<{
+  gateway: z.ZodString;
+  credential: z.ZodString;
+}> = z
+  .object({
+    gateway: z
+      .string()
+      .max(256)
+      .refine((value) => {
+        try {
+          const url = new URL(value);
+          return (
+            url.origin === value &&
+            (url.protocol === "https:" ||
+              (url.protocol === "http:" && url.hostname === "127.0.0.1"))
+          );
+        } catch {
+          return false;
+        }
+      }),
+    credential: pushCredentialSchema,
+  })
+  .strict();
+export type GatewayCredential = z.infer<typeof gatewayCredentialSchema>;
+
+/** 带实时活动登记和官方网关凭据的推送登记；旧 Companion 会忽略这两项。 */
+export const pushRegistrationForGatewaySchema: z.ZodObject<{
+  registration: z.ZodUUID;
+  encryptionKey: z.ZodString;
+  token: z.ZodString;
+  platform: z.ZodEnum<{ ios: "ios"; android: "android" }>;
+  liveActivity: z.ZodOptional<typeof liveActivityKeySchema>;
+  gatewayCredential: z.ZodOptional<typeof gatewayCredentialSchema>;
+}> = pushRegistrationWithLiveActivitySchema.extend({
+  gatewayCredential: gatewayCredentialSchema.optional(),
+});
+export type PushRegistrationForGateway = z.infer<typeof pushRegistrationForGatewaySchema>;
+
+/** 凭据 `POST send`：设备由凭据决定，请求里只有转发 id 和密封消息。 */
+export const pushCredentialSendSchema: z.ZodObject<{
+  id: z.ZodUUID;
+  message: typeof sealedPushMessageSchema;
+}> = z.object({ id: z.uuid(), message: sealedPushMessageSchema }).strict();

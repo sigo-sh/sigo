@@ -1,5 +1,5 @@
 import { environmentLinks } from "@sigo/relay/schema";
-import { and, eq, gt, isNotNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -10,11 +10,17 @@ import {
 } from "../contract.ts";
 import type { ApnsClient } from "./apns.ts";
 import type { PushGatewayDatabase } from "./handler.ts";
-import { liveActivityInstallations, liveActivityReports } from "./schema.ts";
+import {
+  liveActivityInstallations,
+  liveActivityReports,
+  pushCredentialReports,
+  pushCredentials,
+  pushInstallations,
+} from "./schema.ts";
 
 // 锁屏实时活动（ADR-0007）：每个账号一个，汇总所有电脑。环境上报计数和按安装密封的最前一条，
 // 手机登记 push-to-start 与更新 token；网关按账号汇总，决定启动、更新或结束，直连 APNs。
-// 网关和 APNs 只看得到计数与密文。
+// 网关和 APNs 只看得到计数与密文。登录自建服务的手机没有官方账号，实时活动按安装汇总它的推送凭据上报（SIGO-83）。
 
 /** 超过这个时间没刷新的电脑上报不计入（Companion 意外退出时不让计数一直挂着）。 */
 export const LIVE_ACTIVITY_REPORT_TTL_MS: number = 30 * 60 * 1000;
@@ -61,20 +67,26 @@ function parse<T>(schema: z.ZodType<T>, body: string): T | undefined {
   }
 }
 
-async function summarize(
+const reportColumns = {
+  waiting: liveActivityReports.waiting,
+  working: liveActivityReports.working,
+  doneToday: liveActivityReports.doneToday,
+  frontSince: liveActivityReports.frontSince,
+  frontSealed: liveActivityReports.frontSealed,
+};
+
+type ReportRow = { source: string } & {
+  [K in keyof typeof reportColumns]: (typeof liveActivityReports.$inferSelect)[K];
+};
+
+/** 账号下每台电脑（经 EnvironmentLink）此刻有效的上报。 */
+function accountReports(
   db: PushGatewayDatabase,
   accountId: string,
   now: number,
-): Promise<Summary> {
-  const reports = await db
-    .select({
-      environmentId: liveActivityReports.environmentId,
-      waiting: liveActivityReports.waiting,
-      working: liveActivityReports.working,
-      doneToday: liveActivityReports.doneToday,
-      frontSince: liveActivityReports.frontSince,
-      frontSealed: liveActivityReports.frontSealed,
-    })
+): Promise<ReportRow[]> {
+  return db
+    .select({ source: liveActivityReports.environmentId, ...reportColumns })
     .from(liveActivityReports)
     .innerJoin(
       environmentLinks,
@@ -86,6 +98,37 @@ async function summarize(
         gt(liveActivityReports.reportedAt, new Date(now - LIVE_ACTIVITY_REPORT_TTL_MS)),
       ),
     );
+}
+
+/** 一台安装的每份推送凭据（每台自建服务的电脑）此刻有效的上报。 */
+function installationReports(
+  db: PushGatewayDatabase,
+  installation: string,
+  now: number,
+): Promise<ReportRow[]> {
+  return db
+    .select({
+      source: pushCredentialReports.registration,
+      waiting: pushCredentialReports.waiting,
+      working: pushCredentialReports.working,
+      doneToday: pushCredentialReports.doneToday,
+      frontSince: pushCredentialReports.frontSince,
+      frontSealed: pushCredentialReports.frontSealed,
+    })
+    .from(pushCredentialReports)
+    .innerJoin(
+      pushCredentials,
+      eq(pushCredentials.registration, pushCredentialReports.registration),
+    )
+    .where(
+      and(
+        eq(pushCredentials.installation, installation),
+        gt(pushCredentialReports.reportedAt, new Date(now - LIVE_ACTIVITY_REPORT_TTL_MS)),
+      ),
+    );
+}
+
+function summarize(reports: ReportRow[]): Summary {
   const summary: Summary = { computers: 0, waiting: 0, working: 0, doneToday: 0, front: null };
   let frontSince = -1;
   for (const report of reports) {
@@ -98,10 +141,30 @@ async function summarize(
       const sealed = sealedSchema.safeParse(JSON.parse(report.frontSealed));
       if (!sealed.success) continue;
       frontSince = report.frontSince;
-      summary.front = { key: `${report.environmentId}\n${report.frontSince}`, sealed: sealed.data };
+      summary.front = { key: `${report.source}\n${report.frontSince}`, sealed: sealed.data };
     }
   }
   return summary;
+}
+
+/** 上报请求体换成要写进上报表的一行；不合法时 undefined。 */
+export function readLiveActivityReport(
+  body: string,
+  now: number,
+):
+  | Pick<
+      typeof liveActivityReports.$inferInsert,
+      "waiting" | "working" | "doneToday" | "frontSince" | "frontSealed" | "reportedAt"
+    >
+  | undefined {
+  const report = parse(liveActivityReportSchema, body);
+  if (!report) return;
+  return {
+    ...report.counts,
+    frontSince: report.front?.since ?? null,
+    frontSealed: report.front ? JSON.stringify(report.front.sealed) : null,
+    reportedAt: new Date(now),
+  };
 }
 
 function stateFor(summary: Summary, installation: string): LiveActivityState {
@@ -217,14 +280,42 @@ export async function refreshLiveActivities(
   accountId: string,
   options: LiveActivityGatewayOptions,
 ): Promise<void> {
-  const { db, apns } = options;
   const now = options.now?.() ?? Date.now();
-  const rows = await db
+  const rows = await options.db
     .select()
     .from(liveActivityInstallations)
     .where(eq(liveActivityInstallations.accountId, accountId));
   if (!rows.length) return;
-  const summary = await summarize(db, accountId, now);
+  await pushPlans(rows, summarize(await accountReports(options.db, accountId, now)), options, now);
+}
+
+/** 重新算一台没有官方账号（登录自建服务）的安装的实时活动：计数来自它的推送凭据上报。 */
+export async function refreshInstallationLiveActivity(
+  installation: string,
+  options: LiveActivityGatewayOptions,
+): Promise<void> {
+  const now = options.now?.() ?? Date.now();
+  const rows = await options.db
+    .select()
+    .from(liveActivityInstallations)
+    .where(
+      and(
+        eq(liveActivityInstallations.installation, installation),
+        isNull(liveActivityInstallations.accountId),
+      ),
+    );
+  if (!rows.length) return;
+  const reports = await installationReports(options.db, installation, now);
+  await pushPlans(rows, summarize(reports), options, now);
+}
+
+async function pushPlans(
+  rows: InstallationRow[],
+  summary: Summary,
+  options: LiveActivityGatewayOptions,
+  now: number,
+) {
+  const { db, apns } = options;
   for (const row of rows) {
     const plan = planLiveActivity(row, summary, now);
     let next: Partial<InstallationRow> = plan.next;
@@ -276,14 +367,8 @@ export async function handleLiveActivityReport(
       .delete(liveActivityReports)
       .where(eq(liveActivityReports.environmentId, environmentId));
   } else if (request.method === "PUT") {
-    const report = parse(liveActivityReportSchema, body);
-    if (!report) return json({ error: "invalid_request" }, 400);
-    const row = {
-      ...report.counts,
-      frontSince: report.front?.since ?? null,
-      frontSealed: report.front ? JSON.stringify(report.front.sealed) : null,
-      reportedAt: new Date(now),
-    };
+    const row = readLiveActivityReport(body, now);
+    if (!row) return json({ error: "invalid_request" }, 400);
     await db
       .insert(liveActivityReports)
       .values({ environmentId, ...row })
@@ -294,12 +379,13 @@ export async function handleLiveActivityReport(
 }
 
 /**
- * 手机（已认出账号）`PUT` / `DELETE` 一台安装。同一安装换了账号时，旧账号的实时活动状态作废。
+ * 手机 `PUT` / `DELETE` 一台安装：`accountId` 是账号会话认出的账号；登录自建服务的手机用安装密钥证明身份，
+ * `accountId` 为 null。同一安装换了账号（或在官方与自建之间切换）时，旧的实时活动状态作废。
  * 新的更新 token 意味着新的实时活动：清掉上次发出的状态，马上补发一次当前计数。
  */
 export async function handleLiveActivityInstallation(
   request: Request,
-  accountId: string,
+  accountId: string | null,
   installation: string,
   body: string,
   options: LiveActivityGatewayOptions,
@@ -342,7 +428,8 @@ export async function handleLiveActivityInstallation(
     .insert(liveActivityInstallations)
     .values({ installation, ...base })
     .onConflictDoUpdate({ target: liveActivityInstallations.installation, set: base });
-  await refreshLiveActivities(accountId, options);
+  if (accountId === null) await refreshInstallationLiveActivity(installation, options);
+  else await refreshLiveActivities(accountId, options);
   return json({ registered: true });
 }
 
@@ -353,11 +440,14 @@ export async function handleLiveActivityInstallation(
 export async function sweepLiveActivities(options: LiveActivityGatewayOptions): Promise<void> {
   const { db } = options;
   const now = options.now?.() ?? Date.now();
-  await db
-    .delete(liveActivityReports)
-    .where(lt(liveActivityReports.reportedAt, new Date(now - REPORT_RETENTION_MS)));
-  const accounts = await db
-    .selectDistinct({ accountId: liveActivityInstallations.accountId })
+  const stale = new Date(now - REPORT_RETENTION_MS);
+  await db.delete(liveActivityReports).where(lt(liveActivityReports.reportedAt, stale));
+  await db.delete(pushCredentialReports).where(lt(pushCredentialReports.reportedAt, stale));
+  const pending = await db
+    .select({
+      installation: liveActivityInstallations.installation,
+      accountId: liveActivityInstallations.accountId,
+    })
     .from(liveActivityInstallations)
     .where(
       or(
@@ -365,7 +455,12 @@ export async function sweepLiveActivities(options: LiveActivityGatewayOptions): 
         isNotNull(liveActivityInstallations.zeroSince),
       ),
     );
-  for (const { accountId } of accounts) await refreshLiveActivities(accountId, options);
+  const accounts = new Set<string>();
+  for (const { installation, accountId } of pending) {
+    if (accountId === null) await refreshInstallationLiveActivity(installation, options);
+    else accounts.add(accountId);
+  }
+  for (const accountId of accounts) await refreshLiveActivities(accountId, options);
 }
 
 /** 账号删除时：删掉它的所有安装。电脑上报随 EnvironmentLink 级联删除。 */
@@ -376,4 +471,25 @@ export async function forgetLiveActivityAccount(
   await db
     .delete(liveActivityInstallations)
     .where(eq(liveActivityInstallations.accountId, accountId));
+}
+
+/**
+ * App 退出（或换了安装密钥）时删掉一台推送安装：凭据、经凭据的转发记录和上报随之级联删除，
+ * 没有官方账号的实时活动安装一并删掉。
+ */
+export async function forgetPushInstallation(
+  db: PushGatewayDatabase,
+  installation: string,
+): Promise<void> {
+  await db.batch([
+    db.delete(pushInstallations).where(eq(pushInstallations.installation, installation)),
+    db
+      .delete(liveActivityInstallations)
+      .where(
+        and(
+          eq(liveActivityInstallations.installation, installation),
+          isNull(liveActivityInstallations.accountId),
+        ),
+      ),
+  ]);
 }
