@@ -18,4 +18,10 @@ describe("iPad 硬件键盘 ctrl 组合键", () => {
     expect(legacyControlKeys(bytes("\x1b[99;5u"))).toEqual(bytes("\x1b[99;5u"));
     expect(legacyControlKeys(bytes("\x1b[3;3u"))).toEqual(bytes("\x1b[3;3u"));
   });
+
+  test("ctrl+Tab、ctrl+Enter、ctrl+Esc 的 CSI-u（kitty 键码 9、13、27）原样保留，不丢 ctrl", () => {
+    expect(legacyControlKeys(bytes("\x1b[9;5u"))).toEqual(bytes("\x1b[9;5u"));
+    expect(legacyControlKeys(bytes("\x1b[13;5u"))).toEqual(bytes("\x1b[13;5u"));
+    expect(legacyControlKeys(bytes("\x1b[27;5u"))).toEqual(bytes("\x1b[27;5u"));
+  });
 });
