@@ -11,6 +11,7 @@
 - **实时活动（Live Activity）不能经 Expo Push Service 发。** `liveactivity` 推送类型只对 token 认证（.p8）的 APNs 连接开放，Expo 推送字段里没有对应项，需 Companion 或服务端直连 APNs。客户端有 Expo 官方的 `expo-widgets`，用 TSX 写 Live Activity，并提供 push token 与 push-to-start token。置信度：高（“Expo 不支持”指文档中未见）。
 - **Live Activity 硬约束**：最多活跃 8 小时，结束后在锁屏最多再留 4 小时（总计 12 小时）。静态加动态数据合计不超过 4 KB。push-to-start 需 iOS 17.2+。priority 10 计入预算，priority 5 不计入。“一直挂着的今日计数器”跨不过 8 小时上限。置信度：高。
 - **撤掉或替换通知**：iOS 用 `apns-collapse-id` 替换已送达通知（Expo `collapseId` 对应它）。远程“删除”没有直接 API，只能发后台推送唤醒 App 后调 `removeDeliveredNotifications`，Apple 建议每小时不超过两三条，force quit 后不送达。Android 用 Expo `tag` 替换；删除要发 data-only 推送，再由 App 端 `dismissNotificationAsync`。置信度：高（链路为推断）。
+- **实时活动可以显示详情，但密钥不能放钥匙串（SIGO-73 真机 spike）。** Live Activity 的 Widget Extension 渲染时读钥匙串一律返回 `-25291`（`errSecNotAvailable`），前台、解锁、锁定都一样；同一把密钥放进 App Group 容器文件（`completeUntilFirstUserAuthentication`）后，锁定状态下的重渲染也能解密出问题原文。扩展对 App Group 容器只读，写文件返回 `513`。锁屏上点实时活动按钮，三种 `authenticationPolicy`（含默认 `alwaysAllowed`）在设备锁定时都先弹系统解锁界面。Time Sensitive 键名 `com.apple.developer.usernotifications.time-sensitive` 已核实。置信度：高（iPhone 16 / iOS 26.7.3 实测）。
 - **Android 16 Live Updates 只部分对应“实时活动”。** 它要求 ongoing、用户发起、时效性强，并明确把 alerts、chat messages 列为不当用途；`POST_PROMOTED_NOTIFICATIONS` 与 `setRequestPromotedOngoing` 标注为 36.1。Expo 源码里没有相关支持。置信度：高。
 
 ---
@@ -43,7 +44,7 @@
 ### 交互按钮与锁屏执行
 
 - Live Activity 可以放 SwiftUI `Button` / `Toggle`，需配合 App Intents（[Displaying live data](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)）。`LiveActivityIntent` 从 iOS 17.0 起可用；执行时系统在后台拉起 App 进程，不打开 App（[LiveActivityIntent](https://developer.apple.com/documentation/appintents/liveactivityintent)）。
-- **锁屏执行是否要解锁**：取决于 intent 的 `authenticationPolicy`。默认值 `alwaysAllowed`，原文“allows the intent to run without authentication, including when the device is locked”（[AppIntent.authenticationPolicy](https://developer.apple.com/documentation/appintents/appintent/authenticationpolicy)）。可选 `requiresAuthentication` 与 `requiresLocalDeviceAuthentication`，后者“requires the person to unlock the device running the intent”（[IntentAuthenticationPolicy](https://developer.apple.com/documentation/appintents/intentauthenticationpolicy)）。**Live Activity 按钮在锁屏上是否会因此弹出 Face ID：文档没有专门说明，未证实，需真机验证。**
+- **锁屏执行是否要解锁**：取决于 intent 的 `authenticationPolicy`。默认值 `alwaysAllowed`，原文“allows the intent to run without authentication, including when the device is locked”（[AppIntent.authenticationPolicy](https://developer.apple.com/documentation/appintents/appintent/authenticationpolicy)）。可选 `requiresAuthentication` 与 `requiresLocalDeviceAuthentication`，后者“requires the person to unlock the device running the intent”（[IntentAuthenticationPolicy](https://developer.apple.com/documentation/appintents/intentauthenticationpolicy)）。**真机结论（SIGO-73，iPhone 16 / iOS 26.7.3）：设备锁定时，锁屏实时活动上的按钮不论 intent 设为 `alwaysAllowed`、`requiresAuthentication` 还是 `requiresLocalDeviceAuthentication`，点击都先弹出系统解锁界面（Face ID，失败回落到密码）；取消则 intent 不执行，认证通过后 intent 在 App 进程里执行（日志带锁定探针 `unlocked(0)`）。设备已被 Face ID 注视解锁、仍停在锁屏界面时，三种按钮都直接执行，不再弹窗。** 推论：锁屏按钮天然“需解锁才送达”，但做不到“锁着也能一键批准”；设 `requiresLocalDeviceAuthentication` 可把这一点写进代码而不依赖系统当前行为。
 
 ### 是否需要 Widget Extension
 
@@ -52,7 +53,7 @@
 ### Expo 支持
 
 - **官方 `expo-widgets`**（SDK 58，推荐 `~58.0.29`，不能在 Expo Go 中用）：用 `'widget'` 指令的 TSX 组件配合 `@expo/ui/swift-ui` 写 Live Activity，库自带 Live Activity target，不需要写 Swift。config 项 `enablePushNotifications` 加 `aps-environment`，`frequentUpdates` 设置 `NSSupportsLiveActivitiesFrequentUpdates`。提供 `addPushToStartTokenListener`（iOS 17.2+）、`instance.getPushToken()` / `addPushTokenListener()`。远程推送的 `content-state` 必须是 `{ name, props: JSON 字符串 }` 这种包装形态（[expo-widgets 文档](https://docs.expo.dev/versions/latest/sdk/widgets/)）。
-- `expo-widgets` 的 Live Activity 按钮在源码里实现为 `LiveActivityUserInteraction: LiveActivityIntent`，没有设置 `authenticationPolicy`，即默认 `alwaysAllowed`（[AppIntent.swift](https://github.com/expo/expo/blob/main/packages/expo-widgets/ios/Widgets/AppIntent.swift)）。要“需解锁才执行”，得 fork 或打补丁。文档只写了 widget 按钮，Live Activity 按钮的 JS API 是否完整开放：**未证实**。
+- `expo-widgets` 的 Live Activity 按钮在源码里实现为 `LiveActivityUserInteraction: LiveActivityIntent`，没有设置 `authenticationPolicy`，即默认 `alwaysAllowed`（[AppIntent.swift](https://github.com/expo/expo/blob/main/packages/expo-widgets/ios/Widgets/AppIntent.swift)）。要“需解锁才执行”，得 fork 或打补丁。文档只写了 widget 按钮，Live Activity 按钮的 JS API 是否完整开放：**未证实**。SIGO-73 的真机结果是锁定时 `alwaysAllowed` 也会弹解锁界面，所以 `expo-widgets` 不设 `authenticationPolicy` 并不会让锁屏按钮绕过解锁；要把策略写死仍需补丁。
 - 社区库：Software Mansion 的 `expo-live-activity`（[GitHub](https://github.com/software-mansion-labs/expo-live-activity)），同样有 `enablePushNotifications` 与 push-to-start token 监听。本次未深入核对。
 - **Live Activity 推送能否经 Expo Push Service 发：与预设不符，不能。** Expo 推送消息格式没有 push type、`liveactivity` 或 `content-state` 相关字段（[Sending notifications](https://docs.expo.dev/push-notifications/sending-notifications/)）。Expo 的官方端到端博客也是后端用自签 ES256 `.p8` JWT 直连 APNs（[Expo blog](https://expo.dev/blog/live-activities-with-expo-end-to-end-client-and-backend)）。博客另提一个坑：token 跟随构建签名的 `aps-environment`，发错 sandbox / production 主机会返回 `400 BadDeviceToken`。
 
@@ -84,7 +85,7 @@
 ### Interruption level 与 entitlement
 
 - `interruption-level` 可取 `passive` / `active` / `time-sensitive` / `critical`，iOS 15+（[UNNotificationInterruptionLevel](https://developer.apple.com/documentation/usernotifications/unnotificationinterruptionlevel)、[Generating a remote notification](https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification)）。
-- **Time Sensitive**：在 Xcode 里开对应 capability 即可，不需要审批。**Critical** 原文“will continue to require an approved entitlement”（[WWDC21 10091](https://developer.apple.com/videos/play/wwdc2021/10091/)）。entitlement 键名 `com.apple.developer.usernotifications.time-sensitive` 的官方 reference 页本次未能取到，键名未证实，但通常写法如此。
+- **Time Sensitive**：在 Xcode 里开对应 capability 即可，不需要审批。**Critical** 原文“will continue to require an approved entitlement”（[WWDC21 10091](https://developer.apple.com/videos/play/wwdc2021/10091/)）。entitlement 键名已核实为 `com.apple.developer.usernotifications.time-sensitive`（布尔，`true`）：Xcode 26.5 内置的门户能力表 `DVTPortal.framework/.../DVTPortalCachedPortalCapabilities.json` 中 `USERNOTIFICATIONS_TIMESENSITIVE` 的 `profileKey` 即此键，`canRequestFromPortal: false`、`distributionApprovalRequired: false`，`supportedProductTypes` 只有 `application`（主 App）与 watchKit 扩展，不能加在扩展上；SIGO-73 用自动签名构建时，Apple 新签发的开发描述文件 `Entitlements` 里同样带这个键（SIGO-73）。
 - **Communication 不是 interruption level，与预设不符。** 它是另一套机制：开 Communication Notifications capability，在 `NSUserActivityTypes` 声明 `INSendMessageIntent` / `INStartCallIntent`，在 NSE 里 donate intent 并用 `content.updating(from:)` 改写内容（[Implementing communication notifications](https://developer.apple.com/documentation/usernotifications/implementing-communication-notifications)）。WWDC21 只把 StartCall / SendMessage 列为相关 intent，面向“communications from people”（[WWDC21 10091](https://developer.apple.com/videos/play/wwdc2021/10091/)）。agent 提问不是人发的消息，套用有审核风险（推断）。
 
 ## 3. Expo Push Service 与 expo-notifications
@@ -117,7 +118,7 @@
 ### 在 Expo 里加 NSE
 
 - `expo-notifications` 的 config plugin（`plugin/src/withNotificationsIOS.ts` 等）不生成 NSE target（源码 grep 无相关代码）。Expo 文档给的做法：CNG 项目写 config plugin 在 prebuild 阶段加 target，或用自带 config plugin 的库；EAS 构建还要在 `extra.eas.build.experimental.ios.appExtensions` 声明扩展，以便生成凭据（[iOS App Extensions](https://docs.expo.dev/build-reference/app-extensions/)）。`richContent` 字段说明里写明 iOS 需加 NSE target，并给出示例 PR（[expo/expo#36202](https://github.com/expo/expo/pull/36202)，见 [Sending notifications](https://docs.expo.dev/push-notifications/sending-notifications/)）。
-- NSE 是独立进程，解密密钥要经 App Group 或共享 Keychain access group 让扩展读到（推断，属标准做法，本次未逐条引文）。
+- NSE 是独立进程，解密密钥要经 App Group 或共享 Keychain access group 让扩展读到（推断，属标准做法，本次未逐条引文）。注意：SIGO-73 实测 Live Activity 的 Widget Extension 读共享钥匙串返回 `-25291`；NSE 是另一类扩展，现有实现（SIGO-76）读钥匙串在真机上**未证实**，需要真机推送核对，读不到时同样改为 App Group 文件。
 
 ## 4. Android
 
@@ -147,3 +148,23 @@
 3. **实时活动要单独的 APNs 通道**：Companion 或 Sigo 服务端持有 `.p8` key 直连 APNs，Expo Push 无法代发。客户端用 `expo-widgets`；按钮默认 `alwaysAllowed`，锁屏上不需解锁就会执行，所以 Live Activity 上不放审批类按钮，只做展示和跳转。8 小时上限加 4 KB 上限，决定了它适合“一段 agent 会话”，不适合“全天计数器”；“今天完成 N”要接受每 8 小时被系统结束、重新 push-to-start（17.2+）。
 4. **撤回按“替换优先、删除尽力”设计**：iOS 用 `collapseId`（对应 `apns-collapse-id`，不超过 64 bytes）把同一请求的通知替换成“已在别处处理”；Android 用 `tag`。注意 Expo 的 `collapseId` 在 Android 上不替换已显示通知。真正删除依赖后台推送（iOS 每小时两三条，force quit 后失效）或下次打开 App 时用 `getPresentedNotificationsAsync` + `dismissNotificationAsync` 对账清理。
 5. **不碰 Communication Notifications 和 Critical**：前者语义是人对人消息，后者需 Apple 审批。Time Sensitive 只需开 capability，可用于“agent 在等你”。Android 16 Live Updates 只适合“进行中”的会话状态，不适合放“等你处理”提醒，且 Expo 没有支持，需自写原生模块，可延后。
+
+## 5. 真机 spike 结论（SIGO-73）
+
+2026-11-26，iPhone 16，iOS 26.7.3，Xcode 26.5。原型工程在 `prototype/live-activity-decrypt` 分支（不合 main）：独立主 App + Live Activity Widget Extension，钥匙串写法与 Sigo 的 SecureStore 一致（service `sigo.push:no-auth`、访问组为 App Group、`AfterFirstUnlockThisDeviceOnly` 与 `WhenUnlockedThisDeviceOnly` 各一把），同一把密钥另存一份到 App Group 容器文件（`completeUntilFirstUserAuthentication`）。content-state 只带登记号和 AES-256-GCM 密文（AAD 同推送），Widget 渲染时自己取密钥解密，并把取密钥的结果显示在卡片上。
+
+| 问题                                                 | 结论                                                                                                   | 依据                                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Widget 渲染时能否从 App Group 共享钥匙串读密钥并解密 | **不能。** `SecItemCopyMatching` 返回 `-25291`（`errSecNotAvailable`），App 在前台、设备解锁时也一样。 | 锁屏卡片 `key=-25,291`、「解密失败」，渲染时间 16:44:32，App 正在前台                                                                              |
+| 换成 App Group 文件能否解密                          | **能**，设备锁定时的重渲染也能。                                                                       | 卡片 `kc=-25,291 file=ok`、「解密成功(file)」，显示问题原文；16:51:57 那次更新时 App 日志为 `protectedData=false`，卡片 `render 16:51:57`、第 2 版 |
+| 扩展能否写 App Group                                 | 不能，写文件返回 `513`（`NSFileWriteNoPermissionError`），写 UserDefaults 也没有落盘。                 | 卡片 `log=513`；拉回的 App Group 偏好里没有 Widget 写的条目                                                                                        |
+| 主 App 锁定时能否读钥匙串                            | `AfterFirstUnlock` 能，`WhenUnlocked` 返回 `-25308`。                                                  | App 日志 `update afu ok, protectedData=false`、`update wu reseal failed … -25308`                                                                  |
+| Time Sensitive entitlement 键名                      | `com.apple.developer.usernotifications.time-sensitive`，布尔，只适用主 App，不需审批。                 | Xcode 26.5 门户能力表；Apple 新签发描述文件的 `Entitlements`                                                                                       |
+| 锁屏按钮在需要认证时的表现                           | 设备锁定时三种策略都先弹系统解锁界面，取消不执行，认证后执行；设备已被 Face ID 注视解锁时直接执行。    | 解锁界面截图；App 日志 `tap requiresLocalDeviceAuthentication @ 16:45:28 unlocked(0)`；锁定后点「默认」「需认证」均弹解锁界面且日志无执行记录      |
+
+**对实时活动票（路线第 6 项）的影响：可以做详情（最前一条等你处理的标题与问题），前提是 Widget 用的展示密钥放 App Group 文件，而不是钥匙串。** 建议：
+
+1. 展示密钥单独生成，只用于实时活动 content-state，不复用推送密钥。文件保护等级用 `completeUntilFirstUserAuthentication`，与锁屏通知显示明文的保护强度相当。
+2. 详情本身会显示在锁屏上，是否显示仍跟随用户的「显示预览」偏好；密文和登记号之外不进 content-state。
+3. 锁屏按钮只当“解锁后一步直达”，不承诺“锁着也能批准”；intent 显式设 `requiresLocalDeviceAuthentication`。`expo-widgets` 不支持设置该策略，若用它需补丁，或直接写原生 Widget Extension。
+4. Live Activity 按钮由 App 进程执行，intent 里可以读钥匙串。
