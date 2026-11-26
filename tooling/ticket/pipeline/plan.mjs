@@ -7,6 +7,7 @@
 //
 // 判定：done / review / blocked / triage / waiting / ready。
 // stage 是顺序屏障；同 stage 内按票号排序。没有 stage 的票排在有 stage 的票之后。
+// `skipped` 是编排者移出本轮的票：只解除阶段屏障，票面显式「阻塞于」它的票仍等待。
 import { AGENT_LABEL, blockersOf, labelsOf, SATISFIED } from "../issue.mjs";
 
 function numberOf(issue) {
@@ -51,6 +52,7 @@ function satisfied(issue) {
 
 export function buildPlan(data, options = {}) {
   const resolved = new Set(options.resolved ?? []);
+  const skipped = new Set(options.skipped ?? []);
   const issues = normalize(data);
   if (issues.length === 0) throw new Error("没有子票：检查输入是否来自 multica issue children");
 
@@ -99,7 +101,9 @@ export function buildPlan(data, options = {}) {
         notes: notes.join("；"),
       });
     }
-    earlierSatisfied &&= group.issues.every(satisfied);
+    earlierSatisfied &&= group.issues.every(
+      (issue) => satisfied(issue) || skipped.has(issue.identifier),
+    );
   }
 
   const counts = rows.reduce((sum, row) => {

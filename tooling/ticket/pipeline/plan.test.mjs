@@ -105,3 +105,26 @@ test("缺少 ready-for-agent 或无阶段子票按票号稳定排序", () => {
   assert.equal(verdict(plan, "SIGO-502"), "waiting");
   assert.equal(verdict(plan, "SIGO-503"), "triage");
 });
+
+test("阶段屏障：编排者跳过的票不挡下一阶段，但仍挡显式阻塞于它的票", () => {
+  const plan = buildPlan(
+    {
+      stages: [
+        { stage: 1, issues: [issue("SIGO-601", "done"), issue("SIGO-602", "todo")] },
+        {
+          stage: 2,
+          issues: [
+            issue("SIGO-603", "todo"),
+            issue("SIGO-604", "todo", { description: "## 阻塞于\nSIGO-602 的结论。" }),
+          ],
+        },
+      ],
+      unstaged: [],
+    },
+    { skipped: ["SIGO-602"] },
+  );
+
+  assert.equal(verdict(plan, "SIGO-603"), "ready");
+  assert.equal(verdict(plan, "SIGO-604"), "waiting");
+  assert.match(plan.rows[3].notes, /SIGO-602/);
+});

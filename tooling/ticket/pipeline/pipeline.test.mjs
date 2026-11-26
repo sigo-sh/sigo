@@ -132,3 +132,23 @@ test("set 拒绝未知字段和非法值", () => {
   assert.throws(() => applySet(state, "SIGO-901", ["model=flash"]), /model 只能是/);
   assert.throws(() => applySet(state, "SIGO-999", ["status=done"]), /没有 SIGO-999/);
 });
+
+test("本地记为 skip 的票在下次规划时不再挡下一阶段", () => {
+  let state = reconcile(
+    null,
+    children([issue("SIGO-911", "done"), issue("SIGO-912", "todo")], [issue("SIGO-913", "todo")]),
+    options,
+  );
+  assert.equal(state.tickets[2].verdict, "waiting");
+  state = applySet(state, "SIGO-912", ["status=skip", "note=人工做"]);
+  state = reconcile(
+    state,
+    children([issue("SIGO-911", "done"), issue("SIGO-912", "todo")], [issue("SIGO-913", "todo")]),
+    options,
+  );
+  assert.equal(state.tickets[2].verdict, "ready");
+  assert.deepEqual(
+    pickNext(state).picks.map((ticket) => ticket.id),
+    ["SIGO-913"],
+  );
+});

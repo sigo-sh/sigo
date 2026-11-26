@@ -11,9 +11,13 @@ const SETTABLE = new Set(["status", "line", "model", "session", "commit", "note"
 /**
  * 用最新的 tracker 规划刷新状态：新票追加为 pending，已有票保留编排者写入的字段，
  * 只更新 stage、tracker 状态和判定。tracker 已 done / cancelled 的票直接记为 done。
+ * 本地记为 skip 的票不再挡后续阶段，所以 `set … status=skip` 后要重跑一次 plan。
  */
 export function reconcile(previous, children, { parent, base, resolved = [] }) {
-  const plan = buildPlan(children, { resolved });
+  const skipped = (previous?.tickets ?? [])
+    .filter((ticket) => ticket.status === "skip")
+    .map((ticket) => ticket.id);
+  const plan = buildPlan(children, { resolved, skipped });
   const known = new Map((previous?.tickets ?? []).map((ticket) => [ticket.id, ticket]));
   // 已有票复制一份再改，不改动传入的旧状态。
   const tickets = plan.rows.map((row) => {
