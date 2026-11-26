@@ -11,7 +11,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ primaryForeground: "#fff" }),
+  useThemeColors: () => ({ primaryForeground: "#fff", accentForeground: "#0B0B0D" }),
 }));
 
 function render(node: ReactElement) {
@@ -34,6 +34,17 @@ describe("Button", () => {
     expect(button?.props.accessibilityLabel).toBe("配对");
     expect(button?.props.accessibilityState).toMatchObject({ disabled: true });
 
+    await act(async () => renderer.unmount());
+  });
+
+  it("默认是 accent 填充（主 CTA）", async () => {
+    const renderer = render(<Button>继续</Button>);
+    const button = renderer.container.queryAll(
+      (element) => element.props.accessibilityRole === "button",
+    )[0];
+    expect(button?.props.className).toContain("bg-accent");
+    const label = renderer.container.queryAll((element) => element.type === "Text")[0];
+    expect(label?.props.className).toContain("text-accent-foreground");
     await act(async () => renderer.unmount());
   });
 });
