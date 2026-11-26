@@ -4,6 +4,7 @@ dist/
 playwright-report/
 test-results/
 .scratch/
+.worktrees/
 .env*
 *.sqlite*
 __pycache__/
