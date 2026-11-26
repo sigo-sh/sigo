@@ -485,8 +485,13 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647803]");
     // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的组合被键位层拦下，不进终端。
     const mod = process.platform === "darwin" ? "Meta" : "Control+Shift";
-    for (const key of ["Escape", `${mod}+d`, "Control+d", `${mod}+k`, "Control+j"])
-      await page.keyboard.press(key);
+    for (const key of ["Escape", `${mod}+d`, "Control+d"]) await page.keyboard.press(key);
+    // ⌘K 打开命令面板（SIGO-106），Esc 关掉并回到终端；两次都不进终端。
+    await page.keyboard.press(`${mod}+k`);
+    await expect(page.getByRole("dialog", { name: "命令面板" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "命令面板" })).toHaveCount(0);
+    await page.keyboard.press("Control+j");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d6478031b040a]");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
