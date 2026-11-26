@@ -251,7 +251,7 @@ export async function handleApi(
         return quickReply(request.url, response, options, body, {
           holder: { kind: "device", name: access.sessionDeviceName(session) ?? null },
           active: () => access.hasSession(session),
-          // 这台设备答复了：它收到的提醒算已读，之后不再给它发「已在别处处理」。
+          // 这台设备在答复：它收到的提醒算已读，之后不再给它发「已在别处处理」。
           replied: (answered) => notifications.recordReplied(device, answered),
         });
       if (request.url === "/api/inbox/stream") {
@@ -566,14 +566,15 @@ async function quickReply(
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(QUICK_REPLY_TIMEOUT_MS)]);
   const context = { coreSessions, environmentId, control: terminalControl };
   try {
+    // 先记下这台设备在答复：发送后 core 状态一变，推送循环就会撤回，这台设备不该再收到「已在别处处理」。
+    // 请求已过期时它会收到本地的过期提示，同样不需要撤回通知。
+    if (reply?.success) device.replied(reply.data.request);
     const result = reply?.success
       ? await replyToRequest(context, reply.data.request, reply.data.input, device.holder, signal)
       : preview?.success
         ? await previewRequest(context, preview.data.request, signal)
         : undefined;
     if (!result) return reject(response, 400, "invalid_request");
-    if (reply?.success && result !== "core_unavailable" && result.status === "sent")
-      device.replied(reply.data.request);
     // 回复可能已经发出：会话此刻失效时不回 401，免得客户端按「先接入再重试」把同一输入再发一次。
     if (!device.active())
       return reply
