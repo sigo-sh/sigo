@@ -7,6 +7,7 @@ export interface GeneratedThemePalette {
   readonly groupedBackground: string;
   readonly foreground: string;
   readonly card: string;
+  readonly cardPlain: string;
   readonly cardForeground: string;
   readonly modal: string;
   readonly sidebar?: string;
@@ -96,6 +97,7 @@ export const generatedPalettes: {
       groupedBackground: "#000000",
       foreground: "#FFFFFF",
       card: "#1C1C1E",
+      cardPlain: "#1C1C1E",
       cardForeground: "#FFFFFF",
       modal: "#1C1C1E",
       sidebar: "#111113",
@@ -177,6 +179,7 @@ export const generatedPalettes: {
       groupedBackground: "#F2F2F7",
       foreground: "#000000",
       card: "#FFFFFF",
+      cardPlain: "#F2F2F7",
       cardForeground: "#000000",
       modal: "#FFFFFF",
       sidebar: "#F2F2F7",
@@ -260,6 +263,7 @@ export const generatedPalettes: {
       groupedBackground: "#121318",
       foreground: "#E3E2E9",
       card: "#1E1F25",
+      cardPlain: "#1E1F25",
       cardForeground: "#E3E2E9",
       modal: "#292A30",
       mutedForeground: "#C6C5D0",
@@ -335,6 +339,7 @@ export const generatedPalettes: {
       groupedBackground: "#FBF8FF",
       foreground: "#1A1B21",
       card: "#EFEDF4",
+      cardPlain: "#EFEDF4",
       cardForeground: "#1A1B21",
       modal: "#E4E1EA",
       mutedForeground: "#46464F",
@@ -417,6 +422,7 @@ export const generatedThemeClassTokens = [
   { token: "grouped-background", key: "groupedBackground", channels: true },
   { token: "foreground", key: "foreground", channels: true },
   { token: "card", key: "card", channels: true },
+  { token: "card-plain", key: "cardPlain", channels: true },
   { token: "card-foreground", key: "cardForeground", channels: true },
   { token: "modal", key: "modal", channels: true },
   { token: "sidebar", key: "sidebar", channels: true },

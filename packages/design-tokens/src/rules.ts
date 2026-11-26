@@ -377,6 +377,11 @@ export const MOBILE_TYPE_RAMP = {
       lineHeight: 20,
       usage: "subheadline: default UI text, list row subtitles, inputs.",
     },
+    callout: {
+      size: 16,
+      lineHeight: 21,
+      usage: "callout: emphasized single-line card text (IOSInbox handoff card).",
+    },
     title: {
       size: 17,
       lineHeight: 22,
@@ -433,6 +438,11 @@ export const MOBILE_TYPE_RAMP = {
       size: 14,
       lineHeight: 20,
       usage: "bodyMedium: default UI text, list row supporting text, inputs.",
+    },
+    callout: {
+      size: 16,
+      lineHeight: 24,
+      usage: "bodyLarge: emphasized single-line card text.",
     },
     title: {
       size: 16,

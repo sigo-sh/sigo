@@ -6,6 +6,7 @@ module.exports = {
   "grouped-background": "rgb(var(--color-grouped-background) / <alpha-value>)",
   "foreground": "rgb(var(--color-foreground) / <alpha-value>)",
   "card": "rgb(var(--color-card) / <alpha-value>)",
+  "card-plain": "rgb(var(--color-card-plain) / <alpha-value>)",
   "card-foreground": "rgb(var(--color-card-foreground) / <alpha-value>)",
   "modal": "rgb(var(--color-modal) / <alpha-value>)",
   "sidebar": "rgb(var(--color-sidebar) / <alpha-value>)",

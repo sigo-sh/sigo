@@ -123,6 +123,7 @@ export type ColorTokenName =
   | "grouped-background"
   | "foreground"
   | "card"
+  | "card-plain"
   | "card-foreground"
   | "popover"
   | "popover-foreground"
@@ -236,6 +237,15 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     usage:
       "Raised panels and grouped sections (web --surface, iOS card, Android surface-container).",
     values: family("card"),
+  },
+  "card-plain": {
+    usage:
+      "Card on a plain (non-grouped) mobile page, e.g. the iOS Inbox handoff card (iOS secondarySystemBackground). Android falls back to card.",
+    values: modes(
+      [NOT_ON_WEB, NOT_ON_WEB],
+      [IOS.dark.card, IOS.light.groupedBackground],
+      [ref("card"), ref("card")],
+    ),
   },
   "card-foreground": {
     usage: "Text on card.",
