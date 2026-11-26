@@ -81,6 +81,7 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
         group: "attention",
         state: "blocked",
         title: "t1",
+        agent: null,
         kind: null,
         message: null,
         progress: null,
