@@ -235,6 +235,10 @@ async function start() {
     onLeaseChange: ({ coreId, address }, held) =>
       companion.setComputerControl({ coreId, address, held }),
   });
+  // 反方向：设备经 Companion 接管时，工作台收回自己的操作权，控制胶囊写出设备名。
+  companion.followDeviceControl(({ coreId, address, holder }) =>
+    terminalControl.setDeviceControl({ coreId, address }, holder),
+  );
   // 侧栏 Inbox：工作台直连本机 core，用与 Companion 同一份 Agent 投影（每 5 s 重新解析 core 来源）。
   const agents = new AgentProjection(coreSessions, environmentId);
   const projecting = new AbortController();

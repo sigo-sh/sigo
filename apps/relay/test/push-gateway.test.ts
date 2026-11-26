@@ -156,6 +156,7 @@ function blocked(environmentId: string): InboxEntry {
     group: "attention",
     state: "blocked",
     title: SECRET_TITLE,
+    agent: null,
     kind: "question",
     message: SECRET_QUESTION,
     progress: null,

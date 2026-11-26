@@ -1,4 +1,5 @@
 import type {
+  ControlHolder,
   TerminalControlEvent,
   TerminalGrid,
   TerminalReference,
@@ -6,12 +7,13 @@ import type {
 import { terminalHref } from "@sigo/terminals/contract";
 import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { readAppearance, resolvedTheme, useAppearance, useResolvedTheme } from "./appearance.ts";
 import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
+import { ControlPill, PaneGrid, type PaneConnection } from "./pane-chrome.tsx";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
 import {
   currentTerminalPalette,
@@ -19,7 +21,7 @@ import {
   terminalFontFamily,
   terminalLook,
 } from "./terminal-appearance.ts";
-import { Alert, AlertDescription, Button, Separator } from "./ui/index.ts";
+import { Alert, AlertDescription, Separator } from "./ui/index.ts";
 import {
   canWrite,
   dataCommand,
@@ -78,7 +80,13 @@ function terminalEmulator() {
   return ghostty;
 }
 
-type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
+type ViewStatus = PaneConnection;
+
+/** 交给窗格标题栏的两项：core 实际的行列（还没收到尺寸时没有）和控制胶囊。 */
+export interface TerminalChrome {
+  grid: ReactNode;
+  control: ReactNode;
+}
 interface ViewerConnection extends ViewerCommands {
   terminal?: Terminal;
   /** 终端创建时的调色板；配色变了且没在操作时重连，按新配色重画。 */
@@ -104,6 +112,7 @@ export function TerminalObserver({
   onConnectionEnd,
   viewportKey,
   paneFontSize,
+  frame,
 }: {
   reference: TerminalReference;
   title: string;
@@ -114,6 +123,8 @@ export function TerminalObserver({
   viewportKey?: string;
   /** 窗格自己的字号（窗格菜单里调）；没有时跟随外观偏好。 */
   paneFontSize?: number | undefined;
+  /** 布局窗格把尺寸和控制胶囊放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
+  frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
 }) {
   const { environmentId, coreId, address } = reference;
   const headingId = useId();
@@ -128,6 +139,9 @@ export function TerminalObserver({
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
   const [owner, setOwner] = useState<TerminalControlEvent["owner"]>("none");
+  const [holder, setHolder] = useState<ControlHolder>();
+  // core 实际的行列：来自终端流的 resize 事件，不按本地画布推算。
+  const [grid, setGrid] = useState<TerminalGrid>();
   const [writable, setWritable] = useState(false);
   const [taking, setTaking] = useState(false);
   const [operationError, setOperationError] = useState("");
@@ -141,6 +155,7 @@ export function TerminalObserver({
       if (viewer.terminal.element) viewer.terminal.element.contentEditable = String(writable);
     }
     setOwner(viewer.control?.owner ?? "none");
+    setHolder(viewer.control?.holder);
     setWritable(writable);
   }
 
@@ -261,6 +276,7 @@ export function TerminalObserver({
           updateControl(viewer);
           scheduleResize();
         } else if (event.kind === "resize") {
+          setGrid({ cols: event.cols, rows: event.rows });
           if (terminal) {
             terminal.resize(event.cols, event.rows);
           } else {
@@ -389,7 +405,22 @@ export function TerminalObserver({
     applyFont();
   }, [fontSize, fontFamily]);
 
-  return (
+  const chrome: TerminalChrome = {
+    grid: grid && <PaneGrid grid={grid} />,
+    control: (
+      <ControlPill
+        connection={status}
+        writable={writable}
+        owner={owner}
+        holder={holder}
+        taking={taking}
+        onTake={() => void takeControl()}
+        onRetry={retry}
+      />
+    ),
+  };
+
+  const view = (
     <section
       className="terminal-view"
       {...(viewportKey ? { "aria-label": title } : { "aria-labelledby": headingId })}
@@ -417,37 +448,12 @@ export function TerminalObserver({
           </div>
         </>
       )}
-      {/* 控制状态与接管：G3（SIGO-104）换成窗格标题栏里的控制胶囊。 */}
-      <div className="terminal-control">
-        <p role="status">
-          {status === "connecting"
-            ? "Opening read-only view…"
-            : writable
-              ? "You have control"
-              : owner === "other"
-                ? desktopWorkbench
-                  ? "Another pane has control"
-                  : "Another device has control"
-                : "Read only"}
-        </p>
-        {status === "viewing" && (
-          <Button
-            type="button"
-            variant="primary"
-            size="small"
-            onClick={() => void takeControl()}
-            disabled={writable || taking}
-            loading={taking}
-          >
-            {taking ? "Taking control…" : "Take control"}
-          </Button>
-        )}
-        {(status === "closed" || status === "error") && (
-          <Button type="button" variant="secondary" size="small" onClick={retry}>
-            重新连接终端
-          </Button>
-        )}
-      </div>
+      {!frame && (
+        <div className="terminal-control">
+          {chrome.control}
+          {chrome.grid}
+        </div>
+      )}
       {status === "unavailable" && (
         <Alert variant="destructive">
           <AlertDescription>终端链接已失效。</AlertDescription>
@@ -521,4 +527,5 @@ export function TerminalObserver({
       </div>
     </section>
   );
+  return frame ? frame(chrome, view) : view;
 }

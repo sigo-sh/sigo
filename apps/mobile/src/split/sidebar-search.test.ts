@@ -10,6 +10,7 @@ function entry(address: string, title: string, cwd: string | null): InboxEntry {
     group: "attention",
     state: "blocked",
     title,
+    agent: null,
     kind: null,
     message: null,
     progress: null,

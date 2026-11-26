@@ -14,10 +14,12 @@ import { useEffect, useState } from "react";
 import { useAppearance } from "./appearance.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
+import { waitingEntries } from "./pane-status.ts";
 import { environmentHref } from "./relay-route.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "./ui/index.ts";
+import { useNow } from "./use-now.ts";
 import { navigate } from "./workbench-route.ts";
 
 // Main 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
@@ -33,15 +35,6 @@ function entryKey({ reference }: { reference: TerminalReference }) {
 function openEntry(reference: TerminalReference, entry?: InboxEntry) {
   if (entry && !entry.mark.read) applyMark(entry, "read", () => undefined);
   navigate(environmentHref(terminalHref(reference)));
-}
-
-function useNow() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 function elapsed(since: number | null, now: number) {
@@ -224,9 +217,8 @@ function useNextAttention(
 
 /** Inbox 段标题后的角标：等你处理的条目数（静音的不计）。 */
 export function InboxBadge({ state }: { state: InboxState }) {
-  const { entries } = partitionSnoozed(state.inbox?.entries ?? []);
-  const [attention] = arrangeInbox(entries);
-  const count = attention?.rows.filter(({ entry }) => !entry.mark.muted).length ?? 0;
+  // 窗格的「还有 N 个在等你」用同一口径（pane-status.ts）。
+  const count = waitingEntries(state.inbox?.entries ?? []).length;
   if (count === 0) return null;
   return (
     <span

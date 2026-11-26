@@ -29,6 +29,7 @@ function entry(
     group: GROUP_OF[state]!,
     state,
     title: address,
+    agent: null,
     kind: null,
     message: null,
     progress: null,

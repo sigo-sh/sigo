@@ -35,6 +35,7 @@ function entry(address: string, patch: Partial<InboxEntry> = {}): InboxEntry {
     group: "attention",
     state: "blocked",
     title: address,
+    agent: null,
     kind: "question",
     message: "继续吗？",
     progress: null,

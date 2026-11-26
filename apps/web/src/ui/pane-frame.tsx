@@ -9,13 +9,23 @@ interface PaneFrameProps extends Omit<React.ComponentProps<"section">, "title"> 
   title: React.ReactNode;
   /** 标题栏右侧动作。 */
   actions?: React.ReactNode;
+  /** 内容区下方、不随非焦点暗化的一条（等你回复条）。 */
+  footer?: React.ReactNode;
 }
 
 /**
  * 工作台窗格框（Main 画板）：窗格平铺、无圆角，相邻窗格只隔一条发丝线；34px 标题栏 + 内容区。焦点窗格内描一圈 `pane-focus-ring`、
  * 标题栏铺 `pane-focus-head`；其余窗格内容 `opacity .6`，一眼能看出键盘在哪个窗格。
  */
-function PaneFrame({ focused, title, actions, className, children, ...props }: PaneFrameProps) {
+function PaneFrame({
+  focused,
+  title,
+  actions,
+  footer,
+  className,
+  children,
+  ...props
+}: PaneFrameProps) {
   return (
     // 先展开外来属性：作为右键菜单等触发器（asChild）时，自己的 data-slot 不被覆盖。
     <section
@@ -54,6 +64,7 @@ function PaneFrame({ focused, title, actions, className, children, ...props }: P
       >
         {children}
       </div>
+      {footer}
     </section>
   );
 }

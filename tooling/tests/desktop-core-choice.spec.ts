@@ -105,8 +105,8 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   // Companion 仍是换 core 前的同一个进程。
   const before = coreB.monitor ? await readProbe(coreB.monitor) : undefined;
   await terminalLink(page, "core-b").click();
-  await page.getByRole("button", { name: "Take control" }).click();
-  await expect(page.getByRole("status")).toHaveText("You have control");
+  await page.getByRole("button", { name: "接管", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("本机操作中");
   await page.getByRole("region", { name: "Terminal output" }).press("Enter");
   await page.keyboard.type("a");
   await page.keyboard.press("Enter");

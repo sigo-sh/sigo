@@ -212,10 +212,6 @@ caption {
   flex: 1 1 0;
   min-height: 0;
 }
-.layout-pane .terminal-control {
-  margin: 0;
-  padding: 4px 8px;
-}
 .layout-pane .terminal-view > [role="alert"] {
   margin: 4px 8px;
 }

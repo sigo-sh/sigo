@@ -1,14 +1,16 @@
 import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
-import type { TerminalDirectory } from "@sigo/terminals/contract";
+import type { InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
+import { PaneAttentionBar, PaneHeading } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
+import { paneAttention, paneEntry } from "./pane-status.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
-import { TerminalObserver } from "./terminal-observer.tsx";
+import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { Alert, AlertDescription, Button, PaneFrame } from "./ui/index.ts";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 
@@ -280,6 +282,7 @@ function CoreWorkspace({
                   node={node}
                   reference={{ environmentId, coreId: core.coreId, address: address ?? "" }}
                   entry={core.terminals.find((item) => item.address === address)}
+                  inbox={inbox?.entries ?? []}
                   focused={focused === node.id}
                   expanded={expanded === node.id}
                   onFocus={() => focusPane(node.id)}
@@ -331,6 +334,7 @@ function WorkspacePane({
   node,
   reference,
   entry,
+  inbox,
   focused,
   expanded,
   onFocus,
@@ -343,6 +347,8 @@ function WorkspacePane({
   node: LayoutNode;
   reference: { environmentId: string; coreId: string; address: string };
   entry: Core["terminals"][number] | undefined;
+  /** Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取。 */
+  inbox: readonly InboxEntry[];
   focused: boolean;
   expanded: boolean;
   onFocus: () => void;
@@ -354,36 +360,56 @@ function WorkspacePane({
   const [fontSize, setFontSize] = usePaneFontSize(`${viewportKey}:font`);
   const { address } = reference;
   const live = entry?.state === "live" && !!address;
-  const title = node.title || entry?.name || entry?.title || address || "窗格";
+  const reported = address ? paneEntry(inbox, reference) : undefined;
+  const attention = address ? paneAttention(inbox, reference) : undefined;
+  const title = node.title || reported?.title || entry?.name || entry?.title || address || "窗格";
   const menu = {
     expanded,
     onToggleExpand,
     ...(live && { font: { size: fontSize, onChange: setFontSize } }),
     ...(node.type === "block" && { close: { disabled: closeDisabled, onClose } }),
   };
-  return (
-    <PaneContextMenu {...menu}>
-      <PaneFrame
-        className="layout-pane"
-        focused={focused}
-        title={title}
-        onFocusCapture={onFocus}
-        onPointerDownCapture={onFocus}
-        actions={<PaneMenuButton {...menu} />}
-      >
-        {live ? (
-          <TerminalObserver
-            viewportKey={viewportKey}
-            paneFontSize={fontSize}
-            reference={reference}
-            title={title}
-            onConnectionEnd={refreshTerminals}
-          />
-        ) : (
-          <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>
-        )}
-      </PaneFrame>
-    </PaneContextMenu>
+  // 标题栏依次是状态图标、标题、副标题、列×行、控制胶囊（Main 画板），最右是窗格菜单。
+  function frame(chrome: TerminalChrome | undefined, content: ReactNode) {
+    return (
+      <PaneContextMenu {...menu}>
+        <PaneFrame
+          className="layout-pane"
+          focused={focused}
+          title={
+            <PaneHeading
+              status={reported?.group ?? "idle"}
+              title={title}
+              agent={reported?.agent ?? null}
+            />
+          }
+          onFocusCapture={onFocus}
+          onPointerDownCapture={onFocus}
+          actions={
+            <>
+              {chrome?.grid}
+              {chrome?.control}
+              <PaneMenuButton {...menu} />
+            </>
+          }
+          footer={attention && <PaneAttentionBar {...attention} />}
+        >
+          {content}
+        </PaneFrame>
+      </PaneContextMenu>
+    );
+  }
+  return live ? (
+    <TerminalObserver
+      viewportKey={viewportKey}
+      paneFontSize={fontSize}
+      reference={reference}
+      title={title}
+      onConnectionEnd={refreshTerminals}
+      frame={frame}
+    />
+  ) : (
+    frame(undefined, <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>)
   );
 }
 

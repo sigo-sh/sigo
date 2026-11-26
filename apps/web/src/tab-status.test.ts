@@ -32,6 +32,7 @@ function entry(address: string, group: InboxGroup, coreId = "core-a"): InboxEntr
     group,
     state: null,
     title: address,
+    agent: null,
     kind: null,
     message: null,
     progress: null,

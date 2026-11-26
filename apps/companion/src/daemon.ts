@@ -25,6 +25,7 @@ import {
 } from "@sigo/environment/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
+import type { ControlHolder } from "@sigo/terminals/contract";
 import {
   AgentProjection,
   HandoffTracker,
@@ -61,6 +62,8 @@ export interface CompanionOptions {
   inboxSnoozeMs?: number;
   /** 有新设备接入、扫码兑换或新的批准请求时调用（桌面据此刷新「账号与设备」页）。 */
   onDevicesChange?(): void;
+  /** 某台设备经本 Companion 接管或放下终端时调用（桌面据此让工作台显示设备在操作）。 */
+  onDeviceControl?(target: TerminalTarget, holder: ControlHolder | null): void;
 }
 
 /** 环境本机看到的设备视图：本机持有状态目录即所有者，不需要设备证明。 */
@@ -259,6 +262,10 @@ async function runCompanion(
   // 有设备经本 Companion 打开了接力指向的终端（点了接力卡片或从别处打开）：接力消失。
   const terminalControl = new TerminalControl(coreSessions, environmentId, {
     onObserve: (target) => handoff.opened(target),
+    ...(options.onDeviceControl && {
+      onDeviceControl: (target: TerminalTarget, holder: ControlHolder | null) =>
+        options.onDeviceControl?.(target, holder),
+    }),
   });
   /** 桌面最近一次报告的离开状态；undefined 是没有桌面报告过（命令行宿主），按离开处理。 */
   let desktopAway: boolean | undefined;

@@ -31,6 +31,7 @@ function entry(asked: InboxRequest): InboxEntry {
     group: "attention",
     state: "blocked",
     title: "agent",
+    agent: null,
     kind: "question",
     message: null,
     progress: null,

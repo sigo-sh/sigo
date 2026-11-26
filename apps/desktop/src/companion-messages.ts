@@ -5,7 +5,7 @@ import {
   trustedDeviceSchema,
 } from "@sigo/access/contract";
 import { companionHolderSchema } from "@sigo/environment/contract";
-import { terminalReferenceSchema } from "@sigo/terminals/contract";
+import { controlHolderSchema, terminalReferenceSchema } from "@sigo/terminals/contract";
 import { z } from "zod";
 
 // 主进程与托管 Companion（utility process）之间的消息。两端互为外部输入，都按 schema 收窄。
@@ -59,6 +59,12 @@ export const computerControlSchema = terminalReferenceSchema
   .extend({ held: z.boolean() });
 export type ComputerControl = z.infer<typeof computerControlSchema>;
 
+/** 某台设备经 Companion 接管（holder）或放下（null）的终端：工作台的控制胶囊据此写出设备名。 */
+export const deviceControlSchema = terminalReferenceSchema
+  .pick({ coreId: true, address: true })
+  .extend({ holder: controlHolderSchema.nullable() });
+export type DeviceControl = z.infer<typeof deviceControlSchema>;
+
 const timestampSchema = z.number().int().nonnegative();
 
 /** 工作台最后聚焦的终端（core + 地址；没有为 null）与聚焦起点：接力用。 */
@@ -94,6 +100,7 @@ export type DeviceResult = z.infer<typeof deviceResultSchema>;
 export const companionMessageSchema = z.union([
   z.enum(["ready", "devices-changed"]),
   z.object({ kind: z.literal("already-running"), holder: companionHolderSchema }),
+  deviceControlSchema.extend({ kind: z.literal("device-control") }),
   z.object({
     kind: z.literal("devices"),
     id: z.number().int(),

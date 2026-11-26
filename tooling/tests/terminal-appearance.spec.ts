@@ -58,7 +58,7 @@ async function openProbe(linked: LinkedEnvironment, page: Page, name: string) {
   await linked.signIn(page);
   await page.goto(linked.remoteHref);
   await page.getByRole("link", { name }).click();
-  await expect(page.getByRole("status")).toHaveText("Read only");
+  await expect(page.getByRole("status")).toHaveText("只读");
 }
 
 test("只读改字号不改 PTY 尺寸，接管后改字号按新字宽改尺寸", async ({ page, browser }) => {
@@ -88,13 +88,13 @@ test("只读改字号不改 PTY 尺寸，接管后改字号按新字宽改尺寸
     const before = await width();
     await setAppearance(settings, { terminalFontSize: 18 });
     await expect.poll(width).toBeGreaterThan(before * 1.2);
-    await expect(page.getByRole("status")).toHaveText("Read only");
+    await expect(page.getByRole("status")).toHaveText("只读");
     expect(await grid()).toEqual(readOnlyGrid);
     expect(await resizes()).toEqual([]);
 
     // 接管：尺寸按 18px 的字宽定下，改回 13 后列数变多。
-    await page.getByRole("button", { name: "Take control" }).click();
-    await expect(page.getByRole("status")).toHaveText("You have control");
+    await page.getByRole("button", { name: "接管", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("本机操作中");
     // 接管请求带着按 18px 字宽算出的尺寸；之后的 resize 是改字号触发的。
     const taken = (await tunnel.requests("/api/terminal/control")).at(-1)?.body as
       | { grid: { cols: number; rows: number } }

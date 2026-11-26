@@ -84,7 +84,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
           keys: "72",
         });
     }
-    await expect(retained.getByRole("status")).toHaveText("Read only");
+    await expect(retained.getByRole("status")).toHaveText("只读");
     await expect(retained.getByRole("alert")).toHaveCount(0);
     // AccessSession 按标签页保存：退出这一页不影响同一浏览器另一页的查看。
     await page.getByRole("link", { name: /账号与设备/ }).click();
@@ -192,7 +192,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     expect(forgery.status).toBe(403);
 
     await linkA.click();
-    await expect(page.getByRole("status")).toHaveText("Read only");
+    await expect(page.getByRole("status")).toHaveText("只读");
     await expect.poll(screen).toContain("KEYS[61]");
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[62]");
@@ -278,11 +278,10 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       await device.getByRole("link", { name: "control-probe" }).click();
     }
     await linked.confirmDevices(page, other);
-    for (const device of [page, other])
-      await expect(device.getByRole("status")).toHaveText("Read only");
+    for (const device of [page, other]) await expect(device.getByRole("status")).toHaveText("只读");
     const original = core.monitor ? await readProbe(core.monitor) : undefined;
     const controlPath = "/api/terminal/control";
-    const take = (device: Page) => device.getByRole("button", { name: "Take control" });
+    const take = (device: Page) => device.getByRole("button", { name: "接管", exact: true });
     // 桌面和 Web 没有回复框：接管后直接在终端里输入。
     const typeInTerminal = async (device: Page, text: string) => {
       await device.getByRole("region", { name: "Terminal output" }).press("Enter");
@@ -302,10 +301,10 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     await Promise.all([first.probe.release(), second.probe.release()]);
     const states = async () =>
       (await Promise.all([page, other].map((device) => device.getByRole("status").textContent())))
-        .map((state) => state ?? "")
+        .map((state) => (state?.endsWith("操作中 · 只读") ? "other" : (state ?? "")))
         .toSorted((a, b) => a.localeCompare(b));
-    await expect.poll(states).toEqual(["Another device has control", "You have control"]);
-    const firstWon = (await page.getByRole("status").textContent()) === "You have control";
+    await expect.poll(states).toEqual(["other", "本机操作中"]);
+    const firstWon = (await page.getByRole("status").textContent()) === "本机操作中";
     const winner = firstWon ? page : other;
     const loser = firstWon ? other : page;
 
@@ -322,8 +321,8 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     }
 
     await take(loser).click();
-    await expect(loser.getByRole("status")).toHaveText("You have control");
-    await expect(winner.getByRole("status")).toHaveText("Another device has control");
+    await expect(loser.getByRole("status")).toHaveText("本机操作中");
+    await expect(winner.getByRole("status")).toHaveText(/操作中 · 只读$/);
     // 被接走后，旧回执连同本页的 AccessSession 也不能再发输入或改尺寸。
     const winnerSession = (await pageAccessSession(winner)) ?? null;
     const stale = await Promise.all(
@@ -381,7 +380,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
           grid: [57, 19],
           keys: "410d420d43",
         });
-        await expect(loser.getByRole("status")).toHaveText("You have control");
+        await expect(loser.getByRole("status")).toHaveText("本机操作中");
         console.log("真实接管探针", original, beforeHandoff, after, [cols, rows], direct);
       } finally {
         cli.stdin.end();
@@ -422,11 +421,11 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     await expect.poll(screen).toContain("KEYS[]");
     // 桌面和 Web 没有回复框，只在手机端保留。
     await expect(page.getByRole("textbox", { name: "Reply draft" })).toHaveCount(0);
-    const take = page.getByRole("button", { name: "Take control" });
+    const take = page.getByRole("button", { name: "接管", exact: true });
     const reconnect = page.getByRole("button", { name: "重新连接终端" });
     const output = page.getByRole("region", { name: "Terminal output" });
     await take.click();
-    await expect(page.getByRole("status")).toHaveText("You have control");
+    await expect(page.getByRole("status")).toHaveText("本机操作中");
     await output.press("Enter");
     await expect(output).not.toBeFocused();
     const cdp = await page.context().newCDPSession(page);
@@ -464,7 +463,7 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     await linked.restartCompanion();
     core.update("d");
     await reconnect.click();
-    await expect(page.getByRole("status")).toHaveText("Read only");
+    await expect(page.getByRole("status")).toHaveText("只读");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64]");
     expect(await typed()).toEqual(["你好", "\r"]);
     if (core.monitor) {
@@ -479,7 +478,7 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     expect(await typed()).toEqual(["你好", "\r"]);
 
     await take.click();
-    await expect(page.getByRole("status")).toHaveText("You have control");
+    await expect(page.getByRole("status")).toHaveText("本机操作中");
     await output.press("Enter");
     await page.keyboard.type("x");
     await page.keyboard.press("Control+c");
@@ -496,7 +495,7 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     const session = (await pageAccessSession(page)) ?? null;
     expect((await environmentRequest(linked.target, "/api/logout", {}, session)).status).toBe(200);
     await reconnect.click();
-    await expect(page.getByRole("status")).toHaveText("Read only");
+    await expect(page.getByRole("status")).toHaveText("只读");
   } finally {
     await linked?.dispose();
     try {
@@ -940,8 +939,8 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await page.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(remoteScreen).toContain("KEYS[]");
     expect(grantRequests).toBe(1);
-    await page.getByRole("button", { name: "Take control" }).click();
-    await expect(page.getByText("You have control")).toBeVisible();
+    await page.getByRole("button", { name: "接管", exact: true }).click();
+    await expect(page.getByText("本机操作中")).toBeVisible();
     await page.getByRole("region", { name: "Terminal output" }).press("Enter");
     await page.keyboard.type("a");
     await page.keyboard.press("Enter");
@@ -978,7 +977,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       .toBe(true);
     await page.getByRole("button", { name: "重新连接终端" }).click();
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
-    await expect(page.getByRole("button", { name: "Take control" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "接管", exact: true })).toBeVisible();
     if (core.monitor && offline) expect(await readProbe(core.monitor)).toEqual(offline);
 
     // 中继只见密文：终端字节、AccessSession 都不以明文出现在浏览器与中继之间的帧里。

@@ -42,4 +42,17 @@ describe("PaneFrame", () => {
     expect(content).toHaveClass("opacity-60");
     expect(content).toHaveTextContent("终端内容");
   });
+
+  test("footer 放在内容区之后，不随非焦点暗化", () => {
+    render(
+      <PaneFrame focused={false} title="claude" footer={<div data-testid="footer">等你回复</div>}>
+        终端内容
+      </PaneFrame>,
+    );
+    const { frame, content } = parts();
+    const footer = screen.getByTestId("footer");
+
+    expect(frame?.lastElementChild).toBe(footer);
+    expect(content).not.toContainElement(footer);
+  });
 });

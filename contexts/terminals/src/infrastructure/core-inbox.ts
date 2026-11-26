@@ -21,6 +21,7 @@ export const coreTerminalSchema: z.ZodType<CoreTerminal> = terminalSchema.extend
   status: z
     .object({
       state: z.string(),
+      app: z.string().optional(),
       kind: z.string().nullish(),
       msg: z.string().optional(),
       title: z.string().optional(),
@@ -54,6 +55,7 @@ export interface CoreTerminal {
   reported: boolean;
   status: {
     state: string;
+    app?: string | undefined;
     kind?: string | null | undefined;
     msg?: string | undefined;
     title?: string | undefined;
@@ -99,6 +101,7 @@ function entryOf(reference: TerminalReference, terminal: CoreTerminal): InboxEnt
     group: inboxGroupOf(state),
     state,
     title: status?.title || terminal.name || terminal.title || terminal.address,
+    agent: status?.app?.trim() || null,
     kind: status?.kind ?? null,
     message: status?.msg ?? null,
     progress: status?.progress ?? null,

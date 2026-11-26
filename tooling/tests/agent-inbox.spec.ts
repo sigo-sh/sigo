@@ -39,7 +39,7 @@ def report(fields): print('\x1b]7501;' + fields + '\x1b\\', end='', flush=True)
 for line in sys.stdin:
     command = line.strip()
     if command == 'w': report('state=working:progress=40:title=' + b('整理提交'))
-    elif command == 'b': report('state=blocked:kind=question:msg=' + b('要继续推送吗？'))
+    elif command == 'b': report('state=blocked:app=claude:kind=question:msg=' + b('要继续推送吗？'))
     elif command == 'd': report('state=done')
     elif command == 'i': report('state=idle')
     elif command == 'e': report('state=error')
@@ -58,6 +58,7 @@ interface CoreTerminal {
   reported: boolean;
   status: {
     state: string;
+    app?: string;
     kind?: string | null;
     msg?: string;
     title?: string;
@@ -79,6 +80,7 @@ function expectedEntry(coreId: string, terminal: CoreTerminal) {
     group: status ? GROUPS[status.state] : "idle",
     state: status?.state ?? null,
     title: status?.title || terminal.name || terminal.title || terminal.address,
+    agent: status?.app ?? null,
     kind: status?.kind ?? null,
     message: status?.msg ?? null,
     progress: status?.progress ?? null,
@@ -210,7 +212,13 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
       expect(expected.group).toBe(GROUPS[state]);
       if (state === "working") expect(expected).toMatchObject({ title: "整理提交", progress: 40 });
       if (state === "blocked")
-        expect(expected).toMatchObject({ kind: "question", message: "要继续推送吗？" });
+        expect(expected).toMatchObject({
+          agent: "claude",
+          kind: "question",
+          message: "要继续推送吗？",
+        });
+      // agent 类型随每条上报：这一条没带 app 时条目不显示 agent 名。
+      else expect(expected).toMatchObject({ agent: null });
       expect(follower.state.inbox?.fallback).toBeNull();
       // 未上报的终端始终不进 Inbox。
       expect(entryOf(plain)).toBeUndefined();

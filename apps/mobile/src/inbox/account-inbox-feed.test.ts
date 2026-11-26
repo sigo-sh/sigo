@@ -10,6 +10,7 @@ function entry(environmentId: string, address: string, over: Partial<InboxEntry>
     group: "attention",
     state: "blocked",
     title: `${environmentId}/${address}`,
+    agent: null,
     kind: "question",
     message: "继续吗？",
     progress: null,

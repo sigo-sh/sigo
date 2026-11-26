@@ -8,6 +8,7 @@ import {
   type DeviceAction,
   type DeviceResult,
   type ComputerControl,
+  type DeviceControl,
   type DesktopFocus,
   type DesktopPresence,
   type HostMessage,
@@ -43,6 +44,9 @@ export class CompanionHost {
   /** 接力用的最近一次焦点与离开状态；Companion 重启就绪后按原时间补发，接力结果不变。 */
   #desktopFocus: DesktopFocus | undefined;
   #desktopPresence: DesktopPresence | undefined;
+  /** 设备经 Companion 持有的终端；Companion 退出时这些操作权随之失效。 */
+  readonly #deviceControl = new Map<string, DeviceControl>();
+  #onDeviceControl: ((control: DeviceControl) => void) | undefined;
   readonly #onDevicesChange: () => void;
   readonly #onStateChange: (state: CompanionHostState) => void;
 
@@ -102,7 +106,10 @@ export class CompanionHost {
         if (this.#desktopPresence)
           this.#post({ kind: "desktop-presence", ...this.#desktopPresence });
       } else if (message.data === "devices-changed") this.#onDevicesChange();
-      else if (message.data.kind === "already-running") {
+      else if (message.data.kind === "device-control") {
+        const { kind: _, ...control } = message.data;
+        this.#setDeviceControl(control);
+      } else if (message.data.kind === "already-running") {
         this.#blockedBy = message.data.holder;
         this.#setState({ state: "blocked_by_cli", holder: message.data.holder });
         // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
@@ -111,6 +118,9 @@ export class CompanionHost {
     });
     child.once("exit", (code) => {
       this.#child = undefined;
+      // 经这个 Companion 的接管随它一起结束。
+      for (const control of this.#deviceControl.values())
+        this.#setDeviceControl({ ...control, holder: null });
       // 进行中的设备操作结果未知：按失败交回，由用户在页面上核对后重试。
       for (const settle of this.#requests.values()) settle(undefined);
       if (this.#stopping) return;
@@ -176,6 +186,19 @@ export class CompanionHost {
     if (control.held) this.#computerControl.set(key, control);
     else this.#computerControl.delete(key);
     this.#post({ kind: "computer-control", ...control });
+  }
+
+  /** 交给工作台：设备经 Companion 接管或放下终端时调用；挂上时先补上当前由设备持有的。 */
+  followDeviceControl(listener: (control: DeviceControl) => void): void {
+    this.#onDeviceControl = listener;
+    for (const control of this.#deviceControl.values()) listener(control);
+  }
+
+  #setDeviceControl(control: DeviceControl) {
+    const key = JSON.stringify([control.coreId, control.address]);
+    if (control.holder) this.#deviceControl.set(key, control);
+    else this.#deviceControl.delete(key);
+    this.#onDeviceControl?.(control);
   }
 
   /** 工作台最后聚焦的终端变了：转告 Companion（接力），并记住以便它重启后补发。 */

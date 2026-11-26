@@ -82,6 +82,8 @@ export interface InboxEntry {
   state: AgentState | null;
   /** `status.title`，没有再依次用终端名、终端标题、地址。 */
   title: string;
+  /** `status.app`：上报状态的 agent 类型（claude / codex / opencode），没上报时为 null。 */
+  agent: string | null;
   /** `status.kind`（permission / question / auth，仅 blocked）。 */
   kind: string | null;
   /** `status.msg`：请求的问题文本。 */
@@ -131,6 +133,8 @@ export const inboxEntrySchema: z.ZodType<InboxEntry> = z.object({
   group: z.enum(INBOX_GROUPS),
   state: z.enum(AGENT_STATES).nullable(),
   title: text,
+  // 旧版环境不带这个字段：按没上报处理。
+  agent: text.nullable().default(null),
   kind: text.nullable(),
   message: text.nullable(),
   progress: z.number().int().min(0).max(255).nullable(),

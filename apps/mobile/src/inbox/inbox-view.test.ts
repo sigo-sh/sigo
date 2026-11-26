@@ -18,6 +18,7 @@ function entry(over: Partial<InboxEntry> = {}): InboxEntry {
     group: "attention",
     state: "blocked",
     title: "SIGO-13 收尾",
+    agent: null,
     kind: "permission",
     message: "要继续吗？",
     progress: null,

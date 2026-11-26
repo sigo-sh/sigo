@@ -99,6 +99,7 @@ function entry(address: string, patch: Partial<InboxEntry>): InboxEntry {
     group: "idle",
     state: "idle",
     title: `agent-${address}`,
+    agent: null,
     kind: null,
     message: null,
     progress: null,

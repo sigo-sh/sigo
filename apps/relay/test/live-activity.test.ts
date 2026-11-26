@@ -166,6 +166,7 @@ function entry(
     group: state === "blocked" ? "attention" : state === "working" ? "active" : "done",
     state,
     title: SECRET_TITLE,
+    agent: null,
     kind: state === "blocked" ? "question" : null,
     message: state === "blocked" ? SECRET_QUESTION : null,
     progress: null,

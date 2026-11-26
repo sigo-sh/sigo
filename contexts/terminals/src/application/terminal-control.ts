@@ -54,6 +54,11 @@ export interface TerminalControlOptions {
    * 让经 Companion 查看的设备看到「这台电脑」接管。
    */
   onLeaseChange?: (target: TerminalTarget, held: boolean) => void;
+  /**
+   * 某台设备经本实例接管（含快速回复）或放下某个终端时调用，`holder` 为 null 是没有设备在操作了。
+   * Companion 用它经宿主通道告诉同机桌面工作台，桌面的控制胶囊据此写出设备名。
+   */
+  onDeviceControl?: (target: TerminalTarget, holder: ControlHolder | null) => void;
   /** 有设备经本实例打开某个终端的查看流时调用（Companion 据此清掉指向它的接力）。 */
   onObserve?: (target: TerminalTarget) => void;
 }
@@ -80,6 +85,8 @@ export class TerminalControl {
    * 或某台设备用快速回复接管。之后有人经本实例接管就清掉。
    */
   readonly #remote = new Map<string, ControlHolder>();
+  /** 上次经 onDeviceControl 告知的设备持有者（按终端）；没有设备持有的终端不记。 */
+  readonly #announced = new Map<string, string>();
   /** 每个终端最近一次经 Sigo 的接管或输入：谁、何时、快速回复发了什么。 */
   readonly #records = new Map<string, InboxHandler>();
 
@@ -220,7 +227,7 @@ export class TerminalControl {
     else if (group) {
       group.generation = randomUUID();
       this.#publish(group);
-    }
+    } else this.#announce(key, reference);
     this.#record(key, { holder, at: Date.now(), input });
     return "sent";
   }
@@ -257,6 +264,28 @@ export class TerminalControl {
     this.#publish(group);
   }
 
+  /**
+   * 同机 Companion 告知某台设备接管（`holder`）或放下（null）了某个终端：设备接管时收回本实例的操作权，
+   * 查看者看到这台设备在操作；放下时若仍是设备在持有，回到无人操作。
+   */
+  setDeviceControl(target: TerminalTarget, holder: ControlHolder | null): void {
+    const key = targetKey(target);
+    const current = this.#remote.get(key);
+    if (holder) {
+      if (current && JSON.stringify(current) === JSON.stringify(holder)) return;
+      this.#remote.set(key, holder);
+    } else {
+      if (current?.kind !== "device") return;
+      this.#remote.delete(key);
+    }
+    const group = this.#terminals.get(key);
+    if (!group) return;
+    if (holder && group.lease) return this.#release(group, group.lease);
+    if (group.lease?.active) return;
+    group.generation = randomUUID();
+    this.#publish(group);
+  }
+
   #authorizedObserver(session: string, version: ControlVersion) {
     const observer = this.#observers.get(version.streamId);
     if (observer?.session === session && observer.group.generation === version.generation)
@@ -281,6 +310,20 @@ export class TerminalControl {
       group.held = held;
       this.options.onLeaseChange?.(group.target, held);
     }
+    this.#announce(group.key, group.target);
+  }
+
+  /** 设备持有者变了才告知：经本实例接管生效的设备，或快速回复后留下的设备。 */
+  #announce(key: string, target: TerminalTarget) {
+    if (!this.options.onDeviceControl) return;
+    const lease = this.#terminals.get(key)?.lease;
+    const holder = lease?.active ? lease.holder : this.#remote.get(key);
+    const device = holder?.kind === "device" ? holder : null;
+    const announced = device ? JSON.stringify(device) : undefined;
+    if (this.#announced.get(key) === announced) return;
+    if (announced) this.#announced.set(key, announced);
+    else this.#announced.delete(key);
+    this.options.onDeviceControl({ coreId: target.coreId, address: target.address }, device);
   }
 
   #event(group: TerminalObservers, streamId: string): TerminalControlEvent {

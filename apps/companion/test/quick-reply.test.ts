@@ -262,3 +262,44 @@ test("接管失败时「这台电脑」的持有仍在", async () => {
   expect(viewer.last()).toMatchObject({ owner: "other", holder: COMPUTER });
   viewer.stop();
 });
+
+test("设备持有者变了才告知同机桌面：快速回复送达后是手机，这台电脑接回后放下", async () => {
+  const { context, request } = await start();
+  const announced: unknown[] = [];
+  const control = new TerminalControl(context.coreSessions, "env-1", {
+    onDeviceControl: (target, holder) => announced.push({ target, holder }),
+  });
+  const target = { coreId: "core-1", address: "t7" };
+  // 没有查看流时快速回复也要告知。
+  await expect(
+    control.reply(request.reference, PHONE, { kind: "key", key: "1" }, signal()),
+  ).resolves.toBe("sent");
+  expect(announced).toEqual([{ target, holder: PHONE }]);
+  // 有查看流打开、代次变化都不重复告知同一个持有者。
+  const viewer = watchControl(control, request);
+  await control.reply(request.reference, PHONE, { kind: "key", key: "1" }, signal());
+  expect(announced).toHaveLength(1);
+  // 这台电脑接回：不再有设备在操作。
+  control.setComputerControl(request.reference, true);
+  expect(announced).toEqual([
+    { target, holder: PHONE },
+    { target, holder: null },
+  ]);
+  viewer.stop();
+});
+
+test("桌面一侧收到设备接管：查看者看到设备名；设备放下后回到无人操作，不动这台电脑的持有", async () => {
+  const { control, request } = await start();
+  const viewer = watchControl(control, request);
+  control.setDeviceControl(request.reference, PHONE);
+  expect(viewer.last()).toMatchObject({ owner: "other", holder: PHONE });
+  control.setDeviceControl(request.reference, null);
+  expect(viewer.last()).toMatchObject({ owner: "none" });
+  // 「这台电脑」持有时，设备放下的消息不改它。
+  control.setComputerControl(request.reference, true);
+  const before = viewer.last();
+  control.setDeviceControl(request.reference, null);
+  expect(viewer.last()).toBe(before);
+  expect(before).toMatchObject({ owner: "other", holder: COMPUTER });
+  viewer.stop();
+});

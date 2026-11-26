@@ -29,6 +29,8 @@ const started = await startCompanion({
   port: 0,
   ...(relayOrigin && { relayOrigin }),
   onDevicesChange: () => post("devices-changed"),
+  onDeviceControl: ({ coreId, address }, holder) =>
+    post({ kind: "device-control", coreId, address, holder }),
 });
 // 状态目录已被另一个 Companion 持有（例如命令行的 sigo）：不启动第二个，把持有者告诉主进程，
 // 由 CompanionHost 进入 blocked_by_cli、请本进程停止并低频重试。停止前设备与 ticket 请求按失败应答。
