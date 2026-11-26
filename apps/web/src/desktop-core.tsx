@@ -1,3 +1,4 @@
+import { coreDisplayName } from "@sigo/environment/contract";
 import { useState } from "react";
 
 import type { DesktopCore, DesktopCoreCandidate } from "./desktop-workbench.ts";
@@ -16,16 +17,6 @@ import { useDesktopCore, useSelectCore } from "./use-desktop.ts";
 // 桌面 core 选择：DeskCoreMissing 画板第 1 步（「已连上本机 herdr-core」与「更改」）和
 // DeskStateCoreLost 画板（「连不上本机 core」与「换一个 socket」）。候选来自主进程的本机扫描，
 // 选中后主进程保存选择、通知托管的 Companion 改用新 core（不重启进程），并重新载入工作台。
-
-/** socket 的展示名：`default.sock` 显示为「默认 core」，其余取文件名。 */
-export function coreName(socket: string) {
-  const name =
-    socket
-      .split("/")
-      .at(-1)
-      ?.replace(/\.sock$/, "") || socket;
-  return name === "default" ? "默认 core" : name;
-}
 
 function sourceSockets(core: DesktopCore) {
   return core.current.source.sockets;
@@ -71,11 +62,11 @@ function CorePicker({
               return (
                 <li
                   key={candidate.socket}
-                  aria-label={coreName(candidate.socket)}
+                  aria-label={coreDisplayName(candidate.socket)}
                   className="flex items-center gap-3 rounded-container border border-border bg-sidebar px-3.5 py-3"
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="font-medium">{coreName(candidate.socket)}</span>
+                    <span className="font-medium">{coreDisplayName(candidate.socket)}</span>
                     <span className="truncate font-mono text-body-sm text-muted-foreground">
                       {candidate.socket}
                     </span>
@@ -130,7 +121,7 @@ export function DesktopCoreCard() {
     .map((candidate) =>
       sockets.length === 1
         ? candidateDetail(candidate)
-        : `${coreName(candidate.socket)} ${candidateDetail(candidate)}`,
+        : `${coreDisplayName(candidate.socket)} ${candidateDetail(candidate)}`,
     );
   return (
     <section aria-label="本机 core" className="flex flex-col gap-2.5 text-body">
@@ -138,7 +129,7 @@ export function DesktopCoreCard() {
       <div className="flex items-center gap-3 rounded-container border border-border bg-sidebar px-3.5 py-3">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">
-            {sockets.length === 1 && first ? coreName(first) : `${sockets.length} 个 core`}
+            {sockets.length === 1 && first ? coreDisplayName(first) : `${sockets.length} 个 core`}
           </span>
           <span className="text-body-sm text-muted-foreground">
             {[explicit ? "由 HC_SOCKET 指定" : "", ...terminals].filter(Boolean).join(" · ")}

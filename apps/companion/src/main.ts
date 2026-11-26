@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { homedir, hostname } from "node:os";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 import { Access } from "@sigo/access/server";
@@ -7,6 +7,7 @@ import { formatUserCode } from "@sigo/accounts/contract";
 import { describeCompanionHolder } from "@sigo/environment/contract";
 import {
   checkAccountLink,
+  environmentName,
   loginEnvironment,
   type AccountLinkState,
   type CoreReport,
@@ -108,7 +109,7 @@ if (command === "help" || command === "--help" || command === "-h") {
   const outcome = await loginEnvironment({
     service,
     stateDirectory,
-    name: hostname().slice(0, 64) || "Sigo",
+    name: environmentName(),
     onCode(code) {
       console.log(`在手机或浏览器上打开下面的地址，核对短码 ${formatUserCode(code.user_code)}：`);
       console.log(code.verification_uri_complete);

@@ -114,3 +114,16 @@ export const coreCandidateSchema: z.ZodDiscriminatedUnion<
   z.object({ socket: coreSocketSchema, state: z.literal("unreachable") }),
 ]);
 export type CoreCandidate = z.infer<typeof coreCandidateSchema>;
+
+/**
+ * core 的展示名，取 socket 文件名：`default.sock` 显示为「默认 core」。一台电脑上有多个 core 时
+ * 用它区分同名 Space 和候选；界面不显示 coreId。
+ */
+export function coreDisplayName(socket: string): string {
+  const name =
+    socket
+      .split("/")
+      .at(-1)
+      ?.replace(/\.sock$/, "") || socket;
+  return name === "default" ? "默认 core" : name;
+}

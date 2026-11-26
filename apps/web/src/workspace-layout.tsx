@@ -388,7 +388,7 @@ function containsPane(node: LayoutNode, paneId: string): boolean {
   return findPane(node, paneId) !== undefined;
 }
 
-function paneTerminals(node: LayoutNode): string[] {
+export function paneTerminals(node: LayoutNode): string[] {
   if (node.type === "row" || node.type === "column")
     return (node.children ?? []).flatMap(paneTerminals);
   const terminal = node.type === "block" ? node.content?.terminal : undefined;

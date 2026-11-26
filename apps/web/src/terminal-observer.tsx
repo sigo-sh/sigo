@@ -100,12 +100,15 @@ function preferredGrid(viewport: HTMLElement, terminal: Terminal): TerminalGrid 
 export function TerminalObserver({
   reference,
   title,
+  coreName,
   onConnectionEnd,
   viewportKey,
   paneFontSize,
 }: {
   reference: TerminalReference;
   title: string;
+  /** 终端页标题下的 core 展示名；一台电脑上只有一个 core 时不给。界面不显示 coreId。 */
+  coreName?: string | undefined;
   onConnectionEnd: () => void;
   /** 布局窗格：滚动位置按这个键存在本机；单个终端页没有。 */
   viewportKey?: string;
@@ -405,10 +408,12 @@ export function TerminalObserver({
           )}
           <div className="core flex items-center gap-2">
             <code>{address}</code>
-            <Separator orientation="vertical" className="h-3!" />
-            <span>
-              Core <code>{coreId}</code>
-            </span>
+            {coreName && (
+              <>
+                <Separator orientation="vertical" className="h-3!" />
+                <span>{coreName}</span>
+              </>
+            )}
           </div>
         </>
       )}

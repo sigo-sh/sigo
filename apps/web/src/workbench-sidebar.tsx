@@ -3,14 +3,13 @@ import { useState } from "react";
 
 import { useInbox } from "./inbox-api.ts";
 import { InboxBadge, InboxPanel } from "./inbox-sidebar.tsx";
-import { useLayout } from "./layout-api.ts";
-import { environmentHref } from "./relay-route.ts";
-import { SpaceTile, SplitSidebar } from "./ui/index.ts";
+import { ComputerSpaces } from "./sidebar-spaces.tsx";
+import { SplitSidebar } from "./ui/index.ts";
 import { SidebarCollapseButton, WorkbenchFooter } from "./workbench-chrome.tsx";
-import { navigate, spaceHref } from "./workbench-route.ts";
 
 // Main 画板侧栏：顶行收起按钮、上半 Inbox、下半 Spaces、底栏三个入口。
 // 两段各自折叠和滚动，Spaces 最多占 45%（SplitSidebar）；收起状态由壳层保存。
+// Spaces 按电脑分组（ComputerSpaces），不按 core。
 
 export function WorkbenchSidebar({
   directory,
@@ -60,17 +59,11 @@ export function WorkbenchSidebar({
           slot: "sidebar-spaces",
           title: "Spaces",
           content: directory ? (
-            directory.cores.map(({ coreId }, index) => (
-              <CoreSpaces
-                key={coreId}
-                environmentId={directory.environmentId}
-                coreId={coreId}
-                showCore={directory.cores.length > 1}
-                selected={selectedSpace?.coreId === coreId ? selectedSpace.spaceId : undefined}
-                // 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space。
-                selectsFirst={!current && !selectedSpace && index === 0}
-              />
-            ))
+            <ComputerSpaces
+              directory={directory}
+              selected={selectedSpace}
+              selectsFirst={!current && !selectedSpace}
+            />
           ) : (
             <p className="m-0 px-2 text-body-sm text-text-3">这台电脑上没有可用的 core。</p>
           ),
@@ -78,52 +71,5 @@ export function WorkbenchSidebar({
       />
       <WorkbenchFooter {...chrome} />
     </aside>
-  );
-}
-
-function CoreSpaces({
-  environmentId,
-  coreId,
-  showCore,
-  selected,
-  selectsFirst,
-}: {
-  environmentId: string;
-  coreId: string;
-  showCore: boolean;
-  selected: string | undefined;
-  selectsFirst: boolean;
-}) {
-  const { layout } = useLayout(environmentId, coreId);
-  const spaces = layout.data?.value?.spaces ?? [];
-  const shown =
-    spaces.find(({ id }) => id === selected)?.id ?? (selectsFirst ? spaces[0]?.id : undefined);
-  return (
-    <section aria-label={showCore ? `Core ${coreId}` : "Spaces"} className="flex flex-col gap-px">
-      {showCore && (
-        <div className="flex h-5.5 items-center px-2 text-caption font-medium text-text-3">
-          <code className="truncate">{coreId}</code>
-        </div>
-      )}
-      {layout.data && spaces.length === 0 && (
-        <p className="m-0 px-2 text-body-sm text-text-3">还没有 Space</p>
-      )}
-      {spaces.map(({ id, name }, index) => {
-        const label = name || `Space ${index + 1}`;
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={id === shown}
-            onClick={() => navigate(environmentHref(spaceHref(coreId, id)))}
-            data-slot="space-row"
-            className="flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-foreground hover:bg-hover aria-pressed:bg-selected"
-          >
-            <SpaceTile name={label} />
-            <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-          </button>
-        );
-      })}
-    </section>
   );
 }

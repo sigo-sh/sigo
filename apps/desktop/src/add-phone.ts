@@ -1,11 +1,10 @@
-import { hostname } from "node:os";
-
 import {
   addDeviceCodeSchema,
   addDeviceLink,
   ticketStatusSchema,
   type TicketStatus,
 } from "@sigo/access/contract";
+import { environmentName } from "@sigo/environment/server";
 import { z } from "zod";
 
 import type { DesktopAccount } from "./account.ts";
@@ -62,7 +61,7 @@ export class AddPhone {
       login: login.token,
       account: account.name.slice(0, 64),
       ...(account.provider && { provider: account.provider }),
-      computer: (self?.name || hostname()).slice(0, 64) || "Sigo",
+      computer: (self?.name || environmentName()).slice(0, 64) || "Sigo",
       ...(computers &&
         computers.environments.length > 0 && {
           computers: computers.environments.length,

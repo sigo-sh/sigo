@@ -63,16 +63,16 @@ function OpenTerminal({
   reference: TerminalReference;
   onConnectionEnd: () => void;
 }) {
-  const terminal =
+  const core =
     directory.environmentId === reference.environmentId
-      ? directory.cores
-          .find(({ coreId }) => coreId === reference.coreId)
-          ?.terminals.find(({ address }) => address === reference.address)
+      ? directory.cores.find(({ coreId }) => coreId === reference.coreId)
       : undefined;
+  const terminal = core?.terminals.find(({ address }) => address === reference.address);
   return (
     <TerminalObserver
       reference={reference}
       title={terminal?.name || terminal?.title || reference.address}
+      coreName={directory.cores.length > 1 ? core?.name || undefined : undefined}
       onConnectionEnd={onConnectionEnd}
     />
   );

@@ -4,17 +4,15 @@ import {
   type LayoutIntent,
   type LayoutSnapshot,
 } from "@sigo/layout/contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
 import { api, workbenchProof } from "./environment-api.ts";
 
-export function useLayout(environmentId: string, coreId: string) {
-  const client = useQueryClient();
-  const queryKey = ["layout", environmentId, coreId];
-
-  const layout = useQuery({
-    queryKey,
+/** 一个 core 的布局查询；侧栏按电脑汇总多个 core 时用 useQueries 共用同一份缓存。 */
+export function layoutQuery(environmentId: string, coreId: string) {
+  return queryOptions({
+    queryKey: ["layout", environmentId, coreId],
     retry: false,
     refetchInterval: 3000,
     queryFn: async ({ signal }) => {
@@ -28,6 +26,13 @@ export function useLayout(environmentId: string, coreId: string) {
       return layoutSnapshotSchema.parse(reply);
     },
   });
+}
+
+export function useLayout(environmentId: string, coreId: string) {
+  const client = useQueryClient();
+  const query = layoutQuery(environmentId, coreId);
+  const { queryKey } = query;
+  const layout = useQuery(query);
 
   function publish(snapshot: LayoutSnapshot) {
     client.setQueryData<LayoutSnapshot>(queryKey, (current) =>

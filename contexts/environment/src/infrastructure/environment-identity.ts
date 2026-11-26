@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, statSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -22,4 +23,9 @@ export function loadEnvironmentId(directory: string): string {
   } finally {
     database.close();
   }
+}
+
+/** 这台电脑的名字：主机名。挂账号、添加手机和侧栏电脑分组都用这一个来源。 */
+export function environmentName(): string {
+  return hostname().slice(0, 64) || "Sigo";
 }

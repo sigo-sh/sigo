@@ -11,6 +11,8 @@ import {
   subscribeCore,
 } from "@sigo/hc-rpc";
 
+import { coreDisplayName } from "../contract.ts";
+
 export { CoreInputUnavailable } from "@sigo/hc-rpc";
 export type { CoreSubscriptionMessage };
 
@@ -33,6 +35,8 @@ export interface CoreDocuments {
 /** 一个可达 core 的会话入口：目录快照、文档、只读观察和接管。 */
 export interface CoreSession {
   readonly coreId: string;
+  /** 展示名（socket 文件名），见 `coreDisplayName`。 */
+  readonly name: string;
   readonly directory: unknown;
   documents(signal: AbortSignal): CoreDocuments;
   observe(address: string, signal: AbortSignal): ReturnType<typeof observeCore>;
@@ -84,6 +88,7 @@ export class CoreSessions {
         const { coreId, directory } = await readCoreDirectory(path, signal);
         return {
           coreId,
+          name: coreDisplayName(path),
           directory,
           documents: (signal: AbortSignal) => ({
             async read(name: string) {

@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 
 import { AccountApi, AccountSessionExpired } from "@sigo/accounts/client";
@@ -16,6 +15,7 @@ import {
   type AddDeviceLogin,
 } from "@sigo/accounts/contract";
 import {
+  environmentName,
   linkEnvironmentToAccount,
   loadAccountLink,
   type LinkOutcome,
@@ -316,7 +316,7 @@ export class DesktopAccount {
         service,
         bearer: session.token,
         stateDirectory: this.#options.stateDirectory,
-        name: hostname().slice(0, 64) || "Sigo",
+        name: environmentName(),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       this.#link = {

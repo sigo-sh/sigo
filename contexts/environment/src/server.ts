@@ -1,4 +1,4 @@
-export { loadEnvironmentId } from "./infrastructure/environment-identity.ts";
+export { environmentName, loadEnvironmentId } from "./infrastructure/environment-identity.ts";
 export { CoreInputUnavailable, CoreSessions } from "./infrastructure/core-sessions.ts";
 export type {
   CoreDocuments,
