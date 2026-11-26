@@ -13,5 +13,6 @@ export {
 export {
   verifyCompanionChallenge,
   verifyEnvironmentLinkProof,
+  verifyEnvironmentRequest,
 } from "./infrastructure/link-proof.ts";
 export { readEnvironmentQuota } from "./infrastructure/quota.ts";

@@ -97,7 +97,7 @@ Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影�
 
 > `PresenceSnapshot` 是读模型，不是 context：环境是唯一发布者，云只存密文。字段仅元数据（environmentId、terminalAddress、state、kind、title、turn、reported、updatedAt），**永不含终端字节**。
 
-> 首版由 Companion 运行 Notifications 上下文并保存设备登记与投递记录，Expo 负责转交加密提醒。Inbox 列表、经中继的 Inbox 流和后台提醒都读 Companion 的 Agent 投影（`events.subscribe` 快照加增量，SIGO-71），并套上存在 `notifications.sqlite` 的 Inbox 标记（已读、稍后提醒、静音，SIGO-77；桌面工作台直连时读写同一份文件）；点开时的核验仍直接读一次 core。云端 PresenceSnapshot 仍是目标。Access 先撤销设备信任，Companion 清理登记，并在重启后核对遗留登记。
+> 首版由 Companion 运行 Notifications 上下文并保存设备登记与投递记录，Expo 负责转交加密提醒。SIGO-81 起服务端有 notifications 推送网关：挂着账号的 Companion 把受信设备的 token 同步到网关（撤销即删），密封投递交给网关换上 token 转给 Expo；服务没有网关、没挂账号或显式配置了 Expo 直连时仍直连 Expo（切换期保留一个版本）。Inbox 列表、经中继的 Inbox 流和后台提醒都读 Companion 的 Agent 投影（`events.subscribe` 快照加增量，SIGO-71），并套上存在 `notifications.sqlite` 的 Inbox 标记（已读、稍后提醒、静音，SIGO-77；桌面工作台直连时读写同一份文件）；点开时的核验仍直接读一次 core。云端 PresenceSnapshot 仍是目标。Access 先撤销设备信任，Companion 清理登记，并在重启后核对遗留登记。
 
 > 目标形态（[ADR-0007](./adr/0007-agent-status-inbox.md)）：Inbox 标记、投递去重和请求核对留在环境；推送发送移到服务的 notifications 网关，网关只保存推送 token 并转发密封内容，实时活动由官方网关直连 APNs。自建服务凭官方网关为每个「App 安装 × 环境」签发的推送凭据经官方网关转发。
 

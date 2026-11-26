@@ -19,15 +19,30 @@ import {
   PUSH_PLACEHOLDER,
   PUSH_REQUEST_CATEGORY,
   pushAssociatedData,
+  pushGatewayPath,
   pushRegistrationSchema,
   type PushAlertState,
   type PushContent,
   type PushPlatform,
   type PushRegistration,
+  type SealedPushMessage,
 } from "./contract.ts";
 import type { InboxSource } from "./inbox-marks.ts";
+import { PushGatewayClient, type PushGatewayConfig } from "./push-gateway-client.ts";
 
 export { InboxMarks, SNOOZE_MS, type InboxMarksOptions, type InboxSource } from "./inbox-marks.ts";
+export type { PushGatewayConfig } from "./push-gateway-client.ts";
+
+/**
+ * 推送怎么发出去。切换期两条路并存：有 `gateway` 且挂着的服务有网关时，设备登记同步到网关、
+ * 投递交给网关转发；服务没有网关（旧版）或没挂账号时直连 Expo Push。
+ */
+export interface NotificationsOptions {
+  /** 直连 Expo Push 的地址：只认 https://exp.host 和本机测试地址。 */
+  expoOrigin?: string | undefined;
+  expoAccessToken?: string | undefined;
+  gateway?: PushGatewayConfig | undefined;
+}
 
 /** 推送循环向环境要的两件事：终端是否正被设备在前台查看，以及屏幕末尾几行。 */
 export interface PushContext {
@@ -37,6 +52,12 @@ export interface PushContext {
   tail(reference: TerminalReference, lines: number, signal: AbortSignal): Promise<string[]>;
 }
 
+const gatewayRowSchema = z.object({
+  device: z.string(),
+  service: z.string(),
+  token: z.string(),
+  platform: z.string(),
+});
 const ticketSchema = z.object({
   status: z.enum(["ok", "error"]),
   id: z.string().optional(),
@@ -53,6 +74,7 @@ const receiptRequestSchema = z.object({
   device: z.string(),
   ticket: z.string(),
   token: z.string(),
+  via: z.string(),
 });
 /** 有待查回执时最短的唤醒间隔。 */
 const RECEIPT_MIN_WAIT_MS = 1000;
@@ -227,7 +249,7 @@ export function pushMessage(
   envelope: { registration: string; sealed: string },
   content: Pick<PushContent, "state" | "collapse">,
   badge: number,
-): object {
+): { to: string } & SealedPushMessage {
   // 「已在别处处理」只是安静地替换原通知。
   const tier = ALERT_TIERS[content.state === "handled" ? "done" : content.state];
   const common = {
@@ -264,13 +286,15 @@ export const PUSH_REGISTRATION_CASCADE = {
 export class Notifications {
   readonly #db: DatabaseSync;
   readonly #provider: URL;
-  /** 唤醒推送循环：投影变化、新登记或还有未发完的投递。 */
+  readonly #accessToken: string | undefined;
+  readonly #gateway: PushGatewayClient | undefined;
+  /** 唤醒推送循环：投影变化、新登记、设备撤销或还有未发完的投递。 */
   #wake = new AbortController();
-  private readonly accessToken: string | undefined;
 
-  constructor(directory: string, origin: string | undefined, accessToken?: string) {
-    this.accessToken = accessToken;
-    this.#provider = new URL(origin ?? "https://exp.host");
+  constructor(directory: string, options: NotificationsOptions = {}) {
+    this.#accessToken = options.expoAccessToken;
+    this.#gateway = options.gateway && new PushGatewayClient(options.gateway);
+    this.#provider = new URL(options.expoOrigin ?? "https://exp.host");
     if (
       this.#provider.origin !== "https://exp.host" &&
       !(this.#provider.protocol === "http:" && this.#provider.hostname === "127.0.0.1")
@@ -300,6 +324,14 @@ export class Notifications {
     this.#addColumn("deliveries", "alert", "TEXT NOT NULL DEFAULT 'blocked'");
     // SIGO-80：请求被别处处理后，已送达的通知替换成「已在别处处理」的时间（每条只替换一次）。
     this.#addColumn("deliveries", "replaced_at", "INTEGER");
+    // SIGO-81：投递经哪条路发出（空串为直连 Expo，否则是网关服务的 origin），回执按同一条路查。
+    this.#addColumn("deliveries", "via", "TEXT NOT NULL DEFAULT ''");
+    // 已同步到网关的设备登记（不随设备撤销级联删除：留着才知道要去网关删哪台设备）。
+    this.#db.exec(`
+      CREATE TABLE IF NOT EXISTS gateway_registrations (
+        device TEXT PRIMARY KEY, service TEXT NOT NULL, token TEXT NOT NULL, platform TEXT NOT NULL
+      );
+    `);
   }
 
   /** 列不存在时补上，返回是否新加了列。 */
@@ -334,6 +366,12 @@ export class Notifications {
 
   revoke(device: string): void {
     this.#db.prepare("DELETE FROM registrations WHERE device = ?").run(device);
+    this.#wake.abort();
+  }
+
+  /** 设备信任有变（例如 Access 撤销了设备）：唤醒推送循环，把网关登记同步过去。 */
+  sync(): void {
+    this.#wake.abort();
   }
 
   /** 提醒对应的核对对象：blocked 是请求身份，出错和已完成是终端；核对用 {@link resolveAlert}。 */
@@ -434,8 +472,10 @@ export class Notifications {
     const trusted = new Set(trustedDeviceIds());
     const devices = this.#db.prepare("SELECT device FROM registrations").all();
     for (const { device } of devices) {
-      if (typeof device === "string" && !trusted.has(device)) this.revoke(device);
+      if (typeof device === "string" && !trusted.has(device))
+        this.#db.prepare("DELETE FROM registrations WHERE device = ?").run(device);
     }
+    await this.#syncGateway(trusted, signal);
     if (!devices.some(({ device }) => typeof device === "string" && trusted.has(device)))
       return false;
     await this.#checkReceipts(signal);
@@ -544,10 +584,12 @@ export class Notifications {
         request,
         collapse,
       });
+      // 网关的转发记录按转发 id 去重，撤回与原提醒是两次转发，用新的 id。
       sending.push(
-        this.#post(
-          "send",
+        this.#deliver(
+          recipient,
           pushMessage(recipient, seal(recipient, content), content, badges(recipient.device)),
+          randomUUID(),
           signal,
         ).then(
           () => undefined,
@@ -668,7 +710,7 @@ export class Notifications {
     signal: AbortSignal,
   ) {
     const update = this.#db.prepare(
-      "UPDATE deliveries SET state = ?, ticket = ?, receipt_due = ? WHERE id = ?",
+      "UPDATE deliveries SET state = ?, ticket = ?, receipt_due = ?, via = ? WHERE id = ?",
     );
     try {
       const message = pushMessage(
@@ -677,17 +719,17 @@ export class Notifications {
         content,
         badges(recipient.device),
       );
-      const { data: ticket } = z
-        .object({ data: ticketSchema })
-        .parse(await this.#post("send", message, signal));
-      if (ticket.status === "ok" && ticket.id) update.run("submitted", ticket.id, Date.now(), id);
+      const sent = await this.#deliver(recipient, message, id, signal);
+      const { data: ticket } = z.object({ data: ticketSchema }).parse(sent.body);
+      if (ticket.status === "ok" && ticket.id)
+        update.run("submitted", ticket.id, Date.now(), sent.via, id);
       else {
-        update.run("failed", null, null, id);
+        update.run("failed", null, null, sent.via, id);
         if (ticket.details?.error === "DeviceNotRegistered")
           this.#removeToken(recipient.device, recipient.token);
       }
     } catch {
-      update.run("unknown", null, null, id);
+      update.run("unknown", null, null, "", id);
     }
   }
 
@@ -696,7 +738,7 @@ export class Notifications {
     const deliveries = this.#db
       .prepare(
         `
-      SELECT id, device, ticket, sent_to AS token
+      SELECT id, device, ticket, sent_to AS token, via
       FROM deliveries
       WHERE state = 'submitted' AND sent_at > ? AND receipt_due <= ?
       ORDER BY receipt_due LIMIT 1000
@@ -707,22 +749,155 @@ export class Notifications {
     if (!deliveries.length) return;
     const postpone = this.#db.prepare("UPDATE deliveries SET receipt_due = ? WHERE id = ?");
     for (const { id } of deliveries) postpone.run(now + RECEIPT_RETRY_MS, id);
-    try {
-      const { data } = z
-        .object({ data: z.record(z.string(), ticketSchema) })
-        .parse(
-          await this.#post("getReceipts", { ids: deliveries.map(({ ticket }) => ticket) }, signal),
-        );
-      const update = this.#db.prepare("UPDATE deliveries SET state = ? WHERE id = ?");
-      for (const { id, device, ticket, token } of deliveries) {
-        const receipt = data[ticket];
-        if (!receipt) continue;
-        update.run(receipt.status === "ok" ? "provider_accepted" : "failed", id);
-        if (receipt.details?.error === "DeviceNotRegistered") this.#removeToken(device, token);
+    // 回执按投递发出的那条路查：直连的问 Expo，经网关的问同一个网关；换了服务就查不到，到期作罢。
+    const routes = new Map<string, typeof deliveries>();
+    for (const delivery of deliveries)
+      routes.set(delivery.via, [...(routes.get(delivery.via) ?? []), delivery]);
+    const update = this.#db.prepare("UPDATE deliveries SET state = ? WHERE id = ?");
+    for (const [via, group] of routes) {
+      try {
+        const ids = group.map(({ ticket }) => ticket);
+        const body = via
+          ? await this.#gatewayReceipts(via, ids, signal)
+          : await this.#expo("getReceipts", { ids }, signal);
+        if (body === undefined) continue;
+        const { data } = z.object({ data: z.record(z.string(), ticketSchema) }).parse(body);
+        for (const { id, device, ticket, token } of group) {
+          const receipt = data[ticket];
+          if (!receipt) continue;
+          update.run(receipt.status === "ok" ? "provider_accepted" : "failed", id);
+          if (receipt.details?.error === "DeviceNotRegistered") this.#removeToken(device, token);
+        }
+      } catch {
+        // 回执查询可安全重试。
       }
-    } catch {
-      // 回执查询可安全重试。
     }
+  }
+
+  async #gatewayReceipts(via: string, ids: string[], signal: AbortSignal) {
+    const service = this.#gateway?.service();
+    if (!this.#gateway || service?.origin !== via) return;
+    const reply = await this.#gateway.request(
+      service,
+      "POST",
+      pushGatewayPath(this.#gateway.environmentId, "receipts"),
+      { ids },
+      signal,
+    );
+    if (reply.kind !== "ok") throw new Error("Push gateway receipts failed.");
+    return reply.body;
+  }
+
+  /**
+   * 把设备登记同步到网关：受信、有 token 的设备 PUT 到此刻挂着的服务；撤销了、token 失效了，
+   * 或登记在别的服务上的，到原服务 DELETE。网络失败的留到下一轮重试。
+   */
+  async #syncGateway(trusted: ReadonlySet<string>, signal: AbortSignal) {
+    const gateway = this.#gateway;
+    if (!gateway) return;
+    const service = gateway.service();
+    const desired = new Map(
+      this.#db
+        .prepare(
+          `SELECT device, token, platform FROM registrations
+           WHERE token <> '' AND platform IN ('ios', 'android')`,
+        )
+        .all()
+        .map((row) =>
+          z
+            .object({ device: z.string(), token: z.string(), platform: z.enum(["ios", "android"]) })
+            .parse(row),
+        )
+        .filter(({ device }) => trusted.has(device))
+        .map((row) => [row.device, row] as const),
+    );
+    const synced = this.#db
+      .prepare("SELECT device, service, token, platform FROM gateway_registrations")
+      .all()
+      .map((row) => gatewayRowSchema.parse(row));
+    const forget = this.#db.prepare("DELETE FROM gateway_registrations WHERE device = ?");
+    const current = new Set<string>();
+    for (const row of synced) {
+      const wanted = desired.get(row.device);
+      if (wanted && row.service === service?.origin) {
+        if (wanted.token === row.token && wanted.platform === row.platform) current.add(row.device);
+        continue;
+      }
+      const reply = await gateway
+        .request(
+          new URL(row.service),
+          "DELETE",
+          pushGatewayPath(gateway.environmentId, "registrations", row.device),
+          undefined,
+          signal,
+        )
+        .catch(() => undefined);
+      // 401：环境已不在那个服务的账号上，网关随 EnvironmentLink 删掉了登记。
+      if (reply && (reply.kind !== "error" || reply.status === 401)) forget.run(row.device);
+    }
+    if (!service) return;
+    const remember = this.#db.prepare(`
+      INSERT INTO gateway_registrations (device, service, token, platform) VALUES (?, ?, ?, ?)
+      ON CONFLICT(device) DO UPDATE SET service=excluded.service, token=excluded.token,
+        platform=excluded.platform
+    `);
+    for (const [device, { token, platform }] of desired) {
+      if (current.has(device)) continue;
+      const reply = await gateway
+        .request(
+          service,
+          "PUT",
+          pushGatewayPath(gateway.environmentId, "registrations", device),
+          { token, platform },
+          signal,
+        )
+        .catch(() => undefined);
+      if (reply?.kind === "ok") remember.run(device, service.origin, token, platform);
+      if (reply?.kind === "unsupported") return;
+    }
+  }
+
+  /**
+   * 发一条 Expo Push 消息：网关上有这台设备（同一服务、同一 token）的登记就交给网关，
+   * 否则直连 Expo。返回 Expo 的响应体和实际走的路。
+   */
+  async #deliver(
+    recipient: Recipient,
+    message: { to: string },
+    forwardId: string,
+    signal: AbortSignal,
+  ): Promise<{ body: unknown; via: string }> {
+    const gateway = this.#gateway;
+    const service = gateway?.service();
+    const synced =
+      service &&
+      this.#db
+        .prepare(
+          "SELECT 1 FROM gateway_registrations WHERE device = ? AND service = ? AND token = ?",
+        )
+        .get(recipient.device, service.origin, recipient.token);
+    if (gateway && service && synced) {
+      const { to: _token, ...sealed } = message;
+      const reply = await gateway.request(
+        service,
+        "POST",
+        pushGatewayPath(gateway.environmentId, "send"),
+        { id: forwardId, device: recipient.device, message: sealed },
+        signal,
+      );
+      if (reply.kind === "ok") return { body: reply.body, via: service.origin };
+      if (reply.kind === "error") {
+        // 网关丢了这台设备的登记：下一轮重新同步。
+        if (reply.error === "device_not_registered") {
+          this.#db
+            .prepare("DELETE FROM gateway_registrations WHERE device = ?")
+            .run(recipient.device);
+          this.#wake.abort();
+        }
+        throw new Error("Push gateway request failed.");
+      }
+    }
+    return { body: await this.#expo("send", message, signal), via: "" };
   }
 
   #removeToken(device: string, token: string) {
@@ -732,12 +907,12 @@ export class Notifications {
       .run(device, token);
   }
 
-  async #post(path: string, body: object, signal: AbortSignal): Promise<unknown> {
+  async #expo(path: "send" | "getReceipts", body: object, signal: AbortSignal): Promise<unknown> {
     const response = await fetch(new URL(`/--/api/v2/push/${path}`, this.#provider), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
+        ...(this.#accessToken ? { Authorization: `Bearer ${this.#accessToken}` } : {}),
       },
       body: JSON.stringify(body),
       redirect: "error",

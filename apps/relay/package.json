@@ -15,12 +15,14 @@
   },
   "dependencies": {
     "@sigo/accounts": "workspace:*",
+    "@sigo/notifications": "workspace:*",
     "@sigo/relay": "workspace:*",
     "drizzle-orm": "0.45.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260730.1",
+    "@sigo/terminals": "workspace:*",
     "@sigo/typescript-config": "workspace:*",
     "@types/node": "^24.19.2",
     "better-auth": "1.7.27",

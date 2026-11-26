@@ -316,6 +316,9 @@ importers:
       '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
+      '@sigo/notifications':
+        specifier: workspace:*
+        version: link:../../contexts/notifications
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
@@ -329,6 +332,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 5.20260730.1
         version: 5.20260730.1
+      '@sigo/terminals':
+        specifier: workspace:*
+        version: link:../../contexts/terminals
       '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -580,9 +586,15 @@ importers:
 
   contexts/notifications:
     dependencies:
+      '@sigo/relay':
+        specifier: workspace:*
+        version: link:../relay
       '@sigo/terminals':
         specifier: workspace:*
         version: link:../terminals
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20260730.1)(kysely@0.29.9)
       zod:
         specifier: ^4.3.6
         version: 4.6.7

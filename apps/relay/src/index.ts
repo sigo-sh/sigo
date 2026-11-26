@@ -6,6 +6,7 @@ import {
   type AccountService,
   type RateLimitRule,
 } from "@sigo/accounts/server";
+import { readPushGatewayPath } from "@sigo/notifications/contract";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
   ENVIRONMENT_LINK_STATUS_PATH,
@@ -24,6 +25,7 @@ import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./accoun
 import { handleBootstrapGrant } from "./bootstrap-grant.ts";
 import { openDatabase } from "./database.ts";
 import { ENVIRONMENT_KEY_HEADER, type EnvironmentRelay } from "./environment-relay.ts";
+import { handlePushGatewayRequest } from "./push-gateway.ts";
 import { matchRoute } from "./routes.ts";
 
 export { EnvironmentRelay } from "./environment-relay.ts";
@@ -45,6 +47,8 @@ interface Env {
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
   SIGO_ENVIRONMENT_QUOTA?: string;
+  // 推送网关转给 Expo Push 时用的 access token（Expo 项目开启增强推送安全时需要）。
+  EXPO_ACCESS_TOKEN?: string;
 }
 
 /** 浏览器凭据换成账号 id：只认账号 JWT，用 JWKS 在本地验签（ADR-0002）。 */
@@ -131,6 +135,11 @@ export default {
       if (url.pathname === ENVIRONMENT_LINK_STATUS_PATH)
         return handleEnvironmentLinkStatus(request, db);
     }
+
+    // 推送网关：Companion 用环境私钥签名直接调用，不依赖账号会话。
+    const pushRoute = readPushGatewayPath(url.pathname);
+    if (pushRoute)
+      return handlePushGatewayRequest(request, pushRoute, db, accounts, env.EXPO_ACCESS_TOKEN);
 
     const route = matchRoute(url);
     if (!route) return new Response(null, { status: 404 });

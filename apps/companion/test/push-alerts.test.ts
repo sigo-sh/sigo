@@ -160,7 +160,7 @@ function projection() {
 async function startPush(options: { tail?: string[]; platform?: "ios" | "android" } = {}) {
   const expo = await fakeExpo();
   const directory = mkdtempSync(join(tmpdir(), "sigo-push-"));
-  const notifications = new Notifications(directory, expo.origin);
+  const notifications = new Notifications(directory, { expoOrigin: expo.origin });
   const key = randomBytes(32);
   const registration = randomUUID();
   notifications.register("phone", {
@@ -441,7 +441,7 @@ test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之
     .run("phone", registration, key.toString("base64"), "ExpoPushToken[phone]");
   legacy.close();
   const migratedAt = Date.now();
-  const notifications = new Notifications(directory, expo.origin);
+  const notifications = new Notifications(directory, { expoOrigin: expo.origin });
   const { source, set } = projection();
   const shutdown = new AbortController();
   const running = notifications.run(

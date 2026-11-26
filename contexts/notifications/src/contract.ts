@@ -204,3 +204,119 @@ export const inboxOpenResponseSchema: z.ZodIntersection<
     >;
   }>
 > = inboxResolutionSchema.and(z.object({ delivery: deliverySchema.optional() }));
+
+// ---- 推送网关（服务端 notifications）：Companion 把密封投递交给网关，网关换上 token 转给 Expo Push。----
+// 路径都在 `/v1/push/environments/<环境 id>/` 下，请求由环境私钥签名（relay 的 `environmentRequestMessage`）。
+// 网关只保存推送 token 和转发记录；去重、已读、核对都留在环境。
+
+export const PUSH_GATEWAY_PREFIX = "/v1/push/environments/";
+
+export type PushGatewayRoute =
+  | { environmentId: string; action: "registration"; device: string }
+  | { environmentId: string; action: "send" | "receipts" };
+
+const GATEWAY_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** `PUT` / `DELETE` 某台设备的登记，`POST` send / receipts。 */
+export function pushGatewayPath(
+  environmentId: string,
+  ...rest: ["registrations", string] | ["send"] | ["receipts"]
+): string {
+  return PUSH_GATEWAY_PREFIX + [environmentId, ...rest].map(encodeURIComponent).join("/");
+}
+
+export function readPushGatewayPath(pathname: string): PushGatewayRoute | undefined {
+  if (!pathname.startsWith(PUSH_GATEWAY_PREFIX)) return;
+  const [environmentId, action, device, extra] = pathname
+    .slice(PUSH_GATEWAY_PREFIX.length)
+    .split("/");
+  if (!environmentId || !GATEWAY_ID.test(environmentId) || extra !== undefined) return;
+  if (action === "registrations" && device && GATEWAY_ID.test(device))
+    return { environmentId, action: "registration", device };
+  if ((action === "send" || action === "receipts") && device === undefined)
+    return { environmentId, action };
+}
+
+/** `PUT registrations/<设备>`：只有 token 和平台，密钥留在环境。 */
+export const pushGatewayRegistrationSchema: z.ZodObject<{
+  token: z.ZodString;
+  platform: z.ZodEnum<{ ios: "ios"; android: "android" }>;
+}> = pushRegistrationSchema.pick({ token: true, platform: true }).strict();
+export type PushGatewayRegistration = z.infer<typeof pushGatewayRegistrationSchema>;
+
+/**
+ * 交给网关的 Expo Push 消息（不带 `to`）：只接受环境生成的密封提醒，可见文案只能是占位文案，
+ * 网关因此不会被拿去转发明文。
+ */
+export const sealedPushMessageSchema: z.ZodObject<{
+  ttl: z.ZodNumber;
+  priority: z.ZodEnum<{ high: "high"; normal: "normal" }>;
+  data: typeof pushEnvelopeSchema;
+  title: z.ZodOptional<z.ZodLiteral<"Sigo">>;
+  body: z.ZodOptional<z.ZodLiteral<"有新提醒，打开应用查看。">>;
+  mutableContent: z.ZodOptional<z.ZodLiteral<true>>;
+  interruptionLevel: z.ZodOptional<
+    z.ZodEnum<{ "time-sensitive": "time-sensitive"; active: "active"; passive: "passive" }>
+  >;
+  badge: z.ZodOptional<z.ZodNumber>;
+  categoryId: z.ZodOptional<z.ZodLiteral<"sigo.request">>;
+  collapseId: z.ZodOptional<z.ZodString>;
+}> = z
+  .object({
+    ttl: z
+      .number()
+      .int()
+      .min(0)
+      .max(28 * 24 * 60 * 60),
+    priority: z.enum(["high", "normal"]),
+    data: pushEnvelopeSchema,
+    title: z.literal(PUSH_PLACEHOLDER.title).optional(),
+    body: z.literal(PUSH_PLACEHOLDER.body).optional(),
+    mutableContent: z.literal(true).optional(),
+    interruptionLevel: z.enum(["time-sensitive", "active", "passive"]).optional(),
+    badge: z.number().int().min(0).max(9999).optional(),
+    categoryId: z.literal(PUSH_REQUEST_CATEGORY).optional(),
+    collapseId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/)
+      .optional(),
+  })
+  .strict();
+export type SealedPushMessage = z.infer<typeof sealedPushMessageSchema>;
+
+/** `POST send`：`id` 是这次转发的标识（转发记录的主键，重放即拒绝），`device` 指向网关里的登记。 */
+export const pushGatewaySendSchema: z.ZodObject<{
+  id: z.ZodUUID;
+  device: z.ZodString;
+  message: typeof sealedPushMessageSchema;
+}> = z
+  .object({ id: z.uuid(), device: z.string().regex(GATEWAY_ID), message: sealedPushMessageSchema })
+  .strict();
+export type PushGatewaySend = z.infer<typeof pushGatewaySendSchema>;
+
+/** `POST receipts`：只查本环境经网关转发过的 ticket。 */
+export const pushGatewayReceiptsSchema: z.ZodObject<{
+  ids: z.ZodArray<z.ZodString>;
+}> = z.object({ ids: z.array(z.string().min(1).max(128)).min(1).max(1000) }).strict();
+
+/** 网关自己的错误；路由不存在（旧服务没有网关）时是没有 JSON 体的 404。 */
+export const pushGatewayErrorSchema: z.ZodObject<{
+  error: z.ZodEnum<{
+    invalid_request: "invalid_request";
+    invalid_signature: "invalid_signature";
+    device_not_registered: "device_not_registered";
+    duplicate: "duplicate";
+    provider_unavailable: "provider_unavailable";
+    rate_limited: "rate_limited";
+  }>;
+}> = z.object({
+  error: z.enum([
+    "invalid_request",
+    "invalid_signature",
+    "device_not_registered",
+    "duplicate",
+    "provider_unavailable",
+    "rate_limited",
+  ]),
+});
+export type PushGatewayError = z.infer<typeof pushGatewayErrorSchema>;

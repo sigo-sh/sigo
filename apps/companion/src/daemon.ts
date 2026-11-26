@@ -51,7 +51,10 @@ export interface CompanionOptions {
   port: number;
   /** 显式中继地址；不设时用 `sigo login` 或桌面登录挂上的服务。 */
   relayOrigin?: URL;
-  /** Expo 推送网关配置，原样交给 Notifications。 */
+  /**
+   * 直连 Expo Push 的配置（本地夹具或自带 Expo access token）。设了任一项就只直连 Expo；
+   * 都不设时，挂着账号就经服务的推送网关发，服务没有网关或没挂账号时直连 https://exp.host。
+   */
   pushOrigin?: string;
   pushAccessToken?: string;
   /** 「稍后提醒」的时长，默认 1 小时；验收时缩短以观察到点补推。 */
@@ -139,6 +142,19 @@ export type CompanionStart =
   | { kind: "started"; companion: Companion }
   | { kind: "already_running"; holder: CompanionHolder };
 
+/** 环境私钥签名（ECDSA P-256、SHA-256；WebCrypto 输出即 P1363），base64url。 */
+async function signEnvironmentMessage(
+  signingKey: Awaited<ReturnType<typeof loadRelayIdentity>>["signingKey"],
+  message: string,
+): Promise<string> {
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    signingKey,
+    new TextEncoder().encode(message),
+  );
+  return Buffer.from(signature).toString("base64url");
+}
+
 /** 「账号已解除」提示：云端不再为任何设备签凭据，环境上已信任的设备由用户自己决定去留。 */
 export function unlinkedNotice(service: string, trustedDevices: number): string {
   return [
@@ -200,14 +216,26 @@ async function runCompanion(
         console.log(approvalRequestNotice(request));
         options.onDevicesChange?.();
       },
+      // 推送登记已随撤销删除；让推送循环立刻去网关删掉这台设备的 token。
+      onDeviceRevoked: () => notifications.sync(),
     },
     [PUSH_REGISTRATION_CASCADE],
   );
-  const notifications = new Notifications(
-    stateDirectory,
-    options.pushOrigin,
-    options.pushAccessToken,
-  );
+  const directExpo = options.pushOrigin !== undefined || options.pushAccessToken !== undefined;
+  const notifications = new Notifications(stateDirectory, {
+    expoOrigin: options.pushOrigin,
+    expoAccessToken: options.pushAccessToken,
+    gateway: directExpo
+      ? undefined
+      : {
+          environmentId,
+          service() {
+            const link = loadAccountLink(stateDirectory);
+            return link && !link.unlinkedAt ? new URL(link.service) : undefined;
+          },
+          sign: (message) => signEnvironmentMessage(identity.signingKey, message),
+        },
+  });
   const agents = new AgentProjection(coreSessions, environmentId);
   // 接力：离开时查一次终端名（Agent 用 Inbox 里的标题，与手机 Inbox 行一致），终端已不在就不产生。
   const handoff = new HandoffTracker(environmentId, async (target, signal) => {

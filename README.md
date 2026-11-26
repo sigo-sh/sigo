@@ -246,7 +246,7 @@ pnpm --filter @sigo/mobile android --device
 
 打开电脑上的终端后，从终端页面打开「待处理事项」。列表读取该环境中由 core 报告为 `blocked` 的当前请求。点击条目或系统通知时，App 会再次向环境核实。旧请求分别显示已处理、被替代或原终端失效。有效请求先进入只读终端，可按需接管。core 缺少请求身份时，列表显示提示并提供终端入口。当前 core 没有可核验请求身份并防止重复执行的结构化提交接口，因此所有请求通过终端回复。
 
-启用后台通知需在 Expo 项目中为 Sigo 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。如果 Expo 项目启用了推送访问令牌，在运行 Companion 时设置 `SIGO_EXPO_ACCESS_TOKEN`。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。提醒登记在某台电脑上；点开提醒时 App 经中继连回这台电脑核实请求。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
+启用后台通知需在 Expo 项目中为 Sigo 应用标识配置 APNs 和 FCM。Android 构建还需要设置 `expo.android.googleServicesFile`。将项目 ID 写入 Expo 的 `extra.eas.projectId`，或在打包时设置 `EXPO_PUBLIC_EAS_PROJECT_ID`。挂在账号上的 Companion 经服务的推送网关发提醒：网关只保存推送 token 和转发记录，Expo 项目启用了推送访问令牌时在 Worker 上设置 secret `EXPO_ACCESS_TOKEN`。服务没有网关或 Companion 没挂账号时直连 Expo；设置 `SIGO_EXPO_ACCESS_TOKEN`（或 `SIGO_EXPO_PUSH_ORIGIN`）的 Companion 也只直连 Expo。安装原生构建后，在手机的待处理页面选择「登记加密提醒」并允许通知。提醒登记在某台电脑上；点开提醒时 App 经中继连回这台电脑核实请求。[Expo 推送配置](https://docs.expo.dev/push-notifications/push-notifications-setup/)
 
 Companion 读事件驱动的 Agent 投影推送三档提醒：等你处理用 time-sensitive，出错用 active，已完成用 passive。等你处理按请求身份去重，出错和已完成按「设备 × 终端 × turn × 状态」去重；有受信设备正在前台查看该终端时不推送。同一终端的提醒归到一个 thread，角标等于这台电脑上未读的等你处理数。Expo 只收到占位文案、路由所需的 token、随机登记标识和 AES-256-GCM 密文（不超过 3 KB，超了先截掉末尾几行）。iOS 的 Notification Service Extension（`apps/mobile/plugins/with-notification-service.js` 加入）在显示前解密，换成标题、问题原文和终端末尾几行，锁屏是否显示正文由系统「显示预览」决定；Android 只收 data 消息，App 在显示前解密。解不开时显示「无法解密这条提醒」。Expo 票据表示服务已受理，投递回执表示 APNs 或 FCM 已受理。用户点开后记录已读，core 状态变化决定请求是否已处理。发送结果未知时保留去重记录，当前请求仍可从待处理列表打开。撤销设备授权会一并删除其推送登记和投递记录。
 

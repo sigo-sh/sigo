@@ -91,6 +91,24 @@ export function companionChallengeMessage(environmentId: string, nonce: string):
   return `Sigo relay v1 companion\0${environmentId}\0${nonce}`;
 }
 
+// ---- 环境签名的 HTTP 请求：Companion 不经中继直接调服务（如推送网关）时，用环境私钥签请求。----
+// `Authorization: Sigo-Environment <毫秒时间戳>.<签名>`；签名覆盖方法、路径（含环境 id）、时间戳和请求体摘要，
+// 服务用 EnvironmentLink 登记的公钥验签，时间戳超出窗口即拒绝。
+
+export const ENVIRONMENT_REQUEST_SCHEME = "Sigo-Environment";
+/** 签名时间与服务时间允许的最大偏差。 */
+export const ENVIRONMENT_REQUEST_MAX_SKEW_MS: number = 5 * 60_000;
+
+/** 请求签名内容：ECDSA P-256、SHA-256、P1363。`bodyDigest` 是请求体 SHA-256 的 base64url（空体也算）。 */
+export function environmentRequestMessage(request: {
+  method: string;
+  path: string;
+  timestamp: number;
+  bodyDigest: string;
+}): string {
+  return `Sigo environment request v1\0${request.method}\0${request.path}\0${request.timestamp}\0${request.bodyDigest}`;
+}
+
 /** 账号 JWT（compact JWS）的外形检查；验签由账号服务用 JWKS 完成。 */
 export function isAccountToken(value: unknown): value is string {
   return (

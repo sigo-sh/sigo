@@ -3,3 +3,4 @@
 // 新 context 拥有表时，在它的 `./schema` export 发布，并在这里加一行。
 export * from "@sigo/relay/schema";
 export * from "@sigo/accounts/schema";
+export * from "@sigo/notifications/schema";

@@ -55,6 +55,8 @@ export interface AccessOptions {
   onTicketRedeemed?: () => void;
   /** 「新设备需批准」时新设备发来请求后调用（事务已提交），环境本机据此提示核对码。 */
   onApprovalRequest?: (request: PendingApproval) => void;
+  /** 设备被撤销后调用（事务已提交，推送登记已级联删除），推送据此同步网关登记。 */
+  onDeviceRevoked?: (deviceId: string) => void;
 }
 
 /** 兑换 grant 后：直接受信拿到会话，或进入批准（token 在批准前不可用）。 */
@@ -360,6 +362,7 @@ export class Access {
     for (const [connection, active] of this.#activeConnections) {
       if (active.deviceId === deviceId) connection.abort();
     }
+    if (removed) this.#options?.onDeviceRevoked?.(deviceId);
     return removed;
   }
 
