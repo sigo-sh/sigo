@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
-  existsSync,
+  readdirSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -198,18 +198,8 @@ test("恶意仓库 config 不被执行：fsmonitor、hooks、外部 diff、textc
   const projection = await projector.project([main]);
   expect(projection).toMatchObject({ branch: "main", behind: 0 });
   await new Promise((done) => setTimeout(done, 200));
-  for (const name of [
-    "fsmonitor",
-    "hook",
-    "external-diff",
-    "textconv",
-    "pager",
-    "askpass",
-    "credential",
-    "ssh",
-    "network",
-  ])
-    expect(existsSync(join(sentinels, name)), name).toBe(false);
+  // 任何一项被执行都会留下哨兵文件。
+  expect(readdirSync(sentinels)).toEqual([]);
 
   // 反证陷阱有效：不加固的普通 git 操作会触发这些哨兵。
   const run = (...args: string[]) => {
@@ -224,6 +214,7 @@ test("恶意仓库 config 不被执行：fsmonitor、hooks、外部 diff、textc
   run("diff", "--no-ext-diff", "--textconv");
   run("commit", "-q", "-am", "trigger hooks");
   run("fetch", "origin");
-  for (const name of ["fsmonitor", "hook", "external-diff", "textconv", "network"])
-    expect(existsSync(join(sentinels, name)), name).toBe(true);
+  expect(readdirSync(sentinels)).toEqual(
+    expect.arrayContaining(["fsmonitor", "hook", "external-diff", "textconv", "network"]),
+  );
 });
