@@ -105,8 +105,12 @@ export function useLiveActivitySync(service: URL | undefined): void {
       }),
       module.addListener("onActivityEnded", () => send({ activity: null })),
     ];
-    module.startObserving();
-    startToken(module.pushToStartToken());
+    try {
+      module.observeTokens();
+      startToken(module.pushToStartToken());
+    } catch {
+      // 原生侧出错不影响 App：只是这次拿不到实时活动 token。
+    }
     return () => {
       current = false;
       for (const subscription of subscriptions) subscription.remove();

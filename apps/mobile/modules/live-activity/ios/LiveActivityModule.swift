@@ -67,8 +67,9 @@ public final class LiveActivityModule: Module {
     }
 
     /// 开始观察 token 与实时活动生命周期；重复调用不会重复观察。
-    Function("startObserving") {
-      self.startObserving()
+    /// 不能叫 startObserving：那是 Expo 事件机制保留的名字，addListener 会带着事件名调用它。
+    Function("observeTokens") {
+      self.observeTokens()
     }
 
     OnDestroy {
@@ -76,7 +77,7 @@ public final class LiveActivityModule: Module {
     }
   }
 
-  private func startObserving() {
+  private func observeTokens() {
     guard #available(iOS 17.2, *), !observing else { return }
     observing = true
     tasks.append(

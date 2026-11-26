@@ -17,7 +17,8 @@ interface LiveActivityModule {
   writeDisplayKey(installation: string, key: string): Promise<void>;
   /** 当前 push-to-start token（十六进制），还没有时为 null。 */
   pushToStartToken(): string | null;
-  startObserving(): void;
+  /** 开始观察 token 与实时活动生命周期（不能叫 startObserving：Expo 事件机制保留了它）。 */
+  observeTokens(): void;
   addListener<E extends keyof LiveActivityEvents>(
     event: E,
     listener: LiveActivityEvents[E],
