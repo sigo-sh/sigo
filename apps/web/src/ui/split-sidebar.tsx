@@ -60,7 +60,7 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
       data-slot={section.slot ?? "split-sidebar-section"}
       {...(open === undefined ? { defaultOpen } : { open })}
       {...(onOpenChange && { onOpenChange })}
-      className={cn("flex min-h-0 flex-col gap-2.5 overflow-auto px-2", className)}
+      className={cn("flex min-h-0 flex-col gap-2.5 overflow-hidden px-2", className)}
     >
       <div className="flex h-6.5 flex-none items-center pr-1 pl-2">
         <CollapsibleTrigger className="group/split-trigger flex h-6.5 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-label font-semibold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -69,9 +69,11 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
           {adornment}
         </CollapsibleTrigger>
       </div>
+      {/* 段头固定，只有内容区滚动（Main 画板）。 */}
       <CollapsibleContent
+        data-slot="split-sidebar-scroll"
         {...(keepMounted && { forceMount: true as const })}
-        className="flex flex-col gap-2.5 data-[state=closed]:hidden"
+        className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto data-[state=closed]:hidden"
       >
         {content}
       </CollapsibleContent>
@@ -80,7 +82,7 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
 }
 
 /**
- * 两段侧栏（Main 画板）：上段占满剩余高度，下段停底、最多 45%；两段各自折叠、各自滚动。
+ * 两段侧栏（Main 画板）：上段占满剩余高度，下段停底、最多 45%；两段各自折叠、各自滚动，段头不随内容滚走。
  * web 专用，iPad 侧栏不用本件。
  */
 function SplitSidebar({ top, bottom, className, ...props }: SplitSidebarProps) {

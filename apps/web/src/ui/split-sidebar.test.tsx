@@ -32,11 +32,8 @@ describe("SplitSidebar", () => {
     const spaces = screen.getByRole("button", { name: "Spaces" });
     expect(inbox).toHaveAttribute("aria-expanded", "true");
     expect(spaces).toHaveAttribute("aria-expanded", "true");
-    expect(document.querySelector('[data-slot="bottom"]')).toHaveClass(
-      "max-h-[45%]",
-      "overflow-auto",
-    );
-    expect(document.querySelector('[data-slot="top"]')).toHaveClass("flex-1", "overflow-auto");
+    expect(document.querySelector('[data-slot="bottom"]')).toHaveClass("max-h-[45%]");
+    expect(document.querySelector('[data-slot="top"]')).toHaveClass("flex-1");
 
     await user.click(spaces);
     expect(spaces).toHaveAttribute("aria-expanded", "false");
@@ -51,5 +48,20 @@ describe("SplitSidebar", () => {
     expect(content).toHaveClass("data-[state=closed]:hidden");
     await user.click(inbox);
     expect(content).toHaveAttribute("data-state", "open");
+  });
+
+  test("段头固定：每段只有内容区滚动，滚动容器不含段头按钮", () => {
+    render(<Harness />);
+    for (const [slot, name] of [
+      ["top", /^Inbox/],
+      ["bottom", "Spaces"],
+    ] as const) {
+      const section = document.querySelector(`[data-slot="${slot}"]`);
+      expect(section).toHaveClass("overflow-hidden");
+      expect(section).not.toHaveClass("overflow-auto");
+      const scroll = section?.querySelector('[data-slot="split-sidebar-scroll"]');
+      expect(scroll).toHaveClass("min-h-0", "overflow-auto");
+      expect(scroll?.contains(screen.getByRole("button", { name }))).toBe(false);
+    }
   });
 });
