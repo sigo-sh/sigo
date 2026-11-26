@@ -184,20 +184,20 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     // 未上报的终端不进 Inbox。
     await expect(sidebar.locator(`[data-inbox-entry*='"${plain}"']`)).toHaveCount(0);
 
-    // 四色走 design-tokens：琥珀 warning、蓝 working（只用于进行中）、绿 success、灰 text-3。
+    // 四色走 design-tokens 的 status-* 槽：琥珀、蓝（只用于进行中）、绿、灰。
     for (const [region, group, token] of [
-      [attention, "attention", "warning"],
-      [active, "active", "working"],
-      [done, "done", "success"],
-      [idle, "idle", "text-3"],
+      [attention, "attention", "status-attention"],
+      [active, "active", "status-active"],
+      [done, "done", "status-done"],
+      [idle, "idle", "status-idle"],
     ] as const) {
       const icon = region.locator(`[data-tone=${group}]`).first();
       expect(await style(icon, "color"), group).toBe(await tokenColor(page, token));
     }
     expect(await style(helpers.locator("[data-tone=active]"), "color")).toBe(
-      await tokenColor(page, "working"),
+      await tokenColor(page, "status-active"),
     );
-    expect(await tokenColor(page, "working")).not.toBe(await tokenColor(page, "info"));
+    expect(await tokenColor(page, "status-active")).not.toBe(await tokenColor(page, "accent"));
 
     // 未读标题加粗；打开后变成已读，用次要色。
     const titleOf = (address: string) =>
@@ -408,10 +408,10 @@ test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理
     const active = sidebar.getByRole("region", { name: "进行中" });
     await expect(active.locator("[data-slot=inbox-title]")).toHaveText(["整理提交"]);
     expect(await style(attention.locator("[data-tone=attention]"), "color")).toBe(
-      await tokenColor(page, "warning"),
+      await tokenColor(page, "status-attention"),
     );
     expect(await style(active.locator("[data-tone=active]"), "color")).toBe(
-      await tokenColor(page, "working"),
+      await tokenColor(page, "status-active"),
     );
     expect(await style(attention.locator("[data-slot=inbox-title]"), "fontWeight")).toBe("600");
 

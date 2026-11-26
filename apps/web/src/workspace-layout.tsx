@@ -14,6 +14,7 @@ import {
   Label,
   NativeSelect,
   NativeSelectOption,
+  PaneFrame,
 } from "./ui/index.ts";
 import { navigate, spaceHref } from "./workbench-route.ts";
 
@@ -83,6 +84,8 @@ function CoreLayout({
     spaceId: "",
   });
   const [expandedPane, expand] = useState<string>();
+  // 焦点窗格只是本机视图状态（键盘在哪个窗格），不写进布局。
+  const [focusedPane, focusPane] = useState<string>();
   const [selectedTerminal, chooseTerminal] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
@@ -260,9 +263,19 @@ function CoreLayout({
                 const address = node.type === "block" ? node.content?.terminal : undefined;
                 const entry = core.terminals.find((item) => item.address === address);
                 const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
+                const title = node.title || entry?.name || entry?.title || address || "Pane";
+                const focused =
+                  (focusedPane !== undefined && containsPane(tab.root, focusedPane)
+                    ? focusedPane
+                    : firstPane(tab.root)) === node.id;
                 return (
-                  <div className="layout-pane">
-                    <div className="pane-actions">
+                  <PaneFrame
+                    className="layout-pane"
+                    focused={focused}
+                    title={title}
+                    onFocusCapture={() => focusPane(node.id)}
+                    onPointerDownCapture={() => focusPane(node.id)}
+                    actions={
                       <ButtonGroup>
                         <Button
                           type="button"
@@ -304,7 +317,8 @@ function CoreLayout({
                           </>
                         )}
                       </ButtonGroup>
-                    </div>
+                    }
+                  >
                     {entry?.state === "live" && address ? (
                       <TerminalObserver
                         key={viewportKey}
@@ -324,7 +338,7 @@ function CoreLayout({
                         {address ? `Terminal unavailable (${address})` : "Pane content unavailable"}
                       </p>
                     )}
-                  </div>
+                  </PaneFrame>
                 );
               }}
             />
@@ -333,6 +347,15 @@ function CoreLayout({
       )}
     </>
   );
+}
+
+/** 布局树里第一个窗格（深度优先）：没点过任何窗格时，焦点落在这里。 */
+function firstPane(node: LayoutNode): string {
+  if (node.type === "row" || node.type === "column") {
+    const [child] = node.children ?? [];
+    return child ? firstPane(child) : node.id;
+  }
+  return node.id;
 }
 
 function containsPane(node: LayoutNode, paneId: string): boolean {

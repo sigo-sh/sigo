@@ -5,30 +5,22 @@ import {
   sameTerminalReference,
   terminalHref,
   type InboxEntry,
-  type InboxGroup,
   type InboxMarkAction,
   type InboxSection,
   type TerminalReference,
 } from "@sigo/terminals/contract";
 import { useEffect, useState } from "react";
 
-import { useInbox } from "./inbox-api.ts";
+import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 import { environmentHref } from "./relay-route.ts";
-import { Kbd } from "./ui/index.ts";
+import { Kbd, StatusDot, statusLabel, UnreadTitle } from "./ui/index.ts";
 import { navigate } from "./workbench-route.ts";
 
-// Main 画板的侧栏 Inbox：四色分组（琥珀 / 蓝 / 绿 / 灰，取 design-tokens 的 warning / working /
-// success / text-3），「已完成 N · 空闲 N」默认收成一行，helper 挂在父条目下，未读标题加粗。
+// Main 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
+// 「已完成 N · 空闲 N」默认收成一行，helper 挂在父条目下，未读标题加粗（UnreadTitle）。
 // 已读、稍后提醒、静音来自环境侧的 Inbox 标记（条目的 `mark`），所有受信设备一致；
 // 稍后提醒中的条目收进折叠行，到点后由环境放回未读。
-
-const GROUPS: Record<InboxGroup, { label: string; tone: string }> = {
-  attention: { label: "等你处理", tone: "text-warning" },
-  active: { label: "进行中", tone: "text-working" },
-  done: { label: "已完成", tone: "text-success" },
-  idle: { label: "空闲", tone: "text-text-3" },
-};
 
 /** ⌘J：macOS 用 Command；其他平台用 Ctrl（与浏览器、桌面惯例一致）。 */
 const isApple = /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -65,52 +57,6 @@ function folderName(cwd: string | null) {
   return cwd?.split("/").findLast(Boolean) ?? "";
 }
 
-function StateIcon({ group }: { group: InboxGroup }) {
-  const tone = GROUPS[group].tone;
-  return (
-    <span
-      className={`grid h-[18px] w-4 flex-none place-items-center ${tone}`}
-      data-tone={group}
-      aria-hidden="true"
-    >
-      <svg width="14" height="14" viewBox="0 0 16 16">
-        {group === "attention" && (
-          <>
-            <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <circle cx="8" cy="8" r="2.6" fill="currentColor" />
-          </>
-        )}
-        {group === "active" && (
-          <>
-            <circle cx="8" cy="8" r="6" fill="none" className="stroke-hair" strokeWidth="1.6" />
-            <path
-              d="M8 2a6 6 0 0 1 6 6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </>
-        )}
-        {group === "done" && (
-          <>
-            <circle cx="8" cy="8" r="6.5" fill="currentColor" />
-            <path
-              d="M5.3 8.2l1.8 1.8 3.6-3.8"
-              fill="none"
-              className="stroke-background"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </>
-        )}
-        {group === "idle" && <circle cx="8" cy="8" r="3" fill="currentColor" />}
-      </svg>
-    </span>
-  );
-}
-
 interface RowProps {
   entry: InboxEntry;
   current: TerminalReference | undefined;
@@ -139,15 +85,12 @@ function EntryRow({ entry, current, now, onMark }: RowProps) {
         }}
         className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-[13px] leading-[18px] text-foreground no-underline hover:bg-fill aria-[current=page]:bg-fill-2 ${message ? "py-1.5" : "py-1"}`}
       >
-        <StateIcon group={entry.group} />
+        <StatusDot status={entry.group} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 gap-1.5">
-            <span
-              data-slot="inbox-title"
-              className={`truncate ${unread ? "font-semibold text-foreground" : "font-normal text-muted-foreground"}`}
-            >
+            <UnreadTitle data-slot="inbox-title" unread={unread}>
               {entry.title}
-            </span>
+            </UnreadTitle>
             {entry.mark.muted && <MutedBadge />}
             <span className="max-w-[45%] min-w-0 truncate text-text-3">
               {folderName(entry.cwd)}
@@ -161,7 +104,6 @@ function EntryRow({ entry, current, now, onMark }: RowProps) {
         </span>
         <span className="flex-none text-[11px] leading-[18px] text-text-3">
           {elapsed(entry.since, now)}
-          {unread && <span className="sr-only">未读</span>}
         </span>
       </a>
       <InboxEntryMenu entry={entry} onMark={onMark} />
@@ -186,26 +128,18 @@ function HelperRow({ entry, current, now }: Omit<RowProps, "onMark">) {
       }}
       className="ml-2 flex h-6 items-center gap-2 border-l border-hair pr-2 pl-[15px] text-[12px] text-muted-foreground no-underline hover:bg-fill aria-[current=page]:bg-fill-2"
     >
-      <span
-        className={`size-1.5 flex-none rounded-full bg-current ${GROUPS[entry.group].tone}`}
-        data-tone={entry.group}
-        aria-hidden="true"
-      />
-      <span
-        data-slot="inbox-title"
-        className={`min-w-0 flex-1 truncate ${unread ? "font-semibold text-foreground" : "font-normal"}`}
-      >
+      <StatusDot status={entry.group} variant="dot" />
+      <UnreadTitle data-slot="inbox-title" unread={unread} className="min-w-0 flex-1">
         {entry.title}
-      </span>
+      </UnreadTitle>
       <span className="text-[11px] text-text-3">{elapsed(entry.since, now)}</span>
-      {unread && <span className="sr-only">未读</span>}
     </a>
   );
 }
 
 function GroupList({
   section,
-  label = GROUPS[section.group].label,
+  label = statusLabel(section.group),
   current,
   now,
   onMark,
@@ -277,18 +211,38 @@ function useNextAttention(
   }, [focusKey, current]);
 }
 
+/** Inbox 段标题后的角标：等你处理的条目数（静音的不计）。 */
+export function InboxBadge({ state }: { state: InboxState }) {
+  const { entries } = partitionSnoozed(state.inbox?.entries ?? []);
+  const [attention] = arrangeInbox(entries);
+  const count = attention?.rows.filter(({ entry }) => !entry.mark.muted).length ?? 0;
+  if (count === 0) return null;
+  return (
+    <span
+      aria-label={`${count} 项等你处理`}
+      className="ml-0.5 h-4 min-w-4 rounded-full bg-status-attention px-1 text-center text-[10px] leading-4 font-bold text-background"
+    >
+      {count}
+    </span>
+  );
+}
+
 export function InboxPanel({
+  state,
   current,
   directoryVisible,
+  onReveal,
 }: {
+  state: InboxState;
   /** 当前打开的终端（终端页），用于高亮和 ⌘J 的起点。 */
   current: TerminalReference | undefined;
   /** 主区已经列出全部终端（工作台目录页）时，降级说明不再重复列一遍。 */
   directoryVisible: boolean;
+  /** ⌘J 跳到的条目需要露出来：展开 Inbox 段。 */
+  onReveal: () => void;
 }) {
-  const { inbox, disconnected } = useInbox();
+  const { inbox, disconnected } = state;
   const now = useNow();
-  const [open, setOpen] = useState(true);
   const [foldedOpen, setFoldedOpen] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   function onMark(entry: InboxEntry, action: InboxMarkAction) {
@@ -298,12 +252,10 @@ export function InboxPanel({
   const { entries, snoozed } = partitionSnoozed(inbox?.entries ?? []);
   const sections = arrangeInbox(entries);
   useNextAttention(sections, current, (folded) => {
-    setOpen(true);
+    onReveal();
     if (folded) setFoldedOpen(true);
   });
   const [attention, active, done, idle] = sections;
-  // 静音的终端留在 Inbox 里，但不计入角标。
-  const attentionCount = attention?.rows.filter(({ entry }) => !entry.mark.muted).length ?? 0;
   const folded = [done, idle].filter((section) => section && section.rows.length > 0);
   // 稍后提醒中的条目各自成行（helper 不随父条目收起），放在折叠行最前。
   const later: InboxSection | undefined = snoozed.length
@@ -311,99 +263,70 @@ export function InboxPanel({
     : undefined;
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex h-[26px] flex-none items-center gap-1.5 pr-1 pl-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex h-[26px] flex-1 items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[12px] font-semibold text-muted-foreground"
-        >
-          <Chevron open={open} />
-          Inbox
-          {attentionCount > 0 && (
-            <span
-              aria-label={`${attentionCount} 项等你处理`}
-              className="ml-0.5 h-4 min-w-4 rounded-full bg-warning px-1 text-center text-[10px] leading-4 font-bold text-background"
-            >
-              {attentionCount}
-            </span>
-          )}
-        </button>
-      </div>
-      {open && (
-        <>
-          {disconnected && (
-            <p aria-live="polite" className="m-0 px-2 text-[12px] text-text-3">
-              Inbox 暂时断开，正在重连…
-            </p>
-          )}
-          {markFailed && (
-            <p role="alert" className="m-0 px-2 text-[12px] text-destructive">
-              没能记下标记，请重试。
-            </p>
-          )}
-          {!inbox && !disconnected && (
-            <p aria-live="polite" className="m-0 px-2 text-[12px] text-text-3">
-              正在读取 Inbox…
-            </p>
-          )}
-          {inbox?.fallback && (
-            <Fallback
-              terminals={inbox.fallback}
-              current={current}
-              directoryVisible={directoryVisible}
-            />
-          )}
-          {[attention, active].map(
-            (section) =>
-              section &&
-              section.rows.length > 0 && (
-                <GroupList
-                  key={section.group}
-                  section={section}
-                  current={current}
-                  now={now}
-                  onMark={onMark}
-                />
-              ),
-          )}
-          {(folded.length > 0 || later) && (
-            <button
-              type="button"
-              aria-expanded={foldedOpen}
-              onClick={() => setFoldedOpen(!foldedOpen)}
-              className="flex h-6 items-center gap-1.5 border-0 bg-transparent pr-2 pl-8 text-left text-[12px] text-text-3"
-            >
-              {`已完成 ${done?.rows.length ?? 0} · 空闲 ${idle?.rows.length ?? 0}`}
-              {later && ` · 稍后提醒 ${later.rows.length}`}
-            </button>
-          )}
-          {foldedOpen && later && (
+    <>
+      {disconnected && (
+        <p aria-live="polite" className="m-0 px-2 text-[12px] text-text-3">
+          Inbox 暂时断开，正在重连…
+        </p>
+      )}
+      {markFailed && (
+        <p role="alert" className="m-0 px-2 text-[12px] text-destructive">
+          没能记下标记，请重试。
+        </p>
+      )}
+      {!inbox && !disconnected && (
+        <p aria-live="polite" className="m-0 px-2 text-[12px] text-text-3">
+          正在读取 Inbox…
+        </p>
+      )}
+      {inbox?.fallback && (
+        <Fallback
+          terminals={inbox.fallback}
+          current={current}
+          directoryVisible={directoryVisible}
+        />
+      )}
+      {[attention, active].map(
+        (section) =>
+          section &&
+          section.rows.length > 0 && (
             <GroupList
-              section={later}
-              label="稍后提醒"
+              key={section.group}
+              section={section}
               current={current}
               now={now}
               onMark={onMark}
             />
-          )}
-          {foldedOpen &&
-            folded.map(
-              (section) =>
-                section && (
-                  <GroupList
-                    key={section.group}
-                    section={section}
-                    current={current}
-                    now={now}
-                    onMark={onMark}
-                  />
-                ),
-            )}
-        </>
+          ),
       )}
-    </div>
+      {(folded.length > 0 || later) && (
+        <button
+          type="button"
+          aria-expanded={foldedOpen}
+          onClick={() => setFoldedOpen(!foldedOpen)}
+          className="flex h-6 items-center gap-1.5 border-0 bg-transparent pr-2 pl-8 text-left text-[12px] text-text-3"
+        >
+          {`已完成 ${done?.rows.length ?? 0} · 空闲 ${idle?.rows.length ?? 0}`}
+          {later && ` · 稍后提醒 ${later.rows.length}`}
+        </button>
+      )}
+      {foldedOpen && later && (
+        <GroupList section={later} label="稍后提醒" current={current} now={now} onMark={onMark} />
+      )}
+      {foldedOpen &&
+        folded.map(
+          (section) =>
+            section && (
+              <GroupList
+                key={section.group}
+                section={section}
+                current={current}
+                now={now}
+                onMark={onMark}
+              />
+            ),
+        )}
+    </>
   );
 }
 
@@ -439,24 +362,5 @@ function Fallback({
           </a>
         ))}
     </section>
-  );
-}
-
-export function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg
-      width="10"
-      height="10"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={`flex-none transition-transform ${open ? "" : "-rotate-90"}`}
-    >
-      <path d="M4 6l4 4 4-4" />
-    </svg>
   );
 }

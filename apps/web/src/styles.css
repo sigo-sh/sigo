@@ -153,15 +153,14 @@ caption {
 }
 .workspace-heading,
 .layout-form,
-.layout-picker,
-.pane-actions {
+.layout-picker {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 /* 侧栏占去宽度后两栏窗格变窄：窗格操作按钮换行，不压到相邻窗格上。 */
-.pane-actions [data-slot="button-group"] {
+.layout-pane [data-slot="button-group"] {
   flex-wrap: wrap;
   max-width: 100%;
 }
@@ -201,11 +200,9 @@ caption {
   flex: 1 1 0;
   min-width: 0;
 }
+/* 窗格框（描边、标题栏、焦点态）由 PaneFrame 给出。 */
 .layout-pane {
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-container);
-  background: var(--card);
+  height: 100%;
   overflow-wrap: anywhere;
 }
 .workspace .pane-font {

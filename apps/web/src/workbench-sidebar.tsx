@@ -1,12 +1,14 @@
 import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import { useState } from "react";
 
-import { Chevron, InboxPanel } from "./inbox-sidebar.tsx";
+import { useInbox } from "./inbox-api.ts";
+import { InboxBadge, InboxPanel } from "./inbox-sidebar.tsx";
 import { useLayout } from "./layout-api.ts";
 import { environmentHref } from "./relay-route.ts";
+import { SpaceTile, SplitSidebar } from "./ui/index.ts";
 import { navigate, spaceHref } from "./workbench-route.ts";
 
-// Main 画板侧栏：上半 Inbox、下半 Spaces，两段各自折叠和滚动，Spaces 最多占 45%。
+// Main 画板侧栏：上半 Inbox、下半 Spaces，两段各自折叠和滚动，Spaces 最多占 45%（SplitSidebar）。
 
 export function WorkbenchSidebar({
   directory,
@@ -19,42 +21,45 @@ export function WorkbenchSidebar({
   /** 工作台主区正在显示的 Space；终端页为 undefined。 */
   selectedSpace: { coreId: string; spaceId: string } | undefined;
 }) {
-  const [spacesOpen, setSpacesOpen] = useState(true);
+  const inbox = useInbox();
+  const [inboxOpen, setInboxOpen] = useState(true);
   return (
     <aside className="workbench-sidebar" aria-label="侧栏">
-      <nav aria-label="Inbox 与 Spaces" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div data-slot="sidebar-inbox" className="min-h-0 flex-1 overflow-auto px-2 py-3">
-          <InboxPanel current={current} directoryVisible={!current} />
-        </div>
-        <div
-          data-slot="sidebar-spaces"
-          className="flex max-h-[45%] flex-none flex-col gap-2.5 overflow-auto border-t border-hair px-2 pt-2 pb-2.5"
-        >
-          <div className="flex h-[26px] flex-none items-center gap-1.5 pr-1 pl-2">
-            <button
-              type="button"
-              aria-expanded={spacesOpen}
-              onClick={() => setSpacesOpen(!spacesOpen)}
-              className="flex h-[26px] flex-1 items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[12px] font-semibold text-muted-foreground"
-            >
-              <Chevron open={spacesOpen} />
-              Spaces
-            </button>
-          </div>
-          {spacesOpen &&
-            directory.cores.map(({ coreId }, index) => (
-              <CoreSpaces
-                key={coreId}
-                environmentId={directory.environmentId}
-                coreId={coreId}
-                showCore={directory.cores.length > 1}
-                selected={selectedSpace?.coreId === coreId ? selectedSpace.spaceId : undefined}
-                // 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space。
-                selectsFirst={!current && !selectedSpace && index === 0}
-              />
-            ))}
-        </div>
-      </nav>
+      <SplitSidebar
+        aria-label="Inbox 与 Spaces"
+        top={{
+          slot: "sidebar-inbox",
+          title: "Inbox",
+          adornment: <InboxBadge state={inbox} />,
+          open: inboxOpen,
+          onOpenChange: setInboxOpen,
+          // ⌘J 监听在 Inbox 里，收起时也要在。
+          keepMounted: true,
+          content: (
+            <InboxPanel
+              state={inbox}
+              current={current}
+              directoryVisible={!current}
+              onReveal={() => setInboxOpen(true)}
+            />
+          ),
+        }}
+        bottom={{
+          slot: "sidebar-spaces",
+          title: "Spaces",
+          content: directory.cores.map(({ coreId }, index) => (
+            <CoreSpaces
+              key={coreId}
+              environmentId={directory.environmentId}
+              coreId={coreId}
+              showCore={directory.cores.length > 1}
+              selected={selectedSpace?.coreId === coreId ? selectedSpace.spaceId : undefined}
+              // 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space。
+              selectsFirst={!current && !selectedSpace && index === 0}
+            />
+          )),
+        }}
+      />
     </aside>
   );
 }
@@ -96,12 +101,7 @@ function CoreSpaces({
             onClick={() => navigate(environmentHref(spaceHref(coreId, id)))}
             className="flex h-7 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-[13px] text-foreground hover:bg-fill aria-pressed:bg-fill-2"
           >
-            <span
-              aria-hidden="true"
-              className="grid size-[18px] flex-none place-items-center rounded-xs bg-fill-2 text-[11px] leading-none font-semibold text-muted-foreground"
-            >
-              {label.slice(0, 1).toUpperCase()}
-            </span>
+            <SpaceTile name={label} />
             <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
           </button>
         );
