@@ -12,6 +12,7 @@ import { accountInboxView } from "./inbox/inbox-view.ts";
 import { useAccountInbox } from "./inbox/use-account-inbox.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { SettingsScreen } from "./settings/settings-screen.tsx";
+import { usePushPreferenceSync } from "./settings/use-push-preference-sync.ts";
 import { SidebarSearchResults } from "./split/sidebar-search-results.tsx";
 import { searchSidebar } from "./split/sidebar-search.ts";
 import {
@@ -84,6 +85,7 @@ export function HomeTabs({
 }) {
   const { computers, readAt } = useComputers(service, onExpired);
   const { inboxes, retry } = useAccountInbox(service, computers?.environments, active);
+  usePushPreferenceSync(service, inboxes);
   const attention = accountInboxView(inboxes, { kind: "all" }).attention;
   /** 设置页盖在两个标签上；标签保持挂载，关掉后筛选和展开状态还在。 */
   const [settings, setSettings] = useState(false);

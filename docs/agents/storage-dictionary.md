@@ -87,7 +87,7 @@
 - `state` 取值来自 `contexts/notifications/src/contract.ts` 的 `deliverySchema`。启动时把所有 `pending` 改为 `unknown`，因为上次进程可能没收到 Expo 回执；之后走 `submitted` -> `provider_accepted` / `failed`，或保持 `unknown`。`suppressed` 表示当时有设备在前台查看该终端（`read_at` 同时写入），或这是已完成、设备登记了「只在离开电脑时提醒」而电脑有人在用（`read_at` 不写）；两种都没有推送，之后也不补推。
 - 列迁移：`platform`、`registered_at`、`alert`、`done_only_when_away` 由构造函数按 `PRAGMA table_info` 用 `ALTER TABLE ADD COLUMN` 补齐，旧行分别取 `unknown`、迁移时刻、`blocked`、`1`。`unknown` 平台的登记不推送，手机重新登记后按上报平台恢复；`registered_at` 之前进入的 `error` / `done` 不推送。
 - `read_at` 是用户打开提醒的时间；`handled_at` 由 core 当前 inbox 的核验结果写入，不由客户端推断。
-- `done_only_when_away`：手机每次登记（`/api/push/register`，`pushRegistrationSchema` 的 `doneOnlyWhenAway`，缺省按开）时覆盖；手机在设置页切换时，若系统已允许通知，就为账号下在线的电脑各重新登记一次。「电脑有人在用」取 Companion 内存里桌面最近一次报告的离开状态（`setDesktopPresence`，桌面启动时先报一次在场）；没有桌面报告过（命令行宿主）按离开处理。离开状态不落盘。
+- `done_only_when_away`：手机每次登记（`/api/push/register`，`pushRegistrationSchema` 的 `doneOnlyWhenAway`，缺省按开）时覆盖；手机在设置页切换时把账号下的电脑都记为待同步（`sigo.push-preference-pending`），若系统已允许通知，就为在线的电脑各重新登记一次；离线的电脑之后连上时补登记。「电脑有人在用」取 Companion 内存里桌面最近一次报告的离开状态（`setDesktopPresence`，桌面启动时按 powerMonitor 的实际空闲 / 锁屏状态先报一次）；没有桌面报告过（命令行宿主）按离开处理。离开状态不落盘。
 - `token` 置空表示 Expo 报 `DeviceNotRegistered` 后停止向该设备发新提醒，但保留历史回执。
 - 保留策略：撤销设备删除 `registrations` 并级联删除 `deliveries`（Access 以 `notifications` 别名 ATTACH 本文件，在撤销会话与设备的同一事务里删除，见 `PUSH_REGISTRATION_CASCADE`；改表名或主键列时同步它）；除此之外没有定期清理。`PUSH_TTL_SECONDS` 只限制查询与回执窗口，不删除行。
 - `inbox_marks`：`kind` 取 `read` / `snooze` / `mute`。已读与稍后提醒记条目身份 `created_at`（终端 `created_ms`）、`turn`、`state`、`since`（`status_ms`），与条目当前身份一致才算，所以新 turn、换状态自动变回未读；静音只记 `created_at`，同一地址上的新终端不受影响。`until` 是稍后提醒的到点时间，由环境按自己的时钟算（`SNOOZE_MS`，1 小时）；`fired = 1` 表示到点时请求仍有效，已清掉同身份的已读并等推送补推一次。写入方：`/api/inbox/mark`（Companion 核对设备证明后、桌面工作台直连时由主进程）`InboxMarks.mark`；点开提醒核对为 `current` 时记已读。删除方：`unmute`；`InboxMarks.settle`（Companion 的 `marks.run`）在到点时请求已变就删稍后提醒、补推后条目又变就删、core 在而终端已结束（`resolve` 为 `terminal_unavailable`）就删该终端全部标记。core 断开时不删。不含终端字节或问题文本。
@@ -177,6 +177,7 @@ Cookie（跨会话保留）：
 - `sigo.service` -> 用户在登录页选的自定义服务 origin（`account/service-choice.ts`）。切回官方时删除；读回值按 `readRelayOrigin` 校验，不合法时回到官方服务。不是秘密。
 - `sigo.confirm-takeover` -> 设置页「接管前确认」，`1` 开 / `0` 关；没有或读到别的值按关（输入即接管）。`settings/preferences.ts`，平台默认 `keychainAccessible`。不是秘密，没有删除路径（随卸载清除）。
 - `sigo.push-done-only-when-away` -> 设置页「完成 · 只在离开电脑时提醒」，`1` 开 / `0` 关；没有或读到别的值按开。下次推送登记时带给电脑（权威值在各电脑的 `notifications.sqlite`）。同上。
+- `sigo.push-preference-pending` -> 改「只在离开电脑时提醒」后还没同步到的电脑，JSON `{<服务 origin>: [环境 id…]}`（`settings/push-preference-sync.ts`）。改开关时整服务覆盖为账号下全部电脑，补登记成功的电脑随即删掉；损坏时按空处理。平台默认 `keychainAccessible`，不是秘密，没有删除路径（随卸载清除）。
 - `<前缀>_cookie`、`<前缀>_session_data` -> expoClient 保存的账号会话 cookie 与缓存（`account/account-client.ts`）。前缀按服务分开（`account/service-storage.ts`）：官方服务 `sigo`，其他服务 `sigo_<scheme>_<host>[_<port>]`。是凭据；退出登录时 expoClient 清掉。
 
 ## 移动端设备钥

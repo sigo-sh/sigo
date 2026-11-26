@@ -22,6 +22,7 @@ import {
 } from "../ui/index.ts";
 import { openNotificationSettings, useNotificationStatus } from "./notification-status.ts";
 import { setPreference, usePreferences } from "./preferences.ts";
+import { flushPreferencePending, markPreferencePending } from "./push-preference-sync.ts";
 
 // 设置页（IOSSettings 画板）：账号、电脑、通知、输入四组。iOS 右上「完成」加大标题，Android 用 M3
 // top app bar 带返回。与画板的偏差（局域网直连、按键栏自定义、听写、锁屏摘要开关、图标底色）见设计稿 README。
@@ -115,9 +116,14 @@ export function SettingsScreen({
     setSyncing(controller);
     setSyncFailed(false);
     const online = inboxes.filter(({ connected }) => connected).map(({ computer }) => computer.id);
+    const all = (computers ?? inboxes.map(({ computer }) => computer)).map(({ id }) => id);
     try {
       await setPreference("doneOnlyWhenAway", on);
-      await syncPushPreference(service, online, controller.signal);
+      // 先把账号下每台电脑记成待同步，再补登记在线的；离线的等连上时由 usePushPreferenceSync 补。
+      await markPreferencePending(service, all);
+      await flushPreferencePending(service, online, controller.signal, (ids, signal) =>
+        syncPushPreference(service, ids, signal),
+      );
     } catch {
       if (!controller.signal.aborted) setSyncFailed(true);
     } finally {

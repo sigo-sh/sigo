@@ -132,16 +132,16 @@ export async function registerPushAll(
 }
 
 /**
- * 推送偏好改了：系统已允许通知时，为账号下在线的电脑各重新登记一次（偏好随登记存在电脑上）。
- * 还没允许通知时不弹系统授权，只留本机偏好，等用户登记提醒时一并带上。
+ * 推送偏好改了：系统已允许通知时，为这些电脑各重新登记一次（偏好随登记存在电脑上），返回 true。
+ * 还没允许通知时不弹系统授权，只留本机偏好，等用户登记提醒时一并带上，返回 false。
  */
 export async function syncPushPreference(
   service: URL,
   environmentIds: readonly string[],
   signal: AbortSignal,
-): Promise<void> {
-  if (!(await getPermissionsAsync()).granted) return;
-  await registerPushAll(service, environmentIds, signal);
+): Promise<boolean> {
+  if (!(await getPermissionsAsync()).granted) return false;
+  return registerPushAll(service, environmentIds, signal);
 }
 
 async function decryptPush(data: unknown) {
