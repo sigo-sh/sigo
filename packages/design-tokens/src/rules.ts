@@ -101,6 +101,7 @@ export const WEB_LAYOUT = {
   "row-dense": 28,
   row: 36,
   "row-comfy": 44,
+  "qr-code": 212,
 } as const;
 
 export const WEB_LAYOUT_USAGE: Readonly<Record<keyof typeof WEB_LAYOUT, string>> = {
@@ -113,6 +114,7 @@ export const WEB_LAYOUT_USAGE: Readonly<Record<keyof typeof WEB_LAYOUT, string>>
   "row-dense": "Minimum height of table and order-book rows.",
   row: "Minimum height of list and menu rows.",
   "row-comfy": "Minimum height of settings rows with a description.",
+  "qr-code": "Side of the add-phone QR code tile and its status placeholders (DeskAddPhone).",
 } as const satisfies Readonly<Record<keyof typeof WEB_LAYOUT, string>>;
 
 /**

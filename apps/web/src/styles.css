@@ -1,4 +1,5 @@
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
 @import "tailwindcss";
 @import "@sigo/design-tokens/theme.css";
 @import "tw-animate-css";
@@ -123,7 +124,7 @@ caption {
   max-height: min(70vh, 760px);
   overflow: auto;
   overscroll-behavior: contain;
-  background: #101317;
+  background: var(--terminal-background);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
 }
@@ -184,10 +185,10 @@ caption {
   border-color: var(--ring);
   color: var(--ring);
 }
+/* Main 画板：窗格平铺无间隙，分隔线由 PaneFrame 的发丝描边给出。 */
 .layout-branch {
   display: flex;
   align-items: stretch;
-  gap: 10px;
 }
 .layout-branch[hidden] {
   display: none;
