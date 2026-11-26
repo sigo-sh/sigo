@@ -6,7 +6,11 @@ import {
   type AccountService,
   type RateLimitRule,
 } from "@sigo/accounts/server";
-import { readPushGatewayPath } from "@sigo/notifications/contract";
+import {
+  readLiveActivityInstallationPath,
+  readPushGatewayPath,
+} from "@sigo/notifications/contract";
+import { forgetLiveActivityAccount, sweepLiveActivities } from "@sigo/notifications/gateway";
 import {
   ACCOUNT_ENVIRONMENTS_PATH,
   ENVIRONMENT_LINK_STATUS_PATH,
@@ -25,12 +29,17 @@ import { handleAccountEnvironments, handleEnvironmentLinkStatus } from "./accoun
 import { handleBootstrapGrant } from "./bootstrap-grant.ts";
 import { openDatabase } from "./database.ts";
 import { ENVIRONMENT_KEY_HEADER, type EnvironmentRelay } from "./environment-relay.ts";
+import {
+  handleLiveActivityInstallationRequest,
+  readApns,
+  type ApnsBindings,
+} from "./live-activity.ts";
 import { handlePushGatewayRequest } from "./push-gateway.ts";
 import { matchRoute } from "./routes.ts";
 
 export { EnvironmentRelay } from "./environment-relay.ts";
 
-interface Env {
+interface Env extends ApnsBindings {
   ENVIRONMENT_RELAY: DurableObjectNamespace<EnvironmentRelay>;
   DB: D1Database;
   SIGO_WEB_ORIGIN: string;
@@ -107,7 +116,10 @@ export default {
     const db = openDatabase(env.DB);
     const accounts = accountConfig
       ? createAccountService(db, accountConfig, {
-          beforeDeleteAccount: (accountId) => unlinkAccountEnvironments(db, accountId),
+          beforeDeleteAccount: async (accountId) => {
+            await forgetLiveActivityAccount(db, accountId);
+            await unlinkAccountEnvironments(db, accountId);
+          },
         })
       : undefined;
     if (accountConfig && accounts) {
@@ -134,12 +146,28 @@ export default {
         );
       if (url.pathname === ENVIRONMENT_LINK_STATUS_PATH)
         return handleEnvironmentLinkStatus(request, db);
+      const installation = readLiveActivityInstallationPath(url.pathname);
+      if (installation)
+        return (
+          (await rateLimited(request, accounts, cors, ENVIRONMENTS_RATE_LIMIT)) ??
+          handleLiveActivityInstallationRequest(request, installation, accounts, {
+            db,
+            apns: readApns(env),
+          })
+        );
     }
 
     // 推送网关：Companion 用环境私钥签名直接调用，不依赖账号会话。
     const pushRoute = readPushGatewayPath(url.pathname);
     if (pushRoute)
-      return handlePushGatewayRequest(request, pushRoute, db, accounts, env.EXPO_ACCESS_TOKEN);
+      return handlePushGatewayRequest(
+        request,
+        pushRoute,
+        db,
+        accounts,
+        env.EXPO_ACCESS_TOKEN,
+        readApns(env),
+      );
 
     const route = matchRoute(url);
     if (!route) return new Response(null, { status: 404 });
@@ -174,5 +202,10 @@ export default {
     const headers = new Headers(request.headers);
     headers.set(ENVIRONMENT_KEY_HEADER, link.publicKey);
     return relay.fetch(new Request(request, { headers }));
+  },
+
+  /** 定时清扫实时活动：归零 30 分钟结束、8 小时到期、过期上报都不会自己产生请求。 */
+  async scheduled(_controller, env, context) {
+    context.waitUntil(sweepLiveActivities({ db: openDatabase(env.DB), apns: readApns(env) }));
   },
 } satisfies ExportedHandler<Env>;

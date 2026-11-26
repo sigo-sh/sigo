@@ -29,6 +29,13 @@
       "when": 1795686564926,
       "tag": "0003_push_gateway",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795689060835,
+      "tag": "0004_live_activity",
+      "breakpoints": true
     }
   ]
 }

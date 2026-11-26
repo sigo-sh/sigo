@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import {
+  compareInboxEntries,
   inboxRequestSchema,
   terminalReferenceSchema,
   type InboxEntry,
@@ -15,6 +16,9 @@ import { z } from "zod";
 
 import {
   deliverySchema,
+  liveActivityAssociatedData,
+  MAX_LIVE_ACTIVITY_INSTALLATIONS,
+  MAX_SEALED_FRONT_LENGTH,
   MAX_SEALED_PUSH_LENGTH,
   PUSH_PLACEHOLDER,
   PUSH_REQUEST_CATEGORY,
@@ -24,7 +28,10 @@ import {
   type PushAlertState,
   type PushContent,
   type PushPlatform,
+  type LiveActivityFront,
+  type LiveActivityReport,
   type PushRegistration,
+  type PushRegistrationWithLiveActivity,
   type SealedPushMessage,
 } from "./contract.ts";
 import type { InboxSource } from "./inbox-marks.ts";
@@ -223,22 +230,63 @@ export function fitPushContent(
   return fitted;
 }
 
-function seal(registration: PushRegistration, content: PushContent) {
+/** AES-256-GCM 密封：iv | 密文 | tag，base64。 */
+function sealWith(key: string, associatedData: string, plaintext: string) {
   const iv = randomBytes(12);
-  const cipher = createCipheriv(
-    "aes-256-gcm",
-    Buffer.from(registration.encryptionKey, "base64"),
+  const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv);
+  cipher.setAAD(Buffer.from(associatedData));
+  return Buffer.concat([
     iv,
-  );
-  cipher.setAAD(Buffer.from(pushAssociatedData(registration.registration)));
-  const sealed = Buffer.concat([
-    iv,
-    cipher.update(JSON.stringify(content), "utf8"),
+    cipher.update(plaintext, "utf8"),
     cipher.final(),
     cipher.getAuthTag(),
   ]).toString("base64");
+}
+
+function seal(registration: PushRegistration, content: PushContent) {
+  const sealed = sealWith(
+    registration.encryptionKey,
+    pushAssociatedData(registration.registration),
+    JSON.stringify(content),
+  );
   return { registration: registration.registration, sealed };
 }
+
+/** 实时活动最前一条的明文上限：密封后的 base64 不超过 MAX_SEALED_FRONT_LENGTH。 */
+const MAX_FRONT_PLAINTEXT_BYTES = (MAX_SEALED_FRONT_LENGTH / 4) * 3 - SEAL_OVERHEAD_BYTES;
+
+/** 让最前一条放得进实时活动：先截短问题，再截短标题。 */
+export function fitLiveActivityFront(
+  front: LiveActivityFront,
+  maxBytes: number = MAX_FRONT_PLAINTEXT_BYTES,
+): LiveActivityFront {
+  const fitted = { ...front };
+  const size = () => encoder.encode(JSON.stringify(fitted)).length;
+  for (const field of ["message", "title"] as const) {
+    for (let text = fitted[field], excess = size() - maxBytes; excess > 0 && text;) {
+      const kept = shorten(text, text.length - Math.ceil(excess / 3) - 1);
+      if (field === "message") fitted.message = kept ? kept + "…" : null;
+      else fitted.title = kept ? kept + "…" : "";
+      text = fitted[field];
+      excess = size() - maxBytes;
+    }
+  }
+  return fitted;
+}
+
+/** 电脑本地时区的日期：「今天完成」按它跨零点清零。 */
+function localDay(now: number) {
+  const date = new Date(now);
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+function nextMidnight(now: number) {
+  const date = new Date(now);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+}
+
+/** 计数没变时多久重报一次，让网关知道这台电脑还在（网关 30 分钟没刷新就不计入）。 */
+const LIVE_ACTIVITY_HEARTBEAT_MS = 10 * 60 * 1000;
 
 /**
  * Expo Push 消息。iOS 发占位文案并带 `mutableContent`，由 Notification Service Extension 解密后改写；
@@ -285,6 +333,8 @@ export const PUSH_REGISTRATION_CASCADE = {
 
 export class Notifications {
   readonly #db: DatabaseSync;
+  /** 上次成功报给网关的实时活动内容（不落盘）：相同就只按心跳重报。 */
+  #liveActivity: { service: string; signature: string; at: number } | undefined;
   readonly #provider: URL;
   readonly #accessToken: string | undefined;
   readonly #gateway: PushGatewayClient | undefined;
@@ -332,6 +382,17 @@ export class Notifications {
         device TEXT PRIMARY KEY, service TEXT NOT NULL, token TEXT NOT NULL, platform TEXT NOT NULL
       );
     `);
+    // SIGO-82：手机给实时活动的展示密钥（随登记级联删除），以及今天进入过 done 的 turn
+    //（只存不透明键，按天清掉，数行数就是「今天完成」）。
+    this.#db.exec(`
+      CREATE TABLE IF NOT EXISTS live_activity_keys (
+        device TEXT PRIMARY KEY REFERENCES registrations(device) ON DELETE CASCADE,
+        installation TEXT NOT NULL, key TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS done_turns (
+        day TEXT NOT NULL, turn TEXT NOT NULL, PRIMARY KEY (day, turn)
+      );
+    `);
   }
 
   /** 列不存在时补上，返回是否新加了列。 */
@@ -342,7 +403,7 @@ export class Notifications {
     return true;
   }
 
-  register(device: string, registration: PushRegistration): void {
+  register(device: string, registration: PushRegistrationWithLiveActivity): void {
     this.#db
       .prepare(
         `
@@ -361,6 +422,14 @@ export class Notifications {
         registration.platform,
         Date.now(),
       );
+    if (registration.liveActivity)
+      this.#db
+        .prepare(
+          `INSERT INTO live_activity_keys (device, installation, key) VALUES (?, ?, ?)
+           ON CONFLICT(device) DO UPDATE SET installation=excluded.installation, key=excluded.key`,
+        )
+        .run(device, registration.liveActivity.installation, registration.liveActivity.displayKey);
+    else this.#db.prepare("DELETE FROM live_activity_keys WHERE device = ?").run(device);
     this.#wake.abort();
   }
 
@@ -460,6 +529,7 @@ export class Notifications {
       }
     } finally {
       unsubscribe();
+      await this.#retireLiveActivity();
     }
   }
 
@@ -476,6 +546,10 @@ export class Notifications {
         this.#db.prepare("DELETE FROM registrations WHERE device = ?").run(device);
     }
     await this.#syncGateway(trusted, signal);
+    await this.#reportLiveActivity(source, trusted, signal).catch(() => {
+      // 网关暂时不可用：下一轮重报。
+      this.#liveActivity = undefined;
+    });
     if (!devices.some(({ device }) => typeof device === "string" && trusted.has(device)))
       return false;
     await this.#checkReceipts(signal);
@@ -498,7 +572,17 @@ export class Notifications {
         "SELECT MIN(receipt_due) AS due FROM deliveries WHERE state = 'submitted' AND sent_at > ?",
       )
       .get(Date.now() - PUSH_TTL_SECONDS * 1000);
-    const at = typeof due?.due === "number" ? due.due : undefined;
+    const receipt = typeof due?.due === "number" ? due.due : undefined;
+    // 实时活动：跨零点清零「今天完成」，并按心跳重报。
+    const liveActivity =
+      this.#liveActivity &&
+      Math.min(this.#liveActivity.at + LIVE_ACTIVITY_HEARTBEAT_MS, nextMidnight(Date.now()));
+    const at =
+      receipt === undefined
+        ? liveActivity
+        : liveActivity === undefined
+          ? receipt
+          : Math.min(receipt, liveActivity);
     return new Promise<void>((resolve) => {
       const timer =
         at === undefined
@@ -514,6 +598,104 @@ export class Notifications {
       signal.addEventListener("abort", done, { once: true });
       wake.addEventListener("abort", done, { once: true });
     });
+  }
+
+  /**
+   * 把这台电脑此刻的实时活动计数报给网关：等你处理（不含稍后提醒中的）、进行中、今天完成，静音的终端不计；
+   * 最前一条等你处理用每台登记了展示密钥的手机各密封一份。内容没变时只按心跳重报。
+   */
+  async #reportLiveActivity(
+    source: InboxSource,
+    trusted: ReadonlySet<string>,
+    signal: AbortSignal,
+  ) {
+    const gateway = this.#gateway;
+    const service = gateway?.service();
+    const projected = source.current();
+    if (!gateway || !service || !projected) return;
+    const now = Date.now();
+    const entries = projected.inbox.entries.filter(({ mark }) => !mark.muted);
+    const today = localDay(now);
+    this.#db.prepare("DELETE FROM done_turns WHERE day <> ?").run(today);
+    const done = this.#db.prepare("INSERT OR IGNORE INTO done_turns (day, turn) VALUES (?, ?)");
+    for (const entry of entries)
+      if (entry.state === "done")
+        done.run(
+          today,
+          createHash("sha256")
+            .update(JSON.stringify([...referenceKey(entry.reference), entry.createdAt, entry.turn]))
+            .digest("base64url")
+            .slice(0, 22),
+        );
+    const doneToday = this.#db
+      .prepare("SELECT COUNT(*) AS count FROM done_turns WHERE day = ?")
+      .get(today)?.count;
+    const waiting = entries
+      .filter(({ group, mark }) => group === "attention" && mark.snoozedUntil === null)
+      .toSorted(compareInboxEntries);
+    const counts = {
+      waiting: Math.min(waiting.length, 9999),
+      working: Math.min(entries.filter(({ group }) => group === "active").length, 9999),
+      doneToday: Math.min(typeof doneToday === "number" ? doneToday : 0, 9999),
+    };
+    const first = waiting[0];
+    const front = first && fitLiveActivityFront({ title: first.title, message: first.message });
+    const keys = this.#db
+      .prepare("SELECT device, installation, key FROM live_activity_keys ORDER BY device")
+      .all()
+      .map((row) =>
+        z.object({ device: z.string(), installation: z.uuid(), key: z.string() }).parse(row),
+      )
+      .filter(({ device }) => trusted.has(device))
+      .slice(0, MAX_LIVE_ACTIVITY_INSTALLATIONS);
+    const signature = JSON.stringify([counts, first?.since, front, keys]);
+    const reported = this.#liveActivity;
+    if (
+      reported?.service === service.origin &&
+      reported.signature === signature &&
+      now - reported.at < LIVE_ACTIVITY_HEARTBEAT_MS
+    )
+      return;
+    const report: LiveActivityReport = {
+      counts,
+      front: front
+        ? {
+            since: first.since ?? 0,
+            sealed: Object.fromEntries(
+              keys.map(({ installation, key }) => [
+                installation,
+                sealWith(key, liveActivityAssociatedData(installation), JSON.stringify(front)),
+              ]),
+            ),
+          }
+        : null,
+    };
+    const reply = await gateway.request(
+      service,
+      "PUT",
+      pushGatewayPath(gateway.environmentId, "live-activity"),
+      report,
+      signal,
+    );
+    this.#liveActivity =
+      reply.kind === "ok" ? { service: service.origin, signature, at: now } : undefined;
+  }
+
+  /** 推送循环停下（Companion 退出）时，从网关撤掉这台电脑的计数。尽力而为，过期也会被网关忽略。 */
+  async #retireLiveActivity() {
+    const gateway = this.#gateway;
+    const reported = this.#liveActivity;
+    if (!gateway || !reported) return;
+    this.#liveActivity = undefined;
+    await gateway
+      .request(
+        new URL(reported.service),
+        "DELETE",
+        pushGatewayPath(gateway.environmentId, "live-activity"),
+        undefined,
+        AbortSignal.timeout(2000),
+      )
+      .catch(() => undefined);
   }
 
   #recordHandled(resolve: (request: InboxRequest) => InboxResolution) {

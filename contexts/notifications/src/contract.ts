@@ -213,14 +213,14 @@ export const PUSH_GATEWAY_PREFIX = "/v1/push/environments/";
 
 export type PushGatewayRoute =
   | { environmentId: string; action: "registration"; device: string }
-  | { environmentId: string; action: "send" | "receipts" };
+  | { environmentId: string; action: "send" | "receipts" | "live-activity" };
 
 const GATEWAY_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-/** `PUT` / `DELETE` 某台设备的登记，`POST` send / receipts。 */
+/** `PUT` / `DELETE` 某台设备的登记，`POST` send / receipts，`PUT` / `DELETE` 实时活动上报。 */
 export function pushGatewayPath(
   environmentId: string,
-  ...rest: ["registrations", string] | ["send"] | ["receipts"]
+  ...rest: ["registrations", string] | ["send"] | ["receipts"] | ["live-activity"]
 ): string {
   return PUSH_GATEWAY_PREFIX + [environmentId, ...rest].map(encodeURIComponent).join("/");
 }
@@ -233,7 +233,10 @@ export function readPushGatewayPath(pathname: string): PushGatewayRoute | undefi
   if (!environmentId || !GATEWAY_ID.test(environmentId) || extra !== undefined) return;
   if (action === "registrations" && device && GATEWAY_ID.test(device))
     return { environmentId, action: "registration", device };
-  if ((action === "send" || action === "receipts") && device === undefined)
+  if (
+    (action === "send" || action === "receipts" || action === "live-activity") &&
+    device === undefined
+  )
     return { environmentId, action };
 }
 
@@ -320,3 +323,136 @@ export const pushGatewayErrorSchema: z.ZodObject<{
   ]),
 });
 export type PushGatewayError = z.infer<typeof pushGatewayErrorSchema>;
+
+// ---- 锁屏实时活动（ADR-0007）：每个账号一个，汇总所有电脑。----
+// 明文只有电脑数和三个计数；最前一条等你处理（标题、问题）由环境用手机的展示密钥密封，
+// Widget Extension 从 App Group 文件取同一把密钥解密，解不开只显示计数。
+
+/** ActivityKit 的属性类型名：push-to-start 的 `attributes-type`，与 Swift 里的结构体同名。 */
+export const LIVE_ACTIVITY_ATTRIBUTES_TYPE = "SigoActivityAttributes";
+
+/** 手机的一份实时活动登记：账号层的安装号，和只给实时活动用的展示密钥（不复用推送密钥）。 */
+export const liveActivityKeySchema: z.ZodObject<{
+  installation: z.ZodUUID;
+  displayKey: z.ZodString;
+}> = z.object({
+  installation: z.uuid(),
+  displayKey: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+});
+export type LiveActivityKey = z.infer<typeof liveActivityKeySchema>;
+
+/** 推送登记附带的实时活动登记（只有支持实时活动的 iOS 带）；旧 Companion 会忽略这一项。 */
+export const pushRegistrationWithLiveActivitySchema: z.ZodObject<{
+  registration: z.ZodUUID;
+  encryptionKey: z.ZodString;
+  token: z.ZodString;
+  platform: z.ZodEnum<{ ios: "ios"; android: "android" }>;
+  liveActivity: z.ZodOptional<typeof liveActivityKeySchema>;
+}> = pushRegistrationSchema.extend({ liveActivity: liveActivityKeySchema.optional() });
+export type PushRegistrationWithLiveActivity = z.infer<
+  typeof pushRegistrationWithLiveActivitySchema
+>;
+
+export function liveActivityAssociatedData(installation: string): string {
+  return `Sigo live activity v1\n${installation}`;
+}
+
+/** 密封在实时活动里的最前一条等你处理。Swift 端的解码与此保持一致。 */
+export interface LiveActivityFront {
+  title: string;
+  message: string | null;
+}
+
+export const liveActivityFrontSchema: z.ZodType<LiveActivityFront> = z.object({
+  title: z.string(),
+  message: z.string().nullable(),
+});
+
+/** 每台安装一份的密封最前一条（base64）上限：整条实时活动推送不超过 4 KB。 */
+export const MAX_SEALED_FRONT_LENGTH = 1024;
+/** 一台电脑一次上报里最多带几台安装的密文：一个账号的手机不会更多，同时卡住请求体大小。 */
+export const MAX_LIVE_ACTIVITY_INSTALLATIONS = 6;
+
+const count = z.number().int().min(0).max(9999);
+
+export const liveActivityCountsSchema: z.ZodObject<{
+  waiting: z.ZodNumber;
+  working: z.ZodNumber;
+  doneToday: z.ZodNumber;
+}> = z.object({ waiting: count, working: count, doneToday: count }).strict();
+export type LiveActivityCounts = z.infer<typeof liveActivityCountsSchema>;
+
+/**
+ * 环境 `PUT live-activity`：这台电脑此刻的计数，和最前一条等你处理的密文（按安装号各一份）。
+ * `since` 是那一条进入等你处理的时间，网关只用它在多台电脑之间挑最前一条，不发给 APNs。
+ */
+export const liveActivityReportSchema: z.ZodObject<{
+  counts: typeof liveActivityCountsSchema;
+  front: z.ZodNullable<
+    z.ZodObject<{
+      since: z.ZodNumber;
+      sealed: z.ZodRecord<z.ZodUUID, z.ZodBase64>;
+    }>
+  >;
+}> = z
+  .object({
+    counts: liveActivityCountsSchema,
+    front: z
+      .object({
+        since: z.number().int().nonnegative(),
+        sealed: z
+          .record(z.uuid(), z.base64().min(40).max(MAX_SEALED_FRONT_LENGTH))
+          .refine((sealed) => Object.keys(sealed).length <= MAX_LIVE_ACTIVITY_INSTALLATIONS),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type LiveActivityReport = z.infer<typeof liveActivityReportSchema>;
+
+/**
+ * 实时活动的 `content-state`：Swift 里 `SigoActivityAttributes.ContentState` 的同名字段。
+ * `front` 是给这台安装密封的最前一条，没有等你处理或这台安装没登记密钥时为 null。
+ */
+export interface LiveActivityState {
+  computers: number;
+  waiting: number;
+  working: number;
+  doneToday: number;
+  front: string | null;
+}
+
+/** 签发实时活动 token 的 APNs 环境：跟随构建签名的 `aps-environment`，发错主机会 BadDeviceToken。 */
+export const APNS_ENVIRONMENTS = ["sandbox", "production"] as const;
+export type ApnsEnvironment = (typeof APNS_ENVIRONMENTS)[number];
+
+const apnsToken = z.string().regex(/^[0-9a-fA-F]{32,512}$/);
+
+/**
+ * 手机（账号会话）`PUT /v1/live-activity/installations/<安装号>`：登记或更新 push-to-start token，
+ * 以及当前实时活动的更新 token。`activity: null` 表示实时活动已结束（被用户划掉或系统结束）。
+ */
+export const liveActivityInstallationSchema: z.ZodObject<{
+  apnsEnvironment: z.ZodEnum<{ sandbox: "sandbox"; production: "production" }>;
+  startToken: z.ZodOptional<z.ZodString>;
+  activity: z.ZodOptional<z.ZodNullable<z.ZodObject<{ token: z.ZodString }>>>;
+}> = z
+  .object({
+    apnsEnvironment: z.enum(APNS_ENVIRONMENTS),
+    startToken: apnsToken.optional(),
+    activity: z.object({ token: apnsToken }).strict().nullable().optional(),
+  })
+  .strict();
+export type LiveActivityInstallation = z.infer<typeof liveActivityInstallationSchema>;
+
+export const LIVE_ACTIVITY_INSTALLATIONS_PREFIX = "/v1/live-activity/installations/";
+
+export function liveActivityInstallationPath(installation: string): string {
+  return LIVE_ACTIVITY_INSTALLATIONS_PREFIX + encodeURIComponent(installation);
+}
+
+export function readLiveActivityInstallationPath(pathname: string): string | undefined {
+  if (!pathname.startsWith(LIVE_ACTIVITY_INSTALLATIONS_PREFIX)) return;
+  const installation = pathname.slice(LIVE_ACTIVITY_INSTALLATIONS_PREFIX.length);
+  return z.uuid().safeParse(installation).success ? installation : undefined;
+}

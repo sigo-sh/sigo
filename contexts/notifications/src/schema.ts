@@ -1,2 +1,7 @@
 // notifications context（推送网关）在共享 D1 库里拥有的表。由 apps/relay 汇总后交给 drizzle-kit 生成迁移。
-export { pushForwards, pushRegistrations } from "./gateway/schema.ts";
+export {
+  liveActivityInstallations,
+  liveActivityReports,
+  pushForwards,
+  pushRegistrations,
+} from "./gateway/schema.ts";

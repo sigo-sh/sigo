@@ -1,6 +1,11 @@
 import type { AccountService, RateLimitRule } from "@sigo/accounts/server";
 import type { PushGatewayRoute } from "@sigo/notifications/contract";
-import { handlePushGateway, MAX_PUSH_GATEWAY_BODY } from "@sigo/notifications/gateway";
+import {
+  handleLiveActivityReport,
+  handlePushGateway,
+  MAX_PUSH_GATEWAY_BODY,
+  type ApnsClient,
+} from "@sigo/notifications/gateway";
 import { findEnvironmentLink, verifyEnvironmentRequest } from "@sigo/relay/server";
 
 import type { Database } from "./database.ts";
@@ -21,6 +26,7 @@ export async function handlePushGatewayRequest(
   db: Database,
   accounts: AccountService | undefined,
   expoAccessToken: string | undefined,
+  apns: ApnsClient | undefined,
 ): Promise<Response> {
   if (Number(request.headers.get("Content-Length") ?? 0) > MAX_PUSH_GATEWAY_BODY)
     return reject("invalid_request", 413);
@@ -36,8 +42,13 @@ export async function handlePushGatewayRequest(
       authorization: request.headers.get("Authorization"),
       body,
     }));
-  if (!verified) return reject("invalid_signature", 401);
+  if (!link || !verified) return reject("invalid_signature", 401);
   if (accounts && !(await accounts.consumeRateLimit(request, PUSH_RATE_LIMIT)))
     return reject("rate_limited", 429);
+  if (route.action === "live-activity")
+    return handleLiveActivityReport(request, route.environmentId, link.accountId, body, {
+      db,
+      apns,
+    });
   return handlePushGateway(request, route, body, { db, expoAccessToken });
 }

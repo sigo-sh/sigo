@@ -13,6 +13,8 @@
       "migrations_dir": "migrations",
     },
   ],
+  // 锁屏实时活动的定时清扫（归零结束、8 小时到期）。
+  "triggers": { "crons": ["*/5 * * * *"] },
   "durable_objects": {
     "bindings": [{ "name": "ENVIRONMENT_RELAY", "class_name": "EnvironmentRelay" }],
   },

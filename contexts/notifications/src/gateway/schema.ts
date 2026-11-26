@@ -1,11 +1,12 @@
 import { environmentLinks } from "@sigo/relay/schema";
-import type { BuildColumns, ColumnBuilderBase, NotNull } from "drizzle-orm";
+import type { BuildColumns, ColumnBuilderBase, IsPrimaryKey, NotNull } from "drizzle-orm";
 import {
   index,
   integer,
   primaryKey,
   sqliteTable,
   text,
+  type SQLiteIntegerBuilderInitial,
   type SQLiteTableWithColumns,
   type SQLiteTextBuilderInitial,
   type SQLiteTimestampBuilderInitial,
@@ -84,4 +85,71 @@ export const pushForwards: Table<
     index("push_forwards_ticket_idx").on(table.environmentId, table.ticket),
     index("push_forwards_forwarded_at_idx").on(table.forwardedAt),
   ],
+);
+
+type Integer<N extends string> = SQLiteIntegerBuilderInitial<N>;
+
+/**
+ * 实时活动：每台电脑最近一次上报的计数和最前一条（按安装号密封的 JSON）。随 EnvironmentLink 级联删除；
+ * Companion 停止时删掉自己的一行，超过 LIVE_ACTIVITY_REPORT_TTL_MS 没刷新的不计入。
+ */
+export const liveActivityReports: Table<
+  "live_activity_reports",
+  {
+    environmentId: IsPrimaryKey<NotNull<Text<"environment_id">>>;
+    waiting: NotNull<Integer<"waiting">>;
+    working: NotNull<Integer<"working">>;
+    doneToday: NotNull<Integer<"done_today">>;
+    frontSince: Integer<"front_since">;
+    frontSealed: Text<"front_sealed">;
+    reportedAt: NotNull<Timestamp<"reported_at">>;
+  }
+> = sqliteTable("live_activity_reports", {
+  environmentId: text("environment_id")
+    .primaryKey()
+    .references(() => environmentLinks.environmentId, { onDelete: "cascade" }),
+  waiting: integer("waiting").notNull(),
+  working: integer("working").notNull(),
+  doneToday: integer("done_today").notNull(),
+  frontSince: integer("front_since"),
+  frontSealed: text("front_sealed"),
+  reportedAt: timestamp("reported_at").notNull(),
+});
+
+/**
+ * 实时活动的安装：账号下一台手机一行，存 push-to-start token、当前实时活动的更新 token，
+ * 以及网关推送决策要的状态（上次发出的 content-state、看到的最前一条、归零起点）。
+ * 账号删除时由 accounts 的删除钩子清掉（notifications 不依赖 accounts 的表）。
+ */
+export const liveActivityInstallations: Table<
+  "live_activity_installations",
+  {
+    installation: IsPrimaryKey<NotNull<Text<"installation">>>;
+    accountId: NotNull<Text<"account_id">>;
+    apnsEnvironment: NotNull<Text<"apns_environment">>;
+    startToken: Text<"start_token">;
+    activityToken: Text<"activity_token">;
+    startedAt: Timestamp<"started_at">;
+    sentState: Text<"sent_state">;
+    frontSeen: Text<"front_seen">;
+    waitingSeen: NotNull<Integer<"waiting_seen">>;
+    zeroSince: Timestamp<"zero_since">;
+    updatedAt: NotNull<Timestamp<"updated_at">>;
+  }
+> = sqliteTable(
+  "live_activity_installations",
+  {
+    installation: text("installation").primaryKey(),
+    accountId: text("account_id").notNull(),
+    apnsEnvironment: text("apns_environment").notNull(),
+    startToken: text("start_token"),
+    activityToken: text("activity_token"),
+    startedAt: timestamp("started_at"),
+    sentState: text("sent_state"),
+    frontSeen: text("front_seen"),
+    waitingSeen: integer("waiting_seen").notNull(),
+    zeroSince: timestamp("zero_since"),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => [index("live_activity_installations_account_id_idx").on(table.accountId)],
 );
