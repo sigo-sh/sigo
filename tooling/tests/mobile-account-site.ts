@@ -11,6 +11,8 @@
 // 挂了电脑时还会打印一行 `ADD_PHONE sigo://add?…`：桌面「添加手机」二维码的同款内容（环境本机签发的 ticket +
 // 替身账号的一次性登录交接），模拟器没有相机时用 `xcrun simctl openurl` 注入；`kill -USR2 <pid>` 再签一张新的。App 构建时设
 // EXPO_PUBLIC_SIGO_SERVICE_ORIGIN=http://127.0.0.1:<端口>；Android 另需 adb reverse 该端口。
+// 锁屏实时活动（SIGO-82）：设 APNS_KEY_ID、APNS_TEAM_ID、APNS_PRIVATE_KEY_FILE（.p8 路径）、APNS_ORIGIN
+//（本机 tooling/apns-forwarder 的地址，本地 workerd 连不了 APNs 的 HTTP/2）时传给 Worker，去 APNS_ORIGIN 的外发放行。
 //
 // 系统浏览器里去 GitHub 授权那一跳由本脚本的前置代理改写：服务把浏览器送去 github.com 授权页时，
 // 直接改成带授权码的回调，相当于用户在 GitHub 点了「授权」。其余请求和 WebSocket 原样转给 Worker。
@@ -50,6 +52,16 @@ const stateDir = required("SIGO_STATE_DIR");
 // 端口给 0 时由系统挑一个空闲端口（多个验收并行时用）。
 const port = Number(process.env.MOBILE_SERVICE_PORT ?? 8788) || (await freePort());
 const front = `http://127.0.0.1:${port}`;
+const apnsOrigin = process.env.APNS_ORIGIN;
+const apns =
+  apnsOrigin && process.env.APNS_KEY_ID && process.env.APNS_TEAM_ID
+    ? {
+        APNS_KEY_ID: process.env.APNS_KEY_ID,
+        APNS_TEAM_ID: process.env.APNS_TEAM_ID,
+        APNS_PRIVATE_KEY: await readFile(required("APNS_PRIVATE_KEY_FILE"), "utf8"),
+        APNS_ORIGIN: apnsOrigin,
+      }
+    : undefined;
 const internal = await freePort();
 const github = fakeGitHub();
 const webPort = Number(process.env.WEB_PORT ?? 8789) || (await freePort());
@@ -58,7 +70,11 @@ const service = await startService({
   origin: front,
   port: internal,
   webOrigin,
-  outbound: github.outbound,
+  outbound: (request) =>
+    apnsOrigin && new URL(request.url).origin === new URL(apnsOrigin).origin
+      ? fetch(request)
+      : github.outbound(request),
+  ...(apns && { bindings: apns }),
 });
 
 // Web 工作台：与服务分开托管的静态站（apps/web/dist，先 pnpm build）。
