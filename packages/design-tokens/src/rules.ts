@@ -257,7 +257,8 @@ export const ANDROID_METRICS_USAGE: Readonly<Record<keyof typeof ANDROID_METRICS
   "navigation-bar-bottom":
     "M3 NavigationBar label-area bottom padding; replaced by a larger system inset when present.",
   "top-app-bar-height": "M3 small top app bar height.",
-  "list-item-height": "M3 three-line list item minimum height (leading avatar, title, supporting text).",
+  "list-item-height":
+    "M3 three-line list item minimum height (leading avatar, title, supporting text).",
 } as const satisfies Readonly<Record<keyof typeof ANDROID_METRICS, string>>;
 
 /** 间距：Tailwind 默认 4px 网格，两壳同一套。 */
