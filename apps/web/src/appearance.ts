@@ -4,18 +4,24 @@ import { z } from "zod";
 // 外观偏好（DeskAppearance 画板）：主题、密度、侧栏已完成折叠。存在本机 localStorage，
 // 写到根元素上：主题解析成 `.dark` class（token 的 dark mode 作用域），密度写 `data-density`
 // （token 的 `[data-density="compact"]` 作用域）。默认跟随系统、舒适、折叠。
+// `public/appearance-boot.js` 在 bundle 之前按同一规则预置根元素，改这里的键名或规则时同步改它。
 
 const STORAGE_KEY = "sigo:appearance";
 
+export const themePreferenceSchema = z.enum(["system", "dark", "light"]);
+export const densitySchema = z.enum(["comfortable", "compact"]);
+
 const appearanceSchema = z.object({
-  theme: z.enum(["system", "dark", "light"]).catch("system"),
-  density: z.enum(["comfortable", "compact"]).catch("comfortable"),
+  theme: themePreferenceSchema.catch("system"),
+  density: densitySchema.catch("comfortable"),
   doneFolded: z.boolean().catch(true),
 });
 
 export type Appearance = z.infer<typeof appearanceSchema>;
-export type ThemePreference = Appearance["theme"];
-export type Density = Appearance["density"];
+export type ThemePreference = z.infer<typeof themePreferenceSchema>;
+export type Density = z.infer<typeof densitySchema>;
+/** 主题偏好解析后的实际深浅色。 */
+export type ResolvedTheme = "dark" | "light";
 
 const DEFAULT_APPEARANCE: Appearance = {
   theme: "system",
@@ -55,15 +61,17 @@ export function readAppearance(): Appearance {
 }
 
 const listeners = new Set<() => void>();
-const darkQuery =
-  typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-color-scheme: dark)")
-    : undefined;
+
+/** 系统深浅色查询；用到时再读，导入本模块不要求 DOM 环境。 */
+function darkQuery(): MediaQueryList | undefined {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+  return window.matchMedia("(prefers-color-scheme: dark)");
+}
 
 /** 主题偏好解析成实际的深浅色。 */
-export function resolvedTheme(theme: ThemePreference = readAppearance().theme): "dark" | "light" {
+export function resolvedTheme(theme: ThemePreference = readAppearance().theme): ResolvedTheme {
   if (theme !== "system") return theme;
-  return darkQuery?.matches === false ? "light" : "dark";
+  return darkQuery()?.matches === false ? "light" : "dark";
 }
 
 /** 把外观写到根元素：`.dark` 与 `data-density`。 */
@@ -98,16 +106,29 @@ function subscribe(listener: () => void) {
   };
 }
 
+let stopAppearance: (() => void) | undefined;
+
+function onStorage(event: StorageEvent) {
+  if (event.key === STORAGE_KEY) notify();
+}
+
 /**
- * 启动时调用一次：先把外观写到根元素，再跟随系统深浅色和别的窗口（桌面设置页与工作台同源）
- * 改的外观。
+ * 启动时调用：先把外观写到根元素，再跟随系统深浅色和别的窗口（桌面设置页与工作台同源）
+ * 改的外观。重复调用不叠加监听，返回同一个回收函数。
  */
-export function startAppearance() {
+export function startAppearance(): () => void {
   applyAppearance();
-  window.addEventListener("storage", (event) => {
-    if (event.key === STORAGE_KEY) notify();
-  });
-  darkQuery?.addEventListener("change", notify);
+  if (stopAppearance) return stopAppearance;
+  const query = darkQuery();
+  window.addEventListener("storage", onStorage);
+  query?.addEventListener("change", notify);
+  const stop = () => {
+    window.removeEventListener("storage", onStorage);
+    query?.removeEventListener("change", notify);
+    if (stopAppearance === stop) stopAppearance = undefined;
+  };
+  stopAppearance = stop;
+  return stop;
 }
 
 export function useAppearance(): Appearance {
@@ -115,6 +136,6 @@ export function useAppearance(): Appearance {
 }
 
 /** 实际生效的深浅色（跟随系统时随系统变化）。 */
-export function useResolvedTheme(): "dark" | "light" {
+export function useResolvedTheme(): ResolvedTheme {
   return useSyncExternalStore(subscribe, () => resolvedTheme(readAppearance().theme));
 }

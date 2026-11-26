@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 
-import { saveAppearance, useAppearance, type Density, type ThemePreference } from "./appearance.ts";
+import {
+  densitySchema,
+  saveAppearance,
+  themePreferenceSchema,
+  useAppearance,
+  type Density,
+  type ResolvedTheme,
+  type ThemePreference,
+} from "./appearance.ts";
 import {
   cn,
   SegmentedToggleGroup,
@@ -26,7 +34,7 @@ const DENSITIES: { value: Density; label: string }[] = [
 ];
 
 /** 一种主题下的工作台缩略：侧栏条加两行强调色线；`.dark` / `.light` 作用域取该主题的 token。 */
-function ThemeScene({ scheme, className }: { scheme: "dark" | "light"; className?: string }) {
+function ThemeScene({ scheme, className }: { scheme: ResolvedTheme; className?: string }) {
   return (
     <span className={cn(scheme, "flex bg-background", className)}>
       <span className="w-7/25 bg-modal" />
@@ -46,14 +54,6 @@ function ThemePreview({ theme }: { theme: ThemePreference }) {
       <ThemeScene scheme="light" className="flex-1" />
     </span>
   );
-}
-
-function isTheme(value: string): value is ThemePreference {
-  return THEMES.some((theme) => theme.value === value);
-}
-
-function isDensity(value: string): value is Density {
-  return DENSITIES.some((density) => density.value === value);
 }
 
 /** 设置页小节：画板的小节标题是 body 600，与「账号与设备」页一致。 */
@@ -78,7 +78,8 @@ export function DesktopAppearance() {
           aria-label="主题"
           value={appearance.theme}
           onValueChange={(value) => {
-            if (isTheme(value)) saveAppearance({ theme: value });
+            const theme = themePreferenceSchema.safeParse(value);
+            if (theme.success) saveAppearance({ theme: theme.data });
           }}
         >
           {THEMES.map(({ value, label }) => (
@@ -97,7 +98,8 @@ export function DesktopAppearance() {
               aria-label="密度"
               value={appearance.density}
               onValueChange={(value) => {
-                if (isDensity(value)) saveAppearance({ density: value });
+                const density = densitySchema.safeParse(value);
+                if (density.success) saveAppearance({ density: density.data });
               }}
             >
               {DENSITIES.map(({ value, label }) => (

@@ -16,7 +16,7 @@ import {
   type SetStateAction,
 } from "react";
 
-import { resolvedTheme, useResolvedTheme } from "./appearance.ts";
+import { resolvedTheme, useResolvedTheme, type ResolvedTheme } from "./appearance.ts";
 import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
@@ -99,7 +99,7 @@ type ViewStatus = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 interface ViewerConnection extends ViewerCommands {
   terminal?: Terminal;
   /** 终端创建时的主题；主题变了且没在操作时重连，按新配色重画。 */
-  scheme?: "dark" | "light";
+  scheme?: ResolvedTheme;
   targetGrid?: TerminalGrid;
   painting?: boolean;
 }
