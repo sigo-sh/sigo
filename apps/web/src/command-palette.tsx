@@ -135,8 +135,9 @@ export function CommandPalette({
   // cmdk 当前选中的行；⌘↵ 作用于它。
   const [selected, setSelected] = useState("");
   // 面板关上（不论从哪里关的，包括再按一次 ⌘K）就清空查询，下次打开从头搜。每次打开换一代内容：
-  // 关上时紧接着开了别的弹窗，Radix 的退场动画可能停在半路，旧内容以 closed 状态一直挂着；
-  // 再打开若复用它，焦点陷阱不会重新挂上，输入框拿不到焦点。
+  // 关上后 200ms 退场动画内再打开（例如从面板开的弹窗马上 Esc、再按 ⌘K），Radix Presence 会复用
+  // 还在退场的旧节点；FocusScope 只在挂载时自动聚焦（依赖里没有 open），输入框就拿不到焦点。
+  // 换 key 让每次打开都是新挂载的内容，旧节点直接卸下。
   const [wasOpen, setWasOpen] = useState(open);
   const [generation, setGeneration] = useState(0);
   if (open !== wasOpen) {
