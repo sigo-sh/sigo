@@ -1,6 +1,7 @@
 import type { InboxEntry, InboxMarkAction, InboxSection } from "@sigo/terminals/contract";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useMobilePlatform } from "../platform/theme/themeState.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import {
   Icon,
@@ -19,8 +20,11 @@ import { elapsed, entryMeta, kindLabel, tileLetter } from "./inbox-view.ts";
 // 状态点与组名来自组件库 StatusBadge（design-tokens 的 status-* 槽），未读字重与颜色来自 UnreadTitle。
 // 未读与否来自环境侧的 Inbox 标记（`entry.mark`）。左滑只放无害操作：已读、1 小时后（只对等你处理）；
 // 读屏用户经同名的无障碍动作做同样的事。
+// 平台分支和组件库一样经 ThemeProvider 的 useMobilePlatform() 取，不在模块级读 Platform.OS。
 
-const ANDROID = Platform.OS === "android";
+function useAndroid(): boolean {
+  return useMobilePlatform() === "android";
+}
 
 export interface RowContext {
   computers: ReadonlyMap<string, { name: string; offline: boolean }>;
@@ -68,12 +72,13 @@ function EntryRow({
   context: RowContext;
 }) {
   const colors = useThemeColors();
+  const android = useAndroid();
   const computer = context.computers.get(entry.reference.environmentId);
   const unread = !entry.mark.read;
   const kind = kindLabel(entry);
   const ask = entry.group === "attention" ? entry.message : null;
   const meta = entryMeta(entry, helpers, computer);
-  const time = elapsed(entry.since, context.now, ANDROID ? "long" : "short");
+  const time = elapsed(entry.since, context.now, android ? "long" : "short");
   const dot = <StatusDot status={entry.group} />;
   const offline = computer?.offline === true;
   const actions = offline || context.disabled ? [] : markActions(entry, context);
@@ -110,27 +115,27 @@ function EntryRow({
         onPress={() => context.onOpen(entry)}
         {...(canReply && { onLongPress: () => context.onQuickReply(entry) })}
         style={[
-          ANDROID ? styles.androidRow : styles.iosRow,
+          android ? styles.androidRow : styles.iosRow,
           { backgroundColor: colors.background },
           offline && styles.offline,
         ]}
       >
         <View
-          style={[ANDROID ? styles.androidTile : styles.iosTile, { backgroundColor: colors.fill }]}
+          style={[android ? styles.androidTile : styles.iosTile, { backgroundColor: colors.fill }]}
         >
           <Text style={[styles.tileText, { color: colors.foreground }]}>{tileLetter(entry)}</Text>
         </View>
         <View
-          style={[styles.body, !ANDROID && [styles.iosBody, { borderBottomColor: colors.border }]]}
+          style={[styles.body, !android && [styles.iosBody, { borderBottomColor: colors.border }]]}
         >
           <View style={styles.titleLine}>
             <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-title">
               {entry.title}
             </UnreadTitle>
-            {!ANDROID && dot}
+            {!android && dot}
             {time !== "" && (
               <Text
-                style={[ANDROID ? styles.androidTime : styles.iosTime, { color: colors.text3 }]}
+                style={[android ? styles.androidTime : styles.iosTime, { color: colors.text3 }]}
               >
                 {time}
               </Text>
@@ -140,15 +145,15 @@ function EntryRow({
             <Text
               numberOfLines={2}
               style={[
-                ANDROID ? styles.androidAsk : styles.iosAsk,
-                { color: ANDROID ? colors.mutedForeground : colors.foreground },
+                android ? styles.androidAsk : styles.iosAsk,
+                { color: android ? colors.mutedForeground : colors.foreground },
               ]}
             >
               {ask}
             </Text>
           )}
           <View style={styles.metaLine}>
-            {ANDROID && dot}
+            {android && dot}
             {kind && <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag>}
             <Text numberOfLines={1} style={[styles.meta, { color: colors.text3 }]}>
               {meta}
@@ -163,6 +168,7 @@ function EntryRow({
 /** helper 挂在父条目下：缩进的一行，状态点 + 标题 + 时长。 */
 function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext }) {
   const colors = useThemeColors();
+  const android = useAndroid();
   const unread = !entry.mark.read;
   const offline = context.computers.get(entry.reference.environmentId)?.offline === true;
   return (
@@ -175,7 +181,12 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
       accessibilityState={{ disabled: context.disabled || offline }}
       disabled={context.disabled || offline}
       onPress={() => context.onOpen(entry)}
-      style={[styles.helper, { borderLeftColor: colors.border }, offline && styles.offline]}
+      style={[
+        styles.helper,
+        android ? styles.androidHelper : styles.iosHelper,
+        { borderLeftColor: colors.border },
+        offline && styles.offline,
+      ]}
     >
       <StatusDot status={entry.group} size="sm" />
       <UnreadTitle
@@ -187,7 +198,7 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
         {entry.title}
       </UnreadTitle>
       <Text style={[styles.meta, { color: colors.text3 }]}>
-        {elapsed(entry.since, context.now, ANDROID ? "long" : "short")}
+        {elapsed(entry.since, context.now, android ? "long" : "short")}
       </Text>
     </Pressable>
   );
@@ -206,9 +217,10 @@ export function GroupSection({
   context: RowContext;
 }) {
   const colors = useThemeColors();
+  const android = useAndroid();
   return (
     <View accessibilityLabel={`${label} ${section.rows.length} 项`} testID={testID}>
-      {ANDROID ? (
+      {android ? (
         <Text accessibilityRole="header" style={[styles.androidGroup, { color: colors.primary }]}>
           {`${label} · ${section.rows.length}`}
         </Text>
@@ -250,13 +262,14 @@ export function FoldedRow({
   onToggle: () => void;
 }) {
   const colors = useThemeColors();
+  const android = useAndroid();
   return (
     <Pressable
       testID="inbox-folded"
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       onPress={onToggle}
-      style={styles.folded}
+      style={[styles.folded, android ? styles.androidFolded : styles.iosFolded]}
     >
       <Text style={[styles.foldedText, { color: colors.mutedForeground }]}>
         {`已完成 ${done} · 空闲 ${idle}${snoozed ? ` · 稍后提醒 ${snoozed}` : ""}`}
@@ -313,7 +326,6 @@ const styles = StyleSheet.create({
   metaLine: { flexDirection: "row", alignItems: "center", gap: 6 },
   meta: { flexShrink: 1, fontSize: 13, lineHeight: 18 },
   helper: {
-    marginLeft: ANDROID ? 36 : 38,
     minHeight: 36,
     flexDirection: "row",
     alignItems: "center",
@@ -322,6 +334,8 @@ const styles = StyleSheet.create({
     paddingRight: 16,
     borderLeftWidth: 1,
   },
+  iosHelper: { marginLeft: 38 },
+  androidHelper: { marginLeft: 36 },
   helperTitle: { fontSize: 14 },
   iosGroup: {
     flexDirection: "row",
@@ -344,10 +358,11 @@ const styles = StyleSheet.create({
   folded: {
     minHeight: 44,
     marginTop: 6,
-    marginLeft: ANDROID ? 16 : 64,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
+  iosFolded: { marginLeft: 64 },
+  androidFolded: { marginLeft: 16 },
   foldedText: { fontSize: 15 },
 });
