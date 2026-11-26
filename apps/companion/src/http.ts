@@ -26,13 +26,7 @@ import {
   paneTerminals,
   type LayoutDocument,
 } from "@sigo/layout/contract";
-import {
-  createTerminal,
-  editLayout,
-  readLayout,
-  replaceTerminal,
-  type TerminalLauncher,
-} from "@sigo/layout/server";
+import { createTerminal, editLayout, readLayout, type TerminalLauncher } from "@sigo/layout/server";
 import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
   resolveAlert,
@@ -60,10 +54,13 @@ import {
   previewRequest,
   readInbox,
   replyToRequest,
-  rerunTerminal,
   type TerminalControl,
   TerminalUnavailable,
 } from "@sigo/terminals/server";
+
+import type { TerminalReruns } from "./terminal-rerun.ts";
+
+export { TerminalReruns } from "./terminal-rerun.ts";
 
 export const MAX_WORKBENCH_BODY_BYTES = 4096;
 
@@ -353,6 +350,8 @@ interface WorkbenchOptions {
   coreSessions: CoreSessions;
   terminalControl: TerminalControl;
   environmentId: string;
+  /** 重新运行已退出的程序；跨请求共用一个，才能合并同一个终端的并发请求。 */
+  reruns: TerminalReruns;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
 }
@@ -557,16 +556,10 @@ export async function handleWorkbenchApi(
         typeof body === "object" && body && "reference" in body ? body.reference : undefined,
       );
       if (!reference.success) return reject(response, 400, "invalid_request");
-      const controller = new AbortController();
-      const unwatch = access.watch(controller);
+      // 重新运行会起一个新程序，和新建终端一样要能接管（ADR-0008：权限等同接管）。
+      if (!access.mayControl()) return reject(response, 403, "control_denied");
       try {
-        const { core, address } = await rerunTerminal(
-          coreSessions,
-          environmentId,
-          reference.data,
-          controller.signal,
-        );
-        await replaceTerminal(core.documents(controller.signal), reference.data.address, address);
+        const address = await options.reruns.rerun(reference.data);
         if (!access.active()) return reject(response, 401, "session_required");
         return send(response, 200, { address } satisfies TerminalRerunReceipt);
       } catch (error) {
@@ -574,8 +567,6 @@ export async function handleWorkbenchApi(
         if (error instanceof TerminalUnavailable)
           return reject(response, 404, "terminal_unavailable");
         return reject(response, 503, "core_unavailable");
-      } finally {
-        unwatch();
       }
     }
     case "/api/terminal/control":

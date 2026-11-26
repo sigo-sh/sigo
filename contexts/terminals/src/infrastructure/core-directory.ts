@@ -83,19 +83,21 @@ const finishedTerminalSchema = z.object({
 
 /**
  * 按已结束终端的原命令、目录、名字和标签在同一 core 上再起一个，返回新终端的地址和所在 core。
- * 终端不存在、还在运行或没有可沿用的命令时抛 `TerminalUnavailable`。
+ * 终端不存在、还在运行、没有可沿用的命令，或 `admit` 在起新终端前否决时抛 `TerminalUnavailable`。
  */
 export async function rerunTerminal(
   coreSessions: CoreSessions,
   environmentId: string,
   reference: TerminalReference,
   signal: AbortSignal,
+  admit: (core: CoreSession) => Promise<boolean> = async () => true,
 ): Promise<{ core: CoreSession; address: string }> {
   if (reference.environmentId !== environmentId) throw new TerminalUnavailable();
   const core = await coreSessions.find(reference.coreId, signal);
   if (!core) throw new TerminalUnavailable();
   const facts = finishedTerminalSchema.safeParse(await core.terminal(reference.address, signal));
   if (!facts.success || facts.data.state !== "finished") throw new TerminalUnavailable();
+  if (!(await admit(core))) throw new TerminalUnavailable();
   const { argv, cwd, name, labels, keep } = facts.data;
   const address = await core.run(
     { argv, cwd: cwd ?? null, name: name ?? null, labels: labels ?? {}, keep: keep ?? false },

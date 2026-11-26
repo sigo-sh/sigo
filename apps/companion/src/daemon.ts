@@ -39,6 +39,7 @@ import {
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
+import { TerminalReruns } from "./terminal-rerun.ts";
 
 export interface CompanionOptions {
   /** 宿主类型，记入单实例锁供 `sigo status` 和后到的一方显示；Companion 不按它改变行为。 */
@@ -286,6 +287,7 @@ async function runCompanion(
         options.onDeviceViewers?.(target, viewers),
     }),
   });
+  const reruns = new TerminalReruns(coreSessions, environmentId);
   /** 桌面最近一次报告的离开状态；undefined 是没有桌面报告过（命令行宿主），按离开处理。 */
   let desktopAway: boolean | undefined;
   const marks = new InboxMarks(stateDirectory, environmentId, {
@@ -335,6 +337,7 @@ async function runCompanion(
           marks,
           coreSessions,
           terminalControl,
+          reruns,
           environmentId,
           repositories,
           origin,

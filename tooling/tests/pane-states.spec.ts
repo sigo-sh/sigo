@@ -66,6 +66,13 @@ function isolatedCore(root: string, socket: string) {
         pid: number;
       };
     },
+    /** 目录里的终端地址，连已结束的一起。 */
+    addresses() {
+      const { terminals } = JSON.parse(core("ls", "--all", "--json")) as {
+        terminals: { address: string }[];
+      };
+      return terminals.map(({ address }) => address);
+    },
     fail(address: string) {
       core("keys", address, "q", "enter");
     },
@@ -134,6 +141,9 @@ async function checkExit(page: Page, core: Core, socket: string, first: string, 
   const after = core.facts(second);
   expect(after.state).toBe("live");
   expect(after.pid).not.toBe(before.pid);
+  // 旧的已结束终端没有窗格再显示它：移出目录，重新运行不让目录累积。
+  await expect.poll(() => core.addresses()).not.toContain(first);
+  expect(core.addresses()).toContain(second);
   // 窗格接到新终端：退出条消失，胶囊回到「只读」。
   await expect(bar).toHaveCount(0, { timeout: 15_000 });
   await expect(pane.getByRole("status")).toHaveText("只读", { timeout: 15_000 });

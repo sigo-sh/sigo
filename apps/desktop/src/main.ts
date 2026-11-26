@@ -11,6 +11,7 @@ import {
   markInboxFromWorkbench,
   MAX_WORKBENCH_BODY_BYTES,
   streamInbox,
+  TerminalReruns,
 } from "@sigo/companion/workbench";
 import {
   CoreSessions,
@@ -289,6 +290,8 @@ async function start() {
   companion.followDeviceViewers(({ coreId, address, viewers }) =>
     terminalControl.setRemoteViewers({ coreId, address }, viewers),
   );
+  // 重新运行：跨请求共用，合并同一个终端的并发请求。
+  const reruns = new TerminalReruns(coreSessions, environmentId);
   // 侧栏 Inbox：工作台直连本机 core，用与 Companion 同一份 Agent 投影（每 5 s 重新解析 core 来源）。
   const agents = new AgentProjection(coreSessions, environmentId);
   const projecting = new AbortController();
@@ -359,7 +362,7 @@ async function start() {
       void handleWorkbenchApi(
         request,
         response,
-        { coreSessions, terminalControl, environmentId, repositories },
+        { coreSessions, terminalControl, environmentId, repositories, reruns },
         {
           controlScopeId: current.id,
           holder: () => ({ kind: "computer" }),

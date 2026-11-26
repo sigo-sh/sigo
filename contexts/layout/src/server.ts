@@ -424,20 +424,26 @@ function replaceInDocument(document: LayoutDocument, from: string, to: string): 
 
 const REPLACE_ATTEMPTS = 3;
 
+/** 文档里有没有窗格放着这个终端。 */
+export function layoutShowsTerminal(document: LayoutDocument | null, address: string): boolean {
+  return !!document && replaceInDocument(document, address, "") !== document;
+}
+
 /**
  * 重新运行后让原来显示旧终端的窗格改显示新终端（窗格 id、尺寸、标题不变）。不是用户发起的 intent，
- * 由环境在起完新终端后写入；版本冲突时按最新文档重试几次。
+ * 由环境在起完新终端后写入；版本冲突时按最新文档重试几次。文档里已经没有窗格放着旧终端（被关掉，
+ * 或已被并发的重新运行替换）时返回 undefined，由调用方收回新终端。
  */
 export async function replaceTerminal(
   documents: CoreDocuments,
   from: string,
   to: string,
-): Promise<LayoutSnapshot> {
+): Promise<LayoutSnapshot | undefined> {
   for (let attempt = 0; ; attempt++) {
     const snapshot = await readLayout(documents);
-    if (!snapshot.value) return snapshot;
+    if (!snapshot.value) return undefined;
     const value = replaceInDocument(snapshot.value, from, to);
-    if (value === snapshot.value) return snapshot;
+    if (value === snapshot.value) return undefined;
     const result = await documents.write(DOCUMENT, snapshot.version, value);
     if (result.kind === "result") return { ...layoutVersionSchema.parse(result.value), value };
     if (attempt + 1 >= REPLACE_ATTEMPTS) throw new Error("Layout kept changing.");
