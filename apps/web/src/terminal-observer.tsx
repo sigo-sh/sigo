@@ -51,7 +51,11 @@ import {
   type CommandResult,
   type ViewerCommands,
 } from "./viewer-commands.ts";
-import { readViewportPreference, saveViewportPreference } from "./viewport-preferences.ts";
+import {
+  readViewportPreference,
+  removeViewportPreference,
+  saveViewportPreference,
+} from "./viewport-preferences.ts";
 
 /** 随包的 JetBrains Mono 先加载好再量字宽，否则首屏按回退字体算出网格。本机字体不需要加载。 */
 async function loadMonoFont() {
@@ -90,6 +94,9 @@ const PANE_FONT_SIZES = Array.from(
   { length: TERMINAL_FONT_SIZE.max - TERMINAL_FONT_SIZE.min + 1 },
   (_, index) => TERMINAL_FONT_SIZE.min + index,
 );
+
+/** 窗格字号下拉里「跟随外观」的值：不存窗格字号，用外观偏好。 */
+const FOLLOW_APPEARANCE = "";
 
 /** 就地换字号和字体；Ghostty 重量字宽，画布随之变大或变小。 */
 function setTerminalFont(terminal: Terminal, fontSize: number, fontFamily: string) {
@@ -158,7 +165,8 @@ export function TerminalObserver({
   const fontKey = viewportKey && `${viewportKey}:font`;
   const scrollKey = viewportKey && `${viewportKey}:scroll`;
   const historyKey = viewportKey && `${viewportKey}:history`;
-  // 窗格自己的字号（布局里每格可单独调）；没调过时用外观偏好里的终端字号。
+  // 窗格自己的字号（布局里每格可单独调）；没调过或选了「跟随外观」时用外观偏好里的终端字号。
+  // 旧版存下的值（含默认存下的 14、被夹到 20 的更大值）当作显式选择，可在下拉里切回跟随。
   const [paneFontSize, setPaneFontSize] = useState(() => {
     const stored = readViewportPreference(fontKey, -1);
     return stored < 0 ? undefined : clampFontSize(stored);
@@ -443,9 +451,11 @@ export function TerminalObserver({
     applyFont();
   }, [fontSize, fontFamily]);
 
-  function changeFontSize(size: number) {
+  /** `undefined`：跟随外观，删掉窗格自己的存储。 */
+  function changeFontSize(size: number | undefined) {
     setPaneFontSize(size);
-    saveViewportPreference(fontKey, size);
+    if (size === undefined) removeViewportPreference(fontKey);
+    else saveViewportPreference(fontKey, size);
   }
 
   return (
@@ -542,9 +552,16 @@ export function TerminalObserver({
           <NativeSelect
             id={`${headingId}-font-size`}
             size="sm"
-            value={fontSize}
-            onChange={(event) => changeFontSize(Number(event.target.value))}
+            value={paneFontSize ?? FOLLOW_APPEARANCE}
+            onChange={(event) =>
+              changeFontSize(
+                event.target.value === FOLLOW_APPEARANCE ? undefined : Number(event.target.value),
+              )
+            }
           >
+            <NativeSelectOption value={FOLLOW_APPEARANCE}>
+              Match appearance ({appearance.terminalFontSize} px)
+            </NativeSelectOption>
             {PANE_FONT_SIZES.map((size) => (
               <NativeSelectOption key={size} value={size}>
                 {size} px

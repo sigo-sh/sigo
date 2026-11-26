@@ -730,9 +730,10 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
     await phoneOutput.evaluate((element) => element.scrollTo(120, 80));
     await expect.poll(() => phoneOutput.evaluate((output) => output.scrollLeft)).toBe(120);
     await phone.getByRole("button", { name: "Show all panes" }).click();
-    await expect(phone.getByLabel("Font size").last()).toHaveValue("13");
+    // 没调过字号的窗格跟随外观（下拉值为空串「Match appearance」）。
+    await expect(phone.getByLabel("Font size").last()).toHaveValue("");
     await expect(phone.getByLabel("Font size").first()).toHaveValue("18");
-    await expect(page.getByLabel("Font size").first()).toHaveValue("13");
+    await expect(page.getByLabel("Font size").first()).toHaveValue("");
     expect(await desktopPanes.first().boundingBox()).toEqual(left);
     expect(await desktopPanes.last().boundingBox()).toEqual(right);
     expect(await desktopPanes.first().evaluate((output) => output.scrollLeft)).toBe(0);
@@ -747,6 +748,31 @@ test("布局冲突重放有效修改，手机独立展开并记住字号和滚�
           .evaluate((output) => output.scrollLeft),
       )
       .toBe(120);
+
+    // 调过字号的窗格切回「跟随外观」：外观字号改了，窗格画面随之变大，刷新后仍跟随。
+    const phoneFont = phone.getByLabel("Font size").first();
+    await phoneFont.selectOption("");
+    await expect(phoneFont).toHaveValue("");
+    const phoneCanvas = phone
+      .getByRole("region", { name: "Terminal output" })
+      .first()
+      .locator("canvas");
+    const canvasWidth = () =>
+      phoneCanvas.evaluate((element) => element.getBoundingClientRect().width);
+    await expect.poll(canvasWidth).toBeGreaterThan(0);
+    const following = await canvasWidth();
+    // phone 是 browser.newPage() 的独立上下文，开不了同源第二页：写存储后派发另一个窗口会收到的 storage 事件。
+    await phone.evaluate(() => {
+      const key = "sigo:appearance";
+      const newValue = JSON.stringify({ terminalFontSize: 20 });
+      localStorage.setItem(key, newValue);
+      window.dispatchEvent(
+        new StorageEvent("storage", { key, newValue, storageArea: localStorage }),
+      );
+    });
+    await expect.poll(canvasWidth).toBeGreaterThan(following * 1.2);
+    await phone.reload();
+    await expect(phone.getByLabel("Font size").first()).toHaveValue("");
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(3);
     await phoneProbe.hold(editPath);
     await phone.getByRole("button", { name: "Split down" }).last().click();
