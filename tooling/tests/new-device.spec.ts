@@ -179,6 +179,9 @@ test("「是我」收起提示；设备列表显示名称、类型、添加方�
   expect((await joinAs(tablet, { name: "iPad Air", kind: "tablet" })).status).toBe(200);
   const notice = newDeviceNotice(trusted, "iPad Air");
   await expect(notice).toBeVisible({ timeout: 15_000 });
+  await expect(
+    trusted.getByLabel("底栏").getByRole("link", { name: /账号与设备/ }),
+  ).toHaveAccessibleName(/1 条设备通知待处理/);
   await notice.getByRole("button", { name: "是我", exact: true }).click();
   await expect(notice).toHaveCount(0);
   await trusted.reload();
