@@ -5,16 +5,16 @@ SIGO-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和�
 ## 目录
 
 - `packages/design-tokens`：设计 token 单一来源，React-free。
-  - `src/primitives.ts`：色相、面梯子、分类色、状态色。
-  - `src/semantic.ts`：语义 token × mode（web / mobile × dark / light）。
+  - `src/primitives.ts`：三族画板字面量（面梯子、状态色、强调色、Space 方块色）。
+  - `src/modes.ts`：6 档 mode = 平台（web / ios / android）× 配色（dark / light）。web 档同时服务 desktop；mobile 生成器给 ios、android 各出一份调色板，`ThemeProvider` 按平台选用。组件不判断平台，平台差异只写在 mode 值里；某档没有的槽用 `absent(原因)` 显式声明。
+  - `src/semantic.ts`：语义 token × 6 档 mode。名字只讲用途：状态走 `status-attention / status-active / status-done / status-idle`，强调走 `accent / accent-dim`；不再有 `info / working / success / warning / sidebar-*` 别名和 `chart-*` 图表槽（SIGO-91 删除，`tokens.test.ts` 防回退）。
   - `src/rules.ts`：圆角、布局、控件高度、字号阶梯、层级、阴影。
   - `src/motion.ts`：时长、缓动、弹簧。
-  - `src/css.ts`：web `theme.css` 生成器。
+  - `src/css.ts`：web `theme.css` 生成器。`:root` 与局部 `.light` 是浅色基准，`.dark` 覆写深色；`.light` 供深色根下的局部浅色预览（外观页主题卡）。
   - `src/theme.css`：生成产物，已提交；不要手改。
 - `apps/web/src/ui`：web 组件库，基于 React + Radix + Tailwind v4。
   - 根目录 `*.tsx`：单文件原语（button、dialog、sidebar 等）；多文件组件用同名目录并在 `index.ts` 汇总（当前为 `date-picker/`）。
   - `patterns/`：组合件（DataTable、Panel、EmptyState 等）。
-  - `chart/`：recharts 封装与纯 SVG 图元。
   - `motion/`：`motion` 包的独立入口，不进主入口。
   - `hooks/`、`lib/`：通用 hook 与纯工具 / 样式常量。
   - `styles/base.css`：非 token 的手写 CSS。
@@ -44,7 +44,7 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 
 1. 改 `packages/design-tokens/src`。
 2. 运行 `pnpm tokens:generate` 重新生成 `theme.css` 与 mobile 主题产物。
-3. 运行 `pnpm tokens:check` 与 `pnpm test:tokens`。
+3. 运行 `pnpm tokens:check` 与 `pnpm vitest run packages/design-tokens`。
 
 ## 新增 web 组件
 
@@ -61,7 +61,15 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 2. 组件放 `apps/mobile/src/ui/<foundation|primitives|patterns>/<component>/`，并用 NativeWind className 消费 token；颜色、字号、圆角不写死。
 3. 从 `apps/mobile/src/ui/index.ts` 具名导出；壳内只从 `./ui` 导入，不深 import 子目录。
 4. 主题变量由 `ThemeProvider` 注入；imperative 侧用 `useThemeColors()`。不要把 hex 抄进 Tailwind 配置。
-5. 跑 `pnpm lint && pnpm types:check && pnpm test:mobile-ui`；改动原生依赖后按 `mobile` skill 做 iOS / Android 构建验证。
+5. 跑 `pnpm lint && pnpm types:check && pnpm vitest run apps/mobile/src/ui`；改动原生依赖后按 `mobile` skill 做 iOS / Android 构建验证。
+
+## 视觉值回退门
+
+`pnpm lint` 里的 `sigo/shell-hex-color` 与 `sigo/shell-visual-literal`（`tooling/oxlint-plugin-sigo.mjs`，单测在 `tooling/tests/boundaries.test.mjs`）只管壳代码，组件库 `ui/` 不在范围内：
+
+- web：`apps/web/src` 下 `ui/` 以外的 `.tsx` 不写 `[…px]` 任意值类名和字面色值（`#hex`、`rgb()`、`oklch()` 等），尺寸走 Tailwind 刻度或 token utility，颜色走语义槽。
+- mobile：`apps/mobile/src` 下 `ui/`、`platform/theme/` 以外的代码不写字面色值和 `fontSize`；字号走 `text-*` 字号档，颜色走 `useThemeColors()` 或语义类名。
+- 暂不覆盖：`apps/web/src/styles.css` 里 header、表格、工作台旧样式的 px，等 Main 工作台主区按画板重构时一起清；web 的 `.ts`（终端配色）；mobile 壳 NativeWind 的布局任意值（如 `h-[52px]`）。
 
 ## 约束
 

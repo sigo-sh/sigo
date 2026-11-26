@@ -39,6 +39,10 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 - 桌面焦点窗格：60% 靛蓝内描边加淡色标题栏，非焦点窗格内容降到 60% 不透明度。
 - 图标用内联描边 SVG，不用 emoji 或符号字符。设置用标准齿轮，账号用人像圆圈。
 
+## 实现与画板的偏差
+
+- Space 首字母方块第二色：Main 画板 `--tile-e` 用蓝，但蓝只表示「进行中」，实现按已定决策改用青（三端四色为绿 / 青 / 粉 / 琥珀，值见 `packages/design-tokens/src/primitives.ts` 的 `TILES`，过对比度闸）。来源 SIGO-84 线 D，SIGO-91 记录。
+
 ## 画板索引
 
 ### Desktop / Web
