@@ -1,0 +1,32 @@
+import type { LayoutDocument } from "@sigo/layout/contract";
+import type { CoreDocuments } from "@sigo/layout/server";
+
+/**
+ * 内存里的布局文档，按 core doc.set 的语义比较版本：版本号按写入递增，版本不符回冲突。
+ * `beforeWrite` 里排队的改动在下一次写入前抢先落下，模拟读写之间别的设备写入（并发写）。
+ * 这里守布局 server 的分支逻辑；hc 线协议见 tooling/tests 里的真实 core 用例。
+ */
+export function memoryDocuments(initial: object) {
+  let current = { version: 1, value: structuredClone(initial) as LayoutDocument };
+  const beforeWrite: ((value: LayoutDocument) => LayoutDocument)[] = [];
+  const documents: CoreDocuments = {
+    read: async (name) => {
+      if (name !== "herdr-app") throw new Error(`unexpected document ${name}`);
+      return structuredClone(current);
+    },
+    async write(name, version, value) {
+      if (name !== "herdr-app") throw new Error(`unexpected document ${name}`);
+      const concurrent = beforeWrite.shift();
+      if (concurrent) current = { version: current.version + 1, value: concurrent(current.value) };
+      if (version !== current.version) return { kind: "conflict" };
+      current = { version: version + 1, value: structuredClone(value) };
+      return { kind: "result", value: { version: current.version } };
+    },
+  };
+  /** 别的设备直接写一版（不经 server）。 */
+  const replace = (value: LayoutDocument) => {
+    current = { version: current.version + 1, value: structuredClone(value) };
+    return current.version;
+  };
+  return { documents, beforeWrite, replace, current: () => structuredClone(current) };
+}

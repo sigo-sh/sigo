@@ -3,6 +3,7 @@ import { createTerminal, type CoreDocuments, type TerminalLauncher } from "@sigo
 import { expect, test } from "vitest";
 
 import { coreTerminalLauncher } from "../src/http.ts";
+import { memoryDocuments } from "./memory-documents.ts";
 
 // 新建终端写布局（ADR-0008，SIGO-97 review A1/A3）：core run 已经开出终端后，写布局遇到版本冲突按最新文档
 // 重新放置；放置目标没了、重试用完或写失败才收回终端，收回不受请求中止影响。
@@ -26,23 +27,6 @@ function space(id: string, terminal: string) {
       },
     ],
   };
-}
-
-/** 内存里的布局文档：版本号按写入递增；`beforeWrite` 里排队的改动在下一次写入前抢先落下（并发写）。 */
-function memoryDocuments(initial: LayoutDocument) {
-  let current = { version: 1, value: initial };
-  const beforeWrite: ((value: LayoutDocument) => LayoutDocument)[] = [];
-  const documents: CoreDocuments = {
-    read: async () => structuredClone(current),
-    async write(_name, version, value) {
-      const concurrent = beforeWrite.shift();
-      if (concurrent) current = { version: current.version + 1, value: concurrent(current.value) };
-      if (version !== current.version) return { kind: "conflict" };
-      current = { version: version + 1, value };
-      return { kind: "result", value: { version: current.version } };
-    },
-  };
-  return { documents, beforeWrite, current: () => current };
 }
 
 function fakeLauncher() {
