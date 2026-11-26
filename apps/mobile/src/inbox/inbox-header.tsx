@@ -42,7 +42,8 @@ export function InboxHeader({
       <View>
         <Text
           accessibilityRole="header"
-          style={[styles.androidTitle, { color: colors.foreground }]}
+          style={styles.androidTitle}
+          className="text-title-lg text-foreground"
         >
           Inbox
         </Text>
@@ -99,7 +100,7 @@ export function InboxHeader({
           >
             <View style={styles.capsule}>
               <GlassBackdrop shape="capsule" />
-              <Text style={[styles.capsuleText, { color: colors.foreground }]}>
+              <Text className="text-body font-medium text-foreground">
                 {current ? current.computer.name : "全部电脑"}
               </Text>
               <Icon accessible={false} name="chevron-down" size={12} color={colors.foreground} />
@@ -107,7 +108,11 @@ export function InboxHeader({
           </Menu>
         </View>
       )}
-      <Text accessibilityRole="header" style={[styles.iosTitle, { color: colors.foreground }]}>
+      <Text
+        accessibilityRole="header"
+        style={styles.iosTitle}
+        className="text-display font-bold text-foreground"
+      >
         Inbox
       </Text>
     </View>
@@ -125,21 +130,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  capsuleText: { fontSize: 15, fontWeight: "500" },
   iosTitle: {
     paddingTop: 6,
     paddingHorizontal: 20,
     paddingBottom: 4,
-    fontSize: 34,
-    lineHeight: 41,
-    fontWeight: "700",
   },
-  androidTitle: {
-    height: 64,
-    paddingHorizontal: 16,
-    fontSize: 22,
-    lineHeight: 64,
-    fontWeight: "400",
-  },
+  androidTitle: { paddingHorizontal: 16, paddingVertical: 18 },
   chips: { gap: 8, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
 });

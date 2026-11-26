@@ -2,7 +2,6 @@ import type { AccountProvider } from "@sigo/accounts/contract";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { Platform, StyleSheet, Text, useColorScheme, View } from "react-native";
 
-import { FONT_FAMILY } from "../platform/theme/fontFamily.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import {
   Button,
@@ -82,7 +81,6 @@ export function WelcomeScreen({
   /** 「扫描电脑上的二维码」：IOSPair，扫桌面「添加手机」一步登录并连接。 */
   onScan: () => void;
 }) {
-  const colors = useThemeColors();
   // 原生 Apple 登录只对官方服务开放：nonce 由 App 生成，交给别的服务的 identityToken 能被拿去
   // 官方服务重放（docs/self-host.md）。自建服务的 Apple 登录走浏览器流程，另行支持。
   const apple = Platform.OS === "ios" && providers.includes("apple") && isOfficial(service);
@@ -90,10 +88,10 @@ export function WelcomeScreen({
   return (
     <FormScrollView contentContainerClassName="p-6 gap-10">
       <View style={styles.hero}>
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>
+        <Text accessibilityRole="header" className="text-display font-bold text-foreground">
           离开电脑，{"\n"}也能接着干活
         </Text>
-        <Text style={[styles.lead, { color: colors.mutedForeground }]}>
+        <Text className="text-body text-muted-foreground">
           看哪个 agent 在等你，打开它的真实终端回复。
         </Text>
       </View>
@@ -137,7 +135,6 @@ export function WelcomeScreen({
 }
 
 function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: () => void }) {
-  const colors = useThemeColors();
   const { copy, isCopied } = useCopy();
   const copied = isCopied("sigo login");
   return (
@@ -148,7 +145,7 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
       <SettingsGroup footer={`命令行登录会显示一个短码，在这台${PHONE_NAME}上确认即可。`}>
         <SettingsRow
           label="服务器没有图形界面"
-          sub={<Text style={[styles.command, { color: colors.mutedForeground }]}>sigo login</Text>}
+          sub={<Text className="font-mono text-label text-muted-foreground">sigo login</Text>}
           leading={<RowIcon name="terminal-outline" />}
           control={
             <Button
@@ -173,7 +170,7 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
       </SettingsGroup>
       <View accessibilityLiveRegion="polite" style={styles.waiting}>
         <Spinner tone="neutral" />
-        <Text style={[styles.waitingText, { color: colors.mutedForeground }]}>等待电脑上线…</Text>
+        <Text className="text-body text-muted-foreground">等待电脑上线…</Text>
       </View>
     </View>
   );
@@ -210,7 +207,8 @@ export function ComputersScreen({
 }) {
   const { computers, readAt: now, failed, retry } = useComputers(service, onExpired);
   return (
-    <FormScrollView contentContainerClassName="p-4 gap-6">
+    // 设置式分组页（IOSSettings）：页面铺 grouped-background，浅色下分组卡片才与底色分开。
+    <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4 gap-6">
       {computers?.environments.length !== 0 && (
         <SettingsGroup caption="账号">
           <SettingsRow label={name} sub={`${email} · ${service.host}`} />
@@ -284,15 +282,11 @@ function StatusDot({ online }: { online: boolean }) {
 
 const styles = StyleSheet.create({
   hero: { gap: 12, paddingTop: 48 },
-  title: { fontSize: 34, lineHeight: 40, fontWeight: "700" },
-  lead: { fontSize: 15, lineHeight: 21 },
   actions: { gap: 10, marginTop: 32 },
   appleButton: { height: 52, width: "100%" },
   disabled: { opacity: 0.5 },
   empty: { gap: 28, paddingTop: 24 },
-  command: { fontFamily: FONT_FAMILY.mono[400], fontSize: 13 },
   waiting: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  waitingText: { fontSize: 15 },
   rowIcon: {
     width: 34,
     height: 34,

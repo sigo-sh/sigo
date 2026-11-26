@@ -1,7 +1,6 @@
 import type { StaleRequest } from "@sigo/terminals/contract";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { FONT_FAMILY } from "../platform/theme/fontFamily.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import { Button, GlassIconButton, Icon, statusColor } from "../ui/index.ts";
 import { folderName } from "./inbox-view.ts";
@@ -36,7 +35,6 @@ export function StaleRequestPanel({
   const where = handler ? handlerName(handler.holder, computerName) : null;
   const copy = staleCopy(stale, where);
   const agent = agentNow(stale.agent);
-  const muted = { color: colors.text3 };
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]} testID="stale-request">
       <View style={styles.bar}>
@@ -44,27 +42,28 @@ export function StaleRequestPanel({
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.hero}>
-          <View style={[styles.badge, { backgroundColor: colors.fill }]}>
-            <Icon accessible={false} name="checkmark-circle" size={34} color={colors.success} />
+          <View style={[styles.badge, { backgroundColor: colors.statusDoneDim }]}>
+            <Icon accessible={false} name="checkmark-circle" size={34} color={colors.statusDone} />
           </View>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>
+          <Text
+            accessibilityRole="header"
+            className="text-center text-headline font-bold text-foreground"
+          >
             {copy.title}
           </Text>
-          <Text style={[styles.body, { color: colors.mutedForeground }]}>{copy.body}</Text>
+          <Text className="text-center text-body text-muted-foreground">{copy.body}</Text>
         </View>
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           <View style={styles.section}>
-            <Text style={[styles.label, muted]}>{`提醒内容 · ${ago(askedAt, now)}`}</Text>
-            <Text style={[styles.text, { color: colors.foreground }]}>
-              {message?.trim() || "等你处理"}
-            </Text>
+            <Text className="text-label text-text-3">{`提醒内容 · ${ago(askedAt, now)}`}</Text>
+            <Text className="text-body text-foreground">{message?.trim() || "等你处理"}</Text>
           </View>
           <View style={[styles.section, styles.rule, { borderTopColor: colors.border }]}>
-            <Text style={[styles.label, muted]} testID="stale-handler">
+            <Text className="text-label text-text-3" testID="stale-handler">
               {handler ? `已答复 · ${where} · ${ago(handler.at, now)}` : "已在别处处理"}
             </Text>
             {handler && (
-              <Text style={[styles.mono, { color: colors.foreground }]}>
+              <Text className="font-mono text-body text-foreground">
                 {describeInput(handler.input)}
               </Text>
             )}
@@ -80,10 +79,10 @@ export function StaleRequestPanel({
                   : { borderWidth: 1.5, borderColor: colors.text3 },
               ]}
             />
-            <Text style={[styles.text, styles.grow, { color: colors.foreground }]}>
+            <Text style={styles.grow} className="text-body text-foreground">
               {agent.text}
             </Text>
-            <Text style={[styles.label, styles.where, muted]} numberOfLines={1}>
+            <Text style={styles.where} className="text-label text-text-3" numberOfLines={1}>
               {[folderName(cwd), computerName].filter(Boolean).join(" · ")}
             </Text>
           </View>
@@ -115,15 +114,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { fontSize: 24, lineHeight: 30, fontWeight: "700", textAlign: "center" },
-  body: { fontSize: 15, lineHeight: 21, textAlign: "center" },
   card: { marginHorizontal: 16, borderRadius: 22, overflow: "hidden" },
   section: { paddingHorizontal: 16, paddingVertical: 14, gap: 4 },
   rule: { borderTopWidth: StyleSheet.hairlineWidth },
   agent: { flexDirection: "row", alignItems: "center", gap: 8 },
-  label: { fontSize: 13, lineHeight: 18 },
-  text: { fontSize: 15, lineHeight: 21 },
-  mono: { fontFamily: FONT_FAMILY.mono[400], fontSize: 14, lineHeight: 20 },
   grow: { flexGrow: 1, flexShrink: 0 },
   where: { flexShrink: 1, textAlign: "right" },
   dot: { width: 8, height: 8, borderRadius: 999 },

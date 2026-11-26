@@ -166,7 +166,6 @@ export function ApprovalRequests({
               <View className="flex-1">
                 <Button
                   full
-                  variant="primary"
                   disabled={pending}
                   onPress={() => onDecide(request.deviceId, "approve")}
                 >

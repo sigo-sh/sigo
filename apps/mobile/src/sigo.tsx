@@ -114,7 +114,6 @@ function MobileScreen() {
   const [tab, setTab] = useState<HomeTab>("inbox");
   const [verification, setVerification] = useState<InboxVerification>();
   const push = usePushResponses(foreground.active, openPush);
-  const colors = useThemeColors();
   const confirmDestructive = useConfirmDestructive();
   const selected = useRef(false);
   const savingLink = useRef(Promise.resolve());
@@ -299,7 +298,7 @@ function MobileScreen() {
                 <Card className="gap-3">
                   <Text
                     accessibilityRole="header"
-                    style={[styles.heading, { color: colors.foreground }]}
+                    className="text-title-lg font-semibold text-foreground"
                   >
                     连接 Sigo 服务
                   </Text>
@@ -339,6 +338,5 @@ const styles = StyleSheet.create({
   alert: { paddingHorizontal: 16, paddingVertical: 8 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   inboxHint: { paddingHorizontal: 16, paddingBottom: 4 },
-  heading: { fontSize: 20, fontWeight: "600" },
   form: { padding: 16, gap: 12 },
 });

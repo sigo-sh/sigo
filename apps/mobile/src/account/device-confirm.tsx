@@ -113,7 +113,6 @@ export function DeviceConfirmScreen({
           <Button
             full
             size="large"
-            variant="primary"
             loading={busy === "approve"}
             disabled={!!busy}
             onPress={() => run("approve", decide(service, step.code, true))}
@@ -164,7 +163,6 @@ export function DeviceConfirmScreen({
       <Button
         full
         size="large"
-        variant="primary"
         loading={busy === "review"}
         disabled={!code || !!busy}
         onPress={submit}

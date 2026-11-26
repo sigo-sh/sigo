@@ -11,6 +11,8 @@ import {
   FormScrollView,
   SettingsGroup,
   SettingsRow,
+  SpaceTile,
+  spaceTileTone,
   SkeletonList,
 } from "../ui/index.ts";
 import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
@@ -115,14 +117,15 @@ export function ComputerScreen({
       </FormScrollView>
     );
   return (
-    <FormScrollView contentContainerClassName="p-4 gap-6">
+    <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4 gap-6">
       {approvals}
       {cores.map((core) => (
         <SettingsGroup key={core.coreId} caption={core.coreId}>
           {core.terminals.map((terminal) => (
             <SettingsRow
               key={terminal.address}
-              label={terminal.name ?? (terminal.title || terminal.address)}
+              label={terminalLabel(terminal)}
+              leading={<TerminalTile label={terminalLabel(terminal)} />}
               sub={`${terminal.address} · ${terminal.state === "live" ? "运行中" : "已结束"}`}
               chevron
               accessibilityRole="button"
@@ -139,4 +142,15 @@ export function ComputerScreen({
       ))}
     </FormScrollView>
   );
+}
+
+function terminalLabel(terminal: { name: string | null; title: string; address: string }) {
+  return terminal.name ?? (terminal.title || terminal.address);
+}
+
+/** IOSSpaces 的首字母方块：字母和四色都按终端名取，同名同色（与 Inbox、桌面同一算法）。 */
+function TerminalTile({ label }: { label: string }) {
+  const first = label.codePointAt(0);
+  const letter = first === undefined ? "" : String.fromCodePoint(first).toUpperCase();
+  return <SpaceTile letter={letter} tone={spaceTileTone(label)} />;
 }

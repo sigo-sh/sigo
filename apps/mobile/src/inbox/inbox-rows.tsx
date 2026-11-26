@@ -5,6 +5,8 @@ import { useMobilePlatform } from "../platform/theme/themeState.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import {
   Icon,
+  SpaceTile,
+  spaceTileTone,
   STATUS_LABEL,
   StatusDot,
   SwipeActions,
@@ -13,7 +15,7 @@ import {
   unreadLabel,
   type SwipeAction,
 } from "../ui/index.ts";
-import { elapsed, entryMeta, kindLabel, tileLetter } from "./inbox-view.ts";
+import { elapsed, entryMeta, kindLabel, tileLetter, tileName } from "./inbox-view.ts";
 
 // Inbox 的分组与行：iOS 按 IOSInbox 画板（组名 + 计数、方块字母、标题后的状态点和时长、问题两行、
 // 说明行），Android 按 AndroidInbox 画板（Material 3：组名 · 计数用强调色、圆形字母、说明行前的状态点）。
@@ -120,10 +122,8 @@ function EntryRow({
           offline && styles.offline,
         ]}
       >
-        <View
-          style={[android ? styles.androidTile : styles.iosTile, { backgroundColor: colors.fill }]}
-        >
-          <Text style={[styles.tileText, { color: colors.foreground }]}>{tileLetter(entry)}</Text>
+        <View style={!android && styles.iosTile}>
+          <SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />
         </View>
         <View
           style={[styles.body, !android && [styles.iosBody, { borderBottomColor: colors.border }]]}
@@ -134,20 +134,13 @@ function EntryRow({
             </UnreadTitle>
             {!android && dot}
             {time !== "" && (
-              <Text
-                style={[android ? styles.androidTime : styles.iosTime, { color: colors.text3 }]}
-              >
-                {time}
-              </Text>
+              <Text className={`${android ? "text-label" : "text-body"} text-text-3`}>{time}</Text>
             )}
           </View>
           {ask && (
             <Text
               numberOfLines={2}
-              style={[
-                android ? styles.androidAsk : styles.iosAsk,
-                { color: android ? colors.mutedForeground : colors.foreground },
-              ]}
+              className={`text-body ${android ? "text-muted-foreground" : "text-foreground"}`}
             >
               {ask}
             </Text>
@@ -155,7 +148,7 @@ function EntryRow({
           <View style={styles.metaLine}>
             {android && dot}
             {kind && <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag>}
-            <Text numberOfLines={1} style={[styles.meta, { color: colors.text3 }]}>
+            <Text numberOfLines={1} className="shrink text-label text-text-3">
               {meta}
             </Text>
           </View>
@@ -189,15 +182,10 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
       ]}
     >
       <StatusDot status={entry.group} size="sm" />
-      <UnreadTitle
-        unread={unread}
-        numberOfLines={1}
-        className="min-w-0 flex-1"
-        style={styles.helperTitle}
-      >
+      <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-body">
         {entry.title}
       </UnreadTitle>
-      <Text style={[styles.meta, { color: colors.text3 }]}>
+      <Text className="shrink text-label text-text-3">
         {elapsed(entry.since, context.now, android ? "long" : "short")}
       </Text>
     </Pressable>
@@ -216,23 +204,23 @@ export function GroupSection({
   testID?: string;
   context: RowContext;
 }) {
-  const colors = useThemeColors();
   const android = useAndroid();
   return (
     <View accessibilityLabel={`${label} ${section.rows.length} 项`} testID={testID}>
       {android ? (
-        <Text accessibilityRole="header" style={[styles.androidGroup, { color: colors.primary }]}>
+        <Text
+          accessibilityRole="header"
+          style={styles.androidGroup}
+          className="text-body font-medium text-primary"
+        >
           {`${label} · ${section.rows.length}`}
         </Text>
       ) : (
         <View style={styles.iosGroup}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.iosGroupLabel, { color: colors.foreground }]}
-          >
+          <Text accessibilityRole="header" className="text-body font-semibold text-foreground">
             {label}
           </Text>
-          <Text style={[styles.iosGroupCount, { color: colors.text3 }]}>{section.rows.length}</Text>
+          <Text className="text-body text-text-3">{section.rows.length}</Text>
         </View>
       )}
       {section.rows.map(({ entry, helpers }) => (
@@ -271,7 +259,7 @@ export function FoldedRow({
       onPress={onToggle}
       style={[styles.folded, android ? styles.androidFolded : styles.iosFolded]}
     >
-      <Text style={[styles.foldedText, { color: colors.mutedForeground }]}>
+      <Text className="text-body text-muted-foreground">
         {`已完成 ${done} · 空闲 ${idle}${snoozed ? ` · 稍后提醒 ${snoozed}` : ""}`}
       </Text>
       <Icon
@@ -295,22 +283,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   offline: { opacity: 0.55 },
-  iosTile: {
-    width: 36,
-    height: 36,
-    marginTop: 12,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  androidTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 999,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tileText: { fontSize: 16, fontWeight: "600" },
+  iosTile: { paddingTop: 12 },
   body: { flex: 1, minWidth: 0, gap: 2 },
   iosBody: {
     gap: 1,
@@ -319,12 +292,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   titleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  iosTime: { fontSize: 15 },
-  androidTime: { fontSize: 12 },
-  iosAsk: { fontSize: 15, lineHeight: 20 },
-  androidAsk: { fontSize: 14, lineHeight: 20 },
   metaLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  meta: { flexShrink: 1, fontSize: 13, lineHeight: 18 },
   helper: {
     minHeight: 36,
     flexDirection: "row",
@@ -336,7 +304,6 @@ const styles = StyleSheet.create({
   },
   iosHelper: { marginLeft: 38 },
   androidHelper: { marginLeft: 36 },
-  helperTitle: { fontSize: 14 },
   iosGroup: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -345,15 +312,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 4,
   },
-  iosGroupLabel: { fontSize: 15, fontWeight: "600" },
-  iosGroupCount: { fontSize: 15 },
   androidGroup: {
     paddingTop: 16,
     paddingHorizontal: 16,
     paddingBottom: 4,
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "500",
   },
   folded: {
     minHeight: 44,
@@ -364,5 +326,4 @@ const styles = StyleSheet.create({
   },
   iosFolded: { marginLeft: 64 },
   androidFolded: { marginLeft: 16 },
-  foldedText: { fontSize: 15 },
 });

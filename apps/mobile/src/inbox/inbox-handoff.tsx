@@ -32,7 +32,7 @@ export function HandoffCard({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onOpen}
-      style={[ANDROID ? styles.androidCard : styles.iosCard, { backgroundColor: colors.card }]}
+      style={[ANDROID ? styles.androidCard : styles.iosCard, { backgroundColor: colors.cardPlain }]}
     >
       {!ANDROID && (
         <View style={[styles.tile, { backgroundColor: colors.primaryDim }]}>
@@ -42,16 +42,13 @@ export function HandoffCard({
       <View style={styles.body}>
         <Text
           numberOfLines={1}
-          style={[
-            ANDROID ? styles.androidLeft : styles.iosLeft,
-            { color: ANDROID ? colors.text3 : colors.mutedForeground },
-          ]}
+          className={`text-label ${ANDROID ? "text-text-3" : "text-muted-foreground"}`}
         >
           {left}
         </Text>
         <Text
           numberOfLines={1}
-          style={[ANDROID ? styles.androidNext : styles.iosNext, { color: colors.foreground }]}
+          className={`text-callout text-foreground ${ANDROID ? "font-medium" : "font-semibold"}`}
         >
           {next}
         </Text>
@@ -60,10 +57,7 @@ export function HandoffCard({
         style={[ANDROID ? styles.androidOpen : styles.iosOpen, { backgroundColor: colors.primary }]}
       >
         <Text
-          style={[
-            ANDROID ? styles.androidOpenText : styles.iosOpenText,
-            { color: colors.primaryForeground },
-          ]}
+          className={`text-body text-primary-foreground ${ANDROID ? "font-medium" : "font-semibold"}`}
         >
           打开
         </Text>
@@ -104,12 +98,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   body: { flex: 1, minWidth: 0 },
-  iosLeft: { fontSize: 13, lineHeight: 17 },
-  iosNext: { fontSize: 16, lineHeight: 21, fontWeight: "600" },
-  androidLeft: { fontSize: 12, lineHeight: 16 },
-  androidNext: { fontSize: 16, lineHeight: 22, fontWeight: "500" },
   iosOpen: { height: 34, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999 },
   androidOpen: { height: 40, justifyContent: "center", paddingHorizontal: 20, borderRadius: 999 },
-  iosOpenText: { fontSize: 15, fontWeight: "600" },
-  androidOpenText: { fontSize: 14, fontWeight: "500" },
 });

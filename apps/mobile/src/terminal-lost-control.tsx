@@ -1,8 +1,8 @@
 import type { ControlHolder } from "@sigo/terminals/contract";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
-import { Button, Callout, Card, Divider, Input } from "./ui/index.ts";
+import { Button, Card, Divider, GlassBackdrop, Icon, Input } from "./ui/index.ts";
 
 /** 接手者在手机上的称呼：桌面工作台是「这台电脑」，未命名的设备是「另一台设备」。 */
 export function holderLabel(holder: ControlHolder | undefined): string {
@@ -32,10 +32,24 @@ export function TerminalLostControl({
   const colors = useThemeColors();
   return (
     <>
-      <View style={styles.notice}>
-        <Callout tone="warning" alert title={`${holderLabel(holder)} 接管了这个终端`}>
-          刚才 · 你的输入不会再送达。没发出去的内容留在输入框里。
-        </Callout>
+      {/* 画板是浮在终端上的玻璃横幅：按键底色的图标方块 + 标题 + 说明。 */}
+      <View
+        accessibilityRole="alert"
+        testID="terminal-lost-control"
+        className="mx-3 my-1 flex-row items-start gap-3 overflow-hidden rounded-[22px] px-4 py-[14px]"
+      >
+        <GlassBackdrop shape={{ cornerRadius: 22 }} />
+        <View className="h-[36px] w-[36px] items-center justify-center rounded-lg bg-key">
+          <Icon accessible={false} name="laptop-outline" size={18} color={colors.foreground} />
+        </View>
+        <View className="flex-1 gap-0.5">
+          <Text className="text-body font-semibold text-foreground">
+            {`${holderLabel(holder)} 接管了这个终端`}
+          </Text>
+          <Text className="text-label text-muted-foreground">
+            刚才 · 你的输入不会再送达。没发出去的内容留在输入框里。
+          </Text>
+        </View>
       </View>
       <Divider />
       <Card pad="sm" className="gap-2">
@@ -78,7 +92,6 @@ export function TerminalLostControl({
 }
 
 const styles = StyleSheet.create({
-  notice: { paddingHorizontal: 16, paddingVertical: 4 },
   draft: {
     borderWidth: 1,
     borderRadius: 12,

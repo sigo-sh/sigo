@@ -36,6 +36,7 @@ import {
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
 import type { TerminalLink } from "./terminal-link.ts";
 import { holderLabel, TerminalLostControl } from "./terminal-lost-control.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
@@ -86,13 +87,12 @@ function writable(viewer: Viewer) {
 const NativeTerminal = requireNativeView<{
   readOnly: true;
   style: ViewStyle;
-  theme: { background: string; foreground: string };
+  theme: { background: string; foreground: string; cursorColor: string };
   ref: Ref<TerminalSurface>;
   onResize: (event: { nativeEvent: GridMetrics }) => void;
   onTextSelection: (event: { nativeEvent: { text: string } }) => void;
 }>("ExpoLibghostty");
 
-const theme = { background: "#151a22", foreground: "#e7edf5" };
 const initialViewport = { width: 160, height: 96 };
 const statusLabels = {
   connecting: "正在打开只读终端…",
@@ -160,13 +160,7 @@ export function TerminalObserver({
       : control?.owner === "other"
         ? `${holderLabel(control.holder)}正在操作`
         : statusLabels.observing;
-  const statusTone = failed
-    ? "destructive"
-    : control?.owner === "other"
-      ? "warning"
-      : controlling
-        ? "success"
-        : "info";
+  const statusTone = control?.owner === "other" ? "warning" : controlling ? "success" : "info";
 
   function measureGrid() {
     const frame = bounds.current;
@@ -487,14 +481,7 @@ export function TerminalObserver({
               <Text style={{ color: colors.mutedForeground }}>{statusLabels.connecting}</Text>
             </View>
           ) : (
-            <Tag tone={statusTone}>
-              {status === "observing" ? controlLabel : statusLabels[status]}
-            </Tag>
-          )}
-          {failed && (
-            <Button size="small" variant="secondary" onPress={onRetry}>
-              重新连接
-            </Button>
+            !failed && <Tag tone={statusTone}>{controlLabel}</Tag>
           )}
           <Button
             size="small"
@@ -527,6 +514,7 @@ export function TerminalObserver({
             </>
           )}
         </Inset>
+        {failed && <TerminalConnectionBanner title={statusLabels[status]} onRetry={onRetry} />}
         {operationError && (
           <View style={styles.alertRow}>
             <Callout tone="destructive" alert testID="terminal-operation-error">
@@ -543,7 +531,7 @@ export function TerminalObserver({
         )}
         {!failed && (
           <ScrollView
-            style={styles.viewport}
+            style={{ backgroundColor: colors.terminalBackground }}
             horizontal
             nestedScrollEnabled
             onLayout={({ nativeEvent }) => {
@@ -554,7 +542,12 @@ export function TerminalObserver({
             <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
               <NativeTerminal
                 readOnly
-                theme={theme}
+                // 终端配色随主题：terminal-* token，dark / light 切换时原生视图就地换色。
+                theme={{
+                  background: colors.terminalBackground,
+                  foreground: colors.terminalForeground,
+                  cursorColor: colors.terminalForeground,
+                }}
                 style={viewport}
                 ref={terminal}
                 onResize={({ nativeEvent }) => {
@@ -650,7 +643,6 @@ const styles = StyleSheet.create({
   observer: { flex: 1 },
   alertRow: { paddingHorizontal: 16, paddingVertical: 4 },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  viewport: { backgroundColor: theme.background },
   scope: { paddingBottom: 4 },
   draft: {
     flex: 1,

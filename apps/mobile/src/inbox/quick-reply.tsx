@@ -18,7 +18,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { FONT_FAMILY } from "../platform/theme/fontFamily.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import { Button, Callout, Icon, SkeletonList, type IconName } from "../ui/index.ts";
 import { elapsed } from "./inbox-view.ts";
@@ -114,9 +113,9 @@ export function QuickReply({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={() => reply.reply({ kind: "key", key: value })}
-      style={[styles.key, { backgroundColor: colors.fill }, disabled && styles.dim]}
+      style={[styles.key, { backgroundColor: colors.key }, disabled && styles.dim]}
     >
-      <Text style={[styles.keyText, { color: colors.foreground }]}>{keyGlyph(value)}</Text>
+      <Text className="text-body text-foreground font-mono-medium">{keyGlyph(value)}</Text>
     </Pressable>
   );
 
@@ -135,12 +134,12 @@ export function QuickReply({
               ]}
             >
               <View style={styles.header}>
-                <View style={[styles.dot, { backgroundColor: colors.warning }]} />
+                <View style={[styles.dot, { backgroundColor: colors.statusAttention }]} />
                 <View style={styles.heading}>
-                  <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]}>
+                  <Text numberOfLines={1} className="text-title font-semibold text-foreground">
                     {entry.title}
                   </Text>
-                  <Text style={[styles.meta, { color: colors.text3 }]}>
+                  <Text className="text-label text-text-3">
                     {`${computerName} · 等了 ${elapsed(request.blockedAt, now, "long")}`}
                   </Text>
                 </View>
@@ -173,8 +172,12 @@ export function QuickReply({
                   testID="quick-reply-tail"
                   style={[
                     styles.tail,
-                    { backgroundColor: colors.background, color: colors.foreground },
+                    {
+                      backgroundColor: colors.terminalBackground,
+                      color: colors.terminalForeground,
+                    },
                   ]}
+                  className="font-mono text-caption"
                 >
                   {view.tail.join("\n") || " "}
                 </Text>
@@ -186,13 +189,14 @@ export function QuickReply({
                   </View>
                 ))}
               </View>
-              <View style={[styles.compose, { backgroundColor: colors.fill }]}>
+              <View style={[styles.compose, { backgroundColor: colors.key }]}>
                 <TextInput
                   testID="quick-reply-text"
                   accessibilityLabel="回复"
                   placeholder="或者写一句回复…"
                   placeholderTextColor={colors.text3}
-                  style={[styles.input, { color: colors.foreground }]}
+                  style={styles.input}
+                  className="text-callout text-foreground"
                   value={text}
                   onChangeText={setText}
                   editable={!reply.sending}
@@ -229,7 +233,7 @@ export function QuickReply({
                   </Callout>
                 </View>
               )}
-              <Text style={[styles.note, { color: colors.text3 }]}>
+              <Text style={styles.note} className="text-caption text-text-3">
                 {`按下即由${THIS_DEVICE}接管并送达。${computerName} 上会显示是谁回复的。`}
               </Text>
             </View>
@@ -255,10 +259,7 @@ export function QuickReply({
                   ]}
                 >
                   <Text
-                    style={[
-                      styles.menuText,
-                      { color: item.warn ? colors.warning : colors.foreground },
-                    ]}
+                    className={`flex-1 text-title ${item.warn ? "text-warning" : "text-foreground"}`}
                   >
                     {item.label}
                   </Text>
@@ -292,8 +293,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10, padding: 16, paddingBottom: 10 },
   dot: { width: 8, height: 8, borderRadius: 999 },
   heading: { flex: 1, minWidth: 0 },
-  title: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
-  meta: { fontSize: 13, lineHeight: 17 },
   inset: { paddingHorizontal: 12 },
   tail: {
     marginHorizontal: 12,
@@ -301,14 +300,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 14,
     overflow: "hidden",
-    fontFamily: FONT_FAMILY.mono[400],
-    fontSize: 12,
-    lineHeight: 18,
   },
   keys: { gap: 8, paddingTop: 12, paddingHorizontal: 12 },
   keyRow: { flexDirection: "row", gap: 6 },
   key: { flex: 1, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  keyText: { fontFamily: FONT_FAMILY.mono[500], fontSize: 15 },
   dim: { opacity: 0.5 },
   compose: {
     flexDirection: "row",
@@ -328,8 +323,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  input: { flex: 1, minWidth: 0, fontSize: 16, paddingVertical: 8 },
-  note: { marginTop: 8, marginHorizontal: 16, marginBottom: 14, fontSize: 12, lineHeight: 17 },
+  input: { flex: 1, minWidth: 0, paddingVertical: 8 },
+  note: { marginTop: 8, marginHorizontal: 16, marginBottom: 14 },
   menu: { width: 250, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   menuRow: {
     minHeight: 44,
@@ -338,5 +333,4 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
   },
-  menuText: { flex: 1, fontSize: 17 },
 });

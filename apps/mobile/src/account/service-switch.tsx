@@ -2,7 +2,6 @@ import { readServiceAddress } from "@sigo/relay/contract";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import { Button, Field, FieldError } from "../ui/index.ts";
 import { accountApi } from "./account-api.ts";
 import { isOfficial, officialService } from "./service-choice.ts";
@@ -106,7 +105,6 @@ export function ServiceSwitch({
   service: URL;
   onChange: (service: URL) => void;
 }) {
-  const colors = useThemeColors();
   const [editing, setEditing] = useState(false);
   const official = isOfficial(service);
   const fallback = official ? undefined : officialService;
@@ -122,9 +120,7 @@ export function ServiceSwitch({
     );
   return (
     <View style={styles.row}>
-      <Text style={[styles.server, { color: colors.text3 }]}>
-        服务器 · {official ? "官方" : service.host}
-      </Text>
+      <Text className="text-label text-text-3">服务器 · {official ? "官方" : service.host}</Text>
       <Button size="small" variant="ghost" onPress={() => setEditing(true)}>
         {official ? "使用自建服务器" : "更换服务器"}
       </Button>
@@ -147,5 +143,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 4,
   },
-  server: { fontSize: 13 },
 });

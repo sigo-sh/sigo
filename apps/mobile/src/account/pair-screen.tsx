@@ -81,21 +81,21 @@ function ScannedSheet({
     >
       <View style={[styles.grabber, { backgroundColor: colors.mutedForeground }]} />
       <View style={styles.account}>
-        <View style={[styles.avatar, { backgroundColor: colors.fill }]}>
-          <Text style={[styles.avatarText, { color: colors.foreground }]}>
+        <View style={[styles.avatar, { backgroundColor: colors.accentDim }]}>
+          <Text className="text-title-lg font-bold text-accent">
             {code.account.slice(0, 1).toUpperCase()}
           </Text>
         </View>
         <View style={styles.accountText}>
-          <Text style={[styles.accountName, { color: colors.foreground }]}>{code.account}</Text>
-          <Text style={[styles.accountMeta, { color: colors.mutedForeground }]}>
+          <Text className="text-title-lg font-bold text-foreground">{code.account}</Text>
+          <Text className="text-body text-muted-foreground">
             {provider} · 来自 {from}
           </Text>
         </View>
       </View>
       <View style={[styles.card, { backgroundColor: colors.fill }]}>
         <Icon name="laptop-outline" size={20} color={colors.mutedForeground} />
-        <Text style={[styles.cardText, { color: colors.foreground }]}>
+        <Text className="flex-1 text-body text-foreground">
           {code.computers
             ? `登录后会看到账号里的 ${code.computers} 台电脑`
             : "登录后会看到账号里的电脑"}
@@ -110,7 +110,7 @@ function ScannedSheet({
       <Button full size="large" loading={busy} onPress={confirm} testID="pair-confirm">
         登录并连接
       </Button>
-      <Text style={[styles.footnote, { color: colors.mutedForeground }]}>
+      <Text className="text-center text-label text-muted-foreground">
         二维码只能用一次。不是你的电脑就关掉。
       </Text>
     </View>
@@ -130,7 +130,9 @@ function Camera({
   if (!permission.granted)
     return (
       <View style={styles.permission}>
-        <Text style={styles.permissionText}>扫码要用相机。</Text>
+        <Text style={styles.onViewfinder} className="text-body">
+          扫码要用相机。
+        </Text>
         <Button variant="secondary" onPress={() => void requestPermission()}>
           允许使用相机
         </Button>
@@ -194,11 +196,17 @@ export function PairScreen({
         {/* 已有二维码内容时停掉相机，避免重复识别。 */}
         {!code && <Camera torch={torch} onScanned={setScanned} />}
         <Viewfinder />
-        <Text style={styles.hint}>在电脑的 Sigo 里打开「添加手机」</Text>
+        <Text style={styles.hint} className="text-center text-body">
+          在电脑的 Sigo 里打开「添加手机」
+        </Text>
       </View>
       <View style={[styles.bar, { top: insets.top + 8 }]}>
         <ViewfinderButton name="close" label="关闭" onPress={onClose} />
-        <Text accessibilityRole="header" style={styles.title}>
+        <Text
+          accessibilityRole="header"
+          style={styles.onViewfinder}
+          className="text-title font-semibold"
+        >
           扫码登录
         </Text>
         {code ? (
@@ -265,9 +273,6 @@ const styles = StyleSheet.create({
     bottom: 24,
     left: 24,
     right: 24,
-    textAlign: "center",
-    fontSize: 15,
-    lineHeight: 21,
     color: viewfinder.mutedForeground,
   },
   bar: {
@@ -286,9 +291,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { fontSize: 17, fontWeight: "600", color: viewfinder.foreground },
+  onViewfinder: { color: viewfinder.foreground },
   permission: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  permissionText: { fontSize: 15, color: viewfinder.foreground },
   sheet: {
     position: "absolute",
     left: 0,
@@ -311,10 +315,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: { fontSize: 20, fontWeight: "700" },
   accountText: { flex: 1 },
-  accountName: { fontSize: 20, lineHeight: 25, fontWeight: "700" },
-  accountMeta: { fontSize: 15 },
   card: {
     borderRadius: 18,
     paddingVertical: 12,
@@ -323,7 +324,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  cardText: { flex: 1, fontSize: 15, lineHeight: 20 },
   spacer: { flex: 1 },
-  footnote: { textAlign: "center", fontSize: 13, lineHeight: 18 },
 });

@@ -10,6 +10,7 @@ import { relayConnectionFor } from "../environment/relay.ts";
 import { enablePush } from "../push-notifications.ts";
 import { Button, Callout, EmptyState, Inset, SectionTitle, SkeletonList } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
+import { ComputerUnreachable } from "./computer-unreachable.tsx";
 import { HandoffCard } from "./inbox-handoff.tsx";
 import { InboxHeader } from "./inbox-header.tsx";
 import { FoldedRow, GroupSection, type RowContext } from "./inbox-rows.tsx";
@@ -197,14 +198,13 @@ export function InboxScreen({
             />
           )}
           {view.refused.map(({ computer, reason }) => (
-            <Callout
+            <ComputerUnreachable
               key={computer.id}
-              tone="destructive"
-              action={{ label: "重试", onPress: () => onRetry(computer.id) }}
+              name={computer.name}
+              reason={reason}
+              onRetry={() => onRetry(computer.id)}
               testID={`inbox-refused-${computer.id}`}
-            >
-              {`${computer.name}：${reason}`}
-            </Callout>
+            />
           ))}
           {waiting && (
             <SkeletonList

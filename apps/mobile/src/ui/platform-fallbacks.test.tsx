@@ -100,7 +100,7 @@ describe("平台退化", () => {
       </Screen>,
     );
     const screen = byTestID(renderer.container, "settings-screen");
-    expect(screen.props.className).toContain("bg-card");
+    expect(screen.props.className).toContain("bg-grouped-background");
     expect(
       renderer.container.queryAll((element) => element.type === "Text")[0]?.props.children,
     ).toBe("内容");
