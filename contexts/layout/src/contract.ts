@@ -267,6 +267,35 @@ export const layoutReceiptSchema: z.ZodObject<{
   obsolete: z.boolean(),
 });
 
+export interface TerminalSpace {
+  spaceId: string;
+  /** Space 展示名；布局里没起名时按它在布局里的序号补「Space N」，与侧栏 Spaces 一致。 */
+  name: string;
+}
+
+function containsTerminal(node: LayoutNode, terminal: string): boolean {
+  if (node.type === "row" || node.type === "column")
+    return (node.children ?? []).some((child) => containsTerminal(child, terminal));
+  return node.type === "block" && node.content?.terminal === terminal;
+}
+
+/**
+ * 终端所属的 Space：按布局文档顺序取第一个出现的位置。
+ * 终端不在任何窗格里（或布局还没读到时）返回 undefined，调用方退回其它副标题。
+ */
+export function spaceOfTerminal(
+  document: LayoutDocument | null | undefined,
+  terminal: string,
+): TerminalSpace | undefined {
+  if (!terminal) return undefined;
+  const spaces = document?.spaces ?? [];
+  for (const [index, space] of spaces.entries()) {
+    if (space.tabs.some(({ root }) => containsTerminal(root, terminal)))
+      return { spaceId: space.id, name: space.name?.trim() || `Space ${index + 1}` };
+  }
+  return undefined;
+}
+
 export function layoutIds(intent: { id: string }) {
   const suffix = intent.id.replaceAll("-", "");
   return {

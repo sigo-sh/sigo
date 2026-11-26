@@ -16,6 +16,7 @@ import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 import { environmentHref } from "./relay-route.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
+import { terminalSpaceKey } from "./terminal-spaces.ts";
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "./ui/index.ts";
 import { navigate } from "./workbench-route.ts";
 
@@ -61,9 +62,14 @@ interface RowProps {
   current: TerminalReference | undefined;
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
+  /** 终端所在 Space 的名字（F4）；不在任何窗格里时为 undefined，副标题退回目录名。 */
+  spaceNames: ReadonlyMap<string, string>;
 }
 
-function EntryRow({ entry, current, now, onMark }: RowProps) {
+function EntryRow({ entry, current, now, onMark, spaceNames }: RowProps) {
+  const spaceName = spaceNames.get(
+    terminalSpaceKey(entry.reference.coreId, entry.reference.address),
+  );
   const message = entry.group === "attention" ? entry.message : null;
   const unread = !entry.mark.read;
   return (
@@ -91,8 +97,8 @@ function EntryRow({ entry, current, now, onMark }: RowProps) {
               {entry.title}
             </UnreadTitle>
             {entry.mark.muted && <MutedBadge />}
-            <span className="max-w-[45%] min-w-0 truncate text-text-3">
-              {folderName(entry.cwd)}
+            <span data-slot="inbox-space" className="max-w-[45%] min-w-0 truncate text-text-3">
+              {spaceName ?? folderName(entry.cwd)}
             </span>
           </span>
           {message && (
@@ -108,7 +114,15 @@ function EntryRow({ entry, current, now, onMark }: RowProps) {
   );
 }
 
-function HelperRow({ entry, current, now }: Omit<RowProps, "onMark">) {
+function HelperRow({
+  entry,
+  current,
+  now,
+}: {
+  entry: InboxEntry;
+  current: TerminalReference | undefined;
+  now: number;
+}) {
   const unread = !entry.mark.read;
   return (
     <a
@@ -140,6 +154,7 @@ function GroupList({
   current,
   now,
   onMark,
+  spaceNames,
 }: {
   section: InboxSection;
   /** 组名；稍后提醒那一组不按状态分组，单独命名。 */
@@ -147,6 +162,7 @@ function GroupList({
   current: TerminalReference | undefined;
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
+  spaceNames: ReadonlyMap<string, string>;
 }) {
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
@@ -158,7 +174,13 @@ function GroupList({
       </div>
       {section.rows.map(({ entry, helpers }) => (
         <div key={entryKey(entry)} className="flex flex-col gap-px">
-          <EntryRow entry={entry} current={current} now={now} onMark={onMark} />
+          <EntryRow
+            entry={entry}
+            current={current}
+            now={now}
+            onMark={onMark}
+            spaceNames={spaceNames}
+          />
           {helpers.length > 0 && (
             <div role="group" aria-label={`${entry.title} 的 helper`} className="flex flex-col">
               {helpers.map((helper) => (
@@ -219,11 +241,14 @@ export function InboxBadge({ state }: { state: InboxState }) {
 export function InboxPanel({
   state,
   current,
+  spaceNames,
   onReveal,
 }: {
   state: InboxState;
   /** 当前打开的终端（终端页），用于高亮和 ⌘J 的起点。 */
   current: TerminalReference | undefined;
+  /** 终端 → Space 名（F4），Inbox 行副标题优先显示 Space 名。 */
+  spaceNames: ReadonlyMap<string, string>;
   /** ⌘J 跳到的条目需要露出来：展开 Inbox 段。 */
   onReveal: () => void;
 }) {
@@ -279,6 +304,7 @@ export function InboxPanel({
               current={current}
               now={now}
               onMark={onMark}
+              spaceNames={spaceNames}
             />
           ),
       )}
@@ -294,7 +320,14 @@ export function InboxPanel({
         </button>
       )}
       {foldedOpen && later && (
-        <GroupList section={later} label="稍后提醒" current={current} now={now} onMark={onMark} />
+        <GroupList
+          section={later}
+          label="稍后提醒"
+          current={current}
+          now={now}
+          onMark={onMark}
+          spaceNames={spaceNames}
+        />
       )}
       {foldedOpen &&
         folded.map(
@@ -306,6 +339,7 @@ export function InboxPanel({
                 current={current}
                 now={now}
                 onMark={onMark}
+                spaceNames={spaceNames}
               />
             ),
         )}

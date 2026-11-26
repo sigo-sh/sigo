@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useInbox } from "./inbox-api.ts";
 import { InboxBadge, InboxPanel } from "./inbox-sidebar.tsx";
 import { ComputerSpaces } from "./sidebar-spaces.tsx";
+import { useTerminalSpaceNames } from "./terminal-spaces.ts";
 import { SplitSidebar } from "./ui/index.ts";
 import { SidebarCollapseButton, WorkbenchFooter } from "./workbench-chrome.tsx";
 
@@ -34,6 +35,8 @@ export function WorkbenchSidebar({
   onCollapse: () => void;
 }) {
   const inbox = useInbox();
+  // Inbox 行副标题用「终端 → Space」映射，布局与 Spaces 段共用同一份查询。
+  const spaceNames = useTerminalSpaceNames(directory);
   const [inboxOpen, setInboxOpen] = useState(true);
   return (
     <aside className="workbench-sidebar" aria-label="侧栏">
@@ -52,7 +55,12 @@ export function WorkbenchSidebar({
           // ⌘J 的处理器挂在 Inbox 里，收起时也要在。
           keepMounted: true,
           content: (
-            <InboxPanel state={inbox} current={current} onReveal={() => setInboxOpen(true)} />
+            <InboxPanel
+              state={inbox}
+              current={current}
+              spaceNames={spaceNames}
+              onReveal={() => setInboxOpen(true)}
+            />
           ),
         }}
         bottom={{
