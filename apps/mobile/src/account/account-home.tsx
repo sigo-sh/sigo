@@ -91,6 +91,12 @@ export function AccountHome({
         setComputer(opened);
         onTab("spaces");
       }}
+      account={{ name: state.name, email: state.email }}
+      onOpenAccount={() => {
+        setConfirmingDevice(false);
+        setComputer(undefined);
+        onTab("spaces");
+      }}
       onExpired={account.reload}
       spaces={
         confirmingDevice ? (

@@ -23,7 +23,7 @@ import { ServiceSwitch } from "./service-switch.tsx";
 import { useComputers, type Computer } from "./use-computers.ts";
 
 // 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine
-// （「把下载链接发到电脑」缺下载页、右上角设置缺设置页，暂不做；短码确认入口见 device-confirm.tsx）。
+// （「把下载链接发到电脑」缺下载页，暂不做；右上角设置见 settings/settings-screen.tsx；短码确认入口见 device-confirm.tsx）。
 // 「扫描电脑上的二维码」进入 pair-screen.tsx（IOSPair）；「先看演示」暂不做。
 
 const PROVIDER_LABELS: Record<AccountProvider, string> = {

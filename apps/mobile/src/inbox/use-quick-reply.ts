@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { previewInboxRequest, replyInboxRequest } from "../environment-api.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
+import { confirmTakeover } from "../settings/takeover-confirm.ts";
 
 /** 回复经中继要核对、发送、重读三次往返；文本粘贴后 core 还要等约 5 秒判断这一轮是否开始。 */
 const REPLY_TIMEOUT_MS = 25_000;
@@ -58,8 +59,12 @@ export function useQuickReply(
     /** 上一次发送没拿到回执：可能送达也可能没有。 */
     unconfirmed: send.isError,
     reload: () => void preview.refetch(),
+    /** 回复即接管：开了「接管前确认」时先问一次，取消就不发。 */
     reply: (input: QuickReplyInput, onSent?: () => void) => {
-      if (!send.isPending) send.mutate(input, { onSuccess: () => onSent?.() });
+      if (send.isPending) return;
+      void confirmTakeover().then((confirmed) => {
+        if (confirmed) send.mutate(input, { onSuccess: () => onSent?.() });
+      });
     },
   };
 }

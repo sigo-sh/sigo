@@ -36,6 +36,7 @@ import {
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { confirmTakeover } from "./settings/takeover-confirm.ts";
 import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
 import type { TerminalLink } from "./terminal-link.ts";
 import { holderLabel, TerminalLostControl } from "./terminal-lost-control.tsx";
@@ -217,9 +218,18 @@ export function TerminalObserver({
     setLost(undefined);
   }
 
+  /**
+   * 只读时发送即接管（设计决策「输入即接管」）：开了「接管前确认」先问一次，取消就什么都不发；
+   * 确认后接管，接管生效再发这份草稿。
+   */
+  async function takeOverAndSend() {
+    if (!(await confirmTakeover())) return;
+    await takeBackAndSend();
+  }
+
   async function takeBackAndSend() {
     const connection = viewer.current;
-    if (!connection || !draft || connection.pending) return;
+    if (!connection || !draft || connection.pending || connection.signal.aborted) return;
     connection.resend = draft;
     if (!(await takeControl())) {
       delete connection.resend;
@@ -579,7 +589,7 @@ export function TerminalObserver({
             onTakeBackAndSend={() => void takeBackAndSend()}
           />
         )}
-        {controlling && (
+        {(controlling || (status === "observing" && control && !lost)) && (
           <>
             <Divider />
             <Card pad="sm" className="flex-row items-center gap-2">
@@ -593,23 +603,31 @@ export function TerminalObserver({
                   },
                 ]}
                 accessibilityLabel="回复草稿"
-                placeholder="回复草稿"
+                placeholder={controlling ? "回复草稿" : "回复草稿，发送即接管"}
                 multiline
                 submitBehavior="newline"
                 disableFullscreenUI
                 autoCapitalize="none"
                 autoCorrect={false}
-                editable={operation !== "send"}
+                editable={operation !== "send" && operation !== "take"}
                 value={draft}
                 onChangeText={setDraft}
               />
               <Button
                 size="regular"
                 loading={operation === "send"}
-                disabled={!!operation || !draft}
-                onPress={() => sendText(draft)}
+                disabled={!!operation || !draft || (!controlling && !preferredGrid)}
+                onPress={() => {
+                  if (controlling) sendText(draft);
+                  else void takeOverAndSend();
+                }}
+                testID="terminal-send"
               >
-                {operation === "send" ? "正在发送…" : "发送回复"}
+                {operation === "send"
+                  ? "正在发送…"
+                  : operation === "take"
+                    ? "正在接管…"
+                    : "发送回复"}
               </Button>
             </Card>
           </>

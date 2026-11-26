@@ -7,7 +7,7 @@ import { refusalMessages } from "../account/computer-screen.tsx";
 import { EnvironmentError, markInboxEntry, openInboxItem } from "../environment-api.ts";
 import { AccessRefused } from "../environment/join.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
-import { enablePush } from "../push-notifications.ts";
+import { registerPushAll } from "../push-notifications.ts";
 import { Button, Callout, EmptyState, Inset, SectionTitle, SkeletonList } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { ComputerUnreachable } from "./computer-unreachable.tsx";
@@ -102,6 +102,7 @@ export function InboxScreen({
   initialVerification,
   openTerminal,
   showInSpaces,
+  onSettings,
 }: {
   service: URL;
   inboxes: readonly ComputerInbox[];
@@ -110,6 +111,8 @@ export function InboxScreen({
   openTerminal: (reference: TerminalReference) => void;
   /** 快速回复菜单「在 Space 中显示」：切到 Spaces 并打开这台电脑。 */
   showInSpaces: (computer: { id: string; name: string }) => void;
+  /** 顶栏右上角齿轮。 */
+  onSettings: () => void;
 }) {
   const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
   /** 长按打开的快速回复（只对带请求身份的等你处理条目）。 */
@@ -167,7 +170,12 @@ export function InboxScreen({
   return (
     <>
       <ScrollView contentContainerStyle={styles.content} testID="inbox-screen">
-        <InboxHeader inboxes={inboxes} filter={filter} onFilter={setFilter} />
+        <InboxHeader
+          inboxes={inboxes}
+          filter={filter}
+          onFilter={setFilter}
+          onSettings={onSettings}
+        />
         {handoff && (
           <HandoffCard
             handoff={handoff.handoff}
@@ -359,13 +367,6 @@ function Degraded({
   );
 }
 
-/** 依次为每台电脑登记；系统不允许通知时停下并返回 false。 */
-async function registerAll(service: URL, environmentIds: readonly string[], signal: AbortSignal) {
-  for (const environmentId of environmentIds)
-    if ((await enablePush(service, environmentId, signal)) !== "enabled") return false;
-  return true;
-}
-
 /** 为在线的电脑登记加密提醒（每台电脑各自保存这台手机的推送登记）。 */
 function PushRegistration({
   service,
@@ -385,7 +386,7 @@ function PushRegistration({
     setRegistering(controller);
     setNotice("");
     try {
-      const enabled = await registerAll(service, targets, controller.signal);
+      const enabled = await registerPushAll(service, targets, controller.signal);
       if (!controller.signal.aborted)
         setNotice(enabled ? `已为 ${targets.length} 台电脑登记加密提醒。` : "此设备未允许通知。");
     } catch {

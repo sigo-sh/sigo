@@ -36,6 +36,7 @@ import { z } from "zod";
 
 import { registerPush } from "./environment-api.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
+import { loadPreferences } from "./settings/preferences.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 /**
@@ -104,6 +105,7 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
     await setItemAsync(computerSlot(registration), JSON.stringify(computer), privateStorage);
     await setItemAsync(idSlot, registration, privateStorage);
   }
+  const { doneOnlyWhenAway } = await loadPreferences();
   await registerPush(
     relayConnectionFor(service, environmentId),
     {
@@ -111,10 +113,35 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
       encryptionKey: key,
       token,
       platform: Platform.OS === "ios" ? "ios" : "android",
+      doneOnlyWhenAway,
     },
     signal,
   );
   return "enabled";
+}
+
+/** 依次为每台电脑登记；系统不允许通知时停下并返回 false。 */
+export async function registerPushAll(
+  service: URL,
+  environmentIds: readonly string[],
+  signal: AbortSignal,
+): Promise<boolean> {
+  for (const environmentId of environmentIds)
+    if ((await enablePush(service, environmentId, signal)) !== "enabled") return false;
+  return true;
+}
+
+/**
+ * 推送偏好改了：系统已允许通知时，为账号下在线的电脑各重新登记一次（偏好随登记存在电脑上）。
+ * 还没允许通知时不弹系统授权，只留本机偏好，等用户登记提醒时一并带上。
+ */
+export async function syncPushPreference(
+  service: URL,
+  environmentIds: readonly string[],
+  signal: AbortSignal,
+): Promise<void> {
+  if (!(await getPermissionsAsync()).granted) return;
+  await registerPushAll(service, environmentIds, signal);
 }
 
 async function decryptPush(data: unknown) {

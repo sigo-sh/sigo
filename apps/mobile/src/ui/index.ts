@@ -140,6 +140,7 @@ export { FilterHeader } from "./patterns/filter-header/FilterHeader.tsx";
 export type {
   FilterHeaderOption,
   FilterHeaderProps,
+  HeaderAction,
 } from "./patterns/filter-header/filterHeaderProps.ts";
 // Android 页面顶栏（M3 small top app bar）；iOS 用大标题，不引用它。
 export { TopAppBar } from "./patterns/top-app-bar/TopAppBar.android.tsx";
