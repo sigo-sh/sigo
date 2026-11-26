@@ -269,7 +269,7 @@ export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
     <div className="flex min-h-dvh flex-wrap text-body">
       <aside
         data-layout="settings"
-        className="flex max-w-60 flex-[1_1_220px] flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"
+        className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"
       >
         <a
           href="/"
@@ -302,7 +302,10 @@ export function DesktopSettings({ page }: { page: DesktopSettingsPage }) {
           ))}
         </nav>
       </aside>
-      <main data-layout="settings" className="flex min-w-0 flex-[999_1_560px] flex-col gap-7">
+      <main
+        data-layout="settings"
+        className="flex min-w-0 shrink grow-999 basis-140 flex-col gap-7"
+      >
         {page === "general" ? (
           <DesktopGeneral />
         ) : page === "appearance" ? (

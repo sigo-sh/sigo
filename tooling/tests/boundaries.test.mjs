@@ -50,3 +50,31 @@ test("壳代码的 class 不写十六进制颜色任意值", async () => {
   assert.equal(shellHexColor(root, ui, "bg-[#4F57D9]"), null);
   assert.equal(shellHexColor(root, resolve(root, "apps/desktop/src/tray.ts"), "#4F57D9"), null);
 });
+
+test("壳代码不写任意 px 与字面色值；mobile 壳样式不写 fontSize", async () => {
+  const { isColorLiteral, shellVisualLiteral, visualShellOf } =
+    await import("../oxlint-plugin-sigo.mjs");
+  const web = resolve(root, "apps/web/src/desktop-settings.tsx");
+  const mobile = resolve(root, "apps/mobile/src/terminal-observer.tsx");
+  assert.ok(shellVisualLiteral(root, web, "text-[13px] font-medium"));
+  assert.ok(shellVisualLiteral(root, web, "w-[calc(100%-12px)]"));
+  assert.ok(shellVisualLiteral(root, web, "#4F57D9"));
+  assert.ok(shellVisualLiteral(root, web, "rgba(0,0,0,0.4)"));
+  assert.ok(shellVisualLiteral(root, mobile, "#fff"));
+  assert.equal(shellVisualLiteral(root, web, "text-body gap-2 tracking-[0.12em]"), null);
+  assert.equal(shellVisualLiteral(root, web, "#main"), null);
+  // mobile 只拦样式值，NativeWind 布局任意值不在范围内。
+  assert.equal(shellVisualLiteral(root, mobile, "h-[52px] w-full"), null);
+  // 组件库、生成产物、web 的 .ts、测试与 styles.css 都不在范围内。
+  assert.equal(visualShellOf(root, resolve(root, "apps/web/src/ui/tabs.tsx")), null);
+  assert.equal(visualShellOf(root, resolve(root, "apps/web/src/terminal-theme.ts")), null);
+  assert.equal(visualShellOf(root, resolve(root, "apps/web/src/styles.css")), null);
+  assert.equal(visualShellOf(root, resolve(root, "apps/web/src/app.test.tsx")), null);
+  assert.equal(
+    visualShellOf(root, resolve(root, "apps/mobile/src/platform/theme/palette.generated.ts")),
+    null,
+  );
+  assert.equal(visualShellOf(root, mobile), "mobile");
+  assert.ok(isColorLiteral(" oklch(0.7 0.1 250) "));
+  assert.equal(isColorLiteral("bg-accent"), false);
+});
