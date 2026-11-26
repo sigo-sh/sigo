@@ -13,7 +13,7 @@ import { useState, type ReactNode, type Ref } from "react";
 import { Pressable, Text, View, type TextInputInstance, type TextInputProps } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { typeRamp } from "../../../platform/theme/typeRamp.generated.ts";
+import { type TypeRamp, useTypeRamp } from "../../../platform/theme/typeRamp.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import { motionDurations, motionEasings } from "../../foundation/motionTokens.ts";
 import { RAD } from "../../foundation/radius.ts";
@@ -35,44 +35,47 @@ interface FieldMetrics {
   readonly gap: number;
 }
 
-const FIELD_METRICS: Record<FieldSize, FieldMetrics> = {
-  md: {
-    height: 52,
-    radius: RAD.card,
-    pad: 14,
-    fontSize: typeRamp.title.size,
-    restSize: typeRamp.body.size,
-    labelSize: typeRamp.caption.size,
-    gap: 5,
-  },
-  sm: {
-    height: 46,
-    radius: RAD.xl,
-    pad: 13,
-    fontSize: typeRamp.body.size,
-    restSize: typeRamp.body.size,
-    labelSize: typeRamp.caption.size,
-    gap: 5,
-  },
-  ticket: {
-    height: 48,
-    radius: RAD.xl,
-    pad: 12,
-    fontSize: typeRamp.title.size,
-    restSize: typeRamp.body.size,
-    labelSize: typeRamp.caption.size,
-    gap: 5,
-  },
-  auth: {
-    height: 56,
-    radius: RAD.card,
-    pad: 18,
-    fontSize: typeRamp.title.size,
-    restSize: typeRamp.title.size,
-    labelSize: typeRamp.caption.size,
-    gap: 5,
-  },
-};
+/** 字号随平台字号阶梯（useTypeRamp），尺寸档本身两端相同。 */
+function fieldMetrics(typeRamp: TypeRamp): Record<FieldSize, FieldMetrics> {
+  return {
+    md: {
+      height: 52,
+      radius: RAD.card,
+      pad: 14,
+      fontSize: typeRamp.title.size,
+      restSize: typeRamp.body.size,
+      labelSize: typeRamp.caption.size,
+      gap: 5,
+    },
+    sm: {
+      height: 46,
+      radius: RAD.xl,
+      pad: 13,
+      fontSize: typeRamp.body.size,
+      restSize: typeRamp.body.size,
+      labelSize: typeRamp.caption.size,
+      gap: 5,
+    },
+    ticket: {
+      height: 48,
+      radius: RAD.xl,
+      pad: 12,
+      fontSize: typeRamp.title.size,
+      restSize: typeRamp.body.size,
+      labelSize: typeRamp.caption.size,
+      gap: 5,
+    },
+    auth: {
+      height: 56,
+      radius: RAD.card,
+      pad: 18,
+      fontSize: typeRamp.title.size,
+      restSize: typeRamp.title.size,
+      labelSize: typeRamp.caption.size,
+      gap: 5,
+    },
+  };
+}
 
 /** 值行与 label 行的竖直摆位。 */
 function layoutOf(m: FieldMetrics) {
@@ -183,7 +186,7 @@ export function Field({
   const [revealed, setRevealed] = useState(false);
   const masked = secure && !revealed;
   const doneLabel = numericDoneLabel(inputMode, keyboardType);
-  const metrics = FIELD_METRICS[size];
+  const metrics = fieldMetrics(useTypeRamp())[size];
   const { valueHeight, bottom, lift, scale } = layoutOf(metrics);
   // 「上浮态」= 聚焦 或 有值。有值时不回落，否则一失焦就又盖住已填内容。
   const up = focused || value.length > 0;

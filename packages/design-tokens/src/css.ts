@@ -9,6 +9,7 @@ import { resolveTokenValue, type Mode } from "./modes.ts";
 import { MOTION_DURATION, MOTION_EASING } from "./motion.ts";
 import {
   ELEVATION,
+  WEB_DENSITY,
   WEB_LAYOUT,
   WEB_TYPE_RAMP,
   Z_INDEX,
@@ -44,10 +45,6 @@ function themeBridge(): string[] {
 
   const radii = webRadiusDeclarations().map(({ name, value }) => `  --radius-${name}: ${value};`);
 
-  const spacing = Object.entries(WEB_LAYOUT).map(
-    ([name, value]) => `  --spacing-${name}: ${value}px;`,
-  );
-
   const shadows = Object.keys(ELEVATION).map(
     (name) => `  --shadow-${name}: var(--elevation-${name});`,
   );
@@ -56,14 +53,38 @@ function themeBridge(): string[] {
     ([name, [x1, y1, x2, y2]]) => `  --ease-${name}: cubic-bezier(${x1}, ${y1}, ${x2}, ${y2});`,
   );
 
-  return [...colors, ...radii, ...spacing, ...shadows, ...easings];
+  return [...colors, ...radii, ...shadows, ...easings];
 }
 
-function typeRampTheme(): string[] {
-  return Object.entries(WEB_TYPE_RAMP).flatMap(([name, step]) => [
+/** 等宽字体：终端、命令、代码（画板 JetBrains Mono）；字体文件由壳加载，缺失时落到系统等宽。 */
+const FONT_MONO =
+  '"JetBrains Mono", "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace';
+
+/**
+ * 非 inline 的 `@theme`：utility 引用 `var(--…)`，作用域覆写才生效。
+ * 布局 spacing 放这里，`[data-density]` 才能改 `min-h-row` 等的实际值。
+ */
+function themeVariables(): string[] {
+  const spacing = Object.entries(WEB_LAYOUT).map(
+    ([name, value]) => `  --spacing-${name}: ${value}px;`,
+  );
+  const type = Object.entries(WEB_TYPE_RAMP).flatMap(([name, step]) => [
     `  --text-${name}: ${webRem(step.size)};`,
     `  --text-${name}--line-height: ${webRem(step.lineHeight)};`,
   ]);
+  return [`  --font-mono: ${FONT_MONO};`, ...spacing, ...type];
+}
+
+function densityScopes(): string[] {
+  const lines: string[] = [];
+  for (const [density, overrides] of Object.entries(WEB_DENSITY)) {
+    lines.push(`[data-density="${density}"] {`);
+    for (const [name, value] of Object.entries(overrides)) {
+      lines.push(`  --spacing-${name}: ${value}px;`);
+    }
+    lines.push("}", "");
+  }
+  return lines;
 }
 
 export function renderWebThemeCss(): string {
@@ -94,8 +115,9 @@ export function renderWebThemeCss(): string {
     "}",
     "",
     "@theme {",
-    ...typeRampTheme(),
+    ...themeVariables(),
     "}",
     "",
+    ...densityScopes(),
   ].join("\n");
 }

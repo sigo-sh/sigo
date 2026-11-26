@@ -1,4 +1,13 @@
-export { MODES, absent, isAbsent, modeOf, resolveTokenValue } from "./modes.ts";
+export {
+  MODES,
+  PLATFORMS,
+  SCHEMES,
+  absent,
+  isAbsent,
+  modeOf,
+  platformOf,
+  resolveTokenValue,
+} from "./modes.ts";
 export type { Absent, Mode, ModeValues, Platform, Scheme, TokenValue } from "./modes.ts";
 export { BRAND_ACCENT, BRAND_ACCENT_USAGE } from "./brand.ts";
 export { BUTTON_SIZES, BUTTON_VARIANTS } from "./controls.ts";
@@ -31,6 +40,7 @@ export {
   WEB_RADIUS_USAGE,
   WEB_TYPE_RAMP,
   Z_INDEX,
+  WEB_DENSITY,
   Z_INDEX_USAGE,
   capsuleRadius,
   concentricRadius,

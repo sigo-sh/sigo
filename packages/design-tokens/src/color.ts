@@ -1,6 +1,6 @@
 /**
  * 色值求值器：把 token 字面量（hex / rgba / oklch / color-mix / var() / transparent）落成 sRGB，
- * 供对比度闸（`tooling/tests/design-tokens.test.mjs`）量 WCAG 2 对比度。零依赖；OKLab 公式取 Björn Ottosson 规范
+ * 供对比度闸（`src/tokens.test.ts`）量 WCAG 2 对比度。零依赖；OKLab 公式取 Björn Ottosson 规范
  * （https://bottosson.github.io/posts/oklab/），合成口径同浏览器：alpha 在 gamma 编码的 sRGB 上插值。
  */
 

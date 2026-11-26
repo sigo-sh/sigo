@@ -224,8 +224,8 @@ export function PairScreen({
 
 const CORNER = 44;
 const BUTTON = 44;
-/** 相机取景区始终用深色档（与系统相机一致），不随 App 主题。 */
-const viewfinder = paletteFor("dark");
+/** 相机取景区始终用深色档（与系统相机一致），不随 App 主题；两端都取 iOS 深色（纯黑底，IOSPair 画板）。 */
+const viewfinder = paletteFor("dark", "ios");
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: viewfinder.background },
   camera: {

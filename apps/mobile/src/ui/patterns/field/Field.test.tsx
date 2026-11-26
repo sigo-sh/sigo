@@ -55,29 +55,29 @@ function labelTransform(container: TestInstance): { translateY: number; scale: n
 
 describe("Field", () => {
   describe("度量枚举（不开放数值 props）", () => {
-    it("md（默认）：高 52 · 圆角 14 · 左右内距 14 · 值 16", async () => {
+    it("md（默认）：高 52 · 圆角 14 · 左右内距 14 · 值 17（iOS headline）", async () => {
       const renderer = render(<Field label="数量" value="1" onChangeText={vi.fn()} />);
 
       const box = getBox(renderer.container).props.style;
       expect(box.height).toBe(52);
       expect(box.borderRadius).toBe(14);
       expect(box.paddingHorizontal).toBe(14);
-      expect(getInput(renderer.container).props.style.fontSize).toBe(16);
+      expect(getInput(renderer.container).props.style.fontSize).toBe(17);
       await act(async () => renderer.unmount());
     });
 
-    it("sm：高 46 · 圆角 12 · 内距 13 · 值 14", async () => {
+    it("sm：高 46 · 圆角 12 · 内距 13 · 值 15（iOS subheadline）", async () => {
       const renderer = render(<Field label="数量" value="1" onChangeText={vi.fn()} size="sm" />);
 
       const box = getBox(renderer.container).props.style;
       expect(box.height).toBe(46);
       expect(box.borderRadius).toBe(12);
       expect(box.paddingHorizontal).toBe(13);
-      expect(getInput(renderer.container).props.style.fontSize).toBe(14);
+      expect(getInput(renderer.container).props.style.fontSize).toBe(15);
       await act(async () => renderer.unmount());
     });
 
-    it("ticket：高 48 · 圆角 12 · 值 16", async () => {
+    it("ticket：高 48 · 圆角 12 · 值 17", async () => {
       const renderer = render(
         <Field label="价格" value="1" onChangeText={vi.fn()} size="ticket" />,
       );
@@ -85,11 +85,11 @@ describe("Field", () => {
       const box = getBox(renderer.container).props.style;
       expect(box.height).toBe(48);
       expect(box.borderRadius).toBe(12);
-      expect(getInput(renderer.container).props.style.fontSize).toBe(16);
+      expect(getInput(renderer.container).props.style.fontSize).toBe(17);
       await act(async () => renderer.unmount());
     });
 
-    it("auth：高 56 · 圆角 14 · 内距 18 · 值 16", async () => {
+    it("auth：高 56 · 圆角 14 · 内距 18 · 值 17", async () => {
       const renderer = render(
         <Field label="布局名" value="a" onChangeText={vi.fn()} size="auth" />,
       );
@@ -98,7 +98,7 @@ describe("Field", () => {
       expect(box.height).toBe(56);
       expect(box.borderRadius).toBe(14);
       expect(box.paddingHorizontal).toBe(18);
-      expect(getInput(renderer.container).props.style.fontSize).toBe(16);
+      expect(getInput(renderer.container).props.style.fontSize).toBe(17);
       await act(async () => renderer.unmount());
     });
   });
@@ -117,7 +117,7 @@ describe("Field", () => {
 
       const { translateY, scale } = labelTransform(renderer.container);
       expect(translateY).toBeLessThan(0);
-      expect(scale).toBeCloseTo(11 / 14, 5);
+      expect(scale).toBeCloseTo(12 / 15, 5);
       await act(async () => renderer.unmount());
     });
 

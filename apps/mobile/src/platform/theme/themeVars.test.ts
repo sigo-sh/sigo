@@ -6,25 +6,43 @@ import { generatedPalettes, generatedThemeClassTokens } from "./palette.generate
 import { paletteFor, type ThemePalette } from "./palette.ts";
 import { toThemeVars } from "./themeVars.ts";
 
-test("两档调色板 token 一一对应", () => {
-  const darkKeys = Object.keys(generatedPalettes.dark).sort();
-  const lightKeys = Object.keys(generatedPalettes.light).sort();
-  assert.deepEqual(lightKeys, darkKeys);
-  assert.deepEqual(generatedThemeClassTokens.map(({ key }) => key).sort(), darkKeys);
+const PALETTES = [
+  generatedPalettes.ios.dark,
+  generatedPalettes.ios.light,
+  generatedPalettes.android.dark,
+  generatedPalettes.android.light,
+] as const;
+
+test("四档调色板的键都在 className token 表里，必有键四档齐全", () => {
+  const known = new Set(generatedThemeClassTokens.map(({ key }) => key));
+  for (const palette of PALETTES) {
+    for (const key of Object.keys(palette)) assert.ok(known.has(key as never), key);
+  }
+  for (const key of ["background", "foreground", "accent", "statusAttention"] as const) {
+    for (const palette of PALETTES) assert.ok(palette[key], key);
+  }
 });
 
-test("dark / light 走同一份生成产物", () => {
-  const dark: ThemePalette = paletteFor("dark");
-  const light: ThemePalette = paletteFor("light");
-  assert.equal(dark.background, "#07070c");
-  assert.equal(light.background, "#ffffff");
-  assert.equal(dark.primary, "#f2f2f2");
-  assert.equal(light.primary, "#1f1f1f");
+test("按平台取调色板：iOS 纯黑 / 纯白底，Android 走 M3 surface", () => {
+  const iosDark: ThemePalette = paletteFor("dark", "ios");
+  const iosLight: ThemePalette = paletteFor("light", "ios");
+  const androidDark: ThemePalette = paletteFor("dark", "android");
+  assert.equal(iosDark.background, "#000000");
+  assert.equal(iosLight.background, "#FFFFFF");
+  assert.equal(iosDark.statusAttention, "#FF9F0A");
+  assert.equal(androidDark.background, "#121318");
+  assert.equal(androidDark.accent, "#BCC2FF");
+  assert.equal(androidDark.glass, undefined);
 });
 
-test("hex token 编成通道串，rgba 原样透传", () => {
-  const vars = toThemeVars(generatedPalettes.dark);
-  assert.equal(vars["--color-background"], "7 7 12");
-  assert.equal(vars["--color-foreground"], "255 255 255");
-  assert.equal(vars["--color-fill"], generatedPalettes.dark.fill);
+test("通道串只给四档都是 hex 的 token，rgba 原样透传，缺槽不写变量", () => {
+  const iosDark = toThemeVars(generatedPalettes.ios.dark);
+  assert.equal(iosDark["--color-background"], "0 0 0");
+  assert.equal(iosDark["--color-foreground"], "255 255 255");
+  assert.equal(iosDark["--color-muted-foreground"], generatedPalettes.ios.dark.mutedForeground);
+  assert.equal(iosDark["--color-glass"], generatedPalettes.ios.dark.glass);
+  const androidDark = toThemeVars(generatedPalettes.android.dark);
+  // Android 的 muted 是 hex，但 iOS 是 rgba：同一 token 必须同一种编码。
+  assert.equal(androidDark["--color-muted-foreground"], "#C6C5D0");
+  assert.equal(androidDark["--color-glass"], undefined);
 });

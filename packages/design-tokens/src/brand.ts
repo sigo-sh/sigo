@@ -1,9 +1,13 @@
+import { WEB } from "./primitives.ts";
+
 /**
- * 品牌标识色。设计稿里的 `--accent`（桌面画板）/ `--tint`（iOS 画板）浅色值。
- * 不是语义 `primary`：Sigo 的 primary 是中性色，界面控件不用它；这里只给品牌标识用，
- * 例如非 macOS 平台的桌面托盘图标（主进程拿不到 CSS 变量，直接取字面量）。
+ * 品牌标识色 = 语义 `accent` 的 Desk / Web 值（靛蓝）。
+ * 给拿不到 CSS 变量的地方取字面量，例如非 macOS 平台的桌面托盘图标（主进程）。
  */
-export const BRAND_ACCENT = { light: "#4F57D9" } as const;
+export const BRAND_ACCENT: { readonly light: string; readonly dark: string } = {
+  light: WEB.light.accent,
+  dark: WEB.dark.accent,
+};
 
 export const BRAND_ACCENT_USAGE =
-  "Brand mark only (desktop tray icon outside macOS). Not a UI accent; controls use semantic tokens." as const;
+  "Brand mark outside the renderer (desktop tray icon outside macOS). UI code uses the accent token." as const;

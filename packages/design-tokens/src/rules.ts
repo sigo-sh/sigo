@@ -42,10 +42,11 @@ export function concentricRadius(outer: number, inset: number): number {
 }
 
 /**
- * web 圆角四档，生成 `rounded-control` / `rounded-container` / `rounded-surface`；
+ * web 圆角五档，生成 `rounded-mark` / `rounded-control` / `rounded-container` / `rounded-surface`；
  * `full` 沿用 Tailwind 默认 `rounded-full`，只做登记不产出声明。
  */
 export const WEB_RADIUS = {
+  mark: 5,
   control: 6,
   container: 10,
   surface: 12,
@@ -53,6 +54,7 @@ export const WEB_RADIUS = {
 } as const;
 
 export const WEB_RADIUS_USAGE: Readonly<Record<keyof typeof WEB_RADIUS, string>> = {
+  mark: "Space initial squares and other small marks.",
   control: "Buttons, inputs, chips, segmented tracks, tags.",
   container: "Cards, grouped cards inside a panel, menu and select overlays.",
   surface: "Dialogs, panel-sized overlays, the AppShell inset content panel.",
@@ -68,12 +70,12 @@ export interface WebRadiusDeclaration {
   readonly usage: string;
 }
 
-/** web 壳产出的圆角声明（px 字面量）：三档 + 同心派生的菜单行。 */
+/** web 壳产出的圆角声明（px 字面量）：四档 + 同心派生的菜单行。 */
 const px = (value: number) => `${value}px`;
 
 export function webRadiusDeclarations(): WebRadiusDeclaration[] {
   return [
-    ...(["control", "container", "surface"] as const).map((name) => ({
+    ...(["mark", "control", "container", "surface"] as const).map((name) => ({
       name,
       value: px(WEB_RADIUS[name]),
       usage: WEB_RADIUS_USAGE[name],
@@ -112,6 +114,15 @@ export const WEB_LAYOUT_USAGE: Readonly<Record<keyof typeof WEB_LAYOUT, string>>
   row: "Minimum height of list and menu rows.",
   "row-comfy": "Minimum height of settings rows with a description.",
 } as const satisfies Readonly<Record<keyof typeof WEB_LAYOUT, string>>;
+
+/**
+ * web 密度作用域：DeskAppearance「舒适 / 紧凑」。舒适 = `WEB_LAYOUT` 默认值；
+ * 紧凑在 `[data-density="compact"]` 作用域里覆写这些布局 token（侧栏与标签行高）。
+ * 画板只给了文案，紧凑值按 4px 网格各降一档。
+ */
+export const WEB_DENSITY = {
+  compact: { row: 32, "row-dense": 24 },
+} as const;
 
 /**
  * mobile 布局 token（pt）。生成 `apps/mobile` Tailwind 的 spacing 扩展（`px-gutter` …）。web 不消费。
@@ -182,7 +193,7 @@ export const IOS_METRICS = {
   "slider-thumb-width": 37,
   "slider-thumb-height": 24,
   "search-field": 44,
-  "grouped-radius": 26,
+  "grouped-radius": 22,
   "sheet-radius": 38,
   "sheet-radius-bottom": 54,
   "sheet-inset": 8,
@@ -251,59 +262,8 @@ export interface TypeStep {
   readonly usage: string;
 }
 
-/** web 字号阶梯：按角色命名、px 档、每档带行高，正文基准 13。 */
-export const WEB_TYPE_RAMP: {
-  readonly caption: {
-    readonly size: 11;
-    readonly lineHeight: 16;
-    readonly usage: "Column headers, dense table rows, footnotes, tags.";
-  };
-  readonly label: {
-    readonly size: 12;
-    readonly lineHeight: 16;
-    readonly usage: "Field labels, chips, meta lines.";
-  };
-  readonly body: {
-    readonly size: 13;
-    readonly lineHeight: 18;
-    readonly usage: "Default UI text: list rows, table rows, navigation, tabs, buttons.";
-  };
-  readonly "body-lg": {
-    readonly size: 14;
-    readonly lineHeight: 20;
-    readonly usage: "Form and dialog body copy, paragraphs.";
-  };
-  readonly title: {
-    readonly size: 16;
-    readonly lineHeight: 22;
-    readonly usage: "Card, dialog and section titles.";
-  };
-  readonly "title-lg": {
-    readonly size: 18;
-    readonly lineHeight: 24;
-    readonly usage: "Page header titles.";
-  };
-  readonly headline: {
-    readonly size: 20;
-    readonly lineHeight: 28;
-    readonly usage: "Secondary hero figures.";
-  };
-  readonly "display-sm": {
-    readonly size: 24;
-    readonly lineHeight: 32;
-    readonly usage: "Large numeric figures.";
-  };
-  readonly display: {
-    readonly size: 30;
-    readonly lineHeight: 36;
-    readonly usage: "Overview hero numbers.";
-  };
-  readonly "display-lg": {
-    readonly size: 36;
-    readonly lineHeight: 44;
-    readonly usage: "The single primary figure of a screen.";
-  };
-} = {
+/** web 字号阶梯：按角色命名、px 档、每档带行高，正文基准 13（Desk / Web 画板）。 */
+export const WEB_TYPE_RAMP = {
   caption: {
     size: 11,
     lineHeight: 16,
@@ -314,10 +274,15 @@ export const WEB_TYPE_RAMP: {
     lineHeight: 16,
     usage: "Field labels, chips, meta lines.",
   },
+  "body-sm": {
+    size: 12,
+    lineHeight: 18,
+    usage: "Sidebar rows, tabs, secondary descriptions (the most common desk text size).",
+  },
   body: {
     size: 13,
     lineHeight: 18,
-    usage: "Default UI text: list rows, table rows, navigation, tabs, buttons.",
+    usage: "Default UI text: list rows, table rows, navigation, buttons.",
   },
   "body-lg": {
     size: 14,
@@ -335,9 +300,9 @@ export const WEB_TYPE_RAMP: {
     usage: "Page header titles.",
   },
   headline: {
-    size: 20,
+    size: 22,
     lineHeight: 28,
-    usage: "Secondary hero figures.",
+    usage: "Page headlines (settings and pairing pages).",
   },
   "display-sm": {
     size: 24,
@@ -354,107 +319,118 @@ export const WEB_TYPE_RAMP: {
     lineHeight: 44,
     usage: "The single primary figure of a screen.",
   },
-} as const satisfies Readonly<Record<string, TypeStep>>;
+} as const;
 
 /** web 产物的 rem 换算（root 16px）。 */
 export function webRem(px: number): string {
   return `${px / 16}rem`;
 }
 
-/** mobile 字号阶梯：px 档、按角色命名、每档带行高。 */
-export const MOBILE_TYPE_RAMP: {
-  readonly caption: {
-    readonly size: 11;
-    readonly lineHeight: 14;
-    readonly usage: "Footnotes, table column headers, badges and tags, chart axis ticks.";
-  };
-  readonly label: {
-    readonly size: 12;
-    readonly lineHeight: 16;
-    readonly usage: "Secondary labels, chips and filter pills, meta lines, small buttons.";
-  };
-  readonly body: {
-    readonly size: 14;
-    readonly lineHeight: 18;
-    readonly usage: "Default UI text: list rows, key-value values, inputs, tabs.";
-  };
-  readonly title: {
-    readonly size: 16;
-    readonly lineHeight: 21;
-    readonly usage: "Sheet, dialog, card and section titles.";
-  };
-  readonly "title-lg": {
-    readonly size: 18;
-    readonly lineHeight: 23;
-    readonly usage: "Screen-header titles and prominent in-card figures.";
-  };
-  readonly headline: {
-    readonly size: 20;
-    readonly lineHeight: 26;
-    readonly usage: "Page headlines and secondary hero figures.";
-  };
-  readonly "display-sm": {
-    readonly size: 24;
-    readonly lineHeight: 30;
-    readonly usage: "Large numeric figures.";
-  };
-  readonly display: {
-    readonly size: 30;
-    readonly lineHeight: 36;
-    readonly usage: "Overview hero numbers.";
-  };
-  readonly "display-lg": {
-    readonly size: 36;
-    readonly lineHeight: 44;
-    readonly usage: "The single primary figure of a screen.";
-  };
-} = {
-  caption: {
-    size: 11,
-    lineHeight: 14,
-    usage: "Footnotes, table column headers, badges and tags, chart axis ticks.",
+/**
+ * mobile 字号阶梯：语义名两端相同，值按 OS 投影。
+ * - ios：Apple text styles（caption1 12/16、footnote 13/18、subheadline 15/20、headline 17/22、
+ *   title3 20/25、title2 22/28、title1 28/34、largeTitle 34/41）。caption2 11/13 与 callout 16/21
+ *   没有对应语义名，画板里只零星出现。
+ * - android：Material 3 type scale（labelSmall 11/16、bodySmall 12/16、bodyMedium 14/20、
+ *   titleMedium 16/24、titleLarge 22/28、headlineSmall 24/32、headlineMedium 28/36、
+ *   headlineLarge 32/40、displaySmall 36/44）。
+ */
+export const MOBILE_TYPE_RAMP = {
+  ios: {
+    caption: {
+      size: 12,
+      lineHeight: 16,
+      usage: "caption1: footnotes, table column headers, badges and tags.",
+    },
+    label: {
+      size: 13,
+      lineHeight: 18,
+      usage: "footnote: secondary labels, meta lines, section headers, small buttons.",
+    },
+    body: {
+      size: 15,
+      lineHeight: 20,
+      usage: "subheadline: default UI text, list row subtitles, inputs.",
+    },
+    title: {
+      size: 17,
+      lineHeight: 22,
+      usage: "headline / body: list row titles, sheet and card titles.",
+    },
+    "title-lg": {
+      size: 20,
+      lineHeight: 25,
+      usage: "title3: screen-header titles and prominent in-card figures.",
+    },
+    headline: {
+      size: 22,
+      lineHeight: 28,
+      usage: "title2: page headlines.",
+    },
+    "display-sm": {
+      size: 28,
+      lineHeight: 34,
+      usage: "title1: large figures.",
+    },
+    display: {
+      size: 34,
+      lineHeight: 41,
+      usage: "largeTitle: navigation large titles.",
+    },
+    "display-lg": {
+      size: 34,
+      lineHeight: 41,
+      usage: "largeTitle: the single primary figure of a screen (no larger Apple style).",
+    },
   },
-  label: {
-    size: 12,
-    lineHeight: 16,
-    usage: "Secondary labels, chips and filter pills, meta lines, small buttons.",
+  android: {
+    caption: {
+      size: 11,
+      lineHeight: 16,
+      usage: "labelSmall: footnotes, badges and tags.",
+    },
+    label: {
+      size: 12,
+      lineHeight: 16,
+      usage: "bodySmall: secondary labels, meta lines, small buttons.",
+    },
+    body: {
+      size: 14,
+      lineHeight: 20,
+      usage: "bodyMedium: default UI text, list row supporting text, inputs.",
+    },
+    title: {
+      size: 16,
+      lineHeight: 24,
+      usage: "titleMedium: list row titles, sheet and card titles.",
+    },
+    "title-lg": {
+      size: 22,
+      lineHeight: 28,
+      usage: "titleLarge: top app bar titles.",
+    },
+    headline: {
+      size: 24,
+      lineHeight: 32,
+      usage: "headlineSmall: page headlines.",
+    },
+    "display-sm": {
+      size: 28,
+      lineHeight: 36,
+      usage: "headlineMedium: large figures.",
+    },
+    display: {
+      size: 32,
+      lineHeight: 40,
+      usage: "headlineLarge: hero numbers.",
+    },
+    "display-lg": {
+      size: 36,
+      lineHeight: 44,
+      usage: "displaySmall: the single primary figure of a screen.",
+    },
   },
-  body: {
-    size: 14,
-    lineHeight: 18,
-    usage: "Default UI text: list rows, key-value values, inputs, tabs.",
-  },
-  title: {
-    size: 16,
-    lineHeight: 21,
-    usage: "Sheet, dialog, card and section titles.",
-  },
-  "title-lg": {
-    size: 18,
-    lineHeight: 23,
-    usage: "Screen-header titles and prominent in-card figures.",
-  },
-  headline: {
-    size: 20,
-    lineHeight: 26,
-    usage: "Page headlines and secondary hero figures.",
-  },
-  "display-sm": {
-    size: 24,
-    lineHeight: 30,
-    usage: "Large numeric figures.",
-  },
-  display: {
-    size: 30,
-    lineHeight: 36,
-    usage: "Overview hero numbers.",
-  },
-  "display-lg": {
-    size: 36,
-    lineHeight: 44,
-    usage: "The single primary figure of a screen.",
-  },
-} as const satisfies Readonly<Record<string, TypeStep>>;
+} as const;
 
 /**
  * 层级刻度：浮层恒高于模态——浮层由已可见的东西触发，弹窗不可能由浮层触发。
@@ -476,39 +452,51 @@ export const ELEVATION: {
   readonly overlay: {
     readonly "web-dark": "0 10px 30px -6px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.45)";
     readonly "web-light": "0 8px 24px -6px rgba(0, 0, 0, 0.14), 0 2px 6px -2px rgba(0, 0, 0, 0.1)";
-    readonly "mobile-dark": "0px 4px 16px rgba(0,0,0,0.4)";
-    readonly "mobile-light": "0px 4px 16px rgba(0,0,0,0.1)";
+    readonly "ios-dark": "0px 4px 16px rgba(0,0,0,0.4)";
+    readonly "ios-light": "0px 4px 16px rgba(0,0,0,0.1)";
+    readonly "android-dark": "0px 4px 16px rgba(0,0,0,0.4)";
+    readonly "android-light": "0px 4px 16px rgba(0,0,0,0.1)";
   };
   readonly modal: {
     readonly "web-dark": "0 24px 70px -12px rgba(0, 0, 0, 0.55), 0 8px 22px -8px rgba(0, 0, 0, 0.4)";
     readonly "web-light": "0 24px 70px -18px rgba(0, 0, 0, 0.22)";
-    readonly "mobile-dark": "none";
-    readonly "mobile-light": "0px -2px 24px rgba(0,0,0,0.12)";
+    readonly "ios-dark": "none";
+    readonly "ios-light": "0px -2px 24px rgba(0,0,0,0.12)";
+    readonly "android-dark": "none";
+    readonly "android-light": "0px -2px 24px rgba(0,0,0,0.12)";
   };
   readonly "card-hover": {
     readonly "web-dark": "none";
     readonly "web-light": "0 6px 18px rgba(20, 40, 35, 0.1)";
-    readonly "mobile-dark": Absent;
-    readonly "mobile-light": Absent;
+    readonly "ios-dark": Absent;
+    readonly "ios-light": Absent;
+    readonly "android-dark": Absent;
+    readonly "android-light": Absent;
   };
 } = {
   overlay: {
     "web-dark": "0 10px 30px -6px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.45)",
     "web-light": "0 8px 24px -6px rgba(0, 0, 0, 0.14), 0 2px 6px -2px rgba(0, 0, 0, 0.1)",
-    "mobile-dark": "0px 4px 16px rgba(0,0,0,0.4)",
-    "mobile-light": "0px 4px 16px rgba(0,0,0,0.1)",
+    "ios-dark": "0px 4px 16px rgba(0,0,0,0.4)",
+    "ios-light": "0px 4px 16px rgba(0,0,0,0.1)",
+    "android-dark": "0px 4px 16px rgba(0,0,0,0.4)",
+    "android-light": "0px 4px 16px rgba(0,0,0,0.1)",
   },
   modal: {
     "web-dark": "0 24px 70px -12px rgba(0, 0, 0, 0.55), 0 8px 22px -8px rgba(0, 0, 0, 0.4)",
     "web-light": "0 24px 70px -18px rgba(0, 0, 0, 0.22)",
-    "mobile-dark": "none",
-    "mobile-light": "0px -2px 24px rgba(0,0,0,0.12)",
+    "ios-dark": "none",
+    "ios-light": "0px -2px 24px rgba(0,0,0,0.12)",
+    "android-dark": "none",
+    "android-light": "0px -2px 24px rgba(0,0,0,0.12)",
   },
   "card-hover": {
     "web-dark": "none",
     "web-light": "0 6px 18px rgba(20, 40, 35, 0.1)",
-    "mobile-dark": absent("mobile 无 hover"),
-    "mobile-light": absent("mobile 无 hover"),
+    "ios-dark": absent("mobile 无 hover"),
+    "ios-light": absent("mobile 无 hover"),
+    "android-dark": absent("mobile 无 hover"),
+    "android-light": absent("mobile 无 hover"),
   },
 } as const satisfies Readonly<Record<string, ModeValues>>;
 

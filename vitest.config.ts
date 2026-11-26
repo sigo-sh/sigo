@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// 唯一的单元测试入口：web（jsdom）、mobile（RN 替身）、relay（Miniflare + 真实 D1 迁移）、companion（进程内 startCompanion）、desktop（主进程纯逻辑）、tooling。
+// 唯一的单元测试入口：web（jsdom）、mobile（RN 替身）、relay（Miniflare + 真实 D1 迁移）、companion（进程内 startCompanion）、desktop（主进程纯逻辑）、design-tokens（token 闸）、tooling。
 export default defineConfig({
   test: {
     projects: [
@@ -9,6 +9,13 @@ export default defineConfig({
       "apps/relay/vitest.config.ts",
       "apps/companion/vitest.config.ts",
       "apps/desktop/vitest.config.ts",
+      {
+        test: {
+          name: "design-tokens",
+          environment: "node",
+          include: ["packages/design-tokens/src/**/*.test.ts"],
+        },
+      },
       {
         test: {
           name: "tooling",

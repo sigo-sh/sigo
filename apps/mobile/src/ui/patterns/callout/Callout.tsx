@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
-import type { ThemePalette } from "../../../platform/theme/palette.ts";
+import type { ThemeColorKey } from "../../../platform/theme/palette.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import type { IconName } from "../../foundation/iconName.ts";
 import { Button } from "../../primitives/button/Button.tsx";
@@ -27,7 +27,7 @@ const TONE_STYLE: Record<
     readonly bg: string;
     readonly text: string;
     readonly icon: IconName;
-    readonly iconColor: keyof ThemePalette;
+    readonly iconColor: ThemeColorKey;
   }
 > = {
   destructive: {

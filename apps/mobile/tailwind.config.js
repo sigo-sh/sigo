@@ -2,18 +2,17 @@
 // 这里只把 className token 指向 CSS 变量，变量值由 ThemeProvider 的 vars() 打在根 View 上。
 const plugin = require("tailwindcss/plugin");
 
-const SANS = "HankenGrotesk";
 const MONO = "JetBrainsMono";
 
-// RN 的自定义字体必须把每个字重当独立 family 点名；工具类这一层替掉调用点的手写 fontFamily。
+// 字号阶梯按 OS 投影（iOS = Apple text styles，Android = M3 type scale）。NativeWind 按平台各跑一次
+// Tailwind，并在环境变量 NATIVEWIND_OS 里写平台名。
+const PLATFORM = process.env.NATIVEWIND_OS === "android" ? "android" : "ios";
+
+// sans 用系统字体（iOS SF、Android Roboto），字重类只给 fontWeight。
+// RN 的自定义字体必须把每个字重当独立 family 点名，所以等宽字体逐字重写 fontFamily。
 // oxlint-disable-next-line typescript/unbound-method -- addUtilities 是 Tailwind 插件 API 传入的已绑定回调。
 const sigoTypography = plugin(({ addUtilities }) => {
   addUtilities({
-    ".font-normal": { fontFamily: `${SANS}_400Regular`, fontWeight: "400" },
-    ".font-medium": { fontFamily: `${SANS}_500Medium`, fontWeight: "500" },
-    ".font-semibold": { fontFamily: `${SANS}_600SemiBold`, fontWeight: "600" },
-    ".font-bold": { fontFamily: `${SANS}_700Bold`, fontWeight: "700" },
-    ".font-extrabold": { fontFamily: `${SANS}_800ExtraBold`, fontWeight: "800" },
     ".font-mono": { fontFamily: `${MONO}_400Regular`, fontWeight: "400" },
     ".font-mono-medium": { fontFamily: `${MONO}_500Medium`, fontWeight: "500" },
     ".font-mono-semibold": { fontFamily: `${MONO}_600SemiBold`, fontWeight: "600" },
@@ -37,10 +36,9 @@ module.exports = {
   },
   theme: {
     borderRadius: require("./src/platform/theme/borderRadius.generated.js"),
-    fontSize: require("./src/platform/theme/fontSize.generated.js"),
+    fontSize: require("./src/platform/theme/fontSize.generated.js")[PLATFORM],
     extend: {
       fontFamily: {
-        sans: [`${SANS}_400Regular`],
         mono: [`${MONO}_400Regular`],
       },
       colors: require("./src/platform/theme/colors.generated.js"),

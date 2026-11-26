@@ -6,19 +6,21 @@ import { CONTROL_HEIGHTS, IOS_METRICS, MOBILE_LAYOUT, MOBILE_TYPE_RAMP, RADIUS }
  * mobile 壳的生成产物（React-free）。源仍是本包的 semantic / rules / motion。
  *
  * 生成物落在 `apps/mobile/src/platform/theme`：
- * - `palette.generated.ts`：mobile-dark / mobile-light 的 camelCase 调色板 + className token 表；
+ * - `palette.generated.ts`：ios / android × dark / light 的 camelCase 调色板 + className token 表；
  * - `colors.generated.js`：tailwind.config.js 的 color 映射（只写 `var(--color-*)`，不写色值）；
  * - `borderRadius.generated.js` / `fontSize.generated.js` / `spacing.generated.js`：Tailwind 圆角、字号档与布局间距；
  * - `shape.generated.ts` / `motion.generated.ts` / `typeRamp.generated.ts`：RN style 需要的数值。
  *
- * 与 Berth 的生成器相比，这里不投影交易涨跌、预测结果、屏型 / 层级和配色偏好：
- * Sigo 只有一套通用语义槽，移动端跟随 dark / light 两档。
+ * 平台差异只在 mode 值里：调色板与字号阶梯各出 ios / android 两份，运行时按 `Platform.OS`
+ * 选用（字号的 className 侧由 tailwind.config.js 按 `NATIVEWIND_OS` 选用）。
  */
 import type { ColorToken } from "./semantic.ts";
 import { COLOR_TOKENS } from "./semantic.ts";
 
-export const MOBILE_MODES = ["mobile-dark", "mobile-light"] as const;
+export const MOBILE_MODES = ["ios-dark", "ios-light", "android-dark", "android-light"] as const;
 export type MobileMode = (typeof MOBILE_MODES)[number];
+
+const MOBILE_PLATFORMS = ["ios", "android"] as const;
 
 export interface MobileThemeArtifact {
   /** 相对仓库根。 */
@@ -95,44 +97,84 @@ function paletteEntries(mode: MobileMode): readonly PaletteEntry[] {
   });
 }
 
+interface ClassToken {
+  readonly token: string;
+  readonly key: string;
+  /** 四档都有值。缺档的槽（iOS 专用的 glass 等）在调色板类型里是可选键。 */
+  readonly everywhere: boolean;
+  /** 四档都是实心 hex：CSS 变量写成通道串，className 吃得下 `/15` 这类 alpha 修饰符。 */
+  readonly channels: boolean;
+}
+
+/** mobile 四档 token 的并集，按 `COLOR_TOKENS` 顺序。 */
+function classTokens(): readonly ClassToken[] {
+  const byMode = MOBILE_MODES.map(
+    (mode) => new Map(paletteEntries(mode).map((entry) => [entry.token, entry.value])),
+  );
+  return Object.keys(COLOR_TOKENS).flatMap((token) => {
+    const values = byMode.map((entries) => entries.get(token));
+    if (values.every((value) => value === undefined)) return [];
+    return [
+      {
+        token,
+        key: camelToken(token),
+        everywhere: values.every((value) => value !== undefined),
+        channels: values.every((value) => value === undefined || value.startsWith("#")),
+      },
+    ];
+  });
+}
+
 function tsObject(entries: readonly PaletteEntry[], indent: string): string[] {
   return entries.map(({ key, value }) => `${indent}${key}: ${JSON.stringify(value)},`);
 }
 
 export function renderMobilePalette(): string {
-  const dark = paletteEntries("mobile-dark");
-  const light = paletteEntries("mobile-light");
-  const tokens = dark.map(
-    ({ token, key }) => `  { token: ${JSON.stringify(token)}, key: ${JSON.stringify(key)} },`,
-  );
+  const tokens = classTokens();
+  const palettes = MOBILE_PLATFORMS.flatMap((platform) => [
+    `  ${platform}: {`,
+    "    dark: {",
+    ...tsObject(paletteEntries(`${platform}-dark`), "      "),
+    "    },",
+    "    light: {",
+    ...tsObject(paletteEntries(`${platform}-light`), "      "),
+    "    },",
+    "  },",
+  ]);
   return [
     HEADER,
     "",
-    "/** mobile 两档语义色；键 = className token 的 camelCase（fill-2 → fill2）。 */",
-    "export const generatedPalettes = {",
-    "  dark: {",
-    ...tsObject(dark, "    "),
-    "  },",
-    "  light: {",
-    ...tsObject(light, "    "),
-    "  },",
-    "} as const;",
+    "/** 调色板键 = className token 的 camelCase（fill-2 → fill2）；只在部分平台出现的槽是可选键。 */",
+    "export interface GeneratedThemePalette {",
+    ...tokens.map(({ key, everywhere }) => `  readonly ${key}${everywhere ? "" : "?"}: string;`),
+    "}",
     "",
-    "/** className 侧 token 与调色板键的机械映射；tailwind.config.js 与 themeVars.ts 共用。 */",
-    "export const generatedThemeClassTokens = [",
-    ...tokens,
-    "] as const;",
-    "",
-    "export type GeneratedThemePalette = {",
-    "  readonly [Key in keyof (typeof generatedPalettes)['dark']]: string;",
+    "/** mobile 四档语义色：ios / android × dark / light。 */",
+    "export const generatedPalettes: {",
+    "  readonly [Platform in 'ios' | 'android']: {",
+    "    readonly [Scheme in 'dark' | 'light']: GeneratedThemePalette;",
+    "  };",
+    "} = {",
+    ...palettes,
     "};",
+    "",
+    "/**",
+    " * className 侧 token 与调色板键的机械映射；tailwind.config.js 与 themeVars.ts 共用。",
+    " * `channels`：四档都是实心 hex，CSS 变量写通道串（吃得下 `bg-x/15`）。",
+    " */",
+    "export const generatedThemeClassTokens = [",
+    ...tokens.map(
+      ({ token, key, channels }) =>
+        `  { token: ${JSON.stringify(token)}, key: ${JSON.stringify(key)}, channels: ${channels} },`,
+    ),
+    "] as const;",
     "",
   ].join("\n");
 }
 
 export function renderMobileTailwindColors(): string {
-  const colors = paletteEntries("mobile-dark").map(({ token, value }) => {
-    const encoded = value.startsWith("#")
+  const colors = classTokens().map(({ token, channels }) => {
+    const encoded = channels
       ? `rgb(var(--color-${token}) / <alpha-value>)`
       : `var(--color-${token})`;
     return `  ${JSON.stringify(token)}: ${JSON.stringify(encoded)},`;
@@ -173,31 +215,42 @@ export function renderMobileSpacing(): string {
 }
 
 export function renderMobileFontSize(): string {
-  const sizes = Object.entries(MOBILE_TYPE_RAMP).map(
-    ([name, step]) =>
-      `  ${JSON.stringify(name)}: ["${step.size}px", { lineHeight: "${step.lineHeight}px" }],`,
-  );
+  const ramps = MOBILE_PLATFORMS.flatMap((platform) => [
+    `  ${platform}: {`,
+    ...Object.entries(MOBILE_TYPE_RAMP[platform]).map(
+      ([name, step]) =>
+        `    ${JSON.stringify(name)}: ["${step.size}px", { lineHeight: "${step.lineHeight}px" }],`,
+    ),
+    "  },",
+  ]);
   return [
     JS_HEADER,
     "// tailwind.config.js 的 theme.fontSize（整体覆写）：text-caption … text-display-lg。",
+    "// 语义名两端相同、值按 OS 投影；tailwind.config.js 按 NATIVEWIND_OS 取一份。",
     "module.exports = {",
-    ...sizes,
+    ...ramps,
     "};",
     "",
   ].join("\n");
 }
 
 export function renderMobileTypeRamp(): string {
-  const entries = Object.entries(MOBILE_TYPE_RAMP).map(([name, step]) => {
-    const key = camelToken(name);
-    return `  ${key}: { size: ${step.size}, lineHeight: ${step.lineHeight} },`;
-  });
+  const ramps: string[] = [];
+  for (const platform of MOBILE_PLATFORMS) {
+    ramps.push(`  ${platform}: {`);
+    for (const [name, step] of Object.entries(MOBILE_TYPE_RAMP[platform])) {
+      ramps.push(
+        `    ${camelToken(name)}: { size: ${step.size}, lineHeight: ${step.lineHeight} },`,
+      );
+    }
+    ramps.push("  },");
+  }
   return [
     HEADER,
-    "// 只有 RN style 必须给数字的地方读这里；className 侧用 text-<档名>。",
+    "// 只有 RN style 必须给数字的地方读这里（经 typeRamp.ts 按 Platform.OS 选用）；className 侧用 text-<档名>。",
     "",
-    "export const typeRamp = {",
-    ...entries,
+    "export const typeRamps = {",
+    ...ramps,
     "} as const;",
     "",
   ].join("\n");

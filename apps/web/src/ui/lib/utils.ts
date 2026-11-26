@@ -9,10 +9,19 @@ import { extendTailwindMerge } from "tailwind-merge";
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      radius: ["overlay", "overlay-panel", "overlay-item", "control", "container", "surface"],
+      radius: [
+        "overlay",
+        "overlay-panel",
+        "overlay-item",
+        "mark",
+        "control",
+        "container",
+        "surface",
+      ],
       text: [
         "caption",
         "label",
+        "body-sm",
         "body",
         "body-lg",
         "title",

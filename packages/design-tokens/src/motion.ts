@@ -7,7 +7,7 @@
  * 单独放在 `MOTION_SPRING`（只给 web 的 motion 用；mobile 的 CSS transition 没有物理弹簧）。
  *
  * 口径（Motion 官方 best-practices，ADR-0246「为什么」）：
- * - 交易界面不要可见过冲——缓动的 y 落在 [0, 1]，弹簧过冲 ≤ 1%（`tooling/tests/design-tokens.test.mjs` 机器把关）。
+ * - 交易界面不要可见过冲——缓动的 y 落在 [0, 1]，弹簧过冲 ≤ 1%（`src/tokens.test.ts` 机器把关）。
  * - 小元素 150–300ms，大面板最多约 400ms；循环动画（骨架呼吸）单列 `pulse`。
  */
 

@@ -3,7 +3,7 @@
 // 点击后的排序规则归调用方，本件只认 `direction` 与 `onPress`。
 import { Pressable, Text, type Insets } from "react-native";
 
-import { typeRamp } from "../../../platform/theme/typeRamp.generated.ts";
+import { useTypeRamp } from "../../../platform/theme/typeRamp.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import { verticalHitSlop } from "../../foundation/hitTarget.ts";
 import { Icon } from "../icon/Icon.tsx";
@@ -15,20 +15,20 @@ import {
 
 export type SortHeaderSize = "xs" | "sm";
 
+/** 每档的类名、图标尺寸与字号阶梯档（hitSlop 按该档行高补足 44）。 */
 const SIZE = {
-  xs: {
-    text: "text-caption",
-    icon: 10,
-    hitSlop: { ...verticalHitSlop(typeRamp.caption.lineHeight), left: 6, right: 6 },
-  },
-  sm: {
-    text: "text-label",
-    icon: 11,
-    hitSlop: { ...verticalHitSlop(typeRamp.label.lineHeight), left: 6, right: 6 },
-  },
+  xs: { text: "text-caption", icon: 10, step: "caption" },
+  sm: { text: "text-label", icon: 11, step: "label" },
 } as const satisfies Readonly<
-  Record<SortHeaderSize, { readonly text: string; readonly icon: number; readonly hitSlop: Insets }>
+  Record<
+    SortHeaderSize,
+    { readonly text: string; readonly icon: number; readonly step: "caption" | "label" }
+  >
 >;
+
+function hitSlopFor(lineHeight: number): Insets {
+  return { ...verticalHitSlop(lineHeight), left: 6, right: 6 };
+}
 
 interface SortHeaderProps {
   /** 列名（可见文案，同时充当读屏名；当前排序列另以 accessibilityValue 念出方向）。 */
@@ -56,6 +56,7 @@ export function SortHeader({
   const colors = useThemeColors();
   const active = direction !== null;
   const metrics = SIZE[size];
+  const hitSlop = hitSlopFor(useTypeRamp()[metrics.step].lineHeight);
   return (
     <Pressable
       testID={testID}
@@ -63,7 +64,7 @@ export function SortHeader({
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       accessibilityValue={direction === null ? undefined : { text: sortDirectionLabel(direction) }}
-      hitSlop={metrics.hitSlop}
+      hitSlop={hitSlop}
       onPress={onPress}
       className={`flex-row items-center gap-[3px] ${align === "end" ? "justify-end" : ""} ${className ?? ""}`}
     >

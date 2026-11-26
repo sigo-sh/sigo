@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
-import type { ThemePalette } from "../../../platform/theme/palette.ts";
+import type { ThemeColorKey } from "../../../platform/theme/palette.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import type { IconName } from "../../foundation/iconName.ts";
 import { Icon } from "../icon/Icon.tsx";
@@ -22,16 +22,14 @@ export type IconHeroTone = "success" | "destructive" | "info" | "warning" | "neu
  */
 export type IconHeroSize = "sm" | "md" | "lg";
 
-const TONE_STYLE: Record<
-  IconHeroTone,
-  { readonly bg: string; readonly iconColor: keyof ThemePalette }
-> = {
-  destructive: { bg: "bg-destructive/10", iconColor: "destructive" },
-  success: { bg: "bg-success/10", iconColor: "success" },
-  info: { bg: "bg-info/10", iconColor: "info" },
-  warning: { bg: "bg-warning/10", iconColor: "warning" },
-  neutral: { bg: "bg-fill-3", iconColor: "text3" },
-};
+const TONE_STYLE: Record<IconHeroTone, { readonly bg: string; readonly iconColor: ThemeColorKey }> =
+  {
+    destructive: { bg: "bg-destructive/10", iconColor: "destructive" },
+    success: { bg: "bg-success/10", iconColor: "success" },
+    info: { bg: "bg-info/10", iconColor: "info" },
+    warning: { bg: "bg-warning/10", iconColor: "warning" },
+    neutral: { bg: "bg-fill-3", iconColor: "text3" },
+  };
 
 const SIZE_STYLE: Record<
   IconHeroSize,
