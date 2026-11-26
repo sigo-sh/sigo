@@ -205,3 +205,52 @@ function applyIntent(document: LayoutDocument, intent: LayoutIntent): LayoutDocu
   );
   return withSpace(tabs.length ? { ...space, tabs } : undefined);
 }
+
+function swapTerminal(node: LayoutNode, from: string, to: string): LayoutNode {
+  if (node.type === "row" || node.type === "column") {
+    if (!node.children) return node;
+    const children = node.children.map((child) => swapTerminal(child, from, to));
+    return children.every((child, index) => child === node.children?.[index])
+      ? node
+      : { ...node, children };
+  }
+  if (node.type !== "block" || node.content?.terminal !== from) return node;
+  return { ...node, content: { ...node.content, terminal: to } };
+}
+
+/** 文档里所有放着 `from` 的窗格改放 `to`；没有这样的窗格时原样返回。 */
+function replaceInDocument(document: LayoutDocument, from: string, to: string): LayoutDocument {
+  let changed = false;
+  const spaces = document.spaces.map((space) => {
+    const tabs = space.tabs.map((tab) => {
+      const root = swapTerminal(tab.root, from, to);
+      if (root === tab.root) return tab;
+      changed = true;
+      return { ...tab, root };
+    });
+    return tabs.every((tab, index) => tab === space.tabs[index]) ? space : { ...space, tabs };
+  });
+  return changed ? { ...document, spaces } : document;
+}
+
+const REPLACE_ATTEMPTS = 3;
+
+/**
+ * 重新运行后让原来显示旧终端的窗格改显示新终端（窗格 id、尺寸、标题不变）。不是用户发起的 intent，
+ * 由环境在起完新终端后写入；版本冲突时按最新文档重试几次。
+ */
+export async function replaceTerminal(
+  documents: CoreDocuments,
+  from: string,
+  to: string,
+): Promise<LayoutSnapshot> {
+  for (let attempt = 0; ; attempt++) {
+    const snapshot = await readLayout(documents);
+    if (!snapshot.value) return snapshot;
+    const value = replaceInDocument(snapshot.value, from, to);
+    if (value === snapshot.value) return snapshot;
+    const result = await documents.write(DOCUMENT, snapshot.version, value);
+    if (result.kind === "result") return { ...layoutVersionSchema.parse(result.value), value };
+    if (attempt + 1 >= REPLACE_ATTEMPTS) throw new Error("Layout kept changing.");
+  }
+}

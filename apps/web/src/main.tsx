@@ -7,7 +7,7 @@ import { readAccountLaunch } from "./account-launch.ts";
 import { AccountApp } from "./account-pages.tsx";
 import { startAppearance } from "./appearance.ts";
 import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
-import { CoreLinkContext, useCoreReconnect } from "./core-link.ts";
+import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "./desktop-core-lost.tsx";
 import { useDeviceNoticeCount } from "./desktop-devices.tsx";
 import { SettingsShell } from "./desktop-settings.tsx";
@@ -15,6 +15,7 @@ import { DesktopWelcome } from "./desktop-welcome.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 import { NewDeviceNotices } from "./device-views.tsx";
+import { reclaimTakenTerminal } from "./pane-reclaim.ts";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
 import { officialService, serviceHome } from "./service-choice.ts";
@@ -98,6 +99,8 @@ function App() {
   useShortcut("settings", () => {
     if (desktopWorkbench) window.location.assign("/?view=general");
   });
+  // ⌘⇧T 接回被别处接管的终端（DeskStatePanes「接回来」）；只有桌面接，Web 上留给浏览器。
+  useShortcut("reclaim-control", reclaimTakenTerminal);
   // 工作台内导航（Inbox、⌘J、侧栏 Space）只改地址栏，目标终端随地址变化。
   const search = useLocationSearch();
   const target = readTerminalLink(search);
@@ -105,11 +108,22 @@ function App() {
   const terminalKey = target.kind === "terminal" ? JSON.stringify(target.reference) : "";
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
   // 桌面连不上本机 core 时也保留上次读到的目录：工作台调暗留在原处，横幅压在上面（DeskStateCoreLost）。
+  // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
   const terminalPage = target.kind === "terminal";
+  const computer = useComputerLoss(
+    !desktopWorkbench &&
+      Boolean(remoteEnvironment) &&
+      environment.isError &&
+      environment.data?.kind === "directory",
+    environment.errorUpdatedAt,
+  );
   const result =
-    !environment.isError || terminalPage || desktopWorkbench ? environment.data : undefined;
+    !environment.isError || terminalPage || desktopWorkbench || computer.lost
+      ? environment.data
+      : undefined;
   const coreLost = Boolean(desktopWorkbench) && environment.isError;
   const reconnect = useCoreReconnect(environment);
+  const recoveries = reconnect.snapshot.recoveries + computer.recoveries;
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   // 受信设备在工作台各页都能看到「新设备已连接」；桌面直接连本机 core，不经 Access。
   const newDevices = useNewDevices(isTrusted && !desktopWorkbench);
@@ -235,7 +249,7 @@ function App() {
       {result?.kind === "directory" && target.kind === "terminal" && (
         <OpenTerminal
           // 本机 core 断开后恢复：换 key 重新挂载，重新连上终端流。
-          key={`${terminalKey}:${reconnect.snapshot.recoveries}`}
+          key={`${terminalKey}:${recoveries}`}
           directory={result.directory}
           reference={target.reference}
           onConnectionEnd={environment.refetch}
@@ -295,7 +309,21 @@ function App() {
   // 目录页的标签栏和窗格区由 Workspace 给出（选中的标签、焦点窗格在那一层）；终端页只有一个终端。
   if (sidebar)
     return (
-      <CoreLinkContext value={{ lost: coreLost, recoveries: reconnect.snapshot.recoveries }}>
+      <CoreLinkContext
+        value={{
+          lost: coreLost || computer.lost,
+          recoveries,
+          computer:
+            computer.lost && result?.kind === "directory"
+              ? {
+                  name: result.directory.name || "这台电脑",
+                  since: computer.since,
+                  retrying: environment.isFetching,
+                  retry: () => void environment.refetch(),
+                }
+              : undefined,
+        }}
+      >
         <div
           className="workbench-shell"
           data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}

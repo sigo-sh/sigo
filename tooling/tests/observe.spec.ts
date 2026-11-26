@@ -457,13 +457,18 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     await page.keyboard.press("Enter");
     await expect(page.getByText(/不确定输入是否送达/)).toBeVisible();
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
+    // 电脑失联（SIGO-110）：画面留着并调暗，底部给「重试」；电脑回来后点「重试」以只读恢复。
     await linked.companion.stop();
-    await expect(reconnect).toBeVisible();
+    const lostBar = page.locator('[data-slot="pane-lost-bar"]');
+    await expect(lostBar).toBeVisible({ timeout: 30_000 });
+    await expect(reconnect).toHaveCount(0);
 
     await linked.restartCompanion();
     core.update("d");
-    await reconnect.click();
-    await expect(page.getByRole("status")).toHaveText("只读");
+    await expect(async () => {
+      if (await lostBar.isVisible()) await lostBar.getByRole("button", { name: "重试" }).click();
+      await expect(page.getByRole("status")).toHaveText("只读", { timeout: 10_000 });
+    }).toPass({ timeout: 45_000 });
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64]");
     expect(await typed()).toEqual(["你好", "\r"]);
     if (core.monitor) {
@@ -972,8 +977,10 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     const resized = core.monitor && (await readProbe(core.monitor));
 
     let offline: Awaited<ReturnType<typeof readProbe>> | undefined;
+    const lostBar = page.locator('[data-slot="pane-lost-bar"]');
     await service.restart(async () => {
-      await expect(page.getByRole("button", { name: "重新连接终端" })).toBeVisible();
+      // 中继不在：电脑失联（SIGO-110），画面留着并调暗，底部给「重试」。
+      await expect(lostBar).toBeVisible({ timeout: 30_000 });
       // 中继不在时两台浏览器都断开，core 照常运行。
       core?.update("z");
       offline = core?.monitor ? await readProbe(core.monitor) : undefined;
@@ -985,7 +992,10 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect
       .poll(async () => (await environments())[0]?.online, { timeout: 15_000 })
       .toBe(true);
-    await page.getByRole("button", { name: "重新连接终端" }).click();
+    await expect(async () => {
+      if (await lostBar.isVisible()) await lostBar.getByRole("button", { name: "重试" }).click();
+      await expect(lostBar).toHaveCount(0, { timeout: 10_000 });
+    }).toPass({ timeout: 45_000 });
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     await expect(page.getByRole("button", { name: "接管", exact: true })).toBeVisible();
     if (core.monitor && offline) expect(await readProbe(core.monitor)).toEqual(offline);

@@ -14,7 +14,15 @@ import { useCoreLink } from "./core-link.ts";
 import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
-import { ControlPill, PaneGrid, type PaneConnection } from "./pane-chrome.tsx";
+import {
+  ControlPill,
+  PaneGrid,
+  PaneLostBar,
+  TakeoverBanner,
+  type PaneConnection,
+} from "./pane-chrome.tsx";
+import { registerReclaim } from "./pane-reclaim.ts";
+import { undeliveredKey } from "./pane-status.ts";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
 import {
   currentTerminalPalette,
@@ -83,10 +91,16 @@ function terminalEmulator() {
 
 type ViewStatus = PaneConnection;
 
-/** 交给窗格标题栏的两项：core 实际的行列（还没收到尺寸时没有）和控制胶囊。 */
+/**
+ * 交给窗格框的几项：core 实际的行列（还没收到尺寸时没有）、控制胶囊，以及远端电脑失联时的失联条
+ * （DeskStatePanes，放在窗格底部）。
+ */
 export interface TerminalChrome {
   grid: ReactNode;
   control: ReactNode;
+  /** 被别处接管时的接管提示，挂在标题栏下方。 */
+  banner: ReactNode;
+  footer: ReactNode;
 }
 interface ViewerConnection extends ViewerCommands {
   terminal?: Terminal;
@@ -94,6 +108,8 @@ interface ViewerConnection extends ViewerCommands {
   look?: ReturnType<typeof terminalLook>;
   targetGrid?: TerminalGrid;
   painting?: boolean;
+  /** 本窗格在操作时失去了控制权、还没看到接手的一方（被接走时环境先发一次「无人操作」再发「对方操作」）。 */
+  released?: boolean;
 }
 
 /** 接管后终端铺满视口：视口由窗格区撑开（不限高），行列按视口内尺寸和字宽算。 */
@@ -114,6 +130,8 @@ export function TerminalObserver({
   viewportKey,
   paneFontSize,
   frame,
+  exited = false,
+  focused = true,
 }: {
   reference: TerminalReference;
   title: string;
@@ -126,6 +144,13 @@ export function TerminalObserver({
   paneFontSize?: number | undefined;
   /** 布局窗格把尺寸和控制胶囊放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
   frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
+  /**
+   * 进程已退出（目录里的终端已结束）：不再连接，保留看着它退出时的最后一帧，不显示控制胶囊和断线提示；
+   * 退出条由窗格给出。
+   */
+  exited?: boolean;
+  /** 焦点窗格：⌘⇧T 先接回它。单个终端页始终是。 */
+  focused?: boolean;
 }) {
   const { environmentId, coreId, address } = reference;
   const headingId = useId();
@@ -146,6 +171,10 @@ export function TerminalObserver({
   const [writable, setWritable] = useState(false);
   const [taking, setTaking] = useState(false);
   const [operationError, setOperationError] = useState("");
+  // 本窗格在操作时被别处接管（DeskStatePanes 接管提示）：记下接手的一方和没送达的那次输入。
+  const [takeover, setTakeover] = useState<{ holder: ControlHolder | undefined }>();
+  // 最近一次没送达的可见输入；被接管的那一刻往往先于控制事件到达，所以单独记。
+  const [undelivered, setUndelivered] = useState<string>();
   // 接力：单个终端页打开即聚焦，布局里的窗格获得焦点时聚焦。
   const focusHandlers = useDesktopFocus(reference, !viewportKey);
   // 本机 core 断开：保留最后一帧（由工作台调暗），不显示本窗格的断线提示。恢复后由上层换 key 重新挂载、重连终端流。
@@ -202,7 +231,17 @@ export function TerminalObserver({
     }
   }
 
-  function reportInput(viewer: ViewerConnection, result: CommandResult) {
+  function reportInput(viewer: ViewerConnection, result: CommandResult, value?: string) {
+    if (result === "accepted") {
+      setUndelivered(undefined);
+      return;
+    }
+    // 没送达的可见输入写进接管提示（「你最后按的 y 没有送达」）；已被接管时不再另弹错误。
+    if (result === "unsent") {
+      const key = value === undefined ? undefined : undeliveredKey(value);
+      if (key) setUndelivered(key);
+      if (viewer.control?.owner === "other") return;
+    }
     if (result === "unknown") {
       if (connection.current === viewer) syncControl(viewer);
       setOperationError("不确定输入是否送达，先看一眼终端再继续输入。");
@@ -212,13 +251,31 @@ export function TerminalObserver({
   }
 
   const updateControl = useEffectEvent(syncControl);
+  // 自己在操作时控制权落到别处：显示接管提示；自己重新接管或别处放手后收起。
+  const noteTakeover = useEffectEvent((viewer: ViewerConnection, event: TerminalControlEvent) => {
+    if (event.owner === "other") {
+      if (viewer.released) {
+        viewer.released = false;
+        setTakeover({ holder: event.holder });
+        // 接管提示已经说明了，不再叠「输入没有发出」。
+        setOperationError("");
+      } else setTakeover((current) => current && { holder: event.holder });
+    } else if (event.owner === "self") {
+      viewer.released = false;
+      setTakeover(undefined);
+      setUndelivered(undefined);
+    }
+    // 「无人操作」：别处放手时提示收起；刚被收回、接手方还没到时先不动。
+    else if (!viewer.released) setTakeover(undefined);
+  });
+  const startExited = useEffectEvent(() => exited);
   const updateSize = useEffectEvent(resizeViewer);
   const currentFontSize = useEffectEvent(() => fontSize);
   const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string) => {
     if (!canWrite(viewer) || viewer.painting) return;
     const command = dataCommand(value);
     if (command) {
-      void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result));
+      void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result, value));
     } else {
       setOperationError("输入太长，分几次发。");
     }
@@ -227,7 +284,8 @@ export function TerminalObserver({
   useEffect(() => {
     const element = host.current;
     const container = viewport.current;
-    if (!element || !container) return;
+    // 打开时进程就已退出：没有可连的终端流，只显示退出条（画面不保留，见票的偏差）。
+    if (!element || !container || startExited()) return;
     const controller = new AbortController();
     const { signal } = controller;
     const viewer: ViewerConnection = {
@@ -275,7 +333,9 @@ export function TerminalObserver({
         if (signal.aborted) break;
         const terminal = viewer.terminal;
         if (event.kind === "control") {
+          if (canWrite(viewer) && event.owner !== "self") viewer.released = true;
           viewer.control = event;
+          noteTakeover(viewer, event);
           updateControl(viewer);
           scheduleResize();
         } else if (event.kind === "resize") {
@@ -408,9 +468,36 @@ export function TerminalObserver({
     applyFont();
   }, [fontSize, fontFamily]);
 
+  // 远端电脑失联：终端流断了但画面还在，调暗后在底部说明（DeskStatePanes）；恢复后由上层换 key 重连。
+  const computer = coreLink.computer;
+  const lostFrame = Boolean(computer) && (status === "error" || status === "closed");
+  const reclaimable = Boolean(takeover) && !exited && !lostFrame;
+  const reclaim = useEffectEvent(() => void takeControl());
+  useEffect(() => {
+    if (!reclaimable) return;
+    return registerReclaim({ reclaim, focused });
+  }, [reclaimable, focused]);
+
+  const banner = reclaimable && (
+    <TakeoverBanner
+      holder={takeover?.holder}
+      undelivered={undelivered}
+      reclaiming={taking}
+      onReclaim={() => void takeControl()}
+    />
+  );
   const chrome: TerminalChrome = {
     grid: grid && <PaneGrid grid={grid} />,
-    control: (
+    banner,
+    footer: lostFrame && computer && (
+      <PaneLostBar
+        computer={computer.name}
+        since={computer.since}
+        retrying={computer.retrying}
+        onRetry={computer.retry}
+      />
+    ),
+    control: !exited && !lostFrame && (
       <ControlPill
         connection={status}
         writable={writable}
@@ -457,17 +544,23 @@ export function TerminalObserver({
           {chrome.grid}
         </div>
       )}
-      {status === "unavailable" && !coreLink.lost && (
+      {!frame && banner}
+      {exited && status === "connecting" && (
+        <p role="status" className="text-label text-text-3">
+          进程在打开前已退出，没有保留画面。
+        </p>
+      )}
+      {status === "unavailable" && !coreLink.lost && !exited && (
         <Alert variant="destructive">
           <AlertDescription>终端链接已失效。</AlertDescription>
         </Alert>
       )}
-      {status === "closed" && !coreLink.lost && (
+      {status === "closed" && !coreLink.lost && !exited && (
         <Alert variant="destructive">
           <AlertDescription>终端连接已断开。</AlertDescription>
         </Alert>
       )}
-      {status === "error" && !coreLink.lost && (
+      {status === "error" && !coreLink.lost && !exited && (
         <Alert variant="destructive">
           <AlertDescription>打不开这个终端，确认电脑在线后重试。</AlertDescription>
         </Alert>
@@ -484,6 +577,7 @@ export function TerminalObserver({
       <div
         ref={viewport}
         className="terminal-viewport"
+        data-lost={lostFrame || undefined}
         role="region"
         aria-label="Terminal output"
         tabIndex={0}
@@ -528,6 +622,7 @@ export function TerminalObserver({
           }}
         />
       </div>
+      {!frame && chrome.footer}
     </section>
   );
   return frame ? frame(chrome, view) : view;

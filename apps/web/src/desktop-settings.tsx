@@ -51,7 +51,11 @@ function useLocalScale() {
   });
   if (!directory.data) return undefined;
   const { cores } = directory.data;
-  const terminals = cores.reduce((sum, core) => sum + core.terminals.length, 0);
+  // 目录里也有已结束的终端（窗格显示退出码用），规模只数运行中的。
+  const terminals = cores.reduce(
+    (sum, core) => sum + core.terminals.filter(({ state }) => state === "live").length,
+    0,
+  );
   return `${cores.length} 个 core · ${terminals} 个终端`;
 }
 

@@ -22,6 +22,8 @@ export const terminalSchema: z.ZodObject<{
     finished: "finished";
   }>;
   cwd: z.ZodOptional<z.ZodString>;
+  exitCode: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  finishedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
 }> = z.object({
   address: referencePart,
   name: z.string().nullable().default(null),
@@ -29,6 +31,13 @@ export const terminalSchema: z.ZodObject<{
   state: z.enum(["live", "finished"]),
   /** 前台进程当前目录；窗格副标题据此找到 worktree。旧版 core 不带时为 undefined。 */
   cwd: z.string().max(4096).optional(),
+  /**
+   * 已结束终端的退出码（core run 结束后保留）；被信号结束时为 null。运行中的终端和旧版环境不带。
+   * 窗格据此显示「进程已退出 · 代码 N」。
+   */
+  exitCode: z.number().int().nullable().optional(),
+  /** 已结束终端的结束时间（毫秒时间戳）；不知道时不带。 */
+  finishedAt: z.number().int().nonnegative().nullable().optional(),
 });
 
 export const coreDirectorySchema: z.ZodObject<{
@@ -54,6 +63,12 @@ export const terminalDirectorySchema: z.ZodObject<{
 });
 
 export type TerminalDirectory = z.infer<typeof terminalDirectorySchema>;
+
+/** `/api/terminal/rerun` 的回复：重新运行起的新终端地址（同一 core），布局里的窗格已改显示它。 */
+export const terminalRerunReceiptSchema: z.ZodObject<{ address: z.ZodString }> = z.object({
+  address: referencePart,
+});
+export type TerminalRerunReceipt = z.infer<typeof terminalRerunReceiptSchema>;
 
 const gridSchema: z.ZodObject<{
   cols: z.ZodNumber;

@@ -1,5 +1,6 @@
 import {
   callCoreDocument,
+  type CoreRunRequest,
   type Grid,
   type CoreSubscriptionMessage,
   observeCore,
@@ -7,6 +8,7 @@ import {
   readCoreDirectory,
   readCoreScreen,
   readCoreTerminal,
+  runCoreTerminal,
   sendCoreInput,
   subscribeCore,
 } from "@sigo/hc-rpc";
@@ -14,7 +16,7 @@ import {
 import { coreDisplayName } from "../contract.ts";
 
 export { CoreInputUnavailable } from "@sigo/hc-rpc";
-export type { CoreSubscriptionMessage };
+export type { CoreRunRequest, CoreSubscriptionMessage } from "@sigo/hc-rpc";
 
 /** 一条到 core 的事实订阅：快照加增量，并可按地址补读单个终端（事件里缺的字段以它为准）。 */
 export interface CoreFeed {
@@ -40,6 +42,10 @@ export interface CoreSession {
   readonly directory: unknown;
   documents(signal: AbortSignal): CoreDocuments;
   observe(address: string, signal: AbortSignal): ReturnType<typeof observeCore>;
+  /** 单个终端的事实（`terminal.get`，运行中或已结束）；不存在时为 undefined。 */
+  terminal(address: string, signal: AbortSignal): Promise<unknown>;
+  /** 起一个新终端，返回新地址（重新运行已退出的程序）。 */
+  run(request: CoreRunRequest, signal: AbortSignal): Promise<string>;
   /** 终端当前屏幕的文字；终端不存在时为 undefined。 */
   screen(address: string, signal: AbortSignal): Promise<string | undefined>;
   openActive(
@@ -82,10 +88,11 @@ export class CoreSessions {
     };
   }
 
-  async list(signal?: AbortSignal): Promise<CoreSession[]> {
+  /** `finished`：目录里连已结束的终端一起列出（终端目录投影用，见 `readCoreDirectory`）。 */
+  async list(signal?: AbortSignal, options?: { finished?: boolean }): Promise<CoreSession[]> {
     const results = await Promise.allSettled(
       [...new Set(await this.#paths())].map(async (path): Promise<CoreSession> => {
-        const { coreId, directory } = await readCoreDirectory(path, signal);
+        const { coreId, directory } = await readCoreDirectory(path, signal, options);
         return {
           coreId,
           name: coreDisplayName(path),
@@ -101,6 +108,10 @@ export class CoreSessions {
           }),
           observe: (address: string, signal: AbortSignal) =>
             observeCore(path, coreId, address, signal),
+          terminal: (address: string, signal: AbortSignal) =>
+            readCoreTerminal(path, coreId, address, signal),
+          run: (request: CoreRunRequest, signal: AbortSignal) =>
+            runCoreTerminal(path, coreId, request, signal),
           screen: (address: string, signal: AbortSignal) =>
             readCoreScreen(path, coreId, address, signal),
           openActive: (address: string, grid: CoreGrid, signal: AbortSignal) =>

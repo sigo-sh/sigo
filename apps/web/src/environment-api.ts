@@ -2,6 +2,7 @@ import { challengeResponseSchema, type ProofPurpose } from "@sigo/access/contrac
 import {
   controlReceiptSchema,
   readTerminalEvents,
+  terminalRerunReceiptSchema,
   type ControlReceipt,
   type ControlVersion,
   type TerminalCommand,
@@ -54,6 +55,15 @@ export async function workbenchProof(
   const key = await loadDeviceKey();
   if (!key) throw new Error("Missing device key.");
   return proveDevice(purpose, key, signal);
+}
+
+/** 重新运行已退出的程序：环境起新终端并让布局里的窗格改显示它，返回新终端地址。 */
+export async function rerunTerminal(reference: TerminalReference, signal?: AbortSignal) {
+  const proof = await workbenchProof("layout-edit", signal);
+  const reply = await api
+    .post("/api/terminal/rerun", { json: { ...proof, reference }, ...(signal && { signal }) })
+    .json();
+  return terminalRerunReceiptSchema.parse(reply).address;
 }
 
 export async function* terminalEvents(reference: TerminalReference, signal: AbortSignal) {

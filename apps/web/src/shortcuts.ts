@@ -16,7 +16,12 @@ import { desktopWorkbench } from "./desktop-workbench.ts";
 export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /** Web 上不接、照常交给浏览器的快捷键。 */
-const BROWSER_RESERVED: ReadonlySet<ShortcutId> = new Set(["settings", "close-pane"]);
+const BROWSER_RESERVED: ReadonlySet<ShortcutId> = new Set([
+  "settings",
+  "close-pane",
+  // ⌘⇧T 是浏览器「重新打开关掉的标签」；Web 上接回只给按钮（DeskStatePanes 的键位只在桌面）。
+  "reclaim-control",
+]);
 
 /** 这个快捷键在当前端是否生效（Web 上浏览器保留的键不生效，菜单里也不写键位）。 */
 export function shortcutActive(id: ShortcutId): boolean {

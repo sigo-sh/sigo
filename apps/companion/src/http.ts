@@ -25,7 +25,7 @@ import {
   paneTerminals,
   type LayoutDocument,
 } from "@sigo/layout/contract";
-import { editLayout, readLayout } from "@sigo/layout/server";
+import { editLayout, readLayout, replaceTerminal } from "@sigo/layout/server";
 import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
   resolveAlert,
@@ -45,6 +45,7 @@ import {
   type ControlHolder,
   type InboxRequest,
   type TerminalReference,
+  type TerminalRerunReceipt,
 } from "@sigo/terminals/contract";
 import {
   listTerminals,
@@ -52,6 +53,7 @@ import {
   previewRequest,
   readInbox,
   replyToRequest,
+  rerunTerminal,
   type TerminalControl,
   TerminalUnavailable,
 } from "@sigo/terminals/server";
@@ -463,6 +465,36 @@ export async function handleWorkbenchApi(
       const error = access.authorize("observe", body);
       if (error) return reject(response, error === "invalid_request" ? 400 : 403, error);
       return streamTerminal(response, options, access, reference.data);
+    }
+    case "/api/terminal/rerun": {
+      // 重新运行已退出的程序：起新终端并让布局里显示旧终端的窗格改显示它，属于布局改动，用 layout-edit 证明。
+      if (!access.active()) return reject(response, 401, "session_required");
+      const body = await readJson(request);
+      if (access.authorize("layout-edit", body)) return reject(response, 403, "invalid_proof");
+      const reference = terminalReferenceSchema.safeParse(
+        typeof body === "object" && body && "reference" in body ? body.reference : undefined,
+      );
+      if (!reference.success) return reject(response, 400, "invalid_request");
+      const controller = new AbortController();
+      const unwatch = access.watch(controller);
+      try {
+        const { core, address } = await rerunTerminal(
+          coreSessions,
+          environmentId,
+          reference.data,
+          controller.signal,
+        );
+        await replaceTerminal(core.documents(controller.signal), reference.data.address, address);
+        if (!access.active()) return reject(response, 401, "session_required");
+        return send(response, 200, { address } satisfies TerminalRerunReceipt);
+      } catch (error) {
+        if (!access.active()) return reject(response, 401, "session_required");
+        if (error instanceof TerminalUnavailable)
+          return reject(response, 404, "terminal_unavailable");
+        return reject(response, 503, "core_unavailable");
+      } finally {
+        unwatch();
+      }
     }
     case "/api/terminal/control":
     case "/api/terminal/input": {

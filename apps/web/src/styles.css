@@ -132,6 +132,13 @@ caption {
 .terminal-viewport:not(:has(canvas)) {
   display: none;
 }
+/* 远端电脑失联（DeskStatePanes）：保留失联前的最后一帧，调暗去色，不能再操作。 */
+.terminal-viewport[data-lost] {
+  opacity: 0.4;
+  filter: saturate(0);
+  pointer-events: none;
+  user-select: none;
+}
 
 .terminal-control {
   display: flex;

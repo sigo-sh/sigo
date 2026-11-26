@@ -396,7 +396,11 @@ async function start() {
       const directory = await listTerminals(coreSessions, environmentId);
       coreLog.connected(
         await coreSessions.sockets(),
-        directory.cores.reduce((sum, core) => sum + core.terminals.length, 0),
+        // 目录里也列已结束的终端（窗格要显示退出码）；日志只数运行中的。
+        directory.cores.reduce(
+          (sum, core) => sum + core.terminals.filter(({ state }) => state === "live").length,
+          0,
+        ),
       );
       return directory;
     } catch (error) {

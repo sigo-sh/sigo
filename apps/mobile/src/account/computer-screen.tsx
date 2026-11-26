@@ -109,7 +109,10 @@ export function ComputerScreen({
       onDecide={requests.onDecide}
     />
   );
-  const cores = state.directory.cores.filter(({ terminals }) => terminals.length > 0);
+  // 目录里也带已结束的终端（桌面窗格显示退出码用）；手机列表照旧只列运行中的。
+  const cores = state.directory.cores
+    .map((core) => ({ ...core, terminals: core.terminals.filter(({ state }) => state === "live") }))
+    .filter(({ terminals }) => terminals.length > 0);
   if (cores.length === 0)
     return (
       <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4 gap-6">

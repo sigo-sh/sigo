@@ -4,6 +4,7 @@ export type {
   CoreDocuments,
   CoreFeed,
   CoreGrid,
+  CoreRunRequest,
   CoreSession,
   CoreSubscriptionMessage,
 } from "./infrastructure/core-sessions.ts";

@@ -10,6 +10,7 @@ import {
 } from "../../contexts/terminals/src/contract.ts";
 import { startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
+import { nativeKey } from "./desktop-keyboard.ts";
 import {
   createDevice,
   environmentRequest,
@@ -207,6 +208,23 @@ test("Web 控制胶囊写出接管设备的显示名和行列，点「接管」�
         .poll(() => a.state.control, { timeout: 15_000 })
         .toMatchObject({ owner: "other", holder: { kind: "device" } });
       expect(await a.send(receipt, "x")).toBe(409);
+
+      // G6a（SIGO-110）：浏览器在操作时被手机接走，标题栏下出现接管提示；Web 的「接回来」不写 ⌘⇧T
+      // （浏览器保留），点按钮接回，提示收起。
+      const banner = page.locator('[data-slot="pane-takeover"]');
+      await expect(banner).toHaveCount(0);
+      const phoneAgain = await a.take();
+      await expect(banner).toContainText("Ada 的 iPhone 刚接管了这个终端");
+      await expect(banner).toContainText("画面现在按对方的尺寸排版。");
+      const reclaim = banner.getByRole("button", { name: "接回来" });
+      await expect(reclaim).toHaveText("接回来");
+      await reclaim.click();
+      await expect(page.getByRole("status")).toHaveText("本机操作中");
+      await expect(banner).toHaveCount(0);
+      await expect
+        .poll(() => a.state.control, { timeout: 15_000 })
+        .toMatchObject({ owner: "other", holder: { kind: "device" } });
+      expect(await a.send(phoneAgain, "x")).toBe(409);
     } finally {
       a.close();
     }
@@ -271,13 +289,27 @@ test("桌面工作台接管后，经中继查看的设备看到「这台电脑�
       expect(await a.send(again, "y")).toBe(200);
       await expect.poll(() => a.state.keys).toContain("79");
 
-      // G3：桌面的控制胶囊写出手机的显示名，尺寸是手机定下的行列；点「接管」拿回来。
+      // G3：桌面的控制胶囊写出手机的显示名，尺寸是手机定下的行列。
       await expect(window.getByRole("status")).toHaveText("Ada 的 iPhone 操作中 · 只读");
       await expect(window.locator('[data-slot="pane-grid"]')).toHaveText(
         `${GRID.cols}×${GRID.rows}`,
       );
-      await window.getByRole("button", { name: "接管", exact: true }).press("Enter");
+      // G6a（SIGO-110）：桌面在操作时被手机接走，出现接管提示和「接回来 ⌘⇧T」；按 ⌘⇧T（经主进程截获）接回。
+      const banner = window.locator('[data-slot="pane-takeover"]');
+      await expect(banner).toContainText("Ada 的 iPhone 刚接管了这个终端");
+      await expect(banner.getByRole("button", { name: /^接回来/ })).toContainText(
+        process.platform === "darwin" ? "⇧⌘T" : "Ctrl+Alt+Shift+T",
+      );
+      await window.screenshot({
+        path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-takeover.png"),
+      });
+      await nativeKey(
+        app,
+        "T",
+        process.platform === "darwin" ? ["meta", "shift"] : ["control", "alt", "shift"],
+      );
       await expect(window.getByRole("status")).toHaveText("本机操作中");
+      await expect(banner).toHaveCount(0);
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })
         .toMatchObject({ owner: "other", holder: { kind: "computer" } });

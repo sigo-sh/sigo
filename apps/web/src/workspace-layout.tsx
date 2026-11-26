@@ -1,14 +1,16 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
 import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
 import type { InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
+import { useMutation } from "@tanstack/react-query";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useCoreLink } from "./core-link.ts";
+import { rerunTerminal } from "./environment-api.ts";
 import { useInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
-import { PaneAttentionBar, PaneHeading } from "./pane-chrome.tsx";
+import { PaneAttentionBar, PaneExitBar, PaneHeading } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
 import { paneAttention, paneEntry } from "./pane-status.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
@@ -106,7 +108,7 @@ function CoreWorkspace({
   leading: ReactNode;
   notices: ReactNode;
 }) {
-  const { layout, edit } = useLayout(environmentId, core.coreId);
+  const { layout, edit, refresh: refreshLayout } = useLayout(environmentId, core.coreId);
   const { inbox } = useInbox();
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
@@ -302,6 +304,7 @@ function CoreWorkspace({
                   closeDisabled={disabled}
                   onClose={() => close(node.id)}
                   refreshTerminals={refreshTerminals}
+                  refreshLayout={refreshLayout}
                 />
               );
             }}
@@ -355,6 +358,7 @@ function WorkspacePane({
   closeDisabled,
   onClose,
   refreshTerminals,
+  refreshLayout,
 }: {
   viewportKey: string;
   node: LayoutNode;
@@ -371,10 +375,24 @@ function WorkspacePane({
   closeDisabled: boolean;
   onClose: () => void;
   refreshTerminals: () => void;
+  /** 重新运行后环境已把窗格改放新终端，立刻重读布局。 */
+  refreshLayout: () => void;
 }) {
   const [fontSize, setFontSize] = usePaneFontSize(`${viewportKey}:font`);
   const { address } = reference;
   const live = entry?.state === "live" && !!address;
+  // 进程已退出（DeskStatePanes）：保留画面，底部给退出码、「重新运行」和「关闭窗格」。
+  const exited = entry?.state === "finished" && !!address;
+  const coreLink = useCoreLink();
+  const lost = Boolean(coreLink.computer);
+  const rerun = useMutation({
+    mutationFn: () => rerunTerminal(reference),
+    // 新终端由环境写进布局：重读布局后窗格换成新终端（换 key 重新挂载），目录也跟着刷新。
+    onSuccess: () => {
+      refreshLayout();
+      refreshTerminals();
+    },
+  });
   const reported = address ? paneEntry(inbox, reference) : undefined;
   const attention = address ? paneAttention(inbox, reference) : undefined;
   // 已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变）；普通终端退回目录里的 cwd。
@@ -399,6 +417,13 @@ function WorkspacePane({
               title={title}
               agent={reported?.agent ?? null}
               worktree={worktree ?? null}
+              condition={
+                exited
+                  ? { kind: "exited" }
+                  : lost && chrome?.footer
+                    ? { kind: "lost", computer: coreLink.computer?.name ?? "" }
+                    : undefined
+              }
             />
           }
           onFocusCapture={onFocus}
@@ -410,14 +435,29 @@ function WorkspacePane({
               <PaneMenuButton {...menu} />
             </>
           }
-          footer={attention && <PaneAttentionBar {...attention} />}
+          notice={chrome?.banner}
+          footer={
+            exited ? (
+              <PaneExitBar
+                code={entry.exitCode ?? null}
+                at={entry.finishedAt ?? null}
+                rerunning={rerun.isPending}
+                rerunError={rerun.isError}
+                onRerun={() => rerun.mutate()}
+                closeDisabled={closeDisabled}
+                onClose={onClose}
+              />
+            ) : (
+              chrome?.footer || (attention && <PaneAttentionBar {...attention} />)
+            )
+          }
         >
           {content}
         </PaneFrame>
       </PaneContextMenu>
     );
   }
-  return live ? (
+  return live || exited ? (
     <TerminalObserver
       viewportKey={viewportKey}
       paneFontSize={fontSize}
@@ -425,6 +465,8 @@ function WorkspacePane({
       title={title}
       onConnectionEnd={refreshTerminals}
       frame={frame}
+      exited={exited}
+      focused={focused}
     />
   ) : (
     frame(undefined, <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>)

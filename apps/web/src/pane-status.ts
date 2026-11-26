@@ -59,3 +59,40 @@ export function holderName(holder: ControlHolder | undefined, desktop: boolean):
 export function otherControlLabel(name: string): string {
   return `${name}${/[!-~]$/.test(name) ? " " : ""}操作中 · 只读`;
 }
+
+// G6a 窗格异常态（DeskStatePanes 画板）的文案：进程已退出、电脑失联、被别处接管。
+
+/** 「2 分钟前」；不到一分钟写「刚刚」，满一小时按小时。不知道时间时为空。 */
+export function agoLabel(at: number | null, now: number): string {
+  const span = waitedLabel(at, now);
+  return span === "刚刚" || !span ? span : `${span}前`;
+}
+
+/** 退出条：「进程已退出 · 代码 1 · 2 分钟前」；被信号结束（没有退出码）时不写代码。 */
+export function exitLabel(code: number | null, at: number | null, now: number): string {
+  return ["进程已退出", code === null ? "" : `代码 ${code}`, agoLabel(at, now)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** 失联条：「vps-tokyo 失联 3 分钟 · 这是失联前的画面，agent 照常在跑」；不到一分钟写「刚刚失联」。 */
+export function lostLabel(computer: string, since: number, now: number): string {
+  const span = waitedLabel(since, now);
+  const lost = span === "刚刚" ? "刚刚失联" : `失联 ${span}`;
+  return `${computer} ${lost} · 这是失联前的画面，agent 照常在跑`;
+}
+
+/** 接管提示：「iPhone 17 Pro 刚接管了这个终端」，西文名后空一格。 */
+export function takeoverLabel(name: string): string {
+  return `${name}${/[!-~]$/.test(name) ? " " : ""}刚接管了这个终端`;
+}
+
+/**
+ * 被接管时没送达的那次输入，画板写「你最后按的 y 没有送达」。只回显可见的短输入（一个字符或一个词），
+ * 控制序列和粘贴的长文本不回显。
+ */
+export function undeliveredKey(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 8 || /\p{Cc}/u.test(value.replace(/\r$/, ""))) return undefined;
+  return trimmed;
+}

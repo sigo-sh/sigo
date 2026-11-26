@@ -17,6 +17,8 @@ const coreTerminalSchema = z.object({
   state: z.enum(["live", "finished"]),
   cwd: z.string().max(4096).optional(),
   foreground: z.object({ cwd: z.string().max(4096).optional() }).nullish(),
+  exit_code: z.number().int().nullish(),
+  finished_ms: z.number().int().nonnegative().nullish(),
 });
 
 const coreTerminalListSchema = z.object({
@@ -26,10 +28,16 @@ const coreTerminalListSchema = z.object({
 function projectCoreDirectory({ coreId, name, directory }: CoreSession) {
   const listed = coreTerminalListSchema.safeParse(directory);
   // 前台进程的 cwd 比启动目录新；窗格副标题用它在仓库投影里找 worktree。
+  // 已结束的终端带上退出码和结束时间（窗格的「进程已退出 · 代码 N」）；运行中的不带。
   const terminals = listed.success
-    ? listed.data.terminals?.map(({ foreground, ...terminal }) => {
+    ? listed.data.terminals?.map(({ foreground, exit_code, finished_ms, ...terminal }) => {
         const cwd = foreground?.cwd ?? terminal.cwd;
-        return cwd ? Object.assign(terminal, { cwd }) : terminal;
+        return Object.assign(
+          terminal,
+          cwd ? { cwd } : {},
+          terminal.state === "finished" ? { exitCode: exit_code ?? null } : {},
+          terminal.state === "finished" && finished_ms != null ? { finishedAt: finished_ms } : {},
+        );
       })
     : undefined;
   return coreDirectorySchema.parse({ coreId, name, terminals });
@@ -39,7 +47,7 @@ export async function listTerminals(
   coreSessions: CoreSessions,
   environmentId: string,
 ): Promise<TerminalDirectory> {
-  const sessions = await coreSessions.list();
+  const sessions = await coreSessions.list(undefined, { finished: true });
   return {
     environmentId,
     name: environmentName(),
@@ -61,6 +69,39 @@ export async function findLiveTerminal(
     throw new TerminalUnavailable();
 
   return core;
+}
+
+/** `terminal.get` 里重新运行要沿用的字段。 */
+const finishedTerminalSchema = z.object({
+  state: z.enum(["live", "finished"]),
+  argv: z.array(z.string()).min(1),
+  cwd: z.string().nullish(),
+  name: z.string().nullish(),
+  labels: z.record(z.string(), z.string()).optional(),
+  keep: z.boolean().optional(),
+});
+
+/**
+ * 按已结束终端的原命令、目录、名字和标签在同一 core 上再起一个，返回新终端的地址和所在 core。
+ * 终端不存在、还在运行或没有可沿用的命令时抛 `TerminalUnavailable`。
+ */
+export async function rerunTerminal(
+  coreSessions: CoreSessions,
+  environmentId: string,
+  reference: TerminalReference,
+  signal: AbortSignal,
+): Promise<{ core: CoreSession; address: string }> {
+  if (reference.environmentId !== environmentId) throw new TerminalUnavailable();
+  const core = await coreSessions.find(reference.coreId, signal);
+  if (!core) throw new TerminalUnavailable();
+  const facts = finishedTerminalSchema.safeParse(await core.terminal(reference.address, signal));
+  if (!facts.success || facts.data.state !== "finished") throw new TerminalUnavailable();
+  const { argv, cwd, name, labels, keep } = facts.data;
+  const address = await core.run(
+    { argv, cwd: cwd ?? null, name: name ?? null, labels: labels ?? {}, keep: keep ?? false },
+    signal,
+  );
+  return { core, address };
 }
 
 export async function* observeTerminal(

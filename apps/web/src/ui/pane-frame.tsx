@@ -9,6 +9,8 @@ interface PaneFrameProps extends Omit<React.ComponentProps<"section">, "title"> 
   title: React.ReactNode;
   /** 标题栏右侧动作。 */
   actions?: React.ReactNode;
+  /** 标题栏下方、铺满窗格宽度的一条提示（接管提示），不随非焦点暗化。 */
+  notice?: React.ReactNode;
   /** 内容区下方、不随非焦点暗化的一条（等你回复条）。 */
   footer?: React.ReactNode;
 }
@@ -21,6 +23,7 @@ function PaneFrame({
   focused,
   title,
   actions,
+  notice,
   footer,
   className,
   children,
@@ -55,6 +58,7 @@ function PaneFrame({
         </div>
         {actions && <div className="flex max-w-full flex-wrap items-center gap-1">{actions}</div>}
       </header>
+      {notice}
       <div
         data-slot="pane-frame-content"
         className={cn(

@@ -81,5 +81,10 @@ export function useLayout(environmentId: string, coreId: string) {
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
 
-  return { layout, edit };
+  /** 布局被环境直接改过（例如重新运行后窗格改放新终端）时立刻重读，不等下一次轮询。 */
+  function refresh() {
+    void client.invalidateQueries({ queryKey });
+  }
+
+  return { layout, edit, refresh };
 }

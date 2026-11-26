@@ -131,9 +131,14 @@ async function hello(socket: Socket, reader: CoreReader, framed: boolean) {
   return result.core.id;
 }
 
+/**
+ * core 的终端目录（`terminal.list`）。`finished`：连已结束的终端一起列出（带退出码和结束时间），
+ * 窗格据此显示「进程已退出 · 代码 N」；默认只列运行中的。
+ */
 export async function readCoreDirectory(
   path: string,
   signal?: AbortSignal,
+  { finished = false }: { finished?: boolean } = {},
 ): Promise<{ coreId: string; directory: unknown }> {
   const socket = createConnection({
     path,
@@ -144,7 +149,7 @@ export async function readCoreDirectory(
   const reader = new CoreReader(socket);
   try {
     const coreId = await hello(socket, reader, false);
-    socket.write(request(2, "terminal.list", {}) + "\n");
+    socket.write(request(2, "terminal.list", finished ? { all: true } : {}) + "\n");
     return { coreId, directory: readReply(await reader.line(), 2) };
   } finally {
     socket.destroy();
@@ -172,6 +177,63 @@ export async function readCoreTerminal(
       if (error instanceof CoreRpcError && error.kind === "not_found") return undefined;
       throw error;
     }
+  } finally {
+    socket.destroy();
+  }
+}
+
+/** 重新运行时沿用的启动参数，取自已结束终端的 `terminal.get`。 */
+export interface CoreRunRequest {
+  argv: readonly string[];
+  cwd: string | null;
+  name: string | null;
+  labels: Readonly<Record<string, string>>;
+  keep: boolean;
+}
+
+/**
+ * 在 core 上起一个新终端（`terminal.run`，后台、无父终端、不往父终端写提示），返回新地址。
+ * 名字已被运行中的终端占用时不带名字再起一次。核对过 core 身份才发送。
+ */
+export async function runCoreTerminal(
+  path: string,
+  coreId: string,
+  run: CoreRunRequest,
+  signal: AbortSignal,
+): Promise<string> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    const params = {
+      argv: run.argv,
+      cwd: run.cwd,
+      labels: run.labels,
+      keep: run.keep,
+      no_parent: true,
+      no_notify: true,
+    };
+    let result: unknown;
+    try {
+      socket.write(request(2, "terminal.run", { ...params, name: run.name }) + "\n");
+      result = readReply(await reader.line(), 2);
+    } catch (error) {
+      if (!(error instanceof CoreRpcError && error.kind === "name_taken" && run.name)) throw error;
+      socket.write(request(3, "terminal.run", params) + "\n");
+      result = readReply(await reader.line(), 3);
+    }
+    if (
+      typeof result !== "object" ||
+      result === null ||
+      !("address" in result) ||
+      typeof result.address !== "string" ||
+      !result.address
+    )
+      throw new Error("Invalid terminal run reply.");
+    return result.address;
   } finally {
     socket.destroy();
   }
