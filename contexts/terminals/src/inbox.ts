@@ -183,6 +183,18 @@ export function requestIdentity(request: InboxRequest): InboxEntryIdentity {
   };
 }
 
+/** 两个请求身份是否同一项请求（同一终端、同一创建时间、同一 turn、同一次进入 blocked）。 */
+export function sameInboxRequest(a: InboxRequest, b: InboxRequest): boolean {
+  return (
+    a.reference.environmentId === b.reference.environmentId &&
+    a.reference.coreId === b.reference.coreId &&
+    a.reference.address === b.reference.address &&
+    a.createdAt === b.createdAt &&
+    a.turn === b.turn &&
+    a.blockedAt === b.blockedAt
+  );
+}
+
 /** 用户对一个条目做的标记操作：已读、1 小时后提醒、静音这个终端、取消静音。 */
 export const INBOX_MARK_ACTIONS = ["read", "snooze", "mute", "unmute"] as const;
 export type InboxMarkAction = (typeof INBOX_MARK_ACTIONS)[number];

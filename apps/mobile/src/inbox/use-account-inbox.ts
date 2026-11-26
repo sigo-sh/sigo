@@ -4,7 +4,24 @@ import { refusalMessages } from "../account/computer-screen.tsx";
 import { subscribeInbox } from "../environment-api.ts";
 import { AccessRefused, ApprovalPending } from "../environment/join.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
-import { AccountInboxFeed, type AccountComputer } from "./account-inbox-feed.ts";
+import { clearStalePresented } from "../push-notifications.ts";
+import {
+  AccountInboxFeed,
+  type AccountComputer,
+  type ComputerInbox,
+} from "./account-inbox-feed.ts";
+
+/** 对账要看的全部输入：哪些电脑已连上，以及它们各自还有哪些等你处理的请求。 */
+function pendingRequestsKey(inboxes: readonly ComputerInbox[]) {
+  return JSON.stringify(
+    inboxes
+      .filter(({ connected, inbox }) => connected && inbox)
+      .map(({ computer, inbox }) => [
+        computer.id,
+        inbox?.entries.flatMap(({ request }) => (request ? [request] : [])),
+      ]),
+  );
+}
 
 function refusalOf(error: unknown): string | undefined {
   if (error instanceof AccessRefused) return refusalMessages[error.reason];
@@ -41,5 +58,12 @@ export function useAccountInbox(
     if (computers) feed.sync(computers);
   }, [feed, computers]);
   const inboxes = useSyncExternalStore(feed.subscribe, feed.snapshot);
+  // 打开 App 时把已显示的通知和 Inbox 对一遍：连上的电脑里已经没有的请求，从通知中心清掉。
+  // 只在连上的电脑或它们的等你处理请求变化时重跑，避免每帧都去解密。
+  const reconcileKey = active ? pendingRequestsKey(inboxes) : undefined;
+  useEffect(() => {
+    if (reconcileKey === undefined) return;
+    void clearStalePresented(service, feed.snapshot()).catch(() => undefined);
+  }, [service, feed, reconcileKey]);
   return { inboxes, retry: (environmentId: string) => feed.retry(environmentId) };
 }

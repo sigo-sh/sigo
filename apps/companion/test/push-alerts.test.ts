@@ -45,6 +45,8 @@ interface ExpoMessage {
   interruptionLevel?: string;
   mutableContent?: boolean;
   badge?: number;
+  categoryId?: string;
+  collapseId?: string;
 }
 
 async function fakeExpo() {
@@ -130,15 +132,16 @@ function blocked(address: string, message: string, createdAt = 1, turn = 1): Inb
   });
 }
 
-/** 可控的 Agent 投影：改条目后通知推送循环。 */
+/** 可控的 Agent 投影：改条目后通知推送循环。`resolve` 默认所有请求都仍有效。 */
 function projection() {
   let inbox: TerminalInbox = { entries: [], fallback: null };
+  let resolve = (_request: InboxRequest): InboxResolution => ({
+    status: "current",
+    reference: reference("t1"),
+  });
   const listeners = new Set<() => void>();
   const source: InboxSource = {
-    current: () => ({
-      inbox,
-      resolve: (): InboxResolution => ({ status: "current", reference: reference("t1") }),
-    }),
+    current: () => ({ inbox, resolve: (request) => resolve(request as InboxRequest) }),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -146,8 +149,9 @@ function projection() {
   };
   return {
     source,
-    set(entries: InboxEntry[]) {
+    set(entries: InboxEntry[], resolver?: (request: InboxRequest) => InboxResolution) {
       inbox = { entries, fallback: null };
+      if (resolver) resolve = resolver;
       for (const listener of listeners) listener();
     },
   };
@@ -183,7 +187,7 @@ async function startPush(options: { tail?: string[]; platform?: "ios" | "android
     notifications.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  return { expo, key, set, viewing, notifications };
+  return { expo, key, set, viewing, notifications, registration };
 }
 
 test("假服务收到的明文只有占位文案，密封内容可解出标题、问题和末尾几行", async () => {
@@ -317,6 +321,8 @@ test("超长内容先截掉末尾几行，再截问题文本，密封后不超�
     message: "短问题",
     tail: Array.from({ length: 6 }, (_, index) => `${index}:${longLine}`),
     thread: "thread",
+    request: null,
+    collapse: null,
   });
   // 只丢最早的几行，保留离问题最近的末尾行。
   expect(kept.message).toBe("短问题");
@@ -476,4 +482,99 @@ test("SIGO-76 前的旧登记：迁移后不推，重新登记后只推迁移之
   // Android 形状：只有 data。
   expect(messages.map(({ title }) => title)).toEqual([undefined, undefined]);
   expect(messages.map(({ data }) => open(key, data).state).sort()).toEqual(["blocked", "done"]);
+});
+
+test("等你处理带通知类别和替换键，密封内容带请求身份；出错 / 已完成不带", async () => {
+  const { expo, key, set } = await startPush();
+  const ask = blocked("t21", "要继续吗？", 3, 4);
+  set([ask, entry("t22", { group: "done", state: "done" })]);
+  await expect.poll(() => expo.raw.length).toBe(2);
+  const messages = expo.messages();
+  const asked = messages.find(({ data }) => open(key, data).state === "blocked")!;
+  const done = messages.find(({ data }) => open(key, data).state === "done")!;
+  expect(asked.categoryId).toBe("sigo.request");
+  expect(asked.collapseId).toMatch(/^[\w-]{32}$/);
+  // 替换键不透明：不含地址或请求时间。
+  expect(asked.collapseId).not.toContain("t21");
+  expect(open(key, asked.data)).toMatchObject({ request: ask.request, collapse: asked.collapseId });
+  expect(done.categoryId).toBeUndefined();
+  expect(done.collapseId).toBeUndefined();
+  expect(open(key, done.data)).toMatchObject({ request: null, collapse: null });
+});
+
+test("请求被别处处理后，用同一替换键发一条「已在别处处理」，只发一次", async () => {
+  const { expo, key, set } = await startPush();
+  const ask = blocked("t23", "要推送吗？");
+  set([ask]);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  const original = expo.messages()[0]!;
+  // 稍后提醒到点的补推与原提醒共用替换键。
+  const reminded = { ...ask, mark: { ...NO_INBOX_MARK, remindedAt: 42 } };
+  set([reminded]);
+  await expect.poll(() => expo.raw.length).toBe(2);
+  expect(expo.messages()[1]!.collapseId).toBe(original.collapseId);
+  // core 暂时不可用：不撤回。
+  set([reminded], () => ({ status: "core_unavailable" }));
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(2);
+  const answered = entry("t23", { group: "active", state: "working", turn: 2 });
+  set([answered], () => ({ status: "handled" }));
+  await expect.poll(() => expo.raw.length).toBe(3);
+  set([answered], () => ({ status: "handled" }));
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(3);
+  const withdrawn = expo.messages()[2]!;
+  expect(withdrawn).toMatchObject({
+    title: "Sigo",
+    body: "有新提醒，打开应用查看。",
+    mutableContent: true,
+    interruptionLevel: "passive",
+    collapseId: original.collapseId,
+    badge: 0,
+  });
+  expect(withdrawn.categoryId).toBeUndefined();
+  const content = open(key, withdrawn.data);
+  expect(content).toMatchObject({ state: "handled", title: "agent-t23", request: ask.request });
+  expect(pushAlertText(content)).toEqual({ title: "agent-t23", body: "已在别处处理" });
+  expect(withdrawn.data.sealed).not.toContain("t23");
+});
+
+test("这台设备自己答复或点开读过的请求，不再给它发「已在别处处理」", async () => {
+  const { expo, key, set, notifications } = await startPush();
+  const replied = blocked("t24", "一");
+  const opened = blocked("t25", "二");
+  set([replied, opened]);
+  await expect.poll(() => expo.raw.length).toBe(2);
+  notifications.recordReplied("phone", {
+    ...replied.request!,
+    blockedAt: replied.request!.blockedAt,
+  });
+  const openedDelivery = expo
+    .messages()
+    .map(({ data }) => open(key, data))
+    .find(({ message }) => message === "二")!.deliveryId;
+  notifications.recordRead("phone", openedDelivery, {
+    status: "current",
+    reference: reference("t25"),
+  });
+  set([entry("t24", { state: "working", group: "active", turn: 2 })], () => ({
+    status: "superseded",
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(expo.raw).toHaveLength(2);
+});
+
+test("Android 的「已在别处处理」也是 data 消息，替换键在密封内容里", async () => {
+  const { expo, key, set } = await startPush({ platform: "android" });
+  const ask = blocked("t26", "安卓");
+  set([ask]);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  set([], () => ({ status: "terminal_unavailable" }));
+  await expect.poll(() => expo.raw.length).toBe(2);
+  const [first, second] = expo.messages();
+  expect(Object.keys(second!).sort()).toEqual(["data", "priority", "to", "ttl"]);
+  const before = open(key, first!.data);
+  const after = open(key, second!.data);
+  expect(after).toMatchObject({ state: "handled", collapse: before.collapse });
+  expect(before.collapse).toMatch(/^[\w-]{32}$/);
 });

@@ -1,5 +1,10 @@
 import type { InboxTarget } from "@sigo/notifications/contract";
-import type { InboxEntry, InboxMarkAction, TerminalReference } from "@sigo/terminals/contract";
+import type {
+  InboxEntry,
+  InboxMarkAction,
+  InboxRequest,
+  TerminalReference,
+} from "@sigo/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
@@ -35,10 +40,18 @@ const messages = {
   core_unavailable: "暂时无法连接此 core，请重试。",
 };
 
-/** 要核对的请求：点按推送带来的，或点开的 blocked 条目。 */
+/**
+ * 要核对的请求：点按推送带来的，或点开的 blocked 条目。带 `reply` 时不进终端，而是打开这项请求的
+ * 快速回复页（锁屏动作过期或结果未知、Android 12 以下进 App 确认按键）。
+ */
 export interface InboxVerification {
   environmentId: string;
   target: InboxTarget;
+  reply?: InboxRequest;
+}
+
+function sameTerminal(a: TerminalReference, b: TerminalReference) {
+  return a.environmentId === b.environmentId && a.coreId === b.coreId && a.address === b.address;
 }
 
 function verificationFailure(error: unknown) {
@@ -112,12 +125,33 @@ export function InboxScreen({
   showInSpaces: (computer: { id: string; name: string }) => void;
 }) {
   const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
-  /** 长按打开的快速回复（只对带请求身份的等你处理条目）。 */
-  const [replying, setReplying] = useState<InboxEntry>();
+  /** 打开的快速回复：长按等你处理条目，或从推送带来的请求（条目是同一终端现在的那条）。 */
+  const [replying, setReplying] = useState<{ entry: InboxEntry; request: InboxRequest }>();
+  /** 推送要打开快速回复页，等那台电脑的 Inbox 到了再找条目。 */
+  const [pendingReply, setPendingReply] = useState(
+    initialVerification?.reply ? initialVerification : undefined,
+  );
   const [foldedOpen, setFoldedOpen] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const now = useNow();
-  const verification = useVerification(service, initialVerification, openTerminal);
+  const verification = useVerification(
+    service,
+    initialVerification?.reply ? undefined : initialVerification,
+    openTerminal,
+  );
+  if (pendingReply?.reply) {
+    const { environmentId, reply } = pendingReply;
+    const computer = inboxes.find(({ computer }) => computer.id === environmentId);
+    if (computer?.inbox || computer?.refused) {
+      setPendingReply(undefined);
+      const entry = computer.inbox?.entries.find(({ reference }) =>
+        sameTerminal(reference, reply.reference),
+      );
+      // 终端已不在：退回核对，说明原因。
+      if (entry) setReplying({ entry, request: reply });
+      else verification.verify({ environmentId, target: { request: reply } });
+    }
+  }
   const filter = effectiveFilter(chosen, inboxes);
   const view = accountInboxView(inboxes, filter);
   const [attention, active, done, idle] = view.sections;
@@ -160,9 +194,11 @@ export function InboxScreen({
     disabled: verification.verifying,
     onOpen: open,
     onMark: mark,
-    onQuickReply: setReplying,
+    onQuickReply: (entry) => {
+      if (entry.request) setReplying({ entry, request: entry.request });
+    },
   };
-  const replyComputer = replying && view.computers.get(replying.reference.environmentId);
+  const replyComputer = replying && view.computers.get(replying.entry.reference.environmentId);
   const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;
   return (
     <>
@@ -291,23 +327,23 @@ export function InboxScreen({
       </ScrollView>
       {/* 放在 ScrollView 之外：Modal 在 React 树里仍算 Inbox 列表的子节点，列表的 ScrollView
           会把键盘弹起时的第一次点按拿去收键盘，快速回复里的按钮就收不到。 */}
-      {replying?.request && (
+      {replying && (
         <QuickReply
           key={JSON.stringify(replying.request)}
           service={service}
-          entry={replying}
+          entry={replying.entry}
           request={replying.request}
           computerName={replyComputer?.name ?? ""}
           now={now}
           onClose={() => setReplying(undefined)}
           onOpenTerminal={() => {
             setReplying(undefined);
-            openTerminal(replying.reference);
+            openTerminal(replying.entry.reference);
           }}
-          onMark={(action) => mark(replying, action)}
+          onMark={(action) => mark(replying.entry, action)}
           onShowInSpaces={() =>
             showInSpaces({
-              id: replying.reference.environmentId,
+              id: replying.entry.reference.environmentId,
               name: replyComputer?.name ?? "",
             })
           }

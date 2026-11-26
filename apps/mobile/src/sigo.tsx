@@ -154,11 +154,11 @@ function MobileScreen() {
   }
 
   /** 点按推送：切到推送所属的服务，进 Inbox 并先核对那项请求。 */
-  function openPush({ service: pushService, environmentId, target }: PushInbox) {
+  function openPush({ service: pushService, environmentId, target, reply }: PushInbox) {
     if (service?.origin !== pushService.origin) serviceChoice.choose(pushService);
     setTab("inbox");
     setOverlay(true);
-    setVerification(target && { environmentId, target });
+    setVerification(target && { environmentId, target, ...(reply && { reply }) });
   }
 
   function open(input: string, current: URL | undefined = service) {

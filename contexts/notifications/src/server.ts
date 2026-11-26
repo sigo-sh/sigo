@@ -17,6 +17,7 @@ import {
   deliverySchema,
   MAX_SEALED_PUSH_LENGTH,
   PUSH_PLACEHOLDER,
+  PUSH_REQUEST_CATEGORY,
   pushAssociatedData,
   pushRegistrationSchema,
   type PushAlertState,
@@ -80,9 +81,28 @@ function referenceKey({ environmentId, coreId, address }: TerminalReference) {
   return [environmentId, coreId, address];
 }
 
+function sameReference(a: TerminalReference, b: TerminalReference) {
+  return referenceKey(a).join("\n") === referenceKey(b).join("\n");
+}
+
 function requestKey({ reference, createdAt, turn }: InboxRequest) {
   return JSON.stringify([...referenceKey(reference), createdAt, turn]);
 }
+
+/**
+ * 同一请求的不透明替换键（iOS `apns-collapse-id` 不超过 64 字节，也作 Android 通知 tag）：
+ * 原提醒、稍后提醒的补推和「已在别处处理」共用一个，后到的替换先到的。
+ */
+function collapseOf(request: InboxRequest) {
+  return createHash("sha256").update(requestKey(request)).digest("base64url").slice(0, 32);
+}
+
+/** 请求核对成这几种结果时，撤回已送达的提醒。 */
+const WITHDRAWN: ReadonlySet<InboxResolution["status"]> = new Set([
+  "handled",
+  "superseded",
+  "terminal_unavailable",
+]);
 
 /** 同一终端的提醒共用的不透明归组标识（不暴露地址）。 */
 function threadOf(reference: TerminalReference) {
@@ -205,16 +225,18 @@ function seal(registration: PushRegistration, content: PushContent) {
 export function pushMessage(
   recipient: { token: string; platform: PushPlatform },
   envelope: { registration: string; sealed: string },
-  state: PushAlertState,
+  content: Pick<PushContent, "state" | "collapse">,
   badge: number,
 ): object {
-  const tier = ALERT_TIERS[state];
+  // 「已在别处处理」只是安静地替换原通知。
+  const tier = ALERT_TIERS[content.state === "handled" ? "done" : content.state];
   const common = {
     to: recipient.token,
     ttl: PUSH_TTL_SECONDS,
     priority: tier.priority,
     data: envelope,
   };
+  // Android 是 data 消息，替换靠 App 解密后用 `collapse` 作 tag，Expo 的 tag 字段不起作用。
   if (recipient.platform === "android") return common;
   return {
     ...common,
@@ -223,6 +245,8 @@ export function pushMessage(
     mutableContent: true,
     interruptionLevel: tier.interruptionLevel,
     badge,
+    ...(content.state === "blocked" && { categoryId: PUSH_REQUEST_CATEGORY }),
+    ...(content.collapse && { collapseId: content.collapse }),
   };
 }
 
@@ -274,6 +298,8 @@ export class Notifications {
     if (this.#addColumn("registrations", "registered_at", "INTEGER NOT NULL DEFAULT 0"))
       this.#db.prepare("UPDATE registrations SET registered_at = ?").run(Date.now());
     this.#addColumn("deliveries", "alert", "TEXT NOT NULL DEFAULT 'blocked'");
+    // SIGO-80：请求被别处处理后，已送达的通知替换成「已在别处处理」的时间（每条只替换一次）。
+    this.#addColumn("deliveries", "replaced_at", "INTEGER");
   }
 
   /** 列不存在时补上，返回是否新加了列。 */
@@ -352,6 +378,25 @@ export class Notifications {
   }
 
   /**
+   * 这台设备经快速回复（含锁屏动作）答复了这项请求：它收到的那几条提醒都算已读，
+   * 请求随后变为已处理时也不再给这台设备发「已在别处处理」。
+   */
+  recordReplied(device: string, request: InboxRequest): void {
+    const key = requestKey(request);
+    const rows = this.#db
+      .prepare(
+        "SELECT id, request FROM deliveries WHERE device = ? AND alert = 'blocked' AND read_at IS NULL",
+      )
+      .all(device);
+    const update = this.#db.prepare("UPDATE deliveries SET read_at = ? WHERE id = ?");
+    const now = Date.now();
+    for (const { id, request: stored } of rows) {
+      if (typeof id !== "string" || typeof stored !== "string") continue;
+      if (requestKey(inboxRequestSchema.parse(JSON.parse(stored))) === key) update.run(now, id);
+    }
+  }
+
+  /**
    * 推送循环：投影每次变化、设备新登记时各跑一轮，对可核对的等你处理、出错和已完成推送；
    * 不轮询 core。回执按 Expo 给的到期时间唤醒查询。
    */
@@ -397,6 +442,12 @@ export class Notifications {
     const projected = source.current();
     if (!projected) return false;
     this.#recordHandled((request) => projected.resolve(request));
+    await this.#withdrawHandled(
+      projected.inbox.entries,
+      (request) => projected.resolve(request),
+      trustedDeviceIds,
+      signal,
+    );
     return this.#sendPending(projected.inbox.entries, trustedDeviceIds, context, signal);
   }
 
@@ -440,6 +491,71 @@ export class Notifications {
       if (resolve(inboxRequestSchema.parse(JSON.parse(request))).status === "handled")
         update.run(now, id);
     }
+  }
+
+  /**
+   * 撤回：请求已被别处处理（或被新请求替代、终端已结束），而这台设备还没读过的提醒，用同一个替换键
+   * 再发一条「已在别处处理」，把锁屏上的原通知换掉。只尽力一次；App 打开时的对账清理和点开时的核对
+   * 才是保证。core 暂时不可用或无法核对时不撤回。
+   */
+  async #withdrawHandled(
+    entries: TerminalInbox["entries"],
+    resolve: (request: InboxRequest) => InboxResolution,
+    trustedDeviceIds: () => readonly string[],
+    signal: AbortSignal,
+  ) {
+    const trusted = new Set(trustedDeviceIds());
+    const rows = this.#db
+      .prepare(
+        `SELECT d.id, d.device, d.request, r.registration, r.key AS encryptionKey, r.token,
+           r.platform, r.registered_at AS registeredAt
+         FROM deliveries d JOIN registrations r ON r.device = d.device
+         WHERE d.alert = 'blocked' AND d.read_at IS NULL
+           AND d.replaced_at IS NULL AND d.state IN ('submitted', 'provider_accepted', 'unknown')
+           AND d.sent_at > ? AND r.token <> '' AND r.platform IN ('ios', 'android')`,
+      )
+      .all(Date.now() - PUSH_TTL_SECONDS * 1000);
+    if (!rows.length) return;
+    const replaced = this.#db.prepare("UPDATE deliveries SET replaced_at = ? WHERE id = ?");
+    const badges = this.#badges(entries);
+    /** 同一请求的原提醒和补推共用替换键：每台设备每个请求只发一条。 */
+    const sent = new Set<string>();
+    const sending: Promise<void>[] = [];
+    for (const row of rows) {
+      signal.throwIfAborted();
+      const { id, request: stored } = row;
+      if (typeof id !== "string" || typeof stored !== "string") continue;
+      const request = inboxRequestSchema.parse(JSON.parse(stored));
+      if (!WITHDRAWN.has(resolve(request).status)) continue;
+      replaced.run(Date.now(), id);
+      const recipient = recipientSchema.parse(row);
+      if (!trusted.has(recipient.device)) continue;
+      const collapse = collapseOf(request);
+      if (sent.has(`${recipient.device}\n${collapse}`)) continue;
+      sent.add(`${recipient.device}\n${collapse}`);
+      const terminal = entries.find(({ reference }) => sameReference(reference, request.reference));
+      const content: PushContent = fitPushContent({
+        deliveryId: id,
+        state: "handled",
+        title: terminal?.title ?? PUSH_PLACEHOLDER.title,
+        message: null,
+        tail: [],
+        thread: threadOf(request.reference),
+        request,
+        collapse,
+      });
+      sending.push(
+        this.#post(
+          "send",
+          pushMessage(recipient, seal(recipient, content), content, badges(recipient.device)),
+          signal,
+        ).then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
+    }
+    await Promise.all(sending);
   }
 
   async #sendPending(
@@ -490,6 +606,7 @@ export class Notifications {
         if (!due.length) continue;
         const tail = await context.tail(entry.reference, TAIL_LINES, signal).catch(() => []);
         for (const { recipient, id } of due) {
+          const request = "createdAt" in alert.target ? alert.target : null;
           const content = fitPushContent({
             deliveryId: id,
             state: alert.state,
@@ -497,6 +614,8 @@ export class Notifications {
             message: entry.message,
             tail,
             thread: threadOf(entry.reference),
+            request,
+            collapse: request && collapseOf(request),
           });
           sending.push(this.#send(recipient, id, content, badges, signal));
         }
@@ -555,7 +674,7 @@ export class Notifications {
       const message = pushMessage(
         recipient,
         seal(recipient, content),
-        content.state,
+        content,
         badges(recipient.device),
       );
       const { data: ticket } = z

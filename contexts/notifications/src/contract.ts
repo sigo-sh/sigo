@@ -2,6 +2,7 @@ import {
   inboxRequestSchema,
   inboxResolutionSchema,
   terminalReferenceSchema,
+  type InboxRequest,
 } from "@sigo/terminals/contract";
 import { z } from "zod";
 
@@ -59,41 +60,61 @@ export const PUSH_UNREADABLE = {
   body: "无法解密这条提醒，打开 Sigo 重新登记提醒。",
 } as const;
 
+/** 密封内容的状态：三档提醒之外，`handled` 是请求被别处处理后替换原通知用的那条。 */
+export const PUSH_CONTENT_STATES = ["blocked", "error", "done", "handled"] as const;
+export type PushContentState = (typeof PUSH_CONTENT_STATES)[number];
+
+/**
+ * iOS 通知类别：等你处理的提醒带按键（1、2、⏎）、文本回复、已读和稍后提醒。iOS 用推送里的
+ * `categoryId` 挂上，Android 在显示前解密时挂上；NSE 在替换成「已在别处处理」时去掉。
+ */
+export const PUSH_REQUEST_CATEGORY = "sigo.request";
+
 /**
  * 密封在推送里的明文：投递号、状态、标题、问题文本和末尾几行。`thread` 是终端的不透明标识，
- * 同一终端的提醒按它归组。
+ * 同一终端的提醒按它归组。`request` 只有等你处理（和替换它的 `handled`）带，锁屏动作据此直接回复；
+ * `collapse` 是同一请求的不透明替换键：iOS 经 `collapseId`、Android 作通知 tag，
+ * 请求被别处处理后用它把原通知替换掉。
  */
 export interface PushContent {
   deliveryId: string;
-  state: PushAlertState;
+  state: PushContentState;
   title: string;
   message: string | null;
   tail: string[];
   thread: string;
+  request: InboxRequest | null;
+  collapse: string | null;
 }
 
 export const pushContentSchema: z.ZodType<PushContent> = z.object({
   deliveryId: z.uuid(),
-  state: z.enum(PUSH_ALERT_STATES),
+  state: z.enum(PUSH_CONTENT_STATES),
   title: z.string(),
   message: z.string().nullable(),
   tail: z.array(z.string()),
   thread: z.string(),
+  // SIGO-80 之前的推送没有这两项。
+  request: inboxRequestSchema.nullable().default(null),
+  collapse: z.string().max(64).nullable().default(null),
 });
 
-const STATE_LABELS: Record<PushAlertState, string> = {
+const STATE_LABELS: Record<PushContentState, string> = {
   blocked: "等你处理",
   error: "出错了",
   done: "已完成",
+  handled: "已在别处处理",
 };
 
 /** 解密后显示的标题和正文；iOS 扩展里的 Swift 实现与此保持同一格式。 */
 export function pushAlertText(content: PushContent): { title: string; body: string } {
+  if (content.state === "handled") return { title: content.title, body: STATE_LABELS.handled };
   return {
     title: content.title,
     body: [content.message?.trim() || STATE_LABELS[content.state], ...content.tail].join("\n"),
   };
 }
+
 export const inboxTargetSchema: z.ZodUnion<
   readonly [
     z.ZodObject<{

@@ -9,3 +9,4 @@ onlyBuiltDependencies:
   - esbuild
 patchedDependencies:
   expo-libghostty@0.8.1: patches/expo-libghostty@0.8.1.patch
+  expo-notifications@58.1.9: patches/expo-notifications@58.1.9.patch

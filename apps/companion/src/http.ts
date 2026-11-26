@@ -37,6 +37,7 @@ import {
   terminalInputSchema,
   terminalReferenceSchema,
   type ControlHolder,
+  type InboxRequest,
   type TerminalReference,
 } from "@sigo/terminals/contract";
 import {
@@ -250,6 +251,8 @@ export async function handleApi(
         return quickReply(request.url, response, options, body, {
           holder: { kind: "device", name: access.sessionDeviceName(session) ?? null },
           active: () => access.hasSession(session),
+          // 这台设备答复了：它收到的提醒算已读，之后不再给它发「已在别处处理」。
+          replied: (answered) => notifications.recordReplied(device, answered),
         });
       if (request.url === "/api/inbox/stream") {
         return streamInbox(response, options.inbox, {
@@ -549,7 +552,11 @@ async function quickReply(
   response: ServerResponse,
   { coreSessions, environmentId, terminalControl, watchCore }: ApiOptions,
   body: unknown,
-  device: { holder: ControlHolder; active: () => boolean },
+  device: {
+    holder: ControlHolder;
+    active: () => boolean;
+    replied: (request: InboxRequest) => void;
+  },
 ): Promise<void> {
   const reply = url === "/api/inbox/reply" ? inboxReplyRequestSchema.safeParse(body) : undefined;
   const preview = reply ? undefined : inboxPreviewRequestSchema.safeParse(body);
@@ -565,6 +572,8 @@ async function quickReply(
         ? await previewRequest(context, preview.data.request, signal)
         : undefined;
     if (!result) return reject(response, 400, "invalid_request");
+    if (reply?.success && result !== "core_unavailable" && result.status === "sent")
+      device.replied(reply.data.request);
     // 回复可能已经发出：会话此刻失效时不回 401，免得客户端按「先接入再重试」把同一输入再发一次。
     if (!device.active())
       return reply

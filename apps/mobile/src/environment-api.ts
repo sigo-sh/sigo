@@ -17,7 +17,7 @@ import {
   readInboxEvents,
   readTerminalEvents,
   terminalDirectorySchema,
-  type InboxEntry,
+  type InboxEntryIdentity,
   type InboxMarkAction,
   type InboxRequest,
   type QuickReplyInput,
@@ -132,10 +132,13 @@ export async function* subscribeInbox(
   }
 }
 
-/** 记一次 Inbox 标记（已读、1 小时后提醒）；标记存在那台电脑上，结果经 Inbox 流回来。 */
+/**
+ * 记一次 Inbox 标记（已读、1 小时后提醒）；标记存在那台电脑上，结果经 Inbox 流回来。
+ * 锁屏动作手里只有请求身份，用 `requestIdentity` 换成条目身份。
+ */
 export async function markInboxEntry(
   environment: EnvironmentConnection,
-  entry: InboxEntry,
+  entry: InboxEntryIdentity,
   action: InboxMarkAction,
   signal: AbortSignal,
 ) {

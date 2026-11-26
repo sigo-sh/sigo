@@ -250,6 +250,8 @@ pnpm --filter @sigo/mobile android --device
 
 Companion 读事件驱动的 Agent 投影推送三档提醒：等你处理用 time-sensitive，出错用 active，已完成用 passive。等你处理按请求身份去重，出错和已完成按「设备 × 终端 × turn × 状态」去重；有受信设备正在前台查看该终端时不推送。同一终端的提醒归到一个 thread，角标等于这台电脑上未读的等你处理数。Expo 只收到占位文案、路由所需的 token、随机登记标识和 AES-256-GCM 密文（不超过 3 KB，超了先截掉末尾几行）。iOS 的 Notification Service Extension（`apps/mobile/plugins/with-notification-service.js` 加入）在显示前解密，换成标题、问题原文和终端末尾几行，锁屏是否显示正文由系统「显示预览」决定；Android 只收 data 消息，App 在显示前解密。解不开时显示「无法解密这条提醒」。Expo 票据表示服务已受理，投递回执表示 APNs 或 FCM 已受理。用户点开后记录已读，core 状态变化决定请求是否已处理。发送结果未知时保留去重记录，当前请求仍可从待处理列表打开。撤销设备授权会一并删除其推送登记和投递记录。
 
+等你处理的提醒带通知动作：1、2、⏎、回复…、标记已读、1 小时后提醒。按键和回复要求解锁才执行（iOS 的 `authenticationRequired`；Android 12 及以上由 `patches/expo-notifications@58.1.9.patch` 调用 `setAuthenticationRequired(true)`，Android 12 以下改为打开 App 在快速回复页确认）；执行时 App 在后台走与快速回复同一个 `inbox/reply` 核对，请求过期或结果未知时换成一条本地通知，点开进快速回复页看过期说明。已读和稍后提醒不需要解锁，锁着时发不出去就先记下，回到前台补发。请求在别处处理（或被新请求替代、终端结束）后，Companion 用同一个替换键（iOS `collapseId`，Android 由 App 作通知 tag）再发一条密封的「已在别处处理」，答复过或点开过它的设备不再收到；App 打开时还会把通知中心里 Inbox 已经没有的请求清掉。
+
 ## 验证
 
 ```sh

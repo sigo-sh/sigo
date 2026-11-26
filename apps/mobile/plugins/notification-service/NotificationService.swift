@@ -43,13 +43,15 @@ final class NotificationService: UNNotificationServiceExtension {
       return
     }
     if let push = Self.open(envelope) {
-      content.title = push.title
+      content.title = push.title.isEmpty ? unreadableTitle : push.title
       content.body = Self.body(of: push)
       content.threadIdentifier = push.thread
+      // 只有仍在等你处理的提醒带按键；「已在别处处理」替换原通知时去掉按键。
+      if push.state != "blocked" { content.categoryIdentifier = "" }
       if #available(iOS 15.0, *) {
         switch push.state {
         case "blocked": content.interruptionLevel = .timeSensitive
-        case "done": content.interruptionLevel = .passive
+        case "done", "handled": content.interruptionLevel = .passive
         default: content.interruptionLevel = .active
         }
       }
@@ -122,7 +124,8 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   static func body(of push: PushContent) -> String {
-    let labels = ["blocked": "等你处理", "error": "出错了", "done": "已完成"]
+    let labels = ["blocked": "等你处理", "error": "出错了", "done": "已完成", "handled": "已在别处处理"]
+    if push.state == "handled" { return labels["handled"]! }
     let message = push.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let headline = message.isEmpty ? (labels[push.state] ?? "") : message
     return ([headline] + push.tail).joined(separator: "\n")

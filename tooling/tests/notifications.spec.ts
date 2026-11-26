@@ -396,29 +396,49 @@ test("提醒按状态分级、带末尾几行，有设备在前台查看时不�
     core("keys", address, "b", "enter");
     await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(1);
     expectNoPlaintext(0);
-    expect(JSON.parse(raw[0]!)).toMatchObject({
+    const asked = JSON.parse(raw[0]!);
+    expect(asked).toMatchObject({
       title: "Sigo",
       mutableContent: true,
       interruptionLevel: "time-sensitive",
       badge: 1,
+      categoryId: "sigo.request",
+      collapseId: expect.stringMatching(/^[\w-]{32}$/),
     });
     const blocked = decrypt(0);
     const firstRequest = (await proved("/api/inbox", "inbox")).body.entries[0].request;
-    expect(blocked).toMatchObject({ state: "blocked", title: "alert-agent", message: question });
+    expect(blocked).toMatchObject({
+      state: "blocked",
+      title: "alert-agent",
+      message: question,
+      request: firstRequest,
+      collapse: asked.collapseId,
+    });
     expect(blocked.tail).toContain("screen-line: private-diff +42");
 
-    // 出错：active；已完成：passive。各自只推一次。
+    // 出错：active，且等你处理的请求已不再有效，原通知用同一替换键换成「已在别处处理」；已完成：passive。
     core("keys", address, "e", "enter");
-    await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(2);
-    core("keys", address, "d", "enter");
     await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(3);
-    expectNoPlaintext(1);
-    expectNoPlaintext(2);
-    expect(JSON.parse(raw[1]!).interruptionLevel).toBe("active");
-    expect(decrypt(1)).toMatchObject({ state: "error", message: "构建失败" });
-    expect(JSON.parse(raw[2]!).interruptionLevel).toBe("passive");
-    expect(decrypt(2)).toMatchObject({ state: "done" });
-    expect(new Set([0, 1, 2].map((index) => decrypt(index).thread)).size).toBe(1);
+    core("keys", address, "d", "enter");
+    await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(4);
+    for (const index of [1, 2, 3]) expectNoPlaintext(index);
+    const byState = (state: string) => [1, 2, 3].find((index) => decrypt(index).state === state)!;
+    const withdrawn = JSON.parse(raw[byState("handled")]!);
+    expect(withdrawn).toMatchObject({
+      interruptionLevel: "passive",
+      collapseId: asked.collapseId,
+      badge: 0,
+    });
+    expect(withdrawn.categoryId).toBeUndefined();
+    expect(decrypt(byState("handled"))).toMatchObject({
+      request: firstRequest,
+      title: "alert-agent",
+    });
+    expect(JSON.parse(raw[byState("error")]!).interruptionLevel).toBe("active");
+    expect(decrypt(byState("error"))).toMatchObject({ state: "error", message: "构建失败" });
+    expect(JSON.parse(raw[byState("done")]!).interruptionLevel).toBe("passive");
+    expect(decrypt(byState("done"))).toMatchObject({ state: "done" });
+    expect(new Set([0, 1, 2, 3].map((index) => decrypt(index).thread)).size).toBe(1);
 
     // 设备在前台查看这个终端：新请求不推送。
     const entries = (await proved("/api/inbox", "inbox")).body.entries;
@@ -441,18 +461,18 @@ test("提醒按状态分级、带末尾几行，有设备在前台查看时不�
     const viewedRequest = (await proved("/api/inbox", "inbox")).body.entries[0].request;
     expect(viewedRequest.turn).not.toBe(firstRequest.turn);
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    expect(raw).toHaveLength(3);
+    expect(raw).toHaveLength(4);
 
-    // 查看结束后，新请求照常推送。
+    // 查看结束后，新请求照常推送；查看期间没推的那条也不撤回。
     observed.close();
     core("keys", address, "w", "enter");
     await expect.poll(state).toBe("working");
     core("keys", address, "b", "enter");
-    await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(4);
-    expectNoPlaintext(3);
-    expect(decrypt(3)).toMatchObject({ state: "blocked", message: question });
+    await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(5);
+    expectNoPlaintext(4);
+    expect(decrypt(4)).toMatchObject({ state: "blocked", message: question });
     // 点开查看结束后推来的提醒，核对到的是当前请求。
-    const latest = await proved("/api/inbox/open", "inbox", { deliveryId: decrypt(3).deliveryId });
+    const latest = await proved("/api/inbox/open", "inbox", { deliveryId: decrypt(4).deliveryId });
     expect(latest.body).toMatchObject({
       status: "current",
       delivery: { readAt: expect.any(Number) },

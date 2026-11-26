@@ -1,4 +1,5 @@
 import {
+  PUSH_REQUEST_CATEGORY,
   PUSH_UNREADABLE,
   pushAlertText,
   pushAssociatedData,
@@ -17,11 +18,14 @@ import {
 import {
   AndroidImportance,
   AndroidNotificationVisibility,
+  dismissNotificationAsync,
   getExpoPushTokenAsync,
   getPermissionsAsync,
+  getPresentedNotificationsAsync,
   registerTaskAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
+  setNotificationCategoryAsync,
   setNotificationChannelAsync,
 } from "expo-notifications";
 import {
@@ -36,6 +40,8 @@ import { z } from "zod";
 
 import { registerPush } from "./environment-api.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
+import type { ComputerInbox } from "./inbox/account-inbox-feed.ts";
+import { pushActions, stalePresented } from "./push-actions.ts";
 
 const privateStorage = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 /**
@@ -72,6 +78,17 @@ function readComputer(stored: string | null) {
   return { service: origin, environmentId: parsed.data.environmentId };
 }
 
+/**
+ * Android 12（API 31）以下系统不支持「解锁才执行」的通知动作：按键和回复改为打开 App，
+ * 在快速回复页确认后再发（ADR-0007 的设计偏差）。
+ */
+export const CONFIRM_ACTIONS_IN_APP = Platform.OS === "android" && Platform.Version < 31;
+
+/** 登记等你处理提醒的通知类别（按键、回复、已读、稍后提醒）；重复登记是覆盖，可安全重跑。 */
+export async function registerPushCategories(): Promise<void> {
+  await setNotificationCategoryAsync(PUSH_REQUEST_CATEGORY, pushActions(CONFIRM_ACTIONS_IN_APP));
+}
+
 /** 向账号下的一台电脑登记加密提醒（经中继，与查看终端同一条连接）。 */
 export async function enablePush(service: URL, environmentId: string, signal: AbortSignal) {
   if (Platform.OS === "android") {
@@ -86,6 +103,7 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
 
   const permissions = await getPermissionsAsync();
   if (!permissions.granted && !(await requestPermissionsAsync()).granted) return "denied";
+  await registerPushCategories();
 
   if (signal.aborted) throw new Error("已取消登记。");
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
@@ -117,7 +135,8 @@ export async function enablePush(service: URL, environmentId: string, signal: Ab
   return "enabled";
 }
 
-async function decryptPush(data: unknown) {
+/** 解开一条推送的密封内容，并找回它属于哪台电脑。密钥或登记找不到、内容被篡改时抛错。 */
+export async function decryptPush(data: unknown) {
   const { registration, sealed } = pushEnvelopeSchema.parse(data);
   const [stored, key] = await Promise.all([
     getItemAsync(computerSlot(registration)),
@@ -138,12 +157,16 @@ async function decryptPush(data: unknown) {
 }
 
 export async function decodePush(data: unknown) {
-  const { computer, content } = await decryptPush(data);
-  return { ...computer, target: { deliveryId: content.deliveryId } };
+  const { computer, content } = await decryptPush(findEnvelope(data) ?? data);
+  return {
+    ...computer,
+    target: { deliveryId: content.deliveryId },
+    request: content.state === "blocked" ? content.request : null,
+  };
 }
 
 /** 在系统交来的通知负载里找密封信封：Expo 把 data 放在 `body` 或 `data`，可能是 JSON 字符串。 */
-function findEnvelope(payload: unknown, depth = 0): unknown {
+export function findEnvelope(payload: unknown, depth = 0): unknown {
   let value = payload;
   if (typeof value === "string") {
     try {
@@ -171,13 +194,56 @@ defineTask(PUSH_TASK, async ({ data, error }) => {
   const envelope = findEnvelope(data);
   if (!envelope) return;
   let text: { title: string; body: string } = PUSH_UNREADABLE;
+  let collapse: string | null = null;
+  let blocked = false;
   try {
-    text = pushAlertText((await decryptPush(envelope)).content);
+    const { content } = await decryptPush(envelope);
+    text = pushAlertText(content);
+    collapse = content.collapse;
+    blocked = content.state === "blocked";
   } catch {
     // 密钥丢失或内容被篡改：保留提示，让用户打开 App 重新登记。
   }
+  // 同一请求的提醒用替换键作 tag：「已在别处处理」到达时替换原通知。只有等你处理带按键。
   await scheduleNotificationAsync({
-    content: { ...text, data: envelope as Record<string, unknown> },
+    ...(collapse && { identifier: collapse }),
+    content: {
+      ...text,
+      data: envelope as Record<string, unknown>,
+      ...(blocked && { categoryIdentifier: PUSH_REQUEST_CATEGORY }),
+    },
     trigger: { channelId: "inbox" },
   });
 });
+
+/**
+ * 打开 App 时把已显示的通知和 Inbox 对一遍（撤回推送只是尽力而为）：只看属于当前服务的 Sigo 提醒，
+ * 已在别处处理、或电脑的 Inbox 里已经没有这项请求的，从通知中心清掉。解不开的不动。
+ */
+export async function clearStalePresented(
+  service: URL,
+  inboxes: readonly ComputerInbox[],
+): Promise<void> {
+  const decoded = [];
+  for (const notification of await getPresentedNotificationsAsync()) {
+    const envelope = findEnvelope(notification.request.content.data);
+    if (!envelope) continue;
+    try {
+      const { computer, content } = await decryptPush(envelope);
+      if (computer.service.origin !== service.origin) continue;
+      decoded.push({
+        identifier: notification.request.identifier,
+        environmentId: computer.environmentId,
+        content,
+      });
+    } catch {
+      // 解不开的提醒留给用户。
+    }
+  }
+  const stale = stalePresented(decoded, inboxes);
+  await Promise.all(
+    decoded
+      .filter((_, index) => stale[index])
+      .map(({ identifier }) => dismissNotificationAsync(identifier)),
+  );
+}

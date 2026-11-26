@@ -1,0 +1,179 @@
+import { requestIdentity, type InboxRequest } from "@sigo/terminals/contract";
+import {
+  addNotificationResponseReceivedListener,
+  dismissNotificationAsync,
+  getLastNotificationResponse,
+  scheduleNotificationAsync,
+  type NotificationResponse,
+} from "expo-notifications";
+import {
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+  deleteItemAsync,
+  getItemAsync,
+  setItemAsync,
+} from "expo-secure-store";
+import { z } from "zod";
+
+import { markInboxEntry, replyInboxRequest } from "./environment-api.ts";
+import { relayConnectionFor } from "./environment/relay.ts";
+import { pushActionIntent } from "./push-actions.ts";
+import {
+  CONFIRM_ACTIONS_IN_APP,
+  decryptPush,
+  findEnvelope,
+  registerPushCategories,
+} from "./push-notifications.ts";
+
+// 锁屏通知动作（不进 App 执行）：按键和文本回复由系统在解锁后交给 App 后台执行，走与快速回复同一个
+// `inbox/reply` 核对；过期或结果未知时换成一条本地通知，点开进快速回复页看过期说明或现状。
+// 已读、稍后提醒不需要解锁；锁着时读不到设备钥和登记（钥匙串「解锁时可读」），先记下，下次回到前台补发。
+
+/** 回复经中继要核对、发送、重读三次往返；与快速回复页同一上限。 */
+const REPLY_TIMEOUT_MS = 25_000;
+/** 后台记标记的上限：iOS 只给后台执行几十秒。 */
+const MARK_TIMEOUT_MS = 10_000;
+/** 锁着时没能送出的已读 / 稍后提醒：只存密封信封和动作，首次解锁后可读。 */
+const PENDING_MARKS = "sigo.push-pending-marks";
+const pendingStorage = { keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+const pendingMarksSchema = z.array(
+  z.object({ envelope: z.unknown(), action: z.enum(["read", "snooze"]) }),
+);
+
+/** 本地通知 data 上的标记：点开它进快速回复页（看过期说明或现状），而不是核对后进终端。 */
+export const OPEN_QUICK_REPLY = "sigo.quickReply";
+
+async function readPendingMarks() {
+  const stored = await getItemAsync(PENDING_MARKS, pendingStorage).catch(() => null);
+  if (!stored) return [];
+  try {
+    const parsed = pendingMarksSchema.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+}
+
+async function queueMark(envelope: unknown, action: "read" | "snooze") {
+  const pending = await readPendingMarks();
+  await setItemAsync(
+    PENDING_MARKS,
+    JSON.stringify([...pending, { envelope, action }].slice(-50)),
+    pendingStorage,
+  );
+}
+
+async function sendMark(envelope: unknown, action: "read" | "snooze") {
+  const { computer, content } = await decryptPush(envelope);
+  if (!content.request) return;
+  await markInboxEntry(
+    relayConnectionFor(computer.service, computer.environmentId),
+    requestIdentity(content.request),
+    action,
+    AbortSignal.timeout(MARK_TIMEOUT_MS),
+  );
+}
+
+/** 回到前台时补发锁着时记下的已读 / 稍后提醒；还发不出去的留到下次。 */
+export async function flushPendingMarks(): Promise<void> {
+  const pending = await readPendingMarks();
+  if (!pending.length) return;
+  const left = [];
+  for (const mark of pending) {
+    try {
+      await sendMark(mark.envelope, mark.action);
+    } catch {
+      left.push(mark);
+    }
+  }
+  if (left.length) await setItemAsync(PENDING_MARKS, JSON.stringify(left), pendingStorage);
+  else await deleteItemAsync(PENDING_MARKS, pendingStorage);
+}
+
+/** 换成一条本地通知，点开进快速回复页；替换键相同的旧通知（Android tag）被它替换。 */
+async function notifyOutcome(
+  envelope: unknown,
+  title: string,
+  body: string,
+  collapse: string | null,
+) {
+  await scheduleNotificationAsync({
+    ...(collapse && { identifier: collapse }),
+    content: {
+      title,
+      body,
+      data: { ...(envelope as Record<string, unknown>), [OPEN_QUICK_REPLY]: true },
+      interruptionLevel: "active",
+    },
+    trigger: null,
+  });
+}
+
+async function reply(envelope: unknown, input: Parameters<typeof replyInboxRequest>[2]) {
+  const { computer, content } = await decryptPush(envelope);
+  const request: InboxRequest | null = content.state === "blocked" ? content.request : null;
+  if (!request) return;
+  try {
+    const result = await replyInboxRequest(
+      relayConnectionFor(computer.service, computer.environmentId),
+      request,
+      input,
+      AbortSignal.timeout(REPLY_TIMEOUT_MS),
+    );
+    if (result.status === "sent") return;
+    await notifyOutcome(
+      envelope,
+      content.title,
+      "没有发送：这项请求已过期。点开查看谁处理了它。",
+      content.collapse,
+    );
+  } catch {
+    // 断线或超时：可能送达也可能没有，不自动重发。
+    await notifyOutcome(
+      envelope,
+      content.title,
+      "没能确认是否送达。点开核对这项请求。",
+      content.collapse,
+    );
+  }
+}
+
+/** 处理一次不进 App 的通知动作；点按通知本身和需要进 App 确认的动作留给界面。 */
+async function handle(response: NotificationResponse) {
+  const { actionIdentifier, userText, notification } = response;
+  const intent = pushActionIntent(actionIdentifier, userText);
+  if (intent.kind === "none" || (intent.kind === "reply" && CONFIRM_ACTIONS_IN_APP)) return;
+  const envelope = findEnvelope(notification.request.content.data);
+  if (!envelope) return;
+  // Android 点动作按钮不会自动收起通知；iOS 已收起，这里重复调用无害。
+  await dismissNotificationAsync(notification.request.identifier).catch(() => undefined);
+  if (intent.kind === "reply") {
+    await reply(envelope, intent.input).catch(() => undefined);
+    return;
+  }
+  try {
+    await sendMark(envelope, intent.action);
+  } catch {
+    await queueMark(envelope, intent.action).catch(() => undefined);
+  }
+}
+
+let handled: string | undefined;
+
+function receive(response: NotificationResponse) {
+  // 冷启动时同一条响应既是 last response 又会触发监听：按通知和动作去重。
+  const key = `${response.notification.request.identifier}\n${response.actionIdentifier}`;
+  if (handled === key) return;
+  handled = key;
+  void handle(response);
+}
+
+/**
+ * 在 JS 入口最早处调用：系统为通知动作在后台拉起 App 时，界面可能还没挂载，监听要先装上。
+ * 同时补登记通知类别（升级后旧安装也有按键）。
+ */
+export function listenNotificationActions(): void {
+  addNotificationResponseReceivedListener(receive);
+  const last = getLastNotificationResponse();
+  if (last) receive(last);
+  void registerPushCategories().catch(() => undefined);
+}
