@@ -30,10 +30,14 @@ import {
 import type { AccessRefusal } from "./environment/join.ts";
 import { relayConnectionFor } from "./environment/relay.ts";
 import type { HomeTab } from "./home-tabs.tsx";
-import type { InboxVerification } from "./inbox/inbox-screen.tsx";
+import { useNow, type InboxVerification, type InlineQuickReply } from "./inbox/inbox-screen.tsx";
+import { QuickReply } from "./inbox/quick-reply.tsx";
 import { useAppFonts } from "./platform/theme/fonts.ts";
 import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { SplitShell } from "./split/split-shell.tsx";
+import { NoTerminalSelected, TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
+import { useSplitLayout } from "./split/use-split-layout.ts";
 import { openTerminalLink, terminalLink, type TerminalLink } from "./terminal-link.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import {
@@ -50,11 +54,14 @@ function TerminalScreen({
   active,
   resume,
   fromInbox,
+  keyboardInput,
 }: {
   link: TerminalLink;
   active: boolean;
   resume: number;
   fromInbox: boolean;
+  /** iPad 双栏：接管后终端视图直接收硬件键盘。 */
+  keyboardInput: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [refusal, setRefusal] = useState<AccessRefusal>();
@@ -92,6 +99,7 @@ function TerminalScreen({
         // 电脑由账号代签接入；被拒时说明原因。
         onAccessRequired={(reason) => setRefusal(reason ?? "grant_rejected")}
         onRetry={() => setAttempt((current) => current + 1)}
+        keyboardInput={keyboardInput}
       />
     </>
   ) : (
@@ -103,11 +111,52 @@ function TerminalScreen({
 
 const LAST_TERMINAL_LINK = "sigo.last-terminal-link";
 
+/** iPad 双栏右栏里内联的快速回复（宽窗口下 Inbox 长按不弹页）。 */
+function InlineReplyPanel({
+  service,
+  reply,
+  onClose,
+  onOpenTerminal,
+}: {
+  service: URL;
+  reply: InlineQuickReply;
+  onClose: () => void;
+  onOpenTerminal: () => void;
+}) {
+  const now = useNow();
+  return (
+    <QuickReply
+      key={JSON.stringify(reply.request)}
+      inline
+      service={service}
+      entry={reply.entry}
+      request={reply.request}
+      computerName={reply.computerName}
+      now={now}
+      onClose={onClose}
+      onOpenTerminal={onOpenTerminal}
+      onMark={reply.onMark}
+      onShowInSpaces={() => {
+        onClose();
+        reply.onShowInSpaces();
+      }}
+    />
+  );
+}
+
 function MobileScreen() {
   const { width, height } = useWindowDimensions();
+  const windowLayout = useSplitLayout();
+  /** 登录后才分双栏：欢迎、登录、连不上服务这些页整屏显示。 */
+  const [signedIn, setSignedIn] = useState(false);
+  const layout = signedIn ? windowLayout : ({ split: false } as const);
   const keyboardVisible = useKeyboardVisible();
   const foreground = useForeground();
   const [link, setLink] = useState<TerminalLink>();
+  /** 打开时已知的终端标题（iPad 右栏标题）；深链和冷启动恢复没有标题，用地址。 */
+  const [linkTitle, setLinkTitle] = useState<string>();
+  /** iPad 右栏里内联打开的快速回复。 */
+  const [inlineReply, setInlineReply] = useState<InlineQuickReply>();
   const [fromInbox, setFromInbox] = useState(false);
   /** 打开着终端时，首页（Inbox / Spaces）盖在终端上；终端保持挂载，草稿不丢。 */
   const [overlay, setOverlay] = useState(false);
@@ -138,9 +187,11 @@ function MobileScreen() {
     }));
   }
 
-  function selectLink(next: TerminalLink | undefined, viaInbox = false) {
+  function selectLink(next: TerminalLink | undefined, viaInbox = false, title?: string) {
     selected.current = true;
     setLink(next);
+    setLinkTitle(title);
+    setInlineReply(undefined);
     setFromInbox(viaInbox);
     setOverlay(false);
     setVerification(undefined);
@@ -208,55 +259,50 @@ function MobileScreen() {
       />
     );
 
+  // 窄窗口：打开着终端时首页（Inbox / Spaces）盖在终端上；双栏时两栏同时可见，没有「盖住」这一说。
+  const showHome = !link || overlay;
+  const terminalVisible = layout.split ? !inlineReply : !overlay;
+
+  const home =
+    serviceChoice.ready &&
+    (service ? (
+      <AccountHome
+        key={`${service.origin}:${paired?.nonce ?? 0}`}
+        service={service}
+        split={layout.split}
+        selected={layout.split ? link?.reference : undefined}
+        onInlineReply={layout.split ? setInlineReply : undefined}
+        active={foreground.active}
+        tab={tab}
+        onTab={setTab}
+        verification={verification}
+        initialComputer={paired?.computer}
+        onScan={() => setPairing({})}
+        onChangeService={serviceChoice.choose}
+        onSignedIn={setSignedIn}
+        onOpenTerminal={(reference, viaInbox, title) =>
+          selectLink(terminalLink(service, reference.environmentId, reference), viaInbox, title)
+        }
+      />
+    ) : (
+      <View style={styles.screen}>
+        <View style={styles.form}>
+          <Card className="gap-3">
+            <Text
+              accessibilityRole="header"
+              className="text-title-lg font-semibold text-foreground"
+            >
+              连接 Sigo 服务
+            </Text>
+            <ServiceForm onChoose={serviceChoice.choose} />
+          </Card>
+        </View>
+      </View>
+    ));
+
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-        {link && (overlay || width <= height || !keyboardVisible) && (
-          <Header
-            title={overlay ? "" : link.reference.address}
-            {...(overlay
-              ? {
-                  left: (
-                    <Button size="small" variant="secondary" onPress={() => setOverlay(false)}>
-                      返回终端
-                    </Button>
-                  ),
-                }
-              : {
-                  right: (
-                    <View style={styles.headerActions}>
-                      <Button
-                        size="small"
-                        variant="secondary"
-                        onPress={() => {
-                          setTab("inbox");
-                          setOverlay(true);
-                        }}
-                      >
-                        Inbox
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        onPress={() =>
-                          confirmDestructive({
-                            title: "关闭终端？",
-                            message: "当前终端会关闭，可在 Spaces 里重新打开。",
-                            confirmLabel: "关闭",
-                            onConfirm: () => {
-                              selectLink(undefined);
-                              setTab("spaces");
-                            },
-                          })
-                        }
-                      >
-                        Spaces
-                      </Button>
-                    </View>
-                  ),
-                })}
-          />
-        )}
         {push.failed && (
           <View style={styles.alert}>
             <Callout tone="destructive" alert testID="push-decrypt-error">
@@ -264,49 +310,101 @@ function MobileScreen() {
             </Callout>
           </View>
         )}
-        {link && (
-          <View style={overlay ? styles.hidden : styles.screen}>
-            <TerminalScreen
-              key={link.href}
-              link={link}
-              active={foreground.active && !overlay && !push.pending}
-              resume={foreground.resume}
-              fromInbox={fromInbox}
-            />
-          </View>
-        )}
-        {(!link || overlay) &&
-          serviceChoice.ready &&
-          (service ? (
-            <AccountHome
-              key={`${service.origin}:${paired?.nonce ?? 0}`}
-              service={service}
-              active={foreground.active}
-              tab={tab}
-              onTab={setTab}
-              verification={verification}
-              initialComputer={paired?.computer}
-              onScan={() => setPairing({})}
-              onChangeService={serviceChoice.choose}
-              onOpenTerminal={(reference, viaInbox) =>
-                selectLink(terminalLink(service, reference.environmentId, reference), viaInbox)
-              }
-            />
-          ) : (
-            <View style={styles.screen}>
-              <View style={styles.form}>
-                <Card className="gap-3">
-                  <Text
-                    accessibilityRole="header"
-                    className="text-title-lg font-semibold text-foreground"
-                  >
-                    连接 Sigo 服务
-                  </Text>
-                  <ServiceForm onChoose={serviceChoice.choose} />
-                </Card>
-              </View>
-            </View>
-          ))}
+        <SplitShell
+          layout={layout}
+          showSidebar={showHome}
+          sidebar={
+            <>
+              {!layout.split && link && overlay && (
+                <Header
+                  title=""
+                  left={
+                    <Button size="small" variant="secondary" onPress={() => setOverlay(false)}>
+                      返回终端
+                    </Button>
+                  }
+                />
+              )}
+              {home}
+            </>
+          }
+          detail={
+            <>
+              {link &&
+                (layout.split ? (
+                  <TerminalDetailHeader link={link} title={linkTitle ?? link.reference.address} />
+                ) : (
+                  (width <= height || !keyboardVisible) && (
+                    <Header
+                      title={link.reference.address}
+                      right={
+                        <View style={styles.headerActions}>
+                          <Button
+                            size="small"
+                            variant="secondary"
+                            onPress={() => {
+                              setTab("inbox");
+                              setOverlay(true);
+                            }}
+                          >
+                            Inbox
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="ghost"
+                            onPress={() =>
+                              confirmDestructive({
+                                title: "关闭终端？",
+                                message: "当前终端会关闭，可在 Spaces 里重新打开。",
+                                confirmLabel: "关闭",
+                                onConfirm: () => {
+                                  selectLink(undefined);
+                                  setTab("spaces");
+                                },
+                              })
+                            }
+                          >
+                            Spaces
+                          </Button>
+                        </View>
+                      }
+                    />
+                  )
+                ))}
+              {link && (
+                <View style={terminalVisible ? styles.screen : styles.hidden}>
+                  <TerminalScreen
+                    key={link.href}
+                    link={link}
+                    active={foreground.active && terminalVisible && !push.pending}
+                    resume={foreground.resume}
+                    fromInbox={fromInbox}
+                    keyboardInput={layout.split}
+                  />
+                </View>
+              )}
+              {layout.split && inlineReply && service && (
+                <InlineReplyPanel
+                  service={service}
+                  reply={inlineReply}
+                  onClose={() => setInlineReply(undefined)}
+                  onOpenTerminal={() =>
+                    selectLink(
+                      terminalLink(
+                        service,
+                        inlineReply.entry.reference.environmentId,
+                        inlineReply.entry.reference,
+                      ),
+                      true,
+                      inlineReply.entry.title,
+                    )
+                  }
+                />
+              )}
+              {layout.split && !link && !inlineReply && <NoTerminalSelected />}
+            </>
+          }
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

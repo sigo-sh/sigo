@@ -1,9 +1,9 @@
 import type { TerminalReference } from "@sigo/terminals/contract";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { HomeTabs, type HomeTab } from "../home-tabs.tsx";
-import type { InboxVerification } from "../inbox/inbox-screen.tsx";
+import type { InboxVerification, InlineQuickReply } from "../inbox/inbox-screen.tsx";
 import { Button, Callout, FormScrollView, LoadingPanel } from "../ui/index.ts";
 import { ComputersScreen, WelcomeScreen } from "./account-screens.tsx";
 import { ComputerScreen } from "./computer-screen.tsx";
@@ -21,6 +21,9 @@ export type OpenedComputer = Pick<Computer, "id" | "name">;
  */
 export function AccountHome({
   service,
+  split,
+  selected,
+  onInlineReply,
   active,
   tab,
   onTab,
@@ -29,8 +32,15 @@ export function AccountHome({
   onOpenTerminal,
   onChangeService,
   onScan,
+  onSignedIn,
 }: {
   service: URL;
+  /** 宽窗口（iPad 双栏）：首页是侧栏，不是底部标签。 */
+  split: boolean;
+  /** 侧栏高亮的终端。 */
+  selected: TerminalReference | undefined;
+  /** 宽窗口下在右栏内联打开快速回复。 */
+  onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
   /** App 在前台。 */
   active: boolean;
   tab: HomeTab;
@@ -39,17 +49,25 @@ export function AccountHome({
   verification: InboxVerification | undefined;
   /** 扫码添加完成后直接打开的那台电脑。 */
   initialComputer?: OpenedComputer | undefined;
-  /** `viaInbox`：从 Inbox 打开，终端页提示先核对请求。 */
-  onOpenTerminal: (reference: TerminalReference, viaInbox: boolean) => void;
+  /** `viaInbox`：从 Inbox 打开，终端页提示先核对请求；`title`：已知的终端标题。 */
+  onOpenTerminal: (reference: TerminalReference, viaInbox: boolean, title?: string) => void;
   onChangeService: (service: URL) => void;
   /** 欢迎页「扫描电脑上的二维码」。 */
   onScan: () => void;
+  /** 登录与否变化时告知外壳：未登录（欢迎、加载、连不上）时 iPad 不分双栏，整屏显示。 */
+  onSignedIn: (signedIn: boolean) => void;
 }) {
   const account = useAccount(service);
   const [computer, setComputer] = useState<OpenedComputer | undefined>(initialComputer);
   const [confirmingDevice, setConfirmingDevice] = useState(false);
 
   const { state } = account;
+  const signedIn = state.kind === "signed_in";
+  const reportSignedIn = useEffectEvent(onSignedIn);
+  useEffect(() => {
+    reportSignedIn(signedIn);
+    return () => reportSignedIn(false);
+  }, [signedIn]);
   if (state.kind === "loading") return <LoadingPanel label="正在读取账号" />;
   if (state.kind === "unavailable")
     return (
@@ -81,11 +99,14 @@ export function AccountHome({
   return (
     <HomeTabs
       service={service}
+      split={split}
+      selected={selected}
+      onInlineReply={onInlineReply}
       active={active}
       tab={tab}
       onTab={onTab}
       verification={verification}
-      openTerminal={(reference) => onOpenTerminal(reference, true)}
+      openTerminal={(reference, title) => onOpenTerminal(reference, true, title)}
       showInSpaces={(opened) => {
         setConfirmingDevice(false);
         setComputer(opened);
@@ -124,7 +145,7 @@ export function AccountHome({
               environmentId={computer.id}
               computerName={computer.name}
               onLeave={() => setComputer(undefined)}
-              onOpenTerminal={(reference) => onOpenTerminal(reference, false)}
+              onOpenTerminal={(reference, title) => onOpenTerminal(reference, false, title)}
             />
           </View>
         ) : (

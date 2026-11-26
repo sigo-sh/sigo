@@ -23,9 +23,17 @@ interface ListItemProps extends Omit<PressableProps, "style" | "children"> {
   children: ReactNode;
   /** 不可用（如电脑离线）时整行淡化。 */
   dimmed?: boolean;
+  /** iPad 侧栏里右栏正在看的那一行：accent 淡底（IPadSplit，线 D Q3）。 */
+  selected?: boolean;
 }
 
-export function ListItem({ leading, children, dimmed = false, ...pressable }: ListItemProps) {
+export function ListItem({
+  leading,
+  children,
+  dimmed = false,
+  selected = false,
+  ...pressable
+}: ListItemProps) {
   const colors = useThemeColors();
   const platform = useMobilePlatform();
   const spec = styles[platform];
@@ -34,6 +42,13 @@ export function ListItem({ leading, children, dimmed = false, ...pressable }: Li
       {...pressable}
       style={[spec.row, { backgroundColor: colors.background }, dimmed && styles.common.dimmed]}
     >
+      {/* 淡底叠在不透明的 background 上：行下面是左滑动作，直接换成半透明底会透出来。 */}
+      {selected && (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.accentDim }]}
+        />
+      )}
       <View style={spec.leading}>{leading}</View>
       <View style={[styles.common.body, spec.body, { borderBottomColor: colors.border }]}>
         {children}

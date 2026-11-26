@@ -28,6 +28,7 @@ import { useQuickReply } from "./use-quick-reply.ts";
 // 快速回复（IOSQuickReply）：Inbox 长按等你处理的条目打开。先看终端末尾几行，再按 1–9、⏎、Esc
 // 或发一段文本；按键不高亮任何选项。发送即由这台设备接管，电脑核对请求仍有效才送达；过期就转到
 // 过期页（IOSStateStale）。下方菜单是无害操作：标记已读、1 小时后提醒、在 Space 中显示、静音。
+// 宽窗口（iPad 双栏）里 `inline`：不弹页，直接铺在右栏，核对、过期页和发送路径不变。
 
 const THIS_DEVICE = Platform.OS === "ios" ? "这台 iPhone" : "这台手机";
 
@@ -58,6 +59,7 @@ export function QuickReply({
   onOpenTerminal,
   onMark,
   onShowInSpaces,
+  inline = false,
 }: {
   service: URL;
   entry: InboxEntry;
@@ -68,6 +70,8 @@ export function QuickReply({
   onOpenTerminal: () => void;
   onMark: (action: InboxMarkAction) => void;
   onShowInSpaces: () => void;
+  /** 铺在 iPad 右栏里，不用 Modal。 */
+  inline?: boolean;
 }) {
   const colors = useThemeColors();
   const [text, setText] = useState("");
@@ -85,23 +89,29 @@ export function QuickReply({
     if (value) reply.reply({ kind: "text", text: value }, () => setText(""));
   }
 
-  if (view.kind === "stale")
-    return (
+  if (view.kind === "stale") {
+    const stale = (
+      <StaleRequestPanel
+        stale={view.stale}
+        message={entry.message}
+        askedAt={request.blockedAt}
+        computerName={computerName}
+        cwd={entry.cwd}
+        now={now}
+        onOpenTerminal={onOpenTerminal}
+        onBack={onClose}
+      />
+    );
+    return inline ? (
+      <View style={[styles.fill, { backgroundColor: colors.background }]}>{stale}</View>
+    ) : (
       <Modal visible animationType="slide" onRequestClose={onClose}>
         <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
-          <StaleRequestPanel
-            stale={view.stale}
-            message={entry.message}
-            askedAt={request.blockedAt}
-            computerName={computerName}
-            cwd={entry.cwd}
-            now={now}
-            onOpenTerminal={onOpenTerminal}
-            onBack={onClose}
-          />
+          {stale}
         </SafeAreaView>
       </Modal>
     );
+  }
 
   const disabled = view.kind !== "current" || reply.sending;
   const key = (value: QuickReplyKey) => (
@@ -119,159 +129,168 @@ export function QuickReply({
     </Pressable>
   );
 
+  const content = (
+    <>
+      <View
+        accessibilityLabel={`快速回复 ${entry.title}`}
+        testID="quick-reply"
+        style={[styles.card, { backgroundColor: colors.card, borderColor: colors.overlayBorder }]}
+      >
+        <View style={styles.header}>
+          <View style={[styles.dot, { backgroundColor: colors.statusAttention }]} />
+          <View style={styles.heading}>
+            <Text numberOfLines={1} className="text-title font-semibold text-foreground">
+              {entry.title}
+            </Text>
+            <Text className="text-label text-text-3">
+              {`${computerName} · 等了 ${elapsed(request.blockedAt, now, "long")}`}
+            </Text>
+          </View>
+          <Button size="small" variant="secondary" onPress={onOpenTerminal}>
+            完整终端
+          </Button>
+        </View>
+        {view.kind === "loading" && (
+          <SkeletonList
+            count={1}
+            accessibilityLabel="正在核对请求"
+            itemClassName="h-[120px] w-full rounded-card"
+            className="px-3"
+          />
+        )}
+        {view.kind === "failed" && (
+          <View style={styles.inset}>
+            <Callout
+              tone="destructive"
+              alert
+              action={{ label: "重试", onPress: reply.reload }}
+              testID="quick-reply-failed"
+            >
+              暂时无法连接这台电脑，没有发送任何内容。
+            </Callout>
+          </View>
+        )}
+        {view.kind === "current" && (
+          <Text
+            testID="quick-reply-tail"
+            style={[
+              styles.tail,
+              {
+                backgroundColor: colors.terminalBackground,
+                color: colors.terminalForeground,
+              },
+            ]}
+            className="font-mono text-caption"
+          >
+            {view.tail.join("\n") || " "}
+          </Text>
+        )}
+        <View accessibilityRole="toolbar" accessibilityLabel="发送按键" style={styles.keys}>
+          {KEY_ROWS.map((row) => (
+            <View key={row.join()} style={styles.keyRow}>
+              {row.map(key)}
+            </View>
+          ))}
+        </View>
+        <View style={[styles.compose, { backgroundColor: colors.key }]}>
+          <TextInput
+            testID="quick-reply-text"
+            accessibilityLabel="回复"
+            placeholder="或者写一句回复…"
+            placeholderTextColor={colors.text3}
+            style={styles.input}
+            className="text-callout text-foreground"
+            value={text}
+            onChangeText={setText}
+            editable={!reply.sending}
+            returnKeyType="send"
+            onSubmitEditing={sendText}
+            maxLength={1000}
+          />
+          {/* 画板是实底强调色圆（不是玻璃），用普通按钮。 */}
+          <Pressable
+            testID="quick-reply-send"
+            accessibilityRole="button"
+            accessibilityLabel="发送"
+            accessibilityState={{ disabled: disabled || !text.trim() }}
+            disabled={disabled || !text.trim()}
+            onPress={sendText}
+            style={[
+              styles.send,
+              { backgroundColor: colors.primary },
+              (disabled || !text.trim()) && styles.dim,
+            ]}
+          >
+            <Icon accessible={false} name="arrow-up" size={18} color={colors.primaryForeground} />
+          </Pressable>
+        </View>
+        {reply.unconfirmed && (
+          <View style={styles.inset}>
+            <Callout tone="warning" alert testID="quick-reply-unconfirmed">
+              没能确认是否送达。请打开完整终端核对，再决定要不要重发。
+            </Callout>
+          </View>
+        )}
+        <Text style={styles.note} className="text-caption text-text-3">
+          {`按下即由${THIS_DEVICE}接管并送达。${computerName} 上会显示是谁回复的。`}
+        </Text>
+      </View>
+      <View
+        accessibilityLabel="更多操作"
+        style={[styles.menu, { backgroundColor: colors.float, borderColor: colors.overlayBorder }]}
+      >
+        {menuItems(entry).map((item, index, items) => (
+          <Pressable
+            key={item.key}
+            testID={`quick-reply-menu-${item.key}`}
+            accessibilityRole="button"
+            onPress={() => choose(item.key)}
+            style={[
+              styles.menuRow,
+              index < items.length - 1 && {
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: colors.border,
+              },
+            ]}
+          >
+            <Text
+              className={`flex-1 text-title ${item.warn ? "text-status-attention" : "text-foreground"}`}
+            >
+              {item.label}
+            </Text>
+            <Icon
+              accessible={false}
+              name={item.icon}
+              size={18}
+              color={item.warn ? colors.statusAttention : colors.foreground}
+            />
+          </Pressable>
+        ))}
+      </View>
+    </>
+  );
+
+  if (inline)
+    return (
+      <ScrollView
+        style={[styles.fill, { backgroundColor: colors.groupedBackground }]}
+        contentContainerStyle={styles.inline}
+        keyboardShouldPersistTaps="handled"
+      >
+        {content}
+        <Button size="regular" variant="secondary" testID="quick-reply-close" onPress={onClose}>
+          关闭快速回复
+        </Button>
+      </ScrollView>
+    );
+
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <SafeAreaView style={[styles.fill, { backgroundColor: colors.scrim }]}>
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
           {/* 键盘弹起时第一次点按钮就要生效：滚动容器自己接收触摸，点空白处才收键盘或关闭。 */}
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-            <View
-              accessibilityLabel={`快速回复 ${entry.title}`}
-              testID="quick-reply"
-              style={[
-                styles.card,
-                { backgroundColor: colors.card, borderColor: colors.overlayBorder },
-              ]}
-            >
-              <View style={styles.header}>
-                <View style={[styles.dot, { backgroundColor: colors.statusAttention }]} />
-                <View style={styles.heading}>
-                  <Text numberOfLines={1} className="text-title font-semibold text-foreground">
-                    {entry.title}
-                  </Text>
-                  <Text className="text-label text-text-3">
-                    {`${computerName} · 等了 ${elapsed(request.blockedAt, now, "long")}`}
-                  </Text>
-                </View>
-                <Button size="small" variant="secondary" onPress={onOpenTerminal}>
-                  完整终端
-                </Button>
-              </View>
-              {view.kind === "loading" && (
-                <SkeletonList
-                  count={1}
-                  accessibilityLabel="正在核对请求"
-                  itemClassName="h-[120px] w-full rounded-card"
-                  className="px-3"
-                />
-              )}
-              {view.kind === "failed" && (
-                <View style={styles.inset}>
-                  <Callout
-                    tone="destructive"
-                    alert
-                    action={{ label: "重试", onPress: reply.reload }}
-                    testID="quick-reply-failed"
-                  >
-                    暂时无法连接这台电脑，没有发送任何内容。
-                  </Callout>
-                </View>
-              )}
-              {view.kind === "current" && (
-                <Text
-                  testID="quick-reply-tail"
-                  style={[
-                    styles.tail,
-                    {
-                      backgroundColor: colors.terminalBackground,
-                      color: colors.terminalForeground,
-                    },
-                  ]}
-                  className="font-mono text-caption"
-                >
-                  {view.tail.join("\n") || " "}
-                </Text>
-              )}
-              <View accessibilityRole="toolbar" accessibilityLabel="发送按键" style={styles.keys}>
-                {KEY_ROWS.map((row) => (
-                  <View key={row.join()} style={styles.keyRow}>
-                    {row.map(key)}
-                  </View>
-                ))}
-              </View>
-              <View style={[styles.compose, { backgroundColor: colors.key }]}>
-                <TextInput
-                  testID="quick-reply-text"
-                  accessibilityLabel="回复"
-                  placeholder="或者写一句回复…"
-                  placeholderTextColor={colors.text3}
-                  style={styles.input}
-                  className="text-callout text-foreground"
-                  value={text}
-                  onChangeText={setText}
-                  editable={!reply.sending}
-                  returnKeyType="send"
-                  onSubmitEditing={sendText}
-                  maxLength={1000}
-                />
-                {/* 画板是实底强调色圆（不是玻璃），用普通按钮。 */}
-                <Pressable
-                  testID="quick-reply-send"
-                  accessibilityRole="button"
-                  accessibilityLabel="发送"
-                  accessibilityState={{ disabled: disabled || !text.trim() }}
-                  disabled={disabled || !text.trim()}
-                  onPress={sendText}
-                  style={[
-                    styles.send,
-                    { backgroundColor: colors.primary },
-                    (disabled || !text.trim()) && styles.dim,
-                  ]}
-                >
-                  <Icon
-                    accessible={false}
-                    name="arrow-up"
-                    size={18}
-                    color={colors.primaryForeground}
-                  />
-                </Pressable>
-              </View>
-              {reply.unconfirmed && (
-                <View style={styles.inset}>
-                  <Callout tone="warning" alert testID="quick-reply-unconfirmed">
-                    没能确认是否送达。请打开完整终端核对，再决定要不要重发。
-                  </Callout>
-                </View>
-              )}
-              <Text style={styles.note} className="text-caption text-text-3">
-                {`按下即由${THIS_DEVICE}接管并送达。${computerName} 上会显示是谁回复的。`}
-              </Text>
-            </View>
-            <View
-              accessibilityLabel="更多操作"
-              style={[
-                styles.menu,
-                { backgroundColor: colors.float, borderColor: colors.overlayBorder },
-              ]}
-            >
-              {menuItems(entry).map((item, index, items) => (
-                <Pressable
-                  key={item.key}
-                  testID={`quick-reply-menu-${item.key}`}
-                  accessibilityRole="button"
-                  onPress={() => choose(item.key)}
-                  style={[
-                    styles.menuRow,
-                    index < items.length - 1 && {
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    className={`flex-1 text-title ${item.warn ? "text-status-attention" : "text-foreground"}`}
-                  >
-                    {item.label}
-                  </Text>
-                  <Icon
-                    accessible={false}
-                    name={item.icon}
-                    size={18}
-                    color={item.warn ? colors.statusAttention : colors.foreground}
-                  />
-                </Pressable>
-              ))}
-            </View>
+            {content}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="关闭快速回复"
@@ -289,6 +308,16 @@ export function QuickReply({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   scroll: { flexGrow: 1, paddingTop: 36, paddingHorizontal: 12, paddingBottom: 24, gap: 12 },
+  /** 右栏内联：卡片限宽居中，菜单和关闭紧随其后。 */
+  inline: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+    paddingTop: 24,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    gap: 12,
+  },
   card: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   header: { flexDirection: "row", alignItems: "center", gap: 10, padding: 16, paddingBottom: 10 },
   dot: { width: 8, height: 8, borderRadius: 999 },

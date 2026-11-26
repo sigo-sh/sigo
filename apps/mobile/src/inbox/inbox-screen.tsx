@@ -1,5 +1,10 @@
 import type { InboxTarget } from "@sigo/notifications/contract";
-import type { InboxEntry, InboxMarkAction, TerminalReference } from "@sigo/terminals/contract";
+import type {
+  InboxEntry,
+  InboxMarkAction,
+  InboxRequest,
+  TerminalReference,
+} from "@sigo/terminals/contract";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
@@ -47,7 +52,20 @@ function verificationFailure(error: unknown) {
   return "暂时无法核对这项请求，请重试。";
 }
 
-function useNow() {
+/**
+ * 宽窗口（iPad 双栏）里在右栏内联打开的快速回复：条目、请求和菜单动作都由 Inbox 交出去，
+ * 右栏照手机的快速回复渲染（同一套核对、过期页和接管确认），只是不弹页。
+ */
+export interface InlineQuickReply {
+  entry: InboxEntry;
+  request: InboxRequest;
+  computerName: string;
+  onMark: (action: InboxMarkAction) => void;
+  onShowInSpaces: () => void;
+}
+
+/** 每 30 秒走一次的当前时间：Inbox 与快速回复的等待时长用。 */
+export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -100,6 +118,8 @@ export function InboxScreen({
   inboxes,
   onRetry,
   initialVerification,
+  selected,
+  onInlineReply,
   openTerminal,
   showInSpaces,
   onSettings,
@@ -108,7 +128,12 @@ export function InboxScreen({
   inboxes: readonly ComputerInbox[];
   onRetry: (environmentId: string) => void;
   initialVerification?: InboxVerification | undefined;
-  openTerminal: (reference: TerminalReference) => void;
+  /** 宽窗口侧栏里高亮的条目（右栏正在看的终端）。 */
+  selected?: TerminalReference | undefined;
+  /** 给出时（宽窗口）长按快速回复交给右栏内联打开，不弹页。 */
+  onInlineReply?: ((reply: InlineQuickReply) => void) | undefined;
+  /** `title`：点开条目时已知的终端标题。 */
+  openTerminal: (reference: TerminalReference, title?: string) => void;
   /** 快速回复菜单「在 Space 中显示」：切到 Spaces 并打开这台电脑。 */
   showInSpaces: (computer: { id: string; name: string }) => void;
   /** 顶栏右上角齿轮。 */
@@ -150,10 +175,23 @@ export function InboxScreen({
   function open(entry: InboxEntry) {
     // 点开即已读；记不下也照常打开，下次打开再记。
     if (!entry.mark.read) mark(entry, "read", true);
-    if (entry.state !== "blocked") return openTerminal(entry.reference);
+    if (entry.state !== "blocked") return openTerminal(entry.reference, entry.title);
     verification.verify({
       environmentId: entry.reference.environmentId,
       target: entry.request ? { request: entry.request } : { terminal: entry.reference },
+    });
+  }
+
+  function quickReply(entry: InboxEntry) {
+    if (!onInlineReply || !entry.request) return setReplying(entry);
+    const computer = view.computers.get(entry.reference.environmentId);
+    onInlineReply({
+      entry,
+      request: entry.request,
+      computerName: computer?.name ?? "",
+      onMark: (action) => mark(entry, action),
+      onShowInSpaces: () =>
+        showInSpaces({ id: entry.reference.environmentId, name: computer?.name ?? "" }),
     });
   }
 
@@ -161,9 +199,10 @@ export function InboxScreen({
     computers: view.computers,
     now,
     disabled: verification.verifying,
+    selected,
     onOpen: open,
     onMark: mark,
-    onQuickReply: setReplying,
+    onQuickReply: quickReply,
   };
   const replyComputer = replying && view.computers.get(replying.reference.environmentId);
   const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;
@@ -181,7 +220,7 @@ export function InboxScreen({
             handoff={handoff.handoff}
             computerName={handoff.computer.name}
             disabled={verification.verifying}
-            onOpen={() => openTerminal(handoff.handoff.reference)}
+            onOpen={() => openTerminal(handoff.handoff.reference, handoff.handoff.title)}
           />
         )}
         <Inset className="gap-3">
@@ -310,7 +349,7 @@ export function InboxScreen({
           onClose={() => setReplying(undefined)}
           onOpenTerminal={() => {
             setReplying(undefined);
-            openTerminal(replying.reference);
+            openTerminal(replying.reference, replying.title);
           }}
           onMark={(action) => mark(replying, action)}
           onShowInSpaces={() =>
@@ -334,7 +373,7 @@ function Degraded({
   degraded: DegradedComputer;
   single: boolean;
   disabled: boolean;
-  openTerminal: (reference: TerminalReference) => void;
+  openTerminal: (reference: TerminalReference, title?: string) => void;
 }) {
   return (
     <View style={styles.degraded} testID={`inbox-empty-${computer.id}`}>
@@ -358,7 +397,7 @@ function Degraded({
             full
             accessibilityLabel={`打开终端 ${title}`}
             disabled={disabled}
-            onPress={() => openTerminal(reference)}
+            onPress={() => openTerminal(reference, title)}
           >
             {title}
           </Button>

@@ -40,7 +40,8 @@ export function ComputerScreen({
   service: URL;
   environmentId: string;
   computerName: string;
-  onOpenTerminal: (reference: TerminalReference) => void;
+  /** `title`：列表里显示的终端名，iPad 右栏标题用它。 */
+  onOpenTerminal: (reference: TerminalReference, title: string) => void;
   /** 等待页「取消」后回到「我的电脑」。 */
   onLeave: () => void;
 }) {
@@ -130,11 +131,14 @@ export function ComputerScreen({
               chevron
               accessibilityRole="button"
               onPress={() =>
-                onOpenTerminal({
-                  environmentId: state.directory.environmentId,
-                  coreId: core.coreId,
-                  address: terminal.address,
-                })
+                onOpenTerminal(
+                  {
+                    environmentId: state.directory.environmentId,
+                    coreId: core.coreId,
+                    address: terminal.address,
+                  },
+                  terminalLabel(terminal),
+                )
               }
             />
           ))}

@@ -48,6 +48,14 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
   - 「按键栏」只显示当前按键数，不可点（自定义页没有画板）；「听写」行不做，交给系统键盘。
   - 行首图标底色用中性 `fill2` 加前景色图标，不用画板的橙 / 绿 / 紫 / 红 / 蓝块（没有对应语义 token，蓝也只表示「进行中」）；开关用组件库 Toggle（开态 primary 色）。
   - Inbox 右上角只有齿轮，没有「新建终端」（不在本路线，见 new-capabilities-roadmap）；Android 顶栏用齿轮，不用画板的头像圆圈（README 视觉决策「设置用标准齿轮」）。
+- iPad 双栏（IPadSplit，SIGO-95）：
+  - 按窗口宽度切换，断点 960pt（侧栏最小 320 + 80 列 × 8pt 单元格），窄于断点退回 Inbox / Spaces 底部标签；依据写在 SIGO-95 票评论。
+  - 侧栏底色用 `background`，不用 `sidebar` token：Inbox 行为左滑动作铺了不透明的 `background` 底。选中行是整行 `accent-dim` 淡底，没有画板的左右 8pt 内缩和 14pt 圆角。
+  - 「跳转到终端或 Space」：手机的 Spaces 就是「我的电脑」，所以 Space 命中的是电脑；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端。
+  - Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页（账号、电脑、点开后的终端列表），不是画板的 Space · worktree 列表（手机没有 Space 投影）。Spaces 段可收起，Inbox 段不单独收起，Spaces 收起后 Inbox 占满。
+  - 右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签（手机拿不到 Space 和窗格投影）。只读 / 接管状态、回复框沿用手机终端页。
+  - 没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：接管后终端视图直接收键，硬件键盘（含 ctrl / alt）和点按终端弹出的软键盘都编码成终端字节，经接管通道发出。⌘ 快捷键（⌘J、⌘K 等）要自写原生模块，未做。
+  - 宽屏快速回复铺在右栏，卡片限宽 640pt 居中，底部用「关闭快速回复」按钮代替点空白处关闭。
 - Space 首字母方块第二色：Main 画板 `--tile-e` 用蓝，但蓝只表示「进行中」，实现按已定决策改用青（三端四色为绿 / 青 / 粉 / 琥珀，值见 `packages/design-tokens/src/primitives.ts` 的 `TILES`，过对比度闸）。来源 SIGO-84 线 D，SIGO-91 记录。
 
 ## 画板索引
