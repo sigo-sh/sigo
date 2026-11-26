@@ -2,23 +2,21 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 
-import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { skipOnboarding } from "./desktop-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // SIGO-74：Main 画板的侧栏 Inbox。真实隔离 core 里的探针按 stdin 指令上报 OSC 7501，
 // 页面侧栏按四色分组、「已完成 · 空闲」折叠计数、未读加粗、helper 挂父条目，⌘J 依次打开等你处理。
 // 期望顺序与颜色来自独立来源：`hc get` 的 status_ms 与 design-tokens 的 CSS 变量。
 
-const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
 // 登记表里的 ⌘J：Apple 上是 ⌘，其他平台是 Ctrl+Shift（@sigo/keymap）。
 const nextAttentionKey = process.platform === "darwin" ? "Meta+j" : "Control+Shift+j";
 
-type ElectronApp = Awaited<ReturnType<typeof _electron.launch>>;
+type ElectronApp = Awaited<ReturnType<typeof launchDesktop>>;
 type Modifier = "meta" | "control" | "shift" | "alt";
 /**
  * 按真实键盘的路径送一次按键：经主进程 before-input-event（统一键位层在这里截获），再到页面。
@@ -378,7 +376,7 @@ test("Inbox 标记归环境：两台设备看到同一份已读、稍后提醒�
   }
 });
 
-test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理", async () => {
+test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -395,29 +393,7 @@ test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理
     started = true;
     const ask = probe("desk-ask");
     const busy = probe("desk-busy");
-    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
-    skipOnboarding(root);
-    app = await _electron.launch({
-      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-        cwd: desktop,
-        encoding: "utf8",
-      }).trim(),
-      args: [desktop, `--user-data-dir=${join(root, "desktop")}`],
-      env: {
-        HOME: root,
-        PATH: process.env.PATH ?? "",
-        XDG_RUNTIME_DIR: root,
-        XDG_CONFIG_HOME: root,
-        XDG_STATE_HOME: root,
-        XDG_DATA_HOME: root,
-        XDG_CACHE_HOME: root,
-        SIGO_STATE_DIR: join(root, "state"),
-        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: "http://127.0.0.1:1",
-      },
-      timeout: 10_000,
-    });
+    app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({

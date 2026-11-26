@@ -2,14 +2,35 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { _electron, expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { installTunnelProbe } from "./tunnel-probe.ts";
 
 // G4（SIGO-105）：拖动窗格之间的分隔线。拖动过程中画面跟手、core 的布局版本不动（不发 intent）；
 // 松手后只写一次 resize-split，权重落进 core 的 herdr-app 文档，第二个客户端和重开的窗口按同一比例显示。
-// 期望值来自独立来源：版本和权重直接读 core 文档，窗格尺寸读浏览器实际布局。Web 经中继跑，桌面直连本机 core 跑。
+// 期望值来自独立来源：版本和权重直接读 core 文档，窗格尺寸读浏览器实际布局，发了几次写布局请求读页面实际发出的请求
+// （Web 读中继隧道加密前的请求，桌面读页面的 fetch）。Web 经中继跑，桌面直连本机 core 跑。
+
+/** 页面依次发出的环境请求路径。 */
+type RequestLog = () => Promise<string[]>;
+
+/** 桌面：记下页面 fetch 的路径（含 `/remote/<id>` 前缀）。要在页面载入前装上。 */
+async function fetchLog(page: Page): Promise<RequestLog> {
+  await page.addInitScript(() => {
+    const paths: string[] = [];
+    Reflect.set(window, "sigoRequests", paths);
+    const native = window.fetch;
+    window.fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      paths.push(new URL(url, location.href).pathname);
+      return native.call(window, input, init);
+    };
+  });
+  return () => page.evaluate(() => [...(Reflect.get(window, "sigoRequests") as string[])]);
+}
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -93,7 +114,12 @@ async function paneWidths(page: Page) {
 }
 
 /** 拖动分隔线：按住后分步移动，中途核对画面跟手且 core 文档版本不变，最后松手。 */
-async function dragDivider(page: Page, socket: string, distance: number) {
+async function dragDivider(page: Page, socket: string, distance: number, requests: RequestLog) {
+  const count = async (suffix: string) =>
+    (await requests()).filter((path) => path.endsWith(suffix)).length;
+  const edits = () => count("/api/layout/edit");
+  const reads = () => count("/api/layout");
+  const editsBefore = await edits();
   const divider = page.getByRole("separator", { name: "调整窗格大小" });
   await expect(divider).toHaveCount(1, { timeout: 20_000 });
   await expect(divider).toHaveAttribute("aria-valuenow", "50");
@@ -116,14 +142,20 @@ async function dragDivider(page: Page, socket: string, distance: number) {
     .toBeLessThanOrEqual(1);
   const during = await paneWidths(page);
   expect(Math.abs(during.right - (before.right - distance))).toBeLessThanOrEqual(1);
-  // 按住期间等过一个布局轮询周期（3 秒），core 文档版本仍不变：拖动中没有发 intent。
-  await page.waitForTimeout(3_500);
+  // 按住期间以页面下一次布局读取（3 秒轮询）为屏障：拖动中页面没有发写布局请求，core 文档版本也不变。
+  const readsHeld = await reads();
+  await expect.poll(reads, { timeout: 10_000 }).toBeGreaterThan(readsHeld);
+  expect(await edits()).toBe(editsBefore);
   expect((await readDocument(socket)).version).toBe(version);
   await page.mouse.up();
-  // 松手只写一次。
+  // 松手只写一次：页面发出一次写布局请求，core 版本加一。
+  await expect.poll(edits).toBe(editsBefore + 1);
   await expect.poll(async () => (await readDocument(socket)).version).toBe(version + 1);
   const written = await readDocument(socket);
-  await page.waitForTimeout(1_000);
+  // 写回之后再以下一次布局读取为屏障：没有补发第二次写。
+  const readsWritten = await reads();
+  await expect.poll(reads, { timeout: 10_000 }).toBeGreaterThan(readsWritten);
+  expect(await edits()).toBe(editsBefore + 1);
   expect((await readDocument(socket)).version).toBe(version + 1);
   const [left, right] = written.weights;
   if (typeof left !== "number" || typeof right !== "number") throw new Error("没有写回权重。");
@@ -159,6 +191,7 @@ test("Web：拖动分隔线跟手、松手写回一次，第二个浏览器和�
     await writeLayout(socket, terminals.left, terminals.right);
     linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
     await page.setViewportSize({ width: 1440, height: 900 });
+    const tunnel = await installTunnelProbe(page);
     for (const client of [page, other]) {
       await linked.signIn(client);
       await client.goto(linked.remoteHref);
@@ -167,7 +200,9 @@ test("Web：拖动分隔线跟手、松手写回一次，第二个浏览器和�
     await expectRatio(page, 0.5);
     await expectRatio(other, 0.5);
 
-    const result = await dragDivider(page, socket, 200);
+    const result = await dragDivider(page, socket, 200, async () =>
+      (await tunnel.requests()).map(({ path }) => path),
+    );
     // 第二个浏览器（窗口宽度不同）按同一比例显示。
     await expectRatio(other, result.during.ratio);
     // 刷新后仍是这个比例。
@@ -189,7 +224,7 @@ test("Web：拖动分隔线跟手、松手写回一次，第二个浏览器和�
   }
 });
 
-test("桌面：拖动分隔线跟手、松手写回一次，关窗重开后比例一致", async () => {
+test("桌面：拖动分隔线跟手、松手写回一次，关窗重开后比例一致 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -199,39 +234,20 @@ test("桌面：拖动分隔线跟手、松手写回一次，关窗重开后比�
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
   const socket = join(root, "herdr-core", "default.sock");
   const core = isolatedCore(root, socket);
-  const desktop = new URL("../../apps/desktop/", import.meta.url).pathname;
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
-  const launch = () =>
-    _electron.launch({
-      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-        cwd: desktop,
-        encoding: "utf8",
-      }).trim(),
-      args: [desktop, `--user-data-dir=${join(root, "desktop")}`],
-      env: {
-        HOME: root,
-        PATH: process.env.PATH ?? "",
-        XDG_RUNTIME_DIR: root,
-        XDG_CONFIG_HOME: root,
-        XDG_STATE_HOME: root,
-        XDG_DATA_HOME: root,
-        XDG_CACHE_HOME: root,
-        SIGO_STATE_DIR: join(root, "state"),
-        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: "http://127.0.0.1:1",
-      },
-      timeout: 10_000,
-    });
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  const launch = () => launchDesktop(root);
   try {
     const terminals = core.start();
     started = true;
     await writeLayout(socket, terminals.left, terminals.right);
     app = await launch();
     let page = await app.firstWindow({ timeout: 10_000 });
+    // 记请求的钩子在页面载入前装上，重载一次让它生效。
+    const requests = await fetchLog(page);
+    await page.reload();
     await expectRatio(page, 0.5);
-    const result = await dragDivider(page, socket, -160);
+    const result = await dragDivider(page, socket, -160, requests);
 
     // 关窗后重开（macOS 上程序留在托盘，activate 重开窗口；其它平台重启程序）。
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());

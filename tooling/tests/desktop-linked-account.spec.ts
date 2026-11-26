@@ -38,7 +38,7 @@ async function environmentLinks(site: AccountSite) {
   return results;
 }
 
-test("sigo login 挂好的电脑在桌面显示「已挂到账号，桌面未登录」，桌面登录同一账号后仍只有一条链接", async ({
+test("sigo login 挂好的电脑在桌面显示「已挂到账号，桌面未登录」，桌面登录同一账号后仍只有一条链接 @desktop", async ({
   page,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");

@@ -1,12 +1,12 @@
 // 守共用夹具本身：captureScreen 清行、清屏后旧字必须消失，否则「保留最后一帧」类断言会假绿；
-// 协议夹具的终端地址单调递增，rm 之后不复用，否则「已被回收」类断言会被新终端顶上。
+// cleanUp 前一步抛错时后面的收尾照样执行；协议夹具的终端地址单调递增，rm 之后不复用，否则「已被回收」类断言会被新终端顶上。
 import { mkdtempSync, rmSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { captureScreen, startCore } from "./core-fixture.ts";
+import { captureScreen, cleanUp, startCore } from "./core-fixture.ts";
 
 /** 对夹具发一条换行分隔的 JSON-RPC，回 result。 */
 async function rpc(socketPath: string, method: string, params: object) {
@@ -52,23 +52,46 @@ test("captureScreen：被背景覆盖或清掉的格子不再算画面", async (
   const screen = await captureScreen(page);
   // 钩子是 init script，要经一次导航才装上。
   await page.goto("data:text/html,<canvas width=400 height=100></canvas>");
-  const draw = (script: string) =>
-    page.evaluate((script) => {
+  type Op = ["fillText", string, number, number] | ["fillRect" | "clearRect", ...number[]];
+  const draw = (...ops: Op[]) =>
+    page.evaluate((ops) => {
       const ctx = document.querySelector("canvas")!.getContext("2d")!;
-      new Function("ctx", script)(ctx);
-    }, script);
+      for (const [method, ...args] of ops) {
+        if (method === "fillText") ctx.fillText(...(args as [string, number, number]));
+        else ctx[method](...(args as [number, number, number, number]));
+      }
+    }, ops);
 
-  await draw(`ctx.fillText("A", 0, 15); ctx.fillText("B", 10, 15); ctx.fillText("C", 0, 35);`);
+  await draw(["fillText", "A", 0, 15], ["fillText", "B", 10, 15], ["fillText", "C", 0, 35]);
   await expect.poll(screen).toBe("ABC");
 
   // 渲染器清一行：整行背景 fillRect 盖住第一行。
-  await draw(`ctx.fillRect(0, 0, 400, 20);`);
+  await draw(["fillRect", 0, 0, 400, 20]);
   await expect.poll(screen).toBe("C");
 
-  await draw(`ctx.fillText("D", 0, 15); ctx.clearRect(0, 20, 400, 20);`);
+  await draw(["fillText", "D", 0, 15], ["clearRect", 0, 20, 400, 20]);
   await expect.poll(screen).toBe("D");
 
   // 整画布清屏。
-  await draw(`ctx.fillRect(0, 0, 400, 100);`);
+  await draw(["fillRect", 0, 0, 400, 100]);
   await expect.poll(screen).toBe("");
+});
+
+test("cleanUp：前一步抛错，后面的收尾照样执行，最后抛出第一个错误", async () => {
+  const ran: string[] = [];
+  await expect(
+    cleanUp(
+      () => {
+        ran.push("app");
+        throw new Error("app close failed");
+      },
+      async () => {
+        ran.push("site");
+        throw new Error("site dispose failed");
+      },
+      () => ran.push("core"),
+      () => ran.push("root"),
+    ),
+  ).rejects.toThrow("app close failed");
+  expect(ran).toEqual(["app", "site", "core", "root"]);
 });

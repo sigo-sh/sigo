@@ -129,7 +129,7 @@ async function opacity(page: Page, selector: string) {
     .evaluate((element) => getComputedStyle(element).opacity);
 }
 
-test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计时重连，恢复后横幅消失", async () => {
+test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计时重连，恢复后横幅消失 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -199,7 +199,7 @@ test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计�
   await page.screenshot({ path: evidence("desktop-core-recovered.png") });
 });
 
-test("桌面首次启动显示引导，走完后再启动直接进工作台", async () => {
+test("桌面首次启动显示引导，走完后再启动直接进工作台 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -211,7 +211,7 @@ test("桌面首次启动显示引导，走完后再启动直接进工作台", as
   core.start();
   core.terminal("welcome-probe", "SIGO WELCOME");
 
-  app = await launchDesktop(root, noService, [], { firstLaunch: true });
+  app = await launchDesktop(root, noService, { firstLaunch: true });
   let page = await app.firstWindow({ timeout: 10_000 });
   await page.setViewportSize({ width: 1440, height: 900 });
   const welcome = page.getByRole("main", { name: "欢迎使用 Sigo" });
@@ -235,7 +235,7 @@ test("桌面首次启动显示引导，走完后再启动直接进工作台", as
 
   // 再启动：直接进工作台，不再出现引导；改 core 在设置页「通用」。
   await app.close();
-  app = await launchDesktop(root, noService, [], { firstLaunch: true });
+  app = await launchDesktop(root, noService, { firstLaunch: true });
   page = await app.firstWindow({ timeout: 10_000 });
   await expect(page.getByRole("link", { name: "welcome-probe", exact: true })).toBeVisible({
     timeout: 20_000,

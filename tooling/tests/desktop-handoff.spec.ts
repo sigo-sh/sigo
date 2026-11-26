@@ -27,7 +27,7 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 
 test.setTimeout(150_000);
 
-test("桌面接力：只扫一眼不产生；聚焦超过 30 秒后锁屏出现同一终端；回到电脑或在手机打开后消失", async ({
+test("桌面接力：只扫一眼不产生；聚焦超过 30 秒后锁屏出现同一终端；回到电脑或在手机打开后消失 @desktop", async ({
   browser,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");

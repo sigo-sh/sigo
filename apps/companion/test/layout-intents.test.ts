@@ -34,7 +34,7 @@ function edit(version: number, intent: LayoutIntent): LayoutEdit {
   return layoutEditSchema.parse({ coreId: "core", version, intent });
 }
 
-// oxlint-disable-next-line typescript/no-explicit-any -- 断言里按路径取未知字段
+// 断言里按路径取未知字段。
 type Loose = any;
 
 describe("标签 intent", () => {
@@ -361,8 +361,8 @@ test("线上 schema 拒绝空名字、负序号、缺目标的标签 intent 和�
     },
     { kind: "resize-split", spaceId: "sp-a", tabId: "tb-1", sizes: [] },
   ])
-    expect(
-      layoutEditSchema.safeParse({ coreId: "core", version: 1, intent }).success,
-      JSON.stringify(intent),
-    ).toBe(false);
+    expect({
+      intent,
+      accepted: layoutEditSchema.safeParse({ coreId: "core", version: 1, intent }).success,
+    }).toEqual({ intent, accepted: false });
 });

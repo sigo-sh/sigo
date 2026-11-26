@@ -67,7 +67,7 @@ async function expectOnline(page: Page) {
   await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
 }
 
-test("命令行 Companion 先运行：桌面显示「已在命令行运行」不起第二个，命令行退出后桌面接管", async ({
+test("命令行 Companion 先运行：桌面显示「已在命令行运行」不起第二个，命令行退出后桌面接管 @desktop", async ({
   page,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
@@ -123,7 +123,7 @@ test("命令行 Companion 先运行：桌面显示「已在命令行运行」不
   }).toPass({ timeout: 30_000 });
 });
 
-test("桌面先托管 Companion：命令行报错退出，sigo status 显示持有者是桌面 App", async () => {
+test("桌面先托管 Companion：命令行报错退出，sigo status 显示持有者是桌面 App @desktop", async () => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(60_000);
   root = mkdtempSync("/tmp/hbdb-");

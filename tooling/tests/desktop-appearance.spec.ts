@@ -28,7 +28,7 @@ test.afterEach(async () => {
 
 const workbench = "sigo-local://workbench/";
 
-test("外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留", async () => {
+test("外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !process.env.SIGO_TEST_HC,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",

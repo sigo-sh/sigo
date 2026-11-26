@@ -91,13 +91,15 @@ test("受信设备在控制事件里看到别的受信设备在看，关掉后�
     core = await startCore(join(root, "core"), "presence-probe");
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const { target } = linked;
-    const [phone, laptop, stranger] = await Promise.all([
+    const [phone, laptop, tablet, stranger] = await Promise.all([
+      createDevice(),
       createDevice(),
       createDevice(),
       createDevice(),
     ]);
     const phoneSession = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
     const laptopSession = await linked.trust(laptop, { name: "MacBook Pro", kind: "computer" });
+    const tabletSession = await linked.trust(tablet, { name: "iPad", kind: "phone" });
     const coreId = await probeCore(target, phone, phoneSession);
 
     const a = await observe(target, phone, phoneSession, coreId);
@@ -131,8 +133,17 @@ test("受信设备在控制事件里看到别的受信设备在看，关掉后�
       );
       expect(borrowed.status).toBe(403);
       expect(await controlEvents(borrowed)).toEqual([]);
-      // 被拒的请求没有进在场投影。
-      expect(a.state.control?.viewers).toEqual([{ kind: "device", name: "MacBook Pro" }]);
+      // 被拒的请求没有进在场投影。有序屏障：被拒请求之后再开一条受信流（iPad），手机流上的控制事件按序到达；
+      // 手机看到 iPad 时，被拒请求若改过投影也早已下发过，所以此刻名单里只能有笔记本和 iPad。
+      const c = await observe(target, tablet, tabletSession, coreId);
+      const names = () =>
+        a.state.control?.viewers
+          ?.map((viewer) => ("name" in viewer ? viewer.name : viewer.kind))
+          .toSorted();
+      await expect.poll(names).toEqual(["MacBook Pro", "iPad"]);
+      expect(a.state.control?.viewers).toHaveLength(2);
+      c.close();
+      await expect.poll(names).toEqual(["MacBook Pro"]);
 
       // 笔记本关掉两条流：手机收到的投影里不再有它。
       b.close();
@@ -233,7 +244,7 @@ test("Web：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正�
   }
 });
 
-test("桌面：手机经 Companion 打开同一个终端后标签栏写「Ada 的 iPhone 正在查看」，手机看到「这台电脑」在看", async ({
+test("桌面：手机经 Companion 打开同一个终端后标签栏写「Ada 的 iPhone 正在查看」，手机看到「这台电脑」在看 @desktop", async ({
   browser,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");

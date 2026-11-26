@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
-import { layoutRpc } from "./core-fixture.ts";
+import { cleanUp, layoutRpc } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import {
@@ -146,9 +146,12 @@ test.describe("经中继读另一台电脑的布局", () => {
   let root: string | undefined;
 
   test.afterEach(async () => {
-    await linked?.dispose();
-    core?.stop();
-    if (root) rmSync(root, { recursive: true, force: true });
+    // 逐步收尾：前一步抛错也要停 core、删目录。
+    await cleanUp(
+      () => linked?.dispose(),
+      () => core?.stop(),
+      () => root && rmSync(root, { recursive: true, force: true }),
+    );
     linked = undefined;
     core = undefined;
     root = undefined;
@@ -248,9 +251,12 @@ test.describe("经中继对另一台电脑新建 Space 和终端", () => {
   let root: string | undefined;
 
   test.afterEach(async () => {
-    await linked?.dispose();
-    core?.stop();
-    if (root) rmSync(root, { recursive: true, force: true });
+    // 逐步收尾：前一步抛错也要停 core、删目录。
+    await cleanUp(
+      () => linked?.dispose(),
+      () => core?.stop(),
+      () => root && rmSync(root, { recursive: true, force: true }),
+    );
     linked = undefined;
     core = undefined;
     root = undefined;
@@ -419,9 +425,12 @@ test.describe("Web 经 Companion 的仓库投影", () => {
   let root: string | undefined;
 
   test.afterEach(async () => {
-    await linked?.dispose();
-    core?.stop();
-    if (root) rmSync(root, { recursive: true, force: true });
+    // 逐步收尾：前一步抛错也要停 core、删目录。
+    await cleanUp(
+      () => linked?.dispose(),
+      () => core?.stop(),
+      () => root && rmSync(root, { recursive: true, force: true }),
+    );
     linked = undefined;
     core = undefined;
     root = undefined;
@@ -533,11 +542,14 @@ test.describe("桌面汇总账号下的电脑", () => {
   const cores: ReturnType<typeof isolatedCore>[] = [];
 
   test.afterEach(async () => {
-    await app?.close();
-    await companion?.stop();
-    await site?.dispose();
-    for (const core of cores.splice(0)) core.stop();
-    if (root) rmSync(root, { recursive: true, force: true });
+    // 逐步收尾：前一步抛错也要停 Companion、core、删目录。
+    await cleanUp(
+      () => app?.close(),
+      () => companion?.stop(),
+      () => site?.dispose(),
+      ...cores.splice(0).map((core) => () => core.stop()),
+      () => root && rmSync(root, { recursive: true, force: true }),
+    );
     app = undefined;
     companion = undefined;
     site = undefined;
@@ -617,7 +629,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     };
   }
 
-  test("两台电脑挂同一账号：侧栏两组各自的 Space、分支和 Inbox，筛选只看一台，远端掉线显示离线点", async ({
+  test("两台电脑挂同一账号：侧栏两组各自的 Space、分支和 Inbox，筛选只看一台，远端掉线显示离线点 @desktop", async ({
     page,
   }) => {
     test.skip(
@@ -733,7 +745,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await window.screenshot({ path: join(evidence, "cross-computer-offline.png") });
   });
 
-  test("远端电脑撤销本机：组头「无法访问」；那台电脑恢复后点「重试」立刻重新接入", async ({
+  test("远端电脑撤销本机：组头「无法访问」；那台电脑恢复后点「重试」立刻重新接入 @desktop", async ({
     page,
   }) => {
     test.skip(
@@ -773,7 +785,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await window.screenshot({ path: join(evidence, "remote-retried.png") });
   });
 
-  test("对远端电脑新建 Space 和终端：等那台电脑批准前没有 `+`，批准后组头 `+` 和新建终端都落在那台 core 上", async ({
+  test("对远端电脑新建 Space 和终端：等那台电脑批准前没有 `+`，批准后组头 `+` 和新建终端都落在那台 core 上 @desktop", async ({
     page,
   }) => {
     test.skip(

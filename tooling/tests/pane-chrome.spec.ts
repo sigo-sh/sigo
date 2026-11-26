@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { _electron, expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { skipOnboarding } from "./desktop-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // G3（SIGO-104）：窗格标题栏（状态图标、标题、agent 名、列×行、控制胶囊）和等你回复条。
@@ -216,7 +216,7 @@ test("Web：窗格标题栏显示状态、agent 名、core 行列和控制胶囊
   }
 });
 
-test("桌面：窗格标题栏显示状态、agent 名、core 行列和控制胶囊，等你回复条与 Inbox 一致", async () => {
+test("桌面：窗格标题栏显示状态、agent 名、core 行列和控制胶囊，等你回复条与 Inbox 一致 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -227,39 +227,14 @@ test("桌面：窗格标题栏显示状态、agent 名、core 行列和控制胶
   const socket = join(root, "herdr-core", "default.sock");
   const core = isolatedCore(root, socket);
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
     const terminals = core.start();
     started = true;
     core.report(terminals.ask, "a");
     core.report(terminals.plain, "b");
     await writeLayout(socket, terminals.ask, terminals.plain);
-    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
-    skipOnboarding(root);
-    app = await _electron.launch({
-      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-        cwd: new URL("../../apps/desktop/", import.meta.url).pathname,
-        encoding: "utf8",
-      }).trim(),
-      args: [
-        new URL("../../apps/desktop/", import.meta.url).pathname,
-        `--user-data-dir=${join(root, "desktop")}`,
-      ],
-      env: {
-        HOME: root,
-        PATH: process.env.PATH ?? "",
-        XDG_RUNTIME_DIR: root,
-        XDG_CONFIG_HOME: root,
-        XDG_STATE_HOME: root,
-        XDG_DATA_HOME: root,
-        XDG_CACHE_HOME: root,
-        SIGO_STATE_DIR: join(root, "state"),
-        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: "http://127.0.0.1:1",
-      },
-      timeout: 10_000,
-    });
+    app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
     await page.setViewportSize({ width: 1440, height: 900 });
     const grids = await checkPanes(page, core, terminals);

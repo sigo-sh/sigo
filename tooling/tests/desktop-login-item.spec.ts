@@ -38,7 +38,7 @@ async function signOut(window: Page) {
   await expect(account.getByRole("button", { name: "使用 GitHub 继续" })).toBeVisible();
 }
 
-test("开机启动默认随账号：登录后开启、退出登录后关闭；手动改过后再登录或退出都不再自动改", async () => {
+test("开机启动默认随账号：登录后开启、退出登录后关闭；手动改过后再登录或退出都不再自动改 @desktop", async () => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(90_000);
   root = mkdtempSync("/tmp/hbdl-");
@@ -99,14 +99,14 @@ test("开机启动默认随账号：登录后开启、退出登录后关闭；�
   expect(await openAtLogin(electron)).toBe(true);
 });
 
-test("开机启动时不打开窗口，只在后台运行 Companion；点 Dock 图标再打开工作台", async () => {
+test("开机启动时不打开窗口，只在后台运行 Companion；点 Dock 图标再打开工作台 @desktop", async () => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(60_000);
   root = mkdtempSync("/tmp/hbdl-");
   site = await startAccountSite({ github: fakeGitHub() });
 
   // 登录项启动时带 --hidden（Windows 与 Linux 的登录项参数；macOS 另看 wasOpenedAtLogin）。
-  app = await launchDesktop(root, site.service.origin, ["--hidden"]);
+  app = await launchDesktop(root, site.service.origin, { args: ["--hidden"] });
   const electron = app;
   // 主进程在同一轮里注册 activate 并决定是否开窗：监听器出现即启动完成。
   await expect

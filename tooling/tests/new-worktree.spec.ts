@@ -10,10 +10,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { skipOnboarding } from "./desktop-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
@@ -146,7 +146,7 @@ async function verifyCreated(
 
 const worktreeRows = (scope: Page | Locator) => scope.locator('[data-slot="worktree-row"]');
 
-test("桌面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行", async () => {
+test("桌面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -155,7 +155,7 @@ test("桌面：新建终端时新建 worktree，终端开在新工作树里，�
   const setup = isolatedCore(root);
   const repo = repository(root, setup.git);
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
     setup.core("server", "start");
     started = true;
@@ -163,23 +163,7 @@ test("桌面：新建终端时新建 worktree，终端开在新工作树里，�
       setup.core("run", "--bg", "--no-parent", "--no-notify", "--json", "--cwd", repo.repo, "sh"),
     ).address as string;
     await seedSpace(setup.socket, shell);
-    skipOnboarding(root);
-    const desktop = new URL("../../apps/desktop/", import.meta.url).pathname;
-    app = await _electron.launch({
-      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-        cwd: desktop,
-        encoding: "utf8",
-      }).trim(),
-      args: [desktop, `--user-data-dir=${join(root, "desktop")}`],
-      env: {
-        ...setup.env,
-        SIGO_STATE_DIR: join(root, "state"),
-        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: "http://127.0.0.1:1",
-      },
-      timeout: 10_000,
-    });
+    app = await launchDesktop(root, undefined, { env: setup.env });
     const page = await app.firstWindow({ timeout: 10_000 });
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;

@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { _electron, expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { captureScreen, layoutRpc, startCore } from "./core-fixture.ts";
-import { skipOnboarding } from "./desktop-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // G6a（SIGO-110）：窗格异常态（DeskStatePanes 画板）。
@@ -182,7 +182,7 @@ test("Web：程序以代码 1 退出后窗格写出代码，「重新运行」�
   }
 });
 
-test("桌面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程", async () => {
+test("桌面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -193,36 +193,12 @@ test("桌面：程序以代码 1 退出后窗格写出代码，「重新运行�
   const socket = join(root, "herdr-core", "default.sock");
   const core = isolatedCore(root, socket);
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
     const first = core.start();
     started = true;
     await writeLayout(socket, first);
-    skipOnboarding(root);
-    app = await _electron.launch({
-      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-        cwd: new URL("../../apps/desktop/", import.meta.url).pathname,
-        encoding: "utf8",
-      }).trim(),
-      args: [
-        new URL("../../apps/desktop/", import.meta.url).pathname,
-        `--user-data-dir=${join(root, "desktop")}`,
-      ],
-      env: {
-        HOME: root,
-        PATH: process.env.PATH ?? "",
-        XDG_RUNTIME_DIR: root,
-        XDG_CONFIG_HOME: root,
-        XDG_STATE_HOME: root,
-        XDG_DATA_HOME: root,
-        XDG_CACHE_HOME: root,
-        SIGO_STATE_DIR: join(root, "state"),
-        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: "http://127.0.0.1:1",
-      },
-      timeout: 10_000,
-    });
+    app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
     await page.setViewportSize({ width: 1280, height: 800 });
     const evidence = join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop");

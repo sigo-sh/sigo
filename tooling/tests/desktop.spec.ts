@@ -5,18 +5,17 @@ import { createConnection } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { _electron, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { skipOnboarding } from "./desktop-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 
-const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
 
-test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序", async () => {
+test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -51,7 +50,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     return JSON.parse(body) as { pid: number; keys: string; grid: number[] };
   }
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
     mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
     run("server", "start");
@@ -69,18 +68,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         monitor,
       ),
     ) as { address: string };
-    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
-    skipOnboarding(root);
-    const launch = () =>
-      _electron.launch({
-        executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-          cwd: desktop,
-          encoding: "utf8",
-        }).trim(),
-        args: [desktop, `--user-data-dir=${join(root, "desktop")}`],
-        env,
-        timeout: 10_000,
-      });
+    const launch = () => launchDesktop(root);
     app = await launch();
     let page = await app.firstWindow({ timeout: 10_000 });
     const terminal = () => page.getByRole("link", { name: "desktop-probe", exact: true });
@@ -101,6 +89,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "cancelSignIn",
         "signOut",
         "environments",
+        "retryComputer",
         "devices",
         "companion",
         "onCompanionChange",
@@ -372,8 +361,14 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await page.getByRole("menuitem", { name: "字号" }).click();
     await page.getByRole("menuitemradio", { name: "18 px" }).click();
     await expect.poll(width).toBeGreaterThan(before18 * 1.2);
+    // 菜单收起、焦点还给第一格的菜单按钮之后，再点最后一格：否则还焦点落在点击之后，焦点窗格被拉回第一格，
+    // ⌘W 会关错窗格。
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(paneFrames.first().getByRole("button", { name: "窗格菜单" })).toBeFocused();
     // ⌘W 关闭焦点窗格（新建的那格）；终端仍在 core 里运行。
     await paneFrames.last().click();
+    await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
+    await expect(paneFrames.first()).toHaveAttribute("data-focused", "false");
     await nativeKey(app, "W", ["meta"]);
     await expect(outputs).toHaveCount(1);
     await expect(paneFrames.first()).not.toContainText("右侧 shell");

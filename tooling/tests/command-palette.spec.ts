@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { _electron, expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { skipOnboarding } from "./desktop-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
@@ -15,7 +15,6 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 // Web 经中继跑一遍；桌面直连本机 core，快捷键走 nativeKey（主进程 before-input-event）。
 
 const hc = process.env.SIGO_TEST_HC;
-const desktopDir = new URL("../../apps/desktop/", import.meta.url).pathname;
 
 const PROBE = String.raw`
 import sys
@@ -276,7 +275,7 @@ test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, 
   }
 });
 
-test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板", async () => {
+test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -287,35 +286,13 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板",
   const socket = join(root, "herdr-core", "default.sock");
   const { start, report, stop } = isolatedCore(root, socket);
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
     const { agent, shell } = start();
     started = true;
     report(agent, "b");
     await writeSpaces(socket, [space("sp-palette", "Palette Space", shell)]);
-    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
-    skipOnboarding(root);
-    app = await _electron.launch({
-      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-        cwd: desktopDir,
-        encoding: "utf8",
-      }).trim(),
-      args: [desktopDir, `--user-data-dir=${join(root, "desktop")}`],
-      env: {
-        HOME: root,
-        PATH: process.env.PATH ?? "",
-        XDG_RUNTIME_DIR: root,
-        XDG_CONFIG_HOME: root,
-        XDG_STATE_HOME: root,
-        XDG_DATA_HOME: root,
-        XDG_CACHE_HOME: root,
-        SIGO_STATE_DIR: join(root, "state"),
-        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: "http://127.0.0.1:1",
-      },
-      timeout: 10_000,
-    });
+    app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible({
@@ -325,7 +302,8 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板",
       timeout: 20_000,
     });
 
-    // 终端有焦点时 ⌘K：主进程先截获，命令面板打开，按键不进终端。
+    // 终端有焦点时 ⌘K：主进程先截获，命令面板打开。按键不进终端由 desktop.spec.ts 的探针字节断言守
+    // （⌘K 之后探针 keys 里没有 ^K）；这里没有探针，只验面板。
     await page.getByRole("region", { name: "Terminal output" }).first().focus();
     await nativeKey(app, "K", ["meta"]);
     let palette = paletteOf(page);

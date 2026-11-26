@@ -65,7 +65,7 @@ async function quitFromTray(electron: ElectronApplication) {
   await closed;
 }
 
-test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍在线，托盘确认退出后 Companion 停止", async ({
+test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍在线，托盘确认退出后 Companion 停止 @desktop", async ({
   page,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
@@ -143,7 +143,7 @@ test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍�
   await expect(row).toContainText("离线", { timeout: 20_000 });
 });
 
-test("命令行 Companion 先运行时托盘显示「已在命令行运行」，未登录时从托盘退出不确认", async () => {
+test("命令行 Companion 先运行时托盘显示「已在命令行运行」，未登录时从托盘退出不确认 @desktop", async () => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(90_000);
   root = mkdtempSync("/tmp/hbdc-");

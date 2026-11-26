@@ -60,6 +60,12 @@ export async function startCore(root: string, name: string, socketPath = join(ro
         writeOutput: undefined,
         runs: undefined,
         update: (value: string) => run("keys", "t7", value),
+        /** `hc get --json`：终端在 core 里的状态、labels 等。 */
+        get: (address: string) =>
+          JSON.parse(run("get", address, "--json")) as {
+            state: string;
+            labels?: Record<string, string>;
+          },
         direct: (cols: number, rows: number) =>
           spawn("python3", [directViewer, hc, "t7", String(cols), String(rows)], {
             env,
@@ -247,6 +253,7 @@ export async function startCore(root: string, name: string, socketPath = join(ro
     socketPath,
     monitor: undefined,
     direct: undefined,
+    get: undefined,
     /** 夹具收到的 terminal.run（新建终端）；真实 core 用 `hc ls` 核对。 */
     runs,
     writeOutput(value: string) {
@@ -263,6 +270,22 @@ export async function startCore(root: string, name: string, socketPath = join(ro
       await closed;
     },
   };
+}
+
+/**
+ * 收尾按顺序逐步执行（等价于层层嵌套的 try/finally）：前一步抛错，后面的步骤照样执行，免得 core 或目录泄漏；
+ * 全部跑完后抛出第一个错误。
+ */
+export async function cleanUp(...steps: (() => unknown)[]) {
+  const errors: unknown[] = [];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length) throw errors[0];
 }
 
 export async function readProbe(path: string) {

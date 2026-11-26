@@ -74,7 +74,7 @@ function fakeLauncher(cwd: (worktree: string | null) => string | undefined = () 
   return { launcher, runs, kills };
 }
 
-// oxlint-disable-next-line typescript/no-explicit-any -- 断言里按路径取未知字段
+// 断言里按路径取未知字段。
 type Loose = any;
 
 describe("create-terminal 接布局文档", () => {

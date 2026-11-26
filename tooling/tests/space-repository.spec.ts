@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { _electron, expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { skipOnboarding } from "./desktop-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 
 // F5a（SIGO-107）：桌面主进程按终端 cwd 推出 Space 所在仓库，Space 行显示分支、「N 个 worktree」和 ↓N。
 // 期望值来自独立来源：测试自己用 git 造仓库、工作树和上游提交，直接写 core 的布局文档，不经 UI。
@@ -62,7 +62,7 @@ async function writeSpaces(socketPath: string, spaces: object[]) {
 const row = (sidebar: Locator, name: string) =>
   sidebar.locator('[data-slot="space-row"]').filter({ hasText: name });
 
-test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd 变化后更新，非 git 目录只显示名字", async () => {
+test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd 变化后更新，非 git 目录只显示名字 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -102,7 +102,7 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
   mkdirSync(plain);
 
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
     core("server", "start");
     started = true;
@@ -130,28 +130,7 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
       space("sp-misc", "misc", inPlain),
     ]);
 
-    // 只验工作台：首次启动引导记为已走完（引导由 desktop-core-lost.spec 验）。
-
-    skipOnboarding(root);
-
-    app = await _electron.launch({
-      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-        cwd: new URL("../../apps/desktop/", import.meta.url).pathname,
-        encoding: "utf8",
-      }).trim(),
-      args: [
-        new URL("../../apps/desktop/", import.meta.url).pathname,
-        `--user-data-dir=${join(root, "desktop")}`,
-      ],
-      env: {
-        ...env,
-        SIGO_STATE_DIR: join(root, "state"),
-        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: "http://127.0.0.1:1",
-      },
-      timeout: 10_000,
-    });
+    app = await launchDesktop(root, undefined, { env });
     const page = await app.firstWindow({ timeout: 10_000 });
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
@@ -195,7 +174,9 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
     git(berthOther, "commit", "-q", "--allow-empty", "-m", "upstream");
     git(berthOther, "push", "-q", "origin", "develop");
     git(berth, "fetch", "-q", "origin");
-    await expect(misc.locator('[data-slot="space-behind"]')).toHaveText("↓1", { timeout: 15_000 });
+    await expect(misc.locator('[data-slot="space-behind"]')).toHaveText("↓1", {
+      timeout: 15_000,
+    });
     await page.screenshot({ path: join(evidence, "desktop-space-repository-updated.png") });
     console.log("桌面 Space 仓库投影", { repo, berth, plain });
   } finally {

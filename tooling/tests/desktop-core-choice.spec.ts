@@ -41,7 +41,7 @@ function companionPids(electron: ElectronApplication) {
 const terminalLink = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
 const workbench = "sigo-local://workbench/";
 
-test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后保留", async ({ page }) => {
+test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后保留 @desktop", async ({ page }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(150_000);
   root = mkdtempSync("/tmp/hbcc-");

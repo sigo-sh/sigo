@@ -6,7 +6,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
-import { layoutRpc, startCore } from "./core-fixture.ts";
+import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 
 // F2（SIGO-101）：侧栏 Spaces 按电脑分组。桌面本机扫描到两个隔离 core，两个 core 的 Space 合并在主机名这一组下；
@@ -19,10 +19,13 @@ let app: ElectronApplication | undefined;
 const cores: Awaited<ReturnType<typeof startCore>>[] = [];
 
 test.afterEach(async () => {
-  await app?.close();
-  await site?.dispose();
-  await Promise.allSettled(cores.splice(0).map((core) => core.stop()));
-  if (root) rmSync(root, { recursive: true, force: true });
+  // 逐步收尾：前一步抛错也要停 core、删目录，不留进程。
+  await cleanUp(
+    () => app?.close(),
+    () => site?.dispose(),
+    () => Promise.allSettled(cores.splice(0).map((core) => core.stop())),
+    () => root && rmSync(root, { recursive: true, force: true }),
+  );
   app = undefined;
   site = undefined;
   root = undefined;
@@ -74,7 +77,7 @@ function exposedText(page: Page) {
 
 const spaceRows = (group: ReturnType<Page["locator"]>) => group.locator('[data-slot="space-row"]');
 
-test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ 新建写进对应 core", async ({
+test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ 新建写进对应 core @desktop", async ({
   page,
 }) => {
   test.skip(
@@ -179,13 +182,12 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   // 新 Space 的第一个窗格放同时开的新终端（ADR-0008）：主目录里的登录 shell，labels 写新 Space。
   const firstPane = JSON.stringify(desktopSpace).match(/"terminal":"(t\d+)"/)?.[1];
   expect(firstPane).toMatch(/^t(?!7$)\d+$/);
-  if (coreB.runs)
-    expect(coreB.runs).toEqual([
-      expect.objectContaining({
-        address: firstPane,
-        labels: { "sigo.space": desktopSpace?.id },
-      }),
-    ]);
+  // 这条用例只跑真实 core：直接问 core 这个终端是否在跑、labels 是否写了新 Space。
+  if (!coreB.get || !firstPane) throw new Error("需要真实 core 和新终端地址。");
+  expect(coreB.get(firstPane)).toMatchObject({
+    state: "live",
+    labels: { "sigo.space": desktopSpace?.id },
+  });
   expect((await readLayout(coreA.socketPath)).value.spaces.map(({ name }) => name)).not.toContain(
     "桌面新建",
   );

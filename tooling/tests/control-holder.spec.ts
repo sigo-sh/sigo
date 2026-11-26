@@ -156,10 +156,11 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
       expect(await a.send(again, "继续\r")).toBe(200);
       const draft = Buffer.from("继续\r").toString("hex");
       await expect.poll(() => a.state.keys).toBe("61" + draft);
-      // 多等一会儿，确认没有重复送达。
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-      expect(a.state.keys).toBe("61" + draft);
-      expect(b.state.keys).toBe("61" + draft);
+      // 有序屏障：同一条控制代次再发一个字节。PTY 按序收到输入，屏障字节出现时，草稿若重复送达必然排在它前面，
+      // 所以两边画面上的字节必须正好是「草稿一次 + 屏障」。
+      expect(await a.send(again, ".")).toBe(200);
+      await expect.poll(() => a.state.keys).toBe("61" + draft + "2e");
+      await expect.poll(() => b.state.keys).toBe("61" + draft + "2e");
     } finally {
       a.close();
       b.close();
@@ -238,7 +239,7 @@ test("Web 控制胶囊写出接管设备的显示名和行列，点「接管」�
   }
 });
 
-test("桌面工作台接管后，经中继查看的设备看到「这台电脑」接管", async ({ browser }) => {
+test("桌面工作台接管后，经中继查看的设备看到「这台电脑」接管 @desktop", async ({ browser }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   const root = mkdtempSync("/tmp/sigo-holder-desk-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;

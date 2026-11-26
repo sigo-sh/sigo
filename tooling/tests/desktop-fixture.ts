@@ -23,15 +23,31 @@ export function skipOnboarding(root: string) {
   writeFileSync(join(root, "desktop", "onboarding.json"), JSON.stringify({ completedAt: 0 }));
 }
 
+/** 本机离线时的账号服务与中继：指向关闭的端口，并让 Node 的 fetch 也走一个连不上的代理，不碰真实网络。 */
+const offline = {
+  SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
+  NODE_USE_ENV_PROXY: "1",
+  HTTP_PROXY: "http://127.0.0.1:1",
+};
+
+export interface LaunchOptions {
+  /** 追加到 Electron 启动参数。 */
+  args?: readonly string[];
+  /** 为 true 时不预置「引导已走完」，按 userData 里的实际状态来。 */
+  firstLaunch?: boolean;
+  /** 覆盖或补充隔离环境变量（例如带 GIT_* 的 core 环境）。 */
+  env?: Record<string, string | undefined>;
+}
+
 /**
- * 用隔离目录启动桌面；`root` 下放 Electron 配置（`desktop`）与环境状态目录（`state`）。`args` 追加到启动参数。
+ * 所有桌面用例的统一入口：用隔离目录启动 Electron，`root` 下放 Electron 配置（`desktop`）与环境状态目录（`state`），
+ * HOME 与 XDG 目录都指向 `root`。给了 `service` 时连本地账号服务；不给时按离线本机启动（中继与代理都指向关闭的端口）。
  * 默认跳过首次启动引导；`firstLaunch` 为 true 时按 userData 里的实际状态来。
  */
 export async function launchDesktop(
   root: string,
-  service: URL,
-  args: readonly string[] = [],
-  { firstLaunch = false }: { firstLaunch?: boolean } = {},
+  service?: URL,
+  { args = [], firstLaunch = false, env = {} }: LaunchOptions = {},
 ) {
   if (!firstLaunch) skipOnboarding(root);
   const app = await _electron.launch({
@@ -49,17 +65,20 @@ export async function launchDesktop(
       "--use-mock-keychain",
       ...args,
     ],
-    env: {
-      HOME: root,
-      PATH: process.env.PATH ?? "",
-      XDG_RUNTIME_DIR: root,
-      XDG_CONFIG_HOME: root,
-      XDG_STATE_HOME: root,
-      XDG_DATA_HOME: root,
-      XDG_CACHE_HOME: root,
-      SIGO_STATE_DIR: join(root, "state"),
-      SIGO_SERVICE_ORIGIN: service.origin,
-    },
+    env: Object.fromEntries(
+      Object.entries({
+        HOME: root,
+        PATH: process.env.PATH ?? "",
+        XDG_RUNTIME_DIR: root,
+        XDG_CONFIG_HOME: root,
+        XDG_STATE_HOME: root,
+        XDG_DATA_HOME: root,
+        XDG_CACHE_HOME: root,
+        SIGO_STATE_DIR: join(root, "state"),
+        ...(service ? { SIGO_SERVICE_ORIGIN: service.origin } : offline),
+        ...env,
+      }).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    ),
     timeout: 10_000,
   });
   // 替身系统浏览器：记下桌面要打开的登录地址；不改系统的深链处理程序。

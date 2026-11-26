@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { _electron, expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { skipOnboarding } from "./desktop-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
 
 // F5b（SIGO-109）：当前 Space 下的 worktree 子行（目录名、分支、状态点）和窗格副标题的 worktree。
 // 期望值来自独立来源：测试自己用 git 造主工作树、链接工作树和分离 HEAD 工作树，状态由探针按 OSC 7501 上报，
@@ -121,7 +121,7 @@ const pane = (page: Page, title: string) =>
     has: page.locator('[data-slot="pane-title"]', { hasText: new RegExp(`^${title}$`) }),
   });
 
-test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 agent 状态，窗格副标题带 worktree", async () => {
+test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 agent 状态，窗格副标题带 worktree @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -132,7 +132,7 @@ test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 ag
   const socket = join(root, "herdr-core", "default.sock");
   const core = isolatedCore(root, socket);
   let started = false;
-  let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
     // 仓库 sigo：主工作树、两个链接工作树、一个分离 HEAD 工作树；另一个非 git 目录给 misc Space。
     const repo = join(root, "sigo");
@@ -158,26 +158,8 @@ test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 ag
       space("sp-misc", "misc", [plainTerminal]),
     ]);
     // 主区显示第一个 Space（sigo）；把它当成当前 Space，其它 Space 不展开子行。
-    skipOnboarding(root);
 
-    app = await _electron.launch({
-      executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-        cwd: new URL("../../apps/desktop/", import.meta.url).pathname,
-        encoding: "utf8",
-      }).trim(),
-      args: [
-        new URL("../../apps/desktop/", import.meta.url).pathname,
-        `--user-data-dir=${join(root, "desktop")}`,
-      ],
-      env: {
-        ...coreGitEnv(root),
-        SIGO_STATE_DIR: join(root, "state"),
-        SIGO_RELAY_ORIGIN: "https://127.0.0.1:1",
-        NODE_USE_ENV_PROXY: "1",
-        HTTP_PROXY: "http://127.0.0.1:1",
-      },
-      timeout: 10_000,
-    });
+    app = await launchDesktop(root, undefined, { env: coreGitEnv(root) });
     const page = await app.firstWindow({ timeout: 10_000 });
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
