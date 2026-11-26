@@ -66,7 +66,8 @@ interface TerminalSurface {
   viewportText(): Promise<string>;
 }
 
-type Operation = "take" | "resize" | "send";
+/** `confirm`：「接管前确认」弹窗还开着，期间按忙处理，不叠第二个确认。 */
+type Operation = "confirm" | "take" | "resize" | "send";
 
 interface Viewer {
   signal: AbortSignal;
@@ -233,8 +234,15 @@ export function TerminalObserver({
    * 确认后接管，接管生效再发这份草稿。
    */
   async function takeOverAndSend() {
-    if (!(await confirmTakeover())) return;
-    await takeBackAndSend();
+    const connection = viewer.current;
+    if (!connection || connection.pending || connection.signal.aborted) return;
+    connection.pending = "confirm";
+    setOperation("confirm");
+    const confirmed = await confirmTakeover();
+    delete connection.pending;
+    if (connection.signal.aborted) return;
+    setOperation(undefined);
+    if (confirmed) await takeBackAndSend();
   }
 
   async function takeBackAndSend() {
