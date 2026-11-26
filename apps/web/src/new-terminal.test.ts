@@ -5,8 +5,10 @@ import {
   canSplit,
   createTerminalIntent,
   defaultTarget,
+  parseWorktreeDraft,
   presetOf,
   terminalTargets,
+  worktreeFailure,
 } from "./new-terminal.ts";
 
 const spaces: ComputerSpace[] = [
@@ -125,5 +127,56 @@ describe("create-terminal intent", () => {
       }),
     ).toBeUndefined();
     expect(canSplit(sigo, undefined)).toBe(false);
+  });
+});
+
+describe("新建 worktree", () => {
+  const [main, , misc] = terminalTargets(spaces);
+
+  test("分支留空时用名字；名字和分支按线上规则粗筛", () => {
+    expect(parseWorktreeDraft({ name: " sigo-23 ", branch: "" })).toEqual({
+      newWorktree: { name: "sigo-23", branch: "sigo-23" },
+    });
+    expect(parseWorktreeDraft({ name: "sigo-23", branch: "feat/sigo-23" })).toEqual({
+      newWorktree: { name: "sigo-23", branch: "feat/sigo-23" },
+    });
+    expect(parseWorktreeDraft({ name: "", branch: "x" })).toEqual({
+      problem: "给新 worktree 起个名字。",
+    });
+    for (const name of ["../x", "/abs", "A", "a.b"])
+      expect(parseWorktreeDraft({ name, branch: "ok" })).toEqual({
+        problem: "worktree 名字只能用小写字母、数字、- 和 _，最多 32 位。",
+      });
+    for (const branch of ["-x", "@{-1}", "a b"])
+      expect(parseWorktreeDraft({ name: "ok", branch })).toEqual({
+        problem: "分支名不合法，换一个试试。",
+      });
+  });
+
+  test("intent 带上 newWorktree；没有仓库的落点不能新建", () => {
+    if (!main || !misc) throw new Error("缺少落点");
+    const newWorktree = { name: "sigo-23", branch: "feat/sigo-23" };
+    const base = {
+      id: crypto.randomUUID(),
+      placement: "tab",
+      focused: undefined,
+      command: "",
+      name: "",
+    } as const;
+    expect(createTerminalIntent({ ...base, target: main, newWorktree })).toMatchObject({
+      worktree: "/r/sigo",
+      newWorktree,
+    });
+    expect(createTerminalIntent({ ...base, target: main })).not.toHaveProperty("newWorktree");
+    expect(createTerminalIntent({ ...base, target: misc, newWorktree })).toBeUndefined();
+  });
+
+  test("环境错误码对应提示，未知码不给提示", () => {
+    expect(worktreeFailure("worktree_exists")).toBe(
+      "同名的 worktree 目录或分支已经存在，换个名字。",
+    );
+    expect(worktreeFailure("invalid_branch")).toBe("分支名不合法，换一个试试。");
+    expect(worktreeFailure("toString")).toBeUndefined();
+    expect(worktreeFailure(undefined)).toBeUndefined();
   });
 });

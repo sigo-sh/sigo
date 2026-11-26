@@ -25,4 +25,5 @@ DeskNewTerminal 画板要求 Sigo 能请 core 新开一个终端：选电脑、S
 
 - Access 的接管判定成为新建终端的唯一闸门。以后如果要收紧接管，新建会一起收紧。
 - `create-terminal` intent 进入 layout 的 contract，三端共用；手机端的新建终端可以直接复用，只需要补界面。
-- 新建 worktree 会在仓库旁边产生一个目录。删除 worktree 不在本 ADR 范围内，以后另行决定。
+- 新建 worktree 会在仓库旁边产生一个目录。删除 worktree 不在本 ADR 范围内，以后另行决定。worktree 建好后开终端或写布局失败时，目录和分支保留；同一次新建的重试复用它（目录已是同名分支的工作树）。
+- `git worktree add` 是环境唯一会写仓库、会做 checkout 的 git 调用。除 ADR-0009 的覆盖项外，还把仓库自己配置（local / worktree 作用域）的 filter 驱动置空，并关掉子模块递归和自动 gc；用户全局配置的 filter（如 git-lfs）照常生效。

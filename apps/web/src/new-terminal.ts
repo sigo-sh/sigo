@@ -1,4 +1,9 @@
-import type { LayoutIntent, TerminalPlacement } from "@sigo/layout/contract";
+import {
+  newWorktreeSchema,
+  type LayoutIntent,
+  type NewWorktree,
+  type TerminalPlacement,
+} from "@sigo/layout/contract";
 
 import type { ComputerSpace } from "./computer-spaces.ts";
 import { cwdInWorktree, worktreeName } from "./worktree-rows.ts";
@@ -108,6 +113,7 @@ export function createTerminalIntent({
   focused,
   command,
   name,
+  newWorktree,
 }: {
   id: string;
   target: TerminalTarget;
@@ -115,7 +121,10 @@ export function createTerminalIntent({
   focused: FocusedPane | undefined;
   command: string;
   name: string;
+  /** 要新建的 worktree（分支从 target 的工作树的 HEAD 创建）；target 没有仓库时不能新建。 */
+  newWorktree?: NewWorktree | undefined;
 }): Extract<LayoutIntent, { kind: "create-terminal" }> | undefined {
+  if (newWorktree && target.worktree === null) return undefined;
   let where: TerminalPlacement;
   if (placement === "tab") where = { kind: "tab", spaceId: target.spaceId };
   else if (focused && canSplit(target, focused))
@@ -135,6 +144,43 @@ export function createTerminalIntent({
     placement: where,
     run: trimmed ? { kind: "command", command: trimmed } : { kind: "shell" },
     worktree: target.worktree,
+    ...(newWorktree && { newWorktree }),
     ...(task && { name: task }),
   };
+}
+
+/** 新建 worktree 的草稿：名字必填，分支留空时用名字。 */
+export interface WorktreeDraft {
+  name: string;
+  branch: string;
+}
+
+/**
+ * 草稿能不能发：返回要发的 newWorktree，或者给用户看的问题。名字和分支名的粗筛与线上 schema 同一份规则，
+ * 分支名最终由环境用 `git check-ref-format --branch` 定论。
+ */
+export function parseWorktreeDraft(
+  draft: WorktreeDraft,
+): { newWorktree: NewWorktree } | { problem: string } {
+  const name = draft.name.trim();
+  const branch = draft.branch.trim() || name;
+  if (!name) return { problem: "给新 worktree 起个名字。" };
+  const parsed = newWorktreeSchema.safeParse({ name, branch });
+  if (parsed.success) return { newWorktree: parsed.data };
+  return parsed.error.issues.some(({ path }) => path[0] === "name")
+    ? { problem: WORKTREE_FAILURES.invalid_worktree_name }
+    : { problem: WORKTREE_FAILURES.invalid_branch };
+}
+
+/** 环境拒绝新建终端时的错误码（companion 的 WORKTREE_REJECTIONS）对应的提示。 */
+export const WORKTREE_FAILURES = {
+  invalid_worktree: "这个 worktree 已经不在了，请重新选择。",
+  invalid_worktree_name: "worktree 名字只能用小写字母、数字、- 和 _，最多 32 位。",
+  invalid_branch: "分支名不合法，换一个试试。",
+  worktree_exists: "同名的 worktree 目录或分支已经存在，换个名字。",
+  worktree_failed: "worktree 没有建成，请重试。",
+} as const;
+
+export function worktreeFailure(code: unknown): string | undefined {
+  return Object.entries(WORKTREE_FAILURES).find(([key]) => key === code)?.[1];
 }

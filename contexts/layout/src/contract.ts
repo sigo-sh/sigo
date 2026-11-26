@@ -164,12 +164,34 @@ export const terminalLaunchSchema: TerminalLaunchSchema = z.discriminatedUnion("
 ]);
 export type TerminalLaunch = z.infer<typeof terminalLaunchSchema>;
 
+/** 新建 worktree 的名字：沿用 core 终端名的字符集（ADR-0008），只能是目录名的一段，不含 `.`、`/`。 */
+export const worktreeNameSchema: z.ZodString = z.string().regex(/^[a-z0-9_-]{1,32}$/);
+
+/**
+ * 新建 worktree 的分支名：这里只挡掉明显不行的（以 `-` 开头会被当成选项、`@{` 会被 git 展开成别的分支、
+ * 空白和控制字符）；环境再用 `git check-ref-format --branch` 定论。
+ */
+export const worktreeBranchSchema: z.ZodString = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^(?!-)(?!.*@\{)[^\s\p{Cc}]+$/u);
+
+/** 新建 worktree（ADR-0008）：在 Space 所在仓库旁 `<仓库名>.worktrees/<name>` 建工作树，分支从所选工作树的 HEAD 创建。 */
+type NewWorktreeSchema = z.ZodObject<{ name: z.ZodString; branch: z.ZodString }>;
+export const newWorktreeSchema: NewWorktreeSchema = z.object({
+  name: worktreeNameSchema,
+  branch: worktreeBranchSchema,
+});
+export type NewWorktree = z.infer<typeof newWorktreeSchema>;
+
 type CreateTerminalIntentSchema = z.ZodObject<{
   kind: z.ZodLiteral<"create-terminal">;
   id: z.ZodUUID;
   placement: TerminalPlacementSchema;
   run: TerminalLaunchSchema;
   worktree: z.ZodNullable<z.ZodString>;
+  newWorktree: z.ZodOptional<NewWorktreeSchema>;
   name: z.ZodOptional<z.ZodString>;
 }>;
 type SplitPaneIntentSchema = z.ZodObject<{
@@ -228,6 +250,7 @@ type LayoutIntentSchema = z.ZodDiscriminatedUnion<
 export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind", [
   // 新建终端（ADR-0008）：环境先经 core run 开终端，再按 placement 写布局；写布局失败就 kill 刚开的终端。
   // worktree 是环境给出的工作树标识（仓库投影里的工作树），由环境解析成 cwd；Space 没有所在仓库时为 null，用主目录。
+  // newWorktree 给了就先在该仓库新建工作树（分支从 worktree 指的工作树的 HEAD 创建），终端开在新工作树里。
   // name 是任务名：写进终端 labels、窗格标题，放新标签时也作标签名。
   z.object({
     kind: z.literal("create-terminal"),
@@ -235,6 +258,7 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
     placement: terminalPlacementSchema,
     run: terminalLaunchSchema,
     worktree: z.string().min(1).max(4096).nullable(),
+    newWorktree: newWorktreeSchema.optional(),
     name: name.optional(),
   }),
   // 把一个已有终端放进焦点窗格旁边的新窗格。

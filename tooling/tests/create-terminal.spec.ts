@@ -78,6 +78,7 @@ function fakeLauncher(cwd: (worktree: string | null) => string | undefined = () 
   const kills: string[] = [];
   const launcher: TerminalLauncher = {
     cwd: async (_space, worktree) => cwd(worktree),
+    addWorktree: async () => ({ rejected: "failed" }),
     run: async (request) => {
       runs.push(request);
       return `t${100 + runs.length}`;

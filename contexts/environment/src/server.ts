@@ -41,4 +41,9 @@ export {
   RepositoryProjector,
   type RepositoryProjectorOptions,
 } from "./infrastructure/repository-projection.ts";
+export {
+  worktreeTarget,
+  type NewWorktreeRequest,
+  type WorktreeRejection,
+} from "./infrastructure/worktree-add.ts";
 export type { RepositoryProjection, RepositoryWorktree } from "./contract.ts";

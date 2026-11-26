@@ -11,13 +11,17 @@ import {
   createTerminalIntent,
   defaultTarget,
   isRunPresetId,
+  parseWorktreeDraft,
   presetOf,
   RUN_PRESETS,
   terminalTargets,
   type FocusedPane,
   type PlacementChoice,
   type RunPresetId,
+  type WorktreeDraft,
+  worktreeFailure,
 } from "./new-terminal.ts";
+import { NewWorktreeFields } from "./new-worktree-fields.tsx";
 import { isApple } from "./shortcuts.ts";
 import { TargetPicker } from "./terminal-target-picker.tsx";
 import {
@@ -37,7 +41,7 @@ import {
 
 // 新建终端弹窗（DeskNewTerminal 画板，ADR-0008）：选落点（电脑 / Space / worktree）、运行什么、任务名、放在哪，
 // ⌘↵ 创建。标签栏 `+`、⌘T、⌘K「新建终端」和拆分按钮都打开它；拆分按钮预先选好「右侧 / 下方拆分」。
-// 本票只有本机电脑和已有 worktree：跨电脑见 F6b，新建 worktree 见 G5b。
+// 「或 新建 worktree」让环境先建工作树（G5b），终端开在新工作树里。跨电脑见 F6b。
 
 const LAST_RUN_KEY = "sigo:new-terminal:last-run";
 
@@ -117,10 +121,23 @@ export function NewTerminalDialog({
   const { layout, edit } = useLayout(environmentId, target?.coreId ?? "");
   const computer = directory.name || "这台电脑";
   const checked = presetOf(command);
+  const [worktreeDraft, setWorktreeDraft] = useState<WorktreeDraft>();
+  // 落点换到没有仓库的 Space（主目录）时，新建 worktree 不再适用。
+  const drafting = target?.worktree ? worktreeDraft : undefined;
+  const [draftProblem, setDraftProblem] = useState("");
+  const [rejection, setRejection] = useState<string>();
 
   function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (!target || !layout.data || edit.isPending) return;
+    let newWorktree;
+    if (drafting) {
+      const parsed = parseWorktreeDraft(drafting);
+      if ("problem" in parsed) return setDraftProblem(parsed.problem);
+      newWorktree = parsed.newWorktree;
+    }
+    setDraftProblem("");
+    setRejection(undefined);
     const name = event ? new FormData(event.currentTarget).get("name") : undefined;
     const intent = createTerminalIntent({
       id,
@@ -129,6 +146,7 @@ export function NewTerminalDialog({
       focused,
       command,
       name: typeof name === "string" ? name : "",
+      newWorktree,
     });
     if (!intent) return;
     saveLastRun(checked);
@@ -145,6 +163,15 @@ export function NewTerminalDialog({
             paneId,
           });
         },
+        onError: async (error) => {
+          if (!(error instanceof HTTPError)) return;
+          const body: unknown = await error.response
+            .clone()
+            .json()
+            .catch(() => undefined);
+          const code = typeof body === "object" && body && "error" in body ? body.error : undefined;
+          setRejection(worktreeFailure(code));
+        },
       },
     );
   }
@@ -152,10 +179,9 @@ export function NewTerminalDialog({
   let problem = "";
   if (!targets.length && layouts.every(({ data }) => data))
     problem = "这台电脑上还没有 Space，先在侧栏新建一个。";
+  else if (draftProblem) problem = draftProblem;
   else if (layout.isError) problem = "读不到这个 Space 的布局，稍后重试。";
-  else if (edit.error instanceof HTTPError && edit.error.response.status === 400)
-    problem = "这个 worktree 已经不在了，请重新选择。";
-  else if (edit.error) problem = "没有建成，请重试。";
+  else if (edit.error) problem = rejection ?? "没有建成，请重试。";
   else if (edit.data?.obsolete) problem = "要拆分的窗格已经不在了，请重新选择放在哪。";
 
   return (
@@ -184,6 +210,14 @@ export function NewTerminalDialog({
                 targets={targets}
                 target={target}
                 onChoose={choose}
+              />
+              <NewWorktreeFields
+                target={target}
+                draft={drafting}
+                onDraft={(draft) => {
+                  setWorktreeDraft(draft);
+                  setDraftProblem("");
+                }}
               />
             </div>
 

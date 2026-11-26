@@ -7,6 +7,7 @@ import {
   type LayoutIntent,
   type LayoutNode,
   type LayoutSnapshot,
+  type NewWorktree,
 } from "./contract.ts";
 
 const DOCUMENT = "herdr-app";
@@ -266,6 +267,14 @@ export interface TerminalLauncher {
    * 标识不属于该 Space 所在仓库（或 Space 没有仓库却给了标识）时返回 undefined。
    */
   cwd(space: Space | undefined, worktree: string | null): Promise<string | undefined>;
+  /**
+   * 在 base（已经由 `cwd` 认过的工作树）所属仓库新建 worktree，返回新工作树的 cwd。
+   * 名字、分支不合法，同名目录或分支已存在，或 git 失败时给出原因。
+   */
+  addWorktree(
+    base: string,
+    request: NewWorktree,
+  ): Promise<{ cwd: string } | { rejected: WorktreeRejection }>;
   run(request: { argv: string[]; cwd: string; labels: Record<string, string> }): Promise<string>;
   kill(address: string): Promise<void>;
 }
@@ -277,11 +286,17 @@ export function terminalArgv(shell: string, run: CreateTerminal["run"]): string[
   return run.kind === "shell" ? [shell, "-l"] : [shell, "-l", "-c", run.command];
 }
 
-type CreateResult = EditResult | { kind: "rejected"; reason: "worktree" };
+/** 新建 worktree 被拒的原因：名字不合法、分支名不合法、目录或分支已存在、git 执行失败。 */
+export type WorktreeRejection = "name" | "branch" | "exists" | "failed";
+
+type CreateResult =
+  | EditResult
+  | { kind: "rejected"; reason: "worktree" | `worktree-${WorktreeRejection}` };
 
 /**
- * 原子的新建终端（ADR-0008）：核对版本和放置目标，解析工作树，经 core run 开终端，再写布局。
- * 写布局冲突或失败时 kill 刚开的终端，布局不变；同一个 id 已经放进布局时不再开终端。
+ * 原子的新建终端（ADR-0008）：核对版本和放置目标，解析工作树（要新建 worktree 时先建好），经 core run
+ * 开终端，再写布局。写布局冲突或失败时 kill 刚开的终端，布局不变；同一个 id 已经放进布局时不再开终端。
+ * 已经建好的 worktree 不回收（删除 worktree 不在 ADR-0008 范围内），同一次的重试会复用它。
  */
 export async function createTerminal(
   documents: CoreDocuments,
@@ -301,8 +316,15 @@ export async function createTerminal(
     return { kind: "settled", snapshot, obsolete: false };
   const target = placementTarget(document, intent);
   if (!target) return { kind: "settled", snapshot, obsolete: true };
-  const cwd = await launcher.cwd(target.space, intent.worktree);
+  let cwd = await launcher.cwd(target.space, intent.worktree);
   if (cwd === undefined) return { kind: "rejected", reason: "worktree" };
+  if (intent.newWorktree) {
+    // 新 worktree 只能建在 Space 所在仓库上：没有仓库（worktree 为 null，cwd 是主目录）时拒绝。
+    if (intent.worktree === null) return { kind: "rejected", reason: "worktree" };
+    const added = await launcher.addWorktree(cwd, intent.newWorktree);
+    if ("rejected" in added) return { kind: "rejected", reason: `worktree-${added.rejected}` };
+    cwd = added.cwd;
+  }
 
   const address = await launcher.run({
     argv: terminalArgv(shell, intent.run),

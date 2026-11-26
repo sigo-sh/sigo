@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { existsSync, watch, type FSWatcher } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -8,22 +7,17 @@ import {
   type RepositoryProjection,
   type RepositoryWorktree,
 } from "../contract.ts";
+import { gitRunner, type GitRunner } from "./git.ts";
+import {
+  addWorktree,
+  samePath,
+  type NewWorktreeRequest,
+  type WorktreeRejection,
+} from "./worktree-add.ts";
 
 // 仓库投影（ADR-0009）：由终端 cwd 推出 Space 所在仓库，算主工作树分支、工作树列表和落后上游的提交数。
 // 只跑只读命令，每次调用都覆盖仓库 config 里能执行代码的项；不 fetch、不跑 status。
 // 结果按仓库（公共 git 目录）缓存，监听 HEAD、refs、packed-refs、worktrees 变化后防抖重算。
-
-/** 每次调用都带的覆盖项：仓库 `.git/config` 归仓库作者控制，不让它借 fsmonitor、hooks、外部 diff、分页器执行命令。 */
-const HARDENING = [
-  "-c",
-  "core.fsmonitor=false",
-  "-c",
-  "core.hooksPath=/dev/null",
-  "-c",
-  "diff.external=",
-  "-c",
-  "core.pager=cat",
-] as const;
 
 const COMMAND_TIMEOUT_MS = 3000;
 const DEBOUNCE_MS = 150;
@@ -31,7 +25,6 @@ const DEBOUNCE_MS = 150;
 const CWD_TTL_MS = 30_000;
 /** 这么久没人问的仓库停止监听、丢掉缓存。 */
 const REPOSITORY_IDLE_MS = 10 * 60_000;
-const MAX_OUTPUT_BYTES = 1024 * 1024;
 
 export interface RepositoryProjectorOptions {
   /** git 可执行文件；默认在 PATH 里找 `git`。 */
@@ -54,16 +47,6 @@ interface RepositoryEntry {
   timer: ReturnType<typeof setTimeout> | undefined;
   /** 防抖期间又来了变化：当前这轮算完后再算一次。 */
   generation: number;
-}
-
-/** 去掉继承来的 `GIT_*` 变量（可能把命令重定向到别的仓库或开启 trace），再加只读、不提示凭据的开关。 */
-function gitEnvironment(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(process.env))
-    if (!key.startsWith("GIT_")) env[key] = value;
-  env.GIT_OPTIONAL_LOCKS = "0";
-  env.GIT_TERMINAL_PROMPT = "0";
-  return env;
 }
 
 /** 由工作树列表的 `-z` 输出解析出工作树；每条记录以空字段结束。 */
@@ -95,18 +78,15 @@ export function parseWorktreeList(
  * 仓库变化重算后通知订阅者。React-free，桌面主进程和 Companion 共用。
  */
 export class RepositoryProjector {
-  readonly #git: string;
-  readonly #timeoutMs: number;
+  readonly #git: GitRunner;
   readonly #debounceMs: number;
-  readonly #env = gitEnvironment();
   readonly #cwds = new Map<string, CwdEntry>();
   readonly #repositories = new Map<string, RepositoryEntry>();
   readonly #listeners = new Set<() => void>();
   #closed = false;
 
   constructor(options: RepositoryProjectorOptions = {}) {
-    this.#git = options.git ?? "git";
-    this.#timeoutMs = options.timeoutMs ?? COMMAND_TIMEOUT_MS;
+    this.#git = gitRunner(options.git ?? "git", options.timeoutMs ?? COMMAND_TIMEOUT_MS);
     this.#debounceMs = options.debounceMs ?? DEBOUNCE_MS;
   }
 
@@ -128,6 +108,31 @@ export class RepositoryProjector {
     return this.#entry(chosen).projection;
   }
 
+  /**
+   * 在 base 所属仓库新建 worktree（ADR-0008），建好后立即重算该仓库的投影，返回新工作树在投影里的路径
+   * （即工作树标识），之后 create-terminal 和侧栏都按这个投影认它。base 必须是投影里的工作树。
+   */
+  async addWorktree(
+    base: string,
+    request: NewWorktreeRequest,
+  ): Promise<{ kind: "added"; path: string } | { kind: "rejected"; reason: WorktreeRejection }> {
+    const failed = { kind: "rejected", reason: "failed" } as const;
+    if (this.#closed) return failed;
+    const commonDir = await this.#repositoryOf(base);
+    if (!commonDir || this.#closed) return failed;
+    const entry = this.#entry(commonDir);
+    const projection = await entry.projection;
+    if (!projection?.worktrees.some(({ path }) => path === base)) return failed;
+    const outcome = await addWorktree(this.#git, projection, base, request);
+    if (outcome.kind === "rejected") return outcome;
+    clearTimeout(entry.timer);
+    await this.#recompute(entry);
+    const after = await entry.projection;
+    for (const { path } of after?.worktrees ?? [])
+      if (await samePath(path, outcome.target)) return { kind: "added", path };
+    return failed;
+  }
+
   /** 某个仓库重算出不同的投影后调用 listener；返回取消订阅。 */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
@@ -145,25 +150,7 @@ export class RepositoryProjector {
   }
 
   #run(args: readonly string[], cwd: string): Promise<string | undefined> {
-    return new Promise((done) => {
-      // execFile 直接执行，不经 shell；超时就杀掉，这一项投影为空。
-      const child = execFile(
-        this.#git,
-        [...HARDENING, ...args],
-        {
-          cwd,
-          env: this.#env,
-          timeout: this.#timeoutMs,
-          killSignal: "SIGKILL",
-          maxBuffer: MAX_OUTPUT_BYTES,
-          windowsHide: true,
-          encoding: "utf8",
-        },
-        (error, stdout) => done(error ? undefined : stdout),
-      );
-      // git 不该读 stdin；关掉它，万一有交互也立即拿到 EOF 而不是挂到超时。
-      child.stdin?.end();
-    });
+    return this.#git.run(args, cwd);
   }
 
   /** cwd 所属仓库的公共 git 目录（真实路径），不在仓库里时为 undefined。 */

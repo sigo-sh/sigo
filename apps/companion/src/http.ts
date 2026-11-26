@@ -345,7 +345,7 @@ export async function handleApi(
 
 /** 仓库投影的来源：投影组件，加上某个 core 上终端的前台 cwd（地址 → cwd）。 */
 export interface WorkbenchRepositories {
-  projector: Pick<RepositoryProjector, "project">;
+  projector: Pick<RepositoryProjector, "project" | "addWorktree">;
   cwds: (coreId: string) => ReadonlyMap<string, string>;
 }
 
@@ -388,6 +388,11 @@ export function coreTerminalLauncher(
       if (!projection) return worktree === null ? home : undefined;
       return projection.worktrees.find(({ path }) => path === worktree)?.path;
     },
+    async addWorktree(base, request) {
+      if (!repositories) return { rejected: "failed" };
+      const added = await repositories.projector.addWorktree(base, request);
+      return added.kind === "added" ? { cwd: added.path } : { rejected: added.reason };
+    },
     run: ({ argv, cwd, labels }) =>
       core.run({ argv, cwd, name: null, labels, keep: false }, signal),
     kill: (address) => core.kill(address, signal),
@@ -417,6 +422,15 @@ export async function projectSpaceRepositories(
   for (const [spaceId, projection] of entries) if (projection) repositories[spaceId] = projection;
   return repositories;
 }
+
+/** 新建终端时工作树被拒的稳定错误码；409 留给布局版本冲突（客户端按 409 读快照重试），这里不用。 */
+const WORKTREE_REJECTIONS = {
+  worktree: [400, "invalid_worktree"],
+  "worktree-name": [400, "invalid_worktree_name"],
+  "worktree-branch": [400, "invalid_branch"],
+  "worktree-exists": [422, "worktree_exists"],
+  "worktree-failed": [503, "worktree_failed"],
+} as const satisfies Record<string, readonly [number, string]>;
 
 interface WorkbenchAccess {
   controlScopeId: string;
@@ -503,7 +517,10 @@ export async function handleWorkbenchApi(
               )
             : await editLayout(documents, edit.data);
         if (!access.active()) return reject(response, 401, "session_required");
-        if (result.kind === "rejected") return reject(response, 400, "invalid_worktree");
+        if (result.kind === "rejected") {
+          const [status, code] = WORKTREE_REJECTIONS[result.reason];
+          return reject(response, status, code);
+        }
         if (result.kind === "conflict") return send(response, 409, result.snapshot);
         return send(response, 200, {
           snapshot: result.snapshot,
