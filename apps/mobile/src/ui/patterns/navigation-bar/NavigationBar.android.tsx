@@ -25,9 +25,7 @@ function NavigationBadge({ count }: { count: number }) {
       accessible={false}
       className="absolute right-[12px] top-0 h-[16px] min-w-[16px] items-center justify-center rounded-full bg-destructive px-[4px]"
     >
-      <Text className="text-caption text-destructive-foreground">
-        {badgeText(count)}
-      </Text>
+      <Text className="text-caption text-destructive-foreground">{badgeText(count)}</Text>
     </View>
   );
 }

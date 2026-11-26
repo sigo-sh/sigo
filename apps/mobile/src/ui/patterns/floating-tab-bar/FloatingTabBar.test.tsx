@@ -87,9 +87,7 @@ describe("FloatingTabBar（iOS）", () => {
 
     platform.Version = "26.0";
     const glass = render(<FloatingTabBar items={ITEMS} selected="spaces" onSelect={vi.fn()} />);
-    expect(byTestID(glass.container, "floating-tab-bar").props.className).not.toContain(
-      "bg-glass",
-    );
+    expect(byTestID(glass.container, "floating-tab-bar").props.className).not.toContain("bg-glass");
     await act(async () => glass.unmount());
   });
 });
