@@ -224,6 +224,22 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     await page.goto(new URL(`${beta.pathname}?${new URLSearchParams(beta.search)}`, computer).href);
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
+
+    // 地址指向已不存在的空间或 core：侧栏和主区一起回到第一个空间（alpha），只有它按下，
+    // search 里的无效值被换掉，只留服务。
+    for (const stale of [
+      { ...beta.search, space: "sp-gone" },
+      { ...beta.search, core: "core-gone" },
+    ]) {
+      await page.goto(new URL(`${beta.pathname}?${new URLSearchParams(stale)}`, computer).href);
+      await expectSpace(page, "alpha");
+      await expect(
+        sidebarOf(page).locator('[data-slot="space-row"][aria-pressed="true"]'),
+      ).toHaveCount(1);
+      await expect
+        .poll(() => place(page.url()))
+        .toEqual({ pathname: beta.pathname, search: { service: beta.search.service } });
+    }
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-workbench-routes.png"),
     });

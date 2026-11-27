@@ -1,6 +1,7 @@
 import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ApprovalRequests, WaitingForApproval } from "../../approval-views.tsx";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "../../core-link.ts";
@@ -10,6 +11,7 @@ import { SettingsShell } from "../../desktop-settings.tsx";
 import { DesktopWelcome } from "../../desktop-welcome.tsx";
 import { browserDeviceLabel } from "../../device-label.ts";
 import { NewDeviceNotices } from "../../device-views.tsx";
+import { layoutQuery } from "../../layout-api.ts";
 import { reclaimTakenTerminal } from "../../pane-reclaim.ts";
 import { remoteRefusal, type RemoteRefusal } from "../../remote-access.ts";
 import { useShortcut } from "../../shortcuts.ts";
@@ -30,6 +32,7 @@ import { useDeviceActions, useNewDevices } from "../../use-devices.ts";
 import { useEnvironment } from "../../use-environment.ts";
 import { viewerNames } from "../../viewer-presence.ts";
 import { Workspace } from "../../workspace-layout.tsx";
+import { resolveSpaceSelection, type SpaceSelection } from "./space-selection.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { useWorkbench } from "./workbench-context.ts";
 import {
@@ -85,6 +88,31 @@ const REFUSALS: Record<RemoteRefusal, string> = {
   approval_denied: "电脑上拒绝了这个浏览器的访问请求。不是你本人操作时，检查账号是否被盗用。",
 };
 
+/**
+ * 地址里选的空间按目录和所选 core 的布局解析（resolveSpaceSelection），侧栏和主区用同一份结果。
+ * 指向已不存在的 core 或空间时按没选处理，并把 search 里的无效值换掉（replace，不留历史记录）。
+ */
+function useSelectedSpace(
+  requested: SpaceSelection | undefined,
+  directory: TerminalDirectory | undefined,
+) {
+  const { client, environmentId } = useWorkbench();
+  const navigate = useNavigate();
+  const coreId =
+    requested && directory?.cores.some((core) => core.coreId === requested.coreId)
+      ? requested.coreId
+      : "";
+  // 与侧栏 Spaces 段同一个布局查询（同一份缓存）；重读期间不下结论，新建的空间写回缓存前不会被当成无效。
+  const layout = useQuery(layoutQuery(coreId ? client : undefined, coreId));
+  const settled = layout.isSuccess && !layout.isFetching;
+  const spaceIds = settled ? (layout.data.value?.spaces ?? []).map(({ id }) => id) : undefined;
+  const { space, invalid } = resolveSpaceSelection(requested, directory, spaceIds);
+  useEffect(() => {
+    if (invalid) void navigate({ ...workbenchLink(environmentId), replace: true });
+  }, [invalid, navigate, environmentId]);
+  return space;
+}
+
 function App({ search }: { search: WorkbenchSearch }) {
   const { shell, environmentId, local } = useWorkbench();
   const desktop = shell === "desktop";
@@ -102,7 +130,7 @@ function App({ search }: { search: WorkbenchSearch }) {
   useShortcut("reclaim-control", reclaimTakenTerminal);
   // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载；目标终端和空间随 search 变化。
   const target = readWorkbenchView(environmentId, search);
-  const selectedSpace = target.kind === "directory" ? target.space : undefined;
+  const requestedSpace = target.kind === "directory" ? target.space : undefined;
   const current = target.kind === "terminal" ? target.reference : undefined;
   const terminalKey = current ? JSON.stringify(current) : "";
   // 单个终端页的在场投影（SIGO-115）：标签栏右侧写「iPhone 正在查看」。
@@ -125,6 +153,10 @@ function App({ search }: { search: WorkbenchSearch }) {
       ? environment.data
       : undefined;
   const coreLost = localCore && environment.isError;
+  const selectedSpace = useSelectedSpace(
+    requestedSpace,
+    result?.kind === "directory" ? result.directory : undefined,
+  );
   // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;
