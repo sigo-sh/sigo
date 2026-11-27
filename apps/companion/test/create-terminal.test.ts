@@ -9,7 +9,7 @@ import { layoutEditSchema, layoutIds } from "@sigo/layout/contract";
 import { createTerminal, type CoreDocuments, type TerminalLauncher } from "@sigo/layout/server";
 import { describe, expect, test } from "vitest";
 
-import { coreTerminalLauncher } from "../src/http.ts";
+import { coreTerminalLauncher } from "../src/workbench.ts";
 import { memoryDocuments } from "./memory-documents.ts";
 
 // 新建终端（ADR-0008，SIGO-111）的布局 server：create-terminal 先开终端再写布局，写布局失败时收回刚开的终端；

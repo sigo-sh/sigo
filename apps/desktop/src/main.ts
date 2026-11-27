@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { Agent, createServer, request as httpRequest, type RequestOptions } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
 import {
+  applyInboxMark,
   handleWorkbenchApi,
-  markInboxFromWorkbench,
   MAX_WORKBENCH_BODY_BYTES,
+  parseWorkbenchJson,
   streamInbox,
   TerminalReruns,
 } from "@sigo/companion/workbench";
@@ -131,6 +130,12 @@ function refuse(status: number) {
   return new Response(null, { status, headers: WORKBENCH_HEADERS });
 }
 
+/** handler 内直接返回的接口回复（本机接口与另一台电脑的转发）补上协议统一的安全头。 */
+function protect(response: Response) {
+  for (const [name, value] of Object.entries(WORKBENCH_HEADERS)) response.headers.set(name, value);
+  return response;
+}
+
 async function readBody(request: Request) {
   if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader();
@@ -150,36 +155,6 @@ async function readBody(request: Request) {
   } finally {
     reader.releaseLock();
   }
-}
-
-function requestWorkbench(
-  destination: URL,
-  options: RequestOptions,
-  body?: Uint8Array,
-): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const outgoing = httpRequest(destination, options, (incoming) => {
-      const headers = new Headers();
-      for (const name of [
-        "cache-control",
-        "content-security-policy",
-        "content-type",
-        "etag",
-        "x-content-type-options",
-      ]) {
-        const value = incoming.headers[name];
-        if (typeof value === "string") headers.set(name, value);
-      }
-      resolve(
-        new Response(Readable.toWeb(incoming), {
-          status: incoming.statusCode ?? 503,
-          headers,
-        }),
-      );
-    });
-    outgoing.once("error", reject);
-    outgoing.end(body);
-  });
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -329,80 +304,46 @@ async function start() {
     projector: repositoryProjector,
     cwds: (coreId: string) => agents.cwds(coreId),
   };
-  // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011），不经下面的私有监听。
+  // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011）。
   const assets = new WorkbenchAssets(
     dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets"))),
   );
 
-  // 私有监听只为复用 Companion 的流式响应（只处理 `/api/`）。令牌由主进程添加，渲染进程无法读取。
-  const privateToken = randomUUID();
-  const directAgent = new Agent();
-  const server = createServer(
-    { requestTimeout: 10_000, headersTimeout: 5_000 },
-    (request, response) => {
-      const current = window;
-      if (
-        !current ||
-        request.headers.authorization !== privateToken ||
-        request.headers["x-sigo-window"] !== current.id ||
-        current.lifetime.signal.aborted
-      ) {
-        response.writeHead(403).end();
-        return;
-      }
-      const { signal } = current.lifetime;
-      const watchWindow = (controller: AbortController) => {
-        const abort = () => controller.abort();
-        if (signal.aborted) abort();
-        else signal.addEventListener("abort", abort, { once: true });
-        return () => signal.removeEventListener("abort", abort);
-      };
-      for (const [name, value] of Object.entries(WORKBENCH_HEADERS))
-        response.setHeader(name, value);
-      if (request.method === "POST" && request.url === "/api/inbox/stream") {
-        request.resume();
-        void streamInbox(response, markedInbox, {
-          active: () => !signal.aborted,
-          watch: watchWindow,
-        });
-        return;
-      }
-      if (request.method === "POST" && request.url === "/api/inbox/mark") {
-        void markInboxFromWorkbench(request, response, marks).catch((error: unknown) => {
-          console.error(error);
-          if (!response.headersSent) response.writeHead(500);
-          response.end();
-        });
-        return;
-      }
-      void handleWorkbenchApi(
-        request,
-        response,
-        { coreSessions, terminalControl, environmentId, repositories, reruns },
-        {
-          controlScopeId: current.id,
-          holder: () => ({ kind: "computer" }),
-          active: () => !signal.aborted,
-          // 本机窗口就是这台电脑的使用者，能接管也就能新建终端。
-          mayControl: () => !signal.aborted,
-          authorize: () => undefined,
-          watch: watchWindow,
-        },
-      ).catch((error: unknown) => {
-        console.error(error);
-        if (!response.headersSent) response.writeHead(500);
-        response.end();
-      });
-    },
-  );
-  const port = await new Promise<number>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (address && typeof address === "object") resolve(address.port);
-      else reject(new Error("Local workbench listener unavailable."));
+  const workbench = { coreSessions, terminalControl, environmentId, repositories, reruns };
+
+  /**
+   * 本机工作台接口（ADR-0011）：在协议 handler 里直接处理，流式回复是带 `ReadableStream` 的 `Response`，
+   * 不经本机监听。请求只可能来自当前工作台窗口（独占的 session 分区、`sigo-local://workbench` 源），
+   * 窗口关闭（lifetime 中止）时进行中的流立即结束。
+   */
+  function localApi(
+    path: string,
+    body: Uint8Array,
+    request: Request,
+    current: NonNullable<typeof window>,
+  ): Response | Promise<Response> {
+    const { signal } = current.lifetime;
+    const watch = (controller: AbortController) => {
+      const abort = () => controller.abort();
+      if (signal.aborted) abort();
+      else signal.addEventListener("abort", abort, { once: true });
+      return () => signal.removeEventListener("abort", abort);
+    };
+    const active = () => !signal.aborted;
+    const json = async () => parseWorkbenchJson(request.headers.get("content-type"), body);
+    if (path === "/api/inbox/stream") return streamInbox(markedInbox, { active, watch });
+    if (path === "/api/inbox/mark") return json().then((parsed) => applyInboxMark(marks, parsed));
+    const incoming = { method: request.method, path, json, signal: request.signal };
+    return handleWorkbenchApi(incoming, workbench, {
+      controlScopeId: current.id,
+      holder: () => ({ kind: "computer" }),
+      active,
+      // 本机窗口就是这台电脑的使用者，能接管也就能新建终端。
+      mayControl: active,
+      authorize: () => undefined,
+      watch,
     });
-  });
+  }
 
   const desktopSession = session.fromPartition("persist:sigo-workbench");
   desktopSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -410,7 +351,9 @@ async function start() {
   desktopSession.protocol.handle(scheme, async (request) => {
     const current = window;
     const url = new URL(request.url);
-    if (!current || !isWorkbench(request.url)) return refuse(403);
+    // 窗口身份：协议只服务当前打开着的工作台窗口（session 分区只有它在用），窗口关闭后一律拒绝。
+    if (!current || current.lifetime.signal.aborted || !isWorkbench(request.url))
+      return refuse(403);
     // `/api/` 是协议里唯一的非页面前缀：其余 GET 都是页面或静态文件，找不到文件时回退 SPA 壳。
     if (!isApiPath(url.pathname))
       return request.method === "GET" ? assets.serve(url.pathname) : refuse(405);
@@ -422,37 +365,26 @@ async function start() {
     const computer = addressed ? readComputerPath(url.pathname) : undefined;
     // 不合法的电脑段不回退到本机接口，按未知接口拒绝。
     if (addressed && !computer) return refuse(404);
-    // 账号下另一台电脑：经中继转发；指向本机时按本机接口处理（渲染进程不用分辨哪台是自己）。
-    if (computer && computer.environmentId !== environmentId) {
-      const body = await readBody(request);
-      if (body === undefined) return refuse(413);
-      return remoteComputers.request(
-        computer.environmentId,
-        computer.path,
-        body,
-        current.lifetime.signal,
-      );
-    }
-    // 固定出站目标、方法和请求头。自定义协议的 URL 无法指定其他本地服务。
-    const destination = new URL(`http://127.0.0.1:${port}`);
-    destination.pathname = computer ? computer.path : url.pathname;
-    const contentType = request.headers.get("content-type");
-    const headers = {
-      authorization: privateToken,
-      "x-sigo-window": current.id,
-      ...(contentType && { "content-type": contentType }),
-    };
-    const { signal } = current.lifetime;
+    const body = await readBody(request);
+    if (body === undefined) return refuse(413);
     try {
-      const body = await readBody(request);
-      if (body === undefined) return refuse(413);
-      return await requestWorkbench(
-        destination,
-        { method: request.method, headers, signal, agent: directAgent },
-        body,
+      // 账号下另一台电脑：经中继转发；指向本机时按本机接口处理（渲染进程不用分辨哪台是自己）。
+      if (computer && computer.environmentId !== environmentId)
+        return protect(
+          await remoteComputers.request(
+            computer.environmentId,
+            computer.path,
+            body,
+            current.lifetime.signal,
+          ),
+        );
+      return protect(
+        await localApi(computer ? computer.path : url.pathname, body, request, current),
       );
-    } catch {
-      return refuse(503);
+    } catch (error: unknown) {
+      // 窗口已关闭时转发被中止，不算故障；其余异常记日志，渲染进程只拿到状态码。
+      if (!current.lifetime.signal.aborted) console.error(error);
+      return refuse(current.lifetime.signal.aborted ? 503 : 500);
     }
   });
 
@@ -677,9 +609,6 @@ async function start() {
     stopPresence();
     projecting.abort();
     marks.close();
-    directAgent.destroy();
-    server.close();
-    server.closeAllConnections();
   });
   // 开机启动时不开窗口：只有 Companion 在后台；从 Dock 或托盘再打开工作台。
   if (!launchedAtLogin(process.argv)) openWindow();
