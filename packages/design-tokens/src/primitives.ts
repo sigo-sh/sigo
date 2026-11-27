@@ -65,12 +65,12 @@ export const WEB: Schemes<
   dark: {
     background: "#0B0B0D",
     sidebar: "#0F0F12",
-    card: "#141418",
+    card: "#1D1D23",
     modal: "#1B1B20",
     popover: "#17171C",
     foreground: "#EDEDEF",
     muted: "#A1A1AA",
-    text3: "#83838D",
+    text3: "#8B8B95",
     hair: "rgba(255,255,255,0.07)",
     border: "rgba(255,255,255,0.11)",
     selected: "rgba(255,255,255,0.07)",
@@ -100,7 +100,7 @@ export const WEB: Schemes<
     popover: "#FFFFFF",
     foreground: "#18181B",
     muted: "#52525B",
-    text3: "#6B6B75",
+    text3: "#5F5F69",
     hair: "rgba(0,0,0,0.07)",
     border: "rgba(0,0,0,0.1)",
     selected: "rgba(0,0,0,0.06)",
@@ -122,6 +122,40 @@ export const WEB: Schemes<
     destructiveForeground: "#FFFFFF",
     scrim: "rgba(24,24,27,0.28)",
   },
+};
+
+/**
+ * 窗格卡片方案（MainCards 画板，docs/design/README.md「窗格卡片」）：底色、两档卡片面、分段控件、
+ * 等你处理描边。深色明度阶梯步长比浅色大，深色投影看不出来，层级靠面色。
+ * 卡片方案是跨端的窗格形态（桌面、Web、iPad 分栏），mobile 同样产出这组值。
+ */
+export const CARD_SCHEME: Schemes<{
+  readonly ground: string;
+  readonly cardDim: string;
+  readonly segBg: string;
+  readonly segOn: string;
+  readonly needsRing: string;
+}> = {
+  dark: {
+    ground: "#0A0A0C",
+    cardDim: "#16161B",
+    segBg: "rgba(255,255,255,0.05)",
+    segOn: "#2A2A32",
+    needsRing: "rgba(242,163,58,0.45)",
+  },
+  light: {
+    ground: "#EDEDF0",
+    cardDim: "#F6F6F8",
+    segBg: "rgba(0,0,0,0.05)",
+    segOn: "#FFFFFF",
+    needsRing: "rgba(180,83,9,0.32)",
+  },
+};
+
+/** iOS 的等你处理描边跟系统橙走（RequestCard `platform=ios`），不用桌面琥珀。 */
+export const IOS_NEEDS_RING: Schemes<string> = {
+  dark: "rgba(255,159,10,0.38)",
+  light: "rgba(194,65,12,0.28)",
 };
 
 /** iOS / iPad 画板（iOS 27 系统色）。 */

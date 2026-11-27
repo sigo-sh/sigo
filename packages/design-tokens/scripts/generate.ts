@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { renderBoardStylesheets } from "../src/board.ts";
 import { renderWebThemeCss } from "../src/css.ts";
 import { renderMobileThemeArtifacts } from "../src/mobile.ts";
 
@@ -10,6 +11,7 @@ const repo = dirname(dirname(root));
 const targets = [
   { path: "packages/design-tokens/src/theme.css", content: renderWebThemeCss() },
   ...renderMobileThemeArtifacts(),
+  ...renderBoardStylesheets(),
 ];
 
 if (process.argv.includes("--check")) {

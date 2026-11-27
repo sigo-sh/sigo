@@ -1,0 +1,63 @@
+/**
+ * 画板 token 样式表（`docs/design/sigo-desk.css`、`sigo-ios.css`）的生成器。
+ *
+ * 画布里的画板只引用这两份样式表的变量，名字与 web `theme.css` 相同（`--status-attention`、
+ * `--muted-foreground`、`--elevation-lift` …），值取对应 mode：Desk / Web 画板取 web 档，
+ * iOS / iPad 画板取 ios 档。absent 的槽不产出。
+ */
+import { resolveTokenValue, type Mode } from "./modes.ts";
+import { ELEVATION } from "./rules.ts";
+import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
+
+export interface BoardStylesheet {
+  /** 相对仓库根。 */
+  readonly path: string;
+  readonly content: string;
+}
+
+interface SheetSpec {
+  readonly path: string;
+  readonly title: string;
+  readonly prefix: string;
+  readonly platform: "web" | "ios";
+}
+
+const SHEETS: readonly SheetSpec[] = [
+  { path: "docs/design/sigo-desk.css", title: "Desktop / Web", prefix: "sd", platform: "web" },
+  { path: "docs/design/sigo-ios.css", title: "iOS / iPad", prefix: "si", platform: "ios" },
+];
+
+function declarations(mode: Mode): string[] {
+  const colors = Object.entries(COLOR_TOKENS as Readonly<Record<string, ColorToken>>).flatMap(
+    ([name, token]) => {
+      const value = resolveTokenValue(token.values[mode]);
+      return value === undefined ? [] : [`  --${name}: ${value};`];
+    },
+  );
+  const shadows = Object.entries(ELEVATION).flatMap(([name, values]) => {
+    const value = resolveTokenValue(values[mode]);
+    return value === undefined ? [] : [`  --elevation-${name}: ${value};`];
+  });
+  return [...colors, ...shadows];
+}
+
+function renderSheet({ title, prefix, platform }: SheetSpec): string {
+  const block = (scheme: "dark" | "light") => [
+    `.${prefix}-${scheme} {`,
+    `  color-scheme: ${scheme};`,
+    ...declarations(`${platform}-${scheme}`),
+    "}",
+  ];
+  return [
+    `/* 生成产物，勿手改。由 packages/design-tokens/scripts/generate.ts 生成，改值改 packages/design-tokens/src 后运行 pnpm tokens:generate。`,
+    `   Sigo ${title} 画板 token 样式表：变量名与 web theme.css 相同，值取 ${platform} 档；画板根元素挂 .${prefix}-dark / .${prefix}-light。`,
+    `   画板只引用这里的变量，不在自己的 <style> 里写色值。画布里它是上传的资源，改动后要重新上传并替换各画板的 /_blob/ 地址。 */`,
+    ...block("dark"),
+    ...block("light"),
+    "",
+  ].join("\n");
+}
+
+export function renderBoardStylesheets(): readonly BoardStylesheet[] {
+  return SHEETS.map((sheet) => ({ path: sheet.path, content: renderSheet(sheet) }));
+}

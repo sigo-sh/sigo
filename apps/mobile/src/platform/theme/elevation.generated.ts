@@ -5,6 +5,8 @@
 export interface GeneratedElevations {
   readonly overlay: string;
   readonly modal: string;
+  readonly lift: string;
+  readonly rest: string;
   readonly floating?: string;
 }
 
@@ -18,11 +20,15 @@ export const generatedElevations: {
     dark: {
       overlay: "0px 4px 16px rgba(0,0,0,0.4)",
       modal: "none",
+      lift: "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)",
+      rest: "0 0 0 1px rgba(255, 255, 255, 0.06)",
       floating: "0px 8px 30px rgba(0,0,0,0.25)",
     },
     light: {
       overlay: "0px 4px 16px rgba(0,0,0,0.1)",
       modal: "0px -2px 24px rgba(0,0,0,0.12)",
+      lift: "0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)",
+      rest: "0 0 0 1px rgba(0, 0, 0, 0.06)",
       floating: "0px 8px 30px rgba(0,0,0,0.25)",
     },
   },
@@ -30,10 +36,14 @@ export const generatedElevations: {
     dark: {
       overlay: "0px 4px 16px rgba(0,0,0,0.4)",
       modal: "none",
+      lift: "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)",
+      rest: "0 0 0 1px rgba(255, 255, 255, 0.06)",
     },
     light: {
       overlay: "0px 4px 16px rgba(0,0,0,0.1)",
       modal: "0px -2px 24px rgba(0,0,0,0.12)",
+      lift: "0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)",
+      rest: "0 0 0 1px rgba(0, 0, 0, 0.06)",
     },
   },
 };
