@@ -14,7 +14,7 @@ description: 交付界面改动前使用：改了 web / mobile 界面、组件�
 | 画板 | 状态 | 主题 | 平台 | 画板 PNG | 实现截图来源 |
 | ---- | ---- | ---- | ---- | -------- | ------------ |
 
-画板 PNG 路径和文件名照 `spec.md`「状态截图」表；实现截图来源是 Gallery 页、本地页面或某个平台 skill 的实测。
+画板 PNG 路径和文件名照 `spec.md`「状态截图」表；实现截图来源是 Gallery 页、本地页面或某个平台 skill 的实测。只有 enum / boolean 属性是状态轴，数据属性（如 PaneCard 的 `notice`、`exit`、`offline`）不进组件画板的 PNG；对照这类变体时找用到它的页面画板（如 DeskStatePanes）的 PNG。
 
 完成标准：每个受影响条目的每组状态 × 每个主题都在表里，没有对应画板的改动单独列出并写「无画板，按决策和组件库」。
 
@@ -24,7 +24,7 @@ description: 交付界面改动前使用：改了 web / mobile 界面、组件�
 pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/tests/gallery.spec.ts
 ```
 
-- 全绿才继续。红了先看 `tooling/tests/test-results/` 里的 `*-diff.png`：变化是这次改动的预期结果，按 `design-system`「Gallery 与截图基线」更新基线；不是预期的，就是回归，回去修。
+- 全绿才继续。红了先看仓库根 `test-results/` 里的 `*-diff.png`：变化是这次改动的预期结果，按 `design-system`「Gallery 与截图基线」更新基线；不是预期的，就是回归，回去修。
 - axe 失败不登记了事。只有确属 token 或组件存量、本次不修的，才按 `design-system` 写进已知违规并说明原因。
 - 改了 mobile 组件：按 `mobile` skill 在 iOS 模拟器开 `sigo://dev/gallery`，相关分组深浅各截一张。
 
@@ -34,7 +34,7 @@ pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/te
 
 截图尺寸、状态、主题要和画板 PNG 一致：尺寸取 `docs/design/canvas.json` 里这张画板的 `w × h`，设备像素比 2，状态按 manifest 记录设好。
 
-- 组件级（共享组件、组件库）：截 Gallery 页 `gallery.html?entry=<id>&theme=<主题>`，开发服务器见 `design-system`。
+- 组件级（共享组件、组件库）：截 Gallery 页 `gallery.html?entry=<id>&theme=<主题>`（开发服务器见 `design-system`），用 `--selector` 只截那一个组件，比如 `'section[data-slot=pane-frame]:has([role=alert])'`；Gallery 页面带标题和多组状态，按画板尺寸截整页对不上。
 - 页面级、无需登录的本地页面：直接给 URL，由下一步的脚本截。
 - 需要账号、真实 core 或真机的画面：按 `web` / `desktop` / `mobile` skill 起环境、把界面摆到对应状态，存 PNG 到证据目录。
 
@@ -44,7 +44,7 @@ pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/te
 node .agents/skills/design-review/side-by-side.mjs \
   --impl <实现.png 或 URL> --board docs/design/export/<Board>/<状态>.<主题>.png \
   --out <证据目录>/<Board>__<状态>.<主题>.compare.png \
-  [--size 1440x900 --theme dark]   # --impl 是 URL 时必填尺寸
+  [--size 1440x900 | --selector <css>] [--theme dark]   # --impl 是 URL 时二选一
 ```
 
 脚本把两张图缩到同一显示宽度左右并排，标出各自像素尺寸，不一致时标红。画板 PNG 还没截（`design:check` 报 pending）时右栏画占位，照样出图，这一行在报告里记「画板 PNG pending，未对照」，不算通过。

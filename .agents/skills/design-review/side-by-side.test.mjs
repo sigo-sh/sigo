@@ -34,6 +34,24 @@ describe("side-by-side 参数", () => {
     ).toMatchObject({ implIsUrl: true, size: { width: 1440, height: 900 }, theme: "light" });
   });
 
+  it("组件级对照给 --selector 时可以不给尺寸，视口默认 1024x768", () => {
+    expect(
+      parseArgs([
+        "--impl",
+        "http://127.0.0.1:5173/gallery.html?entry=pane-frame",
+        "--board",
+        "b.png",
+        "--out",
+        "c.png",
+        "--selector",
+        "[data-slot=pane-frame]",
+      ]),
+    ).toMatchObject({ selector: "[data-slot=pane-frame]", size: { width: 1024, height: 768 } });
+    expect(() =>
+      parseArgs(["--impl", "a.png", "--board", "b.png", "--out", "c.png", "--selector", "x"]),
+    ).toThrow("--selector 只在");
+  });
+
   it("拒绝未知参数、缺值和非法取值", () => {
     expect(() =>
       parseArgs(["--impl", "a.png", "--board", "b.png", "--out", "c.png", "--diff", "1"]),

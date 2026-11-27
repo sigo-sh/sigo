@@ -14,9 +14,9 @@ token 和组件是 L1、L2 两层的唯一来源：值只在 `packages/design-to
 1. 先读 [`tokens.md`](../../../docs/design-system/tokens.md) 找现成的 token，按用途选名；确实缺才新增。名字 = 类前缀 + 用途：`surface-*` 承载面、`fg` / `fg-*` 文字与图标（画在某填充上写 `fg-on-<填充>`）、`line` / `line-*` 边线与焦点环、`fill-*` 控件底与遮罩，角色色族 `accent`、`status-*`、`danger`、`tile-n`。
 2. 改 `packages/design-tokens/src`：语义色在 `semantic.ts` 填满 6 档（web / ios / android × dark / light），某档确实没有就写 `absent(原因)`；前景 `fg*` 要声明承载面，对比度检查会逐档算。圆角、间距、字号、阴影在 `rules.ts`，动效在 `motion.ts`。
 3. `pnpm tokens:generate`：一次重写 `theme.css`、mobile `*.generated.*`、画板样式表 `docs/design/sigo-desk.css` / `sigo-ios.css`、`tokens.md`、`tokens.dtcg.json`。这些文件不手改。
-4. `pnpm tokens:check && pnpm vitest run --project design-tokens`。新 token 没人引用会报悬空：先接进壳、组件或画板；确需预留，在 `src/catalog.ts` 的 `RETAINED_TOKENS` 写原因。
+4. `pnpm tokens:check && pnpm vitest run --project design-tokens`。新 token 没人引用会报悬空：先接进壳、组件或画板；确需预留，在 `src/catalog.ts` 的 `RETAINED_TOKENS` 写原因。`tokens.test.ts` 钉了一批取自画板的值（如卡片方案 token 取 MainCards），改这些值时同步改期望值，并在提交说明里写新值的来源（画板或决策）。
 5. 画板样式表变了：画布里的画板还在用旧的 `/_blob/` 样式表，画板 PNG 会和新值不符。按 design-board「同步 token 样式表」把新样式表交给大佬上传；在那之前截的画板 PNG 不提交。
-6. 跑 Gallery 回归（见「Gallery 与截图基线」）。改值必然让引用它的组件截图变红；逐张看差异图，确认变化只出现在预期组件上，再更新基线。
+6. 跑 Gallery 回归（见「Gallery 与截图基线」）。改值必然让引用它的组件截图变红；逐张看差异图，确认变化只出现在预期组件上，再更新基线。 只被壳或画板引用、组件库没用到的 token，Gallery 不会变，它的视觉验证落在 `design-review` 的对照上。
 
 完成标准：`pnpm tokens:check` 绿；Gallery 里变化的页面与这次改的 token 的引用方一一对得上，基线已更新；画板样式表变了时，报告写明「待大佬上传样式表」。
 
@@ -44,7 +44,7 @@ Gallery 只渲染固定 fixture，不连 core、不连网；截图回归只截 G
   pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/tests/gallery.spec.ts
   ```
 
-  失败时差异图在 `tooling/tests/test-results/` 下（`*-diff.png`、`*-actual.png`、`*-expected.png`），逐张看。
+  失败时差异图在仓库根的 `test-results/` 下（`*-diff.png`、`*-actual.png`、`*-expected.png`），逐张看。
 
 - 更新基线：只在变化都是预期的时候，加 `--update-snapshots` 重跑，提交 `tooling/tests/gallery.spec.ts-snapshots/*-web-darwin.png`。基线只在 macOS 生成，其他平台只跑 axe。
 - axe 存量在 `tooling/tests/gallery-known-violations.ts`，每条限定页、规则、主题、节点上限。修好一条就删掉或调低上限；新增条目只用于确属 token 或组件存量、且本次不修的问题，并写原因。

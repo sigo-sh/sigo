@@ -4,9 +4,10 @@
 //
 //   node .agents/skills/design-review/side-by-side.mjs \
 //     --impl <实现.png | http(s)://…> --board <画板.png> --out <对照.png> \
-//     [--size 1440x900] [--dpr 2] [--theme dark|light] [--title 说明]
+//     [--size 1440x900] [--selector <css>] [--dpr 2] [--theme dark|light] [--title 说明]
 //
 // --impl 给 URL 时先用 Playwright 按 --size、--dpr、--theme 截一张，存成 <out 去扩展名>.impl.png；
+// 带 --selector 时只截匹配的第一个元素（组件级对照，如 Gallery 页里的一张卡片），视口默认 1024x768。
 // 页面要登录的（真实工作台）先按 web / desktop / mobile skill 自己截图，再把 PNG 传给 --impl。
 // 画板 PNG 不存在时（画布还没截，pending）右侧画占位，照样出图，报告里写明。
 import { existsSync, readFileSync } from "node:fs";
@@ -15,12 +16,18 @@ import { argv, exit, stderr, stdout } from "node:process";
 import { pathToFileURL } from "node:url";
 
 const USAGE =
-  "用法：side-by-side.mjs --impl <png|url> --board <png> --out <png> [--size WxH] [--dpr 2] [--theme dark|light] [--title 文字]";
+  "用法：side-by-side.mjs --impl <png|url> --board <png> --out <png> [--size WxH] [--selector css] [--dpr 2] [--theme dark|light] [--title 文字]";
 
 /** 解析参数；出错时抛 Error，信息直接给人看。 */
 export function parseArgs(args) {
-  const options = { dpr: 2, theme: "dark", size: undefined, title: undefined };
-  const known = new Set(["impl", "board", "out", "size", "dpr", "theme", "title"]);
+  const options = {
+    dpr: "2",
+    theme: "dark",
+    size: undefined,
+    selector: undefined,
+    title: undefined,
+  };
+  const known = new Set(["impl", "board", "out", "size", "selector", "dpr", "theme", "title"]);
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index] ?? "";
     const value = args[index + 1];
@@ -34,7 +41,7 @@ export function parseArgs(args) {
     if (options[required] === undefined) throw new Error(`缺少 --${required}。${USAGE}`);
   }
   if (!options.out.endsWith(".png")) throw new Error("--out 必须是 .png 文件");
-  options.dpr = Number(options.dpr);
+  options.dpr = Number(options.dpr); // 命令行取值是字符串，统一转成数字
   if (!(options.dpr > 0)) throw new Error("--dpr 必须是正数");
   if (options.theme !== "dark" && options.theme !== "light")
     throw new Error("--theme 只能是 dark 或 light");
@@ -44,8 +51,16 @@ export function parseArgs(args) {
     if (!match) throw new Error("--size 写成 宽x高，如 1440x900");
     options.size = { width: Number(match[1]), height: Number(match[2]) };
   }
+  if (options.selector !== undefined && !options.implIsUrl) {
+    throw new Error("--selector 只在 --impl 是 URL 时有效");
+  }
   if (options.implIsUrl && options.size === undefined) {
-    throw new Error("--impl 是 URL 时要给 --size（画板 canvas.json 的 w x h）");
+    if (options.selector === undefined) {
+      throw new Error(
+        "--impl 是 URL 时要给 --size（画板 canvas.json 的 w x h），组件级对照改给 --selector",
+      );
+    }
+    options.size = { width: 1024, height: 768 };
   }
   return options;
 }
@@ -65,7 +80,7 @@ export function comparisonHtml({ title, impl, board }) {
   const column = (label, image) =>
     image === undefined
       ? `<figure><figcaption><b>${label}</b> · <span class="warn">缺失（pending：画板 PNG 要在画布里截）</span></figcaption><div class="missing">无画板 PNG</div></figure>`
-      : `<figure><figcaption><b>${label}</b> · ${escapeHtml(image.name)} · <span class="size">…</span></figcaption><img src="${image.src}" alt="${label}"></figure>`;
+      : `<figure><figcaption><b>${label}</b> · ${escapeHtml(basename(image.name))} · <span class="size">…</span></figcaption><img src="${image.src}" alt="${label}"></figure>`;
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;padding:16px;background:#808080;font:13px/18px -apple-system,system-ui,sans-serif;color:#111}
 h1{margin:0 0 12px;font-size:14px}
@@ -73,7 +88,7 @@ h1{margin:0 0 12px;font-size:14px}
 figure{margin:0;background:#fff;padding:8px;border-radius:6px}
 figcaption{margin-bottom:8px}
 img{display:block;width:100%;height:auto;outline:1px solid #0003}
-.missing{display:grid;place-items:center;aspect-ratio:16/10;border:2px dashed #b00;color:#b00}
+.missing{display:grid;place-items:center;height:160px;border:2px dashed #b00;color:#b00}
 .warn{color:#b00}
 </style></head><body><h1>${escapeHtml(title)}</h1><div class="row">${column("实现", impl)}${column("画板", board)}</div>
 <script>
@@ -112,7 +127,8 @@ async function main() {
         colorScheme: options.theme,
       });
       await page.goto(options.impl, { waitUntil: "networkidle" });
-      await page.screenshot({ path: implPath, animations: "disabled" });
+      const target = options.selector === undefined ? page : page.locator(options.selector).first();
+      await target.screenshot({ path: implPath, animations: "disabled" });
       await page.close();
       stdout.write(`实现截图：${implPath}\n`);
     }
