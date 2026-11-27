@@ -13,6 +13,7 @@ import { composite, contrastRatio, type Rgba, withAlpha } from "./color.ts";
 import { CONTRAST_MIN, type Surface } from "./contrast.ts";
 import { isAbsent, isMode, MODES, type Mode, type Platform, platformOf } from "./modes.ts";
 import { type ColorTokenTable, tokenColor } from "./resolve.ts";
+import { elevationLevel } from "./rules.ts";
 
 export type TokenCheck =
   | "mode-slots"
@@ -170,6 +171,8 @@ export interface BoardReferences {
   readonly local: readonly string[];
   /** 既不是 token 也没在画板定义的变量。 */
   readonly missing: readonly string[];
+  /** 画板本地重新定义的 token 同名变量（`--fg: #fff`），会盖掉生成样式表的值。 */
+  readonly redefined: readonly string[];
 }
 
 export function classifyBoardReferences(
@@ -185,6 +188,7 @@ export function classifyBoardReferences(
     tokens: refs.filter(isToken),
     local: refs.filter((ref) => !isToken(ref) && defined.has(ref)),
     missing: refs.filter((ref) => !isToken(ref) && !defined.has(ref)),
+    redefined: [...defined].filter((name) => names.has(name)).sort(),
   };
 }
 
@@ -195,7 +199,7 @@ export function checkBoardReferences(
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
   const issues: TokenIssue[] = [];
   for (const board of boards) {
-    const { tokens, missing } = classifyBoardReferences(board, entries);
+    const { tokens, missing, redefined } = classifyBoardReferences(board, entries);
     for (const ref of missing) {
       issues.push(
         issue(
@@ -207,10 +211,9 @@ export function checkBoardReferences(
     }
     const platform = boardPlatform(board.content);
     if (!platform) continue;
-    const defined = new Set([...board.content.matchAll(LOCAL_DEF)].map((match) => match[1] ?? ""));
     for (const ref of tokens) {
       const entry = byName.get(ref);
-      if (!entry || defined.has(ref)) continue;
+      if (!entry || redefined.includes(ref)) continue;
       for (const mode of MODES.filter((candidate) => platformOf(candidate) === platform)) {
         const value = entry.values[mode];
         if (isAbsent(value)) {
@@ -246,7 +249,7 @@ function escape(text: string): string {
  * 裸英文单词（`line`、`accent`）不算引用。
  */
 function referencePatterns(entry: TokenEntry): { readonly any: RegExp; readonly mobile: RegExp } {
-  const short = entry.kind === "shadow" ? entry.name.slice("elevation-".length) : entry.name;
+  const short = entry.kind === "shadow" ? elevationLevel(entry.name) : entry.name;
   const name = escape(entry.name);
   const forms = [
     `(?<![\\w-])(?:--(?:color-)?|[a-z][\\w]*(?:-[\\w]+)*-)${name}(?![\\w-])`,

@@ -6,7 +6,7 @@
  * iOS / iPad 画板取 ios 档。absent 的槽不产出。
  */
 import { resolveTokenValue, type Mode } from "./modes.ts";
-import { ELEVATION } from "./rules.ts";
+import { ELEVATION, elevationTokenName } from "./rules.ts";
 import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
 
 export interface BoardStylesheet {
@@ -36,7 +36,7 @@ function declarations(mode: Mode): string[] {
   );
   const shadows = Object.entries(ELEVATION).flatMap(([name, values]) => {
     const value = resolveTokenValue(values[mode]);
-    return value === undefined ? [] : [`  --elevation-${name}: ${value};`];
+    return value === undefined ? [] : [`  --${elevationTokenName(name)}: ${value};`];
   });
   return [...colors, ...shadows];
 }

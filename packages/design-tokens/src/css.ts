@@ -9,6 +9,7 @@ import { resolveTokenValue, type Mode } from "./modes.ts";
 import { MOTION_DURATION, MOTION_EASING } from "./motion.ts";
 import {
   ELEVATION,
+  elevationTokenName,
   WEB_DENSITY,
   WEB_LAYOUT,
   WEB_TYPE_RAMP,
@@ -34,7 +35,7 @@ function colorDeclarations(mode: Mode): string[] {
 function literalDeclarations(mode: Mode): string[] {
   return Object.entries(ELEVATION).flatMap(([name, values]) => {
     const value = resolveTokenValue(values[mode]);
-    return value === undefined ? [] : [`  --elevation-${name}: ${value};`];
+    return value === undefined ? [] : [`  --${elevationTokenName(name)}: ${value};`];
   });
 }
 
@@ -50,7 +51,7 @@ function themeBridge(): string[] {
     resolveTokenValue(values["web-dark"]) === undefined &&
     resolveTokenValue(values["web-light"]) === undefined
       ? []
-      : [`  --shadow-${name}: var(--elevation-${name});`],
+      : [`  --shadow-${name}: var(--${elevationTokenName(name)});`],
   );
 
   const easings = Object.entries(MOTION_EASING).map(

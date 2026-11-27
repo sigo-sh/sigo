@@ -3,7 +3,7 @@
  * `tokens:check` 的各项检查、token 参考 Markdown 与 DTCG JSON 都从这里枚举。
  */
 import type { ModeValues } from "./modes.ts";
-import { ELEVATION, ELEVATION_USAGE } from "./rules.ts";
+import { ELEVATION, ELEVATION_USAGE, elevationTokenName } from "./rules.ts";
 import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
 
 export type TokenKind = "color" | "shadow";
@@ -75,7 +75,7 @@ export function tokenCatalog(
 ): readonly TokenEntry[] {
   const shadowEntries = (Object.keys(ELEVATION) as Array<keyof typeof ELEVATION>).map(
     (name): TokenEntry => ({
-      name: `elevation-${name}`,
+      name: elevationTokenName(name),
       kind: "shadow",
       usage: ELEVATION_USAGE[name],
       avoid: ELEVATION_AVOID[name],

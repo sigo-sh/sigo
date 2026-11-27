@@ -168,6 +168,7 @@ test("画板引用：画板本地定义的变量和拼接前缀不算缺失，�
     tokens: ["fg", "tile-"],
     local: ["fill-grabber"],
     missing: [],
+    redefined: [],
   });
 });
 

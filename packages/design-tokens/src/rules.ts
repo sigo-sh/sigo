@@ -509,6 +509,20 @@ export const Z_INDEX_USAGE: Readonly<Record<keyof typeof Z_INDEX, string>> = {
   tooltip: "Tooltips, above overlays. Toasts are outside this scale.",
 } as const satisfies Readonly<Record<keyof typeof Z_INDEX, string>>;
 
+const ELEVATION_PREFIX = "elevation-";
+
+/** 阴影档的 CSS token 名：`lift` → `elevation-lift`。 */
+export function elevationTokenName(level: string): string {
+  return `${ELEVATION_PREFIX}${level}`;
+}
+
+/** CSS token 名里的阴影档：`elevation-lift` → `lift`。 */
+export function elevationLevel(tokenName: string): string {
+  return tokenName.startsWith(ELEVATION_PREFIX)
+    ? tokenName.slice(ELEVATION_PREFIX.length)
+    : tokenName;
+}
+
 /**
  * 抬升阴影（按 mode）。web 生成 `--elevation-*`，经 `@theme inline` 桥成 `shadow-*`；
  * mobile 是 RN `boxShadow` 串。dark 的层级主要靠 elevated 面色，阴影只收边。

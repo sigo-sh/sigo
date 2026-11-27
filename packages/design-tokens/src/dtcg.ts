@@ -10,6 +10,7 @@ import { type TokenEntry, tokenCatalog } from "./catalog.ts";
 import { parseColor, type Rgba } from "./color.ts";
 import { isAbsent, MODES, type Mode } from "./modes.ts";
 import { tokenColor } from "./resolve.ts";
+import { elevationLevel } from "./rules.ts";
 
 export const DTCG_EXTENSION = "dev.sigo";
 
@@ -125,7 +126,7 @@ function modeGroup(entries: readonly TokenEntry[], mode: Mode): Record<string, u
     if (entry.kind === "color") {
       color[entry.name] = { $value: colorValue(entry, mode), $description: entry.usage };
     } else {
-      elevation[entry.name.slice("elevation-".length)] = {
+      elevation[elevationLevel(entry.name)] = {
         $value: dtcgShadow(raw),
         $description: entry.usage,
       };
