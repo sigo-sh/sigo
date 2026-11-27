@@ -3,7 +3,7 @@
 # iOS · 对话视图（IOSChat）
 
 - 源码：[IOSChat.dc.html](../IOSChat.dc.html)
-- 源码哈希：`sha256:8a0743061d67815c`
+- 源码哈希：`sha256:090b4f9c4a1f5783`
 - 页面标题：Sigo iOS 对话视图
 - 分组：iOS
 - 预览尺寸：390 × 844

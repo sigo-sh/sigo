@@ -3,7 +3,7 @@
 # 组件 · RequestCard 请求卡片（RequestCard）
 
 - 源码：[RequestCard.dc.html](../RequestCard.dc.html)
-- 源码哈希：`sha256:c32e1e437c2b8922`
+- 源码哈希：`sha256:8d893949024b5092`
 - 页面标题：组件 · 请求卡片
 - 分组：共享组件
 - 预览尺寸：560 × 200

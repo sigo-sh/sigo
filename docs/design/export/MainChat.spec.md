@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 对话视图（MainChat）
 
 - 源码：[MainChat.dc.html](../MainChat.dc.html)
-- 源码哈希：`sha256:4f3a2fde3cc273f0`
+- 源码哈希：`sha256:d76fb5c63db71f03`
 - 页面标题：Sigo 工作台 · 对话视图
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

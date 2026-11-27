@@ -3,7 +3,7 @@
 # Web · 我的电脑（WebEnvironments）
 
 - 源码：[WebEnvironments.dc.html](../WebEnvironments.dc.html)
-- 源码哈希：`sha256:861855923eeb0e14`
+- 源码哈希：`sha256:2da95882e45f8817`
 - 页面标题：Sigo 环境目录
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

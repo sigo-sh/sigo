@@ -3,7 +3,7 @@
 # Desktop · 首次启动（DeskCoreMissing）
 
 - 源码：[DeskCoreMissing.dc.html](../DeskCoreMissing.dc.html)
-- 源码哈希：`sha256:c25f81d15b4e5dd8`
+- 源码哈希：`sha256:4f90f167b8f3e42d`
 - 页面标题：Sigo 桌面首次启动
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

@@ -41,8 +41,8 @@ description: 出新画板或改 `docs/design/*.dc.html` 画板时使用：画板
 画布是大佬账号下的 claude.ai artifact（地址在设计稿 README），只有登录了大佬账号的内置浏览器能打开。改动发布到画布后才能渲染和截图。
 
 - 发布会改大佬的画布，需要大佬先把会话切到允许发布的权限模式；agent 不自己切，也不替大佬批准权限提示。没切时停在这里请大佬切，或把这张画板的 PNG 记为 pending 交付。
-- 做法（尚未实跑，首次实跑时确认并改写本节）：先用 Artifact 工具 `read` 画布，看它的文件清单里画板的路径；再以画布 `url` 发布改过的 `.dc.html`（`files` 映射到原路径）。
-- **同步 token 样式表**：`pnpm tokens:generate` 改了 `sigo-desk.css` / `sigo-ios.css` 时，把新文件上传到画布资源（首次实跑确认是 Artifact `asset: true` 上传还是画布内手动上传），用拿到的新地址替换所有画板 `<head>` 里的旧 `/_blob/…`，仓库里的 `.dc.html` 同步改；再更新 `docs/design/canvas-stylesheets.json`：该样式表的 `uploaded` 写上传那份文件的哈希（`pnpm design:check --verbose` 的 `canvas-stylesheets` 提示里的「当前」值），`blob` 写新地址；最后 `pnpm design:generate`。记录没跟上时 `design:check` 一直报 pending。当前画布里的样式表仍是 SIGO-130 改名前的版本，改名后的画板在画布里颜色不对，所以第一次实跑必须先做这一步。
+- 做法（2026-11-27 实跑）：先用 Artifact 工具 `read` 画布（`paths` 读要改的 `project/<Board>.dc.html`，保存在 scratchpad 的画布文件夹）；把仓库版拷进该文件夹的 `project/`，再以画布 `url`、`root` = 该文件夹、`file_path` = 其中一张的绝对路径、`files` = 其余 `project/<Board>.dc.html` 发布。删画板：`files` 里该路径写 `null`，并从 `project/canvas.json` 的 `boards` 和 `order` 去掉后一起发。
+- **同步 token 样式表**：`pnpm tokens:generate` 改了 `sigo-desk.css` / `sigo-ios.css` 时，用 Artifact 工具以画布 `url` 加 `asset: true`、`file_paths` 上传两份样式表（仓库内路径，一次调用），拿回 `/_blob/…` 地址，用拿到的新地址替换所有画板 `<head>` 里的旧 `/_blob/…`，仓库里的 `.dc.html` 同步改；再更新 `docs/design/canvas-stylesheets.json`：该样式表的 `uploaded` 写上传那份文件的哈希（`pnpm design:check --verbose` 的 `canvas-stylesheets` 提示里的「当前」值），`blob` 写新地址；最后 `pnpm design:generate`。记录没跟上时 `design:check` 一直报 pending。画布上的画板若与仓库不同，先比对：和仓库某个历史提交一字不差就是没人手改，可直接用仓库版覆盖；否则先把画布改动同步回仓库。
 
 完成标准：内置浏览器打开画布，这张画板按新源码渲染，深浅主题都对。
 

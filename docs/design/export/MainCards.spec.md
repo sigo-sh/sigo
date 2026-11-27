@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 卡片（深色）（MainCards）
 
 - 源码：[MainCards.dc.html](../MainCards.dc.html)
-- 源码哈希：`sha256:076f1174a320d061`
+- 源码哈希：`sha256:a2fa0e9a01d9bfb2`
 - 页面标题：Sigo 工作台 · 卡片
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
