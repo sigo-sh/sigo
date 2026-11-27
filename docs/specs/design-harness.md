@@ -63,6 +63,7 @@ agent 入口只有 `docs/design/README.md`，它只做导航，正文全部来�
 - 画板的 `data-props` 就是状态矩阵，每组取值对应 manifest 里的一个状态和一个 fixture。
 - 导出两样产物并提交：每组状态一张 PNG；一份 `<Board>.spec.md`，含结构树、全部文案、状态表、用到的组件和 token。`spec.md` 由 Node 脚本解析 `.dc.html` 源码生成；PNG 由内置浏览器打开画布、按状态逐个截图生成，流程写进 `design-board` skill。
 - 画布外不能渲染这一点不改：PNG 和 `spec.md` 就是给仓库和 agent 的可读形态。
+- 导出物同步检查分两档（SIGO-135）：`spec.md` 能离线重新生成，过期或手改报 error；PNG 只能在画布里截，缺失或过期报 warning（pending），`pnpm design:check --strict` 才算失败。画板字面色值的存量记在 `docs/design/literal-colors.baseline.json`，只许变少。目录、命名和截图步骤见 `docs/design/export/README.md`。
 
 **L4 对应**
 
