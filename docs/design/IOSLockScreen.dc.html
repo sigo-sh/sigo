@@ -12,39 +12,39 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
 body{margin:0}
-.lk{--glass:rgba(30,30,34,.55);--glass-highlight:rgba(255,255,255,.1);--glass-edge:rgba(255,255,255,.14);--foreground:#FFF;--muted-foreground:rgba(255,255,255,.72);--text-3:rgba(255,255,255,.55);--key:rgba(255,255,255,.16);--accent:#8B93FF;--status-attention:#FFB340;--status-active:#64B5FF;--status-done:#4CD964;--terminal-background:rgba(0,0,0,.35)}
+.lk{--surface-glass:rgba(30,30,34,.55);--line-glass-highlight:rgba(255,255,255,.1);--line-glass:rgba(255,255,255,.14);--fg:#FFF;--fg-muted:rgba(255,255,255,.72);--fg-subtle:rgba(255,255,255,.55);--fill-key:rgba(255,255,255,.16);--accent:#8B93FF;--status-attention:#FFB340;--status-active:#64B5FF;--status-done:#4CD964;--surface-terminal:rgba(0,0,0,.35)}
 </style>
 </helmet>
-<div class="lk" style="position: relative; width: 390px; height: 844px; overflow: hidden; color: var(--foreground); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; background: radial-gradient(120% 70% at 20% 10%, #3B3F7A 0%, transparent 60%), radial-gradient(90% 60% at 90% 80%, #1F5C5A 0%, transparent 60%), #101118">
+<div class="lk" style="position: relative; width: 390px; height: 844px; overflow: hidden; color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; background: radial-gradient(120% 70% at 20% 10%, #3B3F7A 0%, transparent 60%), radial-gradient(90% 60% at 90% 80%, #1F5C5A 0%, transparent 60%), #101118">
 
   <div style="padding-top: 70px; text-align: center">
-    <div style="font-size: 17px; font-weight: 600; color: var(--muted-foreground)">11月24日 星期二</div>
+    <div style="font-size: 17px; font-weight: 600; color: var(--fg-muted)">11月24日 星期二</div>
     <div style="font-size: 88px; line-height: 96px; font-weight: 600; letter-spacing: -0.02em">9:41</div>
   </div>
 
-  <section aria-label="实时活动：Sigo" style="margin: 18px 12px 0; padding: 14px 16px; border-radius: 24px; background: var(--glass); backdrop-filter: blur(30px) saturate(160%); border: 0.5px solid var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-highlight); display: flex; flex-direction: column; gap: 12px">
+  <section aria-label="实时活动：Sigo" style="margin: 18px 12px 0; padding: 14px 16px; border-radius: 24px; background: var(--surface-glass); backdrop-filter: blur(30px) saturate(160%); border: 0.5px solid var(--line-glass); box-shadow: inset 0 1px 0 var(--line-glass-highlight); display: flex; flex-direction: column; gap: 12px">
     <div style="display: flex; align-items: center; gap: 8px">
       <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="18" height="18" rx="5" fill="#fff"></rect><path d="M5 11h2.5l1.5-4 2 7 1.5-3H15" fill="none" stroke="#101118" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-      <span style="flex: 1; font-size: 13px; font-weight: 600; color: var(--muted-foreground)">Sigo · 2 台电脑</span>
-      <span style="font-size: 13px; color: var(--text-3)">实时</span>
+      <span style="flex: 1; font-size: 13px; font-weight: 600; color: var(--fg-muted)">Sigo · 2 台电脑</span>
+      <span style="font-size: 13px; color: var(--fg-subtle)">实时</span>
     </div>
     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px">
       <span style="display: flex; flex-direction: column; gap: 2px">
         <span style="font-size: 28px; line-height: 32px; font-weight: 700; color: var(--status-attention)">2</span>
-        <span style="font-size: 13px; color: var(--muted-foreground)">等你处理</span>
+        <span style="font-size: 13px; color: var(--fg-muted)">等你处理</span>
       </span>
       <span style="display: flex; flex-direction: column; gap: 2px">
         <span style="font-size: 28px; line-height: 32px; font-weight: 700; color: var(--status-active)">3</span>
-        <span style="font-size: 13px; color: var(--muted-foreground)">进行中</span>
+        <span style="font-size: 13px; color: var(--fg-muted)">进行中</span>
       </span>
       <span style="display: flex; flex-direction: column; gap: 2px">
         <span style="font-size: 28px; line-height: 32px; font-weight: 700; color: var(--status-done)">4</span>
-        <span style="font-size: 13px; color: var(--muted-foreground)">今天完成</span>
+        <span style="font-size: 13px; color: var(--fg-muted)">今天完成</span>
       </span>
     </div>
   </section>
 
-  <section aria-label="通知：SIGO-13 收尾在等你" style="margin: 10px 12px 0; padding: 14px 14px 12px; border-radius: 24px; background: var(--glass); backdrop-filter: blur(30px) saturate(160%); border: 0.5px solid var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-highlight); display: flex; flex-direction: column; gap: 10px">
+  <section aria-label="通知：SIGO-13 收尾在等你" style="margin: 10px 12px 0; padding: 14px 14px 12px; border-radius: 24px; background: var(--surface-glass); backdrop-filter: blur(30px) saturate(160%); border: 0.5px solid var(--line-glass); box-shadow: inset 0 1px 0 var(--line-glass-highlight); display: flex; flex-direction: column; gap: 10px">
     <div style="display: flex; align-items: center; gap: 10px">
       <span style="width: 38px; height: 38px; flex: none; border-radius: 10px; background: #fff; display: grid; place-items: center">
         <svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 11h2.5l1.5-4 2 7 1.5-3H15" fill="none" stroke="#101118" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
@@ -52,33 +52,33 @@ body{margin:0}
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <span style="display: flex; gap: 6px; align-items: baseline">
           <span style="flex: 1; font-size: 15px; font-weight: 600">SIGO-13 收尾 在等你</span>
-          <span style="font-size: 13px; color: var(--text-3)">4 分钟前</span>
+          <span style="font-size: 13px; color: var(--fg-subtle)">4 分钟前</span>
         </span>
-        <span style="font-size: 13px; color: var(--muted-foreground)">sigo · MacBook Pro</span>
+        <span style="font-size: 13px; color: var(--fg-muted)">sigo · MacBook Pro</span>
       </span>
     </div>
-    <pre style="margin: 0; padding: 8px 10px; border-radius: 12px; background: var(--terminal-background); font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 16px; color: var(--foreground); white-space: pre-wrap"><span style="color: var(--status-attention)">?</span> 把它们记为「未验证项」并推进 done 吗？
+    <pre style="margin: 0; padding: 8px 10px; border-radius: 12px; background: var(--surface-terminal); font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 16px; color: var(--fg); white-space: pre-wrap"><span style="color: var(--status-attention)">?</span> 把它们记为「未验证项」并推进 done 吗？
   ❯ 1  记为未验证，推进 done
     2  先等我在 Android 上测完
     3  其他回复…</pre>
     <div role="group" aria-label="通知操作" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px">
-      <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--key); color: var(--foreground); font-family: 'JetBrains Mono', monospace; font-size: 15px">1</button>
-      <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--key); color: var(--foreground); font-family: 'JetBrains Mono', monospace; font-size: 15px">2</button>
-      <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--key); color: var(--foreground); font-family: 'JetBrains Mono', monospace; font-size: 15px">⏎</button>
-      <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--key); color: var(--foreground); font: inherit; font-size: 14px; font-weight: 600">回复…</button>
+      <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 15px">1</button>
+      <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 15px">2</button>
+      <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 15px">⏎</button>
+      <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600">回复…</button>
     </div>
-    <span style="font-size: 12px; line-height: 16px; color: var(--text-3)">按键需要 Face ID 解锁后才会送达。</span>
+    <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle)">按键需要 Face ID 解锁后才会送达。</span>
   </section>
 
-  <section aria-label="通知：审查 MR 769 完成" style="margin: 10px 20px 0; padding: 12px 14px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(30px); border: 0.5px solid var(--glass-edge); display: flex; align-items: center; gap: 10px; opacity: .9">
+  <section aria-label="通知：审查 MR 769 完成" style="margin: 10px 20px 0; padding: 12px 14px; border-radius: 22px; background: var(--surface-glass); backdrop-filter: blur(30px); border: 0.5px solid var(--line-glass); display: flex; align-items: center; gap: 10px; opacity: .9">
     <span style="width: 8px; height: 8px; flex: none; border-radius: 999px; background: var(--status-done)"></span>
     <span style="flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">审查 MR 769 完成 · 3 条建议</span>
-    <span style="font-size: 12px; color: var(--text-3)">12 分钟前</span>
+    <span style="font-size: 12px; color: var(--fg-subtle)">12 分钟前</span>
   </section>
 
   <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 40px; display: flex; justify-content: space-between; padding: 0 46px">
-    <span style="width: 50px; height: 50px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(20px)"></span>
-    <span style="width: 50px; height: 50px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(20px)"></span>
+    <span style="width: 50px; height: 50px; border-radius: 999px; background: var(--surface-glass); backdrop-filter: blur(20px)"></span>
+    <span style="width: 50px; height: 50px; border-radius: 999px; background: var(--surface-glass); backdrop-filter: blur(20px)"></span>
   </div>
 </div>
 </x-dc>

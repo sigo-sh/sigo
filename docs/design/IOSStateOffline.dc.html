@@ -13,68 +13,68 @@
 <style>
 body{margin:0}
 a{color:var(--accent)}a:hover{opacity:.8}
-.t-dark{--background:#000;--card:#1C1C1E;--foreground:#FFF;--muted-foreground:rgba(235,235,245,.62);--text-3:rgba(235,235,245,.48);--hair:rgba(84,84,88,.55);--glass:rgba(38,38,42,.62);--glass-edge:rgba(255,255,255,.16);--glass-highlight:rgba(255,255,255,.08);--key:rgba(255,255,255,.1);--accent:#8B93FF;--status-attention:#FF9F0A;--status-active:#0A84FF;--status-done:#30D158;--off:rgba(235,235,245,.3);--tile-1:rgba(48,209,88,.18);--tile-1-foreground:#7EE29A;--tile-4:rgba(255,159,10,.18);--tile-4-foreground:#FFC66B}
-.t-light{--background:#FFFFFF;--card:#F2F2F7;--foreground:#000;--muted-foreground:rgba(60,60,67,.72);--text-3:rgba(60,60,67,.62);--hair:rgba(60,60,67,.22);--glass:rgba(250,250,252,.72);--glass-edge:rgba(0,0,0,.08);--glass-highlight:rgba(255,255,255,.9);--key:rgba(0,0,0,.06);--accent:#4F57D9;--status-attention:#C2410C;--status-active:#007AFF;--status-done:#248A3D;--off:rgba(60,60,67,.3);--tile-1:rgba(36,138,61,.12);--tile-1-foreground:#1B6B2F;--tile-4:rgba(194,65,12,.12);--tile-4-foreground:#9A3412}
+.t-dark{--surface-canvas:#000;--surface-card:#1C1C1E;--fg:#FFF;--fg-muted:rgba(235,235,245,.62);--fg-subtle:rgba(235,235,245,.48);--line-hair:rgba(84,84,88,.55);--surface-glass:rgba(38,38,42,.62);--line-glass:rgba(255,255,255,.16);--line-glass-highlight:rgba(255,255,255,.08);--fill-key:rgba(255,255,255,.1);--accent:#8B93FF;--status-attention:#FF9F0A;--status-active:#0A84FF;--status-done:#30D158;--fg-offline:rgba(235,235,245,.3);--tile-1:rgba(48,209,88,.18);--fg-on-tile-1:#7EE29A;--tile-4:rgba(255,159,10,.18);--fg-on-tile-4:#FFC66B}
+.t-light{--surface-canvas:#FFFFFF;--surface-card:#F2F2F7;--fg:#000;--fg-muted:rgba(60,60,67,.72);--fg-subtle:rgba(60,60,67,.62);--line-hair:rgba(60,60,67,.22);--surface-glass:rgba(250,250,252,.72);--line-glass:rgba(0,0,0,.08);--line-glass-highlight:rgba(255,255,255,.9);--fill-key:rgba(0,0,0,.06);--accent:#4F57D9;--status-attention:#C2410C;--status-active:#007AFF;--status-done:#248A3D;--fg-offline:rgba(60,60,67,.3);--tile-1:rgba(36,138,61,.12);--fg-on-tile-1:#1B6B2F;--tile-4:rgba(194,65,12,.12);--fg-on-tile-4:#9A3412}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--surface-canvas); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
   <div style="height: 106px"></div>
   <h1 style="margin: 0; padding: 6px 20px 10px; font-size: 34px; line-height: 41px; font-weight: 700">Inbox</h1>
 
-  <div role="status" style="margin: 0 16px; padding: 14px 16px; border-radius: 22px; background: var(--card); display: flex; gap: 12px; align-items: flex-start">
-    <span style="width: 10px; height: 10px; margin-top: 5px; flex: none; border-radius: 999px; border: 2px solid var(--off); box-sizing: border-box"></span>
+  <div role="status" style="margin: 0 16px; padding: 14px 16px; border-radius: 22px; background: var(--surface-card); display: flex; gap: 12px; align-items: flex-start">
+    <span style="width: 10px; height: 10px; margin-top: 5px; flex: none; border-radius: 999px; border: 2px solid var(--fg-offline); box-sizing: border-box"></span>
     <span style="flex: 1; display: flex; flex-direction: column; gap: 3px">
       <span style="font-size: 15px; font-weight: 600">vps-tokyo 连不上</span>
-      <span style="font-size: 13px; line-height: 18px; color: var(--muted-foreground)">3 分钟前失联。那台机器上的 agent 照常运行，恢复后这里自动更新。</span>
+      <span style="font-size: 13px; line-height: 18px; color: var(--fg-muted)">3 分钟前失联。那台机器上的 agent 照常运行，恢复后这里自动更新。</span>
     </span>
-    <button type="button" style="height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--key); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600">重试</button>
+    <button type="button" style="height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--fill-key); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600">重试</button>
   </div>
 
   <section style="display: flex; flex-direction: column; padding-top: 8px">
     <div style="padding: 14px 20px 4px; display: flex; align-items: baseline; gap: 6px">
       <span style="font-size: 15px; font-weight: 600">等你处理</span>
-      <span style="font-size: 15px; color: var(--text-3)">1</span>
+      <span style="font-size: 15px; color: var(--fg-subtle)">1</span>
     </div>
-    <a href="IOSTerminal.dc.html" style="display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--foreground)">
-      <span style="padding-top: 12px"><span style="width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: var(--tile-1); color: var(--tile-1-foreground)">H</span></span>
-      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 10px 16px 10px 0; border-bottom: 0.5px solid var(--hair)">
+    <a href="IOSTerminal.dc.html" style="display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--fg)">
+      <span style="padding-top: 12px"><span style="width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: var(--tile-1); color: var(--fg-on-tile-1)">H</span></span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 10px 16px 10px 0; border-bottom: 0.5px solid var(--line-hair)">
         <span style="display: flex; align-items: center; gap: 6px">
           <span style="flex: 1; font-size: 17px; line-height: 22px; font-weight: 600">SIGO-13 收尾</span>
           <span style="width: 8px; height: 8px; border-radius: 999px; background: var(--status-attention)"></span>
-          <span style="font-size: 15px; color: var(--text-3)">4m</span>
+          <span style="font-size: 15px; color: var(--fg-subtle)">4m</span>
         </span>
         <span style="font-size: 15px; line-height: 20px">把 Android 只读、接管、输入记为未验证项，并推进 done 吗？</span>
-        <span style="font-size: 13px; line-height: 18px; color: var(--text-3)">sigo · sigo-13 · MacBook Pro</span>
+        <span style="font-size: 13px; line-height: 18px; color: var(--fg-subtle)">sigo · sigo-13 · MacBook Pro</span>
       </span>
     </a>
   </section>
 
   <section style="display: flex; flex-direction: column">
     <div style="padding: 18px 20px 4px; display: flex; align-items: baseline; gap: 6px">
-      <span style="font-size: 15px; font-weight: 600; color: var(--muted-foreground)">vps-tokyo · 失联前的状态</span>
+      <span style="font-size: 15px; font-weight: 600; color: var(--fg-muted)">vps-tokyo · 失联前的状态</span>
     </div>
     <sc-for list="{{offline}}" as="a" hint-placeholder-count="2">
-      <a href="#" style="display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--muted-foreground)">
-        <span style="padding-top: 12px; opacity: .55"><span style="width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: var(--tile-4); color: var(--tile-4-foreground)">S</span></span>
-        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 10px 16px 10px 0; border-bottom: 0.5px solid var(--hair)">
+      <a href="#" style="display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--fg-muted)">
+        <span style="padding-top: 12px; opacity: .55"><span style="width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: var(--tile-4); color: var(--fg-on-tile-4)">S</span></span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 10px 16px 10px 0; border-bottom: 0.5px solid var(--line-hair)">
           <span style="display: flex; align-items: center; gap: 6px">
             <span style="flex: 1; font-size: 17px; line-height: 22px; font-weight: 600">{{a.title}}</span>
-            <span style="font-size: 15px; color: var(--text-3)">{{a.time}}</span>
+            <span style="font-size: 15px; color: var(--fg-subtle)">{{a.time}}</span>
           </span>
-          <span style="font-size: 13px; line-height: 18px; color: var(--text-3)">{{a.meta}}</span>
+          <span style="font-size: 13px; line-height: 18px; color: var(--fg-subtle)">{{a.meta}}</span>
         </span>
       </a>
     </sc-for>
-    <p style="margin: 10px 20px 0 68px; font-size: 13px; line-height: 18px; color: var(--text-3)">点开能看到失联前的最后画面，恢复连接前不能输入。</p>
+    <p style="margin: 10px 20px 0 68px; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">点开能看到失联前的最后画面，恢复连接前不能输入。</p>
   </section>
 
   <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
-    <div style="height: 62px; display: flex; align-items: center; padding: 4px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 8px 30px rgba(0,0,0,.25); box-sizing: border-box">
-      <a href="#" aria-current="page" style="width: 104px; height: 54px; border-radius: 999px; background: var(--key); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--accent); font-size: 10px; font-weight: 600">
+    <div style="height: 62px; display: flex; align-items: center; padding: 4px; border-radius: 999px; border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight), 0 8px 30px rgba(0,0,0,.25); box-sizing: border-box">
+      <a href="#" aria-current="page" style="width: 104px; height: 54px; border-radius: 999px; background: var(--fill-key); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--accent); font-size: 10px; font-weight: 600">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"></path><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5"></path></svg>
         Inbox
       </a>
-      <a href="IOSSpaces.dc.html" style="width: 104px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--foreground); font-size: 10px; font-weight: 500">
+      <a href="IOSSpaces.dc.html" style="width: 104px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--fg); font-size: 10px; font-weight: 500">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M12 4.5v15M12 12h8.5"></path></svg>
         Spaces
       </a>

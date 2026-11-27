@@ -19,24 +19,24 @@ body{margin:0}
   <div aria-hidden="true" style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); pointer-events: none; isolation: isolate">
     <dc-import name="DeskShell" theme="{{theme}}" hint-size="100%,900px"></dc-import>
   </div>
-  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--scrim)"></div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
 
-  <div role="dialog" aria-label="命令面板" style="position: absolute; left: 50%; top: 110px; width: min(640px, calc(100% - 32px)); transform: translateX(-50%); border-radius: 12px; background: var(--card); box-shadow: var(--elevation-modal), 0 0 0 1px var(--hair); overflow: hidden">
-    <div style="height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--hair)">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--text-3)" stroke-width="1.5" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
+  <div role="dialog" aria-label="命令面板" style="position: absolute; left: 50%; top: 110px; width: min(640px, calc(100% - 32px)); transform: translateX(-50%); border-radius: 12px; background: var(--surface-card); box-shadow: var(--elevation-modal), 0 0 0 1px var(--line-hair); overflow: hidden">
+    <div style="height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line-hair)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.5" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
       <label for="cmd" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">搜索终端、Space 或命令</label>
-      <input id="cmd" type="text" value="herd" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 14px; line-height: 20px; outline: none">
-      <span style="height: 22px; display: flex; align-items: center; padding: 0 8px; border-radius: 999px; background: var(--seg-bg); color: var(--muted-foreground); font-size: 11px; flex: none">全部机器</span>
+      <input id="cmd" type="text" value="herd" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 14px; line-height: 20px; outline: none">
+      <span style="height: 22px; display: flex; align-items: center; padding: 0 8px; border-radius: 999px; background: var(--fill-segment); color: var(--fg-muted); font-size: 11px; flex: none">全部机器</span>
     </div>
     <div role="listbox" aria-label="结果" style="padding: 6px; display: flex; flex-direction: column">
       <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
-        <div style="padding: 8px 10px 4px; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--text-3)">{{g.label}}</div>
+        <div style="padding: 8px 10px 4px; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--fg-subtle)">{{g.label}}</div>
         <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="2">
           <div role="option" aria-selected="{{r.selected}}" style="{{r.rowStyle}}">
             <span style="{{r.leadStyle}}">{{r.lead}}</span>
             <span style="flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px">
               <span style="white-space: nowrap; font-weight: 500">{{r.pre}}<span style="color: var(--accent)">{{r.hit}}</span>{{r.post}}</span>
-              <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-3)">{{r.meta}}</span>
+              <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg-subtle)">{{r.meta}}</span>
             </span>
             <span style="{{r.dotStyle}}"></span>
             <kbd style="{{r.kbdStyle}}">{{r.kbd}}</kbd>
@@ -44,7 +44,7 @@ body{margin:0}
         </sc-for>
       </sc-for>
     </div>
-    <div style="height: 36px; display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--hair); font-size: 11px; color: var(--text-3)">
+    <div style="height: 36px; display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--line-hair); font-size: 11px; color: var(--fg-subtle)">
       <span>↑↓ 选择</span>
       <span>↵ 打开</span>
       <span>⌘↵ 在右侧窗格打开</span>
@@ -59,14 +59,14 @@ class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const dark = theme !== 'light';
-    const tile = (k, l) => ({ lead: l, leadStyle: 'width: 20px; height: 20px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '-foreground);' });
-    const icon = (g) => ({ lead: g, leadStyle: 'width: 20px; height: 20px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 13px; color: var(--muted-foreground); background: var(--seg-bg);' });
+    const tile = (k, l) => ({ lead: l, leadStyle: 'width: 20px; height: 20px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');' });
+    const icon = (g) => ({ lead: g, leadStyle: 'width: 20px; height: 20px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 13px; color: var(--fg-muted); background: var(--fill-segment);' });
     const dot = (c) => c ? 'width: 6px; height: 6px; flex: none; border-radius: 999px; background: ' + c + ';' : 'display: none;';
-    const kbdS = (k) => k ? 'font-family: Inter, sans-serif; font-size: 11px; line-height: 16px; color: var(--text-3); padding: 0 6px; border: 1px solid var(--hair); border-radius: 5px; flex: none;' : 'display: none;';
+    const kbdS = (k) => k ? 'font-family: Inter, sans-serif; font-size: 11px; line-height: 16px; color: var(--fg-subtle); padding: 0 6px; border: 1px solid var(--line-hair); border-radius: 5px; flex: none;' : 'display: none;';
     // 行高 row 36；行圆角与面板同心：12 − 6 = 6
     const row = (lead, pre, hit, post, meta, c, kbd, sel) => Object.assign({}, lead, {
       pre, hit, post, meta, kbd: kbd || '', kbdStyle: kbdS(kbd), dotStyle: dot(c), selected: sel ? 'true' : 'false',
-      rowStyle: 'height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 6px;' + (sel ? ' background: var(--selected);' : '')
+      rowStyle: 'height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 6px;' + (sel ? ' background: var(--fill-selected);' : '')
     });
     const groups = [
       { label: '终端', rows: [
@@ -85,7 +85,7 @@ class Component extends DCLogic {
     ];
     return {
       theme, themeClass: dark ? 'sd-dark' : 'sd-light', groups,
-      rootStyle: 'position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--ground); color: var(--foreground); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;'
+      rootStyle: 'position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;'
     };
   }
 }

@@ -19,65 +19,65 @@ body{margin:0}
   <div aria-hidden="true" style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); pointer-events: none; isolation: isolate">
     <dc-import name="DeskShell" theme="{{theme}}" hint-size="100%,900px"></dc-import>
   </div>
-  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--scrim)"></div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
 
-  <div role="dialog" aria-label="新建终端" style="position: absolute; left: 50%; top: 140px; width: min(560px, calc(100% - 32px)); transform: translateX(-50%); border-radius: 12px; background: var(--card); box-shadow: var(--elevation-modal), 0 0 0 1px var(--hair)">
+  <div role="dialog" aria-label="新建终端" style="position: absolute; left: 50%; top: 140px; width: min(560px, calc(100% - 32px)); transform: translateX(-50%); border-radius: 12px; background: var(--surface-card); box-shadow: var(--elevation-modal), 0 0 0 1px var(--line-hair)">
     <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 4px 20px">
       <h2 style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">新建终端</h2>
-      <button type="button" aria-label="关闭" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); display: grid; place-items: center">
+      <button type="button" aria-label="关闭" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle); display: grid; place-items: center">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
       </button>
     </div>
 
     <div style="padding: 12px 20px 20px; display: flex; flex-direction: column; gap: 18px">
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted-foreground)">在哪里</span>
-        <button type="button" style="height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-dim); color: var(--foreground); font: inherit; text-align: left">
-          <span style="font-size: 12px; color: var(--text-3)">MacBook Pro</span>
-          <span style="color: var(--text-3)">/</span>
-          <span style="width: 18px; height: 18px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-1); color: var(--tile-1-foreground)">H</span>
+        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">在哪里</span>
+        <button type="button" style="height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-card-dim); color: var(--fg); font: inherit; text-align: left">
+          <span style="font-size: 12px; color: var(--fg-subtle)">MacBook Pro</span>
+          <span style="color: var(--fg-subtle)">/</span>
+          <span style="width: 18px; height: 18px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-1); color: var(--fg-on-tile-1)">H</span>
           <span style="font-weight: 500">sigo</span>
-          <span style="color: var(--text-3)">/</span>
+          <span style="color: var(--fg-subtle)">/</span>
           <span style="font-weight: 500">sigo-13</span>
-          <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-3)">feat/sigo-13-component-library</span>
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--text-3)" stroke-width="1.6" aria-hidden="true" style="flex: none"><path d="M4 6l4 4 4-4"></path></svg>
+          <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg-subtle)">feat/sigo-13-component-library</span>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.6" aria-hidden="true" style="flex: none"><path d="M4 6l4 4 4-4"></path></svg>
         </button>
-        <span style="font-size: 12px; line-height: 18px; color: var(--text-3)">或 <a href="#" style="color: var(--accent)">新建 worktree</a>，给这个任务单独一个分支</span>
+        <span style="font-size: 12px; line-height: 18px; color: var(--fg-subtle)">或 <a href="#" style="color: var(--accent)">新建 worktree</a>，给这个任务单独一个分支</span>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted-foreground)">运行</span>
+        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">运行</span>
         <div role="radiogroup" aria-label="运行什么" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
           <sc-for list="{{runs}}" as="r" hint-placeholder-count="4">
             <button type="button" role="radio" aria-checked="{{r.checked}}" style="{{r.style}}">
               <span style="font-weight: 500">{{r.name}}</span>
-              <span style="font-size: 11px; line-height: 16px; color: var(--text-3)">{{r.sub}}</span>
+              <span style="font-size: 11px; line-height: 16px; color: var(--fg-subtle)">{{r.sub}}</span>
             </button>
           </sc-for>
         </div>
         <label for="cmd" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">命令</label>
-        <input id="cmd" type="text" value="claude --model opus" style="height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-dim); color: var(--foreground); font-family: 'JetBrains Mono', monospace; font-size: 12px; box-sizing: border-box">
+        <input id="cmd" type="text" value="claude --model opus" style="height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-card-dim); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 12px; box-sizing: border-box">
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <label for="name" style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted-foreground)">任务名 <span style="font-weight: 400; color: var(--text-3)">可选，agent 会自己更新</span></label>
-        <input id="name" type="text" placeholder="例如：SIGO-23 实现" style="height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-dim); color: var(--foreground); font: inherit; box-sizing: border-box">
+        <label for="name" style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">任务名 <span style="font-weight: 400; color: var(--fg-subtle)">可选，agent 会自己更新</span></label>
+        <input id="name" type="text" placeholder="例如：SIGO-23 实现" style="height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-card-dim); color: var(--fg); font: inherit; box-sizing: border-box">
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted-foreground)">放在</span>
-        <div role="radiogroup" aria-label="放在哪里" style="height: 34px; display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--seg-bg); box-sizing: border-box">
-          <button type="button" role="radio" aria-checked="true" style="flex: 1; border: 0; border-radius: 4px; background: var(--seg-on); box-shadow: 0 0 0 1px var(--hair); color: var(--foreground); font: inherit; font-weight: 500">新标签</button>
-          <button type="button" role="radio" aria-checked="false" style="flex: 1; border: 0; border-radius: 4px; background: transparent; color: var(--muted-foreground); font: inherit">右侧拆分</button>
-          <button type="button" role="radio" aria-checked="false" style="flex: 1; border: 0; border-radius: 4px; background: transparent; color: var(--muted-foreground); font: inherit">下方拆分</button>
+        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">放在</span>
+        <div role="radiogroup" aria-label="放在哪里" style="height: 34px; display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--fill-segment); box-sizing: border-box">
+          <button type="button" role="radio" aria-checked="true" style="flex: 1; border: 0; border-radius: 4px; background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line-hair); color: var(--fg); font: inherit; font-weight: 500">新标签</button>
+          <button type="button" role="radio" aria-checked="false" style="flex: 1; border: 0; border-radius: 4px; background: transparent; color: var(--fg-muted); font: inherit">右侧拆分</button>
+          <button type="button" role="radio" aria-checked="false" style="flex: 1; border: 0; border-radius: 4px; background: transparent; color: var(--fg-muted); font: inherit">下方拆分</button>
         </div>
       </div>
     </div>
 
-    <div style="display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--hair)">
-      <span style="flex: 1; font-size: 12px; line-height: 18px; color: var(--text-3)">终端跑在 core 里，关掉窗口也不会停</span>
-      <button type="button" style="height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; box-shadow: 0 0 0 1px var(--border); color: var(--foreground); font: inherit; font-weight: 500">取消</button>
-      <button type="button" style="height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-foreground); font: inherit; font-weight: 600; display: flex; align-items: center; gap: 8px">创建 <kbd style="font-family: Inter, sans-serif; font-size: 11px; opacity: .7">⌘↵</kbd></button>
+    <div style="display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line-hair)">
+      <span style="flex: 1; font-size: 12px; line-height: 18px; color: var(--fg-subtle)">终端跑在 core 里，关掉窗口也不会停</span>
+      <button type="button" style="height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; box-shadow: 0 0 0 1px var(--line); color: var(--fg); font: inherit; font-weight: 500">取消</button>
+      <button type="button" style="height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-weight: 600; display: flex; align-items: center; gap: 8px">创建 <kbd style="font-family: Inter, sans-serif; font-size: 11px; opacity: .7">⌘↵</kbd></button>
     </div>
   </div>
 </div>
@@ -89,12 +89,12 @@ class Component extends DCLogic {
     const dark = theme !== 'light';
     const run = (name, sub, on) => ({
       name, sub, checked: on ? 'true' : 'false',
-      style: 'height: 52px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 0 10px; border-radius: 6px; font: inherit; color: var(--foreground); text-align: left; border: 0; box-shadow: 0 0 0 1px ' + (on ? 'var(--accent)' : 'var(--border)') + '; background: ' + (on ? 'var(--selected)' : 'var(--card-dim)') + ';'
+      style: 'height: 52px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 0 10px; border-radius: 6px; font: inherit; color: var(--fg); text-align: left; border: 0; box-shadow: 0 0 0 1px ' + (on ? 'var(--accent)' : 'var(--line)') + '; background: ' + (on ? 'var(--fill-selected)' : 'var(--surface-card-dim)') + ';'
     });
     const runs = [run('claude', '上次用过', true), run('codex', ''), run('opencode', ''), run('shell', 'zsh')];
     return {
       theme, themeClass: dark ? 'sd-dark' : 'sd-light', runs,
-      rootStyle: 'position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--ground); color: var(--foreground); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;'
+      rootStyle: 'position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;'
     };
   }
 }

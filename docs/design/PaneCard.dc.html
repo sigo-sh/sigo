@@ -21,26 +21,26 @@ body{margin:0}
       <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
     </sc-if>
     <sc-if value="{{isActive}}" hint-placeholder-val="{{ false }}">
-      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.8" stroke-linecap="round"></path></svg>
     </sc-if>
     <sc-if value="{{isIdle}}" hint-placeholder-val="{{ false }}">
-      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--text-3)" stroke-width="1.6"></circle></svg>
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg-subtle)" stroke-width="1.6"></circle></svg>
     </sc-if>
     <sc-if value="{{isExited}}" hint-placeholder-val="{{ false }}">
-      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6.5" fill="var(--destructive)"></circle><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="var(--ground)" stroke-width="1.6" stroke-linecap="round"></path></svg>
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6.5" fill="var(--danger)"></circle><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round"></path></svg>
     </sc-if>
     <button type="button" aria-pressed="{{pressed}}" onClick="{{focus}}" style="min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left">
       <span style="{{titleStyle}}">{{title}}</span>
-      <span style="color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{meta}}</span>
+      <span style="color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{meta}}</span>
     </button>
     <span style="flex: 1"></span>
     <sc-if value="{{hasPtySize}}" hint-placeholder-val="{{ false }}">
-      <span title="PTY 现在的列×行" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-3)">{{ptySize}}</span>
+      <span title="PTY 现在的列×行" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--fg-subtle)">{{ptySize}}</span>
     </sc-if>
     <sc-if value="{{hasNote}}" hint-placeholder-val="{{ false }}">
-      <span style="flex: none; font-size: 11px; color: var(--text-3); white-space: nowrap">{{note}}</span>
+      <span style="flex: none; font-size: 11px; color: var(--fg-subtle); white-space: nowrap">{{note}}</span>
     </sc-if>
-    <div role="group" aria-label="视图" title="{{segTitle}}" style="height: 22px; display: flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--seg-bg); flex: none">
+    <div role="group" aria-label="视图" title="{{segTitle}}" style="height: 22px; display: flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--fill-segment); flex: none">
       <button type="button" aria-pressed="{{termPressed}}" onClick="{{toTerminal}}" style="{{termStyle}}">终端</button>
       <button type="button" aria-pressed="{{chatPressed}}" onClick="{{toChat}}" disabled="{{chatDisabled}}" style="{{chatStyle}}">对话</button>
     </div>
@@ -55,11 +55,11 @@ body{margin:0}
   </div>
 
   <sc-if value="{{hasNotice}}" hint-placeholder-val="{{ false }}">
-    <div role="alert" style="flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; background: var(--seg-bg); border-bottom: 1px solid var(--hair)">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
+    <div role="alert" style="flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; background: var(--fill-segment); border-bottom: 1px solid var(--line-hair)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
         <span style="font-weight: 500">{{noticeTitle}}</span>
-        <span style="font-size: 12px; line-height: 18px; color: var(--muted-foreground)"><sc-for list="{{noticeSegs}}" as="n" hint-placeholder-count="1"><span style="{{n.style}}">{{n.t}}</span></sc-for></span>
+        <span style="font-size: 12px; line-height: 18px; color: var(--fg-muted)"><sc-for list="{{noticeSegs}}" as="n" hint-placeholder-count="1"><span style="{{n.style}}">{{n.t}}</span></sc-for></span>
       </span>
     </div>
   </sc-if>
@@ -78,25 +78,25 @@ body{margin:0}
       </div>
     </div>
     <sc-if value="{{hasFooter}}" hint-placeholder-val="{{ false }}">
-      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--hair); background: var(--status-attention-dim); color: var(--status-attention); font-size: 12px; font-weight: 500">
+      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--line-hair); background: var(--status-attention-dim); color: var(--status-attention); font-size: 12px; font-weight: 500">
         <span>{{footer}}</span>
         <span style="flex: 1"></span>
-        <span style="color: var(--muted-foreground); font-weight: 400">还有 1 个在等你</span>
-        <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--muted-foreground); padding: 0 5px; border: 1px solid var(--border); border-radius: 4px">⌘J 下一个</kbd>
+        <span style="color: var(--fg-muted); font-weight: 400">还有 1 个在等你</span>
+        <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg-muted); padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">⌘J 下一个</kbd>
       </div>
     </sc-if>
   </sc-if>
 
   <sc-if value="{{hasExit}}" hint-placeholder-val="{{ false }}">
     <div style="{{barStyle}}">
-      <span style="flex: 1; min-width: 0; font-size: 12px; color: var(--foreground)">{{exit}}</span>
+      <span style="flex: 1; min-width: 0; font-size: 12px; color: var(--fg)">{{exit}}</span>
       <button type="button" style="{{barBtn}}">重新运行</button>
       <button type="button" style="{{barBtnQuiet}}">关闭窗格</button>
     </div>
   </sc-if>
   <sc-if value="{{hasOffline}}" hint-placeholder-val="{{ false }}">
     <div role="status" style="{{barStyle}}">
-      <span style="flex: 1; min-width: 0; font-size: 12px; color: var(--foreground)">{{offline}}</span>
+      <span style="flex: 1; min-width: 0; font-size: 12px; color: var(--fg)">{{offline}}</span>
       <button type="button" style="{{barBtn}}">重试</button>
     </div>
   </sc-if>
@@ -126,14 +126,14 @@ class Component extends DCLogic {
     const muted = exited || !!offline;
 
     // 焦点靠表面和阴影；琥珀描边只表示等你处理（Foundations 第 5 节）
-    const shadow = (focused ? 'var(--elevation-lift)' : 'var(--elevation-rest)') + (attention ? ', 0 0 0 1px var(--needs-ring)' : '');
-    const surface = focused ? 'var(--card)' : 'var(--card-dim)';
-    const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: 10px; overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--foreground); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px;';
-    const seg = (on, disabled) => 'height: 18px; padding: 0 8px; border: 0; border-radius: 4px; font: inherit; font-size: 11px; font-weight: 500; ' + (on ? 'background: var(--seg-on); box-shadow: 0 0 0 1px var(--hair); color: var(--foreground);' : 'background: transparent; color: ' + (disabled ? 'var(--text-3); opacity: .6;' : 'var(--muted-foreground);'));
+    const shadow = (focused ? 'var(--elevation-lift)' : 'var(--elevation-rest)') + (attention ? ', 0 0 0 1px var(--status-attention-ring)' : '');
+    const surface = focused ? 'var(--surface-card)' : 'var(--surface-card-dim)';
+    const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: 10px; overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px;';
+    const seg = (on, disabled) => 'height: 18px; padding: 0 8px; border: 0; border-radius: 4px; font: inherit; font-size: 11px; font-weight: 500; ' + (on ? 'background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line-hair); color: var(--fg);' : 'background: transparent; color: ' + (disabled ? 'var(--fg-subtle); opacity: .6;' : 'var(--fg-muted);'));
 
-    const TONE = { fg: 'var(--foreground)', dim: 'var(--terminal-dim)', accent: 'var(--accent)', done: 'var(--status-done)', attention: 'var(--status-attention)', active: 'var(--status-active)', destructive: 'var(--destructive)' };
+    const TONE = { fg: 'var(--fg)', dim: 'var(--fg-terminal-dim)', accent: 'var(--accent)', done: 'var(--status-done)', attention: 'var(--status-attention)', active: 'var(--status-active)', destructive: 'var(--danger)' };
     const segStyle = (tone) => tone === 'cursor'
-      ? 'display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--terminal-foreground);'
+      ? 'display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--fg-terminal);'
       : (TONE[tone] ? 'color: ' + TONE[tone] + ';' : '');
     const lines = (this.props.lines ?? [
       [['SIGO-22 已合入集成分支 '], ['5a993123', 'accent'], ['。']],
@@ -150,14 +150,14 @@ class Component extends DCLogic {
 
     // 失联：画面调暗去色、不接受指针（README · 窗格异常态）
     const dim = offline ? ' opacity: .4; filter: saturate(0); pointer-events: none;' : '';
-    const termFont = "font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--terminal-foreground);";
+    const termFont = "font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg-terminal);";
     const termOuterStyle = 'flex: 1; min-height: 0; display: flex; overflow: hidden;' + dim
-      + (fitCols ? ' background: repeating-linear-gradient(135deg, var(--hover) 0 6px, transparent 6px 12px);' : '');
+      + (fitCols ? ' background: repeating-linear-gradient(135deg, var(--fill-hover) 0 6px, transparent 6px 12px);' : '');
     const termInnerStyle = (fitCols
-      ? 'flex: none; width: calc(' + fitCols + 'ch + 32px); margin: 0 auto; background: ' + surface + '; box-shadow: inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair);'
+      ? 'flex: none; width: calc(' + fitCols + 'ch + 32px); margin: 0 auto; background: ' + surface + '; box-shadow: inset 1px 0 0 var(--line-hair), inset -1px 0 0 var(--line-hair);'
       : 'flex: 1; min-width: 0;') + ' box-sizing: border-box; overflow: hidden; padding: 14px 16px; ' + termFont;
 
-    const keySeg = 'font-family: \'JetBrains Mono\', monospace; color: var(--foreground); padding: 0 4px; border: 1px solid var(--border); border-radius: 5px;';
+    const keySeg = 'font-family: \'JetBrains Mono\', monospace; color: var(--fg); padding: 0 4px; border: 1px solid var(--line); border-radius: 5px;';
     const noticeSegs = notice
       ? (notice.missed ? [{ t: '你最后按的 ', style: '' }, { t: notice.missed, style: keySeg }, { t: ' 没有送达。', style: '' }] : []).concat([{ t: notice.body ?? '', style: '' }])
       : [];
@@ -171,12 +171,12 @@ class Component extends DCLogic {
       title,
       meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
       ariaLabel: title + ' 终端' + (exited ? '，进程已退出' : '') + (offline ? '，电脑失联' : '') + (note ? '，' + note : ''),
-      titleStyle: 'font-weight: 500; white-space: nowrap; color: ' + (muted ? 'var(--muted-foreground)' : 'var(--foreground)') + ';',
+      titleStyle: 'font-weight: 500; white-space: nowrap; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + ';',
       isAttention: attention, isActive: status === 'active', isIdle: status === 'idle', isExited: exited,
       focused, pressed: focused ? 'true' : 'false',
       focus: this.props.onFocus ?? (() => {}),
       cardStyle,
-      headStyle: 'height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--hair);',
+      headStyle: 'height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair);',
       segTitle: chatAvailable ? '' : '普通终端没有对话记录',
       termPressed: isChat ? 'false' : 'true', chatPressed: isChat ? 'true' : 'false',
       termStyle: seg(!isChat, false), chatStyle: seg(isChat, !chatAvailable),
@@ -190,10 +190,10 @@ class Component extends DCLogic {
       note, hasNote: !!note, ptySize, hasPtySize: !!ptySize,
       hasNotice: !!notice, noticeTitle: notice ? notice.title : '', noticeSegs,
       exit, hasExit: !!exit, offline, hasOffline: !!offline,
-      barStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-top: 1px solid var(--hair); background: var(--seg-bg);',
-      barBtn: barBase + ' font-weight: 500; background: var(--seg-on); box-shadow: 0 0 0 1px var(--border); color: var(--foreground);',
-      barBtnQuiet: barBase + ' background: transparent; color: var(--muted-foreground);',
-      iconBtn: 'width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--text-3);'
+      barStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-top: 1px solid var(--line-hair); background: var(--fill-segment);',
+      barBtn: barBase + ' font-weight: 500; background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line); color: var(--fg);',
+      barBtnQuiet: barBase + ' background: transparent; color: var(--fg-muted);',
+      iconBtn: 'width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--fg-subtle);'
     };
   }
 }
