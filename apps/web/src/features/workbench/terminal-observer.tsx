@@ -447,7 +447,8 @@ export function TerminalObserver({
             }
             if (focused instanceof HTMLElement && focused !== document.body) {
               // ⌘J 打开的终端：焦点按约定留在侧栏条目上，连 Ghostty 补的那次聚焦也还回去；其余情况只还一次。
-              if (takeSidebarFocusHold(reference)) returnFocusAfterOpen(focused, element);
+              if (takeSidebarFocusHold({ environmentId, coreId, address }))
+                returnFocusAfterOpen(focused, element);
               else focused.focus({ preventScroll: true });
             }
           }
