@@ -2,6 +2,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 
 import type { DesktopWorkbench } from "./desktop-workbench.ts";
+import type { AccountNotice } from "./features/account/account-session.ts";
+import { RouteError, RoutePending } from "./route-states.tsx";
 import { routeTree } from "./routeTree.gen.ts";
 
 /** 路由上下文：壳的种类（桌面工作台或浏览器）、桌面 bridge（只在桌面壳下存在）与页面共用的 `QueryClient`。 */
@@ -12,7 +14,15 @@ export type RouterContext = (
 
 /** 路由工厂：应用入口和测试共用；测试注入假 context 与 memory history。 */
 export function createAppRouter(context: RouterContext, history?: RouterHistory) {
-  return createRouter({ routeTree, context, ...(history && { history }) });
+  return createRouter({
+    routeTree,
+    context,
+    defaultPendingComponent: RoutePending,
+    // 数据一到就换下加载态，不按默认的 500ms 最短展示时长扣住页面。
+    defaultPendingMinMs: 0,
+    defaultErrorComponent: RouteError,
+    ...(history && { history }),
+  });
 }
 
 /** 按当前环境识别壳：构建期在 Node 里预渲染 SPA 壳时没有 `window`，按浏览器壳处理。 */
@@ -29,5 +39,9 @@ export function getRouter() {
 declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createAppRouter>;
+  }
+  interface HistoryState {
+    /** 带到 `/login` 的一次性提示；读取时仍按外部输入校验（`readAccountNotice`）。 */
+    accountNotice?: AccountNotice;
   }
 }

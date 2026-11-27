@@ -1,8 +1,8 @@
 import { PanelLeft, Search, Settings } from "lucide-react";
 import { useState } from "react";
 
-import { AccountIcon } from "./account-chrome.tsx";
 import { AddPhoneFooterButton } from "./desktop-add-phone.tsx";
+import { AccountIcon } from "./features/account/account-chrome.tsx";
 import { shortcutHint } from "./shortcuts.ts";
 import { cn, Kbd } from "./ui/index.ts";
 

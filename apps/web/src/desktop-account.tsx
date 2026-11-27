@@ -1,6 +1,6 @@
-import { PROVIDERS } from "./account-pages.tsx";
 import { desktopWorkbench, type DesktopAccountState } from "./desktop-workbench.ts";
-import { officialService } from "./service-choice.ts";
+import { officialService } from "./features/account/service-choice.ts";
+import { PROVIDERS } from "./features/account/sign-in-page.tsx";
 import { Alert, AlertDescription, Button } from "./ui/index.ts";
 
 // 桌面登录入口，文案取自 DeskCoreMissing 画板第 2 步。账号会话留在主进程，这里只显示状态并发起登录。

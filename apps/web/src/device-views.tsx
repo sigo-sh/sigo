@@ -1,6 +1,6 @@
 import type { DeviceKind, TrustedDevice, TrustedDevices } from "@sigo/access/contract";
 
-import { LaptopIcon } from "./account-chrome.tsx";
+import { LaptopIcon } from "./features/account/account-chrome.tsx";
 import { Alert, AlertDescription, Button, cn } from "./ui/index.ts";
 
 // 设备列表与「新设备已连接」提示，对照 DeskDevices 画板「能访问这台电脑的设备」一节。

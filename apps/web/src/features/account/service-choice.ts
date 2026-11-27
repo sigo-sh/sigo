@@ -8,6 +8,14 @@ export const officialService: URL | undefined = readRelayOrigin(
   import.meta.env.VITE_SIGO_OFFICIAL_SERVICE,
 );
 
+/**
+ * 地址里选的服务：根路由已校验 `?service=`（非法值丢掉），没带时回落到官方服务。
+ * 账号路由的守卫、loader 和页面都从这里取，不在模块加载时读地址栏。
+ */
+export function selectedService(search: { service?: string | undefined }): URL | undefined {
+  return readRelayOrigin(search.service) ?? officialService;
+}
+
 export function isOfficial(service: URL): boolean {
   return officialService?.origin === service.origin;
 }

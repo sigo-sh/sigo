@@ -1,0 +1,27 @@
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { z } from "zod";
+
+import { accountSessionQuery, returnPathSchema } from "../features/account/account-session.ts";
+import { AccountLoadError } from "../features/account/account-states.tsx";
+import { selectedService } from "../features/account/service-choice.ts";
+import { LoginPage } from "../features/account/sign-in-page.tsx";
+
+// 登录：`redirect` 是守卫带来的原地址，登录完成后回到那里；已登录时直接去。桌面在设置里登录，不用这个页面。
+const loginSearchSchema = z.object({
+  redirect: returnPathSchema.optional().catch(undefined),
+});
+
+export const Route = createFileRoute("/login")({
+  validateSearch: loginSearchSchema,
+  beforeLoad: async ({ context, search }) => {
+    if (context.shell === "desktop") throw redirect({ to: "/", replace: true });
+    const service = selectedService(search);
+    if (!service) return;
+    if (await context.queryClient.ensureQueryData(accountSessionQuery(service)))
+      throw search.redirect
+        ? redirect({ href: search.redirect, replace: true })
+        : redirect({ to: "/", search: {}, replace: true });
+  },
+  errorComponent: AccountLoadError,
+  component: LoginPage,
+});

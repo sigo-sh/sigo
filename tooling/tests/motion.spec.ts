@@ -16,6 +16,8 @@ test.beforeAll(async () => {
     assets: {
       directory: fileURLToPath(new URL("../../apps/web/dist", import.meta.url)),
       binding: "ASSETS",
+      // 与官方站点相同（apps/web/wrangler.jsonc）：path 路由对应不到文件时回退 SPA 壳。
+      assetConfig: { not_found_handling: "single-page-application" },
     },
     host: "127.0.0.1",
   });

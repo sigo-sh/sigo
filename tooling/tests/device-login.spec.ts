@@ -38,6 +38,9 @@ function startLogin(service: URL) {
 
 async function openConfirmation(page: Page, cli: ReturnType<typeof runLogin>) {
   const url = await cli.verification;
+  // 服务签出的确认地址是 Web 的 `/device?service=…&user_code=…`。
+  expect(url.pathname).toBe("/device");
+  expect(url.searchParams.get("service")).toBe(site?.service.origin.origin);
   const code = url.searchParams.get("user_code") ?? "";
   expect(code).toMatch(/^[A-Z2-9]{8}$/);
   // 终端里显示的短码与确认页上的一致（XXXX-XXXX）。
@@ -62,6 +65,8 @@ test("未登录时先用 GitHub 登录，确认短码后 CLI 把这台电脑挂�
   await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
 
   await expect(page.getByRole("heading", { name: "确认登录这台电脑" })).toBeVisible();
+  // 登录完成后回到确认页原地址，短码仍在地址里。
+  expect(new URL(page.url()).pathname).toBe("/device");
   await expect(page.getByLabel("短码")).toHaveText(code);
   await expect(page.getByRole("main")).toContainText("Ada Lovelace");
   await page.getByRole("button", { name: "确认登录" }).click();
@@ -78,7 +83,8 @@ test("未登录时先用 GitHub 登录，确认短码后 CLI 把这台电脑挂�
   await expect(list.getByRole("listitem")).toContainText(hostname());
   await expect(list.getByRole("listitem")).toContainText("离线");
   await expect(page.getByText("电脑 1 / 3 台")).toBeVisible();
-  // 确认参数不留在地址栏，刷新不会再回到确认页。
+  // 「查看我的电脑」回到 `/`，地址里不再带短码，刷新不会再回到确认页。
+  expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.has("user_code")).toBe(false);
 });
 

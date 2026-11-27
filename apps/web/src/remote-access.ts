@@ -3,10 +3,14 @@ import { approvalStatusSchema, grantPendingSchema } from "@sigo/access/contract"
 import { HTTPError } from "ky";
 import { z } from "zod";
 
-import { AccountSessionExpired, GrantRefused, requestBootstrapGrant } from "./account-api.ts";
 import { devicePublicKey } from "./device-key.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 import { api, connection, proveDevice } from "./environment-api.ts";
+import {
+  AccountSessionExpired,
+  GrantRefused,
+  requestBootstrapGrant,
+} from "./features/account/account-api.ts";
 import type { RemoteEnvironment } from "./relay-route.ts";
 import { EnvironmentNotInAccountError } from "./remote-connection.ts";
 

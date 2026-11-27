@@ -4,7 +4,6 @@ import {
   type ServiceProbe as AccountServiceProbe,
 } from "@sigo/accounts/client";
 import {
-  normalizeUserCode,
   WEB_SIGN_IN_PATH,
   type AccountProvider,
   type AccountSession,
@@ -22,36 +21,6 @@ export {
 
 // 账号路径：Web 与服务跨源，统一用 Bearer 会话；token 存在本浏览器的 localStorage，按服务 origin 分开。
 // 请求走共用的 AccountApi；服务说会话已失效（AccountSessionExpired）时丢掉本地 token，下次读账号回到登录页。
-
-const DEVICE_CODE_KEY = "sigo-device-code:";
-
-function writeSession(key: string, value: string | undefined) {
-  try {
-    if (value) sessionStorage.setItem(key, value);
-    else sessionStorage.removeItem(key);
-  } catch {
-    // 存储被禁用：本页仍可确认，只是跳转登录后需要重新打开链接。
-  }
-}
-
-/** 记下确认链接带的短码（启动入口调用）。 */
-export function savePendingUserCode(service: URL, userCode: string): void {
-  writeSession(DEVICE_CODE_KEY + service.origin, userCode);
-}
-
-/** 等待确认的短码；存储不可用时退回本次打开链接带的短码。没有时返回 undefined。 */
-export function pendingUserCode(service: URL, launched?: string): string | undefined {
-  try {
-    return normalizeUserCode(sessionStorage.getItem(DEVICE_CODE_KEY + service.origin) ?? "");
-  } catch {
-    return launched;
-  }
-}
-
-/** 短码已处理（确认、拒绝或失效）后清掉，回到「我的电脑」。 */
-export function clearPendingUserCode(service: URL) {
-  writeSession(DEVICE_CODE_KEY + service.origin, undefined);
-}
 
 function tokenKey(service: URL) {
   return "sigo-account:" + service.origin;
@@ -105,43 +74,34 @@ export function probeService(service: URL, signal?: AbortSignal): Promise<Servic
   return api(service).probe(signal);
 }
 
-const handoffResults = new WeakMap<WebHandoff, Promise<boolean>>();
+const handoffResults = new Map<string, Promise<boolean>>();
 
-/** 片段里的登录结果只处理一次：成功则保存 Bearer，返回是否失败。 */
-function takeHandoff(service: URL, handoff: WebHandoff | undefined) {
-  if (!handoff) return Promise.resolve(false);
-  let result = handoffResults.get(handoff);
+/**
+ * 地址片段里的登录结果只处理一次：成功则保存 Bearer，返回登录是否失败。
+ * 同一 token 重复调用（路由守卫重跑）拿到同一个结果，一次性 token 不会被兑换两次。
+ */
+export function redeemHandoff(service: URL, handoff: WebHandoff): Promise<boolean> {
+  if (handoff.kind === "error") return Promise.resolve(true);
+  let result = handoffResults.get(handoff.token);
   if (!result) {
     result = (async () => {
-      if (handoff.kind === "error") return true;
       const token = await api(service).redeemWebHandoff(handoff.token);
       if (token) saveToken(service, token);
       return !token;
     })();
-    handoffResults.set(handoff, result);
+    handoffResults.set(handoff.token, result);
   }
   return result;
 }
 
-export interface AccountState {
-  account: AccountSession;
-  /** 刚从服务回来但登录没有完成（第三方拒绝、写库失败或 token 失效）。 */
-  signInFailed: boolean;
-  /** 刚在本页删除了账号，登录页显示「账号已删除」。 */
-  accountDeleted?: boolean;
-}
-
-/** 读当前账号；`handoff` 是启动时从地址片段读到的登录结果。 */
-export async function readAccount(
+/** 读当前账号会话；未登录、过期或被撤销时丢掉本地 token 并返回 null。 */
+export async function readAccountSession(
   service: URL,
-  handoff: WebHandoff | undefined,
   signal?: AbortSignal,
-): Promise<AccountState> {
-  const signInFailed = await takeHandoff(service, handoff);
+): Promise<AccountSession> {
   const account: AccountSession = await api(service).readSession(signal);
-  // 会话已过期或被撤销：丢掉本地 token，回到登录页。
   if (!account) saveToken(service, undefined);
-  return { account, signInFailed };
+  return account;
 }
 
 export async function signOut(service: URL): Promise<void> {

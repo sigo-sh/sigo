@@ -1,19 +1,37 @@
+import { readRelayOrigin } from "@sigo/relay/contract";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   ClientOnly,
   createRootRouteWithContext,
   HeadContent,
   Outlet,
+  retainSearchParams,
   Scripts,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { z } from "zod";
 
 import type { RouterContext } from "../router.tsx";
 import { MotionProvider } from "../ui/motion/index.ts";
 
 import stylesUrl from "../styles.css?url";
 
+/**
+ * 根路由的 search：`service` 指向用户选的 Sigo 服务（账号 + 中继），只接受 https origin（本机开发放行
+ * http://127.0.0.1）。非法值丢掉，回落到官方服务（`selectedService`）；没有官方服务时页面提示从服务链接进入，不白屏。
+ */
+const rootSearchSchema = z.object({
+  service: z
+    .string()
+    .refine((value) => readRelayOrigin(value) !== undefined)
+    .optional()
+    .catch(undefined),
+});
+
 export const Route = createRootRouteWithContext<RouterContext>()({
+  validateSearch: rootSearchSchema,
+  // 应用内所有链接和跳转都带上当前的 `service`，自建服务下不会被切回官方服务。
+  search: { middlewares: [retainSearchParams(["service"])] },
   head: () => ({
     meta: [
       { charSet: "UTF-8" },

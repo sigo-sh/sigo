@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { readAccount, signOut } from "./account-api.ts";
 import { ApprovalPolicySwitch, ApprovalRequests } from "./approval-views.tsx";
 import { DeviceList, NewDeviceNotices } from "./device-views.tsx";
-import { serviceHome } from "./service-choice.ts";
+import { signOut } from "./features/account/account-api.ts";
+import { accountSessionQuery } from "./features/account/account-session.ts";
+import { serviceHome } from "./features/account/service-choice.ts";
 import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
@@ -12,11 +13,7 @@ import { useEnvironment } from "./use-environment.ts";
 // 数据与桌面同一份（账号服务 + 环境 Access）；操作只写环境和账号，不经别的客户端。
 
 function AccountSection({ service }: { service: URL }) {
-  const account = useQuery({
-    queryKey: ["account", service.origin],
-    queryFn: ({ signal }) => readAccount(service, undefined, signal),
-    retry: false,
-  });
+  const account = useQuery(accountSessionQuery(service));
   const leave = useMutation({
     mutationFn: () => signOut(service),
     onSuccess: () => window.location.assign(serviceHome(service)),
@@ -33,7 +30,7 @@ function AccountSection({ service }: { service: URL }) {
         </Button>
       </div>
     );
-  const session = account.data?.account;
+  const session = account.data;
   if (!session)
     return (
       <Alert>

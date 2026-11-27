@@ -1,24 +1,136 @@
+import type { AccountSession } from "@sigo/accounts/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { createAppRouter } from "./router.tsx";
 
-// 路由工厂骨架：注入假的 router context，用 memory history 导航，不起浏览器。
-// SIGO-118 后续子票在这里补 search 校验、认证守卫和壳守卫的用例。
+// 路由工厂：注入假的 router context（壳、预置会话的 QueryClient），用 memory history 导航，不起浏览器。
+// 只断言外部可观察的结果：最终地址、search 与页面上的可访问名称。
 
-function renderAt(path: string) {
+const SERVICE = "https://relay.example.com";
+
+const ADA: AccountSession = {
+  user: { id: "u1", name: "Ada", email: "ada@example.com" },
+  session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
+};
+
+/** 预置账号会话（null = 未登录）与页面数据，路由守卫和 loader 直接读缓存，不发请求。 */
+function seededClient(account: AccountSession | null) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["account", SERVICE], account);
+  client.setQueryData(["account-environments", SERVICE], { quota: 3, environments: [] });
+  return client;
+}
+
+function renderAt(path: string, queryClient = new QueryClient()) {
   const history = createMemoryHistory({ initialEntries: [path] });
-  const router = createAppRouter({ shell: "browser", queryClient: new QueryClient() }, history);
+  const router = createAppRouter({ shell: "browser", queryClient }, history);
   render(<RouterProvider router={router} />);
   return router;
 }
 
-describe("路由工厂", () => {
-  test("浏览器壳打开 / 渲染应用；没带服务参数时提示从服务链接进入", async () => {
+function deviceHref(userCode: string) {
+  return `/device?${new URLSearchParams({ service: SERVICE, user_code: userCode })}`;
+}
+
+beforeEach(() => {
+  // 守卫与 loader 都读预置缓存；页面里的后台请求（服务元数据、定时刷新）一律失败，不出网。
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.reject(new TypeError("offline"))),
+  );
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("service 校验", () => {
+  test("没带服务参数时提示从服务链接进入", async () => {
     const router = renderAt("/");
     expect(await screen.findByRole("heading", { name: "打开 Sigo" })).toBeVisible();
     expect(router.state.location.pathname).toBe("/");
+  });
+
+  test("非法的 service 被丢掉，回落为没有服务，不白屏", async () => {
+    const router = renderAt("/?service=javascript%3Aalert(1)");
+    expect(await screen.findByRole("heading", { name: "打开 Sigo" })).toBeVisible();
+    expect(router.state.location.search).not.toHaveProperty("service");
+  });
+
+  test("带路径的地址不是服务 origin，同样丢掉", async () => {
+    const router = renderAt(`/login?service=${encodeURIComponent(`${SERVICE}/sigo`)}`);
+    expect(await screen.findByRole("heading", { name: "打开 Sigo" })).toBeVisible();
+    expect(router.state.location.search).not.toHaveProperty("service");
+  });
+
+  test("合法的 service 保留，应用内链接都带上它", async () => {
+    const queryClient = seededClient(ADA);
+    queryClient.setQueryData(["device-review", SERVICE, "ABCD2345"], { status: "approved" });
+    renderAt(deviceHref("ABCD2345"), queryClient);
+    expect(await screen.findByRole("heading", { name: "短码已处理" })).toBeVisible();
+    const home = new URL(
+      screen.getByRole("link", { name: "查看我的电脑" }).getAttribute("href") ?? "",
+      "http://web.test",
+    );
+    expect(home.pathname).toBe("/");
+    expect(home.searchParams.get("service")).toBe(SERVICE);
+  });
+});
+
+describe("认证守卫", () => {
+  test("未登录打开「我的电脑」去登录页；首页不必带回原地址", async () => {
+    const router = renderAt(`/?service=${encodeURIComponent(SERVICE)}`, seededClient(null));
+    expect(await screen.findByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.search).toEqual({ service: SERVICE });
+  });
+
+  test("未登录打开受保护的深层地址，去登录页并带上原地址", async () => {
+    const router = renderAt(deviceHref("ABCD2345"), seededClient(null));
+    expect(await screen.findByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.search).toEqual({
+      service: SERVICE,
+      redirect: deviceHref("ABCD2345"),
+    });
+  });
+
+  test("已登录打开登录页，回到 redirect 指向的原地址", async () => {
+    const queryClient = seededClient(ADA);
+    queryClient.setQueryData(["device-review", SERVICE, "ABCD2345"], { status: "pending" });
+    const login = `/login?${new URLSearchParams({ service: SERVICE, redirect: deviceHref("ABCD2345") })}`;
+    const router = renderAt(login, queryClient);
+    expect(await screen.findByRole("heading", { name: "确认登录这台电脑" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/device");
+    expect(router.state.location.search).toEqual({ service: SERVICE, user_code: "ABCD2345" });
+  });
+
+  test("redirect 不是应用内地址时丢掉，登录后回「我的电脑」", async () => {
+    const login = `/login?${new URLSearchParams({ service: SERVICE, redirect: "//evil.example.com/" })}`;
+    const router = renderAt(login, seededClient(ADA));
+    expect(await screen.findByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.search).toEqual({ service: SERVICE });
+  });
+
+  test("第三方登录失败交回首页时，去登录页提示重试，片段不留在地址里", async () => {
+    const router = renderAt(
+      `/?service=${encodeURIComponent(SERVICE)}#error=sign_in_failed`,
+      seededClient(null),
+    );
+    expect(await screen.findByText("登录没有完成，请重试。")).toBeVisible();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.hash).toBe("");
+    expect(router.state.location.search).toEqual({ service: SERVICE });
+  });
+
+  test("确认页地址里的短码格式不对时说明短码无效", async () => {
+    const router = renderAt(deviceHref("ABC-12"), seededClient(ADA));
+    expect(await screen.findByRole("heading", { name: "短码已失效" })).toBeVisible();
+    expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 });

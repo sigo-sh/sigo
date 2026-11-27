@@ -1,20 +1,18 @@
 import type { AccountEnvironments } from "@sigo/relay/contract";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 
-import { readAccountEnvironments } from "./account-api.ts";
-import { AccountHeader, LaptopIcon } from "./account-chrome.tsx";
-import { DeleteAccountSection } from "./account-deletion.tsx";
-import { remoteEnvironmentHref } from "./relay-route.ts";
-import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
+import { remoteEnvironmentHref } from "../../relay-route.ts";
+import { Alert, AlertDescription, cn } from "../../ui/index.ts";
+import { AccountHeader, LaptopIcon } from "../account/account-chrome.tsx";
+import { DeleteAccountSection } from "../account/account-deletion.tsx";
+import { accountEnvironmentsQuery } from "../account/account-session.ts";
 
-// 「我的电脑」：WebEnvironments 画板。在线、延迟和上次在线来自中继：Companion 用环境密钥接入
+// 「我的电脑」（路由 `/`）：WebEnvironments 画板。列表由路由 loader 预取，读不到时走路由的加载态与错误态；
+// 之后每 10 秒刷新一次，后台刷新失败时保留上一次的列表。在线、延迟和上次在线来自中继：Companion 用环境密钥接入
 // EnvironmentRelay 后在线，延迟是 Companion 到中继的往返时间。在线的电脑可以「打开 →」：经中继代签凭据、
 // 端到端加密打开它的终端。
 
 type Environment = AccountEnvironments["environments"][0];
-
-/** 状态刷新间隔：Companion 心跳 10 秒上报一次延迟。 */
-const STATUS_REFRESH_MS = 10_000;
 
 function day(date: Date) {
   return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
@@ -102,36 +100,8 @@ function EnvironmentRow({
   );
 }
 
-function useAccountEnvironments(service: URL) {
-  return useQuery({
-    queryKey: ["account-environments", service.origin],
-    queryFn: ({ signal }) => readAccountEnvironments(service, signal),
-    retry: false,
-    refetchInterval: STATUS_REFRESH_MS,
-  });
-}
-
 function EnvironmentList({ service }: { service: URL }) {
-  const environments = useAccountEnvironments(service);
-  if (environments.isPending)
-    return (
-      <div role="status" className="flex flex-col gap-2">
-        <Skeleton className="h-17.25 w-full" />
-        <span className="sr-only">正在读取电脑…</span>
-      </div>
-    );
-  // 后台刷新失败时保留上一次的列表，只有从未读到时才显示错误。
-  if (!environments.data)
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <Alert variant="destructive">
-          <AlertDescription>读不到账号里的电脑，请稍后重试。</AlertDescription>
-        </Alert>
-        <Button type="button" variant="secondary" onClick={() => void environments.refetch()}>
-          重试
-        </Button>
-      </div>
-    );
+  const environments = useSuspenseQuery(accountEnvironmentsQuery(service));
   const { quota, environments: list } = environments.data;
   return (
     <>
@@ -171,8 +141,8 @@ function EnvironmentList({ service }: { service: URL }) {
   );
 }
 
-export function EnvironmentsPage({ service, name }: { service: URL; name: string }) {
-  const environments = useAccountEnvironments(service);
+export function MyComputersPage({ service, name }: { service: URL; name: string }) {
+  const environments = useSuspenseQuery(accountEnvironmentsQuery(service));
   return (
     <>
       <AccountHeader service={service} name={name} />
@@ -189,7 +159,7 @@ export function EnvironmentsPage({ service, name }: { service: URL; name: string
         <DeleteAccountSection
           service={service}
           name={name}
-          environments={environments.data?.environments.length}
+          environments={environments.data.environments.length}
         />
       </main>
     </>

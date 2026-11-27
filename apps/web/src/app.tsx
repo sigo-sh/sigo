@@ -2,8 +2,6 @@ import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/
 import { readTerminalLink } from "@sigo/terminals/contract";
 import { useState } from "react";
 
-import { readAccountLaunch } from "./account-launch.ts";
-import { AccountApp } from "./account-pages.tsx";
 import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "./desktop-core-lost.tsx";
@@ -16,7 +14,6 @@ import { NewDeviceNotices } from "./device-views.tsx";
 import { reclaimTakenTerminal } from "./pane-reclaim.ts";
 import { desktopComputer, environmentHref, remoteEnvironment } from "./relay-route.ts";
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
-import { officialService, serviceHome } from "./service-choice.ts";
 import { useShortcut } from "./shortcuts.ts";
 import { StandaloneNewTerminal } from "./standalone-new-terminal.tsx";
 import { TerminalObserver } from "./terminal-observer.tsx";
@@ -381,33 +378,12 @@ function DesktopEntry() {
   return <App />;
 }
 
-/** 没带服务地址打开：Web 只经账号和中继打开电脑，引导用户从服务的登录链接进入。 */
-function MissingService() {
-  return (
-    <main data-layout="sign-in" className="flex w-full flex-1 flex-col gap-3">
-      <h1 className="m-0 text-headline font-semibold">打开 Sigo</h1>
-      <p className="m-0 text-body-lg">
-        这个地址缺少服务参数。请从你的 Sigo 服务给出的链接打开，或在电脑上运行 sigo login
-        后按提示的地址登录。
-      </p>
-    </main>
-  );
-}
-
-// 账号路径的启动入口：读地址里的服务、登录交接与短码（桌面工作台和远程环境页不走账号路径）。
-const launch = desktopWorkbench || remoteEnvironment ? undefined : readAccountLaunch();
-const serviceOrigin = launch?.service;
-// 没带服务参数时去官方服务的账号首页（构建时配置了官方服务才有）。
-const missingService = !desktopWorkbench && !remoteEnvironment && !serviceOrigin;
-if (missingService && officialService) window.location.replace(serviceHome(officialService));
-
-/** `/` 路由的页面：按壳和地址里的参数选出设置页、桌面工作台、远程环境或账号页。 */
+/** `/` 路由在桌面壳和旧的 `?remote=` 环境页时的页面：按壳和地址里的参数选出设置页、桌面工作台或远程环境（SIGO-123/124 迁成独立路由）。 */
 export function SigoApp() {
   if (desktopSettings) return <SettingsShell page={desktopSettings} platform="desktop" />;
   if (webSettings && remoteEnvironment)
     return <SettingsShell page={webSettings} platform="web" service={remoteEnvironment.service} />;
   if (desktopWorkbench) return <DesktopEntry />;
   if (remoteEnvironment) return <App />;
-  if (launch && serviceOrigin) return <AccountApp service={serviceOrigin} launch={launch} />;
-  return officialService ? null : <MissingService />;
+  return null;
 }

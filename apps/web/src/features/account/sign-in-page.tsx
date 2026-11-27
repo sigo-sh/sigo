@@ -1,17 +1,18 @@
 import type { AccountProvider } from "@sigo/accounts/contract";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
-import { pendingUserCode, probeService, readAccount, signInHref } from "./account-api.ts";
+import { AppleMark, GitHubMark, GoogleMark } from "../../brand-icons.tsx";
+import { Alert, AlertDescription, Button, Skeleton } from "../../ui/index.ts";
+import { probeService, signInHref } from "./account-api.ts";
 import { Brand, LaptopIcon, LockIcon } from "./account-chrome.tsx";
-import type { AccountLaunch } from "./account-launch.ts";
-import { AppleMark, GitHubMark, GoogleMark } from "./brand-icons.tsx";
-import { DeviceConfirmPage } from "./device-confirm.tsx";
-import { EnvironmentsPage } from "./environments-page.tsx";
+import { readAccountNotice, saveReturnPath, type AccountNotice } from "./account-session.ts";
+import { MissingService } from "./account-states.tsx";
+import { selectedService } from "./service-choice.ts";
 import { ServiceFooter, serviceProblemMessage } from "./service-switch.tsx";
-import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 
-// 账号路径的页面：登录（WebPair 画板）、`sigo login` 确认页与「我的电脑」（WebEnvironments 画板）。
+// 登录页（WebPair 画板，路由 `/login`）。登录后回到 `returnPath`（守卫带来的原地址），没有时回「我的电脑」。
 
 export const PROVIDERS = {
   github: { label: "使用 GitHub 继续", icon: <GitHubMark />, variant: "primary" },
@@ -25,12 +26,12 @@ export const PROVIDERS = {
 
 function SignInPage({
   service,
-  signInFailed,
-  accountDeleted,
+  notice,
+  returnPath,
 }: {
   service: URL;
-  signInFailed: boolean;
-  accountDeleted: boolean;
+  notice: AccountNotice | undefined;
+  returnPath: string | undefined;
 }) {
   const metadata = useQuery({
     queryKey: ["service-metadata", service.origin],
@@ -48,14 +49,14 @@ function SignInPage({
           <h1 className="m-0 text-headline font-semibold">登录 Sigo</h1>
           <p className="m-0 text-body-lg">登录后能看到你账号里的所有电脑，打开终端接着干活。</p>
         </div>
-        {accountDeleted && (
+        {notice === "account-deleted" && (
           <Alert role="status">
             <AlertDescription>
               账号已删除。电脑上已信任的设备仍能访问，可以在电脑上撤销。
             </AlertDescription>
           </Alert>
         )}
-        {signInFailed && (
+        {notice === "sign-in-failed" && (
           <Alert variant="destructive">
             <AlertDescription>登录没有完成，请重试。</AlertDescription>
           </Alert>
@@ -77,7 +78,11 @@ function SignInPage({
                   variant={variant}
                   size="large"
                   leftIcon={icon}
-                  onClick={() => window.location.assign(signInHref(service, provider))}
+                  onClick={() => {
+                    // 第三方登录离开本站，落点固定是 Web 首页：先记下原地址，交接回来后守卫跳回去。
+                    saveReturnPath(service, returnPath);
+                    window.location.assign(signInHref(service, provider));
+                  }}
                 >
                   {label}
                 </Button>
@@ -100,40 +105,15 @@ function SignInPage({
   );
 }
 
-export function AccountApp({ service, launch }: { service: URL; launch: AccountLaunch }) {
-  // 带短码打开时先确认；确认页处理完会清掉短码，刷新或「查看我的电脑」回到列表。
-  const [userCode] = useState(() => pendingUserCode(service, launch.userCode));
-  const state = useQuery({
-    queryKey: ["account", service.origin],
-    queryFn: ({ signal }) => readAccount(service, launch.handoff, signal),
-    retry: false,
+const route = getRouteApi("/login");
+
+/** `/login` 路由的页面：提示经 history state 带来，原地址在 search 的 `redirect` 里。 */
+export function LoginPage() {
+  const search = route.useSearch();
+  const service = selectedService(search);
+  const notice = useLocation({
+    select: (location) => readAccountNotice(location.state.accountNotice),
   });
-  if (state.isPending)
-    return (
-      <main role="status">
-        <Skeleton className="h-4 w-48" />
-        <span className="sr-only">正在读取账号…</span>
-      </main>
-    );
-  if (state.isError)
-    return (
-      <main className="flex flex-col items-start gap-3">
-        <Alert variant="destructive">
-          <AlertDescription>连不上账号服务，请稍后重试。</AlertDescription>
-        </Alert>
-        <Button type="button" variant="secondary" onClick={() => void state.refetch()}>
-          重试
-        </Button>
-      </main>
-    );
-  const { account, signInFailed, accountDeleted = false } = state.data;
-  if (account && userCode)
-    return (
-      <DeviceConfirmPage service={service} userCode={userCode} accountName={account.user.name} />
-    );
-  return account ? (
-    <EnvironmentsPage service={service} name={account.user.name} />
-  ) : (
-    <SignInPage service={service} signInFailed={signInFailed} accountDeleted={accountDeleted} />
-  );
+  if (!service) return <MissingService />;
+  return <SignInPage service={service} notice={notice} returnPath={search.redirect} />;
 }

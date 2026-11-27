@@ -1,11 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 
-import {
-  AppleRevokeError,
-  deleteAccount,
-  StaleSessionError,
-  type AccountState,
-} from "./account-api.ts";
 import {
   Alert,
   AlertDescription,
@@ -18,7 +13,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
   Button,
-} from "./ui/index.ts";
+} from "../../ui/index.ts";
+import { AppleRevokeError, deleteAccount, StaleSessionError } from "./account-api.ts";
+import { accountSessionQuery } from "./account-session.ts";
 
 // 删除账号：没有对应画板，按 WebEnvironments 的列表页风格放在「我的电脑」底部，确认用组件库的 AlertDialog。
 // 删号只动云端：电脑上已信任的设备留在环境本机，电脑上会提示「账号已解除」，由用户决定是否撤销。
@@ -40,14 +37,13 @@ export function DeleteAccountSection({
   environments: number | undefined;
 }) {
   const client = useQueryClient();
+  const navigate = useNavigate();
   const removal = useMutation({
     mutationFn: () => deleteAccount(service),
-    onSuccess: () =>
-      client.setQueryData<AccountState>(["account", service.origin], {
-        account: null,
-        signInFailed: false,
-        accountDeleted: true,
-      }),
+    onSuccess: async () => {
+      client.setQueryData(accountSessionQuery(service).queryKey, null);
+      await navigate({ to: "/login", state: { accountNotice: "account-deleted" } });
+    },
   });
   return (
     <section

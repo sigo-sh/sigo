@@ -12,8 +12,8 @@ import {
   type DesktopAccountState,
   type DesktopEnvironments,
 } from "./desktop-workbench.ts";
+import { officialService } from "./features/account/service-choice.ts";
 import { environmentHref } from "./relay-route.ts";
-import { officialService } from "./service-choice.ts";
 import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
 import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "./use-desktop.ts";
 import { WebSettingsAccount } from "./web-settings-account.tsx";

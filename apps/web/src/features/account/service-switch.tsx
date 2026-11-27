@@ -2,9 +2,9 @@ import { readServiceAddress } from "@sigo/relay/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 
+import { Button, FieldError, Input, Label } from "../../ui/index.ts";
 import { probeService, type ServiceProbe } from "./account-api.ts";
 import { isOfficial, officialService, serviceHome } from "./service-choice.ts";
-import { Button, FieldError, Input, Label } from "./ui/index.ts";
 
 // WebPair 画板底部的「服务器 · 官方 / 使用自建服务器」：填地址 → 读 `/.well-known/sigo` 校验
 // → 通过才跳到那台服务的登录页；不通过时留在原服务并说明原因。

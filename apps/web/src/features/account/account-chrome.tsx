@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 
-import { signOut, type AccountState } from "./account-api.ts";
-import { SigoMark } from "./brand-icons.tsx";
-import { Alert, AlertDescription, Button } from "./ui/index.ts";
+import { SigoMark } from "../../brand-icons.tsx";
+import { Alert, AlertDescription, Button } from "../../ui/index.ts";
+import { signOut } from "./account-api.ts";
+import { accountSessionQuery } from "./account-session.ts";
 
 // 账号页共用的外框：品牌、已登录账号与退出（WebEnvironments 画板的顶栏）以及线框图标。
 
@@ -17,13 +19,13 @@ export function Brand() {
 
 export function AccountHeader({ service, name }: { service: URL; name: string }) {
   const client = useQueryClient();
+  const navigate = useNavigate();
   const leave = useMutation({
     mutationFn: () => signOut(service),
-    onSuccess: () =>
-      client.setQueryData<AccountState>(["account", service.origin], {
-        account: null,
-        signInFailed: false,
-      }),
+    onSuccess: async () => {
+      client.setQueryData(accountSessionQuery(service).queryKey, null);
+      await navigate({ to: "/login" });
+    },
   });
   return (
     <>

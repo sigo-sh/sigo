@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { SigoMark } from "./brand-icons.tsx";
 import { linkText, DesktopSignIn } from "./desktop-account.tsx";
 import { DesktopCoreCard } from "./desktop-core.tsx";
-import { officialService } from "./service-choice.ts";
+import { officialService } from "./features/account/service-choice.ts";
 import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
 import { useCompleteOnboarding, useDesktopAccount, useDesktopCore } from "./use-desktop.ts";
 

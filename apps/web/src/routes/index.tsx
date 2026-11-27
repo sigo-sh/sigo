@@ -1,5 +1,30 @@
+import { isRelayId } from "@sigo/relay/contract";
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 
-import { SigoApp } from "../app.tsx";
+import { accountEnvironmentsQuery, requireAccount } from "../features/account/account-session.ts";
+import { selectedService } from "../features/account/service-choice.ts";
+import { ComputersHome, ComputersHomeError } from "../features/computers/computers-home.tsx";
+import { isLegacyHome } from "../features/computers/legacy-home.ts";
 
-export const Route = createFileRoute("/")({ component: SigoApp });
+// 「我的电脑」：浏览器未登录时去登录页。expand 阶段兼容旧的 `?remote=` 环境页和桌面工作台（见 legacy-home.ts）。
+const homeSearchSchema = z.object({
+  remote: z.string().refine(isRelayId).optional().catch(undefined),
+});
+
+export const Route = createFileRoute("/")({
+  validateSearch: homeSearchSchema,
+  beforeLoad: async ({ context, location, search }) => {
+    if (isLegacyHome(context.shell, search)) return;
+    const service = selectedService(search);
+    await requireAccount({ queryClient: context.queryClient, service, location });
+  },
+  loaderDeps: ({ search }) => ({ search }),
+  loader: async ({ context, deps: { search } }) => {
+    const service = selectedService(search);
+    if (isLegacyHome(context.shell, search) || !service) return;
+    await context.queryClient.ensureQueryData(accountEnvironmentsQuery(service));
+  },
+  errorComponent: ComputersHomeError,
+  component: ComputersHome,
+});

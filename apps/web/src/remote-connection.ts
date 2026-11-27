@@ -1,4 +1,4 @@
-import { readAccountEnvironments, readAccountToken } from "./account-api.ts";
+import { readAccountEnvironments, readAccountToken } from "./features/account/account-api.ts";
 import type { RemoteEnvironment } from "./relay-route.ts";
 
 // 远程环境的连接材料，都来自账号服务：环境公钥（核对端到端握手里的环境签名）和账号 JWT（中继放行隧道）。

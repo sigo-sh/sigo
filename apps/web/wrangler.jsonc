@@ -5,7 +5,8 @@
   "compatibility_date": "2026-02-01",
   "assets": {
     "directory": "./dist",
-    // 状态都在 query/hash，没有 history 路由，不做 SPA 回退，避免 .wasm 缺失时被回成 HTML。
-    "not_found_handling": "none",
+    // path 路由（ADR-0011）：/login、/device 等页面没有对应文件，回退 SPA 壳 index.html。
+    // 代价是缺失的 .wasm 也会回成 HTML：终端 Wasm 由 fetch + WebAssembly.compile 加载，编译失败即报错，不会静默。
+    "not_found_handling": "single-page-application",
   },
 }
