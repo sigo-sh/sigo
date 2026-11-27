@@ -23,7 +23,12 @@ import {
   type PaneConnection,
 } from "./pane-chrome.tsx";
 import { registerReclaim } from "./pane-reclaim.ts";
-import { settlePaneFocus, usePaneFocusRequest } from "./pane-requests.ts";
+import {
+  settlePaneFocus,
+  settleTerminalFocus,
+  usePaneFocusRequest,
+  useTerminalFocusRequest,
+} from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
 import {
   currentTerminalPalette,
@@ -191,6 +196,19 @@ export function TerminalObserver({
   const coreLink = useCoreLink();
 
   const reportViewers = useEffectEvent((viewers: readonly ControlHolder[]) => onViewers?.(viewers));
+
+  // 单个终端页没有窗格 id：Inbox 点开、⌘K 选中（经 requestTerminalFocus）或直接打开、刷新（焦点在 body 上）时，
+  // 挂上后把焦点交给终端视口一次，接着按的键不丢。焦点已在别处（⌘J 落在侧栏条目上）时不抢。
+  const terminalFocusRequested = useTerminalFocusRequest(reference) && !viewportKey;
+  const focusStandalone = useEffectEvent(() => {
+    const active = document.activeElement;
+    if (!terminalFocusRequested && active && active !== document.body) return;
+    viewport.current?.focus({ preventScroll: true });
+    settleTerminalFocus(reference);
+  });
+  useEffect(() => {
+    if (!viewportKey) focusStandalone();
+  }, [viewportKey, terminalFocusRequested]);
 
   // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
   useEffect(() => {

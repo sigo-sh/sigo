@@ -12,6 +12,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type MouseEvent } from "react";
 
 import { useAppearance } from "../../appearance.ts";
+import { requestTerminalFocus } from "../../pane-requests.ts";
 import { waitingEntries } from "../../pane-status.ts";
 import { shortcutHint, useShortcut } from "../../shortcuts.ts";
 import { terminalSpaceKey } from "../../terminal-spaces.ts";
@@ -88,7 +89,9 @@ function EntryRow({ entry, current, now, onMark, spaceNames }: RowProps) {
           current && sameTerminalReference(current, entry.reference) ? "page" : undefined
         }
         onClick={(event) => {
-          if (opensHere(event)) readOnOpen(entry);
+          if (!opensHere(event)) return;
+          readOnOpen(entry);
+          requestTerminalFocus(entry.reference);
         }}
         className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
       >
@@ -136,7 +139,9 @@ function HelperRow({
       data-unread={unread}
       aria-current={current && sameTerminalReference(current, entry.reference) ? "page" : undefined}
       onClick={(event) => {
-        if (opensHere(event)) readOnOpen(entry);
+        if (!opensHere(event)) return;
+        readOnOpen(entry);
+        requestTerminalFocus(entry.reference);
       }}
       className="ml-2 flex h-6 items-center gap-2 border-l border-hair pr-2 pl-3.75 text-body-sm text-muted-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
     >
@@ -367,6 +372,9 @@ function Fallback({
         <Link
           key={entryKey({ reference })}
           {...terminalLink(reference)}
+          onClick={(event) => {
+            if (opensHere(event)) requestTerminalFocus(reference);
+          }}
           aria-current={current && sameTerminalReference(current, reference) ? "page" : undefined}
           className="truncate rounded-control px-2 py-1 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
         >

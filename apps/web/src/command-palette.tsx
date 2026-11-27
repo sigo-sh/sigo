@@ -26,7 +26,7 @@ import { terminalLink } from "./features/terminals/terminal-links.ts";
 import { useWorkbench } from "./features/workbench/workbench-context.ts";
 import { spaceLink } from "./features/workbench/workbench-links.ts";
 import { layoutQuery } from "./layout-api.ts";
-import { useSplitBeside } from "./pane-requests.ts";
+import { requestTerminalFocus, useSplitBeside } from "./pane-requests.ts";
 import { defaultSection } from "./shell-guard.ts";
 import {
   isApple,
@@ -244,6 +244,7 @@ export function CommandPalette({
 
   function chooseTerminal(row: PaletteTerminal) {
     close();
+    requestTerminalFocus(row.reference);
     void navigate(terminalLink(row.reference));
   }
 
