@@ -1,5 +1,5 @@
 // 动画时长 / 缓动 token。新动画从这里取值，别再写字面量（ADR-0122 决策 3）。
-// 取值来自两壳共用的刻度 `platform/theme/motion.generated.ts`（源 packages/design-tokens，ADR-0246）；
+// 取值来自两壳共用的刻度 `platform/theme/motion.generated.ts`（源 packages/design-tokens，ADR-0010）；
 // 这里只做「组件语义 → 刻度档」的映射：同档不同名是故意的，调一个组件换档不会顺手改到别的组件。
 // 纯视觉零业务常量，落 src/ui/（与 palette.ts 去 platform/theme 不冲突：主题有 provider/hook/runtime 切换，时长没有）。
 import { cubicBezier } from "react-native-reanimated";
@@ -30,7 +30,7 @@ export const motionDurations = {
   drawerFade: D.base,
 } as const;
 
-// 缓动 token（Reanimated 4 的 CSS `transitionTimingFunction`）。交易界面不过冲（ADR-0246）：
+// 缓动 token（Reanimated 4 的 CSS `transitionTimingFunction`）。交易界面不过冲（ADR-0010）：
 // 刻度里的曲线 y 都落在 [0, 1]，由 packages/design-tokens 的 motion.test.ts 把关。
 export const motionEasings = {
   /** 浮动 label 的两态过渡曲线（设计稿 `cubic-bezier(.22,.7,.24,1)`，ADR-0136 决策 2）。 */

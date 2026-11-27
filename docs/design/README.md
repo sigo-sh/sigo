@@ -38,6 +38,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 - Desktop / Web 走 Linear 式简洁风；iOS 贴 iOS 27（悬浮玻璃标签栏、大标题、inset grouped）；Android 按 Material 3。深色为主，可切浅色。
 - 桌面焦点窗格：60% 靛蓝内描边加淡色标题栏，非焦点窗格内容降到 60% 不透明度。
 - 图标用内联描边 SVG，不用 emoji 或符号字符。设置用标准齿轮，账号用人像圆圈。
+- 画板不标注动效。实现时按 `@sigo/design-tokens` 的时长、缓动、弹簧档位落地，不可见过冲，并跟随系统「减少动态效果」（见 [ADR-0010](../adr/0010-motion-system.md)）。
 
 ## 实现与画板的偏差
 

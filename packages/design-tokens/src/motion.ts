@@ -1,12 +1,12 @@
 /**
- * 动效 token（ADR-0246）。两壳共用一份刻度：web 产出 CSS 变量 + `@sigo/design-tokens` 的 TS 常量，
+ * 动效 token（ADR-0010）。两壳共用一份刻度：web 产出 CSS 变量 + `@sigo/design-tokens` 的 TS 常量，
  * mobile 产出 `motion.generated.ts` 给 `ui/foundation/motionTokens.ts` 按组件语义取档。
  *
  * 取值形态对齐 W3C Design Tokens Community Group 格式（DTCG）：时长 = `duration` 类型
  * `{ value, unit: "ms" }`，缓动 = `cubicBezier` 类型 `[x1, y1, x2, y2]`。弹簧 DTCG 没有对应类型，
  * 单独放在 `MOTION_SPRING`（只给 web 的 motion 用；mobile 的 CSS transition 没有物理弹簧）。
  *
- * 口径（Motion 官方 best-practices，ADR-0246「为什么」）：
+ * 口径（Motion 官方 best-practices，ADR-0010「为什么」）：
  * - 交易界面不要可见过冲——缓动的 y 落在 [0, 1]，弹簧过冲 ≤ 1%（`src/tokens.test.ts` 机器把关）。
  * - 小元素 150–300ms，大面板最多约 400ms；循环动画（骨架呼吸）单列 `pulse`。
  */

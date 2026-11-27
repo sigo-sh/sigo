@@ -78,6 +78,28 @@ SIGO_TEST_HC="$(command -v hc)" pnpm test
 - 设计稿依赖尚未实现的能力，或与当前领域模型冲突（如画板里的旧流程），按当前能力实现可做部分，把偏差和未覆盖项记入票。
 - 没有对应画板时，沿用 README 的设计决策与现有组件库，不自创新视觉语言。
 
+## 动效
+
+依据见 [ADR-0010](../../../docs/adr/0010-motion-system.md)。
+
+- **选型**：
+  - hover、颜色、spinner、骨架用 CSS（Tailwind `transition-*` / `animate-*`）。
+  - Radix 浮层、sonner、vaul 保持各自的 CSS 动画。
+  - 条件渲染的进出场、`layout` / `layoutId`、重排、可打断的位移用 motion。
+  - 移动端只用 Reanimated，档位取 `ui/foundation/motionTokens.ts`。
+- **入口**：Web 只从 `apps/web/src/ui/motion/index.ts` 取 `m`、`AnimatePresence`、hook 和预设。不直接 import `motion/*`，也不用整包 `motion.*` 组件：`sigo/motion` 会拦，`LazyMotion strict` 运行时也会报错。
+- **取值**：
+  - 进出场写 `<m.div {...presence.rise} />`，过渡写 `transition={transitions.enter}`。
+  - `transition` 里不写时长、缓动、弹簧字面量。缺档位时改 `@sigo/design-tokens` 的 token 源，或在 `presets.ts` 加预设。
+  - 位移、缩放幅度保持很小（几 px、0.96 量级）。
+- **减少动态效果**：
+  - `MotionProvider` 已统一用 `reducedMotion="user"`，CSS 侧由 `ui/styles/reduced-motion.css` 降级，组件里不再各自判断。
+  - 只有动效承载信息时才用 `useReducedMotion` 给替代表达。
+- **测试**：
+  - Vitest 已全局跳过动画，断言直接读终态。
+  - Playwright 全局按 `reducedMotion: "reduce"` 跑，桌面夹具对每个窗口同样处理。
+  - 要验动画本身时在 spec 里 `page.emulateMedia({ reducedMotion: "no-preference" })`，参考 `tooling/tests/motion.spec.ts`。
+
 ## React 与 React Compiler
 
 - 客户端已启用 React Compiler：Web 在 `apps/web/vite.config.ts` 用 `@vitejs/plugin-react` 的 Oxc 原生 Compiler（`react({ compiler: true })`），Expo 在 `apps/mobile/app.json` 打开 `experiments.reactCompiler`。
