@@ -3,9 +3,11 @@
 // - disable-reason：eslint-/oxlint- 禁用注释必须写 `-- 原因`。
 // - shell-visual-literal：web/mobile 壳代码（组件库 ui/ 之外）不写字面色值和写死的字号；
 //   web 另不写 px 任意值类名和 px 样式值。范围见规则上方的 SHELL_SCOPES。
+// - motion：动效入口与 transition 字面量，逻辑在 motion-rule.mjs。
 import { relative, sep } from "node:path";
 
 import { boundaryRule } from "./boundaries.mjs";
+import { motionRule } from "./motion-rule.mjs";
 
 const directive = /^\s*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?=\s|$)/;
 
@@ -146,5 +148,6 @@ export default {
     boundaries: boundaryRule,
     "disable-reason": disableReasonRule,
     "shell-visual-literal": shellVisualLiteralRule,
+    motion: motionRule,
   },
 };

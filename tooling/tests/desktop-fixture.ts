@@ -106,6 +106,12 @@ export async function launchDesktop(
       return Promise.resolve({ response: answer === "quit" ? 0 : 1, checkboxChecked: false });
     });
   });
+  // 与 playwright.config 的 reducedMotion 一致：Electron 不吃 `use` 选项，逐个窗口模拟「减少动态效果」，
+  // CSS 与 motion 动画都压掉，断言不等动画（ADR-0010）。
+  const reduceMotion = (window: Page) =>
+    window.emulateMedia({ reducedMotion: "reduce" }).catch(() => undefined);
+  app.on("window", (window) => void reduceMotion(window));
+  await Promise.all(app.windows().map(reduceMotion));
   // 在线时任何退出都要确认（before-quit 统一拦截），Playwright 的 close() 也走 app.quit()：
   // 收尾关 App 时先让替身点「退出」，免得确认框默认取消把 close() 挂住。App 已退出时没什么可放行的。
   const close = app.close.bind(app);

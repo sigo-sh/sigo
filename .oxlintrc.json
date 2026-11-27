@@ -67,6 +67,8 @@
     "sigo/disable-reason": "error",
     // 壳代码禁字面色值和写死的字号，web 另禁 px 值；范围表见插件。styles.css 的 px 留给 Main 重构，不在此规则内。
     "sigo/shell-visual-literal": "error",
+    // motion 只经 apps/web/src/ui/motion 入口，transition 不写时序字面量（ADR-0010）。
+    "sigo/motion": "error",
     "react/exhaustive-deps": "error",
     // 关闭原因：web/mobile 都用 react-jsx 自动运行时，不需要 React 在作用域内。
     "react/react-in-jsx-scope": "off",

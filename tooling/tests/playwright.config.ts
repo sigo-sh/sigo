@@ -5,7 +5,12 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
-  use: process.env.SIGO_TEST_BROWSER ? { channel: process.env.SIGO_TEST_BROWSER } : {},
+  // 全部按系统「减少动态效果」跑：CSS 与 motion 动画都压掉，断言不等动画（ADR-0010）。
+  // 默认偏好的路径由 motion.spec.ts 单独覆盖；Electron 不吃这项，由 desktop-fixture 的启动开关补上。
+  use: {
+    reducedMotion: "reduce",
+    ...(process.env.SIGO_TEST_BROWSER && { channel: process.env.SIGO_TEST_BROWSER }),
+  },
   projects: [
     { name: "web", grepInvert: /@desktop/ },
     { name: "desktop", grep: /@desktop/, workers: 1 },

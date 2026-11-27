@@ -105,3 +105,39 @@ test("壳样式对象的字号键：web 拦写死的数字，mobile 一律走字
   assert.equal(shellVisualProperty("mobile", "fontWeight", "600"), null);
   assert.equal(shellVisualProperty("mobile", "size", 18), null);
 });
+
+test("motion 只经 web 的 ui/motion 入口导入，mobile 不用 motion", async () => {
+  const { motionImportViolation } = await import("../motion-rule.mjs");
+  const shell = resolve(root, "apps/web/src/workbench-sidebar.tsx");
+  const library = resolve(root, "apps/web/src/ui/sheet.tsx");
+  const entry = resolve(root, "apps/web/src/ui/motion/provider.tsx");
+  const mobile = resolve(root, "apps/mobile/src/ui/tabs.tsx");
+  assert.ok(motionImportViolation(root, shell, "motion/react"));
+  assert.ok(motionImportViolation(root, library, "motion/react-m"));
+  assert.ok(motionImportViolation(root, shell, "framer-motion"));
+  assert.ok(motionImportViolation(root, shell, "motion-dom"));
+  assert.match(motionImportViolation(root, mobile, "motion/react"), /reanimated/);
+  assert.equal(motionImportViolation(root, entry, "motion/react"), null);
+  assert.equal(motionImportViolation(root, shell, "./ui/motion/index.ts"), null);
+  // 名字以 motion 开头的别的包不拦。
+  assert.equal(motionImportViolation(root, shell, "motionless"), null);
+});
+
+test("transition 的时序键不写字面量，目标值和非字面量不拦", async () => {
+  const { isTimingLiteral, motionLiteralScope } = await import("../motion-rule.mjs");
+  const number = (value) => ({ type: "Literal", value });
+  const array = (...values) => ({ type: "ArrayExpression", elements: values.map(number) });
+  const identifier = { type: "Identifier", name: "motionDuration" };
+  assert.ok(isTimingLiteral("duration", number(0.2)));
+  assert.ok(isTimingLiteral("ease", array(0.4, 0, 0.2, 1)));
+  assert.ok(isTimingLiteral("ease", number("easeOut")));
+  assert.ok(isTimingLiteral("stiffness", number(400)));
+  assert.equal(isTimingLiteral("duration", identifier), false);
+  assert.equal(isTimingLiteral("y", number(4)), false);
+  assert.equal(isTimingLiteral("type", number("spring")), false);
+  assert.ok(motionLiteralScope(root, resolve(root, "apps/web/src/workbench-sidebar.tsx")));
+  assert.ok(motionLiteralScope(root, resolve(root, "apps/web/src/ui/sheet.tsx")));
+  assert.equal(motionLiteralScope(root, resolve(root, "apps/web/src/ui/motion/presets.ts")), false);
+  assert.equal(motionLiteralScope(root, resolve(root, "apps/web/src/app.test.tsx")), false);
+  assert.equal(motionLiteralScope(root, resolve(root, "apps/mobile/src/ui/tabs.tsx")), false);
+});
