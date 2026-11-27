@@ -13,7 +13,10 @@
     "docs/design-system/tokens.dtcg.json",
     "apps/relay/migrations/**",
     "docs/design/*.dc.html",
-    "docs/design/canvas.json"
+    "docs/design/canvas.json",
+    "docs/design/export/*.spec.md",
+    "docs/design/export/*/shots.json",
+    "docs/design/literal-colors.baseline.json"
   ],
   "overrides": [
     {

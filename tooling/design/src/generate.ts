@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
+import { readBoardSource } from "./board-source.ts";
 import { BOARD_GROUPS, DESIGN_DIR, readBoards, type Board } from "./boards.ts";
 import {
   MANIFEST_PATH,
@@ -12,6 +13,8 @@ import {
   type Platform,
   type Status,
 } from "./manifest.ts";
+import { EXPORT_DIR, specPath } from "./shots.ts";
+import { renderBoardSpec } from "./spec.ts";
 
 export const README_PATH = `${DESIGN_DIR}/README.md`;
 
@@ -164,8 +167,23 @@ function replaceSection(readme: string, section: GeneratedSection, body: string)
   return readme.replace(`${start}${current}${end}`, `${start}\n${NOTICE}\n\n${body}\n\n${end}`);
 }
 
+/** 为每张画板重写 `<Board>.spec.md`，删掉已没有画板的旧规格。 */
+export function exportSpecs(root: string, boards: Board[], manifest: Manifest): void {
+  mkdirSync(join(root, EXPORT_DIR), { recursive: true });
+  for (const board of boards) {
+    const spec = renderBoardSpec(board, readBoardSource(root, board.file), manifest.entries);
+    writeFileSync(join(root, specPath(board.name)), spec);
+  }
+  const names = new Set(boards.map((board) => board.name));
+  for (const file of readdirSync(join(root, EXPORT_DIR))) {
+    if (file.endsWith(".spec.md") && !names.has(file.slice(0, -".spec.md".length))) {
+      rmSync(join(root, EXPORT_DIR, file));
+    }
+  }
+}
+
 /**
- * 从 manifest 重写 README 的生成区块。`format` 指向 oxfmt 可执行文件时顺带格式化，
+ * 从 manifest 重写 README 的生成区块，并从画板源码重新导出全部 spec.md。`format` 指向 oxfmt 可执行文件时顺带格式化，
  * 让表格对齐与 `pnpm format:check` 一致（检查时比较的是去掉对齐空白后的内容）。
  */
 export function generateDesign(root: string, { format }: { format?: string } = {}): void {
@@ -179,6 +197,7 @@ export function generateDesign(root: string, { format }: { format?: string } = {
     readme = replaceSection(readme, section, sections[section]);
   }
   writeFileSync(path, readme);
+  exportSpecs(root, boards, read.manifest);
   if (format && existsSync(format)) {
     const result = spawnSync(format, [path], { cwd: root, stdio: "inherit" });
     if (result.status !== 0) throw new Error(`oxfmt 格式化 ${README_PATH} 失败`);

@@ -1,6 +1,6 @@
 # Sigo 设计稿（第一版）
 
-Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude Design 画布。画板源码是 `.dc.html`，依赖画布运行时（`support.js`），直接用浏览器打开不会渲染；在仓库里作为可读的界面规格使用。要看渲染效果，打开原画布或使用画布导出的图片。
+Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude Design 画布。画板源码是 `.dc.html`，依赖画布运行时（`support.js`），直接用浏览器打开不会渲染；在仓库里作为可读的界面规格使用。要看渲染效果，打开原画布或使用画布导出的图片。每张画板的结构化规格和状态截图在 [`export/`](./export/README.md)。
 
 - 原画布：<https://claude.ai/artifact/2FSRp3nSNUK87fQegUSBrT>（仅所有者可见）
 - 画板布局与标题：[`canvas.json`](./canvas.json)
@@ -14,8 +14,9 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 - [画板索引](#画板索引)：每张画板的每组状态在各平台落到哪个组件、实现到哪一步。
 - [共享组件与画板约定](#共享组件与画板约定)：token 样式表、共享组件和各批画板的结构约定。
 - [实现与画板的偏差](#实现与画板的偏差)：每条带票号。
+- [画板导出物](./export/README.md)：每张画板的 `<Board>.spec.md`（结构、文案、状态表、组件和 token，`pnpm design:generate` 生成）和每组状态的 PNG（在画布里截，`pnpm design:shots` 登记），以及截图前置条件和步骤。
 
-画板索引和偏差两节由 [`manifest.json`](./manifest.json) 生成：改映射、实现状态或偏差时只改 manifest，再运行 `pnpm design:generate`；`pnpm design:check`（进 `pnpm check`）校验每张画板每组状态都有记录、落点组件导出真实存在、偏差带 SIGO 票号、生成内容与 manifest 一致。manifest 的 schema 与检查项在 [`tooling/design`](../../tooling/design/src/manifest.ts)。
+画板索引和偏差两节由 [`manifest.json`](./manifest.json) 生成：改映射、实现状态或偏差时只改 manifest，再运行 `pnpm design:generate`；`pnpm design:check`（进 `pnpm check`）校验每张画板每组状态都有记录、落点组件导出真实存在、偏差带 SIGO 票号、生成内容与 manifest 一致、导出物与画板源码哈希一致、画板不新增字面色值。manifest 的 schema 与检查项在 [`tooling/design`](../../tooling/design/src/manifest.ts)。
 
 ## 画板索引
 
