@@ -14,7 +14,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { useAppearance } from "../settings/appearance.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
-import { requestTerminalFocus } from "../workbench/pane-requests.ts";
+import { holdSidebarFocus, requestTerminalFocus } from "../workbench/pane-requests.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
 import { shortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
@@ -219,6 +219,7 @@ function useNextAttention(
       .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
     reveal(!visible);
     setFocusKey(entryKey(next));
+    holdSidebarFocus(next.reference);
     readOnOpen(next);
     void navigate(terminalLink(next.reference));
   });

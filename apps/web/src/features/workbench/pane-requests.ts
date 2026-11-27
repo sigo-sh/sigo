@@ -56,7 +56,27 @@ function terminalFocusKey(reference: TerminalReference): string {
  */
 export function requestTerminalFocus(reference: TerminalReference): void {
   terminalFocusRequest = terminalFocusKey(reference);
+  sidebarFocusHold = undefined;
   notify();
+}
+
+let sidebarFocusHold: string | undefined;
+
+/**
+ * ⌘J 打开这个终端：焦点按约定留在侧栏条目上，终端页打开时不把焦点留给自己（Ghostty 的 open 会自己聚焦两次）。
+ * 后一次请求（这里或 requestTerminalFocus）覆盖前一次。
+ */
+export function holdSidebarFocus(reference: TerminalReference): void {
+  sidebarFocusHold = terminalFocusKey(reference);
+  terminalFocusRequest = undefined;
+  notify();
+}
+
+/** 终端打开时取走 ⌘J 的焦点约定；只生效一次，之后断线重连不再管焦点。 */
+export function takeSidebarFocusHold(reference: TerminalReference): boolean {
+  if (sidebarFocusHold !== terminalFocusKey(reference)) return false;
+  sidebarFocusHold = undefined;
+  return true;
 }
 
 /** 这个终端的单个终端页有没有等着拿焦点。 */
