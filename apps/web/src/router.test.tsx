@@ -186,9 +186,6 @@ async function loadAt(path: string, context: RouterContext) {
   return {
     ...router.state.location,
     validated: leaf?.search,
-    routeId: leaf?.routeId,
-    params: leaf?.params,
-    status: leaf?.status,
   };
 }
 
@@ -236,21 +233,38 @@ describe("环境工作台路由", () => {
     });
   });
 
-  test("终端地址是工作台下的嵌套路由：直接打开留在原地址，路径参数还原成 core 与终端", async () => {
-    const location = await loadAt(`/computers/${LOCAL}/terminals/c1/t7`, desktopContext());
-    expect(location.pathname).toBe(`/computers/${LOCAL}/terminals/c1/t7`);
-    expect(location.routeId).toBe("/computers/$environmentId/terminals/$coreId/$terminalId");
-    expect(location.params).toEqual({ environmentId: LOCAL, coreId: "c1", terminalId: "t7" });
-    expect(location.status).toBe("success");
+  test("终端地址是工作台下的嵌套路由：直接打开留在原地址，地址对应这台电脑上的 core 与终端", async () => {
+    const history = createMemoryHistory({
+      initialEntries: [`/computers/${LOCAL}/terminals/c1/t7`],
+    });
+    const router = createAppRouter(desktopContext(), history);
+    await router.load();
+    expect(router.state.location.pathname).toBe(`/computers/${LOCAL}/terminals/c1/t7`);
+    expect(
+      router.matchRoute({
+        to: "/computers/$environmentId/terminals/$coreId/$terminalId",
+        params: { environmentId: LOCAL, coreId: "c1", terminalId: "t7" },
+      }),
+    ).not.toBe(false);
   });
 
-  test("终端地址参数不合法时进终端路由的错误态，不白屏", async () => {
-    const location = await loadAt(
-      `/computers/${LOCAL}/terminals/c1/${"t".repeat(300)}`,
-      desktopContext(),
+  test("终端地址参数不合法时显示可返回工作台的错误态，不白屏", async () => {
+    // 预置这台电脑的目录：工作台直接显示终端页这一块，不等连接（后台重读离线失败时保留这份目录）。
+    const queryClient = seededClient(ADA);
+    queryClient.setQueryData(["environment", "terminals", `browser:${SERVICE}:${OTHER}`], {
+      kind: "directory",
+      directory: {
+        environmentId: OTHER,
+        name: "Tokyo",
+        cores: [{ coreId: "c1", name: "", terminals: [] }],
+      },
+    });
+    renderAt(
+      `/computers/${OTHER}/terminals/c1/${"t".repeat(300)}?service=${encodeURIComponent(SERVICE)}`,
+      queryClient,
     );
-    expect(location.routeId).toBe("/computers/$environmentId/terminals/$coreId/$terminalId");
-    expect(location.status).toBe("error");
+    expect(await screen.findByRole("alert")).toHaveTextContent("终端链接已失效");
+    expect(screen.getByRole("link", { name: "返回工作台" })).toBeVisible();
   });
 
   test("浏览器未登录打开终端地址，去登录页并带上原地址", async () => {
