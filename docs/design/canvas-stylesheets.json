@@ -1,5 +1,5 @@
 {
-  "$comment": "人工维护：画布里 token 样式表上次上传时的内容哈希（sha256 前 16 位，与 design:check 的 hashSource 同口径）和画板引用的 blob 地址。重新上传后改这里，design:check 不再报 pending。当前两条是 2026-11-27 上传的生成版（SIGO-132 改名后）。",
+  "$comment": "人工维护：画布里 token 样式表上次上传时的内容哈希（sha256 前 16 位，与 design:check 的 hashSource 同口径）和画板引用的 blob 地址。重新上传后改这里，design:check 不再报 pending。当前记录是 2026-11-27 上传的生成版（SIGO-132 改名后）。",
   "sheets": [
     {
       "path": "docs/design/sigo-desk.css",
@@ -10,6 +10,11 @@
       "path": "docs/design/sigo-ios.css",
       "uploaded": "sha256:966d4026d4bc98cb",
       "blob": "/_blob/6a115c3e7742cf7a87d740a9e3bfbdf7"
+    },
+    {
+      "path": "docs/design/sigo-android.css",
+      "uploaded": "sha256:6d4415bf1cfe779a",
+      "blob": "/_blob/b183b1a4c5e70b2f5af5d61aa7ae2196"
     }
   ]
 }

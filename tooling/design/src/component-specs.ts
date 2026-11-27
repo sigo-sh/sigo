@@ -25,11 +25,12 @@ export const SPEC_SECTIONS = [
 /** 还没有代码组件的共享组件，规格先放这里；实现时移到组件旁边。 */
 export const PENDING_SPEC_DIR = "docs/design-system/components";
 
-/** design-tokens 的生成物：web theme.css 与两份画板样式表，变量名同一套。 */
+/** design-tokens 的生成物：web theme.css 与三份画板样式表，变量名同一套。 */
 const TOKEN_SHEETS = [
   "packages/design-tokens/src/theme.css",
   "docs/design/sigo-desk.css",
   "docs/design/sigo-ios.css",
+  "docs/design/sigo-android.css",
 ];
 
 export type ComponentSpec = {

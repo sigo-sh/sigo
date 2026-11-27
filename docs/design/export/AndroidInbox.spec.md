@@ -3,7 +3,7 @@
 # Android · Inbox（AndroidInbox）
 
 - 源码：[AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- 源码哈希：`sha256:2df553ab7eed3c11`
+- 源码哈希：`sha256:24c40e131a1b785c`
 - 页面标题：Sigo Android Inbox
 - 分组：iPad / Android
 - 预览尺寸：412 × 915
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | android | implemented | 0 |
+| — | android | not-started | 0 |
 
 状态截图（`docs/design/export/AndroidInbox/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
@@ -36,16 +36,14 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-tile-`、`--fg-subtle`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-canvas`、`--surface-card`、`--tile-`
-
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-on-tile-4`、`--fg-subtle`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-modal`、`--tile-1`、`--tile-2`、`--tile-4`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-danger`、`--fg-on-tile-`、`--fg-subtle`、`--fill-key`、`--line`、`--status-attention`、`--status-attention-ring`、`--surface-canvas`、`--surface-card`、`--tile-`
 
 ## 结构
 
 只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
 
 - header
-  - “Inbox”
+  - h1 “Inbox”
   - button aria-label=“搜索” type=“button”
     - svg
   - button aria-label=“账号与设置” type=“button” “A”
@@ -60,14 +58,22 @@ manifest 记录（`docs/design/manifest.json`）：
   - “接着看 SIGO-13 收尾”
   - “打开”
 - 逐项 `{{groups}}` 为 `g`
-  - “{{g.label}}”
-  - 逐项 `{{g.items}}` 为 `a`
-    - a
-      - “{{a.letter}}”
-      - “{{a.title}}”
-      - “{{a.time}}”
-      - 若 `{{a.hasAsk}}` “{{a.ask}}”
-      - “{{a.meta}}”
+  - section aria-label=“{{g.label}}”
+    - h2 “{{g.label}}”
+    - 逐项 `{{g.items}}` 为 `a`
+      - article aria-label=“{{a.label}}”
+        - a
+          - “{{a.letter}}”
+          - “{{a.title}}”
+          - “{{a.meta}}”
+          - 若 `{{a.unread}}` “未读”
+          - “{{a.elapsed}}”
+          - 若 `{{a.isNeeds}}` “?”
+          - “{{a.text}}”
+        - 若 `{{a.isNeeds}}`
+          - div role=“group” aria-label=“回复按键”
+            - 逐项 `{{keys}}` 为 `k`
+              - button aria-label=“{{k.label}}” type=“button” “{{k.t}}”
 - button type=“button”
   - svg
   - “新建终端”
@@ -75,7 +81,8 @@ manifest 记录（`docs/design/manifest.json`）：
   - 逐项 `{{tabs}}` 为 `t`
     - a
       - svg
-      - 若 `{{t.hasBadge}}` “2”
+      - 若 `{{t.hasBadge}}`
+        - span aria-label=“2 个等你处理” “2”
       - “{{t.label}}”
 
 ## 文案
@@ -93,30 +100,44 @@ manifest 记录（`docs/design/manifest.json`）：
 - “刚离开 MacBook Pro”
 - “接着看 SIGO-13 收尾”
 - “打开”
+- “未读”
+- “?”
+- “回复按键”
 - “新建终端”
 - “主导航”
+- “2 个等你处理”
 - “2”
 
 ### 脚本（默认数据与按状态切换的文案）
 
+- “，等你处理”
+- “，进行中”
 - “等你处理 · 2”
 - “H”
 - “SIGO-13 收尾”
-- “等你回复 · MacBook Pro”
+- “claude · sigo-13 · MacBook Pro”
 - “4 分钟”
-- “把 Android 只读、接管、输入记为未验证项，并推进 done 吗？”
+- “把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？”
 - “电脑卡顿排查”
+- “claude · sigo · MacBook Pro”
 - “12 分钟”
 - “读取 powermetrics 需要 sudo，要继续吗？”
 - “进行中 · 3”
 - “E”
 - “审查 MR 769”
-- “进行中 · edgex-web”
+- “codex · edgex-web · MacBook Pro”
 - “6 分钟”
+- “正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。”
 - “S”
 - “指标接口”
-- “进行中 · vps-tokyo”
+- “claude · service-api · vps-tokyo”
 - “23 分钟”
+- “go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。”
+- “发送 1”
+- “发送 2”
+- “发送 3”
+- “发送回车”
+- “发送 esc”
 - “Inbox”
 - “M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18zM3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5”
 - “Spaces”

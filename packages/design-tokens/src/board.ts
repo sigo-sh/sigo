@@ -1,9 +1,9 @@
 /**
- * 画板 token 样式表（`docs/design/sigo-desk.css`、`sigo-ios.css`）的生成器。
+ * 画板 token 样式表（`docs/design/sigo-desk.css`、`sigo-ios.css`、`sigo-android.css`）的生成器。
  *
  * 画布里的画板只引用这两份样式表的变量，名字与 web `theme.css` 相同（`--status-attention`、
  * `--fg-muted`、`--elevation-lift` …），值取对应 mode：Desk / Web 画板取 web 档，
- * iOS / iPad 画板取 ios 档。absent 的槽不产出。
+ * iOS / iPad 画板取 ios 档，Android 画板取 android 档。absent 的槽不产出。
  */
 import { resolveTokenValue, type Mode } from "./modes.ts";
 import { ELEVATION, elevationTokenName } from "./rules.ts";
@@ -19,12 +19,13 @@ interface SheetSpec {
   readonly path: string;
   readonly title: string;
   readonly prefix: string;
-  readonly platform: "web" | "ios";
+  readonly platform: "web" | "ios" | "android";
 }
 
 const SHEETS: readonly SheetSpec[] = [
   { path: "docs/design/sigo-desk.css", title: "Desktop / Web", prefix: "sd", platform: "web" },
   { path: "docs/design/sigo-ios.css", title: "iOS / iPad", prefix: "si", platform: "ios" },
+  { path: "docs/design/sigo-android.css", title: "Android", prefix: "sa", platform: "android" },
 ];
 
 function declarations(mode: Mode): string[] {

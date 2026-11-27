@@ -3,7 +3,7 @@
 # iOS · Inbox（IOSInbox）
 
 - 源码：[IOSInbox.dc.html](../IOSInbox.dc.html)
-- 源码哈希：`sha256:a44218359942b794`
+- 源码哈希：`sha256:994571c96d023c7b`
 - 页面标题：Sigo iOS Inbox
 - 分组：iOS
 - 预览尺寸：390 × 844
@@ -22,7 +22,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| handoff=true / false | ios | implemented | 0 |
+| handoff=true / false | ios | not-started | 0 |
 
 状态截图（`docs/design/export/IOSInbox/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
@@ -39,9 +39,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-subtle`、`--fill-badge`、`--fill-selected`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-canvas`、`--surface-card-plain`、`--surface-glass`、`--tile-`
-
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-on-tile-3`、`--fg-on-tile-4`、`--fg-subtle`、`--fill-badge`、`--fill-selected`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card-plain`、`--surface-glass`、`--tile-1`、`--tile-2`、`--tile-3`、`--tile-4`
+`--accent`、`--accent-dim`、`--elevation-floating`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-danger`、`--fg-on-tile-`、`--fg-subtle`、`--fill-badge`、`--fill-key`、`--fill-selected`、`--fill-strong`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-attention-ring`、`--surface-card`、`--surface-glass`、`--surface-grouped`、`--tile-`
 
 ## 结构
 
@@ -62,20 +60,27 @@ manifest 记录（`docs/design/manifest.json`）：
     - “接着看 SIGO-13 收尾”
     - “打开”
 - 逐项 `{{groups}}` 为 `g`
-  - section
-    - “{{g.label}}”
-    - “{{g.count}}”
+  - section aria-label=“{{g.label}}”
+    - h2
+      - “{{g.label}}”
+      - “{{g.count}}”
     - 逐项 `{{g.items}}` 为 `a`
       - 若 `{{a.swiped}}`
         - button type=“button” “已读”
         - button type=“button” “1 小时后”
-      - a → IOSTerminal
-        - “{{a.letter}}”
-        - “{{a.title}}”
-        - 若 `{{a.unread}}` “未读”
-        - “{{a.time}}”
-        - 若 `{{a.hasAsk}}` “{{a.ask}}”
-        - “{{a.meta}}”
+      - article aria-label=“{{a.label}}”
+        - a → IOSChat
+          - “{{a.letter}}”
+          - “{{a.title}}”
+          - “{{a.meta}}”
+          - 若 `{{a.unread}}` “未读”
+          - “{{a.elapsed}}”
+          - 若 `{{a.isNeeds}}` “?”
+          - “{{a.text}}”
+        - 若 `{{a.isNeeds}}`
+          - div role=“group” aria-label=“回复按键”
+            - 逐项 `{{keys}}` 为 `k`
+              - button aria-label=“{{k.label}}” type=“button” “{{k.t}}”
 - button type=“button”
   - “已完成 4 · 空闲 24”
   - svg
@@ -84,7 +89,7 @@ manifest 记录（`docs/design/manifest.json`）：
     - svg
     - “Inbox”
     - span aria-label=“2 个等你处理” “2”
-  - a
+  - a → IOSSpaces
     - svg
     - “Spaces”
   - button aria-label=“跳转到终端” type=“button”
@@ -104,6 +109,8 @@ manifest 记录（`docs/design/manifest.json`）：
 - “已读”
 - “1 小时后”
 - “未读”
+- “?”
+- “回复按键”
 - “已完成 4 · 空闲 24”
 - “主导航”
 - “2 个等你处理”
@@ -113,18 +120,31 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 脚本（默认数据与按状态切换的文案）
 
+- “，等你处理”
+- “，进行中”
 - “等你处理”
 - “H”
 - “SIGO-13 收尾”
-- “sigo · sigo-13 · MacBook Pro”
-- “把 Android 只读、接管、输入记为未验证项，并推进 done 吗？”
+- “claude · sigo-13 · MacBook Pro”
+- “4 分钟”
+- “把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？”
 - “电脑卡顿排查”
-- “sigo · desktop-fix · MacBook Pro”
+- “claude · sigo · MacBook Pro”
+- “12 分钟”
 - “读取 powermetrics 需要 sudo，要继续吗？”
 - “进行中”
 - “E”
 - “审查 MR 769”
-- “edgex-web · 2 个 helper · MacBook Pro”
+- “codex · edgex-web · MacBook Pro”
+- “6 分钟”
+- “正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。”
 - “S”
 - “指标接口”
-- “service-api · vps-tokyo”
+- “claude · service-api · vps-tokyo”
+- “23 分钟”
+- “go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。”
+- “发送 1”
+- “发送 2”
+- “发送 3”
+- “发送回车”
+- “发送 esc”

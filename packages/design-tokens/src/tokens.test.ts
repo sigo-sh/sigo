@@ -439,9 +439,15 @@ test("终端「跟随主题」深色是 Sigo、浅色是纸张，与 terminal-* 
   }
 });
 
-test("画板样式表由 token 生成：Desk / Web 取 web 档，iOS 取 ios 档", () => {
+test("画板样式表由 token 生成：Desk / Web 取 web 档，iOS 取 ios 档，Android 取 android 档", () => {
   const sheets = new Map(renderBoardStylesheets().map((sheet) => [sheet.path, sheet.content]));
-  assert.deepEqual([...sheets.keys()], ["docs/design/sigo-desk.css", "docs/design/sigo-ios.css"]);
+  assert.deepEqual(
+    [...sheets.keys()],
+    ["docs/design/sigo-desk.css", "docs/design/sigo-ios.css", "docs/design/sigo-android.css"],
+  );
+  const android = sheets.get("docs/design/sigo-android.css") ?? "";
+  assert.ok(android.includes(".sa-dark {"));
+  assert.ok(android.includes("--surface-canvas: #121318;"));
   const desk = sheets.get("docs/design/sigo-desk.css") ?? "";
   const ios = sheets.get("docs/design/sigo-ios.css") ?? "";
   for (const sheet of [desk, ios]) assert.ok(sheet.startsWith("/* 生成产物，勿手改。"), sheet);

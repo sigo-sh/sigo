@@ -53,7 +53,7 @@ const GENERATED_OR_TEST =
 /** 画板本地重定义 token 的存量基线（SIGO-129 review）：只许变少，`pnpm tokens:baseline` 收紧。 */
 const REDEFINITION_BASELINE_PATH = "docs/design/token-redefinitions.baseline.json";
 const REDEFINITION_BASELINE_COMMENT =
-  "画板不许在本地重新定义 token 同名变量（会盖掉 sigo-desk.css / sigo-ios.css 的值）。这里记的是存量，只许变少：清掉后运行 pnpm tokens:baseline 收紧，不要手加条目。";
+  "画板不许在本地重新定义 token 同名变量（会盖掉 sigo-desk.css / sigo-ios.css / sigo-android.css 的值）。这里记的是存量，只许变少：清掉后运行 pnpm tokens:baseline 收紧，不要手加条目。";
 
 function readRedefinitionBaseline(): RedefinitionBaseline {
   let text: string;

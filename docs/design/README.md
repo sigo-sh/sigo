@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：40 张画板、70 条记录，已实现 35、部分 15、未开始 20。
+覆盖率：40 张画板、70 条记录，已实现 33、部分 15、未开始 22。
 
 ### 基础规范
 
@@ -96,7 +96,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 | 画板                                                | 状态                       | 平台    | 落点                                                                           | 实现            |
 | --------------------------------------------------- | -------------------------- | ------- | ------------------------------------------------------------------------------ | --------------- |
-| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false       | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)                    | 已实现          |
+| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false       | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)                    | 未开始          |
 | [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                          | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)                      | 已实现          |
 | [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                          | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)                  | 已实现          |
 | [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control     | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)                | 已实现          |
@@ -127,13 +127,13 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | 画板                                      | 状态 | 平台    | 落点                                                        | 实现            |
 | ----------------------------------------- | ---- | ------- | ----------------------------------------------------------- | --------------- |
 | [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)   | 已实现 · 偏差 7 |
-| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx) | 已实现          |
+| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx) | 未开始          |
 
 <!-- design:boards:end -->
 
 ## 共享组件与画板约定
 
-颜色只写在两个 token 样式表里：[sigo-desk.css](./sigo-desk.css)（`.sd-dark` / `.sd-light`，取 web 档）和 [sigo-ios.css](./sigo-ios.css)（`.si-dark` / `.si-light`，取 ios 档）。两份都是 `pnpm tokens:generate` 从 `packages/design-tokens` 生成的产物，勿手改；改值改 token 源，`pnpm tokens:check` 拦手改和漂移。变量名与代码 `theme.css` 相同（SIGO-132 起按用途命名：`surface-*`、`fg-*`、`line-*`、`fill-*` 与 `status-*`、`accent`、`danger`、`tile-1`…`tile-4`，规则见 `packages/design-tokens/src/semantic.ts`；阴影是 `elevation-lift`、`elevation-rest`、`elevation-modal`），画板不再用 `fg2`、`attention`、`pane-rest` 这类旧名。画布里它们是上传的资源，画板在 `<head>` 里通过 `/_blob/…` 引用。新画板或改过的画板不再在自己的 `<style>` 里写色值，能用组件就 `<dc-import>` 组件。重新生成后要重新上传资源，并替换各画板里的 `/_blob/` 地址。上次上传的哈希和地址记在 [canvas-stylesheets.json](./canvas-stylesheets.json)，生成样式表与它不一致时 `pnpm design:check` 报 pending。
+颜色只写在三个 token 样式表里：[sigo-desk.css](./sigo-desk.css)（`.sd-dark` / `.sd-light`，取 web 档）、[sigo-ios.css](./sigo-ios.css)（`.si-dark` / `.si-light`，取 ios 档）和 [sigo-android.css](./sigo-android.css)（`.sa-dark` / `.sa-light`，取 android 档）。三份都是 `pnpm tokens:generate` 从 `packages/design-tokens` 生成的产物，勿手改；改值改 token 源，`pnpm tokens:check` 拦手改和漂移。变量名与代码 `theme.css` 相同（SIGO-132 起按用途命名：`surface-*`、`fg-*`、`line-*`、`fill-*` 与 `status-*`、`accent`、`danger`、`tile-1`…`tile-4`，规则见 `packages/design-tokens/src/semantic.ts`；阴影是 `elevation-lift`、`elevation-rest`、`elevation-modal`），画板不再用 `fg2`、`attention`、`pane-rest` 这类旧名。画布里它们是上传的资源，画板在 `<head>` 里通过 `/_blob/…` 引用。新画板或改过的画板不再在自己的 `<style>` 里写色值，能用组件就 `<dc-import>` 组件。重新生成后要重新上传资源，并替换各画板里的 `/_blob/` 地址。上次上传的哈希和地址记在 [canvas-stylesheets.json](./canvas-stylesheets.json)，生成样式表与它不一致时 `pnpm design:check` 报 pending。
 
 - [DeskShell](./DeskShell.dc.html)（桌面外壳）：侧栏（Inbox / Spaces）、标签栏、底栏和窗格网格；窗格从数据生成，焦点和视图切换的状态都在这里
 - [PaneCard](./PaneCard.dc.html)（窗格卡片）：表面、阴影、琥珀描边、头部、`终端 | 对话` 切换；终端内容用 `[文字, 色调]` 片段描述

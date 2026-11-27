@@ -4,23 +4,22 @@
 <meta charset="utf-8">
 <title>Sigo Android Inbox</title>
 <script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/b183b1a4c5e70b2f5af5d61aa7ae2196">
 </head>
 <body>
 <x-dc>
 <helmet>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;family=Roboto+Mono:wght@400;500&amp;display=swap">
 <style>
 body{margin:0}
 a{color:var(--accent)}a:hover{opacity:.8}
-.t-dark{--surface-canvas:#121318;--surface-card:#1E1F25;--surface-modal:#292A30;--fg:#E3E2E9;--fg-muted:#C6C5D0;--fg-subtle:#A09FAA;--line-hair:#46464F;--accent:#BCC2FF;--fg-on-accent:#232A8E;--accent-dim:#3A41A6;--fg-on-accent-dim:#DFE0FF;--status-attention:#FFB86B;--status-active:#8DCDFF;--status-done:#7FDB9B;--tile-1:#1F3A28;--fg-on-tile-1:#9EE6B3;--tile-2:#163352;--fg-on-tile-2:#A8D3FF;--tile-4:#40300F;--fg-on-tile-4:#FFCF8A}
-.t-light{--surface-canvas:#FBF8FF;--surface-card:#EFEDF4;--surface-modal:#E4E1EA;--fg:#1A1B21;--fg-muted:#46464F;--fg-subtle:#5F5E69;--line-hair:#C6C5D0;--accent:#4F57D9;--fg-on-accent:#FFFFFF;--accent-dim:#DFE0FF;--fg-on-accent-dim:#00105C;--status-attention:#A44E00;--status-active:#0061A4;--status-done:#1B6D35;--tile-1:#C9F0D3;--fg-on-tile-1:#0F4A22;--tile-2:#CFE5FF;--fg-on-tile-2:#003258;--tile-4:#FFDDB7;--fg-on-tile-4:#5A3500}
 </style>
 </helmet>
 <div class="{{themeClass}}" style="position: relative; width: 412px; height: 915px; overflow: hidden; background: var(--surface-canvas); color: var(--fg); font-family: Roboto, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
   <div style="height: 40px"></div>
   <header style="height: 64px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 16px">
-    <span style="flex: 1; font-size: 22px; line-height: 28px; font-weight: 400">Inbox</span>
+    <h1 style="flex: 1; margin: 0; font-size: 22px; line-height: 28px; font-weight: 400">Inbox</h1>
     <button type="button" aria-label="搜索" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-muted); display: grid; place-items: center">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
     </button>
@@ -33,38 +32,50 @@ a{color:var(--accent)}a:hover{opacity:.8}
     <button type="button" aria-pressed="true" style="height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 8px; border: 0; border-radius: 8px; background: var(--accent-dim); color: var(--fg-on-accent-dim); font: inherit; font-size: 14px; font-weight: 500">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>全部电脑
     </button>
-    <button type="button" aria-pressed="false" style="height: 32px; padding: 0 12px; border: 1px solid var(--line-hair); border-radius: 8px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 14px; font-weight: 500">MacBook Pro</button>
-    <button type="button" aria-pressed="false" style="height: 32px; padding: 0 12px; border: 1px solid var(--line-hair); border-radius: 8px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 14px; font-weight: 500">vps-tokyo</button>
+    <button type="button" aria-pressed="false" style="height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 14px; font-weight: 500">MacBook Pro</button>
+    <button type="button" aria-pressed="false" style="height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 14px; font-weight: 500">vps-tokyo</button>
   </div>
 
-  <a href="#" style="margin: 4px 16px 4px; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 8px 0 16px; border-radius: 16px; background: var(--surface-card); text-decoration: none; color: var(--fg)">
-    <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-      <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle)">刚离开 MacBook Pro</span>
-      <span style="font-size: 16px; line-height: 22px; font-weight: 500">接着看 SIGO-13 收尾</span>
-    </span>
-    <span style="height: 40px; display: flex; align-items: center; padding: 0 20px; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font-size: 14px; font-weight: 500">打开</span>
-  </a>
+  <div style="display: flex; flex-direction: column; gap: 8px; padding: 4px 16px 0">
+    <a href="#" style="min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 8px 0 16px; border-radius: 16px; background: var(--surface-card); text-decoration: none; color: var(--fg)">
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle)">刚离开 MacBook Pro</span>
+        <span style="font-size: 16px; line-height: 22px; font-weight: 500">接着看 SIGO-13 收尾</span>
+      </span>
+      <span style="height: 40px; display: flex; align-items: center; padding: 0 20px; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font-size: 14px; font-weight: 500">打开</span>
+    </a>
 
-  <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
-    <div style="padding: 16px 16px 4px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--accent)">{{g.label}}</div>
-    <sc-for list="{{g.items}}" as="a" hint-placeholder-count="2">
-      <a href="#" style="min-height: 72px; display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; text-decoration: none; color: var(--fg)">
-        <span style="{{a.tileStyle}}">{{a.letter}}</span>
-        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
-          <span style="display: flex; align-items: center; gap: 8px">
-            <span style="{{a.titleStyle}}">{{a.title}}</span>
-            <span style="font-size: 12px; color: var(--fg-subtle)">{{a.time}}</span>
-          </span>
-          <sc-if value="{{a.hasAsk}}" hint-placeholder-val="{{ false }}">
-            <span style="font-size: 14px; line-height: 20px; color: var(--fg-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{a.ask}}</span>
-          </sc-if>
-          <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-subtle)"><span style="{{a.dotStyle}}"></span>{{a.meta}}</span>
-        </span>
-      </a>
+    <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+      <section aria-label="{{g.label}}" style="display: flex; flex-direction: column; gap: 8px">
+        <h2 style="margin: 8px 0 0; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--accent)">{{g.label}}</h2>
+        <sc-for list="{{g.items}}" as="a" hint-placeholder-count="2">
+          <article aria-label="{{a.label}}" style="{{a.cardStyle}}">
+            <a href="#" style="display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: var(--fg)">
+              <span style="display: flex; align-items: center; gap: 12px">
+                <span style="{{a.tileStyle}}">{{a.letter}}</span>
+                <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+                  <span style="{{a.titleStyle}}">{{a.title}}</span>
+                  <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.meta}}</span>
+                </span>
+                <sc-if value="{{a.unread}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">未读</span></sc-if>
+                <span style="{{a.elapsedStyle}}">{{a.elapsed}}</span>
+              </span>
+              <span style="{{a.textStyle}}"><sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}"><span style="color: var(--status-attention); font-weight: 700">? </span></sc-if>{{a.text}}</span>
+            </a>
+            <sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}">
+              <div role="group" aria-label="回复按键" style="display: flex; gap: 8px; margin-top: 12px">
+                <sc-for list="{{keys}}" as="k" hint-placeholder-count="5">
+                  <button type="button" aria-label="{{k.label}}" style="{{k.style}}">{{k.t}}</button>
+                </sc-for>
+              </div>
+            </sc-if>
+          </article>
+        </sc-for>
+      </section>
     </sc-for>
-  </sc-for>
+  </div>
 
-  <button type="button" style="position: absolute; right: 16px; bottom: 112px; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 20px 0 16px; border: 0; border-radius: 16px; background: var(--accent-dim); color: var(--fg-on-accent-dim); font: inherit; font-size: 15px; font-weight: 500; box-shadow: 0 4px 10px rgba(0,0,0,.3)">
+  <button type="button" style="position: absolute; right: 16px; bottom: 96px; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 20px 0 16px; border: 0; border-radius: 16px; background: var(--accent-dim); color: var(--fg-on-accent-dim); font: inherit; font-size: 15px; font-weight: 500; box-shadow: var(--elevation-overlay)">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
     新建终端
   </button>
@@ -74,7 +85,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
       <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: var(--fg-muted); font-size: 12px; font-weight: 500">
         <span style="{{t.pillStyle}}">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
-          <sc-if value="{{t.hasBadge}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 0; right: 12px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: #F2B8B5; color: #601410; font-size: 11px; line-height: 16px; text-align: center">2</span></sc-if>
+          <sc-if value="{{t.hasBadge}}" hint-placeholder-val="{{ false }}"><span aria-label="2 个等你处理" style="position: absolute; top: 0; right: 12px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--danger); color: var(--fg-on-danger); font-size: 11px; line-height: 16px; text-align: center">2</span></sc-if>
         </span>
         <span style="{{t.labelStyle}}">{{t.label}}</span>
       </a>
@@ -86,25 +97,41 @@ a{color:var(--accent)}a:hover{opacity:.8}
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
-    const dot = (c) => 'width: 8px; height: 8px; flex: none; border-radius: 999px; background: ' + c + ';';
-    const tile = (k) => 'width: 40px; height: 40px; flex: none; border-radius: 999px; display: grid; place-items: center; font-size: 16px; font-weight: 500; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');';
-    const item = (k, letter, c, title, meta, time, o) => {
-      o = o || {};
+    // 每行是摘要卡（决策 0036），字段同 iOS；外观按 Material 3：surface-container 卡片、圆角 16、圆形头像、Roboto
+    const TILE = { h: 1, e: 2, b: 3, s: 4 };
+    const tile = (k) => 'width: 40px; height: 40px; flex: none; border-radius: 999px; display: grid; place-items: center; font-size: 16px; font-weight: 500; background: var(--tile-' + TILE[k] + '); color: var(--fg-on-tile-' + TILE[k] + ');';
+    const card = (o) => {
+      const needs = o.kind === 'needs';
       return {
-        letter, title, meta, time, ask: o.ask || '', hasAsk: !!o.ask, dotStyle: dot(c), tileStyle: tile(k),
-        titleStyle: 'flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; line-height: 24px;' + (o.unread ? ' font-weight: 700; color: var(--fg);' : ' font-weight: 400; color: var(--fg-muted);')
+        letter: o.letter, title: o.title, meta: o.meta, elapsed: o.elapsed, text: o.text,
+        isNeeds: needs, unread: !!o.unread,
+        label: o.title + (needs ? '，等你处理' : '，进行中'),
+        tileStyle: tile(o.tile),
+        titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; line-height: 24px;' + (o.unread ? ' font-weight: 700;' : ' font-weight: 500; color: var(--fg-muted);'),
+        elapsedStyle: 'flex: none; align-self: flex-start; font-size: 12px; line-height: 24px; white-space: nowrap; ' + (needs ? 'color: var(--status-attention); font-weight: 500;' : 'color: var(--fg-subtle);'),
+        textStyle: 'font-size: ' + (needs ? '16px; line-height: 24px; color: var(--fg);' : '14px; line-height: 20px; color: var(--fg-muted);') + ' display: -webkit-box; -webkit-line-clamp: ' + (needs ? 3 : 2) + '; -webkit-box-orient: vertical; overflow: hidden;',
+        // 等你处理 = 琥珀细环（0024）
+        cardStyle: 'padding: 16px; border-radius: 16px; background: var(--surface-card);' + (needs ? ' box-shadow: 0 0 0 1px var(--status-attention-ring);' : '')
       };
     };
     const groups = [
       { label: '等你处理 · 2', items: [
-        item('h', 'H', 'var(--status-attention)', 'SIGO-13 收尾', '等你回复 · MacBook Pro', '4 分钟', { unread: true, ask: '把 Android 只读、接管、输入记为未验证项，并推进 done 吗？' }),
-        item('h', 'H', 'var(--status-attention)', '电脑卡顿排查', '等你回复 · MacBook Pro', '12 分钟', { unread: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
+        card({ kind: 'needs', tile: 'h', letter: 'H', title: 'SIGO-13 收尾', meta: 'claude · sigo-13 · MacBook Pro', elapsed: '4 分钟', unread: true,
+          text: '把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？' }),
+        card({ kind: 'needs', tile: 'h', letter: 'H', title: '电脑卡顿排查', meta: 'claude · sigo · MacBook Pro', elapsed: '12 分钟', unread: true,
+          text: '读取 powermetrics 需要 sudo，要继续吗？' })
       ]},
       { label: '进行中 · 3', items: [
-        item('e', 'E', 'var(--status-active)', '审查 MR 769', '进行中 · edgex-web', '6 分钟'),
-        item('s', 'S', 'var(--status-active)', '指标接口', '进行中 · vps-tokyo', '23 分钟')
+        card({ kind: 'work', tile: 'e', letter: 'E', title: '审查 MR 769', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 分钟',
+          text: '正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。' }),
+        card({ kind: 'work', tile: 's', letter: 'S', title: '指标接口', meta: 'claude · service-api · vps-tokyo', elapsed: '23 分钟',
+          text: 'go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。' })
       ]}
     ];
+    // 按键：M3 tonal 按钮，触控目标 48，不高亮任何选项
+    const key = (t, label, wide) => ({ t, label,
+      style: (wide ? 'flex: 1.2;' : 'flex: 1;') + " min-width: 0; height: 48px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: 'Roboto Mono', monospace; font-size: 15px; font-weight: 500;" });
+    const keys = [key('1', '发送 1'), key('2', '发送 2'), key('3', '发送 3'), key('⏎', '发送回车'), key('esc', '发送 esc', true)];
     const tab = (label, icon, on, badge) => ({
       label, icon, hasBadge: !!badge,
       pillStyle: 'position: relative; width: 64px; height: 32px; border-radius: 999px; display: grid; place-items: center;' + (on ? ' background: var(--accent-dim); color: var(--fg-on-accent-dim);' : ''),
@@ -115,7 +142,7 @@ class Component extends DCLogic {
       tab('Spaces', 'M3.5 4.5h17v15h-17zM12 4.5v15M12 12h8.5', false),
       tab('电脑', 'M4 5h16v10H4zM2 19h20', false)
     ];
-    return { themeClass: theme === 'light' ? 't-light' : 't-dark', groups, tabs };
+    return { themeClass: theme === 'light' ? 'sa-light' : 'sa-dark', groups, keys, tabs };
   }
 }
 </script>

@@ -834,7 +834,7 @@
       "target": {
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
       },
-      "status": "implemented",
+      "status": "not-started",
       "deviations": []
     },
     {
@@ -1138,7 +1138,7 @@
       "target": {
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
       },
-      "status": "implemented",
+      "status": "not-started",
       "deviations": []
     }
   ]
