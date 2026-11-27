@@ -1,0 +1,124 @@
+// mobile Gallery：组件库每个组件 × 每个状态，主题可切深 / 浅。只在开发构建挂载（见 index.js）。
+// 切主题用 `Appearance.setColorScheme`：ThemeProvider 的 CSS 变量和 SwiftUI / 原生控件一起换，
+// 与真机切系统外观的路径一致；离开 Gallery 时还原成跟随系统。
+import { Component, useEffect, useState, type ReactNode } from "react";
+import { Appearance, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { IconButton, PillTabs, Segmented } from "../../ui/index.ts";
+import { chatEntries } from "./entries/chat.tsx";
+import { infraEntries } from "./entries/infra.tsx";
+import { patternFeedbackEntries } from "./entries/patterns-feedback.tsx";
+import { patternNavigationEntries } from "./entries/patterns-navigation.tsx";
+import { primitiveControlEntries } from "./entries/primitives-controls.tsx";
+import { primitiveDisplayEntries } from "./entries/primitives-display.tsx";
+import type { GalleryEntry, GalleryGroup, GalleryState } from "./gallery-types.ts";
+
+/** 生产包核对用的标识：`scripts/check-bundle.mjs` 断言 release bundle 里没有它。 */
+export const GALLERY_SCREEN_TEST_ID = "sigo-dev-gallery-screen";
+
+export const GALLERY_GROUPS: readonly GalleryGroup[] = [
+  { key: "controls", label: "原语·交互", entries: primitiveControlEntries },
+  { key: "display", label: "原语·展示", entries: primitiveDisplayEntries },
+  { key: "navigation", label: "组合·导航", entries: patternNavigationEntries },
+  { key: "feedback", label: "组合·反馈", entries: patternFeedbackEntries },
+  { key: "chat", label: "聊天", entries: chatEntries },
+  { key: "infra", label: "底座", entries: infraEntries },
+];
+
+type Scheme = "dark" | "light";
+
+const SCHEME_OPTIONS = [
+  { value: "dark", label: "深色" },
+  { value: "light", label: "浅色" },
+] as const;
+
+/** 单个状态渲染失败时就地显示错误，不让一个组件拖垮整屏；开发构建仍会弹红框。 */
+class StateBoundary extends Component<
+  { readonly id: string; readonly children: ReactNode },
+  { readonly error: string | null }
+> {
+  override state: { readonly error: string | null } = { error: null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+
+  override render() {
+    if (this.state.error === null) return this.props.children;
+    return (
+      <Text testID={`gallery-error-${this.props.id}`} className="text-caption text-danger">
+        {`渲染失败：${this.state.error}`}
+      </Text>
+    );
+  }
+}
+
+function StateBlock({ entry, state }: { entry: GalleryEntry; state: GalleryState }) {
+  const id = `${entry.component}-${state.label}`;
+  return (
+    <View className="gap-2">
+      <Text className="text-caption text-fg-subtle">{state.label}</Text>
+      <View className="rounded-card border border-line-hair p-3">
+        <StateBoundary id={id}>{state.render()}</StateBoundary>
+      </View>
+    </View>
+  );
+}
+
+function EntryBlock({ entry }: { entry: GalleryEntry }) {
+  return (
+    <View testID={`gallery-entry-${entry.component}`} className="gap-3 px-4 py-4">
+      <Text accessibilityRole="header" className="text-title font-semibold text-fg">
+        {entry.component}
+      </Text>
+      {entry.states.map((state) => (
+        <StateBlock key={state.label} entry={entry} state={state} />
+      ))}
+    </View>
+  );
+}
+
+export function GalleryScreen({ onClose }: { readonly onClose: () => void }) {
+  const [groupKey, setGroupKey] = useState("controls");
+  const [scheme, setScheme] = useState<Scheme>(
+    Appearance.getColorScheme() === "light" ? "light" : "dark",
+  );
+  const group = GALLERY_GROUPS.find((candidate) => candidate.key === groupKey) ?? GALLERY_GROUPS[0];
+
+  useEffect(() => {
+    Appearance.setColorScheme(scheme);
+  }, [scheme]);
+  useEffect(() => () => Appearance.setColorScheme("unspecified"), []);
+
+  return (
+    <SafeAreaView testID={GALLERY_SCREEN_TEST_ID} edges={["top"]} style={styles.fill}>
+      <View className="gap-3 border-b border-line-hair px-4 pb-3">
+        <View className="flex-row items-center justify-between">
+          <Text className="text-headline font-semibold text-fg">组件 Gallery</Text>
+          <IconButton name="close" accessibilityLabel="关闭 Gallery" onPress={onClose} />
+        </View>
+        <Segmented
+          options={SCHEME_OPTIONS}
+          value={scheme}
+          onChange={setScheme}
+          testID="gallery-scheme"
+        />
+        <PillTabs
+          options={GALLERY_GROUPS.map(({ key, label }) => ({ value: key, label }))}
+          value={groupKey}
+          onChange={setGroupKey}
+          scrollable
+          testID="gallery-groups"
+        />
+      </View>
+      <ScrollView key={group?.key} contentContainerClassName="pb-16">
+        {group?.entries.map((entry) => (
+          <EntryBlock key={entry.component} entry={entry} />
+        ))}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });
