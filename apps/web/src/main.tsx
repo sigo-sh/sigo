@@ -154,7 +154,7 @@ function App() {
     noticeCount: desktopWorkbench ? deviceNotices : webNoticeCount,
     addPhone: Boolean(desktopWorkbench),
   };
-  // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
+  // MainCards 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
   // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
   const sidebar = target.kind !== "invalid" &&
     (result?.kind === "directory" || desktopWorkbench) && (
@@ -317,7 +317,7 @@ function App() {
       {coreLost && <DesktopCoreLostFooter />}
     </>
   );
-  // Main 画板四块：侧栏 ｜ 标签栏 / 窗格区 / 状态栏。各块内容归线 F（侧栏）和线 G（标签栏、窗格区、状态栏）。
+  // MainCards 画板四块：侧栏 ｜ 标签栏 / 窗格区 / 状态栏。各块内容归线 F（侧栏）和线 G（标签栏、窗格区、状态栏）。
   // 目录页的标签栏和窗格区由 Workspace 给出（选中的标签、焦点窗格在那一层）；终端页只有一个终端。
   if (sidebar)
     return (

@@ -2,7 +2,7 @@
  * 原料层：三族画板的字面量与拼 CSS 色值的小工具。只被 `semantic` 引用。
  *
  * 值取自 `docs/design/*.dc.html` 顶部 `.t-dark/.t-light` 变量：
- * - `WEB`：Desk / Web / Main 画板（desktop 同用）；
+ * - `WEB`：Desk / Web / MainCards 画板（desktop 同用）；
  * - `IOS`：IOS / IPad 画板；
  * - `ANDROID`：AndroidInbox 画板（Material 3 tonal）。
  * 同族内的漂移按多数值归一（例如 glass 透明度、DeskAddPhone 的 raised），不另建 token。

@@ -73,7 +73,7 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
         </CollapsibleTrigger>
         {action}
       </div>
-      {/* 段头固定，只有内容区滚动（Main 画板）。 */}
+      {/* 段头固定，只有内容区滚动（MainCards 画板）。 */}
       <CollapsibleContent
         data-slot="split-sidebar-scroll"
         {...(keepMounted && { forceMount: true as const })}
@@ -86,7 +86,7 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
 }
 
 /**
- * 两段侧栏（Main 画板）：上段占满剩余高度，下段停底、最多 45%；两段各自折叠、各自滚动，段头不随内容滚走。
+ * 两段侧栏（MainCards 画板）：上段占满剩余高度，下段停底、最多 45%；两段各自折叠、各自滚动，段头不随内容滚走。
  * web 专用，iPad 侧栏不用本件。
  */
 function SplitSidebar({ top, bottom, className, ...props }: SplitSidebarProps) {

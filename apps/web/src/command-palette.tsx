@@ -47,7 +47,7 @@ import {
 import { useDesktopAccount, stopAddPhone } from "./use-desktop.ts";
 import { spaceHref } from "./workbench-route.ts";
 
-// ⌘K 命令面板（Main 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
+// ⌘K 命令面板（MainCards 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
 // 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
 // 「可见电脑」跟随侧栏的「全部电脑」筛选（SIGO-112），输入框右侧的标签写出当前范围。
 // 新建终端和 ⌘T 是同一个动作：交给主区打开 DeskNewTerminal 弹窗；没有接上 ⌘T 处理器时不列。

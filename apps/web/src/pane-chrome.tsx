@@ -15,10 +15,10 @@ import { shortcutHint } from "./shortcuts.ts";
 import { Button, cn, Kbd, StatusDot } from "./ui/index.ts";
 import { useNow } from "./use-now.ts";
 
-// 窗格标题栏的各项与等你回复条（Main 画板「窗格标题栏」「等你回复条」，路线文档 G3）。
+// 窗格标题栏的各项与等你回复条（MainCards 画板「窗格标题栏」「等你回复条」，路线文档 G3）。
 
 /**
- * 标题栏左半：状态图标、标题、副标题（agent 名 · worktree，Main 画板 G3/F5）。进程已退出时状态图标换成
+ * 标题栏左半：状态图标、标题、副标题（agent 名 · worktree，MainCards 画板 G3/F5）。进程已退出时状态图标换成
  * 红色叉（DeskStatePanes），电脑失联时换成空心圆、副标题写电脑名。
  */
 export function PaneHeading({

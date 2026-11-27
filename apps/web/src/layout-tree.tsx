@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode
 
 import { dragWeights, pairPercent, type DragStart } from "./split-weights.ts";
 
-// 窗格区的布局树：row / column 按 flex 权重分空间，相邻窗格之间是一根可拖动的分隔线（Main 画板的发丝线）。
+// 窗格区的布局树：row / column 按 flex 权重分空间，相邻窗格之间是一根可拖动的分隔线。
 // 拖动过程中只改本地草稿，松手才交给 onResize 写回一次（resize-split）。
 
 export interface SplitResize {

@@ -592,7 +592,7 @@ async function start() {
       title: "Sigo",
       width: 1280,
       height: 900,
-      // Main 画板：没有系统标题栏，红绿灯落在侧栏顶部 44px 的行里（纵向居中）。
+      // MainCards 画板：没有系统标题栏，红绿灯落在侧栏顶部 44px 的行里（纵向居中）。
       ...(process.platform === "darwin" && {
         titleBarStyle: "hiddenInset" as const,
         trafficLightPosition: { x: 16, y: 16 },

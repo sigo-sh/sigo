@@ -13,7 +13,7 @@ export interface ComputerSpace {
   name: string;
   /** 同名 Space 出现在别的 core 里时附上的 core 展示名，否则为空。 */
   core: string | undefined;
-  /** Space 所在仓库的摘要（Main 画板 Space 行）；环境没算出仓库时为空，只显示名字。 */
+  /** Space 所在仓库的摘要（MainCards 画板 Space 行）；环境没算出仓库时为空，只显示名字。 */
   repository?: SpaceRepository | undefined;
 }
 
@@ -30,7 +30,7 @@ export interface SpaceRepository {
 
 /**
  * Space 行的仓库摘要：主工作树分支，多于一个工作树时附「N 个 worktree」，落后上游时给出 ↓N。
- * 当前 Space 展开 worktree 子行时只取 `branch`，把数量让给子行（Main 画板）。
+ * 当前 Space 展开 worktree 子行时只取 `branch`，把数量让给子行（MainCards 画板）。
  */
 export function spaceRepository(projection: RepositoryProjection | undefined) {
   if (!projection) return undefined;

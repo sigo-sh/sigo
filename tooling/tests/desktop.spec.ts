@@ -103,7 +103,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "onAccountChange",
       ],
     });
-    // Main 画板四块：侧栏全高 ｜ 标签栏 44px / 窗格区 / 状态栏 28px。
+    // MainCards 画板四块：侧栏全高 ｜ 标签栏 44px / 窗格区 / 状态栏 28px。
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     const box = async (locator: ReturnType<typeof page.locator>) => {
       const found = await locator.boundingBox();

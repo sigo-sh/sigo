@@ -50,7 +50,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ### 窗格卡片（2026-11-27 定）
 
-Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop / Web 的窗格从 1px 细线网格改成卡片。画板是 [MainCards](./MainCards.dc.html)（深色，焦点在等你处理的卡片上）和 [MainCardsLight](./MainCardsLight.dc.html)（浅色，焦点在 zsh 卡片上）。[Main](./Main.dc.html) 的窗格区以这两张为准，Main 保留作对比。
+Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop / Web 的窗格从 1px 细线网格改成卡片。画板是 [MainCards](./MainCards.dc.html)（深色，焦点在等你处理的卡片上）和 [MainCardsLight](./MainCardsLight.dc.html)（浅色，焦点在 zsh 卡片上）。原来的细线网格画板 Main 已删除。
 
 - **外壳**：侧栏、标签栏、底栏直接放在 `ground` 底色上，侧栏右边和顶栏下方不画分隔线。窗口不透明，不用壁纸或半透明材质：Web 做不到桌面那样的窗口透视，半透明还会让终端文字的对比度随背景变化。
 - **卡片几何**：卡片间距 6px，圆角 10px，1px 描边环（`box-shadow: 0 0 0 1px`，不占布局），不加投影。只有一个窗格时铺满，不做卡片；超过 4 个窗格时间距收到 4px，优先保住终端列数。
@@ -112,7 +112,6 @@ Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop /
   - 手机顶部只在别的设备刚输入过的 10 秒内显示「<设备名> 刚输入过 · 按对方尺寸」，不常驻；被别的设备输入后的提示条同样 10 秒或本机再发送后收起，草稿始终留在输入框。
   - 进程已退出：标题栏状态图标换成红色叉，不显示控制提示；底部写「进程已退出 · 代码 N · N 分钟前」（被信号结束时不写代码），给「重新运行」和「关闭窗格」。重新运行沿用原命令、目录、名字和标签起新终端，布局里显示旧终端的窗格改显示新终端。看着进程退出时保留最后一帧；打开时就已退出的终端没有画面可留，只显示一行说明和退出条。
   - 电脑失联只在 Web 出现（桌面只连本机 core，断开走 DeskStateCoreLost 横幅）：画面调暗去色（40%）、不接受指针，底部写「<电脑名> 失联 N 分钟 · 这是失联前的画面，agent 照常在跑」和「重试」；单个终端页同样适用。
-- Space 首字母方块第二色：Main 画板 `--tile-e` 用蓝，但蓝只表示「进行中」，实现按已定决策改用青（三端四色为绿 / 青 / 粉 / 琥珀，值见 `packages/design-tokens/src/primitives.ts` 的 `TILES`，过对比度闸）。来源 SIGO-84 线 D，SIGO-91 记录。
 
 ## 画板索引
 
@@ -153,22 +152,21 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### Desktop / Web
 
-| 文件                                                     | 画板                                               |
-| -------------------------------------------------------- | -------------------------------------------------- |
-| [Main.dc.html](./Main.dc.html)                           | Desktop · 工作台（窗格区已被卡片版替代，留作对比） |
-| [MainCards.dc.html](./MainCards.dc.html)                 | Desktop · 工作台 · 卡片（深色）                    |
-| [MainCardsLight.dc.html](./MainCardsLight.dc.html)       | Desktop · 工作台 · 卡片（浅色）                    |
-| [MainChat.dc.html](./MainChat.dc.html)                   | Desktop · 工作台 · 对话视图                        |
-| [WebPair.dc.html](./WebPair.dc.html)                     | Web · 登录                                         |
-| [WebEnvironments.dc.html](./WebEnvironments.dc.html)     | Web · 我的电脑                                     |
-| [DeskCoreMissing.dc.html](./DeskCoreMissing.dc.html)     | Desktop · 首次启动                                 |
-| [DeskAddPhone.dc.html](./DeskAddPhone.dc.html)           | Desktop · 添加手机                                 |
-| [DeskDevices.dc.html](./DeskDevices.dc.html)             | Desktop · 账号与设备                               |
-| [DeskPalette.dc.html](./DeskPalette.dc.html)             | Desktop · ⌘K 命令面板                              |
-| [DeskNewTerminal.dc.html](./DeskNewTerminal.dc.html)     | Desktop · 新建终端                                 |
-| [DeskAppearance.dc.html](./DeskAppearance.dc.html)       | Desktop · 外观设置                                 |
-| [DeskStatePanes.dc.html](./DeskStatePanes.dc.html)       | Desktop · 窗格异常                                 |
-| [DeskStateCoreLost.dc.html](./DeskStateCoreLost.dc.html) | Desktop · 连不上 core                              |
+| 文件                                                     | 画板                            |
+| -------------------------------------------------------- | ------------------------------- |
+| [MainCards.dc.html](./MainCards.dc.html)                 | Desktop · 工作台 · 卡片（深色） |
+| [MainCardsLight.dc.html](./MainCardsLight.dc.html)       | Desktop · 工作台 · 卡片（浅色） |
+| [MainChat.dc.html](./MainChat.dc.html)                   | Desktop · 工作台 · 对话视图     |
+| [WebPair.dc.html](./WebPair.dc.html)                     | Web · 登录                      |
+| [WebEnvironments.dc.html](./WebEnvironments.dc.html)     | Web · 我的电脑                  |
+| [DeskCoreMissing.dc.html](./DeskCoreMissing.dc.html)     | Desktop · 首次启动              |
+| [DeskAddPhone.dc.html](./DeskAddPhone.dc.html)           | Desktop · 添加手机              |
+| [DeskDevices.dc.html](./DeskDevices.dc.html)             | Desktop · 账号与设备            |
+| [DeskPalette.dc.html](./DeskPalette.dc.html)             | Desktop · ⌘K 命令面板           |
+| [DeskNewTerminal.dc.html](./DeskNewTerminal.dc.html)     | Desktop · 新建终端              |
+| [DeskAppearance.dc.html](./DeskAppearance.dc.html)       | Desktop · 外观设置              |
+| [DeskStatePanes.dc.html](./DeskStatePanes.dc.html)       | Desktop · 窗格异常              |
+| [DeskStateCoreLost.dc.html](./DeskStateCoreLost.dc.html) | Desktop · 连不上 core           |
 
 ### iOS
 
@@ -208,5 +206,5 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 ## 尚未覆盖
 
 - 桌面系统通知、Android 富通知、折叠屏、按键栏自定义页。
-- 对话视图（ADR-0012）：iPad 和 Android 的对话视图、窗格地图的卡片缩略图、对话视图的生成中和出错状态、工具调用展开后的样子。Desktop / Web 画板已全部卡片化（2026-11-27）：Main 留作细线网格的对比稿，只剩 IPadSplit 等平板画板的窗格还没改成卡片，实现时按「窗格卡片」决策处理。
+- 对话视图（ADR-0012）：iPad 和 Android 的对话视图、窗格地图的卡片缩略图、对话视图的生成中和出错状态、工具调用展开后的样子。Desktop / Web 画板已全部卡片化（2026-11-27），只剩 IPadSplit 等平板画板的窗格还没改成卡片，实现时按「窗格卡片」决策处理。
 - 依赖尚未实现的能力：core 的 agent 状态上报（OSC 7501）、请求有效性与处理者（过期提醒用）、内置演示环境（「先看演示」用）。

@@ -4,7 +4,7 @@ import type { ComputerSpace } from "./computer-spaces.ts";
 import { agentLabel } from "./pane-status.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
 
-// ⌘K 命令面板的数据（Main 画板 F3，DeskPalette）：把当前可见电脑上的终端、Space 和动作摊成可搜索的行。
+// ⌘K 命令面板的数据（MainCards 画板 F3，DeskPalette）：把当前可见电脑上的终端、Space 和动作摊成可搜索的行。
 // 终端 = Inbox 条目（上报过状态）加普通 live 终端，同一地址只留 Inbox 那条；普通 live 终端没有 cwd，
 // 副标题只写电脑名。结果都标出所在电脑，终端再带 Space 名或 cwd 目录名。
 

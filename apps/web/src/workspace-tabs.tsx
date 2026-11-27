@@ -14,7 +14,7 @@ import {
   statusLabel,
 } from "./ui/index.ts";
 
-// Main 画板标签栏左半（路线文档线 G · G2）：Space 面包屑（首字母方块和名字），后面是带状态点的标签和 `+`。
+// MainCards 画板标签栏左半（路线文档线 G · G2）：Space 面包屑（首字母方块和名字），后面是带状态点的标签和 `+`。
 // 双击名字就地重命名；标签中键或右键菜单关闭，可拖动或经菜单左右移动排序。写回布局由调用方发 intent。
 
 export interface WorkspaceTab {

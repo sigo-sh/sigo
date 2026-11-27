@@ -1,6 +1,6 @@
 # 桌面工作台对齐（线 F 侧栏 · 线 G 主区）：分阶段路线
 
-本文件只记阶段目标、顺序和验收方式。已开票：父票 SIGO-97，子票 SIGO-98 至 SIGO-115（按 F0–G7 分 5 个 stage）。ADR：[0008 新建终端](../adr/0008-create-terminal.md)、[0009 仓库投影](../adr/0009-repository-projection.md)。画板：[Main.dc.html](../design/Main.dc.html) 左栏、[DeskPalette.dc.html](../design/DeskPalette.dc.html)、[DeskAddPhone.dc.html](../design/DeskAddPhone.dc.html)；设计决策见 [设计稿索引](../design/README.md) 第 25 行。
+本文件只记阶段目标、顺序和验收方式。已开票：父票 SIGO-97，子票 SIGO-98 至 SIGO-115（按 F0–G7 分 5 个 stage）。ADR：[0008 新建终端](../adr/0008-create-terminal.md)、[0009 仓库投影](../adr/0009-repository-projection.md)。画板：[MainCards.dc.html](../design/MainCards.dc.html) 左栏、[DeskPalette.dc.html](../design/DeskPalette.dc.html)、[DeskAddPhone.dc.html](../design/DeskAddPhone.dc.html)；设计决策见 [设计稿索引](../design/README.md) 第 25 行。
 
 ## 原则（2026-11-26 大佬授权按最佳实践拍板）
 
@@ -75,7 +75,7 @@ F0 做完后，F1、F2、F4 可以并行。
 
 ### F0 工作台骨架（2026-11-26 定）
 
-Main 画板的窗口分成四块：侧栏 ｜ 标签栏（Space 面包屑、标签、新建标签、向右/向下拆分）｜ 窗格区（窗格标题栏、焦点描边、等你回复条）｜ 状态栏（在线电脑数、当前终端的 worktree · 分支、⌘J / ⌘K 提示）。
+MainCards 画板的窗口分成四块：侧栏 ｜ 标签栏（Space 面包屑、标签、新建标签、向右/向下拆分）｜ 窗格区（窗格标题栏、焦点描边、等你回复条）｜ 状态栏（在线电脑数、当前终端的 worktree · 分支、⌘J / ⌘K 提示）。
 
 F0 还要建统一键位层：桌面端用 Electron 应用菜单注册快捷键，终端获得焦点时也能先截获；Web 端用 capture 阶段的监听。快捷键只在一处登记，避免冲突，没登记的按键照常交给终端。键位表：⌘K 命令面板，⌘J 下一个等你处理，⌘T 新建终端，⌘D / ⌘⇧D 向右 / 向下拆分，⌘W 关闭窗格，⌘\ 收起侧栏，⌘, 设置，⌘⇧T 接回控制。
 
@@ -89,7 +89,7 @@ F0 只搭骨架：CSS grid 划好四块区域；标签栏顶部 44px 和侧栏�
 
 ## 线 G：主区对齐（2026-11-26 定）
 
-画板：Main 主区、[DeskNewTerminal](../design/DeskNewTerminal.dc.html)、[DeskStatePanes](../design/DeskStatePanes.dc.html)、[DeskStateCoreLost](../design/DeskStateCoreLost.dc.html)、[DeskCoreMissing](../design/DeskCoreMissing.dc.html)。
+画板：MainCards 主区、[DeskNewTerminal](../design/DeskNewTerminal.dc.html)、[DeskStatePanes](../design/DeskStatePanes.dc.html)、[DeskStateCoreLost](../design/DeskStateCoreLost.dc.html)、[DeskCoreMissing](../design/DeskCoreMissing.dc.html)。
 
 ### 现状
 

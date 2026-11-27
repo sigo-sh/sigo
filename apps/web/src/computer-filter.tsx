@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/index.ts";
 
-// Main 画板 Spaces 段头右侧的「全部电脑」下拉：选项是「全部电脑」和账号下每一台电脑。
+// MainCards 画板 Spaces 段头右侧的「全部电脑」下拉：选项是「全部电脑」和账号下每一台电脑。
 // 选中一台后 Inbox、Spaces 和 ⌘K 只看那台；未登录时不显示（只有本机）。
 
 export function ComputerFilter({

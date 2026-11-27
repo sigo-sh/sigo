@@ -30,7 +30,7 @@ import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
-// 工作台的标签栏和窗格区（Main 画板主区，路线文档线 G）。当前 core 由侧栏选中的 Space 决定；
+// 工作台的标签栏和窗格区（MainCards 画板主区，路线文档线 G）。当前 core 由侧栏选中的 Space 决定；
 // 选中的标签、焦点窗格和展开的窗格是本机视图状态，放在这一层，标签栏、窗格和快捷键共用，不写进布局。
 
 type Core = TerminalDirectory["cores"][number];
@@ -562,7 +562,7 @@ function WorkspacePane({
     ...(live && { font: { size: fontSize, onChange: setFontSize } }),
     ...(node.type === "block" && { close: { disabled: closeDisabled, onClose } }),
   };
-  // 标题栏依次是状态图标、标题、副标题、列×行、控制胶囊（Main 画板），最右是窗格菜单。
+  // 标题栏依次是状态图标、标题、副标题、列×行、控制胶囊（MainCards 画板），最右是窗格菜单。
   function frame(chrome: TerminalChrome | undefined, content: ReactNode) {
     return (
       <PaneContextMenu {...menu}>

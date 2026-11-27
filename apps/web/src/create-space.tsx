@@ -29,7 +29,7 @@ function openInThisComputer(path: string) {
 }
 
 /**
- * 侧栏组头 `+` 和 ⌘K「新建 Space」共用（Main 画板 F2/F3）：在这台电脑上新建 Space。
+ * 侧栏组头 `+` 和 ⌘K「新建 Space」共用（MainCards 画板 F2/F3）：在这台电脑上新建 Space。
  * 多个 core 时选写进哪个 core 的布局（只列 core 展示名）。新 Space 的第一个窗格是同时开的新终端
  * （ADR-0008 的 create-terminal，放在新 Space）：新 Space 还没有所在仓库，在环境用户的主目录开登录 shell。
  * 建好后焦点交给新 Space 的终端；取消时还给打开前的元素（组头 `+`），它已不在（从 ⌘K 打开）时调 onReturnFocus。

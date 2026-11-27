@@ -164,15 +164,6 @@
       "x": 470,
       "y": 1260
     },
-    "Main.dc.html": {
-      "expand": "fill",
-      "h": 900,
-      "title": "Desktop · 工作台",
-      "w": 1440,
-      "x": 0,
-      "y": 0,
-      "is_interactive": true
-    },
     "WebEnvironments.dc.html": {
       "expand": "fill",
       "h": 900,
@@ -186,7 +177,7 @@
       "h": 900,
       "title": "Web · 登录",
       "w": 1440,
-      "x": 1520,
+      "x": 0,
       "y": 0
     },
     "IOSQuickReply.dc.html": {
@@ -226,7 +217,7 @@
       "title": "Android · Inbox"
     },
     "MainCards.dc.html": {
-      "x": 3040,
+      "x": 1520,
       "y": 0,
       "w": 1440,
       "h": 900,
@@ -235,7 +226,7 @@
       "is_interactive": true
     },
     "MainCardsLight.dc.html": {
-      "x": 4560,
+      "x": 3040,
       "y": 0,
       "w": 1440,
       "h": 900,
@@ -244,7 +235,7 @@
       "is_interactive": true
     },
     "MainChat.dc.html": {
-      "x": 6080,
+      "x": 4560,
       "y": 0,
       "w": 1440,
       "h": 900,
@@ -394,7 +385,6 @@
   },
   "order": [
     "Foundations.dc.html",
-    "Main.dc.html",
     "WebPair.dc.html",
     "IOSInbox.dc.html",
     "IOSTerminal.dc.html",
