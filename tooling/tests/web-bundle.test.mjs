@@ -41,5 +41,8 @@ test("SPA 壳 index.html 没有内联脚本（CSP 只放行同源 script-src 'se
   for (const [tag, attrs = "", body] of scripts) {
     assert.match(attrs, /\ssrc="\/[^"]+"/, `内联脚本：${tag.slice(0, 80)}`);
     assert.equal(body.trim(), "", `外链脚本不该带内容：${tag.slice(0, 80)}`);
+    // 入口模块不能 async：外链的壳脚本要先执行完，否则水合与预渲染的壳对不上（React #418）。
+    if (/\stype="module"/.test(attrs))
+      assert.doesNotMatch(attrs, /\sasync\b/, `入口模块带 async：${tag.slice(0, 80)}`);
   }
 });

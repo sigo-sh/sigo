@@ -1,5 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+  ClientOnly,
+  createRootRouteWithContext,
+  HeadContent,
+  Outlet,
+  Scripts,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import type { RouterContext } from "../router.tsx";
@@ -38,12 +44,19 @@ function RootDocument({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * 子路由只在水合之后渲染：预渲染的 SPA 壳里这里是空的，而水合要等 Start 的 hydrate 完成，期间路由可能已经在
+ * 客户端加载完子路由，首帧会与壳对不上（React #418，SIGO-120 实测）。`ClientOnly` 让壳和客户端首帧都渲染空，
+ * 水合完再挂子路由。
+ */
 function RootLayout() {
   const { queryClient } = Route.useRouteContext();
   return (
     <QueryClientProvider client={queryClient}>
       <MotionProvider>
-        <Outlet />
+        <ClientOnly>
+          <Outlet />
+        </ClientOnly>
       </MotionProvider>
     </QueryClientProvider>
   );

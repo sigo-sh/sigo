@@ -11,7 +11,11 @@ const INLINE_SCRIPT = /<script(?<attrs>(?:\s[^>]*)?)>(?<body>[\s\S]*?)<\/script>
  *
  * 静态站（`public/_headers`）和桌面工作台的 CSP 都是 `script-src 'self'`，不放行内联脚本；
  * 预渲染发生在构建期，没有运行时可签 nonce，所以在 Start 预渲染之后改写产物。
- * 脚本靠 `document.currentScript` 定位自己，外链的经典脚本同样可用，执行顺序不变。
+ * 脚本靠 `document.currentScript` 定位自己，外链的经典脚本同样可用。
+ *
+ * 内联脚本在解析时同步执行，一定早于入口模块；外链后要等下载，`async` 的入口模块可能在排在它后面的
+ * 壳脚本（流边界清理会移除自己）执行前就开始水合，水合时多出一个节点。所以同时去掉入口模块的 `async`：
+ * 不带 `async` 的模块按 defer 在文档解析完后执行，晚于全部同步脚本，恢复内联时的顺序。
  */
 export function externalizeShellScripts(): Plugin {
   return {
@@ -34,10 +38,14 @@ export function externalizeShellScripts(): Plugin {
           files.set(name, body);
           return `<script${attrs} src="/${name}"></script>`;
         });
+        const ordered = rewritten.replaceAll(
+          /<script(?=[^>]*\stype="module")([^>]*?)\sasync(?:="")?([^>]*)>/g,
+          "<script$1$2>",
+        );
         await Promise.all(
           [...files].map(([name, body]) => writeFile(join(outDir, name), body, "utf8")),
         );
-        await writeFile(shellPath, rewritten, "utf8");
+        await writeFile(shellPath, ordered, "utf8");
       },
     },
   };
