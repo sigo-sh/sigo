@@ -256,6 +256,15 @@ describe("design:check", () => {
     expect(messages(root)[0]).toMatch(/^docs\/design\/manifest\.json 不是合法 JSON/);
   });
 
+  test("canvas.json 不是合法 JSON 时记成问题而不是抛错", () => {
+    const root = repo();
+    write(root, "docs/design/canvas.json", "{ not json");
+    expect(() => readBoards(root)).not.toThrow();
+    expect(messages(root)).toContainEqual(
+      expect.stringMatching(/^docs\/design\/canvas\.json 不是合法 JSON/),
+    );
+  });
+
   test("手改生成的索引或偏差节后失败，重新生成后通过", () => {
     const root = repo();
     const path = join(root, "docs/design/README.md");

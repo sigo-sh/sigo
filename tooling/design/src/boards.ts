@@ -1,7 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
+
+import { readJsonFile } from "./json-file.ts";
 
 export const DESIGN_DIR = "docs/design";
 
@@ -106,14 +108,10 @@ export function readBoards(root: string): { boards: Board[]; problems: string[] 
   const dir = join(root, DESIGN_DIR);
   const problems: string[] = [];
   let titles: Record<string, { title: string }> = {};
-  const canvasPath = join(dir, "canvas.json");
-  if (existsSync(canvasPath)) {
-    const canvas = canvasSchema.safeParse(JSON.parse(readFileSync(canvasPath, "utf8")));
-    if (canvas.success) titles = canvas.data.boards;
-    else problems.push(`${DESIGN_DIR}/canvas.json 读不出 boards.<文件>.title`);
-  } else {
-    problems.push(`缺少 ${DESIGN_DIR}/canvas.json`);
-  }
+  const canvas = readJsonFile(root, `${DESIGN_DIR}/canvas.json`, canvasSchema);
+  if (canvas.status === "ok") titles = canvas.data.boards;
+  else if (canvas.status === "missing") problems.push(`缺少 ${DESIGN_DIR}/canvas.json`);
+  else problems.push(...canvas.problems);
 
   const files = readdirSync(dir)
     .filter((file) => file.endsWith(".dc.html"))
