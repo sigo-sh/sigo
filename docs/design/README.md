@@ -37,10 +37,21 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 ### 视觉
 
 - 品牌强调色为靛蓝，三端统一：深色 `#8B93FF`（填充按钮上用深色文字），浅色 `#4F57D9`。
-- Desktop / Web 走 Linear 式简洁风；iOS 贴 iOS 27（悬浮玻璃标签栏、大标题、inset grouped）；Android 按 Material 3。深色为主，可切浅色。
-- 桌面焦点窗格：60% 靛蓝内描边加淡色标题栏，非焦点窗格内容降到 60% 不透明度。
+- Desktop / Web 的外壳走 Linear 式克制风格，窗格是卡片（见下方「窗格卡片」）；iOS 贴 iOS 27（悬浮玻璃标签栏、大标题、inset grouped）；Android 按 Material 3。深色为主，可切浅色。
 - 图标用内联描边 SVG，不用 emoji 或符号字符。设置用标准齿轮，账号用人像圆圈。
 - 画板不标注动效。实现时按 `@sigo/design-tokens` 的时长、缓动、弹簧档位落地，不可见过冲，并跟随系统「减少动态效果」（见 [ADR-0010](../adr/0010-motion-system.md)）。
+
+### 窗格卡片（2026-11-27 定）
+
+Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop / Web 的窗格从 1px 细线网格改成卡片。画板是 [MainCards](./MainCards.dc.html)（深色，焦点在等你处理的卡片上）和 [MainCardsLight](./MainCardsLight.dc.html)（浅色，焦点在 zsh 卡片上）。[Main](./Main.dc.html) 的窗格区以这两张为准，Main 保留作对比。
+
+- **外壳**：侧栏、标签栏、底栏直接放在 `ground` 底色上，侧栏右边和顶栏下方不画分隔线。窗口不透明，不用壁纸或半透明材质：Web 做不到桌面那样的窗口透视，半透明还会让终端文字的对比度随背景变化。
+- **卡片几何**：卡片间距 6px，圆角 10px，1px 描边环（`box-shadow: 0 0 0 1px`，不占布局），不加投影。只有一个窗格时铺满，不做卡片；超过 4 个窗格时间距收到 4px，优先保住终端列数。
+- **焦点靠表面和阴影，不靠描边**：焦点卡片用更亮的 `card` 表面加 `lift` 阴影，浮在其他卡片上方；非焦点卡片用 `card-dim` 表面加 `rest`（只有一圈中性细线，没有投影）。不用靛蓝描边，也不给标题栏加底色，靛蓝只留给交互控件。非焦点卡片**内容不降低不透明度**，这样同时看多个 agent 时也看得清。这条替代原来的「靛蓝内描边 + 非焦点窗格内容降到 60% 不透明度」。深色下投影看不太出来，所以 `card` 和 `card-dim` 的明度差拉得比浅色大，`lift` 另加一条顶部内高光。键盘在窗格间切换时，再额外显示一次短暂的 `:focus-visible` 焦点环。
+- **等你处理**：等你处理的卡片加一圈琥珀描边（`needs-ring`），焦点卡片也加。焦点不再占用描边，两者不会冲突。琥珀描边保持低饱和，主要信号仍是状态图标和底部的「等你回复」条。
+- **卡片头部**：高 34px，从左到右是状态图标、标题（优先 `status.title`）、`agent · worktree · 分支`、`终端 | 对话` 分段切换。没有对话记录的终端，「对话」置灰，悬停写原因（[ADR-0012](../adr/0012-chat-view-from-agent-transcripts.md)）。分栏、放大、关闭只在悬停或焦点时出现。点卡片头部就把焦点移到这张卡片。
+- **卡片主体**：内边距取字符格宽高的整数倍，给 TUI 自己画的边框留位置，避免和卡片圆角、描边挤在一起。
+- **新 token**：`ground`、`card`、`card-dim`、`lift`、`rest`、`seg-bg`、`seg-on`、`needs-ring`，深浅两套值见 MainCards 画板的 `renderVals()`，实现时经 `packages/design-tokens` 落地。浅色 `fg3` 在 `ground` 上改为 `#5F5F69`，保证 4.5:1 对比度。
 
 ## 实现与画板的偏差
 
@@ -87,19 +98,21 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ### Desktop / Web
 
-| 文件                                                     | 画板                  |
-| -------------------------------------------------------- | --------------------- |
-| [Main.dc.html](./Main.dc.html)                           | Desktop · 工作台      |
-| [WebPair.dc.html](./WebPair.dc.html)                     | Web · 登录            |
-| [WebEnvironments.dc.html](./WebEnvironments.dc.html)     | Web · 我的电脑        |
-| [DeskCoreMissing.dc.html](./DeskCoreMissing.dc.html)     | Desktop · 首次启动    |
-| [DeskAddPhone.dc.html](./DeskAddPhone.dc.html)           | Desktop · 添加手机    |
-| [DeskDevices.dc.html](./DeskDevices.dc.html)             | Desktop · 账号与设备  |
-| [DeskPalette.dc.html](./DeskPalette.dc.html)             | Desktop · ⌘K 命令面板 |
-| [DeskNewTerminal.dc.html](./DeskNewTerminal.dc.html)     | Desktop · 新建终端    |
-| [DeskAppearance.dc.html](./DeskAppearance.dc.html)       | Desktop · 外观设置    |
-| [DeskStatePanes.dc.html](./DeskStatePanes.dc.html)       | Desktop · 窗格异常    |
-| [DeskStateCoreLost.dc.html](./DeskStateCoreLost.dc.html) | Desktop · 连不上 core |
+| 文件                                                     | 画板                                               |
+| -------------------------------------------------------- | -------------------------------------------------- |
+| [Main.dc.html](./Main.dc.html)                           | Desktop · 工作台（窗格区已被卡片版替代，留作对比） |
+| [MainCards.dc.html](./MainCards.dc.html)                 | Desktop · 工作台 · 卡片（深色）                    |
+| [MainCardsLight.dc.html](./MainCardsLight.dc.html)       | Desktop · 工作台 · 卡片（浅色）                    |
+| [WebPair.dc.html](./WebPair.dc.html)                     | Web · 登录                                         |
+| [WebEnvironments.dc.html](./WebEnvironments.dc.html)     | Web · 我的电脑                                     |
+| [DeskCoreMissing.dc.html](./DeskCoreMissing.dc.html)     | Desktop · 首次启动                                 |
+| [DeskAddPhone.dc.html](./DeskAddPhone.dc.html)           | Desktop · 添加手机                                 |
+| [DeskDevices.dc.html](./DeskDevices.dc.html)             | Desktop · 账号与设备                               |
+| [DeskPalette.dc.html](./DeskPalette.dc.html)             | Desktop · ⌘K 命令面板                              |
+| [DeskNewTerminal.dc.html](./DeskNewTerminal.dc.html)     | Desktop · 新建终端                                 |
+| [DeskAppearance.dc.html](./DeskAppearance.dc.html)       | Desktop · 外观设置                                 |
+| [DeskStatePanes.dc.html](./DeskStatePanes.dc.html)       | Desktop · 窗格异常                                 |
+| [DeskStateCoreLost.dc.html](./DeskStateCoreLost.dc.html) | Desktop · 连不上 core                              |
 
 ### iOS
 
@@ -138,4 +151,5 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 ## 尚未覆盖
 
 - 桌面系统通知、Android 富通知、折叠屏、按键栏自定义页。
+- 对话视图（ADR-0012）：桌面卡片的对话视图、iOS 终端页的 `终端 | 对话` 切换、窗格地图的卡片缩略图。其他桌面画板（DeskStatePanes、IPadSplit 等）的窗格还没改成卡片，实现时按「窗格卡片」决策处理。
 - 依赖尚未实现的能力：core 的 agent 状态上报（OSC 7501）、请求有效性与处理者（过期提醒用）、内置演示环境（「先看演示」用）。
