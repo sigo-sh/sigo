@@ -26,14 +26,14 @@ function remoteFetch(remote: RemoteEnvironment): typeof fetch {
 }
 
 /**
- * 桌面经主进程打开账号下的某台电脑：`/api/x` 改写成 `/remote/<环境 id>/api/x`，主进程补持钥证明并经中继转发；
+ * 桌面经主进程打开账号下的某台电脑：`/api/x` 改写成 `/api/computers/<环境 id>/x`，主进程补持钥证明并经中继转发；
  * 指向本机时主进程按本机接口处理。
  */
 function desktopComputerFetch(environmentId: string): typeof fetch {
   return (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    url.pathname = `/remote/${environmentId}${url.pathname}`;
+    url.pathname = url.pathname.replace(/^\/api\//, `/api/computers/${environmentId}/`);
     return fetch(new Request(url, request));
   };
 }
@@ -48,7 +48,7 @@ export const api: KyInstance = ky.create({
 const computerApis = new Map<string, KyInstance>();
 
 /**
- * 某台电脑的环境接口（侧栏按电脑汇总时用）。桌面上每台电脑（含本机）都经主进程的 `/remote/<id>`；
+ * 某台电脑的环境接口（侧栏按电脑汇总时用）。桌面上每台电脑（含本机）都经主进程的 `/api/computers/<id>`；
  * Web 一页只打开一台电脑，就是 `api`。
  */
 export function computerApi(environmentId: string): KyInstance {

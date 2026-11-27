@@ -33,7 +33,6 @@ import {
   session,
   type IpcMainInvokeEvent,
 } from "electron";
-import sirv from "sirv";
 
 import { DesktopAccount } from "./account.ts";
 import { AddPhone } from "./add-phone.ts";
@@ -48,6 +47,7 @@ import { QuitGuard } from "./quit-guard.ts";
 import { RemoteComputers } from "./remote-computers.ts";
 import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
+import { WORKBENCH_HEADERS, WorkbenchAssets } from "./workbench-assets.ts";
 
 const scheme = "sigo-local";
 const host = "workbench";
@@ -101,12 +101,20 @@ function isWorkbench(url: string) {
   );
 }
 
-/** 账号下另一台电脑的环境接口：`/remote/<环境 id>/api/…`（SIGO-112）。 */
-function readRemotePath(pathname: string) {
-  const match = /^\/remote\/([^/]+)(\/api\/.+)$/.exec(pathname);
+/**
+ * 账号下某台电脑的环境接口：`/api/computers/<环境 id>/…` 对应那台电脑的 `/api/…`（SIGO-112、ADR-0011）。
+ * 环境 id 不合法时返回 undefined，由调用方按未知接口拒绝。
+ */
+function readComputerPath(pathname: string) {
+  const match = /^\/api\/computers\/([^/]+)\/(.+)$/.exec(pathname);
   return match?.[1] && match[2] && isRelayId(match[1])
-    ? { environmentId: match[1], path: match[2] }
+    ? { environmentId: match[1], path: `/api/${match[2]}` }
     : undefined;
+}
+
+/** 协议拒绝的响应：空体，带与页面相同的安全头。 */
+function refuse(status: number) {
+  return new Response(null, { status, headers: WORKBENCH_HEADERS });
 }
 
 async function readBody(request: Request) {
@@ -307,10 +315,12 @@ async function start() {
     projector: repositoryProjector,
     cwds: (coreId: string) => agents.cwds(coreId),
   };
-  const assets = dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
-  const serveAssets = sirv(assets, { etag: true });
+  // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011），不经下面的私有监听。
+  const assets = new WorkbenchAssets(
+    dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets"))),
+  );
 
-  // 私有监听只为复用 Companion 的流式响应。令牌由主进程添加，渲染进程无法读取。
+  // 私有监听只为复用 Companion 的流式响应（只处理 `/api/`）。令牌由主进程添加，渲染进程无法读取。
   const privateToken = randomUUID();
   const directAgent = new Agent();
   const server = createServer(
@@ -333,17 +343,8 @@ async function start() {
         else signal.addEventListener("abort", abort, { once: true });
         return () => signal.removeEventListener("abort", abort);
       };
-      response.setHeader("X-Content-Type-Options", "nosniff");
-      response.setHeader(
-        "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'",
-      );
-      if (request.method === "GET" && !request.url?.startsWith("/api/")) {
-        serveAssets(request, response, () => {
-          response.writeHead(404).end();
-        });
-        return;
-      }
+      for (const [name, value] of Object.entries(WORKBENCH_HEADERS))
+        response.setHeader(name, value);
       if (request.method === "POST" && request.url === "/api/inbox/stream") {
         request.resume();
         void streamInbox(response, markedInbox, {
@@ -395,25 +396,30 @@ async function start() {
   desktopSession.protocol.handle(scheme, async (request) => {
     const current = window;
     const url = new URL(request.url);
-    const remote = readRemotePath(url.pathname);
-    const api = url.pathname.startsWith("/api/") || Boolean(remote);
-    if (!current || !isWorkbench(request.url) || request.method !== (api ? "POST" : "GET"))
-      return new Response(null, { status: 403 });
+    if (!current || !isWorkbench(request.url)) return refuse(403);
+    // `/api/` 是协议里唯一的非页面前缀：其余 GET 都是页面或静态文件，找不到文件时回退 SPA 壳。
+    const api = url.pathname === "/api" || url.pathname.startsWith("/api/");
+    if (!api) return request.method === "GET" ? assets.serve(url.pathname) : refuse(405);
+    if (request.method !== "POST") return refuse(405);
 
+    const addressed = url.pathname.startsWith("/api/computers/");
+    const computer = addressed ? readComputerPath(url.pathname) : undefined;
+    // 不合法的电脑段不回退到本机接口，按未知接口拒绝。
+    if (addressed && !computer) return refuse(404);
     // 账号下另一台电脑：经中继转发；指向本机时按本机接口处理（渲染进程不用分辨哪台是自己）。
-    if (remote && remote.environmentId !== environmentId) {
+    if (computer && computer.environmentId !== environmentId) {
       const body = await readBody(request);
-      if (body === undefined) return new Response(null, { status: 413 });
+      if (body === undefined) return refuse(413);
       return remoteComputers.request(
-        remote.environmentId,
-        remote.path,
+        computer.environmentId,
+        computer.path,
         body,
         current.lifetime.signal,
       );
     }
     // 固定出站目标、方法和请求头。自定义协议的 URL 无法指定其他本地服务。
     const destination = new URL(`http://127.0.0.1:${port}`);
-    destination.pathname = remote ? remote.path : url.pathname;
+    destination.pathname = computer ? computer.path : url.pathname;
     const contentType = request.headers.get("content-type");
     const headers = {
       authorization: privateToken,
@@ -422,8 +428,8 @@ async function start() {
     };
     const { signal } = current.lifetime;
     try {
-      const body = api ? await readBody(request) : undefined;
-      if (api && body === undefined) return new Response(null, { status: 413 });
+      const body = await readBody(request);
+      if (body === undefined) return refuse(413);
       return await requestWorkbench(
         destination,
         { method: request.method, headers, signal, agent: directAgent },

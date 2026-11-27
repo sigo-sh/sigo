@@ -17,7 +17,7 @@ import { installTunnelProbe } from "./tunnel-probe.ts";
 /** 页面依次发出的环境请求路径。 */
 type RequestLog = () => Promise<string[]>;
 
-/** 桌面：记下页面 fetch 的路径（含 `/remote/<id>` 前缀）。要在页面载入前装上。 */
+/** 桌面：记下页面 fetch 的路径（含 `/api/computers/<id>` 前缀）。要在页面载入前装上。 */
 async function fetchLog(page: Page): Promise<RequestLog> {
   await page.addInitScript(() => {
     const paths: string[] = [];

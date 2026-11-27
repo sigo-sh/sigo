@@ -5,7 +5,7 @@ description: 用隔离 core 启动 Sigo 桌面工作台（Electron），验收�
 
 # 桌面启动与定向验收
 
-桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源，经自定义协议 `sigo-local://workbench/` 和主进程内的私有监听访问 core。工作台只连本机 core，不经过 Companion 或中继；主进程另在 utility process 里托管一个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Sigo Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止。
+桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源：自定义协议 `sigo-local://workbench/` 直接从 web 产物目录返回文件，对应不到文件的页面路径回退 SPA 壳；协议内的非页面路径都在 `/api/` 下（另一台电脑是 `/api/computers/<环境 id>/*`），工作台 API 目前仍经主进程内的私有监听访问 core。工作台只连本机 core，不经过 Companion 或中继；主进程另在 utility process 里托管一个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Sigo Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止。
 
 共享事实（隔离边界、证据格式、清理纪律）见 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md)；本 skill 只写桌面特有步骤。启动和产品行为见 [README.md](../../../README.md)「桌面本机工作台」。
 
