@@ -98,7 +98,8 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   expect(asset.etag).toBeNull();
 
   // 深层路径：产物里没有对应文件，导航和重新载入都拿到 SPA 壳，壳里的脚本在 CSP 下执行、React 挂上根节点。
-  const deep = `${workbench}computers/not-a-file/terminals/core-a/t1`;
+  // 用合法格式的环境 id（终端路由 `/computers/<id>/terminals/<core>/<终端>`）：非法 id 会被守卫转回根路径。
+  const deep = `${workbench}computers/00000000-0000-4000-8000-000000000000/terminals/core-a/t1`;
   const shell = await page.goto(deep);
   expect(shell?.status()).toBe(200);
   expect(await shell?.headerValue("content-type")).toMatch(/^text\/html/);
