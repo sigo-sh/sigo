@@ -12,6 +12,8 @@
     "tokens:check": "node packages/design-tokens/scripts/generate.ts --check",
     "design:generate": "node tooling/design/src/cli.ts generate",
     "design:check": "node tooling/design/src/cli.ts check",
+    "design:shots": "node tooling/design/src/cli.ts shots",
+    "design:baseline": "node tooling/design/src/cli.ts baseline",
     "test": "pnpm tokens:check && pnpm design:check && pnpm build && pnpm db:check && pnpm --filter @sigo/mobile bundle:check && vitest run && playwright test --config tooling/tests/playwright.config.ts",
     "check": "node tooling/ticket/cli.mjs check",
     "check:run": "pnpm format:check && pnpm lint && pnpm types:check && pnpm test",

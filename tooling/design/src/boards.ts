@@ -17,6 +17,8 @@ export type Board = {
   title: string;
   group: BoardGroup | undefined;
   axes: BoardAxis[];
+  /** `theme` 属性的取值（如 dark / light）；画板没有 theme 属性时为空，只有一种外观。 */
+  themes: string[];
 };
 
 /** 设计稿索引里的分组顺序；分组由 canvas.json 标题前缀决定。 */
@@ -65,11 +67,19 @@ const ENTITIES: Record<string, string> = {
   "&amp;": "&",
 };
 
-function readDataProps(html: string): unknown {
+/** 读画板 `data-props`（画布的属性编辑器定义）；没有时返回空对象，JSON 不合法时抛错。 */
+export function readDataProps(html: string): unknown {
   const match = /data-props=(?:'([^']*)'|"([^"]*)")/.exec(html);
   const raw = match?.[1] ?? match?.[2];
   if (raw === undefined) return {};
   return JSON.parse(raw.replace(/&(?:quot|#39|apos|lt|gt|amp);/g, (entity) => ENTITIES[entity]!));
+}
+
+function themesOf(props: Record<string, unknown>): string[] {
+  const theme = propSchema.safeParse(props["theme"]);
+  return theme.success && theme.data.editor === "enum" && "options" in theme.data
+    ? theme.data.options
+    : [];
 }
 
 function axesOf(props: Record<string, unknown>): BoardAxis[] {
@@ -111,10 +121,13 @@ export function readBoards(root: string): { boards: Board[]; problems: string[] 
   const boards = files.map((file): Board => {
     const name = file.slice(0, -".dc.html".length);
     let axes: BoardAxis[] = [];
+    let themes: string[] = [];
     try {
       const props = dataPropsSchema.safeParse(readDataProps(readFileSync(join(dir, file), "utf8")));
-      if (props.success) axes = axesOf(props.data);
-      else problems.push(`${file} 的 data-props 不是对象`);
+      if (props.success) {
+        axes = axesOf(props.data);
+        themes = themesOf(props.data);
+      } else problems.push(`${file} 的 data-props 不是对象`);
     } catch {
       problems.push(`${file} 的 data-props 不是合法 JSON`);
     }
@@ -126,7 +139,7 @@ export function readBoards(root: string): { boards: Board[]; problems: string[] 
         `${file} 的标题「${title}」前缀不在已知分组里（${GROUP_BY_PREFIX.map(([prefix]) => prefix).join("、")}）`,
       );
     }
-    return { name, file, title: title ?? name, group, axes };
+    return { name, file, title: title ?? name, group, axes, themes };
   });
   return { boards, problems };
 }
