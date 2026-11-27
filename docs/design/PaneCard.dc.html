@@ -40,10 +40,12 @@ body{margin:0}
     <sc-if value="{{hasNote}}" hint-placeholder-val="{{ false }}">
       <span style="flex: none; font-size: 11px; color: var(--fg-subtle); white-space: nowrap">{{note}}</span>
     </sc-if>
+    <sc-if value="{{showSeg}}" hint-placeholder-val="{{ true }}">
     <div role="group" aria-label="视图" title="{{segTitle}}" style="height: 22px; display: flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--fill-segment); flex: none">
       <button type="button" aria-pressed="{{termPressed}}" onClick="{{toTerminal}}" style="{{termStyle}}">终端</button>
       <button type="button" aria-pressed="{{chatPressed}}" onClick="{{toChat}}" disabled="{{chatDisabled}}" style="{{chatStyle}}">对话</button>
     </div>
+    </sc-if>
     <sc-if value="{{focused}}" hint-placeholder-val="{{ false }}">
       <div style="display: flex; align-items: center; gap: 2px; flex: none">
         <button type="button" aria-label="向右拆分" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M8 3v10"></path></svg></button>
@@ -64,12 +66,23 @@ body{margin:0}
     </div>
   </sc-if>
 
+  <sc-if value="{{isSummary}}" hint-placeholder-val="{{ false }}">
+    <div style="{{sumBodyStyle}}">
+      <p style="{{sumTextStyle}}"><sc-if value="{{isAttention}}" hint-placeholder-val="{{ false }}"><span style="color: var(--status-attention); font-weight: 600">? </span></sc-if>{{sumText}}</p>
+      <div style="display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px">
+        <span style="{{sumElapsedStyle}}">{{sumElapsed}}</span>
+        <span aria-hidden="true" style="color: var(--fg-subtle)">·</span>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none; color: var(--fg-subtle)"><circle cx="5" cy="3.5" r="1.5"></circle><circle cx="5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="6" r="1.5"></circle><path d="M5 5v6M11.5 7.5c0 2-2 3-6.5 3.5"></path></svg>
+        <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-muted)">{{sumWorktree}}</span>
+      </div>
+    </div>
+  </sc-if>
   <sc-if value="{{isChat}}" hint-placeholder-val="{{ false }}">
     <div style="{{chatBodyStyle}}">
       <dc-import name="ChatThread" bare="{{ true }}" theme="{{theme}}" request-mode="{{requestMode}}" on-terminal="{{toTerminal}}" hint-size="100%,100%"></dc-import>
     </div>
   </sc-if>
-  <sc-if value="{{isTerminal}}" hint-placeholder-val="{{ true }}">
+  <sc-if value="{{isTerminalView}}" hint-placeholder-val="{{ true }}">
     <div style="{{termOuterStyle}}">
       <div style="{{termInnerStyle}}">
         <sc-for list="{{lines}}" as="l" hint-placeholder-count="8">
@@ -102,7 +115,7 @@ body{margin:0}
   </sc-if>
 </section>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -112,7 +125,10 @@ class Component extends DCLogic {
     // view 由宿主控制；独立预览时用自己的 state
     const view = this.props.onView ? (this.props.view ?? 'terminal') : (this.state.view ?? this.props.view ?? 'terminal');
     const setView = (v) => { if (this.props.onView) this.props.onView(v); else this.setState({ view: v }); };
-    const isChat = chatAvailable && view === 'chat';
+    // summary：卡片太小（< 60 列或 < 8 行）或 ⌘- 概览时，主体换成摘要（决策 0035）
+    const isSummary = view === 'summary';
+    const isChat = !isSummary && chatAvailable && view === 'chat';
+    const sum = this.props.summary ?? { text: '把它们记为「未验证项」并推进 done 吗？', elapsed: '等你回复 · 4 分钟', worktree: 'sigo-13' };
     const attention = status === 'attention';
     const exited = status === 'exited';
 
@@ -183,7 +199,11 @@ class Component extends DCLogic {
       chatDisabled: !chatAvailable,
       toTerminal: () => setView('terminal'),
       toChat: () => { if (chatAvailable) setView('chat'); },
-      isChat, isTerminal: !isChat,
+      isChat, isSummary, isTerminalView: !isChat && !isSummary, showSeg: !isSummary,
+      sumText: sum.text, sumElapsed: sum.elapsed, sumWorktree: sum.worktree,
+      sumBodyStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 12px 14px;' + dim,
+      sumTextStyle: 'margin: 0; font-size: 14px; line-height: 21px; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + '; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;',
+      sumElapsedStyle: 'flex: none; white-space: nowrap; ' + (attention ? 'color: var(--status-attention); font-weight: 500;' : 'color: var(--fg-muted);'),
       chatBodyStyle: 'flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);' + dim,
       termOuterStyle, termInnerStyle,
       lines, footer, hasFooter: !!footer && !exit && !offline,

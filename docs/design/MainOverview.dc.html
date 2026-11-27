@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Sigo 工作台 · 摘要卡</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/ce70283393693fc437db56a686801c76">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; font-family: Inter, system-ui, sans-serif">
+  <dc-import name="DeskShell" theme="{{theme}}" focus="claude" panes="{{panes}}" grid="{{grid}}" viewer="" hint-size="100%,900px"></dc-import>
+  <sc-if value="{{isOverview}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position: absolute; left: 50%; bottom: 44px; transform: translateX(calc(-50% + 120px)); height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; border-radius: 999px; background: var(--surface-card); box-shadow: var(--elevation-lift), 0 0 0 1px var(--line-hair); color: var(--fg); font-size: 12px; line-height: 16px; white-space: nowrap">
+      <span style="font-weight: 600">概览</span>
+      <span style="color: var(--fg-muted)">9 个终端 · </span>
+      <span style="margin-left: -6px; color: var(--status-attention); font-weight: 500">2 个等你处理</span>
+      <span style="display: flex; align-items: center; gap: 4px; padding-left: 10px; border-left: 1px solid var(--line-hair); color: var(--fg-muted)">
+        <kbd style="font-family: Inter, sans-serif; font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">⌘−</kbd>
+        <span>或</span>
+        <kbd style="font-family: Inter, sans-serif; font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">esc</kbd>
+        <span>回到工作台</span>
+      </span>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"mode":{"editor":"enum","options":["auto","overview"],"default":"auto"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    // auto：焦点卡片够宽，保持 TUI；右侧小卡片低于 60 列，自动换成摘要（决策 0035）
+    // overview：⌘− 概览，所有卡片都是摘要
+    const mode = this.props.mode ?? 'auto';
+    const overview = mode === 'overview';
+    const s = (id, title, meta, status, text, elapsed, worktree) => ({
+      id, title, meta, status, view: 'summary', summary: { text, elapsed, worktree }
+    });
+    const others = [
+      s('cpu', '电脑卡顿排查', 'claude', 'attention', '读取 powermetrics 需要 sudo 权限，要我继续吗？', '等你回复 · 12 分钟', 'sigo'),
+      s('mr769', '审查 MR 769', 'codex', 'active', '正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。', '进行中 · 6 分钟', 'edgex-web'),
+      s('metrics', '指标接口', 'claude', 'active', 'go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。', '进行中 · 23 分钟', 'service-api'),
+      s('e2e', '跑 e2e 回归', 'claude', 'active', '24 个用例跑完 19 个，takeover 那组还在等 core 启动。', '进行中 · 2 分钟', 'sigo-13'),
+      s('dev', 'pnpm dev:web', 'zsh', 'idle', 'hmr update /src/ui/sidebar.tsx', '空闲 · 1 小时', 'sigo'),
+      s('test', 'pnpm test:e2e', 'zsh', 'exited', '1 failed · 23 passed (41s)', '已退出 · 代码 1', 'sigo-13')
+    ];
+    const claude = overview
+      ? s('claude', 'SIGO-13 收尾', 'claude', 'attention', '把它们记为「未验证项」并推进 done 吗？', '等你回复 · 4 分钟', 'sigo-13')
+      : { id: 'claude', title: 'SIGO-13 收尾', meta: 'claude · sigo-13 · feat/sigo-13', status: 'attention', chatAvailable: true, span: 3, view: 'terminal', footer: '等你回复 · 4 分钟' };
+    const extra = [
+      s('docs', '对比接口文档', 'opencode', 'idle', '文档和实现有 3 处字段名不一致，已列在 notes/api-diff.md。', '完成 · 5 分钟', 'edgex-web'),
+      s('mr770', '审查 MR 770', 'codex', 'active', '在跑 pnpm typecheck，等结果再看 diff。', '进行中 · 1 分钟', 'edgex-web')
+    ];
+    const panes = overview ? [claude].concat(others, extra) : [claude].concat(others);
+    const grid = overview
+      ? { cols: 'repeat(3, minmax(0, 1fr))', rows: 'repeat(3, minmax(0, 1fr))' }
+      : { cols: 'minmax(0, 1.3fr) repeat(2, minmax(0, 1fr))', rows: 'repeat(3, minmax(0, 1fr))' };
+    return { theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', isOverview: overview, panes, grid };
+  }
+}
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:bea07c0e2db6dd66`
+- 源码哈希：`sha256:beed2521e32254cc`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
@@ -26,6 +26,7 @@
 | `offlineFor` | 数据 | — | — |
 | `dimMain` | 数据 | — | — |
 | `workNotice` | 数据 | — | — |
+| `grid` | 数据 | — | — |
 
 manifest 记录（`docs/design/manifest.json`）：
 
@@ -71,7 +72,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## 共享组件
 
-- **PaneCard**（theme={{theme}}，title={{p.title}}，meta={{p.meta}}，status={{p.status}}，focused={{p.focused}}，view={{p.view}}，chat-available={{p.chatAvailable}}，request-mode={{requestMode}}，lines={{p.lines}}，footer={{p.footer}}，note={{p.note}}，pty-size={{p.ptySize}}，notice={{p.notice}}，fit-cols={{p.fitCols}}，exit={{p.exit}}，offline={{p.offline}}，on-focus={{p.onFocus}}，on-view={{p.onView}}）
+- **PaneCard**（theme={{theme}}，title={{p.title}}，meta={{p.meta}}，status={{p.status}}，focused={{p.focused}}，view={{p.view}}，chat-available={{p.chatAvailable}}，request-mode={{requestMode}}，lines={{p.lines}}，footer={{p.footer}}，note={{p.note}}，pty-size={{p.ptySize}}，notice={{p.notice}}，fit-cols={{p.fitCols}}，exit={{p.exit}}，offline={{p.offline}}，summary={{p.summary}}，on-focus={{p.onFocus}}，on-view={{p.onView}}）
 
 ## Token
 
@@ -272,4 +273,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “claude · sigo-13 · feat/sigo-13”
 - “等你回复 · 4 分钟”
 - “iPhone 刚输入过”
+- “minmax(0, 1.4fr) minmax(0, 1fr)”
+- “minmax(0, 1fr) minmax(0, 1fr)”
 - “iPhone 正在查看”

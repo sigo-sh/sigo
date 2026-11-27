@@ -297,6 +297,15 @@
       "w": 240,
       "h": 900,
       "title": "组件 · DeskSettingsNav 设置导航"
+    },
+    "MainOverview.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 工作台 · 摘要卡",
+      "expand": "fill",
+      "is_interactive": true
     }
   },
   "createdOnFiles": {
@@ -328,10 +337,10 @@
     },
     "rowCards": {
       "kind": "title1",
-      "maxW": 4480,
-      "text": "窗格卡片化 · 对比与对话视图",
+      "maxW": 5960,
+      "text": "窗格卡片化 · 对比、对话视图与摘要卡",
       "w": 240,
-      "x": 3040,
+      "x": 1520,
       "y": -300
     },
     "rowDeskMore": {
@@ -344,7 +353,7 @@
     },
     "rowDesktop": {
       "kind": "title1",
-      "maxW": 2960,
+      "maxW": 1440,
       "text": "Desktop / Web",
       "w": 240,
       "x": 0,
@@ -417,6 +426,7 @@
     "MainCards.dc.html",
     "MainCardsLight.dc.html",
     "MainChat.dc.html",
+    "MainOverview.dc.html",
     "IOSChat.dc.html",
     "DeskShell.dc.html",
     "PaneCard.dc.html",

@@ -248,6 +248,30 @@
       ]
     },
     {
+      "board": "PaneCard",
+      "state": {
+        "status": "attention|active|idle|exited",
+        "focused": "true|false",
+        "view": "summary"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "PaneCard",
+      "state": {
+        "status": "attention|active|idle|exited",
+        "focused": "true|false",
+        "view": "summary"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
       "board": "RequestCard",
       "state": {
         "platform": "desk",
@@ -411,6 +435,26 @@
       "board": "MainChat",
       "state": {
         "requestMode": "keys|options"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainOverview",
+      "state": {
+        "mode": "auto|overview"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainOverview",
+      "state": {
+        "mode": "auto|overview"
       },
       "platform": "web",
       "target": {},

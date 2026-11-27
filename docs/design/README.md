@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：39 张画板、66 条记录，已实现 35、部分 15、未开始 16。
+覆盖率：40 张画板、70 条记录，已实现 35、部分 15、未开始 20。
 
 ### 基础规范
 
@@ -52,6 +52,8 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 |                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Desktop | —                                                                          | 未开始 · 偏差 1 |
 |                                                              | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Web     | [PaneFrame](../../apps/web/src/ui/pane-frame.tsx)                          | 部分 · 偏差 3   |
 |                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Web     | —                                                                          | 未开始 · 偏差 1 |
+|                                                              | status=attention / active / idle / exited，focused=true / false，view=summary                       | Desktop | —                                                                          | 未开始          |
+|                                                              | status=attention / active / idle / exited，focused=true / false，view=summary                       | Web     | —                                                                          | 未开始          |
 | [组件 · RequestCard 请求卡片](./RequestCard.dc.html)         | platform=desk，requestMode=keys / options                                                           | Desktop | —                                                                          | 未开始 · 偏差 1 |
 |                                                              | platform=ios，requestMode=keys / options                                                            | iOS     | —                                                                          | 未开始 · 偏差 1 |
 | [组件 · DeskSettingsNav 设置导航](./DeskSettingsNav.dc.html) | page=general / appearance / account，platform=desktop                                               | Desktop | [DeskSettingsNav](../../apps/web/src/features/settings/settings-shell.tsx) | 已实现 · 偏差 2 |
@@ -69,6 +71,8 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 |                                                             | —                                                                         | Web     | [Workspace](../../apps/web/src/features/workbench/workspace-layout.tsx)          | 部分            |
 | [Desktop · 工作台 · 对话视图](./MainChat.dc.html)           | requestMode=keys / options                                                | Desktop | —                                                                                | 未开始          |
 |                                                             | requestMode=keys / options                                                | Web     | —                                                                                | 未开始          |
+| [Desktop · 工作台 · 摘要卡](./MainOverview.dc.html)         | mode=auto / overview                                                      | Desktop | —                                                                                | 未开始          |
+|                                                             | mode=auto / overview                                                      | Web     | —                                                                                | 未开始          |
 | [Web · 登录](./WebPair.dc.html)                             | —                                                                         | Web     | [LoginPage](../../apps/web/src/features/account/sign-in-page.tsx)                | 已实现          |
 | [Web · 我的电脑](./WebEnvironments.dc.html)                 | —                                                                         | Web     | [MyComputersPage](../../apps/web/src/features/computers/my-computers-page.tsx)   | 已实现          |
 | [Desktop · 首次启动](./DeskCoreMissing.dc.html)             | —                                                                         | Desktop | [DesktopWelcome](../../apps/web/src/features/desktop/desktop-welcome.tsx)        | 已实现 · 偏差 3 |

@@ -23,7 +23,7 @@ component: apps/web/src/ui/pane-frame.tsx#PaneFrame
 
 - `status`：attention / active / idle / exited
 - `focused`：true / false
-- `view`：terminal / chat
+- `view`：terminal / chat / summary（summary：卡片低于 60 列或 8 行、或 ⌘− 概览时主体换成摘要，见决策 0035）
 - `chatAvailable`：true / false
 - `requestMode`：keys / options
 
@@ -48,6 +48,7 @@ component: apps/web/src/ui/pane-frame.tsx#PaneFrame
 | `fitCols`       | —                                         | 代码由终端画布按对方列数排版，没有斜纹留边                                                     |
 | `exit`          | `footer`（`PaneExitBar`）                 | 画板是文字；代码按退出码和时间生成文案                                                         |
 | `offline`       | `footer`（`PaneLostBar`）                 | 同上；调暗由外层 `data-core="lost"` 样式做                                                     |
+| `summary`       | —                                         | 代码没有摘要卡（决策 0035，待开票）                                                            |
 | `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | 代码挂在根 `section` 上，整张卡片都能聚焦，不只头部                                            |
 | `onView`        | —                                         | 代码没有对话视图                                                                               |
 

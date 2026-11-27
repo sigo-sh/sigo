@@ -194,10 +194,10 @@ body{margin:0}
       </sc-if>
     </header>
 
-    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 0 8px 0 0">
+    <div style="{{gridStyle}}">
       <sc-for list="{{panes}}" as="p" hint-placeholder-count="3">
         <div style="{{p.cell}}">
-          <dc-import name="PaneCard" theme="{{theme}}" title="{{p.title}}" meta="{{p.meta}}" status="{{p.status}}" focused="{{p.focused}}" view="{{p.view}}" chat-available="{{p.chatAvailable}}" request-mode="{{requestMode}}" lines="{{p.lines}}" footer="{{p.footer}}" note="{{p.note}}" pty-size="{{p.ptySize}}" notice="{{p.notice}}" fit-cols="{{p.fitCols}}" exit="{{p.exit}}" offline="{{p.offline}}" on-focus="{{p.onFocus}}" on-view="{{p.onView}}" hint-size="100%,100%"></dc-import>
+          <dc-import name="PaneCard" theme="{{theme}}" title="{{p.title}}" meta="{{p.meta}}" status="{{p.status}}" focused="{{p.focused}}" view="{{p.view}}" chat-available="{{p.chatAvailable}}" request-mode="{{requestMode}}" lines="{{p.lines}}" footer="{{p.footer}}" note="{{p.note}}" pty-size="{{p.ptySize}}" notice="{{p.notice}}" fit-cols="{{p.fitCols}}" exit="{{p.exit}}" offline="{{p.offline}}" summary="{{p.summary}}" on-focus="{{p.onFocus}}" on-view="{{p.onView}}" hint-size="100%,100%"></dc-import>
         </div>
       </sc-for>
     </div>
@@ -236,7 +236,7 @@ body{margin:0}
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"grid":{"editor":null},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -368,14 +368,16 @@ class Component extends DCLogic {
       note: '', ptySize: '', notice: null, fitCols: 0, exit: '', offline: '', footer: '', chatAvailable: false, span: false,
       ...p,
       focused: focus === p.id,
-      view: views[p.id] ?? 'terminal',
+      view: views[p.id] ?? p.view ?? 'terminal',
       // 单行 grid 让 dc-import 的宿主元素被拉伸，卡片的 height: 100% 才能撑满格子
-      cell: (p.span ? 'grid-row: span 2; ' : '') + 'min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);',
+      cell: (p.span ? 'grid-row: span ' + (p.span === true ? 2 : p.span) + '; ' : '') + 'min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);',
       onFocus: () => this.setState({ focus: p.id }),
       onView: (v) => this.setState({ views: { ...views, [p.id]: v } })
     }));
     return { theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', requestMode: this.props.requestMode ?? 'keys',
       groups, machines, tabs, panes, onlineText,
+      // 窗格网格：默认工作台 2 列 2 行；grid = { cols, rows, gap } 覆盖（概览画板用 3 列）。超过 4 个窗格间距收到 4（决策 0022）
+      gridStyle: 'flex: 1; min-height: 0; display: grid; grid-template-columns: ' + ((this.props.grid && this.props.grid.cols) || 'minmax(0, 1.4fr) minmax(0, 1fr)') + '; grid-template-rows: ' + ((this.props.grid && this.props.grid.rows) || 'minmax(0, 1fr) minmax(0, 1fr)') + '; gap: ' + (panes.length > 4 ? 4 : 6) + 'px; padding: 0 8px 0 0;',
       // 连不上 core：标签栏和窗格调暗去色、不接受指针；侧栏和底栏不调暗（README · DeskStateCoreLost）
       workStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column;' + ((this.props.dimMain ?? false) ? ' opacity: .45; filter: saturate(0); pointer-events: none;' : ''),
       hasWorkNotice: !!this.props.workNotice,

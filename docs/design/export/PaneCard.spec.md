@@ -3,7 +3,7 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:d00a46f69783c10b`
+- 源码哈希：`sha256:18e9dc838a7c0001`
 - 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240
@@ -18,7 +18,7 @@
 | `theme` | 枚举 | dark / light | "dark" |
 | `status` | 枚举 | attention / active / idle / exited | "attention" |
 | `focused` | 开关 | true / false | true |
-| `view` | 枚举 | terminal / chat | "terminal" |
+| `view` | 枚举 | terminal / chat / summary | "terminal" |
 | `chatAvailable` | 开关 | true / false | true |
 | `requestMode` | 枚举 | keys / options | "keys" |
 | `title` | 数据 | — | — |
@@ -31,6 +31,7 @@
 | `fitCols` | 数据 | — | — |
 | `exit` | 数据 | — | — |
 | `offline` | 数据 | — | — |
+| `summary` | 数据 | — | — |
 | `onFocus` | 数据 | — | — |
 | `onView` | 数据 | — | — |
 
@@ -42,6 +43,8 @@ manifest 记录（`docs/design/manifest.json`）：
 | view=chat，chatAvailable=true，requestMode=keys / options | desktop | not-started | 1 |
 | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 3 |
 | view=chat，chatAvailable=true，requestMode=keys / options | web | not-started | 1 |
+| status=attention / active / idle / exited，focused=true / false，view=summary | desktop | not-started | 0 |
+| status=attention / active / idle / exited，focused=true / false，view=summary | web | not-started | 0 |
 
 状态截图（`docs/design/export/PaneCard/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
@@ -67,6 +70,22 @@ manifest 记录（`docs/design/manifest.json`）：
 | view=chat，chatAvailable=true，requestMode=keys | light | `PaneCard/view-chat__chatAvailable-true__requestMode-keys.light.png` |
 | view=chat，chatAvailable=true，requestMode=options | dark | `PaneCard/view-chat__chatAvailable-true__requestMode-options.dark.png` |
 | view=chat，chatAvailable=true，requestMode=options | light | `PaneCard/view-chat__chatAvailable-true__requestMode-options.light.png` |
+| status=attention，focused=true，view=summary | dark | `PaneCard/status-attention__focused-true__view-summary.dark.png` |
+| status=attention，focused=true，view=summary | light | `PaneCard/status-attention__focused-true__view-summary.light.png` |
+| status=attention，focused=false，view=summary | dark | `PaneCard/status-attention__focused-false__view-summary.dark.png` |
+| status=attention，focused=false，view=summary | light | `PaneCard/status-attention__focused-false__view-summary.light.png` |
+| status=active，focused=true，view=summary | dark | `PaneCard/status-active__focused-true__view-summary.dark.png` |
+| status=active，focused=true，view=summary | light | `PaneCard/status-active__focused-true__view-summary.light.png` |
+| status=active，focused=false，view=summary | dark | `PaneCard/status-active__focused-false__view-summary.dark.png` |
+| status=active，focused=false，view=summary | light | `PaneCard/status-active__focused-false__view-summary.light.png` |
+| status=idle，focused=true，view=summary | dark | `PaneCard/status-idle__focused-true__view-summary.dark.png` |
+| status=idle，focused=true，view=summary | light | `PaneCard/status-idle__focused-true__view-summary.light.png` |
+| status=idle，focused=false，view=summary | dark | `PaneCard/status-idle__focused-false__view-summary.dark.png` |
+| status=idle，focused=false，view=summary | light | `PaneCard/status-idle__focused-false__view-summary.light.png` |
+| status=exited，focused=true，view=summary | dark | `PaneCard/status-exited__focused-true__view-summary.dark.png` |
+| status=exited，focused=true，view=summary | light | `PaneCard/status-exited__focused-true__view-summary.light.png` |
+| status=exited，focused=false，view=summary | dark | `PaneCard/status-exited__focused-false__view-summary.dark.png` |
+| status=exited，focused=false，view=summary | light | `PaneCard/status-exited__focused-false__view-summary.light.png` |
 
 ## 共享组件
 
@@ -94,9 +113,10 @@ manifest 记录（`docs/design/manifest.json`）：
     - “{{meta}}”
   - 若 `{{hasPtySize}}` “{{ptySize}}”
   - 若 `{{hasNote}}` “{{note}}”
-  - div role=“group” aria-label=“视图” title=“{{segTitle}}”
-    - button aria-pressed=“{{termPressed}}” type=“button” “终端”
-    - button aria-pressed=“{{chatPressed}}” type=“button” “对话”
+  - 若 `{{showSeg}}`
+    - div role=“group” aria-label=“视图” title=“{{segTitle}}”
+      - button aria-pressed=“{{termPressed}}” type=“button” “终端”
+      - button aria-pressed=“{{chatPressed}}” type=“button” “对话”
   - 若 `{{focused}}`
     - button aria-label=“向右拆分” type=“button”
       - svg
@@ -111,9 +131,17 @@ manifest 记录（`docs/design/manifest.json`）：
       - svg
       - “{{noticeTitle}}”
       - 逐项 `{{noticeSegs}}` 为 `n` “{{n.t}}”
+  - 若 `{{isSummary}}`
+    - p
+      - 若 `{{isAttention}}` “?”
+      - “{{sumText}}”
+    - “{{sumElapsed}}”
+    - “·”
+    - svg
+    - “{{sumWorktree}}”
   - 若 `{{isChat}}`
     - 组件 **ChatThread**
-  - 若 `{{isTerminal}}`
+  - 若 `{{isTerminalView}}`
     - 逐项 `{{lines}}` 为 `l`
       - 逐项 `{{l.segs}}` 为 `g` “{{g.t}}”
     - 若 `{{hasFooter}}`
@@ -141,6 +169,8 @@ manifest 记录（`docs/design/manifest.json`）：
 - “向下拆分”
 - “放大”
 - “关闭窗格”
+- “?”
+- “·”
 - “还有 1 个在等你”
 - “⌘J 下一个”
 - “重新运行”
@@ -148,16 +178,16 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 脚本（默认数据与按状态切换的文案）
 
+- “把它们记为「未验证项」并推进 done 吗？”
+- “等你回复 · 4 分钟”
 - “SIGO-22 已合入集成分支”
 - “Standards 与 Spec 两路 review 并行中。”
 - “pnpm check”
 - “lint ✓ types ✓ boundaries ✓”
-- “把它们记为「未验证项」并推进 done 吗？”
 - “❯ 1 记为未验证，推进 done”
 - “2 先等我在 Android 上测完”
 - “你最后按的”
 - “没有送达。”
-- “等你回复 · 4 分钟”
 - “SIGO-13 收尾”
 - “claude · sigo-13 · feat/sigo-13”
 - “终端”
