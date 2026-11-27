@@ -210,11 +210,8 @@ describe("环境工作台路由", () => {
     expect(location.pathname).toBe(`/computers/${LOCAL}`);
   });
 
-  test("search 里全数字的 id 按字符串保留，非法的设置页名丢掉", async () => {
-    const location = await loadAt(
-      `/computers/${LOCAL}?core=42&space=7&view=nope`,
-      desktopContext(),
-    );
+  test("search 里全数字的 id 按字符串保留", async () => {
+    const location = await loadAt(`/computers/${LOCAL}?core=42&space=7`, desktopContext());
     expect(location.validated).toEqual({ core: "42", space: "7" });
   });
 
@@ -238,5 +235,95 @@ describe("环境工作台路由", () => {
     );
     expect(location.pathname).toBe("/");
     expect(location.search).toEqual({ service: SERVICE });
+  });
+});
+
+describe("设置与设备路由的壳守卫", () => {
+  const browser = () => ({ shell: "browser", queryClient: seededClient(ADA) }) as const;
+  const withService = (path: string, extra: Record<string, string> = {}) =>
+    `${path}?${new URLSearchParams({ service: SERVICE, ...extra })}`;
+
+  test("桌面直接打开各分区，留在原地址", async () => {
+    for (const section of ["general", "appearance", "account"]) {
+      const location = await loadAt(`/settings/${section}`, desktopContext());
+      expect(location.pathname).toBe(`/settings/${section}`);
+    }
+  });
+
+  test("桌面打开未知分区，回落到「通用」", async () => {
+    const location = await loadAt("/settings/nope", desktopContext());
+    expect(location.pathname).toBe("/settings/general");
+  });
+
+  test("桌面打开浏览器专属的 /devices，去等价的「账号与设备」，搜索条件保留", async () => {
+    const location = await loadAt(`/devices?computer=${OTHER}&core=c1&space=s1`, desktopContext());
+    expect(location.pathname).toBe("/settings/account");
+    expect(location.search).toEqual({ computer: OTHER, core: "c1", space: "s1" });
+  });
+
+  test("桌面没有登录页和设备码确认页，都转到设置里的「账号与设备」", async () => {
+    const login = await loadAt("/login", desktopContext());
+    expect(login.pathname).toBe("/settings/account");
+    const device = await loadAt("/device?user_code=ABCD2345", desktopContext());
+    expect(device.pathname).toBe("/settings/account");
+  });
+
+  test("浏览器打开桌面专属的「通用」，去等价的「外观」，服务和进入前的工作台保留", async () => {
+    const location = await loadAt(
+      withService("/settings/general", { computer: OTHER, core: "c1", space: "s1" }),
+      browser(),
+    );
+    expect(location.pathname).toBe("/settings/appearance");
+    expect(location.search).toEqual({ service: SERVICE, computer: OTHER, core: "c1", space: "s1" });
+  });
+
+  test("浏览器的「账号与设备」是 /devices", async () => {
+    const location = await loadAt(withService("/settings/account", { computer: OTHER }), browser());
+    expect(location.pathname).toBe("/devices");
+    expect(location.search).toEqual({ service: SERVICE, computer: OTHER });
+  });
+
+  test("浏览器直接打开「外观」和 /devices，留在原地址", async () => {
+    const appearance = await loadAt(withService("/settings/appearance"), browser());
+    expect(appearance.pathname).toBe("/settings/appearance");
+    const devices = await loadAt(withService("/devices"), browser());
+    expect(devices.pathname).toBe("/devices");
+  });
+
+  test("浏览器打开未知分区，回落到「外观」", async () => {
+    const location = await loadAt(withService("/settings/nope"), browser());
+    expect(location.pathname).toBe("/settings/appearance");
+    expect(location.search).toEqual({ service: SERVICE });
+  });
+
+  test("非法的 computer 丢掉，不白屏", async () => {
+    const location = await loadAt(
+      withService("/settings/appearance", { computer: "not-a-computer", core: "42" }),
+      browser(),
+    );
+    expect(location.validated).toEqual({ service: SERVICE, core: "42" });
+  });
+
+  test("浏览器未登录打开设置或设备页，去登录页并带上原地址", async () => {
+    for (const path of ["/settings/appearance", "/devices"]) {
+      const location = await loadAt(withService(path), {
+        shell: "browser",
+        queryClient: seededClient(null),
+      });
+      expect(location.pathname).toBe("/login");
+      const back = new URL(String(location.search.redirect), "http://web.test");
+      expect(back.pathname).toBe(path);
+    }
+  });
+
+  test("浏览器没有登录会话时，守卫先转分区再要求登录：通用 → 外观 → 登录页", async () => {
+    const location = await loadAt(withService("/settings/general"), {
+      shell: "browser",
+      queryClient: seededClient(null),
+    });
+    expect(location.pathname).toBe("/login");
+    expect(new URL(String(location.search.redirect), "http://web.test").pathname).toBe(
+      "/settings/appearance",
+    );
   });
 });

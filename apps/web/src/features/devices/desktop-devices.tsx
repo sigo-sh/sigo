@@ -1,8 +1,8 @@
+import { Alert, AlertDescription, Button, Skeleton } from "../../ui/index.ts";
+import { useDesktopAccount, useLocalDeviceAction, useLocalDevices } from "../../use-desktop.ts";
 import { ApprovalBanner, ApprovalPolicyRow } from "./approval-views.tsx";
 import { AddPhoneButton } from "./desktop-add-phone.tsx";
 import { DeviceRow, NewDeviceBanner } from "./device-views.tsx";
-import { Alert, AlertDescription, Button, Skeleton } from "./ui/index.ts";
-import { useDesktopAccount, useLocalDeviceAction, useLocalDevices } from "./use-desktop.ts";
 
 // 桌面上的「能访问这台电脑的设备」：DeskDevices 画板的设备一节。数据与操作都在环境本机，
 // 横幅、设备行和「新设备需批准」开关放在同一个框里。

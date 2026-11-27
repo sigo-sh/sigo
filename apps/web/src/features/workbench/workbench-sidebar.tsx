@@ -41,8 +41,6 @@ export function WorkbenchSidebar({
   selectedSpace: { coreId: string; spaceId: string } | undefined;
   /** 底栏入口与角标；由壳层按平台给出。 */
   chrome: {
-    accountHref: string;
-    settingsHref: string;
     noticeCount: number;
     addPhone: boolean;
   };
@@ -139,7 +137,6 @@ export function WorkbenchSidebar({
         filtered={visible.length !== computers.length}
         entries={inbox.inbox?.entries ?? []}
         spaceNames={spaceNames}
-        settingsHref={chrome.settingsHref}
         addPhone={chrome.addPhone}
         onDismiss={restorePaletteFocus}
       />

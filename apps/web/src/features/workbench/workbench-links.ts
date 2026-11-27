@@ -15,18 +15,15 @@ const searchId = z
 
 /**
  * - `space` + `core`：主区选中的空间及其所在 core；
- * - `terminal` + `core`：单个终端页（过渡：SIGO-125 改成 `/terminals/$coreId/$terminalId` 子路由后删除）；
- * - `view`：设置页（过渡：SIGO-124 改成 `/settings/$section` 后删除）。
+ * - `terminal` + `core`：单个终端页（过渡：SIGO-125 改成 `/terminals/$coreId/$terminalId` 子路由后删除）。
  * 非法值丢掉，回落到工作台默认页，不白屏。
  */
 export const workbenchSearchSchema = z.object({
   space: searchId,
   core: searchId,
   terminal: searchId,
-  view: z.enum(["general", "appearance", "account", "devices"]).optional().catch(undefined),
 });
 export type WorkbenchSearch = z.infer<typeof workbenchSearchSchema>;
-export type SettingsView = NonNullable<WorkbenchSearch["view"]>;
 
 export type WorkbenchView =
   | { readonly kind: "directory"; readonly space: { coreId: string; spaceId: string } | undefined }
@@ -51,9 +48,19 @@ export function readWorkbenchView(environmentId: string, search: WorkbenchSearch
 
 const WORKBENCH = "/computers/$environmentId" as const;
 
-/** 某台电脑的工作台（不指定空间时由侧栏选第一个）。 */
-export function workbenchLink(environmentId: string) {
-  return { to: WORKBENCH, params: { environmentId }, search: {} };
+/** 某台电脑的工作台（不指定空间时由侧栏选第一个）；设置页的返回按钮带回进入设置前的空间。 */
+export function workbenchLink(
+  environmentId: string,
+  space?: { core?: string | undefined; space?: string | undefined },
+) {
+  return {
+    to: WORKBENCH,
+    params: { environmentId },
+    search: {
+      ...(space?.core && { core: space.core }),
+      ...(space?.space && { space: space.space }),
+    },
+  };
 }
 
 /** 某台电脑上的某个空间。 */
@@ -68,9 +75,4 @@ export function terminalLink(reference: TerminalReference) {
     params: { environmentId: reference.environmentId },
     search: { core: reference.coreId, terminal: reference.address },
   };
-}
-
-/** 设置页（过渡：SIGO-124 改成 `/settings/$section`）。 */
-export function settingsLink(environmentId: string, view: SettingsView) {
-  return { to: WORKBENCH, params: { environmentId }, search: { view } };
 }

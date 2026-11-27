@@ -1,46 +1,47 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { DesktopCoreCard } from "./desktop-core.tsx";
-import { desktopLoginItemSchema, desktopWorkbench } from "./desktop-workbench.ts";
-import { Alert, AlertDescription, Skeleton, Switch } from "./ui/index.ts";
+import { DesktopCoreCard } from "../../desktop-core.tsx";
+import { desktopLoginItemSchema, type DesktopWorkbench } from "../../desktop-workbench.ts";
+import { Alert, AlertDescription, Skeleton, Switch } from "../../ui/index.ts";
+import { useDesktopBridge } from "../../use-desktop-bridge.ts";
 
 // 桌面「通用」设置页。没有对应画板（DeskAppearance 的导航里有「通用」项）：沿用设置页的分节和
 // 「新设备需批准」那一行的开关样式。
 
 const loginItemKey = ["desktop-login-item"] as const;
 
-async function readLoginItem() {
-  const state = desktopLoginItemSchema.safeParse(await desktopWorkbench?.loginItem.state());
+async function readLoginItem(desktop: DesktopWorkbench | undefined) {
+  const state = desktopLoginItemSchema.safeParse(await desktop?.loginItem.state());
   if (!state.success) throw new Error("Invalid login item state.");
   return state.data;
 }
 
 /** 开机启动开关；登录或退出登录让主进程自动改了它时重读。 */
 function useLoginItem() {
+  const desktop = useDesktopBridge();
   const queryClient = useQueryClient();
   useEffect(
     () =>
-      desktopWorkbench?.onLoginItemChange(() => {
+      desktop?.onLoginItemChange(() => {
         void queryClient.invalidateQueries({ queryKey: loginItemKey });
       }),
-    [queryClient],
+    [desktop, queryClient],
   );
   return useQuery({
     queryKey: loginItemKey,
-    queryFn: readLoginItem,
-    enabled: Boolean(desktopWorkbench),
+    queryFn: () => readLoginItem(desktop),
+    enabled: Boolean(desktop),
     retry: false,
   });
 }
 
 function useSetLoginItem() {
+  const desktop = useDesktopBridge();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (openAtLogin: boolean) => {
-      const state = desktopLoginItemSchema.safeParse(
-        await desktopWorkbench?.loginItem.set(openAtLogin),
-      );
+      const state = desktopLoginItemSchema.safeParse(await desktop?.loginItem.set(openAtLogin));
       if (!state.success) throw new Error("Invalid login item state.");
       return state.data;
     },

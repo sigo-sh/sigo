@@ -1,10 +1,14 @@
+import { Link } from "@tanstack/react-router";
 import { PanelLeft, Search, Settings } from "lucide-react";
 import { useState } from "react";
 
-import { AddPhoneFooterButton } from "../../desktop-add-phone.tsx";
+import { defaultSection } from "../../shell-guard.ts";
 import { shortcutHint } from "../../shortcuts.ts";
 import { cn, Kbd } from "../../ui/index.ts";
 import { AccountIcon } from "../account/account-chrome.tsx";
+import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
+import { useSettingsLink } from "../settings/use-settings-link.ts";
+import { useWorkbench } from "./workbench-context.ts";
 
 // 侧栏框架（Main 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。
 // 桌面和 Web 共用；红绿灯由系统画在侧栏顶行，Web 没有，「添加手机」也只由桌面壳传进来。
@@ -90,18 +94,17 @@ export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
 
 /** 侧栏底栏：添加手机（桌面）、账号与设备、设置。 */
 export function WorkbenchFooter({
-  accountHref,
-  settingsHref,
   noticeCount,
   addPhone,
 }: {
-  accountHref: string;
-  settingsHref: string;
   /** 未处理的设备通知（新设备待确认、等待批准的请求）数。 */
   noticeCount: number;
   /** 桌面才有「添加手机」。 */
   addPhone: boolean;
 }) {
+  const { shell } = useWorkbench();
+  const account = useSettingsLink("account");
+  const settings = useSettingsLink(defaultSection(shell));
   const accountLabel = noticeCount ? `账号与设备，${noticeCount} 条设备通知待处理` : "账号与设备";
   return (
     <div
@@ -110,8 +113,8 @@ export function WorkbenchFooter({
       data-slot="workbench-footer"
     >
       {addPhone && <AddPhoneFooterButton />}
-      <a
-        href={accountHref}
+      <Link
+        {...account}
         aria-label={accountLabel}
         title="账号与设备"
         className={cn(SIDEBAR_FOOTER_ITEM, "relative", !addPhone && "flex-1")}
@@ -124,15 +127,15 @@ export function WorkbenchFooter({
             className="absolute top-1 right-1 size-2 rounded-full bg-status-attention"
           />
         )}
-      </a>
-      <a
-        href={settingsHref}
+      </Link>
+      <Link
+        {...settings}
         aria-label="设置"
         title="设置"
         className={cn(SIDEBAR_FOOTER_ITEM, "justify-center px-0", addPhone ? "w-7.5" : "flex-1")}
       >
         <Settings width={15} height={15} aria-hidden="true" />
-      </a>
+      </Link>
     </div>
   );
 }

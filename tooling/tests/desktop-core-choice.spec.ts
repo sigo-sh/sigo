@@ -62,11 +62,11 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   await expect(terminalLink(window, "core-b")).toBeVisible();
   // 工作台不放 core 卡片：本机 core 在设置页「通用」里看和改。
   await expect(window.getByRole("region", { name: "本机 core" })).toHaveCount(0);
-  await window.goto(`${workbench}?view=account`);
+  await window.goto(`${workbench}settings/account`);
   await signInDesktop(app, window, site.service, github);
   await expect(window.getByRole("button", { name: "退出登录" })).toBeVisible();
   await expect(window.getByText("这台电脑还没挂到账号")).toHaveCount(0);
-  await window.goto(`${workbench}?view=general`);
+  await window.goto(`${workbench}settings/general`);
   const local = window.getByRole("region", { name: "本机 core" });
   await expect(local).toContainText("已连上本机 herdr-core");
   await expect(local).toContainText("2 个 core");
@@ -125,7 +125,7 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   window = await app.firstWindow({ timeout: 10_000 });
   await expect(terminalLink(window, "core-b")).toBeVisible();
   await expect(terminalLink(window, "core-a")).toHaveCount(0);
-  await window.goto(`${workbench}?view=general`);
+  await window.goto(`${workbench}settings/general`);
   await expect(window.getByRole("region", { name: "本机 core" })).toContainText("core-b");
   await window.goto(workbench);
 

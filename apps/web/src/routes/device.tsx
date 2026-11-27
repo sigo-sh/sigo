@@ -1,5 +1,5 @@
 import { normalizeUserCode } from "@sigo/accounts/contract";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 import {
@@ -11,6 +11,7 @@ import {
 import { AccountLoadError } from "../features/account/account-states.tsx";
 import { DeviceRoutePage } from "../features/account/device-confirm.tsx";
 import { selectedService } from "../features/account/service-choice.ts";
+import { enforceShell } from "../shell-guard.ts";
 
 // `sigo login` 的设备码确认页：服务签出的 verification_uri_complete 是 `/device?service=…&user_code=…`。
 // 短码缺失或格式不对时为 undefined，页面直接说明短码无效。全数字的短码会被 search 解析成数字，先转回字符串。
@@ -29,7 +30,7 @@ const deviceSearchSchema = z.object({
 export const Route = createFileRoute("/device")({
   validateSearch: deviceSearchSchema,
   beforeLoad: async ({ context, location, search }) => {
-    if (context.shell === "desktop") throw redirect({ to: "/", replace: true });
+    enforceShell(context.shell, { page: "device" });
     const service = selectedService(search);
     await requireAccount({ queryClient: context.queryClient, service, location });
   },

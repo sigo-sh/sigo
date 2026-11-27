@@ -1,9 +1,9 @@
 import type { AccountProvider } from "@sigo/accounts/contract";
+import { useNavigate } from "@tanstack/react-router";
 import { create as createQrCode } from "qrcode";
 import { useEffect, useState } from "react";
 
-import type { DesktopAccountState } from "./desktop-workbench.ts";
-import { officialService } from "./features/account/service-choice.ts";
+import type { DesktopAccountState } from "../../desktop-workbench.ts";
 import {
   Alert,
   AlertDescription,
@@ -13,13 +13,15 @@ import {
   DialogContent,
   DialogTitle,
   Spinner,
-} from "./ui/index.ts";
+} from "../../ui/index.ts";
 import {
-  stopAddPhone,
+  useStopAddPhone,
   useAddPhoneCode,
   useAddPhoneStatus,
   useDesktopAccount,
-} from "./use-desktop.ts";
+} from "../../use-desktop.ts";
+import { officialService } from "../account/service-choice.ts";
+import { useSettingsLink } from "../settings/use-settings-link.ts";
 
 // 桌面「添加手机」：DeskAddPhone 画板。二维码由主进程拼好（环境本机签的 AddDeviceTicket + 一次性登录交接），
 // 这里只负责画出来、倒计时、过期换新码，以及在手机兑换后显示「已连接」。关掉对话框即作废还没用上的码。
@@ -107,6 +109,8 @@ function useClock() {
 }
 
 function AddPhoneSignedOutBody({ reason }: { reason: "signed_out" | "unlinked" }) {
+  const navigate = useNavigate();
+  const accountSettings = useSettingsLink("account");
   return (
     <div className="flex flex-col items-start gap-4 px-6 py-6">
       <Alert variant="destructive">
@@ -120,7 +124,7 @@ function AddPhoneSignedOutBody({ reason }: { reason: "signed_out" | "unlinked" }
         type="button"
         variant="primary"
         size="small"
-        onClick={() => window.location.assign("/?view=account")}
+        onClick={() => void navigate(accountSettings)}
       >
         打开账号与设备
       </Button>
@@ -304,6 +308,7 @@ export function AddPhoneDialog({
 export function AddPhoneFooterButton() {
   const [open, setOpen] = useState(false);
   const account = useDesktopAccount().data;
+  const stopAddPhone = useStopAddPhone();
   function change(next: boolean) {
     setOpen(next);
     if (!next) stopAddPhone();
@@ -337,6 +342,7 @@ export function AddPhoneFooterButton() {
 /** 设备一节标题行右侧的「添加手机」按钮与对话框；只在已登录且这台电脑已挂到账号时出现。 */
 export function AddPhoneButton({ account }: { account: SignedIn }) {
   const [open, setOpen] = useState(false);
+  const stopAddPhone = useStopAddPhone();
   function change(next: boolean) {
     setOpen(next);
     if (!next) stopAddPhone();

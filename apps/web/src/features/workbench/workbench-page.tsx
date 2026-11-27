@@ -1,16 +1,12 @@
 import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { ApprovalRequests, WaitingForApproval } from "../../approval-views.tsx";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "../../core-link.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../../desktop-core-lost.tsx";
-import { useDeviceNoticeCount } from "../../desktop-devices.tsx";
-import { SettingsShell } from "../../desktop-settings.tsx";
 import { DesktopWelcome } from "../../desktop-welcome.tsx";
 import { browserDeviceLabel } from "../../device-label.ts";
-import { NewDeviceNotices } from "../../device-views.tsx";
 import { layoutQuery } from "../../layout-api.ts";
 import { reclaimTakenTerminal } from "../../pane-reclaim.ts";
 import { remoteRefusal, type RemoteRefusal } from "../../remote-access.ts";
@@ -28,30 +24,20 @@ import {
   Skeleton,
 } from "../../ui/index.ts";
 import { useDesktopEnvironments, useOnboarding } from "../../use-desktop.ts";
-import { useDeviceActions, useNewDevices } from "../../use-devices.ts";
 import { useEnvironment } from "../../use-environment.ts";
 import { viewerNames } from "../../viewer-presence.ts";
 import { Workspace } from "../../workspace-layout.tsx";
+import { ApprovalRequests, WaitingForApproval } from "../devices/approval-views.tsx";
+import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
+import { NewDeviceNotices } from "../devices/device-views.tsx";
+import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
+import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { resolveSpaceSelection, type SpaceSelection } from "./space-selection.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { useWorkbench } from "./workbench-context.ts";
-import {
-  readWorkbenchView,
-  settingsLink,
-  workbenchLink,
-  type SettingsView,
-  type WorkbenchSearch,
-} from "./workbench-links.ts";
+import { readWorkbenchView, workbenchLink, type WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
-
-// 桌面设置页：「通用」「外观」「账号与设备」；Web 设置壳只开「外观」和「账号与设备」（底栏齿轮）。
-// Web 旧的 `devices` 设备页并进「账号与设备」。过渡：SIGO-124 改成 `/settings/$section` 后删除。
-function settingsPage(shell: "desktop" | "browser", view: SettingsView | undefined) {
-  if (shell === "desktop") return view === "devices" ? undefined : view;
-  if (view === "devices") return "account";
-  return view === "general" ? undefined : view;
-}
 
 function OpenTerminal({
   directory,
@@ -117,14 +103,14 @@ function App({ search }: { search: WorkbenchSearch }) {
   const { shell, environmentId, local } = useWorkbench();
   const desktop = shell === "desktop";
   const navigate = useNavigate();
-  const router = useRouter();
+  const settings = useSettingsLink("general");
   const { environment, authorize, logout } = useEnvironment("terminals");
   const { confirm, revoke, approve, deny } = useDeviceActions();
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
   // 侧栏收起和设置由统一键位层分发；⌘, 只有桌面接（Web 留给浏览器）。
   useShortcut("toggle-sidebar", toggleSidebar);
   useShortcut("settings", () => {
-    if (desktop) void navigate(settingsLink(environmentId, "general"));
+    if (desktop) void navigate(settings);
   });
   // ⌘⇧T 接回被别处接管的终端（DeskStatePanes「接回来」）；只有桌面接，Web 上留给浏览器。
   useShortcut("reclaim-control", reclaimTakenTerminal);
@@ -176,10 +162,6 @@ function App({ search }: { search: WorkbenchSearch }) {
     ? newDevices.data.approvals.length + newDevices.data.devices.length
     : 0;
   const chrome = {
-    accountHref: router.buildLocation(settingsLink(environmentId, "account")).href,
-    settingsHref: router.buildLocation(
-      settingsLink(environmentId, desktop ? "general" : "appearance"),
-    ).href,
     noticeCount: desktop ? deviceNotices : webNoticeCount,
     addPhone: desktop,
   };
@@ -409,18 +391,11 @@ function DesktopEntry({ search }: { search: WorkbenchSearch }) {
 }
 
 /**
- * `/computers/$environmentId` 的页面：设置页（过渡，见 settingsPage）、桌面工作台（先过首次引导）或经中继打开的电脑。
- * 工作台身份由外层的 WorkbenchContext 给出。
+ * `/computers/$environmentId` 的页面：桌面工作台（先过首次引导）或经中继打开的电脑。
+ * 工作台身份由外层的 WorkbenchContext 给出；设置和设备是独立路由（`/settings/$section`、`/devices`）。
  */
 export function WorkbenchPage({ search }: { search: WorkbenchSearch }) {
-  const { shell, service } = useWorkbench();
-  const settings = settingsPage(shell, search.view);
-  if (settings)
-    return shell === "desktop" ? (
-      <SettingsShell page={settings} platform="desktop" />
-    ) : (
-      <SettingsShell page={settings} platform="web" {...(service && { service })} />
-    );
+  const { shell } = useWorkbench();
   if (shell === "desktop") return <DesktopEntry search={search} />;
   return <App search={search} />;
 }

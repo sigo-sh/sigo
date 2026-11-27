@@ -6,33 +6,35 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { desktopWorkbench } from "./desktop-workbench.ts";
-import { Alert, AlertDescription, Skeleton } from "./ui/index.ts";
+import type { DesktopWorkbench } from "../../desktop-workbench.ts";
+import { Alert, AlertDescription, Skeleton } from "../../ui/index.ts";
+import { useDesktopBridge } from "../../use-desktop-bridge.ts";
 
 // 「账号与设备」页的 Companion 托管状态。没有对应画板：沿用设置页的分节标题和「通用」页的行样式。
 
 const companionKey = ["desktop-companion"] as const;
 
-async function readCompanion() {
-  const state = companionHostStateSchema.safeParse(await desktopWorkbench?.companion.state());
+async function readCompanion(desktop: DesktopWorkbench | undefined) {
+  const state = companionHostStateSchema.safeParse(await desktop?.companion.state());
   if (!state.success) throw new Error("Invalid companion state.");
   return state.data;
 }
 
 /** 托管状态；主进程通知变化时重读。 */
 function useDesktopCompanion() {
+  const desktop = useDesktopBridge();
   const queryClient = useQueryClient();
   useEffect(
     () =>
-      desktopWorkbench?.onCompanionChange(() => {
+      desktop?.onCompanionChange(() => {
         void queryClient.invalidateQueries({ queryKey: companionKey });
       }),
-    [queryClient],
+    [desktop, queryClient],
   );
   return useQuery({
     queryKey: companionKey,
-    queryFn: readCompanion,
-    enabled: Boolean(desktopWorkbench),
+    queryFn: () => readCompanion(desktop),
+    enabled: Boolean(desktop),
     retry: false,
   });
 }

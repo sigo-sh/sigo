@@ -3,21 +3,18 @@ import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { DesktopSignIn, linkText } from "./desktop-account.tsx";
+import { DesktopSignIn, linkText } from "../../desktop-account.tsx";
+import type { DesktopAccountState, DesktopEnvironments } from "../../desktop-workbench.ts";
+import { Alert, AlertDescription, Button, cn, Skeleton } from "../../ui/index.ts";
+import { useDesktopBridge } from "../../use-desktop-bridge.ts";
+import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "../../use-desktop.ts";
+import { officialService } from "../account/service-choice.ts";
+import { DesktopDevices } from "../devices/desktop-devices.tsx";
+import { workbenchLink } from "../workbench/workbench-links.ts";
 import { DesktopAppearance } from "./desktop-appearance.tsx";
 import { DesktopCompanion } from "./desktop-companion.tsx";
-import { DesktopDevices } from "./desktop-devices.tsx";
 import { DesktopGeneral } from "./desktop-general.tsx";
-import {
-  desktopWorkbench,
-  type DesktopAccountState,
-  type DesktopEnvironments,
-} from "./desktop-workbench.ts";
-import { officialService } from "./features/account/service-choice.ts";
-import { useWorkbench } from "./features/workbench/workbench-context.ts";
-import { settingsLink, workbenchLink } from "./features/workbench/workbench-links.ts";
-import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
-import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "./use-desktop.ts";
+import { settingsLink, type SettingsSearch, type SettingsSection } from "./settings-links.ts";
 import { WebSettingsAccount } from "./web-settings-account.tsx";
 
 // 桌面「账号与设备」设置页：DeskDevices 画板。账号与「我的电脑」来自账号服务（主进程持 Bearer），
@@ -45,10 +42,11 @@ function offlineFor(since: Date, now: number) {
 
 /** 这台电脑的本机规模：「2 个 core · 14 个终端」。 */
 function useLocalScale() {
+  const desktop = useDesktopBridge();
   const directory = useQuery({
     queryKey: ["desktop-directory-scale"],
-    queryFn: async () => terminalDirectorySchema.parse(await desktopWorkbench?.discover()),
-    enabled: Boolean(desktopWorkbench),
+    queryFn: async () => terminalDirectorySchema.parse(await desktop?.discover()),
+    enabled: Boolean(desktop),
     retry: false,
   });
   if (!directory.data) return undefined;
@@ -243,37 +241,46 @@ function BackIcon() {
   );
 }
 
-/** 设置页：`general` 是「通用」，`appearance` 是「外观」，`account` 是「账号与设备」。 */
-export type DesktopSettingsPage = "general" | "appearance" | "account";
-
-const DESKTOP_PAGES: { page: DesktopSettingsPage; label: string }[] = [
-  { page: "general", label: "通用" },
-  { page: "appearance", label: "外观" },
-  { page: "account", label: "账号与设备" },
+const DESKTOP_PAGES: { section: SettingsSection; label: string }[] = [
+  { section: "general", label: "通用" },
+  { section: "appearance", label: "外观" },
+  { section: "account", label: "账号与设备" },
 ];
 
-const WEB_PAGES: { page: DesktopSettingsPage; label: string }[] = [
-  { page: "appearance", label: "外观" },
-  { page: "account", label: "账号与设备" },
+const WEB_PAGES: { section: SettingsSection; label: string }[] = [
+  { section: "appearance", label: "外观" },
+  { section: "account", label: "账号与设备" },
 ];
 
 /**
- * 设置整页：左侧设置导航，右侧当前页。桌面有「通用」「外观」「账号」「我的电脑」与设备；
+ * 设置整页：左侧设置导航，右侧当前分区。桌面有「通用」「外观」「账号」「我的电脑」与设备；
  * Web 经底栏齿轮进入同一个壳，只有「外观」和「账号与设备」（core 选择只属于桌面）。
+ * 哪些分区属于哪个壳由壳守卫保证，这里只按 `platform` 列导航。
  */
 export function SettingsShell({
-  page,
+  section,
   platform,
+  search,
+  environmentId,
   service,
 }: {
-  page: DesktopSettingsPage;
+  section: SettingsSection;
   platform: "desktop" | "web";
-  /** Web 设置页所属的账号服务（用于账号与设备一节和返回链接）。 */
+  /** 进入设置前的工作台（电脑、空间）：导航和返回都带着它。 */
+  search: SettingsSearch;
+  /** 返回的工作台所在电脑；浏览器没有指明电脑时为 undefined，返回「我的电脑」。 */
+  environmentId: string | undefined;
+  /** Web 设置页所属的账号服务（用于账号与设备一节）。 */
   service?: URL;
 }) {
   const pages = platform === "desktop" ? DESKTOP_PAGES : WEB_PAGES;
-  // 设置页挂在这台电脑的工作台下（过渡：SIGO-124 改成 `/settings/$section`）。
-  const { environmentId } = useWorkbench();
+  const backClass = "mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-hover";
+  const back = (
+    <span className="flex items-center gap-2 text-muted-foreground">
+      <BackIcon />
+      {platform === "desktop" ? "返回工作台" : "全部终端"}
+    </span>
+  );
   return (
     <div className="flex min-h-dvh flex-wrap text-body">
       {/* 窗口没有系统标题栏时，顶部 44px 留作拖动区（样式只在 macOS 桌面生效）。 */}
@@ -283,29 +290,31 @@ export function SettingsShell({
         data-platform={platform}
         className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"
       >
-        <Link
-          {...workbenchLink(environmentId)}
-          className="mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-hover"
-        >
-          <span className="flex items-center gap-2 text-muted-foreground">
-            <BackIcon />
-            {platform === "desktop" ? "返回工作台" : "全部终端"}
-          </span>
-        </Link>
+        {environmentId ? (
+          <Link {...workbenchLink(environmentId, search)} className={backClass}>
+            {back}
+          </Link>
+        ) : (
+          <Link to="/" search={{}} className={backClass}>
+            {back}
+          </Link>
+        )}
         <nav aria-label="设置" className="flex flex-col gap-px">
           {pages.map((item) => (
             <Link
-              key={item.page}
-              {...settingsLink(environmentId, item.page)}
-              {...(item.page === page && { "aria-current": "page" as const })}
+              key={item.section}
+              {...settingsLink(item.section, search)}
+              {...(item.section === section && { "aria-current": "page" as const })}
               className={cn(
                 "flex h-7.5 items-center rounded-control px-2.5",
-                item.page === page ? "bg-selected" : "hover:bg-hover",
+                item.section === section ? "bg-selected" : "hover:bg-hover",
               )}
             >
               <span
                 className={cn(
-                  item.page === page ? "font-medium text-foreground" : "text-muted-foreground",
+                  item.section === section
+                    ? "font-medium text-foreground"
+                    : "text-muted-foreground",
                 )}
               >
                 {item.label}
@@ -319,9 +328,9 @@ export function SettingsShell({
         data-platform={platform}
         className="flex min-w-0 shrink grow-999 basis-140 flex-col gap-7"
       >
-        {page === "general" ? (
+        {section === "general" ? (
           <DesktopGeneral />
-        ) : page === "appearance" ? (
+        ) : section === "appearance" ? (
           <DesktopAppearance />
         ) : platform === "web" ? (
           service ? (

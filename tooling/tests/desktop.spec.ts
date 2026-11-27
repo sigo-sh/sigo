@@ -547,7 +547,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     page = await app.firstWindow({ timeout: 10_000 });
     await expect(page.getByRole("tab", { name: "Second tab" })).toBeVisible();
     // 设置页「通用」里能改本机 core（工作台不再放 core 卡片）。
-    await page.goto(new URL("/?view=general", page.url()).href);
+    await page.goto(new URL("/settings/general", page.url()).href);
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
       "已连上本机 herdr-core",
     );

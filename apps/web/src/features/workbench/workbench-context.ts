@@ -6,6 +6,7 @@ import {
   type EnvironmentClient,
   type EnvironmentTarget,
 } from "../../environment-api.ts";
+import type { RouterContext } from "../../router.tsx";
 
 // 工作台打开的是哪台电脑：由 `/computers/$environmentId` 的路由参数、router context（壳与桌面 bridge）和
 // 根路由校验过的 `service` 求出，经 React context 交给工作台里的组件和 hook。不在模块加载时读地址栏。
@@ -43,6 +44,26 @@ export function resolveWorkbench(
     service: route.shell === "browser" ? route.service : undefined,
     client: environmentClient(target),
   };
+}
+
+/**
+ * 路由里求出某台电脑的工作台：桌面按 router context 里的本机环境 id，浏览器按所选服务。
+ * 桌面没有本机环境 id（装配错误，守卫已转到错误态）或浏览器没有服务时为 undefined。
+ */
+export function workbenchForRoute(
+  context: RouterContext,
+  service: URL | undefined,
+  environmentId: string,
+): Workbench | undefined {
+  if (context.shell === "desktop")
+    return context.localEnvironmentId
+      ? resolveWorkbench({
+          shell: "desktop",
+          localEnvironmentId: context.localEnvironmentId,
+          environmentId,
+        })
+      : undefined;
+  return resolveWorkbench({ shell: "browser", service, environmentId });
 }
 
 export const WorkbenchContext = createContext<Workbench | undefined>(undefined);

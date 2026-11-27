@@ -1,7 +1,8 @@
-import { desktopWorkbench, type DesktopAccountState } from "./desktop-workbench.ts";
+import type { DesktopAccountState } from "./desktop-workbench.ts";
 import { officialService } from "./features/account/service-choice.ts";
 import { PROVIDERS } from "./features/account/sign-in-page.tsx";
 import { Alert, AlertDescription, Button } from "./ui/index.ts";
+import { useDesktopBridge } from "./use-desktop-bridge.ts";
 
 // 桌面登录入口，文案取自 DeskCoreMissing 画板第 2 步。账号会话留在主进程，这里只显示状态并发起登录。
 
@@ -24,11 +25,12 @@ export function DesktopSignIn({
 }: {
   state: Extract<DesktopAccountState, { kind: "signed_out" | "signing_in" }>;
 }) {
+  const desktop = useDesktopBridge();
   if (state.kind === "signing_in")
     return (
       <section aria-label="账号" className="flex items-center gap-3 text-body">
         <span>在浏览器中完成登录…</span>
-        <Button type="button" size="small" onClick={() => void desktopWorkbench?.cancelSignIn()}>
+        <Button type="button" size="small" onClick={() => void desktop?.cancelSignIn()}>
           取消
         </Button>
       </section>
@@ -64,7 +66,7 @@ export function DesktopSignIn({
               type="button"
               variant={variant}
               leftIcon={icon}
-              onClick={() => void desktopWorkbench?.signIn(provider)}
+              onClick={() => void desktop?.signIn(provider)}
             >
               {label}
             </Button>

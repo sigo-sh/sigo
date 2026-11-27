@@ -3,7 +3,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { environmentKey } from "../../environment-api.ts";
 import { MissingService } from "../account/account-states.tsx";
 import { selectedService } from "../account/service-choice.ts";
-import { resolveWorkbench, WorkbenchContext } from "./workbench-context.ts";
+import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
 import { WorkbenchPage } from "./workbench-page.tsx";
 
 const route = getRouteApi("/computers/$environmentId");
@@ -17,16 +17,7 @@ export function ComputerWorkbench() {
   const context = route.useRouteContext();
   const { environmentId } = route.useParams();
   const search = route.useSearch();
-  const workbench =
-    context.shell === "desktop"
-      ? context.localEnvironmentId
-        ? resolveWorkbench({
-            shell: "desktop",
-            localEnvironmentId: context.localEnvironmentId,
-            environmentId,
-          })
-        : undefined
-      : resolveWorkbench({ shell: "browser", service: selectedService(search), environmentId });
+  const workbench = workbenchForRoute(context, selectedService(search), environmentId);
   // 桌面缺本机环境 id 时守卫已转到错误态，这里不会走到。
   if (!workbench) return context.shell === "desktop" ? null : <MissingService />;
   return (

@@ -67,7 +67,7 @@ test("sigo login 挂好的电脑在桌面显示「已挂到账号，桌面未登
   // 起桌面（同一个状态目录），进入「账号与设备」。
   app = await launchDesktop(root, service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
-  await window.goto(new URL("/?view=account", window.url()).href);
+  await window.goto(new URL("/settings/account", window.url()).href);
   const account = window.getByRole("region", { name: "账号" });
   await expect(account).toContainText("已挂到账号，桌面未登录");
   await expect(account).toContainText(service.origin.host);

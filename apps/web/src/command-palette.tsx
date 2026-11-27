@@ -19,12 +19,14 @@ import {
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
-import { AddPhoneDialog } from "./desktop-add-phone.tsx";
 import { computerClient } from "./environment-api.ts";
+import { AddPhoneDialog } from "./features/devices/desktop-add-phone.tsx";
+import { useSettingsLink } from "./features/settings/use-settings-link.ts";
 import { useWorkbench } from "./features/workbench/workbench-context.ts";
 import { spaceLink, terminalLink } from "./features/workbench/workbench-links.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { useSplitBeside } from "./pane-requests.ts";
+import { defaultSection } from "./shell-guard.ts";
 import {
   isApple,
   runShortcut,
@@ -48,7 +50,7 @@ import {
   SpaceTile,
   StatusDot,
 } from "./ui/index.ts";
-import { useDesktopAccount, stopAddPhone } from "./use-desktop.ts";
+import { useDesktopAccount, useStopAddPhone } from "./use-desktop.ts";
 
 // ⌘K 命令面板（Main 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
 // 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
@@ -106,7 +108,6 @@ export function CommandPalette({
   filtered,
   entries,
   spaceNames = EMPTY_SPACE_NAMES,
-  settingsHref,
   addPhone,
   onDismiss,
 }: {
@@ -122,8 +123,6 @@ export function CommandPalette({
   entries: readonly InboxEntry[];
   /** 终端 → Space 名（F4）；与侧栏 Inbox 共用同一份映射。 */
   spaceNames?: ReadonlyMap<string, string>;
-  /** 设置页入口；桌面和 Web 各用自己的设置壳。 */
-  settingsHref: string;
   /** 桌面才有「添加手机」。 */
   addPhone: boolean;
   /**
@@ -151,6 +150,8 @@ export function CommandPalette({
   const account = useDesktopAccount().data;
   const workbench = useWorkbench();
   const navigate = useNavigate();
+  const settings = useSettingsLink(defaultSection(workbench.shell));
+  const stopAddPhone = useStopAddPhone();
   const shown = computers.flatMap(({ directory, name }) =>
     directory ? [{ directory, name }] : [],
   );
@@ -253,7 +254,7 @@ export function CommandPalette({
   function chooseAction(row: PaletteAction) {
     close();
     if (row.id === "settings") {
-      window.location.assign(settingsHref);
+      void navigate(settings);
       return;
     }
     if (row.id === "new-space") {
