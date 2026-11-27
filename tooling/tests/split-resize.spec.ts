@@ -17,7 +17,7 @@ import { installTunnelProbe } from "./tunnel-probe.ts";
 /** 页面依次发出的环境请求路径。 */
 type RequestLog = () => Promise<string[]>;
 
-/** 桌面：记下页面 fetch 的路径（含 `/api/computers/<id>` 前缀）。要在页面载入前装上。 */
+/** 桌面：记下页面 fetch 的环境接口路径，去掉 `/api/computers/<id>` 的电脑段，与 Web 隧道里的路径同形。要在页面载入前装上。 */
 async function fetchLog(page: Page): Promise<RequestLog> {
   await page.addInitScript(() => {
     const paths: string[] = [];
@@ -29,7 +29,10 @@ async function fetchLog(page: Page): Promise<RequestLog> {
       return native.call(window, input, init);
     };
   });
-  return () => page.evaluate(() => [...(Reflect.get(window, "sigoRequests") as string[])]);
+  return async () =>
+    (await page.evaluate(() => [...(Reflect.get(window, "sigoRequests") as string[])])).map(
+      (path) => path.replace(/^\/api\/computers\/[^/]+\//, "/api/"),
+    );
 }
 
 const hc = process.env.SIGO_TEST_HC;

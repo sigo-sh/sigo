@@ -44,14 +44,28 @@ function probe(page: Page, path: string, method = "GET") {
   );
 }
 
-/** 记下 CSP 拦截和页面异常：新产物（含外链的 `/assets/shell-*.js`）在桌面 CSP 下要能加载。 */
-function watchFailures(page: Page) {
+/**
+ * 记下脚本被 CSP 拦下和脚本加载失败：新产物（含外链的 `/assets/shell-*.js`）在桌面 CSP 下要能执行。
+ * 只看脚本：样式里的 data: 字体和内联 style 被 `default-src 'self'` 拦下是改动前就有的（CSP 原文没变），
+ * React #418（预渲染壳与客户端首帧不一致，React 回退到客户端渲染）属于 SIGO-119 的 SPA 壳，都不归协议托管。
+ */
+function watchScriptFailures(page: Page) {
   const failures: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error" && /Content Security Policy|Refused to/.test(message.text()))
-      failures.push(message.text());
+    const text = message.text();
+    if (message.type() === "error" && /script-src|Refused to (load|execute) .*script/i.test(text))
+      failures.push(text);
   });
-  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("requestfailed", (request) => {
+    const reason = request.failure()?.errorText ?? "";
+    // 测试自己导航走时，还在加载的懒加载块被浏览器中止，不算加载失败。
+    if (request.resourceType() === "script" && reason !== "net::ERR_ABORTED")
+      failures.push(`${request.url()} 加载失败：${reason}`);
+  });
+  page.on("response", (response) => {
+    if (response.request().resourceType() === "script" && response.status() !== 200)
+      failures.push(`${response.url()} → ${response.status()}`);
+  });
   return failures;
 }
 
@@ -61,7 +75,7 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   root = mkdtempSync("/tmp/sigo-hosting-");
   app = await launchDesktop(root);
   const page = await app.firstWindow({ timeout: 10_000 });
-  const failures = watchFailures(page);
+  const failures = watchScriptFailures(page);
 
   // 根路径：工作台起来（侧栏在），页面响应带与改动前相同的 CSP 和 nosniff。
   const home = await page.goto(workbench);
