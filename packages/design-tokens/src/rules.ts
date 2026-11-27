@@ -538,6 +538,22 @@ export const ELEVATION: {
     readonly "android-dark": Absent;
     readonly "android-light": Absent;
   };
+  readonly lift: {
+    readonly "web-dark": "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)";
+    readonly "web-light": "0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)";
+    readonly "ios-dark": "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)";
+    readonly "ios-light": "0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)";
+    readonly "android-dark": "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)";
+    readonly "android-light": "0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)";
+  };
+  readonly rest: {
+    readonly "web-dark": "0 0 0 1px rgba(255, 255, 255, 0.06)";
+    readonly "web-light": "0 0 0 1px rgba(0, 0, 0, 0.06)";
+    readonly "ios-dark": "0 0 0 1px rgba(255, 255, 255, 0.06)";
+    readonly "ios-light": "0 0 0 1px rgba(0, 0, 0, 0.06)";
+    readonly "android-dark": "0 0 0 1px rgba(255, 255, 255, 0.06)";
+    readonly "android-light": "0 0 0 1px rgba(0, 0, 0, 0.06)";
+  };
   readonly floating: {
     readonly "web-dark": Absent;
     readonly "web-light": Absent;
@@ -571,6 +587,28 @@ export const ELEVATION: {
     "android-dark": absent("mobile 无 hover"),
     "android-light": absent("mobile 无 hover"),
   },
+  lift: {
+    "web-dark":
+      "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)",
+    "web-light":
+      "0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)",
+    "ios-dark":
+      "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)",
+    "ios-light":
+      "0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)",
+    "android-dark":
+      "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)",
+    "android-light":
+      "0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08)",
+  },
+  rest: {
+    "web-dark": "0 0 0 1px rgba(255, 255, 255, 0.06)",
+    "web-light": "0 0 0 1px rgba(0, 0, 0, 0.06)",
+    "ios-dark": "0 0 0 1px rgba(255, 255, 255, 0.06)",
+    "ios-light": "0 0 0 1px rgba(0, 0, 0, 0.06)",
+    "android-dark": "0 0 0 1px rgba(255, 255, 255, 0.06)",
+    "android-light": "0 0 0 1px rgba(0, 0, 0, 0.06)",
+  },
   floating: {
     "web-dark": absent("web 没有悬浮玻璃件"),
     "web-light": absent("web 没有悬浮玻璃件"),
@@ -585,5 +623,7 @@ export const ELEVATION_USAGE: Readonly<Record<keyof typeof ELEVATION, string>> =
   overlay: "Popover, dropdown, tooltip, toast.",
   modal: "Dialog, sheet. One step above overlay.",
   "card-hover": "Card hover. Web dark relies on the card-hover surface lift instead.",
+  lift: "Focused pane card: brighter card surface lifted above the others (dark adds a top inner highlight).",
+  rest: "Unfocused pane card and grouped settings cards: a neutral 1px ring, no drop shadow.",
   floating: "Floating glass that hovers over content: the iOS floating tab bar (IOSInbox).",
 } as const satisfies Readonly<Record<keyof typeof ELEVATION, string>>;

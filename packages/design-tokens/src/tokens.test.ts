@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { test } from "vitest";
 
+import { renderBoardStylesheets } from "./board.ts";
 import { BRAND_ACCENT } from "./brand.ts";
 import { composite, contrastRatio, isInGamut, parseColor, type Rgba, withAlpha } from "./color.ts";
 import { CONTRAST_MIN, type Surface } from "./contrast.ts";
@@ -89,6 +90,37 @@ test("关键槽取画板值", () => {
   assert.equal(BRAND_ACCENT.light, "#4F57D9");
 });
 
+test("卡片方案 token 取 MainCards 画板值，web 与 mobile 都产出", () => {
+  // 期望值抄自 docs/design/README.md「窗格卡片」与 Foundations 画板，不从源码推导。
+  const expected: Record<string, readonly [dark: string, light: string]> = {
+    ground: ["#0A0A0C", "#EDEDF0"],
+    "card-dim": ["#16161B", "#F6F6F8"],
+    "seg-bg": ["rgba(255,255,255,0.05)", "rgba(0,0,0,0.05)"],
+    "seg-on": ["#2A2A32", "#FFFFFF"],
+    "needs-ring": ["rgba(242,163,58,0.45)", "rgba(180,83,9,0.32)"],
+  };
+  for (const [name, [dark, light]] of Object.entries(expected)) {
+    for (const platform of ["web", "android"] as const) {
+      assert.equal(tokenLiteral(name, `${platform}-dark`), dark, `${platform} ${name}`);
+      assert.equal(tokenLiteral(name, `${platform}-light`), light, `${platform} ${name}`);
+    }
+    assert.ok(tokenLiteral(name, "ios-dark"), `ios ${name}`);
+  }
+  assert.equal(tokenLiteral("card", "web-dark"), "#1D1D23");
+  assert.equal(tokenLiteral("card", "web-light"), "#FFFFFF");
+  assert.equal(tokenLiteral("text-3", "web-dark"), "#8B8B95");
+  assert.equal(tokenLiteral("text-3", "web-light"), "#5F5F69");
+  assert.equal(
+    ELEVATION.lift["web-dark"],
+    "inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55)",
+  );
+  assert.equal(ELEVATION.rest["web-light"], "0 0 0 1px rgba(0, 0, 0, 0.06)");
+  for (const mode of ["ios-dark", "android-light"] as const) {
+    assert.ok(ELEVATION.lift[mode], mode);
+    assert.ok(ELEVATION.rest[mode], mode);
+  }
+});
+
 test("迁移期别名与图表槽不再回到词表", () => {
   const names = new Set<string>(Object.keys(COLOR_TOKENS));
   const removed = /^(info|working|success|warning|sidebar-.+|chart-.+)$/;
@@ -154,6 +186,16 @@ test("web 主文字在 background / card 上达到 7:1", () => {
     for (const surface of ["background", "card"]) {
       assert.ok(ratio("foreground", surface, mode) >= 7, `${mode} ${surface}`);
     }
+  }
+});
+
+test("web 卡片方案：三级文字在 ground / card-dim / card 上达到 4.5:1，分段选中面上次要文字可读", () => {
+  for (const mode of ["web-dark", "web-light"] as const) {
+    for (const surface of ["ground", "card-dim", "card"]) {
+      assert.ok(ratio("text-3", surface, mode) >= 4.5, `${mode} text-3 on ${surface}`);
+      assert.ok(ratio("muted-foreground", surface, mode) >= 4.5, `${mode} muted on ${surface}`);
+    }
+    assert.ok(ratio("muted-foreground", "seg-on", mode) >= 4.5, `${mode} muted on seg-on`);
   }
 });
 
@@ -281,5 +323,43 @@ test("终端「跟随主题」深色是 Sigo、浅色是纸张，与 terminal-* 
     assert.equal(tokenLiteral("terminal-background", mode), palette.background);
     assert.equal(tokenLiteral("terminal-foreground", mode), palette.foreground);
     assert.equal(tokenLiteral("terminal-dim", mode), palette.dim);
+  }
+});
+
+test("画板样式表由 token 生成：Desk / Web 取 web 档，iOS 取 ios 档", () => {
+  const sheets = new Map(renderBoardStylesheets().map((sheet) => [sheet.path, sheet.content]));
+  assert.deepEqual([...sheets.keys()], ["docs/design/sigo-desk.css", "docs/design/sigo-ios.css"]);
+  const desk = sheets.get("docs/design/sigo-desk.css") ?? "";
+  const ios = sheets.get("docs/design/sigo-ios.css") ?? "";
+  for (const sheet of [desk, ios]) assert.ok(sheet.startsWith("/* 生成产物，勿手改。"), sheet);
+
+  const block = (css: string, selector: string) => {
+    const start = css.indexOf(`${selector} {`);
+    assert.ok(start >= 0, selector);
+    return css.slice(start, css.indexOf("}", start));
+  };
+  const deskDark = block(desk, ".sd-dark");
+  const deskLight = block(desk, ".sd-light");
+  assert.ok(deskDark.includes("color-scheme: dark;"));
+  assert.ok(deskDark.includes("--ground: #0A0A0C;"));
+  assert.ok(deskDark.includes("--card: #1D1D23;"));
+  assert.ok(deskDark.includes("--status-attention: #F2A33A;"));
+  assert.ok(deskDark.includes("--muted-foreground: #A1A1AA;"));
+  assert.ok(deskDark.includes("--elevation-lift: inset 0 1px 0"));
+  assert.ok(deskLight.includes("--needs-ring: rgba(180,83,9,0.32);"));
+  assert.ok(deskLight.includes("--text-3: #5F5F69;"));
+  assert.ok(!deskDark.includes("--glass:"), "iOS 专用槽不进 Desk 样式表");
+
+  const iosDark = block(ios, ".si-dark");
+  const iosLight = block(ios, ".si-light");
+  assert.ok(iosDark.includes("--background: #000000;"));
+  assert.ok(iosDark.includes("--glass-highlight: rgba(255,255,255,0.08);"));
+  assert.ok(iosLight.includes("--needs-ring: rgba(194,65,12,0.28);"));
+  assert.ok(!iosDark.includes("--hover:"), "web 专用槽不进 iOS 样式表");
+});
+
+test("提交的画板样式表与 token 源同步", () => {
+  for (const sheet of renderBoardStylesheets()) {
+    assert.equal(readFileSync(join(repo, sheet.path), "utf8"), sheet.content, sheet.path);
   }
 });

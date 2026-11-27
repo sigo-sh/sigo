@@ -7,6 +7,8 @@
     "**/*.generated.ts",
     "**/*.generated.js",
     "packages/design-tokens/src/theme.css",
+    "docs/design/sigo-desk.css",
+    "docs/design/sigo-ios.css",
     "apps/relay/migrations/**",
     "docs/design/*.dc.html",
     "docs/design/canvas.json"

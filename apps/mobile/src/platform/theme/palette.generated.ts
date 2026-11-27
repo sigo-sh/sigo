@@ -5,8 +5,10 @@
 export interface GeneratedThemePalette {
   readonly background: string;
   readonly groupedBackground: string;
+  readonly ground: string;
   readonly foreground: string;
   readonly card: string;
+  readonly cardDim: string;
   readonly cardPlain: string;
   readonly cardForeground: string;
   readonly modal: string;
@@ -33,6 +35,7 @@ export interface GeneratedThemePalette {
   readonly statusDone: string;
   readonly statusDoneDim: string;
   readonly statusIdle: string;
+  readonly needsRing: string;
   readonly destructive: string;
   readonly destructiveForeground: string;
   readonly badge?: string;
@@ -66,6 +69,8 @@ export interface GeneratedThemePalette {
   readonly fill: string;
   readonly fill2: string;
   readonly fill3: string;
+  readonly segBg: string;
+  readonly segOn: string;
   readonly chip: string;
   readonly float: string;
   readonly disabledText: string;
@@ -84,8 +89,10 @@ export const generatedPalettes: {
     dark: {
       background: "#000000",
       groupedBackground: "#000000",
+      ground: "#0A0A0C",
       foreground: "#FFFFFF",
       card: "#1C1C1E",
+      cardDim: "#16161B",
       cardPlain: "#1C1C1E",
       cardForeground: "#FFFFFF",
       modal: "#1C1C1E",
@@ -112,6 +119,7 @@ export const generatedPalettes: {
       statusDone: "#30D158",
       statusDoneDim: "rgba(48,209,88,0.16)",
       statusIdle: "rgba(235,235,245,0.48)",
+      needsRing: "rgba(255,159,10,0.38)",
       destructive: "#FF453A",
       destructiveForeground: "#FFFFFF",
       badge: "#FF453A",
@@ -145,6 +153,8 @@ export const generatedPalettes: {
       fill: "rgba(120,120,128,0.16)",
       fill2: "rgba(120,120,128,0.08)",
       fill3: "rgba(118,118,128,0.06)",
+      segBg: "rgba(255,255,255,0.05)",
+      segOn: "#2A2A32",
       chip: "#2C2C2E",
       float: "#1C1C1E",
       disabledText: "rgba(235,235,245,0.62)",
@@ -155,8 +165,10 @@ export const generatedPalettes: {
     light: {
       background: "#FFFFFF",
       groupedBackground: "#F2F2F7",
+      ground: "#EDEDF0",
       foreground: "#000000",
       card: "#FFFFFF",
+      cardDim: "#F6F6F8",
       cardPlain: "#F2F2F7",
       cardForeground: "#000000",
       modal: "#FFFFFF",
@@ -183,6 +195,7 @@ export const generatedPalettes: {
       statusDone: "#248A3D",
       statusDoneDim: "rgba(36,138,61,0.12)",
       statusIdle: "rgba(60,60,67,0.62)",
+      needsRing: "rgba(194,65,12,0.28)",
       destructive: "#D70015",
       destructiveForeground: "#FFFFFF",
       badge: "#D70015",
@@ -216,6 +229,8 @@ export const generatedPalettes: {
       fill: "rgba(120,120,128,0.2)",
       fill2: "rgba(120,120,128,0.16)",
       fill3: "rgba(118,118,128,0.12)",
+      segBg: "rgba(0,0,0,0.05)",
+      segOn: "#FFFFFF",
       chip: "#FFFFFF",
       float: "#FFFFFF",
       disabledText: "rgba(60,60,67,0.72)",
@@ -228,8 +243,10 @@ export const generatedPalettes: {
     dark: {
       background: "#121318",
       groupedBackground: "#121318",
+      ground: "#0A0A0C",
       foreground: "#E3E2E9",
       card: "#1E1F25",
+      cardDim: "#16161B",
       cardPlain: "#1E1F25",
       cardForeground: "#E3E2E9",
       modal: "#292A30",
@@ -254,6 +271,7 @@ export const generatedPalettes: {
       statusDone: "#7FDB9B",
       statusDoneDim: "#1F3A28",
       statusIdle: "#A09FAA",
+      needsRing: "rgba(242,163,58,0.45)",
       destructive: "#FFB4AB",
       destructiveForeground: "#690005",
       scrim: "rgba(0,0,0,0.32)",
@@ -283,6 +301,8 @@ export const generatedPalettes: {
       fill: "rgba(120,120,128,0.16)",
       fill2: "rgba(120,120,128,0.08)",
       fill3: "rgba(118,118,128,0.06)",
+      segBg: "rgba(255,255,255,0.05)",
+      segOn: "#2A2A32",
       chip: "#292A30",
       float: "#292A30",
       disabledText: "#C6C5D0",
@@ -293,8 +313,10 @@ export const generatedPalettes: {
     light: {
       background: "#FBF8FF",
       groupedBackground: "#FBF8FF",
+      ground: "#EDEDF0",
       foreground: "#1A1B21",
       card: "#EFEDF4",
+      cardDim: "#F6F6F8",
       cardPlain: "#EFEDF4",
       cardForeground: "#1A1B21",
       modal: "#E4E1EA",
@@ -319,6 +341,7 @@ export const generatedPalettes: {
       statusDone: "#1B6D35",
       statusDoneDim: "#C9F0D3",
       statusIdle: "#5F5E69",
+      needsRing: "rgba(180,83,9,0.32)",
       destructive: "#BA1A1A",
       destructiveForeground: "#FFFFFF",
       scrim: "rgba(0,0,0,0.32)",
@@ -348,6 +371,8 @@ export const generatedPalettes: {
       fill: "rgba(120,120,128,0.2)",
       fill2: "rgba(120,120,128,0.16)",
       fill3: "rgba(118,118,128,0.12)",
+      segBg: "rgba(0,0,0,0.05)",
+      segOn: "#FFFFFF",
       chip: "#E4E1EA",
       float: "#E4E1EA",
       disabledText: "#46464F",
@@ -365,8 +390,10 @@ export const generatedPalettes: {
 export const generatedThemeClassTokens = [
   { token: "background", key: "background", channels: true },
   { token: "grouped-background", key: "groupedBackground", channels: true },
+  { token: "ground", key: "ground", channels: true },
   { token: "foreground", key: "foreground", channels: true },
   { token: "card", key: "card", channels: true },
+  { token: "card-dim", key: "cardDim", channels: true },
   { token: "card-plain", key: "cardPlain", channels: true },
   { token: "card-foreground", key: "cardForeground", channels: true },
   { token: "modal", key: "modal", channels: true },
@@ -393,6 +420,7 @@ export const generatedThemeClassTokens = [
   { token: "status-done", key: "statusDone", channels: true },
   { token: "status-done-dim", key: "statusDoneDim", channels: false },
   { token: "status-idle", key: "statusIdle", channels: false },
+  { token: "needs-ring", key: "needsRing", channels: false },
   { token: "destructive", key: "destructive", channels: true },
   { token: "destructive-foreground", key: "destructiveForeground", channels: true },
   { token: "badge", key: "badge", channels: true },
@@ -426,6 +454,8 @@ export const generatedThemeClassTokens = [
   { token: "fill", key: "fill", channels: false },
   { token: "fill-2", key: "fill2", channels: false },
   { token: "fill-3", key: "fill3", channels: false },
+  { token: "seg-bg", key: "segBg", channels: false },
+  { token: "seg-on", key: "segOn", channels: true },
   { token: "chip", key: "chip", channels: true },
   { token: "float", key: "float", channels: true },
   { token: "disabled-text", key: "disabledText", channels: false },

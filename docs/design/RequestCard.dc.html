@@ -18,15 +18,15 @@ body{margin:0}
 </helmet>
 <section aria-label="等你回复" class="{{themeClass}}" style="{{s.box}}">
   <div style="{{s.head}}">
-    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--attention)"></circle></svg>
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
     <span style="{{s.waited}}">{{waited}}</span>
     <span style="flex: 1"></span>
     <sc-if value="{{isDesk}}" hint-placeholder-val="{{ true }}">
-      <span style="color: var(--fg2)">{{more}}</span>
-      <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg2); padding: 0 5px; border: 1px solid var(--border); border-radius: 4px">⌘J</kbd>
+      <span style="color: var(--muted-foreground)">{{more}}</span>
+      <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--muted-foreground); padding: 0 5px; border: 1px solid var(--border); border-radius: 4px">⌘J</kbd>
     </sc-if>
     <sc-if value="{{isIos}}" hint-placeholder-val="{{ false }}">
-      <a href="IOSInbox.dc.html" style="color: var(--fg2); text-decoration: none">{{more}}</a>
+      <a href="IOSInbox.dc.html" style="color: var(--muted-foreground); text-decoration: none">{{more}}</a>
     </sc-if>
   </div>
   <p style="{{s.question}}">{{question}}</p>
@@ -36,14 +36,14 @@ body{margin:0}
         <button type="button" aria-label="{{k.label}}" style="{{s.key}}">{{k.glyph}}</button>
       </sc-for>
       <sc-if value="{{isDesk}}" hint-placeholder-val="{{ true }}">
-        <span style="font-size: 12px; color: var(--fg3); margin-left: 4px">按键直接送到终端</span>
+        <span style="font-size: 12px; color: var(--text-3); margin-left: 4px">按键直接送到终端</span>
       </sc-if>
       <span style="flex: 1"></span>
       <sc-if value="{{isDesk}}" hint-placeholder-val="{{ true }}">
         <button type="button" onClick="{{toTerminal}}" style="height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 500">在终端中处理</button>
       </sc-if>
       <sc-if value="{{isIos}}" hint-placeholder-val="{{ false }}">
-        <a href="IOSTerminal.dc.html" style="height: 44px; display: flex; align-items: center; padding: 0 2px; font-size: 15px; font-weight: 500; color: var(--tint); text-decoration: none">在终端处理</a>
+        <a href="IOSTerminal.dc.html" style="height: 44px; display: flex; align-items: center; padding: 0 2px; font-size: 15px; font-weight: 500; color: var(--accent); text-decoration: none">在终端处理</a>
       </sc-if>
     </div>
   </sc-if>
@@ -65,21 +65,21 @@ class Component extends DCLogic {
     const mono = "'JetBrains Mono', monospace";
     // 桌面：圆角 container 10、控件 26；iOS：grouped 22、控件 44（hit-target）
     const s = ios ? {
-      box: 'padding: 12px 14px 14px; border-radius: 22px; background: var(--attention-dim); box-shadow: inset 0 0 0 0.5px var(--attention-ring); display: flex; flex-direction: column; gap: 8px; color: var(--fg); font-family: -apple-system, \'SF Pro Text\', Inter, system-ui, sans-serif;',
+      box: 'padding: 12px 14px 14px; border-radius: 22px; background: var(--status-attention-dim); box-shadow: inset 0 0 0 0.5px var(--needs-ring); display: flex; flex-direction: column; gap: 8px; color: var(--foreground); font-family: -apple-system, \'SF Pro Text\', Inter, system-ui, sans-serif;',
       head: 'display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px;',
-      waited: 'color: var(--attention); font-weight: 600;',
+      waited: 'color: var(--status-attention); font-weight: 600;',
       question: 'margin: 0; font-size: 17px; line-height: 22px; font-weight: 600;',
-      key: 'min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--chip); color: var(--fg); font-family: ' + mono + '; font-size: 15px; font-weight: 500;',
-      option: 'height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--chip); color: var(--fg); font: inherit; font-size: 17px; text-align: left;',
-      optionKey: 'font-family: ' + mono + '; font-size: 13px; color: var(--fg3);'
+      key: 'min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--key); color: var(--foreground); font-family: ' + mono + '; font-size: 15px; font-weight: 500;',
+      option: 'height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--key); color: var(--foreground); font: inherit; font-size: 17px; text-align: left;',
+      optionKey: 'font-family: ' + mono + '; font-size: 13px; color: var(--text-3);'
     } : {
-      box: 'padding: 10px 12px 12px; border-radius: 10px; background: var(--attention-dim); box-shadow: 0 0 0 1px var(--attention-ring); display: flex; flex-direction: column; gap: 8px; color: var(--fg); font-family: Inter, system-ui, sans-serif;',
+      box: 'padding: 10px 12px 12px; border-radius: 10px; background: var(--status-attention-dim); box-shadow: 0 0 0 1px var(--needs-ring); display: flex; flex-direction: column; gap: 8px; color: var(--foreground); font-family: Inter, system-ui, sans-serif;',
       head: 'display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px;',
-      waited: 'color: var(--attention); font-weight: 500;',
+      waited: 'color: var(--status-attention); font-weight: 500;',
       question: 'margin: 0; font-size: 13px; line-height: 20px; font-weight: 500;',
-      key: 'min-width: 28px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--border); color: var(--fg); font-family: ' + mono + '; font-size: 12px; font-weight: 500;',
-      option: 'height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--border); color: var(--fg); font: inherit; font-size: 13px; text-align: left;',
-      optionKey: 'font-family: ' + mono + '; font-size: 11px; color: var(--fg3);'
+      key: 'min-width: 28px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--border); color: var(--foreground); font-family: ' + mono + '; font-size: 12px; font-weight: 500;',
+      option: 'height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--border); color: var(--foreground); font: inherit; font-size: 13px; text-align: left;',
+      optionKey: 'font-family: ' + mono + '; font-size: 11px; color: var(--text-3);'
     };
     const keys = [['1', '发送按键 1'], ['2', '发送按键 2'], ['3', '发送按键 3'], ['⏎', '发送回车'], ['esc', '发送 esc']].map(([glyph, label]) => ({ glyph, label }));
     const options = this.props.options ?? [

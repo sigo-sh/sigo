@@ -9,9 +9,11 @@ import type { ContrastRequirement } from "./contrast.ts";
 import { absent, type Absent, type ModeValues, type TokenValue } from "./modes.ts";
 import {
   ANDROID,
+  CARD_SCHEME,
   type FamilyPalette,
   foregroundWash,
   IOS,
+  IOS_NEEDS_RING,
   mix,
   MOBILE_FILLS,
   ref,
@@ -109,14 +111,19 @@ function tileForeground(index: 0 | 1 | 2 | 3): ColorToken {
 }
 
 /** 状态色（等你处理 / 进行中 / 已完成）：圆点、图标与短标签，3:1。 */
-const STATUS_CONTRAST: ContrastRequirement = { on: ["background", "card"], role: "icon" };
+const STATUS_CONTRAST: ContrastRequirement = {
+  on: ["background", "card", "ground", "card-dim"],
+  role: "icon",
+};
 
 /** 语义色 token 名，也是 web 的 CSS 变量名 `--<name>`。 */
 export type ColorTokenName =
   | "background"
   | "grouped-background"
+  | "ground"
   | "foreground"
   | "card"
+  | "card-dim"
   | "card-plain"
   | "card-foreground"
   | "popover"
@@ -148,6 +155,7 @@ export type ColorTokenName =
   | "status-done"
   | "status-done-dim"
   | "status-idle"
+  | "needs-ring"
   | "destructive"
   | "destructive-foreground"
   | "badge"
@@ -181,6 +189,8 @@ export type ColorTokenName =
   | "fill"
   | "fill-2"
   | "fill-3"
+  | "seg-bg"
+  | "seg-on"
   | "chip"
   | "float"
   | "disabled-text"
@@ -204,15 +214,25 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [ref("background"), ref("background")],
     ),
   },
+  ground: {
+    usage:
+      "Window ground of the pane-card layout: sidebar, tab bar, status bar and the gaps between cards sit directly on it.",
+    values: same(CARD_SCHEME.dark.ground, CARD_SCHEME.light.ground),
+  },
   foreground: {
     usage: "Primary text and icons on background, card, popover and modal.",
     values: family("foreground"),
-    contrast: { on: ["background", "card", "modal"], role: "text" },
+    contrast: { on: ["background", "card", "modal", "ground", "card-dim", "seg-on"], role: "text" },
   },
   card: {
     usage:
       "Raised panels and grouped sections (web --surface, iOS card, Android surface-container).",
     values: family("card"),
+  },
+  "card-dim": {
+    usage:
+      "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims.",
+    values: same(CARD_SCHEME.dark.cardDim, CARD_SCHEME.light.cardDim),
   },
   "card-plain": {
     usage:
@@ -253,12 +273,14 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "muted-foreground": {
     usage: "Secondary text: labels, column headers, timestamps.",
     values: family("muted"),
-    contrast: { on: ["background", "card"], role: "text" },
+    // ground 不进通用闸：iOS 浅色次要文字在 MainCards 的 ground 上只有 4.36:1，mobile 还没有画在 ground 上的界面；
+    // web 的 ground 配对由「web 卡片方案」单测断言。
+    contrast: { on: ["background", "card", "card-dim", "seg-on"], role: "text" },
   },
   "text-3": {
     usage: "Tertiary text and idle status. Never for essential information.",
     values: family("text3"),
-    contrast: { on: ["background", "card"], role: "icon" },
+    contrast: { on: ["background", "card", "ground", "card-dim"], role: "icon" },
   },
   "request-text": {
     usage:
@@ -327,7 +349,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     usage:
       "Brand indigo: links, focus, the selected tab, toggles, the iPad sidebar selection. Never a status.",
     values: family("accent"),
-    contrast: { on: ["background", "card"], role: "icon" },
+    contrast: { on: ["background", "card", "ground", "card-dim"], role: "icon" },
   },
   "accent-foreground": {
     usage: "Text and icons on an accent fill.",
@@ -393,10 +415,19 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     usage: "Idle (空闲): the tertiary text colour.",
     values: same(ref("text-3")),
   },
+  "needs-ring": {
+    usage:
+      "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange.",
+    values: modes(
+      [CARD_SCHEME.dark.needsRing, CARD_SCHEME.light.needsRing],
+      [IOS_NEEDS_RING.dark, IOS_NEEDS_RING.light],
+      [CARD_SCHEME.dark.needsRing, CARD_SCHEME.light.needsRing],
+    ),
+  },
   destructive: {
     usage: "Destructive actions and error states.",
     values: family("destructive"),
-    contrast: { on: ["background", "card"], role: "icon" },
+    contrast: { on: ["background", "card", "ground", "card-dim"], role: "icon" },
   },
   "destructive-foreground": {
     usage: "Text on destructive fills.",
@@ -558,6 +589,15 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [MOBILE_FILLS.dark.fill3, MOBILE_FILLS.light.fill3],
       [MOBILE_FILLS.dark.fill3, MOBILE_FILLS.light.fill3],
     ),
+  },
+  "seg-bg": {
+    usage:
+      "Neutral track of a segmented control and neutral notice strips on cards (pane-card layout).",
+    values: same(CARD_SCHEME.dark.segBg, CARD_SCHEME.light.segBg),
+  },
+  "seg-on": {
+    usage: "Selected segment inside a seg-bg track (pane-card header 终端 | 对话 toggle).",
+    values: same(CARD_SCHEME.dark.segOn, CARD_SCHEME.light.segOn),
   },
   chip: {
     usage: "Solid key inside a filled track: selected segment.",

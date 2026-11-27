@@ -6,15 +6,17 @@
 .light {
   color-scheme: light;
   --background: #FFFFFF;
+  --ground: #EDEDF0;
   --foreground: #18181B;
   --card: #FFFFFF;
+  --card-dim: #F6F6F8;
   --card-foreground: var(--foreground);
   --popover: #FFFFFF;
   --popover-foreground: var(--foreground);
   --modal: #F1F1F3;
   --sidebar: #F7F7F8;
   --muted-foreground: #52525B;
-  --text-3: #6B6B75;
+  --text-3: #5F5F69;
   --hair: rgba(0,0,0,0.07);
   --border: rgba(0,0,0,0.1);
   --input: var(--border);
@@ -37,6 +39,7 @@
   --status-done: #15803D;
   --status-done-dim: rgba(21,128,61,0.1);
   --status-idle: var(--text-3);
+  --needs-ring: rgba(180,83,9,0.32);
   --destructive: #DC2626;
   --destructive-foreground: #FFFFFF;
   --scrim: rgba(24,24,27,0.28);
@@ -64,6 +67,8 @@
   --fill: color-mix(in oklch, transparent, var(--foreground) 8%);
   --fill-2: color-mix(in oklch, transparent, var(--foreground) 6%);
   --fill-3: color-mix(in oklch, transparent, var(--foreground) 4%);
+  --seg-bg: rgba(0,0,0,0.05);
+  --seg-on: #FFFFFF;
   --chip: var(--card);
   --float: var(--popover);
   --disabled-text: var(--muted-foreground);
@@ -73,6 +78,8 @@
   --elevation-overlay: 0 8px 24px -6px rgba(0, 0, 0, 0.14), 0 2px 6px -2px rgba(0, 0, 0, 0.1);
   --elevation-modal: 0 24px 70px -18px rgba(0, 0, 0, 0.22);
   --elevation-card-hover: 0 6px 18px rgba(20, 40, 35, 0.1);
+  --elevation-lift: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --elevation-rest: 0 0 0 1px rgba(0, 0, 0, 0.06);
   --duration-instant: 100ms;
   --duration-fast: 150ms;
   --duration-base: 200ms;
@@ -88,15 +95,17 @@
 .dark {
   color-scheme: dark;
   --background: #0B0B0D;
+  --ground: #0A0A0C;
   --foreground: #EDEDEF;
-  --card: #141418;
+  --card: #1D1D23;
+  --card-dim: #16161B;
   --card-foreground: var(--foreground);
   --popover: #17171C;
   --popover-foreground: var(--foreground);
   --modal: #1B1B20;
   --sidebar: #0F0F12;
   --muted-foreground: #A1A1AA;
-  --text-3: #83838D;
+  --text-3: #8B8B95;
   --hair: rgba(255,255,255,0.07);
   --border: rgba(255,255,255,0.11);
   --input: var(--border);
@@ -119,6 +128,7 @@
   --status-done: #45C07F;
   --status-done-dim: rgba(69,192,127,0.14);
   --status-idle: var(--text-3);
+  --needs-ring: rgba(242,163,58,0.45);
   --destructive: #F87171;
   --destructive-foreground: #0B0B0D;
   --scrim: rgba(0,0,0,0.5);
@@ -146,6 +156,8 @@
   --fill: color-mix(in oklch, transparent, var(--foreground) 12%);
   --fill-2: color-mix(in oklch, transparent, var(--foreground) 8%);
   --fill-3: color-mix(in oklch, transparent, var(--foreground) 4%);
+  --seg-bg: rgba(255,255,255,0.05);
+  --seg-on: #2A2A32;
   --chip: var(--card);
   --float: var(--popover);
   --disabled-text: var(--muted-foreground);
@@ -155,13 +167,17 @@
   --elevation-overlay: 0 10px 30px -6px rgba(0, 0, 0, 0.6), 0 4px 10px -2px rgba(0, 0, 0, 0.45);
   --elevation-modal: 0 24px 70px -12px rgba(0, 0, 0, 0.55), 0 8px 22px -8px rgba(0, 0, 0, 0.4);
   --elevation-card-hover: none;
+  --elevation-lift: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.55);
+  --elevation-rest: 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-grouped-background: var(--grouped-background);
+  --color-ground: var(--ground);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-card-dim: var(--card-dim);
   --color-card-plain: var(--card-plain);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -193,6 +209,7 @@
   --color-status-done: var(--status-done);
   --color-status-done-dim: var(--status-done-dim);
   --color-status-idle: var(--status-idle);
+  --color-needs-ring: var(--needs-ring);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-badge: var(--badge);
@@ -223,6 +240,8 @@
   --color-fill: var(--fill);
   --color-fill-2: var(--fill-2);
   --color-fill-3: var(--fill-3);
+  --color-seg-bg: var(--seg-bg);
+  --color-seg-on: var(--seg-on);
   --color-chip: var(--chip);
   --color-disabled-text: var(--disabled-text);
   --color-switch-track-off: var(--switch-track-off);
@@ -236,6 +255,8 @@
   --shadow-overlay: var(--elevation-overlay);
   --shadow-modal: var(--elevation-modal);
   --shadow-card-hover: var(--elevation-card-hover);
+  --shadow-lift: var(--elevation-lift);
+  --shadow-rest: var(--elevation-rest);
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-enter: cubic-bezier(0, 0, 0.58, 1);
   --ease-exit: cubic-bezier(0.42, 0, 1, 1);
