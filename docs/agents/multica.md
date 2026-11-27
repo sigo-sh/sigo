@@ -5,7 +5,7 @@
 ## 项目与命名
 
 - 项目标题：`Sigo`。票号前缀 `SIGO`，例如 `SIGO-23`。工作区 slug 是 `sigo`，票的网址是 `multica.sigla.pro/sigo/issues/SIGO-<n>`。
-- 工作区由当前登录身份决定，用 `multica workspace list --output json` 核对；不要把工作区 ID 写进票面或脚本。
+- 本机默认工作区不一定是 Sigo。`tooling/ticket` 没设 `MULTICA_WORKSPACE_ID` 时按 slug `sigo` 自动解析；手敲 `multica` 读命令前先 `export MULTICA_WORKSPACE_ID=$(multica workspace list --output json | jq -r '.[] | select(.slug=="sigo") | .id')`。不要把工作区 ID 写进票面或脚本。
 - 取项目 ID 不要硬编码：
 
 ```sh

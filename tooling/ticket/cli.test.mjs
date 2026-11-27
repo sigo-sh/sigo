@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { test } from "vitest";
 
@@ -52,4 +56,41 @@ test("pipeline 的环境错误不伪装成用法错", () => {
     () => main(["pipeline", "next", "SIGO-999999"], { tracker, err: () => {} }),
     /not logged in/,
   );
+});
+
+test("pipeline plan：父票缺验收框时在规划表后提示，好在确认门上处理", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "sigo-ticket-cli-")));
+  const git = (args) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+  try {
+    git(["init", "-q", "-b", "main"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "test"]);
+    git(["config", "commit.gpgsign", "false"]);
+    writeFileSync(join(root, "README.md"), "x\n");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "init"]);
+    const child = {
+      identifier: "SIGO-901",
+      number: 901,
+      status: "todo",
+      description: "- [ ] 能跑\n\n## 阻塞于\n无",
+      labels: [{ name: "ready-for-agent" }],
+    };
+    const tracker = {
+      children: () => ({ stages: [{ stage: 1, issues: [child] }], unstaged: [] }),
+      get: (id) => ({ identifier: id, description: "## User Stories\n\n1. 作为用户…" }),
+    };
+    const lines = [];
+    assert.equal(
+      main(["pipeline", "plan", "SIGO-900"], {
+        cwd: root,
+        tracker,
+        out: (text) => lines.push(text),
+      }),
+      0,
+    );
+    assert.match(lines.join(""), /父票 SIGO-900 票面没有 `- \[ \]` 验收标准/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

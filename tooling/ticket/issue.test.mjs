@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { test } from "vitest";
 
-import { applyVerdicts, blockersOf, criteriaOf, startProblems } from "./issue.mjs";
+import { applyVerdicts, blockersOf, criteriaOf, parentWarnings, startProblems } from "./issue.mjs";
 
 const fixture = (name) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
@@ -81,5 +81,17 @@ test("开工前置：状态、标签、验收标准、阻塞票逐条报出", ()
       "票面没有 `- [ ]` 验收标准",
       "阻塞于 SIGO-1（读不到）",
     ],
+  );
+});
+
+test("父票收口前置：票面没有验收框时提示，有就不提示", () => {
+  const [warning] = parentWarnings({
+    identifier: "SIGO-900",
+    description: "## User Stories\n\n1. 作为用户…\n",
+  });
+  assert.match(warning, /SIGO-900 票面没有 `- \[ \]` 验收标准/);
+  assert.deepEqual(
+    parentWarnings({ identifier: "SIGO-900", description: "- [ ] 子票全部完成\n" }),
+    [],
   );
 });

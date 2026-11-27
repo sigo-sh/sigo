@@ -20,7 +20,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { runCheck } from "./check.mjs";
-import { isTicketId } from "./issue.mjs";
+import { isTicketId, parentWarnings } from "./issue.mjs";
 import { audit, Blocked, cleanup, close, land, start } from "./lifecycle.mjs";
 import { applySet, isReleased, pickNext, renderTable } from "./pipeline/pipeline.mjs";
 import { loadState, refreshState, saveState, StateError, stateFile } from "./pipeline/state.mjs";
@@ -83,6 +83,7 @@ function runPipeline([sub, parent, ...rest], { cwd, tracker, out }) {
       resolved.push(rest[index + 1]);
     }
     out(renderTable(refreshState(cwd, tracker, parent, resolved), stateFile(cwd, parent)));
+    for (const line of parentWarnings(tracker.get(parent))) out(`${line}\n`);
     return 0;
   }
   if (sub === "show") {

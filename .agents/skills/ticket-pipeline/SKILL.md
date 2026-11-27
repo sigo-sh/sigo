@@ -37,15 +37,17 @@ $T pipeline plan <PARENT>
 - **线**（`line=`）：默认全部 `main`，在同一个实现 worktree 里串行。只有同 stage、改动文件不相交的票才另开一条线并行；会动根 `package.json`、`pnpm-lock.yaml`、`tooling/typescript-config`、`.oxlintrc.json` 或同一个 context 的票必须同线。拿不准就同线。
 - **模型**（`model=`）：按 [models.md](references/models.md)。
 
+`plan` 末尾报「⚠ 父票票面没有 `- [ ]` 验收标准」时，按父票的验收或测试章节起草一份清单，带进第 2 步确认；收口的 `start` / `close` 只认票面验收框。
+
 流水线外的票（人工 QA 等）记 `status=skip note=<原因>`，然后重跑一次 `$T pipeline plan <PARENT>`：skip 的票不再挡后续阶段，但票面显式「阻塞于」它的票仍等待。缺 `ready-for-agent` 的先用 `triage-batch` 分诊。
 
-**完成**：每张非 done 票都有线和模型；跳过的有原因。
+**完成**：每张非 done 票都有线和模型；跳过的有原因；父票缺验收框时清单草稿已备好。
 
 ## 2. 确认
 
-把 `show` 的表给用户：顺序、分线（另开线的写理由）、模型、会停在哪几张、哪几张要真机或模拟器、哪几张缺分诊。用户改了什么就 `set` 进去。
+把 `show` 的表给用户：顺序、分线（另开线的写理由）、模型、会停在哪几张、哪几张要真机或模拟器、哪几张缺分诊；父票缺验收框时附上清单草稿。用户改了什么就 `set` 进去，确认后的验收清单写入父票票面。
 
-**完成**：用户确认本次范围。这是唯一的人工门；之后按最佳实践代用户拍板，并在汇报里列出。
+**完成**：用户确认本次范围；父票票面有 `- [ ]` 验收标准。这是唯一的人工门；之后按最佳实践代用户拍板，并在汇报里列出。
 
 ## 3. 派会话
 
@@ -74,7 +76,7 @@ $T pipeline plan <PARENT>
 
 ## 5. 统一 review
 
-对 `<base>..HEAD` 跑 `code-review` skill（base 是 `show` 第二行）。结论写成 `.scratch/ticket-pipeline/<PARENT>/review.md`：每条发现标「要修」或「不修：<理由>」。写完文件即放行修复会话（桌面补一条消息叫醒，hc 此时开修复会话）；它停下后确认修复提交标题带 `(<PARENT>)`（`git log --oneline <base>..HEAD`）且 `git status --short` 为空。
+按 [review.md](references/review.md) 在实现 worktree 里派分区 reviewer，审 `<base>..HEAD`（base 是 `show` 第二行）。结论写成 `.scratch/ticket-pipeline/<PARENT>/review.md`：每条发现标「要修」或「不修：<理由>」。写完文件即放行修复会话（桌面补一条消息叫醒，hc 此时开修复会话）；它停下后确认修复提交标题带 `(<PARENT>)`（`git log --oneline <base>..HEAD`）且 `git status --short` 为空。
 
 **完成**：每条发现要么已修，要么写明不修的理由。
 

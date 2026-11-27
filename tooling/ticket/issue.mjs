@@ -93,6 +93,18 @@ export function applyVerdicts(description, verdicts) {
 }
 
 /**
+ * 父票收口前置：start / close 要 `- [ ]` 验收标准。规划时就报出，好在确认门上和用户一起定清单，
+ * 不要等到收口才发现票面要改。
+ * @returns {string[]} 提示行，空数组表示父票票面可收口
+ */
+export function parentWarnings(issue) {
+  if (criteriaOf(issue.description).length > 0) return [];
+  return [
+    `⚠ 父票 ${issue.identifier} 票面没有 \`- [ ]\` 验收标准，收口时 start / close 会拒绝：确认门上起草清单，用户确认后写入票面。`,
+  ];
+}
+
+/**
  * 开工前置。blockerStatuses：阻塞票号 → tracker 状态（读不到为 undefined）。
  * @returns {string[]} 不满足的原因，空数组表示可开工
  */

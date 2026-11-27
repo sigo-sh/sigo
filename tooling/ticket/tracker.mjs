@@ -5,10 +5,38 @@ import process from "node:process";
 
 /** @typedef {(args: string[], input?: string) => string} Run */
 
+const WORKSPACE_SLUG = "sigo";
+
+/**
+ * 本机 multica 的默认工作区不一定是 Sigo（可能是 Sigla 等），子票读写会报「not found」。
+ * 没设 MULTICA_WORKSPACE_ID 时按 slug 解析一次；已设就尊重调用方。
+ * @param {NodeJS.ProcessEnv} env
+ * @param {() => {id: string, slug: string}[]} list `multica workspace list` 的结果
+ */
+export function workspaceEnv(env, list) {
+  if (env.MULTICA_WORKSPACE_ID) return env;
+  const workspace = list().find((item) => item.slug === WORKSPACE_SLUG);
+  if (!workspace) throw new Error(`multica 账号下没有 slug 为 ${WORKSPACE_SLUG} 的工作区`);
+  return { ...env, MULTICA_WORKSPACE_ID: workspace.id };
+}
+
+/** @type {NodeJS.ProcessEnv | undefined} */
+let resolvedEnv;
+
+function multicaEnv() {
+  resolvedEnv ??= workspaceEnv(process.env, () =>
+    JSON.parse(
+      execFileSync("multica", ["workspace", "list", "--output", "json"], { encoding: "utf8" }),
+    ),
+  );
+  return resolvedEnv;
+}
+
 /** @type {Run} */
 function runMultica(args, input) {
   return execFileSync("multica", args, {
     encoding: "utf8",
+    env: multicaEnv(),
     input,
     maxBuffer: 64 * 1024 * 1024,
     stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
