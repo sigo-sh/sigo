@@ -8,11 +8,13 @@ import { test } from "vitest";
 
 import { renderBoardStylesheets } from "./board.ts";
 import { BRAND_ACCENT } from "./brand.ts";
+import { tokenCatalog } from "./catalog.ts";
+import { checkContrast, checkModeSlots } from "./checks.ts";
 import { composite, contrastRatio, isInGamut, parseColor, type Rgba, withAlpha } from "./color.ts";
 import { CONTRAST_MIN, type Surface } from "./contrast.ts";
 import { renderWebThemeCss } from "./css.ts";
 import { renderMobileThemeArtifacts } from "./mobile.ts";
-import { MODES, isAbsent, platformOf, type Mode } from "./modes.ts";
+import { MODES, platformOf, type Mode } from "./modes.ts";
 import { MOTION_DURATION, MOTION_EASING, MOTION_SPRING } from "./motion.ts";
 import { TERMINAL_SCHEMES } from "./primitives.ts";
 import { tokenColor, tokenLiteral } from "./resolve.ts";
@@ -64,16 +66,8 @@ test("mode 是 web / ios / android × dark / light 六档", () => {
   assert.deepEqual([...new Set(MODES.map(platformOf))], ["web", "ios", "android"]);
 });
 
-test("每个 token 六档齐全，absent 必须写理由", () => {
-  for (const [name, token] of Object.entries(TOKENS)) {
-    assert.deepEqual(Object.keys(token.values).sort(), [...MODES].sort(), name);
-    for (const value of Object.values(token.values)) {
-      if (isAbsent(value)) assert.ok(value.absent.length > 0, name);
-    }
-  }
-  for (const [name, values] of Object.entries(ELEVATION)) {
-    assert.deepEqual(Object.keys(values).sort(), [...MODES].sort(), name);
-  }
+test("每个 token 六档齐全，absent 必须写理由（tokens:check 槽位检查）", () => {
+  assert.deepEqual(checkModeSlots(tokenCatalog()), []);
 });
 
 test("关键槽取画板值", () => {
@@ -294,31 +288,10 @@ test("每个有值的槽都能求值且落在 sRGB 色域内", () => {
   assert.deepEqual(outOfGamut, []);
 });
 
-test("对比度闸：文字 / 图标槽在声明的承载面上过阈值", () => {
-  let checked = 0;
-  for (const [name, token] of Object.entries(TOKENS)) {
-    const requirement = token.contrast;
-    if (!requirement) continue;
-    for (const mode of MODES) {
-      if (requirement.platform && requirement.platform !== platformOf(mode)) continue;
-      if (tokenColor(name, mode) === undefined) continue;
-      const waived = requirement.contrastWaiver?.modes?.includes(mode) ?? false;
-      const min = waived
-        ? requirement.contrastWaiver!.min
-        : (requirement.min ?? CONTRAST_MIN[requirement.role ?? "text"]);
-      for (const surface of requirement.on) {
-        const bg = surfaceColor(surface, mode);
-        if (!bg) continue;
-        const value = contrastRatio(composite(color(name, mode), bg), bg);
-        assert.ok(
-          value >= min,
-          `${mode} ${name} on ${JSON.stringify(surface)}: ${value.toFixed(2)} < ${min}`,
-        );
-        checked++;
-      }
-    }
-  }
-  assert.ok(checked > 100, `只断言了 ${checked} 组`);
+test("对比度闸：前景槽都声明了承载面，且逐 mode 过阈值（tokens:check 对比度检查）", () => {
+  assert.deepEqual(checkContrast(COLOR_TOKENS), []);
+  const declared = Object.values(TOKENS).filter((token) => token.contrast).length;
+  assert.ok(declared > 20, `只有 ${declared} 个 token 声明了承载面`);
 });
 
 test("web 主文字在 background / card 上达到 7:1", () => {

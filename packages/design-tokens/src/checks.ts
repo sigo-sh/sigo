@@ -1,0 +1,310 @@
+/**
+ * `tokens:check` 的四项检查，全部是纯函数：输入 token 目录与文件内容，输出问题清单。
+ * I/O（列文件、读画板）在 `scripts/generate.ts`；单测用构造的坏输入驱动。
+ *
+ * - 槽位：每个 token 六档齐全，缺的必须是带原因的 `absent`；`var(--x)` 引用在同档可解析。
+ * - 对比度：`fg` / `fg-*` 必须声明承载面；声明了的逐 mode × 承载面过阈值。
+ * - 画板引用：画板里的每个 `var(--x)` 是 token、画板本地变量或 token 名拼接前缀。
+ * - 悬空：壳、组件库、画板都没引用的 token 报错，除非 `RETAINED_TOKENS` 写了保留原因。
+ */
+import type { TokenEntry } from "./catalog.ts";
+import { composite, contrastRatio, type Rgba, withAlpha } from "./color.ts";
+import { CONTRAST_MIN, type Surface } from "./contrast.ts";
+import { isAbsent, MODES, type Mode, type Platform, platformOf } from "./modes.ts";
+import { type ColorTokenTable, tokenColor } from "./resolve.ts";
+
+export type TokenCheck = "mode-slots" | "contrast" | "board-reference" | "dangling";
+
+export interface TokenIssue {
+  readonly check: TokenCheck;
+  /** token 名（CSS 名，不含 `--`）；画板引用的不存在变量也写在这里。 */
+  readonly token: string;
+  /** 只在某一档出的问题写 mode；与档无关（全部档）时省略。 */
+  readonly mode?: Mode;
+  readonly message: string;
+}
+
+/** 文件内容（相对仓库根的路径 + 文本）。 */
+export interface SourceFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+const VAR_REF = /var\(\s*--([\w-]+)/g;
+
+function varRefs(text: string): string[] {
+  return [...text.matchAll(VAR_REF)].map((match) => match[1] ?? "");
+}
+
+function issue(check: TokenCheck, token: string, message: string, mode?: Mode): TokenIssue {
+  return mode === undefined ? { check, token, message } : { check, token, mode, message };
+}
+
+// —— 槽位 ——
+
+function hasAbsentReason(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || !("absent" in value)) return false;
+  return typeof value.absent === "string" && value.absent.trim() !== "";
+}
+
+export function checkModeSlots(entries: readonly TokenEntry[]): TokenIssue[] {
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  const issues: TokenIssue[] = [];
+  const slot = (token: string, mode: Mode, message: string) =>
+    issues.push(issue("mode-slots", token, `${token} 的 ${mode} 档${message}`, mode));
+
+  for (const entry of entries) {
+    const values = entry.values as Readonly<Record<string, unknown>>;
+    for (const mode of MODES) {
+      const value = values[mode];
+      if (value === undefined) {
+        slot(entry.name, mode, "缺槽：写字面量或 absent(原因)");
+      } else if (typeof value === "string") {
+        if (value.trim() === "") slot(entry.name, mode, "是空字面量");
+        for (const ref of varRefs(value)) {
+          const target = byName.get(ref);
+          if (!target) slot(entry.name, mode, `引用了不存在的 token --${ref}`);
+          else if (isAbsent(target.values[mode]))
+            slot(entry.name, mode, `引用的 --${ref} 在该档 absent`);
+        }
+      } else if (!hasAbsentReason(value)) {
+        slot(entry.name, mode, "是 absent 但没写原因");
+      }
+    }
+    for (const key of Object.keys(values)) {
+      if (!(MODES as readonly string[]).includes(key)) {
+        issues.push(
+          issue("mode-slots", entry.name, `${entry.name} 写了未知的 mode ${key}`, key as Mode),
+        );
+      }
+    }
+  }
+  return issues;
+}
+
+// —— 对比度 ——
+
+const FOREGROUND = /^fg(?:-|$)/;
+
+/** 承载面落成不透明色：token 面叠在 surface-canvas 上（面本身可能半透明）；合成面先叠 tint。 */
+function surfaceColor(surface: Surface, mode: Mode, table: ColorTokenTable): Rgba | undefined {
+  const base = tokenColor("surface-canvas", mode, table);
+  if (!base) return undefined;
+  if (typeof surface === "string") {
+    const fill = tokenColor(surface, mode, table);
+    return fill && composite(fill, base);
+  }
+  const over = tokenColor(surface.over, mode, table);
+  const tint = tokenColor(surface.tint, mode, table);
+  if (!over || !tint) return undefined;
+  return composite(withAlpha(tint, surface.alpha ?? 1), composite(over, base));
+}
+
+function surfaceNames(surface: Surface): string[] {
+  return typeof surface === "string" ? [surface] : [surface.tint, surface.over];
+}
+
+export function checkContrast(table: ColorTokenTable): TokenIssue[] {
+  const issues: TokenIssue[] = [];
+  for (const [name, token] of Object.entries(table)) {
+    const requirement = token.contrast;
+    if (!requirement) {
+      if (FOREGROUND.test(name)) {
+        issues.push(issue("contrast", name, `前景 token ${name} 没有声明承载面（contrast.on）`));
+      }
+      continue;
+    }
+    const unknown = requirement.on.flatMap(surfaceNames).filter((surface) => !(surface in table));
+    if (unknown.length > 0) {
+      issues.push(issue("contrast", name, `${name} 的承载面不是 token：${unknown.join("、")}`));
+      continue;
+    }
+    for (const mode of MODES) {
+      if (requirement.platform && requirement.platform !== platformOf(mode)) continue;
+      const foreground = tokenColor(name, mode, table);
+      if (!foreground) continue;
+      const waived = requirement.contrastWaiver?.modes?.includes(mode) ?? false;
+      const min =
+        waived && requirement.contrastWaiver
+          ? requirement.contrastWaiver.min
+          : (requirement.min ?? CONTRAST_MIN[requirement.role ?? "text"]);
+      for (const surface of requirement.on) {
+        const background = surfaceColor(surface, mode, table);
+        if (!background) continue;
+        const ratio = contrastRatio(composite(foreground, background), background);
+        if (ratio < min) {
+          issues.push(
+            issue(
+              "contrast",
+              name,
+              `${mode} ${name} on ${JSON.stringify(surface)}: ${ratio.toFixed(2)} < ${min}`,
+              mode,
+            ),
+          );
+        }
+      }
+    }
+  }
+  return issues;
+}
+
+// —— 画板引用 ——
+
+const LOCAL_DEF = /(?<![\w-])--([\w-]+)\s*:/g;
+
+/** 画板挂 `.sd-*` 取 web 档、挂 `.si-*` 取 ios 档；都没挂时按任一档存在判断。 */
+function boardPlatform(content: string): Platform | undefined {
+  if (/\bsd-(?:dark|light)\b/.test(content)) return "web";
+  if (/\bsi-(?:dark|light)\b/.test(content)) return "ios";
+  return undefined;
+}
+
+export interface BoardReferences {
+  /** 引用到的 token（含拼接前缀，如 `tile-`）。 */
+  readonly tokens: readonly string[];
+  /** 只在画板本地定义的变量（如 `fill-grabber`），不是 token。 */
+  readonly local: readonly string[];
+  /** 既不是 token 也没在画板定义的变量。 */
+  readonly missing: readonly string[];
+}
+
+export function classifyBoardReferences(
+  board: SourceFile,
+  entries: readonly TokenEntry[],
+): BoardReferences {
+  const names = new Set(entries.map((entry) => entry.name));
+  const defined = new Set([...board.content.matchAll(LOCAL_DEF)].map((match) => match[1] ?? ""));
+  const refs = [...new Set(varRefs(board.content))].sort();
+  const isToken = (ref: string) =>
+    ref.endsWith("-") ? [...names].some((name) => name.startsWith(ref)) : names.has(ref);
+  return {
+    tokens: refs.filter(isToken),
+    local: refs.filter((ref) => !isToken(ref) && defined.has(ref)),
+    missing: refs.filter((ref) => !isToken(ref) && !defined.has(ref)),
+  };
+}
+
+export function checkBoardReferences(
+  boards: readonly SourceFile[],
+  entries: readonly TokenEntry[],
+): TokenIssue[] {
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  const issues: TokenIssue[] = [];
+  for (const board of boards) {
+    const { tokens, missing } = classifyBoardReferences(board, entries);
+    for (const ref of missing) {
+      issues.push(
+        issue(
+          "board-reference",
+          ref,
+          `${board.path} 引用 var(--${ref})：不是 token，画板里也没有定义`,
+        ),
+      );
+    }
+    const platform = boardPlatform(board.content);
+    if (!platform) continue;
+    const defined = new Set([...board.content.matchAll(LOCAL_DEF)].map((match) => match[1] ?? ""));
+    for (const ref of tokens) {
+      const entry = byName.get(ref);
+      if (!entry || defined.has(ref)) continue;
+      for (const mode of MODES.filter((candidate) => platformOf(candidate) === platform)) {
+        const value = entry.values[mode];
+        if (isAbsent(value)) {
+          issues.push(
+            issue(
+              "board-reference",
+              ref,
+              `${board.path} 引用 var(--${ref})，但它在 ${mode} 档 absent（${value.absent}）`,
+              mode,
+            ),
+          );
+        }
+      }
+    }
+  }
+  return issues;
+}
+
+// —— 悬空 ——
+
+function camel(name: string): string {
+  return name.replace(/-([a-z0-9])/g, (_match, char: string) => char.toUpperCase());
+}
+
+function escape(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * 一个 token 在源码里的引用形态：CSS 变量 `--x` / `--color-x`、Tailwind 工具类 `<前缀>-x`、
+ * 字符串 `"x"`；阴影另有 `shadow-<档>`；mobile 另认 camelCase 键（`colors.fgMuted`、`.floating`、
+ * 解构 `{ floating }`）。
+ * 裸英文单词（`line`、`accent`）不算引用。
+ */
+function referencePatterns(entry: TokenEntry): { readonly any: RegExp; readonly mobile: RegExp } {
+  const short = entry.kind === "shadow" ? entry.name.slice("elevation-".length) : entry.name;
+  const name = escape(entry.name);
+  const forms = [
+    `(?<![\\w-])(?:--(?:color-)?|[a-z][\\w]*(?:-[\\w]+)*-)${name}(?![\\w-])`,
+    `["'\`]${name}["'\`]`,
+    ...(entry.kind === "shadow" ? [`(?<![\\w-])shadow-${escape(short)}(?![\\w-])`] : []),
+  ];
+  const key = camel(short);
+  const mobileForms = [
+    ...forms,
+    ...(key === short
+      ? [`\\.${escape(key)}\\b`, `(?<=[{,]\\s*)${escape(key)}(?=\\s*[,}])`]
+      : [`(?<![\\w$])\\.?${escape(key)}\\b`]),
+  ];
+  return { any: new RegExp(forms.join("|")), mobile: new RegExp(mobileForms.join("|")) };
+}
+
+export function checkDanglingTokens(
+  entries: readonly TokenEntry[],
+  sources: readonly SourceFile[],
+  retained: Readonly<Record<string, string>>,
+): TokenIssue[] {
+  const byValue = new Set(
+    entries.flatMap((entry) =>
+      Object.values(entry.values).flatMap((value) =>
+        typeof value === "string" ? varRefs(value) : [],
+      ),
+    ),
+  );
+  const issues: TokenIssue[] = [];
+  for (const entry of entries) {
+    const patterns = referencePatterns(entry);
+    const used =
+      byValue.has(entry.name) ||
+      sources.some((source) =>
+        (source.path.startsWith("apps/mobile/") ? patterns.mobile : patterns.any).test(
+          source.content,
+        ),
+      );
+    const reason = retained[entry.name];
+    if (!used && reason === undefined) {
+      issues.push(
+        issue(
+          "dangling",
+          entry.name,
+          `${entry.name} 没有被壳、组件库或画板引用：删掉，或在 RETAINED_TOKENS 写保留原因`,
+        ),
+      );
+    } else if (used && reason !== undefined) {
+      issues.push(
+        issue(
+          "dangling",
+          entry.name,
+          `${entry.name} 已有引用，删掉 RETAINED_TOKENS 里过期的保留原因`,
+        ),
+      );
+    }
+  }
+  const names = new Set(entries.map((entry) => entry.name));
+  for (const name of Object.keys(retained)) {
+    if (!names.has(name)) {
+      issues.push(issue("dangling", name, `RETAINED_TOKENS 写了不存在的 token ${name}`));
+    }
+  }
+  return issues;
+}

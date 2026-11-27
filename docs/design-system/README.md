@@ -13,6 +13,9 @@ SIGO-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和�
   - `src/css.ts`：web `theme.css` 生成器。`:root` 与局部 `.light` 是浅色基准，`.dark` 覆写深色；`.light` 供深色根下的局部浅色预览（外观页主题卡）。
   - `src/theme.css`：生成产物，已提交；不要手改。
   - `src/board.ts`：画板样式表生成器，Desk / Web 取 web 档、iOS 取 ios 档，变量名同 `theme.css`。
+  - `src/catalog.ts`：语义 token 总目录（语义色 + `elevation-*` 阴影）与 `RETAINED_TOKENS`（无引用但暂留的 token 及原因）。
+  - `src/checks.ts`：`tokens:check` 的四项检查：六档槽位齐全（缺的必须是 `absent(原因)`，`var()` 引用同档可解析）；`fg` / `fg-*` 必须声明承载面并逐 mode 过对比度；画板 `var(--x)` 必须是 token 或画板本地变量，挂 `.sd-*` / `.si-*` 的画板还要在 web / ios 档有值；壳、组件库、画板都没引用的 token 报错，除非写了保留原因。
+  - `src/reference.ts` → [`tokens.md`](./tokens.md)：给 agent 读的 token 参考，每个 token 一行（六档值、用途、何时不用）；`src/dtcg.ts` → [`tokens.dtcg.json`](./tokens.dtcg.json)：DTCG 2025.10 互通产物，`src/dtcg-validate.ts` 校验类型与别名。两者都是生成产物，不要手改。
 - `apps/web/src/ui`：web 组件库，基于 React + Radix + Tailwind v4。
   - 根目录 `*.tsx`：单文件原语（button、dialog、sidebar 等）；多文件组件用同名目录并在 `index.ts` 汇总（当前为 `date-picker/`）。
   - `patterns/`：组合件（DataTable、Panel、EmptyState 等）。
@@ -44,8 +47,8 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 ## 改 token
 
 1. 改 `packages/design-tokens/src`。
-2. 运行 `pnpm tokens:generate` 重新生成 `theme.css`、mobile 主题产物和画板样式表 `docs/design/sigo-desk.css` / `sigo-ios.css`（`src/board.ts`）；画板样式表变了要在画布重新上传并替换各画板的 `/_blob/` 地址。
-3. 运行 `pnpm tokens:check` 与 `pnpm vitest run packages/design-tokens`。
+2. 运行 `pnpm tokens:generate` 重新生成 `theme.css`、mobile 主题产物、画板样式表 `docs/design/sigo-desk.css` / `sigo-ios.css`（`src/board.ts`）、`tokens.md` 与 `tokens.dtcg.json`；画板样式表变了要在画布重新上传并替换各画板的 `/_blob/` 地址。
+3. 运行 `pnpm tokens:check`（生成物同步 + 四项检查）与 `pnpm vitest run packages/design-tokens`。新增 token 没人引用时 `tokens:check` 会报悬空：先接入壳或画板，确需预留就在 `RETAINED_TOKENS` 写原因。
 
 ## 新增 web 组件
 
