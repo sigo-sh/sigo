@@ -22,6 +22,19 @@ async function openComputer(linked: LinkedEnvironment, page: Page, href = linked
 
 test.setTimeout(120_000);
 
+/** 地址的 path 与 search（按参数比较，不受编码写法影响）。 */
+function placeOf(href: string) {
+  const url = new URL(href);
+  return { pathname: url.pathname, search: Object.fromEntries(url.searchParams) };
+}
+
+/** 登录页地址里 `redirect` 指向的应用内地址。 */
+function redirectOf(loginHref: string, origin: string) {
+  const redirect = new URL(loginHref).searchParams.get("redirect");
+  expect(redirect).toBeTruthy();
+  return placeOf(new URL(redirect ?? "", origin).href);
+}
+
 test("撤销设备关闭已打开的终端流，其他设备和 core 继续工作", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/hb-rv-");
   const other = await browser.newContext();
@@ -163,6 +176,8 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
       await anonymous.goto(pathB.href);
       await expect(anonymous.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
       expect(new URL(anonymous.url()).pathname).toBe("/login");
+      // 登录页带着原地址（path 加 search），登录后回到这个终端。
+      expect(redirectOf(anonymous.url(), origin)).toEqual(placeOf(pathB.href));
       await expect(anonymous.locator("canvas")).toHaveCount(0);
       expect((await environmentRequest(target, "/api/observe", {}, null)).status).toBe(401);
     } finally {

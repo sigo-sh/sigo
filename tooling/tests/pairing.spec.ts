@@ -154,6 +154,15 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     const anonymous = await other.newPage();
     await anonymous.goto(linked.remoteHref);
     await expect(anonymous.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    // 登录页带着原地址（path 加 search），登录后回到这台电脑的工作台。
+    const login = new URL(anonymous.url());
+    expect(login.pathname).toBe("/login");
+    const back = new URL(login.searchParams.get("redirect") ?? "", login.origin);
+    const opened = new URL(linked.remoteHref);
+    expect({ pathname: back.pathname, search: Object.fromEntries(back.searchParams) }).toEqual({
+      pathname: opened.pathname,
+      search: Object.fromEntries(opened.searchParams),
+    });
     await expect(anonymous.getByRole("link", { name: terminal.name, exact: true })).toHaveCount(0);
 
     // 退出后会话失效；重新连接凭设备钥直接接入，不再申请 grant。
