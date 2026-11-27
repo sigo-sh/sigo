@@ -159,7 +159,7 @@ export function TakeoverBanner({
       <Smartphone aria-hidden="true" className="size-4 flex-none text-accent" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="font-medium">{otherInputNoticeLabel(name)}</span>
-        <span className="text-text-2 text-label">
+        <span className="text-label text-fg-muted">
           {undelivered && (
             <>
               你最后按的 <kbd className="font-mono">{undelivered}</kbd> 没有送达。

@@ -90,7 +90,7 @@ const Toaster = ({ containerAriaLabel = "Notifications", ...props }: ToasterProp
             "--error-text": "var(--color-danger)",
             "--error-border": "var(--color-line)",
             "--warning-bg": "var(--color-surface-card)",
-            "--warning-text": "var(--color-warning)",
+            "--warning-text": "var(--color-status-attention)",
             "--warning-border": "var(--color-line)",
             "--info-bg": "var(--color-surface-card)",
             "--info-text": "var(--color-fg)",

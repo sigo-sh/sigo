@@ -1,6 +1,6 @@
 /**
  * 语义 token 总目录：语义色（`COLOR_TOKENS`）与阴影（`ELEVATION`，CSS 名 `elevation-<name>`）。
- * `tokens:check` 的四项检查、token 参考 Markdown 与 DTCG JSON 都从这里枚举。
+ * `tokens:check` 的各项检查、token 参考 Markdown 与 DTCG JSON 都从这里枚举。
  */
 import type { ModeValues } from "./modes.ts";
 import { ELEVATION, ELEVATION_USAGE } from "./rules.ts";

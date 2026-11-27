@@ -10,6 +10,7 @@ import {
   checkContrast,
   checkDanglingTokens,
   checkModeSlots,
+  checkShellReferences,
   classifyBoardReferences,
   type SourceFile,
   type TokenIssue,
@@ -22,8 +23,9 @@ import { COLOR_TOKENS } from "../src/semantic.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const repo = dirname(dirname(root));
+const webThemeCss = renderWebThemeCss();
 const targets = [
-  { path: "packages/design-tokens/src/theme.css", content: renderWebThemeCss() },
+  { path: "packages/design-tokens/src/theme.css", content: webThemeCss },
   ...renderMobileThemeArtifacts(),
   ...renderBoardStylesheets(),
   { path: "docs/design-system/tokens.md", content: renderTokenReference() },
@@ -53,6 +55,10 @@ function runChecks(): TokenIssue[] {
     "apps/mobile/tailwind.config.js",
     "docs/design/*.dc.html",
   ]).filter((file) => !GENERATED_OR_TEST.test(file.path));
+  // 壳引用检查连 Gallery 一起扫：Gallery 的类名同样会被 Tailwind 静默丢弃。
+  const webShell = trackedFiles(["apps/web/src", "apps/web/index.html", "apps/desktop/src"]).filter(
+    (file) => !/\.generated\.|\.test\./.test(file.path),
+  );
   const local = new Set(boards.flatMap((board) => classifyBoardReferences(board, entries).local));
   console.log(
     `画板 ${boards.length} 张；画板本地变量（非 token）：${[...local].sort().join("、") || "无"}`,
@@ -62,6 +68,7 @@ function runChecks(): TokenIssue[] {
     ...checkContrast(COLOR_TOKENS),
     ...checkBoardReferences(boards, entries),
     ...checkDanglingTokens(entries, sources, RETAINED_TOKENS),
+    ...checkShellReferences(webShell, webThemeCss),
   ];
 }
 
@@ -91,7 +98,7 @@ if (process.argv.includes("--check")) {
     );
   }
   if (stale.length > 0 || issues.length > 0) process.exit(1);
-  console.log("生成物与 token 源同步；槽位、对比度、画板引用、悬空检查通过。");
+  console.log("生成物与 token 源同步；槽位、对比度、画板引用、悬空、壳引用检查通过。");
 } else {
   for (const target of targets) {
     const path = join(repo, target.path);

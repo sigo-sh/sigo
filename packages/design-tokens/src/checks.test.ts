@@ -8,6 +8,7 @@ import {
   checkContrast,
   checkDanglingTokens,
   checkModeSlots,
+  checkShellReferences,
   classifyBoardReferences,
   type TokenIssue,
 } from "./checks.ts";
@@ -57,11 +58,14 @@ test("槽位：absent 不写原因、空字面量、多出的 mode 都报", () =
     "android-light": "",
     "desktop-dark": "#000000",
   } as unknown as ModeValues;
-  assert.deepEqual(summary(checkModeSlots([entry("fill-x", values)])), [
+  const issues = checkModeSlots([entry("fill-x", values)]);
+  // 未知 mode 不是六档之一，不写进 issue.mode，只在消息里点名。
+  assert.deepEqual(summary(issues), [
     "mode-slots fill-x web-dark",
     "mode-slots fill-x android-light",
-    "mode-slots fill-x desktop-dark",
+    "mode-slots fill-x *",
   ]);
+  assert.match(issues[2]?.message ?? "", /未知的 mode desktop-dark/);
 });
 
 test("槽位：引用未知 token 或该档 absent 的 token 都算缺槽", () => {
@@ -207,4 +211,47 @@ test("悬空：英文单词不算引用，带保留原因的放行，原因过�
     { "fill-kept": "Gallery 预留", fg: "过期原因", "fill-gone": "已删 token" },
   );
   assert.deepEqual(summary(issues), ["dangling line *", "dangling fg *", "dangling fill-gone *"]);
+});
+
+// —— 壳引用 ——
+
+const THEME = `:root { --fg: #000; --fg-muted: #111; --elevation-lift: none; --duration-fast: 1ms; }
+@theme inline { --color-fg: var(--fg); --color-fg-muted: var(--fg-muted); --color-tile-1: var(--tile-1); --shadow-lift: var(--elevation-lift); }
+@theme { --text-body: 1rem; --text-label: 1rem; --text-body--line-height: 1rem; --spacing-row: 36px; }`;
+
+test("壳引用：Tailwind 颜色类指向不存在的 token 时报出类名和文件", () => {
+  const issues = checkShellReferences(
+    [{ path: "apps/web/src/a.tsx", content: '<span className="text-text-2 text-label" />' }],
+    THEME,
+  );
+  assert.deepEqual(summary(issues), ["shell-reference text-text-2 *"]);
+  assert.match(issues[0]?.message ?? "", /apps\/web\/src\/a\.tsx.*text-text-2/);
+});
+
+test("壳引用：var(--x) 指向不存在的 token 时报错，非 token 命名空间和本地定义放行", () => {
+  const issues = checkShellReferences(
+    [
+      {
+        path: "apps/web/src/a.css",
+        content:
+          ".x { color: var(--fg-mutd); width: var(--radix-popover-width); --pane-gap: 1px; margin: var(--pane-gap); }",
+      },
+      {
+        path: "apps/web/src/b.tsx",
+        content: 'style={{ "--fill-local": 1, color: "var(--fill-local)" }}',
+      },
+    ],
+    THEME,
+  );
+  assert.deepEqual(summary(issues), ["shell-reference --fg-mutd *"]);
+});
+
+test("壳引用：token 类、字号、阴影、非颜色工具类、拼接前缀与 CSS 属性都不报", () => {
+  const content = [
+    'className="text-fg hover:bg-fg-muted/50 text-body border-t-0 shadow-lift shadow-none',
+    "text-center border-transparent bg-black ring-inset outline-offset-2 divide-y text-balance",
+    `bg-tile-\${n} !text-fg"`,
+    "style: border-bottom: 1px; text-align: left; text-underline-offset: 1px; calc(var(--spacing)*4) var(--duration-fast) var(--color-fg) var(--spacing-row)",
+  ].join(" ");
+  assert.deepEqual(checkShellReferences([{ path: "apps/web/src/c.tsx", content }], THEME), []);
 });

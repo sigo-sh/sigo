@@ -21,6 +21,10 @@ export const MODES = [
 ] as const;
 export type Mode = (typeof MODES)[number];
 
+export function isMode(value: string): value is Mode {
+  return (MODES as readonly string[]).includes(value);
+}
+
 export function modeOf(platform: Platform, scheme: Scheme): Mode {
   return `${platform}-${scheme}`;
 }

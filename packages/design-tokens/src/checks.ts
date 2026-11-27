@@ -1,19 +1,25 @@
 /**
- * `tokens:check` 的四项检查，全部是纯函数：输入 token 目录与文件内容，输出问题清单。
+ * `tokens:check` 的各项检查，全部是纯函数：输入 token 目录与文件内容，输出问题清单。
  * I/O（列文件、读画板）在 `scripts/generate.ts`；单测用构造的坏输入驱动。
  *
  * - 槽位：每个 token 六档齐全，缺的必须是带原因的 `absent`；`var(--x)` 引用在同档可解析。
  * - 对比度：`fg` / `fg-*` 必须声明承载面；声明了的逐 mode × 承载面过阈值。
  * - 画板引用：画板里的每个 `var(--x)` 是 token、画板本地变量或 token 名拼接前缀。
  * - 悬空：壳、组件库、画板都没引用的 token 报错，除非 `RETAINED_TOKENS` 写了保留原因。
+ * - 壳引用：web 壳里的 Tailwind 颜色类与 `var(--x)` 指向 theme.css 里真实存在的 token。
  */
 import type { TokenEntry } from "./catalog.ts";
 import { composite, contrastRatio, type Rgba, withAlpha } from "./color.ts";
 import { CONTRAST_MIN, type Surface } from "./contrast.ts";
-import { isAbsent, MODES, type Mode, type Platform, platformOf } from "./modes.ts";
+import { isAbsent, isMode, MODES, type Mode, type Platform, platformOf } from "./modes.ts";
 import { type ColorTokenTable, tokenColor } from "./resolve.ts";
 
-export type TokenCheck = "mode-slots" | "contrast" | "board-reference" | "dangling";
+export type TokenCheck =
+  | "mode-slots"
+  | "contrast"
+  | "board-reference"
+  | "dangling"
+  | "shell-reference";
 
 export interface TokenIssue {
   readonly check: TokenCheck;
@@ -72,10 +78,8 @@ export function checkModeSlots(entries: readonly TokenEntry[]): TokenIssue[] {
       }
     }
     for (const key of Object.keys(values)) {
-      if (!(MODES as readonly string[]).includes(key)) {
-        issues.push(
-          issue("mode-slots", entry.name, `${entry.name} 写了未知的 mode ${key}`, key as Mode),
-        );
+      if (!isMode(key)) {
+        issues.push(issue("mode-slots", entry.name, `${entry.name} 写了未知的 mode ${key}`));
       }
     }
   }
@@ -304,6 +308,107 @@ export function checkDanglingTokens(
   for (const name of Object.keys(retained)) {
     if (!names.has(name)) {
       issues.push(issue("dangling", name, `RETAINED_TOKENS 写了不存在的 token ${name}`));
+    }
+  }
+  return issues;
+}
+
+// —— 壳引用 ——
+
+/** 带颜色取值的 Tailwind 工具类前缀；`border-t` 这类方向变体一并认。 */
+const COLOR_UTILITY = String.raw`text|bg|border(?:-[xytblrse])?|ring(?:-offset)?|outline|fill|stroke|divide|placeholder|decoration|caret|from|via|to|shadow`;
+
+const UTILITY_CLASS = new RegExp(
+  String.raw`(?<![\w$.\-/])(${COLOR_UTILITY})-([a-z0-9][a-z0-9-]*)(?![\w-])(?!\s*[:(])`,
+  "g",
+);
+
+/** 颜色工具类前缀后的非颜色取值：宽度、字号、对齐、线型、方向、关键字色等。 */
+const NON_COLOR = new RegExp(
+  "^(?:" +
+    [
+      String.raw`\d.*`,
+      "px|xs|sm|md|lg|\\d?xl|none|inner|auto|full",
+      "black|white|transparent|current|inherit",
+      "left|center|right|justify|start|end|top|bottom",
+      "wrap|nowrap|balance|pretty|ellipsis|clip",
+      "solid|dashed|dotted|double|hidden|wavy|collapse|separate|inset|reverse",
+      "offset(?:-.+)?|[xytblrse]",
+      "cover|contain|fixed|local|scroll|no-repeat|repeat(?:-.+)?|(?:clip|origin|blend)-.+",
+      "(?:linear|radial|conic|gradient)(?:-.+)?",
+      "from-font",
+    ].join("|") +
+    ")$",
+);
+
+/** 壳里写定义的 CSS 变量：CSS 声明 `--x:` 与 style 对象键 `"--x":`。 */
+const VAR_DEFINITION = /(?<![\w-])--([\w-]+)["'`]?\s*:/g;
+const CSS_CLASS = /(?<![\w-])\.([a-z][\w-]*)/g;
+
+/** Tailwind 自带、theme.css 不重复声明的主题变量。 */
+const TAILWIND_BUILTIN_VARS = new Set(["spacing"]);
+
+/** 归 design-tokens 管的变量命名空间：token 族与 theme.css 的 Tailwind 主题变量。 */
+const TOKEN_NAMESPACE =
+  /^(?:fg|surface|line|fill|status|accent|danger|tile|elevation|color|radius|shadow|ease|spacing|text|font|duration|z)(?:-|$)/;
+
+/**
+ * web 壳（含组件库与 Gallery）里的 Tailwind 颜色类和 `var(--x)` 必须指向 theme.css 里存在的变量。
+ * Tailwind 对不认识的类静默不产出样式，改名漏网（`text-text-2`）只能靠这里发现。
+ * 非 token 命名空间的变量（`--radix-*`）和壳自己定义的变量、CSS 类不管。
+ */
+export function checkShellReferences(
+  sources: readonly SourceFile[],
+  themeCss: string,
+): TokenIssue[] {
+  const themeVars = new Set([
+    ...TAILWIND_BUILTIN_VARS,
+    ...[...themeCss.matchAll(VAR_DEFINITION)].map((match) => match[1] ?? ""),
+  ]);
+  const local = new Set(
+    sources.flatMap((source) =>
+      [...source.content.matchAll(VAR_DEFINITION)].map((match) => match[1] ?? ""),
+    ),
+  );
+  const cssClasses = new Set(
+    sources
+      .filter((source) => source.path.endsWith(".css"))
+      .flatMap((source) => [...source.content.matchAll(CSS_CLASS)].map((match) => match[1] ?? "")),
+  );
+  const colors = [...themeVars].flatMap((name) =>
+    name.startsWith("color-") ? [name.slice("color-".length)] : [],
+  );
+  const isColor = (suffix: string) =>
+    suffix.endsWith("-")
+      ? colors.some((color) => color.startsWith(suffix))
+      : colors.includes(suffix);
+  const validClass = (utility: string, suffix: string) =>
+    isColor(suffix) ||
+    NON_COLOR.test(suffix) ||
+    (utility === "text" && themeVars.has(`text-${suffix}`)) ||
+    (utility === "shadow" && themeVars.has(`shadow-${suffix}`)) ||
+    // `fill-hover` 这类 token 名本身以工具类前缀开头，作为字符串出现时不是类。
+    colors.includes(`${utility}-${suffix}`) ||
+    cssClasses.has(`${utility}-${suffix}`);
+
+  const issues: TokenIssue[] = [];
+  for (const source of sources) {
+    const seen = new Set<string>();
+    const report = (token: string, message: string) => {
+      if (seen.has(token)) return;
+      seen.add(token);
+      issues.push(issue("shell-reference", token, `${source.path} ${message}`));
+    };
+    for (const match of source.content.matchAll(UTILITY_CLASS)) {
+      const [name, utility = "", suffix = ""] = match;
+      if (!validClass(utility, suffix)) {
+        report(name, `写了 ${name}：theme.css 里没有 --color-${suffix}，改用现有 token 类`);
+      }
+    }
+    for (const ref of varRefs(source.content)) {
+      if (TOKEN_NAMESPACE.test(ref) && !themeVars.has(ref) && !local.has(ref)) {
+        report(`--${ref}`, `引用 var(--${ref})：theme.css 里没有这个变量`);
+      }
     }
   }
   return issues;
