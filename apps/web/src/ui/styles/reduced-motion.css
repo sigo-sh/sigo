@@ -1,0 +1,19 @@
+/*
+ * 系统「减少动态效果」下的 CSS 动画降级（ADR-0010）。motion 组件由 MotionProvider 的
+ * `reducedMotion="user"` 处理，这里只管 Tailwind transition 与 tw-animate-css。
+ *
+ * - 过渡和进出场压到近乎 0：仍会触发 transitionend / animationend，Radix 浮层照常卸载。
+ *   不用 `animation: none`，免得依赖动画结束事件的组件拿不到事件。
+ * - 循环动画只跑一轮后停在终态：骨架、光标呼吸变成静态。
+ * - `animate-spin` 豁免：spinner 表达「正在进行」，属于 WCAG 2.3.3 允许的必要动画。
+ */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

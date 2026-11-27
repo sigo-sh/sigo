@@ -33,6 +33,7 @@ import {
   CardTitle,
   Skeleton,
 } from "./ui/index.ts";
+import { MotionProvider } from "./ui/motion/index.ts";
 import { useDesktopEnvironments, useOnboarding } from "./use-desktop.ts";
 import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
@@ -417,18 +418,20 @@ if (missingService && officialService) window.location.replace(serviceHome(offic
 
 createRoot(root).render(
   <QueryClientProvider client={new QueryClient()}>
-    {desktopSettings ? (
-      <SettingsShell page={desktopSettings} platform="desktop" />
-    ) : webSettings && remoteEnvironment ? (
-      <SettingsShell page={webSettings} platform="web" service={remoteEnvironment.service} />
-    ) : desktopWorkbench ? (
-      <DesktopEntry />
-    ) : remoteEnvironment ? (
-      <App />
-    ) : launch && serviceOrigin ? (
-      <AccountApp service={serviceOrigin} launch={launch} />
-    ) : officialService ? null : (
-      <MissingService />
-    )}
+    <MotionProvider>
+      {desktopSettings ? (
+        <SettingsShell page={desktopSettings} platform="desktop" />
+      ) : webSettings && remoteEnvironment ? (
+        <SettingsShell page={webSettings} platform="web" service={remoteEnvironment.service} />
+      ) : desktopWorkbench ? (
+        <DesktopEntry />
+      ) : remoteEnvironment ? (
+        <App />
+      ) : launch && serviceOrigin ? (
+        <AccountApp service={serviceOrigin} launch={launch} />
+      ) : officialService ? null : (
+        <MissingService />
+      )}
+    </MotionProvider>
   </QueryClientProvider>,
 );

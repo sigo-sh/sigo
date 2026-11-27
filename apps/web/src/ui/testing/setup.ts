@@ -8,6 +8,10 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 
+import { skipAnimationsInTests } from "../motion/testing.ts";
+
+skipAnimationsInTests();
+
 afterEach(() => {
   cleanup();
 });

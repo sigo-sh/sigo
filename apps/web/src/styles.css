@@ -4,6 +4,7 @@
 @import "@sigo/design-tokens/theme.css";
 @import "tw-animate-css";
 @import "./ui/styles/base.css";
+@import "./ui/styles/reduced-motion.css";
 
 :root {
   font:
