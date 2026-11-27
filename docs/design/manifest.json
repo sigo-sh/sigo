@@ -1,0 +1,987 @@
+{
+  "$comment": "设计 manifest：画板 × 状态 × 平台 → 落点、实现状态与偏差。schema 与检查见 tooling/design，改完运行 pnpm design:generate。",
+  "entries": [
+    {
+      "board": "Foundations",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "Foundations",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "Foundations",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "Foundations",
+      "state": {},
+      "platform": "android",
+      "target": {
+        "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "ChatThread",
+      "state": {
+        "requestMode": "keys|options"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "ChatThread",
+      "state": {
+        "requestMode": "keys|options"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskShell",
+      "state": {
+        "focus": "claude|zsh|dev",
+        "claudeView": "terminal",
+        "requestMode": "keys|options",
+        "platform": "desktop"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "DeskShell",
+      "state": {
+        "claudeView": "chat",
+        "platform": "desktop"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskShell",
+      "state": {
+        "focus": "claude|zsh|dev",
+        "claudeView": "terminal",
+        "requestMode": "keys|options",
+        "platform": "web"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "DeskShell",
+      "state": {
+        "claudeView": "chat",
+        "platform": "web"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "PaneCard",
+      "state": {
+        "status": "attention|active|idle|exited",
+        "focused": "true|false",
+        "view": "terminal",
+        "chatAvailable": "false"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/ui/pane-frame.tsx#PaneFrame"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "PaneCard",
+      "state": {
+        "view": "chat",
+        "chatAvailable": "true",
+        "requestMode": "keys|options"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "PaneCard",
+      "state": {
+        "status": "attention|active|idle|exited",
+        "focused": "true|false",
+        "view": "terminal",
+        "chatAvailable": "false"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/ui/pane-frame.tsx#PaneFrame"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "PaneCard",
+      "state": {
+        "view": "chat",
+        "chatAvailable": "true",
+        "requestMode": "keys|options"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "RequestCard",
+      "state": {
+        "platform": "desk",
+        "requestMode": "keys|options"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "RequestCard",
+      "state": {
+        "platform": "ios",
+        "requestMode": "keys|options"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskSettingsNav",
+      "state": {
+        "section": "general|appearance|devices",
+        "platform": "desktop"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/desktop-settings.tsx#SettingsShell"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskSettingsNav",
+      "state": {
+        "section": "appearance|devices",
+        "platform": "web"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/desktop-settings.tsx#SettingsShell"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "MainCards",
+      "state": {
+        "focus": "claude|zsh|dev",
+        "claudeView": "terminal",
+        "requestMode": "keys|options"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "MainCards",
+      "state": {
+        "focus": "claude|zsh|dev",
+        "claudeView": "terminal",
+        "requestMode": "keys|options"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "MainCards",
+      "state": {
+        "claudeView": "chat"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainCards",
+      "state": {
+        "claudeView": "chat"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainCardsLight",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "MainCardsLight",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "MainChat",
+      "state": {
+        "requestMode": "keys|options"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainChat",
+      "state": {
+        "requestMode": "keys|options"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "WebPair",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/account-pages.tsx#AccountApp"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "WebEnvironments",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/environments-page.tsx#EnvironmentsPage"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskCoreMissing",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/desktop-welcome.tsx#DesktopWelcome"
+      },
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "首次启动页只在第一次打开时出现，走完后（「暂不登录」或登录后「进入工作台」）不再出现",
+          "why": "之后改 core 去设置页「通用」",
+          "ticket": "SIGO-108"
+        },
+        {
+          "what": "没找到 core 时第 1 步写「还没找到本机 herdr-core」和「重新查找」，可以先进工作台",
+          "why": "不让缺 core 挡住账号与设置入口",
+          "ticket": "SIGO-108"
+        },
+        {
+          "what": "登录按钮沿用设置页的横排样式，不是画板的整宽竖排；页脚「服务器 · 官方」只在登录后显示，没有「更改」",
+          "why": "桌面的账号服务由 SIGO_SERVICE_ORIGIN 决定，界面不能切换",
+          "ticket": "SIGO-108"
+        }
+      ]
+    },
+    {
+      "board": "DeskAddPhone",
+      "state": {
+        "state": "waiting|connected"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/desktop-add-phone.tsx#AddPhoneDialog"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskDevices",
+      "state": {
+        "platform": "desktop",
+        "requireApproval": "true"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/desktop-devices.tsx#DesktopDevices"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskDevices",
+      "state": {
+        "platform": "desktop",
+        "requireApproval": "false"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/desktop-devices.tsx#DesktopDevices"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskDevices",
+      "state": {
+        "platform": "web",
+        "requireApproval": "true"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/desktop-devices.tsx#DesktopDevices"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskDevices",
+      "state": {
+        "platform": "web",
+        "requireApproval": "false"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/desktop-devices.tsx#DesktopDevices"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskPalette",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/command-palette.tsx#CommandPalette"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskPalette",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/command-palette.tsx#CommandPalette"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskNewTerminal",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/new-terminal.tsx#NewTerminalDialog"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskNewTerminal",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/new-terminal.tsx#NewTerminalDialog"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "DeskAppearance",
+      "state": {
+        "platform": "desktop"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/desktop-appearance.tsx#DesktopAppearance"
+      },
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "字号范围 10–20px（画板上限 18），默认 13px；本机未持有输入时只缩放本地画面，不改电脑上的 PTY 尺寸",
+          "why": "本机持有输入时才按新字宽重算行列并发尺寸，避免旁观的设备改动别人的排版",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "字体是否安装靠量字宽判断（该字体加三种通用回退分别量，和纯回退比），没装的选项置灰并写「未安装」",
+          "why": "document.fonts.check 对没有 @font-face 的本机字体名总是返回 true",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "纸张配色的底用终端浅色底 #FCFCFD（画板卡片 #FBFBFC），配色卡预览字号用 caption 字阶（画板 10px）",
+          "why": "沿用三端已有的终端浅色底，让「跟随主题」和 terminal-* token 同值；Web 壳不写 px 值",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "默认配色是「跟随主题」（画板示例选中的是 Sigo）",
+          "why": "保持此前终端随主题变化的行为",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "本机持有输入时改配色不重建终端，输入权转到别处或重新打开时换色；字体、字号即时生效",
+          "why": "重建终端会丢输入权",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "桌面从侧栏底栏齿轮进入，有「通用」「外观」「账号与设备」；Web 复用同一设置壳，只显示「外观」和「账号与设备」，只靠齿轮入口",
+          "why": "core 选择只属于桌面；⌘, 由浏览器保留",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "布局窗格的「Font size」下拉可单独设字号（10–20），默认「跟随外观」",
+          "why": "画板没有画单窗格字号，外观页的终端字号作为默认值",
+          "ticket": "SIGO-94"
+        }
+      ]
+    },
+    {
+      "board": "DeskAppearance",
+      "state": {
+        "platform": "web"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/desktop-appearance.tsx#DesktopAppearance"
+      },
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "字号范围 10–20px（画板上限 18），默认 13px；本机未持有输入时只缩放本地画面，不改电脑上的 PTY 尺寸",
+          "why": "本机持有输入时才按新字宽重算行列并发尺寸，避免旁观的设备改动别人的排版",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "字体是否安装靠量字宽判断（该字体加三种通用回退分别量，和纯回退比），没装的选项置灰并写「未安装」",
+          "why": "document.fonts.check 对没有 @font-face 的本机字体名总是返回 true",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "纸张配色的底用终端浅色底 #FCFCFD（画板卡片 #FBFBFC），配色卡预览字号用 caption 字阶（画板 10px）",
+          "why": "沿用三端已有的终端浅色底，让「跟随主题」和 terminal-* token 同值；Web 壳不写 px 值",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "默认配色是「跟随主题」（画板示例选中的是 Sigo）",
+          "why": "保持此前终端随主题变化的行为",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "本机持有输入时改配色不重建终端，输入权转到别处或重新打开时换色；字体、字号即时生效",
+          "why": "重建终端会丢输入权",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "桌面从侧栏底栏齿轮进入，有「通用」「外观」「账号与设备」；Web 复用同一设置壳，只显示「外观」和「账号与设备」，只靠齿轮入口",
+          "why": "core 选择只属于桌面；⌘, 由浏览器保留",
+          "ticket": "SIGO-94"
+        },
+        {
+          "what": "布局窗格的「Font size」下拉可单独设字号（10–20），默认「跟随外观」",
+          "why": "画板没有画单窗格字号，外观页的终端字号作为默认值",
+          "ticket": "SIGO-94"
+        }
+      ]
+    },
+    {
+      "board": "DeskStatePanes",
+      "state": {
+        "platform": "desktop"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/pane-chrome.tsx#PaneExitBar"
+      },
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "实现仍是平铺窗格；画板已改成窗格卡片（DeskShell → PaneCard），提示条、退出条、失联条用中性 seg-bg 底，按对方尺寸时本机两侧用 hover 斜纹留边",
+          "why": "画板 2026-11-27 卡片化晚于实现；靛蓝只留给交互控件，琥珀只表示等你处理，出错只在状态图标和终端输出里用 destructive",
+          "ticket": "SIGO-110"
+        },
+        {
+          "what": "没有接管按钮、只读标签、⌘⇧T、「接回来」和「接管前确认」；标题栏在别的设备刚输入过的 10 秒内用次要色写「<设备名> 刚输入过」",
+          "why": "隐式接管：输入即接管",
+          "ticket": "SIGO-116"
+        },
+        {
+          "what": "提示条只在本窗格持有输入时被别的设备输入后出现，第二行固定写「画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。」，有没送达的可见短输入时前面加「你最后按的 y 没有送达。」；本机再输入或停留 10 秒后收起",
+          "why": "不判断对方是不是手机，只描述尺寸变化和丢失的输入",
+          "ticket": "SIGO-116"
+        },
+        {
+          "what": "进程已退出：标题栏状态图标换成红色叉，不显示控制提示；底部写「进程已退出 · 代码 N · N 分钟前」（被信号结束时不写代码），给「重新运行」和「关闭窗格」；打开时就已退出的终端只显示一行说明和退出条",
+          "why": "重新运行沿用原命令、目录、名字和标签起新终端并替换布局里的旧终端；看着退出时保留最后一帧，事先退出的没有画面可留",
+          "ticket": "SIGO-110"
+        }
+      ]
+    },
+    {
+      "board": "DeskStatePanes",
+      "state": {
+        "platform": "web"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/pane-chrome.tsx#PaneLostBar"
+      },
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "实现仍是平铺窗格；画板已改成窗格卡片（DeskShell → PaneCard），提示条、退出条、失联条用中性 seg-bg 底，按对方尺寸时本机两侧用 hover 斜纹留边",
+          "why": "画板 2026-11-27 卡片化晚于实现；靛蓝只留给交互控件，琥珀只表示等你处理，出错只在状态图标和终端输出里用 destructive",
+          "ticket": "SIGO-110"
+        },
+        {
+          "what": "没有接管按钮、只读标签、⌘⇧T、「接回来」和「接管前确认」；标题栏在别的设备刚输入过的 10 秒内用次要色写「<设备名> 刚输入过」",
+          "why": "隐式接管：输入即接管",
+          "ticket": "SIGO-116"
+        },
+        {
+          "what": "提示条只在本窗格持有输入时被别的设备输入后出现，第二行固定写「画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。」，有没送达的可见短输入时前面加「你最后按的 y 没有送达。」；本机再输入或停留 10 秒后收起",
+          "why": "不判断对方是不是手机，只描述尺寸变化和丢失的输入",
+          "ticket": "SIGO-116"
+        },
+        {
+          "what": "进程已退出：标题栏状态图标换成红色叉，不显示控制提示；底部写「进程已退出 · 代码 N · N 分钟前」（被信号结束时不写代码），给「重新运行」和「关闭窗格」；打开时就已退出的终端只显示一行说明和退出条",
+          "why": "重新运行沿用原命令、目录、名字和标签起新终端并替换布局里的旧终端；看着退出时保留最后一帧，事先退出的没有画面可留",
+          "ticket": "SIGO-110"
+        },
+        {
+          "what": "电脑失联只在 Web 出现：画面调暗去色（40%）、不接受指针，底部写「<电脑名> 失联 N 分钟 · 这是失联前的画面，agent 照常在跑」和「重试」；单个终端页同样适用",
+          "why": "桌面只连本机 core，断开走 DeskStateCoreLost 横幅；画板 platform=desktop 时失联卡片照常在线、侧栏没有失联电脑",
+          "ticket": "SIGO-110"
+        }
+      ]
+    },
+    {
+      "board": "DeskStatePanes",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput"
+      },
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "手机顶部只在别的设备刚输入过的 10 秒内显示「<设备名> 刚输入过 · 按对方尺寸」，不常驻；被别的设备输入后的提示条 10 秒或本机再发送后收起，草稿始终留在输入框",
+          "why": "隐式接管：手机与桌面同一套提示规则",
+          "ticket": "SIGO-116"
+        }
+      ]
+    },
+    {
+      "board": "DeskStateCoreLost",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/desktop-core-lost.tsx#DesktopCoreLost"
+      },
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "横幅压在窗格区顶部，下面的标签栏和窗格调暗去色（45%）、不接受指针；侧栏和底栏不调暗（画板侧栏 50% 并写「重连中」）",
+          "why": "保留账号与设置入口",
+          "ticket": "SIGO-108"
+        },
+        {
+          "what": "倒计时单独一行：「已重试 N 次，下次 N 秒后」，第一次重试前写「N 秒后重连」，正在重读时写「正在重连…」",
+          "why": "指数退避 1 → 2 → 4 → 8 → 16 → 30 秒封顶，让用户知道什么时候再试",
+          "ticket": "SIGO-108"
+        },
+        {
+          "what": "来源是本机扫描且 socket 文件已不在时，写「本机没有找到 herdr-core」和启动命令，不写 socket 路径",
+          "why": "这种情况是 core 正常停止，给出能做的下一步",
+          "ticket": "SIGO-108"
+        },
+        {
+          "what": "「查看连接日志」打开应用内对话框，列出这次启动以来连上、连不上和改选 core 的记录",
+          "why": "只在内存里，不落盘",
+          "ticket": "SIGO-108"
+        }
+      ]
+    },
+    {
+      "board": "IOSInbox",
+      "state": {
+        "handoff": "true|false"
+      },
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSQuickReply",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/inbox/quick-reply.tsx#QuickReply"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSLockScreen",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/live-activity.ts#useLiveActivitySync"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSTerminal",
+      "state": {
+        "mode": "observe|control"
+      },
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/terminal-observer.tsx#TerminalObserver"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSChat",
+      "state": {
+        "requestMode": "keys|options"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSPaneMap",
+      "state": {},
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSCompose",
+      "state": {},
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSSpaces",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/account/computer-screen.tsx#ComputerScreen"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "IOSSearch",
+      "state": {},
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSSearch",
+      "state": {},
+      "platform": "ipad",
+      "target": {
+        "component": "apps/mobile/src/split/sidebar-search-results.tsx#SidebarSearchResults"
+      },
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "IOSSettings",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/settings/settings-screen.tsx#SettingsScreen"
+      },
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "账号行副标题写邮箱和「官方服务器 / 自定义服务器 host」，不写「GitHub 登录」",
+          "why": "会话里没有登录方式",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "电脑行连接方式只写「中继 · 端到端加密」，没有「局域网直连」，分组注释去掉「同一网络时自动直连」；终端数取这台电脑 Inbox 投影里的终端数",
+          "why": "直连等线 A 阶段 6",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "「等你处理」不是开关，这一行显示系统当前的授权与预览设置，点开进入系统设置里 Sigo 的通知页",
+          "why": "锁屏是否显示问题摘要交给系统（ADR-0007）",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "「按键栏」只显示当前按键数，不可点；「听写」行不做",
+          "why": "自定义页没有画板；听写交给系统键盘",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "行首图标底色用中性 fill2 加前景色图标，不用画板的橙 / 绿 / 紫 / 红 / 蓝块；开关用组件库 Toggle（开态 primary 色）",
+          "why": "没有对应语义 token，蓝也只表示「进行中」",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "Inbox 右上角只有齿轮，没有「新建终端」；Android 顶栏用齿轮，不用画板的头像圆圈",
+          "why": "新建终端不在本路线（见 new-capabilities-roadmap）；设计决策 0019「设置用标准齿轮」",
+          "ticket": "SIGO-93"
+        }
+      ]
+    },
+    {
+      "board": "IOSSettings",
+      "state": {},
+      "platform": "android",
+      "target": {
+        "component": "apps/mobile/src/settings/settings-screen.tsx#SettingsScreen"
+      },
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "账号行副标题写邮箱和「官方服务器 / 自定义服务器 host」，不写「GitHub 登录」",
+          "why": "会话里没有登录方式",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "电脑行连接方式只写「中继 · 端到端加密」，没有「局域网直连」，分组注释去掉「同一网络时自动直连」；终端数取这台电脑 Inbox 投影里的终端数",
+          "why": "直连等线 A 阶段 6",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "「等你处理」不是开关，这一行显示系统当前的授权与预览设置，点开进入系统设置里 Sigo 的通知页",
+          "why": "锁屏是否显示问题摘要交给系统（ADR-0007）",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "「按键栏」只显示当前按键数，不可点；「听写」行不做",
+          "why": "自定义页没有画板；听写交给系统键盘",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "行首图标底色用中性 fill2 加前景色图标，不用画板的橙 / 绿 / 紫 / 红 / 蓝块；开关用组件库 Toggle（开态 primary 色）",
+          "why": "没有对应语义 token，蓝也只表示「进行中」",
+          "ticket": "SIGO-93"
+        },
+        {
+          "what": "Inbox 右上角只有齿轮，没有「新建终端」；Android 顶栏用齿轮，不用画板的头像圆圈",
+          "why": "新建终端不在本路线（见 new-capabilities-roadmap）；设计决策 0019「设置用标准齿轮」",
+          "ticket": "SIGO-93"
+        }
+      ]
+    },
+    {
+      "board": "IOSPair",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/account/pair-screen.tsx#PairScreen"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSStateEmpty",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/account/account-screens.tsx#WelcomeScreen"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSStateNoMachine",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/account/account-screens.tsx#ComputersScreen"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSStateApproval",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/account/approval-views.tsx#WaitingForApproval"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSStateReconnect",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSStateLostControl",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSStateStale",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/inbox/stale-request.tsx#StaleRequestPanel"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IOSStateOffline",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "apps/mobile/src/inbox/computer-unreachable.tsx#ComputerUnreachable"
+      },
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "IPadSplit",
+      "state": {},
+      "platform": "ipad",
+      "target": {
+        "component": "apps/mobile/src/split/split-shell.tsx#SplitShell"
+      },
+      "status": "implemented",
+      "deviations": [
+        {
+          "what": "按窗口宽度切换，断点 960pt（侧栏最小 320 + 80 列 × 8pt 单元格），窄于断点退回 Inbox / Spaces 底部标签",
+          "why": "依据写在 SIGO-95 票评论",
+          "ticket": "SIGO-95"
+        },
+        {
+          "what": "侧栏底色用 background，不用 sidebar token；选中行是整行 accent-dim 淡底，没有画板的左右 8pt 内缩和 14pt 圆角",
+          "why": "Inbox 行为左滑动作铺了不透明的 background 底",
+          "ticket": "SIGO-95"
+        },
+        {
+          "what": "「跳转到终端或 Space」里 Space 命中的是电脑；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端",
+          "why": "手机的 Spaces 就是「我的电脑」",
+          "ticket": "SIGO-95"
+        },
+        {
+          "what": "Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页，不是画板的 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起",
+          "why": "手机没有 Space 投影",
+          "ticket": "SIGO-95"
+        },
+        {
+          "what": "右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；别处输入提示、回复框沿用手机终端页",
+          "why": "手机拿不到 Space 和窗格投影",
+          "ticket": "SIGO-95"
+        },
+        {
+          "what": "没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做",
+          "why": "按键即接管；⌘ 快捷键要自写原生模块",
+          "ticket": "SIGO-95"
+        },
+        {
+          "what": "宽屏快速回复铺在右栏，卡片限宽 640pt 居中，底部用「关闭快速回复」按钮代替点空白处关闭",
+          "why": "宽屏的快速回复不是半屏弹层，改用显式关闭",
+          "ticket": "SIGO-95"
+        }
+      ]
+    },
+    {
+      "board": "AndroidInbox",
+      "state": {},
+      "platform": "android",
+      "target": {
+        "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
+      },
+      "status": "implemented",
+      "deviations": []
+    }
+  ]
+}
