@@ -110,7 +110,7 @@ async function readDocument(socket: string) {
 }
 
 async function paneWidths(page: Page) {
-  const frames = page.locator('[data-slot="pane-frame"]');
+  const frames = page.locator('[data-slot="pane-card"]');
   const [left, right] = [await frames.first().boundingBox(), await frames.last().boundingBox()];
   if (!left || !right) throw new Error("窗格不可见。");
   return { left: left.width, right: right.width, ratio: left.width / (left.width + right.width) };
@@ -170,7 +170,7 @@ async function dragDivider(page: Page, socket: string, distance: number, request
 }
 
 async function expectRatio(page: Page, ratio: number) {
-  await expect(page.locator('[data-slot="pane-frame"]')).toHaveCount(2, { timeout: 20_000 });
+  await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(2, { timeout: 20_000 });
   await expect
     .poll(async () => Math.round((await paneWidths(page)).ratio * 100), { timeout: 15_000 })
     .toBe(Math.round(ratio * 100));

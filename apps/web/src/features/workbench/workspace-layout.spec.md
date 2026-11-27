@@ -12,7 +12,7 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 - 根：整窗网格，底色 `surface-ground`，侧栏、标签栏、底栏直接落在底色上，不画分隔线；窗口不透明。
 - 侧栏：桌面窗口按钮（仅 `platform=desktop`）、按电脑筛选、Inbox（等你处理的终端）、Spaces（按电脑分组，`tile-*` 方块）、底部设置和账号入口。失联的电脑在侧栏标出失联时长。
 - 标签栏：`role="tablist"`，标签加「新建标签」，右侧「正在查看」胶囊（`viewer`）。
-- 窗格区：按布局平铺 [PaneFrame](../../ui/pane-frame.spec.md) 卡片，卡片间距 6，超过 4 个窗格收到 4；只有一个窗格时铺满。`dimMain` 时标签栏和窗格区调暗 45%、去色、不接受指针，侧栏和底栏不变；`workNotice` 是浮在工作区上方的非阻断提示卡片。
+- 窗格区：按布局平铺 [PaneCard](../../ui/pane-card.spec.md) 卡片，卡片间距 6，超过 4 个窗格收到 4；只有一个窗格时铺满。`dimMain` 时标签栏和窗格区调暗 45%、去色、不接受指针，侧栏和底栏不变；`workNotice` 是浮在工作区上方的非阻断提示卡片。
 - 底栏：电脑和终端计数、焦点终端的分支，失联时计数跟着变。
 
 ## 变体
@@ -72,7 +72,7 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 ## 可访问语义
 
 - 侧栏 `aside` + `aria-label="Inbox 与 Spaces"`；标签栏 `role="tablist"`，每个标签 `role="tab"` + `aria-selected`。
-- 窗格区里每张卡片按 PaneFrame 规格；`dimMain` 时调暗的区域 `aria-hidden` 且不可聚焦。
+- 窗格区里每张卡片按 PaneCard 规格；`dimMain` 时调暗的区域 `aria-hidden` 且不可聚焦。
 - `workNotice` 卡片 `role="alert"`；图标按钮都有 `aria-label`（收起侧栏、新建标签、设置、账号与设备）。
 
 ## 禁止

@@ -111,7 +111,7 @@ async function writeLayout(socketPath: string, ask: string, plain: string) {
 }
 
 const pane = (page: Page, title: string) =>
-  page.locator('[data-slot="pane-frame"]').filter({
+  page.locator('[data-slot="pane-card"]').filter({
     has: page.locator('[data-slot="pane-title"]', { hasText: new RegExp(`^${title}$`) }),
   });
 

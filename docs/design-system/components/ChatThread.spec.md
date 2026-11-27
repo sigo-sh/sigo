@@ -4,7 +4,7 @@ board: ChatThread
 
 # ChatThread 桌面对话视图
 
-窗格卡片切到「对话」时的主体：对话消息、工具调用行、请求卡片和输入框。画板 [ChatThread](../../design/ChatThread.dc.html)，被 [PaneCard](../../../apps/web/src/ui/pane-frame.spec.md) 以 `bare` 方式放进卡片；设计决策 [0028](../../design/decisions/0028-chat-shell-unchanged.md)–[0033](../../design/decisions/0033-chat-generating.md)。还没有代码组件：计划放 `apps/web/src/chat-thread.tsx`，实现时把本规格移到组件旁边并补 `component`。
+窗格卡片切到「对话」时的主体：对话消息、工具调用行、请求卡片和输入框。画板 [ChatThread](../../design/ChatThread.dc.html)，被 [PaneCard](../../../apps/web/src/ui/pane-card.spec.md) 以 `bare` 方式放进卡片；设计决策 [0028](../../design/decisions/0028-chat-shell-unchanged.md)–[0033](../../design/decisions/0033-chat-generating.md)。还没有代码组件：计划放 `apps/web/src/chat-thread.tsx`，实现时把本规格移到组件旁边并补 `component`。
 
 ## 结构
 

@@ -86,7 +86,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | navigation-menu        | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
 | number-field           | ui  | stable       | 通用     | 数字输入、步进                        | 已迁入；labelTooltip 暂用 title                                            |
 | pagination             | ui  | stable       | 通用     | 导航组合件                            | 已迁入                                                                     |
-| pane-frame             | ui  | stable       | 通用     | `pane-focus-*` 槽                     | 已迁入（SIGO-86）；工作台窗格焦点框                                        |
+| pane-card              | ui  | stable       | 通用     | 卡片表面、`elevation-*` 槽            | 已迁入（SIGO-86）；SIGO-140 按卡片方案重做并改名                           |
 | popover                | ui  | stable       | 通用     | Radix                                 | 已迁入                                                                     |
 | portal-container       | ui  | stable       | 通用     | 浮层挂载点                            | 已迁入                                                                     |
 | progress               | ui  | stable       | 通用     | Radix                                 | 已迁入（接口，修正 aria-valuenow）                                         |

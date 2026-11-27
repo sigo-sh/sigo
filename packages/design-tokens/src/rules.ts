@@ -99,6 +99,8 @@ export function webRadiusDeclarations(): WebRadiusDeclaration[] {
  */
 export const WEB_LAYOUT = {
   "shell-gap": 8,
+  "pane-gap": 6,
+  "pane-gap-dense": 4,
   "page-x": 24,
   "page-header-h": 48,
   "section-gap": 24,
@@ -110,8 +112,10 @@ export const WEB_LAYOUT = {
 } as const;
 
 export const WEB_LAYOUT_USAGE: Readonly<Record<keyof typeof WEB_LAYOUT, string>> = {
-  "shell-gap":
-    "Gap between the shell inset panel and the window / sidebar; between workspace panes.",
+  "shell-gap": "Gap between the shell inset panel and the window / sidebar.",
+  "pane-gap": "Gap between workspace pane cards and around them (decision 0022).",
+  "pane-gap-dense":
+    "Pane card gap when a tab has more than 4 panes, to keep terminal columns (decision 0022).",
   "page-x": "Page content inline padding.",
   "page-header-h": "Page header height.",
   "section-gap": "Gap between page sections.",

@@ -271,7 +271,7 @@ test("平台专用槽只在本平台产出", () => {
       assert.equal(present, platformOf(mode) === "ios", `${mode} ${name}`);
     }
   }
-  for (const name of ["line-pane-focus", "fill-pane-focus", "fill-hover", "surface-popover"]) {
+  for (const name of ["fill-hover", "surface-popover"]) {
     for (const mode of MODES) {
       assert.equal(tokenLiteral(name, mode) !== undefined, platformOf(mode) === "web", name);
     }

@@ -157,8 +157,6 @@ export type ColorTokenName =
   | "accent-dim"
   | "fg-on-accent-dim"
   | "line-focus"
-  | "line-pane-focus"
-  | "fill-pane-focus"
   | "status-attention"
   | "status-attention-dim"
   | "status-active"
@@ -414,14 +412,6 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "line-focus": {
     usage: "Focus ring. Follows the accent.",
     values: same(ref("accent")),
-  },
-  "line-pane-focus": {
-    usage: "Inner stroke of the focused workspace pane (60% accent).",
-    values: webOnly(WEB.dark.paneFocusRing, WEB.light.paneFocusRing),
-  },
-  "fill-pane-focus": {
-    usage: "Tinted header bar of the focused workspace pane.",
-    values: webOnly(WEB.dark.paneFocusHead, WEB.light.paneFocusHead),
   },
 
   // —— 状态（四态，平台原生色） ——

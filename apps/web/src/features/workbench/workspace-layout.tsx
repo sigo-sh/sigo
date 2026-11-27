@@ -6,7 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
-import { Alert, AlertDescription, Button, PaneFrame } from "../../ui/index.ts";
+import { Alert, AlertDescription, Button, PaneCard } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { rerunTerminal } from "../environment/environment-api.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
@@ -17,7 +17,7 @@ import { useLayout } from "./layout-api.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
-import { PaneAttentionBar, PaneExitBar, PaneHeading } from "./pane-chrome.tsx";
+import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
 import { pendingPaneFocus, requestPaneFocus, useProvideSplitBeside } from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
@@ -433,7 +433,7 @@ function CoreWorkspace({
       {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
       {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
       {space && tab && (
-        <div className="workspace-tree">
+        <div className="workspace-tree" data-panes={paneDensity(paneIds(tab.root).length)}>
           <LayoutTree
             key={tab.id}
             node={tab.root}
@@ -456,6 +456,7 @@ function CoreWorkspace({
                   repository={layout.data?.repositories?.[space.id]}
                   inbox={inbox?.entries ?? []}
                   focused={focused === node.id}
+                  solo={paneIds(tab.root).length === 1}
                   paneId={node.id}
                   expanded={expanded === node.id}
                   onFocus={() => focusPane(node.id)}
@@ -512,6 +513,7 @@ function WorkspacePane({
   repository,
   inbox,
   focused,
+  solo,
   paneId,
   expanded,
   onFocus,
@@ -531,6 +533,8 @@ function WorkspacePane({
   /** Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取。 */
   inbox: readonly InboxEntry[];
   focused: boolean;
+  /** 只有一个窗格：铺满，不做卡片（决策 0022）。 */
+  solo: boolean;
   /** 布局里的窗格 id：新建终端后由 requestPaneFocus 把焦点交给它。 */
   paneId: string;
   expanded: boolean;
@@ -570,28 +574,25 @@ function WorkspacePane({
     ...(live && { font: { size: fontSize, onChange: setFontSize } }),
     ...(node.type === "block" && { close: { disabled: closeDisabled, onClose } }),
   };
-  // 标题栏依次是状态图标、标题、副标题、列×行、控制胶囊（MainCards 画板），最右是窗格菜单。
+  // 头部依次是状态图标、标题、副标题、列×行、控制胶囊（PaneCard 画板），最右是窗格菜单。
   function frame(chrome: TerminalChrome | undefined, content: ReactNode) {
+    const offline = !exited && lost && Boolean(chrome?.footer);
     return (
       <PaneContextMenu {...menu}>
-        <PaneFrame
+        <PaneCard
           className="layout-pane"
           focused={focused}
-          title={
-            <PaneHeading
-              status={reported?.group ?? "idle"}
-              title={title}
-              agent={agentLabel(reported?.agent ?? null)}
-              worktree={worktree ?? null}
-              condition={
-                exited
-                  ? { kind: "exited" }
-                  : lost && chrome?.footer
-                    ? { kind: "lost", computer: coreLink.computer?.name ?? "" }
-                    : undefined
-              }
-            />
+          solo={solo}
+          status={exited ? "exited" : (reported?.group ?? "idle")}
+          title={title}
+          meta={
+            offline
+              ? (coreLink.computer?.name ?? "")
+              : [agentLabel(reported?.agent ?? null), worktree]
+                  .filter((part): part is string => Boolean(part))
+                  .join(" · ")
           }
+          offline={offline}
           // 窗格菜单收起时 Radix 把焦点还给 `⋯`；那不算用户聚焦这个窗格，否则刚点了别的窗格会被拉回来。
           onFocusCapture={(event) => {
             if (!isPaneMenuTrigger(event.target)) onFocus();
@@ -622,7 +623,7 @@ function WorkspacePane({
           }
         >
           {content}
-        </PaneFrame>
+        </PaneCard>
       </PaneContextMenu>
     );
   }
@@ -645,6 +646,12 @@ function WorkspacePane({
 
 function isPaneMenuTrigger(target: EventTarget) {
   return target instanceof Element && target.closest("[data-pane-menu]") !== null;
+}
+
+/** 卡片间距档（决策 0022）：一个窗格铺满不做卡片，超过 4 个收紧间距保列数。 */
+function paneDensity(count: number): "solo" | "cards" | "dense" {
+  if (count <= 1) return "solo";
+  return count > 4 ? "dense" : "cards";
 }
 
 /** 布局树里所有窗格的 id（深度优先）。 */

@@ -762,7 +762,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     // 打开远端的 Space：主区换到那台电脑（经主进程和中继查看），窗格里是 beta-agent 的终端。
     await spaceRow(group(spaces, 1), "beta").click();
     await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
-    const pane = window.locator('[data-slot="pane-frame"]').first();
+    const pane = window.locator('[data-slot="pane-card"]').first();
     await expect(pane).toContainText("beta-agent", { timeout: 30_000 });
     await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true");
     // 状态栏的分支跟着焦点终端换到那台电脑的 beta 主工作树。
@@ -913,7 +913,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     // 回到本机的 alpha，⌘T 新建终端，落点选 vps-tokyo / beta / beta-feat：终端开在那台 core 的工作树里，主区跟过去。
     await spaceRow(group(spaces, 0), "alpha").click();
     await expect(window).toHaveURL((url) => url.pathname === localPath, { timeout: 20_000 });
-    await expect(window.locator('[data-slot="pane-frame"]').first()).toContainText("alpha-agent", {
+    await expect(window.locator('[data-slot="pane-card"]').first()).toContainText("alpha-agent", {
       timeout: 30_000,
     });
     const localTerminals = local.terminals();

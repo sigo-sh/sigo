@@ -3,7 +3,7 @@
 # 基础规范（Foundations）
 
 - 源码：[Foundations.dc.html](../Foundations.dc.html)
-- 源码哈希：`sha256:46dabdc5ab707dae`
+- 源码哈希：`sha256:0deaad9d14b48ee0`
 - 页面标题：Sigo 基础规范
 - 分组：基础规范
 - 预览尺寸：1440 × 3000
@@ -226,8 +226,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “进行中。蓝色只表示这一种含义。”
 - “已完成。”
 - “删除、出错。”
-- “焦点不再用描边。”
-- “焦点卡片标题栏不再加底色。”
 - “页面底色、终端页和对话视图底色。”
 - “inset grouped 列表和卡片组的底色。”
 - “卡片、分组行、对话气泡（用户消息）。”

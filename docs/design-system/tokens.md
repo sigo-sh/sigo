@@ -2,7 +2,7 @@
 
 # Sigo token 参考
 
-语义 token 共 89 个，web、mobile、画板同名（CSS 变量 `--<token>`；web Tailwind 工具类 `bg-<token>` / `text-<token>` / `shadow-<档>`；mobile 调色板键为 camelCase）。web 档同时服务 desktop。
+语义 token 共 87 个，web、mobile、画板同名（CSS 变量 `--<token>`；web Tailwind 工具类 `bg-<token>` / `text-<token>` / `shadow-<档>`；mobile 调色板键为 camelCase）。web 档同时服务 desktop。
 
 值列：`→ x` 引用同档的 token `x`；`—` 表示该档 absent（这个端没有这个槽，原因写在 `packages/design-tokens/src`）。命名规则见 `packages/design-tokens/src/semantic.ts` 头注释。DTCG 互通产物见 [tokens.dtcg.json](./tokens.dtcg.json)。
 
@@ -49,7 +49,7 @@
 | `fg-on-tooltip` | → `fg-on-popover` | `#FAFAFA` | → `fg` | → `fg` | → `fg` | → `fg` | Text on tooltip. | Not on any fill other than tooltip. |
 | `fg-disabled` | → `fg-muted` | → `fg-muted` | → `fg-muted` | → `fg-muted` | → `fg-muted` | → `fg-muted` | Label of a disabled control whose fill is fill-regular: only the fill dims, never the text. | Not for fills, borders or dividers. |
 
-## 线 `line` / `line-*`（13）
+## 线 `line` / `line-*`（12）
 
 | token | web 深 | web 浅 | iOS 深 | iOS 浅 | Android 深 | Android 浅 | 用途 | 何时不用 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -57,7 +57,6 @@
 | `line` | `rgba(255,255,255,0.11)` | `rgba(0,0,0,0.1)` | `rgba(84,84,88,0.55)` | `rgba(60,60,67,0.22)` | `#46464F` | `#C6C5D0` | Control and container borders. | Not for text or area fills. |
 | `line-input` | → `line` | → `line` | → `line` | → `line` | → `line` | → `line` | Generic input border. | Not for text or area fills. |
 | `line-focus` | → `accent` | → `accent` | → `accent` | → `accent` | → `accent` | → `accent` | Focus ring. Follows the accent. | Not for text or area fills. |
-| `line-pane-focus` | `rgba(139,147,255,0.6)` | `rgba(79,87,217,0.55)` | — | — | — | — | Inner stroke of the focused workspace pane (60% accent). | Not for text or area fills. |
 | `line-glass` | — | — | `rgba(255,255,255,0.16)` | `rgba(0,0,0,0.08)` | — | — | Outer hairline of a glass surface. | Not for text or area fills. |
 | `line-glass-highlight` | — | — | `rgba(255,255,255,0.08)` | `rgba(255,255,255,0.9)` | — | — | Top inner highlight of a glass surface. | Not for text or area fills. |
 | `line-well` | `color-mix(in oklch, transparent, var(--fg) 11%)` | `color-mix(in oklch, transparent, var(--fg) 11%)` | `color-mix(in oklch, transparent, var(--fg) 11%)` | `color-mix(in oklch, transparent, var(--fg) 11%)` | `color-mix(in oklch, transparent, var(--fg) 11%)` | `color-mix(in oklch, transparent, var(--fg) 11%)` | Input-well border at rest: foreground at 11% alpha. | Not for text or area fills. |
@@ -67,7 +66,7 @@
 | `line-overlay` | `color-mix(in oklch, transparent, var(--fg) 9%)` | → `line` | `color-mix(in oklch, transparent, var(--fg) 9%)` | `color-mix(in oklch, transparent, var(--fg) 9%)` | `color-mix(in oklch, transparent, var(--fg) 9%)` | `color-mix(in oklch, transparent, var(--fg) 9%)` | Outer hairline of a floating surface, translucent over any backdrop. | Not for text or area fills. |
 | `line-overlay-divider` | `color-mix(in oklch, var(--surface-popover), var(--fg) 18%)` | → `line` | `color-mix(in oklch, transparent, var(--fg) 14%)` | `color-mix(in oklch, transparent, var(--fg) 14%)` | `color-mix(in oklch, transparent, var(--fg) 14%)` | `color-mix(in oklch, transparent, var(--fg) 14%)` | Dividers inside an overlay. | Not for text or area fills. |
 
-## 填充 `fill-*`（22）
+## 填充 `fill-*`（21）
 
 | token | web 深 | web 浅 | iOS 深 | iOS 浅 | Android 深 | Android 浅 | 用途 | 何时不用 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -75,7 +74,6 @@
 | `fill-hover` | `rgba(255,255,255,0.04)` | `rgba(0,0,0,0.035)` | — | — | — | — | Pointer hover fill on rows and ghost controls. | Not for text or borders. |
 | `fill-primary` | `#EDEDEF` | `#18181B` | → `accent` | → `accent` | → `accent` | → `accent` | Primary button fill. Web is the neutral high-contrast --btn; iOS and Android use the accent. | Not for text or borders. |
 | `fill-primary-dim` | `color-mix(in oklch, transparent, var(--fill-primary) 14%)` | `color-mix(in oklch, transparent, var(--fill-primary) 12%)` | → `accent-dim` | → `accent-dim` | → `accent-dim` | → `accent-dim` | Primary at low alpha for tinted fills. | Not for text or borders. |
-| `fill-pane-focus` | `rgba(139,147,255,0.07)` | `rgba(79,87,217,0.05)` | — | — | — | — | Tinted header bar of the focused workspace pane. | Not for text or borders. |
 | `fill-diff-added` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | Tint behind an added line in a unified diff. | Not for text or borders. |
 | `fill-diff-removed` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | Tint behind a removed line in a unified diff. | Not for text or borders. |
 | `fill-badge` | — | — | `#FF453A` | `#D70015` | — | — | iOS unread / count badge fill (system red). | Not for text or borders. |

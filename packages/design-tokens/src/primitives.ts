@@ -58,8 +58,6 @@ export const WEB: Schemes<
     readonly hover: string;
     readonly primary: string;
     readonly primaryForeground: string;
-    readonly paneFocusRing: string;
-    readonly paneFocusHead: string;
   }
 > = {
   dark: {
@@ -80,8 +78,6 @@ export const WEB: Schemes<
     accent: "#8B93FF",
     accentForeground: "#0B0B0D",
     accentDim: "rgba(139,147,255,0.14)",
-    paneFocusRing: "rgba(139,147,255,0.6)",
-    paneFocusHead: "rgba(139,147,255,0.07)",
     attention: "#F2A33A",
     attentionDim: "rgba(242,163,58,0.12)",
     active: "#6EA0FF",
@@ -110,8 +106,6 @@ export const WEB: Schemes<
     accent: "#4F57D9",
     accentForeground: "#FFFFFF",
     accentDim: "rgba(79,87,217,0.1)",
-    paneFocusRing: "rgba(79,87,217,0.55)",
-    paneFocusHead: "rgba(79,87,217,0.05)",
     attention: "#B45309",
     attentionDim: "rgba(180,83,9,0.09)",
     active: "#2563EB",

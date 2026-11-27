@@ -183,11 +183,20 @@
   margin: 0;
   padding: 24px;
 }
-/* 窗格平铺无间隙，分隔线由 PaneFrame 的发丝描边给出；布局树撑满窗格区。 */
+/* 窗格卡片放在 ground 上（决策 0022）：卡片间距 6，超过 4 个窗格收到 4，只有一个窗格时铺满、不留边；布局树撑满窗格区。
+   间距由外圈留边和分隔线的宽度给出，分隔线就是卡片之间的空隙。 */
 .workspace-tree {
+  --pane-gap: var(--spacing-pane-gap);
   flex: 1 1 0;
   min-height: 0;
   display: flex;
+  padding: var(--pane-gap);
+}
+.workspace-tree[data-panes="dense"] {
+  --pane-gap: var(--spacing-pane-gap-dense);
+}
+.workspace-tree[data-panes="solo"] {
+  --pane-gap: 0;
 }
 .layout-branch {
   display: flex;
@@ -209,19 +218,19 @@
 .layout-leaf {
   display: flex;
 }
-/* 分隔线不占位（窗格仍只隔 PaneFrame 的发丝线），命中区是骑在线上的 8px 透明条；悬停、拖动、键盘焦点时显出强调色。 */
+/* 分隔线占卡片间距那么宽，命中区向两侧各多 4px；悬停、拖动、键盘焦点时在间距正中显出一条强调色线。 */
 .layout-divider {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   flex: none;
-  width: 0;
+  width: var(--pane-gap);
   cursor: col-resize;
   touch-action: none;
   outline: none;
 }
 .layout-column > .layout-divider {
   width: auto;
-  height: 0;
+  height: var(--pane-gap);
   cursor: row-resize;
 }
 .layout-divider::before {
@@ -235,13 +244,13 @@
 .layout-divider::after {
   content: "";
   position: absolute;
-  inset: 0 -1px;
+  inset: 0 calc(50% - 1px);
   background: var(--line-focus);
   opacity: 0;
   transition: opacity 120ms;
 }
 .layout-column > .layout-divider::after {
-  inset: -1px 0;
+  inset: calc(50% - 1px) 0;
 }
 .layout-divider:hover::after,
 .layout-divider:active::after,
@@ -254,12 +263,12 @@
 .layout-divider[aria-disabled="true"]::after {
   opacity: 0;
 }
-/* 窗格框（描边、标题栏、焦点态）由 PaneFrame 给出；终端铺满窗格内容区，不限高。 */
+/* 卡片外观（表面、阴影、头部、焦点态）由 PaneCard 给出；终端铺满卡片主体，不限高。 */
 .layout-pane {
   flex: 1 1 0;
   overflow-wrap: anywhere;
 }
-.layout-pane [data-slot="pane-frame-content"] {
+.layout-pane [data-slot="pane-card-content"] {
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -291,14 +300,14 @@
   }
   .layout-row > .layout-divider {
     width: auto;
-    height: 0;
+    height: var(--pane-gap);
     cursor: row-resize;
   }
   .layout-row > .layout-divider::before {
     inset: -4px 0;
   }
   .layout-row > .layout-divider::after {
-    inset: -1px 0;
+    inset: calc(50% - 1px) 0;
   }
 }
 /* 设置页与引导页的元素规则同在 base 层：压过上面的通用元素样式，但让组件 utilities 生效。 */

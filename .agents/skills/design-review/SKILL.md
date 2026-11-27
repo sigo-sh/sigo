@@ -34,7 +34,7 @@ pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/te
 
 截图尺寸、状态、主题要和画板 PNG 一致：尺寸取 `docs/design/canvas.json` 里这张画板的 `w × h`，设备像素比 2，状态按 manifest 记录设好。
 
-- 组件级（共享组件、组件库）：截 Gallery 页 `gallery.html?entry=<id>&theme=<主题>`（开发服务器见 `design-system`），用 `--selector` 只截那一个组件，比如 `'section[data-slot=pane-frame]:has([role=alert])'`；Gallery 页面带标题和多组状态，按画板尺寸截整页对不上。
+- 组件级（共享组件、组件库）：截 Gallery 页 `gallery.html?entry=<id>&theme=<主题>`（开发服务器见 `design-system`），用 `--selector` 只截那一个组件，比如 `'section[data-slot=pane-card]:has([role=alert])'`；Gallery 页面带标题和多组状态，按画板尺寸截整页对不上。
 - 页面级、无需登录的本地页面：直接给 URL，由下一步的脚本截。
 - 需要账号、真实 core 或真机的画面：按 `web` / `desktop` / `mobile` skill 起环境、把界面摆到对应状态，存 PNG 到证据目录。
 

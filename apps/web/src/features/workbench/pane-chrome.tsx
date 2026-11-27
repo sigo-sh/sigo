@@ -1,8 +1,8 @@
-import type { ControlHolder, InboxGroup, TerminalGrid } from "@sigo/terminals/contract";
-import { CircleX, Smartphone } from "lucide-react";
+import type { ControlHolder, TerminalGrid } from "@sigo/terminals/contract";
+import { Smartphone } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Button, cn, Kbd, StatusDot } from "../../ui/index.ts";
+import { Button, Kbd } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import {
   exitLabel,
@@ -15,60 +15,7 @@ import {
 import { shortcutHint } from "./shortcuts.ts";
 import { useNow } from "./use-now.ts";
 
-// 窗格标题栏的各项与等你回复条（MainCards 画板「窗格标题栏」「等你回复条」，路线文档 G3）。
-
-/**
- * 标题栏左半：状态图标、标题、副标题（agent 名 · worktree，MainCards 画板 G3/F5）。进程已退出时状态图标换成
- * 红色叉（DeskStatePanes），电脑失联时换成空心圆、副标题写电脑名。
- */
-export function PaneHeading({
-  status,
-  title,
-  agent,
-  worktree,
-  condition,
-}: {
-  /** Inbox 分组；没上报过状态的终端按空闲画。 */
-  status: InboxGroup;
-  title: string;
-  agent: string | null;
-  /** 终端 cwd 所在的工作树目录名；没有仓库投影或不在工作树里时为 null。 */
-  worktree: string | null;
-  /** 异常态：`exited` 进程已退出，`lost` 带电脑名表示失联。 */
-  condition?: { kind: "exited" } | { kind: "lost"; computer: string } | undefined;
-}) {
-  const subtitle =
-    condition?.kind === "lost"
-      ? condition.computer
-      : [agent, worktree].filter((part): part is string => Boolean(part)).join(" · ");
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      {condition?.kind === "exited" ? (
-        <CircleX
-          data-slot="pane-exited"
-          aria-label="进程已退出"
-          className="size-3 flex-none fill-danger text-surface-card"
-        />
-      ) : condition?.kind === "lost" ? (
-        <span
-          data-slot="pane-lost"
-          aria-label="电脑失联"
-          className="size-2 flex-none rounded-full border border-fg-subtle"
-        />
-      ) : (
-        <StatusDot status={status} />
-      )}
-      <span data-slot="pane-title" className="truncate">
-        {title}
-      </span>
-      {subtitle && (
-        <span data-slot="pane-subtitle" className="truncate font-normal text-fg-subtle">
-          {subtitle}
-        </span>
-      )}
-    </span>
-  );
-}
+// 窗格卡片（PaneCard）头部右侧的各项、提示条和底部条（PaneCard 画板，路线文档 G3）。
 
 /** core 实际的 `列×行`：只读时是别人定的尺寸，操作中是按本窗格算出并被 core 接受的尺寸。 */
 export function PaneGrid({ grid }: { grid: TerminalGrid }) {
@@ -156,9 +103,9 @@ export function TakeoverBanner({
     <div
       role="alert"
       data-slot="pane-takeover"
-      className="flex flex-none items-center gap-3 border-b border-line-hair bg-accent-dim px-3.5 py-2.5 text-body"
+      className="flex flex-none items-start gap-2.5 border-b border-line-hair bg-fill-segment px-3.5 py-2.5 text-body"
     >
-      <Smartphone aria-hidden="true" className="size-4 flex-none text-accent" />
+      <Smartphone aria-hidden="true" className="mt-px size-4 flex-none text-fg-muted" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="font-medium">{otherInputNoticeLabel(name)}</span>
         <span className="text-label text-fg-muted">
@@ -174,16 +121,14 @@ export function TakeoverBanner({
   );
 }
 
-/** 窗格底部的一条异常说明（退出、失联）：左边一句话，右边按钮，和等你回复条同高同位。 */
+/** 窗格底部的一条异常说明（退出、失联）：左边一句话，右边按钮，`fill-segment` 底，和等你回复条同位。 */
 function PaneStateBar({
   slot,
-  tone,
   role,
   children,
   actions,
 }: {
   slot: string;
-  tone: "danger" | "attention";
   role?: "status";
   children: ReactNode;
   actions: ReactNode;
@@ -192,10 +137,7 @@ function PaneStateBar({
     <div
       data-slot={slot}
       {...(role && { role })}
-      className={cn(
-        "flex h-10 flex-none items-center gap-2 border-t border-line-hair pr-2.5 pl-3.5",
-        tone === "danger" ? "bg-danger/10" : "bg-status-attention-dim",
-      )}
+      className="flex h-10 flex-none items-center gap-2 border-t border-line-hair bg-fill-segment pr-2 pl-3.5"
     >
       <span className="min-w-0 flex-1 truncate text-label text-fg">{children}</span>
       {actions}
@@ -226,7 +168,6 @@ export function PaneExitBar({
   return (
     <PaneStateBar
       slot="pane-exit"
-      tone="danger"
       actions={
         <>
           <Button
@@ -275,7 +216,6 @@ export function PaneLostBar({
   return (
     <PaneStateBar
       slot="pane-lost-bar"
-      tone="attention"
       role="status"
       actions={
         <Button

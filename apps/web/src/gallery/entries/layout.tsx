@@ -69,7 +69,7 @@ import {
   PaginationNext,
   PaginationPrevious,
   PaginationRoot,
-  PaneFrame,
+  PaneCard,
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
@@ -452,33 +452,64 @@ function PaginationGallery() {
   );
 }
 
-function PaneFrameGallery() {
+const PANE_CARD_STATES = ["attention", "active", "idle", "exited"] as const;
+
+function PaneCardGallery() {
   return (
-    <GalleryState title="焦点与非焦点">
-      {[true, false].map((focused) => (
-        <div key={String(focused)} className="flex h-40 w-80">
-          <PaneFrame
-            className="flex-1"
-            focused={focused}
-            title={focused ? "claude · sigo" : "codex · 中继"}
-            actions={
-              <Button size="small" variant="ghost" iconOnly aria-label="拆分">
-                <PlusIcon aria-hidden="true" />
-              </Button>
-            }
-            footer={
-              focused ? (
-                <div className="border-t border-line-hair px-3 py-1 text-label text-status-attention">
-                  等你回复
-                </div>
-              ) : undefined
-            }
-          >
-            <code>$ pnpm check</code>
-          </PaneFrame>
-        </div>
+    <>
+      {PANE_CARD_STATES.map((status) => (
+        <GalleryState key={status} title={`status=${status}`}>
+          <div className="flex gap-1.5 bg-surface-ground p-1.5">
+            {[true, false].map((focused) => (
+              <div key={String(focused)} className="flex h-36 w-80">
+                <PaneCard
+                  className="flex-1"
+                  status={status}
+                  focused={focused}
+                  title={`${focused ? "SIGO-13" : "SIGO-22"} ${status}`}
+                  meta="claude · sigo-13 · feat/sigo-13"
+                  actions={
+                    <Button size="small" variant="ghost" iconOnly aria-label="窗格菜单">
+                      <PlusIcon aria-hidden="true" />
+                    </Button>
+                  }
+                >
+                  <code>$ pnpm check</code>
+                </PaneCard>
+              </div>
+            ))}
+          </div>
+        </GalleryState>
       ))}
-    </GalleryState>
+      <GalleryState title="失联与单窗格">
+        <div className="flex gap-1.5 bg-surface-ground p-1.5">
+          <div className="flex h-36 w-80">
+            <PaneCard
+              className="flex-1"
+              status="idle"
+              focused={false}
+              offline
+              title="东京部署日志"
+              meta="vps-tokyo"
+            >
+              <code>$ tail -f deploy.log</code>
+            </PaneCard>
+          </div>
+          <div className="flex h-36 w-80">
+            <PaneCard
+              className="flex-1"
+              status="active"
+              focused
+              solo
+              title="单窗格 claude"
+              meta="claude"
+            >
+              <code>$ pnpm dev</code>
+            </PaneCard>
+          </div>
+        </div>
+      </GalleryState>
+    </>
   );
 }
 
@@ -757,7 +788,7 @@ export const layoutEntries = {
     ],
     render: PaginationGallery,
   },
-  "pane-frame": { covers: [PaneFrame], render: PaneFrameGallery },
+  "pane-card": { covers: [PaneCard], render: PaneCardGallery },
   resizable: {
     covers: [ResizableHandle, ResizablePanel, ResizablePanelGroup],
     render: ResizableGallery,

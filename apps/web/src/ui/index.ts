@@ -250,8 +250,8 @@ export {
   navigationMenuTriggerStyle,
 } from "./navigation-menu.tsx";
 export { NumberField, SuffixDivider } from "./number-field.tsx";
-export { PaneFrame } from "./pane-frame.tsx";
-export type { PaneFrameProps } from "./pane-frame.tsx";
+export { PaneCard } from "./pane-card.tsx";
+export type { PaneCardProps, PaneCardStatus } from "./pane-card.tsx";
 export type { NumberFieldProps } from "./number-field.tsx";
 export {
   Pagination,

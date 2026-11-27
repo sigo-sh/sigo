@@ -203,7 +203,7 @@ test("Web：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正�
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(linked.remoteHref);
     await linked.confirmDevices(page);
-    await expect(page.locator('[data-slot="pane-frame"]')).toHaveCount(2, { timeout: 20_000 });
+    await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator('[data-slot="pane-grid"]').first()).toBeVisible({ timeout: 20_000 });
     const tabs = page.getByRole("region", { name: "标签栏" });
     const chip = tabs.locator('[data-slot="viewer-presence"]');

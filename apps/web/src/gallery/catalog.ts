@@ -59,7 +59,7 @@ export const GALLERY_ENTRIES = [
   { id: "navigation-menu", title: "NavigationMenu" },
   { id: "number-field", title: "NumberField" },
   { id: "pagination", title: "Pagination" },
-  { id: "pane-frame", title: "PaneFrame" },
+  { id: "pane-card", title: "PaneCard" },
   { id: "popover", title: "Popover" },
   { id: "portal-container", title: "PortalContainerProvider" },
   { id: "progress", title: "Progress" },

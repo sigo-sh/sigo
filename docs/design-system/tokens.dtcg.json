@@ -300,32 +300,6 @@
         "$value": "{web-dark.color.accent}",
         "$description": "Focus ring. Follows the accent."
       },
-      "line-pane-focus": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.5451,
-            0.5765,
-            1
-          ],
-          "alpha": 0.6,
-          "hex": "#8b93ff"
-        },
-        "$description": "Inner stroke of the focused workspace pane (60% accent)."
-      },
-      "fill-pane-focus": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.5451,
-            0.5765,
-            1
-          ],
-          "alpha": 0.07,
-          "hex": "#8b93ff"
-        },
-        "$description": "Tinted header bar of the focused workspace pane."
-      },
       "status-attention": {
         "$value": {
           "colorSpace": "srgb",
@@ -1410,32 +1384,6 @@
         "$value": "{web-light.color.accent}",
         "$description": "Focus ring. Follows the accent."
       },
-      "line-pane-focus": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.3098,
-            0.3412,
-            0.851
-          ],
-          "alpha": 0.55,
-          "hex": "#4f57d9"
-        },
-        "$description": "Inner stroke of the focused workspace pane (60% accent)."
-      },
-      "fill-pane-focus": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.3098,
-            0.3412,
-            0.851
-          ],
-          "alpha": 0.05,
-          "hex": "#4f57d9"
-        },
-        "$description": "Tinted header bar of the focused workspace pane."
-      },
       "status-attention": {
         "$value": {
           "colorSpace": "srgb",
@@ -2219,8 +2167,6 @@
           "surface-popover": "mobile 没有这个 UI 面（桌面专用）",
           "fg-on-popover": "mobile 没有这个 UI 面（桌面专用）",
           "fill-hover": "mobile 没有这个 UI 面（桌面专用）",
-          "line-pane-focus": "mobile 没有这个 UI 面（桌面专用）",
-          "fill-pane-focus": "mobile 没有这个 UI 面（桌面专用）",
           "elevation-card-hover": "mobile 无 hover"
         }
       }
@@ -3303,8 +3249,6 @@
           "surface-popover": "mobile 没有这个 UI 面（桌面专用）",
           "fg-on-popover": "mobile 没有这个 UI 面（桌面专用）",
           "fill-hover": "mobile 没有这个 UI 面（桌面专用）",
-          "line-pane-focus": "mobile 没有这个 UI 面（桌面专用）",
-          "fill-pane-focus": "mobile 没有这个 UI 面（桌面专用）",
           "elevation-card-hover": "mobile 无 hover"
         }
       }
@@ -4408,8 +4352,6 @@
           "surface-sidebar": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "fill-selected": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "fill-hover": "mobile 没有这个 UI 面（桌面专用）",
-          "line-pane-focus": "mobile 没有这个 UI 面（桌面专用）",
-          "fill-pane-focus": "mobile 没有这个 UI 面（桌面专用）",
           "fill-badge": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "surface-glass": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "line-glass": "Android 画板没有这个面；M3 用 surface-container / state layer",
@@ -5361,8 +5303,6 @@
           "surface-sidebar": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "fill-selected": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "fill-hover": "mobile 没有这个 UI 面（桌面专用）",
-          "line-pane-focus": "mobile 没有这个 UI 面（桌面专用）",
-          "fill-pane-focus": "mobile 没有这个 UI 面（桌面专用）",
           "fill-badge": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "surface-glass": "Android 画板没有这个面；M3 用 surface-container / state layer",
           "line-glass": "Android 画板没有这个面；M3 用 surface-container / state layer",

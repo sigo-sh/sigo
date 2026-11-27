@@ -148,7 +148,7 @@ test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计�
   // 读画面的钩子在页面载入前装上，重载一次让它生效。
   const screen = await captureScreen(page);
   await page.reload();
-  const pane = page.locator('[data-slot="pane-frame"]');
+  const pane = page.locator('[data-slot="pane-card"]');
   await expect(pane).toHaveCount(1, { timeout: 20_000 });
   await expect.poll(() => screen(pane.locator("canvas")), { timeout: 20_000 }).toContain("FRAME");
   expect(await opacity(page, ".workspace-tree")).toBe("1");

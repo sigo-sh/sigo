@@ -120,7 +120,7 @@ async function paneTerminal(socketPath: string) {
 
 /** Web 和桌面共用：看着探针以代码 1 退出，写出代码；「重新运行」拉起新进程，窗格接到新终端。 */
 async function checkExit(page: Page, core: Core, socket: string, first: string, evidence: string) {
-  const pane = page.locator('[data-slot="pane-frame"]');
+  const pane = page.locator('[data-slot="pane-card"]');
   await expect(pane.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
   await expect(pane.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
   const before = core.facts(first);

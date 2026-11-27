@@ -181,23 +181,23 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/ui/pane-frame.tsx#PaneFrame"
+        "component": "apps/web/src/ui/pane-card.tsx#PaneCard"
       },
       "status": "partial",
       "deviations": [
         {
-          "what": "代码组件名是 PaneFrame，props 是节点插槽（title、actions、notice、footer），不是画板的数据 props（status、meta、note、ptySize、exit、offline 等），对应关系见 apps/web/src/ui/pane-frame.spec.md",
-          "why": "PaneFrame 早于卡片方案；按卡片方案重做时改名 PaneCard 并对齐 props",
+          "what": "PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md",
+          "why": "这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观",
           "ticket": "SIGO-140"
         },
         {
-          "what": "代码仍是平铺窗格：无圆角，焦点用 line-pane-focus 内描边加 fill-pane-focus 标题栏底，非焦点内容 opacity .6，等你处理没有 status-attention-ring 描边",
-          "why": "卡片方案（决策 0021–0024）的 token 已落地，组件还没改",
+          "what": "头部没有常驻的拆分 / 放大 / 关闭图标按钮，改由窗格菜单（⋯ 与右键菜单）给出",
+          "why": "沿用现有窗格菜单，本票只换外观和组件接口，不改交互",
           "ticket": "SIGO-140"
         },
         {
-          "what": "提示条用 accent-dim 底、退出条用 danger/10 底、失联条用 status-attention-dim 底；画板三者都是 fill-segment",
-          "why": "同上，随卡片方案一起改",
+          "what": "终端主体的底色跟终端主题（surface-terminal），内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环",
+          "why": "主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑",
           "ticket": "SIGO-140"
         }
       ]
@@ -230,23 +230,23 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/ui/pane-frame.tsx#PaneFrame"
+        "component": "apps/web/src/ui/pane-card.tsx#PaneCard"
       },
       "status": "partial",
       "deviations": [
         {
-          "what": "代码组件名是 PaneFrame，props 是节点插槽（title、actions、notice、footer），不是画板的数据 props（status、meta、note、ptySize、exit、offline 等），对应关系见 apps/web/src/ui/pane-frame.spec.md",
-          "why": "PaneFrame 早于卡片方案；按卡片方案重做时改名 PaneCard 并对齐 props",
+          "what": "PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md",
+          "why": "这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观",
           "ticket": "SIGO-140"
         },
         {
-          "what": "代码仍是平铺窗格：无圆角，焦点用 line-pane-focus 内描边加 fill-pane-focus 标题栏底，非焦点内容 opacity .6，等你处理没有 status-attention-ring 描边",
-          "why": "卡片方案（决策 0021–0024）的 token 已落地，组件还没改",
+          "what": "头部没有常驻的拆分 / 放大 / 关闭图标按钮，改由窗格菜单（⋯ 与右键菜单）给出",
+          "why": "沿用现有窗格菜单，本票只换外观和组件接口，不改交互",
           "ticket": "SIGO-140"
         },
         {
-          "what": "提示条用 accent-dim 底、退出条用 danger/10 底、失联条用 status-attention-dim 底；画板三者都是 fill-segment",
-          "why": "同上，随卡片方案一起改",
+          "what": "终端主体的底色跟终端主题（surface-terminal），内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环",
+          "why": "主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑",
           "ticket": "SIGO-140"
         }
       ]

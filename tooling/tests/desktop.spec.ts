@@ -278,7 +278,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const outputs = page.getByRole("region", { name: "终端画面" });
     await expect(outputs).toHaveCount(1, { timeout: 10_000 });
     const panesBox = await box(page.locator(".workbench-panes"));
-    const paneFrames = page.locator('[data-slot="pane-frame"]');
+    const paneFrames = page.locator('[data-slot="pane-card"]');
     expect(await box(paneFrames.first())).toEqual(panesBox);
 
     const tabs = page.getByRole("tablist", { name: "标签" });
@@ -328,32 +328,31 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     expect(facts.argv.slice(1)).toEqual(["-l"]);
     expect(facts.pid).toBeGreaterThan(0);
     await expect(paneFrames.first()).toHaveAttribute("data-focused", "false");
-    // 两格铺满窗格区，只隔一条发丝线；焦点窗格内描靛蓝边，非焦点窗格只有终端内容 60% 不透明度。
+    // 两张卡片放在 ground 上，外圈和中间各隔 6px（决策 0022）；焦点卡片表面更亮（surface-card），
+    // 非焦点用 surface-card-dim，内容都不降不透明度（决策 0023）。
     const [left, right] = [await box(paneFrames.first()), await box(paneFrames.last())];
-    expect(left.height).toBe(panesBox.height);
-    expect(left.width + right.width).toBe(panesBox.width);
+    // 窗格区高宽可能带小数，按设备像素取整后差不到 1px。
+    expect(Math.abs(left.height - (panesBox.height - 12))).toBeLessThan(1);
+    expect(Math.abs(left.width + right.width - (panesBox.width - 18))).toBeLessThan(1);
     const look = (pane: ReturnType<typeof page.locator>) =>
       pane.evaluate((element) => ({
-        ring: getComputedStyle(element).boxShadow,
-        head: getComputedStyle(element.querySelector('[data-slot="pane-frame-head"]')!).opacity,
-        content: getComputedStyle(element.querySelector('[data-slot="pane-frame-content"]')!)
+        surface: getComputedStyle(element).backgroundColor,
+        content: getComputedStyle(element.querySelector('[data-slot="pane-card-content"]')!)
           .opacity,
       }));
-    // 焦点描边取 pane-focus-ring（靛蓝，随主题），按浏览器解析后的颜色比对。
-    const focusRing = await page.evaluate(() => {
-      const probe = document.createElement("span");
-      probe.style.color = "var(--line-pane-focus)";
-      document.body.append(probe);
-      const color = getComputedStyle(probe).color;
-      probe.remove();
-      return color;
-    });
-    expect(focusRing).toMatch(/^rgba\((79, 87, 217|139, 147, 255), /);
-    expect((await look(paneFrames.last())).ring).toContain(focusRing);
-    expect((await look(paneFrames.first())).ring).not.toContain(focusRing);
-    // 焦点切换时透明度有过渡，等它停下再读。
-    await expect.poll(() => look(paneFrames.first())).toMatchObject({ head: "1", content: "0.6" });
-    await expect.poll(() => look(paneFrames.last())).toMatchObject({ head: "1", content: "1" });
+    const resolve = (token: string) =>
+      page.evaluate((name) => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = `var(--${name})`;
+        document.body.append(probe);
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+      }, token);
+    const [card, cardDim] = [await resolve("surface-card"), await resolve("surface-card-dim")];
+    expect(card).not.toBe(cardDim);
+    await expect.poll(() => look(paneFrames.first())).toEqual({ surface: cardDim, content: "1" });
+    await expect.poll(() => look(paneFrames.last())).toEqual({ surface: card, content: "1" });
 
     // 窗格菜单：展开 / 还原、字号、关闭。
     const menu = async (pane: ReturnType<typeof page.locator>, item: string) => {
@@ -413,7 +412,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(outputs).toHaveCount(2);
     const [upper, lower] = [await box(paneFrames.first()), await box(paneFrames.last())];
     expect(lower.y).toBeGreaterThan(upper.y);
-    expect(upper.width).toBe(panesBox.width);
+    // 上下两张卡片：左右各留一圈 6px 卡片间距（决策 0022）。
+    expect(Math.abs(upper.width - (panesBox.width - 12))).toBeLessThan(1);
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
     await nativeKey(app, "W", ["meta"]);
     await expect(outputs).toHaveCount(1);

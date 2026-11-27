@@ -38,15 +38,15 @@ describe("side-by-side 参数", () => {
     expect(
       parseArgs([
         "--impl",
-        "http://127.0.0.1:5173/gallery.html?entry=pane-frame",
+        "http://127.0.0.1:5173/gallery.html?entry=pane-card",
         "--board",
         "b.png",
         "--out",
         "c.png",
         "--selector",
-        "[data-slot=pane-frame]",
+        "[data-slot=pane-card]",
       ]),
-    ).toMatchObject({ selector: "[data-slot=pane-frame]", size: { width: 1024, height: 768 } });
+    ).toMatchObject({ selector: "[data-slot=pane-card]", size: { width: 1024, height: 768 } });
     expect(() =>
       parseArgs(["--impl", "a.png", "--board", "b.png", "--out", "c.png", "--selector", "x"]),
     ).toThrow("--selector 只在");
