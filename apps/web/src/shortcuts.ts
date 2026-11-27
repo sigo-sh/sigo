@@ -19,8 +19,6 @@ export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const BROWSER_RESERVED: ReadonlySet<ShortcutId> = new Set([
   "settings",
   "close-pane",
-  // ⌘⇧T 是浏览器「重新打开关掉的标签」；Web 上接回只给按钮（DeskStatePanes 的键位只在桌面）。
-  "reclaim-control",
   // ⌘T 是浏览器「新标签页」，页面拦不住；Web 上新建终端走标签栏 `+` 和 ⌘K。
   "new-terminal",
 ]);

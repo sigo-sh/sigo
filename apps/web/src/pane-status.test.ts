@@ -8,10 +8,10 @@ import {
   exitLabel,
   holderName,
   lostLabel,
-  otherControlLabel,
+  otherInputLabel,
+  otherInputNoticeLabel,
   paneAttention,
   paneEntry,
-  takeoverLabel,
   undeliveredKey,
   waitedLabel,
   waitingEntries,
@@ -102,8 +102,8 @@ test("操作方：设备用显示名，未命名写另一台设备；本机在�
   expect(holderName(undefined, false)).toBe("另一台设备");
   expect(holderName({ kind: "computer" }, false)).toBe("这台电脑");
   expect(holderName({ kind: "computer" }, true)).toBe("另一个窗格");
-  expect(otherControlLabel("iPhone")).toBe("iPhone 操作中 · 只读");
-  expect(otherControlLabel("这台电脑")).toBe("这台电脑操作中 · 只读");
+  expect(otherInputLabel("iPhone")).toBe("iPhone 刚输入过");
+  expect(otherInputLabel("这台电脑")).toBe("这台电脑刚输入过");
 });
 
 // G6a 窗格异常态的文案（DeskStatePanes 画板）。
@@ -126,9 +126,10 @@ test("失联条写电脑名和失联多久", () => {
   );
 });
 
-test("接管提示：西文名后空一格；只回显可见的短输入", () => {
-  expect(takeoverLabel("iPhone 17 Pro")).toBe("iPhone 17 Pro 刚接管了这个终端");
-  expect(takeoverLabel("另一台设备")).toBe("另一台设备刚接管了这个终端");
+test("别处输入提示：西文名后空一格；标题栏写「刚输入过」；只回显可见的短输入", () => {
+  expect(otherInputLabel("iPhone 17 Pro")).toBe("iPhone 17 Pro 刚输入过");
+  expect(otherInputLabel("另一台设备")).toBe("另一台设备刚输入过");
+  expect(otherInputNoticeLabel("iPhone 17 Pro")).toBe("iPhone 17 Pro 刚在这个终端输入");
   expect(undeliveredKey("y")).toBe("y");
   expect(undeliveredKey("y\r")).toBe("y");
   expect(undeliveredKey("\x1b[A")).toBeUndefined();

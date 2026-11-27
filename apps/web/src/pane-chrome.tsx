@@ -1,5 +1,5 @@
 import type { ControlHolder, InboxGroup, TerminalGrid } from "@sigo/terminals/contract";
-import { CircleX, Keyboard, Smartphone } from "lucide-react";
+import { CircleX, Smartphone } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
@@ -7,11 +7,11 @@ import {
   exitLabel,
   holderName,
   lostLabel,
-  otherControlLabel,
-  takeoverLabel,
+  otherInputLabel,
+  otherInputNoticeLabel,
   waitedLabel,
 } from "./pane-status.ts";
-import { shortcutActive, shortcutHint } from "./shortcuts.ts";
+import { shortcutHint } from "./shortcuts.ts";
 import { Button, cn, Kbd, StatusDot } from "./ui/index.ts";
 import { useNow } from "./use-now.ts";
 
@@ -86,25 +86,17 @@ export function PaneGrid({ grid }: { grid: TerminalGrid }) {
 export type PaneConnection = "connecting" | "viewing" | "unavailable" | "closed" | "error";
 
 /**
- * 控制胶囊：自己在操作时写「本机操作中」；别处在操作时写「<设备名> 操作中 · 只读」并给「接管」；
- * 没人在操作时写「只读」并给「接管」（画板里空闲窗格不画胶囊，接管入口需要留着，见票的偏差）。
- * 连接断开时给「重新连接」。状态文字是这个终端唯一的 `role="status"`。
+ * 控制状态：别处刚输入过时在标题栏用次要色写「<设备名> 刚输入过」；连接断开时给「重新连接」。
+ * 没有接管按钮、只读标签和「本机操作中」。
  */
-export function ControlPill({
+export function PaneControl({
   connection,
-  writable,
-  owner,
-  holder,
-  taking,
-  onTake,
+  otherInput,
   onRetry,
 }: {
   connection: PaneConnection;
-  writable: boolean;
-  owner: "none" | "self" | "other";
-  holder: ControlHolder | undefined;
-  taking: boolean;
-  onTake: () => void;
+  /** 别的设备刚输入过；10 秒后由终端清空。 */
+  otherInput: { holder: ControlHolder | undefined } | undefined;
   onRetry: () => void;
 }) {
   if (connection === "closed" || connection === "error")
@@ -120,35 +112,11 @@ export function ControlPill({
         正在打开…
       </span>
     );
-  if (writable)
-    return (
-      <span
-        role="status"
-        data-slot="control-pill"
-        className="flex h-5.5 items-center gap-1 rounded-full bg-accent-dim px-2 text-caption font-medium text-accent"
-      >
-        <Keyboard aria-hidden="true" className="size-3" />
-        本机操作中
-      </span>
-    );
+  if (!otherInput) return null;
   return (
-    <>
-      <span role="status" data-slot="control-pill" className="text-caption text-text-3">
-        {owner === "other"
-          ? otherControlLabel(holderName(holder, Boolean(desktopWorkbench)))
-          : "只读"}
-      </span>
-      <Button
-        type="button"
-        variant="secondary"
-        size="small"
-        onClick={onTake}
-        disabled={taking}
-        loading={taking}
-      >
-        {taking ? "接管中…" : "接管"}
-      </Button>
-    </>
+    <span data-slot="pane-other-input" className="text-caption text-text-3">
+      {otherInputLabel(holderName(otherInput.holder, Boolean(desktopWorkbench)))}
+    </span>
   );
 }
 
@@ -170,20 +138,16 @@ export function PaneAttentionBar({ since, others }: { since: number | null; othe
 }
 
 /**
- * 接管提示（DeskStatePanes「iPhone 17 Pro 刚接管了这个终端」）：本窗格在操作时被别处接管，挂在标题栏下方，
- * 接回或别处放手后消失。「接回来」后的键位只有桌面写（Web 上 ⌘⇧T 留给浏览器）。
+ * 别处输入提示（DeskStatePanes「iPhone 17 Pro 刚在这个终端输入」）：本窗格持有输入时被别的设备输入，
+ * 挂在标题栏下方；本机再输入或停留 10 秒后收起。没有「接回来」按钮和键位。
  */
 export function TakeoverBanner({
   holder,
   undelivered,
-  reclaiming,
-  onReclaim,
 }: {
   holder: ControlHolder | undefined;
   /** 被接管时没送达的那次输入；没有时不写这一句。 */
   undelivered: string | undefined;
-  reclaiming: boolean;
-  onReclaim: () => void;
 }) {
   const name = holderName(holder, Boolean(desktopWorkbench));
   return (
@@ -194,29 +158,16 @@ export function TakeoverBanner({
     >
       <Smartphone aria-hidden="true" className="size-4 flex-none text-accent" />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="font-medium">{takeoverLabel(name)}</span>
+        <span className="font-medium">{otherInputNoticeLabel(name)}</span>
         <span className="text-text-2 text-label">
           {undelivered && (
             <>
               你最后按的 <kbd className="font-mono">{undelivered}</kbd> 没有送达。
             </>
           )}
-          画面现在按对方的尺寸排版。
+          画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。
         </span>
       </span>
-      <Button
-        type="button"
-        variant="primary"
-        size="small"
-        onClick={onReclaim}
-        disabled={reclaiming}
-        loading={reclaiming}
-      >
-        接回来
-        {shortcutActive("reclaim-control") && (
-          <span className="opacity-60">{shortcutHint("reclaim-control")}</span>
-        )}
-      </Button>
     </div>
   );
 }

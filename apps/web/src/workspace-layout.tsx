@@ -627,7 +627,6 @@ function WorkspacePane({
       onConnectionEnd={refreshTerminals}
       frame={frame}
       exited={exited}
-      focused={focused}
       paneId={paneId}
       onViewers={onViewers}
     />

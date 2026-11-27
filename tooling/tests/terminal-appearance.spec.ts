@@ -58,10 +58,10 @@ async function openProbe(linked: LinkedEnvironment, page: Page, name: string) {
   await linked.signIn(page);
   await page.goto(linked.remoteHref);
   await page.getByRole("link", { name }).click();
-  await expect(page.getByRole("status")).toHaveText("只读");
+  await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
 }
 
-test("只读改字号不改 PTY 尺寸，接管后改字号按新字宽改尺寸", async ({ page, browser }) => {
+test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字宽改尺寸", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/hb-ta-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let linked: LinkedEnvironment | undefined;
@@ -81,21 +81,21 @@ test("只读改字号不改 PTY 尺寸，接管后改字号按新字宽改尺寸
     const settings = await page.context().newPage();
     await settings.goto(new URL(linked.remoteHref).origin);
 
-    // 只读：13 → 18，本地画面变大，PTY 尺寸不变，页面不发 resize。
+    // 未输入：13 → 18，本地画面变大，PTY 尺寸不变，页面不发 resize。
     const canvas = page.locator("canvas");
     const width = () => canvas.evaluate((element) => element.getBoundingClientRect().width);
     const readOnlyGrid = await grid();
     const before = await width();
     await setAppearance(settings, { terminalFontSize: 18 });
     await expect.poll(width).toBeGreaterThan(before * 1.2);
-    await expect(page.getByRole("status")).toHaveText("只读");
     expect(await grid()).toEqual(readOnlyGrid);
     expect(await resizes()).toEqual([]);
 
-    // 接管：尺寸按 18px 的字宽定下，改回 13 后列数变多。
-    await page.getByRole("button", { name: "接管", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText("本机操作中");
+    // 第一次按键即接管：尺寸按 18px 的字宽定下，改回 13 后列数变多。
+    await page.getByRole("region", { name: "终端画面" }).press("Enter");
+    await page.keyboard.type("x");
     // 接管请求带着按 18px 字宽算出的尺寸；之后的 resize 是改字号触发的。
+    await expect.poll(async () => (await tunnel.requests("/api/terminal/control")).length).toBe(1);
     const taken = (await tunnel.requests("/api/terminal/control")).at(-1)?.body as
       | { grid: { cols: number; rows: number } }
       | undefined;

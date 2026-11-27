@@ -16,7 +16,6 @@ import { DesktopWelcome } from "./desktop-welcome.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { browserDeviceLabel } from "./device-label.ts";
 import { NewDeviceNotices } from "./device-views.tsx";
-import { reclaimTakenTerminal } from "./pane-reclaim.ts";
 import { desktopComputer, environmentHref, remoteEnvironment } from "./relay-route.ts";
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
 import { officialService, serviceHome } from "./service-choice.ts";
@@ -107,8 +106,6 @@ function App() {
   useShortcut("settings", () => {
     if (desktopWorkbench) window.location.assign("/?view=general");
   });
-  // ⌘⇧T 接回被别处接管的终端（DeskStatePanes「接回来」）；只有桌面接，Web 上留给浏览器。
-  useShortcut("reclaim-control", reclaimTakenTerminal);
   // 工作台内导航（Inbox、⌘J、侧栏 Space）只改地址栏，目标终端随地址变化。
   const search = useLocationSearch();
   const target = readTerminalLink(search);

@@ -10,7 +10,6 @@ import {
 } from "../../contexts/terminals/src/contract.ts";
 import { startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
-import { nativeKey } from "./desktop-keyboard.ts";
 import {
   createDevice,
   environmentRequest,
@@ -20,6 +19,7 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { installTunnelProbe } from "./tunnel-probe.ts";
 
 // SIGO-72：另一方接管终端时，经中继查看的设备从控制事件里知道是谁接走的。
 // 受信设备接管带它在环境里的显示名；同机桌面工作台直连 core 接管经宿主通道告知 Companion，显示为「这台电脑」。
@@ -175,7 +175,7 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
   }
 });
 
-test("Web 控制胶囊写出接管设备的显示名和行列，点「接管」拿回控制", async ({ page, browser }) => {
+test("Web 标题栏写出刚输入设备的显示名和行列，继续输入即接回", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/sigo-holder-web-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let linked: LinkedEnvironment | undefined;
@@ -184,11 +184,22 @@ test("Web 控制胶囊写出接管设备的显示名和行列，点「接管」�
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
+    // addInitScript 只对之后的导航生效，要在打开页面前装上。
+    const tunnel = await installTunnelProbe(page);
+    const sentInput = async () =>
+      (await tunnel.requests("/api/terminal/input")).filter(
+        ({ body }) =>
+          typeof body === "object" &&
+          body !== null &&
+          "command" in body &&
+          JSON.stringify(body.command) === JSON.stringify({ kind: "data", data: "eA==" }),
+      ).length;
     await linked.signIn(page);
     await page.goto(linked.remoteHref);
     await page.getByRole("link", { name: "pill-probe" }).click();
     await linked.confirmDevices(page);
-    await expect(page.getByRole("status")).toHaveText("只读");
+    await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
+    await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
 
     const a = await observe(
       linked.target,
@@ -197,30 +208,37 @@ test("Web 控制胶囊写出接管设备的显示名和行列，点「接管」�
       await probeCore(linked.target, phone, session),
     );
     try {
-      // 手机接管：胶囊写「Ada 的 iPhone 操作中 · 只读」，尺寸跟着手机定下的行列。
+      // 手机输入：标题栏写「Ada 的 iPhone 刚输入过」，尺寸跟着手机定下的行列。
       const receipt = await a.take();
-      await expect(page.getByRole("status")).toHaveText("Ada 的 iPhone 操作中 · 只读");
+      await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText(
+        "Ada 的 iPhone 刚输入过",
+      );
       await expect(page.locator('[data-slot="pane-grid"]')).toHaveText(`${GRID.cols}×${GRID.rows}`);
 
-      // 点「接管」拿回来：胶囊变成「本机操作中」，手机看到被浏览器接走，旧回执不再送达。
-      await page.getByRole("button", { name: "接管", exact: true }).click();
-      await expect(page.getByRole("status")).toHaveText("本机操作中");
+      // 浏览器第一次按键即接回：手机看到被浏览器接走，旧回执不再送达。
+      const output = page.getByRole("region", { name: "终端画面" });
+      await output.press("Enter");
+      await page.keyboard.type("x");
+      await expect(page.locator('[data-slot="pane-other-input"]')).toHaveCount(0);
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })
         .toMatchObject({ owner: "other", holder: { kind: "device" } });
       expect(await a.send(receipt, "x")).toBe(409);
+      // 等浏览器真的拿到回执并送出这一键，再让手机接走。
+      await expect.poll(sentInput, { timeout: 15_000 }).toBe(1);
 
-      // G6a（SIGO-110）：浏览器在操作时被手机接走，标题栏下出现接管提示；Web 的「接回来」不写 ⌘⇧T
-      // （浏览器保留），点按钮接回，提示收起。
+      // G6a（SIGO-110）：浏览器在输入时被手机接走，标题栏下出现提示；没有「接回来」按钮。
       const banner = page.locator('[data-slot="pane-takeover"]');
       await expect(banner).toHaveCount(0);
       const phoneAgain = await a.take();
-      await expect(banner).toContainText("Ada 的 iPhone 刚接管了这个终端");
-      await expect(banner).toContainText("画面现在按对方的尺寸排版。");
-      const reclaim = banner.getByRole("button", { name: "接回来" });
-      await expect(reclaim).toHaveText("接回来");
-      await reclaim.click();
-      await expect(page.getByRole("status")).toHaveText("本机操作中");
+      await expect(banner).toContainText("Ada 的 iPhone 刚在这个终端输入");
+      await expect(banner).toContainText(
+        "画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。",
+      );
+      await expect(banner.getByRole("button")).toHaveCount(0);
+      // 在这里继续输入就切回本机尺寸，提示收起。
+      await output.press("Enter");
+      await page.keyboard.type("y");
       await expect(banner).toHaveCount(0);
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })
@@ -239,7 +257,7 @@ test("Web 控制胶囊写出接管设备的显示名和行列，点「接管」�
   }
 });
 
-test("桌面工作台接管后，经中继查看的设备看到「这台电脑」接管 @desktop", async ({ browser }) => {
+test("桌面工作台输入后，经中继查看的设备看到「这台电脑」接管 @desktop", async ({ browser }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   const root = mkdtempSync("/tmp/sigo-holder-desk-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
@@ -274,8 +292,9 @@ test("桌面工作台接管后，经中继查看的设备看到「这台电脑�
         .getByRole("complementary", { name: "侧栏" })
         .getByRole("link", { name: "desk-probe", exact: true })
         .press("Enter");
-      await window.getByRole("button", { name: "接管", exact: true }).press("Enter");
-      await expect(window.getByText("本机操作中")).toBeVisible();
+      const output = window.getByRole("region", { name: "终端画面" });
+      await output.press("Enter");
+      await window.keyboard.type("A");
 
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })
@@ -285,31 +304,25 @@ test("桌面工作台接管后，经中继查看的设备看到「这台电脑�
         });
       expect(await a.send(receipt, "x")).toBe(409);
 
-      // 手机接回来：桌面接管被收回，手机重新持有操作权。
+      // 手机再输入：桌面标题栏写出手机的显示名，提示条没有「接回来」按钮。
       const again = await a.take();
       expect(await a.send(again, "y")).toBe(200);
       await expect.poll(() => a.state.keys).toContain("79");
-
-      // G3：桌面的控制胶囊写出手机的显示名，尺寸是手机定下的行列。
-      await expect(window.getByRole("status")).toHaveText("Ada 的 iPhone 操作中 · 只读");
+      await expect(window.locator('[data-slot="pane-other-input"]')).toHaveText(
+        "Ada 的 iPhone 刚输入过",
+      );
       await expect(window.locator('[data-slot="pane-grid"]')).toHaveText(
         `${GRID.cols}×${GRID.rows}`,
       );
-      // G6a（SIGO-110）：桌面在操作时被手机接走，出现接管提示和「接回来 ⌘⇧T」；按 ⌘⇧T（经主进程截获）接回。
       const banner = window.locator('[data-slot="pane-takeover"]');
-      await expect(banner).toContainText("Ada 的 iPhone 刚接管了这个终端");
-      await expect(banner.getByRole("button", { name: /^接回来/ })).toContainText(
-        process.platform === "darwin" ? "⇧⌘T" : "Ctrl+Alt+Shift+T",
-      );
+      await expect(banner).toContainText("Ada 的 iPhone 刚在这个终端输入");
+      await expect(banner.getByRole("button")).toHaveCount(0);
       await window.screenshot({
         path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-takeover.png"),
       });
-      await nativeKey(
-        app,
-        "T",
-        process.platform === "darwin" ? ["meta", "shift"] : ["control", "alt", "shift"],
-      );
-      await expect(window.getByRole("status")).toHaveText("本机操作中");
+      // 本机再输入即切回本机尺寸，提示收起。
+      await output.press("Enter");
+      await window.keyboard.type("B");
       await expect(banner).toHaveCount(0);
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })

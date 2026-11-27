@@ -204,7 +204,7 @@ test("Web：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正�
     await page.goto(linked.remoteHref);
     await linked.confirmDevices(page);
     await expect(page.locator('[data-slot="pane-frame"]')).toHaveCount(2, { timeout: 20_000 });
-    await expect(page.getByRole("status").first()).toHaveText("只读", { timeout: 20_000 });
+    await expect(page.locator('[data-slot="pane-grid"]').first()).toBeVisible({ timeout: 20_000 });
     const tabs = page.getByRole("region", { name: "标签栏" });
     const chip = tabs.locator('[data-slot="viewer-presence"]');
     await expect(chip).toHaveCount(0);
@@ -278,7 +278,7 @@ test("桌面：手机经 Companion 打开同一个终端后标签栏写「Ada �
       .getByRole("complementary", { name: "侧栏" })
       .getByRole("link", { name: "desk-presence", exact: true })
       .press("Enter");
-    await expect(window.getByRole("status")).toHaveText("只读", { timeout: 20_000 });
+    await expect(window.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
     const chip = window
       .getByRole("region", { name: "标签栏" })
       .locator('[data-slot="viewer-presence"]');

@@ -121,7 +121,8 @@ async function paneTerminal(socketPath: string) {
 /** Web 和桌面共用：看着探针以代码 1 退出，写出代码；「重新运行」拉起新进程，窗格接到新终端。 */
 async function checkExit(page: Page, core: Core, socket: string, first: string, evidence: string) {
   const pane = page.locator('[data-slot="pane-frame"]');
-  await expect(pane.getByRole("status")).toHaveText("只读", { timeout: 20_000 });
+  await expect(pane.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
+  await expect(pane.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
   const before = core.facts(first);
   expect(before.state).toBe("live");
 
@@ -144,9 +145,9 @@ async function checkExit(page: Page, core: Core, socket: string, first: string, 
   // 旧的已结束终端没有窗格再显示它：移出目录，重新运行不让目录累积。
   await expect.poll(() => core.addresses()).not.toContain(first);
   expect(core.addresses()).toContain(second);
-  // 窗格接到新终端：退出条消失，胶囊回到「只读」。
+  // 窗格接到新终端：退出条消失，恢复查看。
   await expect(bar).toHaveCount(0, { timeout: 15_000 });
-  await expect(pane.getByRole("status")).toHaveText("只读", { timeout: 15_000 });
+  await expect(pane.locator("canvas")).toHaveCount(1, { timeout: 15_000 });
   return { first, second, pids: [before.pid, after.pid] };
 }
 
@@ -261,7 +262,8 @@ test("Web：远端电脑失联时保留调暗的最后一帧，「重试」后�
       await expect(bar).toHaveCount(0, { timeout: 10_000 });
     }).toPass({ timeout: 45_000 });
     await expect(viewport).not.toHaveAttribute("data-lost");
-    await expect(page.getByRole("status")).toHaveText("只读", { timeout: 20_000 });
+    await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
     await expect.poll(screen, { timeout: 20_000 }).toContain("KEYS[6162]");
   } finally {
     await linked?.dispose();

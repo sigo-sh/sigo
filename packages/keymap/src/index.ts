@@ -12,8 +12,7 @@ export type ShortcutId =
   | "new-terminal"
   | "split-right"
   | "split-down"
-  | "close-pane"
-  | "reclaim-control";
+  | "close-pane";
 
 export interface Shortcut {
   readonly id: ShortcutId;
@@ -56,14 +55,6 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: "split-right", label: "向右拆分", code: "KeyD", key: "D", shift: false, menu: "terminal" },
   { id: "split-down", label: "向下拆分", code: "KeyD", key: "D", shift: true, menu: "terminal" },
   { id: "close-pane", label: "关闭窗格", code: "KeyW", key: "W", shift: false, menu: "terminal" },
-  {
-    id: "reclaim-control",
-    label: "接回控制",
-    code: "KeyT",
-    key: "T",
-    shift: true,
-    menu: "terminal",
-  },
 ];
 
 /** 按键事件里匹配要用的字段：DOM `KeyboardEvent` 直接可传，Electron 的 `Input` 先换成这个形状。 */

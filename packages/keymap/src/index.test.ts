@@ -23,7 +23,7 @@ describe("登记表", () => {
     }
   });
 
-  test("键位表按路线文档：⌘K ⌘J ⌘T ⌘D ⇧⌘D ⌘W ⌘\\ ⌘, ⇧⌘T", () => {
+  test("键位表按路线文档：⌘K ⌘J ⌘T ⌘D ⇧⌘D ⌘W ⌘\\ ⌘,", () => {
     expect(SHORTCUTS.map((shortcut) => [shortcut.id, shortcutLabel(shortcut, true)])).toEqual([
       ["settings", "⌘,"],
       ["command-palette", "⌘K"],
@@ -33,7 +33,6 @@ describe("登记表", () => {
       ["split-right", "⌘D"],
       ["split-down", "⇧⌘D"],
       ["close-pane", "⌘W"],
-      ["reclaim-control", "⇧⌘T"],
     ]);
   });
 
@@ -94,6 +93,6 @@ describe("加速键与提示文字", () => {
 
   test("其他平台的提示文字", () => {
     expect(shortcutLabel(shortcutById("next-attention"), false)).toBe("Ctrl+Shift+J");
-    expect(shortcutLabel(shortcutById("reclaim-control"), false)).toBe("Ctrl+Alt+Shift+T");
+    expect(shortcutLabel(shortcutById("close-pane"), false)).toBe("Ctrl+Shift+W");
   });
 });

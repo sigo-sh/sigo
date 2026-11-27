@@ -210,19 +210,6 @@ export function SettingsScreen({
             leading={<RowIcon name="keypad-outline" />}
             value={`${keyCount} 键`}
           />
-          <SettingsRow
-            label="接管前确认"
-            sub="关闭时，输入即接管"
-            leading={<RowIcon name="swap-horizontal-outline" />}
-            control={
-              <Toggle
-                on={preferences.confirmTakeover}
-                onChange={(on) => void setPreference("confirmTakeover", on).catch(() => undefined)}
-                accessibilityLabel="接管前确认"
-                testID="settings-confirm-takeover"
-              />
-            }
-          />
         </SettingsGroup>
       </FormScrollView>
     </View>

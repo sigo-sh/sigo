@@ -151,7 +151,6 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         ["终端", "向右拆分", "Command+D"],
         ["终端", "向下拆分", "Command+Shift+D"],
         ["终端", "关闭窗格", "Command+W"],
-        ["终端", "接回控制", "Command+Shift+T"],
       ]);
     }
 
@@ -431,10 +430,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     );
     await expect(outputs).toHaveCount(1);
 
-    // 直接在窗格的终端里输入，探针核对到达程序的字节。
+    // 直接在窗格的终端里输入，探针核对到达程序的字节；第一次输入即隐式接管。
     const before = await readProbe();
-    await paneFrames.first().getByRole("button", { name: "接管", exact: true }).press("Enter");
-    await expect(page.getByText("本机操作中")).toBeVisible();
     const output = outputs.first();
     await output.press("Enter");
     await expect(output).not.toBeFocused();
@@ -499,7 +496,6 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       expect(message.toString().trim()).toBe("ready");
       const direct = await readProbe();
       expect(direct).toEqual({ ...active, grid: [57, 19], keys: keysWithCli });
-      await expect(page.getByText("本机操作中")).toBeVisible();
       console.log("桌面真实终端探针", { before, active, direct });
     } finally {
       cli.stdin.end();
@@ -554,7 +550,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       .getByRole("complementary", { name: "侧栏" })
       .getByRole("link", { name: "desktop-probe", exact: true })
       .click();
-    await expect(page.getByText("只读", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
     await expect.poll(readProbe).toEqual({ ...before, keys: keysWithCli });
   } finally {
     try {

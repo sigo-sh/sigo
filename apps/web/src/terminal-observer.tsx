@@ -15,13 +15,12 @@ import { useDesktopFocus } from "./desktop-focus.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
 import {
-  ControlPill,
+  PaneControl,
   PaneGrid,
   PaneLostBar,
   TakeoverBanner,
   type PaneConnection,
 } from "./pane-chrome.tsx";
-import { registerReclaim } from "./pane-reclaim.ts";
 import { settlePaneFocus, usePaneFocusRequest } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
 import { environmentHref, remoteEnvironment } from "./relay-route.ts";
@@ -110,8 +109,17 @@ interface ViewerConnection extends ViewerCommands {
   look?: ReturnType<typeof terminalLook>;
   targetGrid?: TerminalGrid;
   painting?: boolean;
-  /** 本窗格在操作时失去了控制权、还没看到接手的一方（被接走时环境先发一次「无人操作」再发「对方操作」）。 */
-  released?: boolean;
+  /** 接管回执到达前收到的输入：按顺序排队，拿到回执后原样送出，不丢也不重。 */
+  pendingInput: string[];
+  /** 正在请求隐式接管；期间的输入继续排队。 */
+  taking?: boolean;
+  /** 本机最近一次确实拿到过输入权；别处接管时中间那条「无人操作」不清掉它，用来决定提示条是否出现。 */
+  inputHeld?: boolean;
+}
+
+/** 两次控制事件里的接手方是不是同一方。 */
+function sameHolder(left: ControlHolder | undefined, right: ControlHolder | undefined) {
+  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 }
 
 /** 接管后终端铺满视口：视口由窗格区撑开（不限高），行列按视口内尺寸和字宽算。 */
@@ -133,7 +141,6 @@ export function TerminalObserver({
   paneFontSize,
   frame,
   exited = false,
-  focused = true,
   paneId,
   onViewers,
 }: {
@@ -146,15 +153,13 @@ export function TerminalObserver({
   viewportKey?: string;
   /** 窗格自己的字号（窗格菜单里调）；没有时跟随外观偏好。 */
   paneFontSize?: number | undefined;
-  /** 布局窗格把尺寸和控制胶囊放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
+  /** 布局窗格把尺寸和控制提示放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
   frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
   /**
-   * 进程已退出（目录里的终端已结束）：不再连接，保留看着它退出时的最后一帧，不显示控制胶囊和断线提示；
+   * 进程已退出（目录里的终端已结束）：不再连接，保留看着它退出时的最后一帧，不显示控制提示和断线提示；
    * 退出条由窗格给出。
    */
   exited?: boolean;
-  /** 焦点窗格：⌘⇧T 先接回它。单个终端页始终是。 */
-  focused?: boolean;
   /** 布局窗格的 id：新建终端后或弹窗取消时，主区经 requestPaneFocus 把 DOM 焦点交给这个窗格的终端。 */
   paneId?: string;
   /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
@@ -172,15 +177,11 @@ export function TerminalObserver({
   const connection = useRef<ViewerConnection>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
-  const [owner, setOwner] = useState<TerminalControlEvent["owner"]>("none");
-  const [holder, setHolder] = useState<ControlHolder>();
   // core 实际的行列：来自终端流的 resize 事件，不按本地画布推算。
   const [grid, setGrid] = useState<TerminalGrid>();
-  const [writable, setWritable] = useState(false);
-  const [taking, setTaking] = useState(false);
   const [operationError, setOperationError] = useState("");
-  // 本窗格在操作时被别处接管（DeskStatePanes 接管提示）：记下接手的一方和没送达的那次输入。
-  const [takeover, setTakeover] = useState<{ holder: ControlHolder | undefined }>();
+  // 别的设备刚输入过：标题栏写「<设备名> 刚输入过」，本机持有输入时再挂一条提示。10 秒或本机输入后收起。
+  const [notice, setNotice] = useState<{ holder: ControlHolder | undefined; banner: boolean }>();
   // 最近一次没送达的可见输入；被接管的那一刻往往先于控制事件到达，所以单独记。
   const [undelivered, setUndelivered] = useState<string>();
   // 接力：单个终端页打开即聚焦，布局里的窗格获得焦点时聚焦。
@@ -200,14 +201,6 @@ export function TerminalObserver({
 
   function syncControl(viewer: ViewerConnection) {
     reportViewers(viewer.control?.viewers ?? []);
-    const writable = canWrite(viewer);
-    if (viewer.terminal) {
-      viewer.terminal.options.disableStdin = !writable;
-      if (viewer.terminal.element) viewer.terminal.element.contentEditable = String(writable);
-    }
-    setOwner(viewer.control?.owner ?? "none");
-    setHolder(viewer.control?.holder);
-    setWritable(writable);
   }
 
   function resizeViewer(viewer: ViewerConnection, element: HTMLElement) {
@@ -219,16 +212,28 @@ export function TerminalObserver({
       if (result !== "accepted" && viewer.targetGrid === grid) delete viewer.targetGrid;
       if (result === "unknown" && connection.current === viewer) {
         syncControl(viewer);
-        setOperationError("没能确认终端尺寸，重新接管后再试。");
+        setOperationError("没能确认终端尺寸，重新输入后再试。");
       }
     });
   }
 
-  async function takeControl() {
-    const viewer = connection.current;
+  /** 接管回执到达前排队的输入按序送出；已有的排队先送，之后到达的输入会接在这条队列后面。 */
+  function flushInput(viewer: ViewerConnection) {
+    const values = viewer.pendingInput.splice(0);
+    for (const value of values) {
+      const command = dataCommand(value);
+      if (command) {
+        void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result, value));
+      }
+    }
+  }
+
+  /** 第一次输入时隐式接管：先按本页尺寸接管，拿到回执后再送出排队的输入。 */
+  async function acquireInput(viewer: ViewerConnection) {
     const element = viewport.current;
-    if (!viewer?.control || !viewer.terminal || !element || taking) return;
-    setTaking(true);
+    if (viewer.taking || !viewer.control || !viewer.terminal || !element || viewer.signal.aborted)
+      return;
+    viewer.taking = true;
     setOperationError("");
     const grid = preferredGrid(element, viewer.terminal);
     try {
@@ -236,17 +241,18 @@ export function TerminalObserver({
       if (viewer.signal.aborted) return;
       viewer.receipt = receipt;
       viewer.targetGrid = grid;
+      viewer.inputHeld = true;
       syncControl(viewer);
-      resizeViewer(viewer, element);
+      flushInput(viewer);
     } catch (error) {
-      if (
-        !viewer.signal.aborted &&
-        !(error instanceof HTTPError && error.response.status === 409)
-      ) {
-        setOperationError("接管没有成功，请重试。");
-      }
+      if (viewer.signal.aborted) return;
+      setOperationError(
+        error instanceof HTTPError && error.response.status === 409
+          ? "输入权刚被别的设备占用了，请再输入一次。"
+          : "没能取得输入权，请重试。",
+      );
     } finally {
-      if (connection.current === viewer) setTaking(false);
+      viewer.taking = false;
     }
   }
 
@@ -270,33 +276,52 @@ export function TerminalObserver({
   }
 
   const updateControl = useEffectEvent(syncControl);
-  // 自己在操作时控制权落到别处：显示接管提示；自己重新接管或别处放手后收起。
-  const noteTakeover = useEffectEvent((viewer: ViewerConnection, event: TerminalControlEvent) => {
-    if (event.owner === "other") {
-      if (viewer.released) {
-        viewer.released = false;
-        setTakeover({ holder: event.holder });
-        // 接管提示已经说明了，不再叠「输入没有发出」。
-        setOperationError("");
-      } else setTakeover((current) => current && { holder: event.holder });
-    } else if (event.owner === "self") {
-      viewer.released = false;
-      setTakeover(undefined);
+  // 别处输入后写提示；只在进入「对方」或换人时提示，初次快照不算「刚输入过」。
+  const noteControl = useEffectEvent((viewer: ViewerConnection, event: TerminalControlEvent) => {
+    const previous = viewer.control;
+    const hadInput = viewer.inputHeld === true || previous?.owner === "self" || !!viewer.receipt;
+    const changed =
+      event.owner === "other" &&
+      previous !== undefined &&
+      (previous.owner !== "other" ||
+        previous.generation !== event.generation ||
+        !sameHolder(previous.holder, event.holder));
+    viewer.control = event;
+    if (event.owner === "self") viewer.inputHeld = true;
+    if (changed) {
+      setNotice({ holder: event.holder, banner: hadInput });
+      // 提示条已经说明了，不再叠「输入没有发出」。
+      if (hadInput) setOperationError("");
+      viewer.inputHeld = false;
+    } else if (event.owner !== "other") {
+      setNotice(undefined);
       setUndelivered(undefined);
     }
-    // 「无人操作」：别处放手时提示收起；刚被收回、接手方还没到时先不动。
-    else if (!viewer.released) setTakeover(undefined);
+    // 别人持有输入时，本地旧回执已经作废；留着会在下一次提示里误判「本机刚输入过」。
+    if (event.owner !== "self") {
+      delete viewer.receipt;
+      delete viewer.targetGrid;
+    }
+    syncControl(viewer);
   });
   const startExited = useEffectEvent(() => exited);
   const updateSize = useEffectEvent(resizeViewer);
   const currentFontSize = useEffectEvent(() => fontSize);
   const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string) => {
-    if (!canWrite(viewer) || viewer.painting) return;
+    if (viewer.painting) return;
     const command = dataCommand(value);
-    if (command) {
+    if (!command) {
+      setOperationError("输入太长，分几次发。");
+      return;
+    }
+    setNotice(undefined);
+    setUndelivered(undefined);
+    // 已有输入权就直接送；否则先排队，接管回执到了再按顺序送。
+    if (canWrite(viewer)) {
       void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result, value));
     } else {
-      setOperationError("输入太长，分几次发。");
+      viewer.pendingInput.push(value);
+      void acquireInput(viewer);
     }
   });
 
@@ -311,6 +336,7 @@ export function TerminalObserver({
       signal,
       tail: Promise.resolve(),
       queued: 0,
+      pendingInput: [],
     };
     connection.current = viewer;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -340,7 +366,6 @@ export function TerminalObserver({
       controller.abort();
       delete viewer.control;
       updateControl(viewer);
-      setTaking(false);
       onConnectionEnd();
     }
 
@@ -352,10 +377,7 @@ export function TerminalObserver({
         if (signal.aborted) break;
         const terminal = viewer.terminal;
         if (event.kind === "control") {
-          if (canWrite(viewer) && event.owner !== "self") viewer.released = true;
-          viewer.control = event;
-          noteTakeover(viewer, event);
-          updateControl(viewer);
+          noteControl(viewer, event);
           scheduleResize();
         } else if (event.kind === "resize") {
           setGrid({ cols: event.cols, rows: event.rows });
@@ -367,7 +389,6 @@ export function TerminalObserver({
               ghostty: emulator.ghostty,
               cols: event.cols,
               rows: event.rows,
-              disableStdin: true,
               fontSize: currentFontSize(),
               fontFamily,
               theme,
@@ -375,6 +396,7 @@ export function TerminalObserver({
             viewer.look = look;
             // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
             container?.style.setProperty("--terminal-background", theme.background ?? "");
+            // 打开终端不抢焦点：交给用户点选或按 Enter 后再进入键盘输入。
             const focused = document.activeElement;
             opened.open(element);
             viewer.terminal = opened;
@@ -386,21 +408,12 @@ export function TerminalObserver({
                 saveViewportPreference(historyKey, opened.getViewportY());
               });
             }
-            // 查看模式保留选区和复制所需的焦点能力。
-            element.contentEditable = "false";
-            element.tabIndex = -1;
-            element.setAttribute("role", "presentation");
-            element.removeAttribute("aria-label");
-            element.removeAttribute("aria-multiline");
-            const selectionInput = element.querySelector("textarea");
-            if (selectionInput) {
-              selectionInput.readOnly = true;
-              selectionInput.tabIndex = -1;
-              selectionInput.setAttribute("aria-label", "Terminal selection");
-              selectionInput.blur();
-            }
             if (focused instanceof HTMLElement && focused !== document.body)
               focused.focus({ preventScroll: true });
+            else {
+              const input = opened.element?.querySelector("textarea");
+              if (input instanceof HTMLElement) input.blur();
+            }
           }
         } else {
           if (!terminal) throw new Error("Missing initial terminal size.");
@@ -474,7 +487,7 @@ export function TerminalObserver({
     else setAttempt((value) => value + 1);
   }
 
-  // 终端配色随外观偏好和主题：只读查看时重连，按新配色重画；正在操作时不重连（会丢控制权），
+  // 终端配色随外观偏好和主题：未持有输入权时重连，按新配色重画；持有输入权时不重连（会丢输入权），
   // 下次打开再换色。
   const look = terminalLook(appearance, useResolvedTheme());
   const repaintForLook = useEffectEvent(() => {
@@ -485,8 +498,8 @@ export function TerminalObserver({
     repaintForLook();
   }, [look]);
 
-  // 字体和字号就地改渲染器。只读时只缩放本地画面，不发尺寸，电脑上的 PTY 不变；
-  // 操作中按新字宽重算行列并发尺寸（resizeViewer 只在可写时发）。
+  // 字体和字号就地改渲染器。未持有输入权时只缩放本地画面，不发尺寸，电脑上的 PTY 不变；
+  // 持有输入权时按新字宽重算行列并发尺寸（resizeViewer 只在可写时发）。
   const applyFont = useEffectEvent(() => {
     const viewer = connection.current;
     const terminal = viewer?.terminal;
@@ -501,20 +514,17 @@ export function TerminalObserver({
   // 远端电脑失联：终端流断了但画面还在，调暗后在底部说明（DeskStatePanes）；恢复后由上层换 key 重连。
   const computer = coreLink.computer;
   const lostFrame = Boolean(computer) && (status === "error" || status === "closed");
-  const reclaimable = Boolean(takeover) && !exited && !lostFrame;
-  const reclaim = useEffectEvent(() => void takeControl());
+  // 别的设备刚输入过：提示 10 秒后收起；本机再输入也会立刻收起。
   useEffect(() => {
-    if (!reclaimable) return;
-    return registerReclaim({ reclaim, focused });
-  }, [reclaimable, focused]);
-
-  const banner = reclaimable && (
-    <TakeoverBanner
-      holder={takeover?.holder}
-      undelivered={undelivered}
-      reclaiming={taking}
-      onReclaim={() => void takeControl()}
-    />
+    if (!notice) return;
+    const timer = setTimeout(() => {
+      setNotice(undefined);
+      setUndelivered(undefined);
+    }, 10_000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const banner = notice?.banner && !exited && !lostFrame && (
+    <TakeoverBanner holder={notice.holder} undelivered={undelivered} />
   );
   const chrome: TerminalChrome = {
     grid: grid && <PaneGrid grid={grid} />,
@@ -528,15 +538,7 @@ export function TerminalObserver({
       />
     ),
     control: !exited && !lostFrame && (
-      <ControlPill
-        connection={status}
-        writable={writable}
-        owner={owner}
-        holder={holder}
-        taking={taking}
-        onTake={() => void takeControl()}
-        onRetry={retry}
-      />
+      <PaneControl connection={status} otherInput={notice} onRetry={retry} />
     ),
   };
 
@@ -629,7 +631,7 @@ export function TerminalObserver({
           }
         }}
         onKeyDown={(event) => {
-          if (writable && event.target === event.currentTarget && event.key === "Enter") {
+          if (event.target === event.currentTarget && event.key === "Enter") {
             event.preventDefault();
             connection.current?.terminal?.focus();
           }
