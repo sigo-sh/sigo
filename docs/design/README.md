@@ -8,6 +8,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ## 导航
 
+- 流程：出画板、改画板按 [`design-board`](../../.agents/skills/design-board/SKILL.md)，改 token 和组件按 [`design-system`](../../.agents/skills/design-system/SKILL.md)，交付界面前按 [`design-review`](../../.agents/skills/design-review/SKILL.md) 对照。
 - [设计准则](./principles.md)：只写原则。
 - [设计决策目录](./decisions/README.md)：每条已定决策一个文件（连接与账号、信息结构、回复与接管、视觉、窗格卡片、对话视图），含背景、决定、理由、被替代的旧决定、对应检查规则。
 - [基础规范](./Foundations.dc.html)：颜色、字阶、圆角、层级、间距，对应 `packages/design-tokens`。

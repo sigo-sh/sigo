@@ -57,7 +57,7 @@ docs/design/export/
 4. 截完一张画板的全部状态后，运行 `pnpm design:shots <Board>`，生成 `shots.json` 登记每张图的 PNG 哈希和截图时的画板源码哈希。不带参数时登记全部画板。PNG 没变的保留原来的源码哈希，只有新放入或替换过的 PNG 记为当前源码。
 5. 运行 `pnpm design:check --strict`，确认这张画板不再有提示。PNG 和 `shots.json` 一起提交。
 
-截图怎么从内置浏览器落成文件、怎么只截画板框，要在第一次实跑时确认，确认后写进 `design-board` skill（SIGO-139）。SIGO-135 交付时没有实跑过（见下节）。
+截图怎么从内置浏览器落成文件、怎么只截画板框，还没有实跑过（见下节）；第一次实跑时确认，写进 [`design-board` skill](../../../.agents/skills/design-board/SKILL.md)「截状态 PNG」。发布画板到画布、同步 token 样式表也在那里。
 
 ### 缺截图时 `design:check` 怎么处理
 

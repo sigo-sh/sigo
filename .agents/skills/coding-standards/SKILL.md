@@ -71,12 +71,13 @@ SIGO_TEST_HC="$(command -v hc)" pnpm test
 
 ## 设计稿优先
 
-界面改动（含纯样式）先查 [设计稿索引](../../../docs/design/README.md)。
+界面改动（含纯样式）按三步走：
 
-- 有对应画板时，布局、信息结构、状态、文案和交互以画板为准，同时遵守 `docs/design/decisions/` 里的设计决策和 `docs/design/principles.md`。`.dc.html` 依赖画布运行时，浏览器直接打开不渲染，当作可读规格读源码。
-- 画板里的颜色、间距是规格不是代码：通过 `packages/design-tokens` 的语义 token 和 `apps/{web,mobile}/src/ui` 组件库实现，不在壳里硬编码十六进制值。token 或组件库与设计稿不符时，改 token 源或组件，并在报告里写明；不做局部覆盖。
-- 设计稿依赖尚未实现的能力，或与当前领域模型冲突（如画板里的旧流程），按当前能力实现可做部分，把偏差和未覆盖项记入票。
-- 没有对应画板时，沿用 README 的设计决策与现有组件库，不自创新视觉语言。
+1. **查 manifest**：在 [设计稿索引](../../../docs/design/README.md) 和 `docs/design/manifest.json` 找改动对应的画板和状态。没有画板时沿用 `docs/design/principles.md`、`docs/design/decisions/` 和现有组件库，不自创视觉语言。
+2. **读规格和 PNG**：读 `docs/design/export/<Board>.spec.md`（结构、文案、状态、组件、token）和同名目录下的状态 PNG，再读相关设计决策；布局、信息结构、状态、文案和交互以画板为准。`.dc.html` 离开画布不渲染，不靠读源码猜样子。
+3. **只用组件和 token**：视觉值经 `packages/design-tokens` 和 `apps/{web,mobile}/src/ui` 落地。token 或组件与画板不符时按 `design-system` 改源头，不在壳里局部覆盖；画板依赖未实现能力或与领域模型冲突时，做可做部分，偏差记在 manifest 对应条目并带票号。
+
+交付前走 `design-review`。
 
 ## 动效
 
