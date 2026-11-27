@@ -107,6 +107,7 @@ Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop /
   - 没找到 core 时第 1 步写「还没找到本机 herdr-core」和「重新查找」，可以先进工作台。
   - 登录按钮沿用设置页的横排样式，不是画板的整宽竖排；页脚「服务器 · 官方」只在登录后显示，没有「更改」（桌面的账号服务由 `SIGO_SERVICE_ORIGIN` 决定，界面不能切换）。
 - 窗格异常态（DeskStatePanes，SIGO-110）：
+  - 画板已改成窗格卡片（DeskShell → PaneCard，2026-11-27）。提示条、退出条、失联条都用中性 `seg-bg` 底，不再用靛蓝、红、琥珀淡底：靛蓝只留给交互控件，琥珀只表示等你处理，出错只在状态图标和终端输出里用 `destructive`。按对方尺寸时，本机两侧用 `hover` 斜纹留边。画板 `platform=web` 显示失联卡片，`platform=desktop` 时这张卡片照常在线、侧栏没有失联电脑。
   - 隐式接管已按 SIGO-116 落地：没有接管按钮、只读标签、⌘⇧T、「接回来」和「接管前确认」。标题栏在别的设备刚输入过的 10 秒内用次要色写「<设备名> 刚输入过」；提示条只在本窗格持有输入时被别的设备输入后出现，第二行固定写「画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。」（不判断对方是不是手机）；有没送达的可见短输入时，前面加「你最后按的 y 没有送达。」。本机再输入或提示停留 10 秒后收起。
   - 手机顶部只在别的设备刚输入过的 10 秒内显示「<设备名> 刚输入过 · 按对方尺寸」，不常驻；被别的设备输入后的提示条同样 10 秒或本机再发送后收起，草稿始终留在输入框。
   - 进程已退出：标题栏状态图标换成红色叉，不显示控制提示；底部写「进程已退出 · 代码 N · N 分钟前」（被信号结束时不写代码），给「重新运行」和「关闭窗格」。重新运行沿用原命令、目录、名字和标签起新终端，布局里显示旧终端的窗格改显示新终端。看着进程退出时保留最后一帧；打开时就已退出的终端没有画面可留，只显示一行说明和退出条。
@@ -132,7 +133,11 @@ Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop /
 | [ChatThread.dc.html](./ChatThread.dc.html)   | 桌面对话视图主体：消息、工具调用行、请求卡片、输入框                                                   |
 | [RequestCard.dc.html](./RequestCard.dc.html) | 请求卡片，`platform=desk` 或 `ios`；按键模式和选项模式                                                 |
 
-目前已经用上组件的画板：MainCards、MainCardsLight、MainChat（DeskShell → PaneCard → ChatThread → RequestCard），IOSChat（RequestCard）。IOSTerminal 已改用 sigo-ios.css。其余画板还是各自写色值，改到哪张就迁移哪张。
+PaneCard 的异常态属性，默认都关：`note`（标题栏右侧次要色，如「iPhone 刚输入过」）、`ptySize`（PTY 列×行）、`notice`（被别的设备输入后的提示条，`{ title, missed, body }`，`missed` 是没送达的按键）、`fitCols`（按对方列数排版，两侧留边）、`exit`（进程已退出条，带「重新运行」「关闭窗格」）、`offline`（电脑失联条带「重试」，主体调暗去色、不接受指针）；`status` 新增 `exited`（红叉）。DeskShell 新增 `panes`（窗格数据，字段同 PaneCard，另有 `id`、`span`；不传就是工作台的三张卡片）、`platform`（`web` 不画窗口按钮）、`viewer`（标签栏右侧「正在查看」胶囊，空串隐藏）、`offlineMachine` 和 `offlineFor`（侧栏里失联的电脑和失联时长，底栏计数跟着变）。
+
+目前已经用上组件的画板：MainCards、MainCardsLight、MainChat、DeskStatePanes、DeskPalette、DeskNewTerminal（DeskShell → PaneCard → ChatThread → RequestCard），IOSChat（RequestCard）。IOSTerminal 已改用 sigo-ios.css。其余画板还是各自写色值，改到哪张就迁移哪张。
+
+浮层画板（DeskPalette、DeskNewTerminal）：底下是默认的 DeskShell 工作台（`aria-hidden`、不接受指针，外层 `isolation: isolate`，免得焦点卡片的 `z-index` 盖到浮层上），上面一层 `scrim`，浮层用 `card` 表面、圆角 12、`modal` 阴影加一圈 `hair`。行高 36（row），控件 26 / 34（control sm / default），菜单行圆角 6（与面板同心），主按钮用靛蓝填充。`scrim` 和 `modal` 还不在 sigo-desk.css 里，两张画板暂时在 `renderVals()` 里按 Foundations 的值写成根元素上的 CSS 变量，下次改样式表时一并加进去（要重新上传资源并替换 8 张画板的 `/_blob/` 地址），再删掉画板里的这两行。没有抽 DeskDialog 组件：画布的 `<dc-import>` 不能传子内容（没有插槽），外框和内容拆不开，只抽背景加遮罩省不了几行。
 
 ### Desktop / Web
 
@@ -191,5 +196,5 @@ Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop /
 ## 尚未覆盖
 
 - 桌面系统通知、Android 富通知、折叠屏、按键栏自定义页。
-- 对话视图（ADR-0012）：iPad 和 Android 的对话视图、窗格地图的卡片缩略图、对话视图的生成中和出错状态、工具调用展开后的样子。其他桌面画板（DeskStatePanes、IPadSplit 等）的窗格还没改成卡片，实现时按「窗格卡片」决策处理。
+- 对话视图（ADR-0012）：iPad 和 Android 的对话视图、窗格地图的卡片缩略图、对话视图的生成中和出错状态、工具调用展开后的样子。其他桌面画板（IPadSplit 等）的窗格还没改成卡片，实现时按「窗格卡片」决策处理。
 - 依赖尚未实现的能力：core 的 agent 状态上报（OSC 7501）、请求有效性与处理者（过期提醒用）、内置演示环境（「先看演示」用）。

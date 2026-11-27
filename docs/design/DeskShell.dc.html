@@ -19,12 +19,14 @@ body{margin:0}
 
   <aside style="flex: 1 1 256px; max-width: 272px; height: 100%; display: flex; flex-direction: column; box-sizing: border-box">
     <div style="height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px">
+      <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
       <div style="display: flex; gap: 8px" aria-hidden="true">
         <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
         <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
         <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
       </div>
-      <button type="button" aria-label="收起侧栏" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg3)">
+      </sc-if>
+      <button type="button" aria-label="收起侧栏" style="margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg3)">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"></rect><path d="M6 3v10"></path></svg>
       </button>
     </div>
@@ -117,6 +119,9 @@ body{margin:0}
           <div style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; font-size: 11px; font-weight: 500; color: var(--fg3)">
             <span style="{{m.dotStyle}}"></span>
             <span style="flex: 1">{{m.name}}</span>
+            <sc-if value="{{m.offline}}" hint-placeholder-val="{{ false }}">
+              <span style="font-weight: 400">{{m.offlineFor}}</span>
+            </sc-if>
             <button type="button" aria-label="在这台机器新建 Space" style="width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--fg3)">
               <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
             </button>
@@ -179,22 +184,24 @@ body{margin:0}
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
         </button>
       </div>
+      <sc-if value="{{hasViewer}}" hint-placeholder-val="{{ true }}">
       <span style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--hair); color: var(--fg2); font-size: 12px; flex: none">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="1.8"></circle></svg>
-        iPhone 正在查看
+        {{viewer}}
       </span>
+      </sc-if>
     </header>
 
     <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 0 8px 0 0">
       <sc-for list="{{panes}}" as="p" hint-placeholder-count="3">
         <div style="{{p.cell}}">
-          <dc-import name="PaneCard" theme="{{theme}}" title="{{p.title}}" meta="{{p.meta}}" status="{{p.status}}" focused="{{p.focused}}" view="{{p.view}}" chat-available="{{p.chatAvailable}}" request-mode="{{requestMode}}" lines="{{p.lines}}" footer="{{p.footer}}" on-focus="{{p.onFocus}}" on-view="{{p.onView}}" hint-size="100%,100%"></dc-import>
+          <dc-import name="PaneCard" theme="{{theme}}" title="{{p.title}}" meta="{{p.meta}}" status="{{p.status}}" focused="{{p.focused}}" view="{{p.view}}" chat-available="{{p.chatAvailable}}" request-mode="{{requestMode}}" lines="{{p.lines}}" footer="{{p.footer}}" note="{{p.note}}" pty-size="{{p.ptySize}}" notice="{{p.notice}}" fit-cols="{{p.fitCols}}" exit="{{p.exit}}" offline="{{p.offline}}" on-focus="{{p.onFocus}}" on-view="{{p.onView}}" hint-size="100%,100%"></dc-import>
         </div>
       </sc-for>
     </div>
 
     <footer style="height: 30px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px 0 6px; font-size: 11px; color: var(--fg3)">
-      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--done)"></span>2 台机器在线</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--done)"></span>{{onlineText}}</span>
       <span>sigo-13 · feat/sigo-13-component-library</span>
       <span style="flex: 1"></span>
       <span>⌘J 下一个等你处理</span>
@@ -203,7 +210,7 @@ body{margin:0}
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -242,7 +249,11 @@ class Component extends DCLogic {
     const space = (k, letter, name, branch, sync, sel, worktrees) => ({
       letter, name, branch, sync: sync || '', hasSync: !!sync, tileStyle: tile(k), rowStyle: spaceRow(sel), worktrees: worktrees || []
     });
-    const machines = [
+    const offlineMachine = this.props.offlineMachine ?? '';
+    const offlineFor = this.props.offlineFor ?? '';
+    const ring = 'width: 6px; height: 6px; border-radius: 999px; flex: none; border: 1.5px solid var(--fg3); box-sizing: border-box;';
+    const offTile = 'width: 18px; height: 18px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; line-height: 1; font-weight: 600; background: var(--seg-bg); color: var(--fg3);';
+    const machineDefs = [
       { name: 'MacBook Pro', dotStyle: dot('var(--done)'), spaces: [
         space('h', 'H', 'sigo', 'main', '', true, [
           wt('sigo-13', 'feat/sigo-13-component-library', 'var(--attention)'),
@@ -255,6 +266,13 @@ class Component extends DCLogic {
         space('s', 'S', 'service-api', 'main', '', false, [])
       ]}
     ];
+    // 失联的电脑：空心点、写失联时长，Space 行改次要色（只在 Web）
+    const machines = machineDefs.map((m) => m.name !== offlineMachine ? { ...m, offline: false, offlineFor: '' } : {
+      ...m, offline: true, offlineFor, dotStyle: ring,
+      spaces: m.spaces.map((s) => ({ ...s, tileStyle: offTile, rowStyle: s.rowStyle + ' color: var(--fg3);' }))
+    });
+    const offCount = machines.filter((m) => m.offline).length;
+    const onlineText = (machines.length - offCount) + ' 台机器在线' + (offCount ? ' · ' + offCount + ' 台失联' : '');
     const tab = (name, c, sel) => ({
       name, selected: sel ? 'true' : 'false', dotStyle: dot(c),
       style: 'height: 30px; max-width: 220px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; font: inherit; font-weight: 500; border: 0; box-shadow: ' + (sel ? '0 0 0 1px var(--hair)' : 'none') + '; background: ' + (sel ? 'var(--card)' : 'transparent') + '; color: ' + (sel ? 'var(--fg)' : 'var(--fg3)') + ';'
@@ -320,7 +338,8 @@ class Component extends DCLogic {
       { id: 'zsh', title: 'zsh', meta: 'sigo-13', status: 'idle', chatAvailable: false, span: false, lines: zshLines, footer: '' },
       { id: 'dev', title: 'pnpm dev:web', meta: 'iPhone 刚输入过', status: 'active', chatAvailable: false, span: false, lines: devLines, footer: '' }
     ];
-    const panes = paneDefs.map((p) => ({
+    const panes = (this.props.panes ?? paneDefs).map((p) => ({
+      note: '', ptySize: '', notice: null, fitCols: 0, exit: '', offline: '', footer: '', chatAvailable: false, span: false,
       ...p,
       focused: focus === p.id,
       view: views[p.id] ?? 'terminal',
@@ -330,7 +349,9 @@ class Component extends DCLogic {
       onView: (v) => this.setState({ views: { ...views, [p.id]: v } })
     }));
     return { theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', requestMode: this.props.requestMode ?? 'keys',
-      groups, machines, tabs, panes,
+      groups, machines, tabs, panes, onlineText,
+      isDesktop: (this.props.platform ?? 'desktop') === 'desktop',
+      viewer: this.props.viewer ?? 'iPhone 正在查看', hasViewer: !!(this.props.viewer ?? 'iPhone 正在查看'),
       inboxSec: sec('inboxOpen'), spacesSec: sec('spacesOpen'),
       badgeStyle: 'margin-left: 2px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--attention); color: var(--ground); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center;' };
   }

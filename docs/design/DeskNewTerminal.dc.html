@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo 新建终端</title>
 <script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/32a562aa42fdcd3232a333036ebc7bbd">
 </head>
 <body>
 <x-dc>
@@ -12,105 +13,71 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
 body{margin:0}
-a{color:#8B93FF}a:hover{color:#A9AFFF}
-.t-dark{--bg:#0B0B0D;--panel:#0F0F12;--surface:#141418;--raised:#1B1B20;--pop:#17171C;--sel:rgba(255,255,255,.07);--hair:rgba(255,255,255,.07);--border:rgba(255,255,255,.11);--fg:#EDEDEF;--fg2:#A1A1AA;--fg3:#83838D;--accent:#8B93FF;--accent-bg:rgba(139,147,255,.14);--btn:#EDEDEF;--btn-fg:#0B0B0D;--seg-on:rgba(255,255,255,.13);--scrim:rgba(0,0,0,.5);--tile-h:rgba(69,192,127,.16);--tile-h-fg:#86D9AD}
-.t-light{--bg:#FFFFFF;--panel:#F7F7F8;--surface:#FFFFFF;--raised:#F1F1F3;--pop:#FFFFFF;--sel:rgba(0,0,0,.06);--hair:rgba(0,0,0,.07);--border:rgba(0,0,0,.1);--fg:#18181B;--fg2:#52525B;--fg3:#6B6B75;--accent:#4F57D9;--accent-bg:rgba(79,87,217,.1);--btn:#18181B;--btn-fg:#FFFFFF;--seg-on:#FFFFFF;--scrim:rgba(24,24,27,.28);--tile-h:rgba(21,128,61,.12);--tile-h-fg:#166534}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
-  <div aria-hidden="true" style="position: absolute; inset: 0; display: flex">
-    <div style="width: 264px; flex: none; background: var(--panel); border-right: 1px solid var(--hair); padding: 84px 8px 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; color: var(--fg2)">
-      <span style="height: 22px; display: flex; align-items: center; padding: 0 8px; font-size: 11px; color: var(--fg3)">等你处理 2</span>
-      <span style="height: 44px; display: flex; flex-direction: column; justify-content: center; padding: 0 8px; border-radius: 6px; background: var(--sel); color: var(--fg)">SIGO-13 收尾<span style="font-size: 12px; color: var(--fg3)">推进 done 吗？</span></span>
-      <span style="height: 44px; display: flex; flex-direction: column; justify-content: center; padding: 0 8px">电脑卡顿排查<span style="font-size: 12px; color: var(--fg3)">需要 sudo，要继续吗？</span></span>
-      <span style="height: 22px; display: flex; align-items: center; padding: 12px 8px 0; font-size: 11px; color: var(--fg3)">进行中 3</span>
-      <span style="height: 28px; display: flex; align-items: center; padding: 0 8px">审查 MR 769</span>
-      <span style="height: 28px; display: flex; align-items: center; padding: 0 8px">pnpm dev:web</span>
-      <span style="height: 28px; display: flex; align-items: center; padding: 0 8px">指标接口</span>
-    </div>
-    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-      <div style="height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--hair); color: var(--fg2)">
-        <span style="height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; background: var(--raised); color: var(--fg)">SIGO-13 收尾</span>
-        <span style="height: 26px; display: flex; align-items: center; padding: 0 10px">桌面白屏排查</span>
-        <span style="height: 26px; display: flex; align-items: center; padding: 0 10px">Review MR 769</span>
-      </div>
-      <div style="flex: 1; display: grid; grid-template-columns: 1.4fr 1fr; gap: 1px; background: var(--hair)">
-        <pre style="margin: 0; padding: 16px 18px; background: var(--bg); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg2); white-space: pre-wrap">● pnpm check
-  lint ✓   types ✓   boundaries ✓
-  tests   412 passed · 0 failed
-
-● 子票状态
-  SIGO-19  mobile forms     done
-  SIGO-20  mobile overlays  done
-
-? 把它们记为「未验证项」并推进 done 吗？
-  ❯ 1  记为未验证，推进 done
-    2  先等我在 Android 上测完</pre>
-        <pre style="margin: 0; padding: 16px 18px; background: var(--bg); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg2); white-space: pre-wrap">➜ sigo git:(feat/sigo-13) gst
-nothing to commit, working tree clean
-➜ sigo git:(feat/sigo-13) █</pre>
-      </div>
-    </div>
+<div class="{{themeClass}}" style="{{rootStyle}}">
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); pointer-events: none; isolation: isolate">
+    <dc-import name="DeskShell" theme="{{theme}}" hint-size="100%,900px"></dc-import>
   </div>
   <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--scrim)"></div>
 
-  <div role="dialog" aria-label="新建终端" style="position: absolute; left: 50%; top: 140px; width: min(560px, calc(100% - 32px)); transform: translateX(-50%); border-radius: 12px; border: 1px solid var(--border); background: var(--pop); box-shadow: 0 24px 70px -12px rgba(0,0,0,.55)">
-    <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 4px">
-      <h2 style="margin: 0; font-size: 15px; font-weight: 600">新建终端</h2>
-      <button type="button" aria-label="关闭" style="width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--fg3); display: grid; place-items: center">
+  <div role="dialog" aria-label="新建终端" style="position: absolute; left: 50%; top: 140px; width: min(560px, calc(100% - 32px)); transform: translateX(-50%); border-radius: 12px; background: var(--card); box-shadow: var(--modal)">
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 4px 20px">
+      <h2 style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">新建终端</h2>
+      <button type="button" aria-label="关闭" style="width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--fg3); display: grid; place-items: center">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
       </button>
     </div>
 
     <div style="padding: 12px 20px 20px; display: flex; flex-direction: column; gap: 18px">
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <span style="font-size: 12px; font-weight: 500; color: var(--fg2)">在哪里</span>
-        <button type="button" style="height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit; text-align: left">
+        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg2)">在哪里</span>
+        <button type="button" style="height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-dim); color: var(--fg); font: inherit; text-align: left">
           <span style="font-size: 12px; color: var(--fg3)">MacBook Pro</span>
           <span style="color: var(--fg3)">/</span>
-          <span style="width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-h); color: var(--tile-h-fg)">H</span>
+          <span style="width: 18px; height: 18px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-h); color: var(--tile-h-fg)">H</span>
           <span style="font-weight: 500">sigo</span>
           <span style="color: var(--fg3)">/</span>
           <span style="font-weight: 500">sigo-13</span>
           <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg3)">feat/sigo-13-component-library</span>
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--fg3)" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--fg3)" stroke-width="1.6" aria-hidden="true" style="flex: none"><path d="M4 6l4 4 4-4"></path></svg>
         </button>
-        <span style="font-size: 12px; color: var(--fg3)">或 <a href="#">新建 worktree</a>，给这个任务单独一个分支</span>
+        <span style="font-size: 12px; line-height: 18px; color: var(--fg3)">或 <a href="#" style="color: var(--accent)">新建 worktree</a>，给这个任务单独一个分支</span>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <span style="font-size: 12px; font-weight: 500; color: var(--fg2)">运行</span>
+        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg2)">运行</span>
         <div role="radiogroup" aria-label="运行什么" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
           <sc-for list="{{runs}}" as="r" hint-placeholder-count="4">
             <button type="button" role="radio" aria-checked="{{r.checked}}" style="{{r.style}}">
               <span style="font-weight: 500">{{r.name}}</span>
-              <span style="font-size: 11px; color: var(--fg3)">{{r.sub}}</span>
+              <span style="font-size: 11px; line-height: 16px; color: var(--fg3)">{{r.sub}}</span>
             </button>
           </sc-for>
         </div>
         <label for="cmd" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">命令</label>
-        <input id="cmd" type="text" value="claude --model opus" style="height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 12px; box-sizing: border-box">
+        <input id="cmd" type="text" value="claude --model opus" style="height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-dim); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 12px; box-sizing: border-box">
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <label for="name" style="font-size: 12px; font-weight: 500; color: var(--fg2)">任务名 <span style="font-weight: 400; color: var(--fg3)">可选，agent 会自己更新</span></label>
-        <input id="name" type="text" placeholder="例如：SIGO-23 实现" style="height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit; box-sizing: border-box">
+        <label for="name" style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg2)">任务名 <span style="font-weight: 400; color: var(--fg3)">可选，agent 会自己更新</span></label>
+        <input id="name" type="text" placeholder="例如：SIGO-23 实现" style="height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-dim); color: var(--fg); font: inherit; box-sizing: border-box">
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <span style="font-size: 12px; font-weight: 500; color: var(--fg2)">放在</span>
-        <div role="radiogroup" aria-label="放在哪里" style="height: 32px; display: flex; padding: 2px; border-radius: 7px; background: var(--raised); box-sizing: border-box">
-          <button type="button" role="radio" aria-checked="true" style="flex: 1; border: 0; border-radius: 5px; background: var(--seg-on); color: var(--fg); font: inherit; font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.2)">新标签</button>
-          <button type="button" role="radio" aria-checked="false" style="flex: 1; border: 0; border-radius: 5px; background: transparent; color: var(--fg2); font: inherit">右侧拆分</button>
-          <button type="button" role="radio" aria-checked="false" style="flex: 1; border: 0; border-radius: 5px; background: transparent; color: var(--fg2); font: inherit">下方拆分</button>
+        <span style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg2)">放在</span>
+        <div role="radiogroup" aria-label="放在哪里" style="height: 34px; display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--seg-bg); box-sizing: border-box">
+          <button type="button" role="radio" aria-checked="true" style="flex: 1; border: 0; border-radius: 4px; background: var(--seg-on); box-shadow: 0 0 0 1px var(--hair); color: var(--fg); font: inherit; font-weight: 500">新标签</button>
+          <button type="button" role="radio" aria-checked="false" style="flex: 1; border: 0; border-radius: 4px; background: transparent; color: var(--fg2); font: inherit">右侧拆分</button>
+          <button type="button" role="radio" aria-checked="false" style="flex: 1; border: 0; border-radius: 4px; background: transparent; color: var(--fg2); font: inherit">下方拆分</button>
         </div>
       </div>
     </div>
 
     <div style="display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--hair)">
-      <span style="flex: 1; font-size: 12px; color: var(--fg3)">终端跑在 core 里，关掉窗口也不会停</span>
-      <button type="button" style="height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-weight: 500">取消</button>
-      <button type="button" style="height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--btn); color: var(--btn-fg); font: inherit; font-weight: 600; display: flex; align-items: center; gap: 8px">创建 <kbd style="font-family: Inter, sans-serif; font-size: 11px; opacity: .7">⌘↵</kbd></button>
+      <span style="flex: 1; font-size: 12px; line-height: 18px; color: var(--fg3)">终端跑在 core 里，关掉窗口也不会停</span>
+      <button type="button" style="height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; box-shadow: 0 0 0 1px var(--border); color: var(--fg); font: inherit; font-weight: 500">取消</button>
+      <button type="button" style="height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; display: flex; align-items: center; gap: 8px">创建 <kbd style="font-family: Inter, sans-serif; font-size: 11px; opacity: .7">⌘↵</kbd></button>
     </div>
   </div>
 </div>
@@ -119,12 +86,19 @@ nothing to commit, working tree clean
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
+    const dark = theme !== 'light';
+    // scrim、modal 取 Foundations / packages/design-tokens 的值；sigo-desk.css 还没有这两个变量，待进样式表后删掉这里
+    const scrim = dark ? 'rgba(0,0,0,.5)' : 'rgba(24,24,27,.28)';
+    const modal = (dark ? '0 24px 70px -12px rgba(0,0,0,.55), 0 8px 22px -8px rgba(0,0,0,.4)' : '0 24px 70px -18px rgba(0,0,0,.22)') + ', 0 0 0 1px var(--hair)';
     const run = (name, sub, on) => ({
       name, sub, checked: on ? 'true' : 'false',
-      style: 'height: 52px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 0 10px; border-radius: 7px; font: inherit; color: var(--fg); text-align: left; border: 1px solid ' + (on ? 'var(--accent)' : 'var(--border)') + '; background: ' + (on ? 'var(--accent-bg)' : 'var(--surface)') + ';'
+      style: 'height: 52px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 0 10px; border-radius: 6px; font: inherit; color: var(--fg); text-align: left; border: 0; box-shadow: 0 0 0 1px ' + (on ? 'var(--accent)' : 'var(--border)') + '; background: ' + (on ? 'var(--sel)' : 'var(--card-dim)') + ';'
     });
     const runs = [run('claude', '上次用过', true), run('codex', ''), run('opencode', ''), run('shell', 'zsh')];
-    return { themeClass: theme === 'light' ? 't-light' : 't-dark', runs };
+    return {
+      theme, themeClass: dark ? 'sd-dark' : 'sd-light', runs,
+      rootStyle: 'position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased; --scrim: ' + scrim + '; --modal: ' + modal + ';'
+    };
   }
 }
 </script>
