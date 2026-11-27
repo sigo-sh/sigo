@@ -21,7 +21,7 @@ export function Divider({ orientation = "horizontal", className, testID }: Divid
       testID={testID}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className={`${ORIENTATION_STYLE[orientation]} bg-hair ${className ?? ""}`}
+      className={`${ORIENTATION_STYLE[orientation]} bg-line-hair ${className ?? ""}`}
     />
   );
 }

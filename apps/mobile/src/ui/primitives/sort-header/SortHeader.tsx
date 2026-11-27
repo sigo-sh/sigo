@@ -70,14 +70,14 @@ export function SortHeader({
     >
       <Text
         numberOfLines={1}
-        className={`${metrics.text} font-medium ${active ? "text-foreground" : "text-muted-foreground"}`}
+        className={`${metrics.text} font-medium ${active ? "text-fg" : "text-fg-muted"}`}
       >
         {label}
       </Text>
       <Icon
         name={active ? SORT_ARROW_ICON[direction] : "swap-vertical"}
         size={metrics.icon}
-        color={active ? colors.foreground : colors.text3}
+        color={active ? colors.fg : colors.fgSubtle}
       />
     </Pressable>
   );

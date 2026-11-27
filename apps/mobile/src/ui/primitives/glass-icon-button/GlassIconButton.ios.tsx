@@ -51,8 +51,8 @@ export function GlassIconButton({
         modifiers={[
           buttonStyle(prominent ? "glassProminent" : "glass"),
           buttonBorderShape("circle"),
-          ...(prominent ? [tint(colors.primary)] : []),
-          foregroundStyle(prominent ? colors.primaryForeground : colors.foreground),
+          ...(prominent ? [tint(colors.fillPrimary)] : []),
+          foregroundStyle(prominent ? colors.fgOnPrimary : colors.fg),
           swiftDisabled(disabled),
           swiftAccessibilityLabel(accessibilityLabel),
           ...(testID === undefined ? [] : [accessibilityIdentifier(testID)]),

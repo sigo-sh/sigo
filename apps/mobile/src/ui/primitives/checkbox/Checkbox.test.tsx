@@ -7,7 +7,7 @@ import { Checkbox } from "./Checkbox.tsx";
 vi.mock("react-native", () => ({ View: "View" }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ primaryForeground: "#ON_PRIMARY" }),
+  useThemeColors: () => ({ fgOnPrimary: "#ON_PRIMARY" }),
 }));
 
 function render(node: ReactElement): TestInstance {
@@ -19,14 +19,14 @@ function render(node: ReactElement): TestInstance {
 describe("Checkbox", () => {
   it("选中态：primary 实底并渲染勾；未选态：透明底 + text-3 边，无勾", () => {
     const checked = render(<Checkbox checked />);
-    expect(checked.props.className).toContain("bg-primary");
-    expect(checked.props.className).toContain("border-primary");
+    expect(checked.props.className).toContain("bg-fill-primary");
+    expect(checked.props.className).toContain("border-fill-primary");
     const [icon] = checked.queryAll((node) => node.type === "Ionicons");
     expect(icon?.props).toMatchObject({ name: "checkmark", color: "#ON_PRIMARY" });
 
     const unchecked = render(<Checkbox checked={false} />);
-    expect(unchecked.props.className).toContain("border-text-3");
-    expect(unchecked.props.className).not.toContain("bg-primary");
+    expect(unchecked.props.className).toContain("border-fg-subtle");
+    expect(unchecked.props.className).not.toContain("bg-fill-primary");
     expect(unchecked.queryAll((node) => node.type === "Ionicons")).toHaveLength(0);
   });
 

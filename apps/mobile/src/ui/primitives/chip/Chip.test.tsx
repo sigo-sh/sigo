@@ -8,7 +8,7 @@ import { Chip } from "./Chip.tsx";
 vi.mock("react-native", () => ({ Pressable: "Pressable", Text: "Text", View: "View" }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ foreground: "#FOREGROUND", text3: "#TEXT3" }),
+  useThemeColors: () => ({ fg: "#FOREGROUND", fgSubtle: "#TEXT3" }),
 }));
 
 function render(node: ReactElement): TestInstance {
@@ -25,11 +25,11 @@ describe("Chip", () => {
   it("variant=suggestion：卡面大胶囊，文字用正文档，不带选中态色", () => {
     const root = render(<Chip variant="suggestion">昨晚有什么变化？</Chip>);
     expect(root.props.className).toContain("rounded-full");
-    expect(root.props.className).toContain("bg-card");
-    expect(root.props.className).not.toContain("bg-fill");
+    expect(root.props.className).toContain("bg-surface-card");
+    expect(root.props.className).not.toContain("bg-fill-strong");
     const [text] = root.queryAll((el) => el.type === "Text");
     expect(text?.props.className).toContain("text-body");
-    expect(text?.props.className).toContain("text-foreground");
+    expect(text?.props.className).toContain("text-fg");
   });
 
   it("默认 button 语义，on 报 selected，点按回调", () => {

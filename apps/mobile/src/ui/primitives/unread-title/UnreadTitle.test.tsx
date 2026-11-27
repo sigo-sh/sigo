@@ -25,13 +25,13 @@ function titleClass(unread: boolean, os: "ios" | "android" = "ios"): string {
 
 describe("UnreadTitle", () => {
   it("iOS 未读 700 + 前景色，已读 400 + muted", () => {
-    expect(titleClass(true)).toContain("font-bold text-foreground");
-    expect(titleClass(false)).toContain("font-normal text-muted-foreground");
+    expect(titleClass(true)).toContain("font-bold text-fg");
+    expect(titleClass(false)).toContain("font-normal text-fg-muted");
   });
 
   it("Android 与画板一致：未读 700 + 前景色，已读 400 + muted", () => {
-    expect(titleClass(true, "android")).toContain("font-bold text-foreground");
-    expect(titleClass(false, "android")).toContain("font-normal text-muted-foreground");
+    expect(titleClass(true, "android")).toContain("font-bold text-fg");
+    expect(titleClass(false, "android")).toContain("font-normal text-fg-muted");
   });
 
   it("读屏片段只在未读时给「未读」", () => {

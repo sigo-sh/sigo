@@ -74,10 +74,10 @@ function LoginItemSection() {
         </Alert>
       )}
       {loginItem.data && (
-        <div className="flex items-center gap-3.5 rounded-container border border-border px-4 py-3.5">
+        <div className="flex items-center gap-3.5 rounded-container border border-line px-4 py-3.5">
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-body-lg font-medium text-foreground">开机时在后台启动 Sigo</span>
-            <span className="text-body-sm text-muted-foreground">
+            <span className="text-body-lg font-medium text-fg">开机时在后台启动 Sigo</span>
+            <span className="text-body-sm text-fg-muted">
               开机后不打开窗口，只在后台保持这台电脑在线，手机随时能连上。登录账号后默认开启。
             </span>
           </span>

@@ -53,7 +53,7 @@ export function ViewerPresence({ names }: { names: readonly string[] }) {
     <span
       data-slot="viewer-presence"
       title={names.join("、")}
-      className="flex h-6.5 min-w-0 flex-none items-center gap-1.5 rounded-full bg-hover px-2.5 text-body-sm text-muted-foreground"
+      className="flex h-6.5 min-w-0 flex-none items-center gap-1.5 rounded-full bg-fill-hover px-2.5 text-body-sm text-fg-muted"
     >
       <Eye aria-hidden="true" className="size-3.5 flex-none" />
       <span className="truncate">{label}</span>

@@ -56,7 +56,7 @@ describe("InputGroup", () => {
     );
 
     expect(container.querySelector("[data-slot=input-group]")).toHaveClass(
-      "has-[[data-slot][aria-invalid=true]]:border-destructive",
+      "has-[[data-slot][aria-invalid=true]]:border-danger",
     );
   });
 });

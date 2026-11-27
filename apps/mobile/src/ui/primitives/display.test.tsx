@@ -29,11 +29,11 @@ vi.mock("react-native-reanimated", () => ({
 }));
 vi.mock("../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
-    mutedForeground: "#MUTED",
-    text3: "#TEXT3",
-    foreground: "#FG",
-    destructive: "#DANGER",
-    disabledText: "#DISABLED",
+    fgMuted: "#MUTED",
+    fgSubtle: "#TEXT3",
+    fg: "#FG",
+    danger: "#DANGER",
+    fgDisabled: "#DISABLED",
     success: "#OK",
     info: "#INFO",
   }),
@@ -72,7 +72,7 @@ describe("布局展示原语", () => {
     const renderer = render(<SectionTitle>通知</SectionTitle>);
     const [title] = renderer.container.queryAll((element) => element.type === "Text");
     expect(textOf(title as TestInstance)).toBe("通知");
-    expect(title?.props.className).toContain("text-text-3");
+    expect(title?.props.className).toContain("text-fg-subtle");
   });
 
   it("ListEmpty 居中显示文案，testID 可覆盖", () => {
@@ -168,7 +168,7 @@ describe("IconHero / CardButton", () => {
     );
     const button = byTestID(renderer, "cancel");
     expect(button.props.accessibilityState).toMatchObject({ disabled: true });
-    expect(button.props.className).toContain("bg-fill-2");
+    expect(button.props.className).toContain("bg-fill-regular");
     expect(textOf(button)).toBe("撤单");
   });
 });

@@ -86,14 +86,12 @@ export function WelcomeScreen({
   const apple = Platform.OS === "ios" && providers.includes("apple") && isOfficial(service);
   const browserProviders = providers.filter((provider) => provider !== "apple");
   return (
-    <FormScrollView className="bg-grouped-background" contentContainerClassName="p-6 gap-10">
+    <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-6 gap-10">
       <View style={styles.hero}>
-        <Text accessibilityRole="header" className="text-display font-bold text-foreground">
+        <Text accessibilityRole="header" className="text-display font-bold text-fg">
           离开电脑，{"\n"}也能接着干活
         </Text>
-        <Text className="text-body text-muted-foreground">
-          看哪个 agent 在等你，打开它的真实终端回复。
-        </Text>
+        <Text className="text-body text-fg-muted">看哪个 agent 在等你，打开它的真实终端回复。</Text>
       </View>
       <View style={styles.actions}>
         {accountDeleted && <Callout tone="neutral">账号已删除。</Callout>}
@@ -145,7 +143,7 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
       <SettingsGroup footer={`命令行登录会显示一个短码，在这台${PHONE_NAME}上确认即可。`}>
         <SettingsRow
           label="服务器没有图形界面"
-          sub={<Text className="font-mono text-label text-muted-foreground">sigo login</Text>}
+          sub={<Text className="font-mono text-label text-fg-muted">sigo login</Text>}
           leading={<RowIcon name="terminal-outline" />}
           control={
             <Button
@@ -170,7 +168,7 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
       </SettingsGroup>
       <View accessibilityLiveRegion="polite" style={styles.waiting}>
         <Spinner tone="neutral" />
-        <Text className="text-body text-muted-foreground">等待电脑上线…</Text>
+        <Text className="text-body text-fg-muted">等待电脑上线…</Text>
       </View>
     </View>
   );
@@ -179,8 +177,8 @@ function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: 
 function RowIcon({ name }: { name: IconName }) {
   const colors = useThemeColors();
   return (
-    <View style={[styles.rowIcon, { backgroundColor: colors.fill2 }]}>
-      <Icon name={name} size={18} color={colors.foreground} />
+    <View style={[styles.rowIcon, { backgroundColor: colors.fillRegular }]}>
+      <Icon name={name} size={18} color={colors.fg} />
     </View>
   );
 }
@@ -208,7 +206,7 @@ export function ComputersScreen({
   const { computers, readAt: now, failed, retry } = useComputers(service, onExpired);
   return (
     // 设置式分组页（IOSSettings）：页面铺 grouped-background，浅色下分组卡片才与底色分开。
-    <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4 gap-6">
+    <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
       {computers?.environments.length !== 0 && (
         <SettingsGroup caption="账号">
           <SettingsRow label={name} sub={`${email} · ${service.host}`} />
@@ -275,7 +273,9 @@ function StatusDot({ online }: { online: boolean }) {
   const colors = useThemeColors();
   return (
     <View style={styles.dotBox}>
-      <View style={[styles.dot, { backgroundColor: online ? colors.statusDone : colors.text3 }]} />
+      <View
+        style={[styles.dot, { backgroundColor: online ? colors.statusDone : colors.fgSubtle }]}
+      />
     </View>
   );
 }

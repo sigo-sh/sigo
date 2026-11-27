@@ -31,10 +31,10 @@ const TONE_STYLE: Record<
   }
 > = {
   destructive: {
-    bg: "bg-destructive/10",
-    text: "text-destructive",
+    bg: "bg-danger/10",
+    text: "text-danger",
     icon: "alert-circle-outline",
-    iconColor: "destructive",
+    iconColor: "danger",
   },
   warning: {
     bg: "bg-status-attention/10",
@@ -49,10 +49,10 @@ const TONE_STYLE: Record<
     iconColor: "accent",
   },
   neutral: {
-    bg: "bg-fill-2",
-    text: "text-muted-foreground",
+    bg: "bg-fill-regular",
+    text: "text-fg-muted",
     icon: "information-circle-outline",
-    iconColor: "text3",
+    iconColor: "fgSubtle",
   },
 };
 const SIZE_TEXT: Record<CalloutSize, string> = {

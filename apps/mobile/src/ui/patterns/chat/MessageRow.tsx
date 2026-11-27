@@ -100,9 +100,9 @@ export function MessageRow({
       <View testID={testID} className={`gap-1.5 ${align}`}>
         <View
           testID="chat-message-removed"
-          className="max-w-[80%] rounded-card border border-dashed border-hair px-3 py-2"
+          className="max-w-[80%] rounded-card border border-dashed border-line-hair px-3 py-2"
         >
-          <Text className="text-body italic text-text-3">{labels?.removed ?? "消息已撤回"}</Text>
+          <Text className="text-body italic text-fg-subtle">{labels?.removed ?? "消息已撤回"}</Text>
         </View>
         {footer}
       </View>
@@ -159,7 +159,7 @@ export function MessageRow({
           if (index !== lastTextIndex) return null;
           return (
             <Bubble key={blockKeys[index]} mine={mine}>
-              <Text className="text-title italic text-text-3">
+              <Text className="text-title italic text-fg-subtle">
                 {labels?.hidden ?? "此消息正在审核中。"}
               </Text>
             </Bubble>
@@ -196,7 +196,7 @@ export function MessageRow({
       })}
       {hidden && lastTextIndex < 0 && (
         <Bubble mine={mine}>
-          <Text className="text-title italic text-text-3">
+          <Text className="text-title italic text-fg-subtle">
             {labels?.hidden ?? "此消息正在审核中。"}
           </Text>
         </Bubble>
@@ -236,7 +236,7 @@ export function MessageRow({
       )}
       <View className={`flex-row items-center gap-2 ${mine ? "flex-row-reverse" : ""}`}>
         {message.edited && (
-          <Text testID="chat-message-edited" className="text-caption text-text-3">
+          <Text testID="chat-message-edited" className="text-caption text-fg-subtle">
             已编辑
           </Text>
         )}
@@ -251,7 +251,7 @@ export function MessageRow({
           </Button>
         )}
         {message.status === "rejected" && labels?.rejected !== null && (
-          <Text testID="chat-message-rejected" className="text-caption text-destructive">
+          <Text testID="chat-message-rejected" className="text-caption text-danger">
             {labels?.rejected ?? "未送达，此消息无法发送。"}
           </Text>
         )}

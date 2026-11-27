@@ -27,20 +27,20 @@ function ItemSeparator({
     <SeparatorPrimitive.Root
       data-slot="item-separator"
       orientation="horizontal"
-      className={cn("my-0 h-px w-full shrink-0 bg-border", className)}
+      className={cn("my-0 h-px w-full shrink-0 bg-line", className)}
       {...props}
     />
   );
 }
 
 const itemVariants = cva(
-  "group/item flex flex-wrap items-center rounded-control border border-transparent text-body-lg transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-fill/50",
+  "group/item flex flex-wrap items-center rounded-control border border-transparent text-body-lg transition-colors duration-100 outline-none focus-visible:border-line-focus focus-visible:ring-[3px] focus-visible:ring-line-focus/50 [a]:transition-colors [a]:hover:bg-fill-strong/50",
   {
     variants: {
       variant: {
         default: "bg-transparent",
-        outline: "border-border",
-        muted: "bg-fill-2/50",
+        outline: "border-line",
+        muted: "bg-fill-regular/50",
       },
       size: {
         default: "gap-4 p-4",
@@ -79,7 +79,7 @@ const itemMediaVariants = cva(
     variants: {
       variant: {
         default: "bg-transparent",
-        icon: "size-8 rounded-control border bg-fill-2 [&_svg:not([class*='size-'])]:size-4",
+        icon: "size-8 rounded-control border bg-fill-regular [&_svg:not([class*='size-'])]:size-4",
         image: "size-10 overflow-hidden rounded-control [&_img]:size-full [&_img]:object-cover",
       },
     },
@@ -132,8 +132,8 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="item-description"
       className={cn(
-        "line-clamp-2 text-body-lg leading-normal font-normal text-balance text-muted-foreground",
-        "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        "line-clamp-2 text-body-lg leading-normal font-normal text-balance text-fg-muted",
+        "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-fill-primary",
         className,
       )}
       {...props}

@@ -1,4 +1,4 @@
-// 胶囊 tab：填充式选中（选中档垫 `fill-2`，未选中只留灰字）。
+// 胶囊 tab：填充式选中（选中档垫 `fill-regular`，未选中只留灰字）。
 // 子视图切换用 `tab` 语义，参数档位用 `radio` 语义；有轨道底走 Segmented，下划线走 LineTabs。
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -105,11 +105,11 @@ function labelClass(
       : "font-medium";
   const color = solid
     ? on
-      ? "text-background"
-      : "text-foreground"
+      ? "text-surface-canvas"
+      : "text-fg"
     : on
-      ? "text-foreground"
-      : "text-text-3";
+      ? "text-fg"
+      : "text-fg-subtle";
   return `${SIZE_TEXT[size]} ${weight} ${color}`;
 }
 
@@ -121,8 +121,8 @@ function pillClass(
 ): string {
   const shape = fill ? "min-w-0 flex-1 items-center" : "items-center";
   if (variant === "solid")
-    return `h-8 flex-row justify-center gap-1 rounded-full px-3 ${shape} ${on ? "bg-foreground" : "bg-fill-2"}`;
-  return `flex-row justify-center gap-0.5 rounded-full ${SIZE_PAD[size]} ${shape} ${on ? "bg-fill-2" : ""}`;
+    return `h-8 flex-row justify-center gap-1 rounded-full px-3 ${shape} ${on ? "bg-fg" : "bg-fill-regular"}`;
+  return `flex-row justify-center gap-0.5 rounded-full ${SIZE_PAD[size]} ${shape} ${on ? "bg-fill-regular" : ""}`;
 }
 
 function anchor(testID: string | undefined, suffix: string): string | undefined {
@@ -169,11 +169,11 @@ function OverflowPill({
         color={
           variant === "solid"
             ? on
-              ? colors.background
-              : colors.foreground
+              ? colors.surfaceCanvas
+              : colors.fg
             : on
-              ? colors.foreground
-              : colors.text3
+              ? colors.fg
+              : colors.fgSubtle
         }
       />
     </Pressable>

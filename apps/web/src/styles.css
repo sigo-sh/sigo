@@ -11,8 +11,8 @@
     15px/1.5 system-ui,
     sans-serif;
   font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--surface-canvas);
+  color: var(--fg);
 }
 
 body {
@@ -27,7 +27,7 @@ header:not([data-slot]) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   font-weight: 650;
 }
 header:not([data-slot]) nav {
@@ -62,7 +62,7 @@ h2 {
   margin: 0 0 12px;
 }
 p {
-  color: var(--muted-foreground);
+  color: var(--fg-muted);
 }
 a {
   color: var(--accent);
@@ -80,15 +80,15 @@ form {
 select {
   max-width: 100%;
   min-width: 0;
-  border: 1px solid var(--input-well-edge);
+  border: 1px solid var(--line-well);
   border-radius: var(--radius-control);
-  background: var(--fill-2);
-  color: var(--foreground);
+  background: var(--fill-regular);
+  color: var(--fg);
   padding: 8px;
   font: inherit;
 }
 select:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--line-focus);
   outline-offset: 2px;
 }
 table {
@@ -101,12 +101,12 @@ table {
 th,
 td {
   padding: 10px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 thead th {
-  background: var(--fill-2);
-  color: var(--muted-foreground);
+  background: var(--fill-regular);
+  color: var(--fg-muted);
   font-size: 0.85rem;
 }
 thead th:first-child {
@@ -117,7 +117,7 @@ thead th:first-child {
 }
 caption {
   text-align: left;
-  color: var(--muted-foreground);
+  color: var(--fg-muted);
   margin-bottom: 8px;
 }
 
@@ -126,8 +126,8 @@ caption {
   max-height: min(70vh, 760px);
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--terminal-background);
-  border: 1px solid var(--border);
+  background: var(--surface-terminal);
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
 }
 .terminal-viewport:not(:has(canvas)) {
@@ -231,7 +231,7 @@ caption {
   content: "";
   position: absolute;
   inset: 0 -1px;
-  background: var(--ring);
+  background: var(--line-focus);
   opacity: 0;
   transition: opacity 120ms;
 }
@@ -341,8 +341,8 @@ aside[data-layout="settings"] a {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--sidebar);
-  border-right: 1px solid var(--hair);
+  background: var(--surface-sidebar);
+  border-right: 1px solid var(--line-hair);
   font-size: 13px;
   line-height: 18px;
 }
@@ -369,7 +369,7 @@ aside[data-layout="settings"] a {
   align-items: center;
   gap: 8px;
   padding: 0 10px 0 8px;
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 1px solid var(--line-hair);
   font-size: 13px;
 }
 .workbench-tabs-fill {
@@ -405,9 +405,9 @@ aside[data-layout="settings"] a {
   align-items: center;
   gap: 16px;
   padding: 0 14px;
-  border-top: 1px solid var(--hair);
+  border-top: 1px solid var(--line-hair);
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--fg-subtle);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -424,7 +424,7 @@ aside[data-layout="settings"] a {
   .workbench-sidebar {
     max-height: 50dvh;
     border-right: 0;
-    border-bottom: 1px solid var(--hair);
+    border-bottom: 1px solid var(--line-hair);
   }
   :root:not([data-titlebar="inset"]) .workbench-titlebar {
     display: none;

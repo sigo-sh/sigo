@@ -49,7 +49,7 @@ export function Menu<T extends string>({
           label={title}
           selection={value}
           onSelectionChange={onSelect}
-          modifiers={[pickerStyle("inline"), tint(colors.primary)]}
+          modifiers={[pickerStyle("inline"), tint(colors.fillPrimary)]}
         >
           {options.map((option) => (
             <SwiftText key={option.value} modifiers={[tag(option.value)]}>

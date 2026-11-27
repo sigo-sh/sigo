@@ -55,7 +55,7 @@ function AccountSection({ service }: { service: URL }) {
         </span>
         <span className="flex min-w-50 flex-1 flex-col gap-0.5">
           <span className="text-title font-semibold">{session.user.name}</span>
-          <span className="text-body-sm text-text-3">{session.user.email} · 端到端加密</span>
+          <span className="text-body-sm text-fg-subtle">{session.user.email} · 端到端加密</span>
         </span>
         <a href={serviceHome(service)} className="text-body-sm">
           我的电脑

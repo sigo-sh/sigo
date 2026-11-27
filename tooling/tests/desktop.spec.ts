@@ -331,7 +331,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     // 焦点描边取 pane-focus-ring（靛蓝，随主题），按浏览器解析后的颜色比对。
     const focusRing = await page.evaluate(() => {
       const probe = document.createElement("span");
-      probe.style.color = "var(--pane-focus-ring)";
+      probe.style.color = "var(--line-pane-focus)";
       document.body.append(probe);
       const color = getComputedStyle(probe).color;
       probe.remove();

@@ -68,7 +68,14 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
         )}
         {status === "active" && (
           <>
-            <circle cx="8" cy="8" r="6" fill="none" className="stroke-hair" strokeWidth="1.6" />
+            <circle
+              cx="8"
+              cy="8"
+              r="6"
+              fill="none"
+              className="stroke-line-hair"
+              strokeWidth="1.6"
+            />
             <path
               d="M8 2a6 6 0 0 1 6 6"
               fill="none"
@@ -84,7 +91,7 @@ function StatusDot({ status, variant = "glyph", className, ...props }: StatusDot
             <path
               d="M5.3 8.2l1.8 1.8 3.6-3.8"
               fill="none"
-              className="stroke-background"
+              className="stroke-surface-canvas"
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"

@@ -35,24 +35,26 @@ export function TargetPicker({
       <DropdownMenuTrigger
         aria-labelledby={labelledBy}
         disabled={!target}
-        className="flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-control border border-input bg-card px-2.5 text-left whitespace-nowrap text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default disabled:opacity-60"
+        className="flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-control border border-line-input bg-surface-card px-2.5 text-left whitespace-nowrap text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-60"
       >
-        <span className="max-w-40 min-w-0 truncate text-body-sm text-text-3">{computer}</span>
+        <span className="max-w-40 min-w-0 truncate text-body-sm text-fg-subtle">{computer}</span>
         {target && (
           <>
-            <span className="text-text-3">/</span>
+            <span className="text-fg-subtle">/</span>
             <SpaceTile name={target.spaceName} />
             <span data-slot="target-space" className="min-w-0 truncate font-medium">
               {target.spaceName}
             </span>
-            <span className="text-text-3">/</span>
+            <span className="text-fg-subtle">/</span>
             <span data-slot="target-worktree" className="flex-none font-medium">
               {target.worktreeName ?? "主目录"}
             </span>
           </>
         )}
-        <span className="min-w-0 flex-1 truncate text-body-sm text-text-3">{target?.branch}</span>
-        <ChevronDown aria-hidden="true" className="size-3 flex-none text-text-3" />
+        <span className="min-w-0 flex-1 truncate text-body-sm text-fg-subtle">
+          {target?.branch}
+        </span>
+        <ChevronDown aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-(--radix-dropdown-menu-trigger-width)">
         <DropdownMenuRadioGroup value={target?.key ?? ""} onValueChange={onChoose}>
@@ -65,7 +67,7 @@ export function TargetPicker({
                     {index > 0 && <DropdownMenuSeparator />}
                     <DropdownMenuLabel
                       data-slot="target-computer"
-                      className="flex items-center gap-2 text-caption text-text-3"
+                      className="flex items-center gap-2 text-caption text-fg-subtle"
                     >
                       <Monitor aria-hidden="true" className="size-3" />
                       {own[0]?.computer}
@@ -98,7 +100,7 @@ function SpaceGroups({ items }: { items: readonly TerminalTarget[] }) {
         {own.map((item) => (
           <DropdownMenuRadioItem key={item.key} value={item.key}>
             <span className="font-medium">{item.worktreeName ?? "主目录"}</span>
-            {item.branch && <span className="text-text-3">{item.branch}</span>}
+            {item.branch && <span className="text-fg-subtle">{item.branch}</span>}
           </DropdownMenuRadioItem>
         ))}
       </div>

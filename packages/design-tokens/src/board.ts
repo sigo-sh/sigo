@@ -2,7 +2,7 @@
  * 画板 token 样式表（`docs/design/sigo-desk.css`、`sigo-ios.css`）的生成器。
  *
  * 画布里的画板只引用这两份样式表的变量，名字与 web `theme.css` 相同（`--status-attention`、
- * `--muted-foreground`、`--elevation-lift` …），值取对应 mode：Desk / Web 画板取 web 档，
+ * `--fg-muted`、`--elevation-lift` …），值取对应 mode：Desk / Web 画板取 web 档，
  * iOS / iPad 画板取 ios 档。absent 的槽不产出。
  */
 import { resolveTokenValue, type Mode } from "./modes.ts";

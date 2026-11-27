@@ -20,8 +20,8 @@ export function TerminalConnectionBanner({
       className="mx-4 my-1 flex-row items-center gap-3 rounded-banner bg-status-attention-dim px-banner-pad py-3"
     >
       <View className="flex-1">
-        <Text className="text-body font-semibold text-foreground">{title}</Text>
-        <Text className="text-label text-muted-foreground">
+        <Text className="text-body font-semibold text-fg">{title}</Text>
+        <Text className="text-label text-fg-muted">
           草稿已保留。重连后先恢复查看，没送达的输入不会自动重放，再发送即重新接管。
         </Text>
       </View>

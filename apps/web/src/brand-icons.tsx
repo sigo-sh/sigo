@@ -5,11 +5,11 @@ import googleMarkUrl from "./assets/google-mark.svg?no-inline";
 export function SigoMark() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-      <rect x="1" y="1" width="18" height="18" rx="5" fill="var(--foreground)" />
+      <rect x="1" y="1" width="18" height="18" rx="5" fill="var(--fg)" />
       <path
         d="M5 11h2.5l1.5-4 2 7 1.5-3H15"
         fill="none"
-        stroke="var(--background)"
+        stroke="var(--surface-canvas)"
         strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"

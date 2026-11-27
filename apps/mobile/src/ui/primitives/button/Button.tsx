@@ -45,23 +45,23 @@ interface ButtonProps {
 
 const VARIANT_BG = {
   accent: "bg-accent",
-  primary: "bg-primary",
-  secondary: "bg-key",
-  outline: "bg-transparent border border-border",
+  primary: "bg-fill-primary",
+  secondary: "bg-fill-key",
+  outline: "bg-transparent border border-line",
   ghost: "bg-transparent",
   link: "bg-transparent",
-  destructive: "bg-destructive",
+  destructive: "bg-danger",
 } satisfies Record<Variant, string>;
 
 // 同一颗按钮里转圈、图标与文字同色：className 与 imperative token 并排写死在一张表里。
 const VARIANT_FOREGROUND = {
-  accent: { text: "text-accent-foreground", token: "accentForeground" },
-  primary: { text: "text-primary-foreground", token: "primaryForeground" },
-  secondary: { text: "text-foreground", token: "foreground" },
-  outline: { text: "text-foreground", token: "foreground" },
+  accent: { text: "text-fg-on-accent", token: "fgOnAccent" },
+  primary: { text: "text-fg-on-primary", token: "fgOnPrimary" },
+  secondary: { text: "text-fg", token: "fg" },
+  outline: { text: "text-fg", token: "fg" },
   ghost: { text: "text-accent", token: "accent" },
   link: { text: "text-accent", token: "accent" },
-  destructive: { text: "text-destructive-foreground", token: "destructiveForeground" },
+  destructive: { text: "text-fg-on-danger", token: "fgOnDanger" },
 } satisfies Record<Variant, { readonly text: string; readonly token: keyof ThemePalette }>;
 
 const SIZE_PAD_X = "px-[12px]";
@@ -103,7 +103,7 @@ function labelBlock(
       <Text className={textClassName}>{children}</Text>
     );
   if (sub == null || sub === "") return main;
-  const subClassName = `font-mono-medium text-caption leading-[14px] ${dimmed ? "text-disabled-text" : VARIANT_FOREGROUND[variant].text}`;
+  const subClassName = `font-mono-medium text-caption leading-[14px] ${dimmed ? "text-fg-disabled" : VARIANT_FOREGROUND[variant].text}`;
   return (
     <View className="items-center gap-[1px]">
       {main}
@@ -135,12 +135,10 @@ export function Button({
   const dimmed = disabled && !loading;
   const inert = Boolean(disabled || loading);
   const textOnly = variant === "ghost" || variant === "link";
-  const bg = dimmed ? (textOnly ? "bg-transparent" : "bg-fill-2") : VARIANT_BG[variant];
-  const foreground: keyof ThemePalette = dimmed
-    ? "disabledText"
-    : VARIANT_FOREGROUND[variant].token;
+  const bg = dimmed ? (textOnly ? "bg-transparent" : "bg-fill-regular") : VARIANT_BG[variant];
+  const foreground: keyof ThemePalette = dimmed ? "fgDisabled" : VARIANT_FOREGROUND[variant].token;
   const iconSize = SIZE_ICON[size];
-  const textClassName = `font-bold tracking-[-0.01em] ${dimmed ? "text-disabled-text" : VARIANT_FOREGROUND[variant].text} ${SIZE_TEXT[size]}`;
+  const textClassName = `font-bold tracking-[-0.01em] ${dimmed ? "text-fg-disabled" : VARIANT_FOREGROUND[variant].text} ${SIZE_TEXT[size]}`;
   const height = BUTTON_SIZE_HEIGHT[size];
   const vertical = hitSlopFor(height);
   const textSlop = Math.max(TEXT_ONLY_HIT_SLOP, vertical);

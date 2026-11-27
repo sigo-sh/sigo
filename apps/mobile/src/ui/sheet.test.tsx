@@ -20,7 +20,7 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
 vi.mock("../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ background: "#000000" }),
+  useThemeColors: () => ({ surfaceCanvas: "#000000" }),
 }));
 
 const Probe = "Probe" as unknown as ComponentType<Record<string, unknown>>;

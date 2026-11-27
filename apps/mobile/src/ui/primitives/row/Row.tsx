@@ -90,11 +90,11 @@ export function Row({
   const style = SIZE_STYLE[size];
   const pressable = onPress !== undefined;
   const valueTestID = pressable && testID !== undefined ? `${testID}-value` : testID;
-  const rowClassName = `flex-row justify-between gap-3 ${style.row}${inset ? " px-3.5" : ""}${divider ? " border-t border-hair" : ""} ${className ?? ""}`;
+  const rowClassName = `flex-row justify-between gap-3 ${style.row}${inset ? " px-3.5" : ""}${divider ? " border-t border-line-hair" : ""} ${className ?? ""}`;
 
   const labelText = (
     <Text
-      className={`shrink-0 font-medium text-muted-foreground ${style.text}${onLabelPress === undefined ? "" : " underline"}`}
+      className={`shrink-0 font-medium text-fg-muted ${style.text}${onLabelPress === undefined ? "" : " underline"}`}
     >
       {label}
     </Text>
@@ -111,7 +111,7 @@ export function Row({
           ? value
           : [
               value,
-              <Text key="sub" testID={subTestID} className="font-normal text-text-3">
+              <Text key="sub" testID={subTestID} className="font-normal text-fg-subtle">
                 {" "}
                 {sub}
               </Text>,
@@ -139,7 +139,7 @@ export function Row({
           <Icon
             name="information-circle-outline"
             size={12}
-            color={colors.mutedForeground}
+            color={colors.fgMuted}
             accessible={false}
           />
         </Pressable>
@@ -150,7 +150,7 @@ export function Row({
         <View className="shrink flex-row items-center gap-1.5">
           {valueText}
           {trailing}
-          {chevron && <Icon name="chevron-forward" size={16} color={colors.text3} />}
+          {chevron && <Icon name="chevron-forward" size={16} color={colors.fgSubtle} />}
         </View>
       )}
     </>

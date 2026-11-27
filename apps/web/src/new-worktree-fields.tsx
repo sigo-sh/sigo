@@ -23,11 +23,11 @@ export function NewWorktreeFields({
 
   if (!draft)
     return (
-      <span className="text-body-sm text-text-3">
+      <span className="text-body-sm text-fg-subtle">
         或{" "}
         <button
           type="button"
-          className="cursor-pointer text-accent underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="cursor-pointer text-accent underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           onClick={() => onDraft({ name: "", branch: "" })}
         >
           新建 worktree
@@ -40,11 +40,11 @@ export function NewWorktreeFields({
     <div
       role="group"
       aria-label="新建 worktree"
-      className="flex flex-col gap-2 rounded-control border border-input bg-card p-2.5"
+      className="flex flex-col gap-2 rounded-control border border-line-input bg-surface-card p-2.5"
     >
       <div className="grid grid-cols-2 gap-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <Label htmlFor={ids.name} className="text-label text-text-3">
+          <Label htmlFor={ids.name} className="text-label text-fg-subtle">
             worktree 名字
           </Label>
           <Input
@@ -60,7 +60,7 @@ export function NewWorktreeFields({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-1">
-          <Label htmlFor={ids.branch} className="text-label text-text-3">
+          <Label htmlFor={ids.branch} className="text-label text-fg-subtle">
             分支
           </Label>
           <Input
@@ -76,7 +76,7 @@ export function NewWorktreeFields({
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-label text-text-3">
+        <span className="min-w-0 flex-1 truncate text-label text-fg-subtle">
           从 {from} 的 HEAD 新建，放在仓库旁的 .worktrees 目录
         </span>
         <Button type="button" variant="ghost" size="small" onClick={() => onDraft(undefined)}>

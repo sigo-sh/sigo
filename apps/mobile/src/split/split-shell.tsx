@@ -31,8 +31,8 @@ export function SplitShell({
                 {
                   width: layout.sidebarWidth,
                   // 侧栏底用 background 而不是 sidebar token：Inbox 行为左滑动作铺了不透明的 background 底。
-                  backgroundColor: colors.background,
-                  borderRightColor: colors.border,
+                  backgroundColor: colors.surfaceCanvas,
+                  borderRightColor: colors.line,
                 },
               ]
             : showSidebar

@@ -395,7 +395,7 @@ export function TerminalObserver({
             });
             viewer.look = look;
             // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
-            container?.style.setProperty("--terminal-background", theme.background ?? "");
+            container?.style.setProperty("--surface-terminal", theme.background ?? "");
             // 打开终端不抢焦点：交给用户点选或按 Enter 后再进入键盘输入。
             const focused = document.activeElement;
             opened.open(element);
@@ -578,7 +578,7 @@ export function TerminalObserver({
       )}
       {!frame && banner}
       {exited && status === "connecting" && (
-        <p role="status" className="text-label text-text-3">
+        <p role="status" className="text-label text-fg-subtle">
           进程在打开前已退出，没有保留画面。
         </p>
       )}

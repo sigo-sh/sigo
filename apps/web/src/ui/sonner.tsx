@@ -61,41 +61,40 @@ const Toaster = ({ containerAriaLabel = "Notifications", ...props }: ToasterProp
         toastOptions={{
           classNames: {
             toast:
-              "!bg-card !border !border-solid !border-border !rounded-container !p-4 !shadow-overlay !gap-2",
+              "!bg-surface-card !border !border-solid !border-line !rounded-container !p-4 !shadow-overlay !gap-2",
             content: "!pr-8 !gap-[2px]",
-            title:
-              "!text-body !font-medium !leading-[22px] !text-foreground flex gap-2 items-center ",
-            description: "!text-body !font-normal !leading-[22px] !text-muted-foreground",
+            title: "!text-body !font-medium !leading-[22px] !text-fg flex gap-2 items-center ",
+            description: "!text-body !font-normal !leading-[22px] !text-fg-muted",
             closeButton:
-              "!absolute !right-[11px] !top-[11px] !left-auto !bottom-auto !transform-none !size-[26px] !rounded-container !border-none !bg-transparent !text-muted-foreground hover:!text-foreground [&_svg]:!size-5 !opacity-100",
+              "!absolute !right-[11px] !top-[11px] !left-auto !bottom-auto !transform-none !size-[26px] !rounded-container !border-none !bg-transparent !text-fg-muted hover:!text-fg [&_svg]:!size-5 !opacity-100",
             icon: "!w-[22px] !h-[22px] !shrink-0 !flex !items-center !justify-center",
             actionButton:
-              "!bg-foreground !text-background !rounded-container !px-1.5 !py-1 !text-label !font-medium !leading-[18px] !border-none !h-auto !min-h-0 !ml-0 !w-auto",
+              "!bg-fg !text-surface-canvas !rounded-container !px-1.5 !py-1 !text-label !font-medium !leading-[18px] !border-none !h-auto !min-h-0 !ml-0 !w-auto",
             cancelButton:
-              "!bg-fill-2 !text-foreground !rounded-container !px-1.5 !py-1 !text-label !font-medium !leading-[18px] !border-none !h-auto !min-h-0 !ml-0 !w-auto",
+              "!bg-fill-regular !text-fg !rounded-container !px-1.5 !py-1 !text-label !font-medium !leading-[18px] !border-none !h-auto !min-h-0 !ml-0 !w-auto",
             error:
-              "[&_[data-title]]:!text-destructive [&_[data-description]]:!text-destructive [&_[data-icon]]:!text-destructive",
+              "[&_[data-title]]:!text-danger [&_[data-description]]:!text-danger [&_[data-icon]]:!text-danger",
             warning:
               "[&_[data-title]]:!text-status-attention [&_[data-description]]:!text-status-attention [&_[data-icon]]:!text-status-attention",
           },
         }}
         style={
           {
-            "--normal-bg": "var(--color-card)",
-            "--normal-text": "var(--color-foreground)",
-            "--normal-border": "var(--color-border)",
-            "--success-bg": "var(--color-card)",
-            "--success-text": "var(--color-foreground)",
-            "--success-border": "var(--color-border)",
-            "--error-bg": "var(--color-card)",
-            "--error-text": "var(--color-destructive)",
-            "--error-border": "var(--color-border)",
-            "--warning-bg": "var(--color-card)",
+            "--normal-bg": "var(--color-surface-card)",
+            "--normal-text": "var(--color-fg)",
+            "--normal-border": "var(--color-line)",
+            "--success-bg": "var(--color-surface-card)",
+            "--success-text": "var(--color-fg)",
+            "--success-border": "var(--color-line)",
+            "--error-bg": "var(--color-surface-card)",
+            "--error-text": "var(--color-danger)",
+            "--error-border": "var(--color-line)",
+            "--warning-bg": "var(--color-surface-card)",
             "--warning-text": "var(--color-warning)",
-            "--warning-border": "var(--color-border)",
-            "--info-bg": "var(--color-card)",
-            "--info-text": "var(--color-foreground)",
-            "--info-border": "var(--color-border)",
+            "--warning-border": "var(--color-line)",
+            "--info-bg": "var(--color-surface-card)",
+            "--info-text": "var(--color-fg)",
+            "--info-border": "var(--color-line)",
             "--border-radius": "var(--radius-container)",
             "--width": "308px",
           } as React.CSSProperties

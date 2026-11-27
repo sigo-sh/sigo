@@ -111,7 +111,7 @@ export function CreateSpaceDialog({
         onCloseAutoFocus={keepCloseFocus}
       >
         <DialogTitle className="text-title font-semibold">新建 Space</DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
+        <DialogDescription className="text-body text-fg-muted">
           新 Space 会在主目录开一个终端，之后可以用新建终端换到仓库的 worktree 里。
         </DialogDescription>
         <form className="flex flex-col gap-3" onSubmit={submit}>

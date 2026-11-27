@@ -129,10 +129,10 @@ const DEFAULT_CARD_SUMMARY_COUNT = 3;
 
 /**
  * 固定列：`<th>` 钉在首 / 末位，底色不透明；行悬停只叠 background-image
- * （`--fill-3` 是半透明 fill，底色须保持不透明，固定列才不会透出横滚到下面的内容）。
+ * （`--fill-faint` 是半透明 fill，底色须保持不透明，固定列才不会透出横滚到下面的内容）。
  */
 const PIN_COLS =
-  "[&_tr_th]:sticky [&_tr_th]:z-1 [&_tr_th]:bg-inherit [&_tbody_tr_th]:bg-card [&_tr_th:first-child]:left-0 [&_tr_th:last-child]:right-0 [@media(hover:hover)]:hover:[&_tbody_tr:hover_th]:bg-[linear-gradient(var(--fill-3),var(--fill-3))]";
+  "[&_tr_th]:sticky [&_tr_th]:z-1 [&_tr_th]:bg-inherit [&_tbody_tr_th]:bg-surface-card [&_tr_th:first-child]:left-0 [&_tr_th:last-child]:right-0 [@media(hover:hover)]:hover:[&_tbody_tr:hover_th]:bg-[linear-gradient(var(--fill-faint),var(--fill-faint))]";
 
 interface DataTableSortButtonProps extends Omit<React.ComponentProps<"button">, "type"> {
   /** 当前排序方向；`null` = 该列未参与排序（显示中性图标） */
@@ -167,9 +167,9 @@ function DataTableSortButton({
       type="button"
       data-slot="data-table-sort-button"
       className={cn(
-        "inline-flex cursor-pointer items-center gap-0.5 rounded-control outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+        "inline-flex cursor-pointer items-center gap-0.5 rounded-control outline-none hover:text-fg focus-visible:ring-3 focus-visible:ring-line-focus/50",
         align === "end" && "justify-end",
-        direction === null ? "text-muted-foreground" : "text-foreground",
+        direction === null ? "text-fg-muted" : "text-fg",
         className,
       )}
       {...props}
@@ -190,8 +190,8 @@ function assignRef<E>(ref: React.Ref<E> | undefined, node: E | null) {
 }
 
 /**
- * 数据表统一外观：表头 `caption` muted、行高 `--row` / `--row-dense`、行间 `--hair`、
- * 悬停 `--fill-3`、数字列右对齐 `font-mono`。
+ * 数据表统一外观：表头 `caption` muted、行高 `--row` / `--row-dense`、行间 `--line-hair`、
+ * 悬停 `--fill-faint`、数字列右对齐 `font-mono`。
  *
  * 一份实现覆盖桌面表格、窄屏卡片（含可折叠）、固定列、行虚拟化；排序由宿主经 `headerProps` 接入。
  */
@@ -333,7 +333,7 @@ function DataTableGrid<T>({
         {...(measure ? { ref: measure, "data-index": rowIndex } : {})}
         className={cn(
           dense ? "h-row-dense" : "h-row",
-          "border-b border-hair transition-colors last:border-b-0 [@media(hover:hover)]:hover:bg-fill-3",
+          "border-b border-line-hair transition-colors last:border-b-0 [@media(hover:hover)]:hover:bg-fill-faint",
           resolveRowClassName(rowClassName, row, rowIndex),
           rowProps?.className,
         )}
@@ -384,8 +384,8 @@ function DataTableGrid<T>({
         )}
         {...props}
       >
-        <thead className={cn((stickyHeader || virtualized) && "bg-card")}>
-          <tr className={cn("h-row-dense border-b border-border", headerRowClassName)}>
+        <thead className={cn((stickyHeader || virtualized) && "bg-surface-card")}>
+          <tr className={cn("h-row-dense border-b border-line", headerRowClassName)}>
             {columns.map((col) => {
               const Tag = hasSticky && !col.sticky ? "td" : "th";
               const headerProps = col.headerProps;
@@ -395,7 +395,7 @@ function DataTableGrid<T>({
                   scope={Tag === "th" ? "col" : undefined}
                   {...headerProps}
                   className={cn(
-                    "px-2 text-caption font-normal whitespace-nowrap text-muted-foreground",
+                    "px-2 text-caption font-normal whitespace-nowrap text-fg-muted",
                     col.numeric && "text-right",
                     col.className,
                     headerProps?.className,
@@ -407,7 +407,7 @@ function DataTableGrid<T>({
             })}
           </tr>
         </thead>
-        <tbody className="text-foreground">
+        <tbody className="text-fg">
           {data.length === 0 && emptyState !== undefined && (
             <tr>
               <td colSpan={columns.length}>{emptyState}</td>
@@ -479,7 +479,7 @@ function DataTableCards<T>({
   return (
     <div
       data-slot="data-table-cards"
-      className={cn("divide-y divide-border text-body empty:hidden", className)}
+      className={cn("divide-y divide-line text-body empty:hidden", className)}
     >
       {data.length === 0 && emptyState}
       {data.map((row, rowIndex) => {
@@ -517,7 +517,7 @@ function DataTableCards<T>({
                   key={col.id}
                   className={cn("py-1", single && "flex items-center justify-between")}
                 >
-                  <dt className="text-label text-muted-foreground empty:hidden">
+                  <dt className="text-label text-fg-muted empty:hidden">
                     {col.mobileHeader ?? col.header}
                   </dt>
                   <dd {...cellProps}>{col.cell(row, rowIndex)}</dd>
@@ -528,7 +528,7 @@ function DataTableCards<T>({
               <div className={cn("flex justify-center", COL_SPAN[cardColumns])}>
                 <button
                   type="button"
-                  className="flex min-h-6 min-w-6 items-center justify-center text-muted-foreground hover:text-foreground"
+                  className="flex min-h-6 min-w-6 items-center justify-center text-fg-muted hover:text-fg"
                   aria-expanded={expanded}
                   aria-label={expanded ? cardCollapse.collapseLabel : cardCollapse.expandLabel}
                   onClick={() => cardCollapse.onToggle(rowKey)}

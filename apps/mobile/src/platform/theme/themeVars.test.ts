@@ -18,7 +18,7 @@ test("四档调色板的键都在 className token 表里，必有键四档齐全
   for (const palette of PALETTES) {
     for (const key of Object.keys(palette)) assert.ok(known.has(key as never), key);
   }
-  for (const key of ["background", "foreground", "accent", "statusAttention"] as const) {
+  for (const key of ["surfaceCanvas", "fg", "accent", "statusAttention"] as const) {
     for (const palette of PALETTES) assert.ok(palette[key], key);
   }
 });
@@ -27,22 +27,22 @@ test("按平台取调色板：iOS 纯黑 / 纯白底，Android 走 M3 surface", 
   const iosDark: ThemePalette = paletteFor("dark", "ios");
   const iosLight: ThemePalette = paletteFor("light", "ios");
   const androidDark: ThemePalette = paletteFor("dark", "android");
-  assert.equal(iosDark.background, "#000000");
-  assert.equal(iosLight.background, "#FFFFFF");
+  assert.equal(iosDark.surfaceCanvas, "#000000");
+  assert.equal(iosLight.surfaceCanvas, "#FFFFFF");
   assert.equal(iosDark.statusAttention, "#FF9F0A");
-  assert.equal(androidDark.background, "#121318");
+  assert.equal(androidDark.surfaceCanvas, "#121318");
   assert.equal(androidDark.accent, "#BCC2FF");
-  assert.equal(androidDark.glass, undefined);
+  assert.equal(androidDark.surfaceGlass, undefined);
 });
 
 test("通道串只给四档都是 hex 的 token，rgba 原样透传，缺槽不写变量", () => {
   const iosDark = toThemeVars(generatedPalettes.ios.dark);
-  assert.equal(iosDark["--color-background"], "0 0 0");
-  assert.equal(iosDark["--color-foreground"], "255 255 255");
-  assert.equal(iosDark["--color-muted-foreground"], generatedPalettes.ios.dark.mutedForeground);
-  assert.equal(iosDark["--color-glass"], generatedPalettes.ios.dark.glass);
+  assert.equal(iosDark["--color-surface-canvas"], "0 0 0");
+  assert.equal(iosDark["--color-fg"], "255 255 255");
+  assert.equal(iosDark["--color-fg-muted"], generatedPalettes.ios.dark.fgMuted);
+  assert.equal(iosDark["--color-surface-glass"], generatedPalettes.ios.dark.surfaceGlass);
   const androidDark = toThemeVars(generatedPalettes.android.dark);
   // Android 的 muted 是 hex，但 iOS 是 rgba：同一 token 必须同一种编码。
-  assert.equal(androidDark["--color-muted-foreground"], "#C6C5D0");
-  assert.equal(androidDark["--color-glass"], undefined);
+  assert.equal(androidDark["--color-fg-muted"], "#C6C5D0");
+  assert.equal(androidDark["--color-surface-glass"], undefined);
 });

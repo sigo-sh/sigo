@@ -164,20 +164,20 @@ export function HomeTabs({
               accessibilityState={{ expanded: spacesOpen }}
               testID="sidebar-spaces-toggle"
               onPress={() => setSpacesOpen(!spacesOpen)}
-              style={[styles.spacesHeader, { borderTopColor: colors.border }]}
+              style={[styles.spacesHeader, { borderTopColor: colors.line }]}
             >
-              <Text className="flex-1 text-title-lg font-semibold text-foreground">Spaces</Text>
+              <Text className="flex-1 text-title-lg font-semibold text-fg">Spaces</Text>
               <Icon
                 accessible={false}
                 name={spacesOpen ? "chevron-down" : "chevron-up"}
                 size={14}
-                color={colors.mutedForeground}
+                color={colors.fgMuted}
               />
             </Pressable>
           )}
           {/* Spaces 是设置式分组页：标签栏让出的底部也铺 grouped-background，不露出白底。 */}
           <View
-            className="bg-grouped-background"
+            className="bg-surface-grouped"
             style={
               split
                 ? spacesOpen

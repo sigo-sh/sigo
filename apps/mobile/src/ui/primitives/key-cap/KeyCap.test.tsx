@@ -26,13 +26,13 @@ describe("KeyCap", () => {
       ),
     );
     const esc = byTestID(renderer.container, "esc");
-    expect(esc.props.className).toContain("bg-key ");
+    expect(esc.props.className).toContain("bg-fill-key ");
     expect(esc.props.accessibilityLabel).toBe("esc");
     act(() => esc.props.onPress());
     expect(onPress).toHaveBeenCalledOnce();
 
     const ctrl = byTestID(renderer.container, "ctrl");
-    expect(ctrl.props.className).toContain("bg-key-active");
+    expect(ctrl.props.className).toContain("bg-fill-key-active");
     expect(ctrl.props.accessibilityLabel).toBe("Control");
     expect(ctrl.props.accessibilityState).toMatchObject({ selected: true });
     await act(async () => renderer.unmount());

@@ -72,23 +72,23 @@ export function ChoiceSheet<T extends string>({
             >
               <View className="flex-1">
                 <Text
-                  className={`text-title font-bold ${selected ? "text-primary" : toneClass(item.tone)}`}
+                  className={`text-title font-bold ${selected ? "text-fill-primary" : toneClass(item.tone)}`}
                 >
                   {item.label}
                 </Text>
                 {item.description !== undefined && (
-                  <Text className="mt-0.5 text-label font-normal leading-relaxed text-text-3">
+                  <Text className="mt-0.5 text-label font-normal leading-relaxed text-fg-subtle">
                     {item.description}
                   </Text>
                 )}
               </View>
-              {selected && <Icon name="checkmark" size={18} color={colors.primary} />}
+              {selected && <Icon name="checkmark" size={18} color={colors.fillPrimary} />}
             </Pressable>
           );
         })}
       </SheetScrollView>
       {footer !== undefined && (
-        <Text className="px-5 pt-1.5 text-label font-normal leading-[18px] text-text-3">
+        <Text className="px-5 pt-1.5 text-label font-normal leading-[18px] text-fg-subtle">
           {footer}
         </Text>
       )}

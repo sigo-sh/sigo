@@ -134,7 +134,7 @@ function ContextMenuItem({
       data-variant={variant}
       className={cn(
         OVERLAY_ITEM_CLASS,
-        "data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive!",
+        "data-[inset]:pl-8 data-[variant=destructive]:text-danger data-[variant=destructive]:focus:bg-danger/10 data-[variant=destructive]:focus:text-danger [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-danger!",
         className,
       )}
       {...props}
@@ -197,7 +197,7 @@ function ContextMenuLabel({
     <ContextMenuPrimitive.Label
       data-slot="context-menu-label"
       data-inset={inset}
-      className={cn(OVERLAY_LABEL_CLASS, "text-body font-medium text-foreground", className)}
+      className={cn(OVERLAY_LABEL_CLASS, "text-body font-medium text-fg", className)}
       {...props}
     />
   );
@@ -220,7 +220,7 @@ function ContextMenuShortcut({ className, ...props }: React.ComponentProps<"span
   return (
     <span
       data-slot="context-menu-shortcut"
-      className={cn("ml-auto text-label tracking-widest text-muted-foreground", className)}
+      className={cn("ml-auto text-label tracking-widest text-fg-muted", className)}
       {...props}
     />
   );

@@ -84,7 +84,7 @@ function SignInPage({
               );
             })}
         </div>
-        <ul className="m-0 flex list-none flex-col gap-2.5 border-t border-border pt-4 pl-0 text-body-sm text-muted-foreground">
+        <ul className="m-0 flex list-none flex-col gap-2.5 border-t border-line pt-4 pl-0 text-body-sm text-fg-muted">
           <li className="flex gap-2.5">
             <LockIcon />
             终端内容端到端加密，中继和我们都看不到。

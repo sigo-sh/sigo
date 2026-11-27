@@ -9,13 +9,13 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-card text-card-foreground",
+        default: "bg-surface-card text-fg-on-card",
         banner:
-          "block rounded-none border-0 bg-primary text-center text-primary-foreground *:data-[slot=alert-description]:justify-items-center *:data-[slot=alert-description]:text-primary-foreground",
+          "block rounded-none border-0 bg-fill-primary text-center text-fg-on-primary *:data-[slot=alert-description]:justify-items-center *:data-[slot=alert-description]:text-fg-on-primary",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 [&>svg]:text-current",
+          "bg-surface-card text-danger *:data-[slot=alert-description]:text-danger/90 [&>svg]:text-current",
         "destructive-banner":
-          "block rounded-none border-0 border-b border-destructive/20 bg-destructive/10 text-center text-destructive *:data-[slot=alert-description]:justify-items-center *:data-[slot=alert-description]:text-destructive",
+          "block rounded-none border-0 border-b border-danger/20 bg-danger/10 text-center text-danger *:data-[slot=alert-description]:justify-items-center *:data-[slot=alert-description]:text-danger",
       },
     },
     defaultVariants: {
@@ -54,7 +54,7 @@ function Alert({
           data-slot="alert-dismiss"
           aria-label={dismissLabel}
           onClick={onDismiss}
-          className="absolute top-2 right-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-control text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="absolute top-2 right-2 inline-flex size-6 cursor-pointer items-center justify-center rounded-control text-fg-muted outline-none hover:text-fg focus-visible:ring-[3px] focus-visible:ring-line-focus/50"
         >
           <XIcon className="size-4" aria-hidden="true" />
         </button>
@@ -78,7 +78,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<"div">) 
     <div
       data-slot="alert-description"
       className={cn(
-        "col-start-2 grid justify-items-start gap-1 text-body-lg text-muted-foreground [&_p]:leading-relaxed",
+        "col-start-2 grid justify-items-start gap-1 text-body-lg text-fg-muted [&_p]:leading-relaxed",
         className,
       )}
       {...props}

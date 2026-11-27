@@ -35,10 +35,10 @@ export function KeyCap({
       onPress={onPress}
       hitSlop={hitSlopFor(KEY_HEIGHT)}
       className={`h-[36px] min-w-[36px] items-center justify-center rounded-md px-[6px] ${
-        active ? "bg-key-active" : "bg-key active:bg-key-active"
+        active ? "bg-fill-key-active" : "bg-fill-key active:bg-fill-key-active"
       } ${disabled ? "opacity-40" : ""}`}
     >
-      <Text className="font-mono text-keycap text-foreground">{label}</Text>
+      <Text className="font-mono text-keycap text-fg">{label}</Text>
     </Pressable>
   );
 }

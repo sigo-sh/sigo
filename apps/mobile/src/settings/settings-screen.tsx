@@ -38,8 +38,8 @@ function computerSub(computer: Computer, inbox: ComputerInbox | undefined, now: 
 function RowIcon({ name }: { name: IconName }) {
   const colors = useThemeColors();
   return (
-    <View style={[styles.rowIcon, { backgroundColor: colors.fill2 }]}>
-      <Icon accessible={false} name={name} size={18} color={colors.foreground} />
+    <View style={[styles.rowIcon, { backgroundColor: colors.fillRegular }]}>
+      <Icon accessible={false} name={name} size={18} color={colors.fg} />
     </View>
   );
 }
@@ -48,7 +48,9 @@ function StatusDot({ online }: { online: boolean }) {
   const colors = useThemeColors();
   return (
     <View style={styles.dotBox}>
-      <View style={[styles.dot, { backgroundColor: online ? colors.statusDone : colors.text3 }]} />
+      <View
+        style={[styles.dot, { backgroundColor: online ? colors.statusDone : colors.fgSubtle }]}
+      />
     </View>
   );
 }
@@ -66,7 +68,7 @@ function SettingsHeader({ onDone }: { onDone: () => void }) {
       <Text
         accessibilityRole="header"
         style={styles.title}
-        className="text-display font-bold text-foreground"
+        className="text-display font-bold text-fg"
       >
         设置
       </Text>
@@ -134,9 +136,9 @@ export function SettingsScreen({
   const official = isOfficial(service);
   const keyCount = KEY_ROWS.reduce((count, row) => count + row.length, 0);
   return (
-    <View style={styles.screen} className="bg-grouped-background" testID="settings">
+    <View style={styles.screen} className="bg-surface-grouped" testID="settings">
       <SettingsHeader onDone={onDone} />
-      <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4 gap-6">
+      <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
         <SettingsGroup caption="账号">
           <SettingsRow
             label={account.name}

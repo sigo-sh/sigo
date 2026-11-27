@@ -41,7 +41,7 @@ export function DesktopDevices() {
         </div>
       )}
       {data && (
-        <div className="flex flex-col overflow-hidden rounded-container border border-border text-body">
+        <div className="flex flex-col overflow-hidden rounded-container border border-line text-body">
           {unconfirmed.map((device) => (
             <NewDeviceBanner
               key={device.id}
@@ -62,11 +62,11 @@ export function DesktopDevices() {
             />
           ))}
           {data.devices.length === 0 ? (
-            <p className="m-0 px-4 py-3.5 not-first:border-t not-first:border-hair">
+            <p className="m-0 px-4 py-3.5 not-first:border-t not-first:border-line-hair">
               还没有设备能访问这台电脑。登录同一账号的手机或浏览器打开这台电脑后会出现在这里。
             </p>
           ) : (
-            <ul className="m-0 list-none p-0 not-first:border-t not-first:border-hair">
+            <ul className="m-0 list-none p-0 not-first:border-t not-first:border-line-hair">
               {data.devices.map((device) => (
                 <DeviceRow
                   key={device.id}
@@ -79,7 +79,7 @@ export function DesktopDevices() {
               ))}
             </ul>
           )}
-          <div className="border-t border-border px-4 py-3.5">
+          <div className="border-t border-line px-4 py-3.5">
             <ApprovalPolicyRow
               policy={data.policy}
               pending={act.isPending}

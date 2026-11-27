@@ -47,13 +47,13 @@ export function PaneHeading({
         <CircleX
           data-slot="pane-exited"
           aria-label="进程已退出"
-          className="size-3 flex-none fill-destructive text-card"
+          className="size-3 flex-none fill-danger text-surface-card"
         />
       ) : condition?.kind === "lost" ? (
         <span
           data-slot="pane-lost"
           aria-label="电脑失联"
-          className="size-2 flex-none rounded-full border border-text-3"
+          className="size-2 flex-none rounded-full border border-fg-subtle"
         />
       ) : (
         <StatusDot status={status} />
@@ -62,7 +62,7 @@ export function PaneHeading({
         {title}
       </span>
       {subtitle && (
-        <span data-slot="pane-subtitle" className="truncate font-normal text-text-3">
+        <span data-slot="pane-subtitle" className="truncate font-normal text-fg-subtle">
           {subtitle}
         </span>
       )}
@@ -76,7 +76,7 @@ export function PaneGrid({ grid }: { grid: TerminalGrid }) {
     <span
       data-slot="pane-grid"
       aria-label={`${grid.cols} 列 ${grid.rows} 行`}
-      className="font-mono text-caption text-text-3 tabular-nums"
+      className="font-mono text-caption text-fg-subtle tabular-nums"
     >
       {grid.cols}×{grid.rows}
     </span>
@@ -108,13 +108,13 @@ export function PaneControl({
   if (connection === "unavailable") return null;
   if (connection === "connecting")
     return (
-      <span role="status" className="text-caption text-text-3">
+      <span role="status" className="text-caption text-fg-subtle">
         正在打开…
       </span>
     );
   if (!otherInput) return null;
   return (
-    <span data-slot="pane-other-input" className="text-caption text-text-3">
+    <span data-slot="pane-other-input" className="text-caption text-fg-subtle">
       {otherInputLabel(holderName(otherInput.holder, Boolean(desktopWorkbench)))}
     </span>
   );
@@ -127,11 +127,11 @@ export function PaneAttentionBar({ since, others }: { since: number | null; othe
   return (
     <div
       data-slot="pane-attention"
-      className="flex h-8.5 flex-none items-center gap-2.5 border-t border-hair bg-status-attention-dim px-3.5 text-label font-medium text-status-attention"
+      className="flex h-8.5 flex-none items-center gap-2.5 border-t border-line-hair bg-status-attention-dim px-3.5 text-label font-medium text-status-attention"
     >
       <span>{waited ? `等你回复 · ${waited}` : "等你回复"}</span>
       <span className="flex-1" />
-      {others > 0 && <span className="font-normal text-text-3">还有 {others} 个在等你</span>}
+      {others > 0 && <span className="font-normal text-fg-subtle">还有 {others} 个在等你</span>}
       <Kbd>{shortcutHint("next-attention")} 下一个</Kbd>
     </div>
   );
@@ -154,7 +154,7 @@ export function TakeoverBanner({
     <div
       role="alert"
       data-slot="pane-takeover"
-      className="flex flex-none items-center gap-3 border-b border-hair bg-accent-dim px-3.5 py-2.5 text-body"
+      className="flex flex-none items-center gap-3 border-b border-line-hair bg-accent-dim px-3.5 py-2.5 text-body"
     >
       <Smartphone aria-hidden="true" className="size-4 flex-none text-accent" />
       <span className="flex min-w-0 flex-1 flex-col">
@@ -191,11 +191,11 @@ function PaneStateBar({
       data-slot={slot}
       {...(role && { role })}
       className={cn(
-        "flex h-10 flex-none items-center gap-2 border-t border-hair pr-2.5 pl-3.5",
-        tone === "danger" ? "bg-destructive/10" : "bg-status-attention-dim",
+        "flex h-10 flex-none items-center gap-2 border-t border-line-hair pr-2.5 pl-3.5",
+        tone === "danger" ? "bg-danger/10" : "bg-status-attention-dim",
       )}
     >
-      <span className="min-w-0 flex-1 truncate text-label text-foreground">{children}</span>
+      <span className="min-w-0 flex-1 truncate text-label text-fg">{children}</span>
       {actions}
     </div>
   );
@@ -252,7 +252,7 @@ export function PaneExitBar({
       }
     >
       {exitLabel(code, at, now)}
-      {rerunError && <span className="text-destructive"> · 没能重新运行，请重试</span>}
+      {rerunError && <span className="text-danger"> · 没能重新运行，请重试</span>}
     </PaneStateBar>
   );
 }

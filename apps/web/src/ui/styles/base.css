@@ -8,8 +8,8 @@
 [data-slot="input-control"]:-webkit-autofill:hover,
 [data-slot="input-control"]:-webkit-autofill:focus,
 [data-slot="input-control"]:-webkit-autofill:active {
-  -webkit-text-fill-color: var(--color-foreground) !important;
-  caret-color: var(--color-foreground) !important;
+  -webkit-text-fill-color: var(--color-fg) !important;
+  caret-color: var(--color-fg) !important;
   -webkit-box-shadow: 0 0 0 1000px var(--input-autofill-bg, transparent) inset !important;
   box-shadow: 0 0 0 1000px var(--input-autofill-bg, transparent) inset !important;
   transition: background-color 5000s ease-in-out 0s;

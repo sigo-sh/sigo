@@ -37,10 +37,10 @@ export function SettingsGroup({
   return (
     <View className={fill ? "flex-1" : ""} style={style}>
       {title !== undefined && title !== null && (
-        <Text className="mb-2 px-4 text-title font-semibold text-foreground">{title}</Text>
+        <Text className="mb-2 px-4 text-title font-semibold text-fg">{title}</Text>
       )}
       {caption !== undefined && (
-        <Text className="mb-[7px] px-4 text-label font-semibold uppercase tracking-wide text-text-3">
+        <Text className="mb-[7px] px-4 text-label font-semibold uppercase tracking-wide text-fg-subtle">
           {caption}
         </Text>
       )}
@@ -52,7 +52,7 @@ export function SettingsGroup({
         {rows}
       </Card>
       {footer !== undefined && (
-        <Text className="mt-[7px] px-4 text-label text-text-3">{footer}</Text>
+        <Text className="mt-[7px] px-4 text-label text-fg-subtle">{footer}</Text>
       )}
     </View>
   );

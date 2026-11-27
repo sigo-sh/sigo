@@ -6,18 +6,18 @@ import { Text, View } from "react-native";
 export type TagTone = "neutral" | "accent" | "success" | "warning" | "destructive";
 
 const TONE_BG: Record<TagTone, string> = {
-  neutral: "bg-fill-2",
-  accent: "bg-primary-dim",
+  neutral: "bg-fill-regular",
+  accent: "bg-fill-primary-dim",
   success: "bg-status-done/10",
   warning: "bg-status-attention/10",
-  destructive: "bg-destructive/10",
+  destructive: "bg-danger/10",
 };
 const TONE_TEXT: Record<TagTone, string> = {
-  neutral: "text-muted-foreground",
-  accent: "text-primary",
+  neutral: "text-fg-muted",
+  accent: "text-fill-primary",
   success: "text-status-done",
   warning: "text-status-attention",
-  destructive: "text-destructive",
+  destructive: "text-danger",
 };
 
 export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: TagTone }) {

@@ -9,17 +9,17 @@ export function ListSectionHeader({ label, count }: { label: string; count: numb
     return (
       <Text
         accessibilityRole="header"
-        className="px-4 pb-1 pt-4 text-body font-medium text-primary"
+        className="px-4 pb-1 pt-4 text-body font-medium text-fill-primary"
       >
         {`${label} · ${count}`}
       </Text>
     );
   return (
     <View className="flex-row items-baseline gap-1.5 px-5 pb-1 pt-3.5">
-      <Text accessibilityRole="header" className="text-body font-semibold text-foreground">
+      <Text accessibilityRole="header" className="text-body font-semibold text-fg">
         {label}
       </Text>
-      <Text className="text-body text-text-3">{count}</Text>
+      <Text className="text-body text-fg-subtle">{count}</Text>
     </View>
   );
 }

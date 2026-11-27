@@ -107,7 +107,7 @@ export function TerminalAppearance({ appearance }: { appearance: Appearance }) {
         <span className="w-9 text-right font-mono">{appearance.terminalFontSize}px</span>
       </SettingsRow>
       <div className="flex flex-col gap-2.5 px-panel-p py-2.5">
-        <span className="text-body font-medium text-foreground">配色</span>
+        <span className="text-body font-medium text-fg">配色</span>
         <SettingsChoiceGroup
           aria-label="终端配色"
           value={appearance.terminalScheme}

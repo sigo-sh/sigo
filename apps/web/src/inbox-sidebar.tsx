@@ -88,7 +88,7 @@ function EntryRow({ entry, current, now, onMark, spaceNames, links }: RowProps) 
           event.preventDefault();
           openEntry(links, entry.reference, entry);
         }}
-        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
+        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
       >
         <StatusDot status={entry.group} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -97,15 +97,13 @@ function EntryRow({ entry, current, now, onMark, spaceNames, links }: RowProps) 
               {entry.title}
             </UnreadTitle>
             {entry.mark.muted && <MutedBadge />}
-            <span data-slot="inbox-space" className="max-w-[45%] min-w-0 truncate text-text-3">
+            <span data-slot="inbox-space" className="max-w-[45%] min-w-0 truncate text-fg-subtle">
               {spaceName ?? folderName(entry.cwd)}
             </span>
           </span>
-          {message && (
-            <span className="line-clamp-2 text-label text-muted-foreground">{message}</span>
-          )}
+          {message && <span className="line-clamp-2 text-label text-fg-muted">{message}</span>}
         </span>
-        <span className="flex-none text-caption leading-4.5 text-text-3">
+        <span className="flex-none text-caption leading-4.5 text-fg-subtle">
           {elapsed(entry.since, now)}
         </span>
       </a>
@@ -139,13 +137,13 @@ function HelperRow({
         event.preventDefault();
         openEntry(links, entry.reference, entry);
       }}
-      className="ml-2 flex h-6 items-center gap-2 border-l border-hair pr-2 pl-3.75 text-body-sm text-muted-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
+      className="ml-2 flex h-6 items-center gap-2 border-l border-line-hair pr-2 pl-3.75 text-body-sm text-fg-muted no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected"
     >
       <StatusDot status={entry.group} variant="dot" />
       <UnreadTitle data-slot="inbox-title" unread={unread} className="min-w-0 flex-1">
         {entry.title}
       </UnreadTitle>
-      <span className="text-caption text-text-3">{elapsed(entry.since, now)}</span>
+      <span className="text-caption text-fg-subtle">{elapsed(entry.since, now)}</span>
     </a>
   );
 }
@@ -170,7 +168,7 @@ function GroupList({
 }) {
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
-      <div className="flex h-5.5 items-center gap-1.5 px-2 text-caption font-medium text-text-3">
+      <div className="flex h-5.5 items-center gap-1.5 px-2 text-caption font-medium text-fg-subtle">
         <span>{label}</span>
         <span className="opacity-75">{section.rows.length}</span>
         <span className="flex-1" />
@@ -242,7 +240,7 @@ export function InboxBadge({ state }: { state: InboxState }) {
   return (
     <span
       aria-label={`${count} 项等你处理`}
-      className="ml-0.5 h-4 min-w-4 rounded-full bg-status-attention px-1 text-center text-caption font-bold text-background"
+      className="ml-0.5 h-4 min-w-4 rounded-full bg-status-attention px-1 text-center text-caption font-bold text-surface-canvas"
     >
       {count}
     </span>
@@ -293,17 +291,17 @@ export function InboxPanel({
   return (
     <>
       {disconnected && (
-        <p aria-live="polite" className="m-0 px-2 text-body-sm text-text-3">
+        <p aria-live="polite" className="m-0 px-2 text-body-sm text-fg-subtle">
           Inbox 暂时断开，正在重连…
         </p>
       )}
       {markFailed && (
-        <p role="alert" className="m-0 px-2 text-body-sm text-destructive">
+        <p role="alert" className="m-0 px-2 text-body-sm text-danger">
           没能记下标记，请重试。
         </p>
       )}
       {!inbox && !disconnected && (
-        <p aria-live="polite" className="m-0 px-2 text-body-sm text-text-3">
+        <p aria-live="polite" className="m-0 px-2 text-body-sm text-fg-subtle">
           正在读取 Inbox…
         </p>
       )}
@@ -328,7 +326,7 @@ export function InboxPanel({
           type="button"
           aria-expanded={foldedOpen}
           onClick={() => setFoldedOpen(!foldedOpen)}
-          className="flex h-6 items-center gap-1.5 border-0 bg-transparent pr-2 pl-8 text-left text-body-sm text-text-3"
+          className="flex h-6 items-center gap-1.5 border-0 bg-transparent pr-2 pl-8 text-left text-body-sm text-fg-subtle"
         >
           {`已完成 ${done?.rows.length ?? 0} · 空闲 ${idle?.rows.length ?? 0}`}
           {later && ` · 稍后提醒 ${later.rows.length}`}
@@ -375,7 +373,7 @@ function Fallback({
 }) {
   return (
     <section aria-label="降级说明" className="flex flex-col gap-1 px-2">
-      <p className="m-0 text-label text-muted-foreground">
+      <p className="m-0 text-label text-fg-muted">
         这台电脑的终端还没有上报 agent 状态。可以直接打开下面的终端。
       </p>
       {terminals.map(({ reference, title }) => (
@@ -388,7 +386,7 @@ function Fallback({
             event.preventDefault();
             openEntry(links, reference);
           }}
-          className="truncate rounded-control px-2 py-1 text-body text-foreground no-underline hover:bg-hover aria-[current=page]:bg-selected"
+          className="truncate rounded-control px-2 py-1 text-body text-fg no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected"
         >
           {title}
         </a>

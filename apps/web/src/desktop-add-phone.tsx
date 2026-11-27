@@ -85,12 +85,12 @@ function PhoneDoneIcon() {
 function Step({ index, title, children }: { index: number; title: string; children: string }) {
   return (
     <li className="flex gap-3">
-      <span className="grid size-5.5 flex-none place-items-center rounded-full bg-fill text-body-sm font-semibold">
+      <span className="grid size-5.5 flex-none place-items-center rounded-full bg-fill-strong text-body-sm font-semibold">
         {index}
       </span>
       <span className="flex flex-col gap-0.5">
         <span className="font-semibold">{title}</span>
-        <span className="text-body text-muted-foreground">{children}</span>
+        <span className="text-body text-fg-muted">{children}</span>
       </span>
     </li>
   );
@@ -164,12 +164,12 @@ function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: ()
           ) : active ? (
             <>
               <QrCode link={active.link} />
-              <span className="text-body-sm text-muted-foreground">
+              <span className="text-body-sm text-fg-muted">
                 {remaining(active.expiresAt, now)} 后刷新 · 只能用一次
               </span>
             </>
           ) : (
-            <div className="grid size-qr-code place-items-center rounded-surface bg-fill">
+            <div className="grid size-qr-code place-items-center rounded-surface bg-fill-strong">
               {code.isPending && <Spinner />}
             </div>
           )}
@@ -185,7 +185,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: ()
             </Step>
           </ol>
 
-          <div className="flex items-center gap-2.5 rounded-lg border border-border bg-sidebar px-3 py-2.5">
+          <div className="flex items-center gap-2.5 rounded-lg border border-line bg-surface-sidebar px-3 py-2.5">
             <span
               aria-hidden="true"
               className="grid size-6 flex-none place-items-center rounded-full bg-accent-dim text-caption font-semibold text-accent"
@@ -194,7 +194,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: ()
             </span>
             <span className="flex flex-1 flex-col">
               <span className="font-medium">{account.account.name}</span>
-              <span className="text-body-sm text-muted-foreground">
+              <span className="text-body-sm text-fg-muted">
                 {provider ? `${provider} 账号` : account.account.email} · {server}
               </span>
             </span>
@@ -228,7 +228,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: ()
             </div>
           ) : (
             active && (
-              <span className="flex items-center gap-2 text-muted-foreground">
+              <span className="flex items-center gap-2 text-fg-muted">
                 <Spinner />
                 等待手机扫码…
               </span>
@@ -236,7 +236,7 @@ function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: ()
           )}
         </div>
       </div>
-      <footer className="border-t border-border px-6 py-3 text-body-sm text-muted-foreground">
+      <footer className="border-t border-line px-6 py-3 text-body-sm text-fg-muted">
         不方便扫码？在手机上打开 Sigo，用同一个{provider ? ` ${provider} ` : ""}账号登录也行。
       </footer>
     </>
@@ -313,7 +313,7 @@ export function AddPhoneFooterButton() {
       <button
         type="button"
         onClick={() => change(true)}
-        className="flex h-7.5 flex-1 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-body-sm text-muted-foreground hover:bg-hover"
+        className="flex h-7.5 flex-1 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-body-sm text-fg-muted hover:bg-fill-hover"
       >
         <svg
           width="14"

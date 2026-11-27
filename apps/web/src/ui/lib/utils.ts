@@ -3,7 +3,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 
 // 登记 theme.css 的自定义 token：twMerge 默认只认 Tailwind 内置档。
 // - radius：不认的 `rounded-control` 不会被后传的 `rounded-full` 覆盖。
-// - text：不认的 `text-body` 被当成颜色类，与 `text-muted-foreground` 合并时字号被吃掉。
+// - text：不认的 `text-body` 被当成颜色类，与 `text-fg-muted` 合并时字号被吃掉。
 // - spacing：布局 token（`h-row` / `px-page-x`）与数字档互相覆盖。
 // 清单与 theme.css 的同步由 packages/design-tokens/src/tokens.test.ts 断言。
 const twMerge = extendTailwindMerge({

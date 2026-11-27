@@ -13,7 +13,7 @@ import { Icon } from "../icon/Icon.tsx";
  * - `success` —— 成功回执（`status-done`）；
  * - `accent` —— 说明类提示（品牌强调色）；
  * - `warning` —— 等你处理（`status-attention` 琥珀，如等待批准）；
- * - `neutral` —— 空态 / 占位（底是 `fill-3`，只铺在页面底上）。
+ * - `neutral` —— 空态 / 占位（底是 `fill-faint`，只铺在页面底上）。
  */
 export type IconHeroTone = "success" | "destructive" | "accent" | "warning" | "neutral";
 
@@ -24,11 +24,11 @@ export type IconHeroSize = "sm" | "md" | "lg";
 
 const TONE_STYLE: Record<IconHeroTone, { readonly bg: string; readonly iconColor: ThemeColorKey }> =
   {
-    destructive: { bg: "bg-destructive/10", iconColor: "destructive" },
+    destructive: { bg: "bg-danger/10", iconColor: "danger" },
     success: { bg: "bg-status-done/10", iconColor: "statusDone" },
     accent: { bg: "bg-accent/10", iconColor: "accent" },
     warning: { bg: "bg-status-attention/10", iconColor: "statusAttention" },
-    neutral: { bg: "bg-fill-3", iconColor: "text3" },
+    neutral: { bg: "bg-fill-faint", iconColor: "fgSubtle" },
   };
 
 const SIZE_STYLE: Record<
@@ -111,7 +111,7 @@ export function IconHero({
       {title !== undefined && (
         <Text
           accessibilityRole="header"
-          className={`font-bold text-foreground ${sizeStyle.title} ${textAlign}`}
+          className={`font-bold text-fg ${sizeStyle.title} ${textAlign}`}
         >
           {title}
         </Text>
@@ -119,7 +119,7 @@ export function IconHero({
       {meta !== undefined && <View className={title === undefined ? "" : "mt-3"}>{meta}</View>}
       {children !== undefined && (
         <Text
-          className={`text-body font-normal leading-5 text-muted-foreground ${textAlign} ${bodyGapOf(sizeStyle.bodyGap, title !== undefined, meta !== undefined)}`}
+          className={`text-body font-normal leading-5 text-fg-muted ${textAlign} ${bodyGapOf(sizeStyle.bodyGap, title !== undefined, meta !== undefined)}`}
         >
           {children}
         </Text>

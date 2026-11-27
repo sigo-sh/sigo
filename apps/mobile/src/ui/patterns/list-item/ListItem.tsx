@@ -40,7 +40,7 @@ export function ListItem({
   return (
     <Pressable
       {...pressable}
-      style={[spec.row, { backgroundColor: colors.background }, dimmed && styles.common.dimmed]}
+      style={[spec.row, { backgroundColor: colors.surfaceCanvas }, dimmed && styles.common.dimmed]}
     >
       {/* 淡底叠在不透明的 background 上：行下面是左滑动作，直接换成半透明底会透出来。 */}
       {selected && (
@@ -50,7 +50,7 @@ export function ListItem({
         />
       )}
       <View style={spec.leading}>{leading}</View>
-      <View style={[styles.common.body, spec.body, { borderBottomColor: colors.border }]}>
+      <View style={[styles.common.body, spec.body, { borderBottomColor: colors.line }]}>
         {children}
       </View>
     </Pressable>

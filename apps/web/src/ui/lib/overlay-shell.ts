@@ -4,13 +4,13 @@ import { cva, type VariantProps } from "class-variance-authority";
  * 浮层（popover / dropdown / context-menu / menubar / navigation-menu / hover-card / command）
  * 面与几何的统一样式源，避免每个组件各写一套圆角、内距和描边。
  *
- * 面用 `--popover`，比页面卡片更暗；“浮起”由 `shadow-overlay` 与 `--overlay-ring` 发丝承担。
- * 浮层根局部重绑 `--border`，内部行态（`bg-fill` / `border-border`）自动跟随。
+ * 面用 `--surface-popover`，比页面卡片更暗；“浮起”由 `shadow-overlay` 与 `--line-overlay` 发丝承担。
+ * 浮层根局部重绑 `--line`，内部行态（`bg-fill-strong` / `border-line`）自动跟随。
  */
 export const overlayContentVariants = cva(
   [
-    "z-(--z-overlay) border border-overlay-ring bg-popover text-popover-foreground shadow-overlay outline-hidden",
-    "[--border:var(--overlay-border)]",
+    "z-(--z-overlay) border border-line-overlay bg-surface-popover text-fg-on-popover shadow-overlay outline-hidden",
+    "[--line:var(--line-overlay-divider)]",
   ],
   {
     variants: {
@@ -44,20 +44,20 @@ export const OVERLAY_ANIMATION_CLASS = [
 /** 浮层内一行的几何基座（圆角、内距、字重、图标对齐）。 */
 export const OVERLAY_ITEM_BASE_CLASS = [
   "rounded-overlay-item relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5",
-  "text-muted-foreground text-body-lg font-medium outline-hidden select-none",
-  "[&_svg:not([class*='text-'])]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "text-fg-muted text-body-lg font-medium outline-hidden select-none",
+  "[&_svg:not([class*='text-'])]:text-fg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0",
 ].join(" ");
 
 /**
- * 可选行：hover / 键盘游标只提亮字；当前选中用 700 + `text-primary` + 行尾对勾。
+ * 可选行：hover / 键盘游标只提亮字；当前选中用 700 + `text-fill-primary` + 行尾对勾。
  * 两种状态分开，避免相邻行连成一块。
  */
 export const OVERLAY_ITEM_CLASS = [
   OVERLAY_ITEM_BASE_CLASS,
-  "focus:bg-fill focus:text-foreground focus:[&_svg:not([class*='text-'])]:text-foreground",
-  "data-[selected]:text-primary data-[selected]:font-bold",
-  "data-[state=checked]:text-primary data-[state=checked]:font-bold",
-  "data-[disabled]:text-muted-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+  "focus:bg-fill-strong focus:text-fg focus:[&_svg:not([class*='text-'])]:text-fg",
+  "data-[selected]:text-fill-primary data-[selected]:font-bold",
+  "data-[state=checked]:text-fill-primary data-[state=checked]:font-bold",
+  "data-[disabled]:text-fg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
 ].join(" ");
 
 /** 单选行尾对勾：绝对定位在 right-2，行右内距常驻 pr-8，切换选中时行宽不跳。 */
@@ -75,11 +75,11 @@ export const OVERLAY_INDICATOR_ITEM_CLASS = [
 /** 子菜单触发器：展开态是路径高亮，不是当前选中，故不跳 primary / 700。 */
 export const OVERLAY_SUB_TRIGGER_CLASS = [
   OVERLAY_ITEM_CLASS,
-  "data-[state=open]:bg-fill data-[state=open]:text-foreground",
+  "data-[state=open]:bg-fill-strong data-[state=open]:text-fg",
 ].join(" ");
 
 /** 浮层内分隔线：负外边距抵消 `menu` 档内距；改内距时同步这里。 */
-export const OVERLAY_SEPARATOR_CLASS = "bg-border -mx-1.5 my-1 h-px";
+export const OVERLAY_SEPARATOR_CLASS = "bg-line -mx-1.5 my-1 h-px";
 
 /** 浮层内分组标题：横内距与行对齐。 */
 export const OVERLAY_LABEL_CLASS = "px-2.5 py-1.5 data-[inset]:pl-8";

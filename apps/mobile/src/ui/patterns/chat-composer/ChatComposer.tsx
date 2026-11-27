@@ -93,7 +93,7 @@ export function ChatComposer({
         placement === "float"
           ? {
               paddingBottom: Math.max(insets.bottom, MIN_BOTTOM),
-              experimental_backgroundImage: surfaceFade(colors.background, "bottom", 45),
+              experimental_backgroundImage: surfaceFade(colors.surfaceCanvas, "bottom", 45),
             }
           : undefined
       }
@@ -102,23 +102,23 @@ export function ChatComposer({
         <View testID={`${testID}-upload`} className="gap-[6px] px-[4px]">
           <View
             testID={`${testID}-upload-chip`}
-            className={`h-[36px] max-w-full flex-row items-center gap-[8px] self-start rounded-full bg-card pl-[12px] pr-[4px] ${
-              attachment.invalid ? "border border-destructive" : ""
+            className={`h-[36px] max-w-full flex-row items-center gap-[8px] self-start rounded-full bg-surface-card pl-[12px] pr-[4px] ${
+              attachment.invalid ? "border border-danger" : ""
             }`}
           >
             <Icon
               name="document-text-outline"
               size={15}
-              color={attachment.invalid ? colors.destructive : colors.text3}
+              color={attachment.invalid ? colors.danger : colors.fgSubtle}
             />
             <Text
               testID={`${testID}-upload-name`}
               numberOfLines={1}
-              className="min-w-0 shrink text-body font-semibold text-foreground"
+              className="min-w-0 shrink text-body font-semibold text-fg"
             >
               {attachment.fileName}
             </Text>
-            <Text testID={`${testID}-upload-detail`} className="shrink-0 text-label text-text-3">
+            <Text testID={`${testID}-upload-detail`} className="shrink-0 text-label text-fg-subtle">
               {attachment.detail}
             </Text>
             <Pressable
@@ -128,12 +128,12 @@ export function ChatComposer({
               onPress={attachment.onRemove}
               className="h-[28px] w-[28px] shrink-0 items-center justify-center"
             >
-              <Icon name="close" size={12} color={colors.text3} />
+              <Icon name="close" size={12} color={colors.fgSubtle} />
             </Pressable>
           </View>
           <Text
             testID={`${testID}-upload-note`}
-            className={`text-label ${attachment.invalid ? "text-destructive" : "text-text-3"}`}
+            className={`text-label ${attachment.invalid ? "text-danger" : "text-fg-subtle"}`}
           >
             {attachment.note}
           </Text>
@@ -142,7 +142,7 @@ export function ChatComposer({
       <View className="flex-row items-end gap-[8px]">
         <View
           testID={`${testID}-pill`}
-          className="min-h-[48px] flex-1 flex-row items-end gap-[8px] rounded-[24px] bg-float py-[6px] pl-[16px] pr-[6px]"
+          className="min-h-[48px] flex-1 flex-row items-end gap-[8px] rounded-[24px] bg-surface-float py-[6px] pl-[16px] pr-[6px]"
         >
           {onPickUpload !== undefined && (
             <Pressable
@@ -152,7 +152,7 @@ export function ChatComposer({
               onPress={onPickUpload.onPress}
               className="-ml-[10px] h-[36px] w-[36px] shrink-0 items-center justify-center"
             >
-              <Icon name="add" size={22} color={colors.foreground} />
+              <Icon name="add" size={22} color={colors.fg} />
             </Pressable>
           )}
           {field ?? (
@@ -160,13 +160,13 @@ export function ChatComposer({
               testID={`${testID}-input`}
               accessibilityLabel={placeholder}
               placeholder={placeholder}
-              placeholderTextColor={colors.text3}
-              selectionColor={colors.primary}
+              placeholderTextColor={colors.fgSubtle}
+              selectionColor={colors.fillPrimary}
               value={locked ? "" : value}
               onChangeText={onChangeText}
               editable={!locked}
               multiline
-              className="max-h-[128px] min-h-[36px] flex-1 py-[6px] text-title font-normal text-foreground"
+              className="max-h-[128px] min-h-[36px] flex-1 py-[6px] text-title font-normal text-fg"
             />
           )}
           {!busy && (
@@ -177,12 +177,12 @@ export function ChatComposer({
               accessibilityState={disabled ? { disabled: true } : undefined}
               disabled={disabled}
               onPress={onSend}
-              className={`h-[36px] w-[36px] items-center justify-center rounded-full ${disabled ? "bg-fill" : "bg-primary active:opacity-60"}`}
+              className={`h-[36px] w-[36px] items-center justify-center rounded-full ${disabled ? "bg-fill-strong" : "bg-fill-primary active:opacity-60"}`}
             >
               <Icon
                 name="arrow-up"
                 size={18}
-                color={disabled ? colors.disabledText : colors.primaryForeground}
+                color={disabled ? colors.fgDisabled : colors.fgOnPrimary}
               />
             </Pressable>
           )}
@@ -193,9 +193,9 @@ export function ChatComposer({
             accessibilityRole="button"
             accessibilityLabel={stopLabel}
             onPress={onStop}
-            className="h-[48px] w-[48px] items-center justify-center rounded-full bg-fill-2 active:opacity-60"
+            className="h-[48px] w-[48px] items-center justify-center rounded-full bg-fill-regular active:opacity-60"
           >
-            <Icon name="stop" size={16} color={colors.foreground} />
+            <Icon name="stop" size={16} color={colors.fg} />
           </Pressable>
         )}
       </View>

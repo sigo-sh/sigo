@@ -7,8 +7,8 @@ import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 export type SpinnerTone = "accent" | "neutral";
 
 const TONE_COLOR: Record<SpinnerTone, keyof ThemePalette> = {
-  accent: "primary",
-  neutral: "mutedForeground",
+  accent: "fillPrimary",
+  neutral: "fgMuted",
 };
 
 interface SpinnerProps {

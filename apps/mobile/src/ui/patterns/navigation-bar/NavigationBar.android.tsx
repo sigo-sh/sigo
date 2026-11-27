@@ -23,9 +23,9 @@ function NavigationBadge({ count }: { count: number }) {
   return (
     <View
       accessible={false}
-      className="absolute right-[12px] top-0 h-[16px] min-w-[16px] items-center justify-center rounded-full bg-destructive px-[4px]"
+      className="absolute right-[12px] top-0 h-[16px] min-w-[16px] items-center justify-center rounded-full bg-danger px-[4px]"
     >
-      <Text className="text-caption text-destructive-foreground">{badgeText(count)}</Text>
+      <Text className="text-caption text-fg-on-danger">{badgeText(count)}</Text>
     </View>
   );
 }
@@ -51,18 +51,18 @@ function NavigationItem<Key extends string>({
     >
       <View
         testID={`tab-${item.key}-pill`}
-        className={`h-[32px] w-[64px] items-center justify-center rounded-full ${selected ? "bg-primary-dim" : ""}`}
+        className={`h-[32px] w-[64px] items-center justify-center rounded-full ${selected ? "bg-fill-primary-dim" : ""}`}
       >
         <Icon
           accessible={false}
           name={item.icon}
           size={22}
-          color={selected ? colors.accentDimForeground : colors.mutedForeground}
+          color={selected ? colors.fgOnAccentDim : colors.fgMuted}
         />
         <NavigationBadge count={item.badge ?? 0} />
       </View>
       <Text
-        className={`text-label ${selected ? "font-bold text-foreground" : "font-medium text-muted-foreground"}`}
+        className={`text-label ${selected ? "font-bold text-fg" : "font-medium text-fg-muted"}`}
       >
         {item.label}
       </Text>
@@ -77,7 +77,7 @@ export function NavigationBar<Key extends string>({ items, selected, onSelect }:
     <View
       accessibilityRole="tablist"
       testID="navigation-bar"
-      className="flex-row bg-card"
+      className="flex-row bg-surface-card"
       style={{ height: BAR_HEIGHT - MIN_BOTTOM + bottom, paddingBottom: bottom }}
     >
       {items.map((item) => (

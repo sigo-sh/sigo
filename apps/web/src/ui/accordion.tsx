@@ -21,7 +21,7 @@ function AccordionItem({
   return (
     <AccordionPrimitive.Item
       data-slot="accordion-item"
-      className={cn("rounded-control bg-background p-4", className)}
+      className={cn("rounded-control bg-surface-canvas p-4", className)}
       {...props}
     />
   );
@@ -37,13 +37,13 @@ function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "flex flex-1 cursor-pointer items-center justify-between gap-4 text-left text-title font-medium text-foreground transition-all outline-none disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180",
+          "flex flex-1 cursor-pointer items-center justify-between gap-4 text-left text-title font-medium text-fg transition-all outline-none disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180",
           className,
         )}
         {...props}
       >
         {children}
-        <ChevronDownIcon className="pointer-events-none size-5 shrink-0 text-foreground transition-transform duration-200" />
+        <ChevronDownIcon className="pointer-events-none size-5 shrink-0 text-fg transition-transform duration-200" />
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
   );
@@ -60,7 +60,7 @@ function AccordionContent({
       className="overflow-hidden text-body data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down"
       {...props}
     >
-      <div className={cn("max-w-[800px] pt-3 text-muted-foreground", className)}>{children}</div>
+      <div className={cn("max-w-[800px] pt-3 text-fg-muted", className)}>{children}</div>
     </AccordionPrimitive.Content>
   );
 }

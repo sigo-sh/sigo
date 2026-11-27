@@ -47,17 +47,17 @@ function layout(platform: MobilePlatform) {
 describe("StatusEntryContent 按平台对齐 IOSInbox / AndroidInbox 画板", () => {
   it("iOS：状态点跟在标题后，时长 body 字号", () => {
     expect(layout("ios")).toEqual([
-      "title | dot | text-body text-text-3:12m",
-      "text-body text-request-text:要继续吗？",
-      "shrink text-label text-text-3:sigo · Mac",
+      "title | dot | text-body text-fg-subtle:12m",
+      "text-body text-fg-request:要继续吗？",
+      "shrink text-label text-fg-subtle:sigo · Mac",
     ]);
   });
 
   it("Android：状态点在说明行前，时长 label 字号；请求摘要两端同一 token 槽", () => {
     expect(layout("android")).toEqual([
-      "title | text-label text-text-3:12m",
-      "text-body text-request-text:要继续吗？",
-      "dot | shrink text-label text-text-3:sigo · Mac",
+      "title | text-label text-fg-subtle:12m",
+      "text-body text-fg-request:要继续吗？",
+      "dot | shrink text-label text-fg-subtle:sigo · Mac",
     ]);
   });
 });

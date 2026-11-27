@@ -11,7 +11,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ primaryForeground: "#fff", accentForeground: "#0B0B0D" }),
+  useThemeColors: () => ({ fgOnPrimary: "#fff", fgOnAccent: "#0B0B0D" }),
 }));
 
 function render(node: ReactElement) {
@@ -44,7 +44,7 @@ describe("Button", () => {
     )[0];
     expect(button?.props.className).toContain("bg-accent");
     const label = renderer.container.queryAll((element) => element.type === "Text")[0];
-    expect(label?.props.className).toContain("text-accent-foreground");
+    expect(label?.props.className).toContain("text-fg-on-accent");
     await act(async () => renderer.unmount());
   });
 });

@@ -15,14 +15,14 @@ interface DatePickerShortcutsProps {
 export function DatePickerShortcuts({ shortcuts, onSelect, isMobile }: DatePickerShortcutsProps) {
   if (isMobile) {
     return (
-      <div className="flex gap-1 border-b border-border px-4 py-3">
+      <div className="flex gap-1 border-b border-line px-4 py-3">
         {shortcuts.map((item) => (
           <Button
             key={item.label}
             type="button"
             variant="ghost"
             size="large"
-            className="flex-1 px-4 py-2 text-muted-foreground hover:text-foreground"
+            className="flex-1 px-4 py-2 text-fg-muted hover:text-fg"
             onClick={() => onSelect(item.value)}
           >
             {item.label}
@@ -33,14 +33,14 @@ export function DatePickerShortcuts({ shortcuts, onSelect, isMobile }: DatePicke
   }
 
   return (
-    <div className="flex w-[139px] shrink-0 flex-col gap-1 border-r border-border px-4 py-3">
+    <div className="flex w-[139px] shrink-0 flex-col gap-1 border-r border-line px-4 py-3">
       {shortcuts.map((item) => (
         <Button
           key={item.label}
           type="button"
           variant="ghost"
           size="large"
-          className="justify-start px-4 py-2 text-left text-muted-foreground hover:text-foreground"
+          className="justify-start px-4 py-2 text-left text-fg-muted hover:text-fg"
           onClick={() => onSelect(item.value)}
         >
           {item.label}
@@ -70,7 +70,7 @@ export function DatePickerFooter({
   return (
     <div
       className={cn(
-        "flex items-center gap-2.5 border-t border-border px-2.5 py-3",
+        "flex items-center gap-2.5 border-t border-line px-2.5 py-3",
         isMobile ? "justify-center" : "justify-end",
       )}
     >
@@ -104,8 +104,8 @@ interface DatePickerTimeFieldProps {
 export function DatePickerTimeField({ value, onChange, label = "Time" }: DatePickerTimeFieldProps) {
   const inputId = React.useId();
   return (
-    <div className="flex w-[280px] items-center gap-4 border-t border-border pt-3">
-      <label htmlFor={inputId} className="shrink-0 text-body font-normal text-muted-foreground">
+    <div className="flex w-[280px] items-center gap-4 border-t border-line pt-3">
+      <label htmlFor={inputId} className="shrink-0 text-body font-normal text-fg-muted">
         {label}
       </label>
       <div className="relative flex-1">
@@ -118,9 +118,9 @@ export function DatePickerTimeField({ value, onChange, label = "Time" }: DatePic
             if (!event.target.value) return;
             onChange(event.target.value);
           }}
-          className="h-10 w-full rounded-control border border-border bg-transparent px-4 pr-11 text-body font-medium text-foreground transition-colors outline-none focus:border-ring [&::-webkit-calendar-picker-indicator]:hidden"
+          className="h-10 w-full rounded-control border border-line bg-transparent px-4 pr-11 text-body font-medium text-fg transition-colors outline-none focus:border-line-focus [&::-webkit-calendar-picker-indicator]:hidden"
         />
-        <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-muted-foreground">
+        <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-fg-muted">
           <Clock3Icon className="size-4" />
         </span>
       </div>

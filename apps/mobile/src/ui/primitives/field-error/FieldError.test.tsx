@@ -36,7 +36,7 @@ describe("FieldError", () => {
       );
       expect(text.children).toEqual(["终端链接无效"]);
       expect(text.props.accessibilityRole).toBe("alert");
-      expect(String(text.props.className)).toContain("text-destructive");
+      expect(String(text.props.className)).toContain("text-danger");
     }
   });
 });

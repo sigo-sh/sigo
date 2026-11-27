@@ -6,7 +6,7 @@ export function themeVarName(token: string): string {
   return `--color-${token}`;
 }
 
-/** 实心 hex → `"R G B"` 通道串：只有通道串形态才吃得下 `bg-primary/15` 这类 alpha 修饰符。 */
+/** 实心 hex → `"R G B"` 通道串：只有通道串形态才吃得下 `bg-fill-primary/15` 这类 alpha 修饰符。 */
 function channels(value: string): string {
   return [1, 3, 5].map((index) => parseInt(value.slice(index, index + 2), 16)).join(" ");
 }

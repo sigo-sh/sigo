@@ -63,7 +63,7 @@ export function ComputerScreen({
   const retry = { label: "重试", onPress: () => setAttempt((value) => value + 1) };
   if (state.kind === "loading")
     return (
-      <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4">
+      <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4">
         <SkeletonList
           count={3}
           accessibilityLabel="正在打开这台电脑"
@@ -85,7 +85,7 @@ export function ComputerScreen({
     );
   if (state.kind === "refused")
     return (
-      <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4">
+      <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4">
         <Callout tone="destructive" alert testID="computer-refused">
           {refusalMessages[state.reason]}
         </Callout>
@@ -93,7 +93,7 @@ export function ComputerScreen({
     );
   if (state.kind === "failed")
     return (
-      <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4">
+      <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4">
         <Callout tone="destructive" alert action={retry} testID="computer-failed">
           暂时连不上这台电脑，请重试。
         </Callout>
@@ -115,13 +115,13 @@ export function ComputerScreen({
     .filter(({ terminals }) => terminals.length > 0);
   if (cores.length === 0)
     return (
-      <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4 gap-6">
+      <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
         {approvals}
         <EmptyState icon="laptop-outline" title="没有终端" text="这台电脑上还没有打开的终端。" />
       </FormScrollView>
     );
   return (
-    <FormScrollView className="bg-grouped-background" contentContainerClassName="p-4 gap-6">
+    <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
       {approvals}
       {cores.map((core) => (
         <SettingsGroup key={core.coreId} caption={core.coreId}>

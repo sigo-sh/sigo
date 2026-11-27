@@ -21,7 +21,7 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
       <ThemeContext value={theme}>
         <View
           testID="theme-root"
-          className="flex-1 bg-background"
+          className="flex-1 bg-surface-canvas"
           style={themeVarStyles[PLATFORM][theme]}
         >
           {children}
@@ -33,5 +33,5 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
 
 /** 供 native chrome（状态栏 / 键盘）取当前背景色，避免与页面底色脱节。 */
 export function themeBackground(theme: ResolvedTheme): string {
-  return paletteFor(theme, PLATFORM).background;
+  return paletteFor(theme, PLATFORM).surfaceCanvas;
 }

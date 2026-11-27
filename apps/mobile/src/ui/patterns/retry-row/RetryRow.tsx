@@ -24,7 +24,7 @@ export function RetryRow({
         <Text
           testID={testID === undefined ? undefined : `${testID}-status`}
           accessibilityLiveRegion="polite"
-          className="text-label text-text-3"
+          className="text-label text-fg-subtle"
         >
           正在重试…
         </Text>

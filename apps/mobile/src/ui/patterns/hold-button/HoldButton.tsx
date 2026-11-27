@@ -18,13 +18,13 @@ const HOLD_DURATION_MS = 900;
 
 /** 进度层底色跟着按钮前景色走，保证在任意变体上都看得见。 */
 const PROGRESS_TINT = {
-  accent: "bg-accent-foreground/25",
-  primary: "bg-primary-foreground/25",
-  secondary: "bg-foreground/25",
-  outline: "bg-foreground/25",
-  ghost: "bg-foreground/25",
-  link: "bg-foreground/25",
-  destructive: "bg-destructive-foreground/25",
+  accent: "bg-fg-on-accent/25",
+  primary: "bg-fg-on-primary/25",
+  secondary: "bg-fg/25",
+  outline: "bg-fg/25",
+  ghost: "bg-fg/25",
+  link: "bg-fg/25",
+  destructive: "bg-fg-on-danger/25",
 } as const;
 
 type HoldButtonProps = Omit<

@@ -6,10 +6,10 @@ import { Text, View } from "react-native";
 import { useMobilePlatform } from "../../../platform/theme/themeState.ts";
 
 const TONE_CLASS = {
-  1: { bg: "bg-tile-1", text: "text-tile-1-foreground" },
-  2: { bg: "bg-tile-2", text: "text-tile-2-foreground" },
-  3: { bg: "bg-tile-3", text: "text-tile-3-foreground" },
-  4: { bg: "bg-tile-4", text: "text-tile-4-foreground" },
+  1: { bg: "bg-tile-1", text: "text-fg-on-tile-1" },
+  2: { bg: "bg-tile-2", text: "text-fg-on-tile-2" },
+  3: { bg: "bg-tile-3", text: "text-fg-on-tile-3" },
+  4: { bg: "bg-tile-4", text: "text-fg-on-tile-4" },
 } as const satisfies Record<SpaceTileTone, { readonly bg: string; readonly text: string }>;
 
 const SHAPE = {

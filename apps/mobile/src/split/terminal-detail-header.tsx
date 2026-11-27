@@ -11,11 +11,11 @@ export function TerminalDetailHeader({ link, title }: { link: TerminalLink; titl
       <Text
         numberOfLines={1}
         accessibilityRole="header"
-        className="text-title font-semibold text-foreground"
+        className="text-title font-semibold text-fg"
       >
         {title}
       </Text>
-      <Text numberOfLines={1} className="text-label text-text-3">
+      <Text numberOfLines={1} className="text-label text-fg-subtle">
         {`${link.reference.address} · ${link.reference.coreId}`}
       </Text>
     </View>

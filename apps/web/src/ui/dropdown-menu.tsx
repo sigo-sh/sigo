@@ -96,7 +96,7 @@ function DropdownMenuItem({
       className={cn(
         OVERLAY_ITEM_CLASS,
         selectable && OVERLAY_CHECK_ITEM_CLASS,
-        "data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive [&_svg:not([class*='size-'])]:size-5 data-[selected]:[&_svg:not([class*='text-'])]:text-foreground data-[variant=destructive]:*:[svg]:text-destructive!",
+        "data-[inset]:pl-8 data-[variant=destructive]:text-danger data-[variant=destructive]:focus:bg-danger/10 data-[variant=destructive]:focus:text-danger [&_svg:not([class*='size-'])]:size-5 data-[selected]:[&_svg:not([class*='text-'])]:text-fg data-[variant=destructive]:*:[svg]:text-danger!",
         className,
       )}
       {...props}
@@ -144,7 +144,7 @@ function DropdownMenuCheckboxItem({
       ) : (
         <span className="pointer-events-none absolute left-2 flex size-4 items-center justify-center">
           <DropdownMenuPrimitive.ItemIndicator>
-            <CheckIcon className="size-4 text-foreground" />
+            <CheckIcon className="size-4 text-fg" />
           </DropdownMenuPrimitive.ItemIndicator>
         </span>
       )}
@@ -191,7 +191,7 @@ function DropdownMenuLabel({
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
-      className={cn(OVERLAY_LABEL_CLASS, "text-body text-muted-foreground", className)}
+      className={cn(OVERLAY_LABEL_CLASS, "text-body text-fg-muted", className)}
       {...props}
     />
   );
@@ -214,7 +214,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={cn("ml-auto text-label tracking-widest text-muted-foreground", className)}
+      className={cn("ml-auto text-label tracking-widest text-fg-muted", className)}
       {...props}
     />
   );
@@ -238,7 +238,7 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       className={cn(
         OVERLAY_SUB_TRIGGER_CLASS,
-        "data-[inset]:pl-8 [&_svg:not([class*='size-'])]:size-5 data-[state=open]:[&_svg:not([class*='text-'])]:text-foreground",
+        "data-[inset]:pl-8 [&_svg:not([class*='size-'])]:size-5 data-[state=open]:[&_svg:not([class*='text-'])]:text-fg",
         className,
       )}
       {...props}

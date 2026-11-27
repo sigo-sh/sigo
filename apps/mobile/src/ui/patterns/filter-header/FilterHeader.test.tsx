@@ -14,7 +14,7 @@ vi.mock("react-native", () => ({
   StyleSheet: { create: <T,>(styles: T) => styles },
 }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ foreground: "#fff" }),
+  useThemeColors: () => ({ fg: "#fff" }),
 }));
 vi.mock("../../primitives/icon/Icon.tsx", () => ({ Icon: "Icon" }));
 vi.mock("../../primitives/glass-backdrop/GlassBackdrop.tsx", () => ({ GlassBackdrop: "Glass" }));

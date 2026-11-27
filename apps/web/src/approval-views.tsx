@@ -29,7 +29,7 @@ export function ApprovalRequests({
 }) {
   if (requests.length === 0 && !failed) return null;
   return (
-    <div className="flex flex-col overflow-hidden rounded-container border border-border">
+    <div className="flex flex-col overflow-hidden rounded-container border border-line">
       {failed && (
         <Alert variant="destructive">
           <AlertDescription>操作没有完成，请求可能已过期，请重试。</AlertDescription>
@@ -68,16 +68,16 @@ export function ApprovalBanner({
   return (
     <div
       role="status"
-      className="flex items-center gap-3.5 bg-status-attention-dim px-4 py-3.5 text-body not-first:border-t not-first:border-hair"
+      className="flex items-center gap-3.5 bg-status-attention-dim px-4 py-3.5 text-body not-first:border-t not-first:border-line-hair"
     >
-      <span className="grid size-8 flex-none place-items-center rounded-container bg-fill-2 text-status-attention">
+      <span className="grid size-8 flex-none place-items-center rounded-container bg-fill-regular text-status-attention">
         <DeviceIcon kind={request.kind} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="font-medium text-foreground">{name} 请求访问</span>
-        <span className="text-body-sm text-muted-foreground">
+        <span className="font-medium text-fg">{name} 请求访问</span>
+        <span className="text-body-sm text-fg-muted">
           核对{kind}上显示的码{" "}
-          <span className="font-mono tracking-wider text-foreground">{request.code}</span> ·{" "}
+          <span className="font-mono tracking-wider text-fg">{request.code}</span> ·{" "}
           {minutesLeft(request.expiresAt, now)} 分钟后失效
         </span>
       </span>
@@ -116,8 +116,8 @@ export function ApprovalPolicyRow({
   return (
     <div className="flex items-center gap-3.5">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-body-lg font-medium text-foreground">新设备需批准</span>
-        <span className="text-body-sm text-muted-foreground">
+        <span className="text-body-lg font-medium text-fg">新设备需批准</span>
+        <span className="text-body-sm text-fg-muted">
           关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。
         </span>
       </span>
@@ -144,7 +144,7 @@ export function ApprovalPolicySwitch({
   onChange: (policy: AccessPolicy) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-container border border-border px-4 py-3.5">
+    <div className="flex flex-col gap-2 rounded-container border border-line px-4 py-3.5">
       {failed && (
         <Alert variant="destructive">
           <AlertDescription>开关没有改成，请重试。</AlertDescription>
@@ -180,36 +180,36 @@ export function WaitingForApproval({
         <h1 id="approval-heading" className="m-0 text-headline font-semibold">
           等待 {environmentName} 批准
         </h1>
-        <p className="m-0 text-body-lg text-muted-foreground">
+        <p className="m-0 text-body-lg text-fg-muted">
           这台电脑开了「新设备需批准」。在电脑或任意已连接的设备上核对下面的码。
         </p>
       </div>
-      <div className="flex flex-col items-center gap-2 rounded-container border border-border px-4 py-5">
-        <span id="verification-code-label" className="text-body-sm text-muted-foreground">
+      <div className="flex flex-col items-center gap-2 rounded-container border border-line px-4 py-5">
+        <span id="verification-code-label" className="text-body-sm text-fg-muted">
           核对码
         </span>
         <output
           aria-labelledby="verification-code-label"
-          className="font-mono text-display font-semibold tracking-[0.12em] text-foreground"
+          className="font-mono text-display font-semibold tracking-[0.12em] text-fg"
         >
           {waiting.code}
         </output>
-        <span className="text-body-sm text-muted-foreground">
+        <span className="text-body-sm text-fg-muted">
           {minutesLeft(waiting.expiresAt, now)} 分钟后失效，过期会自动换一个
         </span>
       </div>
       <ol className="m-0 flex list-none flex-col gap-2 p-0 text-body">
         <li className="flex gap-2">
-          <span className="text-muted-foreground">1</span>
+          <span className="text-fg-muted">1</span>
           <span>电脑上 Sigo 会弹出「{deviceName} 请求访问」</span>
         </li>
         <li className="flex gap-2">
-          <span className="text-muted-foreground">2</span>
+          <span className="text-fg-muted">2</span>
           <span>码一致就点「批准」，这里会自动打开</span>
         </li>
       </ol>
       <div className="flex items-center justify-between gap-3">
-        <span role="status" className="text-body text-muted-foreground">
+        <span role="status" className="text-body text-fg-muted">
           等待批准…
         </span>
         <Button

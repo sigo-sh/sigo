@@ -36,7 +36,7 @@ export function StaleRequestPanel({
   const copy = staleCopy(stale, where);
   const agent = agentNow(stale.agent);
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]} testID="stale-request">
+    <View style={[styles.root, { backgroundColor: colors.surfaceCanvas }]} testID="stale-request">
       <View style={styles.bar}>
         <GlassIconButton name="chevron-back" accessibilityLabel="返回 Inbox" onPress={onBack} />
       </View>
@@ -45,44 +45,39 @@ export function StaleRequestPanel({
           <View style={[styles.badge, { backgroundColor: colors.statusDoneDim }]}>
             <Icon accessible={false} name="checkmark-circle" size={34} color={colors.statusDone} />
           </View>
-          <Text
-            accessibilityRole="header"
-            className="text-center text-headline font-bold text-foreground"
-          >
+          <Text accessibilityRole="header" className="text-center text-headline font-bold text-fg">
             {copy.title}
           </Text>
-          <Text className="text-center text-body text-muted-foreground">{copy.body}</Text>
+          <Text className="text-center text-body text-fg-muted">{copy.body}</Text>
         </View>
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
+        <View style={[styles.card, { backgroundColor: colors.surfaceCard }]}>
           <View style={styles.section}>
-            <Text className="text-label text-text-3">{`提醒内容 · ${ago(askedAt, now)}`}</Text>
-            <Text className="text-body text-foreground">{message?.trim() || "等你处理"}</Text>
+            <Text className="text-label text-fg-subtle">{`提醒内容 · ${ago(askedAt, now)}`}</Text>
+            <Text className="text-body text-fg">{message?.trim() || "等你处理"}</Text>
           </View>
-          <View style={[styles.section, styles.rule, { borderTopColor: colors.border }]}>
-            <Text className="text-label text-text-3" testID="stale-handler">
+          <View style={[styles.section, styles.rule, { borderTopColor: colors.line }]}>
+            <Text className="text-label text-fg-subtle" testID="stale-handler">
               {handler ? `已答复 · ${where} · ${ago(handler.at, now)}` : "已在别处处理"}
             </Text>
             {handler && (
-              <Text className="font-mono text-body text-foreground">
-                {describeInput(handler.input)}
-              </Text>
+              <Text className="font-mono text-body text-fg">{describeInput(handler.input)}</Text>
             )}
           </View>
           <View
-            style={[styles.section, styles.agent, styles.rule, { borderTopColor: colors.border }]}
+            style={[styles.section, styles.agent, styles.rule, { borderTopColor: colors.line }]}
           >
             <View
               style={[
                 styles.dot,
                 agent.group
                   ? { backgroundColor: colors[statusColor(agent.group)] }
-                  : { borderWidth: 1.5, borderColor: colors.text3 },
+                  : { borderWidth: 1.5, borderColor: colors.fgSubtle },
               ]}
             />
-            <Text style={styles.grow} className="text-body text-foreground">
+            <Text style={styles.grow} className="text-body text-fg">
               {agent.text}
             </Text>
-            <Text style={styles.where} className="text-label text-text-3" numberOfLines={1}>
+            <Text style={styles.where} className="text-label text-fg-subtle" numberOfLines={1}>
               {[folderName(cwd), computerName].filter(Boolean).join(" · ")}
             </Text>
           </View>

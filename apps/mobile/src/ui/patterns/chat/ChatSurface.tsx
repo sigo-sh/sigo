@@ -23,7 +23,7 @@ export function ChatSurface({
         {children(footerHeight)}
         <View className="absolute inset-x-0 bottom-0">
           <View
-            className="bg-background"
+            className="bg-surface-canvas"
             onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
           >
             {footer}

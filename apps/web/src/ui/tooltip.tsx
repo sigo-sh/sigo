@@ -35,12 +35,12 @@ type TooltipContentProps = React.ComponentProps<typeof TooltipPrimitive.Content>
 
 const tooltipColorMap = {
   default: {
-    content: "bg-tooltip text-tooltip-foreground border-tooltip-foreground/10",
-    arrow: "bg-tooltip fill-tooltip border-tooltip-foreground/10 border-r border-b",
+    content: "bg-surface-tooltip text-fg-on-tooltip border-fg-on-tooltip/10",
+    arrow: "bg-surface-tooltip fill-surface-tooltip border-fg-on-tooltip/10 border-r border-b",
   },
   inverted: {
-    content: "bg-foreground text-background border-transparent",
-    arrow: "bg-foreground fill-foreground",
+    content: "bg-fg text-surface-canvas border-transparent",
+    arrow: "bg-fg fill-fg",
   },
 } as const;
 

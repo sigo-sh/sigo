@@ -18,7 +18,7 @@ function UnreadTitle({ unread, className, ...props }: UnreadTitleProps) {
         data-unread={unread}
         className={cn(
           "truncate",
-          unread ? "font-semibold text-foreground" : "font-normal text-muted-foreground",
+          unread ? "font-semibold text-fg" : "font-normal text-fg-muted",
           className,
         )}
         {...props}

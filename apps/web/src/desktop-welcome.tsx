@@ -17,7 +17,7 @@ function StepMark({ done, index }: { done: boolean; index: number }) {
       <Check aria-hidden="true" className="size-3" strokeWidth={2.2} />
     </span>
   ) : (
-    <span className="grid size-6 flex-none place-items-center rounded-full bg-primary text-body-sm font-semibold text-primary-foreground">
+    <span className="grid size-6 flex-none place-items-center rounded-full bg-fill-primary text-body-sm font-semibold text-fg-on-primary">
       {index}
     </span>
   );
@@ -40,7 +40,7 @@ function Step({
     <li aria-label={label} className="flex gap-3.5">
       <span className="flex flex-col items-center">
         <StepMark done={done} index={index} />
-        {!last && <span aria-hidden="true" className="my-1.5 w-px flex-1 bg-hair" />}
+        {!last && <span aria-hidden="true" className="my-1.5 w-px flex-1 bg-line-hair" />}
       </span>
       <div className={`flex min-w-0 flex-1 flex-col gap-2.5 pt-0.5 ${last ? "" : "pb-7"}`}>
         {children}
@@ -60,7 +60,7 @@ function CoreStep() {
       {(core.isError || (core.data && !reachable)) && (
         <section aria-label="本机 core" className="flex flex-col gap-2 text-body">
           <h2 className="m-0 text-body-lg font-semibold">还没找到本机 herdr-core</h2>
-          <p className="m-0 text-muted-foreground">
+          <p className="m-0 text-fg-muted">
             Sigo 在 herdr-core 里看终端。先在终端里运行 <code>hc server start</code>
             ，再点「重新查找」。也可以先进工作台，core 启动后会自动连上。
           </p>
@@ -95,13 +95,13 @@ function AccountStep() {
       {state?.kind === "signed_in" && (
         <section aria-label="账号" className="flex flex-col gap-1 text-body">
           <span className="text-body-lg font-semibold">已登录 {state.account.email}</span>
-          <span className="text-muted-foreground">{linkText(state)}</span>
+          <span className="text-fg-muted">{linkText(state)}</span>
         </section>
       )}
       {(account.isError || state?.kind === "unavailable") && (
-        <p className="m-0 text-muted-foreground">账号服务暂不可用，可以先只在这台电脑上用。</p>
+        <p className="m-0 text-fg-muted">账号服务暂不可用，可以先只在这台电脑上用。</p>
       )}
-      <span className="flex items-start gap-2 text-body-sm text-text-3">
+      <span className="flex items-start gap-2 text-body-sm text-fg-subtle">
         <Lock aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
         终端内容端到端加密，中继只转发密文。
       </span>
@@ -127,9 +127,7 @@ export function DesktopWelcome() {
           <h1 id="welcome-heading" className="m-0 mt-2 text-headline font-semibold">
             欢迎使用 Sigo
           </h1>
-          <p className="m-0 text-body-lg text-muted-foreground">
-            在这台电脑上看终端，离开时用手机接着回。
-          </p>
+          <p className="m-0 text-body-lg text-fg-muted">在这台电脑上看终端，离开时用手机接着回。</p>
         </div>
         <ol aria-label="开始使用" className="m-0 flex list-none flex-col p-0">
           <CoreStep />
@@ -140,7 +138,7 @@ export function DesktopWelcome() {
             <AlertDescription>没有记下，请重试。</AlertDescription>
           </Alert>
         )}
-        <div className="flex items-center justify-between gap-4 border-t border-hair pt-4 text-body-sm">
+        <div className="flex items-center justify-between gap-4 border-t border-line-hair pt-4 text-body-sm">
           {signedIn ? (
             <Button
               type="button"
@@ -155,7 +153,7 @@ export function DesktopWelcome() {
               type="button"
               variant="link"
               size="small"
-              className="px-0 text-muted-foreground"
+              className="px-0 text-fg-muted"
               disabled={complete.isPending}
               onClick={() => complete.mutate()}
             >
@@ -163,7 +161,7 @@ export function DesktopWelcome() {
             </Button>
           )}
           {signedIn && (
-            <span className="text-text-3">
+            <span className="text-fg-subtle">
               服务器 · {officialService?.host === signedIn.server ? "官方" : signedIn.server}
             </span>
           )}

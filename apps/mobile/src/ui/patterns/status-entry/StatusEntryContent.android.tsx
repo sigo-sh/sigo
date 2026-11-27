@@ -16,17 +16,17 @@ export function StatusEntryContent({
     <>
       <View style={styles.line}>
         {title}
-        {time !== "" && <Text className="text-label text-text-3">{time}</Text>}
+        {time !== "" && <Text className="text-label text-fg-subtle">{time}</Text>}
       </View>
       {request && (
-        <Text numberOfLines={2} className="text-body text-request-text">
+        <Text numberOfLines={2} className="text-body text-fg-request">
           {request}
         </Text>
       )}
       <View style={styles.line}>
         {status}
         {tag}
-        <Text numberOfLines={1} className="shrink text-label text-text-3">
+        <Text numberOfLines={1} className="shrink text-label text-fg-subtle">
           {meta}
         </Text>
       </View>

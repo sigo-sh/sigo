@@ -56,13 +56,13 @@ export function SearchField({
   const colors = useThemeColors();
 
   // gap 与内距恒定：清除键出现只该占掉输入的宽度，不该让放大镜与文字横向跳。
-  const box = ["flex-row items-center gap-[9px] bg-fill-2 px-[13px]", className]
+  const box = ["flex-row items-center gap-[9px] bg-fill-regular px-[13px]", className]
     .filter(Boolean)
     .join(" ");
 
   return (
     <View className={box} style={SEARCH_BOX_SHAPE}>
-      <Icon accessible={false} name="search" size={17} color={colors.text3} />
+      <Icon accessible={false} name="search" size={17} color={colors.fgSubtle} />
       <Input
         {...(testID === undefined ? {} : { testID })}
         accessibilityRole="search"
@@ -75,7 +75,7 @@ export function SearchField({
         {...(returnKeyType === undefined ? {} : { returnKeyType })}
         {...(onSubmitEditing === undefined ? {} : { onSubmitEditing })}
         {...(autoFocus === true ? { autoFocus } : {})}
-        className="min-w-0 flex-1 p-0 text-title text-foreground"
+        className="min-w-0 flex-1 p-0 text-title text-fg"
       />
       {value.length > 0 && (
         <Pressable
@@ -85,7 +85,7 @@ export function SearchField({
           hitSlop={8}
           onPress={() => onChangeText("")}
         >
-          <Icon accessible={false} name="close" size={15} color={colors.text3} />
+          <Icon accessible={false} name="close" size={15} color={colors.fgSubtle} />
         </Pressable>
       )}
       {trailing}

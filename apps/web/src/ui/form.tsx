@@ -84,7 +84,7 @@ function FormLabel({ className, ...props }: React.ComponentProps<typeof Label>) 
     <Label
       data-slot="form-label"
       data-error={!!error}
-      className={cn("data-[error=true]:text-destructive", className)}
+      className={cn("data-[error=true]:text-danger", className)}
       htmlFor={formItemId}
       {...props}
     />
@@ -112,7 +112,7 @@ function FormDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="form-description"
       id={formDescriptionId}
-      className={cn("text-body-lg text-muted-foreground", className)}
+      className={cn("text-body-lg text-fg-muted", className)}
       {...props}
     />
   );
@@ -130,7 +130,7 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="form-message"
       id={formMessageId}
-      className={cn("text-body-lg text-destructive", className)}
+      className={cn("text-body-lg text-danger", className)}
       {...props}
     >
       {body}

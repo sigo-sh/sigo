@@ -19,7 +19,7 @@ export function Screen({
   readonly underHeader?: boolean;
   readonly children: ReactNode;
 }) {
-  const background = surface === "grouped" ? "bg-grouped-background" : "bg-background";
+  const background = surface === "grouped" ? "bg-surface-grouped" : "bg-surface-canvas";
   return (
     <View testID={testID} className={`flex-1 ${background} ${className ?? ""}`}>
       {children}

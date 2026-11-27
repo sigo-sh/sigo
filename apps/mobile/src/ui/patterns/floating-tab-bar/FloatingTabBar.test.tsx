@@ -22,7 +22,7 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
 }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ accent: "#8B93FF", foreground: "#FFFFFF", glassHighlight: HIGHLIGHT }),
+  useThemeColors: () => ({ accent: "#8B93FF", fg: "#FFFFFF", lineGlassHighlight: HIGHLIGHT }),
 }));
 
 afterEach(() => {
@@ -54,10 +54,12 @@ describe("FloatingTabBar（iOS）", () => {
     expect(bar.props.accessibilityRole).toBe("tablist");
 
     const inbox = byTestID(renderer.container, "tab-inbox");
-    expect(inbox.props.className).toContain("bg-selected");
+    expect(inbox.props.className).toContain("bg-fill-selected");
     expect(inbox.props.accessibilityState).toEqual({ selected: true });
     expect(inbox.props.accessibilityLabel).toBe("Inbox，2 个等你处理");
-    expect(byTestID(renderer.container, "tab-spaces").props.className).not.toContain("bg-selected");
+    expect(byTestID(renderer.container, "tab-spaces").props.className).not.toContain(
+      "bg-fill-selected",
+    );
     const icons = renderer.container.queryAll((element) => element.type === "Ionicons");
     expect(icons.map((icon) => icon.props.color)).toEqual(["#8B93FF", "#FFFFFF"]);
     expect(
@@ -82,12 +84,16 @@ describe("FloatingTabBar（iOS）", () => {
 
   it("iOS < 26 铺 glass token 兜底，iOS 26+ 改用系统玻璃", async () => {
     const legacy = render(<FloatingTabBar items={ITEMS} selected="spaces" onSelect={vi.fn()} />);
-    expect(byTestID(legacy.container, "floating-tab-bar").props.className).toContain("bg-glass");
+    expect(byTestID(legacy.container, "floating-tab-bar").props.className).toContain(
+      "bg-surface-glass",
+    );
     await act(async () => legacy.unmount());
 
     platform.Version = "26.0";
     const glass = render(<FloatingTabBar items={ITEMS} selected="spaces" onSelect={vi.fn()} />);
-    expect(byTestID(glass.container, "floating-tab-bar").props.className).not.toContain("bg-glass");
+    expect(byTestID(glass.container, "floating-tab-bar").props.className).not.toContain(
+      "bg-surface-glass",
+    );
     await act(async () => glass.unmount());
   });
 });

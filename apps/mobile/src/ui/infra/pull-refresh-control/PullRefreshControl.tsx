@@ -20,9 +20,9 @@ export function PullRefreshControl({
       {...hostProps}
       refreshing={refreshing}
       onRefresh={onRefresh}
-      tintColor={colors.mutedForeground}
-      colors={[colors.mutedForeground]}
-      progressBackgroundColor={colors.card}
+      tintColor={colors.fgMuted}
+      colors={[colors.fgMuted]}
+      progressBackgroundColor={colors.surfaceCard}
     />
   );
 }

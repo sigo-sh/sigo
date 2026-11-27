@@ -55,14 +55,12 @@ function EnvironmentRow({
   const { status, meta } = describe(environment, now);
   const content = (
     <>
-      <span className="grid size-9 flex-none place-items-center rounded-container bg-fill-2 text-muted-foreground">
+      <span className="grid size-9 flex-none place-items-center rounded-container bg-fill-regular text-fg-muted">
         <LaptopIcon size={18} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
-          <span className="truncate text-body-lg font-semibold text-foreground">
-            {environment.name}
-          </span>
+          <span className="truncate text-body-lg font-semibold text-fg">{environment.name}</span>
           <span
             aria-hidden="true"
             className={cn(
@@ -70,9 +68,9 @@ function EnvironmentRow({
               environment.online ? "bg-status-done" : "border border-status-idle",
             )}
           />
-          <span className="text-body-sm text-muted-foreground">{status}</span>
+          <span className="text-body-sm text-fg-muted">{status}</span>
         </span>
-        <span className="text-body-sm text-muted-foreground">{meta}</span>
+        <span className="text-body-sm text-fg-muted">{meta}</span>
       </span>
     </>
   );
@@ -81,19 +79,17 @@ function EnvironmentRow({
     <li
       aria-label={environment.name}
       className={cn(
-        "not-first:border-t not-first:border-hair",
+        "not-first:border-t not-first:border-line-hair",
         !environment.online && "opacity-60",
       )}
     >
       {environment.online ? (
         <a
           href={remoteEnvironmentHref(service, environment.id)}
-          className={cn(row, "text-foreground no-underline hover:bg-fill")}
+          className={cn(row, "text-fg no-underline hover:bg-fill-strong")}
         >
           {content}
-          <span className="w-22.5 flex-none text-right text-body-sm text-muted-foreground">
-            打开 →
-          </span>
+          <span className="w-22.5 flex-none text-right text-body-sm text-fg-muted">打开 →</span>
         </a>
       ) : (
         <div className={row}>{content}</div>
@@ -135,7 +131,7 @@ function EnvironmentList({ service }: { service: URL }) {
   const { quota, environments: list } = environments.data;
   return (
     <>
-      <p className="m-0 -mt-3 text-body-sm text-muted-foreground">
+      <p className="m-0 -mt-3 text-body-sm text-fg-muted">
         电脑 {list.length} / {quota} 台，手机和浏览器不占名额。
       </p>
       {list.length >= quota && (
@@ -148,14 +144,14 @@ function EnvironmentList({ service }: { service: URL }) {
       {list.length === 0 ? (
         <section
           aria-label="电脑列表"
-          className="rounded-container border border-border px-4.5 py-8 text-center text-muted-foreground"
+          className="rounded-container border border-line px-4.5 py-8 text-center text-fg-muted"
         >
           还没有电脑挂到这个账号。
         </section>
       ) : (
         <ul
           aria-label="电脑列表"
-          className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-border p-0"
+          className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-line p-0"
         >
           {list.map((environment) => (
             <EnvironmentRow

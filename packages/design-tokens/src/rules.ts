@@ -365,7 +365,7 @@ export function webRem(px: number): string {
  * - ios：Apple text styles（caption1 12/16、footnote 13/18、subheadline 15/20、headline 17/22、
  *   title3 20/25、title2 22/28、title1 28/34、largeTitle 34/41）。caption2 11/13 与 callout 16/21
  *   没有对应语义名，画板里只零星出现。`caption-sm` 是标签栏条目字（UITabBarItem 10pt），
- *   `keycap` 是终端按键栏的等宽键面字（不叫 key：会和颜色槽 text-key 撞名）（IOSTerminal 画板 14px），两者都不是 Apple text style。
+ *   `keycap` 是终端按键栏的等宽键面字（不叫 key，免得和颜色槽 fill-key 混读）（IOSTerminal 画板 14px），两者都不是 Apple text style。
  * - android：Material 3 type scale（labelSmall 11/16、bodySmall 12/16、bodyMedium 14/20、
  *   titleMedium 16/24、titleLarge 22/28、headlineSmall 24/32、headlineMedium 28/36、
  *   headlineLarge 32/40、displaySmall 36/44）。

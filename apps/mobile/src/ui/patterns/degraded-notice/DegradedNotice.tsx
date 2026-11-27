@@ -26,13 +26,13 @@ export function DegradedNotice({
   return (
     <View
       testID={testID}
-      className={`flex-row items-center gap-2.5 rounded-card bg-fill-2 px-3 py-2.5 ${className ?? ""}`}
+      className={`flex-row items-center gap-2.5 rounded-card bg-fill-regular px-3 py-2.5 ${className ?? ""}`}
     >
-      <Icon name="alert-circle-outline" size={18} color={colors.text3} />
+      <Icon name="alert-circle-outline" size={18} color={colors.fgSubtle} />
       <Text
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
-        className="min-w-0 flex-1 text-label font-normal text-muted-foreground"
+        className="min-w-0 flex-1 text-label font-normal text-fg-muted"
       >
         {message}
       </Text>

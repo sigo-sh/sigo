@@ -37,8 +37,8 @@ const DENSITIES: { value: Density; label: string }[] = [
 /** 一种主题下的工作台缩略：侧栏条加两行强调色线；`.dark` / `.light` 作用域取该主题的 token。 */
 function ThemeScene({ scheme, className }: { scheme: ResolvedTheme; className?: string }) {
   return (
-    <span className={cn(scheme, "flex bg-background", className)}>
-      <span className="w-7/25 bg-modal" />
+    <span className={cn(scheme, "flex bg-surface-canvas", className)}>
+      <span className="w-7/25 bg-surface-modal" />
       <span className="flex flex-1 flex-col gap-1 p-2">
         <span className="h-1.5 w-7/10 rounded-full bg-accent" />
         <span className="h-1.5 w-9/20 rounded-full bg-accent opacity-60" />

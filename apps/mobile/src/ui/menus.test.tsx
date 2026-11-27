@@ -21,7 +21,7 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
 vi.mock("../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ background: "#000000", primary: "#ffffff", text3: "#999999" }),
+  useThemeColors: () => ({ surfaceCanvas: "#000000", fillPrimary: "#ffffff", fgSubtle: "#999999" }),
 }));
 
 function render(node: ReactElement) {
@@ -90,7 +90,7 @@ describe("ChoiceSheet", () => {
     expect(byTestID(container, "actions-delete").props.accessibilityState).toBeUndefined();
     const labels = container.queryAll((element) => element.type === "Text");
     expect(labels.find((text) => text.props.children === "删除")?.props.className).toContain(
-      "text-destructive",
+      "text-danger",
     );
 
     await act(async () => renderer.unmount());

@@ -153,7 +153,7 @@ export function renderMobilePalette(): string {
   return [
     HEADER,
     "",
-    "/** 调色板键 = className token 的 camelCase（fill-2 → fill2）；只在部分平台出现的槽是可选键。 */",
+    "/** 调色板键 = className token 的 camelCase（fill-regular → fillRegular）；只在部分平台出现的槽是可选键。 */",
     "export interface GeneratedThemePalette {",
     ...tokens.map(({ key, everywhere }) => `  readonly ${key}${everywhere ? "" : "?"}: string;`),
     "}",

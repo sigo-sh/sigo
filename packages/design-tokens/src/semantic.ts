@@ -4,6 +4,15 @@
  *
  * 语义名只讲用途，不带平台名；平台差异只写在 mode 值里（web / ios / android × dark / light）。
  * 值来自 `docs/design` 三族画板，见 `primitives.ts`。
+ *
+ * 命名规则：名字 = 类前缀 + 用途 [+ 变体]，web、mobile、画板共用这一套。
+ * - `surface-*`：承载内容的面（canvas、ground、card、modal、popover、terminal、glass …）。
+ * - `fg` / `fg-*`：文字与图标；`fg-on-<填充>` 是画在该填充上的前景（`fg-on-accent`、`fg-on-tile-1`）。
+ * - `line` / `line-*`：边线、分隔线、描边与焦点环（`line-hair`、`line-focus`、`line-well`）。
+ * - `fill-*`：控件底、选中与悬停、半透明填充、遮罩（`fill-regular`、`fill-selected`、`fill-scrim`）。
+ * - 角色色族，族名即用途：`accent`（品牌与交互）、`status-<attention|active|done|idle>`（agent 状态）、
+ *   `danger`（删除与出错）、`tile-<n>`（Space 首字母方块）。`-dim` 是该色的淡染底，`-ring` 是该色的描边。
+ * 新增 token 先归类再取名；`tokens.test.ts` 的命名闸会拦不合规则的名字和已退役的旧名。
  */
 import type { ContrastRequirement } from "./contrast.ts";
 import { absent, type Absent, type ModeValues, type TokenValue } from "./modes.ts";
@@ -102,8 +111,8 @@ function tileForeground(index: 0 | 1 | 2 | 3): ColorToken {
     values: tile(index, "foreground"),
     contrast: {
       on: [
-        { tint: fill, over: "background" },
-        { tint: fill, over: "card" },
+        { tint: fill, over: "surface-canvas" },
+        { tint: fill, over: "surface-card" },
       ],
       role: "text",
     },
@@ -112,42 +121,42 @@ function tileForeground(index: 0 | 1 | 2 | 3): ColorToken {
 
 /** 状态色（等你处理 / 进行中 / 已完成）：圆点、图标与短标签，3:1。 */
 const STATUS_CONTRAST: ContrastRequirement = {
-  on: ["background", "card", "ground", "card-dim"],
+  on: ["surface-canvas", "surface-card", "surface-ground", "surface-card-dim"],
   role: "icon",
 };
 
 /** 语义色 token 名，也是 web 的 CSS 变量名 `--<name>`。 */
 export type ColorTokenName =
-  | "background"
-  | "grouped-background"
-  | "ground"
-  | "foreground"
-  | "card"
-  | "card-dim"
-  | "card-plain"
-  | "card-foreground"
-  | "popover"
-  | "popover-foreground"
-  | "modal"
-  | "sidebar"
-  | "primary"
-  | "primary-foreground"
-  | "primary-dim"
-  | "muted-foreground"
-  | "text-3"
-  | "request-text"
-  | "hair"
-  | "border"
-  | "input"
-  | "selected"
-  | "hover"
+  | "surface-canvas"
+  | "surface-grouped"
+  | "surface-ground"
+  | "fg"
+  | "surface-card"
+  | "surface-card-dim"
+  | "surface-card-plain"
+  | "fg-on-card"
+  | "surface-popover"
+  | "fg-on-popover"
+  | "surface-modal"
+  | "surface-sidebar"
+  | "fill-primary"
+  | "fg-on-primary"
+  | "fill-primary-dim"
+  | "fg-muted"
+  | "fg-subtle"
+  | "fg-request"
+  | "line-hair"
+  | "line"
+  | "line-input"
+  | "fill-selected"
+  | "fill-hover"
   | "accent"
-  | "accent-foreground"
+  | "fg-on-accent"
   | "accent-dim"
-  | "accent-dim-foreground"
-  | "ring"
-  | "pane-focus-ring"
-  | "pane-focus-head"
+  | "fg-on-accent-dim"
+  | "line-focus"
+  | "line-pane-focus"
+  | "fill-pane-focus"
   | "status-attention"
   | "status-attention-dim"
   | "status-active"
@@ -155,112 +164,123 @@ export type ColorTokenName =
   | "status-done"
   | "status-done-dim"
   | "status-idle"
-  | "needs-ring"
-  | "destructive"
-  | "destructive-foreground"
-  | "badge"
-  | "scrim"
-  | "glass"
-  | "glass-edge"
-  | "glass-highlight"
-  | "key"
-  | "key-active"
-  | "terminal-background"
-  | "terminal-foreground"
-  | "terminal-dim"
+  | "status-attention-ring"
+  | "danger"
+  | "fg-on-danger"
+  | "fill-badge"
+  | "fill-scrim"
+  | "surface-glass"
+  | "line-glass"
+  | "line-glass-highlight"
+  | "fill-key"
+  | "fill-key-active"
+  | "surface-terminal"
+  | "fg-terminal"
+  | "fg-terminal-dim"
   | "tile-1"
-  | "tile-1-foreground"
+  | "fg-on-tile-1"
   | "tile-2"
-  | "tile-2-foreground"
+  | "fg-on-tile-2"
   | "tile-3"
-  | "tile-3-foreground"
+  | "fg-on-tile-3"
   | "tile-4"
-  | "tile-4-foreground"
-  | "input-well-edge"
-  | "input-well-edge-focus"
-  | "control-edge"
-  | "scrollbar-thumb"
-  | "scrollbar-thumb-hover"
-  | "tooltip"
-  | "tooltip-foreground"
-  | "card-edge"
-  | "overlay-ring"
-  | "overlay-border"
-  | "fill"
-  | "fill-2"
-  | "fill-3"
-  | "seg-bg"
-  | "seg-on"
-  | "chip"
-  | "float"
-  | "disabled-text"
-  | "switch-track-off"
-  | "switch-track-on"
-  | "switch-thumb-off";
+  | "fg-on-tile-4"
+  | "line-well"
+  | "line-well-focus"
+  | "line-control"
+  | "fill-scrollbar"
+  | "fill-scrollbar-hover"
+  | "surface-tooltip"
+  | "fg-on-tooltip"
+  | "line-card"
+  | "line-overlay"
+  | "line-overlay-divider"
+  | "fill-strong"
+  | "fill-regular"
+  | "fill-faint"
+  | "fill-segment"
+  | "fill-segment-on"
+  | "fill-chip"
+  | "surface-float"
+  | "fg-disabled"
+  | "fill-switch-off"
+  | "fill-switch-on"
+  | "fill-switch-thumb";
 
 export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   // —— 面 ——
-  background: {
+  "surface-canvas": {
     usage:
       "Page canvas, the lowest surface. Web is near-black / white; iOS is pure black / white; Android is the M3 surface.",
     values: family("background"),
   },
-  "grouped-background": {
+  "surface-grouped": {
     usage:
       "Canvas behind inset grouped lists (iOS settings-style screens). Android falls back to background.",
     values: modes(
       [NOT_ON_WEB, NOT_ON_WEB],
       [IOS.dark.groupedBackground, IOS.light.groupedBackground],
-      [ref("background"), ref("background")],
+      [ref("surface-canvas"), ref("surface-canvas")],
     ),
   },
-  ground: {
+  "surface-ground": {
     usage:
       "Window ground of the pane-card layout: sidebar, tab bar, status bar and the gaps between cards sit directly on it.",
     values: same(CARD_SCHEME.dark.ground, CARD_SCHEME.light.ground),
   },
-  foreground: {
-    usage: "Primary text and icons on background, card, popover and modal.",
+  fg: {
+    usage:
+      "Primary text and icons on surface-canvas, surface-card, surface-popover and surface-modal.",
     values: family("foreground"),
-    contrast: { on: ["background", "card", "modal", "ground", "card-dim", "seg-on"], role: "text" },
+    contrast: {
+      on: [
+        "surface-canvas",
+        "surface-card",
+        "surface-modal",
+        "surface-ground",
+        "surface-card-dim",
+        "fill-segment-on",
+      ],
+      role: "text",
+    },
   },
-  card: {
+  "surface-card": {
     usage:
       "Raised panels and grouped sections (web --surface, iOS card, Android surface-container).",
     values: family("card"),
   },
-  "card-dim": {
+  "surface-card-dim": {
     usage:
       "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims.",
     values: same(CARD_SCHEME.dark.cardDim, CARD_SCHEME.light.cardDim),
   },
-  "card-plain": {
+  "surface-card-plain": {
     usage:
       "Card on a plain (non-grouped) mobile page, e.g. the iOS Inbox handoff card (iOS secondarySystemBackground). Android falls back to card.",
     values: modes(
       [NOT_ON_WEB, NOT_ON_WEB],
       [IOS.dark.card, IOS.light.groupedBackground],
-      [ref("card"), ref("card")],
+      [ref("surface-card"), ref("surface-card")],
     ),
   },
-  "card-foreground": {
-    usage: "Text on card.",
-    values: same(ref("foreground")),
+  "fg-on-card": {
+    usage: "Text on surface-card.",
+    values: same(ref("fg")),
   },
-  popover: {
+  "surface-popover": {
     usage: "Overlay surface: dropdown, select, popover, context menu, command palette.",
     values: webOnly(WEB.dark.popover, WEB.light.popover),
   },
-  "popover-foreground": {
-    usage: "Text on popover.",
-    values: webOnly(ref("foreground")),
+  "fg-on-popover": {
+    usage: "Text on surface-popover.",
+    values: webOnly(ref("fg")),
   },
-  modal: {
+  "surface-modal": {
     usage:
       "Raised surface for dialogs and sheets (web --raised, iOS sheet, Android surface-container-high).",
     values: family("modal"),
   },
-  sidebar: {
+  "surface-sidebar": {
     usage: "Sidebar surface (desktop panel, iPad sidebar).",
     values: modes(
       [WEB.dark.sidebar, WEB.light.sidebar],
@@ -270,41 +290,47 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
 
   // —— 文字与线 ——
-  "muted-foreground": {
+  "fg-muted": {
     usage: "Secondary text: labels, column headers, timestamps.",
     values: family("muted"),
-    // ground 不进通用闸：iOS 浅色次要文字在 MainCards 的 ground 上只有 4.36:1，mobile 还没有画在 ground 上的界面；
-    // web 的 ground 配对由「web 卡片方案」单测断言。
-    contrast: { on: ["background", "card", "card-dim", "seg-on"], role: "text" },
+    // surface-ground 不进通用闸：iOS 浅色次要文字在 MainCards 的 ground 上只有 4.36:1，mobile 还没有画在 ground 上的界面；
+    // web 的 surface-ground 配对由「web 卡片方案」单测断言。
+    contrast: {
+      on: ["surface-canvas", "surface-card", "surface-card-dim", "fill-segment-on"],
+      role: "text",
+    },
   },
-  "text-3": {
+  "fg-subtle": {
     usage: "Tertiary text and idle status. Never for essential information.",
     values: family("text3"),
-    contrast: { on: ["background", "card", "ground", "card-dim"], role: "icon" },
+    contrast: {
+      on: ["surface-canvas", "surface-card", "surface-ground", "surface-card-dim"],
+      role: "icon",
+    },
   },
-  "request-text": {
+  "fg-request": {
     usage:
       "Excerpt of a pending request in an Inbox row: primary text on iOS (IOSInbox), secondary on Android (AndroidInbox on-surface-variant).",
     values: modes(
       [NOT_ON_WEB, NOT_ON_WEB],
-      [ref("foreground"), ref("foreground")],
-      [ref("muted-foreground"), ref("muted-foreground")],
+      [ref("fg"), ref("fg")],
+      [ref("fg-muted"), ref("fg-muted")],
     ),
-    contrast: { on: ["background", "card"], role: "text" },
+    contrast: { on: ["surface-canvas", "surface-card"], role: "text" },
   },
-  hair: {
+  "line-hair": {
     usage: "Hairline divider that reads on any surface (iOS separator, Android outline-variant).",
     values: family("hair"),
   },
-  border: {
+  line: {
     usage: "Control and container borders.",
     values: family("border"),
   },
-  input: {
+  "line-input": {
     usage: "Generic input border.",
-    values: same(ref("border")),
+    values: same(ref("line")),
   },
-  selected: {
+  "fill-selected": {
     usage:
       "Neutral selected-row fill (desktop, iPhone). The iPad sidebar selection uses accent-dim instead.",
     values: modes(
@@ -313,13 +339,13 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [NOT_ON_ANDROID, NOT_ON_ANDROID],
     ),
   },
-  hover: {
+  "fill-hover": {
     usage: "Pointer hover fill on rows and ghost controls.",
     values: webOnly(WEB.dark.hover, WEB.light.hover),
   },
 
   // —— 动作与强调 ——
-  primary: {
+  "fill-primary": {
     usage:
       "Primary button fill. Web is the neutral high-contrast --btn; iOS and Android use the accent.",
     values: modes(
@@ -328,19 +354,19 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [ref("accent"), ref("accent")],
     ),
   },
-  "primary-foreground": {
-    usage: "Text on primary fills.",
+  "fg-on-primary": {
+    usage: "Text on fill-primary.",
     values: modes(
       [WEB.dark.primaryForeground, WEB.light.primaryForeground],
-      [ref("accent-foreground"), ref("accent-foreground")],
-      [ref("accent-foreground"), ref("accent-foreground")],
+      [ref("fg-on-accent"), ref("fg-on-accent")],
+      [ref("fg-on-accent"), ref("fg-on-accent")],
     ),
-    contrast: { on: ["primary"], role: "text" },
+    contrast: { on: ["fill-primary"], role: "text" },
   },
-  "primary-dim": {
+  "fill-primary-dim": {
     usage: "Primary at low alpha for tinted fills.",
     values: modes(
-      [mix("transparent", ref("primary"), 14), mix("transparent", ref("primary"), 12)],
+      [mix("transparent", ref("fill-primary"), 14), mix("transparent", ref("fill-primary"), 12)],
       [ref("accent-dim"), ref("accent-dim")],
       [ref("accent-dim"), ref("accent-dim")],
     ),
@@ -349,9 +375,12 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     usage:
       "Brand indigo: links, focus, the selected tab, toggles, the iPad sidebar selection. Never a status.",
     values: family("accent"),
-    contrast: { on: ["background", "card", "ground", "card-dim"], role: "icon" },
+    contrast: {
+      on: ["surface-canvas", "surface-card", "surface-ground", "surface-card-dim"],
+      role: "icon",
+    },
   },
-  "accent-foreground": {
+  "fg-on-accent": {
     usage: "Text and icons on an accent fill.",
     values: family("accentForeground"),
     contrast: { on: ["accent"], role: "text" },
@@ -360,7 +389,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     usage: "Accent tinted fill: selected chip, iPad sidebar selection, Android primary-container.",
     values: family("accentDim"),
   },
-  "accent-dim-foreground": {
+  "fg-on-accent-dim": {
     usage:
       "Icons and text on an accent-dim fill: the selected Android navigation icon (M3 on-secondary-container). Web and iOS follow the accent.",
     values: modes(
@@ -370,15 +399,15 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     ),
     contrast: { on: ["accent-dim"], role: "icon" },
   },
-  ring: {
+  "line-focus": {
     usage: "Focus ring. Follows the accent.",
     values: same(ref("accent")),
   },
-  "pane-focus-ring": {
+  "line-pane-focus": {
     usage: "Inner stroke of the focused workspace pane (60% accent).",
     values: webOnly(WEB.dark.paneFocusRing, WEB.light.paneFocusRing),
   },
-  "pane-focus-head": {
+  "fill-pane-focus": {
     usage: "Tinted header bar of the focused workspace pane.",
     values: webOnly(WEB.dark.paneFocusHead, WEB.light.paneFocusHead),
   },
@@ -413,9 +442,9 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
   "status-idle": {
     usage: "Idle (空闲): the tertiary text colour.",
-    values: same(ref("text-3")),
+    values: same(ref("fg-subtle")),
   },
-  "needs-ring": {
+  "status-attention-ring": {
     usage:
       "Low-saturation ring around a pane card that needs you, focused or not. iOS follows the system orange.",
     values: modes(
@@ -424,39 +453,42 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [CARD_SCHEME.dark.needsRing, CARD_SCHEME.light.needsRing],
     ),
   },
-  destructive: {
-    usage: "Destructive actions and error states.",
+  danger: {
+    usage: "Danger: destructive actions and error states.",
     values: family("destructive"),
-    contrast: { on: ["background", "card", "ground", "card-dim"], role: "icon" },
+    contrast: {
+      on: ["surface-canvas", "surface-card", "surface-ground", "surface-card-dim"],
+      role: "icon",
+    },
   },
-  "destructive-foreground": {
-    usage: "Text on destructive fills.",
+  "fg-on-danger": {
+    usage: "Text on a danger fill.",
     values: family("destructiveForeground"),
   },
-  badge: {
+  "fill-badge": {
     usage: "iOS unread / count badge fill (system red).",
     values: iosOnly(IOS.dark.badge, IOS.light.badge),
   },
-  scrim: {
+  "fill-scrim": {
     usage: "Modal and sheet scrim.",
     values: family("scrim"),
   },
 
   // —— iOS 材质与键帽 ——
-  glass: {
+  "surface-glass": {
     usage:
       "Translucent fallback for floating bars below iOS 26 (iOS 26+ uses the native glassEffect).",
     values: iosOnly(IOS.dark.glass, IOS.light.glass),
   },
-  "glass-edge": {
+  "line-glass": {
     usage: "Outer hairline of a glass surface.",
     values: iosOnly(IOS.dark.glassEdge, IOS.light.glassEdge),
   },
-  "glass-highlight": {
+  "line-glass-highlight": {
     usage: "Top inner highlight of a glass surface.",
     values: iosOnly(IOS.dark.glassHighlight, IOS.light.glassHighlight),
   },
-  key: {
+  "fill-key": {
     usage: "Quick-reply and accessory keycap fill.",
     values: modes(
       [NOT_ON_WEB, NOT_ON_WEB],
@@ -464,7 +496,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [IOS.dark.key, IOS.light.key],
     ),
   },
-  "key-active": {
+  "fill-key-active": {
     usage: "Keycap fill while pressed.",
     values: modes(
       [NOT_ON_WEB, NOT_ON_WEB],
@@ -474,98 +506,98 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
 
   // —— 终端画布 ——
-  "terminal-background": {
+  "surface-terminal": {
     usage: "Terminal canvas. Follows the theme.",
     values: same(TERMINAL.dark.background, TERMINAL.light.background),
   },
-  "terminal-foreground": {
+  "fg-terminal": {
     usage: "Terminal default text.",
     values: same(TERMINAL.dark.foreground, TERMINAL.light.foreground),
-    contrast: { on: ["terminal-background"], role: "text" },
+    contrast: { on: ["surface-terminal"], role: "text" },
   },
-  "terminal-dim": {
+  "fg-terminal-dim": {
     usage: "Terminal dim text (prompts, faint output).",
     values: same(TERMINAL.dark.dim, TERMINAL.light.dim),
-    contrast: { on: ["terminal-background"], role: "text" },
+    contrast: { on: ["surface-terminal"], role: "text" },
   },
 
   // —— Space 首字母方块 ——
   "tile-1": tileFill(0),
-  "tile-1-foreground": tileForeground(0),
+  "fg-on-tile-1": tileForeground(0),
   "tile-2": tileFill(1),
-  "tile-2-foreground": tileForeground(1),
+  "fg-on-tile-2": tileForeground(1),
   "tile-3": tileFill(2),
-  "tile-3-foreground": tileForeground(2),
+  "fg-on-tile-3": tileForeground(2),
   "tile-4": tileFill(3),
-  "tile-4-foreground": tileForeground(3),
+  "fg-on-tile-4": tileForeground(3),
 
   // —— 控件 ——
-  "input-well-edge": {
+  "line-well": {
     usage: "Input-well border at rest: foreground at 11% alpha.",
     values: same(foregroundWash(11)),
   },
-  "input-well-edge-focus": {
+  "line-well-focus": {
     usage: "Input-well border while focused: foreground at 26% alpha.",
     values: same(foregroundWash(26)),
   },
-  "control-edge": {
+  "line-control": {
     usage: "Unchecked checkbox and radio ring drawn on a transparent fill.",
     values: same(foregroundWash(32), foregroundWash(30)),
   },
-  "scrollbar-thumb": {
+  "fill-scrollbar": {
     usage: "Scrollbar thumb on a transparent track.",
     values: same(foregroundWash(13), foregroundWash(16)),
     bridge: false,
   },
-  "scrollbar-thumb-hover": {
+  "fill-scrollbar-hover": {
     usage: "Scrollbar thumb on hover.",
     values: same(foregroundWash(24), foregroundWash(28)),
     bridge: false,
   },
-  tooltip: {
-    usage: "Tooltip fill: web dark follows popover, web light is an inverted dark chip.",
+  "surface-tooltip": {
+    usage: "Tooltip surface: web dark follows surface-popover, web light is an inverted dark chip.",
     values: modes(
-      [ref("popover"), "#18181B"],
-      [ref("modal"), ref("modal")],
-      [ref("modal"), ref("modal")],
+      [ref("surface-popover"), "#18181B"],
+      [ref("surface-modal"), ref("surface-modal")],
+      [ref("surface-modal"), ref("surface-modal")],
     ),
   },
-  "tooltip-foreground": {
+  "fg-on-tooltip": {
     usage: "Text on tooltip.",
     values: modes(
-      [ref("popover-foreground"), "#FAFAFA"],
-      [ref("foreground"), ref("foreground")],
-      [ref("foreground"), ref("foreground")],
+      [ref("fg-on-popover"), "#FAFAFA"],
+      [ref("fg"), ref("fg")],
+      [ref("fg"), ref("fg")],
     ),
-    contrast: { on: ["tooltip"], role: "text" },
+    contrast: { on: ["surface-tooltip"], role: "text" },
   },
-  "card-edge": {
+  "line-card": {
     usage:
       "Outer 1px edge of a page-level card (ring, not border, so it takes no layout). Transparent on web dark.",
     values: modes(
-      ["rgba(0,0,0,0)", ref("border")],
-      ["rgba(255,255,255,0.08)", ref("border")],
-      [ref("border"), ref("border")],
+      ["rgba(0,0,0,0)", ref("line")],
+      ["rgba(255,255,255,0.08)", ref("line")],
+      [ref("line"), ref("line")],
     ),
   },
-  "overlay-ring": {
+  "line-overlay": {
     usage: "Outer hairline of a floating surface, translucent over any backdrop.",
     values: modes(
-      [foregroundWash(9), ref("border")],
+      [foregroundWash(9), ref("line")],
       [foregroundWash(9), foregroundWash(9)],
       [foregroundWash(9), foregroundWash(9)],
     ),
   },
-  "overlay-border": {
+  "line-overlay-divider": {
     usage: "Dividers inside an overlay.",
     values: modes(
-      [mix(ref("popover"), ref("foreground"), 18), ref("border")],
+      [mix(ref("surface-popover"), ref("fg"), 18), ref("line")],
       [foregroundWash(14), foregroundWash(14)],
       [foregroundWash(14), foregroundWash(14)],
     ),
     bridge: false,
   },
-  fill: {
+  "fill-strong": {
     usage:
       "Strongest translucent fill, reads the same on any surface: active icon button, selected chip.",
     values: modes(
@@ -574,7 +606,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [MOBILE_FILLS.dark.fill, MOBILE_FILLS.light.fill],
     ),
   },
-  "fill-2": {
+  "fill-regular": {
     usage: "Regular translucent control fill: inputs, segmented tracks, secondary buttons.",
     values: modes(
       [foregroundWash(WEB_FILLS.dark.fill2), foregroundWash(WEB_FILLS.light.fill2)],
@@ -582,7 +614,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [MOBILE_FILLS.dark.fill2, MOBILE_FILLS.light.fill2],
     ),
   },
-  "fill-3": {
+  "fill-faint": {
     usage: "Faintest translucent fill: skeletons and icon bases.",
     values: modes(
       [foregroundWash(WEB_FILLS.dark.fill3), foregroundWash(WEB_FILLS.light.fill3)],
@@ -590,33 +622,38 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       [MOBILE_FILLS.dark.fill3, MOBILE_FILLS.light.fill3],
     ),
   },
-  "seg-bg": {
+  "fill-segment": {
     usage:
       "Neutral track of a segmented control and neutral notice strips on cards (pane-card layout).",
     values: same(CARD_SCHEME.dark.segBg, CARD_SCHEME.light.segBg),
   },
-  "seg-on": {
-    usage: "Selected segment inside a seg-bg track (pane-card header 终端 | 对话 toggle).",
+  "fill-segment-on": {
+    usage: "Selected segment inside a fill-segment track (pane-card header 终端 | 对话 toggle).",
     values: same(CARD_SCHEME.dark.segOn, CARD_SCHEME.light.segOn),
   },
-  chip: {
+  "fill-chip": {
     usage: "Solid key inside a filled track: selected segment.",
-    values: modes([ref("card"), ref("card")], ["#2C2C2E", "#FFFFFF"], [ref("modal"), ref("modal")]),
-  },
-  float: {
-    usage: "Opaque surface for controls floating above content. Web aliases popover.",
     values: modes(
-      [ref("popover"), ref("popover")],
-      [ref("modal"), ref("modal")],
-      [ref("modal"), ref("modal")],
+      [ref("surface-card"), ref("surface-card")],
+      ["#2C2C2E", "#FFFFFF"],
+      [ref("surface-modal"), ref("surface-modal")],
+    ),
+  },
+  "surface-float": {
+    usage: "Opaque surface for controls floating above content. Web aliases surface-popover.",
+    values: modes(
+      [ref("surface-popover"), ref("surface-popover")],
+      [ref("surface-modal"), ref("surface-modal")],
+      [ref("surface-modal"), ref("surface-modal")],
     ),
     bridge: false,
   },
-  "disabled-text": {
-    usage: "Label of a disabled control whose fill is fill-2: only the fill dims, never the text.",
-    values: same(ref("muted-foreground")),
+  "fg-disabled": {
+    usage:
+      "Label of a disabled control whose fill is fill-regular: only the fill dims, never the text.",
+    values: same(ref("fg-muted")),
   },
-  "switch-track-off": {
+  "fill-switch-off": {
     usage: "Switch track when off.",
     values: modes(
       ["rgba(255,255,255,0.16)", "rgba(0,0,0,0.14)"],
@@ -624,11 +661,11 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
       ["#34353B", "#E3E1EA"],
     ),
   },
-  "switch-track-on": {
+  "fill-switch-on": {
     usage: "Switch track when on. Follows the accent.",
     values: same(ref("accent")),
   },
-  "switch-thumb-off": {
+  "fill-switch-thumb": {
     usage: "White thumb of system controls, white in every scheme.",
     values: same("#FFFFFF"),
   },

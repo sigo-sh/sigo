@@ -42,14 +42,14 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 vi.mock("../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
-    background: "#07070c",
-    primary: "#PRIMARY",
-    primaryForeground: "#ONPRIMARY",
-    foreground: "#FG",
-    mutedForeground: "#MUTED",
-    text3: "#TEXT3",
-    destructive: "#DANGER",
-    disabledText: "#DISABLED",
+    surfaceCanvas: "#07070c",
+    fillPrimary: "#PRIMARY",
+    fgOnPrimary: "#ONPRIMARY",
+    fg: "#FG",
+    fgMuted: "#MUTED",
+    fgSubtle: "#TEXT3",
+    danger: "#DANGER",
+    fgDisabled: "#DISABLED",
   }),
 }));
 
@@ -80,7 +80,7 @@ describe("Bubble / ChatSurface", () => {
     );
     const mineNode = byTestID(mine, "bubble");
     expect(mineNode.props.className).toContain("self-end");
-    expect(mineNode.props.className).toContain("bg-primary");
+    expect(mineNode.props.className).toContain("bg-fill-primary");
 
     const theirs = render(
       <Bubble mine={false} dimmed testID="bubble">

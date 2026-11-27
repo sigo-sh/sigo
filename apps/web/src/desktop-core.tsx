@@ -48,11 +48,11 @@ export function CorePicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="default" className="flex flex-col gap-4">
         <DialogTitle className="text-title font-semibold">选择 core</DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
+        <DialogDescription className="text-body text-fg-muted">
           工作台和后台的 Companion 会一起切到选中的 core，重启 Sigo 后仍然保留。
         </DialogDescription>
         {core.candidates.length === 0 ? (
-          <p className="m-0 text-muted-foreground">
+          <p className="m-0 text-fg-muted">
             本机没有找到 herdr-core。先在终端里运行 <code>hc server start</code>，再打开这里。
           </p>
         ) : (
@@ -63,19 +63,17 @@ export function CorePicker({
                 <li
                   key={candidate.socket}
                   aria-label={coreDisplayName(candidate.socket)}
-                  className="flex items-center gap-3 rounded-container border border-border bg-sidebar px-3.5 py-3"
+                  className="flex items-center gap-3 rounded-container border border-line bg-surface-sidebar px-3.5 py-3"
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="font-medium">{coreDisplayName(candidate.socket)}</span>
-                    <span className="truncate font-mono text-body-sm text-muted-foreground">
+                    <span className="truncate font-mono text-body-sm text-fg-muted">
                       {candidate.socket}
                     </span>
-                    <span className="text-body-sm text-muted-foreground">
-                      {candidateDetail(candidate)}
-                    </span>
+                    <span className="text-body-sm text-fg-muted">{candidateDetail(candidate)}</span>
                   </span>
                   {inUse ? (
-                    <span className="text-body-sm text-muted-foreground">正在使用</span>
+                    <span className="text-body-sm text-fg-muted">正在使用</span>
                   ) : (
                     <Button
                       type="button"
@@ -93,7 +91,7 @@ export function CorePicker({
           </ul>
         )}
         {select.isPending && (
-          <span className="flex items-center gap-2 text-muted-foreground">
+          <span className="flex items-center gap-2 text-fg-muted">
             <Spinner />
             正在切换…
           </span>
@@ -126,12 +124,12 @@ export function DesktopCoreCard() {
   return (
     <section aria-label="本机 core" className="flex flex-col gap-2.5 text-body">
       <h2 className="m-0 text-body font-semibold">已连上本机 herdr-core</h2>
-      <div className="flex items-center gap-3 rounded-container border border-border bg-sidebar px-3.5 py-3">
+      <div className="flex items-center gap-3 rounded-container border border-line bg-surface-sidebar px-3.5 py-3">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">
             {sockets.length === 1 && first ? coreDisplayName(first) : `${sockets.length} 个 core`}
           </span>
-          <span className="text-body-sm text-muted-foreground">
+          <span className="text-body-sm text-fg-muted">
             {[explicit ? "由 HC_SOCKET 指定" : "", ...terminals].filter(Boolean).join(" · ")}
           </span>
         </span>

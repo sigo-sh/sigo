@@ -35,8 +35,8 @@ function contentKeys(signatures: readonly string[]): readonly string[] {
 }
 
 const TEXT: Record<Tone, string> = {
-  mine: "leading-[23px] text-primary-foreground",
-  theirs: "leading-[24px] text-foreground",
+  mine: "leading-[23px] text-fg-on-primary",
+  theirs: "leading-[24px] text-fg",
 };
 
 function EntityInline({
@@ -55,7 +55,7 @@ function EntityInline({
     return (
       <Text
         testID={entity.self === true ? "chat-mention-self" : "chat-mention"}
-        className={`font-semibold ${tone === "theirs" ? "text-primary" : ""}`}
+        className={`font-semibold ${tone === "theirs" ? "text-fill-primary" : ""}`}
       >
         {inline.text}
       </Text>
@@ -68,7 +68,7 @@ function EntityInline({
       accessibilityRole={entity.kind === "link" ? "link" : "button"}
       onPress={() => onOpenEntity(entity)}
       className={`${entity.kind === "link" ? "underline" : "font-semibold"} ${
-        entity.kind !== "link" && tone === "theirs" ? "text-primary" : ""
+        entity.kind !== "link" && tone === "theirs" ? "text-fill-primary" : ""
       }`}
       style={entity.kind === "link" ? { textDecorationLine: "underline" } : undefined}
     >

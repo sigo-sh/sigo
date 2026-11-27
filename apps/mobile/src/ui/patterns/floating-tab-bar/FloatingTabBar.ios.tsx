@@ -27,11 +27,9 @@ function TabBadge({ count }: { count: number }) {
   return (
     <View
       accessible={false}
-      className="absolute left-[60px] top-[4px] h-[18px] min-w-[18px] items-center justify-center rounded-full bg-badge px-[5px]"
+      className="absolute left-[60px] top-[4px] h-[18px] min-w-[18px] items-center justify-center rounded-full bg-fill-badge px-[5px]"
     >
-      <Text className="text-caption font-semibold text-destructive-foreground">
-        {badgeText(count)}
-      </Text>
+      <Text className="text-caption font-semibold text-fg-on-danger">{badgeText(count)}</Text>
     </View>
   );
 }
@@ -53,16 +51,16 @@ function FloatingTab<Key extends string>({
       accessibilityState={{ selected }}
       accessibilityLabel={tabAccessibilityLabel(item)}
       onPress={() => onSelect(item.key)}
-      className={`h-[54px] w-[104px] items-center justify-center gap-[2px] rounded-full ${selected ? "bg-selected" : ""}`}
+      className={`h-[54px] w-[104px] items-center justify-center gap-[2px] rounded-full ${selected ? "bg-fill-selected" : ""}`}
     >
       <Icon
         accessible={false}
         name={item.icon}
         size={24}
-        color={selected ? colors.accent : colors.foreground}
+        color={selected ? colors.accent : colors.fg}
       />
       <Text
-        className={`text-caption-sm ${selected ? "font-semibold text-accent" : "font-medium text-foreground"}`}
+        className={`text-caption-sm ${selected ? "font-semibold text-accent" : "font-medium text-fg"}`}
       >
         {item.label}
       </Text>
@@ -80,7 +78,7 @@ export function FloatingTabBar<Key extends string>({
   const { floating } = useElevations();
   const insets = useSafeAreaInsets();
   const glass = supportsLiquidGlass(Platform);
-  const highlight = colors.glassHighlight ?? "transparent";
+  const highlight = colors.lineGlassHighlight ?? "transparent";
   return (
     <View
       pointerEvents="box-none"
@@ -90,7 +88,7 @@ export function FloatingTabBar<Key extends string>({
       <View
         accessibilityRole="tablist"
         testID="floating-tab-bar"
-        className={`h-[62px] flex-row items-center rounded-full p-[4px] ${glass ? "" : "border-[0.5px] border-glass-edge bg-glass"}`}
+        className={`h-[62px] flex-row items-center rounded-full p-[4px] ${glass ? "" : "border-[0.5px] border-line-glass bg-surface-glass"}`}
         style={{
           boxShadow: [`inset 0px 1px 0px ${highlight}`, floating].filter(Boolean).join(", "),
         }}

@@ -78,7 +78,7 @@ export function WorkspaceTabBar({
         <ContextMenuTrigger asChild>
           <span
             data-slot="space-breadcrumb"
-            className="flex flex-none items-center gap-2 pr-2 pl-1 font-medium text-foreground"
+            className="flex flex-none items-center gap-2 pr-2 pl-1 font-medium text-fg"
           >
             <SpaceTile name={space.name} />
             {editing?.kind === "space" ? (
@@ -96,7 +96,7 @@ export function WorkspaceTabBar({
                 {space.name}
               </span>
             )}
-            <span aria-hidden="true" className="font-normal text-text-3">
+            <span aria-hidden="true" className="font-normal text-fg-subtle">
               /
             </span>
           </span>
@@ -141,7 +141,7 @@ export function WorkspaceTabBar({
                 data-drop-target={dropTarget === tab.id || undefined}
                 title={`${tab.name} · ${statusLabel(tab.status)}`}
                 draggable={!disabled}
-                className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-text-3 hover:bg-hover aria-selected:border-hair aria-selected:bg-card aria-selected:text-foreground data-drop-target:border-hair"
+                className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover aria-selected:border-line-hair aria-selected:bg-surface-card aria-selected:text-fg data-drop-target:border-line-hair"
                 onClick={() => onSelect(tab.id)}
                 onDoubleClick={() => !disabled && setEditing({ kind: "tab", id: tab.id })}
                 // 中键按下时浏览器会进入自动滚动，先拦下；松开（auxclick）时关闭标签。
@@ -178,7 +178,7 @@ export function WorkspaceTabBar({
           title={newTerminalHint ? `新建终端 ${newTerminalHint}` : "新建终端"}
           disabled={disabled}
           onClick={onNewTerminal}
-          className="grid size-7 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-text-3 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
+          className="grid size-7 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
         >
           <Plus aria-hidden="true" className="size-3.5" />
         </button>
@@ -271,7 +271,7 @@ function RenameField({
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={onKeyDown}
       onBlur={(event) => finish(true, event.currentTarget.value)}
-      className="h-7 w-40 flex-none rounded-control border border-input-well-edge-focus bg-fill-2 px-2 font-medium text-foreground outline-none"
+      className="h-7 w-40 flex-none rounded-control border border-line-well-focus bg-fill-regular px-2 font-medium text-fg outline-none"
     />
   );
 }

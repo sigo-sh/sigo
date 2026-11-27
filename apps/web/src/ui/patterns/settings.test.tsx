@@ -98,7 +98,7 @@ describe("Settings 模式", () => {
     expect(off).toHaveAttribute("aria-checked", "false");
     for (const card of [on, off])
       expect(card).toHaveClass(
-        "border-hair",
+        "border-line-hair",
         "aria-checked:border-accent",
         "aria-checked:ring-[3px]",
         "aria-checked:ring-accent-dim",
@@ -141,7 +141,7 @@ describe("Settings 模式", () => {
     expect(card).toHaveAttribute("aria-checked", "true");
     expect(card).toHaveClass(
       "focus-visible:outline-2",
-      "focus-visible:outline-ring/50",
+      "focus-visible:outline-line-focus/50",
       "aria-checked:ring-[3px]",
       "aria-checked:ring-accent-dim",
     );

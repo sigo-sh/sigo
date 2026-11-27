@@ -23,14 +23,14 @@ export function TerminalOtherInput({ holder }: { holder: ControlHolder | undefin
       className="mx-3 my-1 flex-row items-start gap-3 overflow-hidden rounded-grouped px-4 py-banner-pad"
     >
       <GlassBackdrop shape={{ cornerRadius: RAD.grouped }} />
-      <View className="h-9 w-9 items-center justify-center rounded-lg bg-key">
-        <Icon accessible={false} name="laptop-outline" size={18} color={colors.foreground} />
+      <View className="h-9 w-9 items-center justify-center rounded-lg bg-fill-key">
+        <Icon accessible={false} name="laptop-outline" size={18} color={colors.fg} />
       </View>
       <View className="flex-1 gap-0.5">
-        <Text className="text-body font-semibold text-foreground">
+        <Text className="text-body font-semibold text-fg">
           {`${holderLabel(holder)} 刚在这个终端输入`}
         </Text>
-        <Text className="text-label text-muted-foreground">
+        <Text className="text-label text-fg-muted">
           画面现在按对方尺寸排版。没发出去的内容留在输入框里，发送即切回这台设备。
         </Text>
       </View>
