@@ -31,6 +31,7 @@ import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx"
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { TerminalPageHostContext } from "../terminals/terminal-page.tsx";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
+import { DeskShell } from "./desk-shell.tsx";
 import { layoutQuery } from "./layout-api.ts";
 import { useShortcut } from "./shortcuts.ts";
 import { resolveSpaceSelection, type SpaceSelection } from "./space-selection.ts";
@@ -126,12 +127,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
   // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
   return (
-    <div
-      className={sidebar ? "workbench-shell" : "contents"}
-      data-sidebar={sidebar ? (sidebarCollapsed ? "collapsed" : "expanded") : undefined}
-      data-core={sidebar && coreLost ? "lost" : undefined}
-    >
-      {sidebar}
+    <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
       <ComputerMain
         key={environmentKey(client.target)}
         environment={environment}
@@ -140,7 +136,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
         newDevices={newDevices}
         leading={leading}
       />
-    </div>
+    </DeskShell>
   );
 }
 

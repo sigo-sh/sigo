@@ -83,13 +83,13 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
+        "component": "apps/web/src/features/workbench/desk-shell.tsx#DeskShell"
       },
       "status": "partial",
       "deviations": [
         {
-          "what": "代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md",
-          "why": "外壳随线 F/G 逐块落地，没有抽成单个组件",
+          "what": "DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽",
+          "why": "数据驱动，不做展示 props",
           "ticket": "SIGO-141"
         }
       ]
@@ -121,13 +121,13 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
+        "component": "apps/web/src/features/workbench/desk-shell.tsx#DeskShell"
       },
       "status": "partial",
       "deviations": [
         {
-          "what": "代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md",
-          "why": "外壳随线 F/G 逐块落地，没有抽成单个组件",
+          "what": "DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽",
+          "why": "数据驱动，不做展示 props",
           "ticket": "SIGO-141"
         }
       ]

@@ -39,12 +39,12 @@ Sigo 的 `packages/` 约束为 React-free，所以 web / mobile 组件不放进 
 
 每个组件旁边一份 `<component>.spec.md`，模板和 `design:check` 的检查项见 [component-spec-template.md](./component-spec-template.md)；画板共享组件还没有代码组件时，规格先放 [components/](./components/)。
 
-| 画板共享组件                                         | 代码组件                                                                 | 规格                                                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| [PaneCard](../design/PaneCard.dc.html)               | `PaneCard`（`apps/web/src/ui/pane-card.tsx`）                            | [pane-card.spec.md](../../apps/web/src/ui/pane-card.spec.md)                               |
-| [DeskShell](../design/DeskShell.dc.html)             | `Workspace`（`apps/web/src/features/workbench/workspace-layout.tsx`）    | [workspace-layout.spec.md](../../apps/web/src/features/workbench/workspace-layout.spec.md) |
-| [DeskSettingsNav](../design/DeskSettingsNav.dc.html) | `DeskSettingsNav`（`apps/web/src/features/settings/settings-shell.tsx`） | [settings-shell.spec.md](../../apps/web/src/features/settings/settings-shell.spec.md)      |
-| [RequestCard](../design/RequestCard.dc.html)         | 未实现                                                                   | [RequestCard.spec.md](./components/RequestCard.spec.md)                                    |
-| [ChatThread](../design/ChatThread.dc.html)           | 未实现                                                                   | [ChatThread.spec.md](./components/ChatThread.spec.md)                                      |
+| 画板共享组件                                         | 代码组件                                                                 | 规格                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| [PaneCard](../design/PaneCard.dc.html)               | `PaneCard`（`apps/web/src/ui/pane-card.tsx`）                            | [pane-card.spec.md](../../apps/web/src/ui/pane-card.spec.md)                          |
+| [DeskShell](../design/DeskShell.dc.html)             | `DeskShell`（`apps/web/src/features/workbench/desk-shell.tsx`）          | [desk-shell.spec.md](../../apps/web/src/features/workbench/desk-shell.spec.md)        |
+| [DeskSettingsNav](../design/DeskSettingsNav.dc.html) | `DeskSettingsNav`（`apps/web/src/features/settings/settings-shell.tsx`） | [settings-shell.spec.md](../../apps/web/src/features/settings/settings-shell.spec.md) |
+| [RequestCard](../design/RequestCard.dc.html)         | 未实现                                                                   | [RequestCard.spec.md](./components/RequestCard.spec.md)                               |
+| [ChatThread](../design/ChatThread.dc.html)           | 未实现                                                                   | [ChatThread.spec.md](./components/ChatThread.spec.md)                                 |
 
 名字或 props 对不齐的地方记在 [manifest](../design/manifest.json) 的偏差里。

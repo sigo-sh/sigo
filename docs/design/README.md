@@ -44,9 +44,9 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------- | --------------- |
 | [组件 · ChatThread 桌面对话](./ChatThread.dc.html)           | requestMode=keys / options                                                                          | Desktop | —                                                                          | 未开始 · 偏差 1 |
 |                                                              | requestMode=keys / options                                                                          | Web     | —                                                                          | 未开始 · 偏差 1 |
-| [组件 · DeskShell 桌面外壳](./DeskShell.dc.html)             | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop         | Desktop | [Workspace](../../apps/web/src/features/workbench/workspace-layout.tsx)    | 部分 · 偏差 1   |
+| [组件 · DeskShell 桌面外壳](./DeskShell.dc.html)             | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop         | Desktop | [DeskShell](../../apps/web/src/features/workbench/desk-shell.tsx)          | 部分 · 偏差 1   |
 |                                                              | claudeView=chat，platform=desktop                                                                   | Desktop | —                                                                          | 未开始 · 偏差 1 |
-|                                                              | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web             | Web     | [Workspace](../../apps/web/src/features/workbench/workspace-layout.tsx)    | 部分 · 偏差 1   |
+|                                                              | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web             | Web     | [DeskShell](../../apps/web/src/features/workbench/desk-shell.tsx)          | 部分 · 偏差 1   |
 |                                                              | claudeView=chat，platform=web                                                                       | Web     | —                                                                          | 未开始 · 偏差 1 |
 |                                                              | claudeView=changes，platform=desktop                                                                | Desktop | —                                                                          | 未开始          |
 |                                                              | claudeView=changes，platform=web                                                                    | Web     | —                                                                          | 未开始          |
@@ -181,7 +181,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### 组件 · DeskShell 桌面外壳（DeskShell）
 
-- 代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md。理由：外壳随线 F/G 逐块落地，没有抽成单个组件（SIGO-141 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
+- DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽。理由：数据驱动，不做展示 props（SIGO-141 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
 - 没有对话视图（claudeView=chat、requestMode 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-142 · Desktop claudeView=chat，platform=desktop、Web claudeView=chat，platform=web）
 
 ### 组件 · PaneCard 窗格卡片（PaneCard）
