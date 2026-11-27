@@ -15,7 +15,7 @@ import { RepositoryProjector } from "@sigo/environment/server";
 import { layoutEditSchema } from "@sigo/layout/contract";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { coreTerminalLauncher } from "../src/http.ts";
+import { coreTerminalLauncher } from "../src/workbench.ts";
 
 // 新建 worktree（ADR-0008，SIGO-113）接临时真实仓库：目录落在 `<仓库父目录>/<仓库名>.worktrees/<名字>`，
 // 分支从所选工作树的 HEAD 创建，建好后立即进投影；名字和分支名在线上 schema 和环境两层都被校验；

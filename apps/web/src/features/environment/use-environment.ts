@@ -1,0 +1,195 @@
+import { trustedDevicesSchema } from "@sigo/access/contract";
+import { terminalDirectorySchema } from "@sigo/terminals/contract";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { HTTPError } from "ky";
+
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import { useWorkbench } from "../workbench/workbench-context.ts";
+import { getOrCreateDeviceKey } from "./device-key.ts";
+import { environmentKey, proveDevice, type EnvironmentClient } from "./environment-api.ts";
+import {
+  clearWaitingApproval,
+  joinRemoteEnvironment,
+  loadWaitingApproval,
+  readApprovalStatus,
+  remoteRefusal,
+  type WaitingApproval,
+} from "./remote-access.ts";
+
+/** 等待批准时多久查一次状态：批准后新设备要「自动打开」。 */
+const APPROVAL_POLL_MS = 2_000;
+/** 桌面多久读一次本机 core 目录：没开窗格时也要及时发现 core 断开。断开后的重读由退避重连负责。 */
+const DESKTOP_DIRECTORY_POLL_MS = 5_000;
+/** 桌面看另一台电脑时多久读一次它的目录：经中继，失联后也照常重试（窗格保留最后一帧，DeskStatePanes）。 */
+const REMOTE_DIRECTORY_POLL_MS = 10_000;
+
+async function readEnvironment(
+  client: EnvironmentClient,
+  view: "terminals" | "devices",
+  key: CryptoKeyPair,
+  signal: AbortSignal,
+) {
+  if (view === "devices") {
+    const proof = await proveDevice(client, "devices", key, signal);
+    const reply = await client.api.post("/api/devices", { json: proof, signal }).json();
+    return { kind: "devices", devices: trustedDevicesSchema.parse(reply) } as const;
+  }
+  const proof = await proveDevice(client, "directory", key, signal);
+  const reply = await client.api.post("/api/terminals", { json: proof, signal }).json();
+  return { kind: "directory", directory: terminalDirectorySchema.parse(reply) } as const;
+}
+
+function isUnauthorized(error: unknown) {
+  return error instanceof HTTPError && error.response.status === 401;
+}
+
+async function waitingForApproval(client: EnvironmentClient, waiting: WaitingApproval) {
+  if (!client.connection) throw new Error("Missing remote environment connection.");
+  const { name } = await client.connection.environment();
+  return { kind: "approval", waiting, environmentName: name } as const;
+}
+
+/**
+ * 远程环境：没有 AccessSession 时自动接入（已受信设备直接连接，新设备经代签 grant），
+ * 用户点开电脑就看到终端。环境要求批准时显示核对码并轮询，
+ * 批准后自动打开；过期后重新请求换一个新码；被拒绝后停在「已拒绝」。
+ */
+async function readRemoteEnvironment(
+  client: EnvironmentClient,
+  view: "terminals" | "devices",
+  signal: AbortSignal,
+) {
+  const remote = client.target;
+  if (remote.shell !== "browser") throw new Error("Missing remote environment.");
+  const key = await getOrCreateDeviceKey(client.keyScope);
+  try {
+    return await readEnvironment(client, view, key, signal);
+  } catch (error) {
+    // 账号里没有这台电脑（格式合法但不属于这个账号、已解除）：不是连不上，按被拒说明原因，不重试接入。
+    const reason = remoteRefusal(error);
+    if (reason) return { kind: "refused", reason } as const;
+    if (!isUnauthorized(error)) throw error;
+  }
+  const waiting = loadWaitingApproval(remote);
+  if (waiting) {
+    const status = await readApprovalStatus(client, signal);
+    if (status.state === "approved") {
+      clearWaitingApproval(remote);
+      return readEnvironment(client, view, key, signal);
+    }
+    if (status.state === "pending")
+      return waitingForApproval(client, { ...waiting, expiresAt: status.expiresAt });
+    if (status.state === "denied") return { kind: "refused", reason: "approval_denied" } as const;
+    clearWaitingApproval(remote);
+  }
+  let joined: WaitingApproval | undefined;
+  try {
+    joined = await joinRemoteEnvironment(client, key, signal);
+  } catch (error) {
+    const reason = remoteRefusal(error);
+    if (reason) return { kind: "refused", reason } as const;
+    throw error;
+  }
+  if (joined) return waitingForApproval(client, joined);
+  return readEnvironment(client, view, key, signal);
+}
+
+/**
+ * 环境正在重读（含会话失效后经中继重新接入、换新会话）。终端流断开会触发重读；这期间点「重新连接终端」
+ * 发出的请求还带着旧会话，会被拒（401）。重连按钮等它读完再连。
+ */
+export function useEnvironmentRenewing(): boolean {
+  return useIsFetching({ queryKey: ["environment"] }) > 0;
+}
+
+/** 工作台读到的环境状态；「已退出」只由退出操作写入。 */
+type EnvironmentState =
+  | Awaited<ReturnType<typeof readRemoteEnvironment>>
+  | { readonly kind: "disconnected" };
+
+/**
+ * 本页用户点了退出的电脑（按环境身份）：在点「重新连接」之前不自动接入。否则退出时断开的终端流会触发重新读取，
+ * 悄悄再连一次，并和「重新连接」的那次互相顶掉会话。
+ */
+const signedOut = new Set<string>();
+
+function useEnvironmentKey(view: "terminals" | "devices") {
+  const { client: computer } = useWorkbench();
+  return ["environment", view, environmentKey(computer.target)];
+}
+
+/**
+ * 读这台电脑的环境状态（目录、等待批准、被拒或已退出）。只读查询按环境身份缓存，换电脑不必重新挂载；
+ * 工作台外框用它决定侧栏，主区和设置页再配上 `useEnvironmentActions`。
+ */
+export function useEnvironmentQuery(view: "terminals" | "devices") {
+  const { client: computer, local } = useWorkbench();
+  const bridge = useDesktopBridge();
+  const identity = environmentKey(computer.target);
+  const desktop = computer.target.shell === "desktop";
+  const queryKey = useEnvironmentKey(view);
+  return useQuery({
+    queryKey,
+    retry: false,
+    // 参数显式标注：否则 data 的类型要从 queryFn 推断，与本回调循环引用。
+    refetchInterval: ({
+      state,
+    }: {
+      state: { data?: { kind: string } | undefined; status: string };
+    }) => {
+      if (desktop && !local) return REMOTE_DIRECTORY_POLL_MS;
+      if (desktop) return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
+      return state.data?.kind === "approval" ? APPROVAL_POLL_MS : false;
+    },
+    queryFn: async ({ signal }): Promise<EnvironmentState> => {
+      // 桌面主区看账号下另一台电脑：主进程补持钥证明并经中继读那台电脑的目录。
+      if (desktop && !local)
+        return {
+          kind: "directory",
+          directory: terminalDirectorySchema.parse(
+            await computer.api.post("/api/terminals", { json: {}, signal }).json(),
+          ),
+        } as const;
+      if (desktop && bridge)
+        return {
+          kind: "directory",
+          directory: terminalDirectorySchema.parse(await bridge.discover()),
+        } as const;
+      if (signedOut.has(identity)) return { kind: "disconnected" } as const;
+      return readRemoteEnvironment(computer, view, signal);
+    },
+  });
+}
+
+/** 「重新连接」与「退出这台电脑」：操作状态属于发起它的页面，换电脑时随页面一起重置。 */
+export function useEnvironmentActions(view: "terminals" | "devices") {
+  const client = useQueryClient();
+  const { client: computer } = useWorkbench();
+  const identity = environmentKey(computer.target);
+  const queryKey = useEnvironmentKey(view);
+  const authorize = useMutation({
+    mutationFn: async () => {
+      signedOut.delete(identity);
+      await joinRemoteEnvironment(computer, await getOrCreateDeviceKey(computer.keyScope));
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey }),
+  });
+  const logout = useMutation({
+    mutationFn: async () => {
+      // 等待批准时「取消」也走这里：环境撤回请求。
+      signedOut.add(identity);
+      await computer.api.post("/api/logout");
+      if (computer.target.shell === "browser") clearWaitingApproval(computer.target);
+    },
+    onSuccess: async () => {
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, { kind: "disconnected" });
+      authorize.reset();
+    },
+  });
+  return { authorize, logout };
+}
+
+export function useEnvironment(view: "terminals" | "devices") {
+  return { environment: useEnvironmentQuery(view), ...useEnvironmentActions(view) };
+}

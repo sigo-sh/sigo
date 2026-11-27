@@ -92,10 +92,10 @@ describe("设备码登录", () => {
     assert.equal(response.status, 200);
     const code = (await response.json()) as DeviceCode;
     assert.match(code.user_code, /^[A-Z2-9]{8}$/);
-    assert.equal(code.verification_uri, `${WEB}/?service=https%3A%2F%2Fservice.test`);
+    assert.equal(code.verification_uri, `${WEB}/device?service=https%3A%2F%2Fservice.test`);
     assert.equal(
       code.verification_uri_complete,
-      `${WEB}/?service=https%3A%2F%2Fservice.test&user_code=${code.user_code}`,
+      `${WEB}/device?service=https%3A%2F%2Fservice.test&user_code=${code.user_code}`,
     );
     assert.equal(code.interval, 5);
     assert.equal(code.expires_in, 600);

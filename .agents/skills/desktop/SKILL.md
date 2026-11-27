@@ -5,7 +5,7 @@ description: 用隔离 core 启动 Sigo 桌面工作台（Electron），验收�
 
 # 桌面启动与定向验收
 
-桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源，经自定义协议 `sigo-local://workbench/` 和主进程内的私有监听访问 core。工作台只连本机 core，不经过 Companion 或中继；主进程另在 utility process 里托管一个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Sigo Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止。
+桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源：自定义协议 `sigo-local://workbench/` 直接从 web 产物目录返回文件，对应不到文件的页面路径回退 SPA 壳；协议内的非页面路径都在 `/api/` 下（另一台电脑是 `/api/computers/<环境 id>/*`），工作台 API 也在协议 handler 里直接返回（流式回复是带 `ReadableStream` 的 `Response`），主进程不监听任何本机 TCP 端口。工作台只连本机 core，不经过 Companion 或中继；主进程另在 utility process 里托管一个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Sigo Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止。
 
 共享事实（隔离边界、证据格式、清理纪律）见 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md)；本 skill 只写桌面特有步骤。启动和产品行为见 [README.md](../../../README.md)「桌面本机工作台」。
 
@@ -82,16 +82,16 @@ unset HC_SOCKET
 
 ## 4. 定向验收步骤
 
-1. **本机发现**：窗口出现后 `Terminals` 区域列出 `desktop-probe` 和 `other-terminal`。验收环境不配 `SIGO_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
-2. **只读查看**：点击终端名，进入只读画面，状态显示 `Read only`。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
-3. **接管**：点 `Take control`，等待状态变为 `You have control`。接管时 PTY 尺寸随窗格变化，探针 `grid` 应更新，`pid` 保持不变。
+1. **本机发现**：窗口打开后落在 `/computers/<本机环境 id>`（桌面没有「我的电脑」页，`/` 直接转到本机工作台），`Terminals` 区域列出 `desktop-probe` 和 `other-terminal`。验收环境不配 `SIGO_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
+2. **查看**：点击终端名，进入 `/computers/<本机环境 id>/terminals/<core id>/<终端地址>`，打开、聚焦、滚动都不改 PTY 尺寸，没有键入前探针 `grid` 不变。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
+3. **接管**：接管是隐式的（SIGO-116），没有接管按钮和只读标签；在终端里第一次键入、粘贴或从草稿发送时自动接管，先把 PTY 调整到本窗格再送出这次输入。接管时 PTY 尺寸随窗格变化，探针 `grid` 应更新，`pid` 保持不变。
 4. **输入**：在 `终端画面` 上按 Enter 进入键盘输入，键入字符后核对探针 `keys` 的十六进制；按 Shift+Escape 回到输出导航。
-5. **中文草稿**：接管后在 `Reply draft` 用输入法编辑。候选确认的回车只确认候选，草稿值变化但探针 `keys` 仍为空；再按一次回车才提交，探针应收到完整 UTF-8 字节加回车（`你好\r` = `e4bda0e5a5bd0d`）。
+5. **中文草稿**：取得控制权后在 `Reply draft` 用输入法编辑。候选确认的回车只确认候选，草稿值变化但探针 `keys` 仍为空；再按一次回车才提交，探针应收到完整 UTF-8 字节加回车（`你好\r` = `e4bda0e5a5bd0d`）。
 6. **布局**：用 `Layout name`、`New space`、`New tab`、`Split right` / `Split down` 建标签和分屏，Tab 和 Enter 可完成操作。切回标签后窗格数正确。
-7. **直连边界**：桌面接管期间，用真实 hc 直连同一终端（`hc attach <address>`，或用 `tooling/tests/direct-viewer.py`）仍能输入和改尺寸；桌面仍显示 `You have control`。
-8. **关窗找回**：关闭窗口（Linux 需重新启动 app，macOS 从 Dock 恢复），布局保留，`Terminals` 仍能找到同一程序，重新打开后回到只读，探针 `pid` 不变。
+7. **直连边界**：桌面接管期间，用真实 hc 直连同一终端（`hc attach <address>`，或用 `tooling/tests/direct-viewer.py`）仍能输入和改尺寸；桌面窗格不出现「<设备名> 刚输入过」（CLI 直连不改持有者）。
+8. **关窗找回**：关闭窗口（Linux 需重新启动 app，macOS 从 Dock 恢复），布局保留，`Terminals` 仍能找到同一程序，重新打开后回到查看态（再输入才接管），探针 `pid` 不变。
 
-自动覆盖：第 1 步（离线发现）、第 3 步（接管、`pid` 不变与 `grid` 变化）、第 5 步（中文草稿与候选回车不提交）、第 7 步（直连 CLI 输入和尺寸）、第 8 步（关窗找回）。第 4 步只自动覆盖 `Control+c` 的键盘路径，普通字符输入需手测；第 2 步只自动确认只读状态，画面 `KEYS[...]` 与探针 `keys` 一致需手测；第 6 步只自动覆盖 `Split right`，`Split down` 和纯键盘 Tab 导航需手测。
+自动覆盖：第 1 步（离线发现）、第 3 步（接管、`pid` 不变与 `grid` 变化）、第 5 步（中文草稿与候选回车不提交）、第 7 步（直连 CLI 输入和尺寸）、第 8 步（关窗找回）。第 4 步只自动覆盖 `Control+c` 的键盘路径，普通字符输入需手测；第 2 步只自动确认未输入时尺寸不变，画面 `KEYS[...]` 与探针 `keys` 一致需手测；第 6 步只自动覆盖 `Split right`，`Split down` 和纯键盘 Tab 导航需手测。
 
 ## 5. 自动验收命令
 
@@ -99,7 +99,7 @@ unset HC_SOCKET
 
 同一个状态目录只运行一个 Companion：`tooling/tests/desktop-blocked-by-cli.spec.ts`（只需 `SIGO_TEST_DESKTOP=1`）覆盖两种启动顺序。命令行 `sigo` 先运行时，桌面「账号与设备」页的「Companion」一节显示「Companion 已在命令行运行」和持有者进程号，桌面不留托管进程；停掉命令行后约 10 秒内恢复为「Companion 正在运行」。桌面先运行时，命令行报错退出，`sigo status` 显示持有者是「桌面 App」。
 
-「账号与设备」页（DeskDevices 画板，工作台侧栏底栏的人像按钮，`?view=account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
+「账号与设备」页（DeskDevices 画板，工作台侧栏底栏的人像按钮，`/settings/account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
 
 侧栏 Spaces 按电脑分组（SIGO-101）由 `tooling/tests/desktop-spaces.spec.ts` 覆盖（需 `SIGO_TEST_DESKTOP=1` 和 `SIGO_TEST_HC`，约 15 秒）：`herdr-core/` 下两个隔离 core 的 Space 合并在主机名这一组下，界面文字和 aria-label / title 里都不出现 coreId，同名 Space 才附 core 名，组头 `+` 新建的 Space 用 `doc.get` 核对写进所选 core；Spaces 段不超过侧栏 45%、单独滚动、可折叠。登录后在 Web 经中继再验分组和 `+`。
 
@@ -154,9 +154,9 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 | 窗口空白或 404                                  | `@sigo/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsdown`                                                                      |
 | 终端列表为空                                    | `HC_SOCKET` 不是绝对路径、`HC_SESSION` 与 socket 文件名不匹配、socket 不在 XDG 目录下，或 core 没起；点 `Refresh terminals` 或 `Retry` 重新发现 |
 | 列表里出现日常 core                             | 临时 `HOME` / `XDG_*` 没传进 Electron；确认启动命令的环境，并检查 `SIGO_STATE_DIR`                                                              |
-| 停在 `Taking control…` 或拿不到控制             | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再接管                                                                                   |
+| 键入后提示「没能取得输入权，请重试。」          | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再键入                                                                                   |
 | 桌面试图连中继或报网络错                        | 验收不配 `SIGO_RELAY_ORIGIN`；测试里用不可达地址即可，桌面本机功能不依赖它                                                                      |
-| 输入后探针 `keys` 不变                          | 焦点不在终端：先在 `终端画面` 按 Enter；确认状态是 `You have control` 而不是 `Read only`                                                        |
+| 输入后探针 `keys` 不变                          | 焦点不在终端：先在 `终端画面` 按 Enter；确认窗格没有「没能取得输入权」一类的错误提示                                                            |
 | 临时 HOME 下 `pnpm` 卡在下载                    | corepack 在临时 `HOME` 里重新装 pnpm；改用 `apps/desktop/node_modules/.bin/electron`，或把 `COREPACK_HOME` 指向已有缓存                         |
 
 ## 9. 未验证范围

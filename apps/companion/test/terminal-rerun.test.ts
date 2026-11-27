@@ -1,6 +1,5 @@
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +9,7 @@ import { CoreSessions } from "@sigo/environment/server";
 import { TerminalControl } from "@sigo/terminals/server";
 import { afterEach, expect, test } from "vitest";
 
-import { handleWorkbenchApi, TerminalReruns } from "../src/http.ts";
+import { handleWorkbenchApi, TerminalReruns } from "../src/workbench.ts";
 
 // 重新运行（SIGO-110，SIGO-97 review A2/A7）经 handleWorkbenchApi 打 core 协议替身：
 // 要能接管才放行；旧终端仍在布局才起新终端；换布局时旧终端已不在就收回新终端；同一个旧终端的并发请求
@@ -107,10 +106,8 @@ function layoutShowing(terminal: string) {
 
 let root: string | undefined;
 let core: FakeCore | undefined;
-let http: HttpServer | undefined;
 
 afterEach(async () => {
-  http?.close();
   core?.server.close();
   if (root) rmSync(root, { recursive: true, force: true });
 });
@@ -128,26 +125,23 @@ async function start({ mayControl = true } = {}) {
     terminalControl: new TerminalControl(coreSessions, "env-1"),
     reruns: new TerminalReruns(coreSessions, "env-1"),
   };
-  http = createHttpServer((request, response) => {
-    void handleWorkbenchApi(request, response, options, {
-      controlScopeId: "scope",
-      mayControl: () => mayControl,
-      holder: () => ({ kind: "computer" }),
-      active: () => true,
-      authorize: () => undefined,
-      watch: () => () => {},
-    });
-  });
-  http.listen(0, "127.0.0.1");
-  await once(http, "listening");
-  const address = http.address();
-  if (!address || typeof address !== "object") throw new Error("no port");
   const rerun = async () => {
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/terminal/rerun`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ reference: REFERENCE }),
-    });
+    const response = await handleWorkbenchApi(
+      {
+        method: "POST",
+        path: "/api/terminal/rerun",
+        json: async () => ({ reference: REFERENCE }),
+      },
+      options,
+      {
+        controlScopeId: "scope",
+        mayControl: () => mayControl,
+        holder: () => ({ kind: "computer" }),
+        active: () => true,
+        authorize: () => undefined,
+        watch: () => () => {},
+      },
+    );
     return { status: response.status, body: await response.json() };
   };
   return { core, rerun };

@@ -22,6 +22,19 @@ async function openComputer(linked: LinkedEnvironment, page: Page, href = linked
 
 test.setTimeout(120_000);
 
+/** 地址的 path 与 search（按参数比较，不受编码写法影响）。 */
+function placeOf(href: string) {
+  const url = new URL(href);
+  return { pathname: url.pathname, search: Object.fromEntries(url.searchParams) };
+}
+
+/** 登录页地址里 `redirect` 指向的应用内地址。 */
+function redirectOf(loginHref: string, origin: string) {
+  const redirect = new URL(loginHref).searchParams.get("redirect");
+  expect(redirect).toBeTruthy();
+  return placeOf(new URL(redirect ?? "", origin).href);
+}
+
 test("撤销设备关闭已打开的终端流，其他设备和 core 继续工作", async ({ page, browser }) => {
   const root = mkdtempSync("/tmp/hb-rv-");
   const other = await browser.newContext();
@@ -145,17 +158,26 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
 
     const pathA = new URL((await linkA.getAttribute("href")) ?? "", origin);
     const pathB = new URL((await linkB.getAttribute("href")) ?? "", origin);
-    expect(pathA.searchParams.get("environment")).toBeTruthy();
-    expect(pathA.searchParams.get("environment")).toBe(pathB.searchParams.get("environment"));
-    expect(pathA.searchParams.get("core")).not.toBe(pathB.searchParams.get("core"));
-    expect(pathA.searchParams.get("terminal")).toBe("t7");
-    expect(pathB.searchParams.get("terminal")).toBe("t7");
+    // 终端链接指向所在电脑工作台下的终端地址 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（ADR-0011）。
+    const terminalPath = /^\/computers\/([^/]+)\/terminals\/([^/]+)\/([^/]+)$/;
+    const [, environmentId, coreA, addressA] = terminalPath.exec(pathA.pathname) ?? [];
+    const [, environmentB, coreB, addressB] = terminalPath.exec(pathB.pathname) ?? [];
+    expect(environmentId).toBeTruthy();
+    expect(environmentB).toBe(environmentId);
+    expect(coreA).toBeTruthy();
+    expect(coreB).toBeTruthy();
+    expect(coreA).not.toBe(coreB);
+    expect(addressA).toBe("t7");
+    expect(addressB).toBe("t7");
 
-    // 没登录账号的浏览器打开深链看不到终端；隧道里没有会话的观察请求被拒。
+    // 没登录账号的浏览器打开深链看不到终端：环境工作台是受保护路由，先去登录页；隧道里没有会话的观察请求被拒。
     const anonymous = await browser.newPage();
     try {
       await anonymous.goto(pathB.href);
-      await expect(anonymous.getByRole("heading", { name: "连不上这台电脑" })).toBeVisible();
+      await expect(anonymous.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+      expect(new URL(anonymous.url()).pathname).toBe("/login");
+      // 登录页带着原地址（path 加 search），登录后回到这个终端。
+      expect(redirectOf(anonymous.url(), origin)).toEqual(placeOf(pathB.href));
       await expect(anonymous.locator("canvas")).toHaveCount(0);
       expect((await environmentRequest(target, "/api/observe", {}, null)).status).toBe(401);
     } finally {
@@ -180,8 +202,8 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
         key: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "A".repeat(43) },
         signature: "A".repeat(86),
         reference: {
-          environmentId: pathB.searchParams.get("environment"),
-          coreId: pathB.searchParams.get("core"),
+          environmentId,
+          coreId: coreB,
           address: "t7",
         },
       },
@@ -211,16 +233,35 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
       console.log("真实探针刷新前后 PID 与 PTY 尺寸", before.pid, before.grid, after.grid);
     }
 
-    for (const [field, value] of [
-      ["environment", "missing-environment"],
-      ["core", "missing-core"],
-      ["terminal", "t99"],
-    ] as const) {
+    // 环境 id 是路径段：不合法时回「我的电脑」，不当成失效的终端链接。
+    const badComputer = new URL(pathB);
+    badComputer.pathname = "/computers/missing-environment";
+    await page.goto(badComputer.href);
+    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
+    // 格式合法、但不在这个账号下的环境 id（用户故事 8、9）：说明账号里没有这台电脑，能回「我的电脑」，不白屏。
+    const strangerComputer = new URL(pathB);
+    strangerComputer.pathname = "/computers/0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
+    await page.goto(strangerComputer.href);
+    await expect(page.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText("账号里没有这台电脑")).toBeVisible();
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await page.getByRole("link", { name: "回到我的电脑" }).click();
+    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
+    // 终端地址指向已不存在的 core 或终端：可返回的错误态，不连终端流。
+    for (const pathname of [
+      `/computers/${environmentId}/terminals/missing-core/t7`,
+      `/computers/${environmentId}/terminals/${coreB}/t99`,
+    ]) {
       const stale = new URL(pathB);
-      stale.searchParams.set(field, value);
+      stale.pathname = pathname;
       await page.goto(stale.href);
       await expect(page.getByRole("alert")).toContainText("终端链接已失效");
       await expect(page.locator("canvas")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "返回工作台" })).toBeVisible();
     }
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[6263]");
@@ -583,7 +624,8 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
     await linked.confirmDevices(page, phone);
     // 新建 Space 的入口归侧栏 `+`（SIGO-101）：这里直接写进 core 的布局。
     const href = await page.getByRole("link", { name: "layout-probe" }).getAttribute("href");
-    const terminal = new URL(href ?? "", linked.remoteHref).searchParams.get("terminal");
+    // 终端链接 `/computers/<环境 id>/terminals/<core id>/<终端地址>`：末段是终端地址。
+    const terminal = new URL(href ?? "", linked.remoteHref).pathname.split("/").at(-1);
     if (!terminal) throw new Error("侧栏链接缺少终端地址。");
     const pane = { id: "p-eng", type: "block", content: { terminal } };
     const value = {
@@ -944,7 +986,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       .toBe(true);
     const environmentId = (await environments())[0]?.id ?? "";
     const remoteHref = new URL(site.entry);
-    remoteHref.searchParams.set("remote", environmentId);
+    remoteHref.pathname = `/computers/${environmentId}`;
 
     const direct = await other.newPage();
     const directScreen = await captureScreen(direct);

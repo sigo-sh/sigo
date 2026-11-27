@@ -1,6 +1,6 @@
 ---
 name: web
-description: 启动隔离 core、本地账号服务（Worker + 中继）、挂到账号的 Companion 和独立托管的 Web，定向验收账号接入、只读查看、接管、实际输入与 PTY 尺寸。触发：改完 apps/web 或 Companion 的接入/查看/接管路径后要自查；票据要求附浏览器证据；复现只出现在浏览器端的接入、画面、输入或尺寸问题。真实部署、桌面、iOS/Android、探索式巡检不使用本 skill。
+description: 启动隔离 core、本地账号服务（Worker + 中继）、挂到账号的 Companion 和独立托管的 Web，定向验收账号接入、查看、输入即接管、实际输入与 PTY 尺寸。触发：改完 apps/web 或 Companion 的接入/查看/接管路径后要自查；票据要求附浏览器证据；复现只出现在浏览器端的接入、画面、输入或尺寸问题。真实部署、桌面、iOS/Android、探索式巡检不使用本 skill。
 ---
 
 # Web 启动与定向验收
@@ -11,7 +11,7 @@ description: 启动隔离 core、本地账号服务（Worker + 中继）、挂�
 
 用于：
 
-- 验证浏览器经账号接入、只读查看、接管、实际输入和 PTY 尺寸。
+- 验证浏览器经账号接入、查看、输入即接管、实际输入和 PTY 尺寸。
 - 改了 `apps/web` 或 Companion 的 `/api/*` 交互，需要真实浏览器证据。
 - 复现只在浏览器端出现的问题，例如画面不刷新、接管冲突、输入未送达、尺寸不跟随视口。
 
@@ -82,41 +82,43 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 用 `ego-browser` 新建 task space，打开 `$WEB`，按页面可访问名称操作：
 
-1. 点「使用 GitHub 继续」（替身直接授权），看到「我的电脑」列表里本机名称、「在线」和延迟。
-2. 点「打开 →」。第一次打开时中继为本浏览器设备钥代签 grant，页面不要求输入任何码；等终端目录出现探针名称（`acceptance-probe`），确认同一行有地址和 `Running`。
-3. 刷新页面，终端目录仍在（凭设备钥直接连接，不再申请 grant）。`sigo devices` 列表里这台浏览器显示「新设备，待确认」。
+1. 点「使用 GitHub 继续」（替身直接授权），回到 `/?service=…`，看到「我的电脑」列表里本机名称、「在线」和延迟。
+2. 点「打开 →」，地址栏变成 `/computers/<环境 id>?service=…`。第一次打开时中继为本浏览器设备钥代签 grant，页面不要求输入任何码；等终端目录出现探针名称（`acceptance-probe`），确认同一行有地址和 `Running`。
+3. 刷新页面（同一条 `/computers/<环境 id>` 地址），终端目录仍在（凭设备钥直接连接，不再申请 grant）。`sigo devices` 列表里这台浏览器显示「新设备，待确认」。
 4. 截图保存为 `01-open.png`。
 
 设备钥按服务与电脑分开存在浏览器 IndexedDB；访问会话存在本标签页的 sessionStorage，另开标签页会各自接入。不要为了复用验收而清空整个浏览器 profile。
 
-## 3. 只读查看
+## 3. 查看（未输入）
 
-1. 点击探针名称，等状态从 `Opening read-only view…` 变成 `Read only`。
-2. 确认页面出现 `终端画面` 区域和 canvas，地址栏包含 `environment`、`core`、`terminal` 查询参数。
+1. 点击探针名称，等终端画面打开。没有接管按钮和只读标签，打开、聚焦、滚动都不改 PTY 尺寸。
+2. 确认页面出现 `终端画面` 区域和 canvas，地址栏是 path 路由 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（`?service=` 保留），刷新后仍打开同一终端。
 3. 读取探针，记录 `pid`、`grid`、`keys`。
 4. 缩小窗口并滚动画面，确认只滚动本地视口；再次读探针，`pid`、`grid`、`keys` 均不变。
-5. 尝试直接键入普通字符；探针 `keys` 必须保持不变。
+5. 只滚动、选区、聚焦不算输入；探针 `keys` 必须保持不变。
 6. 截图保存为 `02-readonly.png`。
 
-只读查看不发送输入，也不把本地视口尺寸推给 PTY。核心判据是探针状态不变，不是截图看起来正确。
+没输入时查看不发送输入，也不把本地视口尺寸推给 PTY。核心判据是探针状态不变，不是截图看起来正确。
 
 ## 4. 接管、输入与尺寸
 
-1. 点 `Take control`，等状态变成 `You have control`。
-2. 立即读探针：`pid` 必须与只读时相同，`grid` 应变成浏览器本次测量出的行列数；不要断言固定数值。
+接管是隐式的（SIGO-116）：没有接管按钮，第一次键入、粘贴或从草稿发送时自动接管，先把 PTY 调整到本浏览器视口再送出这次输入；接管回执前的输入按序排队补发。
+
+1. 在终端画面或草稿里输入第一个字符。
+2. 立即读探针：`pid` 必须与输入前相同，`grid` 应变成浏览器本次测量出的行列数；不要断言固定数值。
 3. 通过 `Reply draft` 填 `A` 后按 Enter（或点 `Send reply`）。草稿会在文本末尾附加回车，探针 `keys` 应从空变成十六进制 `410d`。
 4. 再填 `你好` 后按 Enter，探针 `keys` 应继续追加 UTF-8 字节 `e4bda0e5a5bd0d`。
 5. 截图分别保存为 `03-control.png`、`04-input-a.png`、`05-input-chinese.png`。
 
 直接键盘输入同样先聚焦 `终端画面`，按 Enter 进入终端输入，按 Shift+Escape 返回输出区域。中文输入法候选确认过程中的 Enter 不应发送；用草稿提交后再核对字节。不要把画面文字当成输入已送达的证据。
 
-接管后 PTY 尺寸由最近活跃的查看者决定。另一个已接入的浏览器点 `Take control` 会拿到控制权，原浏览器状态变成 `Another device has control`；旧输入回执失效。直连 core 的 CLI 仍可输入和调整尺寸，这是已记录的产品边界。
+接管后 PTY 尺寸由最近活跃的查看者决定。另一个已接入的浏览器在终端里输入会拿到控制权，原浏览器标题栏写「<设备名> 刚输入过」并挂「<设备名> 刚在这个终端输入」提示，旧输入回执失效；原浏览器再输入即切回本机尺寸。直连 core 的 CLI 仍可输入和调整尺寸，这是已记录的产品边界。
 
 补测以下场景时，按实际结果记录，未执行就列入未验证：
 
-- 断线：重启 Companion（或账号服务），页面出现 `Reconnect viewer`，草稿保留；恢复后重连回到 `Read only`。
+- 断线：重启 Companion（或账号服务），页面出现 `Reconnect viewer`，草稿保留；恢复后重连回到查看态，再输入即重新接管。
 - 撤销：在 `设备` 页撤销另一设备，该设备显示「无法打开这台电脑」，其终端流关闭；`sigo devices restore <设备>` 解除后可重新接入。新设备接入后工作台顶部出现「新设备已连接」，可选「是我」或「不是我，撤销」。
-- 多设备争抢：两个独立浏览器上下文同时接管，只有一个成功，另一个显示 `Another device has control`。
+- 多设备争抢：两个独立浏览器上下文同时输入，只有一个取得控制权，另一个提示「输入权刚被别的设备占用了，请再输入一次。」，草稿保留、不自动重放。
 
 ## 5. 读探针
 
@@ -152,8 +154,8 @@ PY
 | 文件             | 内容                                        |
 | ---------------- | ------------------------------------------- |
 | `notes.md`       | 结论、环境、逐步操作、预期/实际、未验证项   |
-| `01-open.png` 等 | 接入、只读、接管、每次关键输入后的画面      |
-| `probe-*.json`   | 只读前、接管后、每次输入后的探针状态        |
+| `01-open.png` 等 | 接入、查看、接管、每次关键输入后的画面      |
+| `probe-*.json`   | 输入前、接管后、每次输入后的探针状态        |
 | `site.log`       | `READY` 行、Companion 输出和错误            |
 | `probe-run.json` | `hc run` 返回的终端地址                     |
 | `console.txt`    | 浏览器 console/异常，注明本次相关或存量噪声 |
@@ -182,24 +184,24 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 ## 8. 失败诊断
 
-| 现象                                                                       | 处理                                                                                                                                                           |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Companion 起来了但浏览器里没有终端                                         | 当前 shell 没有导出 `HC_SOCKET`（Companion 改按保存的选择或本机扫描取 core，可能连到别处或找不到），或 core 未启动。回到同一组环境变量，先 `hc server start`。 |
-| `SIGO_CORE_SOCKETS must be a JSON array of absolute socket paths.`         | 额外 socket 必须是 JSON 数组且为绝对路径，只能指向本次隔离环境。                                                                                               |
-| `Invalid SIGO_PORT.`                                                       | `SIGO_PORT` 不是 0–65535 的整数。验收用 `0` 让系统分配。                                                                                                       |
-| `site.log` 没有 `READY`                                                    | 读日志。常见原因是未 `pnpm build`（缺 Worker 或 Web 构建）、`HC_SOCKET` 未导出、状态目录不可写。                                                               |
-| 页面显示「连不上这台电脑」                                                 | core 未运行、Companion 未连上中继，或没登录账号。核对 `READY` 行与「我的电脑」在线状态，恢复后点「重试」。                                                     |
-| 页面显示「无法打开这台电脑」                                               | 账号里没有这台电脑，或本浏览器已在电脑上被撤销/拒绝。按提示核对；误撤销用 `sigo devices restore <设备>`。                                                      |
-| 终端页显示 `This terminal link is unavailable.`                            | 链接中的 environment/core/terminal 已失效。回目录点 `Refresh terminals`，用 `hc get "$ADDRESS"` 核对地址。                                                     |
-| 显示 `The terminal stream ended.` 或 `Could not open this terminal.`       | 程序结束、core 断开或观察流中断。查 `hc ls --all`、`hc get "$ADDRESS"` 和 Companion 日志；仍在运行则点 `Reconnect viewer`。                                    |
-| 状态为 `Another device has control`                                        | 其他已接入设备持有控制权。这是预期并发行为；需要时由另一端释放或在另一端接管。                                                                                 |
-| 接管提示 `Could not take control. Try again.`                              | 常见为并发接管被拒绝（409）或连接中断。重新读状态后再试，不要连续盲点。                                                                                        |
-| 探针 socket 不存在或连接被拒                                               | 探针进程未起来、路径不对或已退出。读 `probe-run.json` 与 `hc read "$ADDRESS"`；确认 `$ROOT/probe.sock` 是本次路径。                                            |
-| 输入后探针 `keys` 不变                                                     | 没有控制权、输入法候选未提交，或连到了别的 core。先看状态是否为 `You have control`，再用草稿发送并核对 `pid`。                                                 |
-| 接管后探针 `grid` 不变                                                     | 接管未成功或视口尺寸为 0。看状态和错误提示；直接 CLI 可能仍是更近的活跃查看者。                                                                                |
-| 提示 `Could not confirm the terminal size. Take control to try again.`     | 尺寸回执未确认。重新接管；仍失败时记录探针 `grid` 与浏览器视口，按缺陷处理。                                                                                   |
-| 提示 `Input delivery is unknown. Check the terminal before sending again.` | 回执丢失，不能假定已送达。先看终端画面/探针 `keys`，再决定是否重发。                                                                                           |
-| 跨网「我的电脑」里没有电脑、显示离线或「无法打开这台电脑」                 | 环境未 `sigo login` 挂到同一账号、Companion 没连上 Worker，或该浏览器已在电脑上被撤销。按 README「浏览器跨网连接」核对；真实部署标未验证。                     |
+| 现象                                                                 | 处理                                                                                                                                                           |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Companion 起来了但浏览器里没有终端                                   | 当前 shell 没有导出 `HC_SOCKET`（Companion 改按保存的选择或本机扫描取 core，可能连到别处或找不到），或 core 未启动。回到同一组环境变量，先 `hc server start`。 |
+| `SIGO_CORE_SOCKETS must be a JSON array of absolute socket paths.`   | 额外 socket 必须是 JSON 数组且为绝对路径，只能指向本次隔离环境。                                                                                               |
+| `Invalid SIGO_PORT.`                                                 | `SIGO_PORT` 不是 0–65535 的整数。验收用 `0` 让系统分配。                                                                                                       |
+| `site.log` 没有 `READY`                                              | 读日志。常见原因是未 `pnpm build`（缺 Worker 或 Web 构建）、`HC_SOCKET` 未导出、状态目录不可写。                                                               |
+| 页面显示「连不上这台电脑」                                           | core 未运行、Companion 未连上中继，或没登录账号。核对 `READY` 行与「我的电脑」在线状态，恢复后点「重试」。                                                     |
+| 页面显示「无法打开这台电脑」                                         | 账号里没有这台电脑，或本浏览器已在电脑上被撤销/拒绝。按提示核对；误撤销用 `sigo devices restore <设备>`。                                                      |
+| 终端页显示 `This terminal link is unavailable.`                      | 链接路径里的环境 id、core id 或终端地址已失效。回目录点 `Refresh terminals`，用 `hc get "$ADDRESS"` 核对地址。                                                 |
+| 显示 `The terminal stream ended.` 或 `Could not open this terminal.` | 程序结束、core 断开或观察流中断。查 `hc ls --all`、`hc get "$ADDRESS"` 和 Companion 日志；仍在运行则点 `Reconnect viewer`。                                    |
+| 标题栏写「<设备名> 刚输入过」                                        | 其他已接入设备持有控制权。这是预期并发行为；在本端再输入即切回本机。                                                                                           |
+| 提示「输入权刚被别的设备占用了…」或「没能取得输入权，请重试。」      | 常见为并发接管被拒绝（409）或连接中断。重新读状态后再输入，不要连续盲点。                                                                                      |
+| 探针 socket 不存在或连接被拒                                         | 探针进程未起来、路径不对或已退出。读 `probe-run.json` 与 `hc read "$ADDRESS"`；确认 `$ROOT/probe.sock` 是本次路径。                                            |
+| 输入后探针 `keys` 不变                                               | 没有控制权、输入法候选未提交，或连到了别的 core。先看有没有接管失败的错误提示，再用草稿发送并核对 `pid`。                                                      |
+| 接管后探针 `grid` 不变                                               | 接管未成功或视口尺寸为 0。看状态和错误提示；直接 CLI 可能仍是更近的活跃查看者。                                                                                |
+| 提示「没能确认终端尺寸，重新输入后再试。」                           | 尺寸回执未确认。重新输入取回控制权；仍失败时记录探针 `grid` 与浏览器视口，按缺陷处理。                                                                         |
+| 提示「不确定输入是否送达，先看一眼终端再继续输入。」                 | 回执丢失，不能假定已送达。先看终端画面/探针 `keys`，再决定是否重发。                                                                                           |
+| 跨网「我的电脑」里没有电脑、显示离线或「无法打开这台电脑」           | 环境未 `sigo login` 挂到同一账号、Companion 没连上 Worker，或该浏览器已在电脑上被撤销。按 README「浏览器跨网连接」核对；真实部署标未验证。                     |
 
 ## 9. 未实测范围
 

@@ -8,7 +8,7 @@ import { basename, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { coreTerminalLauncher } from "../../apps/companion/src/http.ts";
+import { coreTerminalLauncher } from "../../apps/companion/src/workbench.ts";
 import { CoreSessions } from "../../contexts/environment/src/server.ts";
 import type { LayoutEdit, LayoutIntent } from "../../contexts/layout/src/contract.ts";
 import { layoutEditSchema } from "../../contexts/layout/src/contract.ts";

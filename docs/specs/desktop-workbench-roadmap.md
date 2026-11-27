@@ -8,7 +8,7 @@
 
 ## 现状差距（2026-11-26 核对）
 
-桌面渲染进程就是 Web 壳（`apps/desktop` 加载 `@sigo/web`），侧栏代码在 `apps/web/src/workbench-sidebar.tsx`、`inbox-sidebar.tsx`、`ui/split-sidebar.tsx`。
+桌面渲染进程就是 Web 壳（`apps/desktop` 加载 `@sigo/web`），侧栏代码在 `apps/web/src/features/workbench/workbench-sidebar.tsx`、`features/inbox/inbox-sidebar.tsx`、`ui/split-sidebar.tsx`。
 
 | 元素                                         | 现状                                                           | 数据                                                                |
 | -------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------- |

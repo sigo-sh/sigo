@@ -302,6 +302,21 @@ test("桌面：手机经 Companion 打开同一个终端后标签栏写「Ada �
     } finally {
       a.close();
     }
+
+    // SIGO-118 B1：渲染进程放弃查看流（离开终端页）时，桌面的查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
+    // Electron 45 的 protocol.handle 不会中止 request.signal，释放靠渲染进程取消后协议对回复流体的 cancel。
+    const b = await observe(target, phone, session, await probeCore(target, phone, session));
+    try {
+      await expect
+        .poll(() => b.state.control?.viewers, { timeout: 15_000 })
+        .toEqual([{ kind: "computer" }]);
+      await window.goto(new URL("/", window.url()).href);
+      await expect(window).toHaveURL(/\/computers\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+      // 没有别的查看者时控制事件不带 viewers。
+      await expect.poll(() => b.state.control?.viewers ?? [], { timeout: 15_000 }).toEqual([]);
+    } finally {
+      b.close();
+    }
   } finally {
     await app?.close();
     await linked?.dispose();

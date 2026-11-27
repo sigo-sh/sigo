@@ -1,0 +1,100 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+
+import { Alert, AlertDescription, Skeleton, Switch } from "../../ui/index.ts";
+import { DesktopCoreCard } from "../desktop/desktop-core.tsx";
+import { desktopLoginItemSchema, type DesktopWorkbench } from "../desktop/desktop-workbench.ts";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+
+// 桌面「通用」设置页。没有对应画板（DeskAppearance 的导航里有「通用」项）：沿用设置页的分节和
+// 「新设备需批准」那一行的开关样式。
+
+const loginItemKey = ["desktop-login-item"] as const;
+
+async function readLoginItem(desktop: DesktopWorkbench | undefined) {
+  const state = desktopLoginItemSchema.safeParse(await desktop?.loginItem.state());
+  if (!state.success) throw new Error("Invalid login item state.");
+  return state.data;
+}
+
+/** 开机启动开关；登录或退出登录让主进程自动改了它时重读。 */
+function useLoginItem() {
+  const desktop = useDesktopBridge();
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      desktop?.onLoginItemChange(() => {
+        void queryClient.invalidateQueries({ queryKey: loginItemKey });
+      }),
+    [desktop, queryClient],
+  );
+  return useQuery({
+    queryKey: loginItemKey,
+    queryFn: () => readLoginItem(desktop),
+    enabled: Boolean(desktop),
+    retry: false,
+  });
+}
+
+function useSetLoginItem() {
+  const desktop = useDesktopBridge();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (openAtLogin: boolean) => {
+      const state = desktopLoginItemSchema.safeParse(await desktop?.loginItem.set(openAtLogin));
+      if (!state.success) throw new Error("Invalid login item state.");
+      return state.data;
+    },
+    onSuccess: (state) => queryClient.setQueryData(loginItemKey, state),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: loginItemKey }),
+  });
+}
+
+/** 「通用」页：开机时在后台启动 Sigo；本机 core（工作台不再放 core 卡片，改 core 在这里）。 */
+export function DesktopGeneral() {
+  return (
+    <>
+      <LoginItemSection />
+      <DesktopCoreCard />
+    </>
+  );
+}
+
+function LoginItemSection() {
+  const loginItem = useLoginItem();
+  const setLoginItem = useSetLoginItem();
+  return (
+    <section aria-labelledby="startup-heading" className="flex flex-col gap-2.5">
+      <h2 id="startup-heading" className="m-0 text-body font-semibold">
+        启动
+      </h2>
+      {loginItem.isPending && <Skeleton className="h-15.5 w-full" />}
+      {loginItem.isError && (
+        <Alert variant="destructive">
+          <AlertDescription>读不到开机启动设置。</AlertDescription>
+        </Alert>
+      )}
+      {loginItem.data && (
+        <div className="flex items-center gap-3.5 rounded-container border border-line px-4 py-3.5">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-body-lg font-medium text-fg">开机时在后台启动 Sigo</span>
+            <span className="text-body-sm text-fg-muted">
+              开机后不打开窗口，只在后台保持这台电脑在线，手机随时能连上。登录账号后默认开启。
+            </span>
+          </span>
+          <Switch
+            aria-label="开机时在后台启动 Sigo"
+            checked={loginItem.data.openAtLogin}
+            disabled={setLoginItem.isPending}
+            onCheckedChange={(checked) => setLoginItem.mutate(checked)}
+          />
+        </div>
+      )}
+      {setLoginItem.isError && (
+        <Alert variant="destructive">
+          <AlertDescription>没有改成功，请重试。</AlertDescription>
+        </Alert>
+      )}
+    </section>
+  );
+}

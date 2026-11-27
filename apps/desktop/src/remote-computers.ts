@@ -32,10 +32,11 @@ import {
   type RelayTarget,
   type RelayTargetSource,
 } from "./remote-access-cache.ts";
+import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
 
 // 桌面汇总账号下其他电脑（SIGO-112）：主进程是那台电脑眼里的一台受信设备。每台电脑一把 P-256 设备钥，
 // 私钥只在主进程（落盘时用系统钥匙串加密），渲染进程拿不到；AccessSession 只留在内存。
-// 渲染进程发 `/remote/<环境 id>/api/*`，主进程按路径补上持钥证明，经中继端到端加密隧道转给那台电脑的 Companion，
+// 渲染进程发 `/api/computers/<环境 id>/*`，主进程按路径补上持钥证明，经中继端到端加密隧道转给那台电脑的 Companion，
 // 信任判断（受信设备、批准、撤销）仍由那台电脑的 Access 做。
 
 /** 主进程替渲染进程转发的环境接口，以及各自要补的持钥证明用途；`null` 是凭会话、不另带证明的接口。 */
@@ -109,7 +110,11 @@ interface ComputerAccess {
 function json(status: number, body: object) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: {
+      ...WORKBENCH_HEADERS,
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    },
   });
 }
 
@@ -338,6 +343,7 @@ export class RemoteComputers {
     return new Response(stream, {
       status: reply.status,
       headers: {
+        ...WORKBENCH_HEADERS,
         "Content-Type": reply.contentType,
         "Cache-Control": "no-store",
       },

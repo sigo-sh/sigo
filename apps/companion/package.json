@@ -8,7 +8,7 @@
   "type": "module",
   "exports": {
     "./daemon": "./dist/daemon.js",
-    "./workbench": "./dist/http.js"
+    "./workbench": "./dist/workbench.js"
   },
   "scripts": {
     "build": "tsdown",

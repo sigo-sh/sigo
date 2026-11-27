@@ -83,12 +83,12 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+        "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
       "status": "partial",
       "deviations": [
         {
-          "what": "代码没有名为 DeskShell 的组件：外壳网格写在 main.tsx 的 App 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/workspace-layout.spec.md",
+          "what": "代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md",
           "why": "外壳随线 F/G 逐块落地，没有抽成单个组件",
           "ticket": "SIGO-137"
         }
@@ -121,12 +121,12 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+        "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
       "status": "partial",
       "deviations": [
         {
-          "what": "代码没有名为 DeskShell 的组件：外壳网格写在 main.tsx 的 App 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/workspace-layout.spec.md",
+          "what": "代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md",
           "why": "外壳随线 F/G 逐块落地，没有抽成单个组件",
           "ticket": "SIGO-137"
         }
@@ -289,7 +289,7 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/desktop-settings.tsx#DeskSettingsNav"
+        "component": "apps/web/src/features/settings/settings-shell.tsx#DeskSettingsNav"
       },
       "status": "implemented",
       "deviations": [
@@ -313,7 +313,7 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/desktop-settings.tsx#DeskSettingsNav"
+        "component": "apps/web/src/features/settings/settings-shell.tsx#DeskSettingsNav"
       },
       "status": "implemented",
       "deviations": [
@@ -338,7 +338,7 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+        "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
       "status": "partial",
       "deviations": []
@@ -352,7 +352,7 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+        "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
       "status": "partial",
       "deviations": []
@@ -382,7 +382,7 @@
       "state": {},
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+        "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
       "status": "partial",
       "deviations": []
@@ -392,7 +392,7 @@
       "state": {},
       "platform": "web",
       "target": {
-        "component": "apps/web/src/workspace-layout.tsx#Workspace"
+        "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
       "status": "partial",
       "deviations": []
@@ -422,7 +422,7 @@
       "state": {},
       "platform": "web",
       "target": {
-        "component": "apps/web/src/account-pages.tsx#AccountApp"
+        "component": "apps/web/src/features/account/sign-in-page.tsx#LoginPage"
       },
       "status": "implemented",
       "deviations": []
@@ -432,7 +432,7 @@
       "state": {},
       "platform": "web",
       "target": {
-        "component": "apps/web/src/environments-page.tsx#EnvironmentsPage"
+        "component": "apps/web/src/features/computers/my-computers-page.tsx#MyComputersPage"
       },
       "status": "implemented",
       "deviations": []
@@ -442,7 +442,7 @@
       "state": {},
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/desktop-welcome.tsx#DesktopWelcome"
+        "component": "apps/web/src/features/desktop/desktop-welcome.tsx#DesktopWelcome"
       },
       "status": "implemented",
       "deviations": [
@@ -470,7 +470,7 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/desktop-add-phone.tsx#AddPhoneDialog"
+        "component": "apps/web/src/features/devices/desktop-add-phone.tsx#AddPhoneDialog"
       },
       "status": "implemented",
       "deviations": []
@@ -483,7 +483,7 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/desktop-devices.tsx#DesktopDevices"
+        "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
       "status": "implemented",
       "deviations": []
@@ -496,7 +496,7 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/desktop-devices.tsx#DesktopDevices"
+        "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
       "status": "implemented",
       "deviations": []
@@ -509,7 +509,7 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/desktop-devices.tsx#DesktopDevices"
+        "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
       "status": "implemented",
       "deviations": []
@@ -522,7 +522,7 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/desktop-devices.tsx#DesktopDevices"
+        "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
       "status": "implemented",
       "deviations": []
@@ -532,7 +532,7 @@
       "state": {},
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/command-palette.tsx#CommandPalette"
+        "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
       "status": "implemented",
       "deviations": []
@@ -542,7 +542,7 @@
       "state": {},
       "platform": "web",
       "target": {
-        "component": "apps/web/src/command-palette.tsx#CommandPalette"
+        "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
       "status": "implemented",
       "deviations": []
@@ -552,7 +552,7 @@
       "state": {},
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/new-terminal.tsx#NewTerminalDialog"
+        "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
       "status": "implemented",
       "deviations": []
@@ -562,7 +562,7 @@
       "state": {},
       "platform": "web",
       "target": {
-        "component": "apps/web/src/new-terminal.tsx#NewTerminalDialog"
+        "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
       "status": "implemented",
       "deviations": []
@@ -574,7 +574,7 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/desktop-appearance.tsx#DesktopAppearance"
+        "component": "apps/web/src/features/settings/desktop-appearance.tsx#DesktopAppearance"
       },
       "status": "implemented",
       "deviations": [
@@ -622,7 +622,7 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/desktop-appearance.tsx#DesktopAppearance"
+        "component": "apps/web/src/features/settings/desktop-appearance.tsx#DesktopAppearance"
       },
       "status": "implemented",
       "deviations": [
@@ -670,7 +670,7 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/pane-chrome.tsx#PaneExitBar"
+        "component": "apps/web/src/features/workbench/pane-chrome.tsx#PaneExitBar"
       },
       "status": "partial",
       "deviations": [
@@ -703,7 +703,7 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/pane-chrome.tsx#PaneLostBar"
+        "component": "apps/web/src/features/workbench/pane-chrome.tsx#PaneLostBar"
       },
       "status": "partial",
       "deviations": [
@@ -755,7 +755,7 @@
       "state": {},
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/desktop-core-lost.tsx#DesktopCoreLost"
+        "component": "apps/web/src/features/desktop/desktop-core-lost.tsx#DesktopCoreLost"
       },
       "status": "implemented",
       "deviations": [

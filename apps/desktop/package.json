@@ -20,7 +20,6 @@
     "@sigo/relay": "workspace:*",
     "@sigo/terminals": "workspace:*",
     "@sigo/web": "workspace:*",
-    "sirv": "^3.0.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {

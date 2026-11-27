@@ -1,3 +1,10 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
@@ -65,21 +72,28 @@ describe("Dialog", () => {
 
   test("路由变化时自动关闭", async () => {
     const user = userEvent.setup();
-    render(
-      <Dialog>
-        <DialogTrigger>Open route</DialogTrigger>
-        <DialogContent>
-          <DialogTitle>Route dialog</DialogTitle>
-          <DialogDescription>Closes on navigation</DialogDescription>
-        </DialogContent>
-      </Dialog>,
-    );
-    await user.click(screen.getByRole("button", { name: "Open route" }));
+    const root = createRootRoute({
+      component: () => (
+        <Dialog>
+          <DialogTrigger>Open route</DialogTrigger>
+          <DialogContent>
+            <DialogTitle>Route dialog</DialogTitle>
+            <DialogDescription>Closes on navigation</DialogDescription>
+          </DialogContent>
+        </Dialog>
+      ),
+    });
+    const elsewhere = createRoute({ getParentRoute: () => root, path: "/elsewhere" });
+    const router = createRouter({
+      routeTree: root.addChildren([elsewhere]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
+    render(<RouterProvider router={router} />);
+    await user.click(await screen.findByRole("button", { name: "Open route" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
 
-    window.history.pushState({}, "", "/elsewhere");
+    act(() => router.history.push("/elsewhere"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    window.history.replaceState({}, "", "/");
   });
 });
 

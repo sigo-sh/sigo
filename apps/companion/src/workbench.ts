@@ -1,0 +1,583 @@
+import { homedir, userInfo } from "node:os";
+
+import type { RepositoryProjection } from "@sigo/environment/contract";
+import type { CoreSession, CoreSessions, RepositoryProjector } from "@sigo/environment/server";
+import {
+  isUnsupportedIntent,
+  layoutEditSchema,
+  layoutTargetSchema,
+  paneTerminals,
+  type LayoutDocument,
+} from "@sigo/layout/contract";
+import { createTerminal, editLayout, readLayout, type TerminalLauncher } from "@sigo/layout/server";
+import type { InboxMarks, InboxSource } from "@sigo/notifications/server";
+import {
+  diffInbox,
+  inboxMarkRequestSchema,
+  takeControlSchema,
+  terminalInputSchema,
+  terminalReferenceSchema,
+  type ControlHolder,
+  type TerminalReference,
+  type TerminalRerunReceipt,
+} from "@sigo/terminals/contract";
+import {
+  listTerminals,
+  observeTerminal,
+  type TerminalControl,
+  TerminalUnavailable,
+} from "@sigo/terminals/server";
+
+import type { TerminalReruns } from "./terminal-rerun.ts";
+
+export { TerminalReruns } from "./terminal-rerun.ts";
+
+// 工作台接口（终端目录、布局、查看与输入、新建终端、重跑、Inbox 流和标记）：输入是一条已解析出路径的请求，
+// 输出是 Web `Response`，流式回复带 `ReadableStream`。Companion 的 HTTP 服务把它写回 Node 响应，
+// 桌面主进程在自定义协议 handler 里直接返回它，不经本机监听（ADR-0011）。
+
+export const MAX_WORKBENCH_BODY_BYTES = 4096;
+
+/** 一条工作台请求：方法、路径（只含 path，不含查询串）和按需读取的 JSON 请求体。 */
+export interface WorkbenchRequest {
+  method: string;
+  path: string;
+  /** 请求体按 JSON 解析的结果；类型不是 `application/json`、超过上限或解析失败时为 undefined。 */
+  json: () => Promise<unknown>;
+  /** 请求方已经断开（客户端关掉连接）；流在第一条事件之前就能据此停下。 */
+  signal?: AbortSignal;
+}
+
+/** 请求体字节按工作台规则解析：只认 `application/json`，超过上限或不是合法 JSON 时为 undefined。 */
+export function parseWorkbenchJson(
+  contentType: string | null | undefined,
+  body: Uint8Array,
+): unknown {
+  if (contentType?.split(";")[0] !== "application/json") return undefined;
+  if (body.byteLength > MAX_WORKBENCH_BODY_BYTES) return undefined;
+  try {
+    return JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return undefined;
+  }
+}
+
+function send(status: number, payload: object, headers?: Record<string, string>): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers },
+  });
+}
+
+function reject(status: number, error: string, headers?: Record<string, string>): Response {
+  return send(status, { error }, headers);
+}
+
+const STREAM_HEADERS = {
+  "Content-Type": "application/x-ndjson",
+  "Cache-Control": "no-store, no-transform",
+  "X-Accel-Buffering": "no",
+} as const;
+
+const encoder = new TextEncoder();
+
+function ndjson(event: object): Uint8Array {
+  return encoder.encode(JSON.stringify(event) + "\n");
+}
+
+/** 流的缓冲上限，和 Node 可写流的默认值一致：超过它就等消费方读走（对应原来的 drain）。 */
+const STREAM_HIGH_WATER_BYTES = 16 * 1024;
+
+/** 已排队但消费方还没读走的字节数。 */
+function backlog(sink: ReadableStreamDefaultController<Uint8Array>): number {
+  return STREAM_HIGH_WATER_BYTES - (sink.desiredSize ?? 0);
+}
+
+/** 仓库投影的来源：投影组件，加上某个 core 上终端的前台 cwd（地址 → cwd）。 */
+export interface WorkbenchRepositories {
+  projector: Pick<RepositoryProjector, "project" | "addWorktree">;
+  cwds: (coreId: string) => ReadonlyMap<string, string>;
+}
+
+export interface WorkbenchOptions {
+  coreSessions: CoreSessions;
+  terminalControl: TerminalControl;
+  environmentId: string;
+  /** 重新运行已退出的程序；跨请求共用一个，才能合并同一个终端的并发请求。 */
+  reruns: TerminalReruns;
+  /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
+  repositories?: WorkbenchRepositories;
+}
+
+/** 环境用户的登录 shell 和主目录：新建终端包成 `[shell, "-l", "-c", 命令]`，没有仓库的 Space 在主目录里开。 */
+function loginShell(): string {
+  try {
+    const { shell } = userInfo();
+    if (shell) return shell;
+  } catch {
+    // 有的系统账号查不到 passwd 记录，退回环境变量。
+  }
+  return process.env.SHELL || "/bin/sh";
+}
+
+/**
+ * 新建终端在某个 core 上的落点（ADR-0008）：工作树标识只认这个 Space 所在仓库投影里的工作树，
+ * 由环境解析成路径；Space 没有所在仓库（或环境没接仓库投影）时只接受 null，用主目录。
+ */
+export function coreTerminalLauncher(
+  core: Pick<CoreSession, "run" | "kill">,
+  repositories: WorkbenchRepositories | undefined,
+  coreId: string,
+  signal: AbortSignal,
+  home: string = homedir(),
+): TerminalLauncher {
+  return {
+    async cwd(space, worktree) {
+      const projection =
+        space && repositories
+          ? (await projectSpaceRepositories(repositories, coreId, { spaces: [space] }))[space.id]
+          : undefined;
+      if (!projection) return worktree === null ? home : undefined;
+      return projection.worktrees.find(({ path }) => path === worktree)?.path;
+    },
+    async addWorktree(base, request) {
+      if (!repositories) return { rejected: "failed" };
+      const added = await repositories.projector.addWorktree(base, request);
+      return added.kind === "added" ? { cwd: added.path } : { rejected: added.reason };
+    },
+    run: ({ argv, cwd, labels }) =>
+      core.run({ argv, cwd, name: null, labels, keep: false }, signal),
+    // 收回发生在请求已中止（设备断开、会话失效）之后也要做完，不能沿用请求的 signal。
+    kill: (address) => core.kill(address, AbortSignal.timeout(RECLAIM_TIMEOUT_MS)),
+  };
+}
+
+/** 收回没放进布局的终端时等 core 的上限；与请求生命周期无关。 */
+const RECLAIM_TIMEOUT_MS = 10_000;
+
+/**
+ * 各 Space 的仓库投影，按 Space id 索引；没有仓库的 Space 不出现。
+ * 每个窗格按它的终端 cwd 投一票，由投影组件选出 Space 所在仓库。
+ */
+export async function projectSpaceRepositories(
+  { projector, cwds }: WorkbenchRepositories,
+  coreId: string,
+  document: LayoutDocument | null,
+): Promise<Record<string, RepositoryProjection>> {
+  const terminals = cwds(coreId);
+  const entries = await Promise.all(
+    (document?.spaces ?? []).map(async (space) => {
+      const paneCwds = paneTerminals(space).flatMap((terminal) => {
+        const cwd = terminals.get(terminal);
+        return cwd ? [cwd] : [];
+      });
+      return [space.id, await projector.project(paneCwds)] as const;
+    }),
+  );
+  const repositories: Record<string, RepositoryProjection> = {};
+  for (const [spaceId, projection] of entries) if (projection) repositories[spaceId] = projection;
+  return repositories;
+}
+
+/** 新建终端时工作树被拒的稳定错误码；409 留给布局版本冲突（客户端按 409 读快照重试），这里不用。 */
+const WORKTREE_REJECTIONS = {
+  worktree: [400, "invalid_worktree"],
+  "worktree-name": [400, "invalid_worktree_name"],
+  "worktree-branch": [400, "invalid_branch"],
+  "worktree-exists": [422, "worktree_exists"],
+  "worktree-failed": [503, "worktree_failed"],
+} as const satisfies Record<string, readonly [number, string]>;
+
+export interface WorkbenchAccess {
+  controlScopeId: string;
+  /**
+   * 能否接管这台环境上的终端。新建终端和接管共用这一个判定（ADR-0008：权限等同接管）。
+   */
+  mayControl: () => boolean;
+  /** 这一方接管后，其他查看者看到的接手者。 */
+  holder: () => ControlHolder;
+  active: () => boolean;
+  authorize: (
+    purpose: "directory" | "layout-edit" | "layout-read" | "observe",
+    body: unknown,
+  ) => "invalid_request" | "invalid_proof" | undefined;
+  /** 关注这一方的生命周期（会话失效、换 core、桌面窗口关闭）：结束时中止 controller；返回取消关注。 */
+  watch: (controller: AbortController) => () => void;
+}
+
+export async function handleWorkbenchApi(
+  request: WorkbenchRequest,
+  options: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<Response> {
+  if (request.method !== "POST") return reject(405, "method_not_allowed", { Allow: "POST" });
+
+  switch (request.path) {
+    case "/api/terminals":
+      return listDirectory(request, options, access);
+    case "/api/layout":
+    case "/api/layout/edit":
+      return layout(request, options, access);
+    case "/api/observe": {
+      if (!access.active()) return reject(401, "session_required");
+      const body = await request.json();
+      if (typeof body !== "object" || !body || !("reference" in body))
+        return reject(400, "invalid_request");
+      const reference = terminalReferenceSchema.safeParse(body.reference);
+      if (!reference.success) return reject(400, "invalid_request");
+      const error = access.authorize("observe", body);
+      if (error) return reject(error === "invalid_request" ? 400 : 403, error);
+      return streamTerminal(options, access, reference.data, request.signal);
+    }
+    case "/api/terminal/rerun":
+      return rerun(request, options, access);
+    case "/api/terminal/control":
+    case "/api/terminal/input":
+      return control(request, options, access);
+    default:
+      return reject(404, "not_found");
+  }
+}
+
+async function listDirectory(
+  request: WorkbenchRequest,
+  { coreSessions, environmentId }: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<Response> {
+  if (!access.active()) return reject(401, "session_required");
+  if (access.authorize("directory", await request.json())) return reject(403, "invalid_proof");
+  try {
+    const directory = await listTerminals(coreSessions, environmentId);
+    if (!access.active()) return reject(401, "session_required");
+    return send(200, directory);
+  } catch {
+    return reject(503, "core_unavailable");
+  }
+}
+
+async function layout(
+  request: WorkbenchRequest,
+  options: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<Response> {
+  if (!access.active()) return reject(401, "session_required");
+  const body = await request.json();
+  const editing = request.path === "/api/layout/edit";
+  const purpose = editing ? "layout-edit" : "layout-read";
+  if (access.authorize(purpose, body)) return reject(403, "invalid_proof");
+  const edit = editing ? layoutEditSchema.safeParse(body) : undefined;
+  const target = edit ?? layoutTargetSchema.safeParse(body);
+  if (edit && !edit.success && isUnsupportedIntent(body)) return reject(400, "unsupported_intent");
+  if (!target.success) return reject(400, "invalid_request");
+
+  const controller = new AbortController();
+  const unwatch = access.watch(controller);
+  try {
+    const core = await options.coreSessions.find(target.data.coreId, controller.signal);
+    if (!core) return reject(404, "core_unavailable");
+    const documents = core.documents(controller.signal);
+    if (!edit?.success) {
+      const snapshot = await readLayout(documents);
+      const repositories =
+        options.repositories &&
+        (await projectSpaceRepositories(options.repositories, target.data.coreId, snapshot.value));
+      if (!access.active()) return reject(401, "session_required");
+      return send(200, repositories ? { ...snapshot, repositories } : snapshot);
+    }
+    const { intent } = edit.data;
+    if (intent.kind === "create-terminal" && !access.mayControl())
+      return reject(403, "control_denied");
+    const result =
+      intent.kind === "create-terminal"
+        ? await createTerminal(
+            documents,
+            coreTerminalLauncher(core, options.repositories, core.coreId, controller.signal),
+            loginShell(),
+            { ...edit.data, intent },
+          )
+        : await editLayout(documents, edit.data);
+    if (!access.active()) return reject(401, "session_required");
+    if (result.kind === "rejected") {
+      const [status, code] = WORKTREE_REJECTIONS[result.reason];
+      return reject(status, code);
+    }
+    if (result.kind === "conflict") return send(409, result.snapshot);
+    return send(200, { snapshot: result.snapshot, obsolete: result.obsolete });
+  } catch {
+    if (!access.active()) return reject(401, "session_required");
+    return reject(503, "layout_unavailable");
+  } finally {
+    unwatch();
+  }
+}
+
+/** 重新运行已退出的程序：起新终端并让布局里显示旧终端的窗格改显示它，属于布局改动，用 layout-edit 证明。 */
+async function rerun(
+  request: WorkbenchRequest,
+  options: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<Response> {
+  if (!access.active()) return reject(401, "session_required");
+  const body = await request.json();
+  if (access.authorize("layout-edit", body)) return reject(403, "invalid_proof");
+  const reference = terminalReferenceSchema.safeParse(
+    typeof body === "object" && body && "reference" in body ? body.reference : undefined,
+  );
+  if (!reference.success) return reject(400, "invalid_request");
+  // 重新运行会起一个新程序，和新建终端一样要能接管（ADR-0008：权限等同接管）。
+  if (!access.mayControl()) return reject(403, "control_denied");
+  try {
+    const address = await options.reruns.rerun(reference.data);
+    if (!access.active()) return reject(401, "session_required");
+    return send(200, { address } satisfies TerminalRerunReceipt);
+  } catch (error) {
+    if (!access.active()) return reject(401, "session_required");
+    if (error instanceof TerminalUnavailable) return reject(404, "terminal_unavailable");
+    return reject(503, "core_unavailable");
+  }
+}
+
+async function control(
+  request: WorkbenchRequest,
+  { terminalControl }: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<Response> {
+  const { controlScopeId } = access;
+  if (!access.active()) return reject(401, "session_required");
+  if (!access.mayControl()) return reject(403, "control_denied");
+  const body = await request.json();
+  if (!access.active()) return reject(401, "session_required");
+  // 通过 Companion 的流绑定访问会话，直连桌面的流绑定本机窗口。
+  if (request.path === "/api/terminal/control") {
+    const parsed = takeControlSchema.safeParse(body);
+    if (!parsed.success) return reject(400, "invalid_request");
+    const result = await terminalControl.take(
+      controlScopeId,
+      parsed.data,
+      parsed.data.grid,
+      access.holder(),
+    );
+    if (result === "conflict") return reject(409, "control_changed");
+    if (result === "unavailable") return reject(503, "core_unavailable");
+    if (!access.active()) return reject(401, "session_required");
+    return send(200, result);
+  }
+  const input = terminalInputSchema.safeParse(body);
+  if (!input.success) return reject(400, "invalid_request");
+  const result = terminalControl.write(controlScopeId, input.data, input.data.command);
+  if (result === "conflict") return reject(409, "control_changed");
+  if (result === "unavailable") return reject(503, "core_unavailable");
+  return send(200, { accepted: true });
+}
+
+/** 单条终端流积压超过这个字节数就断开，客户端重连后从新快照开始。 */
+const MAX_TERMINAL_BACKLOG_BYTES = 6 * 1024 * 1024;
+
+/**
+ * 终端流（NDJSON）：等到 core 的第一条事件才定状态码，之后按消费方读取的节奏从 core 拉事件；
+ * 控制权变化随时插入。消费方取消、请求方断开、会话失效或窗口关闭（`access.watch`）时结束，
+ * 结束时消费方还有积压就以错误断开，否则正常结束。
+ */
+async function streamTerminal(
+  { coreSessions, terminalControl, environmentId }: WorkbenchOptions,
+  access: WorkbenchAccess,
+  reference: TerminalReference,
+  closed: AbortSignal | undefined,
+): Promise<Response> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const abort = () => controller.abort();
+  if (closed?.aborted) abort();
+  else closed?.addEventListener("abort", abort, { once: true });
+  const unwatch = access.watch(controller);
+  const checkSession = setInterval(() => {
+    if (!access.active()) abort();
+  }, 1000);
+  let unwatchControl: (() => void) | undefined;
+  let released = false;
+  function release() {
+    if (released) return;
+    released = true;
+    abort();
+    clearInterval(checkSession);
+    unwatchControl?.();
+    unwatchControl = undefined;
+    unwatch();
+    closed?.removeEventListener("abort", abort);
+  }
+
+  const events = observeTerminal(coreSessions, environmentId, reference, signal);
+  let first: Awaited<ReturnType<typeof events.next>>;
+  try {
+    first = await events.next();
+  } catch (error) {
+    const ended = signal.aborted || !access.active();
+    release();
+    if (ended) return reject(401, "session_required");
+    if (error instanceof TerminalUnavailable) return reject(404, "terminal_unavailable");
+    return reject(503, "core_unavailable");
+  }
+  if (first.done || signal.aborted || !access.active()) {
+    release();
+    void events.return(undefined).catch(() => undefined);
+    return reject(401, "session_required");
+  }
+
+  const encode = (event: (typeof first)["value"]) =>
+    ndjson(
+      event.kind === "data"
+        ? { kind: event.kind, data: Buffer.from(event.data).toString("base64") }
+        : event,
+    );
+  let open = true;
+  let sink!: ReadableStreamDefaultController<Uint8Array>;
+  function finish(failure?: Error) {
+    if (!open) return;
+    open = false;
+    // 原来的 Node 响应在积压未清（需要 drain）时直接断开，这里同样以错误结束。
+    const error =
+      failure ?? (backlog(sink) >= STREAM_HIGH_WATER_BYTES ? new Error("backlog") : undefined);
+    release();
+    // 生成器停在 yield 时不会再被拉取，主动收尾让它释放 core 订阅。
+    void events.return(undefined).catch(() => undefined);
+    if (error) sink.error(error);
+    else sink.close();
+  }
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        sink = controller;
+        controller.enqueue(encode(first.value));
+        try {
+          unwatchControl = terminalControl.watch(
+            reference,
+            access.controlScopeId,
+            (event) => {
+              if (!open) return;
+              if (backlog(controller) > MAX_TERMINAL_BACKLOG_BYTES)
+                finish(new Error("terminal stream backlog"));
+              else controller.enqueue(ndjson(event));
+            },
+            // 在场投影里这条流显示的身份：设备用它在环境里的显示名，桌面工作台是「这台电脑」。
+            access.holder(),
+          );
+        } catch (error) {
+          // 挂控制权投影失败：流建不起来，先放掉已建好的会话关注、定时器和 core 查看流再抛出。
+          open = false;
+          release();
+          void events.return(undefined).catch(() => undefined);
+          throw error;
+        }
+        signal.addEventListener("abort", () => finish(), { once: true });
+      },
+      async pull(controller) {
+        try {
+          const next = await events.next();
+          if (!open) return;
+          if (next.done || signal.aborted || !access.active()) return finish();
+          controller.enqueue(encode(next.value));
+        } catch {
+          finish();
+        }
+      },
+      cancel() {
+        open = false;
+        release();
+        void events.return(undefined).catch(() => undefined);
+      },
+    },
+    new ByteLengthQueuingStrategy({ highWaterMark: STREAM_HIGH_WATER_BYTES }),
+  );
+  return new Response(stream, { status: 200, headers: STREAM_HEADERS });
+}
+
+/**
+ * 记一次 Inbox 标记（已读、稍后提醒、静音、取消静音）。Companion 先核对设备证明再调用；
+ * 桌面工作台直连时由主进程调用，写同一份 `notifications.sqlite`。
+ */
+export function applyInboxMark(marks: InboxMarks, body: unknown): Response {
+  const parsed =
+    typeof body === "object" && body && "mark" in body
+      ? inboxMarkRequestSchema.safeParse(body.mark)
+      : undefined;
+  if (!parsed?.success) return reject(400, "invalid_request");
+  marks.mark(parsed.data.action, parsed.data.entry);
+  return send(200, { marked: true });
+}
+
+/** 单条 Inbox 流积压超过这个字节数就断开，客户端重连后从新快照开始。 */
+const MAX_INBOX_BACKLOG_BYTES = 1024 * 1024;
+
+/**
+ * Inbox 流（NDJSON）：先发当前快照，再按投影变化发增量。所有 core 都断开、换 core、
+ * 会话失效、窗口关闭或消费方积压时结束，客户端重新订阅后从新快照恢复。桌面工作台直连本机 core 时复用。
+ */
+export function streamInbox(
+  agents: {
+    current(): Pick<NonNullable<ReturnType<InboxSource["current"]>>, "inbox"> | undefined;
+    subscribe: InboxSource["subscribe"];
+  },
+  access: Pick<WorkbenchAccess, "active" | "watch">,
+  closed?: AbortSignal,
+): Response {
+  const first = agents.current();
+  if (!first) return reject(503, "core_unavailable");
+  const controller = new AbortController();
+  const { signal } = controller;
+  let open = true;
+  let release: (() => void) | undefined;
+  // 请求方中止读取（渲染进程放弃 fetch、客户端断开）：即使没触发 cancel 也结束这条流、放掉订阅。
+  const abort = () => controller.abort();
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(sink) {
+        let previous = first.inbox;
+        // 积压超限时 abort 会同步结束流；之后的写入一律丢弃，不往已结束的流里 enqueue。
+        function write(event: object) {
+          if (signal.aborted) return;
+          sink.enqueue(ndjson(event));
+          if (backlog(sink) > MAX_INBOX_BACKLOG_BYTES) controller.abort();
+        }
+        write({ kind: "snapshot", inbox: previous });
+        const unsubscribe = agents.subscribe(() => {
+          if (signal.aborted) return;
+          if (!access.active()) return controller.abort();
+          const projected = agents.current();
+          if (!projected) return controller.abort();
+          for (const event of diffInbox(previous, projected.inbox)) {
+            write(event);
+            if (signal.aborted) return;
+          }
+          previous = projected.inbox;
+        });
+        const unwatch = access.watch(controller);
+        closed?.addEventListener("abort", abort, { once: true });
+        if (closed?.aborted) abort();
+        release = () => {
+          unsubscribe();
+          unwatch();
+          closed?.removeEventListener("abort", abort);
+        };
+        function finish() {
+          if (!open) return;
+          open = false;
+          release?.();
+          // 积压未清（原来的 Node 响应需要 drain）时以错误断开，否则正常结束。
+          if (backlog(sink) >= STREAM_HIGH_WATER_BYTES)
+            sink.error(new Error("inbox stream backlog"));
+          else sink.close();
+        }
+        if (signal.aborted) finish();
+        else signal.addEventListener("abort", finish, { once: true });
+      },
+      cancel() {
+        if (!open) return;
+        open = false;
+        release?.();
+        controller.abort();
+      },
+    },
+    new ByteLengthQueuingStrategy({ highWaterMark: STREAM_HIGH_WATER_BYTES }),
+  );
+  return new Response(stream, { status: 200, headers: STREAM_HEADERS });
+}

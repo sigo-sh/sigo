@@ -81,6 +81,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     ).toEqual({
       require: "undefined",
       bridge: [
+        // 本机环境 id（preload 经 additionalArguments 拿到）：工作台按它打开 `/computers/<本机环境 id>`。
+        "environmentId",
         "titleBar",
         "onShortcut",
         "discover",
@@ -190,8 +192,10 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(sidebar).toBeHidden();
     const expand = page.getByRole("button", { name: "展开侧栏" });
     await expect(expand).toBeVisible();
-    const collapsedTabs = await box(page.getByRole("region", { name: "标签栏" }));
-    expect(collapsedTabs).toMatchObject({ x: 0, width: viewport.width });
+    // 收起后网格列宽在下一帧布局后才生效（基线上同样偶发量到 264px），按框位置轮询。
+    await expect
+      .poll(() => box(page.getByRole("region", { name: "标签栏" })))
+      .toMatchObject({ x: 0, width: viewport.width });
     expect(
       await expand.evaluate((element) => {
         const box = element.getBoundingClientRect();
@@ -217,8 +221,15 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
       "已连上本机 herdr-core",
     );
+    // 从终端页进的设置，「返回工作台」回到这个终端页（SIGO-125）；再经「全部终端」回到工作台。
     await page.getByRole("link", { name: "返回工作台" }).click();
+    await expect(
+      page.locator(".terminal-view").getByRole("heading", { name: "desktop-probe" }),
+    ).toBeVisible();
+    expect(new URL(page.url()).pathname).toMatch(/\/terminals\/[^/]+\/[^/]+$/);
+    await page.getByRole("link", { name: "全部终端" }).click();
     await expect(terminal()).toBeVisible();
+    await expect(page.locator(".terminal-view")).toHaveCount(0);
 
     expect(
       await page.evaluate(async () => {
@@ -541,7 +552,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     page = await app.firstWindow({ timeout: 10_000 });
     await expect(page.getByRole("tab", { name: "Second tab" })).toBeVisible();
     // 设置页「通用」里能改本机 core（工作台不再放 core 卡片）。
-    await page.goto(new URL("/?view=general", page.url()).href);
+    await page.goto(new URL("/settings/general", page.url()).href);
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
       "已连上本机 herdr-core",
     );

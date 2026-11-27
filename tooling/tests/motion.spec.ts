@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { Miniflare } from "miniflare";
 
+import { webAssetConfig } from "./web-assets-config.ts";
+
 // 动效基建（ADR-0010）：只托管 Web 静态构建，不带服务参数打开即「打开 Sigo」页，不需要账号服务。
 // 全局配置按「减少动态效果」跑；这里另验默认偏好下特性包照常懒加载。
 
@@ -16,6 +18,8 @@ test.beforeAll(async () => {
     assets: {
       directory: fileURLToPath(new URL("../../apps/web/dist", import.meta.url)),
       binding: "ASSETS",
+      // 与官方站点同一份配置（读 apps/web/wrangler.jsonc）：path 路由对应不到文件时回退 SPA 壳。
+      assetConfig: webAssetConfig(),
     },
     host: "127.0.0.1",
   });

@@ -2,7 +2,7 @@ import type { LayoutDocument, LayoutEdit } from "@sigo/layout/contract";
 import { createTerminal, type CoreDocuments, type TerminalLauncher } from "@sigo/layout/server";
 import { expect, test } from "vitest";
 
-import { coreTerminalLauncher } from "../src/http.ts";
+import { coreTerminalLauncher } from "../src/workbench.ts";
 import { memoryDocuments } from "./memory-documents.ts";
 
 // 新建终端写布局（ADR-0008，SIGO-97 review A1/A3）：core run 已经开出终端后，写布局遇到版本冲突按最新文档

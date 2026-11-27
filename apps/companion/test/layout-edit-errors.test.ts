@@ -1,18 +1,11 @@
-import { once } from "node:events";
-import { createServer, type Server } from "node:http";
-
 import { CoreSessions } from "@sigo/environment/server";
 import { TerminalControl } from "@sigo/terminals/server";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 
-import { handleWorkbenchApi, TerminalReruns } from "../src/http.ts";
+import { handleWorkbenchApi, TerminalReruns } from "../src/workbench.ts";
 
 // 布局写入的错误码（SIGO-97 review A6）：不认得的 intent 种类（SIGO-111 删掉的 create-space / create-tab）
 // 回 400 unsupported_intent，和形状不对的 400 invalid_request 区分开；两者都在碰 core 之前拒绝。
-
-let http: Server | undefined;
-
-afterEach(() => http?.close());
 
 async function edit(intent: unknown) {
   const coreSessions = new CoreSessions(() => {
@@ -24,26 +17,22 @@ async function edit(intent: unknown) {
     terminalControl: new TerminalControl(coreSessions, "env-1"),
     reruns: new TerminalReruns(coreSessions, "env-1"),
   };
-  http = createServer((request, response) => {
-    void handleWorkbenchApi(request, response, options, {
+  const response = await handleWorkbenchApi(
+    {
+      method: "POST",
+      path: "/api/layout/edit",
+      json: async () => ({ coreId: "core-1", version: 1, intent }),
+    },
+    options,
+    {
       controlScopeId: "scope",
       mayControl: () => true,
       holder: () => ({ kind: "computer" }),
       active: () => true,
       authorize: () => undefined,
       watch: () => () => {},
-    });
-  });
-  http.listen(0, "127.0.0.1");
-  await once(http, "listening");
-  const address = http.address();
-  if (!address || typeof address !== "object") throw new Error("no port");
-  const response = await fetch(`http://127.0.0.1:${address.port}/api/layout/edit`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ coreId: "core-1", version: 1, intent }),
-  });
-  http.close();
+    },
+  );
   return { status: response.status, body: await response.json() };
 }
 

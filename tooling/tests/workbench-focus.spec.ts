@@ -284,7 +284,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     await page.keyboard.press(`${mod}+k`);
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("focus-left");
     await palette.getByRole("option", { name: /focus-left/ }).click();
-    await expect(page).toHaveURL(/terminal=/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/terminals\/[^/]+\/[^/?]+(\?|$)/, { timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "focus-left" })).toBeVisible({
       timeout: 20_000,
     });

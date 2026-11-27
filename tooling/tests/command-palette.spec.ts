@@ -163,7 +163,7 @@ test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, 
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
-    expect(page.url()).toContain("terminal=");
+    expect(new URL(page.url()).pathname).toMatch(/\/terminals\/[^/]+\/[^/]+$/);
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-palette-terminal.png"),
     });

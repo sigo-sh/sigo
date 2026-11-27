@@ -137,6 +137,17 @@ function makeRepository(core: ReturnType<typeof isolatedCore>, root: string, nam
   return repo;
 }
 
+/** 桌面根路径打开本机自己的环境工作台 `/computers/<本机环境 id>`；返回这个路径。 */
+async function localWorkbench(window: Page) {
+  await expect(window).toHaveURL(/\/computers\/[0-9a-f-]{36}(\?|$)/, { timeout: 20_000 });
+  return new URL(window.url()).pathname;
+}
+
+/** 主区换到了账号下另一台电脑：同一种地址结构，环境 id 不是本机。 */
+function isOtherComputer(url: URL, localPath: string) {
+  return /^\/computers\/[0-9a-f-]{36}$/.test(url.pathname) && url.pathname !== localPath;
+}
+
 const spaceRow = (scope: Locator, name: string) =>
   scope.locator('[data-slot="space-row"]').filter({ hasText: name });
 
@@ -652,6 +663,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await signInDesktop(app, window, service, github);
     await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
     await window.goto(new URL("/", window.url()).href);
+    const localPath = await localWorkbench(window);
     await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(2, {
       timeout: 30_000,
     });
@@ -716,9 +728,40 @@ test.describe("桌面汇总账号下的电脑", () => {
       timeout: 20_000,
     });
 
+    // SIGO-118 A2：跨电脑跳转只换主区，侧栏不重新挂载。先收起 Spaces 段，按 ⌘J 跳到另一台电脑上等你处理的终端：
+    // 焦点留在侧栏那一行，Spaces 段仍收起；再收起 Inbox 段、后退回本机，Inbox 段仍收起。
+    await spaces.getByRole("button", { name: /^Spaces/ }).click();
+    await expect(spaces).toHaveAttribute("data-state", "closed");
+    const remoteTerminal = (url: URL) =>
+      /^\/computers\/[0-9a-f-]{36}\/terminals\//.test(url.pathname) &&
+      !url.pathname.startsWith(`${localPath}/`);
+    // ⌘J 按 Inbox 顺序走，本机的 alpha-agent 可能排在前面：最多按两次。
+    for (let presses = 0; presses < 2 && !remoteTerminal(new URL(window.url())); presses += 1) {
+      await nativeKey(app, "J", ["meta"]);
+      await expect(window).toHaveURL(/\/terminals\//, { timeout: 20_000 });
+    }
+    await expect(window).toHaveURL(remoteTerminal, { timeout: 20_000 });
+    await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 30_000 });
+    const focused = window.locator(":focus");
+    await expect(focused).toHaveAttribute("data-slot", "inbox-row");
+    await expect(focused).toContainText("beta-agent");
+    await expect(spaces).toHaveAttribute("data-state", "closed");
+    await inbox.getByRole("button", { name: /^Inbox/ }).click();
+    await expect(inbox).toHaveAttribute("data-state", "closed");
+    await window.goBack();
+    await expect(window).toHaveURL((url) => !remoteTerminal(url), { timeout: 20_000 });
+    await expect(inbox).toHaveAttribute("data-state", "closed");
+    await inbox.getByRole("button", { name: /^Inbox/ }).click();
+    await spaces.getByRole("button", { name: /^Spaces/ }).click();
+    await expect(spaces).toHaveAttribute("data-state", "open");
+    await window.goto(new URL(localPath, window.url()).href);
+    await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(2, {
+      timeout: 30_000,
+    });
+
     // 打开远端的 Space：主区换到那台电脑（经主进程和中继查看），窗格里是 beta-agent 的终端。
     await spaceRow(group(spaces, 1), "beta").click();
-    await expect(window).toHaveURL(/computer=/, { timeout: 20_000 });
+    await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
     const pane = window.locator('[data-slot="pane-frame"]').first();
     await expect(pane).toContainText("beta-agent", { timeout: 30_000 });
     await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true");
@@ -802,6 +845,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(spaceRow(spaces, "alpha")).toBeVisible({ timeout: 20_000 });
     await signInDesktop(app, window, service, github);
     await window.goto(new URL("/", window.url()).href);
+    const localPath = await localWorkbench(window);
     await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(2, {
       timeout: 30_000,
     });
@@ -851,7 +895,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await spaceDialog.getByLabel("名称").fill("gamma");
     await spaceDialog.getByRole("button", { name: "新建" }).click();
     await expect(spaceDialog).toHaveCount(0, { timeout: 30_000 });
-    await expect(window).toHaveURL(/computer=/, { timeout: 20_000 });
+    await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
     await expect(spaceRow(group(spaces, 1), "gamma")).toHaveAttribute("aria-pressed", "true", {
       timeout: 30_000,
     });
@@ -868,7 +912,7 @@ test.describe("桌面汇总账号下的电脑", () => {
 
     // 回到本机的 alpha，⌘T 新建终端，落点选 vps-tokyo / beta / beta-feat：终端开在那台 core 的工作树里，主区跟过去。
     await spaceRow(group(spaces, 0), "alpha").click();
-    await expect(window).not.toHaveURL(/computer=/, { timeout: 20_000 });
+    await expect(window).toHaveURL((url) => url.pathname === localPath, { timeout: 20_000 });
     await expect(window.locator('[data-slot="pane-frame"]').first()).toContainText("alpha-agent", {
       timeout: 30_000,
     });
@@ -889,7 +933,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await window.screenshot({ path: join(evidence, "remote-new-terminal-dialog.png") });
     await dialog.getByRole("button", { name: /创建/ }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
-    await expect(window).toHaveURL(/computer=/, { timeout: 20_000 });
+    await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
     const task = (await readCoreLayout(remote.core.socket)).value.spaces
       .find(({ id }) => id === "sp-beta")
       ?.tabs.find(({ name }) => name === "remote-task")?.root.children[0]?.content?.terminal;
