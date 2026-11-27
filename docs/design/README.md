@@ -11,69 +11,128 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 - [设计准则](./principles.md)：只写原则。
 - [设计决策目录](./decisions/README.md)：每条已定决策一个文件（连接与账号、信息结构、回复与接管、视觉、窗格卡片、对话视图），含背景、决定、理由、被替代的旧决定、对应检查规则。
 - [基础规范](./Foundations.dc.html)：颜色、字阶、圆角、层级、间距，对应 `packages/design-tokens`。
-- [画板索引](#画板索引)：共享组件与各端画板。
-- [实现与画板的偏差](#实现与画板的偏差)。
+- [画板索引](#画板索引)：每张画板的每组状态在各平台落到哪个组件、实现到哪一步。
+- [共享组件与画板约定](#共享组件与画板约定)：token 样式表、共享组件和各批画板的结构约定。
+- [实现与画板的偏差](#实现与画板的偏差)：每条带票号。
 
-## 实现与画板的偏差
-
-- 手机设置页（IOSSettings，SIGO-93，iOS 与 Android 共用一页，Android 用 M3 top app bar 带返回）：
-  - 账号行：会话里没有登录方式，副标题写邮箱和「官方服务器 / 自定义服务器 host」，不写「GitHub 登录」。
-  - 电脑行：连接方式只写「中继 · 端到端加密」，没有「局域网直连」，分组注释也去掉「同一网络时自动直连」一句（直连等线 A 阶段 6）。终端数取这台电脑 Inbox 投影里的终端数。
-  - 「等你处理」不是开关：锁屏是否显示问题摘要交给系统（ADR-0007），这一行显示系统当前的授权与预览设置，点开进入系统设置里 Sigo 的通知页。
-  - 「按键栏」只显示当前按键数，不可点（自定义页没有画板）；「听写」行不做，交给系统键盘。
-  - 行首图标底色用中性 `fill2` 加前景色图标，不用画板的橙 / 绿 / 紫 / 红 / 蓝块（没有对应语义 token，蓝也只表示「进行中」）；开关用组件库 Toggle（开态 primary 色）。
-  - Inbox 右上角只有齿轮，没有「新建终端」（不在本路线，见 new-capabilities-roadmap）；Android 顶栏用齿轮，不用画板的头像圆圈（设计决策 [0019](./decisions/0019-icons-inline-svg-no-emoji.md)「设置用标准齿轮」）。
-- iPad 双栏（IPadSplit，SIGO-95）：
-  - 按窗口宽度切换，断点 960pt（侧栏最小 320 + 80 列 × 8pt 单元格），窄于断点退回 Inbox / Spaces 底部标签；依据写在 SIGO-95 票评论。
-  - 侧栏底色用 `background`，不用 `sidebar` token：Inbox 行为左滑动作铺了不透明的 `background` 底。选中行是整行 `accent-dim` 淡底，没有画板的左右 8pt 内缩和 14pt 圆角。
-  - 「跳转到终端或 Space」：手机的 Spaces 就是「我的电脑」，所以 Space 命中的是电脑；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端。
-  - Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页（账号、电脑、点开后的终端列表），不是画板的 Space · worktree 列表（手机没有 Space 投影）。Spaces 段可收起，Inbox 段不单独收起，Spaces 收起后 Inbox 占满。
-  - 右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签（手机拿不到 Space 和窗格投影）。别处输入提示、回复框沿用手机终端页。
-  - 没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键（按键即接管），硬件键盘（含 ctrl / alt）和点按终端弹出的软键盘都编码成终端字节，经接管通道发出。⌘ 快捷键（⌘J、⌘K 等）要自写原生模块，未做。
-  - 宽屏快速回复铺在右栏，卡片限宽 640pt 居中，底部用「关闭快速回复」按钮代替点空白处关闭。
-- 桌面外观 · 终端（DeskAppearance，SIGO-94）：
-  - 字号用滑块（画板同为滑块），范围 10–20px（画板上限 18），默认 13px。本机未持有输入时只缩放本地画面，不改电脑上的 PTY 尺寸；本机持有输入时按新字宽重算行列并发尺寸。
-  - 字体是否安装靠量字宽判断（该字体加三种通用回退分别量，和纯回退比），不用 `document.fonts.check`：它对没有 `@font-face` 的本机字体名总是返回 true。没装的选项置灰，写「未安装」。
-  - 纸张配色的底沿用三端已有的终端浅色底 #FCFCFD（画板卡片 #FBFBFC），所以「跟随主题」和 `terminal-*` token 同值；配色卡预览的字号用 `caption` 字阶（画板 10px，Web 壳不写 px 值）。
-  - 默认配色是「跟随主题」（画板示例选中的是 Sigo），保持此前终端随主题变化的行为。
-  - 本机持有输入时改配色不重建终端（重建会丢输入权），输入权转到别处或重新打开时换色；字体、字号即时生效。
-  - 外观设置页桌面和 Web 都有：桌面从侧栏底栏齿轮进入，有「通用」「外观」「账号与设备」；Web 复用同一设置壳，只显示「外观」和「账号与设备」（core 选择只属于桌面），⌘, 由浏览器保留，Web 只靠齿轮入口。
-  - 布局窗格的「Font size」下拉可单独设字号（10–20），默认「跟随外观」，用外观里的终端字号。
-- 连不上本机 core（DeskStateCoreLost，SIGO-108）：
-  - 横幅压在窗格区顶部，下面的标签栏和窗格调暗去色（45%）、不接受指针；侧栏和底栏不调暗，保留账号与设置入口（画板侧栏 50% 并写「重连中」）。
-  - 倒计时单独一行：「已重试 N 次，下次 N 秒后」，第一次重试前写「N 秒后重连」，正在重读时写「正在重连…」；指数退避 1 → 2 → 4 → 8 → 16 → 30 秒封顶。
-  - 来源是本机扫描且 socket 文件已不在（core 正常停止）时，写「本机没有找到 herdr-core」和启动命令，不写 socket 路径。
-  - 「查看连接日志」打开应用内对话框，列出这次启动以来连上、连不上和改选 core 的记录（只在内存里，不落盘）。
-- 首次启动（DeskCoreMissing，SIGO-108）：
-  - 只在第一次打开时出现，走完后（「暂不登录」或登录后「进入工作台」）不再出现；之后改 core 去设置页「通用」。
-  - 没找到 core 时第 1 步写「还没找到本机 herdr-core」和「重新查找」，可以先进工作台。
-  - 登录按钮沿用设置页的横排样式，不是画板的整宽竖排；页脚「服务器 · 官方」只在登录后显示，没有「更改」（桌面的账号服务由 `SIGO_SERVICE_ORIGIN` 决定，界面不能切换）。
-- 窗格异常态（DeskStatePanes，SIGO-110）：
-  - 画板已改成窗格卡片（DeskShell → PaneCard，2026-11-27）。提示条、退出条、失联条都用中性 `seg-bg` 底，不再用靛蓝、红、琥珀淡底：靛蓝只留给交互控件，琥珀只表示等你处理，出错只在状态图标和终端输出里用 `destructive`。按对方尺寸时，本机两侧用 `hover` 斜纹留边。画板 `platform=web` 显示失联卡片，`platform=desktop` 时这张卡片照常在线、侧栏没有失联电脑。
-  - 隐式接管已按 SIGO-116 落地：没有接管按钮、只读标签、⌘⇧T、「接回来」和「接管前确认」。标题栏在别的设备刚输入过的 10 秒内用次要色写「<设备名> 刚输入过」；提示条只在本窗格持有输入时被别的设备输入后出现，第二行固定写「画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。」（不判断对方是不是手机）；有没送达的可见短输入时，前面加「你最后按的 y 没有送达。」。本机再输入或提示停留 10 秒后收起。
-  - 手机顶部只在别的设备刚输入过的 10 秒内显示「<设备名> 刚输入过 · 按对方尺寸」，不常驻；被别的设备输入后的提示条同样 10 秒或本机再发送后收起，草稿始终留在输入框。
-  - 进程已退出：标题栏状态图标换成红色叉，不显示控制提示；底部写「进程已退出 · 代码 N · N 分钟前」（被信号结束时不写代码），给「重新运行」和「关闭窗格」。重新运行沿用原命令、目录、名字和标签起新终端，布局里显示旧终端的窗格改显示新终端。看着进程退出时保留最后一帧；打开时就已退出的终端没有画面可留，只显示一行说明和退出条。
-  - 电脑失联只在 Web 出现（桌面只连本机 core，断开走 DeskStateCoreLost 横幅）：画面调暗去色（40%）、不接受指针，底部写「<电脑名> 失联 N 分钟 · 这是失联前的画面，agent 照常在跑」和「重试」；单个终端页同样适用。
+画板索引和偏差两节由 [`manifest.json`](./manifest.json) 生成：改映射、实现状态或偏差时只改 manifest，再运行 `pnpm design:generate`；`pnpm design:check`（进 `pnpm check`）校验每张画板每组状态都有记录、落点组件导出真实存在、偏差带 SIGO 票号、生成内容与 manifest 一致。manifest 的 schema 与检查项在 [`tooling/design`](../../tooling/design/src/manifest.ts)。
 
 ## 画板索引
 
+<!-- design:boards:start -->
+<!-- 生成产物，勿手改：改 docs/design/manifest.json 后运行 pnpm design:generate -->
+
+状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
+
+覆盖率：39 张画板、66 条记录，已实现 35、部分 15、未开始 16。
+
 ### 基础规范
 
-| 文件                                         | 画板                                         |
-| -------------------------------------------- | -------------------------------------------- |
-| [Foundations.dc.html](./Foundations.dc.html) | 基础规范：颜色、字阶、圆角、层级、间距、规则 |
+| 画板                              | 状态 | 平台    | 落点                                                      | 实现   |
+| --------------------------------- | ---- | ------- | --------------------------------------------------------- | ------ |
+| [基础规范](./Foundations.dc.html) | —    | Desktop | [COLOR_TOKENS](../../packages/design-tokens/src/index.ts) | 部分   |
+|                                   | —    | Web     | [COLOR_TOKENS](../../packages/design-tokens/src/index.ts) | 部分   |
+|                                   | —    | iOS     | [COLOR_TOKENS](../../packages/design-tokens/src/index.ts) | 已实现 |
+|                                   | —    | Android | [COLOR_TOKENS](../../packages/design-tokens/src/index.ts) | 已实现 |
 
 ### 共享组件
 
+| 画板                                                         | 状态                                                                                                | 平台    | 落点                                                     | 实现   |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------- | ------ |
+| [组件 · ChatThread 桌面对话](./ChatThread.dc.html)           | requestMode=keys / options                                                                          | Desktop | —                                                        | 未开始 |
+|                                                              | requestMode=keys / options                                                                          | Web     | —                                                        | 未开始 |
+| [组件 · DeskShell 桌面外壳](./DeskShell.dc.html)             | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop         | Desktop | [Workspace](../../apps/web/src/workspace-layout.tsx)     | 部分   |
+|                                                              | claudeView=chat，platform=desktop                                                                   | Desktop | —                                                        | 未开始 |
+|                                                              | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web             | Web     | [Workspace](../../apps/web/src/workspace-layout.tsx)     | 部分   |
+|                                                              | claudeView=chat，platform=web                                                                       | Web     | —                                                        | 未开始 |
+| [组件 · PaneCard 窗格卡片](./PaneCard.dc.html)               | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Desktop | [PaneFrame](../../apps/web/src/ui/pane-frame.tsx)        | 部分   |
+|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Desktop | —                                                        | 未开始 |
+|                                                              | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Web     | [PaneFrame](../../apps/web/src/ui/pane-frame.tsx)        | 部分   |
+|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Web     | —                                                        | 未开始 |
+| [组件 · RequestCard 请求卡片](./RequestCard.dc.html)         | platform=desk，requestMode=keys / options                                                           | Desktop | —                                                        | 未开始 |
+|                                                              | platform=ios，requestMode=keys / options                                                            | iOS     | —                                                        | 未开始 |
+| [组件 · DeskSettingsNav 设置导航](./DeskSettingsNav.dc.html) | section=general / appearance / devices，platform=desktop                                            | Desktop | [SettingsShell](../../apps/web/src/desktop-settings.tsx) | 已实现 |
+|                                                              | section=appearance / devices，platform=web                                                          | Web     | [SettingsShell](../../apps/web/src/desktop-settings.tsx) | 已实现 |
+
+### Desktop / Web
+
+| 画板                                                        | 状态                                                                      | 平台    | 落点                                                                 | 实现            |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------- | --------------- |
+| [Desktop · 工作台 · 卡片（深色）](./MainCards.dc.html)      | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options | Desktop | [Workspace](../../apps/web/src/workspace-layout.tsx)                 | 部分            |
+|                                                             | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options | Web     | [Workspace](../../apps/web/src/workspace-layout.tsx)                 | 部分            |
+|                                                             | claudeView=chat                                                           | Desktop | —                                                                    | 未开始          |
+|                                                             | claudeView=chat                                                           | Web     | —                                                                    | 未开始          |
+| [Desktop · 工作台 · 卡片（浅色）](./MainCardsLight.dc.html) | —                                                                         | Desktop | [Workspace](../../apps/web/src/workspace-layout.tsx)                 | 部分            |
+|                                                             | —                                                                         | Web     | [Workspace](../../apps/web/src/workspace-layout.tsx)                 | 部分            |
+| [Desktop · 工作台 · 对话视图](./MainChat.dc.html)           | requestMode=keys / options                                                | Desktop | —                                                                    | 未开始          |
+|                                                             | requestMode=keys / options                                                | Web     | —                                                                    | 未开始          |
+| [Web · 登录](./WebPair.dc.html)                             | —                                                                         | Web     | [AccountApp](../../apps/web/src/account-pages.tsx)                   | 已实现          |
+| [Web · 我的电脑](./WebEnvironments.dc.html)                 | —                                                                         | Web     | [EnvironmentsPage](../../apps/web/src/environments-page.tsx)         | 已实现          |
+| [Desktop · 首次启动](./DeskCoreMissing.dc.html)             | —                                                                         | Desktop | [DesktopWelcome](../../apps/web/src/desktop-welcome.tsx)             | 已实现 · 偏差 3 |
+| [Desktop · 添加手机](./DeskAddPhone.dc.html)                | state=waiting / connected                                                 | Desktop | [AddPhoneDialog](../../apps/web/src/desktop-add-phone.tsx)           | 已实现          |
+| [Desktop · 账号与设备](./DeskDevices.dc.html)               | platform=desktop，requireApproval=true                                    | Desktop | [DesktopDevices](../../apps/web/src/desktop-devices.tsx)             | 已实现          |
+|                                                             | platform=desktop，requireApproval=false                                   | Desktop | [DesktopDevices](../../apps/web/src/desktop-devices.tsx)             | 已实现          |
+|                                                             | platform=web，requireApproval=true                                        | Web     | [DesktopDevices](../../apps/web/src/desktop-devices.tsx)             | 已实现          |
+|                                                             | platform=web，requireApproval=false                                       | Web     | [DesktopDevices](../../apps/web/src/desktop-devices.tsx)             | 已实现          |
+| [Desktop · ⌘K 命令面板](./DeskPalette.dc.html)              | —                                                                         | Desktop | [CommandPalette](../../apps/web/src/command-palette.tsx)             | 已实现          |
+|                                                             | —                                                                         | Web     | [CommandPalette](../../apps/web/src/command-palette.tsx)             | 已实现          |
+| [Desktop · 新建终端](./DeskNewTerminal.dc.html)             | —                                                                         | Desktop | [NewTerminalDialog](../../apps/web/src/new-terminal.tsx)             | 已实现          |
+|                                                             | —                                                                         | Web     | [NewTerminalDialog](../../apps/web/src/new-terminal.tsx)             | 已实现          |
+| [Desktop · 外观设置](./DeskAppearance.dc.html)              | platform=desktop                                                          | Desktop | [DesktopAppearance](../../apps/web/src/desktop-appearance.tsx)       | 已实现 · 偏差 7 |
+|                                                             | platform=web                                                              | Web     | [DesktopAppearance](../../apps/web/src/desktop-appearance.tsx)       | 已实现 · 偏差 7 |
+| [Desktop · 窗格异常](./DeskStatePanes.dc.html)              | platform=desktop                                                          | Desktop | [PaneExitBar](../../apps/web/src/pane-chrome.tsx)                    | 部分 · 偏差 4   |
+|                                                             | platform=web                                                              | Web     | [PaneLostBar](../../apps/web/src/pane-chrome.tsx)                    | 部分 · 偏差 5   |
+|                                                             | —                                                                         | iOS     | [TerminalOtherInput](../../apps/mobile/src/terminal-other-input.tsx) | 部分 · 偏差 1   |
+| [Desktop · 连不上 core](./DeskStateCoreLost.dc.html)        | —                                                                         | Desktop | [DesktopCoreLost](../../apps/web/src/desktop-core-lost.tsx)          | 已实现 · 偏差 4 |
+
+### iOS
+
+| 画板                                                | 状态                       | 平台    | 落点                                                                           | 实现            |
+| --------------------------------------------------- | -------------------------- | ------- | ------------------------------------------------------------------------------ | --------------- |
+| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false       | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)                    | 已实现          |
+| [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                          | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)                      | 已实现          |
+| [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                          | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)                  | 已实现          |
+| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control     | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)                | 已实现          |
+| [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options | iOS     | —                                                                              | 未开始          |
+| [iOS · 窗格地图](./IOSPaneMap.dc.html)              | —                          | iOS     | —                                                                              | 未开始          |
+| [iOS · 长文本编辑](./IOSCompose.dc.html)            | —                          | iOS     | —                                                                              | 未开始          |
+| [iOS · Spaces](./IOSSpaces.dc.html)                 | —                          | iOS     | [ComputerScreen](../../apps/mobile/src/account/computer-screen.tsx)            | 部分            |
+| [iOS · 跳转搜索](./IOSSearch.dc.html)               | —                          | iOS     | —                                                                              | 未开始          |
+|                                                     | —                          | iPad    | [SidebarSearchResults](../../apps/mobile/src/split/sidebar-search-results.tsx) | 部分            |
+| [iOS · 设置](./IOSSettings.dc.html)                 | —                          | iOS     | [SettingsScreen](../../apps/mobile/src/settings/settings-screen.tsx)           | 已实现 · 偏差 6 |
+|                                                     | —                          | Android | [SettingsScreen](../../apps/mobile/src/settings/settings-screen.tsx)           | 已实现 · 偏差 6 |
+| [iOS · 扫码登录](./IOSPair.dc.html)                 | —                          | iOS     | [PairScreen](../../apps/mobile/src/account/pair-screen.tsx)                    | 已实现          |
+
+### iOS 状态
+
+| 画板                                                 | 状态 | 平台 | 落点                                                                             | 实现   |
+| ---------------------------------------------------- | ---- | ---- | -------------------------------------------------------------------------------- | ------ |
+| [状态 · 欢迎与登录](./IOSStateEmpty.dc.html)         | —    | iOS  | [WelcomeScreen](../../apps/mobile/src/account/account-screens.tsx)               | 已实现 |
+| [状态 · 还没有电脑](./IOSStateNoMachine.dc.html)     | —    | iOS  | [ComputersScreen](../../apps/mobile/src/account/account-screens.tsx)             | 已实现 |
+| [状态 · 等待批准](./IOSStateApproval.dc.html)        | —    | iOS  | [WaitingForApproval](../../apps/mobile/src/account/approval-views.tsx)           | 已实现 |
+| [状态 · 断线重连](./IOSStateReconnect.dc.html)       | —    | iOS  | [TerminalConnectionBanner](../../apps/mobile/src/terminal-connection-banner.tsx) | 已实现 |
+| [状态 · 控制权被接走](./IOSStateLostControl.dc.html) | —    | iOS  | [TerminalOtherInput](../../apps/mobile/src/terminal-other-input.tsx)             | 已实现 |
+| [状态 · 过期提醒](./IOSStateStale.dc.html)           | —    | iOS  | [StaleRequestPanel](../../apps/mobile/src/inbox/stale-request.tsx)               | 已实现 |
+| [状态 · 机器离线](./IOSStateOffline.dc.html)         | —    | iOS  | [ComputerUnreachable](../../apps/mobile/src/inbox/computer-unreachable.tsx)      | 已实现 |
+
+### iPad / Android
+
+| 画板                                      | 状态 | 平台    | 落点                                                        | 实现            |
+| ----------------------------------------- | ---- | ------- | ----------------------------------------------------------- | --------------- |
+| [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)   | 已实现 · 偏差 7 |
+| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx) | 已实现          |
+
+<!-- design:boards:end -->
+
+## 共享组件与画板约定
+
 颜色只写在两个 token 样式表里：[sigo-desk.css](./sigo-desk.css)（`.sd-dark` / `.sd-light`，取 web 档）和 [sigo-ios.css](./sigo-ios.css)（`.si-dark` / `.si-light`，取 ios 档）。两份都是 `pnpm tokens:generate` 从 `packages/design-tokens` 生成的产物，勿手改；改值改 token 源，`pnpm tokens:check` 拦手改和漂移。变量名与代码 `theme.css` 相同（`status-attention`、`muted-foreground`、`text-3`、`tile-1`…`tile-4`，阴影是 `elevation-lift`、`elevation-rest`、`elevation-modal`），画板不再用 `fg2`、`attention`、`pane-rest` 这类旧名。画布里它们是上传的资源，画板在 `<head>` 里通过 `/_blob/…` 引用。新画板或改过的画板不再在自己的 `<style>` 里写色值，能用组件就 `<dc-import>` 组件。重新生成后要重新上传资源，并替换各画板里的 `/_blob/` 地址。当前画板里的地址仍是 SIGO-130 改名前上传的版本（sigo-desk.css `/_blob/67a43d7d78c469019abfea3f9bca658b`，sigo-ios.css `/_blob/9c572844876f0e14147f4ec74a7c6960`），要在画布里重新上传生成后的两份文件并替换地址，改名后的画板才能正确渲染。
 
-| 文件                                                 | 组件                                                                                                         |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [DeskShell.dc.html](./DeskShell.dc.html)             | 桌面外壳：侧栏（Inbox / Spaces）、标签栏、底栏和窗格网格；窗格从数据生成，焦点和视图切换的状态都在这里       |
-| [PaneCard.dc.html](./PaneCard.dc.html)               | 窗格卡片：表面、阴影、琥珀描边、头部、`终端 \| 对话` 切换；终端内容用 `[文字, 色调]` 片段描述                |
-| [ChatThread.dc.html](./ChatThread.dc.html)           | 桌面对话视图主体：消息、工具调用行、请求卡片、输入框                                                         |
-| [RequestCard.dc.html](./RequestCard.dc.html)         | 请求卡片，`platform=desk` 或 `ios`；按键模式和选项模式                                                       |
-| [DeskSettingsNav.dc.html](./DeskSettingsNav.dc.html) | 设置页左侧导航，`section`（general / appearance / devices）选中当前页，`platform=web` 隐藏「通用」和窗口按钮 |
+- [DeskShell](./DeskShell.dc.html)（桌面外壳）：侧栏（Inbox / Spaces）、标签栏、底栏和窗格网格；窗格从数据生成，焦点和视图切换的状态都在这里
+- [PaneCard](./PaneCard.dc.html)（窗格卡片）：表面、阴影、琥珀描边、头部、`终端 | 对话` 切换；终端内容用 `[文字, 色调]` 片段描述
+- [ChatThread](./ChatThread.dc.html)（桌面对话视图主体）：消息、工具调用行、请求卡片、输入框
+- [RequestCard](./RequestCard.dc.html)（请求卡片）：`platform=desk` 或 `ios`；按键模式和选项模式
+- [DeskSettingsNav](./DeskSettingsNav.dc.html)（设置页左侧导航）：`section`（general / appearance / devices）选中当前页，`platform=web` 隐藏「通用」和窗口按钮
 
 PaneCard 的异常态属性，默认都关：`note`（标题栏右侧次要色，如「iPhone 刚输入过」）、`ptySize`（PTY 列×行）、`notice`（被别的设备输入后的提示条，`{ title, missed, body }`，`missed` 是没送达的按键）、`fitCols`（按对方列数排版，两侧留边）、`exit`（进程已退出条，带「重新运行」「关闭窗格」）、`offline`（电脑失联条带「重试」，主体调暗去色、不接受指针）；`status` 新增 `exited`（红叉）。DeskShell 新增 `panes`（窗格数据，字段同 PaneCard，另有 `id`、`span`；不传就是工作台的三张卡片）、`platform`（`web` 不画窗口按钮）、`viewer`（标签栏右侧「正在查看」胶囊，空串隐藏）、`offlineMachine` 和 `offlineFor`（侧栏里失联的电脑和失联时长，底栏计数跟着变）。
 
@@ -92,58 +151,65 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - WebEnvironments：顶栏去掉分隔线，直接落在 `ground` 上；电脑列表放在一张分组卡片里，每台电脑一行，行间 `hair` 分隔。选一张分组卡片而不是每台一张：几台电脑是同一类对象、列对齐（状态、等你处理、打开），和设置页的分组卡片规则一致，每台一张会让离线和等待批准的行看起来和在线电脑同样重。「N 个等你处理」胶囊用 `status-attention-dim`。
 - 没有抽 CenterCard 组件：`<dc-import>` 没有插槽，居中卡片的内容传不进去，三张画板共有的只是卡片外框的一行样式。
 
-### Desktop / Web
+## 实现与画板的偏差
 
-| 文件                                                     | 画板                            |
-| -------------------------------------------------------- | ------------------------------- |
-| [MainCards.dc.html](./MainCards.dc.html)                 | Desktop · 工作台 · 卡片（深色） |
-| [MainCardsLight.dc.html](./MainCardsLight.dc.html)       | Desktop · 工作台 · 卡片（浅色） |
-| [MainChat.dc.html](./MainChat.dc.html)                   | Desktop · 工作台 · 对话视图     |
-| [WebPair.dc.html](./WebPair.dc.html)                     | Web · 登录                      |
-| [WebEnvironments.dc.html](./WebEnvironments.dc.html)     | Web · 我的电脑                  |
-| [DeskCoreMissing.dc.html](./DeskCoreMissing.dc.html)     | Desktop · 首次启动              |
-| [DeskAddPhone.dc.html](./DeskAddPhone.dc.html)           | Desktop · 添加手机              |
-| [DeskDevices.dc.html](./DeskDevices.dc.html)             | Desktop · 账号与设备            |
-| [DeskPalette.dc.html](./DeskPalette.dc.html)             | Desktop · ⌘K 命令面板           |
-| [DeskNewTerminal.dc.html](./DeskNewTerminal.dc.html)     | Desktop · 新建终端              |
-| [DeskAppearance.dc.html](./DeskAppearance.dc.html)       | Desktop · 外观设置              |
-| [DeskStatePanes.dc.html](./DeskStatePanes.dc.html)       | Desktop · 窗格异常              |
-| [DeskStateCoreLost.dc.html](./DeskStateCoreLost.dc.html) | Desktop · 连不上 core           |
+<!-- design:deviations:start -->
+<!-- 生成产物，勿手改：改 docs/design/manifest.json 后运行 pnpm design:generate -->
 
-### iOS
+偏差只记在 manifest 一处，每条带票号；同一条偏差适用于多个平台或状态时合并成一行。
 
-| 文件                                             | 画板                              |
-| ------------------------------------------------ | --------------------------------- |
-| [IOSInbox.dc.html](./IOSInbox.dc.html)           | iOS · Inbox                       |
-| [IOSQuickReply.dc.html](./IOSQuickReply.dc.html) | iOS · 快速回复                    |
-| [IOSLockScreen.dc.html](./IOSLockScreen.dc.html) | iOS · 锁屏通知与实时活动          |
-| [IOSTerminal.dc.html](./IOSTerminal.dc.html)     | iOS · 终端（可交互：查看 / 输入） |
-| [IOSChat.dc.html](./IOSChat.dc.html)             | iOS · 对话视图                    |
-| [IOSPaneMap.dc.html](./IOSPaneMap.dc.html)       | iOS · 窗格地图                    |
-| [IOSCompose.dc.html](./IOSCompose.dc.html)       | iOS · 长文本编辑                  |
-| [IOSSpaces.dc.html](./IOSSpaces.dc.html)         | iOS · Spaces                      |
-| [IOSSearch.dc.html](./IOSSearch.dc.html)         | iOS · 跳转搜索                    |
-| [IOSSettings.dc.html](./IOSSettings.dc.html)     | iOS · 设置                        |
-| [IOSPair.dc.html](./IOSPair.dc.html)             | iOS · 扫码登录                    |
+### Desktop · 首次启动（DeskCoreMissing）
 
-### iOS 状态
+- 首次启动页只在第一次打开时出现，走完后（「暂不登录」或登录后「进入工作台」）不再出现。理由：之后改 core 去设置页「通用」（SIGO-108 · Desktop）
+- 没找到 core 时第 1 步写「还没找到本机 herdr-core」和「重新查找」，可以先进工作台。理由：不让缺 core 挡住账号与设置入口（SIGO-108 · Desktop）
+- 登录按钮沿用设置页的横排样式，不是画板的整宽竖排；页脚「服务器 · 官方」只在登录后显示，没有「更改」。理由：桌面的账号服务由 SIGO_SERVICE_ORIGIN 决定，界面不能切换（SIGO-108 · Desktop）
 
-| 文件                                                         | 画板         |
-| ------------------------------------------------------------ | ------------ |
-| [IOSStateEmpty.dc.html](./IOSStateEmpty.dc.html)             | 欢迎与登录   |
-| [IOSStateNoMachine.dc.html](./IOSStateNoMachine.dc.html)     | 还没有电脑   |
-| [IOSStateApproval.dc.html](./IOSStateApproval.dc.html)       | 等待批准     |
-| [IOSStateReconnect.dc.html](./IOSStateReconnect.dc.html)     | 断线重连     |
-| [IOSStateLostControl.dc.html](./IOSStateLostControl.dc.html) | 控制权被接走 |
-| [IOSStateStale.dc.html](./IOSStateStale.dc.html)             | 过期提醒     |
-| [IOSStateOffline.dc.html](./IOSStateOffline.dc.html)         | 机器离线     |
+### Desktop · 外观设置（DeskAppearance）
 
-### iPad / Android
+- 字号范围 10–20px（画板上限 18），默认 13px；本机未持有输入时只缩放本地画面，不改电脑上的 PTY 尺寸。理由：本机持有输入时才按新字宽重算行列并发尺寸，避免旁观的设备改动别人的排版（SIGO-94 · Desktop platform=desktop、Web platform=web）
+- 字体是否安装靠量字宽判断（该字体加三种通用回退分别量，和纯回退比），没装的选项置灰并写「未安装」。理由：document.fonts.check 对没有 @font-face 的本机字体名总是返回 true（SIGO-94 · Desktop platform=desktop、Web platform=web）
+- 纸张配色的底用终端浅色底 #FCFCFD（画板卡片 #FBFBFC），配色卡预览字号用 caption 字阶（画板 10px）。理由：沿用三端已有的终端浅色底，让「跟随主题」和 terminal-* token 同值；Web 壳不写 px 值（SIGO-94 · Desktop platform=desktop、Web platform=web）
+- 默认配色是「跟随主题」（画板示例选中的是 Sigo）。理由：保持此前终端随主题变化的行为（SIGO-94 · Desktop platform=desktop、Web platform=web）
+- 本机持有输入时改配色不重建终端，输入权转到别处或重新打开时换色；字体、字号即时生效。理由：重建终端会丢输入权（SIGO-94 · Desktop platform=desktop、Web platform=web）
+- 桌面从侧栏底栏齿轮进入，有「通用」「外观」「账号与设备」；Web 复用同一设置壳，只显示「外观」和「账号与设备」，只靠齿轮入口。理由：core 选择只属于桌面；⌘, 由浏览器保留（SIGO-94 · Desktop platform=desktop、Web platform=web）
+- 布局窗格的「Font size」下拉可单独设字号（10–20），默认「跟随外观」。理由：画板没有画单窗格字号，外观页的终端字号作为默认值（SIGO-94 · Desktop platform=desktop、Web platform=web）
 
-| 文件                                           | 画板            |
-| ---------------------------------------------- | --------------- |
-| [IPadSplit.dc.html](./IPadSplit.dc.html)       | iPad · 双栏     |
-| [AndroidInbox.dc.html](./AndroidInbox.dc.html) | Android · Inbox |
+### Desktop · 窗格异常（DeskStatePanes）
+
+- 实现仍是平铺窗格；画板已改成窗格卡片（DeskShell → PaneCard），提示条、退出条、失联条用中性 seg-bg 底，按对方尺寸时本机两侧用 hover 斜纹留边。理由：画板 2026-11-27 卡片化晚于实现；靛蓝只留给交互控件，琥珀只表示等你处理，出错只在状态图标和终端输出里用 destructive（SIGO-110 · Desktop platform=desktop、Web platform=web）
+- 没有接管按钮、只读标签、⌘⇧T、「接回来」和「接管前确认」；标题栏在别的设备刚输入过的 10 秒内用次要色写「<设备名> 刚输入过」。理由：隐式接管：输入即接管（SIGO-116 · Desktop platform=desktop、Web platform=web）
+- 提示条只在本窗格持有输入时被别的设备输入后出现，第二行固定写「画面现在按对方的尺寸排版，在这里继续输入就切回本机尺寸。」，有没送达的可见短输入时前面加「你最后按的 y 没有送达。」；本机再输入或停留 10 秒后收起。理由：不判断对方是不是手机，只描述尺寸变化和丢失的输入（SIGO-116 · Desktop platform=desktop、Web platform=web）
+- 进程已退出：标题栏状态图标换成红色叉，不显示控制提示；底部写「进程已退出 · 代码 N · N 分钟前」（被信号结束时不写代码），给「重新运行」和「关闭窗格」；打开时就已退出的终端只显示一行说明和退出条。理由：重新运行沿用原命令、目录、名字和标签起新终端并替换布局里的旧终端；看着退出时保留最后一帧，事先退出的没有画面可留（SIGO-110 · Desktop platform=desktop、Web platform=web）
+- 电脑失联只在 Web 出现：画面调暗去色（40%）、不接受指针，底部写「<电脑名> 失联 N 分钟 · 这是失联前的画面，agent 照常在跑」和「重试」；单个终端页同样适用。理由：桌面只连本机 core，断开走 DeskStateCoreLost 横幅；画板 platform=desktop 时失联卡片照常在线、侧栏没有失联电脑（SIGO-110 · Web platform=web）
+- 手机顶部只在别的设备刚输入过的 10 秒内显示「<设备名> 刚输入过 · 按对方尺寸」，不常驻；被别的设备输入后的提示条 10 秒或本机再发送后收起，草稿始终留在输入框。理由：隐式接管：手机与桌面同一套提示规则（SIGO-116 · iOS）
+
+### Desktop · 连不上 core（DeskStateCoreLost）
+
+- 横幅压在窗格区顶部，下面的标签栏和窗格调暗去色（45%）、不接受指针；侧栏和底栏不调暗（画板侧栏 50% 并写「重连中」）。理由：保留账号与设置入口（SIGO-108 · Desktop）
+- 倒计时单独一行：「已重试 N 次，下次 N 秒后」，第一次重试前写「N 秒后重连」，正在重读时写「正在重连…」。理由：指数退避 1 → 2 → 4 → 8 → 16 → 30 秒封顶，让用户知道什么时候再试（SIGO-108 · Desktop）
+- 来源是本机扫描且 socket 文件已不在时，写「本机没有找到 herdr-core」和启动命令，不写 socket 路径。理由：这种情况是 core 正常停止，给出能做的下一步（SIGO-108 · Desktop）
+- 「查看连接日志」打开应用内对话框，列出这次启动以来连上、连不上和改选 core 的记录。理由：只在内存里，不落盘（SIGO-108 · Desktop）
+
+### iOS · 设置（IOSSettings）
+
+- 账号行副标题写邮箱和「官方服务器 / 自定义服务器 host」，不写「GitHub 登录」。理由：会话里没有登录方式（SIGO-93 · iOS、Android）
+- 电脑行连接方式只写「中继 · 端到端加密」，没有「局域网直连」，分组注释去掉「同一网络时自动直连」；终端数取这台电脑 Inbox 投影里的终端数。理由：直连等线 A 阶段 6（SIGO-93 · iOS、Android）
+- 「等你处理」不是开关，这一行显示系统当前的授权与预览设置，点开进入系统设置里 Sigo 的通知页。理由：锁屏是否显示问题摘要交给系统（ADR-0007）（SIGO-93 · iOS、Android）
+- 「按键栏」只显示当前按键数，不可点；「听写」行不做。理由：自定义页没有画板；听写交给系统键盘（SIGO-93 · iOS、Android）
+- 行首图标底色用中性 fill2 加前景色图标，不用画板的橙 / 绿 / 紫 / 红 / 蓝块；开关用组件库 Toggle（开态 primary 色）。理由：没有对应语义 token，蓝也只表示「进行中」（SIGO-93 · iOS、Android）
+- Inbox 右上角只有齿轮，没有「新建终端」；Android 顶栏用齿轮，不用画板的头像圆圈。理由：新建终端不在本路线（见 new-capabilities-roadmap）；设计决策 0019「设置用标准齿轮」（SIGO-93 · iOS、Android）
+
+### iPad · 双栏（IPadSplit）
+
+- 按窗口宽度切换，断点 960pt（侧栏最小 320 + 80 列 × 8pt 单元格），窄于断点退回 Inbox / Spaces 底部标签。理由：依据写在 SIGO-95 票评论（SIGO-95 · iPad）
+- 侧栏底色用 background，不用 sidebar token；选中行是整行 accent-dim 淡底，没有画板的左右 8pt 内缩和 14pt 圆角。理由：Inbox 行为左滑动作铺了不透明的 background 底（SIGO-95 · iPad）
+- 「跳转到终端或 Space」里 Space 命中的是电脑；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端。理由：手机的 Spaces 就是「我的电脑」（SIGO-95 · iPad）
+- Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页，不是画板的 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起。理由：手机没有 Space 投影（SIGO-95 · iPad）
+- 右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；别处输入提示、回复框沿用手机终端页。理由：手机拿不到 Space 和窗格投影（SIGO-95 · iPad）
+- 没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做。理由：按键即接管；⌘ 快捷键要自写原生模块（SIGO-95 · iPad）
+- 宽屏快速回复铺在右栏，卡片限宽 640pt 居中，底部用「关闭快速回复」按钮代替点空白处关闭。理由：宽屏的快速回复不是半屏弹层，改用显式关闭（SIGO-95 · iPad）
+
+<!-- design:deviations:end -->
 
 ## 尚未覆盖
 

@@ -1,0 +1,132 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+export const DESIGN_DIR = "docs/design";
+
+/** 一个可切换的画板属性：`data-props` 里 editor 为 enum 或 boolean 的项。 */
+export type BoardAxis = { name: string; options: string[] };
+
+export type BoardGroup = (typeof BOARD_GROUPS)[number];
+
+export type Board = {
+  /** 画板文件名，不带 `.dc.html`。 */
+  name: string;
+  file: string;
+  title: string;
+  group: BoardGroup | undefined;
+  axes: BoardAxis[];
+};
+
+/** 设计稿索引里的分组顺序；分组由 canvas.json 标题前缀决定。 */
+export const BOARD_GROUPS = [
+  "基础规范",
+  "共享组件",
+  "Desktop / Web",
+  "iOS",
+  "iOS 状态",
+  "iPad / Android",
+] as const;
+
+const GROUP_BY_PREFIX: [string, BoardGroup][] = [
+  ["基础规范", "基础规范"],
+  ["组件 ·", "共享组件"],
+  ["Desktop ·", "Desktop / Web"],
+  ["Web ·", "Desktop / Web"],
+  ["iOS ·", "iOS"],
+  ["状态 ·", "iOS 状态"],
+  ["iPad ·", "iPad / Android"],
+  ["Android ·", "iPad / Android"],
+];
+
+/**
+ * 不进状态矩阵的属性：深浅主题由 L1 token 保证，每个实现都同时支持两套；
+ * `$` 开头的是画布元数据（如 `$preview`）。
+ */
+const SCHEME_PROPS = new Set(["theme"]);
+
+const propSchema = z.union([
+  z.object({ editor: z.literal("enum"), options: z.array(z.string()).min(1) }),
+  z.object({ editor: z.literal("boolean") }),
+  z.object({ editor: z.unknown() }),
+]);
+const dataPropsSchema = z.record(z.string(), z.unknown());
+const canvasSchema = z.object({
+  boards: z.record(z.string(), z.object({ title: z.string() })),
+});
+
+const ENTITIES: Record<string, string> = {
+  "&quot;": '"',
+  "&#39;": "'",
+  "&apos;": "'",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&amp;": "&",
+};
+
+function readDataProps(html: string): unknown {
+  const match = /data-props=(?:'([^']*)'|"([^"]*)")/.exec(html);
+  const raw = match?.[1] ?? match?.[2];
+  if (raw === undefined) return {};
+  return JSON.parse(raw.replace(/&(?:quot|#39|apos|lt|gt|amp);/g, (entity) => ENTITIES[entity]!));
+}
+
+function axesOf(props: Record<string, unknown>): BoardAxis[] {
+  const axes: BoardAxis[] = [];
+  for (const [name, value] of Object.entries(props)) {
+    if (name.startsWith("$") || SCHEME_PROPS.has(name)) continue;
+    const prop = propSchema.safeParse(value);
+    if (!prop.success) continue;
+    if (prop.data.editor === "enum" && "options" in prop.data) {
+      axes.push({ name, options: prop.data.options });
+    } else if (prop.data.editor === "boolean") {
+      axes.push({ name, options: ["true", "false"] });
+    }
+  }
+  return axes;
+}
+
+export function groupOf(title: string): BoardGroup | undefined {
+  return GROUP_BY_PREFIX.find(([prefix]) => title.startsWith(prefix))?.[1];
+}
+
+/** 读全部画板、标题和状态矩阵；读不懂的输入记进 problems，不抛错。 */
+export function readBoards(root: string): { boards: Board[]; problems: string[] } {
+  const dir = join(root, DESIGN_DIR);
+  const problems: string[] = [];
+  let titles: Record<string, { title: string }> = {};
+  const canvasPath = join(dir, "canvas.json");
+  if (existsSync(canvasPath)) {
+    const canvas = canvasSchema.safeParse(JSON.parse(readFileSync(canvasPath, "utf8")));
+    if (canvas.success) titles = canvas.data.boards;
+    else problems.push(`${DESIGN_DIR}/canvas.json 读不出 boards.<文件>.title`);
+  } else {
+    problems.push(`缺少 ${DESIGN_DIR}/canvas.json`);
+  }
+
+  const files = readdirSync(dir)
+    .filter((file) => file.endsWith(".dc.html"))
+    .toSorted();
+  const boards = files.map((file): Board => {
+    const name = file.slice(0, -".dc.html".length);
+    let axes: BoardAxis[] = [];
+    try {
+      const props = dataPropsSchema.safeParse(readDataProps(readFileSync(join(dir, file), "utf8")));
+      if (props.success) axes = axesOf(props.data);
+      else problems.push(`${file} 的 data-props 不是对象`);
+    } catch {
+      problems.push(`${file} 的 data-props 不是合法 JSON`);
+    }
+    const title = titles[file]?.title;
+    if (title === undefined) problems.push(`canvas.json 里没有 ${file} 的标题`);
+    const group = title === undefined ? undefined : groupOf(title);
+    if (title !== undefined && group === undefined) {
+      problems.push(
+        `${file} 的标题「${title}」前缀不在已知分组里（${GROUP_BY_PREFIX.map(([prefix]) => prefix).join("、")}）`,
+      );
+    }
+    return { name, file, title: title ?? name, group, axes };
+  });
+  return { boards, problems };
+}
