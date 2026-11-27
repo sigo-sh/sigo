@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：40 张画板、70 条记录，已实现 33、部分 15、未开始 22。
+覆盖率：40 张画板、70 条记录，已实现 32、部分 16、未开始 22。
 
 ### 基础规范
 
@@ -124,10 +124,10 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ### iPad / Android
 
-| 画板                                      | 状态 | 平台    | 落点                                                        | 实现            |
-| ----------------------------------------- | ---- | ------- | ----------------------------------------------------------- | --------------- |
-| [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)   | 已实现 · 偏差 7 |
-| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx) | 未开始          |
+| 画板                                      | 状态 | 平台    | 落点                                                        | 实现          |
+| ----------------------------------------- | ---- | ------- | ----------------------------------------------------------- | ------------- |
+| [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)   | 部分 · 偏差 7 |
+| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx) | 未开始        |
 
 <!-- design:boards:end -->
 

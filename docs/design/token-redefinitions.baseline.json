@@ -243,33 +243,6 @@
       "surface-canvas": 2,
       "surface-card": 2,
       "surface-glass": 2
-    },
-    "IPadSplit": {
-      "accent": 2,
-      "fg": 2,
-      "fg-muted": 2,
-      "fg-on-accent": 2,
-      "fg-on-tile-1": 2,
-      "fg-on-tile-2": 2,
-      "fg-on-tile-4": 2,
-      "fg-subtle": 2,
-      "fg-terminal": 2,
-      "fg-terminal-dim": 2,
-      "fill-key": 2,
-      "fill-selected": 2,
-      "line-glass": 2,
-      "line-hair": 2,
-      "status-active": 2,
-      "status-attention": 2,
-      "status-done": 2,
-      "surface-canvas": 2,
-      "surface-card": 2,
-      "surface-glass": 2,
-      "surface-sidebar": 2,
-      "surface-terminal": 2,
-      "tile-1": 2,
-      "tile-2": 2,
-      "tile-4": 2
     }
   }
 }

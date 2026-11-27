@@ -1092,7 +1092,7 @@
       "target": {
         "component": "apps/mobile/src/split/split-shell.tsx#SplitShell"
       },
-      "status": "implemented",
+      "status": "partial",
       "deviations": [
         {
           "what": "按窗口宽度切换，断点 960pt（侧栏最小 320 + 80 列 × 8pt 单元格），窄于断点退回 Inbox / Spaces 底部标签",

@@ -3,7 +3,7 @@
 # iPad · 双栏（IPadSplit）
 
 - 源码：[IPadSplit.dc.html](../IPadSplit.dc.html)
-- 源码哈希：`sha256:978e470e9b7d6898`
+- 源码哈希：`sha256:8bdbd2f3028f1ec9`
 - 页面标题：Sigo iPad 双栏
 - 分组：iPad / Android
 - 预览尺寸：1180 × 820
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | ipad | implemented | 7 |
+| — | ipad | partial | 7 |
 
 状态截图（`docs/design/export/IPadSplit/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
@@ -36,9 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--fill-selected`、`--line-glass`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-glass`、`--surface-sidebar`、`--surface-terminal`、`--tile-`
-
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-on-tile-4`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--fill-selected`、`--line-glass`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--surface-sidebar`、`--surface-terminal`、`--tile-1`、`--tile-2`、`--tile-4`
+`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--line-glass`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--surface-sidebar`、`--surface-terminal`、`--tile-`
 
 ## 结构
 
@@ -50,14 +48,20 @@ manifest 记录（`docs/design/manifest.json`）：
     - “跳转到终端或 Space”
   - h2 “Inbox”
   - 逐项 `{{groups}}` 为 `g`
-    - “{{g.label}}”
+    - h3 “{{g.label}}”
     - 逐项 `{{g.items}}` 为 `a`
-      - a
-        - “{{a.letter}}”
-        - “{{a.title}}”
-        - “{{a.time}}”
-        - 若 `{{a.hasAsk}}` “{{a.ask}}”
-        - “{{a.meta}}”
+      - article aria-label=“{{a.label}}” aria-current=“{{a.current}}”
+        - a
+          - “{{a.letter}}”
+          - “{{a.title}}”
+          - “{{a.meta}}”
+          - “{{a.elapsed}}”
+          - 若 `{{a.isNeeds}}` “?”
+          - “{{a.text}}”
+        - 若 `{{a.showKeys}}`
+          - div role=“group” aria-label=“回复按键”
+            - 逐项 `{{replyKeys}}` 为 `k`
+              - button aria-label=“{{k.label}}” type=“button” “{{k.t}}”
   - button type=“button” “已完成 4 · 空闲 24”
   - h2 “Spaces”
   - 逐项 `{{spaces}}` 为 `s`
@@ -103,6 +107,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 - “跳转到终端或 Space”
 - “Inbox”
+- “?”
+- “回复按键”
 - “已完成 4 · 空闲 24”
 - “Spaces”
 - “SIGO-13 收尾”
@@ -121,7 +127,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “子票状态”
 - “SIGO-19 mobile forms done merged 9ff0c9f7 SIGO-20 mobile overlays done merged bdadb3f1 SIGO-21 mobile display done merged abca62a0 SIGO-22 completeness done merged 5d1375e7”
 - “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
-- “?”
 - “把它们记为「未验证项」并推进 done 吗？”
 - “❯ 1 记为未验证，推进 done”
 - “2 先等我在 Android 上测完 3 其他回复…”
@@ -132,20 +137,30 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 脚本（默认数据与按状态切换的文案）
 
+- “，等你处理”
+- “，进行中”
 - “等你处理 2”
 - “H”
 - “SIGO-13 收尾”
-- “sigo · MacBook Pro”
-- “把 Android 只读、接管、输入记为未验证项，并推进 done 吗？”
+- “claude · sigo-13 · MacBook Pro”
+- “4 分钟”
+- “把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？”
 - “电脑卡顿排查”
+- “claude · sigo · MacBook Pro”
+- “12 分钟”
 - “读取 powermetrics 需要 sudo，要继续吗？”
 - “进行中 3”
 - “E”
 - “审查 MR 769”
-- “edgex-web · 2 个 helper”
-- “S”
-- “指标接口”
-- “service-api · vps-tokyo”
+- “codex · edgex-web · MacBook Pro”
+- “6 分钟”
+- “正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。”
+- “发送 1”
+- “发送 2”
+- “发送 3”
+- “发送回车”
+- “发送 esc”
 - “MacBook Pro · sigo-13, desktop-fix”
 - “MacBook Pro · 2 个 worktree · ↓4”
+- “S”
 - “vps-tokyo · metrics”
