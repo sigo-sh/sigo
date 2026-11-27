@@ -4,12 +4,15 @@ import { test } from "vitest";
 
 import type { TokenEntry } from "./catalog.ts";
 import {
+  checkBoardRedefinitions,
   checkBoardReferences,
   checkContrast,
   checkDanglingTokens,
   checkModeSlots,
   checkShellReferences,
   classifyBoardReferences,
+  parseRedefinitionBaseline,
+  shrinkRedefinitionBaseline,
   type TokenIssue,
 } from "./checks.ts";
 import { absent, type ModeValues } from "./modes.ts";
@@ -170,6 +173,63 @@ test("画板引用：画板本地定义的变量和拼接前缀不算缺失，�
     missing: [],
     redefined: [],
   });
+});
+
+// —— 画板重定义 token ——
+
+const SHADOWING = {
+  path: "docs/design/IOSX.dc.html",
+  content:
+    "<style>.t-dark{--fg:#FFF;--fill-grabber:#fff}.t-light{--fg:#000}</style><p style='color: var(--fg)'></p>",
+};
+
+test("画板重定义：本地用字面值重定义 token 同名变量时报出 token 和处数", () => {
+  const issues = checkBoardRedefinitions([SHADOWING], CATALOG, {});
+  assert.deepEqual(summary(issues), ["board-redefinition fg *"]);
+  assert.match(issues[0]?.message ?? "", /IOSX\.dc\.html.*--fg.*2 处/);
+});
+
+test("画板重定义：存量记在基线里放行，超出基线报错，减少后要求收紧基线", () => {
+  assert.deepEqual(checkBoardRedefinitions([SHADOWING], CATALOG, { IOSX: { fg: 2 } }), []);
+  assert.deepEqual(summary(checkBoardRedefinitions([SHADOWING], CATALOG, { IOSX: { fg: 1 } })), [
+    "board-redefinition fg *",
+  ]);
+  const stale = checkBoardRedefinitions([SHADOWING], CATALOG, {
+    IOSX: { fg: 3, "tile-1": 1 },
+    Gone: { fg: 1 },
+  });
+  assert.deepEqual(summary(stale), [
+    "board-redefinition fg *",
+    "board-redefinition tile-1 *",
+    "board-redefinition fg *",
+  ]);
+  assert.match(stale[0]?.message ?? "", /收紧/);
+});
+
+test("画板重定义：基线只会收紧，不会放宽", () => {
+  assert.deepEqual(
+    shrinkRedefinitionBaseline(
+      { IOSX: { fg: 3, "tile-1": 1 }, Gone: { fg: 1 } },
+      { IOSX: { fg: 2, accent: 4 } },
+    ),
+    { IOSX: { fg: 2 } },
+  );
+});
+
+test("画板重定义：基线文件写坏时报出原因", () => {
+  assert.deepEqual(parseRedefinitionBaseline({ boards: { IOSX: { fg: 2 } } }), {
+    ok: true,
+    boards: { IOSX: { fg: 2 } },
+  });
+  for (const raw of [
+    null,
+    { boards: [] },
+    { boards: { IOSX: { fg: 0 } } },
+    { boards: { IOSX: "x" } },
+  ]) {
+    const parsed = parseRedefinitionBaseline(raw);
+    assert.equal(parsed.ok, false);
+  }
 });
 
 // —— 悬空 token ——

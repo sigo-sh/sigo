@@ -10,6 +10,7 @@
     "lint": "turbo run build && oxlint",
     "tokens:generate": "node packages/design-tokens/scripts/generate.ts",
     "tokens:check": "node packages/design-tokens/scripts/generate.ts --check",
+    "tokens:baseline": "node packages/design-tokens/scripts/generate.ts --baseline",
     "design:generate": "node tooling/design/src/cli.ts generate",
     "design:check": "node tooling/design/src/cli.ts check",
     "design:shots": "node tooling/design/src/cli.ts shots",

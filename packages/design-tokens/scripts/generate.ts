@@ -6,12 +6,18 @@ import { fileURLToPath } from "node:url";
 import { renderBoardStylesheets } from "../src/board.ts";
 import { RETAINED_TOKENS, tokenCatalog } from "../src/catalog.ts";
 import {
+  boardName,
+  checkBoardRedefinitions,
   checkBoardReferences,
   checkContrast,
   checkDanglingTokens,
   checkModeSlots,
   checkShellReferences,
   classifyBoardReferences,
+  countBoardRedefinitions,
+  parseRedefinitionBaseline,
+  type RedefinitionBaseline,
+  shrinkRedefinitionBaseline,
   type SourceFile,
   type TokenIssue,
 } from "../src/checks.ts";
@@ -44,9 +50,37 @@ function trackedFiles(pathspecs: readonly string[]): SourceFile[] {
 const GENERATED_OR_TEST =
   /\.generated\.|\.test\.|^packages\/design-tokens\/|\/sigo-(?:desk|ios)\.css$|^apps\/web\/src\/gallery\/|^apps\/mobile\/src\/dev\//;
 
+/** 画板本地重定义 token 的存量基线（SIGO-129 review）：只许变少，`pnpm tokens:baseline` 收紧。 */
+const REDEFINITION_BASELINE_PATH = "docs/design/token-redefinitions.baseline.json";
+const REDEFINITION_BASELINE_COMMENT =
+  "画板不许在本地重新定义 token 同名变量（会盖掉 sigo-desk.css / sigo-ios.css 的值）。这里记的是存量，只许变少：清掉后运行 pnpm tokens:baseline 收紧，不要手加条目。";
+
+function readRedefinitionBaseline(): RedefinitionBaseline {
+  let text: string;
+  try {
+    text = readFileSync(join(repo, REDEFINITION_BASELINE_PATH), "utf8");
+  } catch {
+    // 没有基线文件等于没有存量。
+    return {};
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${REDEFINITION_BASELINE_PATH} 不是合法 JSON：${String(error)}`, {
+      cause: error,
+    });
+  }
+  const read = parseRedefinitionBaseline(raw);
+  if (!read.ok) throw new Error(`${REDEFINITION_BASELINE_PATH}：${read.problem}`);
+  return read.boards;
+}
+
+const boardFiles = () => trackedFiles(["docs/design/*.dc.html"]);
+
 function runChecks(): TokenIssue[] {
   const entries = tokenCatalog();
-  const boards = trackedFiles(["docs/design/*.dc.html"]);
+  const boards = boardFiles();
   const sources = trackedFiles([
     "apps/web/src",
     "apps/web/index.html",
@@ -67,12 +101,27 @@ function runChecks(): TokenIssue[] {
     ...checkModeSlots(entries),
     ...checkContrast(COLOR_TOKENS),
     ...checkBoardReferences(boards, entries),
+    ...checkBoardRedefinitions(boards, entries, readRedefinitionBaseline()),
     ...checkDanglingTokens(entries, sources, RETAINED_TOKENS),
     ...checkShellReferences(webShell, webThemeCss),
   ];
 }
 
-if (process.argv.includes("--check")) {
+if (process.argv.includes("--baseline")) {
+  const entries = tokenCatalog();
+  const current = Object.fromEntries(
+    boardFiles().map((board) => [boardName(board.path), countBoardRedefinitions(board, entries)]),
+  );
+  const boards = shrinkRedefinitionBaseline(readRedefinitionBaseline(), current);
+  writeFileSync(
+    join(repo, REDEFINITION_BASELINE_PATH),
+    `${JSON.stringify({ $comment: REDEFINITION_BASELINE_COMMENT, boards }, null, 2)}\n`,
+  );
+  const total = Object.values(boards)
+    .flatMap((counts) => Object.values(counts))
+    .reduce((sum, count) => sum + count, 0);
+  console.log(`已收紧 ${REDEFINITION_BASELINE_PATH}：剩 ${total} 处存量重定义。`);
+} else if (process.argv.includes("--check")) {
   const stale: string[] = [];
   for (const target of targets) {
     let actual = "";
@@ -98,7 +147,7 @@ if (process.argv.includes("--check")) {
     );
   }
   if (stale.length > 0 || issues.length > 0) process.exit(1);
-  console.log("生成物与 token 源同步；槽位、对比度、画板引用、悬空、壳引用检查通过。");
+  console.log("生成物与 token 源同步；槽位、对比度、画板引用、画板重定义、悬空、壳引用检查通过。");
 } else {
   for (const target of targets) {
     const path = join(repo, target.path);

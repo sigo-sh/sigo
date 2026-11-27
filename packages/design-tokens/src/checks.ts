@@ -5,6 +5,7 @@
  * - 槽位：每个 token 六档齐全，缺的必须是带原因的 `absent`；`var(--x)` 引用在同档可解析。
  * - 对比度：`fg` / `fg-*` 必须声明承载面；声明了的逐 mode × 承载面过阈值。
  * - 画板引用：画板里的每个 `var(--x)` 是 token、画板本地变量或 token 名拼接前缀。
+ * - 画板重定义：画板不在本地重新定义 token 同名变量；存量记在基线里，只许变少。
  * - 悬空：壳、组件库、画板都没引用的 token 报错，除非 `RETAINED_TOKENS` 写了保留原因。
  * - 壳引用：web 壳里的 Tailwind 颜色类与 `var(--x)` 指向 theme.css 里真实存在的 token。
  */
@@ -19,6 +20,7 @@ export type TokenCheck =
   | "mode-slots"
   | "contrast"
   | "board-reference"
+  | "board-redefinition"
   | "dangling"
   | "shell-reference";
 
@@ -230,6 +232,129 @@ export function checkBoardReferences(
     }
   }
   return issues;
+}
+
+// —— 画板重定义 ——
+
+/** 画板 → token 名 → 本地定义处数。只许变少。 */
+export type RedefinitionBaseline = Readonly<Record<string, Readonly<Record<string, number>>>>;
+
+export type RedefinitionBaselineRead =
+  | { readonly ok: true; readonly boards: RedefinitionBaseline }
+  | { readonly ok: false; readonly problem: string };
+
+/** 画板名：文件名去掉目录和 `.dc.html`，与 literal-colors 基线同一口径。 */
+export function boardName(path: string): string {
+  return (path.split("/").pop() ?? path).replace(/\.dc\.html$/, "");
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** 校验基线文件内容：`{ boards: { <画板>: { <token>: 正整数 } } }`。 */
+export function parseRedefinitionBaseline(raw: unknown): RedefinitionBaselineRead {
+  if (!isRecord(raw) || !isRecord(raw["boards"])) {
+    return { ok: false, problem: "要写成 { boards: { <画板>: { <token>: 处数 } } }" };
+  }
+  const boards: Record<string, Record<string, number>> = {};
+  for (const [board, counts] of Object.entries(raw["boards"])) {
+    if (!isRecord(counts)) return { ok: false, problem: `boards.${board} 不是对象` };
+    boards[board] = {};
+    for (const [token, count] of Object.entries(counts)) {
+      if (typeof count !== "number" || !Number.isInteger(count) || count <= 0) {
+        return { ok: false, problem: `boards.${board}.${token} 要是正整数` };
+      }
+      boards[board][token] = count;
+    }
+  }
+  return { ok: true, boards };
+}
+
+/** 一张画板里每个 token 同名变量被本地定义的处数。 */
+export function countBoardRedefinitions(
+  board: SourceFile,
+  entries: readonly TokenEntry[],
+): Record<string, number> {
+  const names = new Set(entries.map((entry) => entry.name));
+  const counts: Record<string, number> = {};
+  for (const match of board.content.matchAll(LOCAL_DEF)) {
+    const name = match[1] ?? "";
+    if (names.has(name)) counts[name] = (counts[name] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function checkBoardRedefinitions(
+  boards: readonly SourceFile[],
+  entries: readonly TokenEntry[],
+  baseline: RedefinitionBaseline,
+): TokenIssue[] {
+  const issues: TokenIssue[] = [];
+  const seen = new Set<string>();
+  for (const board of boards) {
+    const name = boardName(board.path);
+    seen.add(name);
+    const counts = countBoardRedefinitions(board, entries);
+    const allowed = baseline[name] ?? {};
+    for (const [token, count] of Object.entries(counts)) {
+      const limit = allowed[token] ?? 0;
+      if (count <= limit) continue;
+      issues.push(
+        issue(
+          "board-redefinition",
+          token,
+          `${board.path} 在本地重新定义了 token --${token}（${count} 处${limit > 0 ? `，基线只允许 ${limit} 处` : ""}）：删掉本地定义，用生成样式表的值；画板确实要别的值时改 token 源`,
+        ),
+      );
+    }
+    for (const [token, limit] of Object.entries(allowed)) {
+      const count = counts[token] ?? 0;
+      if (count < limit) {
+        issues.push(
+          issue(
+            "board-redefinition",
+            token,
+            `${board.path} 本地重定义的 --${token} 已减少到 ${count} 处，基线还记着 ${limit} 处：运行 pnpm tokens:baseline 收紧`,
+          ),
+        );
+      }
+    }
+  }
+  for (const [name, counts] of Object.entries(baseline)) {
+    if (seen.has(name)) continue;
+    for (const token of Object.keys(counts)) {
+      issues.push(
+        issue(
+          "board-redefinition",
+          token,
+          `基线里的画板 ${name} 不存在：运行 pnpm tokens:baseline 收紧`,
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
+/** 按当前画板收紧基线：每项取「基线处数」与「现有处数」的较小值，清零的删掉；永不放宽。 */
+export function shrinkRedefinitionBaseline(
+  baseline: RedefinitionBaseline,
+  current: RedefinitionBaseline,
+): RedefinitionBaseline {
+  const boards: Record<string, Record<string, number>> = {};
+  for (const [board, allowed] of Object.entries(baseline).toSorted(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    const kept: Record<string, number> = {};
+    for (const [token, count] of Object.entries(allowed).toSorted(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      const now = Math.min(count, current[board]?.[token] ?? 0);
+      if (now > 0) kept[token] = now;
+    }
+    if (Object.keys(kept).length > 0) boards[board] = kept;
+  }
+  return boards;
 }
 
 // —— 悬空 ——
