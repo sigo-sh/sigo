@@ -4,7 +4,23 @@ import { join, resolve } from "node:path";
 
 import type { Plugin } from "vite";
 
-const INLINE_SCRIPT = /<script(?<attrs>(?:\s[^>]*)?)>(?<body>[\s\S]*?)<\/script>/g;
+const INLINE_SCRIPT = /<script(?<attrs>(?:\s[^>]*)?)>(?<body>[\s\S]*?)<\/script\s*>/gi;
+
+/**
+ * 改写后的壳必须满足 CSP：每个 `<script>` 开标签都带 `src`、标签之间没有内容，任何标签都没有 `on*=` 内联事件属性。
+ * 只看开标签本身（`<script\b[^>]*>`）：属性值里带 `>`、大写标签、单引号属性这类改写正则没认出来的写法，
+ * 在这里一律因为找不到 `src` 或带了内容而失败，构建停下，不会带着内联脚本发布。
+ */
+export function assertShellScriptsExternal(html: string): void {
+  for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) {
+    if (!/\ssrc\s*=/i.test(tag)) throw new Error(`SPA 壳里还有内联脚本：${tag.slice(0, 120)}`);
+  }
+  for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
+    if (match[1]?.trim()) throw new Error(`SPA 壳的外链脚本带了内容：${match[0].slice(0, 120)}`);
+  }
+  const handler = /<[a-z][^>]*\son[a-z]+\s*=/i.exec(html);
+  if (handler) throw new Error(`SPA 壳里有内联事件属性：${handler[0].slice(0, 120)}`);
+}
 
 /**
  * 把 SPA 壳 `index.html` 里 Start 写的内联脚本（路由脱水数据、流边界清理）挪成同源外链文件。
@@ -33,15 +49,16 @@ export function externalizeShellScripts(): Plugin {
         const html = await readFile(shellPath, "utf8");
         const files = new Map<string, string>();
         const rewritten = html.replaceAll(INLINE_SCRIPT, (tag, attrs = "", body = "") => {
-          if (/\ssrc=/.test(attrs) || !body.trim()) return tag;
+          if (/\ssrc\s*=/i.test(attrs) || !body.trim()) return tag;
           const name = `assets/shell-${createHash("sha256").update(body).digest("hex").slice(0, 10)}.js`;
           files.set(name, body);
           return `<script${attrs} src="/${name}"></script>`;
         });
         const ordered = rewritten.replaceAll(
-          /<script(?=[^>]*\stype="module")([^>]*?)\sasync(?:="")?([^>]*)>/g,
+          /<script(?=[^>]*\stype=["']?module\b)([^>]*?)\sasync(?:=(?:""|''))?([^>]*)>/gi,
           "<script$1$2>",
         );
+        assertShellScriptsExternal(ordered);
         await Promise.all(
           [...files].map(([name, body]) => writeFile(join(outDir, name), body, "utf8")),
         );
