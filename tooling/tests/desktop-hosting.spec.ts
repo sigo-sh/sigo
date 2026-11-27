@@ -37,6 +37,8 @@ function probe(page: Page, path: string, method = "GET") {
         status: response.status,
         type: response.headers.get("content-type") ?? "",
         etag: response.headers.get("etag"),
+        csp: response.headers.get("content-security-policy"),
+        nosniff: response.headers.get("x-content-type-options"),
         body: await response.text(),
       };
     },
@@ -45,12 +47,13 @@ function probe(page: Page, path: string, method = "GET") {
 }
 
 /**
- * 记下脚本被 CSP 拦下和脚本加载失败：新产物（含外链的 `/assets/shell-*.js`）在桌面 CSP 下要能执行。
- * 只看脚本：样式里的 data: 字体和内联 style 被 `default-src 'self'` 拦下是改动前就有的（CSP 原文没变），
- * React #418（预渲染壳与客户端首帧不一致，React 回退到客户端渲染）属于 SIGO-119 的 SPA 壳，都不归协议托管。
+ * 记下脚本被 CSP 拦下、脚本加载失败和页面异常：新产物（含外链的 `/assets/shell-*.js`）在桌面 CSP 下要能执行，
+ * 预渲染壳与客户端首帧一致（没有 React #418）。样式里的 data: 字体和内联 style 被 `default-src 'self'` 拦下
+ * 是改动前就有的（CSP 原文没变），不归协议托管，不算失败。
  */
-function watchScriptFailures(page: Page) {
+function watchLoadFailures(page: Page) {
   const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
   page.on("console", (message) => {
     const text = message.text();
     if (message.type() === "error" && /script-src|Refused to (load|execute) .*script/i.test(text))
@@ -75,7 +78,7 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   root = mkdtempSync("/tmp/sigo-hosting-");
   app = await launchDesktop(root);
   const page = await app.firstWindow({ timeout: 10_000 });
-  const failures = watchScriptFailures(page);
+  const failures = watchLoadFailures(page);
 
   // 根路径：工作台起来（侧栏在），页面响应带与改动前相同的 CSP 和 nosniff。
   const home = await page.goto(workbench);
@@ -112,19 +115,43 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
   expect(failures).toEqual([]);
 
-  // `/api/` 是保留前缀：未知路径（含非法的电脑段、错误的方法）返回 4xx，响应体不是 HTML 壳。
+  // `/api/` 是保留前缀：未知路径（含非法的电脑段、错误的方法、编码或大写的首段、另一台电脑的未知接口）
+  // 返回 4xx，响应体不是 HTML 壳，安全头照带。
   for (const [path, method] of [
     ["/api/not-a-route", "POST"],
     ["/api/not-a-route", "GET"],
     ["/api", "GET"],
     ["/api/computers/not..valid/terminals", "POST"],
     ["/api/computers/", "POST"],
+    ["/api/computers/00000000-0000-4000-8000-000000000000/not-a-route", "POST"],
+    ["/%61pi/not-a-route", "GET"],
+    ["/%61pi/not-a-route", "POST"],
+    ["/%61pi/terminals", "POST"],
+    ["/API/not-a-route", "GET"],
   ] as const) {
     const reply = await probe(page, path, method);
     expect(reply.status, `${method} ${path}`).toBeGreaterThanOrEqual(400);
     expect(reply.status, `${method} ${path}`).toBeLessThan(500);
     expect(reply.type, `${method} ${path}`).not.toMatch(/html/);
     expect(reply.body, `${method} ${path}`).not.toMatch(/<html|<!doctype/i);
+    expect(reply.csp, `${method} ${path}`).toBe(csp);
+    expect(reply.nosniff, `${method} ${path}`).toBe("nosniff");
+  }
+
+  // 带扩展名的缺失文件不回退 SPA 壳：404、不是 HTML、安全头照带。
+  for (const path of [
+    "/assets/missing.js",
+    "/assets/missing.css",
+    "/assets/missing.woff2",
+    "/missing.webp",
+    "/computers/x/missing.mjs",
+  ]) {
+    const reply = await probe(page, path);
+    expect(reply.status, path).toBe(404);
+    expect(reply.type, path).not.toMatch(/html/);
+    expect(reply.body, path).toBe("");
+    expect(reply.csp, path).toBe(csp);
+    expect(reply.nosniff, path).toBe("nosniff");
   }
 
   // 路径穿越：字面、%2e 点段会被 URL 规范化留在产物目录内；编码过的分隔符被拒绝。都读不到产物外的文件。

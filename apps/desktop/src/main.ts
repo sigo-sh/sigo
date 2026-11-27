@@ -47,7 +47,8 @@ import { QuitGuard } from "./quit-guard.ts";
 import { RemoteComputers } from "./remote-computers.ts";
 import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
-import { WORKBENCH_HEADERS, WorkbenchAssets } from "./workbench-assets.ts";
+import { WorkbenchAssets } from "./workbench-assets.ts";
+import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
 
 const scheme = "sigo-local";
 const host = "workbench";
@@ -110,6 +111,19 @@ function readComputerPath(pathname: string) {
   return match?.[1] && match[2] && isRelayId(match[1])
     ? { environmentId: match[1], path: `/api/${match[2]}` }
     : undefined;
+}
+
+/**
+ * 路径是否落在保留的 `/api/` 前缀下：按解码后的首段判断，`/%61pi/…` 这类编码写法也算，
+ * 不会被当成页面路径拿到 SPA 壳。首段解码失败的路径不是接口，交给静态托管拒绝。
+ */
+function isApiPath(pathname: string) {
+  const first = pathname.split("/")[1] ?? "";
+  try {
+    return decodeURIComponent(first).toLowerCase() === "api";
+  } catch {
+    return false;
+  }
 }
 
 /** 协议拒绝的响应：空体，带与页面相同的安全头。 */
@@ -398,9 +412,11 @@ async function start() {
     const url = new URL(request.url);
     if (!current || !isWorkbench(request.url)) return refuse(403);
     // `/api/` 是协议里唯一的非页面前缀：其余 GET 都是页面或静态文件，找不到文件时回退 SPA 壳。
-    const api = url.pathname === "/api" || url.pathname.startsWith("/api/");
-    if (!api) return request.method === "GET" ? assets.serve(url.pathname) : refuse(405);
+    if (!isApiPath(url.pathname))
+      return request.method === "GET" ? assets.serve(url.pathname) : refuse(405);
     if (request.method !== "POST") return refuse(405);
+    // 接口只认字面的 `/api/…`；首段编码过（`/%61pi/`）或大小写不同的写法按未知接口拒绝。
+    if (url.pathname !== "/api" && !url.pathname.startsWith("/api/")) return refuse(404);
 
     const addressed = url.pathname.startsWith("/api/computers/");
     const computer = addressed ? readComputerPath(url.pathname) : undefined;
@@ -436,7 +452,7 @@ async function start() {
         body,
       );
     } catch {
-      return new Response(null, { status: 503 });
+      return refuse(503);
     }
   });
 
