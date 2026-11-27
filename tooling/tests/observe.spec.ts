@@ -226,6 +226,18 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await page.goto(badComputer.href);
     await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/");
+    // 格式合法、但不在这个账号下的环境 id（用户故事 8、9）：说明账号里没有这台电脑，能回「我的电脑」，不白屏。
+    const strangerComputer = new URL(pathB);
+    strangerComputer.pathname = "/computers/0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
+    await page.goto(strangerComputer.href);
+    await expect(page.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText("账号里没有这台电脑")).toBeVisible();
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await page.getByRole("link", { name: "回到我的电脑" }).click();
+    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
     // 终端地址指向已不存在的 core 或终端：可返回的错误态，不连终端流。
     for (const pathname of [
       `/computers/${environmentId}/terminals/missing-core/t7`,

@@ -65,6 +65,9 @@ async function readRemoteEnvironment(
   try {
     return await readEnvironment(client, view, key, signal);
   } catch (error) {
+    // 账号里没有这台电脑（格式合法但不属于这个账号、已解除）：不是连不上，按被拒说明原因，不重试接入。
+    const reason = remoteRefusal(error);
+    if (reason) return { kind: "refused", reason } as const;
     if (!isUnauthorized(error)) throw error;
   }
   const waiting = loadWaitingApproval(remote);

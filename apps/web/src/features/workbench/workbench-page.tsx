@@ -1,16 +1,18 @@
 import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
-import { Outlet, useMatch, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
   Alert,
   AlertDescription,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  cn,
   Skeleton,
 } from "../../ui/index.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
@@ -317,6 +319,16 @@ function ComputerMain({
               >
                 重新连接
               </Button>
+              {/* 浏览器上没有侧栏可回：给回「我的电脑」的入口。 */}
+              <Link
+                to="/"
+                className={cn(
+                  buttonVariants({ variant: "secondary" }),
+                  "text-foreground! no-underline",
+                )}
+              >
+                回到我的电脑
+              </Link>
             </CardContent>
           </section>
         </Card>
