@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
+import { galleryServer } from "./gallery-server.ts";
+
 // Electron 用例都打 @desktop 标签，单独一个 project 串行跑：一台机器只有一份系统键盘焦点，
 // 并行的桌面窗口会互相抢焦点，原生按键落到别的窗口。其余用例照常并行。
 export default defineConfig({
@@ -15,4 +17,6 @@ export default defineConfig({
     { name: "web", grepInvert: /@desktop/ },
     { name: "desktop", grep: /@desktop/, workers: 1 },
   ],
+  // 组件 Gallery 静态站（SIGO-136）：整轮只构建、起一次，gallery.spec.ts 共用。
+  webServer: [galleryServer],
 });
