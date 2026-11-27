@@ -404,3 +404,40 @@ describe("设置与设备路由的壳守卫", () => {
     expect(router.state.location.pathname).toBe("/devices");
   });
 });
+
+describe("未知地址", () => {
+  test("浏览器打开不存在的地址：整页说明找不到，给回首页的入口（服务保留）", async () => {
+    const router = renderAt(
+      `/nope/deeper?service=${encodeURIComponent(SERVICE)}`,
+      seededClient(ADA),
+    );
+    expect(await screen.findByRole("heading", { name: "找不到这个页面" })).toBeVisible();
+    const home = new URL(
+      screen.getByRole("link", { name: "回到首页" }).getAttribute("href") ?? "",
+      "http://web.test",
+    );
+    expect(home.pathname).toBe("/");
+    expect(home.searchParams.get("service")).toBe(SERVICE);
+    expect(router.state.location.pathname).toBe("/nope/deeper");
+  });
+
+  test("截断的终端链接不在工作台里半截渲染，同样整页说明找不到", async () => {
+    renderAt(
+      `/computers/${OTHER}/terminals/c1?service=${encodeURIComponent(SERVICE)}`,
+      seededClient(ADA),
+    );
+    expect(await screen.findByRole("heading", { name: "找不到这个页面" })).toBeVisible();
+  });
+
+  test("/settings 没有分区：桌面转到「通用」，浏览器转到「外观」，search 保留", async () => {
+    const desktop = await loadAt(`/settings?computer=${OTHER}`, desktopContext());
+    expect(desktop.pathname).toBe("/settings/general");
+    expect(desktop.search).toEqual({ computer: OTHER });
+    const browser = await loadAt(`/settings?service=${encodeURIComponent(SERVICE)}`, {
+      shell: "browser",
+      queryClient: seededClient(ADA),
+    });
+    expect(browser.pathname).toBe("/settings/appearance");
+    expect(browser.search).toEqual({ service: SERVICE });
+  });
+});

@@ -4,7 +4,7 @@ import { createRouter, type RouterHistory } from "@tanstack/react-router";
 
 import type { AccountNotice } from "./features/account/account-session.ts";
 import { readDesktopBridge, type DesktopWorkbench } from "./features/desktop/desktop-workbench.ts";
-import { RouteError, RoutePending } from "./route-states.tsx";
+import { RouteError, RouteNotFound, RoutePending } from "./route-states.tsx";
 import { routeTree } from "./routeTree.gen.ts";
 
 /**
@@ -25,6 +25,9 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
     // 数据一到就换下加载态，不按默认的 500ms 最短展示时长扣住页面。
     defaultPendingMinMs: 0,
     defaultErrorComponent: RouteError,
+    // 未知地址整页显示「找不到这个页面」，不在工作台之类的父路由里半截渲染。
+    notFoundMode: "root",
+    defaultNotFoundComponent: RouteNotFound,
     ...(history && { history }),
   });
 }

@@ -14,7 +14,7 @@ import {
 // | `/settings/general`          | 本页                | `/settings/appearance`  |
 // | `/settings/appearance`       | 本页                | 本页                    |
 // | `/settings/account`          | 本页                | `/devices`              |
-// | `/settings/<未知分区>`       | `/settings/general` | `/settings/appearance`  |
+// | `/settings`、`/settings/<未知分区>` | `/settings/general` | `/settings/appearance` |
 // | `/devices`                   | `/settings/account` | 本页                    |
 // | `/login`、`/device`          | `/settings/account` | 本页                    |
 //

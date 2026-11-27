@@ -14,6 +14,7 @@ import { Route as DeviceRouteImport } from "./routes/device";
 import { Route as DevicesRouteImport } from "./routes/devices";
 import { Route as LoginRouteImport } from "./routes/login";
 import { Route as ComputersEnvironmentIdRouteImport } from "./routes/computers.$environmentId";
+import { Route as SettingsIndexRouteImport } from "./routes/settings.index";
 import { Route as SettingsSectionRouteImport } from "./routes/settings.$section";
 import { Route as ComputersEnvironmentIdTerminalsCoreIdTerminalIdRouteImport } from "./routes/computers.$environmentId.terminals.$coreId.$terminalId";
 
@@ -42,6 +43,11 @@ const ComputersEnvironmentIdRoute = ComputersEnvironmentIdRouteImport.update({
   path: "/computers/$environmentId",
   getParentRoute: () => rootRouteImport,
 } as any);
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: "/settings/",
+  path: "/settings/",
+  getParentRoute: () => rootRouteImport,
+} as any);
 const SettingsSectionRoute = SettingsSectionRouteImport.update({
   id: "/settings/$section",
   path: "/settings/$section",
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   "/login": typeof LoginRoute;
   "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
   "/settings/$section": typeof SettingsSectionRoute;
+  "/settings/": typeof SettingsIndexRoute;
   "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRoutesByTo {
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   "/login": typeof LoginRoute;
   "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
   "/settings/$section": typeof SettingsSectionRoute;
+  "/settings": typeof SettingsIndexRoute;
   "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRoutesById {
@@ -80,6 +88,7 @@ export interface FileRoutesById {
   "/login": typeof LoginRoute;
   "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
   "/settings/$section": typeof SettingsSectionRoute;
+  "/settings/": typeof SettingsIndexRoute;
   "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRouteTypes {
@@ -91,6 +100,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/computers/$environmentId"
     | "/settings/$section"
+    | "/settings/"
     | "/computers/$environmentId/terminals/$coreId/$terminalId";
   fileRoutesByTo: FileRoutesByTo;
   to:
@@ -100,6 +110,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/computers/$environmentId"
     | "/settings/$section"
+    | "/settings"
     | "/computers/$environmentId/terminals/$coreId/$terminalId";
   id:
     | "__root__"
@@ -109,6 +120,7 @@ export interface FileRouteTypes {
     | "/login"
     | "/computers/$environmentId"
     | "/settings/$section"
+    | "/settings/"
     | "/computers/$environmentId/terminals/$coreId/$terminalId";
   fileRoutesById: FileRoutesById;
 }
@@ -119,6 +131,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute;
   ComputersEnvironmentIdRoute: typeof ComputersEnvironmentIdRouteWithChildren;
   SettingsSectionRoute: typeof SettingsSectionRoute;
+  SettingsIndexRoute: typeof SettingsIndexRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -156,6 +169,13 @@ declare module "@tanstack/react-router" {
       path: "/computers/$environmentId";
       fullPath: "/computers/$environmentId";
       preLoaderRoute: typeof ComputersEnvironmentIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/settings/": {
+      id: "/settings/";
+      path: "/settings";
+      fullPath: "/settings/";
+      preLoaderRoute: typeof SettingsIndexRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/settings/$section": {
@@ -197,6 +217,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ComputersEnvironmentIdRoute: ComputersEnvironmentIdRouteWithChildren,
   SettingsSectionRoute: SettingsSectionRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
