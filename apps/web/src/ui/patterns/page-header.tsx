@@ -30,19 +30,16 @@ function PageHeader({
 }: PageHeaderProps) {
   return (
     <header data-slot="page-header" className={cn("flex flex-col", className)} {...props}>
-      <div className="flex h-page-header-h shrink-0 items-center gap-2 border-b border-border pr-panel-p pl-page-x">
+      <div className="flex h-page-header-h shrink-0 items-center gap-2 border-b border-line pr-panel-p pl-page-x">
         {leading && (
           <span data-slot="page-header-leading" className="mr-1 flex shrink-0 items-center">
             {leading}
           </span>
         )}
         <div className="flex min-w-0 flex-1 flex-col justify-center">
-          <h1 className="truncate text-title-lg font-semibold text-foreground">{title}</h1>
+          <h1 className="truncate text-title-lg font-semibold text-fg">{title}</h1>
           {subtitle && (
-            <p
-              data-slot="page-header-subtitle"
-              className="truncate text-label text-muted-foreground"
-            >
+            <p data-slot="page-header-subtitle" className="truncate text-label text-fg-muted">
               {subtitle}
             </p>
           )}

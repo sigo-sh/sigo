@@ -30,11 +30,7 @@ export function GlassIconButton({
 }: GlassIconButtonProps) {
   const colors = useThemeColors();
   const prominent = variant === "prominent" && !disabled;
-  const iconColor = disabled
-    ? colors.disabledText
-    : prominent
-      ? colors.primaryForeground
-      : colors.foreground;
+  const iconColor = disabled ? colors.fgDisabled : prominent ? colors.fgOnPrimary : colors.fg;
   return (
     <Pressable
       testID={testID}
@@ -44,7 +40,7 @@ export function GlassIconButton({
       disabled={disabled}
       onPress={onPress}
       hitSlop={hitSlopFor(SIZE)}
-      className={`items-center justify-center ${prominent ? "bg-primary" : "bg-fill"} active:opacity-75`}
+      className={`items-center justify-center ${prominent ? "bg-fill-primary" : "bg-fill-strong"} active:opacity-75`}
       style={{ width: SIZE, height: SIZE, borderRadius: capsule(SIZE) }}
     >
       <Icon name={name} size={18} color={iconColor} />

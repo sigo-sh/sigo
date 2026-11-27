@@ -123,7 +123,7 @@ function Confirmation({
       </div>
       <p
         aria-label="短码"
-        className="m-0 rounded-container border border-border py-4 text-center font-mono text-display-sm font-medium tracking-[0.12em]"
+        className="m-0 rounded-container border border-line py-4 text-center font-mono text-display-sm font-medium tracking-[0.12em]"
       >
         {formatUserCode(userCode)}
       </p>
@@ -155,7 +155,7 @@ function Confirmation({
           不是我，拒绝
         </Button>
       </div>
-      <p className="m-0 text-body-sm text-muted-foreground">
+      <p className="m-0 text-body-sm text-fg-muted">
         短码和终端里的不一致，或者不是你刚运行的命令，请选择拒绝。
       </p>
     </div>

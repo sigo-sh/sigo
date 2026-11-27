@@ -26,3 +26,5 @@ Sigo 定位为 ADE，每个窗格是一个 agent 会话对象（2026-11-27 定�
 ## 对应检查规则
 
 已按 SIGO-130 落地 `packages/design-tokens`：颜色 `ground`、`card`、`card-dim`、`seg-bg`、`seg-on`、`needs-ring`、`text-3`，阴影 `lift`、`rest`（CSS 变量 `--elevation-lift`、`--elevation-rest`）。`pnpm tokens:check` 比对生成物（含画板样式表），`tokens.test.ts` 断言这些值和 web 三级文字在 `ground`、`card-dim`、`card` 上的 4.5:1。
+
+> SIGO-132 按用途统一语义名后，本文的 token 在代码与画板里改名为：`ground` → `surface-ground`，`card` → `surface-card`，`card-dim` → `surface-card-dim`，`seg-bg` → `fill-segment`，`seg-on` → `fill-segment-on`，`needs-ring` → `status-attention-ring`，`text-3` → `fg-subtle`。决定本身不变。

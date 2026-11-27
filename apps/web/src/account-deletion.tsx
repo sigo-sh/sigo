@@ -52,9 +52,9 @@ export function DeleteAccountSection({
   return (
     <section
       aria-labelledby="delete-account-title"
-      className="flex flex-col items-start gap-2 border-t border-border pt-5"
+      className="flex flex-col items-start gap-2 border-t border-line pt-5"
     >
-      <h2 id="delete-account-title" className="m-0 text-body-lg font-semibold text-foreground">
+      <h2 id="delete-account-title" className="m-0 text-body-lg font-semibold text-fg">
         删除账号
       </h2>
       <p className="m-0 text-body-sm">
@@ -62,7 +62,7 @@ export function DeleteAccountSection({
       </p>
       <AlertDialog onOpenChange={(open) => open || removal.reset()}>
         <AlertDialogTrigger asChild>
-          <Button type="button" variant="outline" size="small" className="text-destructive">
+          <Button type="button" variant="outline" size="small" className="text-danger">
             删除账号…
           </Button>
         </AlertDialogTrigger>

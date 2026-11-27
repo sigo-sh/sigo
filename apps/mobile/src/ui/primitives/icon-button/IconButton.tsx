@@ -1,4 +1,4 @@
-// 图标按钮：顶栏与工具区动作用。恒无底（按下才出现 `fill-2`），激活态只换字色。
+// 图标按钮：顶栏与工具区动作用。恒无底（按下才出现 `fill-regular`），激活态只换字色。
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -41,12 +41,12 @@ export function IconButton({
 }: IconButtonProps) {
   const colors = useThemeColors();
   const iconColor = disabled
-    ? colors.text3
+    ? colors.fgSubtle
     : active === true
-      ? colors.primary
+      ? colors.fillPrimary
       : tone === "strong"
-        ? colors.foreground
-        : colors.mutedForeground;
+        ? colors.fg
+        : colors.fgMuted;
   return (
     <Pressable
       onPress={onPress}
@@ -56,7 +56,7 @@ export function IconButton({
       accessibilityState={disabled ? { disabled: true } : undefined}
       accessibilityLabel={accessibilityLabel}
       hitSlop={hitSlopFor(size)}
-      className="items-center justify-center active:bg-fill-2"
+      className="items-center justify-center active:bg-fill-regular"
       style={{ width: size, height: size, borderRadius: capsule(size) }}
     >
       {renderIcon === undefined ? (
@@ -66,7 +66,7 @@ export function IconButton({
       )}
       {badge === true && (
         <View
-          className="absolute h-1.5 w-1.5 rounded-full bg-primary"
+          className="absolute h-1.5 w-1.5 rounded-full bg-fill-primary"
           style={{ top: 8, right: 9 }}
         />
       )}

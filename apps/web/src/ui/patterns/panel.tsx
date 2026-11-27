@@ -13,7 +13,7 @@ interface PanelProps extends Omit<React.ComponentProps<"section">, "title"> {
 }
 
 /**
- * 面板：`--card` 底、`container` 圆角、描边；可选标题栏高 `--row-comfy`、下发 border，
+ * 面板：`--surface-card` 底、`container` 圆角、描边；可选标题栏高 `--row-comfy`、下发 border，
  * 体内边距 `--panel-p`。有标题时以标题为名暴露为 region。
  */
 function Panel({
@@ -32,7 +32,7 @@ function Panel({
       data-slot="panel"
       aria-labelledby={hasHeader ? titleId : undefined}
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-container border border-border bg-card",
+        "flex min-w-0 flex-col overflow-hidden rounded-container border border-line bg-surface-card",
         className,
       )}
       {...props}
@@ -40,12 +40,9 @@ function Panel({
       {hasHeader && (
         <div
           data-slot="panel-header"
-          className="flex h-row-comfy shrink-0 items-center gap-2 border-b border-border px-panel-p"
+          className="flex h-row-comfy shrink-0 items-center gap-2 border-b border-line px-panel-p"
         >
-          <h2
-            id={titleId}
-            className="min-w-0 flex-1 truncate text-title font-semibold text-foreground"
-          >
+          <h2 id={titleId} className="min-w-0 flex-1 truncate text-title font-semibold text-fg">
             {title}
           </h2>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

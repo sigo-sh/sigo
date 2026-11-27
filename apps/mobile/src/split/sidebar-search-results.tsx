@@ -17,7 +17,7 @@ export function SidebarSearchResults({
   const { terminals, computers } = result;
   return (
     <FormScrollView
-      className="bg-grouped-background"
+      className="bg-surface-grouped"
       contentContainerClassName="p-4 gap-6"
       testID="sidebar-search-results"
     >

@@ -207,7 +207,7 @@ const DialogContent = React.forwardRef<
     closeButtonEl = (
       <DialogPrimitive.Close
         data-slot="dialog-close"
-        className="absolute top-5.75 right-5.75 cursor-pointer rounded-control text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-fill [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5"
+        className="absolute top-5.75 right-5.75 cursor-pointer rounded-control text-fg-muted opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-fill-strong [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5"
       >
         <XIcon />
         <span className="sr-only">Close</span>
@@ -227,7 +227,7 @@ const DialogContent = React.forwardRef<
         data-slot="dialog-content"
         className={cn(
           // 基础样式
-          "fixed grid w-full gap-3 border border-overlay-ring bg-modal p-5 text-foreground shadow-lg duration-200 outline-none [&>[data-slot=scroll-area]]:-mx-5 [&>[data-slot=scroll-area]]:px-5",
+          "fixed grid w-full gap-3 border border-line-overlay bg-surface-modal p-5 text-fg shadow-lg duration-200 outline-none [&>[data-slot=scroll-area]]:-mx-5 [&>[data-slot=scroll-area]]:px-5",
           // 移动端：底部弹出
           "max-sm:inset-x-0 max-sm:bottom-0 max-sm:rounded-t-surface max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:fade-out-0 max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:animate-in max-sm:data-[state=open]:fade-in-0 max-sm:data-[state=open]:slide-in-from-bottom",
           // 桌面端：居中弹出
@@ -289,7 +289,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-title-lg leading-6.5 font-medium text-foreground", className)}
+      className={cn("text-title-lg leading-6.5 font-medium text-fg", className)}
       {...props}
     />
   );
@@ -302,7 +302,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-body-lg text-muted-foreground", className)}
+      className={cn("text-body-lg text-fg-muted", className)}
       {...props}
     />
   );

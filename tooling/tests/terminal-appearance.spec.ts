@@ -166,7 +166,7 @@ test("四档配色：终端底和前景等于 token 调色板", async ({ page, b
       await expect.poll(textColors).toContain(palette.foreground.toLowerCase());
       expect(
         await viewport.evaluate((element) =>
-          getComputedStyle(element).getPropertyValue("--terminal-background").trim().toLowerCase(),
+          getComputedStyle(element).getPropertyValue("--surface-terminal").trim().toLowerCase(),
         ),
       ).toBe(background);
     }

@@ -110,7 +110,7 @@ export function Sheet<T>({
     claimScrollable: scrollables.claim,
     publishHeader: headerSlot.publish,
   };
-  const headerBackground = supportsLiquidGlass(Platform) ? "transparent" : colors.background;
+  const headerBackground = supportsLiquidGlass(Platform) ? "transparent" : colors.surfaceCanvas;
 
   return (
     <TrueSheet
@@ -128,8 +128,8 @@ export function Sheet<T>({
       }
       headerOptions={HEADER_OPTIONS}
       grabber={false}
-      {...(Platform.OS === "android" && { backgroundColor: colors.background })}
-      backgroundStyle={{ backgroundColor: colors.background }}
+      {...(Platform.OS === "android" && { backgroundColor: colors.surfaceCanvas })}
+      backgroundStyle={{ backgroundColor: colors.surfaceCanvas }}
       onDidPresent={() => session.nativeDidPresent()}
       onWillDismiss={() => session.nativeWillDismiss()}
       onDidDismiss={() => session.nativeDidDismiss()}
@@ -138,7 +138,7 @@ export function Sheet<T>({
       <SheetScopeContext value={scope}>
         <SheetBodyBoundary key={presentation} onCaught={handleBoundaryError}>
           <View
-            className={size === "large" ? "flex-1 bg-background" : "bg-background"}
+            className={size === "large" ? "flex-1 bg-surface-canvas" : "bg-surface-canvas"}
             style={size === "large" ? undefined : { paddingBottom: SHEET_CONTENT_BOTTOM_PX }}
           >
             {children}

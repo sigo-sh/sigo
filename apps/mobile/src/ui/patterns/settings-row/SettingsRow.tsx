@@ -60,9 +60,9 @@ function MenuControl<T extends string>({ menu }: { menu: SettingsRowMenu<T> }) {
     >
       <View className="flex-row items-center gap-1.5">
         {selected !== undefined && (
-          <Text className="text-body text-muted-foreground">{selected.label}</Text>
+          <Text className="text-body text-fg-muted">{selected.label}</Text>
         )}
-        <Icon name="chevron-expand" size={14} color={colors.text3} />
+        <Icon name="chevron-expand" size={14} color={colors.fgSubtle} />
       </View>
     </Menu>
   );
@@ -74,7 +74,7 @@ function WarningDot() {
 
 function RowSub({ children }: { children: ReactNode }) {
   if (typeof children !== "string" && typeof children !== "number") return children;
-  return <Text className="mt-0.5 text-label text-text-3">{children}</Text>;
+  return <Text className="mt-0.5 text-label text-fg-subtle">{children}</Text>;
 }
 
 export function SettingsRow<T extends string = string>({
@@ -98,7 +98,7 @@ export function SettingsRow<T extends string = string>({
   const colors = useThemeColors();
   const className = "pl-4";
   const bodyClassName = "min-h-[52px] flex-row items-center justify-between gap-3 py-3 pr-4".concat(
-    last ? "" : " border-b border-hair",
+    last ? "" : " border-b border-line-hair",
   );
   const resolvedControl =
     control ??
@@ -106,8 +106,8 @@ export function SettingsRow<T extends string = string>({
     (value !== undefined || chevron || trailingDot ? (
       <View className="flex-row items-center gap-1.5">
         {trailingDot && <WarningDot />}
-        {value !== undefined && <Text className="text-body text-text-3">{value}</Text>}
-        {chevron && <Icon name="chevron-forward" size={17} color={colors.text3} />}
+        {value !== undefined && <Text className="text-body text-fg-subtle">{value}</Text>}
+        {chevron && <Icon name="chevron-forward" size={17} color={colors.fgSubtle} />}
       </View>
     ) : undefined);
   const content = (

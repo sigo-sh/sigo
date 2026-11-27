@@ -61,9 +61,9 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
 }));
 vi.mock("../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
-    primaryForeground: "#ONPRIMARY",
-    mutedForeground: "#MUTED",
-    card: "#CARD",
+    fgOnPrimary: "#ONPRIMARY",
+    fgMuted: "#MUTED",
+    surfaceCard: "#CARD",
   }),
 }));
 
@@ -116,7 +116,7 @@ describe("SwipeActions", () => {
     expect(byTestID(renderer, "content")).toBeDefined();
     const remove = byTestID(renderer, "row-delete");
     expect(remove.props.accessibilityLabel).toBe("删除");
-    expect(remove.props.className).toContain("bg-destructive");
+    expect(remove.props.className).toContain("bg-danger");
     act(() => (remove.props.onPress as () => void)());
     expect(mocks.close).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledTimes(1);

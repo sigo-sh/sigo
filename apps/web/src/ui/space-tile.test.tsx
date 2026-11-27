@@ -12,7 +12,7 @@ describe("SpaceTile", () => {
   test("显示大写首字母，mark 圆角，纯装饰", () => {
     render(<SpaceTile name="herdbeat" tone={2} />);
     expect(tile()).toHaveTextContent(/^H$/);
-    expect(tile()).toHaveClass("rounded-mark", "size-4.5", "bg-tile-2", "text-tile-2-foreground");
+    expect(tile()).toHaveClass("rounded-mark", "size-4.5", "bg-tile-2", "text-fg-on-tile-2");
     expect(tile()).toHaveAttribute("aria-hidden", "true");
   });
 

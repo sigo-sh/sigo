@@ -16,12 +16,14 @@ export function ReplyQuote({
   return (
     <View
       testID="chat-reply-quote"
-      className={`max-w-[80%] border-l-2 border-hair py-0.5 pl-2 ${mine ? "items-end" : ""}`}
+      className={`max-w-[80%] border-l-2 border-line-hair py-0.5 pl-2 ${mine ? "items-end" : ""}`}
     >
       {reply.removed || reply.excerpt === null ? (
-        <Text className="text-caption italic text-text-3">{unavailableLabel ?? "消息不可用"}</Text>
+        <Text className="text-caption italic text-fg-subtle">
+          {unavailableLabel ?? "消息不可用"}
+        </Text>
       ) : (
-        <Text numberOfLines={2} className="text-caption text-text-3">
+        <Text numberOfLines={2} className="text-caption text-fg-subtle">
           {reply.excerpt}
         </Text>
       )}
@@ -52,9 +54,9 @@ export function ReplyPreview({
   return (
     <View
       testID="chat-reply-preview"
-      className="mx-gutter mb-2 flex-row items-center gap-2 rounded-lg border-l-2 border-hair bg-fill-2 px-3 py-2"
+      className="mx-gutter mb-2 flex-row items-center gap-2 rounded-lg border-l-2 border-line-hair bg-fill-regular px-3 py-2"
     >
-      <Text numberOfLines={2} className="min-w-0 flex-1 text-caption text-muted-foreground">
+      <Text numberOfLines={2} className="min-w-0 flex-1 text-caption text-fg-muted">
         {preview}
       </Text>
       <Pressable

@@ -71,7 +71,7 @@ export function Card({
   style,
   ...props
 }: CardProps) {
-  const surface = selected ? "bg-fill" : "bg-card";
+  const surface = selected ? "bg-fill-strong" : "bg-surface-card";
   const cardClassName = className === undefined ? surface : `${surface} ${className}`;
   const cardStyle: StyleProp<ViewStyle> = [
     { borderRadius: cardRadius(radius), ...CARD_PADDING[pad] },

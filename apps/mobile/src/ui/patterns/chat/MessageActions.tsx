@@ -105,10 +105,7 @@ export function MessageActions({
   };
   return (
     <View testID="chat-message-actions" className="gap-4">
-      <Text
-        accessibilityRole="header"
-        className="text-center text-title font-semibold text-foreground"
-      >
+      <Text accessibilityRole="header" className="text-center text-title font-semibold text-fg">
         消息
       </Text>
       <View className="gap-4 px-gutter pb-6">
@@ -137,7 +134,7 @@ export function MessageActions({
                       accessibilityState={{ selected: active }}
                       onPress={() => react(emoji)}
                       className={`h-[44px] w-[44px] items-center justify-center rounded-full ${
-                        active ? "border border-accent/40 bg-accent/10" : "bg-fill-2"
+                        active ? "border border-accent/40 bg-accent/10" : "bg-fill-regular"
                       }`}
                     >
                       <Text className="text-title">{emoji}</Text>
@@ -150,9 +147,9 @@ export function MessageActions({
                   accessibilityLabel="更多表情"
                   accessibilityState={{ expanded: moreOpen }}
                   onPress={() => setMoreOpen((value) => !value)}
-                  className="h-[44px] w-[44px] items-center justify-center rounded-full bg-fill-2"
+                  className="h-[44px] w-[44px] items-center justify-center rounded-full bg-fill-regular"
                 >
-                  <Icon name="add" size={20} color={colors.mutedForeground} />
+                  <Icon name="add" size={20} color={colors.fgMuted} />
                 </Pressable>
               </View>
             )}
@@ -161,15 +158,15 @@ export function MessageActions({
                 ref={emojiInput}
                 testID="chat-emoji-input"
                 accessibilityLabel="更多表情"
-                placeholderTextColor={colors.text3}
-                selectionColor={colors.primary}
+                placeholderTextColor={colors.fgSubtle}
+                selectionColor={colors.fillPrimary}
                 value={emojiDraft}
                 onChangeText={(text) => {
                   setEmojiDraft(text);
                   const emoji = firstEmojiOf(text);
                   if (emoji !== null) react(emoji);
                 }}
-                className="h-[44px] rounded-full bg-fill-2 px-4 text-body text-foreground"
+                className="h-[44px] rounded-full bg-fill-regular px-4 text-body text-fg"
               />
             )}
             <ActionGroup>
@@ -242,7 +239,7 @@ export function MessageActions({
 }
 
 function ActionGroup({ children }: { readonly children: ReactNode }) {
-  return <View className="overflow-hidden rounded-card bg-card">{children}</View>;
+  return <View className="overflow-hidden rounded-card bg-surface-card">{children}</View>;
 }
 
 function ActionRow({
@@ -265,16 +262,10 @@ function ActionRow({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      className="min-h-[48px] flex-row items-center gap-3 border-b border-hair px-gutter"
+      className="min-h-[48px] flex-row items-center gap-3 border-b border-line-hair px-gutter"
     >
-      <Icon
-        name={icon}
-        size={20}
-        color={tone === "destructive" ? colors.destructive : colors.foreground}
-      />
-      <Text
-        className={`text-body ${tone === "destructive" ? "text-destructive" : "text-foreground"}`}
-      >
+      <Icon name={icon} size={20} color={tone === "destructive" ? colors.danger : colors.fg} />
+      <Text className={`text-body ${tone === "destructive" ? "text-danger" : "text-fg"}`}>
         {label}
       </Text>
     </Pressable>

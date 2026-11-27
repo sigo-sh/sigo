@@ -41,7 +41,7 @@ export function DesktopSignIn({
       <span className="font-semibold">
         {linked ? "已挂到账号，桌面未登录" : "登录，让手机也能用"}
       </span>
-      <span className="text-muted-foreground">
+      <span className="text-fg-muted">
         {linked
           ? `这台电脑已挂到${officialService?.host === linked.server ? "官方服务器" : ` ${linked.server} `}的账号，手机照常能连上。在桌面登录同一账号，就能在这里查看「我的电脑」、添加手机。`
           : "登录后这台电脑会出现在你所有设备上。不用开端口，也不用配 VPN。"}

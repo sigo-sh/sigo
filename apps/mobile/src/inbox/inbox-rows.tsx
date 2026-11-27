@@ -177,7 +177,7 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
       onPress={() => context.onOpen(entry)}
       style={[
         styles.helper,
-        { marginLeft: insets.nested, borderLeftColor: colors.border },
+        { marginLeft: insets.nested, borderLeftColor: colors.line },
         offline && styles.offline,
       ]}
     >
@@ -185,7 +185,7 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
       <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-body">
         {entry.title}
       </UnreadTitle>
-      <Text className="shrink text-label text-text-3">
+      <Text className="shrink text-label text-fg-subtle">
         {elapsed(entry.since, context.now, timeStyle)}
       </Text>
     </Pressable>
@@ -243,14 +243,14 @@ export function FoldedRow({
       onPress={onToggle}
       style={[styles.folded, { marginLeft: insets.footer }]}
     >
-      <Text className="text-body text-muted-foreground">
+      <Text className="text-body text-fg-muted">
         {`已完成 ${done} · 空闲 ${idle}${snoozed ? ` · 稍后提醒 ${snoozed}` : ""}`}
       </Text>
       <Icon
         accessible={false}
         name={open ? "chevron-up" : "chevron-down"}
         size={12}
-        color={colors.mutedForeground}
+        color={colors.fgMuted}
       />
     </Pressable>
   );

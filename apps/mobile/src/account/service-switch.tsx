@@ -120,7 +120,7 @@ export function ServiceSwitch({
     );
   return (
     <View style={styles.row}>
-      <Text className="text-label text-text-3">服务器 · {official ? "官方" : service.host}</Text>
+      <Text className="text-label text-fg-subtle">服务器 · {official ? "官方" : service.host}</Text>
       <Button size="small" variant="ghost" onPress={() => setEditing(true)}>
         {official ? "使用自建服务器" : "更换服务器"}
       </Button>

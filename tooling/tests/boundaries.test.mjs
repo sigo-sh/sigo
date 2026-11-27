@@ -68,7 +68,7 @@ test("壳代码不写字面色值，含类名里的 -[#hex] 任意值", async ()
   assert.ok(shellVisualLiteral(root, mobile, "#fff"));
   assert.ok(shellVisualLiteral(root, mobile, "text-[#fff]"));
   assert.equal(shellVisualLiteral(root, web, "#main"), null);
-  assert.equal(shellVisualLiteral(root, webTs, "bg-accent text-foreground"), null);
+  assert.equal(shellVisualLiteral(root, webTs, "bg-accent text-fg"), null);
   assert.equal(shellVisualLiteral(root, ui, "bg-[#4F57D9]"), null);
   assert.ok(isColorLiteral(" oklch(0.7 0.1 250) "));
   assert.equal(isColorLiteral("bg-accent"), false);

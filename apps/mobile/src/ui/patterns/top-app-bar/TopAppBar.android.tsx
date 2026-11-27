@@ -31,9 +31,9 @@ function BarIcon({
       onPress={onPress}
       {...(testID !== undefined && { testID })}
       style={{ width: ICON_BUTTON, height: ICON_BUTTON }}
-      className="items-center justify-center rounded-full active:bg-fill-2"
+      className="items-center justify-center rounded-full active:bg-fill-regular"
     >
-      <Icon accessible={false} name={icon} size={22} color={colors.mutedForeground} />
+      <Icon accessible={false} name={icon} size={22} color={colors.fgMuted} />
     </Pressable>
   );
 }
@@ -57,7 +57,7 @@ export function TopAppBar({
       <Text
         accessibilityRole="header"
         numberOfLines={1}
-        className="flex-1 text-title-lg font-normal text-foreground"
+        className="flex-1 text-title-lg font-normal text-fg"
       >
         {title}
       </Text>

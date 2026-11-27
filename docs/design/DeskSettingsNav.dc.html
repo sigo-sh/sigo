@@ -15,17 +15,17 @@
 body{margin:0}
 </style>
 </helmet>
-<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px; background: var(--ground); color: var(--foreground); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
   <div style="height: 44px; flex: none; display: flex; align-items: center; padding: 0 8px">
     <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
       <div style="display: flex; gap: 8px" aria-hidden="true">
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
+        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
+        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
+        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
       </div>
     </sc-if>
   </div>
-  <a href="MainCards.dc.html" style="height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 10px; border-radius: 6px; text-decoration: none; color: var(--muted-foreground)">
+  <a href="MainCards.dc.html" style="height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 10px; border-radius: 6px; text-decoration: none; color: var(--fg-muted)">
     <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
     返回工作台
   </a>
@@ -45,7 +45,7 @@ class Component extends DCLogic {
       const on = id === section;
       return {
         name, href: href || '#', current: on ? 'page' : 'false',
-        style: 'height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; text-decoration: none; color: ' + (on ? 'var(--foreground); background: var(--selected); font-weight: 500;' : 'var(--muted-foreground);')
+        style: 'height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; text-decoration: none; color: ' + (on ? 'var(--fg); background: var(--fill-selected); font-weight: 500;' : 'var(--fg-muted);')
       };
     };
     const nav = [

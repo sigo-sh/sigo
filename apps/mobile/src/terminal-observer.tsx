@@ -558,7 +558,7 @@ export function TerminalObserver({
           {status === "connecting" ? (
             <View style={styles.statusRow}>
               <Spinner tone="neutral" accessibilityLabel="正在打开终端" />
-              <Text style={{ color: colors.mutedForeground }}>{statusLabels.connecting}</Text>
+              <Text style={{ color: colors.fgMuted }}>{statusLabels.connecting}</Text>
             </View>
           ) : (
             !failed &&
@@ -601,7 +601,7 @@ export function TerminalObserver({
         )}
         {!failed && (
           <ScrollView
-            style={{ backgroundColor: colors.terminalBackground }}
+            style={{ backgroundColor: colors.surfaceTerminal }}
             horizontal
             nestedScrollEnabled
             onLayout={({ nativeEvent }) => {
@@ -615,9 +615,9 @@ export function TerminalObserver({
                 onInput={({ nativeEvent }) => sendKeys(nativeEvent.data)}
                 // 终端配色随主题：terminal-* token，dark / light 切换时原生视图就地换色。
                 theme={{
-                  background: colors.terminalBackground,
-                  foreground: colors.terminalForeground,
-                  cursorColor: colors.terminalForeground,
+                  background: colors.surfaceTerminal,
+                  foreground: colors.fgTerminal,
+                  cursorColor: colors.fgTerminal,
                 }}
                 style={viewport}
                 ref={terminal}
@@ -649,9 +649,9 @@ export function TerminalObserver({
                 style={[
                   styles.draft,
                   {
-                    color: colors.foreground,
-                    backgroundColor: colors.fill2,
-                    borderColor: colors.inputWellEdge,
+                    color: colors.fg,
+                    backgroundColor: colors.fillRegular,
+                    borderColor: colors.lineWell,
                   },
                 ]}
                 accessibilityLabel="回复草稿"
@@ -687,7 +687,7 @@ export function TerminalObserver({
           style={[
             StyleSheet.absoluteFill,
             styles.textPanel,
-            { backgroundColor: colors.background },
+            { backgroundColor: colors.surfaceCanvas },
           ]}
           accessibilityViewIsModal
         >
@@ -696,7 +696,7 @@ export function TerminalObserver({
           </Button>
           <Divider />
           <ScrollView contentContainerStyle={styles.textContent}>
-            <Text selectable style={{ color: colors.foreground }}>
+            <Text selectable style={{ color: colors.fg }}>
               {screenText || "屏幕没有文字。"}
             </Text>
           </ScrollView>

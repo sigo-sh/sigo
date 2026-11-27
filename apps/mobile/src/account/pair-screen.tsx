@@ -76,10 +76,10 @@ function ScannedSheet({
   return (
     <View
       accessibilityLabel="扫到的账号"
-      style={[styles.sheet, { backgroundColor: colors.modal }]}
+      style={[styles.sheet, { backgroundColor: colors.surfaceModal }]}
       testID="pair-sheet"
     >
-      <View style={[styles.grabber, { backgroundColor: colors.mutedForeground }]} />
+      <View style={[styles.grabber, { backgroundColor: colors.fgMuted }]} />
       <View style={styles.account}>
         <View style={[styles.avatar, { backgroundColor: colors.accentDim }]}>
           <Text className="text-title-lg font-bold text-accent">
@@ -87,15 +87,15 @@ function ScannedSheet({
           </Text>
         </View>
         <View style={styles.accountText}>
-          <Text className="text-title-lg font-bold text-foreground">{code.account}</Text>
-          <Text className="text-body text-muted-foreground">
+          <Text className="text-title-lg font-bold text-fg">{code.account}</Text>
+          <Text className="text-body text-fg-muted">
             {provider} · 来自 {from}
           </Text>
         </View>
       </View>
-      <View style={[styles.card, { backgroundColor: colors.fill }]}>
-        <Icon name="laptop-outline" size={20} color={colors.mutedForeground} />
-        <Text className="flex-1 text-body text-foreground">
+      <View style={[styles.card, { backgroundColor: colors.fillStrong }]}>
+        <Icon name="laptop-outline" size={20} color={colors.fgMuted} />
+        <Text className="flex-1 text-body text-fg">
           {code.computers
             ? `登录后会看到账号里的 ${code.computers} 台电脑`
             : "登录后会看到账号里的电脑"}
@@ -110,7 +110,7 @@ function ScannedSheet({
       <Button full size="large" loading={busy} onPress={confirm} testID="pair-confirm">
         登录并连接
       </Button>
-      <Text className="text-center text-label text-muted-foreground">
+      <Text className="text-center text-label text-fg-muted">
         二维码只能用一次。不是你的电脑就关掉。
       </Text>
     </View>
@@ -168,9 +168,9 @@ function ViewfinderButton({
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={hitSlopFor(BUTTON)}
-      style={[styles.button, { backgroundColor: viewfinder.fill }]}
+      style={[styles.button, { backgroundColor: viewfinder.fillStrong }]}
     >
-      <Icon name={name} size={18} color={viewfinder.foreground} />
+      <Icon name={name} size={18} color={viewfinder.fg} />
     </Pressable>
   );
 }
@@ -235,7 +235,7 @@ const BUTTON = 44;
 /** 相机取景区始终用深色档（与系统相机一致），不随 App 主题；两端都取 iOS 深色（纯黑底，IOSPair 画板）。 */
 const viewfinder = paletteFor("dark", "ios");
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: viewfinder.background },
+  root: { flex: 1, backgroundColor: viewfinder.surfaceCanvas },
   camera: {
     position: "absolute",
     left: 0,
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: CORNER,
     height: CORNER,
-    borderColor: viewfinder.foreground,
+    borderColor: viewfinder.fg,
   },
   topLeft: { left: 0, top: 0, borderLeftWidth: 4, borderTopWidth: 4, borderTopLeftRadius: 18 },
   topRight: { right: 0, top: 0, borderRightWidth: 4, borderTopWidth: 4, borderTopRightRadius: 18 },
@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     bottom: 24,
     left: 24,
     right: 24,
-    color: viewfinder.mutedForeground,
+    color: viewfinder.fgMuted,
   },
   bar: {
     position: "absolute",
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  onViewfinder: { color: viewfinder.foreground },
+  onViewfinder: { color: viewfinder.fg },
   permission: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   sheet: {
     position: "absolute",

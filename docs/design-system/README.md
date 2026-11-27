@@ -7,7 +7,7 @@ SIGO-13 以 Berth 为来源建立。组件清单、成熟度、平台支持和�
 - `packages/design-tokens`：设计 token 单一来源，React-free。
   - `src/primitives.ts`：三族画板字面量（面梯子、状态色、强调色、Space 方块色）。
   - `src/modes.ts`：6 档 mode = 平台（web / ios / android）× 配色（dark / light）。web 档同时服务 desktop；mobile 生成器给 ios、android 各出一份调色板，`ThemeProvider` 按平台选用。组件不判断平台，平台差异只写在 mode 值里；某档没有的槽用 `absent(原因)` 显式声明。
-  - `src/semantic.ts`：语义 token × 6 档 mode。名字只讲用途：状态走 `status-attention / status-active / status-done / status-idle`，强调走 `accent / accent-dim`；不再有 `info / working / success / warning / sidebar-*` 别名和 `chart-*` 图表槽（SIGO-91 删除，`tokens.test.ts` 防回退）。
+  - `src/semantic.ts`：语义 token × 6 档 mode。命名规则（SIGO-132，web、mobile、画板共用一套）：名字 = 类前缀 + 用途。`surface-*` 是承载内容的面（`surface-canvas`、`surface-ground`、`surface-card`、`surface-modal`），`fg` / `fg-*` 是文字与图标（`fg-muted`、`fg-subtle`，画在某填充上的写 `fg-on-<填充>`），`line` / `line-*` 是边线、分隔线与焦点环（`line-hair`、`line-focus`），`fill-*` 是控件底、选中、半透明填充与遮罩（`fill-regular`、`fill-selected`、`fill-scrim`）；角色色族名即用途：`accent / accent-dim`、`status-attention / status-active / status-done / status-idle`（`-dim` 淡染底、`-ring` 描边）、`danger`、`tile-1…4`。新旧名对照见 SIGO-132；`tokens.test.ts` 的命名闸拦不合规则的名字，残留闸扫 web、mobile、画板与测试里的旧名。迁移期别名 `info / working / success / warning / sidebar-*` 和 `chart-*` 图表槽已在 SIGO-91 删除。
   - `src/rules.ts`：圆角、布局、控件高度、字号阶梯、层级、阴影。
   - `src/motion.ts`：时长、缓动、弹簧。
   - `src/css.ts`：web `theme.css` 生成器。`:root` 与局部 `.light` 是浅色基准，`.dark` 覆写深色；`.light` 供深色根下的局部浅色预览（外观页主题卡）。
@@ -50,7 +50,7 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 ## 新增 web 组件
 
 1. 先查 [inventory.md](./inventory.md) 和 `apps/web/src/ui/index.ts`，确认没有可扩展的组件。
-2. 组件放 `apps/web/src/ui/<component>.tsx`，样式只用 token 派生的 Tailwind utility（`bg-card`、`rounded-control`、`text-body`、`p-panel-p`）。
+2. 组件放 `apps/web/src/ui/<component>.tsx`，样式只用 token 派生的 Tailwind utility（`bg-surface-card`、`rounded-control`、`text-body`、`p-panel-p`）。
 3. 从 `./index.js` 具名导出；只导入类型时写 `import type`。
 4. 保留可访问语义：按钮用 `Button`、表单控件显式 `label` / `aria-*`、错误提示用 `Alert`。
 5. 现有界面适用的原生控件直接替换，不留第二份手写样式。

@@ -27,9 +27,9 @@ export function Input({ accessibilityLabel, inputRef, ...rest }: InputProps) {
     <TextInput
       ref={inputRef}
       accessibilityLabel={accessibilityLabel}
-      placeholderTextColor={colors.text3}
-      // 光标与选区走 `--primary`（中性），不把品牌色铺进输入控件。
-      selectionColor={colors.primary}
+      placeholderTextColor={colors.fgSubtle}
+      // 光标与选区走 `--fill-primary`（中性），不把品牌色铺进输入控件。
+      selectionColor={colors.fillPrimary}
       {...(doneLabel === undefined ? {} : { inputAccessoryViewButtonLabel: doneLabel })}
       {...rest}
     />

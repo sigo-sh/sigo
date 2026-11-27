@@ -7,18 +7,18 @@ import { cn } from "./lib/utils.ts";
 
 // 浮层面与行的样式来自 overlay 契约；Sigo 先在本文件内联，等 SIGO-17 迁入完整浮层组件后复用它。
 const OVERLAY_CONTENT_CLASS =
-  "bg-popover text-popover-foreground border-overlay-ring shadow-overlay z-(--z-overlay) border outline-hidden rounded-container p-1.5 [--border:var(--overlay-border)]";
+  "bg-surface-popover text-fg-on-popover border-line-overlay shadow-overlay z-(--z-overlay) border outline-hidden rounded-container p-1.5 [--line:var(--line-overlay-divider)]";
 const OVERLAY_ITEM_BASE_CLASS =
-  "rounded-overlay-item relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-muted-foreground text-body-lg font-medium outline-hidden select-none [&_svg:not([class*='text-'])]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "rounded-overlay-item relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-fg-muted text-body-lg font-medium outline-hidden select-none [&_svg:not([class*='text-'])]:text-fg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0";
 const OVERLAY_ITEM_CLASS = cn(
   OVERLAY_ITEM_BASE_CLASS,
-  "focus:bg-fill focus:text-foreground focus:[&_svg:not([class*='text-'])]:text-foreground",
-  "data-[selected]:font-bold data-[selected]:text-primary",
-  "data-[state=checked]:font-bold data-[state=checked]:text-primary",
-  "data-[disabled]:pointer-events-none data-[disabled]:text-muted-foreground data-[disabled]:opacity-50",
+  "focus:bg-fill-strong focus:text-fg focus:[&_svg:not([class*='text-'])]:text-fg",
+  "data-[selected]:font-bold data-[selected]:text-fill-primary",
+  "data-[state=checked]:font-bold data-[state=checked]:text-fill-primary",
+  "data-[disabled]:pointer-events-none data-[disabled]:text-fg-muted data-[disabled]:opacity-50",
 );
 const OVERLAY_LABEL_CLASS = "px-2.5 py-1.5 data-[inset]:pl-8";
-const OVERLAY_SEPARATOR_CLASS = "bg-border -mx-1.5 my-1 h-px";
+const OVERLAY_SEPARATOR_CLASS = "bg-line -mx-1.5 my-1 h-px";
 const OVERLAY_CHECK_ITEM_CLASS = "pr-8";
 const OVERLAY_CHECK_SLOT_CLASS =
   "pointer-events-none absolute right-2 flex size-4 items-center justify-center";
@@ -252,16 +252,16 @@ function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.V
 }
 
 const selectTriggerVariants = cva(
-  "flex w-full cursor-pointer items-center justify-between gap-1.5 px-2 py-2 text-body whitespace-nowrap text-foreground transition-colors outline-none select-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-muted-foreground data-[size=default]:h-10 data-[size=sm]:h-7 data-[size=sm]:rounded-control *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "flex w-full cursor-pointer items-center justify-between gap-1.5 px-2 py-2 text-body whitespace-nowrap text-fg transition-colors outline-none select-none focus-visible:ring-4 focus-visible:ring-line-focus/50 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-fg-muted data-[size=default]:h-10 data-[size=sm]:h-7 data-[size=sm]:rounded-control *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        unstyled: ["rounded-container bg-transparent", "hover:bg-fill"],
+        unstyled: ["rounded-container bg-transparent", "hover:bg-fill-strong"],
         bordered: [
-          "rounded-container border border-input bg-transparent px-3 py-[9px]",
-          "hover:bg-card",
+          "rounded-container border border-line-input bg-transparent px-3 py-[9px]",
+          "hover:bg-surface-card",
         ],
-        filled: ["rounded-container bg-fill-2 px-3", "hover:bg-fill"],
+        filled: ["rounded-container bg-fill-regular px-3", "hover:bg-fill-strong"],
       },
     },
     defaultVariants: {
@@ -292,7 +292,7 @@ function SelectTrigger({
       {children}
       {!hideIcon && (
         <SelectPrimitive.Icon asChild>
-          <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+          <ChevronDownIcon className="pointer-events-none size-4 text-fg-muted" />
         </SelectPrimitive.Icon>
       )}
     </SelectPrimitive.Trigger>
@@ -352,7 +352,7 @@ function SelectLabel({ className, ...props }: React.ComponentProps<typeof Select
   return (
     <SelectPrimitive.Label
       data-slot="select-label"
-      className={cn(OVERLAY_LABEL_CLASS, "text-label text-muted-foreground", className)}
+      className={cn(OVERLAY_LABEL_CLASS, "text-label text-fg-muted", className)}
       {...props}
     />
   );
@@ -405,7 +405,7 @@ function SelectScrollUpButton({
     <SelectPrimitive.ScrollUpButton
       data-slot="select-scroll-up-button"
       className={cn(
-        "z-10 flex cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
+        "z-10 flex cursor-default items-center justify-center bg-surface-popover py-1 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -423,7 +423,7 @@ function SelectScrollDownButton({
     <SelectPrimitive.ScrollDownButton
       data-slot="select-scroll-down-button"
       className={cn(
-        "z-10 flex cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
+        "z-10 flex cursor-default items-center justify-center bg-surface-popover py-1 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

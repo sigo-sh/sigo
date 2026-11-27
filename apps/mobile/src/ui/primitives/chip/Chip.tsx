@@ -27,15 +27,14 @@ const VARIANTS: Record<ChipVariant, ChipShape> = {
   filter: {
     box: "rounded-full py-1.5",
     pad: "px-3",
-    fill: (active) => (active ? "bg-fill" : "bg-fill-2"),
-    text: (active) =>
-      `text-label font-semibold ${active ? "text-foreground" : "text-muted-foreground"}`,
+    fill: (active) => (active ? "bg-fill-strong" : "bg-fill-regular"),
+    text: (active) => `text-label font-semibold ${active ? "text-fg" : "text-fg-muted"}`,
   },
   suggestion: {
     box: "rounded-full py-[10px]",
     pad: "px-[14px]",
-    fill: () => "bg-card",
-    text: () => "text-body font-medium text-foreground",
+    fill: () => "bg-surface-card",
+    text: () => "text-body font-medium text-fg",
   },
 };
 
@@ -83,7 +82,7 @@ export function Chip({
 }: ChipProps) {
   const colors = useThemeColors();
   const active = on === true;
-  const iconColor = active ? colors.foreground : colors.text3;
+  const iconColor = active ? colors.fg : colors.fgSubtle;
   const look = VARIANTS[variant];
   const shape = media === undefined ? `gap-1 ${look.pad}` : "gap-1.5 pl-1.5 pr-3";
   return (

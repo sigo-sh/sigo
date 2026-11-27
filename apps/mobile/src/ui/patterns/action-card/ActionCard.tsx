@@ -23,8 +23,8 @@ interface ActionCardProps {
 }
 
 const TEXT = {
-  ios: { eyebrow: "text-muted-foreground", weight: "font-semibold" },
-  android: { eyebrow: "text-text-3", weight: "font-medium" },
+  ios: { eyebrow: "text-fg-muted", weight: "font-semibold" },
+  android: { eyebrow: "text-fg-subtle", weight: "font-medium" },
 } as const;
 
 export function ActionCard({
@@ -48,23 +48,23 @@ export function ActionCard({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.common.card, spec.card, { backgroundColor: colors.cardPlain }]}
+      style={[styles.common.card, spec.card, { backgroundColor: colors.surfaceCardPlain }]}
     >
       {platform === "ios" && (
-        <View style={[styles.ios.tile, { backgroundColor: colors.primaryDim }]}>
-          <Icon name={icon} size={18} color={colors.primary} />
+        <View style={[styles.ios.tile, { backgroundColor: colors.fillPrimaryDim }]}>
+          <Icon name={icon} size={18} color={colors.fillPrimary} />
         </View>
       )}
       <View style={styles.common.body}>
         <Text numberOfLines={1} className={`text-label ${text.eyebrow}`}>
           {eyebrow}
         </Text>
-        <Text numberOfLines={1} className={`text-callout text-foreground ${text.weight}`}>
+        <Text numberOfLines={1} className={`text-callout text-fg ${text.weight}`}>
           {title}
         </Text>
       </View>
-      <View style={[styles.common.action, spec.action, { backgroundColor: colors.primary }]}>
-        <Text className={`text-body text-primary-foreground ${text.weight}`}>{action}</Text>
+      <View style={[styles.common.action, spec.action, { backgroundColor: colors.fillPrimary }]}>
+        <Text className={`text-body text-fg-on-primary ${text.weight}`}>{action}</Text>
       </View>
     </Pressable>
   );

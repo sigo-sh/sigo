@@ -66,7 +66,7 @@ function Section({ section, className }: { section: SplitSidebarSection; classNa
       className={cn("flex min-h-0 flex-col gap-2.5 overflow-hidden px-2", className)}
     >
       <div className="flex h-6.5 flex-none items-center pr-1 pl-2">
-        <CollapsibleTrigger className="group/split-trigger flex h-6.5 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-label font-semibold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <CollapsibleTrigger className="group/split-trigger flex h-6.5 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-label font-semibold text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-line-focus">
           <SectionChevron />
           {title}
           {adornment}
@@ -99,7 +99,7 @@ function SplitSidebar({ top, bottom, className, ...props }: SplitSidebarProps) {
       <Section section={top} className="flex-1 py-3" />
       <Section
         section={bottom}
-        className="max-h-[45%] flex-none border-t border-hair pt-2 pb-2.5"
+        className="max-h-[45%] flex-none border-t border-line-hair pt-2 pb-2.5"
       />
     </nav>
   );

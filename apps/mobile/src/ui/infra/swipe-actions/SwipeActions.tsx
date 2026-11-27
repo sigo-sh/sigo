@@ -28,17 +28,17 @@ export interface SwipeAction<K extends string> {
 
 const TONES: Record<
   SwipeAction<string>["tone"],
-  { bg: string; text: string; icon: "accentForeground" | "primaryForeground" | "foreground" }
+  { bg: string; text: string; icon: "fgOnAccent" | "fgOnPrimary" | "fg" }
 > = {
-  accent: { bg: "bg-accent", text: "text-accent-foreground", icon: "accentForeground" },
+  accent: { bg: "bg-accent", text: "text-fg-on-accent", icon: "fgOnAccent" },
   warning: {
     bg: "bg-status-attention",
-    text: "text-primary-foreground",
-    icon: "primaryForeground",
+    text: "text-fg-on-primary",
+    icon: "fgOnPrimary",
   },
-  destructive: { bg: "bg-destructive", text: "text-primary-foreground", icon: "primaryForeground" },
-  neutral: { bg: "bg-fill-2", text: "text-foreground", icon: "foreground" },
-  primary: { bg: "bg-primary", text: "text-primary-foreground", icon: "primaryForeground" },
+  destructive: { bg: "bg-danger", text: "text-fg-on-primary", icon: "fgOnPrimary" },
+  neutral: { bg: "bg-fill-regular", text: "text-fg", icon: "fg" },
+  primary: { bg: "bg-fill-primary", text: "text-fg-on-primary", icon: "fgOnPrimary" },
 };
 
 const NO_ACTIONS: readonly never[] = [];

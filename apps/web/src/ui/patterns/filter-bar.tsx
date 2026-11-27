@@ -14,7 +14,7 @@ interface FilterBarProps extends Omit<React.ComponentProps<"div">, "onChange"> {
 }
 
 /**
- * pill 形单选筛选条：选中 = `--fill`、悬停 = `--fill-3`，右侧可挂搜索 / 视图切换。
+ * pill 形单选筛选条：选中 = `--fill-strong`、悬停 = `--fill-faint`，右侧可挂搜索 / 视图切换。
  * 放在 PageHeader 的 `toolbar` 里或页面内容顶部。
  */
 function FilterBar({
@@ -62,9 +62,9 @@ function FilterBarItem({
     <ToggleGroupPrimitive.Item
       data-slot="filter-bar-item"
       className={cn(
-        "inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded-full px-2.5 text-body whitespace-nowrap text-muted-foreground transition-colors outline-none",
-        "hover:bg-fill-3 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-        "data-[state=on]:bg-fill data-[state=on]:font-medium data-[state=on]:text-foreground data-[state=on]:hover:bg-fill",
+        "inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded-full px-2.5 text-body whitespace-nowrap text-fg-muted transition-colors outline-none",
+        "hover:bg-fill-faint hover:text-fg focus-visible:ring-3 focus-visible:ring-line-focus/50",
+        "data-[state=on]:bg-fill-strong data-[state=on]:font-medium data-[state=on]:text-fg data-[state=on]:hover:bg-fill-strong",
         "disabled:pointer-events-none disabled:opacity-50",
         className,
       )}

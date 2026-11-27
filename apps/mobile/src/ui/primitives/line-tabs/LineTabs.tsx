@@ -1,5 +1,5 @@
 // 下划线 tab：文字触发器 + 跟手指示条；可横滚并可自动滚选到选中项。
-// Sigo 词表：激活色 = 中性 `primary`，未激活 = `text-3`。
+// Sigo 词表：激活色 = 中性 `primary`，未激活 = `fg-subtle`。
 import { useRef, type ReactNode } from "react";
 import {
   Pressable,
@@ -20,17 +20,20 @@ export type LineTabSize = "sm" | "md" | "kit" | "lg";
 
 const SIZE_TEXT: Record<LineTabSize, { active: string; idle: string }> = {
   sm: {
-    active: "text-label font-extrabold text-primary",
-    idle: "text-label font-semibold text-text-3",
+    active: "text-label font-extrabold text-fill-primary",
+    idle: "text-label font-semibold text-fg-subtle",
   },
-  md: { active: "text-body font-bold text-primary", idle: "text-body font-medium text-text-3" },
+  md: {
+    active: "text-body font-bold text-fill-primary",
+    idle: "text-body font-medium text-fg-subtle",
+  },
   kit: {
-    active: "text-body font-semibold text-primary",
-    idle: "text-body font-semibold text-muted-foreground",
+    active: "text-body font-semibold text-fill-primary",
+    idle: "text-body font-semibold text-fg-muted",
   },
   lg: {
-    active: "text-title font-extrabold text-primary",
-    idle: "text-title font-semibold text-text-3",
+    active: "text-title font-extrabold text-fill-primary",
+    idle: "text-title font-semibold text-fg-subtle",
   },
 };
 
@@ -141,7 +144,7 @@ export function LineTabs<Value extends string>(props: LineTabsProps<Value>) {
   const indicatorNode = (
     <Animated.View
       testID={testID === undefined ? undefined : `${testID}-indicator-${value}`}
-      className={`absolute ${showBorder ? "-bottom-px" : "bottom-0"} left-0 h-[2px] bg-primary ${size === "kit" ? "" : "rounded-full"}`}
+      className={`absolute ${showBorder ? "-bottom-px" : "bottom-0"} left-0 h-[2px] bg-fill-primary ${size === "kit" ? "" : "rounded-full"}`}
       style={indicatorStyle}
     />
   );
@@ -150,7 +153,7 @@ export function LineTabs<Value extends string>(props: LineTabsProps<Value>) {
     <View
       accessibilityRole="tablist"
       className={
-        showBorder ? "flex-row items-center border-b border-hair" : "flex-row items-center"
+        showBorder ? "flex-row items-center border-b border-line-hair" : "flex-row items-center"
       }
       style={gutter && !scrollable ? GUTTER_STYLE : undefined}
     >

@@ -13,7 +13,7 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: SAFE_BOTTOM, left: 0 }),
 }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ accentDimForeground: "#DFE0FF", mutedForeground: "#C6C5D0" }),
+  useThemeColors: () => ({ fgOnAccentDim: "#DFE0FF", fgMuted: "#C6C5D0" }),
 }));
 
 const ITEMS: TabBarItem<"inbox" | "spaces">[] = [
@@ -39,10 +39,10 @@ describe("NavigationBar（Android M3）", () => {
     const renderer = render(<NavigationBar items={ITEMS} selected="inbox" onSelect={onSelect} />);
     expect(byTestID(renderer.container, "navigation-bar").props.accessibilityRole).toBe("tablist");
     expect(byTestID(renderer.container, "tab-inbox-pill").props.className).toContain(
-      "bg-primary-dim",
+      "bg-fill-primary-dim",
     );
     expect(byTestID(renderer.container, "tab-spaces-pill").props.className).not.toContain(
-      "bg-primary-dim",
+      "bg-fill-primary-dim",
     );
     const icons = renderer.container.queryAll((element) => element.type === "Ionicons");
     expect(icons.map((icon) => icon.props.color)).toEqual(["#DFE0FF", "#C6C5D0"]);

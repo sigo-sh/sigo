@@ -85,7 +85,7 @@ function TerminalScreen({
   return active ? (
     <>
       {fromInbox && (
-        <Text style={[styles.inboxHint, { color: colors.mutedForeground }]}>
+        <Text style={[styles.inboxHint, { color: colors.fgMuted }]}>
           请在终端核对请求，再发送回复。
         </Text>
       )}
@@ -105,7 +105,7 @@ function TerminalScreen({
     </>
   ) : (
     <View style={styles.form}>
-      <Text style={{ color: colors.mutedForeground }}>返回应用后恢复终端画面。</Text>
+      <Text style={{ color: colors.fgMuted }}>返回应用后恢复终端画面。</Text>
     </View>
   );
 }
@@ -298,10 +298,7 @@ function MobileScreen() {
       <View style={styles.screen}>
         <View style={styles.form}>
           <Card className="gap-3">
-            <Text
-              accessibilityRole="header"
-              className="text-title-lg font-semibold text-foreground"
-            >
+            <Text accessibilityRole="header" className="text-title-lg font-semibold text-fg">
               连接 Sigo 服务
             </Text>
             <ServiceForm onChoose={serviceChoice.choose} />

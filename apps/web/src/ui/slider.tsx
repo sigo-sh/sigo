@@ -54,13 +54,13 @@ const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.Root>, S
         <SliderPrimitive.Track
           data-slot="slider-track"
           className={cn(
-            "relative h-0.5 w-full grow rounded-full bg-fill-2 before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-['']",
+            "relative h-0.5 w-full grow rounded-full bg-fill-regular before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-['']",
             trackClassName,
           )}
         >
           <SliderPrimitive.Range
             data-slot="slider-range"
-            className={cn("absolute h-full rounded-full bg-primary", rangeClassName)}
+            className={cn("absolute h-full rounded-full bg-fill-primary", rangeClassName)}
           />
           {trackExtra && (
             <div className={cn("absolute inset-0 overflow-visible", trackExtraClassName)}>
@@ -76,9 +76,9 @@ const Slider = React.forwardRef<React.ElementRef<typeof SliderPrimitive.Root>, S
           data-slot="slider-thumb"
           data-slider-value={thumbValueLabel ?? `${props.value?.[0] ?? ""}${valueSuffix ?? ""}`}
           className={cn(
-            "block size-4 cursor-pointer rounded-full border-2 border-foreground bg-background -indent-96 transition-colors focus-visible:outline-hidden",
-            "relative before:absolute before:bottom-full before:left-1/2 before:hidden before:-translate-x-1/2 before:-translate-y-2 before:rounded-control before:bg-tooltip before:px-2 before:py-1 before:indent-0 before:text-label before:leading-4.5 before:whitespace-nowrap before:text-tooltip-foreground before:content-[attr(data-slider-value)]",
-            "after:absolute after:bottom-full after:left-1/2 after:hidden after:size-0 after:-translate-x-1/2 after:translate-y-1 after:border-8 after:border-solid after:border-transparent after:border-t-tooltip after:content-['']",
+            "block size-4 cursor-pointer rounded-full border-2 border-fg bg-surface-canvas -indent-96 transition-colors focus-visible:outline-hidden",
+            "relative before:absolute before:bottom-full before:left-1/2 before:hidden before:-translate-x-1/2 before:-translate-y-2 before:rounded-control before:bg-surface-tooltip before:px-2 before:py-1 before:indent-0 before:text-label before:leading-4.5 before:whitespace-nowrap before:text-fg-on-tooltip before:content-[attr(data-slider-value)]",
+            "after:absolute after:bottom-full after:left-1/2 after:hidden after:size-0 after:-translate-x-1/2 after:translate-y-1 after:border-8 after:border-solid after:border-transparent after:border-t-surface-tooltip after:content-['']",
             "group-data-disabled:pointer-events-none group-data-disabled:cursor-not-allowed",
             "group-not-data-disabled:hover:before:block group-not-data-disabled:hover:after:block",
             thumbClassName,

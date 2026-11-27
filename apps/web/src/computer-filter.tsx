@@ -28,7 +28,7 @@ export function ComputerFilter({
       <DropdownMenuTrigger
         aria-label="按电脑筛选"
         data-slot="computer-filter"
-        className="flex h-5.5 max-w-32 flex-none cursor-pointer items-center gap-1 rounded-mark border-0 bg-transparent px-1.5 text-caption text-text-3 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="flex h-5.5 max-w-32 flex-none cursor-pointer items-center gap-1 rounded-mark border-0 bg-transparent px-1.5 text-caption text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
       >
         <span className="min-w-0 truncate">{chosen?.name ?? "全部电脑"}</span>
         <ChevronDown aria-hidden="true" className="size-2.5 flex-none" />

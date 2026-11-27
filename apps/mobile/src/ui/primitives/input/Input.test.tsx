@@ -6,7 +6,7 @@ import { Input } from "./Input.tsx";
 
 vi.mock("react-native", () => ({ TextInput: "TextInput" }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ text3: "#6b7280", primary: "#f2f2f2" }),
+  useThemeColors: () => ({ fgSubtle: "#6b7280", fillPrimary: "#f2f2f2" }),
 }));
 
 function render(node: ReactElement) {

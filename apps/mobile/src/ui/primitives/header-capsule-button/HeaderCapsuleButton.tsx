@@ -25,7 +25,7 @@ export function HeaderCapsuleButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      className={`${CONTENT_CLASS} active:bg-fill-2`}
+      className={`${CONTENT_CLASS} active:bg-fill-regular`}
     >
       {children}
     </Pressable>

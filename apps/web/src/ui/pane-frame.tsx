@@ -16,8 +16,8 @@ interface PaneFrameProps extends Omit<React.ComponentProps<"section">, "title"> 
 }
 
 /**
- * 工作台窗格框（MainCards 画板）：窗格平铺、无圆角，相邻窗格只隔一条发丝线；34px 标题栏 + 内容区。焦点窗格内描一圈 `pane-focus-ring`、
- * 标题栏铺 `pane-focus-head`；其余窗格内容 `opacity .6`，一眼能看出键盘在哪个窗格。
+ * 工作台窗格框（MainCards 画板）：窗格平铺、无圆角，相邻窗格只隔一条发丝线；34px 标题栏 + 内容区。焦点窗格内描一圈 `line-pane-focus`、
+ * 标题栏铺 `fill-pane-focus`；其余窗格内容 `opacity .6`，一眼能看出键盘在哪个窗格。
  */
 function PaneFrame({
   focused,
@@ -36,22 +36,22 @@ function PaneFrame({
       data-slot="pane-frame"
       data-focused={focused}
       className={cn(
-        "flex min-h-0 min-w-0 flex-col overflow-hidden bg-card ring-1 ring-inset",
-        focused ? "ring-pane-focus-ring" : "ring-hair",
+        "flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface-card ring-1 ring-inset",
+        focused ? "ring-line-pane-focus" : "ring-line-hair",
         className,
       )}
     >
       <header
         data-slot="pane-frame-head"
         className={cn(
-          "flex min-h-8.5 flex-none flex-wrap items-center gap-2 border-b border-hair py-1 pr-2.5 pl-3.5 text-body",
-          focused && "bg-pane-focus-head",
+          "flex min-h-8.5 flex-none flex-wrap items-center gap-2 border-b border-line-hair py-1 pr-2.5 pl-3.5 text-body",
+          focused && "bg-fill-pane-focus",
         )}
       >
         <div
           className={cn(
             "min-w-0 flex-1 truncate font-medium",
-            focused ? "text-foreground" : "text-muted-foreground",
+            focused ? "text-fg" : "text-fg-muted",
           )}
         >
           {title}

@@ -74,7 +74,7 @@ export function DeviceConfirmScreen({
   if (step.kind === "done")
     return (
       <FormScrollView
-        className="bg-grouped-background"
+        className="bg-surface-grouped"
         contentContainerClassName="p-6 gap-8"
         testID="device-confirm-done"
       >
@@ -97,7 +97,7 @@ export function DeviceConfirmScreen({
   if (step.kind === "confirm")
     return (
       <FormScrollView
-        className="bg-grouped-background"
+        className="bg-surface-grouped"
         contentContainerClassName="p-4 gap-6"
         testID="device-confirm"
       >
@@ -107,7 +107,7 @@ export function DeviceConfirmScreen({
         <Card pad="xl" radius="grouped" className="items-center">
           <Text
             accessibilityLabel={`短码 ${formatUserCode(step.code).split("").join(" ")}`}
-            className="text-display tracking-widest text-foreground font-mono-semibold"
+            className="text-display tracking-widest text-fg font-mono-semibold"
           >
             {formatUserCode(step.code)}
           </Text>
@@ -138,7 +138,7 @@ export function DeviceConfirmScreen({
             不是我，拒绝
           </Button>
         </View>
-        <Text className="px-2 text-label text-text-3">
+        <Text className="px-2 text-label text-fg-subtle">
           短码和终端里的不一致，或者不是你刚运行的命令，请选择拒绝。
         </Text>
       </FormScrollView>
@@ -149,7 +149,7 @@ export function DeviceConfirmScreen({
   }
   return (
     <FormScrollView
-      className="bg-grouped-background"
+      className="bg-surface-grouped"
       contentContainerClassName="p-4 gap-6"
       testID="device-code-entry"
     >

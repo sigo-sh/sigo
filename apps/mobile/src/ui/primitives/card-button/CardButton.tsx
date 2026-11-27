@@ -43,11 +43,11 @@ interface Foreground {
   readonly spinner: keyof ThemePalette;
 }
 const DEFAULT_FOREGROUND: Foreground = {
-  text: "text-muted-foreground",
-  spinner: "mutedForeground",
+  text: "text-fg-muted",
+  spinner: "fgMuted",
 };
 const TONE_FOREGROUND: Record<CardButtonTone, Foreground> = {
-  destructive: { text: "text-destructive", spinner: "destructive" },
+  destructive: { text: "text-danger", spinner: "danger" },
 };
 
 export function CardButton({
@@ -66,10 +66,10 @@ export function CardButton({
   const inert = disabled || loading;
   const foreground = tone === undefined ? DEFAULT_FOREGROUND : TONE_FOREGROUND[tone];
   const iconColor = dimmed
-    ? colors.disabledText
+    ? colors.fgDisabled
     : tone === "destructive"
-      ? colors.destructive
-      : colors.mutedForeground;
+      ? colors.danger
+      : colors.fgMuted;
 
   return (
     <Pressable
@@ -79,7 +79,7 @@ export function CardButton({
       accessibilityState={{ disabled: inert, busy: loading }}
       onPress={onPress}
       disabled={inert}
-      className={`flex-row items-center justify-center gap-[6px] bg-fill-2 ${SIZE_BOX[size]}`}
+      className={`flex-row items-center justify-center gap-[6px] bg-fill-regular ${SIZE_BOX[size]}`}
       hitSlop={HIT_SLOP}
       style={SHAPE}
     >
@@ -88,7 +88,7 @@ export function CardButton({
         <Icon accessible={false} name={icon} size={16} color={iconColor} />
       ) : null}
       <Text
-        className={`text-body font-bold ${dimmed ? "text-disabled-text" : foreground.text}`}
+        className={`text-body font-bold ${dimmed ? "text-fg-disabled" : foreground.text}`}
         numberOfLines={1}
       >
         {label}

@@ -101,24 +101,21 @@ export function DeviceRow({
   return (
     <li
       aria-label={name}
-      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-hair"
+      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-line-hair"
     >
-      <span className="grid size-8 flex-none place-items-center rounded-container bg-fill-2 text-muted-foreground">
+      <span className="grid size-8 flex-none place-items-center rounded-container bg-fill-regular text-fg-muted">
         <DeviceIcon kind={device.kind} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
-          <span
-            id={`device-${device.id}`}
-            className="truncate text-body-lg font-medium text-foreground"
-          >
+          <span id={`device-${device.id}`} className="truncate text-body-lg font-medium text-fg">
             {name}
           </span>
-          {current && <span className="text-body-sm text-muted-foreground">这个浏览器</span>}
+          {current && <span className="text-body-sm text-fg-muted">这个浏览器</span>}
         </span>
-        <span className="text-body-sm text-muted-foreground">{meta}</span>
+        <span className="text-body-sm text-fg-muted">{meta}</span>
       </span>
-      <span className="flex flex-none items-center gap-1.5 text-body-sm text-muted-foreground">
+      <span className="flex flex-none items-center gap-1.5 text-body-sm text-fg-muted">
         <span
           aria-hidden="true"
           className={cn(
@@ -167,7 +164,7 @@ export function DeviceList({
           <AlertDescription>撤销没有完成，请重试。</AlertDescription>
         </Alert>
       )}
-      <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-border p-0">
+      <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-line p-0">
         {devices.devices.map((device) => (
           <DeviceRow
             key={device.id}
@@ -199,7 +196,7 @@ export function NewDeviceNotices({
 }) {
   if (devices.length === 0 && !failed) return null;
   return (
-    <div className="flex flex-col overflow-hidden rounded-container border border-border">
+    <div className="flex flex-col overflow-hidden rounded-container border border-line">
       {failed && (
         <Alert variant="destructive">
           <AlertDescription>操作没有完成，请重试。</AlertDescription>
@@ -233,7 +230,7 @@ export function NewDeviceBanner({
   return (
     <div
       role="status"
-      className="flex items-center gap-3 bg-accent-dim px-4 py-3 text-body not-first:border-t not-first:border-hair"
+      className="flex items-center gap-3 bg-accent-dim px-4 py-3 text-body not-first:border-t not-first:border-line-hair"
     >
       <span className="flex-none text-accent">
         <DeviceIcon kind={device.kind} />

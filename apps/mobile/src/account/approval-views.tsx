@@ -21,11 +21,11 @@ function minutesLeft(expiresAt: number, now: number) {
 function Step({ index, children, last }: { index: number; children: string; last?: boolean }) {
   return (
     <View className="flex-row items-center gap-3.5 px-4">
-      <View className="h-[26px] w-[26px] items-center justify-center rounded-full bg-fill-2">
-        <Text className="text-label font-semibold text-foreground">{index}</Text>
+      <View className="h-[26px] w-[26px] items-center justify-center rounded-full bg-fill-regular">
+        <Text className="text-label font-semibold text-fg">{index}</Text>
       </View>
       <Text
-        className={`flex-1 py-3.5 text-body text-foreground ${last ? "" : "border-b border-hair"}`}
+        className={`flex-1 py-3.5 text-body text-fg ${last ? "" : "border-b border-line-hair"}`}
       >
         {children}
       </Text>
@@ -52,7 +52,7 @@ export function WaitingForApproval({
   return (
     <View className="flex-1" testID="waiting-approval">
       <FormScrollView
-        className="bg-grouped-background"
+        className="bg-surface-grouped"
         contentContainerClassName="px-4 pt-6 pb-6 gap-5"
       >
         <IconHero
@@ -65,16 +65,16 @@ export function WaitingForApproval({
           这台电脑开了「新设备需批准」。在电脑或任意已连接的设备上核对下面的码。
         </IconHero>
         <Card pad="xl" radius="grouped" className="items-center gap-2">
-          <Text className="text-label text-text-3">核对码</Text>
+          <Text className="text-label text-fg-subtle">核对码</Text>
           <Text
             accessibilityLabel={`核对码 ${waiting.code.split("").join(" ")}`}
             selectable
             testID="verification-code"
-            className="text-display tracking-widest text-foreground font-mono-semibold"
+            className="text-display tracking-widest text-fg font-mono-semibold"
           >
             {waiting.code}
           </Text>
-          <Text className="text-label text-text-3">
+          <Text className="text-label text-fg-subtle">
             {minutesLeft(waiting.expiresAt, now)} 分钟后失效，过期会自动换一个
           </Text>
         </Card>
@@ -92,7 +92,7 @@ export function WaitingForApproval({
           className="flex-row items-center justify-center gap-2"
         >
           <Spinner tone="neutral" />
-          <Text className="text-body text-muted-foreground">等待批准…</Text>
+          <Text className="text-body text-fg-muted">等待批准…</Text>
         </View>
         <Button
           full
@@ -143,15 +143,15 @@ export function ApprovalRequests({
             testID="approval-request"
           >
             <View className="gap-1">
-              <Text className="text-title font-semibold text-foreground">{name} 请求访问</Text>
-              <Text className="text-label text-muted-foreground">
+              <Text className="text-title font-semibold text-fg">{name} 请求访问</Text>
+              <Text className="text-label text-fg-muted">
                 核对{kind}上显示的码 · {minutesLeft(request.expiresAt, now)} 分钟后失效
               </Text>
             </View>
             <Text
               selectable
               accessibilityLabel={`核对码 ${request.code.split("").join(" ")}`}
-              className="text-display-sm tracking-widest text-foreground font-mono-semibold"
+              className="text-display-sm tracking-widest text-fg font-mono-semibold"
             >
               {request.code}
             </Text>

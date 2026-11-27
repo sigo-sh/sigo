@@ -40,7 +40,7 @@ describe("StatusBadge", () => {
           expected[os][scheme],
         );
         // 空闲 = 第三级文字色。
-        expect(palette[statusColor("idle")]).toBe(palette.text3);
+        expect(palette[statusColor("idle")]).toBe(palette.fgSubtle);
       }
   });
 

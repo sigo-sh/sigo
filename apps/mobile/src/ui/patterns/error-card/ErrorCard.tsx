@@ -32,16 +32,16 @@ export function ErrorCard({
   const colors = useThemeColors();
   const body = (
     <>
-      <Icon name="cloud-offline-outline" size={22} color={colors.text3} />
+      <Icon name="cloud-offline-outline" size={22} color={colors.fgSubtle} />
       <Text
         accessibilityRole="alert"
         accessibilityLiveRegion="assertive"
-        className="text-center text-body font-normal text-destructive"
+        className="text-center text-body font-normal text-danger"
       >
         {message}
       </Text>
       {hint === undefined ? null : (
-        <Text className="text-center text-label font-normal text-text-3">{hint}</Text>
+        <Text className="text-center text-label font-normal text-fg-subtle">{hint}</Text>
       )}
       <RetryRow
         testID={`${testID}-retry`}

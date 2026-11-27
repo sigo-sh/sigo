@@ -87,7 +87,7 @@ function ComputerRow({
   return (
     <li
       aria-label={environment.name}
-      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-hair"
+      className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-line-hair"
     >
       <span
         aria-hidden="true"
@@ -98,16 +98,16 @@ function ComputerRow({
       />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
-          <span className="truncate font-medium text-foreground">{environment.name}</span>
+          <span className="truncate font-medium text-fg">{environment.name}</span>
           {environment.self && (
             <span className="flex h-4.5 items-center rounded-mark bg-accent-dim px-1.5 text-caption font-medium text-accent">
               这台电脑
             </span>
           )}
         </span>
-        <span className="text-body-sm text-text-3">{meta}</span>
+        <span className="text-body-sm text-fg-subtle">{meta}</span>
       </span>
-      <span className="text-body-sm text-muted-foreground">{status}</span>
+      <span className="text-body-sm text-fg-muted">{status}</span>
     </li>
   );
 }
@@ -123,7 +123,7 @@ function Computers() {
           我的电脑
         </h2>
         {data && (
-          <span className="text-body-sm text-text-3">
+          <span className="text-body-sm text-fg-subtle">
             {data.environments.length} / {data.quota} 台 · 手机和浏览器不占名额
           </span>
         )}
@@ -140,7 +140,7 @@ function Computers() {
         </div>
       )}
       {data && (
-        <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-hair p-0 text-body">
+        <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-line-hair p-0 text-body">
           {data.environments.map((environment) => (
             <ComputerRow
               key={environment.id}
@@ -151,9 +151,9 @@ function Computers() {
           ))}
         </ul>
       )}
-      <p className="m-0 text-body-sm text-text-3">
+      <p className="m-0 text-body-sm text-fg-subtle">
         在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行{" "}
-        <code className="font-mono text-foreground">sigo login</code>。
+        <code className="font-mono text-fg">sigo login</code>。
       </p>
     </section>
   );
@@ -177,7 +177,7 @@ function SignedInAccount({
         </span>
         <span className="flex min-w-50 flex-1 flex-col gap-0.5">
           <span className="text-title font-semibold">{state.account.name}</span>
-          <span className="text-body-sm text-text-3">
+          <span className="text-body-sm text-fg-subtle">
             {provider ? `${provider} 登录` : state.account.email} ·{" "}
             {officialService?.host === state.server ? "官方服务器" : state.server} · 端到端加密
           </span>
@@ -211,7 +211,7 @@ function AccountSections() {
   if (!state) return <Skeleton className="h-10 w-full" />;
   if (state.kind === "unavailable")
     return (
-      <section aria-label="账号" className="text-body text-muted-foreground">
+      <section aria-label="账号" className="text-body text-fg-muted">
         没有配置账号服务：这台电脑只在本机使用，其他设备无法经账号连接。
       </section>
     );
@@ -278,13 +278,13 @@ export function SettingsShell({
       <aside
         data-layout="settings"
         data-platform={platform}
-        className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"
+        className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-line-hair bg-surface-sidebar px-2 pt-13 pb-2"
       >
         <a
           href={href("/")}
-          className="mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-hover"
+          className="mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-fill-hover"
         >
-          <span className="flex items-center gap-2 text-muted-foreground">
+          <span className="flex items-center gap-2 text-fg-muted">
             <BackIcon />
             {platform === "desktop" ? "返回工作台" : "全部终端"}
           </span>
@@ -297,14 +297,10 @@ export function SettingsShell({
               {...(item.page === page && { "aria-current": "page" as const })}
               className={cn(
                 "flex h-7.5 items-center rounded-control px-2.5",
-                item.page === page ? "bg-selected" : "hover:bg-hover",
+                item.page === page ? "bg-fill-selected" : "hover:bg-fill-hover",
               )}
             >
-              <span
-                className={cn(
-                  item.page === page ? "font-medium text-foreground" : "text-muted-foreground",
-                )}
-              >
+              <span className={cn(item.page === page ? "font-medium text-fg" : "text-fg-muted")}>
                 {item.label}
               </span>
             </a>

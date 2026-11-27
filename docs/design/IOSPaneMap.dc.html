@@ -13,31 +13,31 @@
 <style>
 body{margin:0}
 a{color:var(--accent)}a:hover{opacity:.8}
-.t-dark{--background:#000;--terminal-background:#0A0A0C;--modal:#1C1C1E;--card:#2C2C2E;--foreground:#FFF;--muted-foreground:rgba(235,235,245,.62);--text-3:rgba(235,235,245,.48);--hair:rgba(84,84,88,.55);--grab:rgba(235,235,245,.3);--accent:#8B93FF;--status-attention:#FF9F0A;--status-active:#0A84FF;--status-done:#30D158;--terminal-foreground:rgba(212,212,217,.75);--ring:#8B93FF;--scrim:rgba(0,0,0,.5);--key:rgba(255,255,255,.1)}
-.t-light{--background:#F2F2F7;--terminal-background:#FBFBFC;--modal:#F2F2F7;--card:#FFFFFF;--foreground:#000;--muted-foreground:rgba(60,60,67,.72);--text-3:rgba(60,60,67,.62);--hair:rgba(60,60,67,.22);--grab:rgba(60,60,67,.3);--accent:#4F57D9;--status-attention:#C2410C;--status-active:#007AFF;--status-done:#248A3D;--terminal-foreground:rgba(39,39,42,.7);--ring:#4F57D9;--scrim:rgba(0,0,0,.25);--key:rgba(0,0,0,.06)}
+.t-dark{--surface-canvas:#000;--surface-terminal:#0A0A0C;--surface-modal:#1C1C1E;--surface-card:#2C2C2E;--fg:#FFF;--fg-muted:rgba(235,235,245,.62);--fg-subtle:rgba(235,235,245,.48);--line-hair:rgba(84,84,88,.55);--fill-grabber:rgba(235,235,245,.3);--accent:#8B93FF;--status-attention:#FF9F0A;--status-active:#0A84FF;--status-done:#30D158;--fg-terminal:rgba(212,212,217,.75);--line-focus:#8B93FF;--fill-scrim:rgba(0,0,0,.5);--fill-key:rgba(255,255,255,.1)}
+.t-light{--surface-canvas:#F2F2F7;--surface-terminal:#FBFBFC;--surface-modal:#F2F2F7;--surface-card:#FFFFFF;--fg:#000;--fg-muted:rgba(60,60,67,.72);--fg-subtle:rgba(60,60,67,.62);--line-hair:rgba(60,60,67,.22);--fill-grabber:rgba(60,60,67,.3);--accent:#4F57D9;--status-attention:#C2410C;--status-active:#007AFF;--status-done:#248A3D;--fg-terminal:rgba(39,39,42,.7);--line-focus:#4F57D9;--fill-scrim:rgba(0,0,0,.25);--fill-key:rgba(0,0,0,.06)}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--terminal-background); color: var(--foreground); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
-  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--scrim)"></div>
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--surface-terminal); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
 
-  <section aria-label="标签里的窗格" style="position: absolute; left: 0; right: 0; bottom: 0; top: 200px; border-radius: 34px 34px 0 0; background: var(--modal); display: flex; flex-direction: column; padding: 8px 16px 34px; box-sizing: border-box">
-    <div aria-hidden="true" style="align-self: center; width: 36px; height: 5px; border-radius: 999px; background: var(--grab)"></div>
+  <section aria-label="标签里的窗格" style="position: absolute; left: 0; right: 0; bottom: 0; top: 200px; border-radius: 34px 34px 0 0; background: var(--surface-modal); display: flex; flex-direction: column; padding: 8px 16px 34px; box-sizing: border-box">
+    <div aria-hidden="true" style="align-self: center; width: 36px; height: 5px; border-radius: 999px; background: var(--fill-grabber)"></div>
     <div style="display: flex; align-items: center; gap: 8px; padding: 14px 4px 14px">
       <div style="flex: 1; display: flex; flex-direction: column">
         <span style="font-size: 20px; line-height: 25px; font-weight: 700">SIGO-13 收尾</span>
-        <span style="font-size: 13px; color: var(--text-3)">sigo · sigo-13 · 3 个窗格</span>
+        <span style="font-size: 13px; color: var(--fg-subtle)">sigo · sigo-13 · 3 个窗格</span>
       </div>
-      <button type="button" aria-label="关闭" style="width: 32px; height: 32px; border: 0; border-radius: 999px; background: var(--key); color: var(--muted-foreground); display: grid; place-items: center">
+      <button type="button" aria-label="关闭" style="width: 32px; height: 32px; border: 0; border-radius: 999px; background: var(--fill-key); color: var(--fg-muted); display: grid; place-items: center">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
       </button>
     </div>
 
     <div style="height: 250px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 6px">
-      <a href="IOSTerminal.dc.html" aria-label="claude，等你回复，当前查看" style="grid-row: span 2; position: relative; border-radius: 14px; background: var(--terminal-background); box-shadow: 0 0 0 2px var(--ring); overflow: hidden; text-decoration: none; color: var(--foreground); display: flex; flex-direction: column">
+      <a href="IOSTerminal.dc.html" aria-label="claude，等你回复，当前查看" style="grid-row: span 2; position: relative; border-radius: 14px; background: var(--surface-terminal); box-shadow: 0 0 0 2px var(--line-focus); overflow: hidden; text-decoration: none; color: var(--fg); display: flex; flex-direction: column">
         <span style="display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; font-size: 12px; font-weight: 600">
           <span style="width: 7px; height: 7px; border-radius: 999px; background: var(--status-attention)"></span>claude
         </span>
-        <span style="padding: 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 5.5px; line-height: 8px; color: var(--terminal-foreground); white-space: pre; overflow: hidden">● pnpm check
+        <span style="padding: 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 5.5px; line-height: 8px; color: var(--fg-terminal); white-space: pre; overflow: hidden">● pnpm check
   lint ✓ types ✓ boundaries ✓
   tests 412 passed · 0 failed
 
@@ -54,29 +54,29 @@ a{color:var(--accent)}a:hover{opacity:.8}
     2 先等我在 Android 上测完</span>
         <span style="margin-top: auto; padding: 6px 10px 8px; font-size: 11px; font-weight: 500; color: var(--status-attention)">等你回复 · 4m</span>
       </a>
-      <a href="#" aria-label="zsh，空闲" style="border-radius: 14px; background: var(--terminal-background); overflow: hidden; text-decoration: none; color: var(--foreground); display: flex; flex-direction: column">
+      <a href="#" aria-label="zsh，空闲" style="border-radius: 14px; background: var(--surface-terminal); overflow: hidden; text-decoration: none; color: var(--fg); display: flex; flex-direction: column">
         <span style="display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; font-size: 12px; font-weight: 600">
-          <span style="width: 7px; height: 7px; border-radius: 999px; border: 1.5px solid var(--text-3); box-sizing: border-box"></span>zsh
+          <span style="width: 7px; height: 7px; border-radius: 999px; border: 1.5px solid var(--fg-subtle); box-sizing: border-box"></span>zsh
         </span>
-        <span style="padding: 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 5.5px; line-height: 8px; color: var(--terminal-foreground); white-space: pre; overflow: hidden">➜ sigo git:(feat/sigo-13) gst
+        <span style="padding: 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 5.5px; line-height: 8px; color: var(--fg-terminal); white-space: pre; overflow: hidden">➜ sigo git:(feat/sigo-13) gst
 nothing to commit, working tree clean
 ➜ sigo git:(feat/sigo-13) █</span>
       </a>
-      <a href="#" aria-label="pnpm dev:web，进行中，由 MacBook 操作" style="border-radius: 14px; background: var(--terminal-background); overflow: hidden; text-decoration: none; color: var(--foreground); display: flex; flex-direction: column">
+      <a href="#" aria-label="pnpm dev:web，进行中，由 MacBook 操作" style="border-radius: 14px; background: var(--surface-terminal); overflow: hidden; text-decoration: none; color: var(--fg); display: flex; flex-direction: column">
         <span style="display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; font-size: 12px; font-weight: 600">
           <span style="width: 7px; height: 7px; border-radius: 999px; background: var(--status-active)"></span>dev:web
         </span>
-        <span style="padding: 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 5.5px; line-height: 8px; color: var(--terminal-foreground); white-space: pre; overflow: hidden">VITE v7.1.3 ready in 412 ms
+        <span style="padding: 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 5.5px; line-height: 8px; color: var(--fg-terminal); white-space: pre; overflow: hidden">VITE v7.1.3 ready in 412 ms
 ➜ Local: http://127.0.0.1:5173/
 10:42:30 hmr update /src/terminal-reply</span>
       </a>
     </div>
-    <p style="margin: 10px 4px 0; font-size: 13px; line-height: 18px; color: var(--text-3)">缩略图实时更新。在终端页左右滑动标题也能切换窗格。</p>
+    <p style="margin: 10px 4px 0; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">缩略图实时更新。在终端页左右滑动标题也能切换窗格。</p>
 
     <div style="padding: 22px 4px 8px; font-size: 15px; font-weight: 600">同一 Space 的其他标签</div>
-    <div style="display: flex; flex-direction: column; border-radius: 22px; background: var(--card); overflow: hidden">
+    <div style="display: flex; flex-direction: column; border-radius: 22px; background: var(--surface-card); overflow: hidden">
       <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
-        <a href="#" style="min-height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 16px; text-decoration: none; color: var(--foreground)">
+        <a href="#" style="min-height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 16px; text-decoration: none; color: var(--fg)">
           <span aria-hidden="true" style="{{t.mapStyle}}">
             <sc-for list="{{t.cells}}" as="c" hint-placeholder-count="2">
               <span style="{{c.style}}"></span>
@@ -84,14 +84,14 @@ nothing to commit, working tree clean
           </span>
           <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 9px 0; border-bottom: {{t.sep}}">
             <span style="font-size: 17px; line-height: 22px">{{t.name}}</span>
-            <span style="font-size: 13px; color: var(--text-3)">{{t.meta}}</span>
+            <span style="font-size: 13px; color: var(--fg-subtle)">{{t.meta}}</span>
           </span>
-          <svg width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5"></path></svg>
+          <svg width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="var(--fg-subtle)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5"></path></svg>
         </a>
       </sc-for>
     </div>
 
-    <button type="button" style="margin-top: auto; height: 50px; border: 0; border-radius: 999px; background: var(--key); color: var(--accent); font: inherit; font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">
+    <button type="button" style="margin-top: auto; height: 50px; border: 0; border-radius: 999px; background: var(--fill-key); color: var(--accent); font: inherit; font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">
       <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
       在这个标签新建终端
     </button>
@@ -105,7 +105,7 @@ class Component extends DCLogic {
     const cell = (c, span) => ({ style: 'border-radius: 2px; background: ' + c + ';' + (span ? ' grid-row: span 2;' : '') });
     const map = (cols) => 'width: 34px; height: 24px; flex: none; display: grid; grid-template-columns: ' + cols + '; grid-template-rows: 1fr 1fr; gap: 2px;';
     const tabs = [
-      { name: '桌面白屏排查', meta: 'desktop-fix · 等你处理 · 2 个窗格', sep: '0.5px solid var(--hair)', mapStyle: map('1fr 1fr'), cells: [cell('var(--status-attention)', true), cell('var(--key)', true)] },
+      { name: '桌面白屏排查', meta: 'desktop-fix · 等你处理 · 2 个窗格', sep: '0.5px solid var(--line-hair)', mapStyle: map('1fr 1fr'), cells: [cell('var(--status-attention)', true), cell('var(--fill-key)', true)] },
       { name: 'Review MR 769', meta: 'sigo-13 · 进行中 · 1 个窗格', sep: '0', mapStyle: map('1fr'), cells: [cell('var(--status-active)', true)] }
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', tabs };

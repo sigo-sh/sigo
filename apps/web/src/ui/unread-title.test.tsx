@@ -8,8 +8,8 @@ describe("UnreadTitle", () => {
     const { container } = render(<UnreadTitle unread>修复登录</UnreadTitle>);
     const title = screen.getByText("修复登录");
 
-    expect(title).toHaveClass("font-semibold", "text-foreground");
-    expect(title).not.toHaveClass("text-muted-foreground");
+    expect(title).toHaveClass("font-semibold", "text-fg");
+    expect(title).not.toHaveClass("text-fg-muted");
     expect(title).toHaveTextContent(/^修复登录$/);
     const hint = screen.getByText("未读");
     expect(hint).toHaveClass("sr-only");
@@ -19,7 +19,7 @@ describe("UnreadTitle", () => {
   test("已读：常规字重次要色，没有「未读」", () => {
     render(<UnreadTitle unread={false}>修复登录</UnreadTitle>);
 
-    expect(screen.getByText("修复登录")).toHaveClass("font-normal", "text-muted-foreground");
+    expect(screen.getByText("修复登录")).toHaveClass("font-normal", "text-fg-muted");
     expect(screen.queryByText("未读")).toBeNull();
   });
 

@@ -12,7 +12,7 @@ const Label = React.forwardRef<
       ref={ref}
       data-slot="label"
       className={cn(
-        "flex items-center gap-2 text-label leading-4.5 font-medium text-nowrap text-muted-foreground select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
+        "flex items-center gap-2 text-label leading-4.5 font-medium text-nowrap text-fg-muted select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
         className,
       )}
       {...props}

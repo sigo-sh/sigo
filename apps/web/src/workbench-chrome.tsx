@@ -11,7 +11,7 @@ import { cn, Kbd } from "./ui/index.ts";
 
 const SIDEBAR_COLLAPSED_KEY = "sigo:sidebar-collapsed";
 const SIDEBAR_FOOTER_ITEM =
-  "flex h-7.5 items-center gap-2 rounded-control px-2 text-body-sm text-muted-foreground hover:bg-hover";
+  "flex h-7.5 items-center gap-2 rounded-control px-2 text-body-sm text-fg-muted hover:bg-fill-hover";
 
 function readStoredCollapsed(): boolean {
   try {
@@ -48,7 +48,7 @@ export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }
       aria-label="收起侧栏"
       title="收起侧栏 ⌘\\"
       onClick={onCollapse}
-      className="grid size-7 place-items-center rounded-control border-0 bg-transparent text-text-3 hover:bg-hover"
+      className="grid size-7 place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
       <PanelLeft width={16} height={16} aria-hidden="true" />
     </button>
@@ -63,7 +63,7 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
       aria-label="展开侧栏"
       title="展开侧栏 ⌘\\"
       onClick={onExpand}
-      className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-text-3 hover:bg-hover"
+      className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
       <PanelLeft width={16} height={16} aria-hidden="true" />
     </button>
@@ -78,7 +78,7 @@ export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
         type="button"
         aria-label="跳转到终端或 Space"
         onClick={onOpen}
-        className="flex h-7.5 w-full items-center gap-2 rounded-control border border-hair bg-card px-2 text-left text-body-sm text-text-3 hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="flex h-7.5 w-full items-center gap-2 rounded-control border border-line-hair bg-surface-card px-2 text-left text-body-sm text-fg-subtle hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
       >
         <Search aria-hidden="true" className="size-3.5 flex-none" />
         <span className="min-w-0 flex-1 truncate">跳转到终端或 Space</span>
@@ -106,7 +106,7 @@ export function WorkbenchFooter({
   return (
     <div
       aria-label="底栏"
-      className="flex flex-none gap-0.5 border-t border-hair p-2"
+      className="flex flex-none gap-0.5 border-t border-line-hair p-2"
       data-slot="workbench-footer"
     >
       {addPhone && <AddPhoneFooterButton />}

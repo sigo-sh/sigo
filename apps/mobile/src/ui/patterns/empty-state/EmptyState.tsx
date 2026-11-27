@@ -25,19 +25,19 @@ export function EmptyState({ icon, title, text, action, testID }: EmptyStateProp
   const colors = useThemeColors();
   return (
     <View testID={testID} className="items-center px-5 py-16">
-      <View className="h-14 w-14 items-center justify-center rounded-full bg-fill-2">
-        <Icon name={icon} size={26} color={colors.text3} />
+      <View className="h-14 w-14 items-center justify-center rounded-full bg-fill-regular">
+        <Icon name={icon} size={26} color={colors.fgSubtle} />
       </View>
       {title !== undefined && (
         <Text
           accessibilityRole="header"
-          className="mt-3 text-center text-title-lg font-bold text-foreground"
+          className="mt-3 text-center text-title-lg font-bold text-fg"
         >
           {title}
         </Text>
       )}
       <Text
-        className={`${title === undefined ? "mt-3" : "mt-2"} text-center text-body leading-5 text-muted-foreground`}
+        className={`${title === undefined ? "mt-3" : "mt-2"} text-center text-body leading-5 text-fg-muted`}
       >
         {text}
       </Text>

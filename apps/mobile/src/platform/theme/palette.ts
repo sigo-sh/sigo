@@ -2,7 +2,7 @@ import { generatedPalettes, type GeneratedThemePalette } from "./palette.generat
 import type { ResolvedTheme } from "./themePreference.ts";
 import type { MobilePlatform } from "./themeState.ts";
 
-/** 调色板键 = className token 的 camelCase（`fill-2` → `fill2`）。 */
+/** 调色板键 = className token 的 camelCase（`fill-regular` → `fillRegular`）。 */
 export type ThemePalette = GeneratedThemePalette;
 
 export function paletteFor(theme: ResolvedTheme, platform: MobilePlatform): ThemePalette {

@@ -54,36 +54,36 @@ export function TextareaField({
       // 可点区跟视觉灰盒同高
       className={
         variant === "grouped"
-          ? "max-h-48 min-h-[110px] text-body text-foreground"
-          : "max-h-48 min-h-28 text-body text-foreground"
+          ? "max-h-48 min-h-[110px] text-body text-fg"
+          : "max-h-48 min-h-28 text-body text-fg"
       }
     />
   );
   if (variant === "grouped")
     return (
       <View {...(className === undefined ? {} : { className })}>
-        <Text className="mb-[7px] px-4 text-label font-semibold uppercase tracking-wide text-text-3">
+        <Text className="mb-[7px] px-4 text-label font-semibold uppercase tracking-wide text-fg-subtle">
           {label}
         </Text>
-        <View className="rounded-card bg-card px-[14px] pb-[8px] pt-[12px]">
+        <View className="rounded-card bg-surface-card px-[14px] pb-[8px] pt-[12px]">
           {input}
           {maxLength !== undefined && (
-            <Text className="self-end text-caption text-text-3">
+            <Text className="self-end text-caption text-fg-subtle">
               {`${value.length} / ${maxLength}`}
             </Text>
           )}
         </View>
         {footer !== undefined && (
-          <Text className="mt-[7px] px-4 text-label text-text-3">{footer}</Text>
+          <Text className="mt-[7px] px-4 text-label text-fg-subtle">{footer}</Text>
         )}
       </View>
     );
   return (
     <View className={className === undefined ? "gap-1.5" : `gap-1.5 ${className}`}>
-      <Text className="text-label text-muted-foreground">{label}</Text>
-      <View className="rounded-card bg-fill-2 px-3.5 py-3">{input}</View>
+      <Text className="text-label text-fg-muted">{label}</Text>
+      <View className="rounded-card bg-fill-regular px-3.5 py-3">{input}</View>
       {maxLength !== undefined && (
-        <Text className="self-end text-caption text-muted-foreground">
+        <Text className="self-end text-caption text-fg-muted">
           {`${value.length} / ${maxLength}`}
         </Text>
       )}

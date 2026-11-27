@@ -14,7 +14,7 @@ export function GlassBackdrop({ shape }: GlassBackdropProps) {
   return (
     <View
       pointerEvents="none"
-      className="absolute inset-0 bg-float"
+      className="absolute inset-0 bg-surface-float"
       style={[StyleSheet.absoluteFill, { borderRadius }]}
     />
   );

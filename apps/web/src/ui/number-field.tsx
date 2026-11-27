@@ -144,7 +144,7 @@ export function NumberField({
         floating
           ? FLOATING_FIELD_INPUT_CLASS
           : "h-full w-full min-w-0 flex-1 border-none bg-transparent font-mono text-body outline-none",
-        "placeholder:text-muted-foreground",
+        "placeholder:text-fg-muted",
         floating && !floated && "placeholder:text-transparent",
         inline && "text-right",
         !floating && size === "sm" && "text-label",
@@ -218,7 +218,7 @@ export function NumberField({
           <FieldLabel
             htmlFor={inputId}
             className={cn(
-              "min-w-0 shrink truncate text-label text-muted-foreground",
+              "min-w-0 shrink truncate text-label text-fg-muted",
               labelHidden && "sr-only",
             )}
             title={label}
@@ -249,7 +249,7 @@ export function NumberField({
             type="button"
             data-testid={testid ? `${testid}-clear` : undefined}
             aria-label={clearLabel}
-            className="shrink-0 text-label text-muted-foreground transition-colors hover:text-foreground"
+            className="shrink-0 text-label text-fg-muted transition-colors hover:text-fg"
             // 抢在 input blur 前触发，避免 blur 的 correct 复活已清空的值。
             onMouseDown={(e) => {
               e.preventDefault();
@@ -274,5 +274,5 @@ export function NumberField({
 
 /** 后缀分隔竖线。 */
 export function SuffixDivider() {
-  return <span className="h-4 w-px bg-input" />;
+  return <span className="h-4 w-px bg-line-input" />;
 }

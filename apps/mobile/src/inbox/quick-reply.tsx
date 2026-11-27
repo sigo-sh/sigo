@@ -103,10 +103,10 @@ export function QuickReply({
       />
     );
     return inline ? (
-      <View style={[styles.fill, { backgroundColor: colors.background }]}>{stale}</View>
+      <View style={[styles.fill, { backgroundColor: colors.surfaceCanvas }]}>{stale}</View>
     ) : (
       <Modal visible animationType="slide" onRequestClose={onClose}>
-        <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
+        <SafeAreaView style={[styles.fill, { backgroundColor: colors.surfaceCanvas }]}>
           {stale}
         </SafeAreaView>
       </Modal>
@@ -123,9 +123,9 @@ export function QuickReply({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={() => reply.reply({ kind: "key", key: value })}
-      style={[styles.key, { backgroundColor: colors.key }, disabled && styles.dim]}
+      style={[styles.key, { backgroundColor: colors.fillKey }, disabled && styles.dim]}
     >
-      <Text className="text-body text-foreground font-mono-medium">{keyGlyph(value)}</Text>
+      <Text className="text-body text-fg font-mono-medium">{keyGlyph(value)}</Text>
     </Pressable>
   );
 
@@ -134,15 +134,18 @@ export function QuickReply({
       <View
         accessibilityLabel={`快速回复 ${entry.title}`}
         testID="quick-reply"
-        style={[styles.card, { backgroundColor: colors.card, borderColor: colors.overlayBorder }]}
+        style={[
+          styles.card,
+          { backgroundColor: colors.surfaceCard, borderColor: colors.lineOverlayDivider },
+        ]}
       >
         <View style={styles.header}>
           <View style={[styles.dot, { backgroundColor: colors.statusAttention }]} />
           <View style={styles.heading}>
-            <Text numberOfLines={1} className="text-title font-semibold text-foreground">
+            <Text numberOfLines={1} className="text-title font-semibold text-fg">
               {entry.title}
             </Text>
-            <Text className="text-label text-text-3">
+            <Text className="text-label text-fg-subtle">
               {`${computerName} · 等了 ${elapsed(request.blockedAt, now, "long")}`}
             </Text>
           </View>
@@ -176,8 +179,8 @@ export function QuickReply({
             style={[
               styles.tail,
               {
-                backgroundColor: colors.terminalBackground,
-                color: colors.terminalForeground,
+                backgroundColor: colors.surfaceTerminal,
+                color: colors.fgTerminal,
               },
             ]}
             className="font-mono text-caption"
@@ -192,14 +195,14 @@ export function QuickReply({
             </View>
           ))}
         </View>
-        <View style={[styles.compose, { backgroundColor: colors.key }]}>
+        <View style={[styles.compose, { backgroundColor: colors.fillKey }]}>
           <TextInput
             testID="quick-reply-text"
             accessibilityLabel="回复"
             placeholder="或者写一句回复…"
-            placeholderTextColor={colors.text3}
+            placeholderTextColor={colors.fgSubtle}
             style={styles.input}
-            className="text-callout text-foreground"
+            className="text-callout text-fg"
             value={text}
             onChangeText={setText}
             editable={!reply.sending}
@@ -217,11 +220,11 @@ export function QuickReply({
             onPress={sendText}
             style={[
               styles.send,
-              { backgroundColor: colors.primary },
+              { backgroundColor: colors.fillPrimary },
               (disabled || !text.trim()) && styles.dim,
             ]}
           >
-            <Icon accessible={false} name="arrow-up" size={18} color={colors.primaryForeground} />
+            <Icon accessible={false} name="arrow-up" size={18} color={colors.fgOnPrimary} />
           </Pressable>
         </View>
         {reply.unconfirmed && (
@@ -231,13 +234,16 @@ export function QuickReply({
             </Callout>
           </View>
         )}
-        <Text style={styles.note} className="text-caption text-text-3">
+        <Text style={styles.note} className="text-caption text-fg-subtle">
           {`按下即由${THIS_DEVICE}接管并送达。${computerName} 上会显示是谁回复的。`}
         </Text>
       </View>
       <View
         accessibilityLabel="更多操作"
-        style={[styles.menu, { backgroundColor: colors.float, borderColor: colors.overlayBorder }]}
+        style={[
+          styles.menu,
+          { backgroundColor: colors.surfaceFloat, borderColor: colors.lineOverlayDivider },
+        ]}
       >
         {menuItems(entry).map((item, index, items) => (
           <Pressable
@@ -249,12 +255,12 @@ export function QuickReply({
               styles.menuRow,
               index < items.length - 1 && {
                 borderBottomWidth: StyleSheet.hairlineWidth,
-                borderBottomColor: colors.border,
+                borderBottomColor: colors.line,
               },
             ]}
           >
             <Text
-              className={`flex-1 text-title ${item.warn ? "text-status-attention" : "text-foreground"}`}
+              className={`flex-1 text-title ${item.warn ? "text-status-attention" : "text-fg"}`}
             >
               {item.label}
             </Text>
@@ -262,7 +268,7 @@ export function QuickReply({
               accessible={false}
               name={item.icon}
               size={18}
-              color={item.warn ? colors.statusAttention : colors.foreground}
+              color={item.warn ? colors.statusAttention : colors.fg}
             />
           </Pressable>
         ))}
@@ -273,7 +279,7 @@ export function QuickReply({
   if (inline)
     return (
       <ScrollView
-        style={[styles.fill, { backgroundColor: colors.groupedBackground }]}
+        style={[styles.fill, { backgroundColor: colors.surfaceGrouped }]}
         contentContainerStyle={styles.inline}
         keyboardShouldPersistTaps="handled"
       >
@@ -286,7 +292,7 @@ export function QuickReply({
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <SafeAreaView style={[styles.fill, { backgroundColor: colors.scrim }]}>
+      <SafeAreaView style={[styles.fill, { backgroundColor: colors.fillScrim }]}>
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
           {/* 键盘弹起时第一次点按钮就要生效：滚动容器自己接收触摸，点空白处才收键盘或关闭。 */}
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">

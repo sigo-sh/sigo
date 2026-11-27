@@ -27,12 +27,12 @@ vi.mock("react-native-reanimated", async () =>
 );
 vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
-    background: "#000000",
-    foreground: "#ffffff",
-    primary: "#ffffff",
-    primaryForeground: "#000000",
-    text3: "#777777",
-    mutedForeground: "#999999",
+    surfaceCanvas: "#000000",
+    fg: "#ffffff",
+    fillPrimary: "#ffffff",
+    fgOnPrimary: "#000000",
+    fgSubtle: "#777777",
+    fgMuted: "#999999",
   }),
 }));
 
@@ -66,7 +66,7 @@ describe("设置行 / 分组", () => {
 
     const labels = container.queryAll((element) => element.type === "Text");
     expect(labels.find((text) => text.props.children === "删除设备")?.props.className).toContain(
-      "text-destructive",
+      "text-danger",
     );
     expect(labels.find((text) => text.props.children === "设置只保存在本设备。")).toBeDefined();
 

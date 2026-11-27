@@ -64,7 +64,7 @@ export function Toggle({ on, onChange, accessibilityLabel, disabled, testID }: T
           width: TRACK_WIDTH,
           height: TRACK_HEIGHT,
           padding: TRACK_PADDING,
-          backgroundColor: on ? colors.primary : colors.switchTrackOff,
+          backgroundColor: on ? colors.fillPrimary : colors.fillSwitchOff,
           transitionProperty: "backgroundColor",
           ...transition,
         }}
@@ -76,7 +76,7 @@ export function Toggle({ on, onChange, accessibilityLabel, disabled, testID }: T
           style={{
             height: THUMB_SIZE,
             width: thumbWidth,
-            backgroundColor: on ? colors.primaryForeground : colors.switchThumbOff,
+            backgroundColor: on ? colors.fgOnPrimary : colors.fillSwitchThumb,
             transform: [{ translateX: thumbOffset }],
             transitionProperty: ["width", "transform", "backgroundColor"],
             ...transition,

@@ -31,28 +31,28 @@ const badgeVariants = cva(
 
 const variantColorStyles: Record<string, Record<string, string>> = {
   default: {
-    default: "bg-foreground/20 text-foreground",
-    brand: "bg-primary/20 text-primary",
+    default: "bg-fg/20 text-fg",
+    brand: "bg-fill-primary/20 text-fill-primary",
     orange: "bg-status-attention/20 text-status-attention",
     green: "bg-status-done/20 text-status-done",
     accent: "bg-accent/20 text-accent",
-    red: "bg-destructive/20 text-destructive",
+    red: "bg-danger/20 text-danger",
   },
   secondary: {
-    default: "bg-fill-2 border-border text-foreground",
-    brand: "bg-primary/20 border-primary text-primary",
+    default: "bg-fill-regular border-line text-fg",
+    brand: "bg-fill-primary/20 border-fill-primary text-fill-primary",
     orange: "bg-status-attention/20 border-status-attention text-status-attention",
     green: "bg-status-done/20 border-status-done text-status-done",
     accent: "bg-accent/20 border-accent text-accent",
-    red: "bg-destructive/20 border-destructive text-destructive",
+    red: "bg-danger/20 border-danger text-danger",
   },
   outline: {
-    default: "border-border text-foreground",
-    brand: "border-primary text-primary",
+    default: "border-line text-fg",
+    brand: "border-fill-primary text-fill-primary",
     orange: "border-status-attention text-status-attention",
     green: "border-status-done text-status-done",
     accent: "border-accent text-accent",
-    red: "border-destructive text-destructive",
+    red: "border-danger text-danger",
   },
 };
 

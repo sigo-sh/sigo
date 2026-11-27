@@ -11,10 +11,10 @@ vi.mock("react-native-reanimated", () => ({
 }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
-    primary: "#PRIMARY",
-    primaryForeground: "#ON_PRIMARY",
-    switchTrackOff: "#TRACK_OFF",
-    switchThumbOff: "#THUMB_OFF",
+    fillPrimary: "#PRIMARY",
+    fgOnPrimary: "#ON_PRIMARY",
+    fillSwitchOff: "#TRACK_OFF",
+    fillSwitchThumb: "#THUMB_OFF",
   }),
 }));
 

@@ -11,7 +11,7 @@ export function unreadLabel(unread: boolean): string {
 }
 
 export function unreadTitleClassName(unread: boolean): string {
-  return unread ? "font-bold text-foreground" : "font-normal text-muted-foreground";
+  return unread ? "font-bold text-fg" : "font-normal text-fg-muted";
 }
 
 interface UnreadTitleProps {

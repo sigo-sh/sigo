@@ -19,9 +19,9 @@ describe("PaneFrame", () => {
     );
     const { frame, head, content } = parts();
 
-    expect(frame).toHaveClass("ring-1", "ring-inset", "ring-pane-focus-ring");
+    expect(frame).toHaveClass("ring-1", "ring-inset", "ring-line-pane-focus");
     expect(frame).toHaveAttribute("data-focused", "true");
-    expect(head).toHaveClass("bg-pane-focus-head");
+    expect(head).toHaveClass("bg-fill-pane-focus");
     expect(content).toHaveClass("opacity-100");
     expect(content).not.toHaveClass("opacity-60");
     expect(screen.getByText("claude")).toBeInTheDocument();
@@ -36,9 +36,9 @@ describe("PaneFrame", () => {
     );
     const { frame, head, content } = parts();
 
-    expect(frame).not.toHaveClass("ring-pane-focus-ring");
-    expect(frame).toHaveClass("ring-hair");
-    expect(head).not.toHaveClass("bg-pane-focus-head");
+    expect(frame).not.toHaveClass("ring-line-pane-focus");
+    expect(frame).toHaveClass("ring-line-hair");
+    expect(head).not.toHaveClass("bg-fill-pane-focus");
     expect(content).toHaveClass("opacity-60");
     expect(content).toHaveTextContent("终端内容");
   });

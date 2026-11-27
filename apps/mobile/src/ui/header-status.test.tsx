@@ -25,15 +25,15 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
-    foreground: "#ffffff",
-    mutedForeground: "#999999",
-    destructive: "#ff0000",
-    destructiveForeground: "#000000",
-    text3: "#777777",
+    fg: "#ffffff",
+    fgMuted: "#999999",
+    danger: "#ff0000",
+    fgOnDanger: "#000000",
+    fgSubtle: "#777777",
     warning: "#ffaa00",
     info: "#00aaff",
-    primary: "#ffffff",
-    primaryForeground: "#000000",
+    fillPrimary: "#ffffff",
+    fgOnPrimary: "#000000",
   }),
 }));
 

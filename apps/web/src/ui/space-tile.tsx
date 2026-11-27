@@ -5,10 +5,10 @@ import { cn } from "./lib/utils.ts";
 
 // 四色：绿 / 青 / 粉 / 琥珀。蓝只表示「进行中」，不进方块。
 const TONE = {
-  1: "bg-tile-1 text-tile-1-foreground",
-  2: "bg-tile-2 text-tile-2-foreground",
-  3: "bg-tile-3 text-tile-3-foreground",
-  4: "bg-tile-4 text-tile-4-foreground",
+  1: "bg-tile-1 text-fg-on-tile-1",
+  2: "bg-tile-2 text-fg-on-tile-2",
+  3: "bg-tile-3 text-fg-on-tile-3",
+  4: "bg-tile-4 text-fg-on-tile-4",
 } satisfies Record<SpaceTileTone, string>;
 
 interface SpaceTileProps extends Omit<React.ComponentProps<"span">, "children"> {

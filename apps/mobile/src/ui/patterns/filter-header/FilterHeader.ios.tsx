@@ -31,8 +31,8 @@ export function FilterHeader({ title, filter, actions = NO_ACTIONS }: FilterHead
             >
               <View style={styles.capsule}>
                 <GlassBackdrop shape="capsule" />
-                <Text className="text-body font-medium text-foreground">{currentLabel}</Text>
-                <Icon accessible={false} name="chevron-down" size={12} color={colors.foreground} />
+                <Text className="text-body font-medium text-fg">{currentLabel}</Text>
+                <Icon accessible={false} name="chevron-down" size={12} color={colors.fg} />
               </View>
             </Menu>
           )}
@@ -49,7 +49,7 @@ export function FilterHeader({ title, filter, actions = NO_ACTIONS }: FilterHead
                   {...(action.testID !== undefined && { testID: action.testID })}
                   style={styles.action}
                 >
-                  <Icon accessible={false} name={action.icon} size={19} color={colors.foreground} />
+                  <Icon accessible={false} name={action.icon} size={19} color={colors.fg} />
                 </Pressable>
               ))}
             </View>
@@ -59,7 +59,7 @@ export function FilterHeader({ title, filter, actions = NO_ACTIONS }: FilterHead
       <Text
         accessibilityRole="header"
         style={styles.title}
-        className="text-display font-bold text-foreground"
+        className="text-display font-bold text-fg"
       >
         {title}
       </Text>

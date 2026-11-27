@@ -8,11 +8,11 @@ const TONE_TEXT: Record<TextTone, string> = {
   success: "text-status-done",
   warning: "text-status-attention",
   accent: "text-accent",
-  destructive: "text-destructive",
-  neutral: "text-text-3",
+  destructive: "text-danger",
+  neutral: "text-fg-subtle",
 };
 
 /** tone → 文字色类名；`undefined` = 主文字色。 */
 export function toneClass(tone: TextTone | undefined): string {
-  return tone === undefined ? "text-foreground" : TONE_TEXT[tone];
+  return tone === undefined ? "text-fg" : TONE_TEXT[tone];
 }

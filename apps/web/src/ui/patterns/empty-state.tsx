@@ -3,7 +3,7 @@ import type * as React from "react";
 import { cn } from "../lib/utils.ts";
 
 interface EmptyStateProps extends React.ComponentProps<"div"> {
-  /** 装饰图标（lucide 20），放进 `--fill-2` 圆底 */
+  /** 装饰图标（lucide 20），放进 `--fill-regular` 圆底 */
   icon?: React.ReactNode;
   /** 可选动作（secondary sm Button） */
   action?: React.ReactNode;
@@ -27,12 +27,12 @@ function EmptyState({ icon, action, className, children, ...props }: EmptyStateP
         <span
           data-slot="empty-state-icon"
           aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-fill-2 text-muted-foreground [&_svg:not([class*='size-'])]:size-5"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-fill-regular text-fg-muted [&_svg:not([class*='size-'])]:size-5"
         >
           {icon}
         </span>
       )}
-      <p className="max-w-sm text-body text-balance text-muted-foreground">{children}</p>
+      <p className="max-w-sm text-body text-balance text-fg-muted">{children}</p>
       {action}
     </div>
   );

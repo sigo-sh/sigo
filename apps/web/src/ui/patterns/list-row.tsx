@@ -11,7 +11,7 @@ function ListRowGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="list-row-group"
-      className={cn("flex flex-col gap-0.5 rounded-container border border-border p-1", className)}
+      className={cn("flex flex-col gap-0.5 rounded-container border border-line p-1", className)}
       {...props}
     />
   );
@@ -26,7 +26,7 @@ interface ListRowProps extends Omit<React.ComponentProps<"div">, "title"> {
   description?: React.ReactNode;
   /** 右侧 meta / chip */
   trailing?: React.ReactNode;
-  /** 选中：`--fill` 底 + `aria-current` */
+  /** 选中：`--fill-strong` 底 + `aria-current` */
   selected?: boolean;
   /**
    * 把行样式落到唯一子元素上（`<a>` / `<Link>` / `<button>`），整行可点。
@@ -35,7 +35,7 @@ interface ListRowProps extends Omit<React.ComponentProps<"div">, "title"> {
   asChild?: boolean;
 }
 
-/** 列表行：最小高 `--row-comfy`；可点行悬停 `--fill-3`，选中 `--fill` */
+/** 列表行：最小高 `--row-comfy`；可点行悬停 `--fill-faint`，选中 `--fill-strong` */
 function ListRow({
   leading,
   title,
@@ -54,9 +54,9 @@ function ListRow({
       data-selected={selected || undefined}
       aria-current={selected ? "true" : undefined}
       className={cn(
-        "flex min-h-row-comfy items-center gap-3 rounded-control px-2.5 py-1.5 text-foreground no-underline transition-colors outline-none",
-        "focus-visible:ring-3 focus-visible:ring-ring/50 [a&]:hover:bg-fill-3 [button&]:hover:bg-fill-3",
-        "data-[selected]:bg-fill data-[selected]:hover:bg-fill",
+        "flex min-h-row-comfy items-center gap-3 rounded-control px-2.5 py-1.5 text-fg no-underline transition-colors outline-none",
+        "focus-visible:ring-3 focus-visible:ring-line-focus/50 [a&]:hover:bg-fill-faint [button&]:hover:bg-fill-faint",
+        "data-[selected]:bg-fill-strong data-[selected]:hover:bg-fill-strong",
         className,
       )}
       {...props}
@@ -69,14 +69,12 @@ function ListRow({
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body font-medium">{title}</span>
-        {description && (
-          <span className="truncate text-label text-muted-foreground">{description}</span>
-        )}
+        {description && <span className="truncate text-label text-fg-muted">{description}</span>}
       </span>
       {trailing && (
         <span
           data-slot="list-row-trailing"
-          className="flex shrink-0 items-center gap-2 font-mono text-label text-muted-foreground"
+          className="flex shrink-0 items-center gap-2 font-mono text-label text-fg-muted"
         >
           {trailing}
         </span>

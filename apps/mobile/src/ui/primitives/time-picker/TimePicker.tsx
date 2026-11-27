@@ -41,7 +41,7 @@ function IosTimePicker({
       mode="time"
       display="compact"
       themeVariant={theme}
-      accentColor={colors.primary}
+      accentColor={colors.fillPrimary}
       {...(minuteInterval === undefined ? {} : { minuteInterval })}
       accessibilityLabel={accessibilityLabel}
       {...(testID === undefined ? {} : { testID })}
@@ -85,9 +85,9 @@ function DialogTimePicker({
       }
       hitSlop={DIALOG_HIT_SLOP}
       style={DIALOG_SHAPE}
-      className="items-center justify-center bg-fill-2 px-3"
+      className="items-center justify-center bg-fill-regular px-3"
     >
-      <Text className="text-body text-foreground font-mono-semibold">{label}</Text>
+      <Text className="text-body text-fg font-mono-semibold">{label}</Text>
     </Pressable>
   );
 }

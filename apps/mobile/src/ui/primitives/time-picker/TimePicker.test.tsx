@@ -21,7 +21,7 @@ vi.mock("@react-native-community/datetimepicker", () => ({
 }));
 vi.mock("../../../platform/theme/themeState.ts", () => ({ useResolvedTheme: () => "dark" }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ primary: "#f2f2f2" }),
+  useThemeColors: () => ({ fillPrimary: "#f2f2f2" }),
 }));
 
 // 本地时区 09:30 —— 断言只看时分，与机器时区无关

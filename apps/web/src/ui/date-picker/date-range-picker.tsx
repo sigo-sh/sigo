@@ -129,8 +129,8 @@ function DateRangePicker({
       variant="outline"
       size="large"
       className={cn(
-        "w-full justify-start gap-2 border-input px-3 py-[9px] text-body font-medium",
-        value?.from ? "text-foreground" : "text-muted-foreground",
+        "w-full justify-start gap-2 border-line-input px-3 py-[9px] text-body font-medium",
+        value?.from ? "text-fg" : "text-fg-muted",
         triggerClassName,
       )}
     >
@@ -151,7 +151,7 @@ function DateRangePicker({
                 handleClear();
               }}
               onKeyDown={(event) => handleKeyboardActivation(event, handleClear)}
-              className="flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+              className="flex size-5 shrink-0 items-center justify-center rounded-full bg-fg text-surface-canvas"
             >
               <XIcon className="size-3" />
             </span>

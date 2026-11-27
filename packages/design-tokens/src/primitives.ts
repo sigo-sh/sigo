@@ -20,7 +20,7 @@ export function mix(base: string, over: string, percent: number): string {
 
 /** 前景色半透明洗：叠在任何面上都成立。 */
 export function foregroundWash(percent: number): string {
-  return mix("transparent", ref("foreground"), percent);
+  return mix("transparent", ref("fg"), percent);
 }
 
 /** 一族一档的画板色。键名沿用画板变量的含义，不带平台名。 */

@@ -29,7 +29,7 @@ export function InboxEntryMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`${entry.title} 的更多操作`}
-        className="grid size-6 flex-none place-items-center rounded-control border-0 bg-transparent p-0 text-text-3 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-hover focus-visible:opacity-100 data-[state=open]:opacity-100"
+        className="grid size-6 flex-none place-items-center rounded-control border-0 bg-transparent p-0 text-fg-subtle opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-fill-hover focus-visible:opacity-100 data-[state=open]:opacity-100"
       >
         <Ellipsis className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -58,7 +58,7 @@ export function InboxEntryMenu({
 /** 静音标记：标题后的小铃铛，读屏读「已静音」。 */
 export function MutedBadge() {
   return (
-    <span className="flex flex-none items-center text-text-3" title="已静音">
+    <span className="flex flex-none items-center text-fg-subtle" title="已静音">
       <BellOff className="size-3" aria-hidden="true" />
       <span className="sr-only">已静音</span>
     </span>

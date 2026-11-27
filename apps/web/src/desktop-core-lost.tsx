@@ -47,15 +47,15 @@ export function DesktopCoreLost({
   return (
     <section
       aria-label="连不上本机 core"
-      className="core-lost-banner flex flex-wrap items-center gap-3.5 border-b border-hair bg-status-attention-dim px-4.5 py-3.5 text-body"
+      className="core-lost-banner flex flex-wrap items-center gap-3.5 border-b border-line-hair bg-status-attention-dim px-4.5 py-3.5 text-body"
     >
       <AlertTriangle aria-hidden="true" className="size-4.5 flex-none text-status-attention" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span role="alert" className="flex flex-col gap-0.5">
           <span className="font-semibold">连不上本机 core</span>
-          <span className="text-body-sm break-all text-muted-foreground">{detail}</span>
+          <span className="text-body-sm break-all text-fg-muted">{detail}</span>
         </span>
-        <span className="text-body-sm text-muted-foreground">
+        <span className="text-body-sm text-fg-muted">
           {retryText(reconnect)}
           {hasFrame && "。下面是断开前的画面，不能输入。"}
         </span>
@@ -86,7 +86,7 @@ export function DesktopCoreLost({
 export function DesktopCoreLostFooter() {
   const [open, setOpen] = useState(false);
   return (
-    <div className="core-lost-footer flex flex-none items-center gap-3 border-t border-hair px-4.5 py-3 text-body-sm text-muted-foreground">
+    <div className="core-lost-footer flex flex-none items-center gap-3 border-t border-line-hair px-4.5 py-3 text-body-sm text-fg-muted">
       <span className="flex-1">
         终端跑在 core 里。如果 core 进程本身停了，先在终端里用 <code>hc ls</code> 确认终端是否还在。
       </span>
@@ -121,14 +121,12 @@ function CoreLogDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="default" className="flex flex-col gap-4">
         <DialogTitle className="text-title font-semibold">连接日志</DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
+        <DialogDescription className="text-body text-fg-muted">
           这次启动以来工作台连接本机 core 的记录，最新的在上面。
         </DialogDescription>
         {log.isPending && <Skeleton className="h-16 w-full" />}
-        {log.isError && <p className="m-0 text-muted-foreground">读不到连接日志。</p>}
-        {log.data && entries.length === 0 && (
-          <p className="m-0 text-muted-foreground">还没有记录。</p>
-        )}
+        {log.isError && <p className="m-0 text-fg-muted">读不到连接日志。</p>}
+        {log.data && entries.length === 0 && <p className="m-0 text-fg-muted">还没有记录。</p>}
         {entries.length > 0 && (
           <ol
             aria-label="连接记录"
@@ -136,9 +134,9 @@ function CoreLogDialog({
           >
             {entries.map((entry) => (
               <li key={`${entry.at}:${entry.kind}:${entry.detail}`} className="flex gap-3">
-                <span className="flex-none text-muted-foreground">{formatTime(entry.at)}</span>
+                <span className="flex-none text-fg-muted">{formatTime(entry.at)}</span>
                 <span className="flex-none">{KIND_LABEL[entry.kind]}</span>
-                <span className="min-w-0 break-all text-muted-foreground">{entry.detail}</span>
+                <span className="min-w-0 break-all text-fg-muted">{entry.detail}</span>
               </li>
             ))}
           </ol>

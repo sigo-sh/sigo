@@ -18,7 +18,7 @@ vi.mock("react-native-reanimated", () => ({
   cubicBezier: (...points: number[]) => points,
 }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ text3: "#6b7280", mutedForeground: "#9ca3af" }),
+  useThemeColors: () => ({ fgSubtle: "#6b7280", fgMuted: "#9ca3af" }),
 }));
 
 function render(node: ReactElement) {

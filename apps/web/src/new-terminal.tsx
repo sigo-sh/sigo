@@ -222,7 +222,7 @@ export function NewTerminalDialog({
         >
           <div className="flex flex-col gap-4.5 px-5 pt-3 pb-5">
             <div className="flex flex-col gap-1.5">
-              <span id={ids.where} className="text-body-sm font-medium text-muted-foreground">
+              <span id={ids.where} className="text-body-sm font-medium text-fg-muted">
                 在哪里
               </span>
               <TargetPicker
@@ -243,7 +243,7 @@ export function NewTerminalDialog({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-sm font-medium text-muted-foreground">运行</span>
+              <span className="text-body-sm font-medium text-fg-muted">运行</span>
               <div role="radiogroup" aria-label="运行什么" className="grid grid-cols-4 gap-1.5">
                 {RUN_PRESETS.map((preset) => (
                   <button
@@ -252,10 +252,10 @@ export function NewTerminalDialog({
                     role="radio"
                     aria-checked={checked === preset.id}
                     onClick={() => setCommand(preset.command)}
-                    className="flex h-13 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-control border border-input bg-card px-2.5 text-left text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:border-accent aria-checked:bg-accent-dim"
+                    className="flex h-13 min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 rounded-control border border-line-input bg-surface-card px-2.5 text-left text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none aria-checked:border-accent aria-checked:bg-accent-dim"
                   >
                     <span className="max-w-full truncate font-medium">{preset.label}</span>
-                    <span className="text-label text-text-3">
+                    <span className="text-label text-fg-subtle">
                       {preset.id === "shell"
                         ? "登录 shell"
                         : preset.id === lastRun
@@ -281,8 +281,8 @@ export function NewTerminalDialog({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={ids.name} className="text-body-sm font-medium text-muted-foreground">
-                任务名 <span className="font-normal text-text-3">可选，agent 会自己更新</span>
+              <Label htmlFor={ids.name} className="text-body-sm font-medium text-fg-muted">
+                任务名 <span className="font-normal text-fg-subtle">可选，agent 会自己更新</span>
               </Label>
               <Input
                 id={ids.name}
@@ -294,7 +294,7 @@ export function NewTerminalDialog({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-body-sm font-medium text-muted-foreground">放在</span>
+              <span className="text-body-sm font-medium text-fg-muted">放在</span>
               <SegmentedToggleGroup
                 type="single"
                 segmentSize="sm"
@@ -324,8 +324,8 @@ export function NewTerminalDialog({
             )}
           </div>
 
-          <div className="flex items-center gap-2 border-t border-border px-5 py-3">
-            <span className="flex-1 text-body-sm text-text-3">
+          <div className="flex items-center gap-2 border-t border-line px-5 py-3">
+            <span className="flex-1 text-body-sm text-fg-subtle">
               终端跑在 core 里，关掉窗口也不会停
             </span>
             <Button type="button" variant="secondary" onClick={onClose}>

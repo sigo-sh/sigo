@@ -32,7 +32,7 @@ describe("SpaceTile", () => {
     for (const tone of [1, 2, 3, 4] as const) {
       const { box, letter } = tileClass("ios", tone);
       expect(box).toContain(`bg-tile-${tone}`);
-      expect(letter).toContain(`text-tile-${tone}-foreground`);
+      expect(letter).toContain(`text-fg-on-tile-${tone}`);
     }
   });
 

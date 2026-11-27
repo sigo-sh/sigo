@@ -10,22 +10,22 @@ const toggleVariants = cva(
     variants: {
       variant: {
         default: [
-          "text-foreground",
-          "hover:bg-fill hover:text-foreground",
-          "data-[state=on]:bg-fill",
-          "disabled:bg-transparent disabled:text-muted-foreground data-[state=on]:disabled:bg-transparent",
+          "text-fg",
+          "hover:bg-fill-strong hover:text-fg",
+          "data-[state=on]:bg-fill-strong",
+          "disabled:bg-transparent disabled:text-fg-muted data-[state=on]:disabled:bg-transparent",
         ],
         outline: [
-          "border border-input text-foreground",
-          "hover:bg-fill hover:text-foreground",
-          "data-[state=on]:bg-fill",
-          "disabled:border-border disabled:bg-transparent disabled:text-muted-foreground data-[state=on]:disabled:bg-transparent",
+          "border border-line-input text-fg",
+          "hover:bg-fill-strong hover:text-fg",
+          "data-[state=on]:bg-fill-strong",
+          "disabled:border-line disabled:bg-transparent disabled:text-fg-muted data-[state=on]:disabled:bg-transparent",
         ],
         text: [
-          "text-muted-foreground",
-          "hover:text-foreground",
-          "data-[state=on]:font-semibold data-[state=on]:text-primary",
-          "disabled:text-muted-foreground",
+          "text-fg-muted",
+          "hover:text-fg",
+          "data-[state=on]:font-semibold data-[state=on]:text-fill-primary",
+          "disabled:text-fg-muted",
         ],
       },
       size: {

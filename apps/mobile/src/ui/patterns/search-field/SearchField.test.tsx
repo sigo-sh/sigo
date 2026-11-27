@@ -12,7 +12,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ text3: "#6b7280" }),
+  useThemeColors: () => ({ fgSubtle: "#6b7280" }),
 }));
 
 function render(node: ReactElement) {
@@ -93,7 +93,7 @@ describe("SearchField", () => {
     );
     await act(async () => filled.unmount());
 
-    expect(emptyBox).toContain("bg-fill-2");
+    expect(emptyBox).toContain("bg-fill-regular");
     expect(emptyView?.props.style).toEqual({ height: 44, borderRadius: 22 });
     expect(emptyBox).toContain("flex-1");
     expect(filledBox).toBe(emptyBox);

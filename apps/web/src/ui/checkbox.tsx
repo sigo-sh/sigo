@@ -7,7 +7,7 @@ import { cn } from "./lib/utils.ts";
 
 // 未选态 = 透明底 + control-edge 描边；选中态 = primary 实底，勾用 primary-foreground。
 const checkboxVariants = cva(
-  "peer shrink-0 cursor-pointer rounded-control border border-control-edge bg-transparent transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground",
+  "peer shrink-0 cursor-pointer rounded-control border border-line-control bg-transparent transition-colors outline-none focus-visible:border-line-focus focus-visible:ring-[3px] focus-visible:ring-line-focus/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-fill-primary data-[state=checked]:bg-fill-primary data-[state=checked]:text-fg-on-primary data-[state=indeterminate]:border-fill-primary data-[state=indeterminate]:bg-fill-primary data-[state=indeterminate]:text-fg-on-primary",
   {
     variants: {
       size: {

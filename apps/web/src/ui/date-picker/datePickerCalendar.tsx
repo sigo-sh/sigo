@@ -39,12 +39,11 @@ export function DatePickerDayButton({
       type="button"
       data-day={day.date.toLocaleDateString()}
       className={cn(
-        "relative z-10 flex size-10 cursor-pointer items-center justify-center rounded-full text-body font-normal text-foreground transition-colors outline-none",
-        isTodayOnly && "bg-fill",
-        !(isSelectedSingle || isRangeStart || isRangeEnd) && "hover:bg-fill hover:text-foreground",
-        (isSelectedSingle || isRangeStart || isRangeEnd) &&
-          "bg-foreground font-medium text-background",
-        isRangeMiddle && "bg-transparent font-medium text-foreground",
+        "relative z-10 flex size-10 cursor-pointer items-center justify-center rounded-full text-body font-normal text-fg transition-colors outline-none",
+        isTodayOnly && "bg-fill-strong",
+        !(isSelectedSingle || isRangeStart || isRangeEnd) && "hover:bg-fill-strong hover:text-fg",
+        (isSelectedSingle || isRangeStart || isRangeEnd) && "bg-fg font-medium text-surface-canvas",
+        isRangeMiddle && "bg-transparent font-medium text-fg",
         className,
       )}
       {...props}
@@ -85,8 +84,8 @@ export function MonthGrid({ year, currentMonth, onSelect, isMobile, labels }: Mo
                 className={cn(
                   "h-auto flex-1 rounded-container px-0 py-1.5 text-body font-medium",
                   isActive
-                    ? "bg-fill text-foreground hover:bg-fill"
-                    : "text-foreground hover:bg-fill",
+                    ? "bg-fill-strong text-fg hover:bg-fill-strong"
+                    : "text-fg hover:bg-fill-strong",
                 )}
               >
                 {resolvedLabels[monthIndex]}
@@ -130,8 +129,8 @@ export function YearGrid({ startYear, currentYear, onSelect, isMobile }: YearGri
                 className={cn(
                   "h-auto flex-1 rounded-container px-0 py-1.5 text-body font-medium",
                   isActive
-                    ? "bg-fill text-foreground hover:bg-fill"
-                    : "text-muted-foreground hover:bg-fill hover:text-foreground",
+                    ? "bg-fill-strong text-fg hover:bg-fill-strong"
+                    : "text-fg-muted hover:bg-fill-strong hover:text-fg",
                 )}
               >
                 {year}
@@ -184,7 +183,7 @@ export function DatePickerCalendarHeader({
 
       <div className="flex items-center gap-2">
         {view === "years" ? (
-          <span className="text-body font-medium text-foreground">
+          <span className="text-body font-medium text-fg">
             {yearPageStart} – {yearPageEnd}
           </span>
         ) : view === "months" ? (

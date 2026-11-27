@@ -17,7 +17,7 @@ vi.mock("react-native-reanimated", () => ({
   cubicBezier: (...points: number[]) => points,
 }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
-  useThemeColors: () => ({ primaryForeground: "#ON_PRIMARY" }),
+  useThemeColors: () => ({ fgOnPrimary: "#ON_PRIMARY" }),
 }));
 
 function render(node: ReactElement): TestInstance {

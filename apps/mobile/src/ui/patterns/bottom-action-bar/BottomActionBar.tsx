@@ -36,7 +36,7 @@ export function BottomActionBar({
   return (
     <View
       testID={testID}
-      className={`gap-2.5 border-t border-hair bg-background px-4 pt-3 ${VARIANT_STYLE[variant]} ${className ?? ""}`}
+      className={`gap-2.5 border-t border-line-hair bg-surface-canvas px-4 pt-3 ${VARIANT_STYLE[variant]} ${className ?? ""}`}
       style={{ paddingBottom }}
       onLayout={onLayout}
     >

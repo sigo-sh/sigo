@@ -24,8 +24,8 @@ export function Bubble({
       testID={testID}
       className={`gap-[8px] ${BUBBLE_RADIUS} px-gutter ${
         mine
-          ? "max-w-[78%] self-end bg-primary py-[10px]"
-          : "max-w-[88%] self-start bg-card py-[12px]"
+          ? "max-w-[78%] self-end bg-fill-primary py-[10px]"
+          : "max-w-[88%] self-start bg-surface-card py-[12px]"
       } ${dimmed ? "opacity-60" : ""} ${italic ? "italic" : ""}`}
     >
       {children}

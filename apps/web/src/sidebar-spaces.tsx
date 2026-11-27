@@ -77,7 +77,7 @@ export function ComputerSpaces({
       className="flex flex-col gap-px"
     >
       {/* 组头吸顶：Space 多、段内滚动时 `+` 仍在手边。 */}
-      <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-sidebar pr-1 pl-2 text-caption font-medium text-text-3">
+      <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-surface-sidebar pr-1 pl-2 text-caption font-medium text-fg-subtle">
         <StatusDot status={header.dot} variant="dot" title={header.label} />
         <span className="sr-only">{header.label}</span>
         <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -87,21 +87,21 @@ export function ComputerSpaces({
             aria-label="在这台机器新建 Space"
             disabled={cores.length === 0}
             onClick={() => setCreating(true)}
-            className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-text-3 hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           >
             <Plus aria-hidden="true" className="size-3" />
           </button>
         )}
       </div>
       {status === "approval" && (
-        <p data-slot="computer-approval" className="m-0 px-2 text-body-sm text-text-3">
+        <p data-slot="computer-approval" className="m-0 px-2 text-body-sm text-fg-subtle">
           {computer.approvalCode
             ? `在那台电脑上批准这台电脑，核对码 ${computer.approvalCode}`
             : "在那台电脑上批准这台电脑"}
         </p>
       )}
       {status === "refused" && (
-        <p data-slot="computer-refused" className="m-0 px-2 text-body-sm text-text-3">
+        <p data-slot="computer-refused" className="m-0 px-2 text-body-sm text-fg-subtle">
           这台电脑拒绝了访问，或已不在账号里。
           {!computer.local && desktopWorkbench && (
             <Button type="button" variant="link" size="small" onClick={() => void retry()}>
@@ -111,10 +111,10 @@ export function ComputerSpaces({
         </p>
       )}
       {!directory && status === "offline" && (
-        <p className="m-0 px-2 text-body-sm text-text-3">离线，还没读到 Space。</p>
+        <p className="m-0 px-2 text-body-sm text-fg-subtle">离线，还没读到 Space。</p>
       )}
       {loaded && spaces.length === 0 && (
-        <p className="m-0 px-2 text-body-sm text-text-3">还没有 Space</p>
+        <p className="m-0 px-2 text-body-sm text-fg-subtle">还没有 Space</p>
       )}
       {spaces.map((space) => {
         const current = space === shown;
@@ -134,20 +134,20 @@ export function ComputerSpaces({
               aria-pressed={current}
               onClick={() => links.open(environmentId, spaceHref(space.coreId, space.spaceId))}
               data-slot="space-row"
-              className="flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-foreground hover:bg-hover aria-pressed:bg-selected"
+              className="flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-fg hover:bg-fill-hover aria-pressed:bg-fill-selected"
             >
               <SpaceTile name={space.name} />
               <span className="flex min-w-0 flex-1 items-baseline gap-2">
                 <span className="truncate font-medium">{space.name}</span>
                 {space.core && (
-                  <span data-slot="space-core" className="flex-none text-caption text-text-3">
+                  <span data-slot="space-core" className="flex-none text-caption text-fg-subtle">
                     {space.core}
                   </span>
                 )}
                 {branch && (
                   <span
                     data-slot="space-branch"
-                    className="min-w-0 truncate text-caption text-text-3"
+                    className="min-w-0 truncate text-caption text-fg-subtle"
                   >
                     {branch}
                   </span>
@@ -175,15 +175,15 @@ export function ComputerSpaces({
                     key={worktree.path}
                     role="listitem"
                     data-slot="worktree-row"
-                    className="flex h-6.5 items-center gap-2 rounded-control pr-2 pl-8.5 text-body-sm text-muted-foreground"
+                    className="flex h-6.5 items-center gap-2 rounded-control pr-2 pl-8.5 text-body-sm text-fg-muted"
                   >
-                    <GitBranch aria-hidden="true" className="size-3 flex-none text-text-3" />
+                    <GitBranch aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
                     <span data-slot="worktree-name" className="flex-none">
                       {worktree.name}
                     </span>
                     <span
                       data-slot="worktree-branch"
-                      className="min-w-0 flex-1 truncate text-caption text-text-3"
+                      className="min-w-0 flex-1 truncate text-caption text-fg-subtle"
                     >
                       {worktree.branch}
                     </span>

@@ -28,8 +28,8 @@ const SIZE_MESSAGE: Record<StatePanelSize, string> = {
   sm: "text-label",
 };
 const TONE_MESSAGE: Record<StatePanelTone, string> = {
-  neutral: "text-muted-foreground",
-  destructive: "text-destructive",
+  neutral: "text-fg-muted",
+  destructive: "text-danger",
 };
 
 export function StatePanel({
@@ -53,7 +53,7 @@ export function StatePanel({
         <Text
           accessibilityRole={alerting ? "alert" : undefined}
           accessibilityLiveRegion={alerting ? "assertive" : undefined}
-          className="text-center text-title font-bold text-foreground"
+          className="text-center text-title font-bold text-fg"
         >
           {title}
         </Text>

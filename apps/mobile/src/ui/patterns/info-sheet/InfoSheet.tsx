@@ -29,7 +29,7 @@ export function InfoSheet({
     <View>
       <SheetHeader title={title} titleTestID={titleTestID} />
       <View className="gap-5 px-5 pb-1">
-        <Text testID={bodyTestID} className="text-body leading-[20px] text-muted-foreground">
+        <Text testID={bodyTestID} className="text-body leading-[20px] text-fg-muted">
           {description}
         </Text>
         <Button

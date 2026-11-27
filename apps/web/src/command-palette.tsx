@@ -89,7 +89,7 @@ function ActionIcon({ id }: { id: PaletteActionId }) {
           ? SettingsIcon
           : Smartphone;
   return (
-    <span className="grid size-4.5 flex-none place-items-center rounded-mark bg-fill-2 text-muted-foreground">
+    <span className="grid size-4.5 flex-none place-items-center rounded-mark bg-fill-regular text-fg-muted">
       <Icon aria-hidden="true" className="size-3.5" />
     </span>
   );
@@ -293,7 +293,7 @@ export function CommandPalette({
               trailing={
                 <span
                   data-slot="palette-scope"
-                  className="flex h-5.5 flex-none items-center rounded-full bg-fill-2 px-2 text-caption whitespace-nowrap text-muted-foreground"
+                  className="flex h-5.5 flex-none items-center rounded-full bg-fill-regular px-2 text-caption whitespace-nowrap text-fg-muted"
                 >
                   {scope}
                 </span>
@@ -315,7 +315,7 @@ export function CommandPalette({
                         <span className="truncate font-medium">
                           <Highlighted text={row.title} query={query} />
                         </span>
-                        <span className="min-w-0 truncate text-body-sm text-text-3">
+                        <span className="min-w-0 truncate text-body-sm text-fg-subtle">
                           {row.meta}
                         </span>
                       </span>
@@ -338,7 +338,7 @@ export function CommandPalette({
                         <span className="truncate font-medium">
                           <Highlighted text={row.name} query={query} />
                         </span>
-                        <span className="min-w-0 truncate text-body-sm text-text-3">
+                        <span className="min-w-0 truncate text-body-sm text-fg-subtle">
                           {row.meta}
                         </span>
                       </span>
@@ -367,7 +367,7 @@ export function CommandPalette({
                 </CommandGroup>
               )}
             </CommandList>
-            <div className="flex h-9 items-center gap-4 border-t border-hair px-4 text-caption text-text-3">
+            <div className="flex h-9 items-center gap-4 border-t border-line-hair px-4 text-caption text-fg-subtle">
               <span>↑↓ 选择</span>
               <span>↵ 打开</span>
               {splitBeside && <span>{isApple ? "⌘↵" : "Ctrl+↵"} 在右侧窗格打开</span>}

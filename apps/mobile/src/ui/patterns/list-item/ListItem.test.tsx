@@ -16,11 +16,11 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
-    background: "#000",
-    border: "#333",
-    cardPlain: "#1C1C1E",
-    primary: "#8B93FF",
-    primaryDim: "#222",
+    surfaceCanvas: "#000",
+    line: "#333",
+    surfaceCardPlain: "#1C1C1E",
+    fillPrimary: "#8B93FF",
+    fillPrimaryDim: "#222",
   }),
 }));
 vi.mock("../../primitives/icon/Icon.tsx", () => ({ Icon: "Icon" }));

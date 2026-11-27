@@ -12,9 +12,9 @@ const inputVariants = cva(
   {
     variants: {
       variant: {
-        default: "border border-input-well-edge bg-fill-2",
-        inside: "border border-input-well-edge bg-fill-2",
-        order: "border border-input-well-edge bg-fill-2",
+        default: "border border-line-well bg-fill-regular",
+        inside: "border border-line-well bg-fill-regular",
+        order: "border border-line-well bg-fill-regular",
         bare: "rounded-none border border-transparent",
       },
       size: {
@@ -28,15 +28,15 @@ const inputVariants = cva(
         center: "text-center",
       },
       destructive: {
-        true: "border-destructive focus-within:border-destructive",
-        false: "focus-within:border-input-well-edge-focus",
+        true: "border-danger focus-within:border-danger",
+        false: "focus-within:border-line-well-focus",
       },
     },
     compoundVariants: [
       {
         variant: "inside",
         destructive: true,
-        className: "bg-destructive/10",
+        className: "bg-danger/10",
       },
     ],
     defaultVariants: {
@@ -99,7 +99,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           !hasWrapper && className,
         )}
       >
-        {leftIcon && <div className="shrink-0 text-muted-foreground">{leftIcon}</div>}
+        {leftIcon && <div className="shrink-0 text-fg-muted">{leftIcon}</div>}
         <input
           ref={ref}
           id={inputId}
@@ -109,13 +109,14 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           aria-describedby={message ? messageId : undefined}
           style={
             {
-              "--input-autofill-bg": variant === "bare" ? "transparent" : "var(--color-fill-2)",
+              "--input-autofill-bg":
+                variant === "bare" ? "transparent" : "var(--color-fill-regular)",
               ...style,
             } as React.CSSProperties
           }
           className={cn(
             "min-w-0 flex-1 bg-transparent outline-none",
-            "text-foreground placeholder:text-muted-foreground",
+            "text-fg placeholder:text-fg-muted",
             align === "center" && "text-center",
           )}
           {...props}
@@ -132,7 +133,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           <label
             htmlFor={inputId}
             className={cn(
-              "text-muted-foreground",
+              "text-fg-muted",
               size === "lg" ? "text-body leading-[22px]" : "text-label leading-[18px]",
             )}
           >
@@ -144,10 +145,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           <p
             id={messageId}
             role={error ? "alert" : undefined}
-            className={cn(
-              "text-label leading-[18px]",
-              error ? "text-destructive" : "text-muted-foreground",
-            )}
+            className={cn("text-label leading-[18px]", error ? "text-danger" : "text-fg-muted")}
           >
             {message}
           </p>

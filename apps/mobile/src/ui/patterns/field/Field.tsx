@@ -195,7 +195,7 @@ export function Field({
   const hasRight = rightNode !== undefined || (onClear != null && value.length > 0) || secure;
   // gap 恒在：清除键出现只该收窄输入宽度，不该让左附件与文字横向跳一下。
   const box = [
-    "flex-row items-center bg-fill-2",
+    "flex-row items-center bg-fill-regular",
     hasRight || left != null ? (size === "md" ? "gap-2" : "gap-1") : undefined,
     className,
   ]
@@ -217,7 +217,7 @@ export function Field({
         <View className="absolute inset-0 items-start justify-center" pointerEvents="none">
           <Animated.Text
             numberOfLines={1}
-            className="font-medium text-text-3"
+            className="font-medium text-fg-subtle"
             style={{
               fontSize: metrics.restSize,
               transformOrigin: "left center",
@@ -266,7 +266,7 @@ export function Field({
           }}
           // 绝对铺满而不是只占值行：整个框高都可点，点上半区也进得了输入；
           // 文字靠上下内距压到值行上。
-          className={mono ? "text-foreground font-mono-bold" : "font-semibold text-foreground"}
+          className={mono ? "text-fg font-mono-bold" : "font-semibold text-fg"}
           style={{
             position: "absolute",
             top: 0,
@@ -288,11 +288,11 @@ export function Field({
           hitSlop={8}
           onPress={onClear}
         >
-          <Icon name="close" size={15} color={colors.text3} />
+          <Icon name="close" size={15} color={colors.fgSubtle} />
         </Pressable>
       )}
       {typeof rightNode === "string" ? (
-        <Text className="pl-1 text-body font-bold text-foreground">{rightNode}</Text>
+        <Text className="pl-1 text-body font-bold text-fg">{rightNode}</Text>
       ) : (
         rightNode
       )}
@@ -307,7 +307,7 @@ export function Field({
           <Icon
             name={revealed ? "eye-off-outline" : "eye-outline"}
             size={18}
-            color={colors.mutedForeground}
+            color={colors.fgMuted}
           />
         </Pressable>
       )}

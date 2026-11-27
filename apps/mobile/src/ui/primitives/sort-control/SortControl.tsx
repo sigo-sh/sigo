@@ -38,7 +38,7 @@ export function SortControl({
         hitSlop={8}
         onPress={onPressLabel}
       >
-        <Text numberOfLines={1} className="text-label font-medium text-foreground">
+        <Text numberOfLines={1} className="text-label font-medium text-fg">
           {label}
         </Text>
       </Pressable>
@@ -49,7 +49,7 @@ export function SortControl({
         hitSlop={8}
         onPress={onToggleDirection}
       >
-        <Icon name={SORT_ARROW_ICON[direction]} size={11} color={colors.foreground} />
+        <Icon name={SORT_ARROW_ICON[direction]} size={11} color={colors.fg} />
       </Pressable>
     </View>
   );

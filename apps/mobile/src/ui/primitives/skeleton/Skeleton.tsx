@@ -72,7 +72,7 @@ export function Skeleton({
   const pulseStyle = usePulseStyle(animated && !pulseOwnedByBlocks);
 
   return (
-    <Animated.View testID={testID} className={`bg-fill-2 ${className}`} style={pulseStyle}>
+    <Animated.View testID={testID} className={`bg-fill-regular ${className}`} style={pulseStyle}>
       {children ?? (matchText ? <Text className={`${matchText} text-transparent`}>—</Text> : null)}
     </Animated.View>
   );

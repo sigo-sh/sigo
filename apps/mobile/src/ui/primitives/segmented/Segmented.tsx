@@ -43,7 +43,7 @@ export function Segmented<Value extends string>({
   return (
     <View
       accessibilityRole={accessibilityRole === "tab" ? "tablist" : "radiogroup"}
-      className={`flex-row gap-0.5 rounded-full bg-fill-2 p-[3px] ${className ?? ""}`}
+      className={`flex-row gap-0.5 rounded-full bg-fill-regular p-[3px] ${className ?? ""}`}
     >
       {options.map((o) => {
         const val = optValue(o);
@@ -57,11 +57,11 @@ export function Segmented<Value extends string>({
             // 段高不足 44pt：竖向外扩触区（横向与相邻段相接，不外扩）。
             hitSlop={SEGMENT_HIT_SLOP}
             onPress={() => onChange(val)}
-            className={`flex-1 items-center justify-center rounded-full ${small ? "px-1 py-1.5" : "px-1.5 py-2"} ${on ? "bg-chip" : ""}`}
+            className={`flex-1 items-center justify-center rounded-full ${small ? "px-1 py-1.5" : "px-1.5 py-2"} ${on ? "bg-fill-chip" : ""}`}
           >
             <Text
               testID={testID === undefined || !on ? undefined : `${testID}-checked-${val}`}
-              className={`${small ? "text-label" : "text-body"} ${on ? "font-bold text-foreground" : "font-medium text-muted-foreground"}`}
+              className={`${small ? "text-label" : "text-body"} ${on ? "font-bold text-fg" : "font-medium text-fg-muted"}`}
             >
               {optLabel(o)}
             </Text>

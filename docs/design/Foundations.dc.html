@@ -143,9 +143,9 @@ a{color:#4F57D9}a:hover{color:#3E45B8}
         <div style="{{d.frame}}">
           <span style="{{d.label}}">{{d.title}}</span>
           <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; height: 150px">
-            <div style="{{d.rest}}"><span style="{{d.cap}}">pane-rest</span><span style="{{d.sub}}">非焦点卡片</span></div>
-            <div style="{{d.focus}}"><span style="{{d.cap}}">pane-focus</span><span style="{{d.sub}}">焦点卡片</span></div>
-            <div style="{{d.needs}}"><span style="{{d.cap}}">attention-ring</span><span style="{{d.sub}}">等你处理</span></div>
+            <div style="{{d.rest}}"><span style="{{d.cap}}">elevation-rest</span><span style="{{d.sub}}">非焦点卡片</span></div>
+            <div style="{{d.focus}}"><span style="{{d.cap}}">elevation-lift</span><span style="{{d.sub}}">焦点卡片</span></div>
+            <div style="{{d.needs}}"><span style="{{d.cap}}">status-attention-ring</span><span style="{{d.sub}}">等你处理</span></div>
           </div>
         </div>
       </sc-for>
@@ -232,40 +232,40 @@ class Component extends DCLogic {
     });
 
     const webColors = [
-      color('ground', '#0A0A0C', '#EDEDF0', '窗口底色：侧栏、标签栏、底栏和卡片之间的缝隙都直接落在它上面。', '新增'),
-      color('card-dim', '#16161B', '#F6F6F8', '非焦点卡片表面。', '新增'),
-      color('card', '#1D1D23', '#FFFFFF', '焦点卡片、对话框、浮层表面（深色原 #141418）。', '调整'),
-      color('background', '#0B0B0D', '#FFFFFF', '并入 ground，页面不再有单独的底色。', '废弃'),
-      color('sidebar', '#0F0F12', '#F7F7F8', '侧栏不再有自己的底色，直接用 ground。', '废弃'),
-      color('foreground', '#EDEDEF', '#18181B', '主文字。'),
-      color('muted', '#A1A1AA', '#52525B', '次要文字、说明。'),
-      color('text3', '#8B8B95', '#5F5F69', '第三级文字、元信息；在 card 和 ground 上保持 4.5:1（原 #83838D / #6B6B75）。', '调整'),
-      color('hair', 'rgba(255,255,255,.07)', 'rgba(0,0,0,.07)', '卡片内部的分隔线（卡片头部底边）。'),
-      color('border', 'rgba(255,255,255,.11)', 'rgba(0,0,0,.10)', '控件描边、键帽。'),
+      color('surface-ground', '#0A0A0C', '#EDEDF0', '窗口底色：侧栏、标签栏、底栏和卡片之间的缝隙都直接落在它上面。', '新增'),
+      color('surface-card-dim', '#16161B', '#F6F6F8', '非焦点卡片表面。', '新增'),
+      color('surface-card', '#1D1D23', '#FFFFFF', '焦点卡片、对话框、浮层表面（深色原 #141418）。', '调整'),
+      color('surface-canvas', '#0B0B0D', '#FFFFFF', '并入 surface-ground，页面不再有单独的底色。', '废弃'),
+      color('surface-sidebar', '#0F0F12', '#F7F7F8', '侧栏不再有自己的底色，直接用 surface-ground。', '废弃'),
+      color('fg', '#EDEDEF', '#18181B', '主文字。'),
+      color('fg-muted', '#A1A1AA', '#52525B', '次要文字、说明。'),
+      color('fg-subtle', '#8B8B95', '#5F5F69', '第三级文字、元信息；在 surface-card 和 surface-ground 上保持 4.5:1（原 #83838D / #6B6B75）。', '调整'),
+      color('line-hair', 'rgba(255,255,255,.07)', 'rgba(0,0,0,.07)', '卡片内部的分隔线（卡片头部底边）。'),
+      color('line', 'rgba(255,255,255,.11)', 'rgba(0,0,0,.10)', '控件描边、键帽。'),
       color('accent', '#8B93FF', '#4F57D9', '品牌与交互：链接、主按钮、选中的控件。'),
-      color('attention', '#F2A33A', '#B45309', '等你处理：状态图标、「等你回复」条。'),
-      color('attention-ring', 'rgba(242,163,58,.45)', 'rgba(180,83,9,.32)', '等你处理的卡片描边，焦点卡片也加。', '新增'),
-      color('active', '#6EA0FF', '#2563EB', '进行中。蓝色只表示这一种含义。'),
-      color('done', '#45C07F', '#15803D', '已完成。'),
-      color('destructive', '#F87171', '#DC2626', '删除、出错。'),
-      color('pane-focus-ring', 'rgba(139,147,255,.6)', 'rgba(79,87,217,.55)', '焦点不再用描边。', '废弃'),
-      color('pane-focus-head', 'rgba(139,147,255,.07)', 'rgba(79,87,217,.05)', '焦点卡片标题栏不再加底色。', '废弃')
+      color('status-attention', '#F2A33A', '#B45309', '等你处理：状态图标、「等你回复」条。'),
+      color('status-attention-ring', 'rgba(242,163,58,.45)', 'rgba(180,83,9,.32)', '等你处理的卡片描边，焦点卡片也加。', '新增'),
+      color('status-active', '#6EA0FF', '#2563EB', '进行中。蓝色只表示这一种含义。'),
+      color('status-done', '#45C07F', '#15803D', '已完成。'),
+      color('danger', '#F87171', '#DC2626', '删除、出错。'),
+      color('line-pane-focus', 'rgba(139,147,255,.6)', 'rgba(79,87,217,.55)', '焦点不再用描边。', '废弃'),
+      color('fill-pane-focus', 'rgba(139,147,255,.07)', 'rgba(79,87,217,.05)', '焦点卡片标题栏不再加底色。', '废弃')
     ];
 
     const iosColors = [
-      color('background', '#000000', '#FFFFFF', '页面底色、终端页和对话视图底色。'),
-      color('groupedBackground', '#000000', '#F2F2F7', 'inset grouped 列表和卡片组的底色。'),
-      color('card', '#1C1C1E', '#FFFFFF', '卡片、分组行、对话气泡（用户消息）。'),
-      color('foreground', '#FFFFFF', '#000000', '主文字。'),
-      color('muted', 'rgba(235,235,245,.62)', 'rgba(60,60,67,.72)', '次要文字。'),
-      color('text3', 'rgba(235,235,245,.48)', 'rgba(60,60,67,.62)', '第三级文字。'),
-      color('hair', 'rgba(84,84,88,.55)', 'rgba(60,60,67,.22)', '0.5pt 分隔线，只用在分组卡片内部。'),
+      color('surface-canvas', '#000000', '#FFFFFF', '页面底色、终端页和对话视图底色。'),
+      color('surface-grouped', '#000000', '#F2F2F7', 'inset grouped 列表和卡片组的底色。'),
+      color('surface-card', '#1C1C1E', '#FFFFFF', '卡片、分组行、对话气泡（用户消息）。'),
+      color('fg', '#FFFFFF', '#000000', '主文字。'),
+      color('fg-muted', 'rgba(235,235,245,.62)', 'rgba(60,60,67,.72)', '次要文字。'),
+      color('fg-subtle', 'rgba(235,235,245,.48)', 'rgba(60,60,67,.62)', '第三级文字。'),
+      color('line-hair', 'rgba(84,84,88,.55)', 'rgba(60,60,67,.22)', '0.5pt 分隔线，只用在分组卡片内部。'),
       color('accent', '#8B93FF', '#4F57D9', '品牌与交互，和桌面一致。'),
-      color('attention', '#FF9F0A', '#C2410C', '等你处理（iOS 系统橙）。'),
-      color('active', '#0A84FF', '#007AFF', '进行中（iOS 系统蓝）。'),
-      color('done', '#30D158', '#248A3D', '已完成（iOS 系统绿）。'),
-      color('glass', 'rgba(38,38,42,.66)', 'rgba(250,250,252,.78)', '浮在内容上方的控件：导航栏按钮、标签栏、输入框、分段控件。'),
-      color('glassEdge', 'rgba(255,255,255,.16)', 'rgba(0,0,0,.08)', '玻璃的 0.5pt 边。')
+      color('status-attention', '#FF9F0A', '#C2410C', '等你处理（iOS 系统橙）。'),
+      color('status-active', '#0A84FF', '#007AFF', '进行中（iOS 系统蓝）。'),
+      color('status-done', '#30D158', '#248A3D', '已完成（iOS 系统绿）。'),
+      color('surface-glass', 'rgba(38,38,42,.66)', 'rgba(250,250,252,.78)', '浮在内容上方的控件：导航栏按钮、标签栏、输入框、分段控件。'),
+      color('line-glass', 'rgba(255,255,255,.16)', 'rgba(0,0,0,.08)', '玻璃的 0.5pt 边。')
     ];
 
     const sample = (size, lh, weight, family) => 'flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: ' + size + 'px; line-height: ' + lh + 'px; font-weight: ' + (weight || 400) + ';' + (family ? ' font-family: ' + family + ';' : '');
@@ -321,11 +321,11 @@ class Component extends DCLogic {
     const elevDemos = [demo(true), demo(false)];
     const elev = (name, value, usage, status) => ({ name, value, usage, status: status || '现有', chip: CHIP[status || '现有'] });
     const elevations = [
-      elev('pane-rest', '0 0 0 1px rgba(255,255,255,.06)\n0 0 0 1px rgba(0,0,0,.06)', '非焦点卡片：只有中性细线。', '新增'),
-      elev('pane-focus', 'inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.55)\n0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.08)', '焦点卡片。', '新增'),
-      elev('overlay', '0 10px 30px -6px rgba(0,0,0,.6), 0 4px 10px -2px rgba(0,0,0,.45)\n0 8px 24px -6px rgba(0,0,0,.14), 0 2px 6px -2px rgba(0,0,0,.1)', '菜单、下拉、提示、toast。'),
-      elev('modal', '0 24px 70px -12px rgba(0,0,0,.55), 0 8px 22px -8px rgba(0,0,0,.4)\n0 24px 70px -18px rgba(0,0,0,.22)', '对话框、命令面板。'),
-      elev('floating（iOS）', '0 8px 30px rgba(0,0,0,.25)', '悬浮玻璃件：标签栏。')
+      elev('elevation-rest', '0 0 0 1px rgba(255,255,255,.06)\n0 0 0 1px rgba(0,0,0,.06)', '非焦点卡片：只有中性细线。', '新增'),
+      elev('elevation-lift', 'inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,255,255,.10), 0 10px 28px rgba(0,0,0,.55)\n0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.08)', '焦点卡片。', '新增'),
+      elev('elevation-overlay', '0 10px 30px -6px rgba(0,0,0,.6), 0 4px 10px -2px rgba(0,0,0,.45)\n0 8px 24px -6px rgba(0,0,0,.14), 0 2px 6px -2px rgba(0,0,0,.1)', '菜单、下拉、提示、toast。'),
+      elev('elevation-modal', '0 24px 70px -12px rgba(0,0,0,.55), 0 8px 22px -8px rgba(0,0,0,.4)\n0 24px 70px -18px rgba(0,0,0,.22)', '对话框、命令面板。'),
+      elev('elevation-floating（iOS）', '0 8px 30px rgba(0,0,0,.25)', '悬浮玻璃件：标签栏。')
     ];
 
     const lay = (name, value, usage, status) => ({ name, value, usage, status: status || '现有', chip: CHIP[status || '现有'] });
@@ -352,11 +352,11 @@ class Component extends DCLogic {
 
     const rules = [
       { title: 'Desktop / Web', items: [
-        '外壳不透明，侧栏、标签栏、底栏直接放在 ground 上，不画分隔线；不用壁纸和半透明。',
+        '外壳不透明，侧栏、标签栏、底栏直接放在 surface-ground 上，不画分隔线；不用壁纸和半透明。',
         '窗格是卡片：圆角 container 10，间距 pane-gap 6，只有一个窗格时铺满。',
-        '焦点 = card + pane-focus；非焦点 = card-dim + pane-rest，内容不降不透明度。',
-        '对话框、命令面板 = card + surface 12 + modal，背后加 scrim。',
-        '设置页：每个分组是一张卡片，放在 ground 上，不用细线列表。'
+        '焦点 = surface-card + elevation-lift；非焦点 = surface-card-dim + elevation-rest，内容不降不透明度。',
+        '对话框、命令面板 = surface-card + 圆角 surface 12 + elevation-modal，背后加 fill-scrim。',
+        '设置页：每个分组是一张卡片，放在 surface-ground 上，不用细线列表。'
       ]},
       { title: 'iOS', items: [
         '玻璃只用在浮在内容上方的控件；内容本身用不透明卡片。',

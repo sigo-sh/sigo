@@ -11,13 +11,13 @@ function ButtonSpinner() {
 
 // 词表来自 design-tokens 的类型契约：少一个名字即 tsc 红。
 const VARIANT_CLASS = {
-  accent: "bg-accent text-accent-foreground hover:bg-accent/90",
-  primary: "bg-primary text-primary-foreground hover:bg-primary/90",
-  secondary: "bg-fill-2 text-foreground hover:bg-fill-2/80",
-  outline: "border border-border text-foreground hover:bg-fill hover:text-foreground",
-  ghost: "text-foreground hover:bg-fill hover:text-foreground",
+  accent: "bg-accent text-fg-on-accent hover:bg-accent/90",
+  primary: "bg-fill-primary text-fg-on-primary hover:bg-fill-primary/90",
+  secondary: "bg-fill-regular text-fg hover:bg-fill-regular/80",
+  outline: "border border-line text-fg hover:bg-fill-strong hover:text-fg",
+  ghost: "text-fg hover:bg-fill-strong hover:text-fg",
   link: "text-accent underline-offset-4 hover:underline",
-  destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+  destructive: "bg-danger text-fg-on-danger hover:bg-danger/90",
 } satisfies Record<ButtonVariant, string>;
 
 const SIZE_CLASS = {
@@ -33,7 +33,7 @@ const ICON_ONLY_CLASS = {
 } satisfies Record<ButtonSize, string>;
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-all outline-none focus-visible:border-line-focus focus-visible:ring-[3px] focus-visible:ring-line-focus/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: VARIANT_CLASS,

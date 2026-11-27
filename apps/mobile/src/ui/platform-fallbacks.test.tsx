@@ -21,10 +21,10 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("../platform/theme/useThemeColors.ts", () => ({
   useThemeColors: () => ({
-    foreground: "#ffffff",
-    primaryForeground: "#000000",
-    disabledText: "#777777",
-    primary: "#ffffff",
+    fg: "#ffffff",
+    fgOnPrimary: "#000000",
+    fgDisabled: "#777777",
+    fillPrimary: "#ffffff",
   }),
 }));
 
@@ -51,7 +51,7 @@ describe("平台退化", () => {
   it("GlassBackdrop 退化不空白：铺 float 实色并沿用形状圆角", async () => {
     const renderer = render(<GlassBackdrop shape={{ cornerRadius: 20 }} />);
     const view = renderer.container.queryAll((element) => element.type === "View")[0];
-    expect(view?.props.className).toContain("bg-float");
+    expect(view?.props.className).toContain("bg-surface-float");
     expect(view?.props.pointerEvents).toBe("none");
     expect(view?.props.style).toContainEqual({ borderRadius: 20 });
     await act(async () => renderer.unmount());
@@ -77,7 +77,7 @@ describe("平台退化", () => {
     const glass = byTestID(renderer.container, "glass-close");
     expect(glass.props.accessibilityRole).toBe("button");
     expect(glass.props.accessibilityLabel).toBe("关闭面板");
-    expect(String(glass.props.className)).toContain("bg-primary");
+    expect(String(glass.props.className)).toContain("bg-fill-primary");
     act(() => (glass.props.onPress as () => void)());
 
     const capsule = byTestID(renderer.container, "capsule");
@@ -100,7 +100,7 @@ describe("平台退化", () => {
       </Screen>,
     );
     const screen = byTestID(renderer.container, "settings-screen");
-    expect(screen.props.className).toContain("bg-grouped-background");
+    expect(screen.props.className).toContain("bg-surface-grouped");
     expect(
       renderer.container.queryAll((element) => element.type === "Text")[0]?.props.children,
     ).toBe("内容");

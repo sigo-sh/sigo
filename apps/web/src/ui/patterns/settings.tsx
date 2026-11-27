@@ -35,10 +35,10 @@ function SettingsSection({
     >
       <div className="flex items-end gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 id={titleId} className="text-title font-semibold text-foreground">
+          <h2 id={titleId} className="text-title font-semibold text-fg">
             {title}
           </h2>
-          {description && <p className="text-label text-muted-foreground">{description}</p>}
+          {description && <p className="text-label text-fg-muted">{description}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
@@ -47,13 +47,13 @@ function SettingsSection({
   );
 }
 
-/** 分组卡：`--card` 底、`container` 圆角、描边；行间 `--hair` 发丝线 */
+/** 分组卡：`--surface-card` 底、`container` 圆角、描边；行间 `--line-hair` 发丝线 */
 function SettingsGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="settings-group"
       className={cn(
-        "flex flex-col divide-y divide-hair rounded-container border border-border bg-card",
+        "flex flex-col divide-y divide-line-hair rounded-container border border-line bg-surface-card",
         className,
       )}
       {...props}
@@ -101,14 +101,14 @@ function SettingsRow({
       {leading !== undefined && <div className="shrink-0">{leading}</div>}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {htmlFor === undefined ? (
-          <span className="text-body font-medium text-foreground">{label}</span>
+          <span className="text-body font-medium text-fg">{label}</span>
         ) : (
-          <label htmlFor={htmlFor} className="cursor-pointer text-body font-medium text-foreground">
+          <label htmlFor={htmlFor} className="cursor-pointer text-body font-medium text-fg">
             {label}
           </label>
         )}
         {description && (
-          <span id={descriptionId} className="text-label text-muted-foreground">
+          <span id={descriptionId} className="text-label text-fg-muted">
             {description}
           </span>
         )}
@@ -116,7 +116,7 @@ function SettingsRow({
       {children !== undefined && (
         <div
           data-slot="settings-row-control"
-          className="flex shrink-0 items-center gap-2 text-body text-muted-foreground"
+          className="flex shrink-0 items-center gap-2 text-body text-fg-muted"
         >
           {describes ? (
             <Slot.Root aria-describedby={descriptionId}>{children}</Slot.Root>
@@ -162,8 +162,8 @@ function SettingsChoiceCard({ preview, className, children, ...props }: Settings
     <RadioGroupPrimitive.Item
       data-slot="settings-choice-card"
       className={cn(
-        "flex cursor-pointer flex-col gap-2 rounded-container border border-hair bg-card p-2.5 text-left text-body text-foreground outline-none",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50",
+        "flex cursor-pointer flex-col gap-2 rounded-container border border-line-hair bg-surface-card p-2.5 text-left text-body text-fg outline-none",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus/50",
         "aria-checked:border-accent aria-checked:ring-[3px] aria-checked:ring-accent-dim",
         className,
       )}

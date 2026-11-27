@@ -115,7 +115,7 @@ function SheetHeaderBar({
           testID={titleTestID}
           accessibilityRole="header"
           numberOfLines={1}
-          className="shrink text-center text-title font-semibold text-foreground"
+          className="shrink text-center text-title font-semibold text-fg"
         >
           {title}
         </Text>
@@ -162,11 +162,7 @@ function BarButton({
       />
     );
   const filled = prominent && !disabled;
-  const iconColor = disabled
-    ? colors.disabledText
-    : prominent
-      ? colors.primaryForeground
-      : colors.foreground;
+  const iconColor = disabled ? colors.fgDisabled : prominent ? colors.fgOnPrimary : colors.fg;
   return (
     <Pressable
       testID={testID}
@@ -176,7 +172,7 @@ function BarButton({
       disabled={disabled}
       onPress={onPress}
       hitSlop={FALLBACK_HIT_SLOP}
-      className={`h-[36px] w-[36px] items-center justify-center rounded-full ${filled ? "bg-primary active:opacity-80" : "bg-fill active:bg-fill-2"}`}
+      className={`h-[36px] w-[36px] items-center justify-center rounded-full ${filled ? "bg-fill-primary active:opacity-80" : "bg-fill-strong active:bg-fill-regular"}`}
     >
       <Icon name={icon} size={18} color={iconColor} />
     </Pressable>

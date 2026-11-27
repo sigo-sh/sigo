@@ -76,10 +76,10 @@ export function DesktopCompanion() {
       {text && (
         <div
           role="status"
-          className="flex flex-col gap-0.5 rounded-container border border-border px-4 py-3.5"
+          className="flex flex-col gap-0.5 rounded-container border border-line px-4 py-3.5"
         >
-          <span className="text-body-lg font-medium text-foreground">{text.title}</span>
-          <span className="text-body-sm text-muted-foreground">{text.detail}</span>
+          <span className="text-body-lg font-medium text-fg">{text.title}</span>
+          <span className="text-body-sm text-fg-muted">{text.detail}</span>
         </div>
       )}
     </section>

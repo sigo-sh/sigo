@@ -59,9 +59,7 @@ export function Header({
         onPress={onRightLabelPress}
         className="h-[44px] justify-center px-4"
       >
-        <Text className="text-title font-semibold leading-[21px] text-foreground">
-          {rightLabel}
-        </Text>
+        <Text className="text-title font-semibold leading-[21px] text-fg">{rightLabel}</Text>
       </Pressable>
     )) ??
     (rightIcons === undefined || rightIcons.length === 0 ? undefined : (
@@ -80,7 +78,7 @@ export function Header({
     ));
 
   return (
-    <View className={border ? "border-b border-hair" : ""}>
+    <View className={border ? "border-b border-line-hair" : ""}>
       <View className="min-h-[54px] flex-row items-center gap-2 px-4">
         <View className="min-w-[44px] flex-row items-center justify-start">{left}</View>
         <View className="min-w-0 flex-1 items-center">
@@ -89,9 +87,7 @@ export function Header({
               accessibilityRole="header"
               numberOfLines={1}
               className={
-                large
-                  ? "text-headline font-bold text-foreground"
-                  : "text-title-lg font-semibold text-foreground"
+                large ? "text-headline font-bold text-fg" : "text-title-lg font-semibold text-fg"
               }
             >
               {title ?? ""}
@@ -107,12 +103,12 @@ export function Header({
           <TextInput
             accessibilityLabel={search.placeholder}
             placeholder={search.placeholder}
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fgMuted}
             autoFocus={search.autoFocus}
             autoCapitalize="none"
             autoCorrect={false}
             onChangeText={search.onChangeText}
-            className="h-11 rounded-xl border border-input-well-edge bg-fill-2 px-3 text-body text-foreground"
+            className="h-11 rounded-xl border border-line-well bg-fill-regular px-3 text-body text-fg"
           />
         </View>
       )}

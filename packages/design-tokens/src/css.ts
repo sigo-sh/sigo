@@ -3,7 +3,7 @@ import { resolveTokenValue, type Mode } from "./modes.ts";
  * 从 token 源生成 web 的 CSS 产物（`src/theme.css`）。
  *
  * 结构：`:root`（及局部 `.light`）= light 基准；`.dark` 只覆写与 light 不同的值；
- * `@theme inline` 把 token 桥接成 Tailwind utility（`bg-background`、`rounded-control`、
+ * `@theme inline` 把 token 桥接成 Tailwind utility（`bg-surface-canvas`、`rounded-control`、
  * `text-body`、`p-panel-p`、`shadow-overlay`）。手写非 token CSS 在 base.css。
  */
 import { MOTION_DURATION, MOTION_EASING } from "./motion.ts";

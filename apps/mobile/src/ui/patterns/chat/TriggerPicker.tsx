@@ -39,16 +39,16 @@ export function TriggerPicker({
     <View
       testID={testID}
       accessibilityLabel={title}
-      className="mx-gutter max-h-[260px] overflow-hidden rounded-lg border border-border bg-float"
+      className="mx-gutter max-h-[260px] overflow-hidden rounded-lg border border-line bg-surface-float"
     >
       <ScrollView keyboardShouldPersistTaps="always" contentContainerClassName="gap-[2px] p-[10px]">
-        {title !== undefined && <Text className="text-caption text-text-3">{title}</Text>}
+        {title !== undefined && <Text className="text-caption text-fg-subtle">{title}</Text>}
         {loading ? (
-          <Text testID={`${testID}-loading`} className="text-label text-text-3">
+          <Text testID={`${testID}-loading`} className="text-label text-fg-subtle">
             加载中…
           </Text>
         ) : options.length === 0 ? (
-          <Text testID={`${testID}-empty`} className="text-label text-text-3">
+          <Text testID={`${testID}-empty`} className="text-label text-fg-subtle">
             {emptyText ?? ""}
           </Text>
         ) : (
@@ -61,24 +61,22 @@ export function TriggerPicker({
               disabled={option.disabled === true}
               onPress={() => onPick(option)}
               className={`min-h-[36px] gap-[2px] rounded-md px-[6px] py-[4px] ${
-                option.disabled === true ? "opacity-50" : "active:bg-fill"
+                option.disabled === true ? "opacity-50" : "active:bg-fill-strong"
               }`}
             >
               <View className="flex-row items-center gap-[8px]">
-                <Text className="shrink-0 text-body font-semibold text-foreground">
-                  {option.label}
-                </Text>
+                <Text className="shrink-0 text-body font-semibold text-fg">{option.label}</Text>
                 {option.hint !== undefined && option.hint !== "" && (
-                  <Text className="min-w-0 flex-1 text-label text-text-3" numberOfLines={1}>
+                  <Text className="min-w-0 flex-1 text-label text-fg-subtle" numberOfLines={1}>
                     {option.hint}
                   </Text>
                 )}
                 {option.selected === true && (
-                  <Icon name="checkmark" size={14} color={colors.text3} />
+                  <Icon name="checkmark" size={14} color={colors.fgSubtle} />
                 )}
               </View>
               {option.note !== undefined && (
-                <Text className="pl-[2px] text-caption text-text-3">{option.note}</Text>
+                <Text className="pl-[2px] text-caption text-fg-subtle">{option.note}</Text>
               )}
             </Pressable>
           ))
