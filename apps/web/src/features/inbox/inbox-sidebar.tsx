@@ -17,8 +17,8 @@ import { shortcutHint, useShortcut } from "../../shortcuts.ts";
 import { terminalSpaceKey } from "../../terminal-spaces.ts";
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { useNow } from "../../use-now.ts";
+import { terminalLink } from "../terminals/terminal-links.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
-import { terminalLink } from "../workbench/workbench-links.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 

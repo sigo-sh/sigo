@@ -16,6 +16,9 @@ const hc = process.env.SIGO_TEST_HC;
 // 登记表里的 ⌘J：Apple 上是 ⌘，其他平台是 Ctrl+Shift（@sigo/keymap）。
 const nextAttentionKey = process.platform === "darwin" ? "Meta+j" : "Control+Shift+j";
 
+/** 终端查看页的地址 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（search 只剩服务）。 */
+const terminalUrl = (address: string) => new RegExp(`/terminals/[^/]+/${address}(\\?|$)`);
+
 type ElectronApp = Awaited<ReturnType<typeof launchDesktop>>;
 type Modifier = "meta" | "control" | "shift" | "alt";
 /**
@@ -219,7 +222,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     for (const address of [askA, askB, build, helper!, shipped, resting])
       expect(await style(titleOf(address), "fontWeight"), address).toBe("600");
     await sidebar.locator(`[data-inbox-entry*='"${askA}"']`).click();
-    await expect(page).toHaveURL(new RegExp(`terminal=${askA}(&|$)`));
+    await expect(page).toHaveURL(terminalUrl(askA));
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
     await expect(sidebar.locator(`[data-inbox-entry*='"${askA}"']`)).toHaveAttribute(
       "aria-current",
@@ -239,7 +242,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
       await output.focus();
       await expect(output).toBeFocused();
       await page.keyboard.press(nextAttentionKey);
-      await expect(page).toHaveURL(new RegExp(`terminal=${next.address}(&|$)`));
+      await expect(page).toHaveURL(terminalUrl(next.address));
       await expect(page.locator(":focus")).toHaveAttribute(
         "data-inbox-entry",
         new RegExp(`"${next.address}"`),
@@ -418,7 +421,7 @@ test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理
     expect(await style(attention.locator("[data-slot=inbox-title]"), "fontWeight")).toBe("600");
 
     await nativeKey(app, "J", ["meta"]);
-    await expect(page).toHaveURL(new RegExp(`terminal=${ask}(&|$)`));
+    await expect(page).toHaveURL(terminalUrl(ask));
     await expect(page.locator(":focus")).toHaveAttribute(
       "data-inbox-entry",
       new RegExp(`"${ask}"`),
@@ -435,7 +438,7 @@ test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理
     await output.focus();
     await expect(output).toBeFocused();
     await nativeKey(app, "J", ["meta"]);
-    await expect(page).toHaveURL(new RegExp(`terminal=${busy}(&|$)`));
+    await expect(page).toHaveURL(terminalUrl(busy));
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-inbox.png"),
     });

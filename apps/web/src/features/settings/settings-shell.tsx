@@ -10,11 +10,15 @@ import { useDesktopBridge } from "../../use-desktop-bridge.ts";
 import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "../../use-desktop.ts";
 import { officialService } from "../account/service-choice.ts";
 import { DesktopDevices } from "../devices/desktop-devices.tsx";
-import { workbenchLink } from "../workbench/workbench-links.ts";
 import { DesktopAppearance } from "./desktop-appearance.tsx";
 import { DesktopCompanion } from "./desktop-companion.tsx";
 import { DesktopGeneral } from "./desktop-general.tsx";
-import { settingsLink, type SettingsSearch, type SettingsSection } from "./settings-links.ts";
+import {
+  settingsLink,
+  settingsReturnLink,
+  type SettingsSearch,
+  type SettingsSection,
+} from "./settings-links.ts";
 import { WebSettingsAccount } from "./web-settings-account.tsx";
 
 // 桌面「账号与设备」设置页：DeskDevices 画板。账号与「我的电脑」来自账号服务（主进程持 Bearer），
@@ -291,7 +295,7 @@ export function SettingsShell({
         className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"
       >
         {environmentId ? (
-          <Link {...workbenchLink(environmentId, search)} className={backClass}>
+          <Link {...settingsReturnLink(environmentId, search)} className={backClass}>
             {back}
           </Link>
         ) : (

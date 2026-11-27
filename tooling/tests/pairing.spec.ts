@@ -132,7 +132,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     // 侧栏列出这台电脑的终端，链接指向它的地址。
     await expect(page.getByRole("link", { name: terminal.name, exact: true })).toHaveAttribute(
       "href",
-      new RegExp(`terminal=${terminal.address}&`),
+      new RegExp(`/terminals/[^/]+/${terminal.address}\\?`),
     );
     expect(grants).toBe(1);
     await page.reload();

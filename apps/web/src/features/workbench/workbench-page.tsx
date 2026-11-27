@@ -1,6 +1,6 @@
-import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
+import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "../../core-link.ts";
@@ -11,8 +11,6 @@ import { layoutQuery } from "../../layout-api.ts";
 import { reclaimTakenTerminal } from "../../pane-reclaim.ts";
 import { remoteRefusal, type RemoteRefusal } from "../../remote-access.ts";
 import { useShortcut } from "../../shortcuts.ts";
-import { StandaloneNewTerminal } from "../../standalone-new-terminal.tsx";
-import { TerminalObserver } from "../../terminal-observer.tsx";
 import {
   Alert,
   AlertDescription,
@@ -32,39 +30,15 @@ import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
 import { NewDeviceNotices } from "../devices/device-views.tsx";
 import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
+import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
+import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
+import { TerminalPageHostContext } from "../terminals/terminal-page.tsx";
 import { resolveSpaceSelection, type SpaceSelection } from "./space-selection.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { useWorkbench } from "./workbench-context.ts";
-import { readWorkbenchView, workbenchLink, type WorkbenchSearch } from "./workbench-links.ts";
+import { workbenchLink, type WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
-
-function OpenTerminal({
-  directory,
-  reference,
-  onConnectionEnd,
-  onViewers,
-}: {
-  directory: TerminalDirectory;
-  reference: TerminalReference;
-  onConnectionEnd: () => void;
-  onViewers: (viewers: readonly ControlHolder[]) => void;
-}) {
-  const core =
-    directory.environmentId === reference.environmentId
-      ? directory.cores.find(({ coreId }) => coreId === reference.coreId)
-      : undefined;
-  const terminal = core?.terminals.find(({ address }) => address === reference.address);
-  return (
-    <TerminalObserver
-      reference={reference}
-      title={terminal?.name || terminal?.title || reference.address}
-      coreName={directory.cores.length > 1 ? core?.name || undefined : undefined}
-      onConnectionEnd={onConnectionEnd}
-      onViewers={onViewers}
-    />
-  );
-}
 
 const REFUSALS: Record<RemoteRefusal, string> = {
   not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
@@ -114,18 +88,21 @@ function App({ search }: { search: WorkbenchSearch }) {
   });
   // ⌘⇧T 接回被别处接管的终端（DeskStatePanes「接回来」）；只有桌面接，Web 上留给浏览器。
   useShortcut("reclaim-control", reclaimTakenTerminal);
-  // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载；目标终端和空间随 search 变化。
-  const target = readWorkbenchView(environmentId, search);
-  const requestedSpace = target.kind === "directory" ? target.space : undefined;
-  const current = target.kind === "terminal" ? target.reference : undefined;
-  const terminalKey = current ? JSON.stringify(current) : "";
+  // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载：选中的空间在 search 里，
+  // 单个终端是嵌套的终端路由（`/terminals/$coreId/$terminalId`），由下面的 Outlet 渲染。
+  const terminalMatch = useMatch({ from: TERMINAL_ROUTE, shouldThrow: false });
+  const terminalPage = terminalMatch !== undefined;
+  const current = terminalMatch ? terminalFromParams(terminalMatch.params) : undefined;
+  const requestedSpace =
+    !terminalPage && search.space && search.core
+      ? { coreId: search.core, spaceId: search.space }
+      : undefined;
   // 单个终端页的在场投影（SIGO-115）：标签栏右侧写「iPhone 正在查看」。
   const [pageViewers, setPageViewers] = useState<readonly ControlHolder[]>([]);
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
   // 桌面连不上本机 core 时也保留上次读到的目录：工作台调暗留在原处，横幅压在上面（DeskStateCoreLost）。
   // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
   // 桌面主区看账号下另一台电脑（SIGO-112）时同样处理：那台电脑失联不是本机 core 断开。
-  const terminalPage = target.kind === "terminal";
   const remoteComputer = !local;
   const computer = useComputerLoss(
     remoteComputer && environment.isError && environment.data?.kind === "directory",
@@ -167,7 +144,7 @@ function App({ search }: { search: WorkbenchSearch }) {
   };
   // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
   // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
-  const sidebar = target.kind !== "invalid" && (result?.kind === "directory" || desktop) && (
+  const sidebar = (result?.kind === "directory" || desktop) && (
     <WorkbenchSidebar
       directory={result?.kind === "directory" ? result.directory : undefined}
       current={current}
@@ -179,7 +156,7 @@ function App({ search }: { search: WorkbenchSearch }) {
   // 侧栏收起后，展开按钮放在标签栏最左侧。
   const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
 
-  const workspacePage = result?.kind === "directory" && target.kind === "directory";
+  const workspacePage = result?.kind === "directory" && !terminalPage;
   const content = (
     <main className={sidebar ? "workbench" : undefined}>
       {environment.isPending && (
@@ -248,32 +225,17 @@ function App({ search }: { search: WorkbenchSearch }) {
           onRevoke={(deviceId) => revoke.mutate(deviceId)}
         />
       )}
-      {result?.kind === "directory" && target.kind === "invalid" && (
-        <Card asChild>
-          <section>
-            <CardHeader>
-              <CardTitle>
-                <Link {...workbenchLink(environmentId)}>全部终端</Link>
-                <h1>终端不可用</h1>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Alert variant="destructive">
-                <AlertDescription>终端链接已失效。</AlertDescription>
-              </Alert>
-            </CardContent>
-          </section>
-        </Card>
-      )}
-      {result?.kind === "directory" && current && (
-        <OpenTerminal
-          // 本机 core 断开后恢复：换 key 重新挂载，重新连上终端流。
-          key={`${terminalKey}:${recoveries}`}
-          directory={result.directory}
-          reference={current}
-          onConnectionEnd={environment.refetch}
-          onViewers={setPageViewers}
-        />
+      {result?.kind === "directory" && terminalPage && (
+        <TerminalPageHostContext
+          value={{
+            directory: result.directory,
+            recoveries,
+            onConnectionEnd: environment.refetch,
+            onViewers: setPageViewers,
+          }}
+        >
+          <Outlet />
+        </TerminalPageHostContext>
       )}
       {!desktop && (result?.kind === "disconnected" || result?.kind === "refused") && (
         <Card asChild>

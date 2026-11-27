@@ -4,15 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
-import { useComputers } from "./computers.ts";
-import { useComputerClient } from "./features/workbench/workbench-context.ts";
-import { spaceLink } from "./features/workbench/workbench-links.ts";
-import { captureFocus, returnFocus } from "./focus-return.ts";
-import { layoutQuery } from "./layout-api.ts";
-import { dialogComputers } from "./new-terminal.ts";
-import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
-import { requestPaneFocus } from "./pane-requests.ts";
-import { useShortcut } from "./shortcuts.ts";
+import { useComputers } from "../../computers.ts";
+import { captureFocus, returnFocus } from "../../focus-return.ts";
+import { layoutQuery } from "../../layout-api.ts";
+import { dialogComputers } from "../../new-terminal.ts";
+import { NewTerminalDialog, type CreatedTerminal } from "../../new-terminal.tsx";
+import { requestPaneFocus } from "../../pane-requests.ts";
+import { useShortcut } from "../../shortcuts.ts";
+import { useComputerClient } from "../workbench/workbench-context.ts";
+import { spaceLink } from "../workbench/workbench-links.ts";
 
 // 单个终端页的新建终端（SIGO-97 B3）：终端页没有窗格区，⌘T 和 ⌘K「新建终端」由这里接。
 // 默认落在这个终端所在的 Space，新终端放新标签；建好后换到那个 Space，新窗格拿到焦点。

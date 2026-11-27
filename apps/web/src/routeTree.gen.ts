@@ -15,6 +15,7 @@ import { Route as DevicesRouteImport } from "./routes/devices";
 import { Route as LoginRouteImport } from "./routes/login";
 import { Route as ComputersEnvironmentIdRouteImport } from "./routes/computers.$environmentId";
 import { Route as SettingsSectionRouteImport } from "./routes/settings.$section";
+import { Route as ComputersEnvironmentIdTerminalsCoreIdTerminalIdRouteImport } from "./routes/computers.$environmentId.terminals.$coreId.$terminalId";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -46,22 +47,30 @@ const SettingsSectionRoute = SettingsSectionRouteImport.update({
   path: "/settings/$section",
   getParentRoute: () => rootRouteImport,
 } as any);
+const ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute =
+  ComputersEnvironmentIdTerminalsCoreIdTerminalIdRouteImport.update({
+    id: "/terminals/$coreId/$terminalId",
+    path: "/terminals/$coreId/$terminalId",
+    getParentRoute: () => ComputersEnvironmentIdRoute,
+  } as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/device": typeof DeviceRoute;
   "/devices": typeof DevicesRoute;
   "/login": typeof LoginRoute;
-  "/computers/$environmentId": typeof ComputersEnvironmentIdRoute;
+  "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
   "/settings/$section": typeof SettingsSectionRoute;
+  "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/device": typeof DeviceRoute;
   "/devices": typeof DevicesRoute;
   "/login": typeof LoginRoute;
-  "/computers/$environmentId": typeof ComputersEnvironmentIdRoute;
+  "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
   "/settings/$section": typeof SettingsSectionRoute;
+  "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -69,8 +78,9 @@ export interface FileRoutesById {
   "/device": typeof DeviceRoute;
   "/devices": typeof DevicesRoute;
   "/login": typeof LoginRoute;
-  "/computers/$environmentId": typeof ComputersEnvironmentIdRoute;
+  "/computers/$environmentId": typeof ComputersEnvironmentIdRouteWithChildren;
   "/settings/$section": typeof SettingsSectionRoute;
+  "/computers/$environmentId/terminals/$coreId/$terminalId": typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
@@ -80,7 +90,8 @@ export interface FileRouteTypes {
     | "/devices"
     | "/login"
     | "/computers/$environmentId"
-    | "/settings/$section";
+    | "/settings/$section"
+    | "/computers/$environmentId/terminals/$coreId/$terminalId";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
@@ -88,7 +99,8 @@ export interface FileRouteTypes {
     | "/devices"
     | "/login"
     | "/computers/$environmentId"
-    | "/settings/$section";
+    | "/settings/$section"
+    | "/computers/$environmentId/terminals/$coreId/$terminalId";
   id:
     | "__root__"
     | "/"
@@ -96,7 +108,8 @@ export interface FileRouteTypes {
     | "/devices"
     | "/login"
     | "/computers/$environmentId"
-    | "/settings/$section";
+    | "/settings/$section"
+    | "/computers/$environmentId/terminals/$coreId/$terminalId";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -104,7 +117,7 @@ export interface RootRouteChildren {
   DeviceRoute: typeof DeviceRoute;
   DevicesRoute: typeof DevicesRoute;
   LoginRoute: typeof LoginRoute;
-  ComputersEnvironmentIdRoute: typeof ComputersEnvironmentIdRoute;
+  ComputersEnvironmentIdRoute: typeof ComputersEnvironmentIdRouteWithChildren;
   SettingsSectionRoute: typeof SettingsSectionRoute;
 }
 
@@ -152,15 +165,37 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsSectionRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/computers/$environmentId/terminals/$coreId/$terminalId": {
+      id: "/computers/$environmentId/terminals/$coreId/$terminalId";
+      path: "/terminals/$coreId/$terminalId";
+      fullPath: "/computers/$environmentId/terminals/$coreId/$terminalId";
+      preLoaderRoute: typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRouteImport;
+      parentRoute: typeof ComputersEnvironmentIdRoute;
+    };
   }
 }
+
+interface ComputersEnvironmentIdRouteChildren {
+  ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute: typeof ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute;
+}
+
+const ComputersEnvironmentIdRouteChildren: ComputersEnvironmentIdRouteChildren =
+  {
+    ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute:
+      ComputersEnvironmentIdTerminalsCoreIdTerminalIdRoute,
+  };
+
+const ComputersEnvironmentIdRouteWithChildren =
+  ComputersEnvironmentIdRoute._addFileChildren(
+    ComputersEnvironmentIdRouteChildren,
+  );
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DeviceRoute: DeviceRoute,
   DevicesRoute: DevicesRoute,
   LoginRoute: LoginRoute,
-  ComputersEnvironmentIdRoute: ComputersEnvironmentIdRoute,
+  ComputersEnvironmentIdRoute: ComputersEnvironmentIdRouteWithChildren,
   SettingsSectionRoute: SettingsSectionRoute,
 };
 export const routeTree = rootRouteImport

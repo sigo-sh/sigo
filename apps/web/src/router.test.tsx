@@ -182,7 +182,14 @@ async function loadAt(path: string, context: RouterContext) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter(context, history);
   await router.load();
-  return { ...router.state.location, validated: router.state.matches.at(-1)?.search };
+  const leaf = router.state.matches.at(-1);
+  return {
+    ...router.state.location,
+    validated: leaf?.search,
+    routeId: leaf?.routeId,
+    params: leaf?.params,
+    status: leaf?.status,
+  };
 }
 
 const LOCAL = "6f1c2b0a-5d3e-4f7a-9b8c-1d2e3f4a5b6c";
@@ -227,6 +234,32 @@ describe("环境工作台路由", () => {
       core: "c1",
       space: "s1",
     });
+  });
+
+  test("终端地址是工作台下的嵌套路由：直接打开留在原地址，路径参数还原成 core 与终端", async () => {
+    const location = await loadAt(`/computers/${LOCAL}/terminals/c1/t7`, desktopContext());
+    expect(location.pathname).toBe(`/computers/${LOCAL}/terminals/c1/t7`);
+    expect(location.routeId).toBe("/computers/$environmentId/terminals/$coreId/$terminalId");
+    expect(location.params).toEqual({ environmentId: LOCAL, coreId: "c1", terminalId: "t7" });
+    expect(location.status).toBe("success");
+  });
+
+  test("终端地址参数不合法时进终端路由的错误态，不白屏", async () => {
+    const location = await loadAt(
+      `/computers/${LOCAL}/terminals/c1/${"t".repeat(300)}`,
+      desktopContext(),
+    );
+    expect(location.routeId).toBe("/computers/$environmentId/terminals/$coreId/$terminalId");
+    expect(location.status).toBe("error");
+  });
+
+  test("浏览器未登录打开终端地址，去登录页并带上原地址", async () => {
+    const path = `/computers/${OTHER}/terminals/c1/t7?service=${encodeURIComponent(SERVICE)}`;
+    const location = await loadAt(path, { shell: "browser", queryClient: seededClient(null) });
+    expect(location.pathname).toBe("/login");
+    const back = new URL(String(location.search.redirect), "http://web.test");
+    expect(back.pathname).toBe(`/computers/${OTHER}/terminals/c1/t7`);
+    expect(Object.fromEntries(back.searchParams)).toEqual({ service: SERVICE });
   });
 
   test("浏览器打开非法的环境 id 回「我的电脑」，服务保留", async () => {
@@ -326,6 +359,32 @@ describe("设置与设备路由的壳守卫", () => {
     expect(new URL(String(location.search.redirect), "http://web.test").pathname).toBe(
       "/settings/appearance",
     );
+  });
+
+  test("从终端页进的设置，返回回到原终端地址", async () => {
+    renderAt(
+      withService("/settings/appearance", { computer: OTHER, core: "c1", terminal: "t7" }),
+      seededClient(ADA),
+    );
+    const back = await screen.findByRole("link", { name: "全部终端" });
+    const terminal = new URL(back.getAttribute("href") ?? "", "http://web.test");
+    expect(terminal.pathname).toBe(`/computers/${OTHER}/terminals/c1/t7`);
+    expect(Object.fromEntries(terminal.searchParams)).toEqual({ service: SERVICE });
+  });
+
+  test("从空间进的设置，返回回到原空间", async () => {
+    renderAt(
+      withService("/settings/appearance", { computer: OTHER, core: "c1", space: "s1" }),
+      seededClient(ADA),
+    );
+    const back = await screen.findByRole("link", { name: "全部终端" });
+    const space = new URL(back.getAttribute("href") ?? "", "http://web.test");
+    expect(space.pathname).toBe(`/computers/${OTHER}`);
+    expect(Object.fromEntries(space.searchParams)).toEqual({
+      service: SERVICE,
+      core: "c1",
+      space: "s1",
+    });
   });
 
   test("浏览器打开不带 computer 的 /devices：渲染账号与提示，不进错误边界", async () => {

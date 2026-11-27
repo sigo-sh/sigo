@@ -145,13 +145,17 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
 
     const pathA = new URL((await linkA.getAttribute("href")) ?? "", origin);
     const pathB = new URL((await linkB.getAttribute("href")) ?? "", origin);
-    // 终端链接指向所在电脑的工作台 `/computers/<环境 id>`（ADR-0011）。
-    const environmentId = /^\/computers\/([^/]+)$/.exec(pathA.pathname)?.[1];
+    // 终端链接指向所在电脑工作台下的终端地址 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（ADR-0011）。
+    const terminalPath = /^\/computers\/([^/]+)\/terminals\/([^/]+)\/([^/]+)$/;
+    const [, environmentId, coreA, addressA] = terminalPath.exec(pathA.pathname) ?? [];
+    const [, environmentB, coreB, addressB] = terminalPath.exec(pathB.pathname) ?? [];
     expect(environmentId).toBeTruthy();
-    expect(pathB.pathname).toBe(pathA.pathname);
-    expect(pathA.searchParams.get("core")).not.toBe(pathB.searchParams.get("core"));
-    expect(pathA.searchParams.get("terminal")).toBe("t7");
-    expect(pathB.searchParams.get("terminal")).toBe("t7");
+    expect(environmentB).toBe(environmentId);
+    expect(coreA).toBeTruthy();
+    expect(coreB).toBeTruthy();
+    expect(coreA).not.toBe(coreB);
+    expect(addressA).toBe("t7");
+    expect(addressB).toBe("t7");
 
     // 没登录账号的浏览器打开深链看不到终端：环境工作台是受保护路由，先去登录页；隧道里没有会话的观察请求被拒。
     const anonymous = await browser.newPage();
@@ -184,7 +188,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
         signature: "A".repeat(86),
         reference: {
           environmentId,
-          coreId: pathB.searchParams.get("core"),
+          coreId: coreB,
           address: "t7",
         },
       },
@@ -222,15 +226,17 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await page.goto(badComputer.href);
     await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/");
-    for (const [field, value] of [
-      ["core", "missing-core"],
-      ["terminal", "t99"],
-    ] as const) {
+    // 终端地址指向已不存在的 core 或终端：可返回的错误态，不连终端流。
+    for (const pathname of [
+      `/computers/${environmentId}/terminals/missing-core/t7`,
+      `/computers/${environmentId}/terminals/${coreB}/t99`,
+    ]) {
       const stale = new URL(pathB);
-      stale.searchParams.set(field, value);
+      stale.pathname = pathname;
       await page.goto(stale.href);
       await expect(page.getByRole("alert")).toContainText("终端链接已失效");
       await expect(page.locator("canvas")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "返回工作台" })).toBeVisible();
     }
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[6263]");
@@ -589,7 +595,8 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
     await linked.confirmDevices(page, phone);
     // 新建 Space 的入口归侧栏 `+`（SIGO-101）：这里直接写进 core 的布局。
     const href = await page.getByRole("link", { name: "layout-probe" }).getAttribute("href");
-    const terminal = new URL(href ?? "", linked.remoteHref).searchParams.get("terminal");
+    // 终端链接 `/computers/<环境 id>/terminals/<core id>/<终端地址>`：末段是终端地址。
+    const terminal = new URL(href ?? "", linked.remoteHref).pathname.split("/").at(-1);
     if (!terminal) throw new Error("侧栏链接缺少终端地址。");
     const pane = { id: "p-eng", type: "block", content: { terminal } };
     const value = {
