@@ -12,25 +12,25 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
 body{margin:0}
-a{color:var(--tint)}a:hover{opacity:.8}
-.t-dark{--bg:#000;--card:#1C1C1E;--fg:#FFF;--fg2:rgba(235,235,245,.62);--fg3:rgba(235,235,245,.48);--sep:rgba(84,84,88,.55);--glass:rgba(38,38,42,.66);--glass-edge:rgba(255,255,255,.16);--glass-hi:rgba(255,255,255,.08);--tint:#8B93FF;--done:#30D158;--switch-off:rgba(120,120,128,.36);--danger:#FF453A}
-.t-light{--bg:#F2F2F7;--card:#FFFFFF;--fg:#000;--fg2:rgba(60,60,67,.72);--fg3:rgba(60,60,67,.62);--sep:rgba(60,60,67,.22);--glass:rgba(250,250,252,.78);--glass-edge:rgba(0,0,0,.08);--glass-hi:rgba(255,255,255,.9);--tint:#4F57D9;--done:#248A3D;--switch-off:rgba(120,120,128,.16);--danger:#D70015}
+a{color:var(--accent)}a:hover{opacity:.8}
+.t-dark{--background:#000;--card:#1C1C1E;--foreground:#FFF;--muted-foreground:rgba(235,235,245,.62);--text-3:rgba(235,235,245,.48);--hair:rgba(84,84,88,.55);--glass:rgba(38,38,42,.66);--glass-edge:rgba(255,255,255,.16);--glass-highlight:rgba(255,255,255,.08);--accent:#8B93FF;--status-done:#30D158;--switch-track-off:rgba(120,120,128,.36);--destructive:#FF453A}
+.t-light{--background:#F2F2F7;--card:#FFFFFF;--foreground:#000;--muted-foreground:rgba(60,60,67,.72);--text-3:rgba(60,60,67,.62);--hair:rgba(60,60,67,.22);--glass:rgba(250,250,252,.78);--glass-edge:rgba(0,0,0,.08);--glass-highlight:rgba(255,255,255,.9);--accent:#4F57D9;--status-done:#248A3D;--switch-track-off:rgba(120,120,128,.16);--destructive:#D70015}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--bg); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
   <div style="height: 54px"></div>
   <div style="height: 52px; display: flex; align-items: center; justify-content: flex-end; padding: 0 16px">
-    <button type="button" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi); color: var(--tint); font: inherit; font-size: 17px; font-weight: 600">完成</button>
+    <button type="button" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-highlight); color: var(--accent); font: inherit; font-size: 17px; font-weight: 600">完成</button>
   </div>
   <h1 style="margin: 0; padding: 6px 20px 2px; font-size: 34px; line-height: 41px; font-weight: 700">设置</h1>
 
   <sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
     <section style="padding: 0 16px">
-      <div style="padding: 16px 4px 7px; font-size: 13px; font-weight: 600; color: var(--fg2)">{{g.label}}</div>
+      <div style="padding: 16px 4px 7px; font-size: 13px; font-weight: 600; color: var(--muted-foreground)">{{g.label}}</div>
       <div style="border-radius: 22px; background: var(--card); overflow: hidden">
         <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="2">
           <sc-if value="{{r.isLink}}" hint-placeholder-val="{{ true }}">
-            <a href="{{r.href}}" style="min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; text-decoration: none; color: var(--fg)">
+            <a href="{{r.href}}" style="min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; text-decoration: none; color: var(--foreground)">
               <span style="{{r.leadStyle}}">
                 <sc-if value="{{r.isDot}}" hint-placeholder-val="{{ false }}"><span style="{{r.dotStyle}}"></span></sc-if>
                 <sc-if value="{{r.isIcon}}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.path}}"></path></svg></sc-if>
@@ -38,11 +38,11 @@ a{color:var(--tint)}a:hover{opacity:.8}
               <span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: {{r.sep}}">
                 <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 0">
                   <span style="{{r.labelStyle}}">{{r.label}}</span>
-                  <sc-if value="{{r.hasSub}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; line-height: 17px; color: var(--fg3)">{{r.sub}}</span></sc-if>
+                  <sc-if value="{{r.hasSub}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; line-height: 17px; color: var(--text-3)">{{r.sub}}</span></sc-if>
                 </span>
-                <span style="font-size: 17px; color: var(--fg3); white-space: nowrap">{{r.value}}</span>
+                <span style="font-size: 17px; color: var(--text-3); white-space: nowrap">{{r.value}}</span>
                 <sc-if value="{{r.isNav}}" hint-placeholder-val="{{ true }}">
-                  <svg width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="var(--fg3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5"></path></svg>
+                  <svg width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="var(--text-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5"></path></svg>
                 </sc-if>
               </span>
             </a>
@@ -53,7 +53,7 @@ a{color:var(--tint)}a:hover{opacity:.8}
               <span style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: {{r.sep}}">
                 <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 0">
                   <span style="font-size: 17px; line-height: 22px">{{r.label}}</span>
-                  <span style="font-size: 13px; line-height: 17px; color: var(--fg3)">{{r.sub}}</span>
+                  <span style="font-size: 13px; line-height: 17px; color: var(--text-3)">{{r.sub}}</span>
                 </span>
                 <button type="button" role="switch" aria-checked="{{r.on}}" aria-label="{{r.label}}" style="{{r.trackStyle}}"><span style="{{r.thumbStyle}}"></span></button>
               </span>
@@ -62,7 +62,7 @@ a{color:var(--tint)}a:hover{opacity:.8}
         </sc-for>
       </div>
       <sc-if value="{{g.hasFoot}}" hint-placeholder-val="{{ false }}">
-        <p style="margin: 6px 4px 0; font-size: 13px; line-height: 18px; color: var(--fg3)">{{g.foot}}</p>
+        <p style="margin: 6px 4px 0; font-size: 13px; line-height: 18px; color: var(--text-3)">{{g.foot}}</p>
       </sc-if>
     </section>
   </sc-for>
@@ -90,18 +90,18 @@ class Component extends DCLogic {
     const icon = (p, bg, label, value, o) => row(Object.assign({ label, value, isIcon: true, path: P[p], leadStyle: box(bg) }, o || {}));
     const sw = (p, bg, label, sub, on) => Object.assign({}, base, {
       isLink: false, isSwitch: true, label, sub, path: P[p], leadStyle: box(bg), on: on ? 'true' : 'false',
-      trackStyle: 'position: relative; flex: none; width: 63px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: ' + (on ? 'var(--done)' : 'var(--switch-off)') + ';',
+      trackStyle: 'position: relative; flex: none; width: 63px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: ' + (on ? 'var(--status-done)' : 'var(--switch-track-off)') + ';',
       thumbStyle: 'position: absolute; top: 2px; ' + (on ? 'right' : 'left') + ': 2px; width: 37px; height: 24px; border-radius: 999px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.2);'
     });
-    const seps = (rows) => rows.map((r, i) => Object.assign(r, { sep: i === rows.length - 1 ? '0' : '0.5px solid var(--sep)' }));
+    const seps = (rows) => rows.map((r, i) => Object.assign(r, { sep: i === rows.length - 1 ? '0' : '0.5px solid var(--hair)' }));
     const groups = [
       { label: '账号', hasFoot: false, foot: '', rows: seps([
-        row({ label: 'alex-chen', sub: 'GitHub 登录 · 官方服务器', isDot: true, leadStyle: 'width: 30px; height: 30px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--tint-bg, rgba(139,147,255,.22));', dotStyle: 'width: 12px; height: 12px; border-radius: 999px; background: var(--tint);' })
+        row({ label: 'alex-chen', sub: 'GitHub 登录 · 官方服务器', isDot: true, leadStyle: 'width: 30px; height: 30px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--accent-dim, rgba(139,147,255,.22));', dotStyle: 'width: 12px; height: 12px; border-radius: 999px; background: var(--accent);' })
       ])},
       { label: '电脑', hasFoot: true, foot: '在电脑上装 Sigo 并登录同一账号即可添加。和电脑在同一网络时自动直连，更快。', rows: seps([
-        machine('MacBook Pro', '在线 · 局域网直连 · 14 个终端', 'var(--done)'),
-        machine('vps-tokyo', '在线 · 中继 · 端到端加密', 'var(--done)'),
-        machine('home-mini', '离线 3 天', 'var(--fg3)')
+        machine('MacBook Pro', '在线 · 局域网直连 · 14 个终端', 'var(--status-done)'),
+        machine('vps-tokyo', '在线 · 中继 · 端到端加密', 'var(--status-done)'),
+        machine('home-mini', '离线 3 天', 'var(--text-3)')
       ])},
       { label: '通知', hasFoot: false, foot: '', rows: seps([
         sw('bell', '#FF9500', '等你处理', '锁屏显示问题摘要', true),

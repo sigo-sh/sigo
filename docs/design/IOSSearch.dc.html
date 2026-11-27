@@ -12,24 +12,24 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
 <style>
 body{margin:0}
-a{color:var(--tint)}a:hover{opacity:.8}
-.t-dark{--bg:#000;--card:#1C1C1E;--fg:#FFF;--fg2:rgba(235,235,245,.62);--fg3:rgba(235,235,245,.48);--sep:rgba(84,84,88,.55);--glass:rgba(38,38,42,.66);--glass-edge:rgba(255,255,255,.16);--glass-hi:rgba(255,255,255,.08);--tint:#8B93FF;--needs:#FF9F0A;--work:#0A84FF;--done:#30D158;--key:rgba(255,255,255,.1);--tile-h:rgba(48,209,88,.18);--tile-h-fg:#7EE29A;--tile-e:rgba(10,132,255,.2);--tile-e-fg:#8CC2FF}
-.t-light{--bg:#F2F2F7;--card:#FFFFFF;--fg:#000;--fg2:rgba(60,60,67,.72);--fg3:rgba(60,60,67,.62);--sep:rgba(60,60,67,.22);--glass:rgba(250,250,252,.78);--glass-edge:rgba(0,0,0,.08);--glass-hi:rgba(255,255,255,.9);--tint:#4F57D9;--needs:#C2410C;--work:#007AFF;--done:#248A3D;--key:rgba(0,0,0,.06);--tile-h:rgba(36,138,61,.12);--tile-h-fg:#1B6B2F;--tile-e:rgba(0,122,255,.12);--tile-e-fg:#0058B8}
+a{color:var(--accent)}a:hover{opacity:.8}
+.t-dark{--background:#000;--card:#1C1C1E;--foreground:#FFF;--muted-foreground:rgba(235,235,245,.62);--text-3:rgba(235,235,245,.48);--hair:rgba(84,84,88,.55);--glass:rgba(38,38,42,.66);--glass-edge:rgba(255,255,255,.16);--glass-highlight:rgba(255,255,255,.08);--accent:#8B93FF;--status-attention:#FF9F0A;--status-active:#0A84FF;--status-done:#30D158;--key:rgba(255,255,255,.1);--tile-1:rgba(48,209,88,.18);--tile-1-foreground:#7EE29A;--tile-2:rgba(10,132,255,.2);--tile-2-foreground:#8CC2FF}
+.t-light{--background:#F2F2F7;--card:#FFFFFF;--foreground:#000;--muted-foreground:rgba(60,60,67,.72);--text-3:rgba(60,60,67,.62);--hair:rgba(60,60,67,.22);--glass:rgba(250,250,252,.78);--glass-edge:rgba(0,0,0,.08);--glass-highlight:rgba(255,255,255,.9);--accent:#4F57D9;--status-attention:#C2410C;--status-active:#007AFF;--status-done:#248A3D;--key:rgba(0,0,0,.06);--tile-1:rgba(36,138,61,.12);--tile-1-foreground:#1B6B2F;--tile-2:rgba(0,122,255,.12);--tile-2-foreground:#0058B8}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--bg); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--background); color: var(--foreground); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
   <div style="height: 70px"></div>
 
   <sc-for list="{{sections}}" as="sec" hint-placeholder-count="3">
     <section style="padding: 0 16px 14px">
-      <div style="padding: 6px 4px 8px; font-size: 13px; font-weight: 600; color: var(--fg2)">{{sec.label}}</div>
+      <div style="padding: 6px 4px 8px; font-size: 13px; font-weight: 600; color: var(--muted-foreground)">{{sec.label}}</div>
       <div style="border-radius: 22px; background: var(--card); overflow: hidden">
         <sc-for list="{{sec.rows}}" as="r" hint-placeholder-count="2">
-          <a href="#" style="min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; text-decoration: none; color: var(--fg)">
+          <a href="#" style="min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; text-decoration: none; color: var(--foreground)">
             <span style="{{r.leadStyle}}">{{r.lead}}</span>
             <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 9px 0; border-bottom: {{r.sep}}">
-              <span style="font-size: 17px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.pre}}<mark style="background: transparent; color: var(--tint); font-weight: 600">{{r.hit}}</mark>{{r.post}}</span>
-              <span style="font-size: 13px; line-height: 18px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.meta}}</span>
+              <span style="font-size: 17px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.pre}}<mark style="background: transparent; color: var(--accent); font-weight: 600">{{r.hit}}</mark>{{r.post}}</span>
+              <span style="font-size: 13px; line-height: 18px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.meta}}</span>
             </span>
             <span style="{{r.dotStyle}}"></span>
           </a>
@@ -39,15 +39,15 @@ a{color:var(--tint)}a:hover{opacity:.8}
   </sc-for>
 
   <div style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 10px; align-items: center; padding: 0 16px">
-    <div style="flex: 1; height: 50px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 8px 30px rgba(0,0,0,.25); box-sizing: border-box">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--fg2)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
+    <div style="flex: 1; height: 50px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 8px 30px rgba(0,0,0,.25); box-sizing: border-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted-foreground)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L20 20"></path></svg>
       <label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">跳转到终端、Space 或操作</label>
-      <input id="q" type="search" value="herd" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 17px; outline: none">
-      <button type="button" aria-label="清除" style="width: 22px; height: 22px; border: 0; border-radius: 999px; background: var(--fg3); color: var(--bg); display: grid; place-items: center">
+      <input id="q" type="search" value="herd" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 17px; outline: none">
+      <button type="button" aria-label="清除" style="width: 22px; height: 22px; border: 0; border-radius: 999px; background: var(--text-3); color: var(--background); display: grid; place-items: center">
         <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
       </button>
     </div>
-    <button type="button" aria-label="关闭搜索" style="width: 50px; height: 50px; flex: none; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 8px 30px rgba(0,0,0,.25); color: var(--fg); display: grid; place-items: center">
+    <button type="button" aria-label="关闭搜索" style="width: 50px; height: 50px; flex: none; border-radius: 999px; border: 0.5px solid var(--glass-edge); background: var(--glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 8px 30px rgba(0,0,0,.25); color: var(--foreground); display: grid; place-items: center">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
     </button>
   </div>
@@ -58,14 +58,14 @@ class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const dot = (c) => c ? 'width: 8px; height: 8px; flex: none; border-radius: 999px; background: ' + c + ';' : 'display: none;';
-    const tile = (k) => 'width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; font-size: 14px; font-weight: 600; background: var(--tile-' + k + '); color: var(--tile-' + k + '-fg);';
-    const icon = 'width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; font-size: 15px; font-weight: 600; background: var(--key); color: var(--tint);';
-    const withSep = (rows) => rows.map((r, i) => Object.assign(r, { sep: i === rows.length - 1 ? '0' : '0.5px solid var(--sep)' }));
+    const tile = (k) => 'width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; font-size: 14px; font-weight: 600; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '-foreground);';
+    const icon = 'width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; font-size: 15px; font-weight: 600; background: var(--key); color: var(--accent);';
+    const withSep = (rows) => rows.map((r, i) => Object.assign(r, { sep: i === rows.length - 1 ? '0' : '0.5px solid var(--hair)' }));
     const sections = [
       { label: '终端', rows: withSep([
-        { lead: 'H', leadStyle: tile('h'), pre: '', hit: 'SIGO', post: '-13 收尾', meta: '等你回复 · sigo / sigo-13 · MacBook Pro', dotStyle: dot('var(--needs)') },
+        { lead: 'H', leadStyle: tile('h'), pre: '', hit: 'SIGO', post: '-13 收尾', meta: '等你回复 · sigo / sigo-13 · MacBook Pro', dotStyle: dot('var(--status-attention)') },
         { lead: 'H', leadStyle: tile('h'), pre: 'zsh — ', hit: 'herd', post: '-13', meta: '空闲 · sigo / sigo-13', dotStyle: dot('') },
-        { lead: 'E', leadStyle: tile('e'), pre: 'pnpm dev — ', hit: 'herd', post: 'beat-web', meta: '进行中 · edgex-web / 安全优化', dotStyle: dot('var(--work)') }
+        { lead: 'E', leadStyle: tile('e'), pre: 'pnpm dev — ', hit: 'herd', post: 'beat-web', meta: '进行中 · edgex-web / 安全优化', dotStyle: dot('var(--status-active)') }
       ])},
       { label: 'Space 与 worktree', rows: withSep([
         { lead: 'H', leadStyle: tile('h'), pre: '', hit: 'herd', post: 'beat', meta: 'MacBook Pro · 2 个 worktree', dotStyle: dot('') },
@@ -73,7 +73,7 @@ class Component extends DCLogic {
       ])},
       { label: '操作', rows: withSep([
         { lead: '+', leadStyle: icon, pre: '在 ', hit: 'herd', post: 'beat 新建终端', meta: '默认进入 sigo-13 worktree', dotStyle: dot('') },
-        { lead: '→', leadStyle: icon, pre: '下一个等你处理', hit: '', post: '', meta: '电脑卡顿排查 · 12 分钟', dotStyle: dot('var(--needs)') }
+        { lead: '→', leadStyle: icon, pre: '下一个等你处理', hit: '', post: '', meta: '电脑卡顿排查 · 12 分钟', dotStyle: dot('var(--status-attention)') }
       ])}
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', sections };
