@@ -38,8 +38,10 @@ export interface ColorToken {
   readonly values: ModeValues;
   /** web 有值时默认桥接成 Tailwind `--color-<name>`；只做局部槽覆写的写 `false`。 */
   readonly bridge?: false;
-  /** 文字 / 图标类槽声明自己画在哪些面上，通用对比度闸逐 mode 断言。 */
+  /** 文字 / 图标类槽声明自己画在哪些面上，通用对比度闸逐 mode 断言。`fg` / `fg-*` 必填。 */
   readonly contrast?: ContrastRequirement;
+  /** 什么时候不用（英文）；不写时 token 参考按类前缀给默认说法，容易混用的槽在这里写明。 */
+  readonly avoid?: string;
 }
 
 type Pair = readonly [dark: TokenValue, light: TokenValue];
@@ -252,6 +254,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "surface-card-dim": {
     usage:
       "Unfocused pane card surface. Focus is the brighter card surface plus the lift shadow; content never dims.",
+    avoid: "Not for dimming content: focus never lowers content opacity.",
     values: same(CARD_SCHEME.dark.cardDim, CARD_SCHEME.light.cardDim),
   },
   "surface-card-plain": {
@@ -266,6 +269,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "fg-on-card": {
     usage: "Text on surface-card.",
     values: same(ref("fg")),
+    contrast: { on: ["surface-card"], role: "text" },
   },
   "surface-popover": {
     usage: "Overlay surface: dropdown, select, popover, context menu, command palette.",
@@ -274,6 +278,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "fg-on-popover": {
     usage: "Text on surface-popover.",
     values: webOnly(ref("fg")),
+    contrast: { on: ["surface-popover"], role: "text" },
   },
   "surface-modal": {
     usage:
@@ -302,6 +307,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
   "fg-subtle": {
     usage: "Tertiary text and idle status. Never for essential information.",
+    avoid: "Not for essential information or body text.",
     values: family("text3"),
     contrast: {
       on: ["surface-canvas", "surface-card", "surface-ground", "surface-card-dim"],
@@ -333,6 +339,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "fill-selected": {
     usage:
       "Neutral selected-row fill (desktop, iPhone). The iPad sidebar selection uses accent-dim instead.",
+    avoid: "Not for the iPad sidebar selection (accent-dim) or for hover (fill-hover).",
     values: modes(
       [WEB.dark.selected, WEB.light.selected],
       [IOS.dark.selected, IOS.light.selected],
@@ -374,6 +381,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   accent: {
     usage:
       "Brand indigo: links, focus, the selected tab, toggles, the iPad sidebar selection. Never a status.",
+    avoid: "Not for agent status (use status-*) or destructive actions (use danger).",
     values: family("accent"),
     contrast: {
       on: ["surface-canvas", "surface-card", "surface-ground", "surface-card-dim"],
@@ -424,6 +432,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   },
   "status-active": {
     usage: "Agent in progress (进行中). The only blue in the UI; never for links or focus.",
+    avoid: "Not for links, focus or selection; those are accent. Blue means in progress only.",
     values: family("active"),
     contrast: STATUS_CONTRAST,
   },
@@ -464,6 +473,16 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "fg-on-danger": {
     usage: "Text on a danger fill.",
     values: family("destructiveForeground"),
+    contrast: {
+      on: ["danger"],
+      role: "text",
+      contrastWaiver: {
+        reason:
+          "iOS 深色系统红 #FF453A 上的白字是平台原生配色（系统破坏性按钮、角标同此），沿用平台值，按 3:1 量",
+        min: 3,
+        modes: ["ios-dark"],
+      },
+    },
   },
   "fill-badge": {
     usage: "iOS unread / count badge fill (system red).",
@@ -652,6 +671,7 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
     usage:
       "Label of a disabled control whose fill is fill-regular: only the fill dims, never the text.",
     values: same(ref("fg-muted")),
+    contrast: { on: [{ tint: "fill-regular", over: "surface-card" }], role: "disabled" },
   },
   "fill-switch-off": {
     usage: "Switch track when off.",

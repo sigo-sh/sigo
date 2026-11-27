@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+
+import { test } from "vitest";
+
+import type { TokenEntry } from "./catalog.ts";
+import {
+  checkBoardReferences,
+  checkContrast,
+  checkDanglingTokens,
+  checkModeSlots,
+  classifyBoardReferences,
+  type TokenIssue,
+} from "./checks.ts";
+import { absent, type ModeValues } from "./modes.ts";
+import type { ColorToken } from "./semantic.ts";
+
+const SIX = {
+  "web-dark": "#000000",
+  "web-light": "#FFFFFF",
+  "ios-dark": "#000000",
+  "ios-light": "#FFFFFF",
+  "android-dark": "#000000",
+  "android-light": "#FFFFFF",
+} as const satisfies ModeValues;
+
+/** 与 SIX 反相：深色档白、浅色档黑，在 SIX 面上过 4.5:1。 */
+const INV = {
+  "web-dark": "#FFFFFF",
+  "web-light": "#000000",
+  "ios-dark": "#FFFFFF",
+  "ios-light": "#000000",
+  "android-dark": "#FFFFFF",
+  "android-light": "#000000",
+} as const satisfies ModeValues;
+
+function entry(name: string, values: ModeValues = SIX): TokenEntry {
+  return { name, kind: "color", usage: "test", avoid: "test", values };
+}
+
+function summary(issues: readonly TokenIssue[]): string[] {
+  return issues.map((issue) => `${issue.check} ${issue.token} ${issue.mode ?? "*"}`);
+}
+
+// —— 每档 mode 槽位齐全 ——
+
+test("槽位：漏写 mode 报出 token 名和缺的那一档", () => {
+  const { "ios-light": _dropped, ...rest } = SIX;
+  const issues = checkModeSlots([entry("surface-x", rest as unknown as ModeValues)]);
+  assert.deepEqual(summary(issues), ["mode-slots surface-x ios-light"]);
+  assert.match(issues[0]?.message ?? "", /surface-x.*ios-light/);
+});
+
+test("槽位：absent 不写原因、空字面量、多出的 mode 都报", () => {
+  const values = {
+    ...SIX,
+    "web-dark": absent(""),
+    "android-light": "",
+    "desktop-dark": "#000000",
+  } as unknown as ModeValues;
+  assert.deepEqual(summary(checkModeSlots([entry("fill-x", values)])), [
+    "mode-slots fill-x web-dark",
+    "mode-slots fill-x android-light",
+    "mode-slots fill-x desktop-dark",
+  ]);
+});
+
+test("槽位：引用未知 token 或该档 absent 的 token 都算缺槽", () => {
+  const issues = checkModeSlots([
+    entry("fg", { ...SIX, "ios-dark": absent("iOS 没有") }),
+    entry("fg-on-x", { ...SIX, "web-dark": "var(--nope)", "ios-dark": "var(--fg)" }),
+  ]);
+  assert.deepEqual(summary(issues), ["mode-slots fg-on-x web-dark", "mode-slots fg-on-x ios-dark"]);
+});
+
+test("槽位：齐全且 absent 有原因时不报", () => {
+  assert.deepEqual(checkModeSlots([entry("fg", { ...SIX, "web-dark": absent("理由") })]), []);
+});
+
+// —— 对比度 ——
+
+function color(values: ModeValues, contrast?: ColorToken["contrast"]): ColorToken {
+  return { usage: "test", values, ...(contrast && { contrast }) };
+}
+
+test("对比度：不达标报出 token、承载面和 mode", () => {
+  const table = {
+    "surface-canvas": color(SIX),
+    fg: color({ ...INV, "ios-light": "#EEEEEE" }, { on: ["surface-canvas"], role: "text" }),
+  };
+  const issues = checkContrast(table);
+  assert.deepEqual(summary(issues), ["contrast fg ios-light"]);
+  assert.match(issues[0]?.message ?? "", /ios-light fg on "surface-canvas"/);
+});
+
+test("对比度：前景 token 必须声明承载面", () => {
+  const table = { "surface-canvas": color(SIX), "fg-muted": color(SIX) };
+  assert.deepEqual(summary(checkContrast(table)), ["contrast fg-muted *"]);
+});
+
+test("对比度：承载面写了不存在的 token 时报错而不是跳过", () => {
+  const table = {
+    "surface-canvas": color(SIX),
+    fg: color(INV, { on: ["surface-nope"], role: "text" }),
+  };
+  assert.deepEqual(summary(checkContrast(table)), ["contrast fg *"]);
+});
+
+test("对比度：豁免只放宽到声明的下限", () => {
+  const table = {
+    "surface-canvas": color(SIX),
+    fg: color(
+      { ...INV, "web-light": "#949494" },
+      {
+        on: ["surface-canvas"],
+        role: "text",
+        contrastWaiver: { reason: "画板定值", min: 3, modes: ["web-light"] },
+      },
+    ),
+  };
+  assert.deepEqual(checkContrast(table), []);
+});
+
+// —— 画板引用 ——
+
+const CATALOG = [
+  entry("fg"),
+  entry("tile-1"),
+  entry("surface-glass", {
+    ...SIX,
+    "web-dark": absent("只在 iOS"),
+    "web-light": absent("只在 iOS"),
+  }),
+];
+
+test("画板引用：不存在的变量报出变量名和画板", () => {
+  const issues = checkBoardReferences(
+    [{ path: "docs/design/X.dc.html", content: "<div style='color: var(--fg-mutd)'></div>" }],
+    CATALOG,
+  );
+  assert.deepEqual(summary(issues), ["board-reference fg-mutd *"]);
+  assert.match(issues[0]?.message ?? "", /X\.dc\.html.*--fg-mutd/);
+});
+
+test("画板引用：Desk 画板引用 web 档 absent 的 token 时报出 mode", () => {
+  const issues = checkBoardReferences(
+    [{ path: "D.dc.html", content: "<div class='sd-dark'>var(--surface-glass)</div>" }],
+    CATALOG,
+  );
+  assert.deepEqual(summary(issues), [
+    "board-reference surface-glass web-dark",
+    "board-reference surface-glass web-light",
+  ]);
+});
+
+test("画板引用：画板本地定义的变量和拼接前缀不算缺失，但单独归类", () => {
+  const board = {
+    path: "I.dc.html",
+    content:
+      "<style>.t{--fill-grabber:#fff}</style><i style='background: var(--fill-grabber)'></i>" +
+      "<b style=\"background: var(--tile-' + n + ')\"></b><p style='color: var(--fg)'></p>",
+  };
+  assert.deepEqual(checkBoardReferences([board], CATALOG), []);
+  assert.deepEqual(classifyBoardReferences(board, CATALOG), {
+    tokens: ["fg", "tile-"],
+    local: ["fill-grabber"],
+    missing: [],
+  });
+});
+
+// —— 悬空 token ——
+
+test("悬空：壳、组件库、画板都没引用的 token 报出名字", () => {
+  const issues = checkDanglingTokens(
+    [entry("fg"), entry("fill-unused"), entry("line-hair")],
+    [
+      { path: "apps/web/src/a.tsx", content: 'className="text-fg"' },
+      { path: "docs/design/B.dc.html", content: "border: var(--line-hair)" },
+    ],
+    {},
+  );
+  assert.deepEqual(summary(issues), ["dangling fill-unused *"]);
+});
+
+test("悬空：mobile 调色板 camelCase 键、Tailwind 阴影类与 token 间引用都算引用", () => {
+  const issues = checkDanglingTokens(
+    [
+      entry("fg-muted"),
+      { ...entry("elevation-lift"), kind: "shadow" },
+      { ...entry("elevation-floating"), kind: "shadow" },
+      entry("line"),
+      entry("line-input", { ...SIX, "web-dark": "var(--line)" }),
+    ],
+    [
+      { path: "apps/mobile/src/a.tsx", content: "color: colors.fgMuted" },
+      { path: "apps/mobile/src/c.tsx", content: "const { floating } = useElevations();" },
+      { path: "apps/web/src/b.tsx", content: '"shadow-lift border-line-input"' },
+    ],
+    {},
+  );
+  assert.deepEqual(issues, []);
+});
+
+test("悬空：英文单词不算引用，带保留原因的放行，原因过期也报", () => {
+  const issues = checkDanglingTokens(
+    [entry("line"), entry("fill-kept"), entry("fg")],
+    [{ path: "docs/design/A.dc.html", content: "one line of text, color: var(--fg)" }],
+    { "fill-kept": "Gallery 预留", fg: "过期原因", "fill-gone": "已删 token" },
+  );
+  assert.deepEqual(summary(issues), ["dangling line *", "dangling fg *", "dangling fill-gone *"]);
+});
