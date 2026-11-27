@@ -1,10 +1,11 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import { attrLine, type BoardSource, type Snippet } from "./board-source.ts";
 import { DESIGN_DIR } from "./boards.ts";
+import { readJsonFile } from "./json-file.ts";
 
 /**
  * 画板里的字面色值。只看样式位置：style / fill / stroke 等颜色属性、`data-props`、`<style>` 正文、
@@ -96,22 +97,10 @@ export type BaselineRead =
   | { ok: false; problems: string[] };
 
 export function readLiteralBaseline(root: string): BaselineRead {
-  const path = join(root, LITERAL_BASELINE_PATH);
-  if (!existsSync(path)) return { ok: true, baseline: { boards: {} } };
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    return { ok: false, problems: [`${LITERAL_BASELINE_PATH} 不是合法 JSON：${String(error)}`] };
-  }
-  const parsed = literalBaselineSchema.safeParse(raw);
-  if (parsed.success) return { ok: true, baseline: parsed.data };
-  return {
-    ok: false,
-    problems: parsed.error.issues.map(
-      (issue) => `${LITERAL_BASELINE_PATH} ${issue.path.join(".") || "(根)"}：${issue.message}`,
-    ),
-  };
+  const read = readJsonFile(root, LITERAL_BASELINE_PATH, literalBaselineSchema);
+  if (read.status === "ok") return { ok: true, baseline: read.data };
+  if (read.status === "missing") return { ok: true, baseline: { boards: {} } };
+  return { ok: false, problems: read.problems };
 }
 
 const BASELINE_COMMENT =

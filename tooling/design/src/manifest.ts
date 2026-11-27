@@ -1,9 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { z } from "zod";
 
 import { DESIGN_DIR } from "./boards.ts";
+import { readJsonFile } from "./json-file.ts";
 
 export const MANIFEST_PATH = `${DESIGN_DIR}/manifest.json`;
 
@@ -53,32 +51,12 @@ export type Status = BoardEntry["status"];
 
 export type ManifestRead = { ok: true; manifest: Manifest } | { ok: false; problems: string[] };
 
-function pathOf(path: readonly PropertyKey[]): string {
-  return path
-    .map((key, index) =>
-      typeof key === "number" ? `[${key}]` : `${index === 0 ? "" : "."}${String(key)}`,
-    )
-    .join("");
-}
-
 /** 读 manifest 并用 zod 校验；错误带出字段路径和可读原因。 */
 export function readManifest(root: string): ManifestRead {
-  const file = join(root, MANIFEST_PATH);
-  if (!existsSync(file)) return { ok: false, problems: [`缺少 ${MANIFEST_PATH}`] };
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(file, "utf8"));
-  } catch (error) {
-    return { ok: false, problems: [`${MANIFEST_PATH} 不是合法 JSON：${String(error)}`] };
-  }
-  const parsed = manifestSchema.safeParse(raw);
-  if (parsed.success) return { ok: true, manifest: parsed.data };
-  return {
-    ok: false,
-    problems: parsed.error.issues.map(
-      (issue) => `${MANIFEST_PATH} ${pathOf(issue.path) || "(根)"}：${issue.message}`,
-    ),
-  };
+  const read = readJsonFile(root, MANIFEST_PATH, manifestSchema);
+  if (read.status === "ok") return { ok: true, manifest: read.data };
+  if (read.status === "missing") return { ok: false, problems: [`缺少 ${MANIFEST_PATH}`] };
+  return { ok: false, problems: read.problems };
 }
 
 export function stateValues(value: string): string[] {

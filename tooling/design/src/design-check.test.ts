@@ -461,11 +461,11 @@ describe("design:check", () => {
     );
     expect(messages(root)).toEqual([
       "docs/design/export/DeskThing/mode-c.dark.png 不对应 manifest 里的任何状态 × 主题：删掉它，或先改 manifest",
-      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
-      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
-      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
-      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
-      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\[0\]\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\[0\]\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\[0\]\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\[0\]\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\[0\]\./),
       "docs/design/export/Ghost/ 对应的画板不存在，删掉它",
     ]);
   });

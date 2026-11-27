@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { hashSource } from "./board-source.ts";
 import { DESIGN_DIR, type Board } from "./boards.ts";
+import { readJsonFile } from "./json-file.ts";
 import { stateValues, type BoardEntry, type Manifest } from "./manifest.ts";
 
 /** 导出物目录：`<Board>.spec.md`，以及 `<Board>/` 下的状态截图和登记文件。 */
@@ -91,27 +92,13 @@ export type ShotsRead =
   | { ok: false; problems: string[] };
 
 export function readShotsRecord(root: string, board: string): ShotsRead {
-  const path = join(root, shotsRecordPath(board));
-  if (!existsSync(path)) return { ok: true, record: undefined };
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    return { ok: false, problems: [`${shotsRecordPath(board)} 不是合法 JSON：${String(error)}`] };
-  }
-  const parsed = shotsRecordSchema.safeParse(raw);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      problems: parsed.error.issues.map(
-        (issue) => `${shotsRecordPath(board)} ${issue.path.join(".") || "(根)"}：${issue.message}`,
-      ),
-    };
-  }
-  if (parsed.data.board !== board) {
+  const read = readJsonFile(root, shotsRecordPath(board), shotsRecordSchema);
+  if (read.status === "missing") return { ok: true, record: undefined };
+  if (read.status === "invalid") return { ok: false, problems: read.problems };
+  if (read.data.board !== board) {
     return { ok: false, problems: [`${shotsRecordPath(board)} 的 board 应为 ${board}`] };
   }
-  return { ok: true, record: parsed.data };
+  return { ok: true, record: read.data };
 }
 
 /** 截图目录里实际存在的 PNG 文件名。 */
