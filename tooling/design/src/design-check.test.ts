@@ -4,7 +4,9 @@ import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, test } from "vitest";
 
+import { hashSource } from "./board-source.ts";
 import { readBoards } from "./boards.ts";
+import { CANVAS_STYLESHEETS_PATH } from "./canvas-stylesheets.ts";
 import { DESIGN_CHECKS, checkDesign } from "./check.ts";
 import { generateDesign } from "./generate.ts";
 import { shrinkLiteralBaseline, writeLiteralBaseline } from "./literal-colors.ts";
@@ -129,8 +131,17 @@ function repo(edit: (manifest: Manifest) => void = () => {}) {
   edit(manifest);
   write(root, "docs/design/manifest.json", JSON.stringify(manifest, null, 2));
   write(root, "docs/design/README.md", README);
+  write(root, "docs/design/sigo-desk.css", DESK_SHEET);
+  write(root, CANVAS_STYLESHEETS_PATH, stylesheetRecord(hashSource(DESK_SHEET)));
   generateDesign(root);
   return root;
+}
+
+const DESK_SHEET = ".sd-dark { --fg: #fff; }\n";
+const DESK_BLOB = "/_blob/0123456789abcdef0123456789abcdef";
+
+function stylesheetRecord(uploaded: string, path = "docs/design/sigo-desk.css") {
+  return JSON.stringify({ sheets: [{ path, uploaded, blob: DESK_BLOB }] });
 }
 
 /** 让 design:check 失败的问题。 */
@@ -262,6 +273,55 @@ describe("design:check", () => {
     expect(() => readBoards(root)).not.toThrow();
     expect(messages(root)).toContainEqual(
       expect.stringMatching(/^docs\/design\/canvas\.json 不是合法 JSON/),
+    );
+  });
+
+  test("画布样式表与上传记录一致时不提示；生成样式表变了、画板引用旧地址只提示 pending", () => {
+    const root = repo();
+    const sheetWarnings = () =>
+      checkDesign(root)
+        .filter((problem) => problem.check === "canvas-stylesheets")
+        .map((problem) => `${problem.level} ${problem.message}`);
+    expect(sheetWarnings()).toEqual([]);
+
+    write(root, "docs/design/sigo-desk.css", ".sd-dark { --fg: #eee; }\n");
+    const board = readFileSync(join(root, "docs/design/DeskThing.dc.html"), "utf8");
+    write(
+      root,
+      "docs/design/DeskThing.dc.html",
+      board.replace(
+        "<title>",
+        '<link rel="stylesheet" href="/_blob/ffffffffffffffffffffffffffffffff"><title>',
+      ),
+    );
+    expect(messages(root).filter((message) => message.includes("样式表"))).toEqual([]);
+    expect(sheetWarnings()).toEqual([
+      expect.stringMatching(
+        /^warning docs\/design\/sigo-desk\.css 与画布里上传的版本不一致（pending）.*重新上传.*canvas-stylesheets\.json/,
+      ),
+      expect.stringMatching(
+        /^warning DeskThing\.dc\.html 引用的 \/_blob\/f{32} 不是记录里任何样式表的当前地址/,
+      ),
+    ]);
+  });
+
+  test("样式表上传记录缺失、写坏或指向不存在的样式表时失败", () => {
+    const root = repo();
+    rmSync(join(root, CANVAS_STYLESHEETS_PATH));
+    expect(messages(root)).toContain(`缺少 ${CANVAS_STYLESHEETS_PATH}`);
+
+    write(root, CANVAS_STYLESHEETS_PATH, JSON.stringify({ sheets: [{ path: "x" }] }));
+    expect(messages(root)).toContainEqual(
+      expect.stringMatching(/^docs\/design\/canvas-stylesheets\.json sheets\[0\]\.uploaded：/),
+    );
+
+    write(
+      root,
+      CANVAS_STYLESHEETS_PATH,
+      stylesheetRecord(hashSource(DESK_SHEET), "docs/design/gone.css"),
+    );
+    expect(messages(root)).toContain(
+      `${CANVAS_STYLESHEETS_PATH} 记录的样式表 docs/design/gone.css 不存在`,
     );
   });
 

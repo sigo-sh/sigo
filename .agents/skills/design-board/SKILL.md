@@ -42,7 +42,7 @@ description: 出新画板或改 `docs/design/*.dc.html` 画板时使用：画板
 
 - 发布会改大佬的画布，需要大佬先把会话切到允许发布的权限模式；agent 不自己切，也不替大佬批准权限提示。没切时停在这里请大佬切，或把这张画板的 PNG 记为 pending 交付。
 - 做法（尚未实跑，首次实跑时确认并改写本节）：先用 Artifact 工具 `read` 画布，看它的文件清单里画板的路径；再以画布 `url` 发布改过的 `.dc.html`（`files` 映射到原路径）。
-- **同步 token 样式表**：`pnpm tokens:generate` 改了 `sigo-desk.css` / `sigo-ios.css` 时，把新文件上传到画布资源（首次实跑确认是 Artifact `asset: true` 上传还是画布内手动上传），用拿到的新地址替换所有画板 `<head>` 里的旧 `/_blob/…`，仓库里的 `.dc.html` 同步改，再 `pnpm design:generate`。当前画布里的样式表仍是 SIGO-130 改名前的版本，改名后的画板在画布里颜色不对，所以第一次实跑必须先做这一步。
+- **同步 token 样式表**：`pnpm tokens:generate` 改了 `sigo-desk.css` / `sigo-ios.css` 时，把新文件上传到画布资源（首次实跑确认是 Artifact `asset: true` 上传还是画布内手动上传），用拿到的新地址替换所有画板 `<head>` 里的旧 `/_blob/…`，仓库里的 `.dc.html` 同步改；再更新 `docs/design/canvas-stylesheets.json`：该样式表的 `uploaded` 写上传那份文件的哈希（`pnpm design:check --verbose` 的 `canvas-stylesheets` 提示里的「当前」值），`blob` 写新地址；最后 `pnpm design:generate`。记录没跟上时 `design:check` 一直报 pending。当前画布里的样式表仍是 SIGO-130 改名前的版本，改名后的画板在画布里颜色不对，所以第一次实跑必须先做这一步。
 
 完成标准：内置浏览器打开画布，这张画板按新源码渲染，深浅主题都对。
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { readBoardSource, type BoardSource } from "./board-source.ts";
 import { readBoards, type Board } from "./boards.ts";
+import { canvasStylesheetsCurrent, canvasStylesheetsRecorded } from "./canvas-stylesheets.ts";
 import { componentSpecs } from "./component-specs.ts";
 import { hasExport } from "./exports.ts";
 import { listAppFiles } from "./files.ts";
@@ -301,6 +302,8 @@ export const DESIGN_CHECKS: DesignCheck[] = [
   shotsRecorded,
   shotsCurrent,
   componentSpecs,
+  canvasStylesheetsRecorded,
+  canvasStylesheetsCurrent,
 ];
 
 export function checkDesign(root: string, checks: DesignCheck[] = DESIGN_CHECKS): DesignProblem[] {
