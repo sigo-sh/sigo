@@ -57,7 +57,8 @@ SIGO_TEST_HC="$(command -v hc)" pnpm test
 - context 的 `domain/`、`application/`、`infrastructure/` 与全部 `packages/` 保持 React-free：不能 import `react`、`react-dom`、`react-native`、`@types/react*`、`@tanstack/react-query`，不能出现 JSX 或 hook。`sigo/boundaries` 会拦。
 - I/O 放 `infrastructure/`；领域规则放 `domain/`；跨对象编排放 `application/`。不要把 React 状态机或 UI 文案塞进这些层。
 - React 渲染只在客户端壳内。`apps/web/src`、`apps/mobile/src` 负责视图和交互；桌面渲染复用 Web 壳，Electron 主进程保持无渲染代码。
-- 多个客户端共享的 hook 放 `contexts/<name>/src/headless/`，并在该 context 的 `package.json` 声明入口后才能跨包导入。只在单一壳使用的 hook 留在壳内，例如当前的 `apps/web/src/use-environment.ts` 和 `apps/web/src/layout-api.ts`。
+- Web 源码三层（ADR-0011）：`src/routes/` 只放路由定义，页面与逻辑按领域放 `src/features/<领域>/`（`workbench`、`desktop`、`environment`、`account`、`settings` 等），`src/ui/` 是通用组件库；`src/` 根目录只留入口（`client.tsx`、`router.tsx`、`routeTree.gen.ts`、`route-states.tsx`、样式）。导航一律经 router（`Link`、`navigate`、`redirect`），组件不读写 `window.location` 和 `history`；整页离开 SPA 或读本站 origin 走 `features/account/page-location.ts`。桌面 bridge 从 router context 读（`useDesktopBridge`），不在模块顶层读 `window`。
+- 多个客户端共享的 hook 放 `contexts/<name>/src/headless/`，并在该 context 的 `package.json` 声明入口后才能跨包导入。只在单一壳使用的 hook 留在壳内，例如当前的 `apps/web/src/features/environment/use-environment.ts` 和 `apps/web/src/features/workbench/layout-api.ts`。
 - React-free 代码不能反向依赖本 context 的 `src/headless/`；边界测试已覆盖这条规则。
 
 ## contract、client 与 server

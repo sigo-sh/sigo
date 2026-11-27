@@ -59,10 +59,10 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 
 接管的价值在「谁有权输入」和「旧代次不能写」：
 
-- 两个浏览器同时点 `Take control`，响应必须恰好是 200 和 409 各一个，状态文案分别为 `You have control` / `Another device has control`。
+- 两个浏览器同时在终端里键入（接管是隐式的，没有接管按钮），响应必须恰好是 200 和 409 各一个，一端持有控制权，另一端显示控制权被另一设备持有。
 - 交接后，旧流直接 `fetch("/api/terminal/input")` 发送数据和尺寸都返回 409。
 - 新控制者的输入出现在探针 `keys`，尺寸出现在 `grid`；PID 不变。
-- 用 `direct-viewer.py` 起真实 `hc attach`，同时验证直连 CLI 仍可输入和调整尺寸，浏览器状态仍是 `You have control`。
+- 用 `direct-viewer.py` 起真实 `hc attach`，同时验证直连 CLI 仍可输入和调整尺寸，浏览器仍持有控制权。
 
 参考 `两台浏览器争抢同一代次，过期流无法发送输入或尺寸`。并发用例必须用 `page.route` 卡住两个控制请求，确认它们同时到达；否则可能只测到顺序调用。
 
@@ -104,6 +104,7 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 - `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：按 `@sigo/companion` 声明的 `bin.sigo` 运行 `sigo start`（先 `pnpm build`），返回 `origin`（本机监听，只给中继隧道转入）、`output()`、`stop()`；`runLogin(env)` 跑 `sigo login` 并给出确认地址；`runSigo(env, ...args)` 同步跑任意子命令。测试里不要 `pnpm start`。
 - 账号夹具：`tooling/tests/account-fixture.ts` 的 `startAccountSite({ persistRoot? })`（Web 静态站 + 本地 Worker，`service.restart(whileDown)` 模拟中继重启）、`signInAs`；`apps/relay/test/accounts.ts` 的 `createTestAccount`、`seedSigningKey`（须在服务签第一个 JWT 前调用）、`signWithTestKey`（伪造服务签的 JWT）。跨网用例一律经账号夹具，不再有共享发现密钥。
 - `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `SIGO_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
+- 页面地址用 path 路由（`/computers/<环境 id>/terminals/<core id>/<终端地址>`，`?service=` 保留），不要拼旧的查询串；接管是隐式的，用例靠键入触发，不找接管按钮。
 - 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` / `installTunnelProbe` 必须在 `page.goto` 前安装。
 - `tooling/tests/direct-viewer.py` 用独立 PTY 起真实 `hc attach`，发送 `C` 并等待探针画面出现 `43`，打印 `ready`；结束时发送 `0x1c`。
 - 新 spec 需要 `startCore` 时，先把它提升为 `tooling/tests/core-fixture.ts` 再共用；不要复制第三份。

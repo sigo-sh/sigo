@@ -78,7 +78,7 @@ WEB=$(sed -n 's/^READY .* web=\([^ ]*\) .*/\1/p' "$ROOT/site.log")
 test -n "$WEB"
 ```
 
-`READY` 行给出服务地址、已带 `?service=` 的 Web 入口和 Companion 本机监听。浏览器在 `$WEB` 点「使用 GitHub 继续」即以同一个替身账号登录，「我的电脑」里能看到这台电脑。手机端口需要固定时（App 构建期写死服务地址），按 mobile skill 设 `MOBILE_SERVICE_PORT`。需要多 core 时用 `SIGO_CORE_SOCKETS='["/abs/other.sock"]'`，每个 socket 都必须属于本次隔离环境。真实部署（Cloudflare Worker、HTTPS 静态站、OAuth）按 README「浏览器跨网连接」准备；没有这些外部条件时如实标为未验证。
+`READY` 行给出服务地址、已带 `?service=` 的 Web 入口和 Companion 本机监听。浏览器在 `$WEB` 点「使用 GitHub 继续」即以同一个替身账号登录，「我的电脑」里能看到这台电脑。Web 是 path 路由（ADR-0011）：`/` 我的电脑、`/computers/<环境 id>` 工作台（`?core=`、`?space=` 记选中的空间）、`/computers/<环境 id>/terminals/<core id>/<终端地址>` 终端、`/settings/<分区>`、`/devices`、`/login`、`/device?user_code=`，`?service=` 在应用内链接上保留。验收脚本和手工打开都用这套地址；接管是隐式的，输入即接管，没有接管按钮。手机端口需要固定时（App 构建期写死服务地址），按 mobile skill 设 `MOBILE_SERVICE_PORT`。需要多 core 时用 `SIGO_CORE_SOCKETS='["/abs/other.sock"]'`，每个 socket 都必须属于本次隔离环境。真实部署（Cloudflare Worker、HTTPS 静态站、OAuth）按 README「浏览器跨网连接」准备；没有这些外部条件时如实标为未验证。
 
 ## 清理
 
