@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo 命令面板</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/32a562aa42fdcd3232a333036ebc7bbd">
+<link rel="stylesheet" href="/_blob/67a43d7d78c469019abfea3f9bca658b">
 </head>
 <body>
 <x-dc>
@@ -59,9 +59,6 @@ class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const dark = theme !== 'light';
-    // scrim、modal 取 Foundations / packages/design-tokens 的值；sigo-desk.css 还没有这两个变量，待进样式表后删掉这里
-    const scrim = dark ? 'rgba(0,0,0,.5)' : 'rgba(24,24,27,.28)';
-    const modal = (dark ? '0 24px 70px -12px rgba(0,0,0,.55), 0 8px 22px -8px rgba(0,0,0,.4)' : '0 24px 70px -18px rgba(0,0,0,.22)') + ', 0 0 0 1px var(--hair)';
     const tile = (k, l) => ({ lead: l, leadStyle: 'width: 20px; height: 20px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-' + k + '); color: var(--tile-' + k + '-fg);' });
     const icon = (g) => ({ lead: g, leadStyle: 'width: 20px; height: 20px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 13px; color: var(--fg2); background: var(--seg-bg);' });
     const dot = (c) => c ? 'width: 6px; height: 6px; flex: none; border-radius: 999px; background: ' + c + ';' : 'display: none;';
@@ -88,7 +85,7 @@ class Component extends DCLogic {
     ];
     return {
       theme, themeClass: dark ? 'sd-dark' : 'sd-light', groups,
-      rootStyle: 'position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased; --scrim: ' + scrim + '; --modal: ' + modal + ';'
+      rootStyle: 'position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;'
     };
   }
 }

@@ -124,20 +124,23 @@ Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop /
 
 ### 共享组件
 
-颜色只写在两个 token 样式表里：[sigo-desk.css](./sigo-desk.css)（`.sd-dark` / `.sd-light`）和 [sigo-ios.css](./sigo-ios.css)（`.si-dark` / `.si-light`）。画布里它们是上传的资源，画板在 `<head>` 里通过 `/_blob/…` 引用；仓库里这两份是同一内容的副本。新画板或改过的画板不再在自己的 `<style>` 里写色值，能用组件就 `<dc-import>` 组件。改样式表时，要重新上传资源，并替换各画板里的 `/_blob/` 地址。
+颜色只写在两个 token 样式表里：[sigo-desk.css](./sigo-desk.css)（`.sd-dark` / `.sd-light`）和 [sigo-ios.css](./sigo-ios.css)（`.si-dark` / `.si-light`）。画布里它们是上传的资源，画板在 `<head>` 里通过 `/_blob/…` 引用；仓库里这两份是同一内容的副本。新画板或改过的画板不再在自己的 `<style>` 里写色值，能用组件就 `<dc-import>` 组件。改样式表时，要重新上传资源，并替换各画板里的 `/_blob/` 地址。sigo-desk.css 现在的地址是 `/_blob/67a43d7d78c469019abfea3f9bca658b`（2026-11-27 加入 `scrim`、`modal`），sigo-ios.css 是 `/_blob/9c572844876f0e14147f4ec74a7c6960`。
 
-| 文件                                         | 组件                                                                                                   |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [DeskShell.dc.html](./DeskShell.dc.html)     | 桌面外壳：侧栏（Inbox / Spaces）、标签栏、底栏和窗格网格；窗格从数据生成，焦点和视图切换的状态都在这里 |
-| [PaneCard.dc.html](./PaneCard.dc.html)       | 窗格卡片：表面、阴影、琥珀描边、头部、`终端 \| 对话` 切换；终端内容用 `[文字, 色调]` 片段描述          |
-| [ChatThread.dc.html](./ChatThread.dc.html)   | 桌面对话视图主体：消息、工具调用行、请求卡片、输入框                                                   |
-| [RequestCard.dc.html](./RequestCard.dc.html) | 请求卡片，`platform=desk` 或 `ios`；按键模式和选项模式                                                 |
+| 文件                                                 | 组件                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [DeskShell.dc.html](./DeskShell.dc.html)             | 桌面外壳：侧栏（Inbox / Spaces）、标签栏、底栏和窗格网格；窗格从数据生成，焦点和视图切换的状态都在这里       |
+| [PaneCard.dc.html](./PaneCard.dc.html)               | 窗格卡片：表面、阴影、琥珀描边、头部、`终端 \| 对话` 切换；终端内容用 `[文字, 色调]` 片段描述                |
+| [ChatThread.dc.html](./ChatThread.dc.html)           | 桌面对话视图主体：消息、工具调用行、请求卡片、输入框                                                         |
+| [RequestCard.dc.html](./RequestCard.dc.html)         | 请求卡片，`platform=desk` 或 `ios`；按键模式和选项模式                                                       |
+| [DeskSettingsNav.dc.html](./DeskSettingsNav.dc.html) | 设置页左侧导航，`section`（general / appearance / devices）选中当前页，`platform=web` 隐藏「通用」和窗口按钮 |
 
 PaneCard 的异常态属性，默认都关：`note`（标题栏右侧次要色，如「iPhone 刚输入过」）、`ptySize`（PTY 列×行）、`notice`（被别的设备输入后的提示条，`{ title, missed, body }`，`missed` 是没送达的按键）、`fitCols`（按对方列数排版，两侧留边）、`exit`（进程已退出条，带「重新运行」「关闭窗格」）、`offline`（电脑失联条带「重试」，主体调暗去色、不接受指针）；`status` 新增 `exited`（红叉）。DeskShell 新增 `panes`（窗格数据，字段同 PaneCard，另有 `id`、`span`；不传就是工作台的三张卡片）、`platform`（`web` 不画窗口按钮）、`viewer`（标签栏右侧「正在查看」胶囊，空串隐藏）、`offlineMachine` 和 `offlineFor`（侧栏里失联的电脑和失联时长，底栏计数跟着变）。
 
-目前已经用上组件的画板：MainCards、MainCardsLight、MainChat、DeskStatePanes、DeskPalette、DeskNewTerminal（DeskShell → PaneCard → ChatThread → RequestCard），IOSChat（RequestCard）。IOSTerminal 已改用 sigo-ios.css。其余画板还是各自写色值，改到哪张就迁移哪张。
+目前已经用上组件的画板：MainCards、MainCardsLight、MainChat、DeskStatePanes、DeskPalette、DeskNewTerminal（DeskShell → PaneCard → ChatThread → RequestCard），DeskAppearance、DeskDevices（DeskSettingsNav），IOSChat（RequestCard）。IOSTerminal 已改用 sigo-ios.css。其余画板还是各自写色值，改到哪张就迁移哪张。
 
-浮层画板（DeskPalette、DeskNewTerminal）：底下是默认的 DeskShell 工作台（`aria-hidden`、不接受指针，外层 `isolation: isolate`，免得焦点卡片的 `z-index` 盖到浮层上），上面一层 `scrim`，浮层用 `card` 表面、圆角 12、`modal` 阴影加一圈 `hair`。行高 36（row），控件 26 / 34（control sm / default），菜单行圆角 6（与面板同心），主按钮用靛蓝填充。`scrim` 和 `modal` 还不在 sigo-desk.css 里，两张画板暂时在 `renderVals()` 里按 Foundations 的值写成根元素上的 CSS 变量，下次改样式表时一并加进去（要重新上传资源并替换 8 张画板的 `/_blob/` 地址），再删掉画板里的这两行。没有抽 DeskDialog 组件：画布的 `<dc-import>` 不能传子内容（没有插槽），外框和内容拆不开，只抽背景加遮罩省不了几行。
+浮层画板（DeskPalette、DeskNewTerminal）：底下是默认的 DeskShell 工作台（`aria-hidden`、不接受指针，外层 `isolation: isolate`，免得焦点卡片的 `z-index` 盖到浮层上），上面一层 `scrim`，浮层用 `card` 表面、圆角 12、`modal` 阴影加一圈 `hair`。行高 36（row），控件 26 / 34（control sm / default），菜单行圆角 6（与面板同心），主按钮用靛蓝填充。`scrim` 和 `modal`（含那圈 `hair`）已收进 sigo-desk.css，画板里不再内联。没有抽 DeskDialog 组件：画布的 `<dc-import>` 不能传子内容（没有插槽），外框和内容拆不开，只抽背景加遮罩省不了几行。
+
+设置画板（DeskAppearance、DeskDevices）：左侧 DeskSettingsNav，右侧内容区直接放在 `ground` 上，最大宽 720。每个分组是一张卡片（`card`、圆角 10、`pane-rest`、内边距 16），组标题放在卡片上方（12 / 500 / `fg2`），组内行用 `hair` 分隔，行最小高 44（row-comfy），控件 26（control sm）。选项卡片（主题、配色）选中时用 2px 靛蓝环；主题缩略图和配色卡画的是那个主题或配色本身，色值写在 `renderVals()` 里，不随当前主题变。画板加了 `platform` 属性（desktop / web）。「新设备已连接」提示条用中性 `seg-bg`，「请求访问」是等你处理，用 `attention-dim`。「添加手机」「批准」用靛蓝填充。没有抽 DeskSettings 外壳或 SettingsGroup：`<dc-import>` 没有插槽，外壳只能拿到导航，分组卡片的内容也传不进去，所以只抽了导航，分组卡片的样式在两张画板的 `renderVals()` 里各写一份。外观页这次顺带：字号说明改成「没在这台设备输入时只缩放本机画面」（原文的「只读查看」已随隐式接管取消），字体下拉加了置灰的「Berkeley Mono · 未安装」，配色卡预览字号 10 改 11（最小字号）。
 
 ### Desktop / Web
 

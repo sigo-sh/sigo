@@ -25,6 +25,8 @@
   --destructive: #F87171;
   --pane-rest: 0 0 0 1px rgba(255, 255, 255, .06);
   --pane-focus: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 0 1px rgba(255, 255, 255, .10), 0 10px 28px rgba(0, 0, 0, .55);
+  --modal: 0 24px 70px -12px rgba(0, 0, 0, .55), 0 8px 22px -8px rgba(0, 0, 0, .4), 0 0 0 1px rgba(255, 255, 255, .07);
+  --scrim: rgba(0, 0, 0, .5);
   --term-fg: #D4D4D9;
   --term-dim: #8A8A93;
   --tile-h: rgba(69, 192, 127, .16);
@@ -60,6 +62,8 @@
   --destructive: #DC2626;
   --pane-rest: 0 0 0 1px rgba(0, 0, 0, .06);
   --pane-focus: 0 0 0 1px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .05), 0 8px 24px rgba(0, 0, 0, .08);
+  --modal: 0 24px 70px -18px rgba(0, 0, 0, .22), 0 0 0 1px rgba(0, 0, 0, .07);
+  --scrim: rgba(24, 24, 27, .28);
   --term-fg: #27272A;
   --term-dim: #62626C;
   --tile-h: rgba(21, 128, 61, .12);

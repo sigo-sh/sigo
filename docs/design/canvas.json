@@ -299,6 +299,13 @@
       "w": 560,
       "h": 200,
       "title": "组件 · RequestCard 请求卡片"
+    },
+    "DeskSettingsNav.dc.html": {
+      "x": 5200,
+      "y": -3600,
+      "w": 240,
+      "h": 900,
+      "title": "组件 · DeskSettingsNav 设置导航"
     }
   },
   "createdOnFiles": {
@@ -378,7 +385,7 @@
     },
     "rowComponents": {
       "kind": "title1",
-      "maxW": 3600,
+      "maxW": 3920,
       "text": "共享组件",
       "w": 240,
       "x": 1520,
@@ -424,7 +431,8 @@
     "DeskShell.dc.html",
     "PaneCard.dc.html",
     "ChatThread.dc.html",
-    "RequestCard.dc.html"
+    "RequestCard.dc.html",
+    "DeskSettingsNav.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

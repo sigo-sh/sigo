@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件 · 设置导航</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/67a43d7d78c469019abfea3f9bca658b">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px; background: var(--ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+  <div style="height: 44px; flex: none; display: flex; align-items: center; padding: 0 8px">
+    <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; gap: 8px" aria-hidden="true">
+        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
+        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
+        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
+      </div>
+    </sc-if>
+  </div>
+  <a href="MainCards.dc.html" style="height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 10px; border-radius: 6px; text-decoration: none; color: var(--fg2)">
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
+    返回工作台
+  </a>
+  <sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
+    <a href="{{n.href}}" aria-current="{{n.current}}" style="{{n.style}}">{{n.name}}</a>
+  </sc-for>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"section":{"editor":"enum","options":["general","appearance","devices"],"default":"appearance"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"$preview":{"width":240,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const section = this.props.section ?? 'appearance';
+    const desktop = (this.props.platform ?? 'desktop') === 'desktop';
+    // 桌面有「通用」（core 选择只属于桌面）；Web 复用同一个设置壳，不显示「通用」（README · DeskAppearance / SIGO-94）
+    const item = (id, name, href) => {
+      const on = id === section;
+      return {
+        name, href: href || '#', current: on ? 'page' : 'false',
+        style: 'height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; text-decoration: none; color: ' + (on ? 'var(--fg); background: var(--sel); font-weight: 500;' : 'var(--fg2);')
+      };
+    };
+    const nav = [
+      item('general', '通用'),
+      item('appearance', '外观', 'DeskAppearance.dc.html'),
+      item('shortcuts', '快捷键'),
+      item('devices', '账号与设备', 'DeskDevices.dc.html'),
+      item('notifications', '通知')
+    ].filter((n) => desktop || n.name !== '通用');
+    return { themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', isDesktop: desktop, nav };
+  }
+}
+</script>
+</body>
+</html>

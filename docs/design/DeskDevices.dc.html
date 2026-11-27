@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo 账号与设备</title>
 <script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/67a43d7d78c469019abfea3f9bca658b">
 </head>
 <body>
 <x-dc>
@@ -12,46 +13,37 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
 body{margin:0}
-a{color:#8B93FF}a:hover{color:#A9AFFF}
-.t-dark{--bg:#0B0B0D;--panel:#0F0F12;--surface:#141418;--raised:#1B1B20;--sel:rgba(255,255,255,.07);--hair:rgba(255,255,255,.07);--border:rgba(255,255,255,.11);--fg:#EDEDEF;--fg2:#A1A1AA;--fg3:#83838D;--accent:#8B93FF;--accent-bg:rgba(139,147,255,.14);--btn:#EDEDEF;--btn-fg:#0B0B0D;--done:#45C07F;--needs:#F2A33A;--needs-bg:rgba(242,163,58,.1);--switch-off:rgba(255,255,255,.16)}
-.t-light{--bg:#FFFFFF;--panel:#F7F7F8;--surface:#FFFFFF;--raised:#F1F1F3;--sel:rgba(0,0,0,.06);--hair:rgba(0,0,0,.07);--border:rgba(0,0,0,.1);--fg:#18181B;--fg2:#52525B;--fg3:#6B6B75;--accent:#4F57D9;--accent-bg:rgba(79,87,217,.1);--btn:#18181B;--btn-fg:#FFFFFF;--done:#15803D;--needs:#B45309;--needs-bg:rgba(180,83,9,.08);--switch-off:rgba(0,0,0,.14)}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
-  <aside style="flex: 1 1 220px; max-width: 240px; height: 100%; background: var(--panel); border-right: 1px solid var(--hair); padding: 52px 8px 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px">
-    <a href="Main.dc.html" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 10px; border-radius: 6px; text-decoration: none; color: var(--fg2)">
-      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
-      返回工作台
-    </a>
-    <sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
-      <a href="#" style="{{n.style}}">{{n.name}}</a>
-    </sc-for>
-  </aside>
+<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; flex-wrap: wrap; background: var(--ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
+  <div style="flex: 1 1 220px; max-width: 240px; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr)">
+    <dc-import name="DeskSettingsNav" theme="{{theme}}" section="devices" platform="{{platform}}" hint-size="100%,100%"></dc-import>
+  </div>
 
   <main style="flex: 999 1 560px; min-width: 0; height: 100%; overflow: hidden">
-    <div style="max-width: 720px; margin: 0 auto; padding: 52px 32px 32px; display: flex; flex-direction: column; gap: 28px">
-      <section aria-label="账号" style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
-        <span style="width: 40px; height: 40px; flex: none; border-radius: 999px; background: var(--accent-bg); color: var(--accent); display: grid; place-items: center; font-size: 15px; font-weight: 600">A</span>
+    <div style="max-width: 720px; margin: 0 auto; padding: 44px 32px 32px; display: flex; flex-direction: column; gap: 24px">
+      <section aria-label="账号" style="{{groupPad}} display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+        <span style="width: 40px; height: 40px; flex: none; border-radius: 999px; background: var(--seg-bg); color: var(--fg); display: grid; place-items: center; font-size: 16px; font-weight: 600">A</span>
         <span style="flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px">
-          <span style="font-size: 16px; font-weight: 600">alex-chen</span>
+          <span style="font-size: 16px; line-height: 22px; font-weight: 600">alex-chen</span>
           <span style="font-size: 12px; color: var(--fg3)">GitHub 登录 · 官方服务器 · 端到端加密</span>
         </span>
-        <button type="button" style="height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg2); font: inherit; font-size: 12px">退出登录</button>
+        <button type="button" style="{{btn}}">退出登录</button>
       </section>
 
-      <section style="display: flex; flex-direction: column; gap: 10px">
-        <div style="display: flex; align-items: baseline; gap: 12px">
-          <h2 style="flex: 1; margin: 0; font-size: 13px; font-weight: 600">我的电脑</h2>
+      <section style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: baseline; gap: 12px; padding: 0 4px">
+          <h2 style="flex: 1; margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg2)">我的电脑</h2>
           <span style="font-size: 12px; color: var(--fg3)">3 / 3 台 · 手机和浏览器不占名额</span>
         </div>
-        <div style="border: 1px solid var(--hair); border-radius: 10px; overflow: hidden">
+        <div style="{{group}}">
           <sc-for list="{{machines}}" as="m" hint-placeholder-count="3">
             <div style="{{m.rowStyle}}">
               <span style="{{m.dotStyle}}"></span>
               <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
                 <span style="display: flex; align-items: center; gap: 8px">
                   <span style="font-weight: 500">{{m.name}}</span>
-                  <sc-if value="{{m.isSelf}}" hint-placeholder-val="{{ false }}"><span style="height: 18px; display: flex; align-items: center; padding: 0 6px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); font-size: 11px; font-weight: 500">这台电脑</span></sc-if>
+                  <sc-if value="{{m.isSelf}}" hint-placeholder-val="{{ false }}"><span style="height: 18px; display: flex; align-items: center; padding: 0 6px; border-radius: 999px; background: var(--seg-bg); color: var(--fg2); font-size: 11px; font-weight: 500">这台电脑</span></sc-if>
                 </span>
                 <span style="font-size: 12px; color: var(--fg3)">{{m.meta}}</span>
               </span>
@@ -59,43 +51,43 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
             </div>
           </sc-for>
         </div>
-        <p style="margin: 0; font-size: 12px; line-height: 18px; color: var(--fg3)">在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行 <code style="font-family: 'JetBrains Mono', monospace; color: var(--fg2)">sigo login</code>。</p>
+        <p style="margin: 0; padding: 0 4px; font-size: 12px; line-height: 18px; color: var(--fg3)">在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行 <code style="font-family: 'JetBrains Mono', monospace; color: var(--fg2)">sigo login</code>。</p>
       </section>
 
-      <section style="display: flex; flex-direction: column; gap: 10px">
-        <div style="display: flex; align-items: center; gap: 12px">
-          <h2 style="flex: 1; margin: 0; font-size: 13px; font-weight: 600">能访问这台电脑的设备</h2>
-          <a href="DeskAddPhone.dc.html" style="height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 6px; background: var(--btn); color: var(--btn-fg); text-decoration: none; font-weight: 600">
+      <section style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 0 0 0 4px">
+          <h2 style="flex: 1; margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg2)">能访问这台电脑的设备</h2>
+          <a href="DeskAddPhone.dc.html" style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 6px; background: var(--accent); color: var(--accent-fg); text-decoration: none; font-size: 12px; font-weight: 600">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
             添加手机
           </a>
         </div>
 
-        <div style="border: 1px solid var(--hair); border-radius: 10px; overflow: hidden">
+        <div style="{{group}}">
           <sc-if value="{{showNewBanner}}" hint-placeholder-val="{{ true }}">
-            <div role="status" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--accent-bg); border-bottom: 1px solid var(--hair)">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent)" stroke-width="1.4" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
+            <div role="status" style="{{bannerStyle}} background: var(--seg-bg)">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--fg2)" stroke-width="1.4" aria-hidden="true" style="flex: none"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
               <span style="flex: 1">Pixel 8 刚通过你的账号连上这台电脑。</span>
-              <button type="button" style="height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--fg2); font: inherit; font-size: 12px">是我</button>
-              <button type="button" style="height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">不是我，撤销</button>
+              <button type="button" style="{{btnQuiet}}">是我</button>
+              <button type="button" style="{{btn}}">不是我，撤销</button>
             </div>
           </sc-if>
           <sc-if value="{{showRequest}}" hint-placeholder-val="{{ false }}">
-            <div role="status" style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--needs-bg); border-bottom: 1px solid var(--hair)">
-              <span style="width: 32px; height: 32px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--raised); color: var(--needs)">
+            <div role="status" style="{{bannerStyle}} background: var(--attention-dim)">
+              <span style="width: 32px; height: 32px; flex: none; border-radius: 6px; display: grid; place-items: center; background: var(--card); color: var(--attention)">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
               </span>
               <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
                 <span style="font-weight: 500">Pixel 8 请求访问</span>
                 <span style="font-size: 12px; color: var(--fg2)">核对手机上显示的码 <span style="font-family: 'JetBrains Mono', monospace; color: var(--fg); letter-spacing: .04em">K7QM-2XFD</span> · 9 分钟后失效</span>
               </span>
-              <button type="button" style="height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">拒绝</button>
-              <button type="button" style="height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--btn); color: var(--btn-fg); font: inherit; font-size: 12px; font-weight: 600">批准</button>
+              <button type="button" style="{{btn}}">拒绝</button>
+              <button type="button" style="{{btnPrimary}}">批准</button>
             </div>
           </sc-if>
           <sc-for list="{{devices}}" as="d" hint-placeholder-count="3">
             <div style="{{d.rowStyle}}">
-              <span style="width: 32px; height: 32px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--raised); color: var(--fg2)">
+              <span style="width: 32px; height: 32px; flex: none; border-radius: 6px; display: grid; place-items: center; background: var(--seg-bg); color: var(--fg2)">
                 <sc-if value="{{d.isPhone}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg></sc-if>
                 <sc-if value="{{d.isBrowser}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"></path></svg></sc-if>
               </span>
@@ -106,13 +98,13 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
               <span style="width: 150px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg2)">
                 <span style="{{d.dotStyle}}"></span>{{d.activity}}
               </span>
-              <button type="button" style="height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">撤销</button>
+              <button type="button" style="{{btn}}">撤销</button>
             </div>
           </sc-for>
-          <div style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-top: 1px solid var(--hair)">
+          <div style="{{rowSep}}">
             <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
               <span style="font-weight: 500">新设备需批准</span>
-              <span style="font-size: 12px; line-height: 17px; color: var(--fg3)">关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。</span>
+              <span style="font-size: 12px; line-height: 18px; color: var(--fg3)">关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。</span>
             </span>
             <button type="button" role="switch" aria-checked="{{approvalOn}}" aria-label="新设备需批准" style="{{trackStyle}}"><span style="{{thumbStyle}}"></span></button>
           </div>
@@ -122,40 +114,49 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requireApproval":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"requireApproval":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const approval = this.props.requireApproval ?? false;
-    const navItem = (name, sel) => ({ name, style: 'height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; text-decoration: none; color: ' + (sel ? 'var(--fg)' : 'var(--fg2)') + ';' + (sel ? ' background: var(--sel); font-weight: 500;' : '') });
-    const nav = [navItem('通用'), navItem('外观'), navItem('快捷键'), navItem('账号与设备', true), navItem('通知')];
+    // 设置分组 = 卡片：card 表面、container 10、pane-rest、panel-p 16；带描述的行最小 row-comfy 44
+    const group = 'background: var(--card); border-radius: 10px; box-shadow: var(--pane-rest); overflow: hidden;';
+    const row = 'min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 12px 16px;';
+    const rowAt = (first) => row + (first ? '' : ' border-top: 1px solid var(--hair);');
     const dot = (c, hollow) => 'width: 7px; height: 7px; flex: none; border-radius: 999px; box-sizing: border-box;' + (hollow ? ' border: 1.5px solid ' + c + ';' : ' background: ' + c + ';');
-    const rowBase = (first) => 'display: flex; align-items: center; gap: 14px; padding: 14px 16px;' + (first ? '' : ' border-top: 1px solid var(--hair);');
+    const btnBase = 'height: 26px; padding: 0 10px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; flex: none;';
     const machines = [
-      { name: 'MacBook Pro', isSelf: true, meta: '2 个 core · 14 个终端', status: '在线', dotStyle: dot('var(--done)'), rowStyle: rowBase(true) },
-      { name: 'vps-tokyo', isSelf: false, meta: '命令行登录 · 1 个 core · 3 个终端', status: '在线', dotStyle: dot('var(--done)'), rowStyle: rowBase(false) },
-      { name: 'home-mini', isSelf: false, meta: '上次在线 11 月 21 日', status: '离线 3 天', dotStyle: dot('var(--fg3)', true), rowStyle: rowBase(false) }
+      { name: 'MacBook Pro', isSelf: true, meta: '2 个 core · 14 个终端', status: '在线', dotStyle: dot('var(--done)'), rowStyle: rowAt(true) },
+      { name: 'vps-tokyo', isSelf: false, meta: '命令行登录 · 1 个 core · 3 个终端', status: '在线', dotStyle: dot('var(--done)'), rowStyle: rowAt(false) },
+      { name: 'home-mini', isSelf: false, meta: '上次在线 11 月 21 日', status: '离线 3 天', dotStyle: dot('var(--fg3)', true), rowStyle: rowAt(false) }
     ];
-    const dev = (kind, name, meta, activity, c, first) => ({
+    const dev = (kind, name, meta, activity, c) => ({
       name, meta, activity, dotStyle: dot(c),
-      isPhone: kind === 'phone', isBrowser: kind === 'browser',
-      rowStyle: rowBase(first)
+      isPhone: kind === 'phone', isBrowser: kind === 'browser', rowStyle: rowAt(false)
     });
     const devices = [
-      dev('phone', 'iPhone 17 Pro', '扫码添加 · 11 月 2 日', '正在查看 dev:web', 'var(--done)', true),
-      dev('phone', 'Pixel 8', '账号登录 · 刚刚', '在线', 'var(--done)', false),
-      dev('browser', 'Chrome · 公司电脑', '账号登录 · 10 月 28 日', '3 天前', 'var(--fg3)', false)
+      dev('phone', 'iPhone 17 Pro', '扫码添加 · 11 月 2 日', '正在查看 dev:web', 'var(--done)'),
+      dev('phone', 'Pixel 8', '账号登录 · 刚刚', '在线', 'var(--done)'),
+      dev('browser', 'Chrome · 公司电脑', '账号登录 · 10 月 28 日', '3 天前', 'var(--fg3)')
     ];
     if (approval) devices.splice(1, 1);
-    devices[0].rowStyle = rowBase(true);
+    // 卡片顶上是提示条时，第一行设备要和提示条分开；提示条自己不画顶线
     return {
-      themeClass: theme === 'light' ? 't-light' : 't-dark',
-      nav, machines, devices,
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      platform: this.props.platform ?? 'desktop',
+      machines, devices,
+      group, groupPad: group + ' padding: 16px;',
+      rowSep: rowAt(false),
+      bannerStyle: 'display: flex; align-items: center; gap: 12px; padding: 12px 16px;',
+      btn: btnBase + ' font-weight: 500; background: transparent; box-shadow: 0 0 0 1px var(--border); color: var(--fg);',
+      btnQuiet: btnBase + ' background: transparent; color: var(--fg2);',
+      btnPrimary: btnBase + ' font-weight: 600; background: var(--accent); color: var(--accent-fg);',
       showNewBanner: !approval,
       showRequest: approval,
       approvalOn: approval ? 'true' : 'false',
-      trackStyle: 'position: relative; flex: none; width: 36px; height: 20px; padding: 0; border: 0; border-radius: 999px; background: ' + (approval ? 'var(--accent)' : 'var(--switch-off)') + ';',
-      thumbStyle: 'position: absolute; top: 2px; ' + (approval ? 'right' : 'left') + ': 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3);'
+      // 开关：关 = fg3 轨道，开 = 靛蓝；滑块用 card 表面
+      trackStyle: 'position: relative; flex: none; width: 36px; height: 20px; padding: 0; border: 0; border-radius: 999px; background: ' + (approval ? 'var(--accent)' : 'var(--fg3)') + ';',
+      thumbStyle: 'position: absolute; top: 2px; ' + (approval ? 'right' : 'left') + ': 2px; width: 16px; height: 16px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 2px var(--hair);'
     };
   }
 }
