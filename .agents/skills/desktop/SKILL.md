@@ -83,15 +83,15 @@ unset HC_SOCKET
 ## 4. 定向验收步骤
 
 1. **本机发现**：窗口打开后落在 `/computers/<本机环境 id>`（桌面没有「我的电脑」页，`/` 直接转到本机工作台），`Terminals` 区域列出 `desktop-probe` 和 `other-terminal`。验收环境不配 `SIGO_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
-2. **只读查看**：点击终端名，进入 `/computers/<本机环境 id>/terminals/<core id>/<终端地址>`，状态显示「只读」。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
-3. **接管**：点「接管」，等状态变为「本机操作中」。接管时 PTY 尺寸随窗格变化，探针 `grid` 应更新，`pid` 保持不变。
+2. **查看**：点击终端名，进入 `/computers/<本机环境 id>/terminals/<core id>/<终端地址>`，打开、聚焦、滚动都不改 PTY 尺寸，没有键入前探针 `grid` 不变。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
+3. **接管**：接管是隐式的（SIGO-116），没有接管按钮和只读标签；在终端里第一次键入、粘贴或从草稿发送时自动接管，先把 PTY 调整到本窗格再送出这次输入。接管时 PTY 尺寸随窗格变化，探针 `grid` 应更新，`pid` 保持不变。
 4. **输入**：在 `终端画面` 上按 Enter 进入键盘输入，键入字符后核对探针 `keys` 的十六进制；按 Shift+Escape 回到输出导航。
-5. **中文草稿**：接管后在 `Reply draft` 用输入法编辑。候选确认的回车只确认候选，草稿值变化但探针 `keys` 仍为空；再按一次回车才提交，探针应收到完整 UTF-8 字节加回车（`你好\r` = `e4bda0e5a5bd0d`）。
+5. **中文草稿**：取得控制权后在 `Reply draft` 用输入法编辑。候选确认的回车只确认候选，草稿值变化但探针 `keys` 仍为空；再按一次回车才提交，探针应收到完整 UTF-8 字节加回车（`你好\r` = `e4bda0e5a5bd0d`）。
 6. **布局**：用 `Layout name`、`New space`、`New tab`、`Split right` / `Split down` 建标签和分屏，Tab 和 Enter 可完成操作。切回标签后窗格数正确。
-7. **直连边界**：桌面接管期间，用真实 hc 直连同一终端（`hc attach <address>`，或用 `tooling/tests/direct-viewer.py`）仍能输入和改尺寸；桌面仍显示「本机操作中」。
-8. **关窗找回**：关闭窗口（Linux 需重新启动 app，macOS 从 Dock 恢复），布局保留，`Terminals` 仍能找到同一程序，重新打开后回到只读，探针 `pid` 不变。
+7. **直连边界**：桌面接管期间，用真实 hc 直连同一终端（`hc attach <address>`，或用 `tooling/tests/direct-viewer.py`）仍能输入和改尺寸；桌面窗格不出现「<设备名> 刚输入过」（CLI 直连不改持有者）。
+8. **关窗找回**：关闭窗口（Linux 需重新启动 app，macOS 从 Dock 恢复），布局保留，`Terminals` 仍能找到同一程序，重新打开后回到查看态（再输入才接管），探针 `pid` 不变。
 
-自动覆盖：第 1 步（离线发现）、第 3 步（接管、`pid` 不变与 `grid` 变化）、第 5 步（中文草稿与候选回车不提交）、第 7 步（直连 CLI 输入和尺寸）、第 8 步（关窗找回）。第 4 步只自动覆盖 `Control+c` 的键盘路径，普通字符输入需手测；第 2 步只自动确认只读状态，画面 `KEYS[...]` 与探针 `keys` 一致需手测；第 6 步只自动覆盖 `Split right`，`Split down` 和纯键盘 Tab 导航需手测。
+自动覆盖：第 1 步（离线发现）、第 3 步（接管、`pid` 不变与 `grid` 变化）、第 5 步（中文草稿与候选回车不提交）、第 7 步（直连 CLI 输入和尺寸）、第 8 步（关窗找回）。第 4 步只自动覆盖 `Control+c` 的键盘路径，普通字符输入需手测；第 2 步只自动确认未输入时尺寸不变，画面 `KEYS[...]` 与探针 `keys` 一致需手测；第 6 步只自动覆盖 `Split right`，`Split down` 和纯键盘 Tab 导航需手测。
 
 ## 5. 自动验收命令
 
@@ -154,9 +154,9 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 | 窗口空白或 404                                  | `@sigo/web/assets` 没构建；重跑 `pnpm build`，不要只跑 desktop 的 `tsdown`                                                                      |
 | 终端列表为空                                    | `HC_SOCKET` 不是绝对路径、`HC_SESSION` 与 socket 文件名不匹配、socket 不在 XDG 目录下，或 core 没起；点 `Refresh terminals` 或 `Retry` 重新发现 |
 | 列表里出现日常 core                             | 临时 `HOME` / `XDG_*` 没传进 Electron；确认启动命令的环境，并检查 `SIGO_STATE_DIR`                                                              |
-| 停在「接管中…」或拿不到控制                     | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再接管                                                                                   |
+| 键入后提示「没能取得输入权，请重试。」          | 终端连接已断开或 core 不可达；看主进程 stderr，重开终端再键入                                                                                   |
 | 桌面试图连中继或报网络错                        | 验收不配 `SIGO_RELAY_ORIGIN`；测试里用不可达地址即可，桌面本机功能不依赖它                                                                      |
-| 输入后探针 `keys` 不变                          | 焦点不在终端：先在 `终端画面` 按 Enter；确认状态是「本机操作中」而不是「只读」                                                                  |
+| 输入后探针 `keys` 不变                          | 焦点不在终端：先在 `终端画面` 按 Enter；确认窗格没有「没能取得输入权」一类的错误提示                                                            |
 | 临时 HOME 下 `pnpm` 卡在下载                    | corepack 在临时 `HOME` 里重新装 pnpm；改用 `apps/desktop/node_modules/.bin/electron`，或把 `COREPACK_HOME` 指向已有缓存                         |
 
 ## 9. 未验证范围

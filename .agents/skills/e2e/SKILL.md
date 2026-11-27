@@ -47,11 +47,11 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 
 参考 `tooling/tests/pairing.spec.ts`、`bootstrap-grant.spec.ts`。
 
-### 观察与只读
+### 观察（未输入）
 
 画面断言用 `captureScreen` 读 canvas 的 `fillText` 记录，形如 `KEYS[<hex>]`。这是 UI 投影，不是 PTY 真相：
 
-- 页面只读状态断言 `role="status"` 文案 `Read only`。
+- 接管是隐式的，没有只读标签；没输入时断言探针 `grid`、`keys` 不变，不断言状态文案。
 - 刷新或重新进入终端后 PID 不变、画面仍是最新内容。
 - 真正的字节以探针为准；canvas 只用于确认页面看到了同一内容。
 
@@ -59,10 +59,10 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 
 接管的价值在「谁有权输入」和「旧代次不能写」：
 
-- 两个浏览器同时点「接管」，响应必须恰好是 200 和 409 各一个，状态文案分别为「本机操作中」/「<设备名> 操作中 · 只读」。
+- 两个浏览器同时在终端里键入（接管是隐式的，没有接管按钮），接管请求必须恰好是 200 和 409 各一个；拿到 409 的一端提示「输入权刚被别的设备占用了，请再输入一次。」，不自动重放这次输入。别处输入后，原持有端标题栏写「<设备名> 刚输入过」并挂「<设备名> 刚在这个终端输入」提示，再输入即切回本机尺寸。
 - 交接后，旧流直接 `fetch("/api/terminal/input")` 发送数据和尺寸都返回 409。
 - 新控制者的输入出现在探针 `keys`，尺寸出现在 `grid`；PID 不变。
-- 用 `direct-viewer.py` 起真实 `hc attach`，同时验证直连 CLI 仍可输入和调整尺寸，浏览器状态仍是「本机操作中」。
+- 用 `direct-viewer.py` 起真实 `hc attach`，同时验证直连 CLI 仍可输入和调整尺寸，浏览器不出现「刚输入过」（CLI 直连不改持有者）。
 
 参考 `两台浏览器争抢同一代次，过期流无法发送输入或尺寸`。并发用例必须用 `page.route` 卡住两个控制请求，确认它们同时到达；否则可能只测到顺序调用。
 
@@ -104,7 +104,7 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 - `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：按 `@sigo/companion` 声明的 `bin.sigo` 运行 `sigo start`（先 `pnpm build`），返回 `origin`（本机监听，只给中继隧道转入）、`output()`、`stop()`；`runLogin(env)` 跑 `sigo login` 并给出确认地址；`runSigo(env, ...args)` 同步跑任意子命令。测试里不要 `pnpm start`。
 - 账号夹具：`tooling/tests/account-fixture.ts` 的 `startAccountSite({ persistRoot? })`（Web 静态站 + 本地 Worker，`service.restart(whileDown)` 模拟中继重启）、`signInAs`；`apps/relay/test/accounts.ts` 的 `createTestAccount`、`seedSigningKey`（须在服务签第一个 JWT 前调用）、`signWithTestKey`（伪造服务签的 JWT）。跨网用例一律经账号夹具，不再有共享发现密钥。
 - `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `SIGO_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
-- 页面地址用 path 路由（`/computers/<环境 id>/terminals/<core id>/<终端地址>`，`?service=` 保留），不要拼旧的查询串；接管是显式的，用例点「接管」按钮触发。
+- 页面地址用 path 路由（`/computers/<环境 id>/terminals/<core id>/<终端地址>`，`?service=` 保留），不要拼旧的查询串；接管是隐式的，用例靠键入触发，不找接管按钮。
 - 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` / `installTunnelProbe` 必须在 `page.goto` 前安装。
 - `tooling/tests/direct-viewer.py` 用独立 PTY 起真实 `hc attach`，发送 `C` 并等待探针画面出现 `43`，打印 `ready`；结束时发送 `0x1c`。
 - 新 spec 需要 `startCore` 时，先把它提升为 `tooling/tests/core-fixture.ts` 再共用；不要复制第三份。
