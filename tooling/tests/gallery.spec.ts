@@ -19,14 +19,23 @@ import { galleryOrigin } from "./gallery-server.ts";
 // 1. 组件视觉被意外改动（token 引用、class、结构）——逐页 toHaveScreenshot 对比基线；
 // 2. 可访问性回退——每页跑 axe，WCAG 2.x A/AA 零违规（已登记的存量违规见 gallery-known-violations.ts）。
 // Gallery 只用固定 fixture，页面时钟钉死，字体随包加载，动画由 reducedMotion 与截图选项压掉。
-// 基线只在 macOS 生成（字体栅格化随平台变化）：其他平台没有基线时只跑 axe，见票的偏差。
+// 截图基线按平台分两套：macOS 本机生成 *-web-darwin.png；CI 与 docker 用 Playwright 官方镜像
+// （linux/amd64）生成 *-web-linux.png。linux 比对只在显式设置 SIGO_GALLERY_SCREENSHOTS=linux 时
+// 开启，避免宿主 linux 开发机误比；其他平台或未设置时只跑 axe。生成方式见 design-system skill。
 
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
   "utf8",
 );
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const SCREENSHOT_PLATFORM = "darwin";
+// 平台后缀由 Playwright 的默认 snapshotPathTemplate 加到文件名上（-web-darwin / -web-linux），
+// 这里只决定当前运行要不要比对截图。
+const SCREENSHOT_PLATFORM =
+  process.platform === "darwin"
+    ? "darwin"
+    : process.platform === "linux" && process.env.SIGO_GALLERY_SCREENSHOTS === "linux"
+      ? "linux"
+      : undefined;
 // 逐页允许的差异像素数，默认 0。Popover 的旋转箭头边缘抗锯齿偶发 3 像素抖动（15 次重跑 1 次），
 // 只给这一页留 8 像素余量；改 token 或样式引起的差异远大于此。
 const SCREENSHOT_TOLERANCE: Partial<Record<GalleryId, number>> = { popover: 8 };

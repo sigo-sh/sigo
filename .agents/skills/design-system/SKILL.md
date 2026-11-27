@@ -46,7 +46,11 @@ Gallery 只渲染固定 fixture，不连 core、不连网；截图回归只截 G
 
   失败时差异图在仓库根的 `test-results/` 下（`*-diff.png`、`*-actual.png`、`*-expected.png`），逐张看。
 
-- 更新基线：只在变化都是预期的时候，加 `--update-snapshots` 重跑，提交 `tooling/tests/gallery.spec.ts-snapshots/*-web-darwin.png`。基线只在 macOS 生成，其他平台只跑 axe。
+- 更新基线：只在变化都是预期的时候，加 `--update-snapshots` 重跑，提交对应的平台基线。
+  - macOS 本机（darwin）：`pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/tests/gallery.spec.ts --update-snapshots`，提交 `tooling/tests/gallery.spec.ts-snapshots/*-web-darwin.png`。
+  - linux（CI 与容器）：`pnpm gallery:linux --update-snapshots`。脚本用 Playwright 官方镜像（`mcr.microsoft.com/playwright:v<@playwright/test 版本>-noble`，固定 `linux/amd64`）在容器内装依赖、构建 Gallery 并写回 `*-web-linux.png`；不需要本机 Linux，也不会复用 macOS 的 `node_modules`。
+  - 两套基线的文件名集合必须一一对应（当前 79 页 × 深浅）；改 Gallery 条目或截图尺寸时两套都要更新。只改一侧会让另一平台的 CI/本机回归缺基线。
+  - Playwright 升级：改 `@playwright/test` 并 `pnpm install` 后，把 `.github/workflows/ci.yml` 的 `gallery-linux.container.image` tag 同步成同一版本（CI job 会校验二者相等），再 `pnpm gallery:linux --update-snapshots` 重生 linux 基线；本机 Chromium 版本变化也可能改变 darwin 栅格化，本机回归变红时同样重生 darwin 基线。
 - axe 存量在 `tooling/tests/gallery-known-violations.ts`，每条限定页、规则、主题、节点上限。修好一条就删掉或调低上限；新增条目只用于确属 token 或组件存量、且本次不修的问题，并写原因。
 - 本地看某页：`pnpm --filter @sigo/web exec vite --config vite.gallery.config.ts` 起开发服务器，打开 `/gallery.html?entry=<id>&theme=light|dark`。
 - mobile Gallery 不进 `pnpm check`：按 `mobile` skill 起 iOS 模拟器开发构建，`xcrun simctl openurl <UDID> sigo://dev/gallery` 打开，深浅各截一轮作证据。

@@ -35,3 +35,31 @@ jobs:
       - run: xvfb-run -a pnpm exec playwright test --config tooling/tests/playwright.config.ts desktop
         env:
           SIGO_TEST_DESKTOP: "1"
+  gallery-linux:
+    # 组件 Gallery 的 linux 截图基线（SIGO-144）。固定 Playwright 官方镜像，不用 ubuntu-latest
+    # 裸跑：runner 镜像的字体包会漂移，截图基线就对不上。镜像 tag 必须等于 @playwright/test 的解析版本。
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: 核对 Playwright 镜像版本与依赖一致
+        run: |
+          version=$(node -p "require('@playwright/test/package.json').version")
+          image=$(sed -n 's/.*playwright:v\([0-9.]*\)-noble.*/\1/p' .github/workflows/ci.yml | head -1)
+          if [ "$version" != "$image" ]; then
+            echo "::error::@playwright/test=$version 与镜像 v$image 不一致：同步改 container.image 并用 pnpm gallery:linux --update-snapshots 重生基线"
+            exit 1
+          fi
+      - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web tooling/tests/gallery.spec.ts
+        env:
+          SIGO_GALLERY_SCREENSHOTS: linux
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: gallery-linux-diffs
+          path: test-results/
+          if-no-files-found: ignore

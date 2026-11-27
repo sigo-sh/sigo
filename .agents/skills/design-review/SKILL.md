@@ -24,7 +24,7 @@ description: 交付界面改动前使用：改了 web / mobile 界面、组件�
 pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/tests/gallery.spec.ts
 ```
 
-- 全绿才继续。红了先看仓库根 `test-results/` 里的 `*-diff.png`：变化是这次改动的预期结果，按 `design-system`「Gallery 与截图基线」更新基线；不是预期的，就是回归，回去修。
+- 全绿才继续。红了先看仓库根 `test-results/` 里的 `*-diff.png`：变化是这次改动的预期结果，按 `design-system`「Gallery 与截图基线」更新基线（macOS 的本机基线，和 CI 用的 linux 基线各一套）；不是预期的，就是回归，回去修。
 - axe 失败不登记了事。只有确属 token 或组件存量、本次不修的，才按 `design-system` 写进已知违规并说明原因。
 - 改了 mobile 组件：按 `mobile` skill 在 iOS 模拟器开 `sigo://dev/gallery`，相关分组深浅各截一张。
 
