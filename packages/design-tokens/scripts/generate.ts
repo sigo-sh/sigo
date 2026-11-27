@@ -38,9 +38,9 @@ function trackedFiles(pathspecs: readonly string[]): SourceFile[] {
     .map((path) => ({ path, content: readFileSync(join(repo, path), "utf8") }));
 }
 
-/** 生成物、测试不算引用：它们按构造引用全部 token。 */
+/** 生成物、测试、组件 Gallery 不算引用：它们按构造引用全部 token 或全部组件。 */
 const GENERATED_OR_TEST =
-  /\.generated\.|\.test\.|^packages\/design-tokens\/|\/sigo-(?:desk|ios)\.css$/;
+  /\.generated\.|\.test\.|^packages\/design-tokens\/|\/sigo-(?:desk|ios)\.css$|^apps\/web\/src\/gallery\/|^apps\/mobile\/src\/dev\//;
 
 function runChecks(): TokenIssue[] {
   const entries = tokenCatalog();
