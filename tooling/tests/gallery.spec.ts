@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 import { expect, test, type Page } from "@playwright/test";
+import { z } from "zod";
 
 import {
   GALLERY_ENTRIES,
@@ -10,6 +11,7 @@ import {
   type GalleryId,
   type GalleryTheme,
 } from "../../apps/web/src/gallery/catalog.ts";
+import { GALLERY_NOW } from "../../apps/web/src/gallery/fixtures.ts";
 import { KNOWN_VIOLATIONS } from "./gallery-known-violations.ts";
 import { galleryOrigin } from "./gallery-server.ts";
 
@@ -25,7 +27,6 @@ const axeSource = readFileSync(
 );
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const SCREENSHOT_PLATFORM = "darwin";
-const FIXED_NOW = new Date("2026-11-20T09:30:00+08:00");
 // 逐页允许的差异像素数，默认 0。Popover 的旋转箭头边缘抗锯齿偶发 3 像素抖动（15 次重跑 1 次），
 // 只给这一页留 8 像素余量；改 token 或样式引起的差异远大于此。
 const SCREENSHOT_TOLERANCE: Partial<Record<GalleryId, number>> = { popover: 8 };
@@ -38,12 +39,17 @@ test.use({
   timezoneId: "Asia/Shanghai",
 });
 
-interface AxeViolation {
-  id: string;
-  impact: string | null;
-  help: string;
-  nodes: { target: unknown[]; failureSummary?: string }[];
-}
+// axe 结果从页面传回，按外部输入收窄；只取断言用到的字段。
+const axeViolationsSchema = z.array(
+  z.object({
+    id: z.string(),
+    impact: z.string().nullable(),
+    help: z.string(),
+    nodes: z.array(
+      z.object({ target: z.array(z.unknown()), failureSummary: z.string().optional() }),
+    ),
+  }),
+);
 
 async function axeViolations(page: Page, entry: GalleryId, theme: GalleryTheme) {
   await page.addScriptTag({ content: axeSource });
@@ -54,7 +60,8 @@ async function axeViolations(page: Page, entry: GalleryId, theme: GalleryTheme) 
     const result = await axe.run(document, { runOnly: { type: "tag", values: tags } });
     return result.violations;
   }, AXE_TAGS);
-  return (violations as AxeViolation[])
+  return axeViolationsSchema
+    .parse(violations)
     .filter(
       ({ id, nodes }) =>
         !KNOWN_VIOLATIONS.some(
@@ -81,7 +88,7 @@ async function openEntry(
   open: "click" | "contextmenu" | undefined,
   theme: GalleryTheme,
 ) {
-  await page.clock.setFixedTime(FIXED_NOW);
+  await page.clock.setFixedTime(GALLERY_NOW);
   await page.goto(galleryPath(id, theme));
   await expect(page.locator(`[data-gallery-entry="${id}"]`)).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
