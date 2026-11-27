@@ -56,6 +56,13 @@ function isolatedCore(root: string, socket: string) {
         shell: run("route-shell", "/bin/sleep", "300"),
       };
     },
+    /** 页面读过目录之后再起的终端：探针（可上报状态）或马上退出的命令。 */
+    late(name: string) {
+      return run(name, "python3", "-u", join(root, "probe.py"));
+    },
+    exited(name: string) {
+      return run(name, "/bin/sh", "-c", "exit 3");
+    },
     report(address: string, command: string) {
       core("keys", address, command, "enter");
     },
@@ -131,6 +138,19 @@ async function expectTerminal(page: Page, name: string, address: string) {
   await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
 }
 
+/** 单个终端页挂上后焦点在终端画面里（视口或渲染器的输入框），接着按的键直接进终端。 */
+async function expectTerminalFocused(page: Page) {
+  const output = page.getByRole("region", { name: "终端画面" });
+  await expect
+    .poll(() =>
+      output.evaluate((element) => {
+        const active = document.activeElement;
+        return { inside: !!active && element.contains(active), active: active?.tagName ?? "" };
+      }),
+    )
+    .toMatchObject({ inside: true });
+}
+
 /** 指向已不存在的终端或 core：错误态给「返回工作台」，不连终端流；点了回到这台电脑的工作台。 */
 async function expectUnavailable(page: Page, evidence?: string) {
   const unavailable = page.locator('[data-slot="terminal-unavailable"]');
@@ -162,7 +182,7 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
   test.setTimeout(180_000);
   const root = mkdtempSync("/tmp/sigo-workbench-routes-");
   const socket = join(root, "hc.sock");
-  const { start, report, stop } = isolatedCore(root, socket);
+  const { start, late, exited, report, stop } = isolatedCore(root, socket);
   let linked: LinkedEnvironment | undefined;
   let started = false;
   try {
@@ -228,6 +248,7 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     expect(coreId).toBeTruthy();
     expect(fromInbox.search).toEqual({ service: computer.searchParams.get("service") });
     await expectTerminal(page, "route-ask", ask);
+    await expectTerminalFocused(page);
 
     // ⌘K 打开同一个终端、同一个空间：地址与 Inbox / 侧栏打开时一致。
     await spaceRow(page, "beta").click();
@@ -235,6 +256,7 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     await choose(await openPalette(page), "route-ask", /route-ask/);
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
     expect(place(page.url())).toEqual(fromInbox);
+    await expectTerminalFocused(page);
     await choose(await openPalette(page), "beta", /^beta /);
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
@@ -258,6 +280,7 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     await expectTerminal(page, "route-ask", ask);
     await page.reload();
     await expectTerminal(page, "route-ask", ask);
+    await expectTerminalFocused(page);
     expect(place(page.url())).toEqual(fromInbox);
     await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
     await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
@@ -276,6 +299,35 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     } finally {
       await other.close();
     }
+
+    // 页面读过目录之后才起的终端（Web 的终端目录不轮询）：经 Inbox 打开时先重读目录再连，不显示「已不存在」。
+    const lateAsk = late("route-late");
+    report(lateAsk, "b");
+    const lateEntry = sidebarOf(page).locator(
+      `[data-inbox-entry*='"${lateAsk}"'][data-slot="inbox-row"]`,
+    );
+    await expect(lateEntry).toBeVisible({ timeout: 20_000 });
+    await lateEntry.click();
+    await expectTerminal(page, "route-late", lateAsk);
+    await expectTerminalFocused(page);
+    await expect(page.locator('[data-slot="terminal-unavailable"]')).toHaveCount(0);
+
+    // 目录里已结束的终端：不开终端流、不显示控制条，只写「进程在打开前已退出」。
+    const done = exited("route-done");
+    await page.goto(
+      new URL(
+        `${computer.pathname}/terminals/${coreId}/${done}?${new URLSearchParams(fromInbox.search)}`,
+        computer,
+      ).href,
+    );
+    const doneView = page.locator(".terminal-view");
+    await expect(doneView.getByRole("heading", { name: "route-done", exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(doneView.getByText("进程在打开前已退出，没有保留画面。")).toBeVisible();
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await expect(doneView.getByText("只读")).toHaveCount(0);
+    await expect(page.locator('[data-slot="terminal-unavailable"]')).toHaveCount(0);
 
     // 终端地址指向已不存在的终端或 core：可返回的错误态，「返回工作台」回到这台电脑的工作台（第一个空间）。
     const service = computer.searchParams.get("service") ?? "";
@@ -371,6 +423,7 @@ test("桌面：本机工作台地址是 /computers/<本机环境 id>，刷新回
     // 从终端页进设置，「返回工作台」回到这个终端。
     await choose(await openPalette(page), "route-ask", /route-ask/);
     await expectTerminal(page, "route-ask", ask);
+    await expectTerminalFocused(page);
     const terminal = place(page.url());
     const coreId = new RegExp(`^${local}/terminals/([^/]+)/${ask}$`).exec(terminal.pathname)?.[1];
     expect(coreId).toBeTruthy();
