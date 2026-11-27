@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo 连不上本机 core</title>
 <script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/67a43d7d78c469019abfea3f9bca658b">
 </head>
 <body>
 <x-dc>
@@ -12,57 +13,27 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
 body{margin:0}
-a{color:#8B93FF}a:hover{color:#A9AFFF}
-.t-dark{--bg:#0B0B0D;--panel:#0F0F12;--surface:#141418;--raised:#1B1B20;--hair:rgba(255,255,255,.07);--border:rgba(255,255,255,.11);--fg:#EDEDEF;--fg2:#A1A1AA;--fg3:#83838D;--btn:#EDEDEF;--btn-fg:#0B0B0D;--needs:#F2A33A;--needs-bg:rgba(242,163,58,.12);--term-bg:#0B0B0D;--term-fg:#D4D4D9}
-.t-light{--bg:#FFFFFF;--panel:#F7F7F8;--surface:#FFFFFF;--raised:#F1F1F3;--hair:rgba(0,0,0,.07);--border:rgba(0,0,0,.1);--fg:#18181B;--fg2:#52525B;--fg3:#6B6B75;--btn:#18181B;--btn-fg:#FFFFFF;--needs:#B45309;--needs-bg:rgba(180,83,9,.09);--term-bg:#FCFCFD;--term-fg:#27272A}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
-  <aside style="flex: 1 1 256px; max-width: 272px; height: 100%; background: var(--panel); border-right: 1px solid var(--hair); padding: 52px 8px 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; opacity: .5">
-    <div style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; font-weight: 500; color: var(--fg3)">
-      <span style="width: 6px; height: 6px; border-radius: 999px; border: 1.5px solid var(--needs); box-sizing: border-box"></span>MacBook Pro
-      <span style="flex: 1"></span><span style="font-weight: 400">重连中</span>
-    </div>
-    <span style="height: 28px; display: flex; align-items: center; padding: 0 8px; color: var(--fg2)">sigo</span>
-    <span style="height: 28px; display: flex; align-items: center; padding: 0 8px; color: var(--fg2)">edgex-web</span>
-    <span style="height: 28px; display: flex; align-items: center; padding: 0 8px; color: var(--fg2)">berth</span>
-  </aside>
-
-  <main style="flex: 999 1 560px; min-width: 0; height: 100%; display: flex; flex-direction: column">
-    <div role="alert" style="flex: none; display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: var(--needs-bg); border-bottom: 1px solid var(--hair)">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--needs)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l9.5 17h-19zM12 10v4M12 17.5v.5"></path></svg>
-      <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
-        <span style="font-weight: 600">连不上本机 core</span>
-        <span style="font-size: 12px; color: var(--fg2)">~/.local/state/herdr/core.sock 没有响应 · 已重试 3 次，下次 8 秒后。下面是断开前的画面，不能输入。</span>
-      </span>
-      <button type="button" style="height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--btn); color: var(--btn-fg); font: inherit; font-weight: 600">立即重连</button>
-      <button type="button" style="height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-weight: 500">换一个 socket</button>
-    </div>
-
-    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1px; background: var(--hair); opacity: .45; filter: saturate(0)">
-      <pre style="margin: 0; padding: 14px 16px; overflow: hidden; background: var(--term-bg); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap">● pnpm check
-  lint ✓   types ✓   boundaries ✓
-  tests   412 passed · 0 failed
-
-? 把它们记为「未验证项」并推进 done 吗？
-
-  ❯ 1  记为未验证，推进 done
-    2  先等我在 Android 上测完</pre>
-      <pre style="margin: 0; padding: 12px 14px; overflow: hidden; background: var(--term-bg); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap">➜ sigo git:(feat/sigo-13) gst
-nothing to commit, working tree clean</pre>
-    </div>
-
-    <div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--hair); font-size: 12px; color: var(--fg2)">
-      <span style="flex: 1">终端跑在 core 里。如果 core 进程本身停了，先在终端里用 <code style="font-family: 'JetBrains Mono', monospace; color: var(--fg)">hc ls</code> 确认终端是否还在。</span>
-      <a href="#">查看连接日志</a>
-    </div>
-  </main>
+<div style="width: 100%; height: 900px">
+  <dc-import name="DeskShell" theme="{{theme}}" dim-main="{{ true }}" work-notice="{{notice}}" hint-size="100%,900px"></dc-import>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    return { themeClass: (this.props.theme ?? 'dark') === 'light' ? 't-light' : 't-dark' };
+    // 横幅改成浮在工作区上方的卡片；工作区（标签栏 + 窗格）是断开前的画面，调暗去色、不能输入
+    const notice = {
+      title: '连不上本机 core',
+      detail: '~/.local/state/herdr/core.sock 没有响应',
+      countdown: '已重试 3 次，下次 8 秒后',
+      note: '下面是断开前的画面，不能输入。',
+      primary: '立即重连',
+      secondary: '换一个 socket',
+      hint: [['终端跑在 core 里。如果 core 进程本身停了，先在终端里用 '], ['hc ls', 'code'], [' 确认终端是否还在。']],
+      link: '查看连接日志'
+    };
+    return { theme: this.props.theme ?? 'dark', notice };
   }
 }
 </script>

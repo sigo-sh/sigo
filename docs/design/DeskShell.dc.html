@@ -167,6 +167,8 @@ body{margin:0}
   </aside>
 
   <main style="flex: 999 1 560px; min-width: 0; height: 100%; display: flex; flex-direction: column">
+    <div style="flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column">
+    <div style="{{workStyle}}">
     <header style="height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 4px">
       <span style="display: flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; flex: none; color: var(--fg2)">
         <span style="width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-h); color: var(--tile-h-fg)">H</span>
@@ -200,6 +202,30 @@ body{margin:0}
       </sc-for>
     </div>
 
+    </div>
+    <sc-if value="{{hasWorkNotice}}" hint-placeholder-val="{{ false }}">
+      <div role="alert" style="position: absolute; z-index: 2; top: 52px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); box-sizing: border-box; padding: 16px; border-radius: 10px; background: var(--card); box-shadow: var(--pane-focus); display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: flex-start; gap: 12px">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M12 3l9.5 17h-19zM12 10v4M12 17.5v.5"></path></svg>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-weight: 600">{{workNotice.title}}</span>
+            <span style="font-size: 12px; line-height: 18px; color: var(--fg2)">{{workNotice.detail}}</span>
+            <span style="font-size: 12px; line-height: 18px; color: var(--fg2)">{{workNotice.countdown}}</span>
+            <span style="font-size: 12px; line-height: 18px; color: var(--fg3)">{{workNotice.note}}</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; padding-left: 30px">
+          <button type="button" style="height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-fg); font: inherit; font-size: 12px; font-weight: 600">{{workNotice.primary}}</button>
+          <button type="button" style="height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; box-shadow: 0 0 0 1px var(--border); color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">{{workNotice.secondary}}</button>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 12px; padding-top: 12px; border-top: 1px solid var(--hair); font-size: 12px; line-height: 18px; color: var(--fg2)">
+          <span style="flex: 1; min-width: 0"><sc-for list="{{workNoticeHint}}" as="h" hint-placeholder-count="1"><span style="{{h.style}}">{{h.t}}</span></sc-for></span>
+          <a href="#" style="flex: none; color: var(--accent); text-decoration: none">{{workNotice.link}}</a>
+        </div>
+      </div>
+    </sc-if>
+    </div>
+
     <footer style="height: 30px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px 0 6px; font-size: 11px; color: var(--fg3)">
       <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--done)"></span>{{onlineText}}</span>
       <span>sigo-13 · feat/sigo-13-component-library</span>
@@ -210,7 +236,7 @@ body{margin:0}
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -350,6 +376,11 @@ class Component extends DCLogic {
     }));
     return { theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', requestMode: this.props.requestMode ?? 'keys',
       groups, machines, tabs, panes, onlineText,
+      // 连不上 core：标签栏和窗格调暗去色、不接受指针；侧栏和底栏不调暗（README · DeskStateCoreLost）
+      workStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column;' + ((this.props.dimMain ?? false) ? ' opacity: .45; filter: saturate(0); pointer-events: none;' : ''),
+      hasWorkNotice: !!this.props.workNotice,
+      workNotice: this.props.workNotice ?? { title: '', detail: '', countdown: '', note: '', primary: '', secondary: '', link: '' },
+      workNoticeHint: ((this.props.workNotice && this.props.workNotice.hint) || []).map((h) => ({ t: h[0], style: h[1] === 'code' ? "font-family: 'JetBrains Mono', monospace; color: var(--fg);" : '' })),
       isDesktop: (this.props.platform ?? 'desktop') === 'desktop',
       viewer: this.props.viewer ?? 'iPhone 正在查看', hasViewer: !!(this.props.viewer ?? 'iPhone 正在查看'),
       inboxSec: sec('inboxOpen'), spacesSec: sec('spacesOpen'),

@@ -136,11 +136,20 @@ Sigo 定位为 ADE，每个窗格是一个 agent 会话对象，所以 Desktop /
 
 PaneCard 的异常态属性，默认都关：`note`（标题栏右侧次要色，如「iPhone 刚输入过」）、`ptySize`（PTY 列×行）、`notice`（被别的设备输入后的提示条，`{ title, missed, body }`，`missed` 是没送达的按键）、`fitCols`（按对方列数排版，两侧留边）、`exit`（进程已退出条，带「重新运行」「关闭窗格」）、`offline`（电脑失联条带「重试」，主体调暗去色、不接受指针）；`status` 新增 `exited`（红叉）。DeskShell 新增 `panes`（窗格数据，字段同 PaneCard，另有 `id`、`span`；不传就是工作台的三张卡片）、`platform`（`web` 不画窗口按钮）、`viewer`（标签栏右侧「正在查看」胶囊，空串隐藏）、`offlineMachine` 和 `offlineFor`（侧栏里失联的电脑和失联时长，底栏计数跟着变）。
 
-目前已经用上组件的画板：MainCards、MainCardsLight、MainChat、DeskStatePanes、DeskPalette、DeskNewTerminal（DeskShell → PaneCard → ChatThread → RequestCard），DeskAppearance、DeskDevices（DeskSettingsNav），IOSChat（RequestCard）。IOSTerminal 已改用 sigo-ios.css。其余画板还是各自写色值，改到哪张就迁移哪张。
+目前已经用上组件的画板：MainCards、MainCardsLight、MainChat、DeskStatePanes、DeskPalette、DeskNewTerminal、DeskAddPhone、DeskStateCoreLost（DeskShell → PaneCard → ChatThread → RequestCard），DeskAppearance、DeskDevices（DeskSettingsNav），IOSChat（RequestCard）。DeskCoreMissing、WebPair、WebEnvironments 不用组件，但只用 sigo-desk.css 的变量。IOSTerminal 已改用 sigo-ios.css。其余画板还是各自写色值，改到哪张就迁移哪张。
 
 浮层画板（DeskPalette、DeskNewTerminal）：底下是默认的 DeskShell 工作台（`aria-hidden`、不接受指针，外层 `isolation: isolate`，免得焦点卡片的 `z-index` 盖到浮层上），上面一层 `scrim`，浮层用 `card` 表面、圆角 12、`modal` 阴影加一圈 `hair`。行高 36（row），控件 26 / 34（control sm / default），菜单行圆角 6（与面板同心），主按钮用靛蓝填充。`scrim` 和 `modal`（含那圈 `hair`）已收进 sigo-desk.css，画板里不再内联。没有抽 DeskDialog 组件：画布的 `<dc-import>` 不能传子内容（没有插槽），外框和内容拆不开，只抽背景加遮罩省不了几行。
 
 设置画板（DeskAppearance、DeskDevices）：左侧 DeskSettingsNav，右侧内容区直接放在 `ground` 上，最大宽 720。每个分组是一张卡片（`card`、圆角 10、`pane-rest`、内边距 16），组标题放在卡片上方（12 / 500 / `fg2`），组内行用 `hair` 分隔，行最小高 44（row-comfy），控件 26（control sm）。选项卡片（主题、配色）选中时用 2px 靛蓝环；主题缩略图和配色卡画的是那个主题或配色本身，色值写在 `renderVals()` 里，不随当前主题变。画板加了 `platform` 属性（desktop / web）。「新设备已连接」提示条用中性 `seg-bg`，「请求访问」是等你处理，用 `attention-dim`。「添加手机」「批准」用靛蓝填充。没有抽 DeskSettings 外壳或 SettingsGroup：`<dc-import>` 没有插槽，外壳只能拿到导航，分组卡片的内容也传不进去，所以只抽了导航，分组卡片的样式在两张画板的 `renderVals()` 里各写一份。外观页这次顺带：字号说明改成「没在这台设备输入时只缩放本机画面」（原文的「只读查看」已随隐式接管取消），字体下拉加了置灰的「Berkeley Mono · 未安装」，配色卡预览字号 10 改 11（最小字号）。
+
+DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（标签栏和窗格区调暗 45%、去色、不接受指针，侧栏和底栏不变）和 `workNotice`（浮在工作区上方的提示卡片，`{ title, detail, countdown, note, primary, secondary, hint, link }`，`hint` 是 `[文字, 'code']` 片段）。提示卡片用 `card`、圆角 10、`pane-focus` 阴影：它和窗格同属工作区、侧栏照常可用，不是阻断式对话框，所以不用 `modal` 和遮罩；警告图标用 `destructive`，不用琥珀（琥珀只表示等你处理）。
+
+其余画板（2026-11-27 最后一批）：
+
+- DeskAddPhone 保持原来的形态：从工作台弹出的对话框，底下是 DeskShell 加 `scrim`，对话框用 `card`、圆角 12、`modal`（和 DeskPalette 一样，Foundations「对话框 = card + surface 12 + modal，背后加 scrim」），没有改成设置壳里的页面。二维码保持白底深色码点，深浅主题都不变（扫码可靠性），色值写在 `renderVals()`；「已连接」状态用 `card-dim` 底和 `done` 图标，不再用绿色淡底。
+- DeskCoreMissing、WebPair：`ground` 上居中一张卡片（`card`、圆角 12、`pane-rest`），登录按钮高 40（control lg）、圆角 6，GitHub 按钮用靛蓝填充，Google 按钮描边。Google 图标保留品牌色。
+- WebEnvironments：顶栏去掉分隔线，直接落在 `ground` 上；电脑列表放在一张分组卡片里，每台电脑一行，行间 `hair` 分隔。选一张分组卡片而不是每台一张：几台电脑是同一类对象、列对齐（状态、等你处理、打开），和设置页的分组卡片规则一致，每台一张会让离线和等待批准的行看起来和在线电脑同样重。「N 个等你处理」胶囊用 `attention-dim`。
+- 没有抽 CenterCard 组件：`<dc-import>` 没有插槽，居中卡片的内容传不进去，三张画板共有的只是卡片外框的一行样式。
 
 ### Desktop / Web
 
@@ -199,5 +208,5 @@ PaneCard 的异常态属性，默认都关：`note`（标题栏右侧次要色�
 ## 尚未覆盖
 
 - 桌面系统通知、Android 富通知、折叠屏、按键栏自定义页。
-- 对话视图（ADR-0012）：iPad 和 Android 的对话视图、窗格地图的卡片缩略图、对话视图的生成中和出错状态、工具调用展开后的样子。其他桌面画板（IPadSplit 等）的窗格还没改成卡片，实现时按「窗格卡片」决策处理。
+- 对话视图（ADR-0012）：iPad 和 Android 的对话视图、窗格地图的卡片缩略图、对话视图的生成中和出错状态、工具调用展开后的样子。Desktop / Web 画板已全部卡片化（2026-11-27）：Main 留作细线网格的对比稿，只剩 IPadSplit 等平板画板的窗格还没改成卡片，实现时按「窗格卡片」决策处理。
 - 依赖尚未实现的能力：core 的 agent 状态上报（OSC 7501）、请求有效性与处理者（过期提醒用）、内置演示环境（「先看演示」用）。
