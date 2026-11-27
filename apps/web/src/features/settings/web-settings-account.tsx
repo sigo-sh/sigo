@@ -173,8 +173,17 @@ function ComputerSection() {
   );
 }
 
-/** Web 设置壳的「账号与设备」页：账号、我的电脑入口、本机设备与批准开关。 */
-export function WebSettingsAccount({ service }: { service: URL }) {
+/**
+ * Web 设置壳的「账号与设备」页：账号、我的电脑入口、本机设备与批准开关。
+ * `hasComputer` 为 false（地址没指明电脑）时没有设备可管，设备一节提示先打开一台电脑。
+ */
+export function WebSettingsAccount({
+  service,
+  hasComputer,
+}: {
+  service: URL;
+  hasComputer: boolean;
+}) {
   return (
     <>
       <h1 className="m-0 text-title-lg font-semibold">账号与设备</h1>
@@ -183,7 +192,13 @@ export function WebSettingsAccount({ service }: { service: URL }) {
         <h2 id="web-devices-heading" className="m-0 text-body font-semibold">
           这台电脑
         </h2>
-        <ComputerSection />
+        {hasComputer ? (
+          <ComputerSection />
+        ) : (
+          <p className="m-0 text-body-sm text-text-3">
+            先在「我的电脑」打开一台电脑，再回到这里管理它的设备。
+          </p>
+        )}
       </section>
     </>
   );

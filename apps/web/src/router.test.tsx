@@ -1,7 +1,8 @@
 import type { AccountSession } from "@sigo/accounts/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { DesktopWorkbench } from "./desktop-workbench.ts";
@@ -325,5 +326,22 @@ describe("设置与设备路由的壳守卫", () => {
     expect(new URL(String(location.search.redirect), "http://web.test").pathname).toBe(
       "/settings/appearance",
     );
+  });
+
+  test("浏览器打开不带 computer 的 /devices：渲染账号与提示，不进错误边界", async () => {
+    const router = renderAt(withService("/devices"), seededClient(ADA));
+    expect(await screen.findByRole("heading", { name: "账号与设备" })).toBeVisible();
+    expect(
+      screen.getByText("先在「我的电脑」打开一台电脑，再回到这里管理它的设备。"),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe("/devices");
+  });
+
+  test("从「外观」点「账号与设备」转到 /devices，没有 computer 时同样不报错", async () => {
+    const router = renderAt(withService("/settings/appearance"), seededClient(ADA));
+    const nav = await screen.findByRole("navigation", { name: "设置" });
+    await userEvent.click(within(nav).getByRole("link", { name: "账号与设备" }));
+    expect(await screen.findByRole("heading", { name: "账号与设备" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/devices");
   });
 });

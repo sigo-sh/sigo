@@ -334,7 +334,7 @@ export function SettingsShell({
           <DesktopAppearance />
         ) : platform === "web" ? (
           service ? (
-            <WebSettingsAccount service={service} />
+            <WebSettingsAccount service={service} hasComputer={Boolean(environmentId)} />
           ) : null
         ) : (
           <>
