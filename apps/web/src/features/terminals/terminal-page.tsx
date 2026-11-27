@@ -11,6 +11,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  cn,
 } from "../../ui/index.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
@@ -55,9 +56,13 @@ function TerminalUnavailable({ environmentId, reason }: { environmentId: string;
           <Alert variant="destructive">
             <AlertDescription>{reason}</AlertDescription>
           </Alert>
+          {/* 全局 `a` 的强调色压过按钮文字色，链接按钮显式用按钮前景色、去掉下划线。 */}
           <Link
             {...workbenchLink(environmentId)}
-            className={buttonVariants({ variant: "primary" })}
+            className={cn(
+              buttonVariants({ variant: "primary" }),
+              "text-primary-foreground! no-underline",
+            )}
           >
             返回工作台
           </Link>

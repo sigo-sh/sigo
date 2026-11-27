@@ -132,11 +132,12 @@ async function expectTerminal(page: Page, name: string, address: string) {
 }
 
 /** 指向已不存在的终端或 core：错误态给「返回工作台」，不连终端流；点了回到这台电脑的工作台。 */
-async function expectUnavailable(page: Page) {
+async function expectUnavailable(page: Page, evidence?: string) {
   const unavailable = page.locator('[data-slot="terminal-unavailable"]');
   await expect(unavailable.getByRole("alert")).toContainText("终端链接已失效", { timeout: 20_000 });
   await expect(page.locator("canvas")).toHaveCount(0);
   await expect(sidebarOf(page)).toBeVisible();
+  if (evidence) await page.screenshot({ path: evidence });
   await unavailable.getByRole("link", { name: "返回工作台" }).click();
 }
 
@@ -278,16 +279,15 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
 
     // 终端地址指向已不存在的终端或 core：可返回的错误态，「返回工作台」回到这台电脑的工作台（第一个空间）。
     const service = computer.searchParams.get("service") ?? "";
-    for (const pathname of [
+    for (const [index, pathname] of [
       `${computer.pathname}/terminals/${coreId}/t99999`,
       `${computer.pathname}/terminals/core-gone/${ask}`,
-    ]) {
+    ].entries()) {
       await page.goto(new URL(`${pathname}?${new URLSearchParams({ service })}`, computer).href);
-      if (pathname.endsWith("t99999"))
-        await page.screenshot({
-          path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-terminal-route-missing.png"),
-        });
-      await expectUnavailable(page);
+      await expectUnavailable(
+        page,
+        join(process.env.SIGO_EVIDENCE_DIR ?? root, `web-terminal-route-missing-${index}.png`),
+      );
       await expectSpace(page, "alpha");
       expect(place(page.url())).toEqual({ pathname: computer.pathname, search: { service } });
     }
@@ -379,7 +379,7 @@ test("桌面：本机工作台地址是 /computers/<本机环境 id>，刷新回
     await expectTerminal(page, "route-ask", ask);
     expect(place(page.url())).toEqual(terminal);
     await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
-    await expect(page.getByRole("heading", { name: "通用" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
     await page.getByRole("link", { name: "返回工作台" }).click();
     await expectTerminal(page, "route-ask", ask);
     expect(place(page.url())).toEqual(terminal);
@@ -389,7 +389,10 @@ test("桌面：本机工作台地址是 /computers/<本机环境 id>，刷新回
 
     // 指向已不存在的终端：可返回的错误态，「返回工作台」回到本机工作台。
     await page.goto(new URL(`${local}/terminals/${coreId}/t99999`, page.url()).href);
-    await expectUnavailable(page);
+    await expectUnavailable(
+      page,
+      join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-terminal-route-missing.png"),
+    );
     await expectSpace(page, "alpha");
     expect(place(page.url()).pathname).toBe(local);
     console.log("桌面环境工作台与终端地址", { local, beta, terminal });
