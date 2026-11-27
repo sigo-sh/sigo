@@ -17,11 +17,11 @@
 
 ## 映射方案对比
 
-| 方案 | Claude | Codex | opencode | 代价 |
-| --- | --- | --- | --- | --- |
-| A. pid 推断（Sigo 本地） | `sessions/<pid>.json`，精确 | cwd + 时间推断，有误配风险 | 查 SQLite 里 cwd 匹配的最近会话 | 零上游依赖；三套私有路径 |
-| B. Sigo 自己装 hook / 插件 | SessionStart hook | SessionStart hook | 插件 | 要改用户的 agent 配置，安装和升级都要管 |
-| C. 上游：OSC 7501 或 core 带 `session` 字段 | agent 或 herdr 集成在状态记录里带 session id 和日志路径 | 同左 | 同左 | 最干净；依赖 herdr-core 上游 |
+| 方案                                        | Claude                                                  | Codex                      | opencode                        | 代价                                    |
+| ------------------------------------------- | ------------------------------------------------------- | -------------------------- | ------------------------------- | --------------------------------------- |
+| A. pid 推断（Sigo 本地）                    | `sessions/<pid>.json`，精确                             | cwd + 时间推断，有误配风险 | 查 SQLite 里 cwd 匹配的最近会话 | 零上游依赖；三套私有路径                |
+| B. Sigo 自己装 hook / 插件                  | SessionStart hook                                       | SessionStart hook          | 插件                            | 要改用户的 agent 配置，安装和升级都要管 |
+| C. 上游：OSC 7501 或 core 带 `session` 字段 | agent 或 herdr 集成在状态记录里带 session id 和日志路径 | 同左                       | 同左                            | 最干净；依赖 herdr-core 上游            |
 
 推荐：先用 A 做 Claude，它是精确的；同时向上游提 C，因为 herdr 桌面版已经有 `report_agent_session`，把它下沉到 core 是最小的改动。Codex 和 opencode 等 C 落地再做，期间卡片的 Chat 切换对它们置灰，并说明原因。不选 B，因为它要往用户的 agent 配置里写东西，而 herdr 自己的集成已经占了这个位置。
 
