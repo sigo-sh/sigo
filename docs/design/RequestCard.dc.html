@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件 · 请求卡片</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/32a562aa42fdcd3232a333036ebc7bbd">
+<link rel="stylesheet" href="/_blob/9c572844876f0e14147f4ec74a7c6960">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<section aria-label="等你回复" class="{{themeClass}}" style="{{s.box}}">
+  <div style="{{s.head}}">
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--attention)"></circle></svg>
+    <span style="{{s.waited}}">{{waited}}</span>
+    <span style="flex: 1"></span>
+    <sc-if value="{{isDesk}}" hint-placeholder-val="{{ true }}">
+      <span style="color: var(--fg2)">{{more}}</span>
+      <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg2); padding: 0 5px; border: 1px solid var(--border); border-radius: 4px">⌘J</kbd>
+    </sc-if>
+    <sc-if value="{{isIos}}" hint-placeholder-val="{{ false }}">
+      <a href="IOSInbox.dc.html" style="color: var(--fg2); text-decoration: none">{{more}}</a>
+    </sc-if>
+  </div>
+  <p style="{{s.question}}">{{question}}</p>
+  <sc-if value="{{isKeys}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+      <sc-for list="{{keys}}" as="k" hint-placeholder-count="5">
+        <button type="button" aria-label="{{k.label}}" style="{{s.key}}">{{k.glyph}}</button>
+      </sc-for>
+      <sc-if value="{{isDesk}}" hint-placeholder-val="{{ true }}">
+        <span style="font-size: 12px; color: var(--fg3); margin-left: 4px">按键直接送到终端</span>
+      </sc-if>
+      <span style="flex: 1"></span>
+      <sc-if value="{{isDesk}}" hint-placeholder-val="{{ true }}">
+        <button type="button" onClick="{{toTerminal}}" style="height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 500">在终端中处理</button>
+      </sc-if>
+      <sc-if value="{{isIos}}" hint-placeholder-val="{{ false }}">
+        <a href="IOSTerminal.dc.html" style="height: 44px; display: flex; align-items: center; padding: 0 2px; font-size: 15px; font-weight: 500; color: var(--tint); text-decoration: none">在终端处理</a>
+      </sc-if>
+    </div>
+  </sc-if>
+  <sc-if value="{{isOptions}}" hint-placeholder-val="{{ false }}">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <sc-for list="{{options}}" as="o" hint-placeholder-count="3">
+        <button type="button" style="{{s.option}}"><span style="{{s.optionKey}}">{{o.key}}</span>{{o.text}}</button>
+      </sc-for>
+    </div>
+  </sc-if>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"platform":{"editor":"enum","options":["desk","ios"],"default":"desk"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"waited":{"editor":null},"question":{"editor":null},"more":{"editor":null},"options":{"editor":null},"onTerminal":{"editor":null},"$preview":{"width":560,"height":200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const ios = (this.props.platform ?? 'desk') === 'ios';
+    const theme = this.props.theme ?? 'dark';
+    const mode = this.props.requestMode ?? 'keys';
+    const mono = "'JetBrains Mono', monospace";
+    // 桌面：圆角 container 10、控件 26；iOS：grouped 22、控件 44（hit-target）
+    const s = ios ? {
+      box: 'padding: 12px 14px 14px; border-radius: 22px; background: var(--attention-dim); box-shadow: inset 0 0 0 0.5px var(--attention-ring); display: flex; flex-direction: column; gap: 8px; color: var(--fg); font-family: -apple-system, \'SF Pro Text\', Inter, system-ui, sans-serif;',
+      head: 'display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px;',
+      waited: 'color: var(--attention); font-weight: 600;',
+      question: 'margin: 0; font-size: 17px; line-height: 22px; font-weight: 600;',
+      key: 'min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--chip); color: var(--fg); font-family: ' + mono + '; font-size: 15px; font-weight: 500;',
+      option: 'height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--chip); color: var(--fg); font: inherit; font-size: 17px; text-align: left;',
+      optionKey: 'font-family: ' + mono + '; font-size: 13px; color: var(--fg3);'
+    } : {
+      box: 'padding: 10px 12px 12px; border-radius: 10px; background: var(--attention-dim); box-shadow: 0 0 0 1px var(--attention-ring); display: flex; flex-direction: column; gap: 8px; color: var(--fg); font-family: Inter, system-ui, sans-serif;',
+      head: 'display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px;',
+      waited: 'color: var(--attention); font-weight: 500;',
+      question: 'margin: 0; font-size: 13px; line-height: 20px; font-weight: 500;',
+      key: 'min-width: 28px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--border); color: var(--fg); font-family: ' + mono + '; font-size: 12px; font-weight: 500;',
+      option: 'height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1px var(--border); color: var(--fg); font: inherit; font-size: 13px; text-align: left;',
+      optionKey: 'font-family: ' + mono + '; font-size: 11px; color: var(--fg3);'
+    };
+    const keys = [['1', '发送按键 1'], ['2', '发送按键 2'], ['3', '发送按键 3'], ['⏎', '发送回车'], ['esc', '发送 esc']].map(([glyph, label]) => ({ glyph, label }));
+    const options = this.props.options ?? [
+      { key: '1', text: '记为未验证，推进 done' },
+      { key: '2', text: '先等我在 Android 上测完' },
+      { key: '3', text: '其他回复…' }
+    ];
+    return {
+      s, keys, options,
+      isDesk: !ios, isIos: ios, isKeys: mode === 'keys', isOptions: mode === 'options',
+      themeClass: (ios ? 'si-' : 'sd-') + (theme === 'light' ? 'light' : 'dark'),
+      waited: this.props.waited ?? '等你回复 · 4 分钟',
+      question: this.props.question ?? '把它们记为「未验证项」并推进 done 吗？',
+      more: this.props.more ?? (ios ? '还有 1 个' : '还有 1 个在等你'),
+      toTerminal: this.props.onTerminal ?? (() => {})
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件 · 窗格卡片</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/32a562aa42fdcd3232a333036ebc7bbd">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<section aria-label="{{ariaLabel}}" class="{{themeClass}}" style="{{cardStyle}}">
+  <div style="{{headStyle}}">
+    <sc-if value="{{isAttention}}" hint-placeholder-val="{{ true }}">
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--attention)"></circle></svg>
+    </sc-if>
+    <sc-if value="{{isActive}}" hint-placeholder-val="{{ false }}">
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--active)" stroke-width="1.8" stroke-linecap="round"></path></svg>
+    </sc-if>
+    <sc-if value="{{isIdle}}" hint-placeholder-val="{{ false }}">
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg3)" stroke-width="1.6"></circle></svg>
+    </sc-if>
+    <button type="button" aria-pressed="{{pressed}}" onClick="{{focus}}" style="min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left">
+      <span style="font-weight: 500; color: var(--fg); white-space: nowrap">{{title}}</span>
+      <span style="color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{meta}}</span>
+    </button>
+    <span style="flex: 1"></span>
+    <div role="group" aria-label="视图" title="{{segTitle}}" style="height: 22px; display: flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--seg-bg); flex: none">
+      <button type="button" aria-pressed="{{termPressed}}" onClick="{{toTerminal}}" style="{{termStyle}}">终端</button>
+      <button type="button" aria-pressed="{{chatPressed}}" onClick="{{toChat}}" disabled="{{chatDisabled}}" style="{{chatStyle}}">对话</button>
+    </div>
+    <sc-if value="{{focused}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; align-items: center; gap: 2px; flex: none">
+        <button type="button" aria-label="向右拆分" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M8 3v10"></path></svg></button>
+        <button type="button" aria-label="向下拆分" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M2 8h12"></path></svg></button>
+        <button type="button" aria-label="放大" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5L7 9"></path></svg></button>
+        <button type="button" aria-label="关闭窗格" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button>
+      </div>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{isChat}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr)">
+      <dc-import name="ChatThread" bare="{{ true }}" theme="{{theme}}" request-mode="{{requestMode}}" on-terminal="{{toTerminal}}" hint-size="100%,100%"></dc-import>
+    </div>
+  </sc-if>
+  <sc-if value="{{isTerminal}}" hint-placeholder-val="{{ true }}">
+    <div style="flex: 1; min-height: 0; overflow: hidden; padding: 14px 16px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg)">
+      <sc-for list="{{lines}}" as="l" hint-placeholder-count="8">
+        <div style="min-height: 19px; white-space: pre-wrap"><sc-for list="{{l.segs}}" as="g" hint-placeholder-count="1"><span style="{{g.style}}">{{g.t}}</span></sc-for></div>
+      </sc-for>
+    </div>
+    <sc-if value="{{hasFooter}}" hint-placeholder-val="{{ false }}">
+      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--hair); background: var(--attention-dim); color: var(--attention); font-size: 12px; font-weight: 500">
+        <span>{{footer}}</span>
+        <span style="flex: 1"></span>
+        <span style="color: var(--fg2); font-weight: 400">还有 1 个在等你</span>
+        <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg2); padding: 0 5px; border: 1px solid var(--border); border-radius: 4px">⌘J 下一个</kbd>
+      </div>
+    </sc-if>
+  </sc-if>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const status = this.props.status ?? 'attention';
+    const focused = this.props.focused ?? true;
+    const chatAvailable = this.props.chatAvailable ?? true;
+    // view 由宿主控制；独立预览时用自己的 state
+    const view = this.props.onView ? (this.props.view ?? 'terminal') : (this.state.view ?? this.props.view ?? 'terminal');
+    const setView = (v) => { if (this.props.onView) this.props.onView(v); else this.setState({ view: v }); };
+    const isChat = chatAvailable && view === 'chat';
+    const attention = status === 'attention';
+
+    // 焦点靠表面和阴影；琥珀描边只表示等你处理（Foundations 第 5 节）
+    const shadow = (focused ? 'var(--pane-focus)' : 'var(--pane-rest)') + (attention ? ', 0 0 0 1px var(--attention-ring)' : '');
+    const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: 10px; overflow: hidden; background: ' + (focused ? 'var(--card)' : 'var(--card-dim)') + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px;';
+    const seg = (on, disabled) => 'height: 18px; padding: 0 8px; border: 0; border-radius: 4px; font: inherit; font-size: 11px; font-weight: 500; ' + (on ? 'background: var(--seg-on); box-shadow: 0 0 0 1px var(--hair); color: var(--fg);' : 'background: transparent; color: ' + (disabled ? 'var(--fg3); opacity: .6;' : 'var(--fg2);'));
+
+    const TONE = { fg: 'var(--fg)', dim: 'var(--term-dim)', accent: 'var(--accent)', done: 'var(--done)', attention: 'var(--attention)', active: 'var(--active)' };
+    const segStyle = (tone) => tone === 'cursor'
+      ? 'display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--term-fg);'
+      : (TONE[tone] ? 'color: ' + TONE[tone] + ';' : '');
+    const lines = (this.props.lines ?? [
+      [['SIGO-22 已合入集成分支 '], ['5a993123', 'accent'], ['。']],
+      [['Standards 与 Spec 两路 review 并行中。']],
+      [],
+      [['●', 'done'], [' pnpm check']],
+      [['  lint ✓   types ✓   boundaries ✓', 'dim']],
+      [],
+      [['?', 'attention'], [' 把它们记为「未验证项」并推进 done 吗？']],
+      [],
+      [['  ❯ 1  记为未验证，推进 done', 'fg']],
+      [['    2  先等我在 Android 上测完', 'dim']]
+    ]).map((l) => ({ segs: l.map((g) => ({ t: g[0], style: segStyle(g[1]) })) }));
+
+    const footer = this.props.footer ?? (attention ? '等你回复 · 4 分钟' : '');
+    return {
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      requestMode: this.props.requestMode ?? 'keys',
+      title: this.props.title ?? 'SIGO-13 收尾',
+      meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
+      ariaLabel: (this.props.title ?? 'SIGO-13 收尾') + ' 终端',
+      isAttention: attention, isActive: status === 'active', isIdle: status === 'idle',
+      focused, pressed: focused ? 'true' : 'false',
+      focus: this.props.onFocus ?? (() => {}),
+      cardStyle,
+      headStyle: 'height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--hair);',
+      segTitle: chatAvailable ? '' : '普通终端没有对话记录',
+      termPressed: isChat ? 'false' : 'true', chatPressed: isChat ? 'true' : 'false',
+      termStyle: seg(!isChat, false), chatStyle: seg(isChat, !chatAvailable),
+      chatDisabled: !chatAvailable,
+      toTerminal: () => setView('terminal'),
+      toChat: () => { if (chatAvailable) setView('chat'); },
+      isChat, isTerminal: !isChat,
+      lines, footer, hasFooter: !!footer,
+      iconBtn: 'width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--fg3);'
+    };
+  }
+}
+</script>
+</body>
+</html>

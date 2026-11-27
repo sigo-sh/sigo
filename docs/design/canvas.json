@@ -242,6 +242,63 @@
       "title": "Desktop · 工作台 · 卡片（浅色）",
       "expand": "fill",
       "is_interactive": true
+    },
+    "MainChat.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 工作台 · 对话视图",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "IOSChat.dc.html": {
+      "x": 4700,
+      "y": 1260,
+      "w": 390,
+      "h": 844,
+      "title": "iOS · 对话视图",
+      "is_interactive": true
+    },
+    "Foundations.dc.html": {
+      "x": 0,
+      "y": -3600,
+      "w": 1440,
+      "h": 3000,
+      "title": "基础规范",
+      "expand": "fill"
+    },
+    "DeskShell.dc.html": {
+      "x": 1520,
+      "y": -3600,
+      "w": 1440,
+      "h": 900,
+      "title": "组件 · DeskShell 桌面外壳",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "PaneCard.dc.html": {
+      "x": 3040,
+      "y": -3600,
+      "w": 720,
+      "h": 240,
+      "title": "组件 · PaneCard 窗格卡片",
+      "is_interactive": true
+    },
+    "ChatThread.dc.html": {
+      "x": 3840,
+      "y": -3600,
+      "w": 640,
+      "h": 620,
+      "title": "组件 · ChatThread 桌面对话",
+      "is_interactive": true
+    },
+    "RequestCard.dc.html": {
+      "x": 4560,
+      "y": -3600,
+      "w": 560,
+      "h": 200,
+      "title": "组件 · RequestCard 请求卡片"
     }
   },
   "createdOnFiles": {
@@ -258,13 +315,23 @@
     "rowIOSStates",
     "rowDeskMore",
     "rowTablet",
-    "rowCards"
+    "rowCards",
+    "rowFoundations",
+    "rowComponents"
   ],
   "notes": {
+    "rowFoundations": {
+      "kind": "title1",
+      "maxW": 1440,
+      "text": "基础规范",
+      "w": 240,
+      "x": 0,
+      "y": -3900
+    },
     "rowCards": {
       "kind": "title1",
-      "maxW": 2960,
-      "text": "窗格卡片化 · 对比",
+      "maxW": 4480,
+      "text": "窗格卡片化 · 对比与对话视图",
       "w": 240,
       "x": 3040,
       "y": -300
@@ -287,7 +354,7 @@
     },
     "rowIOS": {
       "kind": "title1",
-      "maxW": 4620,
+      "maxW": 5090,
       "text": "iOS 27",
       "w": 240,
       "x": 0,
@@ -308,9 +375,18 @@
       "w": 240,
       "x": 0,
       "y": 6691
+    },
+    "rowComponents": {
+      "kind": "title1",
+      "maxW": 3600,
+      "text": "共享组件",
+      "w": 240,
+      "x": 1520,
+      "y": -3900
     }
   },
   "order": [
+    "Foundations.dc.html",
     "Main.dc.html",
     "WebPair.dc.html",
     "IOSInbox.dc.html",
@@ -342,7 +418,13 @@
     "IPadSplit.dc.html",
     "AndroidInbox.dc.html",
     "MainCards.dc.html",
-    "MainCardsLight.dc.html"
+    "MainCardsLight.dc.html",
+    "MainChat.dc.html",
+    "IOSChat.dc.html",
+    "DeskShell.dc.html",
+    "PaneCard.dc.html",
+    "ChatThread.dc.html",
+    "RequestCard.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"
