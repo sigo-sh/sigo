@@ -12,7 +12,7 @@ export function usePushPreferenceSync(service: URL, inboxes: readonly ComputerIn
   const connected = inboxes
     .filter((inbox) => inbox.connected)
     .map((inbox) => inbox.computer.id)
-    .toSorted()
+    .sort()
     .join("\n");
   useEffect(() => {
     if (connected === "") return;
