@@ -230,6 +230,7 @@ function App({ search }: { search: WorkbenchSearch }) {
           value={{
             directory: result.directory,
             recoveries,
+            refreshTerminals: environment.refetch,
             onConnectionEnd: environment.refetch,
             onViewers: setPageViewers,
           }}
