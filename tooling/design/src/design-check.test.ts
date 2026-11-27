@@ -44,6 +44,7 @@ function validManifest(): Manifest {
         state: { mode: "a" },
         platform: "desktop",
         target: { component: "apps/web/src/thing.tsx#Thing" },
+        fixture: "gallery:thing",
         status: "implemented",
         deviations: [],
       },
@@ -52,6 +53,7 @@ function validManifest(): Manifest {
         state: { mode: "b", open: "true|false" },
         platform: "web",
         target: { component: "apps/web/src/thing.tsx#OtherThing" },
+        fixture: "e2e:tooling/tests/thing.spec.ts#Thing 用例",
         status: "partial",
         deviations: [{ what: "没有动画", why: "等动效 token", ticket: "SIGO-7" }],
       },
@@ -127,6 +129,14 @@ function repo(edit: (manifest: Manifest) => void = () => {}) {
     "apps/web/src/thing.tsx",
     "export function Thing() {}\nfunction OtherThing() {}\nexport { OtherThing };\n",
   );
+  write(root, "apps/web/src/gallery/catalog.ts", 'export const ENTRIES = [{ id: "thing" }];\n');
+  write(root, "tooling/tests/thing.spec.ts", 'test("Thing 用例", async () => {});\n');
+  write(
+    root,
+    "apps/mobile/src/dev/gallery/entries/chat.tsx",
+    'export const chat = [{ component: "RequestCard" }];\n',
+  );
+  write(root, ".agents/skills/mobile/SKILL.md", "# mobile\n");
   const manifest = validManifest();
   edit(manifest);
   write(root, "docs/design/manifest.json", JSON.stringify(manifest, null, 2));
@@ -233,6 +243,69 @@ describe("design:check", () => {
     write(root, "apps/web/src/routes.ts", 'export const appearance = "/settings/appearance";\n');
     expect(messages(root)).toEqual([
       "entries[0]（DeskThing · desktop）：状态为 implemented，target 要写 component 或 route",
+    ]);
+  });
+
+  const fixtureMessages = (root: string) =>
+    checkDesign(root)
+      .filter((problem) => problem.check === "fixtures")
+      .map((problem) => problem.message);
+
+  test("fixture 四种前缀都指向真实落点时通过", () => {
+    const root = repo((manifest) => {
+      manifest.entries[0]!.fixture = "mobile-gallery:RequestCard";
+      manifest.entries[1]!.fixture = "manual:mobile";
+    });
+    expect(fixtureMessages(root)).toEqual([]);
+  });
+
+  test("implemented / partial 缺 fixture、not-started 写了 fixture 时失败", () => {
+    const root = repo();
+    const manifest = JSON.parse(readFileSync(join(root, "docs/design/manifest.json"), "utf8"));
+    delete manifest.entries[0].fixture;
+    manifest.entries[2].fixture = "gallery:thing";
+    write(root, "docs/design/manifest.json", JSON.stringify(manifest));
+    expect(fixtureMessages(root)).toEqual([
+      "entries[0]（DeskThing · desktop）：状态为 implemented，fixture 要指向实现截图来源（gallery: / mobile-gallery: / e2e: / manual:）",
+      "entries[2]（IOSPlain · ios）：状态为 not-started，不能写 fixture（gallery:thing）；实现后再指过去",
+    ]);
+  });
+
+  test("fixture 格式不对或落点不存在时指出是哪条记录", () => {
+    const root = repo();
+    const path = join(root, "docs/design/manifest.json");
+    const setFixture = (value: string) => {
+      const manifest = JSON.parse(readFileSync(path, "utf8"));
+      manifest.entries[0].fixture = value;
+      write(root, "docs/design/manifest.json", JSON.stringify(manifest));
+      return fixtureMessages(root);
+    };
+    expect(setFixture("gallery")).toEqual([
+      "entries[0]（DeskThing · desktop）：fixture 要写成 <gallery|mobile-gallery|e2e|manual>:<取值>（收到 gallery）",
+    ]);
+    expect(setFixture("storefront:thing")).toEqual([
+      "entries[0]（DeskThing · desktop）：未知 fixture 前缀 storefront（可用：gallery、mobile-gallery、e2e、manual）（收到 storefront:thing）",
+    ]);
+    expect(setFixture("gallery:ghost")).toEqual([
+      expect.stringMatching(
+        /^entries\[0\]（DeskThing · desktop）：Web Gallery 没有 id 为 ghost 的页（apps\/web\/src\/gallery\/catalog\.ts；可用：thing）$/,
+      ),
+    ]);
+    expect(setFixture("mobile-gallery:Nope")).toEqual([
+      expect.stringMatching(
+        /^entries\[0\]（DeskThing · desktop）：mobile Gallery 没有组件 Nope（apps\/mobile\/src\/dev\/gallery\/entries/,
+      ),
+    ]);
+    expect(setFixture("e2e:tooling/tests/ghost.spec.ts#Thing 用例")).toEqual([
+      "entries[0]（DeskThing · desktop）：Playwright 用例文件 tooling/tests/ghost.spec.ts 不存在",
+    ]);
+    expect(setFixture("e2e:tooling/tests/thing.spec.ts#不存在的用例")).toEqual([
+      "entries[0]（DeskThing · desktop）：tooling/tests/thing.spec.ts 里找不到用例标题「不存在的用例」",
+    ]);
+    expect(setFixture("manual:ghost")).toEqual([
+      expect.stringMatching(
+        /^entries\[0\]（DeskThing · desktop）：skill ghost 不存在（\.agents\/skills/,
+      ),
     ]);
   });
 

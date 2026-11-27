@@ -30,7 +30,9 @@ description: 出新画板或改 `docs/design/*.dc.html` 画板时使用：画板
 
 ## 3. 更新 manifest 并导出
 
-1. manifest 给画板每组状态 × 每个平台一条记录：`state` 写 data-props 取值（多个取值写 `a|b`），`target` 写路由或 `path#Export`，`status` 写 `implemented` / `partial` / `not-started`，和代码不一致的写进 `deviations`，每条带 `ticket: "SIGO-<n>"`。偏差只记这里，票和规格引用条目。
+1. manifest 给画板每组状态 × 每个平台一条记录：`state` 写 data-props 取值（多个取值写 `a|b`），`target` 写路由或 `path#Export`，`fixture` 写实现截图来源（见下），`status` 写 `implemented` / `partial` / `not-started`，和代码不一致的写进 `deviations`，每条带 `ticket: "SIGO-<n>"`。偏差只记这里，票和规格引用条目。
+   - `fixture` 是单个字符串，按前缀区分落点：`gallery:<GalleryId>`（Web Gallery 页，id 取自 `apps/web/src/gallery/catalog.ts`）、`mobile-gallery:<组件名>`（mobile Gallery 已登记的组件）、`e2e:<仓库相对 spec 路径>#<用例标题>`（标题必须原样出现在文件里）、`manual:<skill>`（只能真机 / 模拟器实测的，skill 名在 `.agents/skills/` 下）。
+   - `implemented` / `partial` 必须写 `fixture`；`not-started` 不能写。一组状态取值（`a|b`）用一个 fixture 覆盖全部展开状态，Gallery 页里具体截哪一块由 `tooling/design/src/fixture-plan.ts` 的选择器决定，不在 manifest 里编码。
 2. `pnpm design:generate`：重写 `export/<Board>.spec.md` 和 README 的画板索引、偏差两节。
 3. `pnpm design:check`：要求 0 个 error。PNG 缺失或过期此时是 warning（pending），下一步补。
 

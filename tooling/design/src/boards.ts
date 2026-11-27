@@ -21,6 +21,8 @@ export type Board = {
   axes: BoardAxis[];
   /** `theme` 属性的取值（如 dark / light）；画板没有 theme 属性时为空，只有一种外观。 */
   themes: string[];
+  /** 画布里的画板尺寸（`canvas.json` 的 w × h）；对照实现截图时按它截。 */
+  size: { width: number; height: number } | undefined;
 };
 
 /** 设计稿索引里的分组顺序；分组由 canvas.json 标题前缀决定。 */
@@ -59,7 +61,14 @@ const propSchema = z.union([
 ]);
 const dataPropsSchema = z.record(z.string(), z.unknown());
 const canvasSchema = z.object({
-  boards: z.record(z.string(), z.object({ title: z.string() })),
+  boards: z.record(
+    z.string(),
+    z.object({
+      title: z.string(),
+      w: z.number().positive().optional(),
+      h: z.number().positive().optional(),
+    }),
+  ),
 });
 
 const ENTITIES: Record<string, string> = {
@@ -109,7 +118,8 @@ export function groupOf(title: string): BoardGroup | undefined {
 export function readBoards(root: string): { boards: Board[]; problems: string[] } {
   const dir = join(root, DESIGN_DIR);
   const problems: string[] = [];
-  let titles: Record<string, { title: string }> = {};
+  let titles: Record<string, { title: string; w?: number | undefined; h?: number | undefined }> =
+    {};
   const canvas = readJsonFile(root, `${DESIGN_DIR}/canvas.json`, canvasSchema);
   if (canvas.status === "ok") titles = canvas.data.boards;
   else if (canvas.status === "missing") problems.push(`缺少 ${DESIGN_DIR}/canvas.json`);
@@ -139,7 +149,17 @@ export function readBoards(root: string): { boards: Board[]; problems: string[] 
         `${file} 的标题「${title}」前缀不在已知分组里（${GROUP_BY_PREFIX.map(([prefix]) => prefix).join("、")}）`,
       );
     }
-    return { name, file, title: title ?? name, group, axes, themes };
+    const w = titles[file]?.w;
+    const h = titles[file]?.h;
+    return {
+      name,
+      file,
+      title: title ?? name,
+      group,
+      axes,
+      themes,
+      size: w !== undefined && h !== undefined ? { width: w, height: h } : undefined,
+    };
   });
   return { boards, problems };
 }

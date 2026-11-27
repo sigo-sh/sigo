@@ -7,6 +7,7 @@ import { canvasStylesheetsCurrent, canvasStylesheetsRecorded } from "./canvas-st
 import { componentSpecs } from "./component-specs.ts";
 import { hasExport } from "./exports.ts";
 import { listAppFiles } from "./files.ts";
+import { parseFixture, readFixtureSources, validateFixture } from "./fixtures.ts";
 import {
   GENERATED_SECTIONS,
   README_PATH,
@@ -173,6 +174,46 @@ const targetsExist: DesignCheck = {
   },
 };
 
+/**
+ * implemented / partial 必须指向真实实现截图来源（Gallery 页、Playwright 用例或需要实测的 skill），
+ * not-started 不能写，防止指向还不存在的实现。
+ */
+const fixturesExist: DesignCheck = {
+  name: "fixtures",
+  run: ({ root, manifest }) => {
+    if (!manifest) return [];
+    const problems: string[] = [];
+    let sources: ReturnType<typeof readFixtureSources> | undefined;
+    manifest.entries.forEach((entry, index) => {
+      const at = `entries[${index}]（${entry.board} · ${entry.platform}）`;
+      if (entry.status === "not-started") {
+        if (entry.fixture !== undefined) {
+          problems.push(
+            `${at}：状态为 not-started，不能写 fixture（${entry.fixture}）；实现后再指过去`,
+          );
+        }
+        return;
+      }
+      if (entry.fixture === undefined) {
+        problems.push(
+          `${at}：状态为 ${entry.status}，fixture 要指向实现截图来源（gallery: / mobile-gallery: / e2e: / manual:）`,
+        );
+        return;
+      }
+      const parsed = parseFixture(entry.fixture);
+      if (!parsed.ok) {
+        problems.push(`${at}：${parsed.problem}（收到 ${entry.fixture}）`);
+        return;
+      }
+      sources ??= readFixtureSources(root);
+      for (const problem of validateFixture(root, parsed.target, sources)) {
+        problems.push(`${at}：${problem}`);
+      }
+    });
+    return problems;
+  },
+};
+
 /** 去掉表格对齐空白后比较，对齐交给 oxfmt；内容任何改动都会被发现。 */
 function normalize(markdown: string): string {
   return markdown
@@ -296,6 +337,7 @@ export const DESIGN_CHECKS: DesignCheck[] = [
   manifestSchema,
   boardCoverage,
   targetsExist,
+  fixturesExist,
   readmeInSync,
   specsInSync,
   noLiteralColors,

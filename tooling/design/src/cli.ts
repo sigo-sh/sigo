@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -5,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { readBoardSource } from "./board-source.ts";
 import { readBoards } from "./boards.ts";
 import { DESIGN_CHECKS, checkDesign } from "./check.ts";
+import { compareOutput, planFixtures } from "./fixture-plan.ts";
 import { generateDesign } from "./generate.ts";
 import {
   LITERAL_BASELINE_PATH,
@@ -65,6 +68,109 @@ if (command === "generate") {
       console.log(`${shotsRecordPath(board.name)}：登记 ${recorded}/${expected} 张`);
     }
   }
+} else if (command === "fixtures") {
+  const dryRun = args.includes("--dry-run");
+  const positional: string[] = [];
+  const options = new Map<string, string>();
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    if (arg === "--dry-run") continue;
+    if (arg.startsWith("--")) {
+      const name = arg.slice(2);
+      if (!["out", "gallery-origin"].includes(name))
+        fail(
+          `未知参数 ${arg}。用法：fixtures [画板…] [--out 目录] [--gallery-origin URL] [--dry-run]`,
+        );
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("--")) fail(`${arg} 缺少取值`);
+      options.set(name, value);
+      index += 1;
+    } else {
+      positional.push(arg);
+    }
+  }
+  const read = readManifest(root);
+  if (!read.ok) fail(read.problems.join("\n"));
+  const { boards } = readBoards(root);
+  const unknown = positional.filter((name) => !boards.some((board) => board.name === name));
+  if (unknown.length > 0) fail(`没有这些画板：${unknown.join("、")}`);
+  const galleryOrigin = options.get("gallery-origin");
+  const rows = planFixtures(boards, read.manifest.entries, {
+    boardNames: positional,
+    ...(galleryOrigin === undefined ? {} : { galleryOrigin }),
+  });
+  const outDir = options.get("out") ?? ".scratch/design-review";
+  const absoluteOut = join(root, outDir);
+  mkdirSync(absoluteOut, { recursive: true });
+  const sideBySide = join(root, ".agents/skills/design-review/side-by-side.mjs");
+  const lines = [
+    "# 设计对照清单",
+    "",
+    `由 manifest 的 fixture 生成：${rows.filter((row) => row.kind === "auto").length} 行可自动对照，${rows.filter((row) => row.kind === "manual").length} 行需手动取图。`,
+    "",
+  ];
+  const auto: string[] = [];
+  const manual: string[] = [];
+  let failed = 0;
+  for (const row of rows) {
+    const label = `${row.board} · ${
+      Object.entries(row.state)
+        .map(([axis, value]) => `${axis}=${value}`)
+        .join("，") || "默认"
+    } · ${row.theme} · ${row.platform}`;
+    if (row.kind === "auto") {
+      const board = boards.find((candidate) => candidate.name === row.board);
+      const output = compareOutput(absoluteOut, row);
+      const relativeOutput = output.slice(root.length + 1);
+      if (dryRun) {
+        auto.push(`- [ ] ${label}：待自动对照（${row.url} → ${relativeOutput}）`);
+        continue;
+      }
+      const command = [
+        sideBySide,
+        "--impl",
+        row.url!,
+        "--board",
+        join(root, row.boardShot),
+        "--out",
+        output,
+        "--selector",
+        row.selector!,
+        "--theme",
+        row.theme === "fixed" ? "dark" : row.theme,
+        "--title",
+        label,
+        ...(board?.size === undefined
+          ? []
+          : ["--size", `${board.size.width}x${board.size.height}`]),
+      ];
+      try {
+        execFileSync(process.execPath, command, { cwd: root, stdio: "inherit" });
+        auto.push(`- [x] ${label}：${relativeOutput}`);
+      } catch (error) {
+        failed += 1;
+        auto.push(
+          `- [ ] ${label}：对照失败（${error instanceof Error ? error.message : String(error)}）`,
+        );
+      }
+    } else {
+      manual.push(
+        `- [ ] ${label}：${row.note}${row.command === undefined ? "" : `；\`${row.command}\``}`,
+      );
+    }
+  }
+  lines.push(
+    "## 自动对照",
+    auto.length > 0 ? auto.join("\n") : "没有可自动对照的行。",
+    "",
+    "## 需手动取图",
+    manual.length > 0 ? manual.join("\n") : "没有。",
+    "",
+  );
+  const planPath = join(absoluteOut, "plan.md");
+  writeFileSync(planPath, `${lines.join("\n")}\n`);
+  console.log(`对照清单：${planPath.slice(root.length + 1)}`);
+  if (failed > 0) fail(`${failed} 行自动对照失败，见 ${planPath}`);
 } else if (command === "baseline") {
   const { boards } = readBoards(root);
   const current = Object.fromEntries(
@@ -80,7 +186,7 @@ if (command === "generate") {
   console.log(`已收紧 ${LITERAL_BASELINE_PATH}：剩 ${total} 处存量字面色值。`);
 } else {
   console.error(
-    "用法：node tooling/design/src/cli.ts check [--verbose|--strict]|generate|shots [画板…]|baseline",
+    "用法：node tooling/design/src/cli.ts check [--verbose|--strict]|generate|shots [画板…]|baseline|fixtures [画板…] [--out 目录] [--gallery-origin URL] [--dry-run]",
   );
   process.exit(2);
 }

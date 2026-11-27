@@ -8,6 +8,7 @@
       "target": {
         "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
       },
+      "fixture": "e2e:tooling/tests/terminal-appearance.spec.ts#四档配色：终端底和前景等于 token 调色板",
       "status": "partial",
       "deviations": []
     },
@@ -18,6 +19,7 @@
       "target": {
         "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
       },
+      "fixture": "e2e:tooling/tests/terminal-appearance.spec.ts#四档配色：终端底和前景等于 token 调色板",
       "status": "partial",
       "deviations": []
     },
@@ -28,6 +30,7 @@
       "target": {
         "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -38,6 +41,7 @@
       "target": {
         "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -50,6 +54,7 @@
       "target": {
         "component": "apps/web/src/ui/chat-thread.tsx#ChatThread"
       },
+      "fixture": "gallery:chat-thread",
       "status": "implemented",
       "deviations": []
     },
@@ -62,6 +67,7 @@
       "target": {
         "component": "apps/web/src/ui/chat-thread.tsx#ChatThread"
       },
+      "fixture": "gallery:chat-thread",
       "status": "implemented",
       "deviations": []
     },
@@ -77,6 +83,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/desk-shell.tsx#DeskShell"
       },
+      "fixture": "e2e:tooling/tests/desktop.spec.ts#桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop",
       "status": "partial",
       "deviations": [
         {
@@ -109,6 +116,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/desk-shell.tsx#DeskShell"
       },
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "partial",
       "deviations": [
         {
@@ -163,6 +171,7 @@
       "target": {
         "component": "apps/web/src/ui/pane-card.tsx#PaneCard"
       },
+      "fixture": "gallery:pane-card",
       "status": "partial",
       "deviations": [
         {
@@ -193,6 +202,7 @@
       "target": {
         "component": "apps/web/src/ui/pane-card.tsx#PaneCard"
       },
+      "fixture": "gallery:pane-card-chat",
       "status": "implemented",
       "deviations": []
     },
@@ -208,6 +218,7 @@
       "target": {
         "component": "apps/web/src/ui/pane-card.tsx#PaneCard"
       },
+      "fixture": "gallery:pane-card",
       "status": "partial",
       "deviations": [
         {
@@ -238,6 +249,7 @@
       "target": {
         "component": "apps/web/src/ui/pane-card.tsx#PaneCard"
       },
+      "fixture": "gallery:pane-card-chat",
       "status": "implemented",
       "deviations": []
     },
@@ -295,6 +307,7 @@
       "target": {
         "component": "apps/web/src/ui/request-card.tsx#RequestCard"
       },
+      "fixture": "gallery:request-card",
       "status": "implemented",
       "deviations": []
     },
@@ -308,6 +321,7 @@
       "target": {
         "component": "apps/mobile/src/ui/patterns/request-card/RequestCard.tsx#RequestCard"
       },
+      "fixture": "mobile-gallery:RequestCard",
       "status": "implemented",
       "deviations": []
     },
@@ -321,6 +335,7 @@
       "target": {
         "component": "apps/web/src/features/settings/settings-shell.tsx#DeskSettingsNav"
       },
+      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -345,6 +360,7 @@
       "target": {
         "component": "apps/web/src/features/settings/settings-shell.tsx#DeskSettingsNav"
       },
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "implemented",
       "deviations": [
         {
@@ -370,6 +386,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
+      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#桌面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致 @desktop",
       "status": "partial",
       "deviations": []
     },
@@ -384,6 +401,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
+      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#Web：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
       "status": "partial",
       "deviations": []
     },
@@ -414,6 +432,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
+      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
       "status": "partial",
       "deviations": []
     },
@@ -424,6 +443,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "partial",
       "deviations": []
     },
@@ -512,6 +532,7 @@
       "target": {
         "component": "apps/web/src/features/account/sign-in-page.tsx#LoginPage"
       },
+      "fixture": "e2e:tooling/tests/accounts.spec.ts#Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持登录，退出后会话失效",
       "status": "implemented",
       "deviations": []
     },
@@ -522,6 +543,7 @@
       "target": {
         "component": "apps/web/src/features/computers/my-computers-page.tsx#MyComputersPage"
       },
+      "fixture": "e2e:tooling/tests/accounts.spec.ts#Web 用 GitHub 登录后看到空的「我的电脑」，刷新仍保持登录，退出后会话失效",
       "status": "implemented",
       "deviations": []
     },
@@ -532,6 +554,7 @@
       "target": {
         "component": "apps/web/src/features/desktop/desktop-welcome.tsx#DesktopWelcome"
       },
+      "fixture": "e2e:tooling/tests/desktop-core-lost.spec.ts#桌面首次启动显示引导，走完后再启动直接进工作台 @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -560,6 +583,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-add-phone.tsx#AddPhoneDialog"
       },
+      "fixture": "e2e:tooling/tests/desktop-add-phone.spec.ts#桌面「添加手机」：扫码一步登录并信任（开着需批准也免核对码），对话框显示已连接，同一张码不能再用 @desktop",
       "status": "implemented",
       "deviations": []
     },
@@ -573,6 +597,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
+      "fixture": "e2e:tooling/tests/desktop-devices.spec.ts#桌面「账号与设备」：账号与我的电脑、新设备已连接、批准与核对码、撤销、开关只写本地、退出登录 @desktop",
       "status": "implemented",
       "deviations": []
     },
@@ -586,6 +611,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
+      "fixture": "e2e:tooling/tests/desktop-devices.spec.ts#桌面「账号与设备」：账号与我的电脑、新设备已连接、批准与核对码、撤销、开关只写本地、退出登录 @desktop",
       "status": "implemented",
       "deviations": []
     },
@@ -599,6 +625,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
+      "fixture": "e2e:tooling/tests/new-device.spec.ts#「是我」收起提示；设备列表显示名称、类型、添加方式和最近活跃",
       "status": "implemented",
       "deviations": []
     },
@@ -612,6 +639,7 @@
       "target": {
         "component": "apps/web/src/features/devices/desktop-devices.tsx#DesktopDevices"
       },
+      "fixture": "e2e:tooling/tests/new-device.spec.ts#「是我」收起提示；设备列表显示名称、类型、添加方式和最近活跃",
       "status": "implemented",
       "deviations": []
     },
@@ -622,6 +650,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @desktop",
       "status": "implemented",
       "deviations": []
     },
@@ -632,6 +661,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#Web：⌘K 命令面板搜终端、Space 并执行动作",
       "status": "implemented",
       "deviations": []
     },
@@ -642,6 +672,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#桌面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行 @desktop",
       "status": "implemented",
       "deviations": []
     },
@@ -652,6 +683,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#Web：同一个弹窗经中继新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行",
       "status": "implemented",
       "deviations": []
     },
@@ -664,6 +696,7 @@
       "target": {
         "component": "apps/web/src/features/settings/desktop-appearance.tsx#DesktopAppearance"
       },
+      "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -712,6 +745,7 @@
       "target": {
         "component": "apps/web/src/features/settings/desktop-appearance.tsx#DesktopAppearance"
       },
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "implemented",
       "deviations": [
         {
@@ -760,6 +794,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/pane-chrome.tsx#PaneExitBar"
       },
+      "fixture": "e2e:tooling/tests/pane-states.spec.ts#桌面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程 @desktop",
       "status": "partial",
       "deviations": [
         {
@@ -793,6 +828,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/pane-chrome.tsx#PaneLostBar"
       },
+      "fixture": "e2e:tooling/tests/pane-states.spec.ts#Web：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程",
       "status": "partial",
       "deviations": [
         {
@@ -829,6 +865,7 @@
       "target": {
         "component": "apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput"
       },
+      "fixture": "manual:mobile",
       "status": "partial",
       "deviations": [
         {
@@ -845,6 +882,7 @@
       "target": {
         "component": "apps/web/src/features/desktop/desktop-core-lost.tsx#DesktopCoreLost"
       },
+      "fixture": "e2e:tooling/tests/desktop-core-lost.spec.ts#桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计时重连，恢复后横幅消失 @desktop",
       "status": "implemented",
       "deviations": [
         {
@@ -888,6 +926,7 @@
       "target": {
         "component": "apps/mobile/src/inbox/quick-reply.tsx#QuickReply"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -898,6 +937,7 @@
       "target": {
         "component": "apps/mobile/src/live-activity.ts#useLiveActivitySync"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -910,6 +950,7 @@
       "target": {
         "component": "apps/mobile/src/terminal-observer.tsx#TerminalObserver"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -922,6 +963,7 @@
       "target": {
         "component": "apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx#ChatThread"
       },
+      "fixture": "mobile-gallery:ChatThread",
       "status": "partial",
       "deviations": [
         {
@@ -980,6 +1022,7 @@
       "target": {
         "component": "apps/mobile/src/account/computer-screen.tsx#ComputerScreen"
       },
+      "fixture": "manual:mobile",
       "status": "partial",
       "deviations": []
     },
@@ -998,6 +1041,7 @@
       "target": {
         "component": "apps/mobile/src/split/sidebar-search-results.tsx#SidebarSearchResults"
       },
+      "fixture": "manual:mobile",
       "status": "partial",
       "deviations": []
     },
@@ -1008,6 +1052,7 @@
       "target": {
         "component": "apps/mobile/src/settings/settings-screen.tsx#SettingsScreen"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": [
         {
@@ -1049,6 +1094,7 @@
       "target": {
         "component": "apps/mobile/src/settings/settings-screen.tsx#SettingsScreen"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": [
         {
@@ -1090,6 +1136,7 @@
       "target": {
         "component": "apps/mobile/src/account/pair-screen.tsx#PairScreen"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1100,6 +1147,7 @@
       "target": {
         "component": "apps/mobile/src/account/account-screens.tsx#WelcomeScreen"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1110,6 +1158,7 @@
       "target": {
         "component": "apps/mobile/src/account/account-screens.tsx#ComputersScreen"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1120,6 +1169,7 @@
       "target": {
         "component": "apps/mobile/src/account/approval-views.tsx#WaitingForApproval"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1130,6 +1180,7 @@
       "target": {
         "component": "apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1140,6 +1191,7 @@
       "target": {
         "component": "apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1150,6 +1202,7 @@
       "target": {
         "component": "apps/mobile/src/inbox/stale-request.tsx#StaleRequestPanel"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1160,6 +1213,7 @@
       "target": {
         "component": "apps/mobile/src/inbox/computer-unreachable.tsx#ComputerUnreachable"
       },
+      "fixture": "manual:mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1170,6 +1224,7 @@
       "target": {
         "component": "apps/mobile/src/split/split-shell.tsx#SplitShell"
       },
+      "fixture": "manual:mobile",
       "status": "partial",
       "deviations": [
         {

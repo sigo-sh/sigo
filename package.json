@@ -14,6 +14,7 @@
     "design:generate": "node tooling/design/src/cli.ts generate",
     "design:check": "node tooling/design/src/cli.ts check",
     "design:shots": "node tooling/design/src/cli.ts shots",
+    "design:fixtures": "node tooling/design/src/cli.ts fixtures",
     "design:baseline": "node tooling/design/src/cli.ts baseline",
     "test": "pnpm tokens:check && pnpm design:check && pnpm build && pnpm db:check && pnpm --filter @sigo/mobile bundle:check && vitest run && playwright test --config tooling/tests/playwright.config.ts",
     "gallery:linux": "node tooling/tests/gallery-linux.mjs",

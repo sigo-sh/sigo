@@ -9,7 +9,13 @@ description: 交付界面改动前使用：改了 web / mobile 界面、组件�
 
 ## 1. 圈定对照范围
 
-从这次改动出发，在 `docs/design/manifest.json` 里找出受影响的条目：`target` 指向改过的路由或组件，或改过的 token 被那张画板引用（`export/<Board>.spec.md` 的 Token 节）。每条记录展开成 状态 × 主题，就是一行待对照项：
+从这次改动出发，在 `docs/design/manifest.json` 里找出受影响的条目：`target` 指向改过的路由或组件，或改过的 token 被那张画板引用（`export/<Board>.spec.md` 的 Token 节）。每条记录按 `fixture` 展开成 状态 × 主题，就是一行待对照项：
+
+```sh
+pnpm design:fixtures <画板…> --out .scratch/design-review
+```
+
+清单写到 `--out` 下的 `plan.md`：`gallery:` 行带 Gallery 地址和状态选择器，给了 `--gallery-origin` 时自动截图并出并排图；`mobile-gallery:`、`e2e:`、`manual:` 行列进「需手动取图」，附命令或 skill。`fixture` 的格式和必填规则见 `design-board` 第 3 步；清单缺行说明 manifest 少了记录或 fixture，先补齐再对照。
 
 | 画板 | 状态 | 主题 | 平台 | 画板 PNG | 实现截图来源 |
 | ---- | ---- | ---- | ---- | -------- | ------------ |
@@ -39,6 +45,8 @@ pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/te
 - 需要账号、真实 core 或真机的画面：按 `web` / `desktop` / `mobile` skill 起环境、把界面摆到对应状态，存 PNG 到证据目录。
 
 ## 4. 并排对照图
+
+`pnpm design:fixtures` 已经为每条 `gallery:` 行跑过下面的脚本；需要单独补对照时手工调用：
 
 ```sh
 node .agents/skills/design-review/side-by-side.mjs \
