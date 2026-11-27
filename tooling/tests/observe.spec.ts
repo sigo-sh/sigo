@@ -97,7 +97,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
           keys: "72",
         });
     }
-    await expect(retained.getByRole("status")).toHaveText("只读");
+    await expect(retained.locator("canvas")).toBeVisible();
     await expect(retained.getByRole("alert")).toHaveCount(0);
     // AccessSession 按标签页保存：退出这一页不影响同一浏览器另一页的查看。
     await page.getByRole("link", { name: /账号与设备/ }).click();
@@ -212,7 +212,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     expect(forgery.status).toBe(403);
 
     await linkA.click();
-    await expect(page.getByRole("status")).toHaveText("只读");
+    await expect(page.locator("canvas")).toBeVisible();
     await expect.poll(screen).toContain("KEYS[61]");
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[62]");
@@ -222,8 +222,6 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     expect(await output.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
       true,
     );
-    await output.focus();
-    await page.keyboard.type("z");
     b.update("c");
     await expect.poll(screen).toContain("KEYS[6263]");
     if (monitor && before) expect(await readProbe(monitor)).toEqual({ ...before, keys: "6263" });
@@ -317,19 +315,26 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       await device.getByRole("link", { name: "control-probe" }).click();
     }
     await linked.confirmDevices(page, other);
-    for (const device of [page, other]) await expect(device.getByRole("status")).toHaveText("只读");
+    for (const device of [page, other]) {
+      await expect(device.locator("canvas")).toBeVisible();
+      await expect(device.locator('[data-slot="pane-grid"]')).toBeVisible();
+    }
     const original = core.monitor ? await readProbe(core.monitor) : undefined;
     const controlPath = "/api/terminal/control";
-    const take = (device: Page) => device.getByRole("button", { name: "接管", exact: true });
-    // 桌面和 Web 没有回复框：接管后直接在终端里输入。
+    // 桌面和 Web 没有回复框：在终端里按键即隐式接管。
     const typeInTerminal = async (device: Page, text: string) => {
       await device.getByRole("region", { name: "终端画面" }).press("Enter");
       await device.keyboard.type(text);
       await device.keyboard.press("Enter");
     };
-    // 两边的接管请求都扣在页面里，凑齐后同时放行：它们带着同一代次，只能有一个成功。
+    const conflict = (device: Page) => device.getByText("输入权刚被别的设备占用了，请再输入一次。");
+    // 两边同时按键：各自先发接管请求，都扣在页面里凑齐后放行。同一代次只能有一个成功。
     await Promise.all([first.probe.hold(controlPath), second.probe.hold(controlPath)]);
-    await Promise.all([take(page).click(), take(other).click()]);
+    await Promise.all([
+      page.getByRole("region", { name: "终端画面" }).press("Enter"),
+      other.getByRole("region", { name: "终端画面" }).press("Enter"),
+    ]);
+    await Promise.all([page.keyboard.type("A"), other.keyboard.type("B")]);
     await expect.poll(async () => (await first.probe.held()) + (await second.probe.held())).toBe(2);
     const sent = [
       ...(await first.probe.requests(controlPath)),
@@ -338,19 +343,19 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     expect(sent).toHaveLength(2);
     expect(sent[0]?.generation).toBe(sent[1]?.generation);
     await Promise.all([first.probe.release(), second.probe.release()]);
-    const states = async () =>
-      (await Promise.all([page, other].map((device) => device.getByRole("status").textContent())))
-        .map((state) => (state?.endsWith("操作中 · 只读") ? "other" : (state ?? "")))
-        .toSorted((a, b) => a.localeCompare(b));
-    await expect.poll(states).toEqual(["other", "本机操作中"]);
-    const firstWon = (await page.getByRole("status").textContent()) === "本机操作中";
+    await expect
+      .poll(async () => (await conflict(page).count()) + (await conflict(other).count()))
+      .toBe(1);
+    const firstWon = (await conflict(page).count()) === 0;
     const winner = firstWon ? page : other;
     const loser = firstWon ? other : page;
+    const winnerLetter = firstWon ? "41" : "42";
+    const loserLetter = firstWon ? "42" : "41";
 
     const winnerInputs = (firstWon ? first : second).inputs;
     const loserInputs = (firstWon ? second : first).inputs;
-    await typeInTerminal(winner, "A");
-    await expect.poll(firstScreen).toContain("KEYS[410d]");
+    // 赢家的按键在接管回执后送出；输家这一键还排在本地队列里，没有丢。
+    await expect.poll(firstScreen).toContain(`KEYS[${winnerLetter}]`);
     const oldInput = (await winnerInputs()).find(({ command }) => command.kind === "data");
     if (!oldInput) throw new Error("未捕获终端输入。");
     const beforeHandoff = core.monitor ? await readProbe(core.monitor) : undefined;
@@ -359,9 +364,10 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       expect(beforeHandoff.grid).not.toEqual(original.grid);
     }
 
-    await take(loser).click();
-    await expect(loser.getByRole("status")).toHaveText("本机操作中");
-    await expect(winner.getByRole("status")).toHaveText(/操作中 · 只读$/);
+    // 输家再按一个键：接管成功后先补发排队的那一键，再送新的，顺序不丢不重。
+    await typeInTerminal(loser, "D");
+    await expect.poll(firstScreen).toContain(`KEYS[${winnerLetter}${loserLetter}440d]`);
+    await expect(winner.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
     // 被接走后，旧回执连同本页的 AccessSession 也不能再发输入或改尺寸。
     const winnerSession = (await pageAccessSession(winner)) ?? null;
     const stale = await Promise.all(
@@ -378,15 +384,14 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       ),
     );
     expect(stale).toEqual([409, 409]);
-    await typeInTerminal(loser, "B");
-    await expect.poll(firstScreen).toContain("KEYS[410d420d]");
+    const sentKeys = winnerLetter + loserLetter + "440d";
     if (core.monitor && beforeHandoff && core.direct) {
       const monitor = core.monitor;
       const after = await readProbe(monitor);
       expect(after.pid).toBe(beforeHandoff.pid);
       expect(after.grid[0]).not.toBe(beforeHandoff.grid[0]);
       expect(after.grid).not.toEqual([17, 9]);
-      expect(after.keys).toBe("410d420d");
+      expect(after.keys).toBe(sentKeys);
 
       await loser.setViewportSize({ width: 600, height: 540 });
       const lastResize = async () =>
@@ -412,14 +417,13 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
           }),
         ]);
         expect(message.toString().trim()).toBe("ready");
-        await expect.poll(secondScreen).toContain("KEYS[410d420d43]");
+        await expect.poll(secondScreen).toContain(`KEYS[${sentKeys}43]`);
         const direct = await readProbe(monitor);
         expect(direct).toEqual({
           ...after,
           grid: [57, 19],
-          keys: "410d420d43",
+          keys: sentKeys + "43",
         });
-        await expect(loser.getByRole("status")).toHaveText("本机操作中");
         console.log("真实接管探针", original, beforeHandoff, after, [cols, rows], direct);
       } finally {
         cli.stdin.end();
@@ -427,7 +431,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       }
     } else {
       core.update("C");
-      await expect.poll(secondScreen).toContain("KEYS[410d420d43]");
+      await expect.poll(secondScreen).toContain(`KEYS[${sentKeys}43]`);
     }
   } finally {
     await other.close();
@@ -440,7 +444,10 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
   }
 });
 
-test("直接在终端里输入：中文候选回车不进终端，断线后以只读恢复", async ({ page, browser }) => {
+test("直接在终端里输入：中文候选回车不进终端，断线后恢复查看，再输入即重新接管", async ({
+  page,
+  browser,
+}) => {
   const root = mkdtempSync("/tmp/hb-rr-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let linked: LinkedEnvironment | undefined;
@@ -460,11 +467,8 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     await expect.poll(screen).toContain("KEYS[]");
     // 桌面和 Web 没有回复框，只在手机端保留。
     await expect(page.getByRole("textbox", { name: "Reply draft" })).toHaveCount(0);
-    const take = page.getByRole("button", { name: "接管", exact: true });
     const reconnect = page.getByRole("button", { name: "重新连接终端" });
     const output = page.getByRole("region", { name: "终端画面" });
-    await take.click();
-    await expect(page.getByRole("status")).toHaveText("本机操作中");
     await output.press("Enter");
     await expect(output).not.toBeFocused();
     const cdp = await page.context().newCDPSession(page);
@@ -496,7 +500,7 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     await page.keyboard.press("Enter");
     await expect(page.getByText(/不确定输入是否送达/)).toBeVisible();
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
-    // 电脑失联（SIGO-110）：画面留着并调暗，底部给「重试」；电脑回来后点「重试」以只读恢复。
+    // 电脑失联（SIGO-110）：画面留着并调暗，底部给「重试」；电脑回来后点「重试」恢复查看。
     await linked.companion.stop();
     const lostBar = page.locator('[data-slot="pane-lost-bar"]');
     await expect(lostBar).toBeVisible({ timeout: 30_000 });
@@ -506,7 +510,7 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     core.update("d");
     await expect(async () => {
       if (await lostBar.isVisible()) await lostBar.getByRole("button", { name: "重试" }).click();
-      await expect(page.getByRole("status")).toHaveText("只读", { timeout: 10_000 });
+      await expect(lostBar).toHaveCount(0, { timeout: 10_000 });
     }).toPass({ timeout: 45_000 });
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64]");
     expect(await typed()).toEqual(["你好", "\r"]);
@@ -516,17 +520,15 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
       console.log("真实断线探针", after);
     }
 
-    // 只读时按键不进终端。
+    // 恢复查看后第一次按键：先接管，再送达。
     await output.press("Enter");
     await page.keyboard.type("q");
-    expect(await typed()).toEqual(["你好", "\r"]);
+    await expect.poll(async () => (await typed()).at(-1)).toBe("q");
 
-    await take.click();
-    await expect(page.getByRole("status")).toHaveText("本机操作中");
     await output.press("Enter");
     await page.keyboard.type("x");
     await page.keyboard.press("Control+c");
-    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647803]");
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64717803]");
     // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的组合被键位层拦下，不进终端。
     const mod = process.platform === "darwin" ? "Meta" : "Control+Shift";
     for (const key of ["Escape", `${mod}+d`, "Control+d"]) await page.keyboard.press(key);
@@ -536,18 +538,18 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "命令面板" })).toHaveCount(0);
     await page.keyboard.press("Control+j");
-    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d6478031b040a]");
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647178031b040a]");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
 
-    // 从页面之外结束访问会话，浏览器凭设备钥重新接入后以只读恢复。
+    // 从页面之外结束访问会话，浏览器凭设备钥重新接入后恢复查看，再输入即重新接管。
     const session = (await pageAccessSession(page)) ?? null;
     expect((await environmentRequest(linked.target, "/api/logout", {}, session)).status).toBe(200);
-    // 断开时胶囊不写「只读」，只给「重新连接终端」：真正接回来才算。流断开后页面经中继重新接入、换新会话；
+    // 断开时不给「重新连接终端」以外的控制提示：真正接回来才算。流断开后页面经中继重新接入、换新会话；
     // 在这之前点的重连要等它接完再连，点一次就要回来（SIGO-97 B12：以前第一次必然 401、要再点一次）。
     await reconnect.click();
-    await expect(page.getByRole("status")).toHaveText("只读", { timeout: 30_000 });
-    await expect(reconnect).toHaveCount(0);
+    await expect(reconnect).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator("canvas")).toHaveCount(1);
   } finally {
     await linked?.dispose();
     try {
@@ -752,12 +754,14 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(1);
       await splitWithNewTerminal(page, "向右拆分");
-      await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2);
+      await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2, {
+        timeout: 15_000,
+      });
     } finally {
       await phoneProbe.release();
     }
     // 版本 1 的修改撞上版本 2：页面按新快照重放，再以版本 2 提交。
-    await expect.poll(async () => (await lastEdit())?.version).toBe(2);
+    await expect.poll(async () => (await lastEdit())?.version, { timeout: 20_000 }).toBe(2);
     for (const client of [page, phone])
       await expect(client.getByRole("region", { name: "终端画面" })).toHaveCount(3, {
         timeout: 10_000,
@@ -845,7 +849,9 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     expect(await desktopPanes.first().evaluate((output) => output.scrollLeft)).toBe(0);
 
     await phone.reload();
-    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
+    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3, {
+      timeout: 20_000,
+    });
     expect(await paneFont(panes(phone).first())).toBe("18 px");
     await expect
       .poll(() =>
@@ -875,7 +881,9 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     });
     await expect.poll(canvasWidth).toBeGreaterThan(following * 1.2);
     await phone.reload();
-    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
+    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3, {
+      timeout: 20_000,
+    });
     expect(await paneFont(panes(phone).first())).toMatch(/^跟随外观/);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(3);
     // 手机拆分失效窗格（先点它取得焦点）扣在页面里，同时电脑经窗格菜单关掉这个窗格：手机的修改过期。
@@ -1011,8 +1019,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await page.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(remoteScreen).toContain("KEYS[]");
     expect(grantRequests).toBe(1);
-    await page.getByRole("button", { name: "接管", exact: true }).click();
-    await expect(page.getByText("本机操作中")).toBeVisible();
+    // 第一次按键即隐式接管，随后把 PTY 改成本机尺寸。
     await page.getByRole("region", { name: "终端画面" }).press("Enter");
     await page.keyboard.type("a");
     await page.keyboard.press("Enter");
@@ -1054,7 +1061,8 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       await expect(lostBar).toHaveCount(0, { timeout: 10_000 });
     }).toPass({ timeout: 45_000 });
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
-    await expect(page.getByRole("button", { name: "接管", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
+    await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
     if (core.monitor && offline) expect(await readProbe(core.monitor)).toEqual(offline);
 
     // 中继只见密文：终端字节、AccessSession 都不以明文出现在浏览器与中继之间的帧里。

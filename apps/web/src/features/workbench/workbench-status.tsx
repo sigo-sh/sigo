@@ -7,10 +7,10 @@ import { useCoreLink } from "./core-link.ts";
 import { shortcutHint } from "./shortcuts.ts";
 import { onlineLabel, viewersLabel } from "./viewer-presence.ts";
 
-// G7（SIGO-115）：Main 画板底部状态栏和标签栏右侧的在场胶囊。
+// G7（SIGO-115）：MainCards 画板底部状态栏和标签栏右侧的在场胶囊。
 
 /**
- * 状态栏依次是「N 台电脑在线」、焦点终端的「worktree · 分支」、⌘J 和 ⌘K 提示（Main 画板）。
+ * 状态栏依次是「N 台电脑在线」、焦点终端的「worktree · 分支」、⌘J 和 ⌘K 提示（MainCards 画板）。
  * 在线数取侧栏同一份电脑列表：本机 core 断开或主区那台电脑失联时不算在线。
  */
 export function WorkbenchStatusBar({

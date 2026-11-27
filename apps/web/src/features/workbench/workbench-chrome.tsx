@@ -10,7 +10,7 @@ import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { shortcutHint } from "./shortcuts.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
-// 侧栏框架（Main 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。
+// 侧栏框架（MainCards 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。
 // 桌面和 Web 共用；红绿灯由系统画在侧栏顶行，Web 没有，「添加手机」也只由桌面壳传进来。
 
 const SIDEBAR_COLLAPSED_KEY = "sigo:sidebar-collapsed";
@@ -74,7 +74,7 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
   );
 }
 
-/** 侧栏顶行下方的「跳转到终端或 Space」：点开 ⌘K 命令面板（Main 画板 F3）。 */
+/** 侧栏顶行下方的「跳转到终端或 Space」：点开 ⌘K 命令面板（MainCards 画板 F3）。 */
 export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="flex-none px-2 pb-1">

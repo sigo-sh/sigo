@@ -23,7 +23,7 @@ import { useWorkbench } from "../workbench/workbench-context.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 
-// Main 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
+// MainCards 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
 // 「已完成 N · 空闲 N」默认收成一行，helper 挂在父条目下，未读标题加粗（UnreadTitle）。
 // 已读、稍后提醒、静音来自环境侧的 Inbox 标记（条目的 `mark`），所有受信设备一致；
 // 稍后提醒中的条目收进折叠行，到点后由环境放回未读。

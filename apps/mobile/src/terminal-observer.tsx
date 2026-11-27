@@ -36,11 +36,10 @@ import {
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
-import { confirmTakeover } from "./settings/takeover-confirm.ts";
 import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
 import { legacyControlKeys } from "./terminal-keys.ts";
 import type { TerminalLink } from "./terminal-link.ts";
-import { holderLabel, TerminalLostControl } from "./terminal-lost-control.tsx";
+import { holderLabel, TerminalOtherInput } from "./terminal-other-input.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
 import {
   Button,
@@ -66,8 +65,8 @@ interface TerminalSurface {
   viewportText(): Promise<string>;
 }
 
-/** `confirm`：「接管前确认」弹窗还开着，期间按忙处理，不叠第二个确认。 */
-type Operation = "confirm" | "take" | "resize" | "send";
+/** 手里正在进行的请求：接管、调整尺寸或发送。 */
+type Operation = "take" | "resize" | "send";
 
 interface Viewer {
   signal: AbortSignal;
@@ -75,18 +74,25 @@ interface Viewer {
   receipt?: ControlReceipt;
   targetGrid?: TerminalGrid;
   pending?: Operation;
-  /** 「接回来并发送」：接管生效后要发送一次的草稿。 */
+  /** 接管生效后要发送一次的草稿。 */
   resend?: string;
   /** 硬件键盘直接打进终端、还没发出去的字节（按序合并，一次只发一个请求）。 */
   keys?: number[];
+  /** 本机最近一次确实拿到过输入权；别处接管时中间那条「无人操作」不清掉它。 */
+  inputHeld?: boolean;
 }
 
 function writable(viewer: Viewer) {
   return (
     !viewer.signal.aborted &&
-    viewer.control?.owner === "self" &&
+    viewer.control?.generation !== undefined &&
     viewer.control.generation === viewer.receipt?.generation
   );
+}
+
+/** 两次控制事件里的接手方是不是同一方。 */
+function sameHolder(left: ControlHolder | undefined, right: ControlHolder | undefined) {
+  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 }
 
 const NativeTerminal = requireNativeView<{
@@ -101,8 +107,8 @@ const NativeTerminal = requireNativeView<{
 
 const initialViewport = { width: 160, height: 96 };
 const statusLabels = {
-  connecting: "正在打开只读终端…",
-  observing: "只读",
+  connecting: "正在打开终端…",
+  observing: "",
   disconnected: "连接已断开。",
   unavailable: "终端链接已失效。",
   failed: "无法打开终端，请检查连接后重试。",
@@ -151,7 +157,9 @@ export function TerminalObserver({
     holder?: ControlHolder | undefined;
     writable: boolean;
   }>();
-  /** 本设备操作时被另一方接走：记下接手者，直到用户选「继续只读」或接回来。 */
+  /** 别的设备刚输入过：顶部提示 10 秒。 */
+  const [otherInput, setOtherInput] = useState<{ holder?: ControlHolder | undefined }>();
+  /** 本设备持有输入时被别的设备输入：底部提示条 10 秒，本机再发送后收起。 */
   const [lost, setLost] = useState<{ holder?: ControlHolder | undefined }>();
   const [operation, setOperation] = useState<Operation>();
   const [operationError, setOperationError] = useState("");
@@ -164,15 +172,6 @@ export function TerminalObserver({
   const controlling = status === "observing" && control?.writable;
   const colors = useThemeColors();
   const { copy, isCopied } = useCopy();
-  const controlLabel =
-    control?.owner === "self"
-      ? controlling
-        ? "此设备正在操作"
-        : "此设备持有操作权，输入尚未开放"
-      : control?.owner === "other"
-        ? `${holderLabel(control.holder)}正在操作`
-        : statusLabels.observing;
-  const statusTone = control?.owner === "other" ? "warning" : controlling ? "success" : "accent";
 
   function measureGrid() {
     const frame = bounds.current;
@@ -198,74 +197,77 @@ export function TerminalObserver({
   }
 
   function receiveControl(connection: Viewer, event: TerminalControlEvent) {
+    const previous = connection.control;
+    const hadInput =
+      connection.inputHeld === true ||
+      previous?.owner === "self" ||
+      connection.receipt !== undefined;
+    const changed =
+      event.owner === "other" &&
+      previous !== undefined &&
+      (previous.owner !== "other" ||
+        previous.generation !== event.generation ||
+        !sameHolder(previous.holder, event.holder));
     connection.control = event;
-    // 对方接管时先发一条无人操作的中间事件，再发 other：以「手里还有回执」判断是本设备被接走。
-    if (event.owner === "other" && connection.receipt) {
-      // 被接走：旧回执作废，待发的草稿留在输入框里由用户决定。
+    if (event.owner === "self") connection.inputHeld = true;
+    if (changed) {
+      setOtherInput({ holder: event.holder });
+      if (hadInput) {
+        // 被别的设备输入：旧回执作废，草稿留在输入框里，再发送即切回本机。
+        delete connection.resend;
+        setLost({ holder: event.holder });
+        setOperationError("");
+      }
+      connection.inputHeld = false;
+    } else if (event.owner !== "other") {
+      setOtherInput(undefined);
+      setLost(undefined);
+    }
+    if (event.owner !== "self") {
       delete connection.receipt;
-      delete connection.resend;
-      setLost({ holder: event.holder });
+      delete connection.targetGrid;
     }
     syncControl(connection);
     continueReply(connection);
   }
 
-  /** 接管生效后把「接回来并发送」的草稿发出去，只发一次。 */
+  /** 接管生效后把等待发送的草稿发出去，只发一次。 */
   function continueReply(connection: Viewer) {
     const reply = connection.resend;
     if (reply === undefined || connection.pending || !writable(connection)) return;
     delete connection.resend;
     setLost(undefined);
+    setOtherInput(undefined);
     sendText(reply);
   }
 
-  function stayReadOnly() {
-    const connection = viewer.current;
-    if (connection) {
-      delete connection.resend;
-      delete connection.receipt;
-      syncControl(connection);
-    }
-    setLost(undefined);
-  }
-
-  /**
-   * 只读时发送即接管（设计决策「输入即接管」）：开了「接管前确认」先问一次，取消就什么都不发；
-   * 确认后接管，接管生效再发这份草稿。
-   */
-  async function takeOverAndSend() {
-    const connection = viewer.current;
-    if (!connection || connection.pending || connection.signal.aborted) return;
-    connection.pending = "confirm";
-    setOperation("confirm");
-    const confirmed = await confirmTakeover();
-    delete connection.pending;
-    if (connection.signal.aborted) return;
-    setOperation(undefined);
-    if (confirmed) await takeBackAndSend();
-  }
-
-  async function takeBackAndSend() {
+  /** 没持有输入权时发送草稿：先隐式接管，拿到回执再发；失败时草稿留在输入框里。 */
+  async function sendDraft() {
     const connection = viewer.current;
     if (!connection || !draft || connection.pending || connection.signal.aborted) return;
-    connection.resend = draft;
-    if (!(await takeControl())) {
-      delete connection.resend;
+    setLost(undefined);
+    setOtherInput(undefined);
+    if (writable(connection)) {
+      sendText(draft);
       return;
     }
-    continueReply(connection);
+    connection.resend = draft;
+    if (await takeControl()) continueReply(connection);
+    else delete connection.resend;
   }
 
   async function takeControl(): Promise<boolean> {
     const connection = viewer.current;
-    if (
-      !connection?.control ||
-      connection.signal.aborted ||
-      writable(connection) ||
-      connection.pending ||
-      !preferredGrid
-    )
+    if (!connection || connection.signal.aborted || writable(connection) || connection.pending)
       return false;
+    if (!connection.control) {
+      setOperationError("终端还没连上，请稍后再试。");
+      return false;
+    }
+    if (!preferredGrid) {
+      setOperationError("终端画面还没准备好，请稍后再试。");
+      return false;
+    }
 
     connection.pending = "take";
     setOperation("take");
@@ -280,14 +282,15 @@ export function TerminalObserver({
       if (connection.signal.aborted) return false;
       connection.receipt = receipt;
       connection.targetGrid = preferredGrid;
+      connection.inputHeld = true;
       syncControl(connection);
       return true;
     } catch (error) {
       if (connection.signal.aborted) return false;
       setOperationError(
         error instanceof EnvironmentError && error.status === 409
-          ? "接管未成功，请查看当前操作者后重试。"
-          : "无法确认接管结果，请重试。",
+          ? "输入权刚被别的设备占用了，请再发送一次。"
+          : "没能取得输入权，请重试。",
       );
       return false;
     } finally {
@@ -329,17 +332,17 @@ export function TerminalObserver({
       if (submittedDraft !== undefined && rejected) setReplyUnconfirmed(false);
       setOperationError(
         command.kind === "resize"
-          ? "无法确认终端尺寸，请重新接管。"
+          ? "无法确认终端尺寸，重新输入后再试。"
           : rejected
-            ? "回复未发送，请重新接管。"
+            ? "回复未发送，再发送一次即重新接管。"
             : "",
       );
     } finally {
       delete connection.pending;
       if (!connection.signal.aborted) {
         setOperation(undefined);
-        // 发送期间按下的键接着发。
-        flushKeys(connection);
+        // 发送期间按下的键接着发；没有输入权时先接管。
+        continueKeys(connection);
       }
     }
   }
@@ -357,26 +360,50 @@ export function TerminalObserver({
   }, [controlling, preferredGrid, operation]);
 
   useEffect(() => {
-    if (status === "observing" && AppState.currentState === "active")
-      AccessibilityInfo.announceForAccessibility(controlLabel);
-  }, [status, controlLabel]);
+    if (otherInput && AppState.currentState === "active")
+      AccessibilityInfo.announceForAccessibility(
+        `${holderLabel(otherInput.holder)} 刚输入过，画面按对方尺寸排版`,
+      );
+  }, [otherInput]);
 
-  /** 原生终端视图收到的按键字节：排队按序发出，前一个请求结束再发下一批，不丢键也不乱序。 */
+  useEffect(() => {
+    if (!otherInput) return;
+    const timer = setTimeout(() => setOtherInput(undefined), 10_000);
+    return () => clearTimeout(timer);
+  }, [otherInput]);
+
+  useEffect(() => {
+    if (!lost) return;
+    const timer = setTimeout(() => setLost(undefined), 10_000);
+    return () => clearTimeout(timer);
+  }, [lost]);
+
+  /** 原生终端视图收到的按键字节：排队按序发出；第一次按键即隐式接管，回执到了再送。 */
   function sendKeys(base64: string) {
     const connection = viewer.current;
-    if (!connection || !writable(connection)) return;
+    if (!connection) return;
     const bytes = legacyControlKeys(Array.from(atob(base64), (char) => char.charCodeAt(0)));
     connection.keys = [...(connection.keys ?? []), ...bytes];
-    flushKeys(connection);
+    setLost(undefined);
+    setOtherInput(undefined);
+    continueKeys(connection);
+  }
+
+  /** 有输入权就按序发；没有则先接管，接管成功后接着发。 */
+  function continueKeys(connection: Viewer) {
+    if (!connection.keys?.length || connection.pending) return;
+    if (writable(connection)) {
+      flushKeys(connection);
+      return;
+    }
+    void takeControl().then((taken) => {
+      if (taken) flushKeys(connection);
+    });
   }
 
   function flushKeys(connection: Viewer) {
     const keys = connection.keys;
-    if (!keys?.length || connection.pending) return;
-    if (!writable(connection)) {
-      delete connection.keys;
-      return;
-    }
+    if (!keys?.length || connection.pending || !writable(connection)) return;
     const batch = keys.slice(0, MAX_TERMINAL_INPUT_BYTES);
     connection.keys = keys.slice(batch.length);
     void runCommand({ kind: "data", data: btoa(String.fromCharCode(...batch)) });
@@ -530,11 +557,14 @@ export function TerminalObserver({
         <Inset className="flex-row flex-wrap items-center gap-[6px]">
           {status === "connecting" ? (
             <View style={styles.statusRow}>
-              <Spinner tone="neutral" accessibilityLabel="正在打开只读终端" />
+              <Spinner tone="neutral" accessibilityLabel="正在打开终端" />
               <Text style={{ color: colors.mutedForeground }}>{statusLabels.connecting}</Text>
             </View>
           ) : (
-            !failed && <Tag tone={statusTone}>{controlLabel}</Tag>
+            !failed &&
+            otherInput && (
+              <Tag tone="neutral">{`${holderLabel(otherInput.holder)} 刚输入过 · 按对方尺寸`}</Tag>
+            )
           )}
           <Button
             size="small"
@@ -545,26 +575,13 @@ export function TerminalObserver({
             读取屏幕文字
           </Button>
           {status === "observing" && (
-            <>
-              <Button
-                size="small"
-                variant="secondary"
-                onPress={() => setScrollHistory((current) => !current)}
-              >
-                {scrollHistory ? "平移当前画面" : "滚动终端历史"}
-              </Button>
-              <Button
-                size="small"
-                loading={operation === "take"}
-                disabled={controlling || !!operation || !control || !preferredGrid}
-                onPress={() => void takeControl()}
-              >
-                {operation === "take" ? "正在接管…" : "接管终端"}
-              </Button>
-              <Text style={[styles.scope, { color: colors.mutedForeground }]}>
-                接管仅限同一 Companion，直连 core 仍可操作。
-              </Text>
-            </>
+            <Button
+              size="small"
+              variant="secondary"
+              onPress={() => setScrollHistory((current) => !current)}
+            >
+              {scrollHistory ? "平移当前画面" : "滚动终端历史"}
+            </Button>
           )}
         </Inset>
         {failed && <TerminalConnectionBanner title={statusLabels[status]} onRetry={onRetry} />}
@@ -594,7 +611,7 @@ export function TerminalObserver({
           >
             <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
               <NativeTerminal
-                readOnly={!(keyboardInput && controlling)}
+                readOnly={!keyboardInput}
                 onInput={({ nativeEvent }) => sendKeys(nativeEvent.data)}
                 // 终端配色随主题：terminal-* token，dark / light 切换时原生视图就地换色。
                 theme={{
@@ -623,17 +640,8 @@ export function TerminalObserver({
             </ScrollView>
           </ScrollView>
         )}
-        {lost && !controlling && (
-          <TerminalLostControl
-            holder={lost.holder}
-            draft={draft}
-            setDraft={setDraft}
-            busy={operation === "take" || operation === "send"}
-            onStayReadOnly={stayReadOnly}
-            onTakeBackAndSend={() => void takeBackAndSend()}
-          />
-        )}
-        {(controlling || (status === "observing" && control && !lost)) && (
+        {lost && <TerminalOtherInput holder={lost.holder} />}
+        {status === "observing" && (
           <>
             <Divider />
             <Card pad="sm" className="flex-row items-center gap-2">
@@ -647,7 +655,7 @@ export function TerminalObserver({
                   },
                 ]}
                 accessibilityLabel="回复草稿"
-                placeholder={controlling ? "回复草稿" : "回复草稿，发送即接管"}
+                placeholder="回复，⏎ 发送"
                 multiline
                 submitBehavior="newline"
                 disableFullscreenUI
@@ -660,11 +668,8 @@ export function TerminalObserver({
               <Button
                 size="regular"
                 loading={operation === "send"}
-                disabled={!!operation || !draft || (!controlling && !preferredGrid)}
-                onPress={() => {
-                  if (controlling) sendText(draft);
-                  else void takeOverAndSend();
-                }}
+                disabled={!!operation || !draft || (!controlling && !(preferredGrid && control))}
+                onPress={() => void sendDraft()}
                 testID="terminal-send"
               >
                 {operation === "send"
@@ -705,7 +710,6 @@ const styles = StyleSheet.create({
   observer: { flex: 1 },
   alertRow: { paddingHorizontal: 16, paddingVertical: 4 },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  scope: { paddingBottom: 4 },
   draft: {
     flex: 1,
     borderWidth: 1,

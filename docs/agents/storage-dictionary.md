@@ -229,7 +229,6 @@ Cookie（跨会话保留）：
 - `sigo.push-pending-marks` -> 锁着时没能送出的通知动作 `[{"envelope":<密封信封>,"action":"read"|"snooze"}]`（最多 50 条，`notification-actions.ts`）。只含密文和登记号；回到前台补发成功后删除。
 - `sigo.last-terminal-link` -> 最近打开的终端链接（`sigo://remote?…`），不是秘密但同库保存。
 - `sigo.service` -> 用户在登录页选的自定义服务 origin（`account/service-choice.ts`）。切回官方时删除；读回值按 `readRelayOrigin` 校验，不合法时回到官方服务。不是秘密。
-- `sigo.confirm-takeover` -> 设置页「接管前确认」，`1` 开 / `0` 关；没有或读到别的值按关（输入即接管）。`settings/preferences.ts`，平台默认 `keychainAccessible`。不是秘密，没有删除路径（随卸载清除）。
 - `sigo.push-done-only-when-away` -> 设置页「完成 · 只在离开电脑时提醒」，`1` 开 / `0` 关；没有或读到别的值按开。下次推送登记时带给电脑（权威值在各电脑的 `notifications.sqlite`）。同上。
 - `sigo.push-preference-pending` -> 改「只在离开电脑时提醒」后还没同步到的电脑，JSON `{<服务 origin>: [环境 id…]}`（`settings/push-preference-sync.ts`）。改开关时整服务覆盖为账号下全部电脑，补登记成功的电脑随即删掉；损坏时按空处理。平台默认 `keychainAccessible`，不是秘密，没有删除路径（随卸载清除）。
 - `<前缀>_cookie`、`<前缀>_session_data` -> expoClient 保存的账号会话 cookie 与缓存（`account/account-client.ts`）。前缀按服务分开（`account/service-storage.ts`）：官方服务 `sigo`，其他服务 `sigo_<scheme>_<host>[_<port>]`。是凭据；退出登录时 expoClient 清掉。

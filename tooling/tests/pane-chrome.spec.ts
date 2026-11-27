@@ -115,7 +115,7 @@ const pane = (page: Page, title: string) =>
     has: page.locator('[data-slot="pane-title"]', { hasText: new RegExp(`^${title}$`) }),
   });
 
-/** 两种端共用的检查：标题栏各项、回复条与角标一致、状态变化后跟着变、接管后行列仍与 core 一致。 */
+/** 两种端共用的检查：标题栏各项、回复条与角标一致、状态变化后跟着变、输入即接管后行列仍与 core 一致。 */
 async function checkPanes(page: Page, core: Core, terminals: { ask: string; plain: string }) {
   const sidebar = page.getByRole("complementary", { name: "侧栏" });
   const ask = pane(page, "ask");
@@ -131,14 +131,15 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   await expect(ask.locator('[data-slot="pane-subtitle"]')).toHaveText("claude");
   await expect(plain.locator('[data-slot="pane-subtitle"]')).toHaveCount(0);
 
-  // 列×行与 core 一致；没人操作时胶囊写「只读」并给「接管」。
+  // 列×行与 core 一致；没有接管按钮、只读标签或「本机操作中」。
   for (const [frame, address] of [
     [ask, terminals.ask],
     [plain, terminals.plain],
   ] as const) {
     await expect(frame.locator('[data-slot="pane-grid"]')).toHaveText(core.grid(address));
-    await expect(frame.getByRole("status")).toHaveText("只读");
-    await expect(frame.getByRole("button", { name: "接管", exact: true })).toBeVisible();
+    await expect(frame.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
+    await expect(frame.getByText("只读", { exact: true })).toHaveCount(0);
+    await expect(frame.getByText("本机操作中", { exact: true })).toHaveCount(0);
   }
 
   // 两个都在等你：角标 2，每个窗格的回复条写「还有 1 个在等你」。
@@ -159,10 +160,12 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   await expect(sidebar.getByLabel("1 项等你处理")).toBeVisible();
   await expect(ask.locator('[data-slot="pane-attention"]')).not.toContainText("还有");
 
-  // 接管 ask：胶囊变成「本机操作中」，按窗格算出的行列被 core 接受后与 `hc get` 一致。
-  await ask.getByRole("button", { name: "接管", exact: true }).click();
-  await expect(ask.getByRole("status")).toHaveText("本机操作中");
-  await expect(ask.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
+  // 输入即接管：ask 里按一个键，PTY 按窗格尺寸重排，标题栏写出的行列与 `hc get` 一致。
+  const openedGrid = core.grid(terminals.ask);
+  const output = ask.getByRole("region", { name: "终端画面" });
+  await output.press("Enter");
+  await page.keyboard.type("x");
+  await expect.poll(() => core.grid(terminals.ask), { timeout: 15_000 }).not.toBe(openedGrid);
   await expect
     .poll(
       async () =>
@@ -176,7 +179,7 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   };
 }
 
-test("Web：窗格标题栏显示状态、agent 名、core 行列和控制胶囊，等你回复条与 Inbox 一致", async ({
+test("Web：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致", async ({
   page,
   browser,
 }) => {
@@ -216,7 +219,7 @@ test("Web：窗格标题栏显示状态、agent 名、core 行列和控制胶囊
   }
 });
 
-test("桌面：窗格标题栏显示状态、agent 名、core 行列和控制胶囊，等你回复条与 Inbox 一致 @desktop", async () => {
+test("桌面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",

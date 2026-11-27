@@ -5,8 +5,6 @@ import { useSyncExternalStore } from "react";
 // 值只有 "1" / "0"；没写过或读不到时取默认值。
 
 export interface Preferences {
-  /** 输入组「接管前确认」：开着时，只读终端里的第一次输入先确认再接管。默认关（输入即接管）。 */
-  confirmTakeover: boolean;
   /**
    * 通知组「完成 · 只在离开电脑时提醒」：随推送登记交给每台电脑，由电脑按自己的离开状态过滤。
    * 本机只留一份，下次登记时带上。默认开。
@@ -15,11 +13,10 @@ export interface Preferences {
 }
 
 export const PREFERENCE_KEYS = {
-  confirmTakeover: "sigo.confirm-takeover",
   doneOnlyWhenAway: "sigo.push-done-only-when-away",
 } as const satisfies Record<keyof Preferences, string>;
 
-const DEFAULTS: Preferences = { confirmTakeover: false, doneOnlyWhenAway: true };
+const DEFAULTS: Preferences = { doneOnlyWhenAway: true };
 
 /** 存储里的值收窄成开关；其他内容（损坏、旧格式）按默认值处理。 */
 export function readFlag(stored: string | null, fallback: boolean): boolean {
@@ -37,14 +34,9 @@ function notify() {
 }
 
 async function readStored(): Promise<Preferences> {
-  const [confirmTakeover, doneOnlyWhenAway] = await Promise.all(
-    [PREFERENCE_KEYS.confirmTakeover, PREFERENCE_KEYS.doneOnlyWhenAway].map((key) =>
-      getItemAsync(key).catch(() => null),
-    ),
-  );
+  const stored = await getItemAsync(PREFERENCE_KEYS.doneOnlyWhenAway).catch(() => null);
   return {
-    confirmTakeover: readFlag(confirmTakeover ?? null, DEFAULTS.confirmTakeover),
-    doneOnlyWhenAway: readFlag(doneOnlyWhenAway ?? null, DEFAULTS.doneOnlyWhenAway),
+    doneOnlyWhenAway: readFlag(stored ?? null, DEFAULTS.doneOnlyWhenAway),
   };
 }
 

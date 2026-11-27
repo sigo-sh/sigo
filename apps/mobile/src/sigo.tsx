@@ -61,7 +61,7 @@ function TerminalScreen({
   active: boolean;
   resume: number;
   fromInbox: boolean;
-  /** iPad 双栏：接管后终端视图直接收硬件键盘。 */
+  /** iPad 双栏：终端视图直接收硬件键盘，第一次按键即隐式接管。 */
   keyboardInput: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -86,7 +86,7 @@ function TerminalScreen({
     <>
       {fromInbox && (
         <Text style={[styles.inboxHint, { color: colors.mutedForeground }]}>
-          请在终端核对请求，再接管回复。
+          请在终端核对请求，再发送回复。
         </Text>
       )}
       <TerminalObserver
@@ -270,7 +270,7 @@ function MobileScreen() {
   // 窄窗口：打开着终端时首页（Inbox / Spaces）盖在终端上；双栏时两栏同时可见，没有「盖住」这一说。
   const showHome = !link || overlay;
   const terminalVisible = layout.split ? !inlineReply : !overlay;
-  // 双栏里内联回复只盖住终端视图，终端流和接管状态保持；窄窗口被首页盖住时才停流。
+  // 双栏里内联回复只盖住终端视图，终端流和输入状态保持；窄窗口被首页盖住时才停流。
   const terminalActive = layout.split || terminalVisible;
 
   const home =

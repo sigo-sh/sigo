@@ -22,24 +22,24 @@
 
 ## 缺口表
 
-| 设计稿要求                                     | 画板                         | 依赖                                                            |
-| ---------------------------------------------- | ---------------------------- | --------------------------------------------------------------- |
-| 四色分组（等你处理 / 进行中 / 已完成 / 空闲）  | IOSInbox、AndroidInbox、Main | contract + 投影                                                 |
-| 「已完成 N · 空闲 N」折叠                      | IOSInbox、Main               | 投影计数 + 界面                                                 |
-| 问题文本、`kind` 标签、等待时长                | IOSInbox、IOSQuickReply      | contract + 投影（core 已有 `msg`）                              |
-| helper 子条目                                  | Main                         | 投影（core 已有 `parent`）                                      |
-| 元信息：Space · worktree · 电脑                | IOSInbox                     | 投影（`foreground.cwd`）+ 读布局文档                            |
-| 未读加粗、已读、1 小时后提醒、静音             | IOSInbox、IOSQuickReply      | contract + 环境存储（Inbox 标记）                               |
-| 实时更新，去掉刷新按钮                         | 全部                         | 投影改事件驱动 + 中继流                                         |
-| 桌面 / iPad 侧栏 Inbox、⌘J                     | Main、IPadSplit              | 界面（依赖 contract）                                           |
-| 手机 Inbox 汇总所有电脑、按电脑筛选、离线标记  | IOSInbox、AndroidInbox       | 客户端合并多条中继流 + 界面                                     |
-| 快速回复：末尾几行 + 按键 / 文本               | IOSQuickReply                | contract + Companion 端点；可靠防竞态需 core 条件输入           |
-| 过期提醒：已答复 · 设备 · 时间、agent 现在空闲 | IOSStateStale                | contract（resolution 带当前状态）+ 接管记录；完整处理者需 core  |
-| 控制权被接走：谁接走、保留草稿、接回来并发送   | IOSStateLostControl          | contract（owner 带设备名）+ 桌面经宿主上报；`hc attach` 需 core |
-| 接力「刚离开 MacBook Pro」                     | IOSInbox、AndroidInbox       | 桌面焦点 / 离开上报 + 投影                                      |
-| 锁屏通知显示问题、按键需解锁                   | IOSLockScreen                | iOS NSE + 通知类别 + 密封内容扩展                               |
-| 锁屏实时活动计数                               | IOSLockScreen                | Widget Extension + 服务端直连 APNs                              |
-| core 无状态时降级                              | —                            | 界面 + 投影                                                     |
+| 设计稿要求                                     | 画板                              | 依赖                                                            |
+| ---------------------------------------------- | --------------------------------- | --------------------------------------------------------------- |
+| 四色分组（等你处理 / 进行中 / 已完成 / 空闲）  | IOSInbox、AndroidInbox、MainCards | contract + 投影                                                 |
+| 「已完成 N · 空闲 N」折叠                      | IOSInbox、MainCards               | 投影计数 + 界面                                                 |
+| 问题文本、`kind` 标签、等待时长                | IOSInbox、IOSQuickReply           | contract + 投影（core 已有 `msg`）                              |
+| helper 子条目                                  | MainCards                         | 投影（core 已有 `parent`）                                      |
+| 元信息：Space · worktree · 电脑                | IOSInbox                          | 投影（`foreground.cwd`）+ 读布局文档                            |
+| 未读加粗、已读、1 小时后提醒、静音             | IOSInbox、IOSQuickReply           | contract + 环境存储（Inbox 标记）                               |
+| 实时更新，去掉刷新按钮                         | 全部                              | 投影改事件驱动 + 中继流                                         |
+| 桌面 / iPad 侧栏 Inbox、⌘J                     | MainCards、IPadSplit              | 界面（依赖 contract）                                           |
+| 手机 Inbox 汇总所有电脑、按电脑筛选、离线标记  | IOSInbox、AndroidInbox            | 客户端合并多条中继流 + 界面                                     |
+| 快速回复：末尾几行 + 按键 / 文本               | IOSQuickReply                     | contract + Companion 端点；可靠防竞态需 core 条件输入           |
+| 过期提醒：已答复 · 设备 · 时间、agent 现在空闲 | IOSStateStale                     | contract（resolution 带当前状态）+ 接管记录；完整处理者需 core  |
+| 控制权被接走：谁接走、保留草稿、接回来并发送   | IOSStateLostControl               | contract（owner 带设备名）+ 桌面经宿主上报；`hc attach` 需 core |
+| 接力「刚离开 MacBook Pro」                     | IOSInbox、AndroidInbox            | 桌面焦点 / 离开上报 + 投影                                      |
+| 锁屏通知显示问题、按键需解锁                   | IOSLockScreen                     | iOS NSE + 通知类别 + 密封内容扩展                               |
+| 锁屏实时活动计数                               | IOSLockScreen                     | Widget Extension + 服务端直连 APNs                              |
+| core 无状态时降级                              | —                                 | 界面 + 投影                                                     |
 
 ## 阶段
 

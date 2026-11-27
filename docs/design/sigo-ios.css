@@ -1,0 +1,55 @@
+/* Sigo iOS token 样式表。值来自 Foundations 画板（= packages/design-tokens 的 IOS 族，iOS 系统色）。
+   画板只引用这里的变量，不在自己的 <style> 里写色值。
+   命名：attention = 等你处理（系统橙），done = 已完成；fg / fg2 / fg3 = foreground / muted / text3；tint = accent。 */
+.si-dark {
+  color-scheme: dark;
+  --bg: #000000;
+  --term: #0A0A0C;
+  --term-fg: #D4D4D9;
+  --term-dim: #8A8A93;
+  --fg: #FFFFFF;
+  --fg2: rgba(235, 235, 245, .62);
+  --fg3: rgba(235, 235, 245, .48);
+  --sep: rgba(84, 84, 88, .55);
+  --glass: rgba(38, 38, 42, .66);
+  --glass-edge: rgba(255, 255, 255, .16);
+  --glass-hi: rgba(255, 255, 255, .08);
+  --key: rgba(255, 255, 255, .1);
+  --chip: rgba(255, 255, 255, .12);
+  --bubble: #1C1C1E;
+  --code: rgba(255, 255, 255, .1);
+  --tint: #8B93FF;
+  --tint-fg: #0B0B0D;
+  --attention: #FF9F0A;
+  --attention-dim: rgba(255, 159, 10, .14);
+  --attention-ring: rgba(255, 159, 10, .38);
+  --done: #30D158;
+  --pane: rgba(255, 255, 255, .22);
+  --pane-on: #8B93FF;
+}
+.si-light {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --term: #FBFBFC;
+  --term-fg: #27272A;
+  --term-dim: #6B6B75;
+  --fg: #000000;
+  --fg2: rgba(60, 60, 67, .72);
+  --fg3: rgba(60, 60, 67, .62);
+  --sep: rgba(60, 60, 67, .22);
+  --glass: rgba(250, 250, 252, .78);
+  --glass-edge: rgba(0, 0, 0, .08);
+  --glass-hi: rgba(255, 255, 255, .9);
+  --key: rgba(0, 0, 0, .06);
+  --chip: rgba(0, 0, 0, .06);
+  --bubble: #F2F2F7;
+  --code: rgba(0, 0, 0, .06);
+  --tint: #4F57D9;
+  --tint-fg: #FFFFFF;
+  --attention: #C2410C;
+  --attention-dim: rgba(194, 65, 12, .08);
+  --attention-ring: rgba(194, 65, 12, .28);
+  --done: #248A3D;
+  --pane: rgba(0, 0, 0, .16);
+  --pane-on: #4F57D9;
+}

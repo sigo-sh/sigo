@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件 · 窗格卡片</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/67a43d7d78c469019abfea3f9bca658b">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<section aria-label="{{ariaLabel}}" class="{{themeClass}}" style="{{cardStyle}}">
+  <div style="{{headStyle}}">
+    <sc-if value="{{isAttention}}" hint-placeholder-val="{{ true }}">
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--attention)"></circle></svg>
+    </sc-if>
+    <sc-if value="{{isActive}}" hint-placeholder-val="{{ false }}">
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--active)" stroke-width="1.8" stroke-linecap="round"></path></svg>
+    </sc-if>
+    <sc-if value="{{isIdle}}" hint-placeholder-val="{{ false }}">
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg3)" stroke-width="1.6"></circle></svg>
+    </sc-if>
+    <sc-if value="{{isExited}}" hint-placeholder-val="{{ false }}">
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6.5" fill="var(--destructive)"></circle><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="var(--ground)" stroke-width="1.6" stroke-linecap="round"></path></svg>
+    </sc-if>
+    <button type="button" aria-pressed="{{pressed}}" onClick="{{focus}}" style="min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left">
+      <span style="{{titleStyle}}">{{title}}</span>
+      <span style="color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{meta}}</span>
+    </button>
+    <span style="flex: 1"></span>
+    <sc-if value="{{hasPtySize}}" hint-placeholder-val="{{ false }}">
+      <span title="PTY 现在的列×行" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--fg3)">{{ptySize}}</span>
+    </sc-if>
+    <sc-if value="{{hasNote}}" hint-placeholder-val="{{ false }}">
+      <span style="flex: none; font-size: 11px; color: var(--fg3); white-space: nowrap">{{note}}</span>
+    </sc-if>
+    <div role="group" aria-label="视图" title="{{segTitle}}" style="height: 22px; display: flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--seg-bg); flex: none">
+      <button type="button" aria-pressed="{{termPressed}}" onClick="{{toTerminal}}" style="{{termStyle}}">终端</button>
+      <button type="button" aria-pressed="{{chatPressed}}" onClick="{{toChat}}" disabled="{{chatDisabled}}" style="{{chatStyle}}">对话</button>
+    </div>
+    <sc-if value="{{focused}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; align-items: center; gap: 2px; flex: none">
+        <button type="button" aria-label="向右拆分" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M8 3v10"></path></svg></button>
+        <button type="button" aria-label="向下拆分" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M2 8h12"></path></svg></button>
+        <button type="button" aria-label="放大" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5L7 9"></path></svg></button>
+        <button type="button" aria-label="关闭窗格" style="{{iconBtn}}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button>
+      </div>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{hasNotice}}" hint-placeholder-val="{{ false }}">
+    <div role="alert" style="flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; background: var(--seg-bg); border-bottom: 1px solid var(--hair)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--fg2)" stroke-width="1.4" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-weight: 500">{{noticeTitle}}</span>
+        <span style="font-size: 12px; line-height: 18px; color: var(--fg2)"><sc-for list="{{noticeSegs}}" as="n" hint-placeholder-count="1"><span style="{{n.style}}">{{n.t}}</span></sc-for></span>
+      </span>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isChat}}" hint-placeholder-val="{{ false }}">
+    <div style="{{chatBodyStyle}}">
+      <dc-import name="ChatThread" bare="{{ true }}" theme="{{theme}}" request-mode="{{requestMode}}" on-terminal="{{toTerminal}}" hint-size="100%,100%"></dc-import>
+    </div>
+  </sc-if>
+  <sc-if value="{{isTerminal}}" hint-placeholder-val="{{ true }}">
+    <div style="{{termOuterStyle}}">
+      <div style="{{termInnerStyle}}">
+        <sc-for list="{{lines}}" as="l" hint-placeholder-count="8">
+          <div style="min-height: 19px; white-space: pre-wrap"><sc-for list="{{l.segs}}" as="g" hint-placeholder-count="1"><span style="{{g.style}}">{{g.t}}</span></sc-for></div>
+        </sc-for>
+      </div>
+    </div>
+    <sc-if value="{{hasFooter}}" hint-placeholder-val="{{ false }}">
+      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--hair); background: var(--attention-dim); color: var(--attention); font-size: 12px; font-weight: 500">
+        <span>{{footer}}</span>
+        <span style="flex: 1"></span>
+        <span style="color: var(--fg2); font-weight: 400">还有 1 个在等你</span>
+        <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg2); padding: 0 5px; border: 1px solid var(--border); border-radius: 4px">⌘J 下一个</kbd>
+      </div>
+    </sc-if>
+  </sc-if>
+
+  <sc-if value="{{hasExit}}" hint-placeholder-val="{{ false }}">
+    <div style="{{barStyle}}">
+      <span style="flex: 1; min-width: 0; font-size: 12px; color: var(--fg)">{{exit}}</span>
+      <button type="button" style="{{barBtn}}">重新运行</button>
+      <button type="button" style="{{barBtnQuiet}}">关闭窗格</button>
+    </div>
+  </sc-if>
+  <sc-if value="{{hasOffline}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="{{barStyle}}">
+      <span style="flex: 1; min-width: 0; font-size: 12px; color: var(--fg)">{{offline}}</span>
+      <button type="button" style="{{barBtn}}">重试</button>
+    </div>
+  </sc-if>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const status = this.props.status ?? 'attention';
+    const focused = this.props.focused ?? true;
+    const chatAvailable = this.props.chatAvailable ?? true;
+    // view 由宿主控制；独立预览时用自己的 state
+    const view = this.props.onView ? (this.props.view ?? 'terminal') : (this.state.view ?? this.props.view ?? 'terminal');
+    const setView = (v) => { if (this.props.onView) this.props.onView(v); else this.setState({ view: v }); };
+    const isChat = chatAvailable && view === 'chat';
+    const attention = status === 'attention';
+    const exited = status === 'exited';
+
+    // 异常态插槽，默认都关，保持今天的样子
+    const note = this.props.note ?? '';           // 标题栏右侧次要色，如「iPhone 刚输入过」
+    const ptySize = this.props.ptySize ?? '';     // 按对方尺寸时的 PTY 列×行，如「46×31」
+    const notice = this.props.notice ?? null;     // 被别的设备输入后的提示条 { title, missed, body }
+    const fitCols = this.props.fitCols ?? 0;      // 按对方列数排版，两侧留边
+    const exit = this.props.exit ?? '';           // 进程已退出条
+    const offline = this.props.offline ?? '';     // 电脑失联条（只在 Web），主体调暗去色
+    const muted = exited || !!offline;
+
+    // 焦点靠表面和阴影；琥珀描边只表示等你处理（Foundations 第 5 节）
+    const shadow = (focused ? 'var(--pane-focus)' : 'var(--pane-rest)') + (attention ? ', 0 0 0 1px var(--attention-ring)' : '');
+    const surface = focused ? 'var(--card)' : 'var(--card-dim)';
+    const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: 10px; overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px;';
+    const seg = (on, disabled) => 'height: 18px; padding: 0 8px; border: 0; border-radius: 4px; font: inherit; font-size: 11px; font-weight: 500; ' + (on ? 'background: var(--seg-on); box-shadow: 0 0 0 1px var(--hair); color: var(--fg);' : 'background: transparent; color: ' + (disabled ? 'var(--fg3); opacity: .6;' : 'var(--fg2);'));
+
+    const TONE = { fg: 'var(--fg)', dim: 'var(--term-dim)', accent: 'var(--accent)', done: 'var(--done)', attention: 'var(--attention)', active: 'var(--active)', destructive: 'var(--destructive)' };
+    const segStyle = (tone) => tone === 'cursor'
+      ? 'display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--term-fg);'
+      : (TONE[tone] ? 'color: ' + TONE[tone] + ';' : '');
+    const lines = (this.props.lines ?? [
+      [['SIGO-22 已合入集成分支 '], ['5a993123', 'accent'], ['。']],
+      [['Standards 与 Spec 两路 review 并行中。']],
+      [],
+      [['●', 'done'], [' pnpm check']],
+      [['  lint ✓   types ✓   boundaries ✓', 'dim']],
+      [],
+      [['?', 'attention'], [' 把它们记为「未验证项」并推进 done 吗？']],
+      [],
+      [['  ❯ 1  记为未验证，推进 done', 'fg']],
+      [['    2  先等我在 Android 上测完', 'dim']]
+    ]).map((l) => ({ segs: l.map((g) => ({ t: g[0], style: segStyle(g[1]) })) }));
+
+    // 失联：画面调暗去色、不接受指针（README · 窗格异常态）
+    const dim = offline ? ' opacity: .4; filter: saturate(0); pointer-events: none;' : '';
+    const termFont = "font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg);";
+    const termOuterStyle = 'flex: 1; min-height: 0; display: flex; overflow: hidden;' + dim
+      + (fitCols ? ' background: repeating-linear-gradient(135deg, var(--hover) 0 6px, transparent 6px 12px);' : '');
+    const termInnerStyle = (fitCols
+      ? 'flex: none; width: calc(' + fitCols + 'ch + 32px); margin: 0 auto; background: ' + surface + '; box-shadow: inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair);'
+      : 'flex: 1; min-width: 0;') + ' box-sizing: border-box; overflow: hidden; padding: 14px 16px; ' + termFont;
+
+    const keySeg = 'font-family: \'JetBrains Mono\', monospace; color: var(--fg); padding: 0 4px; border: 1px solid var(--border); border-radius: 5px;';
+    const noticeSegs = notice
+      ? (notice.missed ? [{ t: '你最后按的 ', style: '' }, { t: notice.missed, style: keySeg }, { t: ' 没有送达。', style: '' }] : []).concat([{ t: notice.body ?? '', style: '' }])
+      : [];
+
+    const footer = this.props.footer ?? (attention ? '等你回复 · 4 分钟' : '');
+    const barBase = 'height: 26px; padding: 0 10px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; flex: none;';
+    const title = this.props.title ?? 'SIGO-13 收尾';
+    return {
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      requestMode: this.props.requestMode ?? 'keys',
+      title,
+      meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
+      ariaLabel: title + ' 终端' + (exited ? '，进程已退出' : '') + (offline ? '，电脑失联' : '') + (note ? '，' + note : ''),
+      titleStyle: 'font-weight: 500; white-space: nowrap; color: ' + (muted ? 'var(--fg2)' : 'var(--fg)') + ';',
+      isAttention: attention, isActive: status === 'active', isIdle: status === 'idle', isExited: exited,
+      focused, pressed: focused ? 'true' : 'false',
+      focus: this.props.onFocus ?? (() => {}),
+      cardStyle,
+      headStyle: 'height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--hair);',
+      segTitle: chatAvailable ? '' : '普通终端没有对话记录',
+      termPressed: isChat ? 'false' : 'true', chatPressed: isChat ? 'true' : 'false',
+      termStyle: seg(!isChat, false), chatStyle: seg(isChat, !chatAvailable),
+      chatDisabled: !chatAvailable,
+      toTerminal: () => setView('terminal'),
+      toChat: () => { if (chatAvailable) setView('chat'); },
+      isChat, isTerminal: !isChat,
+      chatBodyStyle: 'flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);' + dim,
+      termOuterStyle, termInnerStyle,
+      lines, footer, hasFooter: !!footer && !exit && !offline,
+      note, hasNote: !!note, ptySize, hasPtySize: !!ptySize,
+      hasNotice: !!notice, noticeTitle: notice ? notice.title : '', noticeSegs,
+      exit, hasExit: !!exit, offline, hasOffline: !!offline,
+      barStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-top: 1px solid var(--hair); background: var(--seg-bg);',
+      barBtn: barBase + ' font-weight: 500; background: var(--seg-on); box-shadow: 0 0 0 1px var(--border); color: var(--fg);',
+      barBtnQuiet: barBase + ' background: transparent; color: var(--fg2);',
+      iconBtn: 'width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--fg3);'
+    };
+  }
+}
+</script>
+</body>
+</html>

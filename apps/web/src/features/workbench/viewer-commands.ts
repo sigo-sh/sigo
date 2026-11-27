@@ -23,7 +23,7 @@ export interface ViewerCommands {
 export function canWrite(viewer: ViewerCommands) {
   return (
     !viewer.signal.aborted &&
-    viewer.control?.owner === "self" &&
+    viewer.control?.generation !== undefined &&
     viewer.control.generation === viewer.receipt?.generation
   );
 }

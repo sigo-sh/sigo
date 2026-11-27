@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import type { TerminalLink } from "../terminal-link.ts";
 import { EmptyState } from "../ui/index.ts";
 
-// iPad 右栏（IPadSplit）顶部：终端标题和它在哪（地址 · core）。只读 / 接管状态、回复框沿用终端页本身。
+// iPad 右栏（IPadSplit）顶部：终端标题和它在哪（地址 · core）。别处输入提示、回复框沿用终端页本身。
 
 export function TerminalDetailHeader({ link, title }: { link: TerminalLink; title: string }) {
   return (
@@ -29,7 +29,7 @@ export function NoTerminalSelected() {
       <EmptyState
         icon="terminal-outline"
         title="选择一个终端"
-        text="从左侧 Inbox 或 Spaces 打开终端，在这里查看和接管。"
+        text="从左侧 Inbox 或 Spaces 打开终端，在这里查看和输入。"
         testID="split-detail-empty"
       />
     </View>

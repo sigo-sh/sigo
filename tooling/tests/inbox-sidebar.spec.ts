@@ -8,7 +8,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// SIGO-74：Main 画板的侧栏 Inbox。真实隔离 core 里的探针按 stdin 指令上报 OSC 7501，
+// SIGO-74：MainCards 画板的侧栏 Inbox。真实隔离 core 里的探针按 stdin 指令上报 OSC 7501，
 // 页面侧栏按四色分组、「已完成 · 空闲」折叠计数、未读加粗、helper 挂父条目，⌘J 依次打开等你处理。
 // 期望顺序与颜色来自独立来源：`hc get` 的 status_ms 与 design-tokens 的 CSS 变量。
 

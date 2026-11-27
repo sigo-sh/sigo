@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件 · 桌面对话视图</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/67a43d7d78c469019abfea3f9bca658b">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="{{rootStyle}}">
+  <div style="flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; font-size: 13px; line-height: 20px">
+    <div role="separator" aria-label="新对话" style="display: flex; align-items: center; gap: 10px; color: var(--fg3); font-size: 11px; line-height: 16px">
+      <span style="flex: 1; height: 1px; background: var(--hair)"></span>
+      <span>新对话 · 10:12</span>
+      <span style="flex: 1; height: 1px; background: var(--hair)"></span>
+    </div>
+    <div style="align-self: flex-end; max-width: 78%; padding: 8px 12px; border-radius: 12px; background: var(--seg-bg)">把 SIGO-13 收尾：合入剩下的子票，跑 check，然后在 Multica 勾验收。</div>
+    <p style="margin: 0">SIGO-22 已合入集成分支 <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 1px 5px; border-radius: 4px; background: var(--seg-bg); color: var(--accent)">5a993123</code>。Standards 与 Spec 两路 review 并行中。</p>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{tools}}" as="t" hint-placeholder-count="3">
+        <button type="button" aria-expanded="false" style="{{toolRow}}">
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; color: var(--fg3)"><path d="M6 4l4 4-4 4"></path></svg>
+          <sc-if value="{{t.isCmd}}" hint-placeholder-val="{{ true }}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; color: var(--fg2)"><rect x="1.5" y="2.5" width="13" height="11" rx="2"></rect><path d="M4.5 6l2 2-2 2M8.5 10h3"></path></svg></sc-if>
+          <sc-if value="{{t.isFile}}" hint-placeholder-val="{{ false }}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; color: var(--fg2)"><path d="M4 1.5h5.5L13 5v9.5H4z"></path><path d="M9.5 1.5V5H13"></path></svg></sc-if>
+          <sc-if value="{{t.isThink}}" hint-placeholder-val="{{ false }}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none; color: var(--fg2)"><circle cx="8" cy="8" r="6"></circle><path d="M8 4.5V8l2.5 1.5"></path></svg></sc-if>
+          <span style="{{t.labelStyle}}">{{t.label}}</span>
+          <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg3)">{{t.summary}}</span>
+          <sc-if value="{{t.ok}}" hint-placeholder-val="{{ false }}"><span style="width: 6px; height: 6px; flex: none; border-radius: 999px; background: var(--done)"></span></sc-if>
+        </button>
+      </sc-for>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <p style="margin: 0">四张子票都已完成：</p>
+      <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px">
+        <sc-for list="{{tickets}}" as="k" hint-placeholder-count="4">
+          <li style="display: flex; align-items: center; gap: 8px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--done)"></span><span style="width: 64px; font-family: 'JetBrains Mono', monospace; color: var(--fg2)">{{k.id}}</span><span style="color: var(--fg2)">{{k.name}}</span></li>
+        </sc-for>
+      </ul>
+    </div>
+    <p style="margin: 0">准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。</p>
+  </div>
+
+  <div style="margin: 0 12px">
+    <dc-import name="RequestCard" platform="desk" theme="{{theme}}" request-mode="{{requestMode}}" on-terminal="{{toTerminal}}" hint-size="100%,120px"></dc-import>
+  </div>
+
+  <div style="margin: 10px 12px 12px; padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--seg-bg); box-shadow: 0 0 0 1px var(--hair); display: flex; flex-direction: column; gap: 6px">
+    <label style="display: flex">
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">给 claude 发消息</span>
+      <textarea rows="2" placeholder="给 claude 发消息，发送即接管" style="flex: 1; min-height: 40px; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 20px"></textarea>
+    </label>
+    <div style="display: flex; align-items: center; gap: 8px">
+      <span style="flex: 1; font-size: 11px; color: var(--fg3)">⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端</span>
+      <button type="button" aria-label="发送" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-fg)">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"></path></svg>
+      </button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"onTerminal":{"editor":null},"bare":{"editor":null},"$preview":{"width":640,"height":620}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const mono = "'JetBrains Mono', monospace";
+    const tool = (kind, label, summary, ok) => ({
+      label, summary, ok: !!ok, isCmd: kind === 'cmd', isFile: kind === 'file', isThink: kind === 'think',
+      labelStyle: 'flex: none; color: var(--fg);' + (kind === 'cmd' ? ' font-family: ' + mono + '; font-size: 12px;' : '')
+    });
+    // 嵌在 PaneCard 里时透明，跟随卡片表面；单独预览时用 card 底色
+    const bare = this.props.bare ?? false;
+    return {
+      theme,
+      rootStyle: 'height: 100%; min-height: 0; display: flex; flex-direction: column; background: ' + (bare ? 'transparent' : 'var(--card)') + '; color: var(--fg); font-family: Inter, system-ui, sans-serif;',
+      themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      requestMode: this.props.requestMode ?? 'keys',
+      toTerminal: this.props.onTerminal ?? (() => {}),
+      tools: [
+        tool('cmd', 'pnpm check', 'lint ✓ · types ✓ · boundaries ✓ · 412 passed', true),
+        tool('file', '读取', 'docs/agents/acceptance.md · 128 行'),
+        tool('think', '思考 · 12 秒', '')
+      ],
+      tickets: [
+        { id: 'SIGO-19', name: 'mobile forms' }, { id: 'SIGO-20', name: 'mobile overlays' },
+        { id: 'SIGO-21', name: 'mobile display' }, { id: 'SIGO-22', name: 'completeness' }
+      ],
+      toolRow: 'width: 100%; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 12px; text-align: left; color: var(--fg2);'
+    };
+  }
+}
+</script>
+</body>
+</html>

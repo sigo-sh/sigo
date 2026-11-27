@@ -32,7 +32,6 @@ import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.
 import { TerminalPageHostContext } from "../terminals/terminal-page.tsx";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { layoutQuery } from "./layout-api.ts";
-import { reclaimTakenTerminal } from "./pane-reclaim.ts";
 import { useShortcut } from "./shortcuts.ts";
 import { resolveSpaceSelection, type SpaceSelection } from "./space-selection.ts";
 import { viewerNames } from "./viewer-presence.ts";
@@ -93,8 +92,6 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   useShortcut("settings", () => {
     if (desktop) void navigate(settings);
   });
-  // ⌘⇧T 接回被别处接管的终端（DeskStatePanes「接回来」）；只有桌面接，Web 上留给浏览器。
-  useShortcut("reclaim-control", reclaimTakenTerminal);
   const current = useCurrentTerminal();
   // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
   const data = environment.data;

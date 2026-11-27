@@ -16,7 +16,7 @@ import {
   WorkbenchFooter,
 } from "./workbench-chrome.tsx";
 
-// Main 画板侧栏：顶行收起按钮、上半 Inbox、下半 Spaces、底栏三个入口。
+// MainCards 画板侧栏：顶行收起按钮、上半 Inbox、下半 Spaces、底栏三个入口。
 // 两段各自折叠和滚动，Spaces 最多占 45%（SplitSidebar）；收起状态由壳层保存。
 // Spaces 按电脑分组（ComputerSpaces），不按 core。登录账号后桌面汇总账号下所有电脑（SIGO-112），
 // Spaces 段头的「全部电脑」下拉可以只看一台；Inbox、Spaces 和 ⌘K 都跟着筛选。

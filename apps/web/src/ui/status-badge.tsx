@@ -33,7 +33,7 @@ function statusLabel(status: Status) {
 interface StatusDotProps extends Omit<React.ComponentProps<"span">, "children"> {
   status: Status;
   /**
-   * `glyph`：Main 画板 Inbox 行首的 14px 状态图形（空心环点 / 进度弧 / 实心勾 / 小圆点）；
+   * `glyph`：MainCards 画板 Inbox 行首的 14px 状态图形（空心环点 / 进度弧 / 实心勾 / 小圆点）；
    * `dot`：6px 实心圆点（helper 行）。
    */
   variant?: "glyph" | "dot";

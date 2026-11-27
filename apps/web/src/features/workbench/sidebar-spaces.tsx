@@ -14,7 +14,7 @@ import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { spaceWorktrees } from "./worktree-rows.ts";
 
-// 侧栏 Spaces 段的一个电脑分组（Main 画板）：组头是在线点、电脑名和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
+// 侧栏 Spaces 段的一个电脑分组（MainCards 画板）：组头是在线点、电脑名和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
 // 登录账号后每台电脑一组（SIGO-112）：远端掉线时组头换成离线点，已读到的 Space 照常列出。
 
 type Selection = { coreId: string; spaceId: string };
@@ -121,7 +121,7 @@ export function ComputerSpaces({
       )}
       {spaces.map((space) => {
         const current = space === shown;
-        // 「N 个 worktree」只在非当前 Space 行保留；当前 Space 改用下面的子行展开（Main 画板）。
+        // 「N 个 worktree」只在非当前 Space 行保留；当前 Space 改用下面的子行展开（MainCards 画板）。
         const branch = current ? space.repository?.branch : space.repository?.label;
         const worktrees =
           current && space.repository

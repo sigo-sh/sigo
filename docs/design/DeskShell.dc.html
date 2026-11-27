@@ -2,8 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Sigo 桌面工作台</title>
+<title>组件 · 桌面外壳</title>
 <script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/67a43d7d78c469019abfea3f9bca658b">
 </head>
 <body>
 <x-dc>
@@ -12,27 +13,26 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
 body{margin:0}
-a{color:#8B93FF}a:hover{color:#A9AFFF}
-.t-dark{--bg:#0B0B0D;--panel:#0F0F12;--surface:#141418;--raised:#1B1B20;--hover:rgba(255,255,255,.04);--sel:rgba(255,255,255,.07);--hair:rgba(255,255,255,.07);--border:rgba(255,255,255,.11);--fg:#EDEDEF;--fg2:#A1A1AA;--fg3:#83838D;--accent:#8B93FF;--accent-bg:rgba(139,147,255,.14);--focus-ring:rgba(139,147,255,.6);--focus-head:rgba(139,147,255,.07);--needs:#F2A33A;--needs-bg:rgba(242,163,58,.12);--work:#6EA0FF;--done:#45C07F;--term-bg:#0B0B0D;--term-fg:#D4D4D9;--term-dim:#8A8A93;--tile-h:rgba(69,192,127,.16);--tile-h-fg:#86D9AD;--tile-e:rgba(110,160,255,.16);--tile-e-fg:#9DBDFF;--tile-b:rgba(232,121,169,.16);--tile-b-fg:#F0A6C6;--tile-s:rgba(242,163,58,.16);--tile-s-fg:#F5C27D}
-.t-light{--bg:#FFFFFF;--panel:#F7F7F8;--surface:#FFFFFF;--raised:#F1F1F3;--hover:rgba(0,0,0,.035);--sel:rgba(0,0,0,.06);--hair:rgba(0,0,0,.07);--border:rgba(0,0,0,.1);--fg:#18181B;--fg2:#52525B;--fg3:#6B6B75;--accent:#4F57D9;--accent-bg:rgba(79,87,217,.1);--focus-ring:rgba(79,87,217,.55);--focus-head:rgba(79,87,217,.05);--needs:#B45309;--needs-bg:rgba(180,83,9,.09);--work:#2563EB;--done:#15803D;--term-bg:#FCFCFD;--term-fg:#27272A;--term-dim:#6B6B75;--tile-h:rgba(21,128,61,.12);--tile-h-fg:#166534;--tile-e:rgba(37,99,235,.12);--tile-e-fg:#1D4ED8;--tile-b:rgba(190,24,93,.1);--tile-b-fg:#9D174D;--tile-s:rgba(180,83,9,.12);--tile-s-fg:#92400E}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
+<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; flex-wrap: wrap; background: var(--ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
 
-  <aside style="flex: 1 1 256px; max-width: 272px; height: 100%; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--hair); box-sizing: border-box">
+  <aside style="flex: 1 1 256px; max-width: 272px; height: 100%; display: flex; flex-direction: column; box-sizing: border-box">
     <div style="height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px">
+      <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
       <div style="display: flex; gap: 8px" aria-hidden="true">
         <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
         <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
         <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--border)"></span>
       </div>
-      <button type="button" aria-label="收起侧栏" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg3)">
+      </sc-if>
+      <button type="button" aria-label="收起侧栏" style="margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg3)">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"></rect><path d="M6 3v10"></path></svg>
       </button>
     </div>
 
     <div style="padding: 0 8px; flex: none">
-      <button type="button" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 1px solid var(--hair); border-radius: 6px; background: var(--surface); color: var(--fg3); font: inherit; text-align: left">
+      <button type="button" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 1px solid var(--hair); border-radius: 8px; background: var(--card-dim); color: var(--fg3); font: inherit; text-align: left">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
         <span style="flex: 1">跳转到终端或 Space</span>
         <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg3); padding: 1px 5px; border: 1px solid var(--hair); border-radius: 4px">⌘K</kbd>
@@ -53,10 +53,10 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
           <sc-if value="{{g.showHead}}" hint-placeholder-val="{{ true }}">
           <div style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; font-weight: 500; color: var(--fg3)">
             <span>{{g.label}}</span>
-            <span style="opacity: .75">{{g.count}}</span>
+            <span>{{g.count}}</span>
             <span style="flex: 1"></span>
             <sc-if value="{{g.hasHint}}" hint-placeholder-val="{{ false }}">
-              <kbd style="font-family: Inter, sans-serif; font-size: 10px; color: var(--fg3); padding: 0 4px; border: 1px solid var(--hair); border-radius: 4px">{{g.hint}}</kbd>
+              <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg3); padding: 0 4px; border: 1px solid var(--hair); border-radius: 4px">{{g.hint}}</kbd>
             </sc-if>
           </div>
           </sc-if>
@@ -64,13 +64,13 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
             <a href="#" style="{{a.rowStyle}}">
               <span style="width: 16px; height: 18px; display: grid; place-items: center; flex: none">
                 <sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}">
-                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--needs)" stroke-width="1.6"></circle><circle cx="8" cy="8" r="2.6" fill="var(--needs)"></circle></svg>
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--attention)" stroke-width="1.6"></circle><circle cx="8" cy="8" r="2.6" fill="var(--attention)"></circle></svg>
                 </sc-if>
                 <sc-if value="{{a.isWork}}" hint-placeholder-val="{{ false }}">
-                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--hair)" stroke-width="1.6"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--work)" stroke-width="1.6" stroke-linecap="round"></path></svg>
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--hair)" stroke-width="1.6"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--active)" stroke-width="1.6" stroke-linecap="round"></path></svg>
                 </sc-if>
                 <sc-if value="{{a.isDone}}" hint-placeholder-val="{{ false }}">
-                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--ground)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
                 </sc-if>
               </span>
               <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
@@ -119,6 +119,9 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
           <div style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; font-size: 11px; font-weight: 500; color: var(--fg3)">
             <span style="{{m.dotStyle}}"></span>
             <span style="flex: 1">{{m.name}}</span>
+            <sc-if value="{{m.offline}}" hint-placeholder-val="{{ false }}">
+              <span style="font-weight: 400">{{m.offlineFor}}</span>
+            </sc-if>
             <button type="button" aria-label="在这台机器新建 Space" style="width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--fg3)">
               <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
             </button>
@@ -131,7 +134,7 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
                 <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--fg3)">{{s.branch}}</span>
               </span>
               <sc-if value="{{s.hasSync}}" hint-placeholder-val="{{ false }}">
-                <span title="落后远端" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--needs)">{{s.sync}}</span>
+                <span title="落后远端" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--attention)">{{s.sync}}</span>
               </sc-if>
             </a>
             <sc-for list="{{s.worktrees}}" as="w" hint-placeholder-count="0">
@@ -158,13 +161,15 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><circle cx="12" cy="10" r="3"></circle><path d="M6.5 19.2c1.2-1.9 3.2-3 5.5-3s4.3 1.1 5.5 3"></path></svg>
       </button>
       <button type="button" aria-label="设置" title="设置 ⌘," style="width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg2)">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.730l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button>
     </div>
   </aside>
 
-  <main style="flex: 999 1 560px; min-width: 0; height: 100%; display: flex; flex-direction: column; background: var(--bg)">
-    <header style="height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--hair)">
+  <main style="flex: 999 1 560px; min-width: 0; height: 100%; display: flex; flex-direction: column">
+    <div style="flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column">
+    <div style="{{workStyle}}">
+    <header style="height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 4px">
       <span style="display: flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; flex: none; color: var(--fg2)">
         <span style="width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--tile-h); color: var(--tile-h-fg)">H</span>
         <span style="font-weight: 500; color: var(--fg)">sigo</span>
@@ -181,97 +186,48 @@ a{color:#8B93FF}a:hover{color:#A9AFFF}
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
         </button>
       </div>
-      <div style="display: flex; align-items: center; gap: 6px; flex: none">
-        <span style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: var(--raised); color: var(--fg2); font-size: 12px">
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="1.8"></circle></svg>
-          iPhone 正在查看
-        </span>
-        <button type="button" aria-label="向右拆分" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg2)">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M8 3v10"></path></svg>
-        </button>
-        <button type="button" aria-label="向下拆分" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg2)">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M2 8h12"></path></svg>
-        </button>
-      </div>
+      <sc-if value="{{hasViewer}}" hint-placeholder-val="{{ true }}">
+      <span style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--hair); color: var(--fg2); font-size: 12px; flex: none">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="1.8"></circle></svg>
+        {{viewer}}
+      </span>
+      </sc-if>
     </header>
 
-    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--hair)">
-
-      <section aria-label="claude 终端，等你回复" style="grid-row: span 2; display: flex; flex-direction: column; min-height: 0; background: var(--term-bg); box-shadow: inset 0 0 0 1px var(--focus-ring); position: relative; z-index: 1">
-        <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--hair); background: var(--focus-head)">
-          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--needs)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--needs)"></circle></svg>
-          <span style="font-weight: 500">SIGO-13 收尾</span>
-          <span style="color: var(--fg3)">claude · sigo-13</span>
-          <span style="flex: 1"></span>
-          <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--fg3)">148×52</span>
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 0 8px 0 0">
+      <sc-for list="{{panes}}" as="p" hint-placeholder-count="3">
+        <div style="{{p.cell}}">
+          <dc-import name="PaneCard" theme="{{theme}}" title="{{p.title}}" meta="{{p.meta}}" status="{{p.status}}" focused="{{p.focused}}" view="{{p.view}}" chat-available="{{p.chatAvailable}}" request-mode="{{requestMode}}" lines="{{p.lines}}" footer="{{p.footer}}" note="{{p.note}}" pty-size="{{p.ptySize}}" notice="{{p.notice}}" fit-cols="{{p.fitCols}}" exit="{{p.exit}}" offline="{{p.offline}}" on-focus="{{p.onFocus}}" on-view="{{p.onView}}" hint-size="100%,100%"></dc-import>
         </div>
-        <pre style="flex: 1; min-height: 0; margin: 0; padding: 14px 16px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap">SIGO-22 已合入集成分支 <span style="color: var(--accent)">5a993123</span>。
-Standards 与 Spec 两路 review 并行中。
-
-<span style="color: var(--done)">●</span> pnpm check
-  <span style="color: var(--term-dim)">lint ✓   types ✓   boundaries ✓</span>
-  <span style="color: var(--term-dim)">tests   412 passed · 0 failed
-
-</span><span style="color: var(--done)">●</span> 读取 docs/agents/acceptance.md
-
-<span style="color: var(--done)">●</span> 子票状态
-  <span style="color: var(--term-dim)">SIGO-19  mobile forms     done</span>
-  <span style="color: var(--term-dim)">SIGO-20  mobile overlays  done</span>
-  <span style="color: var(--term-dim)">SIGO-21  mobile display   done</span>
-  <span style="color: var(--term-dim)">SIGO-22  completeness     done</span>
-
-准备在 Multica 勾选 SIGO-13 验收。
-Android 只验到配对页，只读 / 接管 / 输入未在真机实测。
-
-<span style="color: var(--needs)">?</span> 把它们记为「未验证项」并推进 done 吗？
-
-  <span style="color: var(--fg)">❯ 1  记为未验证，推进 done</span>
-    <span style="color: var(--term-dim)">2  先等我在 Android 上测完</span>
-    <span style="color: var(--term-dim)">3  其他回复…</span></pre>
-        <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--hair); background: var(--needs-bg); color: var(--needs); font-size: 12px; font-weight: 500">
-          <span>等你回复 · 4 分钟</span>
-          <span style="flex: 1"></span>
-          <span style="color: var(--fg3); font-weight: 400">还有 1 个在等你</span>
-          <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg2); padding: 0 5px; border: 1px solid var(--border); border-radius: 4px">⌘J 下一个</kbd>
-        </div>
-      </section>
-
-      <section aria-label="zsh 终端" style="display: flex; flex-direction: column; min-height: 0; background: var(--term-bg)">
-        <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--hair)">
-          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--fg3)" stroke-width="1.6"></circle></svg>
-          <span style="font-weight: 500; color: var(--fg2)">zsh</span>
-          <span style="color: var(--fg3)">sigo-13</span>
-        </div>
-        <pre style="flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap; opacity: .6; width: 582px"><span style="color: var(--done)">➜</span> <span style="color: var(--accent)">sigo</span> git:(feat/sigo-13) gst
-On branch feat/sigo-13-component-library
-nothing to commit, working tree clean
-<span style="color: var(--done)">➜</span> <span style="color: var(--accent)">sigo</span> git:(feat/sigo-13) git log --oneline -3
-<span style="color: var(--needs)">5a993123</span> Merge SIGO-22 into integration
-<span style="color: var(--needs)">5d1375e7</span> feat(design-system): audit
-<span style="color: var(--needs)">9ff0c9f7</span> Merge SIGO-19 mobile forms
-<span style="color: var(--done)">➜</span> <span style="color: var(--accent)">sigo</span> git:(feat/sigo-13) <span style="display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--term-fg)"></span></pre>
-      </section>
-
-      <section aria-label="dev server 终端，iPhone 刚输入过" style="display: flex; flex-direction: column; min-height: 0; background: var(--term-bg)">
-        <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--hair)">
-          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--hair)" stroke-width="1.8"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--work)" stroke-width="1.8" stroke-linecap="round"></path></svg>
-          <span style="font-weight: 500; color: var(--fg2)">pnpm dev:web</span>
-          <span style="flex: 1"></span>
-          <span style="font-size: 11px; color: var(--fg3)">iPhone 刚输入过 · 按手机尺寸</span>
-        </div>
-        <pre style="flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--term-fg); white-space: pre-wrap; opacity: .6"><span style="color: var(--work)">VITE</span> v7.1.3  ready in 412 ms
-
-  ➜  Local:   http://127.0.0.1:5173/
-  ➜  Network: use --host to expose
-
-<span style="color: var(--term-dim)">10:41:07</span> <span style="color: var(--done)">hmr update</span> /src/ui/sidebar.tsx
-<span style="color: var(--term-dim)">10:41:52</span> <span style="color: var(--done)">hmr update</span> /src/workspace-layout.tsx
-<span style="color: var(--term-dim)">10:42:30</span> <span style="color: var(--done)">hmr update</span> /src/terminal-reply.tsx</pre>
-      </section>
+      </sc-for>
     </div>
 
-    <footer style="height: 28px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px; border-top: 1px solid var(--hair); font-size: 11px; color: var(--fg3)">
-      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--done)"></span>2 台机器在线</span>
+    </div>
+    <sc-if value="{{hasWorkNotice}}" hint-placeholder-val="{{ false }}">
+      <div role="alert" style="position: absolute; z-index: 2; top: 52px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); box-sizing: border-box; padding: 16px; border-radius: 10px; background: var(--card); box-shadow: var(--pane-focus); display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: flex-start; gap: 12px">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M12 3l9.5 17h-19zM12 10v4M12 17.5v.5"></path></svg>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-weight: 600">{{workNotice.title}}</span>
+            <span style="font-size: 12px; line-height: 18px; color: var(--fg2)">{{workNotice.detail}}</span>
+            <span style="font-size: 12px; line-height: 18px; color: var(--fg2)">{{workNotice.countdown}}</span>
+            <span style="font-size: 12px; line-height: 18px; color: var(--fg3)">{{workNotice.note}}</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; padding-left: 30px">
+          <button type="button" style="height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-fg); font: inherit; font-size: 12px; font-weight: 600">{{workNotice.primary}}</button>
+          <button type="button" style="height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; box-shadow: 0 0 0 1px var(--border); color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">{{workNotice.secondary}}</button>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 12px; padding-top: 12px; border-top: 1px solid var(--hair); font-size: 12px; line-height: 18px; color: var(--fg2)">
+          <span style="flex: 1; min-width: 0"><sc-for list="{{workNoticeHint}}" as="h" hint-placeholder-count="1"><span style="{{h.style}}">{{h.t}}</span></sc-for></span>
+          <a href="#" style="flex: none; color: var(--accent); text-decoration: none">{{workNotice.link}}</a>
+        </div>
+      </div>
+    </sc-if>
+    </div>
+
+    <footer style="height: 30px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 14px 0 6px; font-size: 11px; color: var(--fg3)">
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 999px; background: var(--done)"></span>{{onlineText}}</span>
       <span>sigo-13 · feat/sigo-13-component-library</span>
       <span style="flex: 1"></span>
       <span>⌘J 下一个等你处理</span>
@@ -280,10 +236,12 @@ nothing to commit, working tree clean
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;dark&quot;,&quot;light&quot;],&quot;default&quot;:&quot;dark&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
+    const focus = this.state.focus ?? this.props.focus ?? 'claude';
+    const views = this.state.views ?? { claude: this.props.claudeView ?? 'terminal' };
     const dot = (c) => 'width: 6px; height: 6px; border-radius: 999px; flex: none; background: ' + c + ';';
     const row = (sel, tall) => 'display: flex; align-items: flex-start; gap: 8px; padding: ' + (tall ? '6px' : '4px') + ' 8px; border-radius: 6px; text-decoration: none; color: var(--fg);' + (sel ? ' background: var(--sel);' : '');
     const agent = (kind, title, space, time, o) => {
@@ -297,15 +255,15 @@ class Component extends DCLogic {
     };
     const groups = [
       { label: '等你处理', count: 2, showHead: true, hasHint: true, hint: '⌘J', hasMore: false, more: '', items: [
-        agent('needs', 'SIGO-13 收尾', 'sigo', '4m', { unread: true, sel: true, ask: '把 Android 只读 / 接管 / 输入记为未验证项并推进 done？' }),
+        agent('needs', 'SIGO-13 收尾', 'sigo', '4m', { unread: true, sel: focus === 'claude', ask: '把 Android 只读 / 接管 / 输入记为未验证项并推进 done？' }),
         agent('needs', '电脑卡顿排查', 'sigo', '12m', { unread: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
       ]},
       { label: '进行中', count: 3, showHead: true, hasHint: false, hint: '', hasMore: false, more: '', items: [
         agent('work', '审查 MR 769', 'edgex-web', '6m', { helpers: [
-          { title: '跑 e2e 回归', time: '2m', dotStyle: dot('var(--work)') },
+          { title: '跑 e2e 回归', time: '2m', dotStyle: dot('var(--active)') },
           { title: '比对接口文档', time: '5m', dotStyle: dot('var(--done)') }
         ]}),
-        agent('work', 'pnpm dev:web', 'sigo', '1h'),
+        agent('work', 'pnpm dev:web', 'sigo', '1h', { sel: focus === 'dev' }),
         agent('work', '指标接口', 'service-api', '23m')
       ]},
       { label: '已完成', count: 4, showHead: false, hasHint: false, hint: '', hasMore: true, more: '已完成 4 · 空闲 24', items: [] }
@@ -317,11 +275,15 @@ class Component extends DCLogic {
     const space = (k, letter, name, branch, sync, sel, worktrees) => ({
       letter, name, branch, sync: sync || '', hasSync: !!sync, tileStyle: tile(k), rowStyle: spaceRow(sel), worktrees: worktrees || []
     });
-    const machines = [
+    const offlineMachine = this.props.offlineMachine ?? '';
+    const offlineFor = this.props.offlineFor ?? '';
+    const ring = 'width: 6px; height: 6px; border-radius: 999px; flex: none; border: 1.5px solid var(--fg3); box-sizing: border-box;';
+    const offTile = 'width: 18px; height: 18px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; line-height: 1; font-weight: 600; background: var(--seg-bg); color: var(--fg3);';
+    const machineDefs = [
       { name: 'MacBook Pro', dotStyle: dot('var(--done)'), spaces: [
         space('h', 'H', 'sigo', 'main', '', true, [
-          wt('sigo-13', 'feat/sigo-13-component-library', 'var(--needs)'),
-          wt('desktop-fix', 'fix/desktop-white-screen', 'var(--needs)')
+          wt('sigo-13', 'feat/sigo-13-component-library', 'var(--attention)'),
+          wt('desktop-fix', 'fix/desktop-white-screen', 'var(--attention)')
         ]),
         space('e', 'E', 'edgex-web', 'main · 2 个 worktree', '↓4', false, []),
         space('b', 'B', 'berth', 'develop', '↓3', false, [])
@@ -330,23 +292,99 @@ class Component extends DCLogic {
         space('s', 'S', 'service-api', 'main', '', false, [])
       ]}
     ];
+    // 失联的电脑：空心点、写失联时长，Space 行改次要色（只在 Web）
+    const machines = machineDefs.map((m) => m.name !== offlineMachine ? { ...m, offline: false, offlineFor: '' } : {
+      ...m, offline: true, offlineFor, dotStyle: ring,
+      spaces: m.spaces.map((s) => ({ ...s, tileStyle: offTile, rowStyle: s.rowStyle + ' color: var(--fg3);' }))
+    });
+    const offCount = machines.filter((m) => m.offline).length;
+    const onlineText = (machines.length - offCount) + ' 台机器在线' + (offCount ? ' · ' + offCount + ' 台失联' : '');
     const tab = (name, c, sel) => ({
       name, selected: sel ? 'true' : 'false', dotStyle: dot(c),
-      style: 'height: 30px; max-width: 220px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 6px; font: inherit; font-weight: 500; border: 1px solid ' + (sel ? 'var(--hair)' : 'transparent') + '; background: ' + (sel ? 'var(--surface)' : 'transparent') + '; color: ' + (sel ? 'var(--fg)' : 'var(--fg3)') + ';'
+      style: 'height: 30px; max-width: 220px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; font: inherit; font-weight: 500; border: 0; box-shadow: ' + (sel ? '0 0 0 1px var(--hair)' : 'none') + '; background: ' + (sel ? 'var(--card)' : 'transparent') + '; color: ' + (sel ? 'var(--fg)' : 'var(--fg3)') + ';'
     });
     const tabs = [
-      tab('SIGO-13 收尾', 'var(--needs)', true),
-      tab('桌面白屏排查', 'var(--needs)', false),
-      tab('Review MR 769', 'var(--work)', false)
+      tab('SIGO-13 收尾', 'var(--attention)', true),
+      tab('桌面白屏排查', 'var(--attention)', false),
+      tab('Review MR 769', 'var(--active)', false)
     ];
     const sec = (key) => {
       const open = this.state[key] ?? true;
       return { open, expanded: open ? 'true' : 'false', toggle: () => this.setState({ [key]: !open }),
         chevron: 'flex: none; transition: transform .15s;' + (open ? '' : ' transform: rotate(-90deg);') };
     };
-    return { themeClass: theme === 'light' ? 't-light' : 't-dark', groups, machines, tabs,
+    // 窗格数据：每张卡片交给 PaneCard 渲染；终端内容是 [文字, 色调] 片段
+    const claudeLines = [
+      [['SIGO-22 已合入集成分支 '], ['5a993123', 'accent'], ['。']],
+      [['Standards 与 Spec 两路 review 并行中。']],
+      [],
+      [['●', 'done'], [' pnpm check']],
+      [['  lint ✓   types ✓   boundaries ✓', 'dim']],
+      [['  tests   412 passed · 0 failed', 'dim']],
+      [],
+      [['●', 'done'], [' 读取 docs/agents/acceptance.md']],
+      [],
+      [['●', 'done'], [' 子票状态']],
+      [['  SIGO-19  mobile forms     done', 'dim']],
+      [['  SIGO-20  mobile overlays  done', 'dim']],
+      [['  SIGO-21  mobile display   done', 'dim']],
+      [['  SIGO-22  completeness     done', 'dim']],
+      [],
+      [['准备在 Multica 勾选 SIGO-13 验收。']],
+      [['Android 只验到配对页，只读 / 接管 / 输入未在真机实测。']],
+      [],
+      [['?', 'attention'], [' 把它们记为「未验证项」并推进 done 吗？']],
+      [],
+      [['  ❯ 1  记为未验证，推进 done', 'fg']],
+      [['    2  先等我在 Android 上测完', 'dim']],
+      [['    3  其他回复…', 'dim']]
+    ];
+    const zshLines = [
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) gst']],
+      [['On branch feat/sigo-13-component-library']],
+      [['nothing to commit, working tree clean']],
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) git log --oneline -3']],
+      [['5a993123', 'attention'], [' Merge SIGO-22 into integration']],
+      [['5d1375e7', 'attention'], [' feat(design-system): audit']],
+      [['9ff0c9f7', 'attention'], [' Merge SIGO-19 mobile forms']],
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) '], ['', 'cursor']]
+    ];
+    const devLines = [
+      [['VITE', 'active'], [' v7.1.3  ready in 412 ms']],
+      [],
+      [['  ➜  Local:   http://127.0.0.1:5173/']],
+      [['  ➜  Network: use --host to expose']],
+      [],
+      [['10:41:07', 'dim'], [' '], ['hmr update', 'done'], [' /src/ui/sidebar.tsx']],
+      [['10:41:52', 'dim'], [' '], ['hmr update', 'done'], [' /src/workspace-layout.tsx']],
+      [['10:42:30', 'dim'], [' '], ['hmr update', 'done'], [' /src/terminal-reply.tsx']]
+    ];
+    const paneDefs = [
+      { id: 'claude', title: 'SIGO-13 收尾', meta: 'claude · sigo-13 · feat/sigo-13', status: 'attention', chatAvailable: true, span: true, lines: claudeLines, footer: '等你回复 · 4 分钟' },
+      { id: 'zsh', title: 'zsh', meta: 'sigo-13', status: 'idle', chatAvailable: false, span: false, lines: zshLines, footer: '' },
+      { id: 'dev', title: 'pnpm dev:web', meta: 'iPhone 刚输入过', status: 'active', chatAvailable: false, span: false, lines: devLines, footer: '' }
+    ];
+    const panes = (this.props.panes ?? paneDefs).map((p) => ({
+      note: '', ptySize: '', notice: null, fitCols: 0, exit: '', offline: '', footer: '', chatAvailable: false, span: false,
+      ...p,
+      focused: focus === p.id,
+      view: views[p.id] ?? 'terminal',
+      // 单行 grid 让 dc-import 的宿主元素被拉伸，卡片的 height: 100% 才能撑满格子
+      cell: (p.span ? 'grid-row: span 2; ' : '') + 'min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);',
+      onFocus: () => this.setState({ focus: p.id }),
+      onView: (v) => this.setState({ views: { ...views, [p.id]: v } })
+    }));
+    return { theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', requestMode: this.props.requestMode ?? 'keys',
+      groups, machines, tabs, panes, onlineText,
+      // 连不上 core：标签栏和窗格调暗去色、不接受指针；侧栏和底栏不调暗（README · DeskStateCoreLost）
+      workStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column;' + ((this.props.dimMain ?? false) ? ' opacity: .45; filter: saturate(0); pointer-events: none;' : ''),
+      hasWorkNotice: !!this.props.workNotice,
+      workNotice: this.props.workNotice ?? { title: '', detail: '', countdown: '', note: '', primary: '', secondary: '', link: '' },
+      workNoticeHint: ((this.props.workNotice && this.props.workNotice.hint) || []).map((h) => ({ t: h[0], style: h[1] === 'code' ? "font-family: 'JetBrains Mono', monospace; color: var(--fg);" : '' })),
+      isDesktop: (this.props.platform ?? 'desktop') === 'desktop',
+      viewer: this.props.viewer ?? 'iPhone 正在查看', hasViewer: !!(this.props.viewer ?? 'iPhone 正在查看'),
       inboxSec: sec('inboxOpen'), spacesSec: sec('spacesOpen'),
-      badgeStyle: 'margin-left: 2px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--needs); color: var(--bg); font-size: 10px; line-height: 16px; font-weight: 700; text-align: center;' };
+      badgeStyle: 'margin-left: 2px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--attention); color: var(--ground); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center;' };
   }
 }
 </script>

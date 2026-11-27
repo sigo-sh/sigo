@@ -7,7 +7,7 @@ import {
 } from "@sigo/terminals/contract";
 import { describe, expect, test } from "vitest";
 
-// 侧栏排列：分组顺序、helper 挂父条目、⌘J 顺序。期望值按 Main 画板和领域模型第 0 节手写。
+// 侧栏排列：分组顺序、helper 挂父条目、⌘J 顺序。期望值按 MainCards 画板和领域模型第 0 节手写。
 
 const GROUP_OF: Record<string, InboxGroup> = {
   blocked: "attention",

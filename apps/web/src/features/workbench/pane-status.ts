@@ -7,7 +7,7 @@ import {
   type TerminalReference,
 } from "@sigo/terminals/contract";
 
-// 窗格标题栏和等你回复条（Main 画板，G3）的纯计算：窗格对应的 Inbox 条目、还有几个在等你、等了多久、
+// 窗格标题栏和等你回复条（MainCards 画板，G3）的纯计算：窗格对应的 Inbox 条目、还有几个在等你、等了多久、
 // 谁在操作。数字口径与侧栏 Inbox 段的角标一致：顶层「等你处理」行，静音和稍后提醒中的不算。
 
 /** 侧栏角标的数字：等你处理的顶层条目，静音和稍后提醒中的不计。 */
@@ -67,12 +67,12 @@ export function holderName(holder: ControlHolder | undefined, desktop: boolean):
   return holder?.name?.trim() || "另一台设备";
 }
 
-/** 「iPhone 操作中 · 只读」：西文名后空一格，中文名直接接。 */
-export function otherControlLabel(name: string): string {
-  return `${name}${/[!-~]$/.test(name) ? " " : ""}操作中 · 只读`;
+/** 「iPhone 刚输入过」：西文名后空一格，中文名直接接。 */
+export function otherInputLabel(name: string): string {
+  return `${name}${/[!-~]$/.test(name) ? " " : ""}刚输入过`;
 }
 
-// G6a 窗格异常态（DeskStatePanes 画板）的文案：进程已退出、电脑失联、被别处接管。
+// G6a 窗格异常态（DeskStatePanes 画板）的文案：进程已退出、电脑失联、别处刚输入过。
 
 /** 「2 分钟前」；不到一分钟写「刚刚」，满一小时按小时。不知道时间时为空。 */
 export function agoLabel(at: number | null, now: number): string {
@@ -94,9 +94,9 @@ export function lostLabel(computer: string, since: number, now: number): string 
   return `${computer} ${lost} · 这是失联前的画面，agent 照常在跑`;
 }
 
-/** 接管提示：「iPhone 17 Pro 刚接管了这个终端」，西文名后空一格。 */
-export function takeoverLabel(name: string): string {
-  return `${name}${/[!-~]$/.test(name) ? " " : ""}刚接管了这个终端`;
+/** 别处刚输入提示：「iPhone 17 Pro 刚在这个终端输入」，西文名后空一格。 */
+export function otherInputNoticeLabel(name: string): string {
+  return `${name}${/[!-~]$/.test(name) ? " " : ""}刚在这个终端输入`;
 }
 
 /**
