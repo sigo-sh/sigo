@@ -15,26 +15,27 @@ Sigo 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 
 ## 项目 skill
 
-任务开始前按触发条件加载 `.agents/skills/<name>/SKILL.md`；`.claude/skills` 是同一目录的符号链接。`architecture-to-tickets`、`ticket-pipeline` 和 `implement-ticket` 带 `disable-model-invocation: true`，只能由用户显式点名或调用，agent 不因触发词自行加载；其余 skill 按触发条件加载。验收共用约定见 [docs/agents/acceptance.md](./docs/agents/acceptance.md)。
+任务开始前按触发条件加载 `.agents/skills/<name>/SKILL.md`；`.claude/skills` 是同一目录的符号链接。`architecture-to-tickets`、`ticket-pipeline`、`implement-ticket` 以及插件的 `/to-spec`、`/to-tickets` 带 `disable-model-invocation: true`，只能由用户显式点名或调用，agent 不因触发词自行加载；其余 skill 按触发条件加载。验收共用约定见 [docs/agents/acceptance.md](./docs/agents/acceptance.md)。
 
-| 任务                                                                      | skill                     |
-| ------------------------------------------------------------------------- | ------------------------- |
-| 写或改 TypeScript / React，判断分层、输入校验、包边界，对照设计稿实现界面 | `coding-standards`        |
-| 启动 Companion + Web，验收配对、查看、接管、探针输入与尺寸                | `web`                     |
-| 启动桌面工作台，验收本机 core 发现与终端交互                              | `desktop`                 |
-| 在 iOS / Android 模拟器或真机验收配对、接管、中文输入、旋转、系统返回     | `mobile`                  |
-| 编写或审查 Playwright 验收，选择测试层与断言目标                          | `e2e`                     |
-| 在限定范围探索式巡检，复现并分类未知问题                                  | `dogfood`                 |
-| 创建、列出、清理隔离 worktree                                             | `worktree`                |
-| 提交指定任务变更并检查敏感内容                                            | `commit`                  |
-| 按实际远端和 `pnpm check` 推送当前分支                                    | `push`                    |
-| 把已核实架构候选整理为 SIGO 票                                            | `architecture-to-tickets` |
-| 批量分诊 SIGO 票                                                          | `triage-batch`            |
-| 编排父票：每张子票开独立会话，核对、交接、统一 review、收口               | `ticket-pipeline`         |
-| 在独立会话里实现一张票（单票，或编排者开子会话时的首条 prompt）           | `implement-ticket`        |
-| 部署 Web 静态站与 Relay Worker，做上线核验和回退                          | `deploy`                  |
-| 出 Android APK、iOS 真机构建、评估 TestFlight                             | `ship-mobile`             |
-| 评估和准备桌面 dmg、签名、公证、分发                                      | `package-desktop`         |
+| 任务                                                                      | skill                      |
+| ------------------------------------------------------------------------- | -------------------------- |
+| 写或改 TypeScript / React，判断分层、输入校验、包边界，对照设计稿实现界面 | `coding-standards`         |
+| 启动 Companion + Web，验收配对、查看、接管、探针输入与尺寸                | `web`                      |
+| 启动桌面工作台，验收本机 core 发现与终端交互                              | `desktop`                  |
+| 在 iOS / Android 模拟器或真机验收配对、接管、中文输入、旋转、系统返回     | `mobile`                   |
+| 编写或审查 Playwright 验收，选择测试层与断言目标                          | `e2e`                      |
+| 在限定范围探索式巡检，复现并分类未知问题                                  | `dogfood`                  |
+| 创建、列出、清理隔离 worktree                                             | `worktree`                 |
+| 提交指定任务变更并检查敏感内容                                            | `commit`                   |
+| 按实际远端和 `pnpm check` 推送当前分支                                    | `push`                     |
+| 把 grill 定型的方案写成 spec 父票，再拆成带 stage 的子票                  | `/to-spec` → `/to-tickets` |
+| 把一批架构、review 或诊断候选核实分档后开成 SIGO 票                       | `architecture-to-tickets`  |
+| 批量分诊 SIGO 票                                                          | `triage-batch`             |
+| 编排父票：每张子票开独立会话，核对、交接、统一 review、收口               | `ticket-pipeline`          |
+| 在独立会话里实现一张票（单票，或编排者开子会话时的首条 prompt）           | `implement-ticket`         |
+| 部署 Web 静态站与 Relay Worker，做上线核验和回退                          | `deploy`                   |
+| 出 Android APK、iOS 真机构建、评估 TestFlight                             | `ship-mobile`              |
+| 评估和准备桌面 dmg、签名、公证、分发                                      | `package-desktop`          |
 
 ## 其他 agent 文档
 

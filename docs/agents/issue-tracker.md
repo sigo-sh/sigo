@@ -18,6 +18,7 @@ Sigo 的票在 Multica 的 `Sigo` 项目，票号 `SIGO-<n>`。项目 ID、状�
   - 同一 stage 内的子票互不阻塞，可并行；
   - 跨 stage 的依赖由 stage 屏障保证，并在正文写一行 `Blocked by: SIGO-x, SIGO-y`；
   - 子票正文同样先写到 `.scratch/<feature>/issues/<n>.md`，用相对路径 `--description-file`。
+- **`architecture-to-tickets`**：父票和子票分别按上面 `/to-spec`、`/to-tickets` 的写法创建，正文段落以该 skill 为准。
 - **`/triage`**：读写 Multica 票；标签与状态映射见 [triage-labels.md](./triage-labels.md)。
 - 写状态和正文时加 `--no-start`，避免顺手触发 agent 运行；只有大佬明确要开工时才去掉。
 
