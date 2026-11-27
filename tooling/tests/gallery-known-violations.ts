@@ -53,6 +53,28 @@ export const KNOWN_VIOLATIONS: readonly KnownViolation[] = [
     reason: "错误态数值 danger 叠 fill-regular 井底，4.27（token）",
   },
   {
+    entry: "request-card",
+    rule: "color-contrast",
+    themes: light,
+    nodes: 3,
+    reason:
+      "浅色下「等你回复 · N 分钟」是 status-attention 叠 status-attention-dim，4.45，差一点到 4.5（token，与窗格等你回复条同一组合，SIGO-142 登记）",
+  },
+  {
+    entry: "chat-thread",
+    rule: "color-contrast",
+    themes: light,
+    nodes: 2,
+    reason: "同 request-card：对话视图里的请求卡片等待时长",
+  },
+  {
+    entry: "pane-card-chat",
+    rule: "color-contrast",
+    themes: light,
+    nodes: 2,
+    reason: "同 request-card：卡片对话视图里的请求卡片等待时长",
+  },
+  {
     entry: "number-field",
     rule: "target-size",
     themes: both,

@@ -22,7 +22,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| requestMode=keys / options | ios | not-started | 0 |
+| requestMode=keys / options | ios | partial | 2 |
 
 状态截图（`docs/design/export/IOSChat/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

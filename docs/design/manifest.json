@@ -47,15 +47,11 @@
         "requestMode": "keys|options"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": [
-        {
-          "what": "没有 ChatThread 代码组件，画板 props 无代码对应；规格见 docs/design-system/components/ChatThread.spec.md",
-          "why": "对话视图还没开工",
-          "ticket": "SIGO-142"
-        }
-      ]
+      "target": {
+        "component": "apps/web/src/ui/chat-thread.tsx#ChatThread"
+      },
+      "status": "implemented",
+      "deviations": []
     },
     {
       "board": "ChatThread",
@@ -63,15 +59,11 @@
         "requestMode": "keys|options"
       },
       "platform": "web",
-      "target": {},
-      "status": "not-started",
-      "deviations": [
-        {
-          "what": "没有 ChatThread 代码组件，画板 props 无代码对应；规格见 docs/design-system/components/ChatThread.spec.md",
-          "why": "对话视图还没开工",
-          "ticket": "SIGO-142"
-        }
-      ]
+      "target": {
+        "component": "apps/web/src/ui/chat-thread.tsx#ChatThread"
+      },
+      "status": "implemented",
+      "deviations": []
     },
     {
       "board": "DeskShell",
@@ -103,13 +95,7 @@
       "platform": "desktop",
       "target": {},
       "status": "not-started",
-      "deviations": [
-        {
-          "what": "没有对话视图（claudeView=chat、requestMode 无代码对应）",
-          "why": "对话视图（ChatThread、RequestCard）还没有代码组件",
-          "ticket": "SIGO-142"
-        }
-      ]
+      "deviations": []
     },
     {
       "board": "DeskShell",
@@ -141,13 +127,7 @@
       "platform": "web",
       "target": {},
       "status": "not-started",
-      "deviations": [
-        {
-          "what": "没有对话视图（claudeView=chat、requestMode 无代码对应）",
-          "why": "对话视图（ChatThread、RequestCard）还没有代码组件",
-          "ticket": "SIGO-142"
-        }
-      ]
+      "deviations": []
     },
     {
       "board": "DeskShell",
@@ -210,15 +190,11 @@
         "requestMode": "keys|options"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": [
-        {
-          "what": "没有终端 | 对话分段切换和对话视图（view、chatAvailable、requestMode、onView 无代码对应）",
-          "why": "对话视图（ChatThread、RequestCard）还没有代码组件",
-          "ticket": "SIGO-142"
-        }
-      ]
+      "target": {
+        "component": "apps/web/src/ui/pane-card.tsx#PaneCard"
+      },
+      "status": "implemented",
+      "deviations": []
     },
     {
       "board": "PaneCard",
@@ -259,15 +235,11 @@
         "requestMode": "keys|options"
       },
       "platform": "web",
-      "target": {},
-      "status": "not-started",
-      "deviations": [
-        {
-          "what": "没有终端 | 对话分段切换和对话视图（view、chatAvailable、requestMode、onView 无代码对应）",
-          "why": "对话视图（ChatThread、RequestCard）还没有代码组件",
-          "ticket": "SIGO-142"
-        }
-      ]
+      "target": {
+        "component": "apps/web/src/ui/pane-card.tsx#PaneCard"
+      },
+      "status": "implemented",
+      "deviations": []
     },
     {
       "board": "PaneCard",
@@ -320,15 +292,11 @@
         "requestMode": "keys|options"
       },
       "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": [
-        {
-          "what": "没有 RequestCard 代码组件（web 与 mobile 都没有），画板 props 无代码对应；规格见 docs/design-system/components/RequestCard.spec.md",
-          "why": "对话视图还没开工",
-          "ticket": "SIGO-142"
-        }
-      ]
+      "target": {
+        "component": "apps/web/src/ui/request-card.tsx#RequestCard"
+      },
+      "status": "implemented",
+      "deviations": []
     },
     {
       "board": "RequestCard",
@@ -337,15 +305,11 @@
         "requestMode": "keys|options"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
-      "deviations": [
-        {
-          "what": "没有 RequestCard 代码组件（web 与 mobile 都没有），画板 props 无代码对应；规格见 docs/design-system/components/RequestCard.spec.md",
-          "why": "对话视图还没开工",
-          "ticket": "SIGO-142"
-        }
-      ]
+      "target": {
+        "component": "apps/mobile/src/ui/patterns/request-card/RequestCard.tsx#RequestCard"
+      },
+      "status": "implemented",
+      "deviations": []
     },
     {
       "board": "DeskSettingsNav",
@@ -955,9 +919,22 @@
         "requestMode": "keys|options"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
+      "target": {
+        "component": "apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx#ChatThread"
+      },
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "ChatThread 只覆盖分段控件以下的对话主体；页头（返回、标题、窗格圆点、窗格地图、更多）归屏幕壳，还没有接进 iOS 终端页",
+          "why": "本票只做展示组件，屏幕接线随对话视图数据层（ADR-0012）一起做",
+          "ticket": "SIGO-142"
+        },
+        {
+          "what": "输入框沿用 ChatComposer：没有画板里的「听写」键，胶囊是 surface-float 实色而不是玻璃，空草稿时发送键置灰（画板常亮 accent）",
+          "why": "系统键盘自带听写，RN 不能从按钮唤起；chat-composer 是 mobile 共用输入栏，不为单屏改材质",
+          "ticket": "SIGO-142"
+        }
+      ]
     },
     {
       "board": "IOSQueue",

@@ -36,6 +36,9 @@ import { worktreeNameAt } from "./worktree-rows.ts";
 
 type Core = TerminalDirectory["cores"][number];
 
+/** agent 终端的「对话」置灰原因：对话记录读取（ADR-0012 数据层）还没接上。 */
+const CHAT_NOT_CONNECTED_REASON = "还读不到这个 agent 的对话记录";
+
 export function Workspace({
   directory,
   selectedSpace,
@@ -574,7 +577,7 @@ function WorkspacePane({
     ...(live && { font: { size: fontSize, onChange: setFontSize } }),
     ...(node.type === "block" && { close: { disabled: closeDisabled, onClose } }),
   };
-  // 头部依次是状态图标、标题、副标题、列×行、控制胶囊（PaneCard 画板），最右是窗格菜单。
+  // 头部依次是状态图标、标题、副标题、列×行、控制胶囊、`终端 | 对话` 切换（PaneCard 画板），最右是窗格菜单。
   function frame(chrome: TerminalChrome | undefined, content: ReactNode) {
     const offline = !exited && lost && Boolean(chrome?.footer);
     return (
@@ -599,12 +602,20 @@ function WorkspacePane({
           }}
           onPointerDownCapture={onFocus}
           actions={
-            <>
-              {chrome?.grid}
-              {chrome?.control}
-              <PaneMenuButton {...menu} />
-            </>
+            (chrome?.grid || chrome?.control) && (
+              <>
+                {chrome?.grid}
+                {chrome?.control}
+              </>
+            )
           }
+          // 对话视图的数据层（ADR-0012）还没接上：分段切换常驻，「对话」置灰写原因，不隐藏。
+          view="terminal"
+          chatAvailable={false}
+          chatUnavailableReason={
+            reported?.agent ? CHAT_NOT_CONNECTED_REASON : "普通终端没有对话记录"
+          }
+          menu={<PaneMenuButton {...menu} />}
           notice={chrome?.banner}
           footer={
             exited ? (

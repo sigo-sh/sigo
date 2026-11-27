@@ -250,8 +250,18 @@ export {
   navigationMenuTriggerStyle,
 } from "./navigation-menu.tsx";
 export { NumberField, SuffixDivider } from "./number-field.tsx";
+export { ChatThread } from "./chat-thread.tsx";
+export type {
+  ChatEntry,
+  ChatRequest,
+  ChatSpan,
+  ChatThreadProps,
+  ChatTool,
+} from "./chat-thread.tsx";
+export { RequestCard } from "./request-card.tsx";
+export type { RequestCardProps, RequestOption } from "./request-card.tsx";
 export { PaneCard } from "./pane-card.tsx";
-export type { PaneCardProps, PaneCardStatus } from "./pane-card.tsx";
+export type { PaneCardProps, PaneCardStatus, PaneCardView } from "./pane-card.tsx";
 export type { NumberFieldProps } from "./number-field.tsx";
 export {
   Pagination,
@@ -443,6 +453,7 @@ export type {
   NumberInputRules,
 } from "./lib/number-input.ts";
 export { cn } from "./lib/utils.ts";
+export { waitedLabel } from "./lib/waited.ts";
 export { keepOpenOnToastInteraction, TOASTER_SELECTOR } from "./lib/toast-layer.ts";
 export {
   OVERLAY_ANIMATION_CLASS,

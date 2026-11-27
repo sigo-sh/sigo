@@ -1,0 +1,75 @@
+---
+board: RequestCard
+component: apps/web/src/ui/request-card.tsx#RequestCard
+---
+
+# RequestCard 请求卡片（桌面）
+
+终端处于 blocked、等你回复时，在对话视图输入框上方固定的一张琥珀卡片：等待时长、问题文本和回复方式。画板 [RequestCard](../../../../docs/design/RequestCard.dc.html) 的 `platform=desk`，被 [ChatThread](./chat-thread.spec.md) 复用；iOS 是 mobile 的 [RequestCard](../../../mobile/src/ui/patterns/request-card/RequestCard.spec.md)。设计决策 [0031](../../../../docs/design/decisions/0031-chat-request-card.md)。
+
+## 结构
+
+- 根：`section aria-label="等你回复"`，`status-attention-dim` 底，一圈 `status-attention-ring`，圆角 10（`radius-container`），内边距 10 / 12 / 12，纵向间距 8。
+- 头部（12 / 16）：等你处理图标、等待时长（`status-attention`，「等你回复 · 4 分钟」，按 `waitedSince` 与 `now` 算）、弹性空白、「还有 N 个在等你」加 `⌘J` 键帽（`others` 为 0 时不画）。
+- 问题：一段文字（13 / 20，500）。
+- 回复区：按键模式是一排键 `1` `2` `3` `⏎` `esc`（高 26、圆角 6、`surface-card` 底加 `line` 细线、等宽 12），后接说明「按键直接送到终端」和右侧「在终端中处理」（`accent`）；选项模式是整行选项按钮（高 30），左边小号键位、右边选项文字。任何模式都不高亮选项。
+
+## 变体
+
+- `platform=desk`：本组件。
+- `platform=ios`：mobile 的 RequestCard，web 不画。
+
+## 状态
+
+- `platform`：desk / ios
+- `requestMode`：keys / options
+
+`requestMode=keys` 是 core 不给选项列表时的形态（现在）；`options` 是 core 提供选项以后的形态。代码由有没有传 `options` 决定，根上的 `data-request-mode` 写出当前取值。
+
+## Props 对应
+
+| 画板          | 代码                  | 说明                                                                          |
+| ------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `platform`    | —                     | web 与 mobile 各一个组件，不传平台；本组件固定 `desk`                         |
+| `requestMode` | `options`             | 传了 `options` 是 options，不传是 keys                                        |
+| `waited`      | `waitedSince` + `now` | 传等待起点和当前时刻，「等你回复 · N 分钟」在组件里算（不到一分钟写「刚刚」） |
+| `question`    | `question`            | 同名同义                                                                      |
+| `more`        | `others`              | 传其余等待数，文案在组件里拼；0 时整段不画                                    |
+| `options`     | `options`             | 同名；`{ key, text }`，点选项把 `key` 交给 `onKey`                            |
+| `onTerminal`  | `onTerminal`          | 同名同义：「在终端中处理」切回终端视图                                        |
+
+代码另有 `onKey`：按键模式交出 `1` / `2` / `3` / `enter` / `escape`，选项模式交出选项的 `key`。
+
+## Token
+
+- `status-attention-dim`：卡片底
+- `status-attention-ring`：卡片描边
+- `status-attention`：图标、等待时长
+- `fg`：问题、按键文字
+- `fg-muted`：「还有 N 个」、键帽文字
+- `fg-subtle`：说明、选项键位
+- `surface-card`：按键与选项底
+- `fill-hover`：按键、选项、「在终端中处理」悬停
+- `line`：按键与选项描边
+- `line-focus`：键盘焦点环
+- `accent`：「在终端中处理」
+- `radius-container`：卡片圆角
+- `radius-control`：按键圆角
+- `font-mono`：按键与键位
+
+## 可访问语义
+
+- 根 `section aria-label="等你回复"`；状态图标 `aria-hidden`。
+- 按键是 `button`，`aria-label` 写动作（「发送按键 1」「发送回车」「发送 esc」）；选项按钮的可读名是键位加选项文字（「2 先等我在 Android 上测完」）。
+- 「在终端中处理」是按钮；`⌘J` 用 `kbd`。
+
+## 禁止
+
+- 不推断、不高亮任何选项（决策 0031，和快速回复一致）。
+- 琥珀只用来表示等你处理；按钮不用琥珀填充。
+- 组件不直接写终端，按键经 `onKey` 交给调用方。
+- 不写字面色值。
+
+## 偏差
+
+无。`⌘J` 键帽沿用组件库 `Kbd`（`fill-regular` 底，没有画板的 `line` 细线），与窗格等你回复条一致。

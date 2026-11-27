@@ -1,4 +1,5 @@
 import { CircleX } from "lucide-react";
+import { useId } from "react";
 import type * as React from "react";
 
 import { cn } from "./lib/utils.ts";
@@ -6,6 +7,12 @@ import { StatusDot, type Status } from "./status-badge.tsx";
 
 /** 卡片状态：Inbox 的四个分组，加上进程已退出。 */
 type PaneCardStatus = Status | "exited";
+
+/** 卡片主体：终端画布或对话视图（决策 0028，切换只换主体）。 */
+type PaneCardView = "terminal" | "chat";
+
+/** 没有对话记录时「对话」置灰的默认原因（ADR-0012「置灰写原因，不隐藏」）。 */
+const CHAT_UNAVAILABLE_REASON = "普通终端没有对话记录";
 
 interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
   /** 状态图标；`attention` 时外加一圈 `status-attention-ring`，`exited` 时图标换红叉、标题变 `fg-muted`。 */
@@ -23,8 +30,20 @@ interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
   actions?: React.ReactNode;
   /** 头部下方整宽的提示条（`TakeoverBanner`）。 */
   notice?: React.ReactNode;
-  /** 底部条，三选一：等你回复条、退出条、失联条。 */
+  /** 底部条，三选一：等你回复条、退出条、失联条。对话视图里请求卡片取代等你回复条，调用方此时不传它。 */
   footer?: React.ReactNode;
+  /** 头部最右侧的窗格菜单，排在 `终端 | 对话` 分段切换之后。 */
+  menu?: React.ReactNode;
+  /** 当前主体；传了才画 `终端 | 对话` 分段切换。 */
+  view?: PaneCardView | undefined;
+  /** 有对话记录可看；false 时「对话」置灰并写原因，主体留在终端。 */
+  chatAvailable?: boolean;
+  /** 「对话」置灰时的原因（悬停提示和读屏描述）。 */
+  chatUnavailableReason?: string;
+  /** 点分段切换；不传时切换只读。 */
+  onView?: ((view: PaneCardView) => void) | undefined;
+  /** 对话视图主体，一般是 `<ChatThread bare />`；`view="chat"` 且 `chatAvailable` 时换掉终端主体。 */
+  chat?: React.ReactNode;
 }
 
 /**
@@ -41,10 +60,17 @@ function PaneCard({
   actions,
   notice,
   footer,
+  menu,
+  view,
+  chatAvailable = false,
+  chatUnavailableReason = CHAT_UNAVAILABLE_REASON,
+  onView,
+  chat,
   className,
   children,
   ...props
 }: PaneCardProps) {
+  const showChat = view === "chat" && chatAvailable && chat !== undefined;
   const exited = status === "exited";
   const muted = exited || offline;
   const label = `${title} 终端${exited ? "，进程已退出" : ""}${offline ? "，电脑失联" : ""}`;
@@ -95,14 +121,94 @@ function PaneCard({
             )}
           </button>
         </span>
-        {actions && <div className="flex max-w-full flex-wrap items-center gap-1">{actions}</div>}
+        {(actions || view || menu) && (
+          <div className="flex max-w-full flex-wrap items-center gap-1">
+            {actions}
+            {view && (
+              <PaneViewSwitch
+                view={showChat ? "chat" : "terminal"}
+                chatAvailable={chatAvailable}
+                reason={chatUnavailableReason}
+                onView={onView}
+              />
+            )}
+            {menu}
+          </div>
+        )}
       </header>
       {notice}
-      <div data-slot="pane-card-content" className="min-h-0 flex-1 p-3">
-        {children}
-      </div>
+      {/* 切到对话时终端主体卸载而不是 display:none：隐藏的画布会量到 0×0，进而把 PTY 尺寸改小。 */}
+      {!showChat && (
+        <div data-slot="pane-card-content" className="min-h-0 flex-1 p-3">
+          {children}
+        </div>
+      )}
+      {showChat && (
+        <div
+          data-slot="pane-card-chat"
+          className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]"
+        >
+          {chat}
+        </div>
+      )}
       {footer}
     </section>
+  );
+}
+
+/** `终端 | 对话` 分段切换（高 22，`fill-segment` 井，选中项抬到 `fill-segment-on`）。 */
+function PaneViewSwitch({
+  view,
+  chatAvailable,
+  reason,
+  onView,
+}: {
+  view: PaneCardView;
+  chatAvailable: boolean;
+  reason: string;
+  onView: ((view: PaneCardView) => void) | undefined;
+}) {
+  const reasonId = useId();
+  return (
+    <div
+      role="group"
+      aria-label="视图"
+      data-slot="pane-view-switch"
+      title={chatAvailable ? undefined : reason}
+      className="flex h-5.5 flex-none gap-0.5 rounded-control bg-fill-segment p-0.5"
+    >
+      <button
+        type="button"
+        aria-pressed={view === "terminal"}
+        onClick={() => onView?.("terminal")}
+        className={segment(view === "terminal", false)}
+      >
+        终端
+      </button>
+      <button
+        type="button"
+        aria-pressed={view === "chat"}
+        aria-describedby={chatAvailable ? undefined : reasonId}
+        disabled={!chatAvailable}
+        onClick={() => onView?.("chat")}
+        className={segment(view === "chat", !chatAvailable)}
+      >
+        对话
+      </button>
+      {!chatAvailable && (
+        <span id={reasonId} className="sr-only">
+          {reason}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function segment(on: boolean, disabled: boolean) {
+  return cn(
+    "h-4.5 rounded px-2 text-caption font-medium focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none",
+    on ? "bg-fill-segment-on text-fg ring-1 ring-line-hair" : "text-fg-muted",
+    disabled && "cursor-not-allowed text-fg-subtle opacity-60",
   );
 }
 
@@ -127,4 +233,4 @@ function PaneStatusIcon({ status, offline }: { status: PaneCardStatus; offline: 
 }
 
 export { PaneCard };
-export type { PaneCardProps, PaneCardStatus };
+export type { PaneCardProps, PaneCardStatus, PaneCardView };

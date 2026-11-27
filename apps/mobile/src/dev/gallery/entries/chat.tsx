@@ -8,12 +8,14 @@ import {
   ChatCardRegistryProvider,
   ChatComposer,
   ChatSurface,
+  ChatThread,
   DateDivider,
   MessageActions,
   MessageRow,
   ReactionBar,
   ReplyPreview,
   ReplyQuote,
+  RequestCard,
   RichText,
   TriggerPicker,
   type ChatAction,
@@ -21,6 +23,9 @@ import {
   type ChatMessageView,
 } from "../../../ui/index.ts";
 import {
+  CHAT_REQUEST,
+  CHAT_REQUEST_OPTIONS,
+  CHAT_THREAD_ENTRIES,
   FIXED_NOW,
   MESSAGES,
   noop,
@@ -117,7 +122,77 @@ function ComposerAttachmentDemo() {
   );
 }
 
+const REQUEST_MODES = [
+  { mode: "keys", options: undefined },
+  { mode: "options", options: CHAT_REQUEST_OPTIONS },
+] as const;
+
 export const chatEntries: readonly GalleryEntry[] = [
+  {
+    component: "RequestCard",
+    states: [
+      ...REQUEST_MODES.map(({ mode, options }) => ({
+        label: `platform=ios，requestMode=${mode}`,
+        render: () => (
+          <RequestCard
+            {...CHAT_REQUEST}
+            options={options}
+            onKey={noop}
+            onTerminal={noop}
+            onInbox={noop}
+          />
+        ),
+      })),
+      {
+        label: "只剩这一个、刚开始等（others=0）",
+        render: () => (
+          <RequestCard
+            {...CHAT_REQUEST}
+            waitedSince={CHAT_REQUEST.now}
+            others={0}
+            onKey={noop}
+            onTerminal={noop}
+            onInbox={noop}
+          />
+        ),
+      },
+    ],
+  },
+  {
+    component: "ChatThread",
+    states: [
+      ...REQUEST_MODES.map(({ mode, options }) => ({
+        label: `IOSChat requestMode=${mode}`,
+        render: () => (
+          <View className="h-[720px]">
+            <ChatThread
+              entries={CHAT_THREAD_ENTRIES}
+              request={{ ...CHAT_REQUEST, options }}
+              onSend={noop}
+              onKey={noop}
+              onTerminal={noop}
+              onInbox={noop}
+              onAttach={noop}
+            />
+          </View>
+        ),
+      })),
+      {
+        label: "没有请求时只有消息和输入框",
+        render: () => (
+          <View className="h-[520px]">
+            <ChatThread
+              entries={CHAT_THREAD_ENTRIES}
+              onSend={noop}
+              onKey={noop}
+              onTerminal={noop}
+              onInbox={noop}
+            />
+          </View>
+        ),
+      },
+    ],
+  },
   {
     component: "Bubble",
     states: [

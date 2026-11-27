@@ -164,3 +164,54 @@ export const TRIGGER_OPTIONS: readonly TriggerPickerOption[] = [
   { id: "codex", label: "codex", hint: "备用 agent" },
   { id: "shell", label: "shell", hint: "不可用", disabled: true, note: "core 离线" },
 ];
+
+/** 对话视图（IOSChat 画板）的默认消息：文案取自画板。 */
+export const CHAT_THREAD_ENTRIES = [
+  { kind: "separator", id: "sep", label: "新对话", time: "10:12" },
+  {
+    kind: "user",
+    id: "u1",
+    text: "把 SIGO-13 收尾：合入剩下的子票，跑 check，然后在 Multica 勾验收。",
+  },
+  {
+    kind: "agent",
+    id: "a1",
+    spans: ["SIGO-22 已合入集成分支 ", { code: "5a993123" }, "，两路 review 并行中。"],
+  },
+  {
+    kind: "tools",
+    id: "tools",
+    tools: [
+      {
+        id: "check",
+        kind: "command",
+        label: "pnpm check",
+        summary: "412 passed · 0 failed",
+        done: true,
+      },
+      { id: "read", kind: "file", label: "读取", summary: "acceptance.md" },
+      { id: "think", kind: "thinking", label: "思考 · 12 秒" },
+    ],
+  },
+  {
+    kind: "agent",
+    id: "a2",
+    spans: [
+      "四张子票都已完成。准备在 Multica 勾选 SIGO-13 验收；Android 只验到配对页，只读 / 接管 / 输入未在真机实测。",
+    ],
+  },
+] as const;
+
+/** 请求卡片（RequestCard 画板）：等了 4 分钟、还有 1 个在等你。 */
+export const CHAT_REQUEST = {
+  waitedSince: FIXED_NOW - 4 * 60_000,
+  now: FIXED_NOW,
+  question: "把它们记为「未验证项」并推进 done 吗？",
+  others: 1,
+} as const;
+
+export const CHAT_REQUEST_OPTIONS = [
+  { key: "1", text: "记为未验证，推进 done" },
+  { key: "2", text: "先等我在 Android 上测完" },
+  { key: "3", text: "其他回复…" },
+] as const;

@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：44 张画板、80 条记录，已实现 32、部分 16、未开始 32。
+覆盖率：44 张画板、80 条记录，已实现 38、部分 17、未开始 25。
 
 ### 基础规范
 
@@ -40,28 +40,28 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ### 共享组件
 
-| 画板                                                         | 状态                                                                                                | 平台    | 落点                                                                       | 实现            |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------- | --------------- |
-| [组件 · ChatThread 桌面对话](./ChatThread.dc.html)           | requestMode=keys / options                                                                          | Desktop | —                                                                          | 未开始 · 偏差 1 |
-|                                                              | requestMode=keys / options                                                                          | Web     | —                                                                          | 未开始 · 偏差 1 |
-| [组件 · DeskShell 桌面外壳](./DeskShell.dc.html)             | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop         | Desktop | [DeskShell](../../apps/web/src/features/workbench/desk-shell.tsx)          | 部分 · 偏差 1   |
-|                                                              | claudeView=chat，platform=desktop                                                                   | Desktop | —                                                                          | 未开始 · 偏差 1 |
-|                                                              | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web             | Web     | [DeskShell](../../apps/web/src/features/workbench/desk-shell.tsx)          | 部分 · 偏差 1   |
-|                                                              | claudeView=chat，platform=web                                                                       | Web     | —                                                                          | 未开始 · 偏差 1 |
-|                                                              | claudeView=changes，platform=desktop                                                                | Desktop | —                                                                          | 未开始          |
-|                                                              | claudeView=changes，platform=web                                                                    | Web     | —                                                                          | 未开始          |
-| [组件 · PaneCard 窗格卡片](./PaneCard.dc.html)               | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Desktop | [PaneCard](../../apps/web/src/ui/pane-card.tsx)                            | 部分 · 偏差 3   |
-|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Desktop | —                                                                          | 未开始 · 偏差 1 |
-|                                                              | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Web     | [PaneCard](../../apps/web/src/ui/pane-card.tsx)                            | 部分 · 偏差 3   |
-|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Web     | —                                                                          | 未开始 · 偏差 1 |
-|                                                              | status=attention / active / idle / exited，focused=true / false，view=summary                       | Desktop | —                                                                          | 未开始          |
-|                                                              | status=attention / active / idle / exited，focused=true / false，view=summary                       | Web     | —                                                                          | 未开始          |
-|                                                              | view=changes                                                                                        | Desktop | —                                                                          | 未开始          |
-|                                                              | view=changes                                                                                        | Web     | —                                                                          | 未开始          |
-| [组件 · RequestCard 请求卡片](./RequestCard.dc.html)         | platform=desk，requestMode=keys / options                                                           | Desktop | —                                                                          | 未开始 · 偏差 1 |
-|                                                              | platform=ios，requestMode=keys / options                                                            | iOS     | —                                                                          | 未开始 · 偏差 1 |
-| [组件 · DeskSettingsNav 设置导航](./DeskSettingsNav.dc.html) | page=general / appearance / account，platform=desktop                                               | Desktop | [DeskSettingsNav](../../apps/web/src/features/settings/settings-shell.tsx) | 已实现 · 偏差 2 |
-|                                                              | page=appearance / account，platform=web                                                             | Web     | [DeskSettingsNav](../../apps/web/src/features/settings/settings-shell.tsx) | 已实现 · 偏差 2 |
+| 画板                                                         | 状态                                                                                                | 平台    | 落点                                                                          | 实现            |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------- | --------------- |
+| [组件 · ChatThread 桌面对话](./ChatThread.dc.html)           | requestMode=keys / options                                                                          | Desktop | [ChatThread](../../apps/web/src/ui/chat-thread.tsx)                           | 已实现          |
+|                                                              | requestMode=keys / options                                                                          | Web     | [ChatThread](../../apps/web/src/ui/chat-thread.tsx)                           | 已实现          |
+| [组件 · DeskShell 桌面外壳](./DeskShell.dc.html)             | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop         | Desktop | [DeskShell](../../apps/web/src/features/workbench/desk-shell.tsx)             | 部分 · 偏差 1   |
+|                                                              | claudeView=chat，platform=desktop                                                                   | Desktop | —                                                                             | 未开始          |
+|                                                              | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web             | Web     | [DeskShell](../../apps/web/src/features/workbench/desk-shell.tsx)             | 部分 · 偏差 1   |
+|                                                              | claudeView=chat，platform=web                                                                       | Web     | —                                                                             | 未开始          |
+|                                                              | claudeView=changes，platform=desktop                                                                | Desktop | —                                                                             | 未开始          |
+|                                                              | claudeView=changes，platform=web                                                                    | Web     | —                                                                             | 未开始          |
+| [组件 · PaneCard 窗格卡片](./PaneCard.dc.html)               | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Desktop | [PaneCard](../../apps/web/src/ui/pane-card.tsx)                               | 部分 · 偏差 3   |
+|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Desktop | [PaneCard](../../apps/web/src/ui/pane-card.tsx)                               | 已实现          |
+|                                                              | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Web     | [PaneCard](../../apps/web/src/ui/pane-card.tsx)                               | 部分 · 偏差 3   |
+|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Web     | [PaneCard](../../apps/web/src/ui/pane-card.tsx)                               | 已实现          |
+|                                                              | status=attention / active / idle / exited，focused=true / false，view=summary                       | Desktop | —                                                                             | 未开始          |
+|                                                              | status=attention / active / idle / exited，focused=true / false，view=summary                       | Web     | —                                                                             | 未开始          |
+|                                                              | view=changes                                                                                        | Desktop | —                                                                             | 未开始          |
+|                                                              | view=changes                                                                                        | Web     | —                                                                             | 未开始          |
+| [组件 · RequestCard 请求卡片](./RequestCard.dc.html)         | platform=desk，requestMode=keys / options                                                           | Desktop | [RequestCard](../../apps/web/src/ui/request-card.tsx)                         | 已实现          |
+|                                                              | platform=ios，requestMode=keys / options                                                            | iOS     | [RequestCard](../../apps/mobile/src/ui/patterns/request-card/RequestCard.tsx) | 已实现          |
+| [组件 · DeskSettingsNav 设置导航](./DeskSettingsNav.dc.html) | page=general / appearance / account，platform=desktop                                               | Desktop | [DeskSettingsNav](../../apps/web/src/features/settings/settings-shell.tsx)    | 已实现 · 偏差 2 |
+|                                                              | page=appearance / account，platform=web                                                             | Web     | [DeskSettingsNav](../../apps/web/src/features/settings/settings-shell.tsx)    | 已实现 · 偏差 2 |
 
 ### Desktop / Web
 
@@ -108,7 +108,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                                               | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)                      | 已实现          |
 | [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                                               | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)                  | 已实现          |
 | [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)                | 已实现          |
-| [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options                      | iOS     | —                                                                              | 未开始          |
+| [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options                      | iOS     | [ChatThread](../../apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx)     | 部分 · 偏差 2   |
 | [iOS · 逐个处理](./IOSQueue.dc.html)                | step=request / done，requestMode=keys / options | iOS     | —                                                                              | 未开始          |
 | [iOS · 变更视图](./IOSChanges.dc.html)              | screen=files / file                             | iOS     | —                                                                              | 未开始          |
 | [iOS · 窗格地图](./IOSPaneMap.dc.html)              | —                                               | iOS     | —                                                                              | 未开始          |
@@ -175,25 +175,15 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 偏差只记在 manifest 一处，每条带票号；同一条偏差适用于多个平台或状态时合并成一行。
 
-### 组件 · ChatThread 桌面对话（ChatThread）
-
-- 没有 ChatThread 代码组件，画板 props 无代码对应；规格见 docs/design-system/components/ChatThread.spec.md。理由：对话视图还没开工（SIGO-142 · Desktop requestMode=keys / options、Web requestMode=keys / options）
-
 ### 组件 · DeskShell 桌面外壳（DeskShell）
 
 - DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽。理由：数据驱动，不做展示 props（SIGO-141 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
-- 没有对话视图（claudeView=chat、requestMode 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-142 · Desktop claudeView=chat，platform=desktop、Web claudeView=chat，platform=web）
 
 ### 组件 · PaneCard 窗格卡片（PaneCard）
 
 - PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md。理由：这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
 - 头部没有常驻的拆分 / 放大 / 关闭图标按钮，改由窗格菜单（⋯ 与右键菜单）给出。理由：沿用现有窗格菜单，本票只换外观和组件接口，不改交互（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
 - 终端主体的底色跟终端主题（surface-terminal），内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。理由：主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
-- 没有终端 | 对话分段切换和对话视图（view、chatAvailable、requestMode、onView 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-142 · Desktop view=chat，chatAvailable=true，requestMode=keys / options、Web view=chat，chatAvailable=true，requestMode=keys / options）
-
-### 组件 · RequestCard 请求卡片（RequestCard）
-
-- 没有 RequestCard 代码组件（web 与 mobile 都没有），画板 props 无代码对应；规格见 docs/design-system/components/RequestCard.spec.md。理由：对话视图还没开工（SIGO-142 · Desktop platform=desk，requestMode=keys / options、iOS platform=ios，requestMode=keys / options）
 
 ### 组件 · DeskSettingsNav 设置导航（DeskSettingsNav）
 
@@ -231,6 +221,11 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 倒计时单独一行：「已重试 N 次，下次 N 秒后」，第一次重试前写「N 秒后重连」，正在重读时写「正在重连…」。理由：指数退避 1 → 2 → 4 → 8 → 16 → 30 秒封顶，让用户知道什么时候再试（SIGO-108 · Desktop）
 - 来源是本机扫描且 socket 文件已不在时，写「本机没有找到 herdr-core」和启动命令，不写 socket 路径。理由：这种情况是 core 正常停止，给出能做的下一步（SIGO-108 · Desktop）
 - 「查看连接日志」打开应用内对话框，列出这次启动以来连上、连不上和改选 core 的记录。理由：只在内存里，不落盘（SIGO-108 · Desktop）
+
+### iOS · 对话视图（IOSChat）
+
+- ChatThread 只覆盖分段控件以下的对话主体；页头（返回、标题、窗格圆点、窗格地图、更多）归屏幕壳，还没有接进 iOS 终端页。理由：本票只做展示组件，屏幕接线随对话视图数据层（ADR-0012）一起做（SIGO-142 · iOS requestMode=keys / options）
+- 输入框沿用 ChatComposer：没有画板里的「听写」键，胶囊是 surface-float 实色而不是玻璃，空草稿时发送键置灰（画板常亮 accent）。理由：系统键盘自带听写，RN 不能从按钮唤起；chat-composer 是 mobile 共用输入栏，不为单屏改材质（SIGO-142 · iOS requestMode=keys / options）
 
 ### iOS · 设置（IOSSettings）
 

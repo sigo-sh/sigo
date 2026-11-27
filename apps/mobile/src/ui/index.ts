@@ -157,6 +157,17 @@ export {
   type ChatCardRenderer,
 } from "./patterns/chat/CardSlot.tsx";
 export { ChatSurface } from "./patterns/chat/ChatSurface.tsx";
+export {
+  ChatThread,
+  type ChatRequest,
+  type ChatThreadProps,
+} from "./patterns/chat-thread/ChatThread.tsx";
+export type { ChatEntry, ChatSpan, ChatTool } from "./patterns/chat-thread/chatThreadTypes.ts";
+export {
+  RequestCard,
+  type RequestCardProps,
+  type RequestOption,
+} from "./patterns/request-card/RequestCard.tsx";
 export { DateDivider } from "./patterns/chat/DateDivider.tsx";
 export { dateDividerLabel } from "./patterns/chat/dateDividerLabel.ts";
 export { CHAT_MENU_ACTIONS, hasMenuActions } from "./patterns/chat/chatActions.ts";

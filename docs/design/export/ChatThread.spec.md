@@ -24,8 +24,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| requestMode=keys / options | desktop | not-started | 1 |
-| requestMode=keys / options | web | not-started | 1 |
+| requestMode=keys / options | desktop | implemented | 0 |
+| requestMode=keys / options | web | implemented | 0 |
 
 状态截图（`docs/design/export/ChatThread/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

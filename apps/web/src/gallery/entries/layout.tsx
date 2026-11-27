@@ -69,6 +69,7 @@ import {
   PaginationNext,
   PaginationPrevious,
   PaginationRoot,
+  ChatThread,
   PaneCard,
   ResizableHandle,
   ResizablePanel,
@@ -105,9 +106,17 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  type PaneCardView,
+  type RequestOption,
 } from "../../ui/index.ts";
 import type { GalleryGroup } from "../entry.ts";
-import { GALLERY_SPACES, GALLERY_TERMINALS } from "../fixtures.ts";
+import {
+  GALLERY_CHAT_ENTRIES,
+  GALLERY_REQUEST,
+  GALLERY_REQUEST_OPTIONS,
+  GALLERY_SPACES,
+  GALLERY_TERMINALS,
+} from "../fixtures.ts";
 import { GalleryBox, GalleryState } from "../gallery-frame.tsx";
 
 const noop = () => undefined;
@@ -468,7 +477,8 @@ function PaneCardGallery() {
                   focused={focused}
                   title={`${focused ? "SIGO-13" : "SIGO-22"} ${status}`}
                   meta="claude · sigo-13 · feat/sigo-13"
-                  actions={
+                  view="terminal"
+                  menu={
                     <Button size="small" variant="ghost" iconOnly aria-label="窗格菜单">
                       <PlusIcon aria-hidden="true" />
                     </Button>
@@ -508,6 +518,64 @@ function PaneCardGallery() {
             </PaneCard>
           </div>
         </div>
+      </GalleryState>
+    </>
+  );
+}
+
+/** PaneCard 对话视图（SIGO-142）：受控 `view`，点分段切换真的换主体；对话里请求卡片取代等你回复条。 */
+function PaneCardChatDemo({
+  initial,
+  chatAvailable,
+  options,
+}: {
+  initial: PaneCardView;
+  chatAvailable: boolean;
+  options?: readonly RequestOption[] | undefined;
+}) {
+  const [view, setView] = useState<PaneCardView>(initial);
+  return (
+    <div className="flex h-155 w-180 bg-surface-ground p-1.5">
+      <PaneCard
+        className="flex-1"
+        status="attention"
+        focused
+        title="SIGO-13 收尾"
+        meta="claude · sigo-13 · feat/sigo-13"
+        view={view}
+        chatAvailable={chatAvailable}
+        onView={setView}
+        chat={
+          <ChatThread
+            bare
+            entries={GALLERY_CHAT_ENTRIES}
+            request={{ ...GALLERY_REQUEST, options }}
+            onSend={noop}
+            onKey={noop}
+            onTerminal={() => setView("terminal")}
+          />
+        }
+      >
+        <code>$ claude</code>
+      </PaneCard>
+    </div>
+  );
+}
+
+function PaneCardChatGallery() {
+  return (
+    <>
+      <GalleryState title="普通终端：对话置灰写原因" code="view=terminal chatAvailable=false">
+        <PaneCardChatDemo initial="terminal" chatAvailable={false} />
+      </GalleryState>
+      <GalleryState title="agent 终端：可切到对话" code="view=terminal chatAvailable=true">
+        <PaneCardChatDemo initial="terminal" chatAvailable />
+      </GalleryState>
+      <GalleryState title="对话视图" code="view=chat requestMode=keys">
+        <PaneCardChatDemo initial="chat" chatAvailable />
+      </GalleryState>
+      <GalleryState title="对话视图" code="view=chat requestMode=options">
+        <PaneCardChatDemo initial="chat" chatAvailable options={GALLERY_REQUEST_OPTIONS} />
       </GalleryState>
     </>
   );
@@ -789,6 +857,7 @@ export const layoutEntries = {
     render: PaginationGallery,
   },
   "pane-card": { covers: [PaneCard], render: PaneCardGallery },
+  "pane-card-chat": { covers: [PaneCard, ChatThread], render: PaneCardChatGallery },
   resizable: {
     covers: [ResizableHandle, ResizablePanel, ResizablePanelGroup],
     render: ResizableGallery,
