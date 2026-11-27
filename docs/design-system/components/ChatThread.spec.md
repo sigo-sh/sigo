@@ -60,4 +60,4 @@ board: ChatThread
 
 ## 偏差
 
-记在 manifest 的 ChatThread 条目（SIGO-137）：web 还没有对话视图组件，画板 props 无代码对应。
+记在 manifest 的 ChatThread 条目（SIGO-142）：web 还没有对话视图组件，画板 props 无代码对应。

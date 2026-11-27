@@ -37,7 +37,7 @@ component: apps/web/src/ui/pane-frame.tsx#PaneFrame
 | `title`         | `title`                                   | 画板是文字；代码是节点，放 `PaneHeading`                                                       |
 | `status`        | `PaneHeading.status` / `condition`        | 代码用 Inbox 分组（`attention` 等）；`exited` 走 `condition={ kind: "exited" }`                |
 | `meta`          | `PaneHeading.agent` + `worktree`          | 代码拼成 `agent · worktree`，还没有分支                                                        |
-| `view`          | —                                         | 代码没有对话视图（SIGO-137 偏差）                                                              |
+| `view`          | —                                         | 代码没有对话视图（SIGO-142 偏差）                                                              |
 | `chatAvailable` | —                                         | 同上                                                                                           |
 | `requestMode`   | —                                         | 同上；透传给 RequestCard                                                                       |
 | `lines`         | `children`                                | 画板用 `[文字, 色调]` 片段画终端；代码放 `TerminalObserver` 画布                               |
@@ -97,7 +97,7 @@ component: apps/web/src/ui/pane-frame.tsx#PaneFrame
 
 ## 偏差
 
-记在 manifest 的 PaneCard 条目（SIGO-137）：
+记在 manifest 的 PaneCard 条目（SIGO-140）：
 
 - 代码名是 `PaneFrame`，props 是节点插槽（`title`、`actions`、`notice`、`footer`），不是画板的数据 props；按卡片方案重做时改名 `PaneCard` 并对齐 props。
 - 代码仍是旧的平铺窗格：无圆角，焦点用 `line-pane-focus` 内描边加 `fill-pane-focus` 标题栏底，非焦点内容 `opacity .6`，与决策 0021–0024 相反；等你处理没有琥珀描边。

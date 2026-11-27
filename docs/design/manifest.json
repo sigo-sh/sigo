@@ -53,7 +53,7 @@
         {
           "what": "没有 ChatThread 代码组件，画板 props 无代码对应；规格见 docs/design-system/components/ChatThread.spec.md",
           "why": "对话视图还没开工",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-142"
         }
       ]
     },
@@ -69,7 +69,7 @@
         {
           "what": "没有 ChatThread 代码组件，画板 props 无代码对应；规格见 docs/design-system/components/ChatThread.spec.md",
           "why": "对话视图还没开工",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-142"
         }
       ]
     },
@@ -90,7 +90,7 @@
         {
           "what": "代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md",
           "why": "外壳随线 F/G 逐块落地，没有抽成单个组件",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-141"
         }
       ]
     },
@@ -107,7 +107,7 @@
         {
           "what": "没有对话视图（claudeView=chat、requestMode 无代码对应）",
           "why": "对话视图（ChatThread、RequestCard）还没有代码组件",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-142"
         }
       ]
     },
@@ -128,7 +128,7 @@
         {
           "what": "代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md",
           "why": "外壳随线 F/G 逐块落地，没有抽成单个组件",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-141"
         }
       ]
     },
@@ -145,7 +145,7 @@
         {
           "what": "没有对话视图（claudeView=chat、requestMode 无代码对应）",
           "why": "对话视图（ChatThread、RequestCard）还没有代码组件",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-142"
         }
       ]
     },
@@ -166,17 +166,17 @@
         {
           "what": "代码组件名是 PaneFrame，props 是节点插槽（title、actions、notice、footer），不是画板的数据 props（status、meta、note、ptySize、exit、offline 等），对应关系见 apps/web/src/ui/pane-frame.spec.md",
           "why": "PaneFrame 早于卡片方案；按卡片方案重做时改名 PaneCard 并对齐 props",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-140"
         },
         {
           "what": "代码仍是平铺窗格：无圆角，焦点用 line-pane-focus 内描边加 fill-pane-focus 标题栏底，非焦点内容 opacity .6，等你处理没有 status-attention-ring 描边",
           "why": "卡片方案（决策 0021–0024）的 token 已落地，组件还没改",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-140"
         },
         {
           "what": "提示条用 accent-dim 底、退出条用 danger/10 底、失联条用 status-attention-dim 底；画板三者都是 fill-segment",
           "why": "同上，随卡片方案一起改",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-140"
         }
       ]
     },
@@ -194,7 +194,7 @@
         {
           "what": "没有终端 | 对话分段切换和对话视图（view、chatAvailable、requestMode、onView 无代码对应）",
           "why": "对话视图（ChatThread、RequestCard）还没有代码组件",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-142"
         }
       ]
     },
@@ -215,17 +215,17 @@
         {
           "what": "代码组件名是 PaneFrame，props 是节点插槽（title、actions、notice、footer），不是画板的数据 props（status、meta、note、ptySize、exit、offline 等），对应关系见 apps/web/src/ui/pane-frame.spec.md",
           "why": "PaneFrame 早于卡片方案；按卡片方案重做时改名 PaneCard 并对齐 props",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-140"
         },
         {
           "what": "代码仍是平铺窗格：无圆角，焦点用 line-pane-focus 内描边加 fill-pane-focus 标题栏底，非焦点内容 opacity .6，等你处理没有 status-attention-ring 描边",
           "why": "卡片方案（决策 0021–0024）的 token 已落地，组件还没改",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-140"
         },
         {
           "what": "提示条用 accent-dim 底、退出条用 danger/10 底、失联条用 status-attention-dim 底；画板三者都是 fill-segment",
           "why": "同上，随卡片方案一起改",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-140"
         }
       ]
     },
@@ -243,7 +243,7 @@
         {
           "what": "没有终端 | 对话分段切换和对话视图（view、chatAvailable、requestMode、onView 无代码对应）",
           "why": "对话视图（ChatThread、RequestCard）还没有代码组件",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-142"
         }
       ]
     },
@@ -260,7 +260,7 @@
         {
           "what": "没有 RequestCard 代码组件（web 与 mobile 都没有），画板 props 无代码对应；规格见 docs/design-system/components/RequestCard.spec.md",
           "why": "对话视图还没开工",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-142"
         }
       ]
     },
@@ -277,7 +277,7 @@
         {
           "what": "没有 RequestCard 代码组件（web 与 mobile 都没有），画板 props 无代码对应；规格见 docs/design-system/components/RequestCard.spec.md",
           "why": "对话视图还没开工",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-142"
         }
       ]
     },
@@ -296,12 +296,12 @@
         {
           "what": "画板导航有「快捷键」「通知」两项占位，代码没有这两页",
           "why": "两页还没有设计和实现，占位只在画板里",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-143"
         },
         {
           "what": "代码导航底色是 surface-sidebar、行高 30；画板是 surface-ground、返回链接高 26",
           "why": "导航沿用卡片方案前的侧栏样式，surface-sidebar 已在基础规范标废弃，随设置页卡片化一起改",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-143"
         }
       ]
     },
@@ -320,12 +320,12 @@
         {
           "what": "画板导航有「快捷键」「通知」两项占位，代码没有这两页",
           "why": "两页还没有设计和实现，占位只在画板里",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-143"
         },
         {
           "what": "代码导航底色是 surface-sidebar、行高 30；画板是 surface-ground、返回链接高 26",
           "why": "导航沿用卡片方案前的侧栏样式，surface-sidebar 已在基础规范标废弃，随设置页卡片化一起改",
-          "ticket": "SIGO-137"
+          "ticket": "SIGO-143"
         }
       ]
     },

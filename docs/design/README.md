@@ -163,28 +163,28 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### 组件 · ChatThread 桌面对话（ChatThread）
 
-- 没有 ChatThread 代码组件，画板 props 无代码对应；规格见 docs/design-system/components/ChatThread.spec.md。理由：对话视图还没开工（SIGO-137 · Desktop requestMode=keys / options、Web requestMode=keys / options）
+- 没有 ChatThread 代码组件，画板 props 无代码对应；规格见 docs/design-system/components/ChatThread.spec.md。理由：对话视图还没开工（SIGO-142 · Desktop requestMode=keys / options、Web requestMode=keys / options）
 
 ### 组件 · DeskShell 桌面外壳（DeskShell）
 
-- 代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md。理由：外壳随线 F/G 逐块落地，没有抽成单个组件（SIGO-137 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
-- 没有对话视图（claudeView=chat、requestMode 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-137 · Desktop claudeView=chat，platform=desktop、Web claudeView=chat，platform=web）
+- 代码没有名为 DeskShell 的组件：外壳网格写在 workbench-page.tsx 的 WorkbenchPage 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/features/workbench/workspace-layout.spec.md。理由：外壳随线 F/G 逐块落地，没有抽成单个组件（SIGO-141 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
+- 没有对话视图（claudeView=chat、requestMode 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-142 · Desktop claudeView=chat，platform=desktop、Web claudeView=chat，platform=web）
 
 ### 组件 · PaneCard 窗格卡片（PaneCard）
 
-- 代码组件名是 PaneFrame，props 是节点插槽（title、actions、notice、footer），不是画板的数据 props（status、meta、note、ptySize、exit、offline 等），对应关系见 apps/web/src/ui/pane-frame.spec.md。理由：PaneFrame 早于卡片方案；按卡片方案重做时改名 PaneCard 并对齐 props（SIGO-137 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
-- 代码仍是平铺窗格：无圆角，焦点用 line-pane-focus 内描边加 fill-pane-focus 标题栏底，非焦点内容 opacity .6，等你处理没有 status-attention-ring 描边。理由：卡片方案（决策 0021–0024）的 token 已落地，组件还没改（SIGO-137 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
-- 提示条用 accent-dim 底、退出条用 danger/10 底、失联条用 status-attention-dim 底；画板三者都是 fill-segment。理由：同上，随卡片方案一起改（SIGO-137 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
-- 没有终端 | 对话分段切换和对话视图（view、chatAvailable、requestMode、onView 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-137 · Desktop view=chat，chatAvailable=true，requestMode=keys / options、Web view=chat，chatAvailable=true，requestMode=keys / options）
+- 代码组件名是 PaneFrame，props 是节点插槽（title、actions、notice、footer），不是画板的数据 props（status、meta、note、ptySize、exit、offline 等），对应关系见 apps/web/src/ui/pane-frame.spec.md。理由：PaneFrame 早于卡片方案；按卡片方案重做时改名 PaneCard 并对齐 props（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
+- 代码仍是平铺窗格：无圆角，焦点用 line-pane-focus 内描边加 fill-pane-focus 标题栏底，非焦点内容 opacity .6，等你处理没有 status-attention-ring 描边。理由：卡片方案（决策 0021–0024）的 token 已落地，组件还没改（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
+- 提示条用 accent-dim 底、退出条用 danger/10 底、失联条用 status-attention-dim 底；画板三者都是 fill-segment。理由：同上，随卡片方案一起改（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
+- 没有终端 | 对话分段切换和对话视图（view、chatAvailable、requestMode、onView 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-142 · Desktop view=chat，chatAvailable=true，requestMode=keys / options、Web view=chat，chatAvailable=true，requestMode=keys / options）
 
 ### 组件 · RequestCard 请求卡片（RequestCard）
 
-- 没有 RequestCard 代码组件（web 与 mobile 都没有），画板 props 无代码对应；规格见 docs/design-system/components/RequestCard.spec.md。理由：对话视图还没开工（SIGO-137 · Desktop platform=desk，requestMode=keys / options、iOS platform=ios，requestMode=keys / options）
+- 没有 RequestCard 代码组件（web 与 mobile 都没有），画板 props 无代码对应；规格见 docs/design-system/components/RequestCard.spec.md。理由：对话视图还没开工（SIGO-142 · Desktop platform=desk，requestMode=keys / options、iOS platform=ios，requestMode=keys / options）
 
 ### 组件 · DeskSettingsNav 设置导航（DeskSettingsNav）
 
-- 画板导航有「快捷键」「通知」两项占位，代码没有这两页。理由：两页还没有设计和实现，占位只在画板里（SIGO-137 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
-- 代码导航底色是 surface-sidebar、行高 30；画板是 surface-ground、返回链接高 26。理由：导航沿用卡片方案前的侧栏样式，surface-sidebar 已在基础规范标废弃，随设置页卡片化一起改（SIGO-137 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
+- 画板导航有「快捷键」「通知」两项占位，代码没有这两页。理由：两页还没有设计和实现，占位只在画板里（SIGO-143 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
+- 代码导航底色是 surface-sidebar、行高 30；画板是 surface-ground、返回链接高 26。理由：导航沿用卡片方案前的侧栏样式，surface-sidebar 已在基础规范标废弃，随设置页卡片化一起改（SIGO-143 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
 
 ### Desktop · 首次启动（DeskCoreMissing）
 

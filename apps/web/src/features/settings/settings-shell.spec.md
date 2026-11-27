@@ -56,7 +56,7 @@ component: apps/web/src/features/settings/settings-shell.tsx#DeskSettingsNav
 
 ## 偏差
 
-记在 manifest 的 DeskSettingsNav 条目（SIGO-137）：
+记在 manifest 的 DeskSettingsNav 条目（SIGO-143）：
 
 - 画板导航还有「快捷键」「通知」两项占位，代码没有这两页。
 - 代码底色是 `surface-sidebar`、行高 30，画板是 `surface-ground`、返回链接高 26；`surface-sidebar` 在基础规范里已标废弃。

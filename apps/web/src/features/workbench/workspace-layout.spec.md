@@ -34,7 +34,7 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 | 画板             | 代码                                 | 说明                                            |
 | ---------------- | ------------------------------------ | ----------------------------------------------- |
 | `focus`          | `CoreWorkspace` 内部状态             | 代码的焦点窗格是本机视图状态，不由外部传入      |
-| `claudeView`     | —                                    | 代码没有对话视图（SIGO-137 偏差）               |
+| `claudeView`     | —                                    | 代码没有对话视图（SIGO-142 偏差）               |
 | `requestMode`    | —                                    | 同上                                            |
 | `platform`       | `desktopWorkbench`（模块常量）       | 代码按运行环境判断，不是 prop                   |
 | `panes`          | `directory` + 布局（`useLayout`）    | 代码从 core 目录和布局树生成窗格                |
@@ -82,7 +82,7 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 
 ## 偏差
 
-记在 manifest 的 DeskShell 条目（SIGO-137）：
+记在 manifest 的 DeskShell 条目（SIGO-141）：
 
 - 代码没有名为 `DeskShell` 的组件，外壳网格写在 `workbench-page.tsx` 的 `WorkbenchPage` 里，侧栏和工作区分属 `WorkbenchSidebar`、`Workspace`；画板的 props 在代码里多由数据、context 和运行环境给出（见上表）。
 - 没有对话视图（`claudeView=chat`、`requestMode`）。

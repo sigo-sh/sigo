@@ -67,4 +67,4 @@ board: RequestCard
 
 ## 偏差
 
-记在 manifest 的 RequestCard 条目（SIGO-137）：web 和 mobile 都还没有 RequestCard 组件，画板 props 无代码对应。
+记在 manifest 的 RequestCard 条目（SIGO-142）：web 和 mobile 都还没有 RequestCard 组件，画板 props 无代码对应。
