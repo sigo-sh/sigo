@@ -12,6 +12,8 @@ import {
 } from "@sigo/accounts/contract";
 import type { AccountEnvironments, DeviceKey } from "@sigo/relay/contract";
 
+import { pageOrigin } from "./page-location.ts";
+
 export {
   AccountSessionExpired,
   AppleRevokeError,
@@ -47,7 +49,7 @@ function saveToken(service: URL, token: string | undefined) {
 function api(service: URL) {
   return new AccountApi(service, {
     bearer: () => loadToken(service),
-    webOrigin: window.location.origin,
+    webOrigin: pageOrigin(),
     redirect: "error",
   });
 }

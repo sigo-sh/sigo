@@ -1,5 +1,9 @@
 import { Alert, AlertDescription, Button, Skeleton } from "../../ui/index.ts";
-import { useDesktopAccount, useLocalDeviceAction, useLocalDevices } from "../../use-desktop.ts";
+import {
+  useDesktopAccount,
+  useLocalDeviceAction,
+  useLocalDevices,
+} from "../desktop/use-desktop.ts";
 import { ApprovalBanner, ApprovalPolicyRow } from "./approval-views.tsx";
 import { AddPhoneButton } from "./desktop-add-phone.tsx";
 import { DeviceRow, NewDeviceBanner } from "./device-views.tsx";

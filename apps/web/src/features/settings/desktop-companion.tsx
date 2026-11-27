@@ -6,9 +6,9 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import type { DesktopWorkbench } from "../../desktop-workbench.ts";
 import { Alert, AlertDescription, Skeleton } from "../../ui/index.ts";
-import { useDesktopBridge } from "../../use-desktop-bridge.ts";
+import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 
 // 「账号与设备」页的 Companion 托管状态。没有对应画板：沿用设置页的分节标题和「通用」页的行样式。
 

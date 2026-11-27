@@ -13,7 +13,7 @@ import {
   environmentKey,
   workbenchProof,
   type EnvironmentClient,
-} from "../../environment-api.ts";
+} from "../environment/environment-api.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 
 /** 流断开后重新订阅的间隔。 */

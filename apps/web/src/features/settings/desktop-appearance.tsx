@@ -1,15 +1,6 @@
 import type { ReactNode } from "react";
 
 import {
-  densitySchema,
-  saveAppearance,
-  themePreferenceSchema,
-  useAppearance,
-  type Density,
-  type ResolvedTheme,
-  type ThemePreference,
-} from "../../appearance.ts";
-import {
   cn,
   SegmentedToggleGroup,
   SegmentedToggleGroupItem,
@@ -18,6 +9,15 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "../../ui/index.ts";
+import {
+  densitySchema,
+  saveAppearance,
+  themePreferenceSchema,
+  useAppearance,
+  type Density,
+  type ResolvedTheme,
+  type ThemePreference,
+} from "./appearance.ts";
 import { TerminalAppearance } from "./desktop-terminal-appearance.tsx";
 
 // 桌面「外观」设置页：DeskAppearance 画板。主题（跟随系统 / 深色 / 浅色）、终端（字体、字号、

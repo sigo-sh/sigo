@@ -1,13 +1,13 @@
 import type { InboxEntry, InboxMarkAction } from "@sigo/terminals/contract";
 import { BellOff, Check, Clock, Ellipsis } from "lucide-react";
 
-import type { EnvironmentClient } from "../../environment-api.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../ui/index.ts";
+import type { EnvironmentClient } from "../environment/environment-api.ts";
 import { markInbox } from "./inbox-api.ts";
 
 // 侧栏 Inbox 条目菜单（IOSQuickReply 画板的长按菜单在 Web / 桌面上的对应）：标记已读、1 小时后提醒、

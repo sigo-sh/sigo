@@ -1,12 +1,12 @@
 import { createContext, use } from "react";
 
+import type { RouterContext } from "../../router.tsx";
 import {
   computerClient,
   environmentClient,
   type EnvironmentClient,
   type EnvironmentTarget,
-} from "../../environment-api.ts";
-import type { RouterContext } from "../../router.tsx";
+} from "../environment/environment-api.ts";
 
 // 工作台打开的是哪台电脑：由 `/computers/$environmentId` 的路由参数、router context（壳与桌面 bridge）和
 // 根路由校验过的 `service` 求出，经 React context 交给工作台里的组件和 hook。不在模块加载时读地址栏。

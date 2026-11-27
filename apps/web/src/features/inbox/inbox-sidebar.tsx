@@ -11,14 +11,14 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type MouseEvent } from "react";
 
-import { useAppearance } from "../../appearance.ts";
-import { requestTerminalFocus } from "../../pane-requests.ts";
-import { waitingEntries } from "../../pane-status.ts";
-import { shortcutHint, useShortcut } from "../../shortcuts.ts";
-import { terminalSpaceKey } from "../../terminal-spaces.ts";
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
-import { useNow } from "../../use-now.ts";
+import { useAppearance } from "../settings/appearance.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
+import { requestTerminalFocus } from "../workbench/pane-requests.ts";
+import { waitingEntries } from "../workbench/pane-status.ts";
+import { shortcutHint, useShortcut } from "../workbench/shortcuts.ts";
+import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
+import { useNow } from "../workbench/use-now.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";

@@ -3,12 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { AppleMark, GitHubMark, GoogleMark } from "../../brand-icons.tsx";
 import { Alert, AlertDescription, Button, Skeleton } from "../../ui/index.ts";
 import { probeService, signInHref } from "./account-api.ts";
 import { Brand, LaptopIcon, LockIcon } from "./account-chrome.tsx";
 import { readAccountNotice, saveReturnPath, type AccountNotice } from "./account-session.ts";
 import { MissingService } from "./account-states.tsx";
+import { AppleMark, GitHubMark, GoogleMark } from "./brand-icons.tsx";
+import { leaveApp } from "./page-location.ts";
 import { selectedService } from "./service-choice.ts";
 import { ServiceFooter, serviceProblemMessage } from "./service-switch.tsx";
 
@@ -81,7 +82,7 @@ function SignInPage({
                   onClick={() => {
                     // 第三方登录离开本站，落点固定是 Web 首页：先记下原地址，交接回来后守卫跳回去。
                     saveReturnPath(service, returnPath);
-                    window.location.assign(signInHref(service, provider));
+                    leaveApp(signInHref(service, provider));
                   }}
                 >
                   {label}

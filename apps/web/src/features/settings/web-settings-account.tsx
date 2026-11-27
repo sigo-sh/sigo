@@ -1,13 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { Alert, AlertDescription, Button, Skeleton } from "../../ui/index.ts";
-import { useEnvironment } from "../../use-environment.ts";
 import { signOut } from "../account/account-api.ts";
 import { accountSessionQuery } from "../account/account-session.ts";
+import { leaveApp } from "../account/page-location.ts";
 import { serviceHome } from "../account/service-choice.ts";
 import { ApprovalPolicySwitch, ApprovalRequests } from "../devices/approval-views.tsx";
 import { DeviceList, NewDeviceNotices } from "../devices/device-views.tsx";
 import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
+import { useEnvironment } from "../environment/use-environment.ts";
 
 // Web 设置壳的「账号与设备」一节：账号名与退出登录并入这里，连同本机的设备与批准开关。
 // 数据与桌面同一份（账号服务 + 环境 Access）；操作只写环境和账号，不经别的客户端。
@@ -16,7 +17,7 @@ function AccountSection({ service }: { service: URL }) {
   const account = useQuery(accountSessionQuery(service));
   const leave = useMutation({
     mutationFn: () => signOut(service),
-    onSuccess: () => window.location.assign(serviceHome(service)),
+    onSuccess: () => leaveApp(serviceHome(service)),
   });
   if (account.isPending) return <Skeleton className="h-10 w-full" />;
   if (account.isError)

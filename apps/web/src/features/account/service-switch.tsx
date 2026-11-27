@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { Button, FieldError, Input, Label } from "../../ui/index.ts";
 import { probeService, type ServiceProbe } from "./account-api.ts";
+import { leaveApp } from "./page-location.ts";
 import { isOfficial, officialService, serviceHome } from "./service-choice.ts";
 
 // WebPair 画板底部的「服务器 · 官方 / 使用自建服务器」：填地址 → 读 `/.well-known/sigo` 校验
@@ -43,7 +44,7 @@ async function switchTo(input: string): Promise<{ address?: URL; problem?: Servi
   if (!address) return { problem: { ok: false, reason: "invalid_address" } };
   const probe = await probeService(address);
   if (!probe.ok) return { address, problem: probe };
-  window.location.assign(serviceHome(address));
+  leaveApp(serviceHome(address));
   return { address };
 }
 

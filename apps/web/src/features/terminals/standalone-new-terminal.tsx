@@ -4,13 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
-import { useComputers } from "../../computers.ts";
-import { captureFocus, returnFocus } from "../../focus-return.ts";
-import { layoutQuery } from "../../layout-api.ts";
-import { dialogComputers } from "../../new-terminal.ts";
-import { NewTerminalDialog, type CreatedTerminal } from "../../new-terminal.tsx";
-import { requestPaneFocus } from "../../pane-requests.ts";
-import { useShortcut } from "../../shortcuts.ts";
+import { useComputers } from "../workbench/computers.ts";
+import { captureFocus, returnFocus } from "../workbench/focus-return.ts";
+import { layoutQuery } from "../workbench/layout-api.ts";
+import { dialogComputers } from "../workbench/new-terminal.ts";
+import { NewTerminalDialog, type CreatedTerminal } from "../workbench/new-terminal.tsx";
+import { requestPaneFocus } from "../workbench/pane-requests.ts";
+import { useShortcut } from "../workbench/shortcuts.ts";
 import { useComputerClient } from "../workbench/workbench-context.ts";
 import { spaceLink } from "../workbench/workbench-links.ts";
 

@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { readAppearance, startAppearance } from "../../appearance.ts";
+import { readAppearance, startAppearance } from "./appearance.ts";
 import { DesktopAppearance } from "./desktop-appearance.tsx";
 
 // DeskAppearance：主题、密度、已完成折叠写进 localStorage，并落到根元素（`.dark`、`data-density`），

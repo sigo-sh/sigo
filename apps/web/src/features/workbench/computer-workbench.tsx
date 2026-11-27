@@ -1,8 +1,8 @@
 import { getRouteApi } from "@tanstack/react-router";
 
-import { environmentKey } from "../../environment-api.ts";
 import { MissingService } from "../account/account-states.tsx";
 import { selectedService } from "../account/service-choice.ts";
+import { environmentKey } from "../environment/environment-api.ts";
 import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
 import { WorkbenchPage } from "./workbench-page.tsx";
 

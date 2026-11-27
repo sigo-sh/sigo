@@ -2,15 +2,6 @@ import { terminalPalette, type TerminalPalette } from "@sigo/design-tokens";
 import { useId } from "react";
 
 import {
-  saveAppearance,
-  TERMINAL_FONT_SIZE,
-  terminalFontSchema,
-  terminalSchemeSchema,
-  type Appearance,
-  type TerminalSchemePreference,
-} from "../../appearance.ts";
-import { TERMINAL_FONTS, terminalFontAvailable } from "../../terminal-appearance.ts";
-import {
   cn,
   NativeSelect,
   NativeSelectOption,
@@ -20,6 +11,15 @@ import {
   SettingsRow,
   Slider,
 } from "../../ui/index.ts";
+import {
+  saveAppearance,
+  TERMINAL_FONT_SIZE,
+  terminalFontSchema,
+  terminalSchemeSchema,
+  type Appearance,
+  type TerminalSchemePreference,
+} from "./appearance.ts";
+import { TERMINAL_FONTS, terminalFontAvailable } from "./terminal-appearance.ts";
 
 // DeskAppearance「终端」分节：字体、字号、配色。只改本机渲染偏好；字号在只读时只缩放本地画面，
 // 接管后才按新字宽改电脑上的 PTY 尺寸（见 terminal-observer.tsx）。

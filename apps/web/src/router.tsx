@@ -2,8 +2,8 @@ import { isRelayId } from "@sigo/relay/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 
-import type { DesktopWorkbench } from "./desktop-workbench.ts";
 import type { AccountNotice } from "./features/account/account-session.ts";
+import { readDesktopBridge, type DesktopWorkbench } from "./features/desktop/desktop-workbench.ts";
 import { RouteError, RoutePending } from "./route-states.tsx";
 import { routeTree } from "./routeTree.gen.ts";
 
@@ -31,7 +31,7 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
 
 /** 按当前环境识别壳：构建期在 Node 里预渲染 SPA 壳时没有 `window`，按浏览器壳处理。 */
 export function detectRouterContext(queryClient: QueryClient): RouterContext {
-  const desktop = typeof window === "undefined" ? undefined : window.desktopWorkbench;
+  const desktop = readDesktopBridge();
   if (!desktop) return { shell: "browser", queryClient };
   const localEnvironmentId = isRelayId(desktop.environmentId) ? desktop.environmentId : undefined;
   return { shell: "desktop", desktop, localEnvironmentId, queryClient };

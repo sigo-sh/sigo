@@ -2,7 +2,6 @@ import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { createContext, use, useEffect, useEffectEvent, useState } from "react";
 
-import { TerminalObserver } from "../../terminal-observer.tsx";
 import {
   Alert,
   AlertDescription,
@@ -14,6 +13,7 @@ import {
   cn,
   Skeleton,
 } from "../../ui/index.ts";
+import { TerminalObserver } from "../workbench/terminal-observer.tsx";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
 import { TERMINAL_ROUTE } from "./terminal-links.ts";

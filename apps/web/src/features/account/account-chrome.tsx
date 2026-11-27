@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { SigoMark } from "../../brand-icons.tsx";
 import { Alert, AlertDescription, Button } from "../../ui/index.ts";
 import { signOut } from "./account-api.ts";
 import { accountSessionQuery } from "./account-session.ts";
+import { SigoMark } from "./brand-icons.tsx";
 
 // 账号页共用的外框：品牌、已登录账号与退出（WebEnvironments 画板的顶栏）以及线框图标。
 

@@ -1,0 +1,55 @@
+import { spaceOfTerminal, type LayoutSnapshot } from "@sigo/layout/contract";
+import type { TerminalDirectory } from "@sigo/terminals/contract";
+import { useQueries } from "@tanstack/react-query";
+
+import { computerClient } from "../environment/environment-api.ts";
+import { layoutQuery } from "./layout-api.ts";
+import { useWorkbench } from "./workbench-context.ts";
+
+// 终端 → Space 映射（路线文档 F4）：一个终端地址只在一个 core 内唯一，
+// 各 core 的布局合起来查；同一终端出现在多个 Space 的窗格里时取布局里的第一个。
+// Inbox 行副标题用它，⌘K 和状态点汇总也可以复用同一份映射。
+
+/** 映射的键：终端地址只在 core 内唯一，带上 coreId 才跨 core 不撞。 */
+export function terminalSpaceKey(coreId: string, address: string) {
+  return `${coreId}\u0000${address}`;
+}
+
+type CoreTerminals = { coreId: string; terminals: readonly { address: string }[] };
+
+/** 各 core 的布局投影成「终端 → Space 展示名」；终端不在窗格里时不进映射。 */
+export function terminalSpaceNames(
+  cores: readonly CoreTerminals[],
+  layouts: readonly (LayoutSnapshot | undefined)[],
+): Map<string, string> {
+  const names = new Map<string, string>();
+  cores.forEach(({ coreId, terminals }, index) => {
+    const document = layouts[index]?.value;
+    if (!document) return;
+    for (const { address } of terminals) {
+      const space = spaceOfTerminal(document, address);
+      if (space) names.set(terminalSpaceKey(coreId, address), space.name);
+    }
+  });
+  return names;
+}
+
+/**
+ * 工作台里各电脑、各 core 的「终端 → Space 展示名」；沿用侧栏 Spaces 的布局查询缓存。
+ * core id 由 core 自己生成，跨电脑也不重复，映射键不另带电脑。
+ */
+export function useTerminalSpaceNames(directories: readonly TerminalDirectory[]) {
+  const cores = directories.flatMap(({ environmentId, cores }) =>
+    cores.map((core) => ({ environmentId, core })),
+  );
+  const current = useWorkbench().client;
+  const layouts = useQueries({
+    queries: cores.map(({ environmentId, core }) =>
+      layoutQuery(computerClient(current, environmentId), core.coreId),
+    ),
+  });
+  return terminalSpaceNames(
+    cores.map(({ core }) => core),
+    layouts.map(({ data }) => data),
+  );
+}

@@ -3,7 +3,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { create as createQrCode } from "qrcode";
 import { useEffect, useState } from "react";
 
-import type { DesktopAccountState } from "../../desktop-workbench.ts";
 import {
   Alert,
   AlertDescription,
@@ -14,13 +13,14 @@ import {
   DialogTitle,
   Spinner,
 } from "../../ui/index.ts";
+import { officialService } from "../account/service-choice.ts";
+import type { DesktopAccountState } from "../desktop/desktop-workbench.ts";
 import {
   useStopAddPhone,
   useAddPhoneCode,
   useAddPhoneStatus,
   useDesktopAccount,
-} from "../../use-desktop.ts";
-import { officialService } from "../account/service-choice.ts";
+} from "../desktop/use-desktop.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 
 // 桌面「添加手机」：DeskAddPhone 画板。二维码由主进程拼好（环境本机签的 AddDeviceTicket + 一次性登录交接），

@@ -1,0 +1,414 @@
+import type { InboxEntry } from "@sigo/terminals/contract";
+import { useQueries } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { Plus, Settings as SettingsIcon, Smartphone, SquareTerminal } from "lucide-react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  SpaceTile,
+  StatusDot,
+} from "../../ui/index.ts";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import { useDesktopAccount, useStopAddPhone } from "../desktop/use-desktop.ts";
+import { AddPhoneDialog } from "../devices/desktop-add-phone.tsx";
+import { computerClient } from "../environment/environment-api.ts";
+import { defaultSection } from "../environment/shell-guard.ts";
+import { useSettingsLink } from "../settings/use-settings-link.ts";
+import { terminalLink } from "../terminals/terminal-links.ts";
+import {
+  actionPaletteRows,
+  filterPaletteRows,
+  highlightMatch,
+  newSpaceTarget,
+  spacePaletteRows,
+  terminalPaletteRows,
+  type PaletteAction,
+  type PaletteActionId,
+  type PaletteSpace,
+  type PaletteTerminal,
+} from "./command-palette.ts";
+import { computerSpaces } from "./computer-spaces.ts";
+import type { Computer } from "./computers.ts";
+import { CreateSpaceDialog } from "./create-space.tsx";
+import { layoutQuery } from "./layout-api.ts";
+import { requestTerminalFocus, useSplitBeside } from "./pane-requests.ts";
+import {
+  isApple,
+  runShortcut,
+  shortcutActive,
+  shortcutHint,
+  useShortcutHandled,
+} from "./shortcuts.ts";
+import { useWorkbench } from "./workbench-context.ts";
+import { spaceLink } from "./workbench-links.ts";
+
+// ⌘K 命令面板（Main 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
+// 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
+// 「可见电脑」跟随侧栏的「全部电脑」筛选（SIGO-112），输入框右侧的标签写出当前范围。
+// 新建终端和 ⌘T 是同一个动作：交给主区打开 DeskNewTerminal 弹窗；没有接上 ⌘T 处理器时不列。
+// 对终端行按 ⌘↵（Windows / Linux 上 Ctrl+↵）在主区焦点窗格右侧打开它（split-pane），只限主区那个 core 的终端。
+
+const EMPTY_SPACE_NAMES: ReadonlyMap<string, string> = new Map();
+
+/** 行标题里的命中片段用强调色（DeskPalette 画板）。 */
+function Highlighted({ text, query }: { text: string; query: string }): ReactNode {
+  const { pre, hit, post } = highlightMatch(text, query);
+  if (!hit) return text;
+  return (
+    <>
+      {pre}
+      <mark data-slot="palette-hit" className="bg-transparent text-accent">
+        {hit}
+      </mark>
+      {post}
+    </>
+  );
+}
+
+/** ⌘↵ / Ctrl+↵；输入法组字时的回车不算。 */
+function isSplitEnter(event: KeyboardEvent) {
+  return (
+    event.key === "Enter" &&
+    (isApple ? event.metaKey : event.ctrlKey) &&
+    !event.nativeEvent.isComposing
+  );
+}
+
+function ActionIcon({ id }: { id: PaletteActionId }) {
+  const Icon =
+    id === "new-terminal"
+      ? SquareTerminal
+      : id === "new-space"
+        ? Plus
+        : id === "settings"
+          ? SettingsIcon
+          : Smartphone;
+  return (
+    <span className="grid size-4.5 flex-none place-items-center rounded-mark bg-fill-2 text-muted-foreground">
+      <Icon aria-hidden="true" className="size-3.5" />
+    </span>
+  );
+}
+
+export function CommandPalette({
+  open,
+  onOpenChange,
+  computers,
+  scope,
+  filtered,
+  entries,
+  spaceNames = EMPTY_SPACE_NAMES,
+  addPhone,
+  onDismiss,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** 按筛选可见的电脑；读不到目录的电脑只剩动作可用。 */
+  computers: readonly Computer[];
+  /** 搜索范围：「全部电脑」或筛选出的那台电脑名。 */
+  scope: string;
+  /** 侧栏筛选到了一台电脑：新建 Space 落在那台，否则落本机。 */
+  filtered: boolean;
+  /** 可见电脑合起来的 Inbox 条目（与侧栏同一份）。 */
+  entries: readonly InboxEntry[];
+  /** 终端 → Space 名（F4）；与侧栏 Inbox 共用同一份映射。 */
+  spaceNames?: ReadonlyMap<string, string>;
+  /** 桌面才有「添加手机」。 */
+  addPhone: boolean;
+  /**
+   * 把焦点还给打开面板前的元素：用户关掉面板（Esc、点外面）时，以及从面板打开的新建 Space、添加手机被取消时。
+   * 选了终端或 Space 不调用，焦点跟随新页面。
+   */
+  onDismiss?: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  // cmdk 当前选中的行；⌘↵ 作用于它。
+  const [selected, setSelected] = useState("");
+  // 面板关上（不论从哪里关的，包括再按一次 ⌘K）就清空查询，下次打开从头搜。每次打开换一代内容：
+  // 关上后 200ms 退场动画内再打开（例如从面板开的弹窗马上 Esc、再按 ⌘K），Radix Presence 会复用
+  // 还在退场的旧节点；FocusScope 只在挂载时自动聚焦（依赖里没有 open），输入框就拿不到焦点。
+  // 换 key 让每次打开都是新挂载的内容，旧节点直接卸下。
+  const [wasOpen, setWasOpen] = useState(open);
+  const [generation, setGeneration] = useState(0);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setGeneration(generation + 1);
+    else setQuery("");
+  }
+  const [creatingSpace, setCreatingSpace] = useState(false);
+  const [addingPhone, setAddingPhone] = useState(false);
+  const account = useDesktopAccount().data;
+  const workbench = useWorkbench();
+  const navigate = useNavigate();
+  const settings = useSettingsLink(defaultSection(workbench.shell));
+  const stopAddPhone = useStopAddPhone();
+  const shown = computers.flatMap(({ directory, name }) =>
+    directory ? [{ directory, name }] : [],
+  );
+  // 与侧栏 Spaces 段共用同一组布局查询，结果进 React Query 缓存，不额外请求。
+  const cores = shown.flatMap(({ directory }) =>
+    directory.cores.map(({ coreId }) => ({ environmentId: directory.environmentId, coreId })),
+  );
+  const layouts = useQueries({
+    queries: cores.map(({ environmentId, coreId }) =>
+      layoutQuery(computerClient(workbench.client, environmentId), coreId),
+    ),
+  });
+  const layoutOf = new Map(
+    cores.map(({ environmentId, coreId }, index) => [
+      `${environmentId}\n${coreId}`,
+      layouts[index]?.data,
+    ]),
+  );
+  const perComputer = shown.map(({ directory, name }) => ({
+    directory,
+    name,
+    spaces: computerSpaces(
+      directory.cores,
+      directory.cores.map(({ coreId }) => layoutOf.get(`${directory.environmentId}\n${coreId}`)),
+    ),
+  }));
+  const spaces = perComputer.flatMap(({ spaces: rows }) => rows);
+  const terminals = perComputer.flatMap(({ directory, name }) =>
+    terminalPaletteRows({
+      environmentId: directory.environmentId,
+      computer: name,
+      cores: directory.cores,
+      entries,
+      spaceNames,
+    }),
+  );
+  // 新建 Space 落在筛选出的那台电脑，「全部电脑」时落本机；默认名只数那台电脑上的 Space。
+  const spaceHome = newSpaceTarget(
+    computers,
+    filtered,
+    perComputer.flatMap(({ directory, spaces: rows }) =>
+      rows.map(() => ({ environmentId: directory.environmentId })),
+    ),
+  );
+  const splitBeside = useSplitBeside();
+  const canCreateTerminal = useShortcutHandled("new-terminal");
+  // Web 上 ⌘, 留给浏览器，动作行也不写这个键位。
+  const desktop = Boolean(useDesktopBridge());
+  const settingsHint = shortcutActive("settings", desktop) ? shortcutHint("settings") : undefined;
+  const actions = actionPaletteRows({
+    canCreateTerminal: canCreateTerminal && spaces.length > 0,
+    newTerminalHint: shortcutActive("new-terminal", desktop)
+      ? shortcutHint("new-terminal")
+      : undefined,
+    canCreateSpace: Boolean(spaceHome),
+    addPhone,
+    settingsHint,
+  });
+  const terminalRows = filterPaletteRows(terminals, query);
+  const spaceRows = filterPaletteRows(
+    perComputer.flatMap(({ directory, name, spaces: rows }) =>
+      spacePaletteRows(rows, name, directory.environmentId),
+    ),
+    query,
+  );
+  const actionRows = filterPaletteRows(actions, query);
+
+  function change(next: boolean) {
+    onOpenChange(next);
+    if (!next) onDismiss?.();
+  }
+
+  /** 选了结果就离开面板：焦点跟随新页面或新对话框，不还回打开前的元素。 */
+  function close() {
+    onOpenChange(false);
+  }
+
+  /** ⌘↵：选中的是主区那个 core 的终端时，在焦点窗格右侧打开；其他行照常由 ↵ 处理。 */
+  function splitSelected(event: KeyboardEvent<HTMLDivElement>) {
+    if (!isSplitEnter(event) || !splitBeside) return;
+    const row = terminalRows.find(({ id }) => id === selected);
+    if (
+      !row ||
+      row.reference.environmentId !== splitBeside.environmentId ||
+      row.reference.coreId !== splitBeside.coreId
+    )
+      return;
+    event.preventDefault();
+    close();
+    splitBeside.split(row.reference.address);
+  }
+
+  function chooseTerminal(row: PaletteTerminal) {
+    close();
+    requestTerminalFocus(row.reference);
+    void navigate(terminalLink(row.reference));
+  }
+
+  function chooseSpace(row: PaletteSpace) {
+    close();
+    void navigate(spaceLink(row.environmentId, row.coreId, row.spaceId));
+  }
+
+  function chooseAction(row: PaletteAction) {
+    close();
+    if (row.id === "settings") {
+      void navigate(settings);
+      return;
+    }
+    if (row.id === "new-space") {
+      setCreatingSpace(true);
+      return;
+    }
+    if (row.id === "new-terminal") {
+      runShortcut("new-terminal");
+      return;
+    }
+    setAddingPhone(true);
+  }
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={change}>
+        <DialogContent
+          key={generation}
+          anchor="top"
+          size="palette"
+          showCloseButton={false}
+          aria-describedby={undefined}
+          className="gap-0 overflow-hidden p-0"
+        >
+          <DialogHeader className="sr-only">
+            <DialogTitle>命令面板</DialogTitle>
+            <DialogDescription>搜索终端、Space 或命令</DialogDescription>
+          </DialogHeader>
+          <Command
+            shouldFilter={false}
+            label="命令面板"
+            value={selected}
+            onValueChange={setSelected}
+            onKeyDown={splitSelected}
+          >
+            <CommandInput
+              value={query}
+              onValueChange={setQuery}
+              placeholder="搜索终端、Space 或命令"
+              aria-label="搜索终端、Space 或命令"
+              autoFocus
+              trailing={
+                <span
+                  data-slot="palette-scope"
+                  className="flex h-5.5 flex-none items-center rounded-full bg-fill-2 px-2 text-caption whitespace-nowrap text-muted-foreground"
+                >
+                  {scope}
+                </span>
+              }
+            />
+            <CommandList>
+              <CommandEmpty>没有找到结果</CommandEmpty>
+              {terminalRows.length > 0 && (
+                <CommandGroup heading="终端">
+                  {terminalRows.map((row) => (
+                    <CommandItem
+                      key={row.id}
+                      value={row.id}
+                      onSelect={() => chooseTerminal(row)}
+                      className="h-9 gap-2.5 px-2.5"
+                    >
+                      <SpaceTile name={row.tile} />
+                      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                        <span className="truncate font-medium">
+                          <Highlighted text={row.title} query={query} />
+                        </span>
+                        <span className="min-w-0 truncate text-body-sm text-text-3">
+                          {row.meta}
+                        </span>
+                      </span>
+                      {row.status && <StatusDot status={row.status} variant="dot" />}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {spaceRows.length > 0 && (
+                <CommandGroup heading="Space">
+                  {spaceRows.map((row) => (
+                    <CommandItem
+                      key={row.id}
+                      value={row.id}
+                      onSelect={() => chooseSpace(row)}
+                      className="h-9 gap-2.5 px-2.5"
+                    >
+                      <SpaceTile name={row.name} />
+                      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                        <span className="truncate font-medium">
+                          <Highlighted text={row.name} query={query} />
+                        </span>
+                        <span className="min-w-0 truncate text-body-sm text-text-3">
+                          {row.meta}
+                        </span>
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {actionRows.length > 0 && (
+                <CommandGroup heading="命令">
+                  {actionRows.map((row) => (
+                    <CommandItem
+                      key={row.id}
+                      value={row.id}
+                      onSelect={() => chooseAction(row)}
+                      className="h-9 gap-2.5 px-2.5"
+                    >
+                      <ActionIcon id={row.id} />
+                      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                        <span className="truncate font-medium">
+                          <Highlighted text={row.label} query={query} />
+                        </span>
+                      </span>
+                      {row.hint && <CommandShortcut>{row.hint}</CommandShortcut>}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+            </CommandList>
+            <div className="flex h-9 items-center gap-4 border-t border-hair px-4 text-caption text-text-3">
+              <span>↑↓ 选择</span>
+              <span>↵ 打开</span>
+              {splitBeside && <span>{isApple ? "⌘↵" : "Ctrl+↵"} 在右侧窗格打开</span>}
+              <span className="flex-1" />
+              <span>esc 关闭</span>
+            </div>
+          </Command>
+        </DialogContent>
+      </Dialog>
+      {creatingSpace && spaceHome && (
+        <CreateSpaceDialog
+          environmentId={spaceHome.directory.environmentId}
+          cores={spaceHome.directory.cores}
+          initialCore={spaceHome.directory.cores[0]?.coreId}
+          suggestedName={spaceHome.suggestedName}
+          onClose={() => setCreatingSpace(false)}
+          onReturnFocus={onDismiss}
+        />
+      )}
+      <AddPhoneDialog
+        open={addingPhone}
+        onOpenChange={(next) => {
+          setAddingPhone(next);
+          if (next) return;
+          stopAddPhone();
+          onDismiss?.();
+        }}
+        account={account}
+      />
+    </>
+  );
+}

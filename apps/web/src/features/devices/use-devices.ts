@@ -2,8 +2,12 @@ import { trustedDevicesSchema, type AccessPolicy } from "@sigo/access/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
-import { loadDeviceKey } from "../../device-key.ts";
-import { environmentKey, proveDevice, type EnvironmentClient } from "../../environment-api.ts";
+import { loadDeviceKey } from "../environment/device-key.ts";
+import {
+  environmentKey,
+  proveDevice,
+  type EnvironmentClient,
+} from "../environment/environment-api.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 
 /** 受信设备多久重读一次设备列表，以发现「新设备已连接」和批准请求。 */

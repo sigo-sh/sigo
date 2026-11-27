@@ -1,20 +1,15 @@
 import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import { useRef, useState } from "react";
 
-import { CommandPalette } from "../../command-palette.tsx";
-import { ComputerFilter } from "../../computer-filter.tsx";
-import {
-  mergeInboxes,
-  useComputerFilter,
-  useComputers,
-  visibleComputers,
-} from "../../computers.ts";
-import { useShortcut } from "../../shortcuts.ts";
-import { ComputerSpaces } from "../../sidebar-spaces.tsx";
-import { useTerminalSpaceNames } from "../../terminal-spaces.ts";
 import { SplitSidebar } from "../../ui/index.ts";
 import { useInboxes } from "../inbox/inbox-api.ts";
 import { InboxBadge, InboxPanel } from "../inbox/inbox-sidebar.tsx";
+import { CommandPalette } from "./command-palette.tsx";
+import { ComputerFilter } from "./computer-filter.tsx";
+import { mergeInboxes, useComputerFilter, useComputers, visibleComputers } from "./computers.ts";
+import { useShortcut } from "./shortcuts.ts";
+import { ComputerSpaces } from "./sidebar-spaces.tsx";
+import { useTerminalSpaceNames } from "./terminal-spaces.ts";
 import {
   SidebarCollapseButton,
   SidebarSearchButton,

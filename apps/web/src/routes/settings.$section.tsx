@@ -2,12 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { requireAccount } from "../features/account/account-session.ts";
 import { selectedService } from "../features/account/service-choice.ts";
+import { enforceShell } from "../features/environment/shell-guard.ts";
 import {
   settingsSectionSchema,
   settingsSearchSchema,
 } from "../features/settings/settings-links.ts";
 import { SettingsRoutePage } from "../features/settings/settings-page.tsx";
-import { enforceShell } from "../shell-guard.ts";
 
 // 设置分区：分区名用枚举校验，未知分区回落到该壳的默认分区；只属于某一个壳的分区由壳守卫转到等价页面
 // （桌面「通用」↔ 浏览器「外观」，浏览器「账号与设备」是 `/devices`）。浏览器未登录时去登录页并带上原地址。

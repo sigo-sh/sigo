@@ -3,12 +3,16 @@ import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { DesktopSignIn, linkText } from "../../desktop-account.tsx";
-import type { DesktopAccountState, DesktopEnvironments } from "../../desktop-workbench.ts";
 import { Alert, AlertDescription, Button, cn, Skeleton } from "../../ui/index.ts";
-import { useDesktopBridge } from "../../use-desktop-bridge.ts";
-import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "../../use-desktop.ts";
 import { officialService } from "../account/service-choice.ts";
+import { DesktopSignIn, linkText } from "../desktop/desktop-account.tsx";
+import type { DesktopAccountState, DesktopEnvironments } from "../desktop/desktop-workbench.ts";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import {
+  useDesktopAccount,
+  useDesktopEnvironments,
+  useDesktopSignOut,
+} from "../desktop/use-desktop.ts";
 import { DesktopDevices } from "../devices/desktop-devices.tsx";
 import { DesktopAppearance } from "./desktop-appearance.tsx";
 import { DesktopCompanion } from "./desktop-companion.tsx";

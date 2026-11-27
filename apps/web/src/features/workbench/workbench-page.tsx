@@ -3,14 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "../../core-link.ts";
-import { DesktopCoreLost, DesktopCoreLostFooter } from "../../desktop-core-lost.tsx";
-import { DesktopWelcome } from "../../desktop-welcome.tsx";
-import { browserDeviceLabel } from "../../device-label.ts";
-import { layoutQuery } from "../../layout-api.ts";
-import { reclaimTakenTerminal } from "../../pane-reclaim.ts";
-import { remoteRefusal, type RemoteRefusal } from "../../remote-access.ts";
-import { useShortcut } from "../../shortcuts.ts";
 import {
   Alert,
   AlertDescription,
@@ -21,24 +13,32 @@ import {
   CardTitle,
   Skeleton,
 } from "../../ui/index.ts";
-import { useDesktopEnvironments, useOnboarding } from "../../use-desktop.ts";
-import { useEnvironment } from "../../use-environment.ts";
-import { viewerNames } from "../../viewer-presence.ts";
-import { Workspace } from "../../workspace-layout.tsx";
+import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
+import { DesktopWelcome } from "../desktop/desktop-welcome.tsx";
+import { useDesktopEnvironments, useOnboarding } from "../desktop/use-desktop.ts";
 import { ApprovalRequests, WaitingForApproval } from "../devices/approval-views.tsx";
 import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
 import { NewDeviceNotices } from "../devices/device-views.tsx";
 import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
+import { browserDeviceLabel } from "../environment/device-label.ts";
+import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
+import { useEnvironment } from "../environment/use-environment.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { TerminalPageHostContext } from "../terminals/terminal-page.tsx";
+import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
+import { layoutQuery } from "./layout-api.ts";
+import { reclaimTakenTerminal } from "./pane-reclaim.ts";
+import { useShortcut } from "./shortcuts.ts";
 import { resolveSpaceSelection, type SpaceSelection } from "./space-selection.ts";
+import { viewerNames } from "./viewer-presence.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { useWorkbench } from "./workbench-context.ts";
 import { workbenchLink, type WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
+import { Workspace } from "./workspace-layout.tsx";
 
 const REFUSALS: Record<RemoteRefusal, string> = {
   not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",

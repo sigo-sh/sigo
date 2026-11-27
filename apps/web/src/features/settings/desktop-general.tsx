@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { DesktopCoreCard } from "../../desktop-core.tsx";
-import { desktopLoginItemSchema, type DesktopWorkbench } from "../../desktop-workbench.ts";
 import { Alert, AlertDescription, Skeleton, Switch } from "../../ui/index.ts";
-import { useDesktopBridge } from "../../use-desktop-bridge.ts";
+import { DesktopCoreCard } from "../desktop/desktop-core.tsx";
+import { desktopLoginItemSchema, type DesktopWorkbench } from "../desktop/desktop-workbench.ts";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 
 // 桌面「通用」设置页。没有对应画板（DeskAppearance 的导航里有「通用」项）：沿用设置页的分节和
 // 「新设备需批准」那一行的开关样式。

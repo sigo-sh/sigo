@@ -2,12 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { PanelLeft, Search, Settings } from "lucide-react";
 import { useState } from "react";
 
-import { defaultSection } from "../../shell-guard.ts";
-import { shortcutHint } from "../../shortcuts.ts";
 import { cn, Kbd } from "../../ui/index.ts";
 import { AccountIcon } from "../account/account-chrome.tsx";
 import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
+import { defaultSection } from "../environment/shell-guard.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
+import { shortcutHint } from "./shortcuts.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
 // 侧栏框架（Main 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。

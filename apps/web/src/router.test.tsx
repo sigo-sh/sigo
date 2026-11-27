@@ -5,7 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { DesktopWorkbench } from "./desktop-workbench.ts";
+import type { DesktopWorkbench } from "./features/desktop/desktop-workbench.ts";
 import { createAppRouter, type RouterContext } from "./router.tsx";
 
 // 路由工厂：注入假的 router context（壳、预置会话的 QueryClient），用 memory history 导航，不起浏览器。

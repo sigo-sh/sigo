@@ -1,7 +1,7 @@
 import type { AccessPolicy, PendingApproval } from "@sigo/access/contract";
 
-import type { WaitingApproval } from "../../remote-access.ts";
 import { Alert, AlertDescription, Button, Switch } from "../../ui/index.ts";
+import type { WaitingApproval } from "../environment/remote-access.ts";
 import { DeviceIcon, KIND_LABELS } from "./device-views.tsx";
 
 // 「新设备需批准」：受信设备上的请求横幅与开关（DeskDevices 画板 showRequest 分支与底部开关），
