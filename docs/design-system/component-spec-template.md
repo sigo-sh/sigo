@@ -1,6 +1,6 @@
 # 组件规格模板
 
-每个组件旁边一份短规格，文件名 `<组件文件名>.spec.md`（如 `apps/web/src/ui/pane-card.tsx` 旁边是 `pane-card.spec.md`）。画板共享组件还没有代码组件时，规格先放 [`components/`](./components/)，文件名用画板名（`RequestCard.spec.md`），实现时移到组件旁边并补 `component`。新增组件时一起写；改组件的结构、状态、token 或 props 时同一个提交更新规格。
+每个组件旁边一份短规格，文件名 `<组件文件名>.spec.md`（如 `apps/web/src/ui/pane-card.tsx` 旁边是 `pane-card.spec.md`）。画板共享组件还没有代码组件时，规格先放 `docs/design-system/components/`（目录当前为空，按需新建），文件名用画板名（`RequestCard.spec.md`），实现时移到组件旁边并补 `component`。新增组件时一起写；改组件的结构、状态、token 或 props 时同一个提交更新规格。
 
 `pnpm design:check`（检查项 `component-specs`，源码 [`tooling/design/src/component-specs.ts`](../../tooling/design/src/component-specs.ts)）会检查：
 
