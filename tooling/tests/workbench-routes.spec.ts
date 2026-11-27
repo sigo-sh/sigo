@@ -7,6 +7,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { layoutRpc } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { installTunnelProbe } from "./tunnel-probe.ts";
 
 // SIGO-123：每台电脑的工作台有自己的地址 `/computers/<环境 id>`，选中的空间放在 search 里。
 // - 刷新环境工作台地址，回到同一台电脑、同一个空间（Web 经中继，桌面直连本机 core）；
@@ -192,6 +193,7 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
     await linked.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
+    const tunnel = await installTunnelProbe(page);
     await page.goto(linked.remoteHref);
     await linked.confirmDevices(page);
     const computer = new URL(linked.remoteHref);
@@ -222,6 +224,21 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     await sidebarOf(page).getByRole("button", { name: "收起侧栏" }).click();
     const shellFrame = page.locator(".workbench-shell");
     await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
+    // 同一文档里悄悄重连也算断：记下接入电脑（connect、grant）、重订 Inbox 流和读账号会话、申请 grant 的次数，
+    // 前进后退之后都不能变多。
+    const reconnects = async () =>
+      (await tunnel.requests()).filter(({ path }) =>
+        ["/api/connect", "/api/grant", "/api/inbox/stream"].includes(path),
+      ).length;
+    const accountCalls: string[] = [];
+    const onRequest = (request: { url(): string }) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.endsWith("/get-session") || pathname.endsWith("/grant"))
+        accountCalls.push(pathname);
+    };
+    page.on("request", onRequest);
+    const before = await reconnects();
+    expect(before).toBeGreaterThan(0);
     await page.goBack();
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("beta");
     expect(place(page.url())).toEqual(beta);
@@ -233,6 +250,9 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     expect(await sameDocument(page)).toEqual({ marker: "kept", navigations: 1 });
     await expect(page.getByText("连不上这台电脑")).toHaveCount(0);
     await expect(page.getByText("Inbox 暂时断开，正在重连…")).toHaveCount(0);
+    expect(await reconnects()).toBe(before);
+    page.off("request", onRequest);
+    expect(accountCalls).toEqual([]);
     await page.getByRole("button", { name: "展开侧栏" }).click();
     await expect(shellFrame).toHaveAttribute("data-sidebar", "expanded");
 
