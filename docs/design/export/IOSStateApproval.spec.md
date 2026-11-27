@@ -3,7 +3,8 @@
 # 状态 · 等待批准（IOSStateApproval）
 
 - 源码：[IOSStateApproval.dc.html](../IOSStateApproval.dc.html)
-- 源码哈希：`sha256:e0672161d5a9254b`
+- 源码哈希：`sha256:a8d24d9721240679`
+- 页面标题：Sigo iOS 等待批准
 - 分组：iOS 状态
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSStateApproval/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSStateApproval/default.light.png) |
+| 默认 | dark | `IOSStateApproval/default.dark.png` |
+| 默认 | light | `IOSStateApproval/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--background`、`--card`、`--foreground`、`--hair`、`--key`、`--muted-foreground`、`--status-attention`、`--status-attention-dim`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--surface-canvas`、`--surface-card`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--background`、`--card`、`--foreground`、`--hair`、`--key`、`--muted-foreground`、`--status-attention`、`--status-attention-dim`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--surface-canvas`、`--surface-card`
 
 ## 结构
 

@@ -3,7 +3,8 @@
 # Android · Inbox（AndroidInbox）
 
 - 源码：[AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- 源码哈希：`sha256:7f6476f540a58145`
+- 源码哈希：`sha256:2df553ab7eed3c11`
+- 页面标题：Sigo Android Inbox
 - 分组：iPad / Android
 - 预览尺寸：412 × 915
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./AndroidInbox/default.dark.png) |
-| 默认 | light | [default.light.png](./AndroidInbox/default.light.png) |
+| 默认 | dark | `AndroidInbox/default.dark.png` |
+| 默认 | light | `AndroidInbox/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--accent-dim-foreground`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--hair`、`--muted-foreground`、`--status-active`、`--status-attention`、`--text-3`、`--tile-`
+`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-tile-`、`--fg-subtle`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-canvas`、`--surface-card`、`--tile-`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--accent-dim-foreground`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--hair`、`--modal`、`--muted-foreground`、`--status-active`、`--status-attention`、`--status-done`、`--text-3`、`--tile-1`、`--tile-1-foreground`、`--tile-2`、`--tile-2-foreground`、`--tile-4`、`--tile-4-foreground`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-on-tile-4`、`--fg-subtle`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-modal`、`--tile-1`、`--tile-2`、`--tile-4`
 
 ## 结构
 

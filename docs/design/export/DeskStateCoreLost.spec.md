@@ -4,6 +4,7 @@
 
 - 源码：[DeskStateCoreLost.dc.html](../DeskStateCoreLost.dc.html)
 - 源码哈希：`sha256:4dad234f7ab67828`
+- 页面标题：Sigo 连不上本机 core
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./DeskStateCoreLost/default.dark.png) |
-| 默认 | light | [default.light.png](./DeskStateCoreLost/default.light.png) |
+| 默认 | dark | `DeskStateCoreLost/default.dark.png` |
+| 默认 | light | `DeskStateCoreLost/default.light.png` |
 
 ## 共享组件
 

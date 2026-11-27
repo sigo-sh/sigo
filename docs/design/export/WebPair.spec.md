@@ -3,7 +3,8 @@
 # Web · 登录（WebPair）
 
 - 源码：[WebPair.dc.html](../WebPair.dc.html)
-- 源码哈希：`sha256:74908152f5110e18`
+- 源码哈希：`sha256:06d7b806acbd5fd6`
+- 页面标题：Sigo 登录
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./WebPair/default.dark.png) |
-| 默认 | light | [default.light.png](./WebPair/default.light.png) |
+| 默认 | dark | `WebPair/default.dark.png` |
+| 默认 | light | `WebPair/default.light.png` |
 
 ## 共享组件
 
@@ -35,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--border`、`--card`、`--elevation-rest`、`--foreground`、`--ground`、`--hair`、`--muted-foreground`、`--text-3`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--line`、`--line-hair`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

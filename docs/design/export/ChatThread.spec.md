@@ -3,7 +3,8 @@
 # 组件 · ChatThread 桌面对话（ChatThread）
 
 - 源码：[ChatThread.dc.html](../ChatThread.dc.html)
-- 源码哈希：`sha256:ffe9c42543dc3c4d`
+- 源码哈希：`sha256:dfa152c1ee11b22c`
+- 页面标题：组件 · 桌面对话视图
 - 分组：共享组件
 - 预览尺寸：640 × 620
 - 主题：dark / light
@@ -30,10 +31,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| requestMode=keys | dark | [requestMode-keys.dark.png](./ChatThread/requestMode-keys.dark.png) |
-| requestMode=keys | light | [requestMode-keys.light.png](./ChatThread/requestMode-keys.light.png) |
-| requestMode=options | dark | [requestMode-options.dark.png](./ChatThread/requestMode-options.dark.png) |
-| requestMode=options | light | [requestMode-options.light.png](./ChatThread/requestMode-options.light.png) |
+| requestMode=keys | dark | `ChatThread/requestMode-keys.dark.png` |
+| requestMode=keys | light | `ChatThread/requestMode-keys.light.png` |
+| requestMode=options | dark | `ChatThread/requestMode-options.dark.png` |
+| requestMode=options | light | `ChatThread/requestMode-options.light.png` |
 
 ## 共享组件
 
@@ -41,7 +42,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--card`、`--foreground`、`--hair`、`--muted-foreground`、`--seg-bg`、`--status-done`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-segment`、`--line-hair`、`--status-done`、`--surface-card`
 
 ## 结构
 

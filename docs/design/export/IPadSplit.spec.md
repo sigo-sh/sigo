@@ -3,7 +3,8 @@
 # iPad · 双栏（IPadSplit）
 
 - 源码：[IPadSplit.dc.html](../IPadSplit.dc.html)
-- 源码哈希：`sha256:c970ebc7ecaddf1f`
+- 源码哈希：`sha256:978e470e9b7d6898`
+- 页面标题：Sigo iPad 双栏
 - 分组：iPad / Android
 - 预览尺寸：1180 × 820
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IPadSplit/default.dark.png) |
-| 默认 | light | [default.light.png](./IPadSplit/default.light.png) |
+| 默认 | dark | `IPadSplit/default.dark.png` |
+| 默认 | light | `IPadSplit/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--background`、`--foreground`、`--glass`、`--glass-edge`、`--hair`、`--key`、`--muted-foreground`、`--selected`、`--sidebar`、`--status-active`、`--status-attention`、`--status-done`、`--terminal-background`、`--terminal-dim`、`--terminal-foreground`、`--text-3`、`--tile-`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--fill-selected`、`--line-glass`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-glass`、`--surface-sidebar`、`--surface-terminal`、`--tile-`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--glass`、`--glass-edge`、`--hair`、`--key`、`--muted-foreground`、`--selected`、`--sidebar`、`--status-active`、`--status-attention`、`--status-done`、`--terminal-background`、`--terminal-dim`、`--terminal-foreground`、`--text-3`、`--tile-1`、`--tile-1-foreground`、`--tile-2`、`--tile-2-foreground`、`--tile-4`、`--tile-4-foreground`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-on-tile-4`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--fill-selected`、`--line-glass`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--surface-sidebar`、`--surface-terminal`、`--tile-1`、`--tile-2`、`--tile-4`
 
 ## 结构
 

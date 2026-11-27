@@ -3,7 +3,8 @@
 # Desktop · ⌘K 命令面板（DeskPalette）
 
 - 源码：[DeskPalette.dc.html](../DeskPalette.dc.html)
-- 源码哈希：`sha256:5339184b791f84f2`
+- 源码哈希：`sha256:330c28c580c73e84`
+- 页面标题：Sigo 命令面板
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -27,8 +28,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./DeskPalette/default.dark.png) |
-| 默认 | light | [default.light.png](./DeskPalette/default.light.png) |
+| 默认 | dark | `DeskPalette/default.dark.png` |
+| 默认 | light | `DeskPalette/default.light.png` |
 
 ## 共享组件
 
@@ -36,7 +37,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--card`、`--elevation-modal`、`--foreground`、`--ground`、`--hair`、`--muted-foreground`、`--scrim`、`--seg-bg`、`--selected`、`--status-active`、`--status-attention`、`--text-3`、`--tile-`
+`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--fill-selected`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-card`、`--surface-ground`、`--tile-`
 
 ## 结构
 

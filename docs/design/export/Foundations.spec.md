@@ -3,7 +3,8 @@
 # 基础规范（Foundations）
 
 - 源码：[Foundations.dc.html](../Foundations.dc.html)
-- 源码哈希：`sha256:dca398ebe3ff3834`
+- 源码哈希：`sha256:46dabdc5ab707dae`
+- 页面标题：Sigo 基础规范
 - 分组：基础规范
 - 预览尺寸：1440 × 3000
 - 主题：固定外观（画板没有 theme 属性）
@@ -27,7 +28,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | fixed | [default.fixed.png](./Foundations/default.fixed.png) |
+| 默认 | fixed | `Foundations/default.fixed.png` |
 
 ## 共享组件
 
@@ -111,11 +112,11 @@ manifest 记录（`docs/design/manifest.json`）：
   - p “桌面焦点靠表面明度和阴影，不靠描边。描边只有两种：中性细线（所有卡片）和琥珀（等你处理）。深色下投影看不太出来，所以靠 ground → card-dim → card 的明度阶梯。”
   - 逐项 `{{elevDemos}}` 为 `d`
     - “{{d.title}}”
-    - “pane-rest”
+    - “elevation-rest”
     - “非焦点卡片”
-    - “pane-focus”
+    - “elevation-lift”
     - “焦点卡片”
-    - “attention-ring”
+    - “status-attention-ring”
     - “等你处理”
   - “Token”
   - “值（深色 / 浅色）”
@@ -191,11 +192,11 @@ manifest 记录（`docs/design/manifest.json`）：
 - “iOS”
 - “5 · 层级”
 - “桌面焦点靠表面明度和阴影，不靠描边。描边只有两种：中性细线（所有卡片）和琥珀（等你处理）。深色下投影看不太出来，所以靠 ground → card-dim → card 的明度阶梯。”
-- “pane-rest”
+- “elevation-rest”
 - “非焦点卡片”
-- “pane-focus”
+- “elevation-lift”
 - “焦点卡片”
-- “attention-ring”
+- “status-attention-ring”
 - “等你处理”
 - “值（深色 / 浅色）”
 - “6 · 间距与尺寸”
@@ -212,11 +213,11 @@ manifest 记录（`docs/design/manifest.json`）：
 - “窗口底色：侧栏、标签栏、底栏和卡片之间的缝隙都直接落在它上面。”
 - “非焦点卡片表面。”
 - “焦点卡片、对话框、浮层表面（深色原 #141418）。”
-- “并入 ground，页面不再有单独的底色。”
-- “侧栏不再有自己的底色，直接用 ground。”
+- “并入 surface-ground，页面不再有单独的底色。”
+- “侧栏不再有自己的底色，直接用 surface-ground。”
 - “主文字。”
 - “次要文字、说明。”
-- “第三级文字、元信息；在 card 和 ground 上保持 4.5:1（原 #83838D / #6B6B75）。”
+- “第三级文字、元信息；在 surface-card 和 surface-ground 上保持 4.5:1（原 #83838D / #6B6B75）。”
 - “卡片内部的分隔线（卡片头部底边）。”
 - “控件描边、键帽。”
 - “品牌与交互：链接、主按钮、选中的控件。”
@@ -256,7 +257,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “焦点卡片。”
 - “菜单、下拉、提示、toast。”
 - “对话框、命令面板。”
-- “floating（iOS）”
+- “elevation-floating（iOS）”
 - “悬浮玻璃件：标签栏。”
 - “卡片之间的间距；超过 4 个窗格时收到 4。”
 - “工作区和窗口边、侧栏之间的间距（原来也管窗格间距）。”
@@ -274,11 +275,11 @@ manifest 记录（`docs/design/manifest.json`）：
 - “分组卡片圆角。”
 - “悬浮标签栏高度。”
 - “Desktop / Web”
-- “外壳不透明，侧栏、标签栏、底栏直接放在 ground 上，不画分隔线；不用壁纸和半透明。”
+- “外壳不透明，侧栏、标签栏、底栏直接放在 surface-ground 上，不画分隔线；不用壁纸和半透明。”
 - “窗格是卡片：圆角 container 10，间距 pane-gap 6，只有一个窗格时铺满。”
-- “焦点 = card + pane-focus；非焦点 = card-dim + pane-rest，内容不降不透明度。”
-- “对话框、命令面板 = card + surface 12 + modal，背后加 scrim。”
-- “设置页：每个分组是一张卡片，放在 ground 上，不用细线列表。”
+- “焦点 = surface-card + elevation-lift；非焦点 = surface-card-dim + elevation-rest，内容不降不透明度。”
+- “对话框、命令面板 = surface-card + 圆角 surface 12 + elevation-modal，背后加 fill-scrim。”
+- “设置页：每个分组是一张卡片，放在 surface-ground 上，不用细线列表。”
 - “玻璃只用在浮在内容上方的控件；内容本身用不透明卡片。”
 - “列表用 inset grouped（grouped 22）；需要你处理的条目单独成卡片。”
 - “终端页铺满屏幕，不做卡片；对话视图正文用 callout 16 以上。”

@@ -3,7 +3,8 @@
 # iOS · 扫码登录（IOSPair）
 
 - 源码：[IOSPair.dc.html](../IOSPair.dc.html)
-- 源码哈希：`sha256:aa2025e7c01e030a`
+- 源码哈希：`sha256:95b414562b81c4ea`
+- 页面标题：Sigo iOS 扫码登录
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSPair/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSPair/default.light.png) |
+| 默认 | dark | `IOSPair/default.dark.png` |
+| 默认 | light | `IOSPair/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--avatar`、`--card`、`--foreground`、`--grab`、`--modal`、`--muted-foreground`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-avatar`、`--fill-grabber`、`--surface-card`、`--surface-modal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-foreground`、`--avatar`、`--card`、`--foreground`、`--grab`、`--hair`、`--modal`、`--muted-foreground`、`--status-done`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-avatar`、`--fill-grabber`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-modal`
 
 ## 结构
 

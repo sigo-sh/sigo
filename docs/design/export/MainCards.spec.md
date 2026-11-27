@@ -4,6 +4,7 @@
 
 - 源码：[MainCards.dc.html](../MainCards.dc.html)
 - 源码哈希：`sha256:076f1174a320d061`
+- 页面标题：Sigo 工作台 · 卡片
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -32,20 +33,20 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| focus=claude，claudeView=terminal，requestMode=keys | dark | [focus-claude__claudeView-terminal__requestMode-keys.dark.png](./MainCards/focus-claude__claudeView-terminal__requestMode-keys.dark.png) |
-| focus=claude，claudeView=terminal，requestMode=keys | light | [focus-claude__claudeView-terminal__requestMode-keys.light.png](./MainCards/focus-claude__claudeView-terminal__requestMode-keys.light.png) |
-| focus=claude，claudeView=terminal，requestMode=options | dark | [focus-claude__claudeView-terminal__requestMode-options.dark.png](./MainCards/focus-claude__claudeView-terminal__requestMode-options.dark.png) |
-| focus=claude，claudeView=terminal，requestMode=options | light | [focus-claude__claudeView-terminal__requestMode-options.light.png](./MainCards/focus-claude__claudeView-terminal__requestMode-options.light.png) |
-| focus=zsh，claudeView=terminal，requestMode=keys | dark | [focus-zsh__claudeView-terminal__requestMode-keys.dark.png](./MainCards/focus-zsh__claudeView-terminal__requestMode-keys.dark.png) |
-| focus=zsh，claudeView=terminal，requestMode=keys | light | [focus-zsh__claudeView-terminal__requestMode-keys.light.png](./MainCards/focus-zsh__claudeView-terminal__requestMode-keys.light.png) |
-| focus=zsh，claudeView=terminal，requestMode=options | dark | [focus-zsh__claudeView-terminal__requestMode-options.dark.png](./MainCards/focus-zsh__claudeView-terminal__requestMode-options.dark.png) |
-| focus=zsh，claudeView=terminal，requestMode=options | light | [focus-zsh__claudeView-terminal__requestMode-options.light.png](./MainCards/focus-zsh__claudeView-terminal__requestMode-options.light.png) |
-| focus=dev，claudeView=terminal，requestMode=keys | dark | [focus-dev__claudeView-terminal__requestMode-keys.dark.png](./MainCards/focus-dev__claudeView-terminal__requestMode-keys.dark.png) |
-| focus=dev，claudeView=terminal，requestMode=keys | light | [focus-dev__claudeView-terminal__requestMode-keys.light.png](./MainCards/focus-dev__claudeView-terminal__requestMode-keys.light.png) |
-| focus=dev，claudeView=terminal，requestMode=options | dark | [focus-dev__claudeView-terminal__requestMode-options.dark.png](./MainCards/focus-dev__claudeView-terminal__requestMode-options.dark.png) |
-| focus=dev，claudeView=terminal，requestMode=options | light | [focus-dev__claudeView-terminal__requestMode-options.light.png](./MainCards/focus-dev__claudeView-terminal__requestMode-options.light.png) |
-| claudeView=chat | dark | [claudeView-chat.dark.png](./MainCards/claudeView-chat.dark.png) |
-| claudeView=chat | light | [claudeView-chat.light.png](./MainCards/claudeView-chat.light.png) |
+| focus=claude，claudeView=terminal，requestMode=keys | dark | `MainCards/focus-claude__claudeView-terminal__requestMode-keys.dark.png` |
+| focus=claude，claudeView=terminal，requestMode=keys | light | `MainCards/focus-claude__claudeView-terminal__requestMode-keys.light.png` |
+| focus=claude，claudeView=terminal，requestMode=options | dark | `MainCards/focus-claude__claudeView-terminal__requestMode-options.dark.png` |
+| focus=claude，claudeView=terminal，requestMode=options | light | `MainCards/focus-claude__claudeView-terminal__requestMode-options.light.png` |
+| focus=zsh，claudeView=terminal，requestMode=keys | dark | `MainCards/focus-zsh__claudeView-terminal__requestMode-keys.dark.png` |
+| focus=zsh，claudeView=terminal，requestMode=keys | light | `MainCards/focus-zsh__claudeView-terminal__requestMode-keys.light.png` |
+| focus=zsh，claudeView=terminal，requestMode=options | dark | `MainCards/focus-zsh__claudeView-terminal__requestMode-options.dark.png` |
+| focus=zsh，claudeView=terminal，requestMode=options | light | `MainCards/focus-zsh__claudeView-terminal__requestMode-options.light.png` |
+| focus=dev，claudeView=terminal，requestMode=keys | dark | `MainCards/focus-dev__claudeView-terminal__requestMode-keys.dark.png` |
+| focus=dev，claudeView=terminal，requestMode=keys | light | `MainCards/focus-dev__claudeView-terminal__requestMode-keys.light.png` |
+| focus=dev，claudeView=terminal，requestMode=options | dark | `MainCards/focus-dev__claudeView-terminal__requestMode-options.dark.png` |
+| focus=dev，claudeView=terminal，requestMode=options | light | `MainCards/focus-dev__claudeView-terminal__requestMode-options.light.png` |
+| claudeView=chat | dark | `MainCards/claudeView-chat.dark.png` |
+| claudeView=chat | light | `MainCards/claudeView-chat.light.png` |
 
 ## 共享组件
 

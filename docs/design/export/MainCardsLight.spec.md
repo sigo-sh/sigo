@@ -4,6 +4,7 @@
 
 - 源码：[MainCardsLight.dc.html](../MainCardsLight.dc.html)
 - 源码哈希：`sha256:28a1a660526e9868`
+- 页面标题：Sigo 工作台 · 卡片 · 浅色
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：固定外观（画板没有 theme 属性）
@@ -25,7 +26,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | fixed | [default.fixed.png](./MainCardsLight/default.fixed.png) |
+| 默认 | fixed | `MainCardsLight/default.fixed.png` |
 
 ## 共享组件
 

@@ -3,7 +3,8 @@
 # Desktop · 外观设置（DeskAppearance）
 
 - 源码：[DeskAppearance.dc.html](../DeskAppearance.dc.html)
-- 源码哈希：`sha256:4394f0f73fc89644`
+- 源码哈希：`sha256:9bd6cad58b96349c`
+- 页面标题：Sigo 外观设置
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -28,10 +29,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| platform=desktop | dark | [platform-desktop.dark.png](./DeskAppearance/platform-desktop.dark.png) |
-| platform=desktop | light | [platform-desktop.light.png](./DeskAppearance/platform-desktop.light.png) |
-| platform=web | dark | [platform-web.dark.png](./DeskAppearance/platform-web.dark.png) |
-| platform=web | light | [platform-web.light.png](./DeskAppearance/platform-web.light.png) |
+| platform=desktop | dark | `DeskAppearance/platform-desktop.dark.png` |
+| platform=desktop | light | `DeskAppearance/platform-desktop.light.png` |
+| platform=web | dark | `DeskAppearance/platform-web.dark.png` |
+| platform=web | light | `DeskAppearance/platform-web.light.png` |
 
 ## 共享组件
 
@@ -39,7 +40,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--border`、`--card`、`--card-dim`、`--elevation-rest`、`--foreground`、`--ground`、`--hair`、`--muted-foreground`、`--seg-bg`、`--seg-on`、`--text-3`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-segment`、`--fill-segment-on`、`--line`、`--line-hair`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
 
 ## 结构
 

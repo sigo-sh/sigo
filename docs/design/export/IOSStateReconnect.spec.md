@@ -3,7 +3,8 @@
 # 状态 · 断线重连（IOSStateReconnect）
 
 - 源码：[IOSStateReconnect.dc.html](../IOSStateReconnect.dc.html)
-- 源码哈希：`sha256:5b2f3dfdb764bfc9`
+- 源码哈希：`sha256:3a968b39924f330b`
+- 页面标题：Sigo iOS 断线重连
 - 分组：iOS 状态
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSStateReconnect/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSStateReconnect/default.light.png) |
+| 默认 | dark | `IOSStateReconnect/default.dark.png` |
+| 默认 | light | `IOSStateReconnect/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--key`、`--muted-foreground`、`--off`、`--status-attention`、`--status-attention-dim`、`--terminal-background`、`--terminal-foreground`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-offline`、`--fg-subtle`、`--fg-terminal`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-attention-dim`、`--surface-glass`、`--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-foreground`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--key`、`--muted-foreground`、`--off`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--terminal-background`、`--terminal-dim`、`--terminal-foreground`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-offline`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-glass`、`--surface-terminal`
 
 ## 结构
 

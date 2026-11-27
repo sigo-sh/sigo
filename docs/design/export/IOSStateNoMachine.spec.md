@@ -3,7 +3,8 @@
 # 状态 · 还没有电脑（IOSStateNoMachine）
 
 - 源码：[IOSStateNoMachine.dc.html](../IOSStateNoMachine.dc.html)
-- 源码哈希：`sha256:7de0c41d1993edb2`
+- 源码哈希：`sha256:91c9fe3557f57aaa`
+- 页面标题：Sigo iOS 还没有电脑
 - 分组：iOS 状态
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSStateNoMachine/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSStateNoMachine/default.light.png) |
+| 默认 | dark | `IOSStateNoMachine/default.dark.png` |
+| 默认 | light | `IOSStateNoMachine/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--hair`、`--key`、`--muted-foreground`、`--text-3`
+`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-key`、`--line-hair`、`--surface-canvas`、`--surface-card`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--hair`、`--key`、`--muted-foreground`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-key`、`--line-hair`、`--surface-canvas`、`--surface-card`
 
 ## 结构
 

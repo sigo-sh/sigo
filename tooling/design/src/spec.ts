@@ -250,6 +250,15 @@ const list = (items: string[], empty: string) =>
 export function renderBoardSpec(board: Board, source: BoardSource, entries: BoardEntry[]): string {
   const own = entries.filter((entry) => entry.board === board.name);
   const size = previewSize(source.html);
+  const titleElement = source.elements.find((element) => element.tagName === "title");
+  const pageTitle = titleElement
+    ? collapse(
+        titleElement.childNodes
+          .filter(isText)
+          .map((node) => node.value)
+          .join(""),
+      )
+    : "";
   const header = [
     SPEC_NOTICE,
     "",
@@ -257,6 +266,7 @@ export function renderBoardSpec(board: Board, source: BoardSource, entries: Boar
     "",
     `- 源码：[${board.file}](../${board.file})`,
     `- 源码哈希：\`${source.hash}\``,
+    ...(pageTitle ? [`- 页面标题：${pageTitle}`] : []),
     ...(board.group ? [`- 分组：${board.group}`] : []),
     ...(size ? [`- 预览尺寸：${size}`] : []),
     `- 主题：${board.themes.length > 0 ? board.themes.join(" / ") : "固定外观（画板没有 theme 属性）"}`,
@@ -272,7 +282,7 @@ export function renderBoardSpec(board: Board, source: BoardSource, entries: Boar
     const state = Object.entries(shot.state)
       .map(([axis, value]) => `${axis}=${value}`)
       .join("，");
-    return `| ${state || "默认"} | ${shot.theme} | [${shot.file}](./${board.name}/${shot.file}) |`;
+    return `| ${state || "默认"} | ${shot.theme} | \`${board.name}/${shot.file}\` |`;
   });
 
   const imports = source.elements

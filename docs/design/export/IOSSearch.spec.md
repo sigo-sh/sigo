@@ -3,7 +3,8 @@
 # iOS · 跳转搜索（IOSSearch）
 
 - 源码：[IOSSearch.dc.html](../IOSSearch.dc.html)
-- 源码哈希：`sha256:4ef9376bcc9ca8e9`
+- 源码哈希：`sha256:6b305cd642c4d069`
+- 页面标题：Sigo iOS 跳转搜索
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -27,8 +28,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSSearch/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSSearch/default.light.png) |
+| 默认 | dark | `IOSSearch/default.dark.png` |
+| 默认 | light | `IOSSearch/default.light.png` |
 
 ## 共享组件
 
@@ -36,9 +37,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--background`、`--card`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--key`、`--muted-foreground`、`--status-active`、`--status-attention`、`--text-3`、`--tile-`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--tile-`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--background`、`--card`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--key`、`--muted-foreground`、`--status-active`、`--status-attention`、`--status-done`、`--text-3`、`--tile-1`、`--tile-1-foreground`、`--tile-2`、`--tile-2-foreground`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--tile-1`、`--tile-2`
 
 ## 结构
 

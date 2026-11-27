@@ -3,7 +3,8 @@
 # Web · 我的电脑（WebEnvironments）
 
 - 源码：[WebEnvironments.dc.html](../WebEnvironments.dc.html)
-- 源码哈希：`sha256:2e918ecc764eede1`
+- 源码哈希：`sha256:861855923eeb0e14`
+- 页面标题：Sigo 环境目录
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./WebEnvironments/default.dark.png) |
-| 默认 | light | [default.light.png](./WebEnvironments/default.light.png) |
+| 默认 | dark | `WebEnvironments/default.dark.png` |
+| 默认 | light | `WebEnvironments/default.light.png` |
 
 ## 共享组件
 
@@ -35,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--border`、`--card`、`--elevation-rest`、`--foreground`、`--ground`、`--hair`、`--muted-foreground`、`--seg-bg`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--text-3`
+`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-segment`、`--line`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

@@ -3,7 +3,8 @@
 # 组件 · RequestCard 请求卡片（RequestCard）
 
 - 源码：[RequestCard.dc.html](../RequestCard.dc.html)
-- 源码哈希：`sha256:3c4428f8c32c1db0`
+- 源码哈希：`sha256:c32e1e437c2b8922`
+- 页面标题：组件 · 请求卡片
 - 分组：共享组件
 - 预览尺寸：560 × 200
 - 主题：dark / light
@@ -34,14 +35,14 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| platform=desk，requestMode=keys | dark | [platform-desk__requestMode-keys.dark.png](./RequestCard/platform-desk__requestMode-keys.dark.png) |
-| platform=desk，requestMode=keys | light | [platform-desk__requestMode-keys.light.png](./RequestCard/platform-desk__requestMode-keys.light.png) |
-| platform=desk，requestMode=options | dark | [platform-desk__requestMode-options.dark.png](./RequestCard/platform-desk__requestMode-options.dark.png) |
-| platform=desk，requestMode=options | light | [platform-desk__requestMode-options.light.png](./RequestCard/platform-desk__requestMode-options.light.png) |
-| platform=ios，requestMode=keys | dark | [platform-ios__requestMode-keys.dark.png](./RequestCard/platform-ios__requestMode-keys.dark.png) |
-| platform=ios，requestMode=keys | light | [platform-ios__requestMode-keys.light.png](./RequestCard/platform-ios__requestMode-keys.light.png) |
-| platform=ios，requestMode=options | dark | [platform-ios__requestMode-options.dark.png](./RequestCard/platform-ios__requestMode-options.dark.png) |
-| platform=ios，requestMode=options | light | [platform-ios__requestMode-options.light.png](./RequestCard/platform-ios__requestMode-options.light.png) |
+| platform=desk，requestMode=keys | dark | `RequestCard/platform-desk__requestMode-keys.dark.png` |
+| platform=desk，requestMode=keys | light | `RequestCard/platform-desk__requestMode-keys.light.png` |
+| platform=desk，requestMode=options | dark | `RequestCard/platform-desk__requestMode-options.dark.png` |
+| platform=desk，requestMode=options | light | `RequestCard/platform-desk__requestMode-options.light.png` |
+| platform=ios，requestMode=keys | dark | `RequestCard/platform-ios__requestMode-keys.dark.png` |
+| platform=ios，requestMode=keys | light | `RequestCard/platform-ios__requestMode-keys.light.png` |
+| platform=ios，requestMode=options | dark | `RequestCard/platform-ios__requestMode-options.dark.png` |
+| platform=ios，requestMode=options | light | `RequestCard/platform-ios__requestMode-options.light.png` |
 
 ## 共享组件
 
@@ -49,7 +50,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--border`、`--card`、`--foreground`、`--key`、`--muted-foreground`、`--needs-ring`、`--status-attention`、`--status-attention-dim`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--line`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--surface-card`
 
 ## 结构
 

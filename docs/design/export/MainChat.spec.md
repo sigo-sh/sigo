@@ -4,6 +4,7 @@
 
 - 源码：[MainChat.dc.html](../MainChat.dc.html)
 - 源码哈希：`sha256:4f3a2fde3cc273f0`
+- 页面标题：Sigo 工作台 · 对话视图
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -28,10 +29,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| requestMode=keys | dark | [requestMode-keys.dark.png](./MainChat/requestMode-keys.dark.png) |
-| requestMode=keys | light | [requestMode-keys.light.png](./MainChat/requestMode-keys.light.png) |
-| requestMode=options | dark | [requestMode-options.dark.png](./MainChat/requestMode-options.dark.png) |
-| requestMode=options | light | [requestMode-options.light.png](./MainChat/requestMode-options.light.png) |
+| requestMode=keys | dark | `MainChat/requestMode-keys.dark.png` |
+| requestMode=keys | light | `MainChat/requestMode-keys.light.png` |
+| requestMode=options | dark | `MainChat/requestMode-options.dark.png` |
+| requestMode=options | light | `MainChat/requestMode-options.light.png` |
 
 ## 共享组件
 

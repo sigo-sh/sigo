@@ -3,7 +3,8 @@
 # iOS · 快速回复（IOSQuickReply）
 
 - 源码：[IOSQuickReply.dc.html](../IOSQuickReply.dc.html)
-- 源码哈希：`sha256:fadfc9aa58ab06ba`
+- 源码哈希：`sha256:4ad4b637b5a14336`
+- 页面标题：Sigo iOS 快速回复
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSQuickReply/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSQuickReply/default.light.png) |
+| 默认 | dark | `IOSQuickReply/default.dark.png` |
+| 默认 | light | `IOSQuickReply/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--glass-edge`、`--hair`、`--key`、`--menu`、`--status-attention`、`--terminal-background`、`--terminal-dim`、`--terminal-foreground`、`--text-3`
+`--accent`、`--fg`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--line-glass`、`--line-hair`、`--status-attention`、`--surface-canvas`、`--surface-card`、`--surface-menu`、`--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--glass-edge`、`--hair`、`--key`、`--key-active`、`--menu`、`--muted-foreground`、`--status-attention`、`--status-done`、`--terminal-background`、`--terminal-dim`、`--terminal-foreground`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--fill-key-active`、`--line-glass`、`--line-hair`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-menu`、`--surface-terminal`
 
 ## 结构
 

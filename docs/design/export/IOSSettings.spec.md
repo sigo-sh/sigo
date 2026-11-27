@@ -3,7 +3,8 @@
 # iOS · 设置（IOSSettings）
 
 - 源码：[IOSSettings.dc.html](../IOSSettings.dc.html)
-- 源码哈希：`sha256:e5aa008a3a49e478`
+- 源码哈希：`sha256:a92ca7c37f5ba6a1`
+- 页面标题：Sigo iOS 设置
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -27,8 +28,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSSettings/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSSettings/default.light.png) |
+| 默认 | dark | `IOSSettings/default.dark.png` |
+| 默认 | light | `IOSSettings/default.light.png` |
 
 ## 共享组件
 
@@ -36,9 +37,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--background`、`--card`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--muted-foreground`、`--status-done`、`--switch-track-off`、`--text-3`
+`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-switch-off`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--background`、`--card`、`--destructive`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--muted-foreground`、`--status-done`、`--switch-track-off`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--danger`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-switch-off`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`
 
 ## 结构
 

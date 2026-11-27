@@ -3,7 +3,8 @@
 # iOS · Spaces（IOSSpaces）
 
 - 源码：[IOSSpaces.dc.html](../IOSSpaces.dc.html)
-- 源码哈希：`sha256:1ff69e98d05fb2e4`
+- 源码哈希：`sha256:bfd13c5b51e89a26`
+- 页面标题：Sigo iOS Spaces
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSSpaces/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSSpaces/default.light.png) |
+| 默认 | dark | `IOSSpaces/default.dark.png` |
+| 默认 | light | `IOSSpaces/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--background`、`--badge`、`--card`、`--cell`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--muted-foreground`、`--selected`、`--status-active`、`--status-attention`、`--status-done`、`--text-3`、`--tile-`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-badge`、`--fill-map-cell`、`--fill-selected`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--tile-`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--background`、`--badge`、`--card`、`--cell`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--muted-foreground`、`--selected`、`--status-active`、`--status-attention`、`--status-done`、`--text-3`、`--tile-1`、`--tile-1-foreground`、`--tile-2`、`--tile-2-foreground`、`--tile-3`、`--tile-3-foreground`、`--tile-4`、`--tile-4-foreground`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-on-tile-3`、`--fg-on-tile-4`、`--fg-subtle`、`--fill-badge`、`--fill-map-cell`、`--fill-selected`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--tile-1`、`--tile-2`、`--tile-3`、`--tile-4`
 
 ## 结构
 

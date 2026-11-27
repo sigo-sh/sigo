@@ -3,7 +3,8 @@
 # 状态 · 机器离线（IOSStateOffline）
 
 - 源码：[IOSStateOffline.dc.html](../IOSStateOffline.dc.html)
-- 源码哈希：`sha256:649a644af1b2fbe0`
+- 源码哈希：`sha256:7c00080a0896bf46`
+- 页面标题：Sigo iOS 机器离线
 - 分组：iOS 状态
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSStateOffline/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSStateOffline/default.light.png) |
+| 默认 | dark | `IOSStateOffline/default.dark.png` |
+| 默认 | light | `IOSStateOffline/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--background`、`--card`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--key`、`--muted-foreground`、`--off`、`--status-attention`、`--text-3`、`--tile-1`、`--tile-1-foreground`、`--tile-4`、`--tile-4-foreground`
+`--accent`、`--fg`、`--fg-muted`、`--fg-offline`、`--fg-on-tile-1`、`--fg-on-tile-4`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-attention`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--tile-1`、`--tile-4`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--background`、`--card`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--key`、`--muted-foreground`、`--off`、`--status-active`、`--status-attention`、`--status-done`、`--text-3`、`--tile-1`、`--tile-1-foreground`、`--tile-4`、`--tile-4-foreground`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-offline`、`--fg-on-tile-1`、`--fg-on-tile-4`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-glass`、`--tile-1`、`--tile-4`
 
 ## 结构
 

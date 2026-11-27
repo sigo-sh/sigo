@@ -3,7 +3,8 @@
 # iOS · 锁屏通知与实时活动（IOSLockScreen）
 
 - 源码：[IOSLockScreen.dc.html](../IOSLockScreen.dc.html)
-- 源码哈希：`sha256:6137726fb42828fe`
+- 源码哈希：`sha256:3fe5e21c27162cad`
+- 页面标题：Sigo iOS 锁屏通知
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：固定外观（画板没有 theme 属性）
@@ -24,7 +25,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | fixed | [default.fixed.png](./IOSLockScreen/default.fixed.png) |
+| 默认 | fixed | `IOSLockScreen/default.fixed.png` |
 
 ## 共享组件
 
@@ -32,9 +33,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--key`、`--muted-foreground`、`--status-active`、`--status-attention`、`--status-done`、`--terminal-background`、`--text-3`
+`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--status-active`、`--status-attention`、`--status-done`、`--surface-glass`、`--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--key`、`--muted-foreground`、`--status-active`、`--status-attention`、`--status-done`、`--terminal-background`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--status-active`、`--status-attention`、`--status-done`、`--surface-glass`、`--surface-terminal`
 
 ## 结构
 

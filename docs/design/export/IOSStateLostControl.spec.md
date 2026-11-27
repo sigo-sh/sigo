@@ -3,7 +3,8 @@
 # 状态 · 控制权被接走（IOSStateLostControl）
 
 - 源码：[IOSStateLostControl.dc.html](../IOSStateLostControl.dc.html)
-- 源码哈希：`sha256:aaa14d949cdefec0`
+- 源码哈希：`sha256:23bcf4591a27e7cd`
+- 页面标题：Sigo iOS 控制权被接走
 - 分组：iOS 状态
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSStateLostControl/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSStateLostControl/default.light.png) |
+| 默认 | dark | `IOSStateLostControl/default.dark.png` |
+| 默认 | light | `IOSStateLostControl/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--key`、`--muted-foreground`、`--status-attention`、`--status-done`、`--terminal-background`、`--terminal-dim`、`--terminal-foreground`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-done`、`--surface-glass`、`--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-foreground`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--key`、`--muted-foreground`、`--status-attention`、`--status-done`、`--terminal-background`、`--terminal-dim`、`--terminal-foreground`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-done`、`--surface-glass`、`--surface-terminal`
 
 ## 结构
 

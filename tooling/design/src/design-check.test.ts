@@ -296,7 +296,7 @@ describe("design:check", () => {
     expect(spec).toContain('| `mode` | 枚举 | a / b | "a" |');
     expect(spec).toContain("| mode=b，open=true / false | web | partial | 1 |");
     expect(spec).toContain(
-      "[mode-b__open-false.light.png](./DeskThing/mode-b__open-false.light.png)",
+      "| mode=b，open=false | light | `DeskThing/mode-b__open-false.light.png` |",
     );
     expect(spec).toContain("- **PaneCard**（theme={{theme}}）");
     expect(spec).toContain("`--fg`、`--fg-muted`、`--surface-card`");
@@ -321,7 +321,7 @@ describe("design:check", () => {
     }
     const plain = readFileSync(join(root, "docs/design/export/IOSPlain.spec.md"), "utf8");
     expect(plain).toContain("- 主题：固定外观（画板没有 theme 属性）");
-    expect(plain).toContain("[default.fixed.png](./IOSPlain/default.fixed.png)");
+    expect(plain).toContain("| 默认 | fixed | `IOSPlain/default.fixed.png` |");
   });
 
   test("改了画板源码不重新导出时失败，重新导出后通过", () => {

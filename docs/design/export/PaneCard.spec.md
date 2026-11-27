@@ -3,7 +3,8 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:193f0d6e37d0e897`
+- 源码哈希：`sha256:125d43930fa0d28d`
+- 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240
 - 主题：dark / light
@@ -46,26 +47,26 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| status=attention，focused=true，view=terminal，chatAvailable=false | dark | [status-attention__focused-true__view-terminal__chatAvailable-false.dark.png](./PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false.dark.png) |
-| status=attention，focused=true，view=terminal，chatAvailable=false | light | [status-attention__focused-true__view-terminal__chatAvailable-false.light.png](./PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false.light.png) |
-| status=attention，focused=false，view=terminal，chatAvailable=false | dark | [status-attention__focused-false__view-terminal__chatAvailable-false.dark.png](./PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false.dark.png) |
-| status=attention，focused=false，view=terminal，chatAvailable=false | light | [status-attention__focused-false__view-terminal__chatAvailable-false.light.png](./PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false.light.png) |
-| status=active，focused=true，view=terminal，chatAvailable=false | dark | [status-active__focused-true__view-terminal__chatAvailable-false.dark.png](./PaneCard/status-active__focused-true__view-terminal__chatAvailable-false.dark.png) |
-| status=active，focused=true，view=terminal，chatAvailable=false | light | [status-active__focused-true__view-terminal__chatAvailable-false.light.png](./PaneCard/status-active__focused-true__view-terminal__chatAvailable-false.light.png) |
-| status=active，focused=false，view=terminal，chatAvailable=false | dark | [status-active__focused-false__view-terminal__chatAvailable-false.dark.png](./PaneCard/status-active__focused-false__view-terminal__chatAvailable-false.dark.png) |
-| status=active，focused=false，view=terminal，chatAvailable=false | light | [status-active__focused-false__view-terminal__chatAvailable-false.light.png](./PaneCard/status-active__focused-false__view-terminal__chatAvailable-false.light.png) |
-| status=idle，focused=true，view=terminal，chatAvailable=false | dark | [status-idle__focused-true__view-terminal__chatAvailable-false.dark.png](./PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false.dark.png) |
-| status=idle，focused=true，view=terminal，chatAvailable=false | light | [status-idle__focused-true__view-terminal__chatAvailable-false.light.png](./PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false.light.png) |
-| status=idle，focused=false，view=terminal，chatAvailable=false | dark | [status-idle__focused-false__view-terminal__chatAvailable-false.dark.png](./PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false.dark.png) |
-| status=idle，focused=false，view=terminal，chatAvailable=false | light | [status-idle__focused-false__view-terminal__chatAvailable-false.light.png](./PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false.light.png) |
-| status=exited，focused=true，view=terminal，chatAvailable=false | dark | [status-exited__focused-true__view-terminal__chatAvailable-false.dark.png](./PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false.dark.png) |
-| status=exited，focused=true，view=terminal，chatAvailable=false | light | [status-exited__focused-true__view-terminal__chatAvailable-false.light.png](./PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false.light.png) |
-| status=exited，focused=false，view=terminal，chatAvailable=false | dark | [status-exited__focused-false__view-terminal__chatAvailable-false.dark.png](./PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false.dark.png) |
-| status=exited，focused=false，view=terminal，chatAvailable=false | light | [status-exited__focused-false__view-terminal__chatAvailable-false.light.png](./PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false.light.png) |
-| view=chat，chatAvailable=true，requestMode=keys | dark | [view-chat__chatAvailable-true__requestMode-keys.dark.png](./PaneCard/view-chat__chatAvailable-true__requestMode-keys.dark.png) |
-| view=chat，chatAvailable=true，requestMode=keys | light | [view-chat__chatAvailable-true__requestMode-keys.light.png](./PaneCard/view-chat__chatAvailable-true__requestMode-keys.light.png) |
-| view=chat，chatAvailable=true，requestMode=options | dark | [view-chat__chatAvailable-true__requestMode-options.dark.png](./PaneCard/view-chat__chatAvailable-true__requestMode-options.dark.png) |
-| view=chat，chatAvailable=true，requestMode=options | light | [view-chat__chatAvailable-true__requestMode-options.light.png](./PaneCard/view-chat__chatAvailable-true__requestMode-options.light.png) |
+| status=attention，focused=true，view=terminal，chatAvailable=false | dark | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false.dark.png` |
+| status=attention，focused=true，view=terminal，chatAvailable=false | light | `PaneCard/status-attention__focused-true__view-terminal__chatAvailable-false.light.png` |
+| status=attention，focused=false，view=terminal，chatAvailable=false | dark | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false.dark.png` |
+| status=attention，focused=false，view=terminal，chatAvailable=false | light | `PaneCard/status-attention__focused-false__view-terminal__chatAvailable-false.light.png` |
+| status=active，focused=true，view=terminal，chatAvailable=false | dark | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false.dark.png` |
+| status=active，focused=true，view=terminal，chatAvailable=false | light | `PaneCard/status-active__focused-true__view-terminal__chatAvailable-false.light.png` |
+| status=active，focused=false，view=terminal，chatAvailable=false | dark | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false.dark.png` |
+| status=active，focused=false，view=terminal，chatAvailable=false | light | `PaneCard/status-active__focused-false__view-terminal__chatAvailable-false.light.png` |
+| status=idle，focused=true，view=terminal，chatAvailable=false | dark | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false.dark.png` |
+| status=idle，focused=true，view=terminal，chatAvailable=false | light | `PaneCard/status-idle__focused-true__view-terminal__chatAvailable-false.light.png` |
+| status=idle，focused=false，view=terminal，chatAvailable=false | dark | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false.dark.png` |
+| status=idle，focused=false，view=terminal，chatAvailable=false | light | `PaneCard/status-idle__focused-false__view-terminal__chatAvailable-false.light.png` |
+| status=exited，focused=true，view=terminal，chatAvailable=false | dark | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false.dark.png` |
+| status=exited，focused=true，view=terminal，chatAvailable=false | light | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false.light.png` |
+| status=exited，focused=false，view=terminal，chatAvailable=false | dark | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false.dark.png` |
+| status=exited，focused=false，view=terminal，chatAvailable=false | light | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false.light.png` |
+| view=chat，chatAvailable=true，requestMode=keys | dark | `PaneCard/view-chat__chatAvailable-true__requestMode-keys.dark.png` |
+| view=chat，chatAvailable=true，requestMode=keys | light | `PaneCard/view-chat__chatAvailable-true__requestMode-keys.light.png` |
+| view=chat，chatAvailable=true，requestMode=options | dark | `PaneCard/view-chat__chatAvailable-true__requestMode-options.dark.png` |
+| view=chat，chatAvailable=true，requestMode=options | light | `PaneCard/view-chat__chatAvailable-true__requestMode-options.light.png` |
 
 ## 共享组件
 
@@ -73,7 +74,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--border`、`--card`、`--card-dim`、`--destructive`、`--elevation-lift`、`--elevation-rest`、`--foreground`、`--ground`、`--hair`、`--hover`、`--muted-foreground`、`--needs-ring`、`--seg-bg`、`--seg-on`、`--status-active`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--terminal-dim`、`--terminal-foreground`、`--text-3`
+`--accent`、`--danger`、`--elevation-lift`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-hover`、`--fill-segment`、`--fill-segment-on`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
 
 ## 结构
 

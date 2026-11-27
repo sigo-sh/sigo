@@ -3,7 +3,8 @@
 # Desktop · 首次启动（DeskCoreMissing）
 
 - 源码：[DeskCoreMissing.dc.html](../DeskCoreMissing.dc.html)
-- 源码哈希：`sha256:e446524e67ffbd9b`
+- 源码哈希：`sha256:c25f81d15b4e5dd8`
+- 页面标题：Sigo 桌面首次启动
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./DeskCoreMissing/default.dark.png) |
-| 默认 | light | [default.light.png](./DeskCoreMissing/default.light.png) |
+| 默认 | dark | `DeskCoreMissing/default.dark.png` |
+| 默认 | light | `DeskCoreMissing/default.light.png` |
 
 ## 共享组件
 
@@ -35,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--border`、`--card`、`--card-dim`、`--elevation-rest`、`--foreground`、`--ground`、`--hair`、`--muted-foreground`、`--seg-bg`、`--status-done`、`--text-3`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-segment`、`--line`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
 
 ## 结构
 

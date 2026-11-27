@@ -3,7 +3,8 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:c387e3b577afb353`
+- 源码哈希：`sha256:0accbd09b7896ac6`
+- 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -39,34 +40,34 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| focus=claude，claudeView=terminal，requestMode=keys，platform=desktop | dark | [focus-claude__claudeView-terminal__requestMode-keys__platform-desktop.dark.png](./DeskShell/focus-claude__claudeView-terminal__requestMode-keys__platform-desktop.dark.png) |
-| focus=claude，claudeView=terminal，requestMode=keys，platform=desktop | light | [focus-claude__claudeView-terminal__requestMode-keys__platform-desktop.light.png](./DeskShell/focus-claude__claudeView-terminal__requestMode-keys__platform-desktop.light.png) |
-| focus=claude，claudeView=terminal，requestMode=options，platform=desktop | dark | [focus-claude__claudeView-terminal__requestMode-options__platform-desktop.dark.png](./DeskShell/focus-claude__claudeView-terminal__requestMode-options__platform-desktop.dark.png) |
-| focus=claude，claudeView=terminal，requestMode=options，platform=desktop | light | [focus-claude__claudeView-terminal__requestMode-options__platform-desktop.light.png](./DeskShell/focus-claude__claudeView-terminal__requestMode-options__platform-desktop.light.png) |
-| focus=zsh，claudeView=terminal，requestMode=keys，platform=desktop | dark | [focus-zsh__claudeView-terminal__requestMode-keys__platform-desktop.dark.png](./DeskShell/focus-zsh__claudeView-terminal__requestMode-keys__platform-desktop.dark.png) |
-| focus=zsh，claudeView=terminal，requestMode=keys，platform=desktop | light | [focus-zsh__claudeView-terminal__requestMode-keys__platform-desktop.light.png](./DeskShell/focus-zsh__claudeView-terminal__requestMode-keys__platform-desktop.light.png) |
-| focus=zsh，claudeView=terminal，requestMode=options，platform=desktop | dark | [focus-zsh__claudeView-terminal__requestMode-options__platform-desktop.dark.png](./DeskShell/focus-zsh__claudeView-terminal__requestMode-options__platform-desktop.dark.png) |
-| focus=zsh，claudeView=terminal，requestMode=options，platform=desktop | light | [focus-zsh__claudeView-terminal__requestMode-options__platform-desktop.light.png](./DeskShell/focus-zsh__claudeView-terminal__requestMode-options__platform-desktop.light.png) |
-| focus=dev，claudeView=terminal，requestMode=keys，platform=desktop | dark | [focus-dev__claudeView-terminal__requestMode-keys__platform-desktop.dark.png](./DeskShell/focus-dev__claudeView-terminal__requestMode-keys__platform-desktop.dark.png) |
-| focus=dev，claudeView=terminal，requestMode=keys，platform=desktop | light | [focus-dev__claudeView-terminal__requestMode-keys__platform-desktop.light.png](./DeskShell/focus-dev__claudeView-terminal__requestMode-keys__platform-desktop.light.png) |
-| focus=dev，claudeView=terminal，requestMode=options，platform=desktop | dark | [focus-dev__claudeView-terminal__requestMode-options__platform-desktop.dark.png](./DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-desktop.dark.png) |
-| focus=dev，claudeView=terminal，requestMode=options，platform=desktop | light | [focus-dev__claudeView-terminal__requestMode-options__platform-desktop.light.png](./DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-desktop.light.png) |
-| claudeView=chat，platform=desktop | dark | [claudeView-chat__platform-desktop.dark.png](./DeskShell/claudeView-chat__platform-desktop.dark.png) |
-| claudeView=chat，platform=desktop | light | [claudeView-chat__platform-desktop.light.png](./DeskShell/claudeView-chat__platform-desktop.light.png) |
-| focus=claude，claudeView=terminal，requestMode=keys，platform=web | dark | [focus-claude__claudeView-terminal__requestMode-keys__platform-web.dark.png](./DeskShell/focus-claude__claudeView-terminal__requestMode-keys__platform-web.dark.png) |
-| focus=claude，claudeView=terminal，requestMode=keys，platform=web | light | [focus-claude__claudeView-terminal__requestMode-keys__platform-web.light.png](./DeskShell/focus-claude__claudeView-terminal__requestMode-keys__platform-web.light.png) |
-| focus=claude，claudeView=terminal，requestMode=options，platform=web | dark | [focus-claude__claudeView-terminal__requestMode-options__platform-web.dark.png](./DeskShell/focus-claude__claudeView-terminal__requestMode-options__platform-web.dark.png) |
-| focus=claude，claudeView=terminal，requestMode=options，platform=web | light | [focus-claude__claudeView-terminal__requestMode-options__platform-web.light.png](./DeskShell/focus-claude__claudeView-terminal__requestMode-options__platform-web.light.png) |
-| focus=zsh，claudeView=terminal，requestMode=keys，platform=web | dark | [focus-zsh__claudeView-terminal__requestMode-keys__platform-web.dark.png](./DeskShell/focus-zsh__claudeView-terminal__requestMode-keys__platform-web.dark.png) |
-| focus=zsh，claudeView=terminal，requestMode=keys，platform=web | light | [focus-zsh__claudeView-terminal__requestMode-keys__platform-web.light.png](./DeskShell/focus-zsh__claudeView-terminal__requestMode-keys__platform-web.light.png) |
-| focus=zsh，claudeView=terminal，requestMode=options，platform=web | dark | [focus-zsh__claudeView-terminal__requestMode-options__platform-web.dark.png](./DeskShell/focus-zsh__claudeView-terminal__requestMode-options__platform-web.dark.png) |
-| focus=zsh，claudeView=terminal，requestMode=options，platform=web | light | [focus-zsh__claudeView-terminal__requestMode-options__platform-web.light.png](./DeskShell/focus-zsh__claudeView-terminal__requestMode-options__platform-web.light.png) |
-| focus=dev，claudeView=terminal，requestMode=keys，platform=web | dark | [focus-dev__claudeView-terminal__requestMode-keys__platform-web.dark.png](./DeskShell/focus-dev__claudeView-terminal__requestMode-keys__platform-web.dark.png) |
-| focus=dev，claudeView=terminal，requestMode=keys，platform=web | light | [focus-dev__claudeView-terminal__requestMode-keys__platform-web.light.png](./DeskShell/focus-dev__claudeView-terminal__requestMode-keys__platform-web.light.png) |
-| focus=dev，claudeView=terminal，requestMode=options，platform=web | dark | [focus-dev__claudeView-terminal__requestMode-options__platform-web.dark.png](./DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-web.dark.png) |
-| focus=dev，claudeView=terminal，requestMode=options，platform=web | light | [focus-dev__claudeView-terminal__requestMode-options__platform-web.light.png](./DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-web.light.png) |
-| claudeView=chat，platform=web | dark | [claudeView-chat__platform-web.dark.png](./DeskShell/claudeView-chat__platform-web.dark.png) |
-| claudeView=chat，platform=web | light | [claudeView-chat__platform-web.light.png](./DeskShell/claudeView-chat__platform-web.light.png) |
+| focus=claude，claudeView=terminal，requestMode=keys，platform=desktop | dark | `DeskShell/focus-claude__claudeView-terminal__requestMode-keys__platform-desktop.dark.png` |
+| focus=claude，claudeView=terminal，requestMode=keys，platform=desktop | light | `DeskShell/focus-claude__claudeView-terminal__requestMode-keys__platform-desktop.light.png` |
+| focus=claude，claudeView=terminal，requestMode=options，platform=desktop | dark | `DeskShell/focus-claude__claudeView-terminal__requestMode-options__platform-desktop.dark.png` |
+| focus=claude，claudeView=terminal，requestMode=options，platform=desktop | light | `DeskShell/focus-claude__claudeView-terminal__requestMode-options__platform-desktop.light.png` |
+| focus=zsh，claudeView=terminal，requestMode=keys，platform=desktop | dark | `DeskShell/focus-zsh__claudeView-terminal__requestMode-keys__platform-desktop.dark.png` |
+| focus=zsh，claudeView=terminal，requestMode=keys，platform=desktop | light | `DeskShell/focus-zsh__claudeView-terminal__requestMode-keys__platform-desktop.light.png` |
+| focus=zsh，claudeView=terminal，requestMode=options，platform=desktop | dark | `DeskShell/focus-zsh__claudeView-terminal__requestMode-options__platform-desktop.dark.png` |
+| focus=zsh，claudeView=terminal，requestMode=options，platform=desktop | light | `DeskShell/focus-zsh__claudeView-terminal__requestMode-options__platform-desktop.light.png` |
+| focus=dev，claudeView=terminal，requestMode=keys，platform=desktop | dark | `DeskShell/focus-dev__claudeView-terminal__requestMode-keys__platform-desktop.dark.png` |
+| focus=dev，claudeView=terminal，requestMode=keys，platform=desktop | light | `DeskShell/focus-dev__claudeView-terminal__requestMode-keys__platform-desktop.light.png` |
+| focus=dev，claudeView=terminal，requestMode=options，platform=desktop | dark | `DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-desktop.dark.png` |
+| focus=dev，claudeView=terminal，requestMode=options，platform=desktop | light | `DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-desktop.light.png` |
+| claudeView=chat，platform=desktop | dark | `DeskShell/claudeView-chat__platform-desktop.dark.png` |
+| claudeView=chat，platform=desktop | light | `DeskShell/claudeView-chat__platform-desktop.light.png` |
+| focus=claude，claudeView=terminal，requestMode=keys，platform=web | dark | `DeskShell/focus-claude__claudeView-terminal__requestMode-keys__platform-web.dark.png` |
+| focus=claude，claudeView=terminal，requestMode=keys，platform=web | light | `DeskShell/focus-claude__claudeView-terminal__requestMode-keys__platform-web.light.png` |
+| focus=claude，claudeView=terminal，requestMode=options，platform=web | dark | `DeskShell/focus-claude__claudeView-terminal__requestMode-options__platform-web.dark.png` |
+| focus=claude，claudeView=terminal，requestMode=options，platform=web | light | `DeskShell/focus-claude__claudeView-terminal__requestMode-options__platform-web.light.png` |
+| focus=zsh，claudeView=terminal，requestMode=keys，platform=web | dark | `DeskShell/focus-zsh__claudeView-terminal__requestMode-keys__platform-web.dark.png` |
+| focus=zsh，claudeView=terminal，requestMode=keys，platform=web | light | `DeskShell/focus-zsh__claudeView-terminal__requestMode-keys__platform-web.light.png` |
+| focus=zsh，claudeView=terminal，requestMode=options，platform=web | dark | `DeskShell/focus-zsh__claudeView-terminal__requestMode-options__platform-web.dark.png` |
+| focus=zsh，claudeView=terminal，requestMode=options，platform=web | light | `DeskShell/focus-zsh__claudeView-terminal__requestMode-options__platform-web.light.png` |
+| focus=dev，claudeView=terminal，requestMode=keys，platform=web | dark | `DeskShell/focus-dev__claudeView-terminal__requestMode-keys__platform-web.dark.png` |
+| focus=dev，claudeView=terminal，requestMode=keys，platform=web | light | `DeskShell/focus-dev__claudeView-terminal__requestMode-keys__platform-web.light.png` |
+| focus=dev，claudeView=terminal，requestMode=options，platform=web | dark | `DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-web.dark.png` |
+| focus=dev，claudeView=terminal，requestMode=options，platform=web | light | `DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-web.light.png` |
+| claudeView=chat，platform=web | dark | `DeskShell/claudeView-chat__platform-web.dark.png` |
+| claudeView=chat，platform=web | light | `DeskShell/claudeView-chat__platform-web.light.png` |
 
 ## 共享组件
 
@@ -74,7 +75,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--border`、`--card`、`--card-dim`、`--destructive`、`--elevation-lift`、`--foreground`、`--ground`、`--hair`、`--muted-foreground`、`--seg-bg`、`--selected`、`--status-active`、`--status-attention`、`--status-done`、`--text-3`、`--tile-`、`--tile-1`、`--tile-1-foreground`
+`--accent`、`--danger`、`--elevation-lift`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--tile-`、`--tile-1`
 
 ## 结构
 

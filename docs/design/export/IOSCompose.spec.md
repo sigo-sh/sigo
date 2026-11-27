@@ -3,7 +3,8 @@
 # iOS · 长文本编辑（IOSCompose）
 
 - 源码：[IOSCompose.dc.html](../IOSCompose.dc.html)
-- 源码哈希：`sha256:de3022ce50f6526b`
+- 源码哈希：`sha256:c7ab5e3015fd1ef7`
+- 页面标题：Sigo iOS 长文本编辑
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSCompose/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSCompose/default.light.png) |
+| 默认 | dark | `IOSCompose/default.dark.png` |
+| 默认 | light | `IOSCompose/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--card`、`--foreground`、`--grab`、`--hair`、`--key`、`--modal`、`--muted-foreground`、`--scrim`、`--status-done`、`--terminal-background`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-grabber`、`--fill-key`、`--fill-scrim`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-modal`、`--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-foreground`、`--card`、`--foreground`、`--grab`、`--hair`、`--key`、`--modal`、`--muted-foreground`、`--scrim`、`--status-done`、`--switch-track-off`、`--terminal-background`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-grabber`、`--fill-key`、`--fill-scrim`、`--fill-switch-off`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-modal`、`--surface-terminal`
 
 ## 结构
 

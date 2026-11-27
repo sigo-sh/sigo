@@ -3,7 +3,8 @@
 # Desktop · 账号与设备（DeskDevices）
 
 - 源码：[DeskDevices.dc.html](../DeskDevices.dc.html)
-- 源码哈希：`sha256:c8d3e40d099bbc71`
+- 源码哈希：`sha256:d536a61c54d8a9f7`
+- 页面标题：Sigo 账号与设备
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -31,14 +32,14 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| platform=desktop，requireApproval=true | dark | [platform-desktop__requireApproval-true.dark.png](./DeskDevices/platform-desktop__requireApproval-true.dark.png) |
-| platform=desktop，requireApproval=true | light | [platform-desktop__requireApproval-true.light.png](./DeskDevices/platform-desktop__requireApproval-true.light.png) |
-| platform=desktop，requireApproval=false | dark | [platform-desktop__requireApproval-false.dark.png](./DeskDevices/platform-desktop__requireApproval-false.dark.png) |
-| platform=desktop，requireApproval=false | light | [platform-desktop__requireApproval-false.light.png](./DeskDevices/platform-desktop__requireApproval-false.light.png) |
-| platform=web，requireApproval=true | dark | [platform-web__requireApproval-true.dark.png](./DeskDevices/platform-web__requireApproval-true.dark.png) |
-| platform=web，requireApproval=true | light | [platform-web__requireApproval-true.light.png](./DeskDevices/platform-web__requireApproval-true.light.png) |
-| platform=web，requireApproval=false | dark | [platform-web__requireApproval-false.dark.png](./DeskDevices/platform-web__requireApproval-false.dark.png) |
-| platform=web，requireApproval=false | light | [platform-web__requireApproval-false.light.png](./DeskDevices/platform-web__requireApproval-false.light.png) |
+| platform=desktop，requireApproval=true | dark | `DeskDevices/platform-desktop__requireApproval-true.dark.png` |
+| platform=desktop，requireApproval=true | light | `DeskDevices/platform-desktop__requireApproval-true.light.png` |
+| platform=desktop，requireApproval=false | dark | `DeskDevices/platform-desktop__requireApproval-false.dark.png` |
+| platform=desktop，requireApproval=false | light | `DeskDevices/platform-desktop__requireApproval-false.light.png` |
+| platform=web，requireApproval=true | dark | `DeskDevices/platform-web__requireApproval-true.dark.png` |
+| platform=web，requireApproval=true | light | `DeskDevices/platform-web__requireApproval-true.light.png` |
+| platform=web，requireApproval=false | dark | `DeskDevices/platform-web__requireApproval-false.dark.png` |
+| platform=web，requireApproval=false | light | `DeskDevices/platform-web__requireApproval-false.light.png` |
 
 ## 共享组件
 
@@ -46,7 +47,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--border`、`--card`、`--elevation-rest`、`--foreground`、`--ground`、`--hair`、`--muted-foreground`、`--seg-bg`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--text-3`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-segment`、`--line`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

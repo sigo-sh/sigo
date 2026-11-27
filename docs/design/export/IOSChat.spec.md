@@ -3,7 +3,8 @@
 # iOS · 对话视图（IOSChat）
 
 - 源码：[IOSChat.dc.html](../IOSChat.dc.html)
-- 源码哈希：`sha256:4ad06698e482f72f`
+- 源码哈希：`sha256:8a0743061d67815c`
+- 页面标题：Sigo iOS 对话视图
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -27,10 +28,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| requestMode=keys | dark | [requestMode-keys.dark.png](./IOSChat/requestMode-keys.dark.png) |
-| requestMode=keys | light | [requestMode-keys.light.png](./IOSChat/requestMode-keys.light.png) |
-| requestMode=options | dark | [requestMode-options.dark.png](./IOSChat/requestMode-options.dark.png) |
-| requestMode=options | light | [requestMode-options.light.png](./IOSChat/requestMode-options.light.png) |
+| requestMode=keys | dark | `IOSChat/requestMode-keys.dark.png` |
+| requestMode=keys | light | `IOSChat/requestMode-keys.light.png` |
+| requestMode=options | dark | `IOSChat/requestMode-options.dark.png` |
+| requestMode=options | light | `IOSChat/requestMode-options.light.png` |
 
 ## 共享组件
 
@@ -38,7 +39,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--background`、`--card-plain`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--key`、`--key-active`、`--muted-foreground`、`--selected`、`--status-attention`、`--status-done`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-key`、`--fill-key-active`、`--fill-selected`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card-plain`、`--surface-glass`
 
 ## 结构
 

@@ -3,7 +3,8 @@
 # 状态 · 过期提醒（IOSStateStale）
 
 - 源码：[IOSStateStale.dc.html](../IOSStateStale.dc.html)
-- 源码哈希：`sha256:d655fb4d6427b563`
+- 源码哈希：`sha256:a7890bd910507f16`
+- 页面标题：Sigo iOS 过期提醒
 - 分组：iOS 状态
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSStateStale/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSStateStale/default.light.png) |
+| 默认 | dark | `IOSStateStale/default.dark.png` |
+| 默认 | light | `IOSStateStale/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--key`、`--muted-foreground`、`--status-done`、`--status-done-dim`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-done`、`--status-done-dim`、`--surface-canvas`、`--surface-card`、`--surface-glass`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-foreground`、`--background`、`--card`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--key`、`--muted-foreground`、`--status-done`、`--status-done-dim`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-key`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-done`、`--status-done-dim`、`--surface-canvas`、`--surface-card`、`--surface-glass`
 
 ## 结构
 

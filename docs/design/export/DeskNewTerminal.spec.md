@@ -3,7 +3,8 @@
 # Desktop · 新建终端（DeskNewTerminal）
 
 - 源码：[DeskNewTerminal.dc.html](../DeskNewTerminal.dc.html)
-- 源码哈希：`sha256:5ba971e0222be2f2`
+- 源码哈希：`sha256:be2be1f1993dfda9`
+- 页面标题：Sigo 新建终端
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -27,8 +28,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./DeskNewTerminal/default.dark.png) |
-| 默认 | light | [default.light.png](./DeskNewTerminal/default.light.png) |
+| 默认 | dark | `DeskNewTerminal/default.dark.png` |
+| 默认 | light | `DeskNewTerminal/default.light.png` |
 
 ## 共享组件
 
@@ -36,7 +37,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--border`、`--card`、`--card-dim`、`--elevation-modal`、`--foreground`、`--ground`、`--hair`、`--muted-foreground`、`--scrim`、`--seg-bg`、`--seg-on`、`--selected`、`--text-3`、`--tile-1`、`--tile-1-foreground`
+`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--tile-1`
 
 ## 结构
 

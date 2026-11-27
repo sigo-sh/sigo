@@ -3,7 +3,8 @@
 # iOS · 终端（IOSTerminal）
 
 - 源码：[IOSTerminal.dc.html](../IOSTerminal.dc.html)
-- 源码哈希：`sha256:bb88012f394072d2`
+- 源码哈希：`sha256:a88252edeb530a63`
+- 页面标题：Sigo iOS 终端
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -27,10 +28,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| mode=observe | dark | [mode-observe.dark.png](./IOSTerminal/mode-observe.dark.png) |
-| mode=observe | light | [mode-observe.light.png](./IOSTerminal/mode-observe.light.png) |
-| mode=control | dark | [mode-control.dark.png](./IOSTerminal/mode-control.dark.png) |
-| mode=control | light | [mode-control.light.png](./IOSTerminal/mode-control.light.png) |
+| mode=observe | dark | `IOSTerminal/mode-observe.dark.png` |
+| mode=observe | light | `IOSTerminal/mode-observe.light.png` |
+| mode=control | dark | `IOSTerminal/mode-control.dark.png` |
+| mode=control | light | `IOSTerminal/mode-control.light.png` |
 
 ## 共享组件
 
@@ -38,7 +39,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-foreground`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--key`、`--key-active`、`--muted-foreground`、`--status-attention`、`--status-done`、`--terminal-background`、`--terminal-dim`、`--terminal-foreground`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-key`、`--fill-key-active`、`--line-glass`、`--line-glass-highlight`、`--status-attention`、`--status-done`、`--surface-glass`、`--surface-terminal`
 
 ## 结构
 

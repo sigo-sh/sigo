@@ -3,7 +3,8 @@
 # iOS · Inbox（IOSInbox）
 
 - 源码：[IOSInbox.dc.html](../IOSInbox.dc.html)
-- 源码哈希：`sha256:d50e4886f300e226`
+- 源码哈希：`sha256:a44218359942b794`
+- 页面标题：Sigo iOS Inbox
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -27,10 +28,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| handoff=true | dark | [handoff-true.dark.png](./IOSInbox/handoff-true.dark.png) |
-| handoff=true | light | [handoff-true.light.png](./IOSInbox/handoff-true.light.png) |
-| handoff=false | dark | [handoff-false.dark.png](./IOSInbox/handoff-false.dark.png) |
-| handoff=false | light | [handoff-false.light.png](./IOSInbox/handoff-false.light.png) |
+| handoff=true | dark | `IOSInbox/handoff-true.dark.png` |
+| handoff=true | light | `IOSInbox/handoff-true.light.png` |
+| handoff=false | dark | `IOSInbox/handoff-false.dark.png` |
+| handoff=false | light | `IOSInbox/handoff-false.light.png` |
 
 ## 共享组件
 
@@ -38,9 +39,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--accent-foreground`、`--background`、`--badge`、`--card-plain`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--muted-foreground`、`--selected`、`--status-active`、`--status-attention`、`--text-3`、`--tile-`
+`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-subtle`、`--fill-badge`、`--fill-selected`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-canvas`、`--surface-card-plain`、`--surface-glass`、`--tile-`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--accent-foreground`、`--background`、`--badge`、`--card-plain`、`--foreground`、`--glass`、`--glass-edge`、`--glass-highlight`、`--hair`、`--muted-foreground`、`--selected`、`--status-active`、`--status-attention`、`--status-done`、`--text-3`、`--tile-1`、`--tile-1-foreground`、`--tile-2`、`--tile-2-foreground`、`--tile-3`、`--tile-3-foreground`、`--tile-4`、`--tile-4-foreground`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-on-tile-2`、`--fg-on-tile-3`、`--fg-on-tile-4`、`--fg-subtle`、`--fill-badge`、`--fill-selected`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card-plain`、`--surface-glass`、`--tile-1`、`--tile-2`、`--tile-3`、`--tile-4`
 
 ## 结构
 

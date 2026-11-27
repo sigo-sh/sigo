@@ -4,6 +4,7 @@
 
 - 源码：[DeskStatePanes.dc.html](../DeskStatePanes.dc.html)
 - 源码哈希：`sha256:d7499ffaa00929de`
+- 页面标题：Sigo 窗格异常状态
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
 - 主题：dark / light
@@ -29,12 +30,12 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| platform=desktop | dark | [platform-desktop.dark.png](./DeskStatePanes/platform-desktop.dark.png) |
-| platform=desktop | light | [platform-desktop.light.png](./DeskStatePanes/platform-desktop.light.png) |
-| platform=web | dark | [platform-web.dark.png](./DeskStatePanes/platform-web.dark.png) |
-| platform=web | light | [platform-web.light.png](./DeskStatePanes/platform-web.light.png) |
-| 默认 | dark | [default.dark.png](./DeskStatePanes/default.dark.png) |
-| 默认 | light | [default.light.png](./DeskStatePanes/default.light.png) |
+| platform=desktop | dark | `DeskStatePanes/platform-desktop.dark.png` |
+| platform=desktop | light | `DeskStatePanes/platform-desktop.light.png` |
+| platform=web | dark | `DeskStatePanes/platform-web.dark.png` |
+| platform=web | light | `DeskStatePanes/platform-web.light.png` |
+| 默认 | dark | `DeskStatePanes/default.dark.png` |
+| 默认 | light | `DeskStatePanes/default.light.png` |
 
 ## 共享组件
 

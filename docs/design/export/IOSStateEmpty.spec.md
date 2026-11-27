@@ -3,7 +3,8 @@
 # 状态 · 欢迎与登录（IOSStateEmpty）
 
 - 源码：[IOSStateEmpty.dc.html](../IOSStateEmpty.dc.html)
-- 源码哈希：`sha256:4d906a16cca3f320`
+- 源码哈希：`sha256:d9c62aef9c1f7058`
+- 页面标题：Sigo iOS 首次启动
 - 分组：iOS 状态
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSStateEmpty/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSStateEmpty/default.light.png) |
+| 默认 | dark | `IOSStateEmpty/default.dark.png` |
+| 默认 | light | `IOSStateEmpty/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--apple`、`--apple-fg`、`--background`、`--card`、`--foreground`、`--hair`、`--key`、`--muted-foreground`、`--status-active`、`--status-attention`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-apple`、`--fg-subtle`、`--fill-apple`、`--fill-key`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-canvas`、`--surface-card`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--apple`、`--apple-fg`、`--background`、`--card`、`--foreground`、`--hair`、`--key`、`--muted-foreground`、`--status-active`、`--status-attention`、`--status-done`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-on-apple`、`--fg-subtle`、`--fill-apple`、`--fill-key`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`
 
 ## 结构
 

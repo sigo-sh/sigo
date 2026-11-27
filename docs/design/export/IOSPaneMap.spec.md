@@ -3,7 +3,8 @@
 # iOS · 窗格地图（IOSPaneMap）
 
 - 源码：[IOSPaneMap.dc.html](../IOSPaneMap.dc.html)
-- 源码哈希：`sha256:ff6915ffb89d397f`
+- 源码哈希：`sha256:63d5b34bce77432e`
+- 页面标题：Sigo iOS 窗格地图
 - 分组：iOS
 - 预览尺寸：390 × 844
 - 主题：dark / light
@@ -26,8 +27,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | [default.dark.png](./IOSPaneMap/default.dark.png) |
-| 默认 | light | [default.light.png](./IOSPaneMap/default.light.png) |
+| 默认 | dark | `IOSPaneMap/default.dark.png` |
+| 默认 | light | `IOSPaneMap/default.light.png` |
 
 ## 共享组件
 
@@ -35,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--card`、`--foreground`、`--grab`、`--hair`、`--key`、`--modal`、`--muted-foreground`、`--ring`、`--scrim`、`--status-active`、`--status-attention`、`--terminal-background`、`--terminal-foreground`、`--text-3`
+`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fill-grabber`、`--fill-key`、`--fill-scrim`、`--line-focus`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-card`、`--surface-modal`、`--surface-terminal`
 
-画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--background`、`--card`、`--foreground`、`--grab`、`--hair`、`--key`、`--modal`、`--muted-foreground`、`--ring`、`--scrim`、`--status-active`、`--status-attention`、`--status-done`、`--terminal-background`、`--terminal-foreground`、`--text-3`
+画板内自己定义的变量（应迁进 design-tokens）：`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fill-grabber`、`--fill-key`、`--fill-scrim`、`--line-focus`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-canvas`、`--surface-card`、`--surface-modal`、`--surface-terminal`
 
 ## 结构
 

@@ -3,7 +3,8 @@
 # 组件 · DeskSettingsNav 设置导航（DeskSettingsNav）
 
 - 源码：[DeskSettingsNav.dc.html](../DeskSettingsNav.dc.html)
-- 源码哈希：`sha256:5e4e648df5dd3630`
+- 源码哈希：`sha256:af8cf972051b907c`
+- 页面标题：组件 · 设置导航
 - 分组：共享组件
 - 预览尺寸：240 × 900
 - 主题：dark / light
@@ -29,16 +30,16 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| section=general，platform=desktop | dark | [section-general__platform-desktop.dark.png](./DeskSettingsNav/section-general__platform-desktop.dark.png) |
-| section=general，platform=desktop | light | [section-general__platform-desktop.light.png](./DeskSettingsNav/section-general__platform-desktop.light.png) |
-| section=appearance，platform=desktop | dark | [section-appearance__platform-desktop.dark.png](./DeskSettingsNav/section-appearance__platform-desktop.dark.png) |
-| section=appearance，platform=desktop | light | [section-appearance__platform-desktop.light.png](./DeskSettingsNav/section-appearance__platform-desktop.light.png) |
-| section=devices，platform=desktop | dark | [section-devices__platform-desktop.dark.png](./DeskSettingsNav/section-devices__platform-desktop.dark.png) |
-| section=devices，platform=desktop | light | [section-devices__platform-desktop.light.png](./DeskSettingsNav/section-devices__platform-desktop.light.png) |
-| section=appearance，platform=web | dark | [section-appearance__platform-web.dark.png](./DeskSettingsNav/section-appearance__platform-web.dark.png) |
-| section=appearance，platform=web | light | [section-appearance__platform-web.light.png](./DeskSettingsNav/section-appearance__platform-web.light.png) |
-| section=devices，platform=web | dark | [section-devices__platform-web.dark.png](./DeskSettingsNav/section-devices__platform-web.dark.png) |
-| section=devices，platform=web | light | [section-devices__platform-web.light.png](./DeskSettingsNav/section-devices__platform-web.light.png) |
+| section=general，platform=desktop | dark | `DeskSettingsNav/section-general__platform-desktop.dark.png` |
+| section=general，platform=desktop | light | `DeskSettingsNav/section-general__platform-desktop.light.png` |
+| section=appearance，platform=desktop | dark | `DeskSettingsNav/section-appearance__platform-desktop.dark.png` |
+| section=appearance，platform=desktop | light | `DeskSettingsNav/section-appearance__platform-desktop.light.png` |
+| section=devices，platform=desktop | dark | `DeskSettingsNav/section-devices__platform-desktop.dark.png` |
+| section=devices，platform=desktop | light | `DeskSettingsNav/section-devices__platform-desktop.light.png` |
+| section=appearance，platform=web | dark | `DeskSettingsNav/section-appearance__platform-web.dark.png` |
+| section=appearance，platform=web | light | `DeskSettingsNav/section-appearance__platform-web.light.png` |
+| section=devices，platform=web | dark | `DeskSettingsNav/section-devices__platform-web.dark.png` |
+| section=devices，platform=web | light | `DeskSettingsNav/section-devices__platform-web.light.png` |
 
 ## 共享组件
 
@@ -46,7 +47,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--border`、`--foreground`、`--ground`、`--muted-foreground`、`--selected`
+`--fg`、`--fg-muted`、`--fill-selected`、`--line`、`--surface-ground`
 
 ## 结构
 
