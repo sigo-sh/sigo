@@ -462,6 +462,28 @@
       "deviations": []
     },
     {
+      "board": "DeskQueue",
+      "state": {
+        "step": "chat|terminal|done",
+        "requestMode": "keys|options"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskQueue",
+      "state": {
+        "step": "chat|terminal|done",
+        "requestMode": "keys|options"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
       "board": "WebPair",
       "state": {},
       "platform": "web",
@@ -872,6 +894,17 @@
     {
       "board": "IOSChat",
       "state": {
+        "requestMode": "keys|options"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSQueue",
+      "state": {
+        "step": "request|done",
         "requestMode": "keys|options"
       },
       "platform": "ios",

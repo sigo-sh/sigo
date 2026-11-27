@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：40 张画板、70 条记录，已实现 32、部分 16、未开始 22。
+覆盖率：42 张画板、73 条记录，已实现 32、部分 16、未开始 25。
 
 ### 基础规范
 
@@ -73,6 +73,8 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 |                                                             | requestMode=keys / options                                                | Web     | —                                                                                | 未开始          |
 | [Desktop · 工作台 · 摘要卡](./MainOverview.dc.html)         | mode=auto / overview                                                      | Desktop | —                                                                                | 未开始          |
 |                                                             | mode=auto / overview                                                      | Web     | —                                                                                | 未开始          |
+| [Desktop · 逐个处理](./DeskQueue.dc.html)                   | step=chat / terminal / done，requestMode=keys / options                   | Desktop | —                                                                                | 未开始          |
+|                                                             | step=chat / terminal / done，requestMode=keys / options                   | Web     | —                                                                                | 未开始          |
 | [Web · 登录](./WebPair.dc.html)                             | —                                                                         | Web     | [LoginPage](../../apps/web/src/features/account/sign-in-page.tsx)                | 已实现          |
 | [Web · 我的电脑](./WebEnvironments.dc.html)                 | —                                                                         | Web     | [MyComputersPage](../../apps/web/src/features/computers/my-computers-page.tsx)   | 已实现          |
 | [Desktop · 首次启动](./DeskCoreMissing.dc.html)             | —                                                                         | Desktop | [DesktopWelcome](../../apps/web/src/features/desktop/desktop-welcome.tsx)        | 已实现 · 偏差 3 |
@@ -94,21 +96,22 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ### iOS
 
-| 画板                                                | 状态                       | 平台    | 落点                                                                           | 实现            |
-| --------------------------------------------------- | -------------------------- | ------- | ------------------------------------------------------------------------------ | --------------- |
-| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false       | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)                    | 未开始          |
-| [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                          | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)                      | 已实现          |
-| [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                          | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)                  | 已实现          |
-| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control     | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)                | 已实现          |
-| [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options | iOS     | —                                                                              | 未开始          |
-| [iOS · 窗格地图](./IOSPaneMap.dc.html)              | —                          | iOS     | —                                                                              | 未开始          |
-| [iOS · 长文本编辑](./IOSCompose.dc.html)            | —                          | iOS     | —                                                                              | 未开始          |
-| [iOS · Spaces](./IOSSpaces.dc.html)                 | —                          | iOS     | [ComputerScreen](../../apps/mobile/src/account/computer-screen.tsx)            | 部分            |
-| [iOS · 跳转搜索](./IOSSearch.dc.html)               | —                          | iOS     | —                                                                              | 未开始          |
-|                                                     | —                          | iPad    | [SidebarSearchResults](../../apps/mobile/src/split/sidebar-search-results.tsx) | 部分            |
-| [iOS · 设置](./IOSSettings.dc.html)                 | —                          | iOS     | [SettingsScreen](../../apps/mobile/src/settings/settings-screen.tsx)           | 已实现 · 偏差 6 |
-|                                                     | —                          | Android | [SettingsScreen](../../apps/mobile/src/settings/settings-screen.tsx)           | 已实现 · 偏差 6 |
-| [iOS · 扫码登录](./IOSPair.dc.html)                 | —                          | iOS     | [PairScreen](../../apps/mobile/src/account/pair-screen.tsx)                    | 已实现          |
+| 画板                                                | 状态                                            | 平台    | 落点                                                                           | 实现            |
+| --------------------------------------------------- | ----------------------------------------------- | ------- | ------------------------------------------------------------------------------ | --------------- |
+| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)                    | 未开始          |
+| [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                                               | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)                      | 已实现          |
+| [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                                               | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)                  | 已实现          |
+| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)                | 已实现          |
+| [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options                      | iOS     | —                                                                              | 未开始          |
+| [iOS · 逐个处理](./IOSQueue.dc.html)                | step=request / done，requestMode=keys / options | iOS     | —                                                                              | 未开始          |
+| [iOS · 窗格地图](./IOSPaneMap.dc.html)              | —                                               | iOS     | —                                                                              | 未开始          |
+| [iOS · 长文本编辑](./IOSCompose.dc.html)            | —                                               | iOS     | —                                                                              | 未开始          |
+| [iOS · Spaces](./IOSSpaces.dc.html)                 | —                                               | iOS     | [ComputerScreen](../../apps/mobile/src/account/computer-screen.tsx)            | 部分            |
+| [iOS · 跳转搜索](./IOSSearch.dc.html)               | —                                               | iOS     | —                                                                              | 未开始          |
+|                                                     | —                                               | iPad    | [SidebarSearchResults](../../apps/mobile/src/split/sidebar-search-results.tsx) | 部分            |
+| [iOS · 设置](./IOSSettings.dc.html)                 | —                                               | iOS     | [SettingsScreen](../../apps/mobile/src/settings/settings-screen.tsx)           | 已实现 · 偏差 6 |
+|                                                     | —                                               | Android | [SettingsScreen](../../apps/mobile/src/settings/settings-screen.tsx)           | 已实现 · 偏差 6 |
+| [iOS · 扫码登录](./IOSPair.dc.html)                 | —                                               | iOS     | [PairScreen](../../apps/mobile/src/account/pair-screen.tsx)                    | 已实现          |
 
 ### iOS 状态
 

@@ -94,8 +94,10 @@ body{margin:0}
       <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--line-hair); background: var(--status-attention-dim); color: var(--status-attention); font-size: 12px; font-weight: 500">
         <span>{{footer}}</span>
         <span style="flex: 1"></span>
-        <span style="color: var(--fg-muted); font-weight: 400">还有 1 个在等你</span>
-        <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg-muted); padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">⌘J 下一个</kbd>
+        <sc-if value="{{hasFooterMore}}" hint-placeholder-val="{{ true }}">
+          <span style="color: var(--fg-muted); font-weight: 400">{{footerMore}}</span>
+          <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg-muted); padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">⌘J 下一个</kbd>
+        </sc-if>
       </div>
     </sc-if>
   </sc-if>
@@ -115,7 +117,7 @@ body{margin:0}
   </sc-if>
 </section>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"footerMore":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -206,6 +208,7 @@ class Component extends DCLogic {
       sumElapsedStyle: 'flex: none; white-space: nowrap; ' + (attention ? 'color: var(--status-attention); font-weight: 500;' : 'color: var(--fg-muted);'),
       chatBodyStyle: 'flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);' + dim,
       termOuterStyle, termInnerStyle,
+      footerMore: this.props.footerMore ?? '还有 1 个在等你', hasFooterMore: (this.props.footerMore ?? '还有 1 个在等你') !== '',
       lines, footer, hasFooter: !!footer && !exit && !offline,
       note, hasNote: !!note, ptySize, hasPtySize: !!ptySize,
       hasNotice: !!notice, noticeTitle: notice ? notice.title : '', noticeSegs,

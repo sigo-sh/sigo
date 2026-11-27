@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Sigo 逐个处理</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/ce70283393693fc437db56a686801c76">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); pointer-events: none; isolation: isolate">
+    <dc-import name="DeskShell" theme="{{theme}}" hint-size="100%,900px"></dc-import>
+  </div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim); backdrop-filter: blur(10px) saturate(60%)"></div>
+
+  <section role="dialog" aria-modal="true" aria-label="逐个处理等你处理的终端" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 20px 24px 24px; box-sizing: border-box; gap: 14px">
+    <header style="width: 100%; max-width: 960px; height: 40px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 14px; box-sizing: border-box; border-radius: 10px; background: var(--surface-card); box-shadow: var(--elevation-rest)">
+      <span style="font-size: 14px; line-height: 20px; font-weight: 600; color: var(--fg)">逐个处理</span>
+      <div role="progressbar" aria-label="处理进度" aria-valuemin="0" aria-valuemax="3" aria-valuenow="{{progressNow}}" style="display: flex; gap: 4px">
+        <sc-for list="{{segs}}" as="g" hint-placeholder-count="3"><span style="{{g}}"></span></sc-for>
+      </div>
+      <span style="font-size: 12px; color: var(--fg-muted)">{{progressText}}</span>
+      <span style="flex: 1"></span>
+      <button type="button" style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px">退出 <kbd style="font-family: Inter, sans-serif; font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">esc</kbd></button>
+    </header>
+
+    <sc-if value="{{isChat}}" hint-placeholder-val="{{ true }}">
+      <div style="width: 100%; max-width: 960px; flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); border-radius: 10px; box-shadow: var(--elevation-modal)">
+        <dc-import name="PaneCard" theme="{{theme}}" title="SIGO-13 收尾" meta="claude · sigo-13 · feat/sigo-13" status="attention" focused="{{ true }}" view="chat" chat-available="{{ true }}" request-mode="{{requestMode}}" hint-size="100%,100%"></dc-import>
+      </div>
+    </sc-if>
+    <sc-if value="{{isTerminal}}" hint-placeholder-val="{{ false }}">
+      <div style="width: 100%; max-width: 960px; flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); border-radius: 10px; box-shadow: var(--elevation-modal)">
+        <dc-import name="PaneCard" theme="{{theme}}" title="数据库迁移" meta="zsh · service-api · vps-tokyo" status="attention" focused="{{ true }}" view="terminal" chat-available="{{ false }}" lines="{{migrateLines}}" footer="等你回复 · 2 分钟" footer-more="" note="按原 PTY 尺寸等比缩放" pty-size="120×36" hint-size="100%,100%"></dc-import>
+      </div>
+    </sc-if>
+    <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+      <div style="flex: 1; display: grid; place-items: center">
+        <div role="status" style="width: 420px; padding: 28px 28px 24px; box-sizing: border-box; border-radius: 12px; background: var(--surface-card); box-shadow: var(--elevation-modal), 0 0 0 1px var(--line-hair); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+          <span style="width: 44px; height: 44px; border-radius: 999px; background: var(--status-done-dim); color: var(--status-done); display: grid; place-items: center">
+            <svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"></path></svg>
+          </span>
+          <h2 style="margin: 4px 0 0; font-size: 16px; line-height: 22px; font-weight: 600">都处理完了</h2>
+          <p style="margin: 0; color: var(--fg-muted)">回复了 3 个请求，用时 2 分钟。agent 们已经接着跑了。</p>
+          <div style="display: flex; gap: 8px; margin-top: 10px">
+            <button type="button" style="height: 34px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-weight: 600; display: flex; align-items: center; gap: 8px">回到工作台 <kbd style="font-family: Inter, sans-serif; font-size: 11px; opacity: .7">esc</kbd></button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{hasNext}}" hint-placeholder-val="{{ true }}">
+      <footer style="width: 100%; max-width: 960px; height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; box-sizing: border-box; border-radius: 10px; background: var(--surface-card); box-shadow: var(--elevation-rest)">
+        <span style="font-size: 12px; color: var(--fg-subtle)">下一个</span>
+        <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.8"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg>
+        <span style="font-weight: 500">{{nextTitle}}</span>
+        <span style="min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-muted)">{{nextAsk}}</span>
+        <span style="font-size: 12px; color: var(--status-attention); white-space: nowrap">{{nextElapsed}}</span>
+        <button type="button" style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px">跳过 <kbd style="font-family: Inter, sans-serif; font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">⌘→</kbd></button>
+      </footer>
+    </sc-if>
+    <sc-if value="{{isLast}}" hint-placeholder-val="{{ false }}">
+      <footer style="height: 40px; flex: none; display: flex; align-items: center; font-size: 12px; color: var(--fg-subtle)">这是最后一个，回复后回到工作台</footer>
+    </sc-if>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"step":{"editor":"enum","options":["chat","terminal","done"],"default":"chat"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    // 队列模式（决策 0037）：等你处理的卡片逐张放到中间，回复后自动换下一张；不改 PTY 尺寸
+    // chat：有对话记录，用对话视图；terminal：没有对话记录，按原 PTY 尺寸等比缩放显示终端；done：清空
+    const step = this.props.step ?? 'chat';
+    const index = step === 'chat' ? 1 : step === 'terminal' ? 3 : 3;
+    const done = step === 'done';
+    const seg = (i) => 'width: 22px; height: 4px; border-radius: 999px; background: ' + (done || i < index ? 'var(--status-done)' : i === index ? 'var(--status-attention)' : 'var(--fill-segment-on)') + ';';
+    const migrateLines = [
+      [['$ pnpm db:migrate --env production', 'dim']],
+      [['Pending migrations:']],
+      [['  0042_add_metrics_cursor.sql', 'dim']],
+      [['  0043_backfill_cursor.sql', 'dim']],
+      [['  0044_drop_legacy_offset.sql', 'dim']],
+      [],
+      [['?', 'attention'], [' Apply 3 migrations to production? (y/N) '], ['', 'cursor']]
+    ];
+    return {
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      requestMode: this.props.requestMode ?? 'keys',
+      isChat: step === 'chat', isTerminal: step === 'terminal', isDone: done,
+      segs: [1, 2, 3].map(seg),
+      progressNow: done ? 3 : index - 1,
+      progressText: done ? '3 / 3 已处理' : index + ' / 3',
+      hasNext: step === 'chat', isLast: step === 'terminal',
+      nextTitle: '电脑卡顿排查', nextAsk: '读取 powermetrics 需要 sudo，要继续吗？', nextElapsed: '12 分钟',
+      migrateLines
+    };
+  }
+}
+</script>
+</body>
+</html>

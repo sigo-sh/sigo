@@ -306,6 +306,23 @@
       "title": "Desktop · 工作台 · 摘要卡",
       "expand": "fill",
       "is_interactive": true
+    },
+    "DeskQueue.dc.html": {
+      "x": 7600,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 逐个处理",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "IOSQueue.dc.html": {
+      "x": 5170,
+      "y": 1260,
+      "w": 390,
+      "h": 844,
+      "title": "iOS · 逐个处理",
+      "is_interactive": true
     }
   },
   "createdOnFiles": {
@@ -337,8 +354,8 @@
     },
     "rowCards": {
       "kind": "title1",
-      "maxW": 5960,
-      "text": "窗格卡片化 · 对比、对话视图与摘要卡",
+      "maxW": 7520,
+      "text": "窗格卡片化 · 对话视图、摘要卡与逐个处理",
       "w": 240,
       "x": 1520,
       "y": -300
@@ -361,7 +378,7 @@
     },
     "rowIOS": {
       "kind": "title1",
-      "maxW": 5090,
+      "maxW": 5560,
       "text": "iOS 27",
       "w": 240,
       "x": 0,
@@ -427,7 +444,9 @@
     "MainCardsLight.dc.html",
     "MainChat.dc.html",
     "MainOverview.dc.html",
+    "DeskQueue.dc.html",
     "IOSChat.dc.html",
+    "IOSQueue.dc.html",
     "DeskShell.dc.html",
     "PaneCard.dc.html",
     "ChatThread.dc.html",

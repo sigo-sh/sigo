@@ -49,6 +49,7 @@ component: apps/web/src/ui/pane-frame.tsx#PaneFrame
 | `exit`          | `footer`（`PaneExitBar`）                 | 画板是文字；代码按退出码和时间生成文案                                                         |
 | `offline`       | `footer`（`PaneLostBar`）                 | 同上；调暗由外层 `data-core="lost"` 样式做                                                     |
 | `summary`       | —                                         | 代码没有摘要卡（决策 0035，待开票）                                                            |
+| `footerMore`    | `footer` 插槽内容                         | 底条右侧「还有 N 个在等你 ⌘J」，空串隐藏（队列最后一张用）                                    |
 | `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | 代码挂在根 `section` 上，整张卡片都能聚焦，不只头部                                            |
 | `onView`        | —                                         | 代码没有对话视图                                                                               |
 

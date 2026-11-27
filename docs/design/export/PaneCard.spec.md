@@ -3,7 +3,7 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:18e9dc838a7c0001`
+- 源码哈希：`sha256:6b459901874c6c83`
 - 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240
@@ -32,6 +32,7 @@
 | `exit` | 数据 | — | — |
 | `offline` | 数据 | — | — |
 | `summary` | 数据 | — | — |
+| `footerMore` | 数据 | — | — |
 | `onFocus` | 数据 | — | — |
 | `onView` | 数据 | — | — |
 
@@ -146,8 +147,9 @@ manifest 记录（`docs/design/manifest.json`）：
       - 逐项 `{{l.segs}}` 为 `g` “{{g.t}}”
     - 若 `{{hasFooter}}`
       - “{{footer}}”
-      - “还有 1 个在等你”
-      - kbd “⌘J 下一个”
+      - 若 `{{hasFooterMore}}`
+        - “{{footerMore}}”
+        - kbd “⌘J 下一个”
   - 若 `{{hasExit}}`
     - “{{exit}}”
     - button type=“button” “重新运行”
@@ -171,7 +173,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “关闭窗格”
 - “?”
 - “·”
-- “还有 1 个在等你”
 - “⌘J 下一个”
 - “重新运行”
 - “重试”
@@ -194,3 +195,4 @@ manifest 记录（`docs/design/manifest.json`）：
 - “，进程已退出”
 - “，电脑失联”
 - “普通终端没有对话记录”
+- “还有 1 个在等你”
