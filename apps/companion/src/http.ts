@@ -93,13 +93,18 @@ async function writeResponse(response: ServerResponse, reply: Response): Promise
     reader.cancel().catch(() => undefined);
   };
   response.once("close", onClose);
+  // 响应已销毁或已结束（destroy() 之后 'close' 异步才到）：不再写。
+  const gone = () => closed.signal.aborted || response.destroyed || response.writableEnded;
   try {
-    while (!closed.signal.aborted) {
+    while (!gone()) {
       const { done, value } = await reader.read();
-      if (done) break;
+      // 等 read() 期间响应可能已被销毁，这时不写。
+      if (done || gone()) break;
       if (!response.write(value)) await once(response, "drain", { signal: closed.signal });
     }
-    response.end();
+    // 响应先没了：取消源流，让终端流、Inbox 流放掉 core 订阅（'close' 监听在 finally 里会被摘掉）。
+    if (gone()) await reader.cancel().catch(() => undefined);
+    else response.end();
   } catch {
     // 源流出错或等 drain 时客户端已断开：断开连接，客户端重连后从新快照开始。
     response.destroy();

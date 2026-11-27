@@ -331,7 +331,8 @@ async function start() {
     };
     const active = () => !signal.aborted;
     const json = async () => parseWorkbenchJson(request.headers.get("content-type"), body);
-    if (path === "/api/inbox/stream") return streamInbox(markedInbox, { active, watch });
+    if (path === "/api/inbox/stream")
+      return streamInbox(markedInbox, { active, watch }, request.signal);
     if (path === "/api/inbox/mark") return json().then((parsed) => applyInboxMark(marks, parsed));
     const incoming = { method: request.method, path, json, signal: request.signal };
     return handleWorkbenchApi(incoming, workbench, {

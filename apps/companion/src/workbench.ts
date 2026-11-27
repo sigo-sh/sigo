@@ -448,18 +448,26 @@ async function streamTerminal(
       start(controller) {
         sink = controller;
         controller.enqueue(encode(first.value));
-        unwatchControl = terminalControl.watch(
-          reference,
-          access.controlScopeId,
-          (event) => {
-            if (!open) return;
-            if (backlog(controller) > MAX_TERMINAL_BACKLOG_BYTES)
-              finish(new Error("terminal stream backlog"));
-            else controller.enqueue(ndjson(event));
-          },
-          // 在场投影里这条流显示的身份：设备用它在环境里的显示名，桌面工作台是「这台电脑」。
-          access.holder(),
-        );
+        try {
+          unwatchControl = terminalControl.watch(
+            reference,
+            access.controlScopeId,
+            (event) => {
+              if (!open) return;
+              if (backlog(controller) > MAX_TERMINAL_BACKLOG_BYTES)
+                finish(new Error("terminal stream backlog"));
+              else controller.enqueue(ndjson(event));
+            },
+            // 在场投影里这条流显示的身份：设备用它在环境里的显示名，桌面工作台是「这台电脑」。
+            access.holder(),
+          );
+        } catch (error) {
+          // 挂控制权投影失败：流建不起来，先放掉已建好的会话关注、定时器和 core 查看流再抛出。
+          open = false;
+          release();
+          void events.return(undefined).catch(() => undefined);
+          throw error;
+        }
         signal.addEventListener("abort", () => finish(), { once: true });
       },
       async pull(controller) {
@@ -510,6 +518,7 @@ export function streamInbox(
     subscribe: InboxSource["subscribe"];
   },
   access: Pick<WorkbenchAccess, "active" | "watch">,
+  closed?: AbortSignal,
 ): Response {
   const first = agents.current();
   if (!first) return reject(503, "core_unavailable");
@@ -517,11 +526,15 @@ export function streamInbox(
   const { signal } = controller;
   let open = true;
   let release: (() => void) | undefined;
+  // 请求方中止读取（渲染进程放弃 fetch、客户端断开）：即使没触发 cancel 也结束这条流、放掉订阅。
+  const abort = () => controller.abort();
   const stream = new ReadableStream<Uint8Array>(
     {
       start(sink) {
         let previous = first.inbox;
+        // 积压超限时 abort 会同步结束流；之后的写入一律丢弃，不往已结束的流里 enqueue。
         function write(event: object) {
+          if (signal.aborted) return;
           sink.enqueue(ndjson(event));
           if (backlog(sink) > MAX_INBOX_BACKLOG_BYTES) controller.abort();
         }
@@ -531,13 +544,19 @@ export function streamInbox(
           if (!access.active()) return controller.abort();
           const projected = agents.current();
           if (!projected) return controller.abort();
-          for (const event of diffInbox(previous, projected.inbox)) write(event);
+          for (const event of diffInbox(previous, projected.inbox)) {
+            write(event);
+            if (signal.aborted) return;
+          }
           previous = projected.inbox;
         });
         const unwatch = access.watch(controller);
+        closed?.addEventListener("abort", abort, { once: true });
+        if (closed?.aborted) abort();
         release = () => {
           unsubscribe();
           unwatch();
+          closed?.removeEventListener("abort", abort);
         };
         function finish() {
           if (!open) return;

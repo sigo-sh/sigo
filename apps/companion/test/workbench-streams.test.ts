@@ -1,7 +1,7 @@
 import { CoreSessions, type CoreSession } from "@sigo/environment/server";
-import type { TerminalInbox } from "@sigo/terminals/contract";
+import type { InboxEntry, TerminalInbox } from "@sigo/terminals/contract";
 import { TerminalControl } from "@sigo/terminals/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { handleWorkbenchApi, streamInbox, TerminalReruns } from "../src/workbench.ts";
 
@@ -219,4 +219,89 @@ test("Inbox 流积压超过上限：以错误断开并放掉订阅，客户端�
     });
   expect(agents.listeners.size).toBe(0);
   await expect(reader?.read()).rejects.toThrow("inbox stream backlog");
+});
+
+/** 一条进行中的 Inbox 条目；标题撑到 64 KiB，几条就能把积压推过上限。 */
+function bulkyEntry(address: string): InboxEntry {
+  return {
+    reference: { environmentId: "env-1", coreId: "core-1", address },
+    createdAt: null,
+    group: "active",
+    state: "working",
+    title: address.padEnd(64 * 1024, "x"),
+    agent: null,
+    kind: null,
+    message: null,
+    progress: null,
+    since: null,
+    turn: 0,
+    parent: null,
+    cwd: null,
+    request: null,
+    mark: { read: false, snoozedUntil: null, remindedAt: null, muted: false },
+  };
+}
+
+test("一次投影变化的增量把积压推过上限：流断开后不再写，不抛进投影的通知循环，后面的订阅者照常收到", async () => {
+  const agents = fakeInbox();
+  const response = streamInbox(agents.source, workbenchWindow().access);
+  const reader = response.body?.getReader();
+  const after = vi.fn();
+  agents.source.subscribe(after);
+  // 消费方不读；20 条 64 KiB 的条目增量（共 1.25 MiB）在同一次通知里写出，写到一半就超限。
+  const entries = Array.from({ length: 20 }, (_, index) => bulkyEntry(`t${index}`));
+  expect(() => agents.publish({ entries, fallback: null })).not.toThrow();
+  expect(after).toHaveBeenCalledTimes(1);
+  expect(agents.listeners.size).toBe(1);
+  await expect(reader?.read()).rejects.toThrow("inbox stream backlog");
+});
+
+test("请求方中止（渲染进程放弃 fetch，没走 cancel）：Inbox 流结束并放掉订阅", async () => {
+  const agents = fakeInbox();
+  const request = new AbortController();
+  const response = streamInbox(agents.source, workbenchWindow().access, request.signal);
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  if (!reader) throw new Error("Inbox 流没有响应体。");
+  await readLines(reader, 1);
+  expect(agents.listeners.size).toBe(1);
+  request.abort();
+  expect(agents.listeners.size).toBe(0);
+  await expect(reader.read()).resolves.toEqual({ done: true, value: undefined });
+});
+
+test("挂控制权投影失败：终端流建不起来，会话关注和 core 查看流都被放掉", async () => {
+  const { observers, options } = fakeCore();
+  class BrokenControl extends TerminalControl {
+    override watch(): never {
+      throw new Error("control projection unavailable");
+    }
+  }
+  const window = workbenchWindow();
+  let watching = 0;
+  const access = {
+    ...window.access,
+    watch(controller: AbortController) {
+      watching++;
+      const unwatch = window.access.watch(controller);
+      return () => {
+        watching--;
+        unwatch();
+      };
+    },
+  };
+  await expect(
+    handleWorkbenchApi(
+      {
+        method: "POST",
+        path: "/api/observe",
+        json: async () => ({
+          reference: { environmentId: "env-1", coreId: "core-1", address: "t1" },
+        }),
+      },
+      { ...options, terminalControl: new BrokenControl(options.coreSessions, "env-1") },
+      access,
+    ),
+  ).rejects.toThrow("control projection unavailable");
+  expect(watching).toBe(0);
+  await expect.poll(() => observers.released).toBe(1);
 });
