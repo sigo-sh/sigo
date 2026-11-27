@@ -24,11 +24,18 @@ export function readAccountNotice(value: unknown): AccountNotice | undefined {
   return value === "sign-in-failed" || value === "account-deleted" ? value : undefined;
 }
 
+/**
+ * 账号会话：读一次后常驻缓存，不过期也不回收。工作台里没有会话的订阅者，按默认 5 分钟回收的话，
+ * 之后每次导航守卫都要阻塞重取，一次取失败就把整页换成错误态（侧栏、Inbox、终端流全部卸载）。
+ * 会话变化都有显式入口：退出、删号与服务判定失效时置空，登录交接和账号错误态重试时移除重读。
+ */
 export function accountSessionQuery(service: URL) {
   return queryOptions({
     queryKey: ["account", service.origin],
     queryFn: ({ signal }) => readAccountSession(service, signal),
     retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
   });
 }
 
