@@ -6,6 +6,7 @@ import { Miniflare } from "miniflare";
 
 import { fakeGitHub, GITHUB_AUTHORIZE_URL } from "../../apps/relay/test/fake-github.ts";
 import { startService, type TestService } from "../../apps/relay/test/service.ts";
+import { webAssetConfig } from "./web-assets-config.ts";
 
 // 账号路径的浏览器夹具：独立托管的 Web 站点 + 本地 Worker（账号服务），GitHub 由替身扮演，不走真实 OAuth。
 
@@ -87,8 +88,8 @@ export async function startAccountSite(
     assets: {
       directory: fileURLToPath(new URL("../../apps/web/dist", import.meta.url)),
       binding: "ASSETS",
-      // 与官方站点相同（apps/web/wrangler.jsonc）：path 路由对应不到文件时回退 SPA 壳。
-      assetConfig: { not_found_handling: "single-page-application" },
+      // 与官方站点同一份配置（读 apps/web/wrangler.jsonc）：path 路由对应不到文件时回退 SPA 壳。
+      assetConfig: webAssetConfig(),
     },
     host: "127.0.0.1",
   });
