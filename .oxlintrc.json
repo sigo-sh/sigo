@@ -26,6 +26,7 @@
     "**/dist/**",
     "**/.turbo/**",
     "**/.scratch/**",
+    "apps/web/src/routeTree.gen.ts",
     "**/test-results/**",
     "**/playwright-report/**",
     "apps/mobile/ios/**",

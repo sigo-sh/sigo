@@ -6,6 +6,7 @@
     "pnpm-lock.yaml",
     "**/*.generated.ts",
     "**/*.generated.js",
+    "apps/web/src/routeTree.gen.ts",
     "packages/design-tokens/src/theme.css",
     "apps/relay/migrations/**",
     "docs/design/*.dc.html",

@@ -33,3 +33,13 @@ test("motion 特性包只经动态 import 加载，不进首屏 chunk", () => {
   assert.ok(featuresCode.includes("dragSnapToOrigin"));
   assert.ok(!entryCode.includes("dragSnapToOrigin"));
 });
+
+test("SPA 壳 index.html 没有内联脚本（CSP 只放行同源 script-src 'self'）", () => {
+  const html = readFileSync(resolve(dist, "index.html"), "utf8");
+  const scripts = [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length > 0, "SPA 壳里没有脚本");
+  for (const [tag, attrs = "", body] of scripts) {
+    assert.match(attrs, /\ssrc="\/[^"]+"/, `内联脚本：${tag.slice(0, 80)}`);
+    assert.equal(body.trim(), "", `外链脚本不该带内容：${tag.slice(0, 80)}`);
+  }
+});

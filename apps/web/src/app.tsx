@@ -1,12 +1,9 @@
 import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import { readTerminalLink } from "@sigo/terminals/contract";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { createRoot } from "react-dom/client";
 
 import { readAccountLaunch } from "./account-launch.ts";
 import { AccountApp } from "./account-pages.tsx";
-import { startAppearance } from "./appearance.ts";
 import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "./desktop-core-lost.tsx";
@@ -20,7 +17,7 @@ import { reclaimTakenTerminal } from "./pane-reclaim.ts";
 import { desktopComputer, environmentHref, remoteEnvironment } from "./relay-route.ts";
 import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
 import { officialService, serviceHome } from "./service-choice.ts";
-import { startShortcuts, useShortcut } from "./shortcuts.ts";
+import { useShortcut } from "./shortcuts.ts";
 import { StandaloneNewTerminal } from "./standalone-new-terminal.tsx";
 import { TerminalObserver } from "./terminal-observer.tsx";
 import {
@@ -33,7 +30,6 @@ import {
   CardTitle,
   Skeleton,
 } from "./ui/index.ts";
-import { MotionProvider } from "./ui/motion/index.ts";
 import { useDesktopEnvironments, useOnboarding } from "./use-desktop.ts";
 import { useDeviceActions, useNewDevices } from "./use-devices.ts";
 import { useEnvironment } from "./use-environment.ts";
@@ -43,8 +39,6 @@ import { readSpaceSelection, useLocationSearch } from "./workbench-route.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { Workspace } from "./workspace-layout.tsx";
-
-import "./styles.css";
 
 // 桌面设置页：「通用」「外观」「账号与设备」；Web 设置壳只开「外观」和「账号与设备」（底栏齿轮）。
 const settingsView = new URLSearchParams(window.location.search).get("view");
@@ -400,15 +394,6 @@ function MissingService() {
   );
 }
 
-// 主题与密度先写到根元素，首帧就按偏好上色。
-startAppearance();
-// macOS 桌面窗口没有系统标题栏：样式按这个标记给红绿灯留位、给出拖动区。
-if (desktopWorkbench?.titleBar === "inset") document.documentElement.dataset.titlebar = "inset";
-// 统一键位层：整个页面只收一次键，处理器由各组件经 useShortcut 接上。
-startShortcuts();
-
-const root = document.getElementById("root");
-if (!root) throw new Error("Missing application root.");
 // 账号路径的启动入口：读地址里的服务、登录交接与短码（桌面工作台和远程环境页不走账号路径）。
 const launch = desktopWorkbench || remoteEnvironment ? undefined : readAccountLaunch();
 const serviceOrigin = launch?.service;
@@ -416,22 +401,13 @@ const serviceOrigin = launch?.service;
 const missingService = !desktopWorkbench && !remoteEnvironment && !serviceOrigin;
 if (missingService && officialService) window.location.replace(serviceHome(officialService));
 
-createRoot(root).render(
-  <QueryClientProvider client={new QueryClient()}>
-    <MotionProvider>
-      {desktopSettings ? (
-        <SettingsShell page={desktopSettings} platform="desktop" />
-      ) : webSettings && remoteEnvironment ? (
-        <SettingsShell page={webSettings} platform="web" service={remoteEnvironment.service} />
-      ) : desktopWorkbench ? (
-        <DesktopEntry />
-      ) : remoteEnvironment ? (
-        <App />
-      ) : launch && serviceOrigin ? (
-        <AccountApp service={serviceOrigin} launch={launch} />
-      ) : officialService ? null : (
-        <MissingService />
-      )}
-    </MotionProvider>
-  </QueryClientProvider>,
-);
+/** `/` 路由的页面：按壳和地址里的参数选出设置页、桌面工作台、远程环境或账号页。 */
+export function SigoApp() {
+  if (desktopSettings) return <SettingsShell page={desktopSettings} platform="desktop" />;
+  if (webSettings && remoteEnvironment)
+    return <SettingsShell page={webSettings} platform="web" service={remoteEnvironment.service} />;
+  if (desktopWorkbench) return <DesktopEntry />;
+  if (remoteEnvironment) return <App />;
+  if (launch && serviceOrigin) return <AccountApp service={serviceOrigin} launch={launch} />;
+  return officialService ? null : <MissingService />;
+}
