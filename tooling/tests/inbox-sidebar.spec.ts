@@ -135,7 +135,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     for (const name of ["plain", "ask-a", "build"])
       await expect(fallback.getByRole("link", { name, exact: true })).toBeVisible();
     await fallback.getByRole("link", { name: "plain", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
     await expect(fallback.getByRole("link", { name: "plain" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -220,7 +220,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
       expect(await style(titleOf(address), "fontWeight"), address).toBe("600");
     await sidebar.locator(`[data-inbox-entry*='"${askA}"']`).click();
     await expect(page).toHaveURL(new RegExp(`terminal=${askA}(&|$)`));
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
     await expect(sidebar.locator(`[data-inbox-entry*='"${askA}"']`)).toHaveAttribute(
       "aria-current",
       "page",
@@ -235,7 +235,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     for (let press = 0; press < 3; press++) {
       currentIndex = (currentIndex + 1) % order.length;
       const next = order[currentIndex]!;
-      const output = page.getByRole("region", { name: "Terminal output" });
+      const output = page.getByRole("region", { name: "终端画面" });
       await output.focus();
       await expect(output).toBeFocused();
       await page.keyboard.press(nextAttentionKey);
@@ -244,7 +244,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
         "data-inbox-entry",
         new RegExp(`"${next.address}"`),
       );
-      await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
     }
     await expect.poll(() => style(titleOf(askB), "fontWeight")).toBe("400");
   } finally {
@@ -423,7 +423,7 @@ test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理
       "data-inbox-entry",
       new RegExp(`"${ask}"`),
     );
-    const output = page.getByRole("region", { name: "Terminal output" });
+    const output = page.getByRole("region", { name: "终端画面" });
     await expect(output).toBeVisible();
     await expect
       .poll(() => style(attention.locator("[data-slot=inbox-title]"), "fontWeight"))

@@ -69,6 +69,8 @@
     "sigo/shell-visual-literal": "error",
     // motion 只经 apps/web/src/ui/motion 入口，transition 不写时序字面量（ADR-0010）。
     "sigo/motion": "error",
+    // 壳代码界面文案用中文短句；术语、品牌、命令白名单见插件。
+    "sigo/ui-copy": "error",
     "react/exhaustive-deps": "error",
     // 关闭原因：web/mobile 都用 react-jsx 自动运行时，不需要 React 在作用域内。
     "react/react-in-jsx-scope": "off",

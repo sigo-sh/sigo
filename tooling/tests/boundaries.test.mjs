@@ -141,3 +141,21 @@ test("transition 的时序键不写字面量，目标值和非字面量不拦", 
   assert.equal(motionLiteralScope(root, resolve(root, "apps/web/src/app.test.tsx")), false);
   assert.equal(motionLiteralScope(root, resolve(root, "apps/mobile/src/ui/tabs.tsx")), false);
 });
+
+test("壳代码界面文案用中文短句：纯英文报出，术语、命令、地址放行", async () => {
+  const { englishCopy } = await import("../oxlint-plugin-sigo.mjs");
+  for (const text of ["Sign out", "Retry", "All terminals", "Terminal output"]) {
+    assert.ok(englishCopy(text), text);
+  }
+  for (const text of [
+    "退出这台电脑",
+    "Space 预览",
+    "Inbox",
+    "claude · worktree",
+    "relay.example.com",
+    "12 px",
+    "  ",
+  ]) {
+    assert.equal(englishCopy(text), false, text);
+  }
+});

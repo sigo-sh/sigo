@@ -146,7 +146,7 @@ test("四档配色：终端底和前景等于 token 调色板", async ({ page, b
     await settings.goto(new URL(linked.remoteHref).origin);
 
     const { sigo, contrast, paper } = TERMINAL_SCHEMES;
-    const viewport = page.getByRole("region", { name: "Terminal output" });
+    const viewport = page.getByRole("region", { name: "终端画面" });
     const textColors = () =>
       page
         .locator("canvas")

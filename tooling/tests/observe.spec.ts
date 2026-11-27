@@ -196,7 +196,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await expect.poll(screen).toContain("KEYS[62]");
     await page.setViewportSize({ width: 360, height: 720 });
     if (monitor && before) expect(await readProbe(monitor)).toEqual({ ...before, keys: "62" });
-    const output = page.getByRole("region", { name: "Terminal output" });
+    const output = page.getByRole("region", { name: "终端画面" });
     expect(await output.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
       true,
     );
@@ -282,7 +282,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     const take = (device: Page) => device.getByRole("button", { name: "接管", exact: true });
     // 桌面和 Web 没有回复框：接管后直接在终端里输入。
     const typeInTerminal = async (device: Page, text: string) => {
-      await device.getByRole("region", { name: "Terminal output" }).press("Enter");
+      await device.getByRole("region", { name: "终端画面" }).press("Enter");
       await device.keyboard.type(text);
       await device.keyboard.press("Enter");
     };
@@ -421,7 +421,7 @@ test("直接在终端里输入：中文候选回车不进终端，断线后以�
     await expect(page.getByRole("textbox", { name: "Reply draft" })).toHaveCount(0);
     const take = page.getByRole("button", { name: "接管", exact: true });
     const reconnect = page.getByRole("button", { name: "重新连接终端" });
-    const output = page.getByRole("region", { name: "Terminal output" });
+    const output = page.getByRole("region", { name: "终端画面" });
     await take.click();
     await expect(page.getByRole("status")).toHaveText("本机操作中");
     await output.press("Enter");
@@ -600,18 +600,18 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
       version: 1,
     });
     for (const client of [page, phone])
-      await expect(client.getByRole("region", { name: "Terminal output" })).toHaveCount(1, {
+      await expect(client.getByRole("region", { name: "终端画面" })).toHaveCount(1, {
         timeout: 10_000,
       });
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
     // 拆分在标签栏右侧，作用于焦点窗格，新窗格放新开的终端；另一台浏览器看到同一布局。
     await splitWithNewTerminal(page, "向右拆分");
-    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(2, {
+    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(2, {
       timeout: 10_000,
     });
     await paneMenu(panes(phone).first(), "关闭窗格");
-    await expect(page.getByRole("region", { name: "Terminal output" })).toHaveCount(1, {
+    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(1, {
       timeout: 10_000,
     });
     // 右键菜单与 `⋯` 是同一组菜单项。
@@ -621,7 +621,7 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
       timeout: 10_000,
     });
     await page.getByRole("link", { name: "layout-probe" }).click();
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {
     await phone.close();
@@ -710,14 +710,14 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(1);
       await splitWithNewTerminal(page, "向右拆分");
-      await expect(page.getByRole("region", { name: "Terminal output" })).toHaveCount(2);
+      await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2);
     } finally {
       await phoneProbe.release();
     }
     // 版本 1 的修改撞上版本 2：页面按新快照重放，再以版本 2 提交。
     await expect.poll(async () => (await lastEdit())?.version).toBe(2);
     for (const client of [page, phone])
-      await expect(client.getByRole("region", { name: "Terminal output" })).toHaveCount(3, {
+      await expect(client.getByRole("region", { name: "终端画面" })).toHaveCount(3, {
         timeout: 10_000,
       });
     const afterConflict = (await layoutRpc(core.socketPath, "doc.get")).result;
@@ -761,7 +761,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       },
     });
 
-    const desktopPanes = page.getByRole("region", { name: "Terminal output" });
+    const desktopPanes = page.getByRole("region", { name: "终端画面" });
     const left = await desktopPanes.first().boundingBox();
     const right = await desktopPanes.last().boundingBox();
     if (!left || !right) throw new Error("Both desktop panes should be visible.");
@@ -772,7 +772,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       "true",
     );
     await paneMenu(panes(phone).first(), "展开窗格");
-    const phoneOutput = phone.getByRole("region", { name: "Terminal output" });
+    const phoneOutput = phone.getByRole("region", { name: "终端画面" });
     await expect(phoneOutput).toHaveCount(1);
     if (core.writeOutput) {
       const readPhone = () => phoneScreen(phoneOutput.locator("canvas"));
@@ -793,7 +793,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     await phoneOutput.evaluate((element) => element.scrollTo(120, 80));
     await expect.poll(() => phoneOutput.evaluate((output) => output.scrollLeft)).toBe(120);
     await paneMenu(panes(phone).first(), "还原窗格");
-    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
+    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     // 没调过字号的窗格跟随外观。
     expect(await paneFont(panes(phone).nth(1))).toMatch(/^跟随外观/);
     expect(await paneFont(panes(phone).first())).toBe("18 px");
@@ -803,12 +803,12 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     expect(await desktopPanes.first().evaluate((output) => output.scrollLeft)).toBe(0);
 
     await phone.reload();
-    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
+    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     expect(await paneFont(panes(phone).first())).toBe("18 px");
     await expect
       .poll(() =>
         phone
-          .getByRole("region", { name: "Terminal output" })
+          .getByRole("region", { name: "终端画面" })
           .first()
           .evaluate((output) => output.scrollLeft),
       )
@@ -817,10 +817,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     // 调过字号的窗格切回「跟随外观」：外观字号改了，窗格画面随之变大，刷新后仍跟随。
     await setPaneFont(panes(phone).first(), "跟随外观（13 px）");
     expect(await paneFont(panes(phone).first())).toMatch(/^跟随外观/);
-    const phoneCanvas = phone
-      .getByRole("region", { name: "Terminal output" })
-      .first()
-      .locator("canvas");
+    const phoneCanvas = phone.getByRole("region", { name: "终端画面" }).first().locator("canvas");
     const canvasWidth = () =>
       phoneCanvas.evaluate((element) => element.getBoundingClientRect().width);
     await expect.poll(canvasWidth).toBeGreaterThan(0);
@@ -836,7 +833,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     });
     await expect.poll(canvasWidth).toBeGreaterThan(following * 1.2);
     await phone.reload();
-    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
+    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     expect(await paneFont(panes(phone).first())).toMatch(/^跟随外观/);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(3);
     // 手机拆分失效窗格（先点它取得焦点）扣在页面里，同时电脑经窗格菜单关掉这个窗格：手机的修改过期。
@@ -855,7 +852,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     // 环境发现要拆分的窗格已不在，不开终端，弹窗提示重新选择放在哪。
     await expect(phoneDialog.getByText("要拆分的窗格已经不在了", { exact: false })).toBeVisible();
     await phoneDialog.getByRole("button", { name: "取消" }).click();
-    await expect(phone.getByRole("region", { name: "Terminal output" })).toHaveCount(3);
+    await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     if (core.runs) expect(core.runs).toHaveLength(2);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(4);
 
@@ -974,7 +971,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     expect(grantRequests).toBe(1);
     await page.getByRole("button", { name: "接管", exact: true }).click();
     await expect(page.getByText("本机操作中")).toBeVisible();
-    await page.getByRole("region", { name: "Terminal output" }).press("Enter");
+    await page.getByRole("region", { name: "终端画面" }).press("Enter");
     await page.keyboard.type("a");
     await page.keyboard.press("Enter");
     await expect.poll(remoteScreen).toContain("KEYS[610d]");

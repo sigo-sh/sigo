@@ -609,7 +609,7 @@ export function TerminalObserver({
         className="terminal-viewport"
         data-lost={lostFrame || undefined}
         role="region"
-        aria-label="Terminal output"
+        aria-label="终端画面"
         tabIndex={0}
         onScroll={(event) => {
           if (!scrollKey || !event.currentTarget.clientWidth) return;

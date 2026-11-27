@@ -234,7 +234,7 @@ test("Web：远端电脑失联时保留调暗的最后一帧，「重试」后�
     await page.getByRole("link", { name: "lost-probe" }).click();
     core.update("a");
     await expect.poll(screen).toContain("KEYS[61]");
-    const viewport = page.getByRole("region", { name: "Terminal output" });
+    const viewport = page.getByRole("region", { name: "终端画面" });
 
     await linked.companion.stop();
     const bar = page.locator('[data-slot="pane-lost-bar"]');

@@ -207,13 +207,13 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(sidebar).toBeVisible();
     // 终端有焦点时 ⌘\ 也生效（主进程截获）。
     await page.getByRole("link", { name: "desktop-probe", exact: true }).click();
-    await page.getByRole("region", { name: "Terminal output" }).first().focus();
+    await page.getByRole("region", { name: "终端画面" }).first().focus();
     await nativeKey(app, "\\", ["meta"]);
     await expect(sidebar).toBeHidden();
     await nativeKey(app, "\\", ["meta"]);
     await expect(sidebar).toBeVisible();
     // ⌘, 在终端有焦点时也打开设置（主进程菜单拦截）。
-    await page.getByRole("region", { name: "Terminal output" }).first().focus();
+    await page.getByRole("region", { name: "终端画面" }).first().focus();
     await nativeKey(app, ",", ["meta"]);
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
       "已连上本机 herdr-core",
@@ -265,7 +265,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(page.getByRole("region", { name: "Terminals", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "本机 core" })).toHaveCount(0);
     await expect(page.getByText(/Closing this window|Control applies/)).toHaveCount(0);
-    const outputs = page.getByRole("region", { name: "Terminal output" });
+    const outputs = page.getByRole("region", { name: "终端画面" });
     await expect(outputs).toHaveCount(1, { timeout: 10_000 });
     const panesBox = await box(page.locator(".workbench-panes"));
     const paneFrames = page.locator('[data-slot="pane-frame"]');

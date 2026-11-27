@@ -35,7 +35,7 @@ const SCHEMES: { value: TerminalSchemePreference; label: string }[] = [
 function SchemeSample({ palette, className }: { palette: TerminalPalette; className?: string }) {
   const [, , green, yellow] = palette.ansi;
   return (
-    <span
+    <samp
       className={cn(
         "block overflow-hidden px-2 py-1.5 font-mono text-caption whitespace-pre",
         className,
@@ -46,7 +46,7 @@ function SchemeSample({ palette, className }: { palette: TerminalPalette; classN
       {"\n"}
       <span style={{ color: yellow }}>?</span> 推进 done 吗？{"\n"}
       <span style={{ color: palette.dim }}>{"  "}2 先等我测完</span>
-    </span>
+    </samp>
   );
 }
 

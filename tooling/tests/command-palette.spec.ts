@@ -160,7 +160,7 @@ test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, 
     // 普通 live 终端：搜名字、选中打开。
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-shell");
     await palette.getByRole("option", { name: /palette-shell/ }).click();
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
     expect(page.url()).toContain("terminal=");
@@ -171,14 +171,14 @@ test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, 
     await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible();
 
     // 终端有焦点时 ⌘K 也打开（Web 在 capture 阶段拦下）。
-    await page.getByRole("region", { name: "Terminal output" }).first().focus();
+    await page.getByRole("region", { name: "终端画面" }).first().focus();
     await page.keyboard.press("Meta+k");
     palette = paletteOf(page);
     await expect(palette).toBeVisible();
     // 上报过 agent 状态的终端（Inbox 条目）也能搜到。
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-agent");
     await palette.getByRole("option", { name: /palette-agent/ }).click();
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
     await page.goBack();
@@ -304,7 +304,7 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @
 
     // 终端有焦点时 ⌘K：主进程先截获，命令面板打开。按键不进终端由 desktop.spec.ts 的探针字节断言守
     // （⌘K 之后探针 keys 里没有 ^K）；这里没有探针，只验面板。
-    await page.getByRole("region", { name: "Terminal output" }).first().focus();
+    await page.getByRole("region", { name: "终端画面" }).first().focus();
     await nativeKey(app, "K", ["meta"]);
     let palette = paletteOf(page);
     await expect(palette).toBeVisible();
@@ -312,7 +312,7 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @
     await expect(palette.getByRole("option", { name: "添加手机" })).toBeVisible();
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-agent");
     await palette.getByRole("option", { name: /palette-agent/ }).click();
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
     await page.screenshot({
@@ -324,7 +324,7 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @
     // 点搜索框打开；普通 terminal 和 Space 都能搜到。
     palette = await searchPalette(page, "palette-shell");
     await palette.getByRole("option", { name: /palette-shell/ }).click();
-    await expect(page.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
     await page.goBack();

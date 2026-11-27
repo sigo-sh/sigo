@@ -92,7 +92,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 ## 3. 只读查看
 
 1. 点击探针名称，等状态从 `Opening read-only view…` 变成 `Read only`。
-2. 确认页面出现 `Terminal output` 区域和 canvas，地址栏包含 `environment`、`core`、`terminal` 查询参数。
+2. 确认页面出现 `终端画面` 区域和 canvas，地址栏包含 `environment`、`core`、`terminal` 查询参数。
 3. 读取探针，记录 `pid`、`grid`、`keys`。
 4. 缩小窗口并滚动画面，确认只滚动本地视口；再次读探针，`pid`、`grid`、`keys` 均不变。
 5. 尝试直接键入普通字符；探针 `keys` 必须保持不变。
@@ -108,7 +108,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 4. 再填 `你好` 后按 Enter，探针 `keys` 应继续追加 UTF-8 字节 `e4bda0e5a5bd0d`。
 5. 截图分别保存为 `03-control.png`、`04-input-a.png`、`05-input-chinese.png`。
 
-直接键盘输入同样先聚焦 `Terminal output`，按 Enter 进入终端输入，按 Shift+Escape 返回输出区域。中文输入法候选确认过程中的 Enter 不应发送；用草稿提交后再核对字节。不要把画面文字当成输入已送达的证据。
+直接键盘输入同样先聚焦 `终端画面`，按 Enter 进入终端输入，按 Shift+Escape 返回输出区域。中文输入法候选确认过程中的 Enter 不应发送；用草稿提交后再核对字节。不要把画面文字当成输入已送达的证据。
 
 接管后 PTY 尺寸由最近活跃的查看者决定。另一个已接入的浏览器点 `Take control` 会拿到控制权，原浏览器状态变成 `Another device has control`；旧输入回执失效。直连 core 的 CLI 仍可输入和调整尺寸，这是已记录的产品边界。
 

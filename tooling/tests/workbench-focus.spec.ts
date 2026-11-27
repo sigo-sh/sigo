@@ -146,10 +146,10 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     await linked.confirmDevices(page);
     const leftPane = paneByTitle(page, "focus-left");
     const rightPane = paneByTitle(page, "focus-right");
-    await expect(leftPane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(leftPane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(rightPane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(rightPane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 30_000,
     });
     const tabBar = page.getByRole("region", { name: "标签栏" });
@@ -157,7 +157,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     const palette = page.getByRole("dialog", { name: "命令面板" });
 
     // B11：焦点窗格在右边时，键盘把焦点挪到左窗格的 `⋯`（菜单收起时 Radix 就是这样还焦点的），焦点窗格不变。
-    await rightPane.getByRole("region", { name: "Terminal output" }).click();
+    await rightPane.getByRole("region", { name: "终端画面" }).click();
     await expect(rightPane).toHaveAttribute("data-focused", "true");
     await leftPane.getByRole("button", { name: "窗格菜单" }).focus();
     await expect(leftPane.getByRole("button", { name: "窗格菜单" })).toBeFocused();
@@ -168,7 +168,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     await expect(leftPane).toHaveAttribute("data-focused", "true");
     await page.getByRole("menuitem", { name: "字号" }).hover();
     await page.getByRole("menuitemradio", { name: "16 px" }).click();
-    await rightPane.getByRole("region", { name: "Terminal output" }).click();
+    await rightPane.getByRole("region", { name: "终端画面" }).click();
     // 等过菜单收起的动画和还焦点的时机，再核对焦点窗格。
     await page.waitForTimeout(600);
     await expect(rightPane).toHaveAttribute("data-focused", "true");
@@ -184,7 +184,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     await expect(plus).toBeFocused();
 
     // B1：从 ⌘K 打开（打开前的元素是面板输入框，已随面板卸下），Esc 取消后焦点交还焦点窗格（右）的终端。
-    await rightPane.getByRole("region", { name: "Terminal output" }).focus();
+    await rightPane.getByRole("region", { name: "终端画面" }).focus();
     await page.keyboard.press(`${mod}+k`);
     await expect(palette).toBeVisible();
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
@@ -193,7 +193,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     await page.keyboard.press("Escape");
     await expect(newTerminal).toHaveCount(0);
     await expect.poll(() => focusInside(rightPane)).toBe(true);
-    expect(await activeLabel(page)).toBe("Terminal output");
+    expect(await activeLabel(page)).toBe("终端画面");
 
     // B2：终端有焦点时 ⌘K 打开，再按一次 ⌘K 收起，焦点回到终端（不是面板输入框、不是 body）。
     await page.keyboard.press(`${mod}+k`);
@@ -202,7 +202,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     await page.keyboard.press(`${mod}+k`);
     await expect(palette).toHaveCount(0);
     await expect.poll(() => focusInside(rightPane)).toBe(true);
-    expect(await activeLabel(page)).toBe("Terminal output");
+    expect(await activeLabel(page)).toBe("终端画面");
 
     // B10：命中片段用强调色标出，原文大小写保留。
     await page.keyboard.press(`${mod}+k`);
@@ -232,7 +232,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
       })
       .toEqual([left, right, extra]);
     const extraPane = paneByTitle(page, "focus-extra");
-    await expect(extraPane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(extraPane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
     await expect(extraPane).toHaveAttribute("data-focused", "true");
@@ -249,7 +249,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
       page.getByRole("tablist", { name: "标签" }).getByRole("tab", { name: "焦点任务" }),
     ).toHaveAttribute("aria-selected", "true", { timeout: 20_000 });
     const madePane = paneByTitle(page, "焦点任务");
-    await expect(madePane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(madePane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
     await expect.poll(() => focusInside(madePane), { timeout: 20_000 }).toBe(true);
@@ -274,7 +274,7 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     const [spacePane] = blocks(madeSpace!.tabs[0]!.root);
     expect(spacePane?.content?.terminal).toMatch(/^t\d+$/);
     const newSpacePane = page.locator('[data-slot="pane-frame"]');
-    await expect(newSpacePane.getByRole("region", { name: "Terminal output" })).toBeVisible({
+    await expect(newSpacePane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
     await expect.poll(() => focusInside(newSpacePane), { timeout: 20_000 }).toBe(true);

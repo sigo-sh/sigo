@@ -176,7 +176,7 @@ test("桌面：新建终端时新建 worktree，终端开在新工作树里，�
     await expect(worktreeRows(sidebar)).toHaveCount(0);
 
     // ⌘T（主进程截获）打开弹窗；默认落点是仓库主工作树，下面有「新建 worktree」链接。
-    await page.getByRole("region", { name: "Terminal output" }).first().focus();
+    await page.getByRole("region", { name: "终端画面" }).first().focus();
     await nativeKey(app, "T", ["meta"]);
     const dialog = page.getByRole("dialog", { name: "新建终端" });
     await expect(dialog).toBeVisible();
@@ -245,7 +245,7 @@ test("Web：同一个弹窗经中继新建 worktree，终端开在新工作树�
     await page.goto(linked.remoteHref);
     await linked.confirmDevices(page);
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
-    await expect(page.getByRole("region", { name: "Terminal output" })).toHaveCount(1, {
+    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(1, {
       timeout: 20_000,
     });
 
