@@ -1,10 +1,11 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readBoardSource } from "./board-source.ts";
+import { readBoardSource, type BoardSource } from "./board-source.ts";
 import { readBoards, type Board } from "./boards.ts";
 import { componentSpecs } from "./component-specs.ts";
 import { hasExport } from "./exports.ts";
+import { listAppFiles } from "./files.ts";
 import {
   GENERATED_SECTIONS,
   README_PATH,
@@ -19,16 +20,8 @@ import {
   readLiteralBaseline,
 } from "./literal-colors.ts";
 import { readManifest, stateValues, type Manifest } from "./manifest.ts";
-import {
-  EXPORT_DIR,
-  SHOTS_RECORD,
-  expectedShots,
-  pngFiles,
-  pngHash,
-  readShotsRecord,
-  shotsDir,
-  specPath,
-} from "./shots.ts";
+import { shotsCurrent, shotsRecorded } from "./shot-checks.ts";
+import { EXPORT_DIR, specPath } from "./shots.ts";
 import { recordedHash, renderBoardSpec } from "./spec.ts";
 
 /** 一项检查读到的仓库输入；manifest 校验失败时为 undefined，依赖它的检查跳过。 */
@@ -36,6 +29,8 @@ export type DesignContext = {
   root: string;
   boards: Board[];
   manifest: Manifest | undefined;
+  /** 画板解析后的源码；一轮检查里每张画板只读、只解析一次。 */
+  boardSource: (board: Board) => BoardSource;
 };
 
 /**
@@ -134,16 +129,6 @@ const boardCoverage: DesignCheck = {
   },
 };
 
-function sourceFiles(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).flatMap((name) => {
-    if (name === "node_modules" || name.startsWith(".")) return [];
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return sourceFiles(path);
-    return /\.(?:ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
-  });
-}
-
 /** 已实现或部分实现的记录要指向真实的组件导出或路由；没开始的可以不写。 */
 const targetsExist: DesignCheck = {
   name: "targets",
@@ -171,10 +156,10 @@ const targetsExist: DesignCheck = {
       }
       if (route) {
         // 路由按字面量出现在某个 app 源码里判断存在。
-        appSources ??= readdirSync(join(root, "apps"), { withFileTypes: true })
-          .filter((dirent) => dirent.isDirectory())
-          .flatMap((dirent) => sourceFiles(join(root, "apps", dirent.name, "src")))
-          .map((file) => readFileSync(file, "utf8"));
+        appSources ??= listAppFiles(
+          root,
+          (name) => /\.(?:ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name),
+        ).map((file) => readFileSync(join(root, file), "utf8"));
         const literal = new RegExp(
           String.raw`["'\`]${route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`,
         );
@@ -231,7 +216,7 @@ const GENERATE_HINT = "运行 pnpm design:generate 重新导出";
 /** 每张画板都有 spec.md，记录的源码哈希等于画板当前哈希，内容等于按当前源码和 manifest 生成的结果。 */
 const specsInSync: DesignCheck = {
   name: "exports",
-  run: ({ root, boards, manifest }) => {
+  run: ({ root, boards, manifest, boardSource }) => {
     const problems: string[] = [];
     for (const board of boards) {
       const path = join(root, specPath(board.name));
@@ -240,7 +225,7 @@ const specsInSync: DesignCheck = {
         continue;
       }
       const spec = readFileSync(path, "utf8");
-      const source = readBoardSource(root, board.file);
+      const source = boardSource(board);
       const recorded = recordedHash(spec);
       if (recorded !== source.hash) {
         problems.push(
@@ -268,13 +253,13 @@ const specsInSync: DesignCheck = {
 /** 画板不写字面色值；SIGO-135 之前的存量记在基线里，只许变少。 */
 const noLiteralColors: DesignCheck = {
   name: "literal-colors",
-  run: ({ root, boards }) => {
+  run: ({ root, boards, boardSource }) => {
     const read = readLiteralBaseline(root);
     if (!read.ok) return read.problems;
     const problems: string[] = [];
     const names = new Set(boards.map((board) => board.name));
     for (const board of boards) {
-      const colors = findLiteralColors(readBoardSource(root, board.file));
+      const colors = findLiteralColors(boardSource(board));
       const counts = countLiteralColors(colors);
       const allowed = read.baseline.boards[board.name] ?? {};
       for (const [value, count] of Object.entries(counts)) {
@@ -304,97 +289,6 @@ const noLiteralColors: DesignCheck = {
   },
 };
 
-/** 截图登记文件能读；截图目录里没有 manifest 状态之外的 PNG。这些都能离线修，所以是 error。 */
-const shotsRecorded: DesignCheck = {
-  name: "shots-record",
-  run: ({ root, boards, manifest }) => {
-    if (!manifest) return [];
-    const problems: string[] = [];
-    const names = new Set(boards.map((board) => board.name));
-    for (const board of boards) {
-      const read = readShotsRecord(root, board.name);
-      if (!read.ok) {
-        problems.push(...read.problems);
-        continue;
-      }
-      const expected = new Set(expectedShots(board, manifest.entries).map((shot) => shot.file));
-      for (const file of pngFiles(root, board.name)) {
-        if (!expected.has(file)) {
-          problems.push(
-            `${shotsDir(board.name)}/${file} 不对应 manifest 里的任何状态 × 主题：删掉它，或先改 manifest`,
-          );
-        }
-      }
-      for (const shot of read.record?.shots ?? []) {
-        if (!expected.has(shot.file)) {
-          problems.push(
-            `${shotsDir(board.name)}/${SHOTS_RECORD} 登记了不应有的 ${shot.file}：运行 pnpm design:shots ${board.name}`,
-          );
-        }
-      }
-    }
-    const dir = join(root, EXPORT_DIR);
-    if (existsSync(dir)) {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.isDirectory() && !names.has(entry.name)) {
-          problems.push(`${EXPORT_DIR}/${entry.name}/ 对应的画板不存在，删掉它`);
-        }
-      }
-    }
-    return problems;
-  },
-};
-
-const sample = (files: string[]) =>
-  files.slice(0, 2).join("、") + (files.length > 2 ? ` 等 ${files.length} 张` : "");
-
-/**
- * 每张画板每组状态 × 每个主题都有登记过、且不早于当前源码的截图。PNG 只能在大佬账号下的画布里截，
- * 离线环境补不了，所以缺失和过期只报 warning（pending），`pnpm design:check --strict` 时才失败。
- */
-const shotsCurrent: DesignCheck = {
-  name: "shots",
-  level: "warning",
-  run: ({ root, boards, manifest }) => {
-    if (!manifest) return [];
-    const problems: string[] = [];
-    for (const board of boards) {
-      const read = readShotsRecord(root, board.name);
-      if (!read.ok) continue;
-      const expected = expectedShots(board, manifest.entries);
-      const recorded = new Map((read.record?.shots ?? []).map((shot) => [shot.file, shot]));
-      const present = new Set(pngFiles(root, board.name));
-      const source = readBoardSource(root, board.file).hash;
-      const missing: string[] = [];
-      const unrecorded: string[] = [];
-      const stale: string[] = [];
-      for (const shot of expected) {
-        const record = recorded.get(shot.file);
-        if (!present.has(shot.file)) missing.push(shot.file);
-        else if (!record || record.png !== pngHash(root, board.name, shot.file))
-          unrecorded.push(shot.file);
-        else if (record.source !== source) stale.push(shot.file);
-      }
-      if (missing.length > 0) {
-        problems.push(
-          `${board.file} 待截图 ${missing.length}/${expected.length} 张（pending）：${sample(missing)}；在画布里截图，见 ${EXPORT_DIR}/README.md`,
-        );
-      }
-      if (unrecorded.length > 0) {
-        problems.push(
-          `${board.file} 有 ${unrecorded.length} 张截图没登记或换过图：${sample(unrecorded)}；运行 pnpm design:shots ${board.name}`,
-        );
-      }
-      if (stale.length > 0) {
-        problems.push(
-          `${board.file} 有 ${stale.length} 张截图早于当前源码 ${source}：${sample(stale)}；在画布里重截后运行 pnpm design:shots ${board.name}`,
-        );
-      }
-    }
-    return problems;
-  },
-};
-
 /** design:check 的全部检查项，按顺序执行。追加新检查项只改这里。 */
 export const DESIGN_CHECKS: DesignCheck[] = [
   boardsReadable,
@@ -411,10 +305,19 @@ export const DESIGN_CHECKS: DesignCheck[] = [
 
 export function checkDesign(root: string, checks: DesignCheck[] = DESIGN_CHECKS): DesignProblem[] {
   const read = readManifest(root);
+  const sources = new Map<string, BoardSource>();
   const context: DesignContext = {
     root,
     boards: readBoards(root).boards,
     manifest: read.ok ? read.manifest : undefined,
+    boardSource: (board) => {
+      let source = sources.get(board.file);
+      if (!source) {
+        source = readBoardSource(root, board.file);
+        sources.set(board.file, source);
+      }
+      return source;
+    },
   };
   return checks.flatMap((check) =>
     check.run(context).map((message) => ({

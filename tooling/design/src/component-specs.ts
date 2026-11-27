@@ -1,9 +1,11 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-import type { Board } from "./boards.ts";
+import type { BoardSource } from "./board-source.ts";
+import { isBoardMetaProp, readDataProps, type Board } from "./boards.ts";
 import type { DesignCheck } from "./check.ts";
 import { hasExport } from "./exports.ts";
+import { listAppFiles, listFiles } from "./files.ts";
 
 // L2 组件规格（`<component>.spec.md`）的机检：模板字段齐全、共享组件画板都有规格、
 // 规格列的状态与画板 data-props 一致、Props 对应表覆盖画板全部属性、列的 token 都在 design-tokens 生成物里。
@@ -30,9 +32,6 @@ const TOKEN_SHEETS = [
   "docs/design/sigo-ios.css",
 ];
 
-/** 画板里不进 Props 对应表的属性：主题由 token 和根类名负责，`$` 开头是画布元数据。 */
-const NON_COMPONENT_PROPS = new Set(["theme"]);
-
 export type ComponentSpec = {
   /** 仓库相对路径。 */
   file: string;
@@ -41,25 +40,11 @@ export type ComponentSpec = {
   sections: Map<string, string>;
 };
 
-function specFiles(root: string, dir: string): string[] {
-  const full = join(root, dir);
-  if (!existsSync(full)) return [];
-  return readdirSync(full).flatMap((name) => {
-    if (name === "node_modules" || name.startsWith(".")) return [];
-    const path = join(dir, name);
-    if (statSync(join(root, path)).isDirectory()) return specFiles(root, path);
-    return name.endsWith(".spec.md") ? [path] : [];
-  });
-}
+const isSpec = (name: string) => name.endsWith(".spec.md");
 
 /** 组件旁边的规格（apps/<app>/src 下）和待实现组件的规格。 */
 export function findSpecs(root: string): string[] {
-  const apps = existsSync(join(root, "apps"))
-    ? readdirSync(join(root, "apps"), { withFileTypes: true })
-        .filter((dirent) => dirent.isDirectory())
-        .flatMap((dirent) => specFiles(root, join("apps", dirent.name, "src")))
-    : [];
-  return [...apps, ...specFiles(root, PENDING_SPEC_DIR)].toSorted();
+  return [...listAppFiles(root, isSpec), ...listFiles(root, PENDING_SPEC_DIR, isSpec)].toSorted();
 }
 
 /** 读 front matter（`key: value` 行）和二级标题分节。 */
@@ -125,18 +110,13 @@ function tokenExists(tokens: Set<string>, name: string): boolean {
   return tokens.has(name) || tokens.has(`color-${name}`);
 }
 
-function boardProps(root: string, board: Board): string[] {
-  const html = readFileSync(join(root, "docs/design", board.file), "utf8");
-  const match = /data-props=(?:'([^']*)'|"([^"]*)")/.exec(html);
-  const raw = match?.[1] ?? match?.[2]?.replaceAll("&quot;", '"');
-  if (raw === undefined) return [];
+function boardProps(source: BoardSource): string[] {
   try {
-    const props: unknown = JSON.parse(raw);
+    const props = readDataProps(source.html);
     if (typeof props !== "object" || props === null) return [];
-    return Object.keys(props).filter(
-      (name) => !name.startsWith("$") && !NON_COMPONENT_PROPS.has(name),
-    );
+    return Object.keys(props).filter((name) => !isBoardMetaProp(name));
   } catch {
+    // data-props 写坏由 boards 检查报告，这里不重复。
     return [];
   }
 }
@@ -150,6 +130,7 @@ function checkSpec(
   spec: ComponentSpec,
   boards: Map<string, Board>,
   tokens: Set<string> | undefined,
+  boardSource: (board: Board) => BoardSource,
 ): string[] {
   const problems: string[] = [];
   const at = spec.file;
@@ -214,7 +195,7 @@ function checkSpec(
   const propSection = spec.sections.get("Props 对应");
   if (propSection !== undefined) {
     const listed = new Set(tableFirstColumn(propSection));
-    const props = boardProps(root, board);
+    const props = boardProps(boardSource(board));
     for (const prop of props) {
       if (!listed.has(prop)) problems.push(`${at}：「## Props 对应」缺少画板属性 ${prop}`);
     }
@@ -228,13 +209,13 @@ function checkSpec(
 /** 组件规格检查：追加在 DESIGN_CHECKS 里。 */
 export const componentSpecs: DesignCheck = {
   name: "component-specs",
-  run: ({ root, boards }) => {
+  run: ({ root, boards, boardSource }) => {
     const specs = findSpecs(root).map((file) =>
-      parseSpec(relative(root, join(root, file)), readFileSync(join(root, file), "utf8")),
+      parseSpec(file, readFileSync(join(root, file), "utf8")),
     );
     const byName = new Map(boards.map((board) => [board.name, board]));
     const tokens = readTokens(root);
-    const problems = specs.flatMap((spec) => checkSpec(root, spec, byName, tokens));
+    const problems = specs.flatMap((spec) => checkSpec(root, spec, byName, tokens, boardSource));
     const covered = new Set(specs.map((spec) => spec.board));
     for (const board of boards) {
       if (board.group === "共享组件" && !covered.has(board.name)) {

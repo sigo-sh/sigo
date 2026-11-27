@@ -45,10 +45,12 @@ const GROUP_BY_PREFIX: [string, BoardGroup][] = [
 ];
 
 /**
- * 不进状态矩阵的属性：深浅主题由 L1 token 保证，每个实现都同时支持两套；
- * `$` 开头的是画布元数据（如 `$preview`）。
+ * 不属于组件本身的画板属性，不进状态矩阵也不进组件 Props 对应表：深浅主题由 L1 token 和根类名保证，
+ * 每个实现都同时支持两套；`$` 开头的是画布元数据（如 `$preview`）。
  */
-const SCHEME_PROPS = new Set(["theme"]);
+export function isBoardMetaProp(name: string): boolean {
+  return name.startsWith("$") || name === "theme";
+}
 
 const propSchema = z.union([
   z.object({ editor: z.literal("enum"), options: z.array(z.string()).min(1) }),
@@ -87,7 +89,7 @@ function themesOf(props: Record<string, unknown>): string[] {
 function axesOf(props: Record<string, unknown>): BoardAxis[] {
   const axes: BoardAxis[] = [];
   for (const [name, value] of Object.entries(props)) {
-    if (name.startsWith("$") || SCHEME_PROPS.has(name)) continue;
+    if (isBoardMetaProp(name)) continue;
     const prop = propSchema.safeParse(value);
     if (!prop.success) continue;
     if (prop.data.editor === "enum" && "options" in prop.data) {
