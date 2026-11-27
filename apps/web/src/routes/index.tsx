@@ -2,7 +2,11 @@ import { isRelayId } from "@sigo/relay/contract";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { accountEnvironmentsQuery, requireAccount } from "../features/account/account-session.ts";
+import {
+  accountEnvironmentsQuery,
+  requireAccount,
+  withAccountSession,
+} from "../features/account/account-session.ts";
 import { selectedService } from "../features/account/service-choice.ts";
 import { ComputersHome, ComputersHomeError } from "../features/computers/computers-home.tsx";
 import { isLegacyHome } from "../features/computers/legacy-home.ts";
@@ -20,10 +24,12 @@ export const Route = createFileRoute("/")({
     await requireAccount({ queryClient: context.queryClient, service, location });
   },
   loaderDeps: ({ search }) => ({ search }),
-  loader: async ({ context, deps: { search } }) => {
+  loader: async ({ context: { shell, queryClient }, deps: { search }, location }) => {
     const service = selectedService(search);
-    if (isLegacyHome(context.shell, search) || !service) return;
-    await context.queryClient.ensureQueryData(accountEnvironmentsQuery(service));
+    if (isLegacyHome(shell, search) || !service) return;
+    await withAccountSession({ queryClient, service, location }, () =>
+      queryClient.ensureQueryData(accountEnvironmentsQuery(service)),
+    );
   },
   errorComponent: ComputersHomeError,
   component: ComputersHome,

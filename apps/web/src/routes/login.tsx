@@ -1,7 +1,11 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { accountSessionQuery, returnPathSchema } from "../features/account/account-session.ts";
+import {
+  accountSessionQuery,
+  returnPathFor,
+  returnPathSchema,
+} from "../features/account/account-session.ts";
 import { AccountLoadError } from "../features/account/account-states.tsx";
 import { selectedService } from "../features/account/service-choice.ts";
 import { LoginPage } from "../features/account/sign-in-page.tsx";
@@ -17,10 +21,12 @@ export const Route = createFileRoute("/login")({
     if (context.shell === "desktop") throw redirect({ to: "/", replace: true });
     const service = selectedService(search);
     if (!service) return;
-    if (await context.queryClient.ensureQueryData(accountSessionQuery(service)))
-      throw search.redirect
-        ? redirect({ href: search.redirect, replace: true })
+    if (await context.queryClient.ensureQueryData(accountSessionQuery(service))) {
+      const back = returnPathFor(service, search.redirect);
+      throw back
+        ? redirect({ href: back, replace: true })
         : redirect({ to: "/", search: {}, replace: true });
+    }
   },
   errorComponent: AccountLoadError,
   component: LoginPage,

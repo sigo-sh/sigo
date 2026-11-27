@@ -117,6 +117,46 @@ describe("认证守卫", () => {
     expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 
+  test("redirect 指向别的服务的页面时丢掉，留在当前服务的「我的电脑」", async () => {
+    const other = `/device?${new URLSearchParams({ service: "https://other.example.com", user_code: "ABCD2345" })}`;
+    const login = `/login?${new URLSearchParams({ service: SERVICE, redirect: other })}`;
+    const router = renderAt(login, seededClient(ADA));
+    expect(await screen.findByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.search).toEqual({ service: SERVICE });
+  });
+
+  test("服务说会话已失效时清掉缓存的会话，去登录页并带上原地址", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))),
+    );
+    const queryClient = seededClient(ADA);
+    queryClient.removeQueries({ queryKey: ["account-environments", SERVICE] });
+    const router = renderAt(deviceHref("ABCD2345"), queryClient);
+    expect(await screen.findByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.search).toEqual({
+      service: SERVICE,
+      redirect: deviceHref("ABCD2345"),
+    });
+    expect(queryClient.getQueryData(["account", SERVICE])).toBeNull();
+  });
+
+  test("预加载确认页不读短码（读取即认领），只有真正打开才读", async () => {
+    const queryClient = seededClient(ADA);
+    const router = renderAt(`/?service=${encodeURIComponent(SERVICE)}`, queryClient);
+    expect(await screen.findByRole("heading", { name: "我的电脑" })).toBeVisible();
+    await router.preloadRoute({
+      to: "/device",
+      search: { service: SERVICE, user_code: "ABCD2345" },
+    });
+    expect(queryClient.getQueryState(["device-review", SERVICE, "ABCD2345"])).toBeUndefined();
+    expect(vi.mocked(fetch).mock.calls.map(([input]) => String(input))).not.toContainEqual(
+      expect.stringContaining("/api/auth/device"),
+    );
+  });
+
   test("第三方登录失败交回首页时，去登录页提示重试，片段不留在地址里", async () => {
     const router = renderAt(
       `/?service=${encodeURIComponent(SERVICE)}#error=sign_in_failed`,

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
 import { Alert, AlertDescription, Button } from "../../ui/index.ts";
@@ -17,15 +18,24 @@ export function MissingService() {
   );
 }
 
-/** 账号路由的错误态：重试时让路由重新跑守卫和 loader。 */
+/**
+ * 账号路由的错误态。重试时丢掉缓存的会话、标记其余查询过期，再让路由重跑守卫和 loader：
+ * 守卫重新向服务确认会话，不会因为缓存里还是「已登录」而一直停在这里。
+ */
 export function AccountLoadError() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  async function retry() {
+    queryClient.removeQueries({ queryKey: ["account"] });
+    await queryClient.invalidateQueries();
+    await router.invalidate();
+  }
   return (
     <main className="flex flex-col items-start gap-3">
       <Alert variant="destructive">
         <AlertDescription>连不上账号服务，请稍后重试。</AlertDescription>
       </Alert>
-      <Button type="button" variant="secondary" onClick={() => void router.invalidate()}>
+      <Button type="button" variant="secondary" onClick={() => void retry()}>
         重试
       </Button>
     </main>

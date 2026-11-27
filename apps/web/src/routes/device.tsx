@@ -6,6 +6,7 @@ import {
   accountEnvironmentsQuery,
   deviceReviewQuery,
   requireAccount,
+  withAccountSession,
 } from "../features/account/account-session.ts";
 import { AccountLoadError } from "../features/account/account-states.tsx";
 import { DeviceRoutePage } from "../features/account/device-confirm.tsx";
@@ -33,12 +34,16 @@ export const Route = createFileRoute("/device")({
     await requireAccount({ queryClient: context.queryClient, service, location });
   },
   loaderDeps: ({ search }) => ({ service: search.service, userCode: search.user_code }),
-  loader: async ({ context: { queryClient }, deps }) => {
+  loader: async ({ context: { queryClient }, deps, location, preload }) => {
     const service = selectedService(deps);
-    if (!service || !deps.userCode) return;
+    // 读短码即把它认领到当前账号：只在真正打开确认页时读，预加载（悬停、预取）一律不读。
+    if (preload || !service || !deps.userCode) return;
+    const userCode = deps.userCode;
     // 配额提示读不到时不提示，不拦确认页。
     void queryClient.prefetchQuery(accountEnvironmentsQuery(service));
-    await queryClient.ensureQueryData(deviceReviewQuery(service, deps.userCode));
+    await withAccountSession({ queryClient, service, location }, () =>
+      queryClient.ensureQueryData(deviceReviewQuery(service, userCode)),
+    );
   },
   errorComponent: AccountLoadError,
   component: DeviceRoutePage,
