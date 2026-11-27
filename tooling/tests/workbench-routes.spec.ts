@@ -428,13 +428,26 @@ test("桌面：本机工作台地址是 /computers/<本机环境 id>，刷新回
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
 
+    // 收起侧栏后在空间之间后退、前进：同一个文档，侧栏保持收起。
     await markDocument(page);
     await spaceRow(page, "alpha").click();
     await expectSpace(page, "alpha");
+    const alpha = place(page.url());
+    await sidebarOf(page).getByRole("button", { name: "收起侧栏" }).click();
+    const shellFrame = page.locator(".workbench-shell");
+    await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
+    // 侧栏收起后 Space 行不在无障碍树里，按标签栏的面包屑核对当前空间。
     await page.goBack();
-    await expectSpace(page, "beta");
+    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("beta");
     expect(place(page.url())).toEqual(beta);
+    await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
+    await page.goForward();
+    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("alpha");
+    expect(place(page.url())).toEqual(alpha);
+    await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
     expect(await sameDocument(page)).toEqual({ marker: "kept", navigations: 1 });
+    await page.getByRole("button", { name: "展开侧栏" }).click();
+    await expect(shellFrame).toHaveAttribute("data-sidebar", "expanded");
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-workbench-routes.png"),
     });
