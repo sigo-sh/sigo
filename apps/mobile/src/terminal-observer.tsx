@@ -252,7 +252,8 @@ export function TerminalObserver({
       return;
     }
     connection.resend = draft;
-    if (!(await takeControl())) delete connection.resend;
+    if (await takeControl()) continueReply(connection);
+    else delete connection.resend;
   }
 
   async function takeControl(): Promise<boolean> {
