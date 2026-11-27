@@ -283,6 +283,24 @@ test("流水线子票：--here 共用父票 worktree，close 自动放行状态�
   assert.equal(ticket.commit, run(dir, ["rev-parse", "--short", "HEAD"]));
 });
 
+test("父票先 land 再 close：按流水线状态的 base 取提交，不因 main 已前进而报缺提交", () => {
+  const tracker = fakeTracker([
+    issue(10, { status: "in_progress" }),
+    issue(11, { parent_issue_id: "uuid-10", status: "done" }),
+  ]);
+  const base = run(root, ["rev-parse", "HEAD"]);
+  const dir = createWorktree(root, "feat/sigo-10-pipeline");
+  saveState(dir, "SIGO-10", { parent: "SIGO-10", base, tickets: [] });
+  start("SIGO-10", { cwd: dir, processes: noProcesses, tracker, here: true });
+  commitAndCheck(dir, "SIGO-11");
+  fillEvidence(dir, "SIGO-10");
+  assert.match(land("SIGO-10", { cwd: dir }), /已 ff 合入 main/);
+
+  const report = close("SIGO-10", { cwd: dir, processes: noProcesses, tracker });
+  assert.equal(report.exitCode, 0, report.text);
+  assert.match(report.text, /✓ 提交：\w+ feat: x \(SIGO-11\)/);
+});
+
 test("land 只合 check 全绿且能 ff 的分支；cleanup 归档证据并删 worktree 与分支", () => {
   const tracker = fakeTracker([issue(1)]);
   const dir = startTicket(tracker, "SIGO-1");

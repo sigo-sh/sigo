@@ -130,6 +130,12 @@ test("set 拒绝未知字段和非法值", () => {
   assert.throws(() => applySet(state, "SIGO-901", ["owner=x"]), /不能设置 owner/);
   assert.throws(() => applySet(state, "SIGO-901", ["status=finished"]), /status 只能是/);
   assert.throws(() => applySet(state, "SIGO-901", ["model=flash"]), /model 只能是/);
+  assert.throws(() => applySet(state, "SIGO-901", ["model=opencode:flash"]), /model 只能是/);
+  assert.equal(
+    applySet(state, "SIGO-901", ["model=opencode:opencode-go/deepseek-v4.1-flash"]).tickets[0]
+      .model,
+    "opencode:opencode-go/deepseek-v4.1-flash",
+  );
   assert.throws(() => applySet(state, "SIGO-999", ["status=done"]), /没有 SIGO-999/);
 });
 

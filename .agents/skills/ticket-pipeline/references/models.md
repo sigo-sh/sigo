@@ -2,7 +2,7 @@
 
 判据只有一份：[模型路由](../../../../docs/agents/model-routing.md) 的「Implementer 判据」。确认表（第 2 步）就是那里的路由表：每张票一行，理由指向某条判据；拿不准选 opus。改设计稿的票不派，停下交给用户。
 
-会话的 `model` 参数：sonnet 档传 sonnet 的模型 id；opus 档省略，继承编排者。
+会话的 `model` 参数：sonnet 档传 sonnet 的模型 id；opus 档省略，继承编排者。用户指定非 claude 模型时记 `model=opencode:<provider>/<model>`，按 [hc.md](hc.md)「opencode 执行器」开会话，升级信号同 sonnet。
 
 ## 升级
 

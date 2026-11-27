@@ -138,6 +138,14 @@ export function start(
 const LOCAL_STATUS = { done: "done", in_review: "review", blocked: "blocked" };
 
 /**
+ * 提交范围的起点。父票有流水线状态时用规划时记下的 base：先 land 再 close（或复核）时，
+ * 子票提交已在 main 上，`main..HEAD` 会是空的。其余票用 main。
+ */
+function commitBase(dir, id) {
+  return hasState(dir, id) ? loadState(dir, id).base : MAIN_BRANCH;
+}
+
+/**
  * 收尾：核工作区、提交、check 记录、证据 → 回写验收框 → 发证据评论 → 推状态 → 放行流水线 → 复核。
  * @returns {{text: string, exitCode: number}}
  */
@@ -163,10 +171,11 @@ export function close(
   const parent = parentOf(tracker, issue);
   const siblings = parent ? childrenOf(tracker, parent).map((child) => child.identifier) : [];
   const ownChildren = childrenOf(tracker, id).map((child) => child.identifier);
-  const commits = ticketCommits(dir, [id, ...ownChildren]);
+  const base = commitBase(dir, id);
+  const commits = ticketCommits(dir, [id, ...ownChildren], base);
   if (commits.length === 0 && !blocked) {
     throw new Blocked(
-      `${MAIN_BRANCH}..HEAD 没有标题含 ${id} 的提交；按 commit skill 提交，标题带 (${id})`,
+      `${base === MAIN_BRANCH ? MAIN_BRANCH : base.slice(0, 8)}..HEAD 没有标题含 ${id} 的提交；按 commit skill 提交，标题带 (${id})`,
     );
   }
 
@@ -248,7 +257,7 @@ export function audit(id, { cwd, tracker, processes = processTable }) {
       id,
       issue,
       comments: tracker.comments(id),
-      commits: ticketCommits(dir, [id, ...ownChildren]),
+      commits: ticketCommits(dir, [id, ...ownChildren], commitBase(dir, id)),
       dirty: dirtyPaths(dir),
       siblings: parent ? childrenOf(tracker, parent).map((child) => child.identifier) : [],
       leftovers: leftoversIn(dir, processes),

@@ -5,6 +5,8 @@ import { buildPlan } from "./plan.mjs";
 /** 本地状态：编排者推进；`done` / `review` / `skip` 视为已放行。 */
 export const STATUSES = ["pending", "running", "done", "review", "skip", "blocked"];
 export const MODELS = ["sonnet", "opus"];
+/** 非 claude 执行器：`opencode:<provider>/<model>`，例如 `opencode:opencode-go/deepseek-v4.1-flash`。 */
+const RUNNER_MODEL = /^opencode:[\w.-]+\/[\w.-]+$/;
 const RELEASED = new Set(["done", "review", "skip"]);
 const SETTABLE = new Set(["status", "line", "model", "session", "commit", "note"]);
 
@@ -105,8 +107,8 @@ export function applySet(state, id, pairs) {
     if (key === "status" && !STATUSES.includes(value)) {
       throw new Error(`status 只能是 ${STATUSES.join(" / ")}`);
     }
-    if (key === "model" && !MODELS.includes(value)) {
-      throw new Error(`model 只能是 ${MODELS.join(" / ")}`);
+    if (key === "model" && !MODELS.includes(value) && !RUNNER_MODEL.test(value)) {
+      throw new Error(`model 只能是 ${MODELS.join(" / ")} 或 opencode:<provider>/<model>`);
     }
     if (key === "line" && !/^[a-z0-9-]+$/.test(value))
       throw new Error("line 只能用小写字母、数字、-");

@@ -21,7 +21,23 @@ hc run --bg --json --name sigo-<n> --outlive-parent --label pipeline=SIGO-<p> --
 - `--permission-mode auto`：没人盯着时不卡在权限确认上。
 - `--outlive-parent`：编排者会话结束时子会话不跟着死。
 - 首条 prompt 只放票号和收尾要求；隔离 core、设备锁、清理后台进程都在 `implement-ticket` 里。用户在确认时追加的约束（如「Android 一律不验」）写在收尾之后。
+- 确认门上用户授权代拍板时，收尾之后加**授权段**：「全程不提问、不停下等决定，取舍按最佳实践（以设计稿和父票为准）自行拍板，写进票的偏差；只在 close 全 ✓ 后停下。」
+- 拼 prompt 的 shell 变量一律写 `${ID}`：UTF-8 locale 下 `$ID（` 这种变量紧贴全角字符会被 bash 读坏，hc 报 `invalid UTF-8`。
 - 统一 review 的修复会话名用 `sigo-<p>-review`，在 review.md 写完后再开，prompt 用 [desktop.md](desktop.md) 里那段去掉等待部分。
+
+### opencode 执行器
+
+状态里 `model=opencode:<provider>/<model>` 的票用 opencode 跑（`opencode models` 列出可用模型）：
+
+```sh
+OPENCODE_CONFIG_CONTENT='{"model":"<provider>/<model>"}' \
+hc run --bg --json --name sigo-<n> --outlive-parent --label pipeline=SIGO-<p> --cwd "$PWD" \
+  opencode --auto --prompt "实现 Sigo 票 SIGO-<n>（<票标题>）。先完整读 .agents/skills/implement-ticket/SKILL.md 并严格按它执行（它点名的其他 skill 读 .agents/skills/<name>/SKILL.md）；再读 AGENTS.md。开工用 \`node tooling/ticket/cli.mjs start SIGO-<n> --here\`，收尾用 \`node tooling/ticket/cli.mjs close SIGO-<n>\`。<收尾要求与授权段>"
+```
+
+- opencode 的 TUI 没有 `--model`，模型只能经 `OPENCODE_CONFIG_CONTENT` 传；它也不认 `/implement-ticket`，所以 prompt 让它读 SKILL.md 文件。开完读一次屏幕底栏，确认模型名对。
+- hc 认得 opencode 的 agent 状态，`hc wait` 照常返回。
+- opencode 停在提问对话框时，`hc send` 会被拒（`blocked (question)`）：先 `hc read` 看选项，`hc keys sigo-<n> down … enter` 选到「Type your own answer」，再 `hc send --force sigo-<n> "<答复>"`。
 
 开完 `$T pipeline set <PARENT> <ID> session=sigo-<n> status=running`，然后挂后台等待：
 
