@@ -17,7 +17,7 @@ document.documentElement.classList.add(theme);
 
 function GalleryIndex() {
   return (
-    <main className="max-w-none">
+    <main>
       <h1>组件 Gallery</h1>
       <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
         {GALLERY_ENTRIES.map(({ id, title }) => (
@@ -38,7 +38,7 @@ function GalleryIndex() {
 function GalleryPage({ id, title }: { id: GalleryId; title: string }) {
   const Render = GALLERY[id].render;
   return (
-    <main className="max-w-none" data-gallery-entry={id}>
+    <main data-gallery-entry={id}>
       <h1>{title}</h1>
       <div className="flex flex-col gap-6">
         <Render />

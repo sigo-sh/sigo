@@ -93,7 +93,7 @@ function TooltipTitle({ className, ...props }: React.ComponentProps<"p">) {
   return (
     <p
       data-slot="tooltip-title"
-      className={cn("text-body leading-[22px] font-medium", className)}
+      className={cn("text-body leading-[22px] font-medium text-current", className)}
       {...props}
     />
   );

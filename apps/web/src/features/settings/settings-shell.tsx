@@ -289,7 +289,7 @@ export function DeskSettingsNav({
     <aside
       data-layout="settings"
       data-platform={platform}
-      className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-line-hair bg-surface-sidebar px-2 pt-13 pb-2"
+      className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-line-hair bg-surface-sidebar px-2 pt-13 pb-2 data-[platform=web]:pt-3"
     >
       {environmentId ? (
         <Link {...settingsReturnLink(environmentId, search)} className={backClass}>

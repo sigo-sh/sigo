@@ -67,14 +67,6 @@ export const KNOWN_VIOLATIONS: readonly KnownViolation[] = [
     reason: "SidebarMenuAction 约 19px，小于 24px（组件，沿用 shadcn 尺寸）",
   },
   {
-    entry: "tooltip",
-    rule: "color-contrast",
-    themes: light,
-    nodes: 2,
-    reason:
-      "TooltipTitle / TooltipDescription 是 <p>，被 apps/web/src/styles.css 未分层的 `p { color: fg-muted }` 压过（未分层规则胜过 Tailwind utilities 层），浅色下深底浅灰字 2.29",
-  },
-  {
     entry: "calendar",
     rule: "label-content-name-mismatch",
     themes: both,

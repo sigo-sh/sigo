@@ -120,7 +120,7 @@ export function DesktopWelcome() {
       <main
         data-layout="welcome"
         aria-labelledby="welcome-heading"
-        className="mx-auto flex max-w-115 flex-col gap-8 px-6 pt-27 pb-8"
+        className="mx-auto flex max-w-132 flex-col gap-8 px-6 pt-23 pb-8"
       >
         <div className="flex flex-col gap-2.5 [&_svg]:size-9">
           <SigoMark />
