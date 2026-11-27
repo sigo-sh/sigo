@@ -83,3 +83,16 @@ export {
   renderMobileTypeRamp,
 } from "./mobile.ts";
 export type { MobileMode, MobileThemeArtifact } from "./mobile.ts";
+export { RETAINED_TOKENS, tokenCatalog } from "./catalog.ts";
+export type { TokenEntry, TokenKind } from "./catalog.ts";
+export {
+  checkBoardReferences,
+  checkContrast,
+  checkDanglingTokens,
+  checkModeSlots,
+  classifyBoardReferences,
+} from "./checks.ts";
+export type { BoardReferences, SourceFile, TokenCheck, TokenIssue } from "./checks.ts";
+export { renderTokenReference } from "./reference.ts";
+export { renderDtcg, renderDtcgJson } from "./dtcg.ts";
+export { validateDtcg } from "./dtcg-validate.ts";

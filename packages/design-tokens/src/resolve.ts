@@ -1,27 +1,40 @@
 /**
- * 把 `COLOR_TOKENS` 在某个 mode 下落成 sRGB，供对比度闸与面阶梯闸使用。
- * `var(--x)` 按同 mode 重解析。
+ * 把语义色 token 在某个 mode 下落成 sRGB，供对比度闸与面阶梯闸使用。
+ * `var(--x)` 按同 mode 重解析。默认读 `COLOR_TOKENS`；闸的单测可传入构造的词表。
  */
 import { parseColor, type Rgba } from "./color.ts";
 import { resolveTokenValue, type Mode } from "./modes.ts";
 import { COLOR_TOKENS, type ColorToken } from "./semantic.ts";
 
-function tokenOf(name: string): ColorToken {
-  const token = (COLOR_TOKENS as Readonly<Record<string, ColorToken>>)[name];
+/** 按名字查的色 token 词表。 */
+export type ColorTokenTable = Readonly<Record<string, ColorToken>>;
+
+const DEFAULT_TABLE: ColorTokenTable = COLOR_TOKENS;
+
+function tokenOf(name: string, table: ColorTokenTable): ColorToken {
+  const token = table[name];
   if (!token) throw new Error(`未知 token：${name}`);
   return token;
 }
 
 /** 该 mode 下 token 的字面量；absent 返回 undefined。 */
-export function tokenLiteral(name: string, mode: Mode): string | undefined {
-  return resolveTokenValue(tokenOf(name).values[mode]);
+export function tokenLiteral(
+  name: string,
+  mode: Mode,
+  table: ColorTokenTable = DEFAULT_TABLE,
+): string | undefined {
+  return resolveTokenValue(tokenOf(name, table).values[mode]);
 }
 
 /** 该 mode 下 token 的颜色；absent（或引用链上有 absent）返回 undefined。 */
-export function tokenColor(name: string, mode: Mode): Rgba | undefined {
+export function tokenColor(
+  name: string,
+  mode: Mode,
+  table: ColorTokenTable = DEFAULT_TABLE,
+): Rgba | undefined {
   try {
-    return parseColor(tokenLiteral(name, mode) ?? missing(), (ref: string) => {
-      const value = tokenLiteral(ref, mode);
+    return parseColor(tokenLiteral(name, mode, table) ?? missing(), (ref: string) => {
+      const value = tokenLiteral(ref, mode, table);
       if (value === undefined) throw new AbsentRef(ref);
       return value;
     });

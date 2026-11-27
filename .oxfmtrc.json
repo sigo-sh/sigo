@@ -9,6 +9,8 @@
     "packages/design-tokens/src/theme.css",
     "docs/design/sigo-desk.css",
     "docs/design/sigo-ios.css",
+    "docs/design-system/tokens.md",
+    "docs/design-system/tokens.dtcg.json",
     "apps/relay/migrations/**",
     "docs/design/*.dc.html",
     "docs/design/canvas.json",

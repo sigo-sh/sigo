@@ -1,10 +1,24 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { renderBoardStylesheets } from "../src/board.ts";
+import { RETAINED_TOKENS, tokenCatalog } from "../src/catalog.ts";
+import {
+  checkBoardReferences,
+  checkContrast,
+  checkDanglingTokens,
+  checkModeSlots,
+  classifyBoardReferences,
+  type SourceFile,
+  type TokenIssue,
+} from "../src/checks.ts";
 import { renderWebThemeCss } from "../src/css.ts";
+import { renderDtcgJson } from "../src/dtcg.ts";
 import { renderMobileThemeArtifacts } from "../src/mobile.ts";
+import { renderTokenReference } from "../src/reference.ts";
+import { COLOR_TOKENS } from "../src/semantic.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const repo = dirname(dirname(root));
@@ -12,7 +26,44 @@ const targets = [
   { path: "packages/design-tokens/src/theme.css", content: renderWebThemeCss() },
   ...renderMobileThemeArtifacts(),
   ...renderBoardStylesheets(),
+  { path: "docs/design-system/tokens.md", content: renderTokenReference() },
+  { path: "docs/design-system/tokens.dtcg.json", content: renderDtcgJson() },
 ];
+
+/** 已跟踪的文件（相对仓库根），按 git pathspec 过滤。 */
+function trackedFiles(pathspecs: readonly string[]): SourceFile[] {
+  return execFileSync("git", ["ls-files", "--", ...pathspecs], { cwd: repo, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean)
+    .map((path) => ({ path, content: readFileSync(join(repo, path), "utf8") }));
+}
+
+/** 生成物、测试不算引用：它们按构造引用全部 token。 */
+const GENERATED_OR_TEST =
+  /\.generated\.|\.test\.|^packages\/design-tokens\/|\/sigo-(?:desk|ios)\.css$/;
+
+function runChecks(): TokenIssue[] {
+  const entries = tokenCatalog();
+  const boards = trackedFiles(["docs/design/*.dc.html"]);
+  const sources = trackedFiles([
+    "apps/web/src",
+    "apps/web/index.html",
+    "apps/desktop/src",
+    "apps/mobile/src",
+    "apps/mobile/tailwind.config.js",
+    "docs/design/*.dc.html",
+  ]).filter((file) => !GENERATED_OR_TEST.test(file.path));
+  const local = new Set(boards.flatMap((board) => classifyBoardReferences(board, entries).local));
+  console.log(
+    `画板 ${boards.length} 张；画板本地变量（非 token）：${[...local].sort().join("、") || "无"}`,
+  );
+  return [
+    ...checkModeSlots(entries),
+    ...checkContrast(COLOR_TOKENS),
+    ...checkBoardReferences(boards, entries),
+    ...checkDanglingTokens(entries, sources, RETAINED_TOKENS),
+  ];
+}
 
 if (process.argv.includes("--check")) {
   const stale: string[] = [];
@@ -25,11 +76,22 @@ if (process.argv.includes("--check")) {
     }
     if (actual !== target.content) stale.push(target.path);
   }
+  const issues = runChecks();
   if (stale.length > 0) {
     console.error(`生成物与 token 源不同步，运行 pnpm tokens:generate：\n${stale.join("\n")}`);
-    process.exit(1);
   }
-  console.log("生成物与 token 源同步。");
+  if (issues.length > 0) {
+    console.error(
+      `token 检查失败 ${issues.length} 项：\n${issues
+        .map(
+          (item) =>
+            `[${item.check}] ${item.token}${item.mode ? ` @${item.mode}` : ""}：${item.message}`,
+        )
+        .join("\n")}`,
+    );
+  }
+  if (stale.length > 0 || issues.length > 0) process.exit(1);
+  console.log("生成物与 token 源同步；槽位、对比度、画板引用、悬空检查通过。");
 } else {
   for (const target of targets) {
     const path = join(repo, target.path);
