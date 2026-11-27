@@ -229,7 +229,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
       "page",
     );
     await expect.poll(() => style(titleOf(askA), "fontWeight")).toBe("400");
-    expect(await style(titleOf(askA), "color")).toBe(await tokenColor(page, "muted-foreground"));
+    expect(await style(titleOf(askA), "color")).toBe(await tokenColor(page, "fg-muted"));
     expect(await style(titleOf(askB), "fontWeight")).toBe("600");
 
     // ⌘J：从当前终端起依次走过等你处理，到末尾回到开头；焦点落在侧栏对应条目上。
@@ -316,7 +316,7 @@ test("Inbox 标记归环境：两台设备看到同一份已读、稍后提醒�
     await menu(ask, "ask", "标记已读");
     await expect.poll(() => weight(sidebarB, ask), { timeout: 5000 }).toBe("400");
     expect(await style(row(sidebarB, ask).locator("[data-slot=inbox-title]"), "color")).toBe(
-      await tokenColor(deviceB, "muted-foreground"),
+      await tokenColor(deviceB, "fg-muted"),
     );
     expect(await weight(sidebarA, ask)).toBe("400");
 
