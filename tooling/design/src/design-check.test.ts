@@ -4,10 +4,15 @@ import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, test } from "vitest";
 
+import { readBoards } from "./boards.ts";
 import { DESIGN_CHECKS, checkDesign } from "./check.ts";
 import { generateDesign } from "./generate.ts";
+import { shrinkLiteralBaseline, writeLiteralBaseline } from "./literal-colors.ts";
+import { readManifest } from "./manifest.ts";
+import { recordShots } from "./shots.ts";
 
-// 每个用例在临时目录里搭一份最小仓库：两张画板、canvas.json、一个组件源文件、manifest 和生成的 README。
+// 每个用例在临时目录里搭一份最小仓库：两张画板、canvas.json、一个组件源文件、manifest、
+// 生成的 README 和 spec.md。
 const roots: string[] = [];
 
 afterEach(() => {
@@ -65,6 +70,33 @@ function write(root: string, path: string, content: string) {
   writeFileSync(join(root, path), content);
 }
 
+/** 画板源码：模板（含文案、token、共享组件、控制流）+ 画布脚本。 */
+function deskThing(thing: object) {
+  return `<!doctype html>
+<html><head><title>东西</title></head><body>
+<x-dc>
+<helmet><style>.t-dark{--local-bg:var(--surface-card)}</style></helmet>
+<section aria-label="东西面板" class="{{themeClass}}" style="background: var(--surface-card); color: var(--fg)">
+  <h1>标题文字</h1>
+  <p>见 PR #128 的讨论</p>
+  <svg width="8" height="8"><circle fill="url(#fade)" r="4"></circle></svg>
+  <sc-if value="{{open}}">
+    <button type="button" aria-label="关闭面板">关</button>
+  </sc-if>
+  <sc-for list="{{rows}}" as="r"><span>{{r.label}}</span></sc-for>
+  <dc-import name="PaneCard" theme="{{theme}}"></dc-import>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script ${props(thing)}>
+class Component extends DCLogic {
+  renderVals() {
+    return { note: '脚本里的提示', label: 'Inbox', style: 'color: var(--fg-muted);', mode: 'keys' };
+  }
+}
+</script>
+</body></html>`;
+}
+
 /** 搭一份通过检查的仓库；`edit` 在生成 README 之前改输入。 */
 function repo(edit: (manifest: Manifest) => void = () => {}) {
   const root = mkdtempSync(join(tmpdir(), "design-check-"));
@@ -76,7 +108,7 @@ function repo(edit: (manifest: Manifest) => void = () => {}) {
     lines: { editor: null },
     $preview: { width: 100, height: 100 },
   };
-  write(root, "docs/design/DeskThing.dc.html", `<div ${props(thing)}></div>`);
+  write(root, "docs/design/DeskThing.dc.html", deskThing(thing));
   write(root, "docs/design/IOSPlain.dc.html", `<div ${props({ $preview: {} })}></div>`);
   write(
     root,
@@ -101,11 +133,41 @@ function repo(edit: (manifest: Manifest) => void = () => {}) {
   return root;
 }
 
-const messages = (root: string) => checkDesign(root).map((problem) => problem.message);
+/** 让 design:check 失败的问题。 */
+const messages = (root: string) =>
+  checkDesign(root)
+    .filter((problem) => problem.level === "error")
+    .map((problem) => problem.message);
+const warnings = (root: string) =>
+  checkDesign(root)
+    .filter((problem) => problem.level === "warning")
+    .map((problem) => problem.message);
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function shoot(root: string, files: string[], bytes = PNG) {
+  for (const file of files) write(root, `docs/design/export/${file}`, bytes.toString("binary"));
+}
+
+function record(root: string, name: string) {
+  const read = readManifest(root);
+  if (!read.ok) throw new Error(read.problems.join("\n"));
+  const board = readBoards(root).boards.find((item) => item.name === name)!;
+  return recordShots(root, board, read.manifest);
+}
+
+const DESK_SHOTS = [
+  "DeskThing/mode-a.dark.png",
+  "DeskThing/mode-a.light.png",
+  "DeskThing/mode-b__open-true.dark.png",
+  "DeskThing/mode-b__open-true.light.png",
+  "DeskThing/mode-b__open-false.dark.png",
+  "DeskThing/mode-b__open-false.light.png",
+];
 
 describe("design:check", () => {
   test("完整且一致的输入通过", () => {
-    expect(checkDesign(repo())).toEqual([]);
+    expect(messages(repo())).toEqual([]);
   });
 
   test("画板没有记录时失败", () => {
@@ -222,8 +284,180 @@ describe("design:check", () => {
   test("检查项可追加：自定义检查的问题带上检查名", () => {
     const root = repo();
     const extra = { name: "extra", run: () => ["画板含字面色值 #fff"] };
-    expect(checkDesign(root, [...DESIGN_CHECKS, extra])).toEqual([
-      { check: "extra", message: "画板含字面色值 #fff" },
+    expect(
+      checkDesign(root, [...DESIGN_CHECKS, extra]).filter((problem) => problem.level === "error"),
+    ).toEqual([{ check: "extra", message: "画板含字面色值 #fff", level: "error" }]);
+  });
+
+  test("每张画板导出 spec.md：哈希、状态、组件、token、结构和全部文案", () => {
+    const root = repo();
+    const spec = readFileSync(join(root, "docs/design/export/DeskThing.spec.md"), "utf8");
+    expect(spec).toMatch(/^- 源码哈希：`sha256:[0-9a-f]{16}`$/m);
+    expect(spec).toContain('| `mode` | 枚举 | a / b | "a" |');
+    expect(spec).toContain("| mode=b，open=true / false | web | partial | 1 |");
+    expect(spec).toContain(
+      "[mode-b__open-false.light.png](./DeskThing/mode-b__open-false.light.png)",
+    );
+    expect(spec).toContain("- **PaneCard**（theme={{theme}}）");
+    expect(spec).toContain("`--fg`、`--fg-muted`、`--surface-card`");
+    expect(spec).toContain("画板内自己定义的变量（应迁进 design-tokens）：`--local-bg`");
+    expect(spec).toContain(
+      [
+        "- section aria-label=“东西面板”",
+        "  - h1 “标题文字”",
+        "  - p “见 PR #128 的讨论”",
+        "  - svg",
+        "  - 若 `{{open}}`",
+        "    - button aria-label=“关闭面板” type=“button” “关”",
+        "  - 逐项 `{{rows}}` 为 `r` “{{r.label}}”",
+        "  - 组件 **PaneCard**",
+      ].join("\n"),
+    );
+    for (const copy of ["东西面板", "标题文字", "关闭面板", "关", "脚本里的提示", "Inbox"]) {
+      expect(spec).toContain(`- “${copy}”`);
+    }
+    for (const notCopy of ["color: var(--fg-muted);", "keys", "{{r.label}}"]) {
+      expect(spec.split("## 文案")[1]).not.toContain(`- “${notCopy}”`);
+    }
+    const plain = readFileSync(join(root, "docs/design/export/IOSPlain.spec.md"), "utf8");
+    expect(plain).toContain("- 主题：固定外观（画板没有 theme 属性）");
+    expect(plain).toContain("[default.fixed.png](./IOSPlain/default.fixed.png)");
+  });
+
+  test("改了画板源码不重新导出时失败，重新导出后通过", () => {
+    const root = repo();
+    const path = join(root, "docs/design/DeskThing.dc.html");
+    writeFileSync(path, readFileSync(path, "utf8").replace("标题文字", "新标题"));
+    expect(messages(root)).toEqual([
+      expect.stringMatching(
+        /^docs\/design\/export\/DeskThing\.spec\.md 记录的源码哈希 sha256:\w+ 与 DeskThing\.dc\.html 当前的 sha256:\w+ 不一致：画板改了但没重新导出/,
+      ),
+    ]);
+    generateDesign(root);
+    expect(messages(root)).toEqual([]);
+    expect(readFileSync(join(root, "docs/design/export/DeskThing.spec.md"), "utf8")).toContain(
+      "- h1 “新标题”",
+    );
+  });
+
+  test("手改 spec.md、缺 spec.md 或留着没有画板的 spec.md 时失败", () => {
+    const root = repo();
+    const path = join(root, "docs/design/export/DeskThing.spec.md");
+    writeFileSync(path, readFileSync(path, "utf8").replace("标题文字", "手改"));
+    rmSync(join(root, "docs/design/export/IOSPlain.spec.md"));
+    write(root, "docs/design/export/Ghost.spec.md", "# 旧画板\n");
+    expect(messages(root)).toEqual([
+      "docs/design/export/DeskThing.spec.md 与画板源码或 manifest 生成的结果不一致（手改过，或 manifest 变了），运行 pnpm design:generate 重新导出（不要手改）",
+      "缺少 docs/design/export/IOSPlain.spec.md，运行 pnpm design:generate 重新导出",
+      "docs/design/export/Ghost.spec.md 对应的画板不存在，运行 pnpm design:generate 重新导出",
+    ]);
+    generateDesign(root);
+    expect(messages(root)).toEqual([]);
+  });
+
+  test("画板写字面色值时失败；文案里的 #128 和 url(#fade) 不算", () => {
+    const root = repo();
+    const path = join(root, "docs/design/DeskThing.dc.html");
+    const source = readFileSync(path, "utf8");
+    writeFileSync(
+      path,
+      source
+        .replace(
+          "</section>",
+          '<span style="color: #FFF; border: 1px solid rgba(0, 0, 0, .1)">x</span>\n</section>',
+        )
+        .replace("mode: 'keys'", "mode: 'keys', bg: 'white'"),
+    );
+    generateDesign(root);
+    expect(messages(root)).toEqual([
+      "DeskThing.dc.html 写了字面色值 #fff（第 14 行）：改用 design-tokens 生成的 var(--…)",
+      "DeskThing.dc.html 写了字面色值 rgba(0,0,0,.1)（第 14 行）：改用 design-tokens 生成的 var(--…)",
+      "DeskThing.dc.html 写了字面色值 white（第 20 行）：改用 design-tokens 生成的 var(--…)",
+    ]);
+  });
+
+  test("存量字面色值记在基线里只许变少：超出基线失败，清掉后要收紧基线", () => {
+    const root = repo();
+    const path = join(root, "docs/design/DeskThing.dc.html");
+    const source = readFileSync(path, "utf8");
+    const span = '<span style="color: #fff">x</span>\n</section>';
+    writeFileSync(path, source.replace("</section>", span + span.replace("</section>", "")));
+    generateDesign(root);
+    writeLiteralBaseline(root, { DeskThing: { "#fff": 1 } });
+    expect(messages(root)).toEqual([
+      "DeskThing.dc.html 写了字面色值 #fff（第 14、15 行，基线只允许 1 处）：改用 design-tokens 生成的 var(--…)",
+    ]);
+
+    writeFileSync(path, source);
+    generateDesign(root);
+    expect(messages(root)).toEqual([
+      "DeskThing.dc.html 的字面色值 #fff 已减少到 0 处，基线还记着 1 处：运行 pnpm design:baseline 收紧 docs/design/literal-colors.baseline.json",
+    ]);
+    // 收紧只会变少：即使当前画板又多写了，也不会被收进基线。
+    expect(shrinkLiteralBaseline(root, { DeskThing: { "#fff": 3, "#000": 1 } }).boards).toEqual({
+      DeskThing: { "#fff": 1 },
+    });
+    expect(shrinkLiteralBaseline(root, {}).boards).toEqual({});
+    expect(messages(root)).toEqual([]);
+  });
+
+  test("缺状态截图只是 pending 提示，不让检查失败", () => {
+    const root = repo();
+    expect(messages(root)).toEqual([]);
+    expect(warnings(root)).toEqual([
+      "DeskThing.dc.html 待截图 6/6 张（pending）：mode-a.dark.png、mode-a.light.png 等 6 张；在画布里截图，见 docs/design/export/README.md",
+      "IOSPlain.dc.html 待截图 1/1 张（pending）：default.fixed.png；在画布里截图，见 docs/design/export/README.md",
+    ]);
+  });
+
+  test("截图登记后不再提示；没登记、换了图或早于当前源码时提示", () => {
+    const root = repo();
+    shoot(root, [...DESK_SHOTS, "IOSPlain/default.fixed.png"]);
+    expect(warnings(root)).toEqual([
+      "DeskThing.dc.html 有 6 张截图没登记或换过图：mode-a.dark.png、mode-a.light.png 等 6 张；运行 pnpm design:shots DeskThing",
+      "IOSPlain.dc.html 有 1 张截图没登记或换过图：default.fixed.png；运行 pnpm design:shots IOSPlain",
+    ]);
+    expect(record(root, "DeskThing")).toEqual({ recorded: 6, expected: 6 });
+    expect(record(root, "IOSPlain")).toEqual({ recorded: 1, expected: 1 });
+    expect(warnings(root)).toEqual([]);
+    expect(messages(root)).toEqual([]);
+
+    // 改了画板：spec 重新导出即可通过，截图要回画布重截。
+    const path = join(root, "docs/design/DeskThing.dc.html");
+    writeFileSync(path, readFileSync(path, "utf8").replace("标题文字", "新标题"));
+    generateDesign(root);
+    expect(messages(root)).toEqual([]);
+    expect(warnings(root)).toEqual([
+      expect.stringMatching(
+        /^DeskThing\.dc\.html 有 6 张截图早于当前源码 sha256:\w+：mode-a\.dark\.png、mode-a\.light\.png 等 6 张；在画布里重截后运行 pnpm design:shots DeskThing$/,
+      ),
+    ]);
+    // 只重截了一张：登记时只有换过的那张记为当前源码。
+    shoot(root, ["DeskThing/mode-a.dark.png"], Buffer.concat([PNG, Buffer.from([1])]));
+    record(root, "DeskThing");
+    expect(warnings(root)).toEqual([
+      expect.stringMatching(
+        /^DeskThing\.dc\.html 有 5 张截图早于当前源码 sha256:\w+：mode-a\.light\.png、/,
+      ),
+    ]);
+  });
+
+  test("截图目录里有 manifest 状态之外的 PNG 或登记文件写坏时失败", () => {
+    const root = repo();
+    shoot(root, ["DeskThing/mode-c.dark.png", "Ghost/default.fixed.png"]);
+    write(
+      root,
+      "docs/design/export/IOSPlain/shots.json",
+      JSON.stringify({ board: "IOSPlain", shots: [{ file: "x" }] }),
+    );
+    expect(messages(root)).toEqual([
+      "docs/design/export/DeskThing/mode-c.dark.png 不对应 manifest 里的任何状态 × 主题：删掉它，或先改 manifest",
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
+      expect.stringMatching(/^docs\/design\/export\/IOSPlain\/shots\.json shots\.0\./),
+      "docs/design/export/Ghost/ 对应的画板不存在，删掉它",
     ]);
   });
 });
