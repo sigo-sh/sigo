@@ -4,9 +4,12 @@
 // - shell-visual-literal：web/mobile 壳代码（组件库 ui/ 之外）不写字面色值和写死的字号；
 //   web 另不写 px 任意值类名和 px 样式值。范围见规则上方的 SHELL_SCOPES。
 // - motion：动效入口与 transition 字面量，逻辑在 motion-rule.mjs。
+// - blue-in-progress-only / no-unread-dot / no-dim-unfocused-pane / no-emoji-icon：可机检的设计决策
+//   0008、0009、0023、0019，逻辑在 design-decision-rules.mjs。
 import { relative, sep } from "node:path";
 
 import { boundaryRule } from "./boundaries.mjs";
+import { designDecisionRules } from "./design-decision-rules.mjs";
 import { motionRule } from "./motion-rule.mjs";
 
 const directive = /^\s*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?=\s|$)/;
@@ -243,5 +246,6 @@ export default {
     "shell-visual-literal": shellVisualLiteralRule,
     motion: motionRule,
     "ui-copy": uiCopyRule,
+    ...designDecisionRules,
   },
 };

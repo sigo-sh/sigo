@@ -52,6 +52,7 @@ export const GALLERY_CHAT_ENTRIES = [
         id: "check",
         kind: "command",
         label: "pnpm check",
+        // oxlint-disable-next-line sigo/no-emoji-icon -- 夹具模拟 agent 工具调用的输出文字，是内容不是图标。
         summary: "lint ✓ · types ✓ · boundaries ✓ · 412 passed",
         done: true,
       },

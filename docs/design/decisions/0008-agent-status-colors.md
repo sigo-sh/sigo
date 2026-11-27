@@ -25,4 +25,4 @@ Agent 状态是一等公民：等你处理 = 琥珀，进行中 = 蓝，已完�
 
 ## 对应检查规则
 
-待接检查：「蓝色只表示进行中」。规则名待定（暂拟 `sigo/blue-in-progress-only`，SIGO-133 之后的检查票再定）。
+oxlint 规则 `sigo/blue-in-progress-only`（SIGO-147），实现在 `tooling/design-decision-rules.mjs`，在 `.oxlintrc.json` 设为 `error`，随 `pnpm check` 的 lint 运行；坏输入与豁免的单测在 `tooling/tests/design-decision-rules.test.mjs`。检查「蓝色只表示进行中」：`status-active*` 只能在状态映射表（`apps/web/src/ui/status-badge.tsx`、`apps/mobile/src/ui/primitives/status-badge/StatusBadge.tsx`）里引用，渲染层不写 Tailwind 蓝系调色板类（`blue-*`、`sky-*`、`cyan-*`）。靛蓝品牌色不在此列。范围是 web / mobile / desktop 渲染层源码（含组件库 `ui/`），除测试和生成产物。

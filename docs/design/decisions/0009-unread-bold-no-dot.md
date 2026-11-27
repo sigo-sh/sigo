@@ -25,4 +25,4 @@ Inbox 需要区分未读和已读，又不能与状态颜色混淆。
 
 ## 对应检查规则
 
-待接检查：「未读不用彩色圆点」。规则名待定（暂拟 `sigo/no-unread-dot`）。
+oxlint 规则 `sigo/no-unread-dot`（SIGO-147），实现在 `tooling/design-decision-rules.mjs`，在 `.oxlintrc.json` 设为 `error`，随 `pnpm check` 的 lint 运行；坏输入与豁免的单测在 `tooling/tests/design-decision-rules.test.mjs`。检查「未读不用彩色圆点」：未读条件（`unread*`、`!x.read`）控制的彩色小圆点（`rounded-full` + 填充色 + ≤12px）或 `*Dot` / `*Badge` 件报错。范围是 web / mobile / desktop 渲染层源码（含组件库 `ui/`），除测试和生成产物。

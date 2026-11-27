@@ -27,4 +27,4 @@ Sigo 定位为 ADE，每个窗格是一个 agent 会话对象（2026-11-27 定�
 
 ## 对应检查规则
 
-待接检查：「非焦点卡片内容不降不透明度」。规则名待定（暂拟 `sigo/no-dim-unfocused-pane`）。
+oxlint 规则 `sigo/no-dim-unfocused-pane`（SIGO-147），实现在 `tooling/design-decision-rules.mjs`，在 `.oxlintrc.json` 设为 `error`，随 `pnpm check` 的 lint 运行；坏输入与豁免的单测在 `tooling/tests/design-decision-rules.test.mjs`。检查「非焦点卡片内容不降不透明度」：按焦点条件（`focused`、`isFocused` 等）施加 `opacity-*` 类或 `opacity` 样式，以及 `data-[focused=…]:opacity-*` 这类焦点变体报错；`disabled:`、hover、`focus-visible:` 交互态不在范围。范围是 web / mobile / desktop 渲染层源码（含组件库 `ui/`），除测试和生成产物。

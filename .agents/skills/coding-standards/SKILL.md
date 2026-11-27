@@ -18,7 +18,7 @@ pnpm types:check
 pnpm check
 ```
 
-`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `sigo/boundaries`、`sigo/disable-reason`、`sigo/shell-visual-literal`（web/mobile 壳代码不写字面色值和写死的字号，web 另不写 px 值）和 `react-hooks-js` 的 React Compiler 规则）。规则逻辑的单测在 `tooling/tests/boundaries.test.mjs`，随 `vitest run` 执行。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
+`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `sigo/boundaries`、`sigo/disable-reason`、`sigo/shell-visual-literal`（web/mobile 壳代码不写字面色值和写死的字号，web 另不写 px 值）、设计决策规则 `sigo/blue-in-progress-only`、`sigo/no-unread-dot`、`sigo/no-dim-unfocused-pane`、`sigo/no-emoji-icon`（见下文「设计稿优先」）和 `react-hooks-js` 的 React Compiler 规则）。规则逻辑的单测在 `tooling/tests/boundaries.test.mjs` 与 `tooling/tests/design-decision-rules.test.mjs`，随 `vitest run` 执行。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
 
 涉及用户操作或终端协议时补跑相关 spec；要真实 core 时按 [验收约定](../../../docs/agents/acceptance.md) 使用隔离环境：
 
@@ -77,6 +77,8 @@ SIGO_TEST_HC="$(command -v hc)" pnpm test
 1. **查 manifest**：在 [设计稿索引](../../../docs/design/README.md) 和 `docs/design/manifest.json` 找改动对应的画板和状态。没有画板时沿用 `docs/design/principles.md`、`docs/design/decisions/` 和现有组件库，不自创视觉语言。
 2. **读规格和 PNG**：读 `docs/design/export/<Board>.spec.md`（结构、文案、状态、组件、token）和同名目录下的状态 PNG，再读相关设计决策；布局、信息结构、状态、文案和交互以画板为准。`.dc.html` 离开画布不渲染，不靠读源码猜样子。
 3. **只用组件和 token**：视觉值经 `packages/design-tokens` 和 `apps/{web,mobile}/src/ui` 落地。token 或组件与画板不符时按 `design-system` 改源头，不在壳里局部覆盖；画板依赖未实现能力或与领域模型冲突时，做可做部分，偏差记在 manifest 对应条目并带票号。
+
+四条可机检的设计决策由 lint 守门（逻辑在 `tooling/design-decision-rules.mjs`）：蓝色 `status-active*` 只经状态映射表（`statusTone` / `StatusDot` / `statusColor`）取，不写 `blue-*` / `sky-*` / `cyan-*`（0008）；未读只加粗，不由未读条件画圆点或 Dot / Badge（0009）；图标用 SVG，不写 emoji 和 ✓✕ 字形，reaction 这类用户内容放在 `emoji` / `reaction` 命名下（0019）；非焦点卡片不按焦点降不透明度（0023）。
 
 交付前走 `design-review`。
 

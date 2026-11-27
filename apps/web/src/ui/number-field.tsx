@@ -3,6 +3,7 @@
  *
  * 编辑规则在 `lib/number-input.ts`，样式在 `lib/field-shell.ts`；本文件只做渲染与接线。
  */
+import { XIcon } from "lucide-react";
 import { useId, useRef, useState, type ReactNode, type RefCallback } from "react";
 
 import { Field, FieldError, FieldLabel } from "./field.tsx";
@@ -257,7 +258,7 @@ export function NumberField({
               onChange("");
             }}
           >
-            {"✕"}
+            <XIcon aria-hidden="true" className="size-3.5" />
           </button>
         )}
         {suffix !== undefined && (

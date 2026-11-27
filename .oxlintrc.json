@@ -72,6 +72,11 @@
     "sigo/motion": "error",
     // 壳代码界面文案用中文短句；术语、品牌、命令白名单见插件。
     "sigo/ui-copy": "error",
+    // 可机检的设计决策（docs/design/decisions 0008、0009、0023、0019），范围与豁免见 tooling/design-decision-rules.mjs。
+    "sigo/blue-in-progress-only": "error",
+    "sigo/no-unread-dot": "error",
+    "sigo/no-dim-unfocused-pane": "error",
+    "sigo/no-emoji-icon": "error",
     "react/exhaustive-deps": "error",
     // 关闭原因：web/mobile 都用 react-jsx 自动运行时，不需要 React 在作用域内。
     "react/react-in-jsx-scope": "off",
