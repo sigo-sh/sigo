@@ -150,6 +150,28 @@
       ]
     },
     {
+      "board": "DeskShell",
+      "state": {
+        "claudeView": "changes",
+        "platform": "desktop"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskShell",
+      "state": {
+        "claudeView": "changes",
+        "platform": "web"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
       "board": "PaneCard",
       "state": {
         "status": "attention|active|idle|exited",
@@ -265,6 +287,26 @@
         "status": "attention|active|idle|exited",
         "focused": "true|false",
         "view": "summary"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "PaneCard",
+      "state": {
+        "view": "changes"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "PaneCard",
+      "state": {
+        "view": "changes"
       },
       "platform": "web",
       "target": {},
@@ -478,6 +520,22 @@
         "step": "chat|terminal|done",
         "requestMode": "keys|options"
       },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainChanges",
+      "state": {},
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainChanges",
+      "state": {},
       "platform": "web",
       "target": {},
       "status": "not-started",
@@ -906,6 +964,16 @@
       "state": {
         "step": "request|done",
         "requestMode": "keys|options"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSChanges",
+      "state": {
+        "screen": "files|file"
       },
       "platform": "ios",
       "target": {},

@@ -3,7 +3,7 @@
 # 组件 · DeskSettingsNav 设置导航（DeskSettingsNav）
 
 - 源码：[DeskSettingsNav.dc.html](../DeskSettingsNav.dc.html)
-- 源码哈希：`sha256:6b579df762b43ab8`
+- 源码哈希：`sha256:c9093d1445e52d98`
 - 页面标题：组件 · 设置导航
 - 分组：共享组件
 - 预览尺寸：240 × 900

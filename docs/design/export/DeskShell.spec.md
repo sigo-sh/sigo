@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:beed2521e32254cc`
+- 源码哈希：`sha256:84c9e1cb16929c6a`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
@@ -17,7 +17,7 @@
 | --- | --- | --- | --- |
 | `theme` | 枚举 | dark / light | "dark" |
 | `focus` | 枚举 | claude / zsh / dev | "claude" |
-| `claudeView` | 枚举 | terminal / chat | "terminal" |
+| `claudeView` | 枚举 | terminal / chat / changes | "terminal" |
 | `requestMode` | 枚举 | keys / options | "keys" |
 | `platform` | 枚举 | desktop / web | "desktop" |
 | `panes` | 数据 | — | — |
@@ -27,6 +27,7 @@
 | `dimMain` | 数据 | — | — |
 | `workNotice` | 数据 | — | — |
 | `grid` | 数据 | — | — |
+| `diffStats` | 数据 | — | — |
 
 manifest 记录（`docs/design/manifest.json`）：
 
@@ -36,6 +37,8 @@ manifest 记录（`docs/design/manifest.json`）：
 | claudeView=chat，platform=desktop | desktop | not-started | 1 |
 | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 1 |
 | claudeView=chat，platform=web | web | not-started | 1 |
+| claudeView=changes，platform=desktop | desktop | not-started | 0 |
+| claudeView=changes，platform=web | web | not-started | 0 |
 
 状态截图（`docs/design/export/DeskShell/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
@@ -69,10 +72,14 @@ manifest 记录（`docs/design/manifest.json`）：
 | focus=dev，claudeView=terminal，requestMode=options，platform=web | light | `DeskShell/focus-dev__claudeView-terminal__requestMode-options__platform-web.light.png` |
 | claudeView=chat，platform=web | dark | `DeskShell/claudeView-chat__platform-web.dark.png` |
 | claudeView=chat，platform=web | light | `DeskShell/claudeView-chat__platform-web.light.png` |
+| claudeView=changes，platform=desktop | dark | `DeskShell/claudeView-changes__platform-desktop.dark.png` |
+| claudeView=changes，platform=desktop | light | `DeskShell/claudeView-changes__platform-desktop.light.png` |
+| claudeView=changes，platform=web | dark | `DeskShell/claudeView-changes__platform-web.dark.png` |
+| claudeView=changes，platform=web | light | `DeskShell/claudeView-changes__platform-web.light.png` |
 
 ## 共享组件
 
-- **PaneCard**（theme={{theme}}，title={{p.title}}，meta={{p.meta}}，status={{p.status}}，focused={{p.focused}}，view={{p.view}}，chat-available={{p.chatAvailable}}，request-mode={{requestMode}}，lines={{p.lines}}，footer={{p.footer}}，note={{p.note}}，pty-size={{p.ptySize}}，notice={{p.notice}}，fit-cols={{p.fitCols}}，exit={{p.exit}}，offline={{p.offline}}，summary={{p.summary}}，on-focus={{p.onFocus}}，on-view={{p.onView}}）
+- **PaneCard**（theme={{theme}}，title={{p.title}}，meta={{p.meta}}，status={{p.status}}，focused={{p.focused}}，view={{p.view}}，chat-available={{p.chatAvailable}}，request-mode={{requestMode}}，lines={{p.lines}}，footer={{p.footer}}，note={{p.note}}，pty-size={{p.ptySize}}，notice={{p.notice}}，fit-cols={{p.fitCols}}，exit={{p.exit}}，offline={{p.offline}}，summary={{p.summary}}，diff-stat={{p.diffStat}}，on-focus={{p.onFocus}}，on-view={{p.onView}}）
 
 ## Token
 

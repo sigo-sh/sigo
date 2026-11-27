@@ -3,7 +3,7 @@
 # iPad · 双栏（IPadSplit）
 
 - 源码：[IPadSplit.dc.html](../IPadSplit.dc.html)
-- 源码哈希：`sha256:8bdbd2f3028f1ec9`
+- 源码哈希：`sha256:66a4989ade656cde`
 - 页面标题：Sigo iPad 双栏
 - 分组：iPad / Android
 - 预览尺寸：1180 × 820

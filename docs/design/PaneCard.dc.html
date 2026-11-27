@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>组件 · 窗格卡片</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/ce70283393693fc437db56a686801c76">
+<link rel="stylesheet" href="/_blob/b62d488796ae7f31cfba42cd366d0d6a">
 </head>
 <body>
 <x-dc>
@@ -32,6 +32,9 @@ body{margin:0}
     <button type="button" aria-pressed="{{pressed}}" onClick="{{focus}}" style="min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left">
       <span style="{{titleStyle}}">{{title}}</span>
       <span style="color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{meta}}</span>
+      <sc-if value="{{hasDiffStat}}" hint-placeholder-val="{{ false }}">
+        <span title="相对 HEAD 未提交的改动" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; white-space: nowrap"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
+      </sc-if>
     </button>
     <span style="flex: 1"></span>
     <sc-if value="{{hasPtySize}}" hint-placeholder-val="{{ false }}">
@@ -44,6 +47,9 @@ body{margin:0}
     <div role="group" aria-label="视图" title="{{segTitle}}" style="height: 22px; display: flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--fill-segment); flex: none">
       <button type="button" aria-pressed="{{termPressed}}" onClick="{{toTerminal}}" style="{{termStyle}}">终端</button>
       <button type="button" aria-pressed="{{chatPressed}}" onClick="{{toChat}}" disabled="{{chatDisabled}}" style="{{chatStyle}}">对话</button>
+      <sc-if value="{{hasChangesSeg}}" hint-placeholder-val="{{ false }}">
+        <button type="button" aria-pressed="{{changesPressed}}" onClick="{{toChanges}}" style="{{changesStyle}}">变更</button>
+      </sc-if>
     </div>
     </sc-if>
     <sc-if value="{{focused}}" hint-placeholder-val="{{ false }}">
@@ -74,7 +80,47 @@ body{margin:0}
         <span aria-hidden="true" style="color: var(--fg-subtle)">·</span>
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none; color: var(--fg-subtle)"><circle cx="5" cy="3.5" r="1.5"></circle><circle cx="5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="6" r="1.5"></circle><path d="M5 5v6M11.5 7.5c0 2-2 3-6.5 3.5"></path></svg>
         <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-muted)">{{sumWorktree}}</span>
+        <sc-if value="{{hasDiffStat}}" hint-placeholder-val="{{ false }}">
+          <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
+        </sc-if>
       </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{isChanges}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; min-height: 0; display: flex">
+      <nav aria-label="改动的文件" style="width: 232px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line-hair)">
+        <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11px; color: var(--fg-subtle)">
+          <span style="flex: 1">{{fileCount}} 个文件 · 相对 HEAD</span>
+          <span style="font-family: 'JetBrains Mono', monospace"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
+        </div>
+        <sc-for list="{{files}}" as="f" hint-placeholder-count="4">
+          <button type="button" aria-current="{{f.current}}" style="{{f.rowStyle}}">
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left">
+              <span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
+              <span style="font-size: 11px; line-height: 14px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.dir}}</span>
+            </span>
+            <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
+          </button>
+        </sc-for>
+        <span style="flex: 1"></span>
+        <p style="margin: 0; padding: 10px 12px; font-size: 11px; line-height: 16px; color: var(--fg-subtle)">只读。改代码交给 agent 或终端。</p>
+      </nav>
+      <section aria-label="{{diffPath}} 的改动" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair)">
+          <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{diffPath}}</span>
+          <button type="button" style="height: 22px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 11px">在编辑器打开</button>
+        </div>
+        <div role="table" aria-label="统一 diff" style="flex: 1; min-height: 0; overflow: hidden; padding: 6px 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg-terminal)">
+          <sc-for list="{{diffLines}}" as="d" hint-placeholder-count="12">
+            <div role="row" style="{{d.rowStyle}}">
+              <span style="width: 36px; flex: none; text-align: right; color: var(--fg-subtle)">{{d.old}}</span>
+              <span style="width: 36px; flex: none; text-align: right; color: var(--fg-subtle)">{{d.new}}</span>
+              <span style="{{d.markStyle}}">{{d.mark}}</span>
+              <span style="{{d.textStyle}}">{{d.text}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
     </div>
   </sc-if>
   <sc-if value="{{isChat}}" hint-placeholder-val="{{ false }}">
@@ -117,7 +163,7 @@ body{margin:0}
   </sc-if>
 </section>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"footerMore":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary","changes"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"footerMore":{"editor":null},"diffStat":{"editor":null},"changes":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -129,7 +175,37 @@ class Component extends DCLogic {
     const setView = (v) => { if (this.props.onView) this.props.onView(v); else this.setState({ view: v }); };
     // summary：卡片太小（< 60 列或 < 8 行）或 ⌘- 概览时，主体换成摘要（决策 0035）
     const isSummary = view === 'summary';
-    const isChat = !isSummary && chatAvailable && view === 'chat';
+    // changes：只读变更视图（决策 0038）；diffStat 有值时头部和摘要常驻 +N −M
+    const isChanges = view === 'changes';
+    const isChat = !isSummary && !isChanges && chatAvailable && view === 'chat';
+    const diffStat = this.props.diffStat ?? null;
+    const ch = this.props.changes ?? {
+      path: 'apps/web/src/features/workbench/workspace-layout.tsx',
+      files: [
+        ['apps/web/src/features/workbench/workspace-layout.tsx', 18, 4, true],
+        ['apps/web/src/ui/pane-frame.tsx', 21, 6],
+        ['apps/web/src/ui/pane-frame.spec.md', 5, 2],
+        ['docs/design/manifest.json', 2, 0]
+      ],
+      lines: [
+        ['@@', '', '', '@@ -42,9 +42,23 @@ export function Workspace({ layout }: WorkspaceProps) {'],
+        [' ', 42, 42, '  const panes = useLayoutPanes(layout);'],
+        [' ', 43, 43, '  const focused = useFocusedPane();'],
+        ['-', 44, '', '  const gap = panes.length > 4 ? 4 : 6;'],
+        ['+', '', 44, '  const gap = paneGap(panes.length);'],
+        ['+', '', 45, '  const compact = useCompactPanes(panes, { cols: 60, rows: 8 });'],
+        [' ', 45, 46, ''],
+        [' ', 46, 47, '  return ('],
+        ['-', 47, '', '    <div className="pane-grid" style={{ gap }}>'],
+        ['+', '', 48, '    <div className="pane-grid" data-overview={overview} style={{ gap }}>'],
+        [' ', 48, 49, '      {panes.map((pane) => ('],
+        ['+', '', 50, '        compact.has(pane.id)'],
+        ['+', '', 51, '          ? <PaneSummary key={pane.id} pane={pane} />'],
+        ['+', '', 52, '          : <PaneCard key={pane.id} pane={pane} focused={pane.id === focused} />'],
+        ['-', 49, '', '        <PaneCard key={pane.id} pane={pane} focused={pane.id === focused} />'],
+        [' ', 50, 53, '      ))}']
+      ]
+    };
     const sum = this.props.summary ?? { text: '把它们记为「未验证项」并推进 done 吗？', elapsed: '等你回复 · 4 分钟', worktree: 'sigo-13' };
     const attention = status === 'attention';
     const exited = status === 'exited';
@@ -196,12 +272,29 @@ class Component extends DCLogic {
       cardStyle,
       headStyle: 'height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair);',
       segTitle: chatAvailable ? '' : '普通终端没有对话记录',
-      termPressed: isChat ? 'false' : 'true', chatPressed: isChat ? 'true' : 'false',
-      termStyle: seg(!isChat, false), chatStyle: seg(isChat, !chatAvailable),
+      termPressed: !isChat && !isChanges ? 'true' : 'false', chatPressed: isChat ? 'true' : 'false',
+      termStyle: seg(!isChat && !isChanges, false), chatStyle: seg(isChat, !chatAvailable),
       chatDisabled: !chatAvailable,
       toTerminal: () => setView('terminal'),
       toChat: () => { if (chatAvailable) setView('chat'); },
-      isChat, isSummary, isTerminalView: !isChat && !isSummary, showSeg: !isSummary,
+      isChat, isSummary, isChanges, isTerminalView: !isChat && !isSummary && !isChanges, showSeg: !isSummary,
+      hasDiffStat: !!diffStat, diffAdded: diffStat ? diffStat.added : 0, diffRemoved: diffStat ? diffStat.removed : 0,
+      hasChangesSeg: !!diffStat || isChanges, changesPressed: isChanges ? 'true' : 'false',
+      changesStyle: seg(isChanges, false), toChanges: () => setView('changes'),
+      fileCount: ch.files.length, diffPath: ch.path,
+      files: ch.files.map((f) => {
+        const i = f[0].lastIndexOf('/');
+        return { name: f[0].slice(i + 1), dir: f[0].slice(0, i), add: '+' + f[1], del: '−' + f[2], current: f[3] ? 'true' : 'false',
+          rowStyle: 'margin: 0 6px; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; line-height: 16px; color: var(--fg);' + (f[3] ? ' background: var(--fill-selected);' : ' background: transparent;') };
+      }),
+      diffLines: ch.lines.map((l) => {
+        const k = l[0];
+        const tint = k === '+' ? 'var(--fill-diff-added)' : k === '-' ? 'var(--fill-diff-removed)' : k === '@@' ? 'var(--fill-segment)' : 'transparent';
+        return { old: l[1], new: l[2], mark: k === '@@' ? '' : (k === '-' ? '−' : k === '+' ? '+' : ''), text: l[3],
+          rowStyle: 'display: flex; gap: 8px; padding: 0 14px 0 4px; white-space: pre; background: ' + tint + ';',
+          markStyle: 'width: 10px; flex: none; color: ' + (k === '+' ? 'var(--fg-diff-added)' : k === '-' ? 'var(--fg-diff-removed)' : 'var(--fg-subtle)') + ';',
+          textStyle: 'min-width: 0; overflow: hidden; text-overflow: ellipsis;' + (k === '@@' ? ' color: var(--fg-subtle);' : '') };
+      }),
       sumText: sum.text, sumElapsed: sum.elapsed, sumWorktree: sum.worktree,
       sumBodyStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 12px 14px;' + dim,
       sumTextStyle: 'margin: 0; font-size: 14px; line-height: 21px; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + '; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;',

@@ -3,7 +3,7 @@
 # Desktop · 账号与设备（DeskDevices）
 
 - 源码：[DeskDevices.dc.html](../DeskDevices.dc.html)
-- 源码哈希：`sha256:409603edecd6de9f`
+- 源码哈希：`sha256:b02d7e6067f91b77`
 - 页面标题：Sigo 账号与设备
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

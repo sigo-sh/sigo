@@ -23,7 +23,7 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 ## 状态
 
 - `focus`：claude / zsh / dev
-- `claudeView`：terminal / chat
+- `claudeView`：terminal / chat / changes
 - `requestMode`：keys / options
 - `platform`：desktop / web
 
@@ -44,6 +44,7 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 | `dimMain`        | `.workbench-shell[data-core="lost"]` | 代码用根元素属性加样式调暗                      |
 | `workNotice`     | `notices`（`DesktopCoreLost`）       | 代码把提示放进窗格区顶部的 `notices` 插槽       |
 | `grid`           | —                                    | 画板用来排概览网格；代码按布局树平铺，不是 prop |
+| `diffStats`      | —                                    | 代码没有变更统计（决策 0038）                   |
 
 ## Token
 

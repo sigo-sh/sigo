@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 摘要卡（MainOverview）
 
 - 源码：[MainOverview.dc.html](../MainOverview.dc.html)
-- 源码哈希：`sha256:8daa0c4b1acc6bea`
+- 源码哈希：`sha256:62198fb24faca949`
 - 页面标题：Sigo 工作台 · 摘要卡
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

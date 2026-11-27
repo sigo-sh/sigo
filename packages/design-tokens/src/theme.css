@@ -42,6 +42,10 @@
   --status-attention-ring: rgba(180,83,9,0.32);
   --danger: #DC2626;
   --fg-on-danger: #FFFFFF;
+  --fg-diff-added: var(--status-done);
+  --fill-diff-added: color-mix(in oklch, transparent, var(--status-done) 14%);
+  --fg-diff-removed: var(--danger);
+  --fill-diff-removed: color-mix(in oklch, transparent, var(--danger) 14%);
   --fill-scrim: rgba(24,24,27,0.28);
   --surface-terminal: #FCFCFD;
   --fg-terminal: #27272A;
@@ -131,6 +135,10 @@
   --status-attention-ring: rgba(242,163,58,0.45);
   --danger: #F87171;
   --fg-on-danger: #0B0B0D;
+  --fg-diff-added: var(--status-done);
+  --fill-diff-added: color-mix(in oklch, transparent, var(--status-done) 14%);
+  --fg-diff-removed: var(--danger);
+  --fill-diff-removed: color-mix(in oklch, transparent, var(--danger) 14%);
   --fill-scrim: rgba(0,0,0,0.5);
   --surface-terminal: #0B0B0D;
   --fg-terminal: #D4D4D9;
@@ -212,6 +220,10 @@
   --color-status-attention-ring: var(--status-attention-ring);
   --color-danger: var(--danger);
   --color-fg-on-danger: var(--fg-on-danger);
+  --color-fg-diff-added: var(--fg-diff-added);
+  --color-fill-diff-added: var(--fill-diff-added);
+  --color-fg-diff-removed: var(--fg-diff-removed);
+  --color-fill-diff-removed: var(--fill-diff-removed);
   --color-fill-badge: var(--fill-badge);
   --color-fill-scrim: var(--fill-scrim);
   --color-surface-glass: var(--surface-glass);

@@ -3,7 +3,7 @@
 # 组件 · ChatThread 桌面对话（ChatThread）
 
 - 源码：[ChatThread.dc.html](../ChatThread.dc.html)
-- 源码哈希：`sha256:1b6c25e6bd63945b`
+- 源码哈希：`sha256:87a2f91089f1a8a0`
 - 页面标题：组件 · 桌面对话视图
 - 分组：共享组件
 - 预览尺寸：640 × 620

@@ -3,7 +3,7 @@
 # Desktop · 添加手机（DeskAddPhone）
 
 - 源码：[DeskAddPhone.dc.html](../DeskAddPhone.dc.html)
-- 源码哈希：`sha256:6ee568dd3431a5a5`
+- 源码哈希：`sha256:db06782c28e3cd81`
 - 页面标题：Sigo 添加手机
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

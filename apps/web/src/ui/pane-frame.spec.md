@@ -23,7 +23,7 @@ component: apps/web/src/ui/pane-frame.tsx#PaneFrame
 
 - `status`：attention / active / idle / exited
 - `focused`：true / false
-- `view`：terminal / chat / summary（summary：卡片低于 60 列或 8 行、或 ⌘− 概览时主体换成摘要，见决策 0035）
+- `view`：terminal / chat / summary / changes（changes：只读变更视图，见决策 0038；summary：卡片低于 60 列或 8 行、或 ⌘− 概览时主体换成摘要，见决策 0035）
 - `chatAvailable`：true / false
 - `requestMode`：keys / options
 
@@ -49,7 +49,9 @@ component: apps/web/src/ui/pane-frame.tsx#PaneFrame
 | `exit`          | `footer`（`PaneExitBar`）                 | 画板是文字；代码按退出码和时间生成文案                                                         |
 | `offline`       | `footer`（`PaneLostBar`）                 | 同上；调暗由外层 `data-core="lost"` 样式做                                                     |
 | `summary`       | —                                         | 代码没有摘要卡（决策 0035，待开票）                                                            |
-| `footerMore`    | `footer` 插槽内容                         | 底条右侧「还有 N 个在等你 ⌘J」，空串隐藏（队列最后一张用）                                    |
+| `footerMore`    | `footer` 插槽内容                         | 底条右侧「还有 N 个在等你 ⌘J」，空串隐藏（队列最后一张用）                                     |
+| `diffStat`      | —                                         | 代码没有变更统计（决策 0038，待修订 ADR-0009 后开票）                                          |
+| `changes`       | —                                         | 代码没有变更视图（同上）                                                                       |
 | `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | 代码挂在根 `section` 上，整张卡片都能聚焦，不只头部                                            |
 | `onView`        | —                                         | 代码没有对话视图                                                                               |
 

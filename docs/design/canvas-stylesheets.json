@@ -3,18 +3,18 @@
   "sheets": [
     {
       "path": "docs/design/sigo-desk.css",
-      "uploaded": "sha256:0a8ce7e9e96e14a4",
-      "blob": "/_blob/ce70283393693fc437db56a686801c76"
+      "uploaded": "sha256:b2f7d189b1e371aa",
+      "blob": "/_blob/b62d488796ae7f31cfba42cd366d0d6a"
     },
     {
       "path": "docs/design/sigo-ios.css",
-      "uploaded": "sha256:966d4026d4bc98cb",
-      "blob": "/_blob/6a115c3e7742cf7a87d740a9e3bfbdf7"
+      "uploaded": "sha256:24adeba140dc5393",
+      "blob": "/_blob/db5a835b4d45b630156b0cbbac09fc34"
     },
     {
       "path": "docs/design/sigo-android.css",
-      "uploaded": "sha256:6d4415bf1cfe779a",
-      "blob": "/_blob/b183b1a4c5e70b2f5af5d61aa7ae2196"
+      "uploaded": "sha256:976dba9cffae2766",
+      "blob": "/_blob/789ba073381143e2844357032bed3089"
     }
   ]
 }

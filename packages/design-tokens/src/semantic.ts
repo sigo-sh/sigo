@@ -169,6 +169,10 @@ export type ColorTokenName =
   | "status-attention-ring"
   | "danger"
   | "fg-on-danger"
+  | "fg-diff-added"
+  | "fill-diff-added"
+  | "fg-diff-removed"
+  | "fill-diff-removed"
   | "fill-badge"
   | "fill-scrim"
   | "surface-glass"
@@ -483,6 +487,26 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
         modes: ["ios-dark"],
       },
     },
+  },
+  "fg-diff-added": {
+    usage:
+      "Added lines and the +N count in the read-only changes view (decision 0038). Follows the done green, but means 新增行, not 已完成.",
+    values: same(ref("status-done")),
+    contrast: STATUS_CONTRAST,
+  },
+  "fill-diff-added": {
+    usage: "Tint behind an added line in a unified diff.",
+    values: same(mix("transparent", ref("status-done"), 14)),
+  },
+  "fg-diff-removed": {
+    usage:
+      "Removed lines and the −N count in the read-only changes view. Follows danger, but a removed line is not an error.",
+    values: same(ref("danger")),
+    contrast: STATUS_CONTRAST,
+  },
+  "fill-diff-removed": {
+    usage: "Tint behind a removed line in a unified diff.",
+    values: same(mix("transparent", ref("danger"), 14)),
   },
   "fill-badge": {
     usage: "iOS unread / count badge fill (system red).",

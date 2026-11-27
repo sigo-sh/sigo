@@ -3,7 +3,7 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:6b459901874c6c83`
+- 源码哈希：`sha256:9563ff71b9f1f966`
 - 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240
@@ -18,7 +18,7 @@
 | `theme` | 枚举 | dark / light | "dark" |
 | `status` | 枚举 | attention / active / idle / exited | "attention" |
 | `focused` | 开关 | true / false | true |
-| `view` | 枚举 | terminal / chat / summary | "terminal" |
+| `view` | 枚举 | terminal / chat / summary / changes | "terminal" |
 | `chatAvailable` | 开关 | true / false | true |
 | `requestMode` | 枚举 | keys / options | "keys" |
 | `title` | 数据 | — | — |
@@ -33,6 +33,8 @@
 | `offline` | 数据 | — | — |
 | `summary` | 数据 | — | — |
 | `footerMore` | 数据 | — | — |
+| `diffStat` | 数据 | — | — |
+| `changes` | 数据 | — | — |
 | `onFocus` | 数据 | — | — |
 | `onView` | 数据 | — | — |
 
@@ -46,6 +48,8 @@ manifest 记录（`docs/design/manifest.json`）：
 | view=chat，chatAvailable=true，requestMode=keys / options | web | not-started | 1 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | desktop | not-started | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | web | not-started | 0 |
+| view=changes | desktop | not-started | 0 |
+| view=changes | web | not-started | 0 |
 
 状态截图（`docs/design/export/PaneCard/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
@@ -87,6 +91,8 @@ manifest 记录（`docs/design/manifest.json`）：
 | status=exited，focused=true，view=summary | light | `PaneCard/status-exited__focused-true__view-summary.light.png` |
 | status=exited，focused=false，view=summary | dark | `PaneCard/status-exited__focused-false__view-summary.dark.png` |
 | status=exited，focused=false，view=summary | light | `PaneCard/status-exited__focused-false__view-summary.light.png` |
+| view=changes | dark | `PaneCard/view-changes.dark.png` |
+| view=changes | light | `PaneCard/view-changes.light.png` |
 
 ## 共享组件
 
@@ -94,7 +100,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--danger`、`--elevation-lift`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-hover`、`--fill-segment`、`--fill-segment-on`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--danger`、`--elevation-lift`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-diff-added`、`--fill-diff-removed`、`--fill-hover`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
 
 ## 结构
 
@@ -112,12 +118,17 @@ manifest 记录（`docs/design/manifest.json`）：
   - button aria-pressed=“{{pressed}}” type=“button”
     - “{{title}}”
     - “{{meta}}”
+    - 若 `{{hasDiffStat}}`
+      - “+{{diffAdded}}”
+      - “−{{diffRemoved}}”
   - 若 `{{hasPtySize}}` “{{ptySize}}”
   - 若 `{{hasNote}}` “{{note}}”
   - 若 `{{showSeg}}`
     - div role=“group” aria-label=“视图” title=“{{segTitle}}”
       - button aria-pressed=“{{termPressed}}” type=“button” “终端”
       - button aria-pressed=“{{chatPressed}}” type=“button” “对话”
+      - 若 `{{hasChangesSeg}}`
+        - button aria-pressed=“{{changesPressed}}” type=“button” “变更”
   - 若 `{{focused}}`
     - button aria-label=“向右拆分” type=“button”
       - svg
@@ -140,6 +151,31 @@ manifest 记录（`docs/design/manifest.json`）：
     - “·”
     - svg
     - “{{sumWorktree}}”
+    - 若 `{{hasDiffStat}}`
+      - “+{{diffAdded}}”
+      - “−{{diffRemoved}}”
+  - 若 `{{isChanges}}`
+    - nav aria-label=“改动的文件”
+      - “{{fileCount}} 个文件 · 相对 HEAD”
+      - “+{{diffAdded}}”
+      - “−{{diffRemoved}}”
+      - 逐项 `{{files}}` 为 `f`
+        - button aria-current=“{{f.current}}” type=“button”
+          - “{{f.name}}”
+          - “{{f.dir}}”
+          - “{{f.add}}”
+          - “{{f.del}}”
+      - p “只读。改代码交给 agent 或终端。”
+    - section aria-label=“{{diffPath}} 的改动”
+      - “{{diffPath}}”
+      - button type=“button” “在编辑器打开”
+      - div role=“table” aria-label=“统一 diff”
+        - 逐项 `{{diffLines}}` 为 `d`
+          - div role=“row”
+            - “{{d.old}}”
+            - “{{d.new}}”
+            - “{{d.mark}}”
+            - “{{d.text}}”
   - 若 `{{isChat}}`
     - 组件 **ChatThread**
   - 若 `{{isTerminalView}}`
@@ -163,22 +199,41 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 模板
 
+- “相对 HEAD 未提交的改动”
+- “+{{diffAdded}}”
+- “−{{diffRemoved}}”
 - “PTY 现在的列×行”
 - “视图”
 - “终端”
 - “对话”
+- “变更”
 - “向右拆分”
 - “向下拆分”
 - “放大”
 - “关闭窗格”
 - “?”
 - “·”
+- “改动的文件”
+- “{{fileCount}} 个文件 · 相对 HEAD”
+- “只读。改代码交给 agent 或终端。”
+- “{{diffPath}} 的改动”
+- “在编辑器打开”
+- “统一 diff”
 - “⌘J 下一个”
 - “重新运行”
 - “重试”
 
 ### 脚本（默认数据与按状态切换的文案）
 
+- “@@ -42,9 +42,23 @@ export function Workspace({ layout }: WorkspaceProps) {”
+- “return (”
+- “<div className="pane-grid" style={{ gap }}>”
+- “<div className="pane-grid" data-overview={overview} style={{ gap }}>”
+- “{panes.map((pane) => (”
+- “compact.has(pane.id)”
+- “? <PaneSummary key={pane.id} pane={pane} />”
+- “: <PaneCard key={pane.id} pane={pane} focused={pane.id === focused} />”
+- “<PaneCard key={pane.id} pane={pane} focused={pane.id === focused} />”
 - “把它们记为「未验证项」并推进 done 吗？”
 - “等你回复 · 4 分钟”
 - “SIGO-22 已合入集成分支”

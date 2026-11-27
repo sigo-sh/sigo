@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Sigo iOS 变更视图</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/db5a835b4d45b630156b0cbbac09fc34">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--surface-grouped); color: var(--fg); font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+  <div style="padding-top: 54px">
+    <div style="height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 16px">
+      <a href="{{backHref}}" aria-label="{{backLabel}}" style="{{glassRound}}">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
+      </a>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center">
+        <span style="font-size: 17px; line-height: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{navTitle}}</span>
+        <span style="font-size: 12px; line-height: 15px; color: var(--fg-subtle)">{{navSub}}</span>
+      </div>
+      <span style="width: 44px; flex: none"></span>
+    </div>
+    <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; justify-content: center; padding: 6px 0 12px">
+        <div role="group" aria-label="视图" style="{{segTrack}}">
+          <a href="IOSTerminal.dc.html" style="{{segOff}}">终端</a>
+          <a href="IOSChat.dc.html" style="{{segOff}}">对话</a>
+          <span aria-current="page" style="{{segOn}}">变更</span>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+    <div style="padding: 0 16px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: baseline; gap: 8px; padding: 4px 4px 0">
+        <span style="font-size: 15px; font-weight: 600">4 个文件</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px"><span style="color: var(--fg-diff-added)">+46</span> <span style="color: var(--fg-diff-removed)">−12</span></span>
+        <span style="flex: 1"></span>
+        <span style="font-size: 13px; color: var(--fg-subtle)">相对 HEAD 未提交</span>
+      </div>
+      <nav aria-label="改动的文件" style="border-radius: 20px; background: var(--surface-card); overflow: hidden">
+        <sc-for list="{{files}}" as="f" hint-placeholder-count="4">
+          <a href="#" style="{{f.rowStyle}}">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; color: var(--fg-subtle)"><path d="M4 1.5h5.5L13 5v9.5H4z"></path><path d="M9.5 1.5V5H13"></path></svg>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+              <span style="font-size: 16px; line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
+              <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.dir}}</span>
+            </span>
+            <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; color: var(--fg-subtle)"><path d="M6 3l5 5-5 5"></path></svg>
+          </a>
+        </sc-for>
+      </nav>
+      <p style="margin: 4px 4px 0; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">只读。改代码交给 agent，或切到终端。</p>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isFile}}" hint-placeholder-val="{{ false }}">
+    <div style="margin: 4px 16px 0; border-radius: 20px; background: var(--surface-card); overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 0.5px solid var(--line-hair)">
+        <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">apps/web/src/features/workbench/workspace-layout.tsx</span>
+        <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: var(--fg-diff-added)">+18</span> <span style="color: var(--fg-diff-removed)">−4</span></span>
+      </div>
+      <div role="table" aria-label="统一 diff" style="padding: 6px 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 20px; color: var(--fg-terminal)">
+        <sc-for list="{{diffLines}}" as="d" hint-placeholder-count="14">
+          <div role="row" style="{{d.rowStyle}}">
+            <span style="width: 26px; flex: none; text-align: right; color: var(--fg-subtle)">{{d.no}}</span>
+            <span style="{{d.markStyle}}">{{d.mark}}</span>
+            <span style="{{d.textStyle}}">{{d.text}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display: flex; justify-content: space-between; padding: 14px 20px 0">
+      <button type="button" style="height: 44px; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 17px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>上一个文件</button>
+      <button type="button" style="height: 44px; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 17px">下一个文件<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg></button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"screen":{"editor":"enum","options":["files","file"],"default":"files"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    // 手机变更视图（决策 0038）：先列改动文件和各自 +N −M，点进去看单个文件的统一 diff，不做左右并排；只读
+    const screen = this.props.screen ?? 'files';
+    const list = screen !== 'file';
+    const files = [
+      ['apps/web/src/features/workbench/workspace-layout.tsx', 18, 4],
+      ['apps/web/src/ui/pane-frame.tsx', 21, 6],
+      ['apps/web/src/ui/pane-frame.spec.md', 5, 2],
+      ['docs/design/manifest.json', 2, 0]
+    ].map((f, i) => {
+      const k = f[0].lastIndexOf('/');
+      return { name: f[0].slice(k + 1), dir: f[0].slice(0, k), add: '+' + f[1], del: '−' + f[2],
+        rowStyle: 'min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; text-decoration: none; color: var(--fg);' + (i ? ' border-top: 0.5px solid var(--line-hair);' : '') };
+    });
+    // 手机宽度只显示新行号；超长行截断，横向滑动看全（画板不画滚动条）
+    const raw = [
+      ['@@', '', '@@ -42,9 +42,23 @@'],
+      [' ', 42, 'const panes = useLayoutPanes(layout);'],
+      [' ', 43, 'const focused = useFocusedPane();'],
+      ['-', '', 'const gap = panes.length > 4 ? 4 : 6;'],
+      ['+', 44, 'const gap = paneGap(panes.length);'],
+      ['+', 45, 'const compact = useCompactPanes(panes,'],
+      ['+', 46, '  { cols: 60, rows: 8 });'],
+      [' ', 47, ''],
+      [' ', 48, 'return ('],
+      ['-', '', '  <div className="pane-grid" style={{ gap }}>'],
+      ['+', 49, '  <div className="pane-grid"'],
+      ['+', 50, '    data-overview={overview} style={{ gap }}>'],
+      [' ', 51, '    {panes.map((pane) => ('],
+      ['+', 52, '      compact.has(pane.id)'],
+      ['+', 53, '        ? <PaneSummary pane={pane} />'],
+      ['+', 54, '        : <PaneCard pane={pane} />'],
+      ['-', '', '      <PaneCard pane={pane} />'],
+      [' ', 55, '    ))}']
+    ];
+    const diffLines = raw.map((l) => {
+      const k = l[0];
+      const tint = k === '+' ? 'var(--fill-diff-added)' : k === '-' ? 'var(--fill-diff-removed)' : k === '@@' ? 'var(--fill-faint)' : 'transparent';
+      return { no: l[1], mark: k === '@@' ? '' : (k === '-' ? '−' : k === '+' ? '+' : ''), text: l[2],
+        rowStyle: 'display: flex; gap: 6px; padding: 0 12px 0 4px; white-space: pre; background: ' + tint + ';',
+        markStyle: 'width: 10px; flex: none; color: ' + (k === '+' ? 'var(--fg-diff-added)' : k === '-' ? 'var(--fg-diff-removed)' : 'var(--fg-subtle)') + ';',
+        textStyle: 'min-width: 0; overflow: hidden; text-overflow: ellipsis;' + (k === '@@' ? ' color: var(--fg-subtle);' : '') };
+    });
+    const glass = 'border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight)';
+    const seg = 'width: 68px; height: 28px; display: grid; place-items: center; border-radius: 999px; font-size: 13px; text-decoration: none;';
+    return {
+      themeClass: theme === 'light' ? 'si-light' : 'si-dark',
+      isList: list, isFile: !list, files, diffLines,
+      navTitle: list ? 'SIGO-13 收尾' : 'workspace-layout.tsx',
+      navSub: list ? 'claude · sigo-13' : '1 / 4 · apps/web/…/workbench',
+      backHref: list ? 'IOSInbox.dc.html' : '#', backLabel: list ? '返回 Inbox' : '返回文件列表',
+      glassRound: 'width: 44px; height: 44px; flex: none; border-radius: 999px; ' + glass + '; color: var(--fg); display: grid; place-items: center;',
+      segTrack: 'height: 34px; display: flex; padding: 2px; border-radius: 999px; box-sizing: border-box; ' + glass + ';',
+      segOn: seg + ' background: var(--fill-selected); font-weight: 600; color: var(--fg);',
+      segOff: seg + ' font-weight: 500; color: var(--fg-muted);'
+    };
+  }
+}
+</script>
+</body>
+</html>

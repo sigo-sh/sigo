@@ -36,6 +36,10 @@
   --status-attention-ring: rgba(242,163,58,0.45);
   --danger: #FFB4AB;
   --fg-on-danger: #690005;
+  --fg-diff-added: var(--status-done);
+  --fill-diff-added: color-mix(in oklch, transparent, var(--status-done) 14%);
+  --fg-diff-removed: var(--danger);
+  --fill-diff-removed: color-mix(in oklch, transparent, var(--danger) 14%);
   --fill-scrim: rgba(0,0,0,0.32);
   --fill-key: rgba(255,255,255,0.1);
   --fill-key-active: rgba(255,255,255,0.2);
@@ -111,6 +115,10 @@
   --status-attention-ring: rgba(180,83,9,0.32);
   --danger: #BA1A1A;
   --fg-on-danger: #FFFFFF;
+  --fg-diff-added: var(--status-done);
+  --fill-diff-added: color-mix(in oklch, transparent, var(--status-done) 14%);
+  --fg-diff-removed: var(--danger);
+  --fill-diff-removed: color-mix(in oklch, transparent, var(--danger) 14%);
   --fill-scrim: rgba(0,0,0,0.32);
   --fill-key: rgba(0,0,0,0.06);
   --fill-key-active: rgba(0,0,0,0.1);

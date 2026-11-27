@@ -3,7 +3,7 @@
 # Desktop · ⌘K 命令面板（DeskPalette）
 
 - 源码：[DeskPalette.dc.html](../DeskPalette.dc.html)
-- 源码哈希：`sha256:5a00a593f5c5ecad`
+- 源码哈希：`sha256:916d25761a0e4b31`
 - 页面标题：Sigo 命令面板
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

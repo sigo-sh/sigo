@@ -38,6 +38,10 @@ export interface GeneratedThemePalette {
   readonly statusAttentionRing: string;
   readonly danger: string;
   readonly fgOnDanger: string;
+  readonly fgDiffAdded: string;
+  readonly fillDiffAdded: string;
+  readonly fgDiffRemoved: string;
+  readonly fillDiffRemoved: string;
   readonly fillBadge?: string;
   readonly fillScrim: string;
   readonly surfaceGlass?: string;
@@ -122,6 +126,10 @@ export const generatedPalettes: {
       statusAttentionRing: "rgba(255,159,10,0.38)",
       danger: "#FF453A",
       fgOnDanger: "#FFFFFF",
+      fgDiffAdded: "#30D158",
+      fillDiffAdded: "rgba(48,209,88,0.14)",
+      fgDiffRemoved: "#FF453A",
+      fillDiffRemoved: "rgba(255,69,58,0.14)",
       fillBadge: "#FF453A",
       fillScrim: "rgba(0,0,0,0.5)",
       surfaceGlass: "rgba(38,38,42,0.66)",
@@ -198,6 +206,10 @@ export const generatedPalettes: {
       statusAttentionRing: "rgba(194,65,12,0.28)",
       danger: "#D70015",
       fgOnDanger: "#FFFFFF",
+      fgDiffAdded: "#248A3D",
+      fillDiffAdded: "rgba(36,138,61,0.14)",
+      fgDiffRemoved: "#D70015",
+      fillDiffRemoved: "rgba(215,0,21,0.14)",
       fillBadge: "#D70015",
       fillScrim: "rgba(0,0,0,0.25)",
       surfaceGlass: "rgba(250,250,252,0.78)",
@@ -274,6 +286,10 @@ export const generatedPalettes: {
       statusAttentionRing: "rgba(242,163,58,0.45)",
       danger: "#FFB4AB",
       fgOnDanger: "#690005",
+      fgDiffAdded: "#7FDB9B",
+      fillDiffAdded: "rgba(127,219,155,0.14)",
+      fgDiffRemoved: "#FFB4AB",
+      fillDiffRemoved: "rgba(255,180,171,0.14)",
       fillScrim: "rgba(0,0,0,0.32)",
       fillKey: "rgba(255,255,255,0.1)",
       fillKeyActive: "rgba(255,255,255,0.2)",
@@ -344,6 +360,10 @@ export const generatedPalettes: {
       statusAttentionRing: "rgba(180,83,9,0.32)",
       danger: "#BA1A1A",
       fgOnDanger: "#FFFFFF",
+      fgDiffAdded: "#1B6D35",
+      fillDiffAdded: "rgba(27,109,53,0.14)",
+      fgDiffRemoved: "#BA1A1A",
+      fillDiffRemoved: "rgba(186,26,26,0.14)",
       fillScrim: "rgba(0,0,0,0.32)",
       fillKey: "rgba(0,0,0,0.06)",
       fillKeyActive: "rgba(0,0,0,0.1)",
@@ -423,6 +443,10 @@ export const generatedThemeClassTokens = [
   { token: "status-attention-ring", key: "statusAttentionRing", channels: false },
   { token: "danger", key: "danger", channels: true },
   { token: "fg-on-danger", key: "fgOnDanger", channels: true },
+  { token: "fg-diff-added", key: "fgDiffAdded", channels: true },
+  { token: "fill-diff-added", key: "fillDiffAdded", channels: false },
+  { token: "fg-diff-removed", key: "fgDiffRemoved", channels: true },
+  { token: "fill-diff-removed", key: "fillDiffRemoved", channels: false },
   { token: "fill-badge", key: "fillBadge", channels: true },
   { token: "fill-scrim", key: "fillScrim", channels: false },
   { token: "surface-glass", key: "surfaceGlass", channels: false },

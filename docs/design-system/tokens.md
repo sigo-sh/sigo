@@ -2,7 +2,7 @@
 
 # Sigo token 参考
 
-语义 token 共 85 个，web、mobile、画板同名（CSS 变量 `--<token>`；web Tailwind 工具类 `bg-<token>` / `text-<token>` / `shadow-<档>`；mobile 调色板键为 camelCase）。web 档同时服务 desktop。
+语义 token 共 89 个，web、mobile、画板同名（CSS 变量 `--<token>`；web Tailwind 工具类 `bg-<token>` / `text-<token>` / `shadow-<档>`；mobile 调色板键为 camelCase）。web 档同时服务 desktop。
 
 值列：`→ x` 引用同档的 token `x`；`—` 表示该档 absent（这个端没有这个槽，原因写在 `packages/design-tokens/src`）。命名规则见 `packages/design-tokens/src/semantic.ts` 头注释。DTCG 互通产物见 [tokens.dtcg.json](./tokens.dtcg.json)。
 
@@ -24,7 +24,7 @@
 | `surface-tooltip` | → `surface-popover` | `#18181B` | → `surface-modal` | → `surface-modal` | → `surface-modal` | → `surface-modal` | Tooltip surface: web dark follows surface-popover, web light is an inverted dark chip. | Not for text, borders or small fills; pick the surface of the layer you are on. |
 | `surface-float` | → `surface-popover` | → `surface-popover` | → `surface-modal` | → `surface-modal` | → `surface-modal` | → `surface-modal` | Opaque surface for controls floating above content. Web aliases surface-popover. | Not for text, borders or small fills; pick the surface of the layer you are on. |
 
-## 文字与图标 `fg` / `fg-*`（18）
+## 文字与图标 `fg` / `fg-*`（20）
 
 | token | web 深 | web 浅 | iOS 深 | iOS 浅 | Android 深 | Android 浅 | 用途 | 何时不用 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -38,6 +38,8 @@
 | `fg-on-accent` | `#0B0B0D` | `#FFFFFF` | `#0B0B0D` | `#FFFFFF` | `#232A8E` | `#FFFFFF` | Text and icons on an accent fill. | Not on any fill other than accent. |
 | `fg-on-accent-dim` | → `accent` | → `accent` | → `accent` | → `accent` | `#DFE0FF` | `#00105C` | Icons and text on an accent-dim fill: the selected Android navigation icon (M3 on-secondary-container). Web and iOS follow the accent. | Not on any fill other than accent-dim. |
 | `fg-on-danger` | `#0B0B0D` | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` | `#690005` | `#FFFFFF` | Text on a danger fill. | Not on any fill other than danger. |
+| `fg-diff-added` | → `status-done` | → `status-done` | → `status-done` | → `status-done` | → `status-done` | → `status-done` | Added lines and the +N count in the read-only changes view (decision 0038). Follows the done green, but means 新增行, not 已完成. | Not for fills, borders or dividers. |
+| `fg-diff-removed` | → `danger` | → `danger` | → `danger` | → `danger` | → `danger` | → `danger` | Removed lines and the −N count in the read-only changes view. Follows danger, but a removed line is not an error. | Not for fills, borders or dividers. |
 | `fg-terminal` | `#D4D4D9` | `#27272A` | `#D4D4D9` | `#27272A` | `#D4D4D9` | `#27272A` | Terminal default text. | Not for fills, borders or dividers. |
 | `fg-terminal-dim` | `#8A8A93` | `#6B6B75` | `#8A8A93` | `#6B6B75` | `#8A8A93` | `#6B6B75` | Terminal dim text (prompts, faint output). | Not for fills, borders or dividers. |
 | `fg-on-tile-1` | `#86D9AD` | `#166534` | `#7EE29A` | `#1B6B2F` | `#9EE6B3` | `#0F4A22` | Space initial letter on tile-1. | Not on any fill other than tile-1. |
@@ -65,7 +67,7 @@
 | `line-overlay` | `color-mix(in oklch, transparent, var(--fg) 9%)` | → `line` | `color-mix(in oklch, transparent, var(--fg) 9%)` | `color-mix(in oklch, transparent, var(--fg) 9%)` | `color-mix(in oklch, transparent, var(--fg) 9%)` | `color-mix(in oklch, transparent, var(--fg) 9%)` | Outer hairline of a floating surface, translucent over any backdrop. | Not for text or area fills. |
 | `line-overlay-divider` | `color-mix(in oklch, var(--surface-popover), var(--fg) 18%)` | → `line` | `color-mix(in oklch, transparent, var(--fg) 14%)` | `color-mix(in oklch, transparent, var(--fg) 14%)` | `color-mix(in oklch, transparent, var(--fg) 14%)` | `color-mix(in oklch, transparent, var(--fg) 14%)` | Dividers inside an overlay. | Not for text or area fills. |
 
-## 填充 `fill-*`（20）
+## 填充 `fill-*`（22）
 
 | token | web 深 | web 浅 | iOS 深 | iOS 浅 | Android 深 | Android 浅 | 用途 | 何时不用 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -74,6 +76,8 @@
 | `fill-primary` | `#EDEDEF` | `#18181B` | → `accent` | → `accent` | → `accent` | → `accent` | Primary button fill. Web is the neutral high-contrast --btn; iOS and Android use the accent. | Not for text or borders. |
 | `fill-primary-dim` | `color-mix(in oklch, transparent, var(--fill-primary) 14%)` | `color-mix(in oklch, transparent, var(--fill-primary) 12%)` | → `accent-dim` | → `accent-dim` | → `accent-dim` | → `accent-dim` | Primary at low alpha for tinted fills. | Not for text or borders. |
 | `fill-pane-focus` | `rgba(139,147,255,0.07)` | `rgba(79,87,217,0.05)` | — | — | — | — | Tinted header bar of the focused workspace pane. | Not for text or borders. |
+| `fill-diff-added` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | `color-mix(in oklch, transparent, var(--status-done) 14%)` | Tint behind an added line in a unified diff. | Not for text or borders. |
+| `fill-diff-removed` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | `color-mix(in oklch, transparent, var(--danger) 14%)` | Tint behind a removed line in a unified diff. | Not for text or borders. |
 | `fill-badge` | — | — | `#FF453A` | `#D70015` | — | — | iOS unread / count badge fill (system red). | Not for text or borders. |
 | `fill-scrim` | `rgba(0,0,0,0.5)` | `rgba(24,24,27,0.28)` | `rgba(0,0,0,0.5)` | `rgba(0,0,0,0.25)` | `rgba(0,0,0,0.32)` | `rgba(0,0,0,0.32)` | Modal and sheet scrim. | Not for text or borders. |
 | `fill-key` | — | — | `rgba(255,255,255,0.1)` | `rgba(0,0,0,0.06)` | `rgba(255,255,255,0.1)` | `rgba(0,0,0,0.06)` | Quick-reply and accessory keycap fill. | Not for text or borders. |
