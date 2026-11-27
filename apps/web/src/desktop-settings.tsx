@@ -256,6 +256,55 @@ const WEB_PAGES: { page: DesktopSettingsPage; label: string }[] = [
 ];
 
 /**
+ * 设置导航（DeskSettingsNav 画板）：返回链接加各设置页；`page` 选中当前页，`platform=web` 没有「通用」，
+ * 返回链接写「全部终端」。规格见同目录 `desktop-settings.spec.md`。
+ */
+export function DeskSettingsNav({
+  page,
+  platform,
+}: {
+  page: DesktopSettingsPage;
+  platform: "desktop" | "web";
+}) {
+  const pages = platform === "desktop" ? DESKTOP_PAGES : WEB_PAGES;
+  const href = (path: string) => (platform === "desktop" ? path : environmentHref(path));
+  return (
+    <aside
+      data-layout="settings"
+      data-platform={platform}
+      className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-line-hair bg-surface-sidebar px-2 pt-13 pb-2"
+    >
+      <a
+        href={href("/")}
+        className="mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-fill-hover"
+      >
+        <span className="flex items-center gap-2 text-fg-muted">
+          <BackIcon />
+          {platform === "desktop" ? "返回工作台" : "全部终端"}
+        </span>
+      </a>
+      <nav aria-label="设置" className="flex flex-col gap-px">
+        {pages.map((item) => (
+          <a
+            key={item.page}
+            href={href(`/?view=${item.page}`)}
+            {...(item.page === page && { "aria-current": "page" as const })}
+            className={cn(
+              "flex h-7.5 items-center rounded-control px-2.5",
+              item.page === page ? "bg-fill-selected" : "hover:bg-fill-hover",
+            )}
+          >
+            <span className={cn(item.page === page ? "font-medium text-fg" : "text-fg-muted")}>
+              {item.label}
+            </span>
+          </a>
+        ))}
+      </nav>
+    </aside>
+  );
+}
+
+/**
  * 设置整页：左侧设置导航，右侧当前页。桌面有「通用」「外观」「账号」「我的电脑」与设备；
  * Web 经底栏齿轮进入同一个壳，只有「外观」和「账号与设备」（core 选择只属于桌面）。
  */
@@ -269,44 +318,11 @@ export function SettingsShell({
   /** Web 设置页所属的账号服务（用于账号与设备一节和返回链接）。 */
   service?: URL;
 }) {
-  const pages = platform === "desktop" ? DESKTOP_PAGES : WEB_PAGES;
-  const href = (path: string) => (platform === "desktop" ? path : environmentHref(path));
   return (
     <div className="flex min-h-dvh flex-wrap text-body">
       {/* 窗口没有系统标题栏时，顶部 44px 留作拖动区（样式只在 macOS 桌面生效）。 */}
       <div className="window-drag" aria-hidden="true" />
-      <aside
-        data-layout="settings"
-        data-platform={platform}
-        className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-line-hair bg-surface-sidebar px-2 pt-13 pb-2"
-      >
-        <a
-          href={href("/")}
-          className="mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-fill-hover"
-        >
-          <span className="flex items-center gap-2 text-fg-muted">
-            <BackIcon />
-            {platform === "desktop" ? "返回工作台" : "全部终端"}
-          </span>
-        </a>
-        <nav aria-label="设置" className="flex flex-col gap-px">
-          {pages.map((item) => (
-            <a
-              key={item.page}
-              href={href(`/?view=${item.page}`)}
-              {...(item.page === page && { "aria-current": "page" as const })}
-              className={cn(
-                "flex h-7.5 items-center rounded-control px-2.5",
-                item.page === page ? "bg-fill-selected" : "hover:bg-fill-hover",
-              )}
-            >
-              <span className={cn(item.page === page ? "font-medium text-fg" : "text-fg-muted")}>
-                {item.label}
-              </span>
-            </a>
-          ))}
-        </nav>
-      </aside>
+      <DeskSettingsNav page={page} platform={platform} />
       <main
         data-layout="settings"
         data-platform={platform}

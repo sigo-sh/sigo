@@ -41,6 +41,20 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 
 审计只核对源文件是否有实现和公开导出，不证明行为一致，也不替代视觉 / 真机验收；平台缺口仍以 [inventory.md](./inventory.md) 的验证记录为准。
 
+## 组件规格
+
+每个组件旁边一份 `<component>.spec.md`：结构、变体、状态、Props 对应、token、可访问语义、禁止事项，画板共享组件与代码组件的对应关系也写在里面。模板和 `design:check` 的检查项见 [component-spec-template.md](./component-spec-template.md)。画板共享组件还没有代码组件时，规格先放 [components/](./components/)。
+
+| 画板共享组件                                         | 代码组件                                                 | 规格                                                                    |
+| ---------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [PaneCard](../design/PaneCard.dc.html)               | `PaneFrame`（`apps/web/src/ui/pane-frame.tsx`）          | [pane-frame.spec.md](../../apps/web/src/ui/pane-frame.spec.md)          |
+| [DeskShell](../design/DeskShell.dc.html)             | `Workspace`（`apps/web/src/workspace-layout.tsx`）       | [workspace-layout.spec.md](../../apps/web/src/workspace-layout.spec.md) |
+| [DeskSettingsNav](../design/DeskSettingsNav.dc.html) | `DeskSettingsNav`（`apps/web/src/desktop-settings.tsx`） | [desktop-settings.spec.md](../../apps/web/src/desktop-settings.spec.md) |
+| [RequestCard](../design/RequestCard.dc.html)         | 未实现                                                   | [RequestCard.spec.md](./components/RequestCard.spec.md)                 |
+| [ChatThread](../design/ChatThread.dc.html)           | 未实现                                                   | [ChatThread.spec.md](./components/ChatThread.spec.md)                   |
+
+名字或 props 对不齐的地方记在 [manifest](../design/manifest.json) 的偏差里。
+
 ## 改 token
 
 1. 改 `packages/design-tokens/src`。
@@ -54,7 +68,8 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 3. 从 `./index.js` 具名导出；只导入类型时写 `import type`。
 4. 保留可访问语义：按钮用 `Button`、表单控件显式 `label` / `aria-*`、错误提示用 `Alert`。
 5. 现有界面适用的原生控件直接替换，不留第二份手写样式。
-6. 跑 `pnpm lint && pnpm types:check`，涉及交互时补 Playwright 验收。
+6. 在组件旁边按[模板](./component-spec-template.md)写 `<component>.spec.md`。
+7. 跑 `pnpm lint && pnpm types:check && pnpm design:check`，涉及交互时补 Playwright 验收。
 
 ## 新增 mobile 组件
 
@@ -62,7 +77,8 @@ BERTH_SOURCE=/path/to/berth pnpm audit:design
 2. 组件放 `apps/mobile/src/ui/<foundation|primitives|patterns>/<component>/`，并用 NativeWind className 消费 token；颜色、字号、圆角不写死。
 3. 从 `apps/mobile/src/ui/index.ts` 具名导出；壳内只从 `./ui` 导入，不深 import 子目录。
 4. 主题变量由 `ThemeProvider` 注入；imperative 侧用 `useThemeColors()`。不要把 hex 抄进 Tailwind 配置。
-5. 跑 `pnpm lint && pnpm types:check && pnpm vitest run apps/mobile/src/ui`；改动原生依赖后按 `mobile` skill 做 iOS / Android 构建验证。
+5. 在组件目录里按[模板](./component-spec-template.md)写 `<component>.spec.md`。
+6. 跑 `pnpm lint && pnpm types:check && pnpm vitest run apps/mobile/src/ui`；改动原生依赖后按 `mobile` skill 做 iOS / Android 构建验证。
 
 ## 视觉值回退门
 

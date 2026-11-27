@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { readBoards, type Board } from "./boards.ts";
+import { componentSpecs } from "./component-specs.ts";
+import { hasExport } from "./exports.ts";
 import {
   GENERATED_SECTIONS,
   README_PATH,
@@ -107,14 +109,6 @@ const boardCoverage: DesignCheck = {
   },
 };
 
-const EXPORT_PATTERNS = (name: string) => [
-  new RegExp(
-    String.raw`^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+${name}\b`,
-    "m",
-  ),
-  new RegExp(String.raw`^export\s*\{[^}]*\b${name}\b[^}]*\}`, "m"),
-];
-
 function sourceFiles(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir).flatMap((name) => {
@@ -145,7 +139,7 @@ const targetsExist: DesignCheck = {
           problems.push(`${at}：组件文件 ${path} 不存在`);
         } else {
           const source = readFileSync(file, "utf8");
-          if (!EXPORT_PATTERNS(name).some((pattern) => pattern.test(source))) {
+          if (!hasExport(source, name)) {
             problems.push(`${at}：${path} 没有导出 ${name}`);
           }
         }
@@ -214,6 +208,7 @@ export const DESIGN_CHECKS: DesignCheck[] = [
   boardCoverage,
   targetsExist,
   readmeInSync,
+  componentSpecs,
 ];
 
 export function checkDesign(root: string, checks: DesignCheck[] = DESIGN_CHECKS): DesignProblem[] {

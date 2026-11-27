@@ -13,6 +13,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 - [基础规范](./Foundations.dc.html)：颜色、字阶、圆角、层级、间距，对应 `packages/design-tokens`。
 - [画板索引](#画板索引)：每张画板的每组状态在各平台落到哪个组件、实现到哪一步。
 - [共享组件与画板约定](#共享组件与画板约定)：token 样式表、共享组件和各批画板的结构约定。
+- 组件规格：共享组件和组件库组件旁边的 `<component>.spec.md`（结构、变体、状态、Props 对应、token、可访问语义、禁止），模板与检查项见 [组件规格模板](../design-system/component-spec-template.md)。
 - [实现与画板的偏差](#实现与画板的偏差)：每条带票号。
 
 画板索引和偏差两节由 [`manifest.json`](./manifest.json) 生成：改映射、实现状态或偏差时只改 manifest，再运行 `pnpm design:generate`；`pnpm design:check`（进 `pnpm check`）校验每张画板每组状态都有记录、落点组件导出真实存在、偏差带 SIGO 票号、生成内容与 manifest 一致。manifest 的 schema 与检查项在 [`tooling/design`](../../tooling/design/src/manifest.ts)。
@@ -37,22 +38,22 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ### 共享组件
 
-| 画板                                                         | 状态                                                                                                | 平台    | 落点                                                     | 实现   |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------- | ------ |
-| [组件 · ChatThread 桌面对话](./ChatThread.dc.html)           | requestMode=keys / options                                                                          | Desktop | —                                                        | 未开始 |
-|                                                              | requestMode=keys / options                                                                          | Web     | —                                                        | 未开始 |
-| [组件 · DeskShell 桌面外壳](./DeskShell.dc.html)             | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop         | Desktop | [Workspace](../../apps/web/src/workspace-layout.tsx)     | 部分   |
-|                                                              | claudeView=chat，platform=desktop                                                                   | Desktop | —                                                        | 未开始 |
-|                                                              | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web             | Web     | [Workspace](../../apps/web/src/workspace-layout.tsx)     | 部分   |
-|                                                              | claudeView=chat，platform=web                                                                       | Web     | —                                                        | 未开始 |
-| [组件 · PaneCard 窗格卡片](./PaneCard.dc.html)               | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Desktop | [PaneFrame](../../apps/web/src/ui/pane-frame.tsx)        | 部分   |
-|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Desktop | —                                                        | 未开始 |
-|                                                              | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Web     | [PaneFrame](../../apps/web/src/ui/pane-frame.tsx)        | 部分   |
-|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Web     | —                                                        | 未开始 |
-| [组件 · RequestCard 请求卡片](./RequestCard.dc.html)         | platform=desk，requestMode=keys / options                                                           | Desktop | —                                                        | 未开始 |
-|                                                              | platform=ios，requestMode=keys / options                                                            | iOS     | —                                                        | 未开始 |
-| [组件 · DeskSettingsNav 设置导航](./DeskSettingsNav.dc.html) | section=general / appearance / devices，platform=desktop                                            | Desktop | [SettingsShell](../../apps/web/src/desktop-settings.tsx) | 已实现 |
-|                                                              | section=appearance / devices，platform=web                                                          | Web     | [SettingsShell](../../apps/web/src/desktop-settings.tsx) | 已实现 |
+| 画板                                                         | 状态                                                                                                | 平台    | 落点                                                       | 实现            |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------- | --------------- |
+| [组件 · ChatThread 桌面对话](./ChatThread.dc.html)           | requestMode=keys / options                                                                          | Desktop | —                                                          | 未开始 · 偏差 1 |
+|                                                              | requestMode=keys / options                                                                          | Web     | —                                                          | 未开始 · 偏差 1 |
+| [组件 · DeskShell 桌面外壳](./DeskShell.dc.html)             | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop         | Desktop | [Workspace](../../apps/web/src/workspace-layout.tsx)       | 部分 · 偏差 1   |
+|                                                              | claudeView=chat，platform=desktop                                                                   | Desktop | —                                                          | 未开始 · 偏差 1 |
+|                                                              | focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web             | Web     | [Workspace](../../apps/web/src/workspace-layout.tsx)       | 部分 · 偏差 1   |
+|                                                              | claudeView=chat，platform=web                                                                       | Web     | —                                                          | 未开始 · 偏差 1 |
+| [组件 · PaneCard 窗格卡片](./PaneCard.dc.html)               | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Desktop | [PaneFrame](../../apps/web/src/ui/pane-frame.tsx)          | 部分 · 偏差 3   |
+|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Desktop | —                                                          | 未开始 · 偏差 1 |
+|                                                              | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | Web     | [PaneFrame](../../apps/web/src/ui/pane-frame.tsx)          | 部分 · 偏差 3   |
+|                                                              | view=chat，chatAvailable=true，requestMode=keys / options                                           | Web     | —                                                          | 未开始 · 偏差 1 |
+| [组件 · RequestCard 请求卡片](./RequestCard.dc.html)         | platform=desk，requestMode=keys / options                                                           | Desktop | —                                                          | 未开始 · 偏差 1 |
+|                                                              | platform=ios，requestMode=keys / options                                                            | iOS     | —                                                          | 未开始 · 偏差 1 |
+| [组件 · DeskSettingsNav 设置导航](./DeskSettingsNav.dc.html) | page=general / appearance / account，platform=desktop                                               | Desktop | [DeskSettingsNav](../../apps/web/src/desktop-settings.tsx) | 已实现 · 偏差 2 |
+|                                                              | page=appearance / account，platform=web                                                             | Web     | [DeskSettingsNav](../../apps/web/src/desktop-settings.tsx) | 已实现 · 偏差 2 |
 
 ### Desktop / Web
 
@@ -132,7 +133,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 - [PaneCard](./PaneCard.dc.html)（窗格卡片）：表面、阴影、琥珀描边、头部、`终端 | 对话` 切换；终端内容用 `[文字, 色调]` 片段描述
 - [ChatThread](./ChatThread.dc.html)（桌面对话视图主体）：消息、工具调用行、请求卡片、输入框
 - [RequestCard](./RequestCard.dc.html)（请求卡片）：`platform=desk` 或 `ios`；按键模式和选项模式
-- [DeskSettingsNav](./DeskSettingsNav.dc.html)（设置页左侧导航）：`section`（general / appearance / devices）选中当前页，`platform=web` 隐藏「通用」和窗口按钮
+- [DeskSettingsNav](./DeskSettingsNav.dc.html)（设置页左侧导航）：`page`（general / appearance / account，与代码 `DeskSettingsNav` 同名同取值）选中当前页，`platform=web` 隐藏「通用」和窗口按钮
 
 PaneCard 的异常态属性，默认都关：`note`（标题栏右侧次要色，如「iPhone 刚输入过」）、`ptySize`（PTY 列×行）、`notice`（被别的设备输入后的提示条，`{ title, missed, body }`，`missed` 是没送达的按键）、`fitCols`（按对方列数排版，两侧留边）、`exit`（进程已退出条，带「重新运行」「关闭窗格」）、`offline`（电脑失联条带「重试」，主体调暗去色、不接受指针）；`status` 新增 `exited`（红叉）。DeskShell 新增 `panes`（窗格数据，字段同 PaneCard，另有 `id`、`span`；不传就是工作台的三张卡片）、`platform`（`web` 不画窗口按钮）、`viewer`（标签栏右侧「正在查看」胶囊，空串隐藏）、`offlineMachine` 和 `offlineFor`（侧栏里失联的电脑和失联时长，底栏计数跟着变）。
 
@@ -157,6 +158,31 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 <!-- 生成产物，勿手改：改 docs/design/manifest.json 后运行 pnpm design:generate -->
 
 偏差只记在 manifest 一处，每条带票号；同一条偏差适用于多个平台或状态时合并成一行。
+
+### 组件 · ChatThread 桌面对话（ChatThread）
+
+- 没有 ChatThread 代码组件，画板 props 无代码对应；规格见 docs/design-system/components/ChatThread.spec.md。理由：对话视图还没开工（SIGO-137 · Desktop requestMode=keys / options、Web requestMode=keys / options）
+
+### 组件 · DeskShell 桌面外壳（DeskShell）
+
+- 代码没有名为 DeskShell 的组件：外壳网格写在 main.tsx 的 App 里，侧栏和工作区分属 WorkbenchSidebar、Workspace；画板 props（focus、panes、viewer、offlineMachine、dimMain、workNotice 等）在代码里由数据、context 和运行环境给出，对应关系见 apps/web/src/workspace-layout.spec.md。理由：外壳随线 F/G 逐块落地，没有抽成单个组件（SIGO-137 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
+- 没有对话视图（claudeView=chat、requestMode 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-137 · Desktop claudeView=chat，platform=desktop、Web claudeView=chat，platform=web）
+
+### 组件 · PaneCard 窗格卡片（PaneCard）
+
+- 代码组件名是 PaneFrame，props 是节点插槽（title、actions、notice、footer），不是画板的数据 props（status、meta、note、ptySize、exit、offline 等），对应关系见 apps/web/src/ui/pane-frame.spec.md。理由：PaneFrame 早于卡片方案；按卡片方案重做时改名 PaneCard 并对齐 props（SIGO-137 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
+- 代码仍是平铺窗格：无圆角，焦点用 line-pane-focus 内描边加 fill-pane-focus 标题栏底，非焦点内容 opacity .6，等你处理没有 status-attention-ring 描边。理由：卡片方案（决策 0021–0024）的 token 已落地，组件还没改（SIGO-137 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
+- 提示条用 accent-dim 底、退出条用 danger/10 底、失联条用 status-attention-dim 底；画板三者都是 fill-segment。理由：同上，随卡片方案一起改（SIGO-137 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
+- 没有终端 | 对话分段切换和对话视图（view、chatAvailable、requestMode、onView 无代码对应）。理由：对话视图（ChatThread、RequestCard）还没有代码组件（SIGO-137 · Desktop view=chat，chatAvailable=true，requestMode=keys / options、Web view=chat，chatAvailable=true，requestMode=keys / options）
+
+### 组件 · RequestCard 请求卡片（RequestCard）
+
+- 没有 RequestCard 代码组件（web 与 mobile 都没有），画板 props 无代码对应；规格见 docs/design-system/components/RequestCard.spec.md。理由：对话视图还没开工（SIGO-137 · Desktop platform=desk，requestMode=keys / options、iOS platform=ios，requestMode=keys / options）
+
+### 组件 · DeskSettingsNav 设置导航（DeskSettingsNav）
+
+- 画板导航有「快捷键」「通知」两项占位，代码没有这两页。理由：两页还没有设计和实现，占位只在画板里（SIGO-137 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
+- 代码导航底色是 surface-sidebar、行高 30；画板是 surface-ground、返回链接高 26。理由：导航沿用卡片方案前的侧栏样式，surface-sidebar 已在基础规范标废弃，随设置页卡片化一起改（SIGO-137 · Desktop page=general / appearance / account，platform=desktop、Web page=appearance / account，platform=web）
 
 ### Desktop · 首次启动（DeskCoreMissing）
 

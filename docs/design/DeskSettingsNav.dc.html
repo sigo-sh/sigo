@@ -34,15 +34,15 @@ body{margin:0}
   </sc-for>
 </nav>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"section":{"editor":"enum","options":["general","appearance","devices"],"default":"appearance"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"$preview":{"width":240,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"page":{"editor":"enum","options":["general","appearance","account"],"default":"appearance"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"$preview":{"width":240,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
-    const section = this.props.section ?? 'appearance';
+    const page = this.props.page ?? 'appearance';
     const desktop = (this.props.platform ?? 'desktop') === 'desktop';
     // 桌面有「通用」（core 选择只属于桌面）；Web 复用同一个设置壳，不显示「通用」（README · DeskAppearance / SIGO-94）
     const item = (id, name, href) => {
-      const on = id === section;
+      const on = id === page;
       return {
         name, href: href || '#', current: on ? 'page' : 'false',
         style: 'height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; text-decoration: none; color: ' + (on ? 'var(--fg); background: var(--fill-selected); font-weight: 500;' : 'var(--fg-muted);')
@@ -52,7 +52,7 @@ class Component extends DCLogic {
       item('general', '通用'),
       item('appearance', '外观', 'DeskAppearance.dc.html'),
       item('shortcuts', '快捷键'),
-      item('devices', '账号与设备', 'DeskDevices.dc.html'),
+      item('account', '账号与设备', 'DeskDevices.dc.html'),
       item('notifications', '通知')
     ].filter((n) => desktop || n.name !== '通用');
     return { themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', isDesktop: desktop, nav };
