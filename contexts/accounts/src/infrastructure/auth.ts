@@ -49,9 +49,9 @@ export interface AccountServiceConfig {
   apple?: AppleConfig;
 }
 
-/** 设备码确认页在 Web 上：`${Web}/?service=<服务 origin>`，better-auth 再追加 `&user_code=`。 */
+/** 设备码确认页在 Web 上：`${Web}/device?service=<服务 origin>`，better-auth 再追加 `&user_code=`。 */
 function deviceVerificationUri(config: AccountServiceConfig) {
-  const url = new URL("/", config.webOrigin);
+  const url = new URL("/device", config.webOrigin);
   url.searchParams.set("service", config.serviceOrigin);
   return url.href;
 }

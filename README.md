@@ -151,7 +151,7 @@ launchctl bootout gui/$(id -u)/sh.sigo.companion                                
 SIGO_SERVICE_ORIGIN=https://<Worker> sigo login
 ```
 
-终端显示短码和确认地址（`https://<Web 站点>/?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `SIGO_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文「启动 Companion」运行 `sigo start`（要常驻见「常驻运行」），它会自动连到登录时的服务（也可用 `SIGO_RELAY_ORIGIN` 显式指定）。
+终端显示短码和确认地址（`https://<Web 站点>/device?service=…&user_code=…`），在手机或浏览器上登录同一账号、核对短码后点「确认登录」。Companion 用环境身份密钥登记 EnvironmentLink，随后退出这次的账号会话，环境本机只记下挂在哪个服务的哪个账号上。每个账号默认最多挂 3 台电脑（Worker 变量 `SIGO_ENVIRONMENT_QUOTA` 可改），手机和浏览器不占名额；满额时 CLI 和确认页都会提示。之后按上文「启动 Companion」运行 `sigo start`（要常驻见「常驻运行」），它会自动连到登录时的服务（也可用 `SIGO_RELAY_ORIGIN` 显式指定）。
 
 ### 从浏览器打开
 

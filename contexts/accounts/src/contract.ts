@@ -129,7 +129,7 @@ export type AddDeviceLogin = z.infer<typeof addDeviceLoginSchema>;
 /** `sigo login` 申请设备码时使用的 client_id；服务只接受它。 */
 export const DEVICE_CLIENT_ID = "sigo-cli";
 export const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
-/** Web 确认页的查询参数：服务签出的 verification_uri_complete 是 `${Web}/?service=…&user_code=…`。 */
+/** Web 确认页的查询参数：服务签出的 verification_uri_complete 是 `${Web}/device?service=…&user_code=…`。 */
 export const DEVICE_USER_CODE_PARAM = "user_code";
 
 /** `POST /api/auth/device/code` 的响应（RFC 8628 §3.2）。 */

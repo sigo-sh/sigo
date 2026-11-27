@@ -44,8 +44,8 @@ async function startFakeService(tokenReplies: TokenReply[]) {
           return send(response, 200, {
             device_code: "device-code",
             user_code: "ABCD2345",
-            verification_uri: `${origin}/`,
-            verification_uri_complete: `${origin}/?user_code=ABCD2345`,
+            verification_uri: `${origin}/device`,
+            verification_uri_complete: `${origin}/device?user_code=ABCD2345`,
             expires_in: 600,
             interval: 1,
           });
