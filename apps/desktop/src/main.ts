@@ -48,6 +48,7 @@ import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
 import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
+import { isApiPath, readComputerPath } from "./workbench-paths.ts";
 
 const scheme = "sigo-local";
 const host = "workbench";
@@ -99,30 +100,6 @@ function isWorkbench(url: string) {
     !parsed.username &&
     !parsed.password
   );
-}
-
-/**
- * 账号下某台电脑的环境接口：`/api/computers/<环境 id>/…` 对应那台电脑的 `/api/…`（SIGO-112、ADR-0011）。
- * 环境 id 不合法时返回 undefined，由调用方按未知接口拒绝。
- */
-function readComputerPath(pathname: string) {
-  const match = /^\/api\/computers\/([^/]+)\/(.+)$/.exec(pathname);
-  return match?.[1] && match[2] && isRelayId(match[1])
-    ? { environmentId: match[1], path: `/api/${match[2]}` }
-    : undefined;
-}
-
-/**
- * 路径是否落在保留的 `/api/` 前缀下：按解码后的首段判断，`/%61pi/…` 这类编码写法也算，
- * 不会被当成页面路径拿到 SPA 壳。首段解码失败的路径不是接口，交给静态托管拒绝。
- */
-function isApiPath(pathname: string) {
-  const first = pathname.split("/")[1] ?? "";
-  try {
-    return decodeURIComponent(first).toLowerCase() === "api";
-  } catch {
-    return false;
-  }
 }
 
 /** 协议拒绝的响应：空体，带与页面相同的安全头。 */

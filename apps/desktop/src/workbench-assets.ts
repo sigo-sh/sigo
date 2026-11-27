@@ -37,11 +37,16 @@ function empty(status: number) {
 /**
  * 把 URL 路径拆成产物目录内的相对段。百分号解码后仍含分隔符、NUL 或 `.`/`..` 段的一律拒绝：
  * WHATWG URL 已规范掉字面和 `%2e` 形式的点段，剩下的只可能是编码过的分隔符这类穿越尝试。
+ * 空段只允许出现在开头和结尾（`/`、`/a/`）；`//api/x`、`/a//b` 这类中间的空段不是产物里的路径，一律拒绝。
  */
 function readSegments(pathname: string): string[] | undefined {
   const segments: string[] = [];
-  for (const raw of pathname.split("/")) {
-    if (!raw) continue;
+  const raws = pathname.split("/");
+  for (const [index, raw] of raws.entries()) {
+    if (!raw) {
+      if (index === 0 || index === raws.length - 1) continue;
+      return undefined;
+    }
     let segment: string;
     try {
       segment = decodeURIComponent(raw);

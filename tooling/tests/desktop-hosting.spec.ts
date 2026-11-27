@@ -129,7 +129,7 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   await expect(page.locator('[data-slot="sidebar-spaces"]')).toBeVisible();
   expect(failures).toEqual([]);
 
-  // `/api/` 是保留前缀：未知路径（含非法的电脑段、错误的方法、编码或大写的首段、另一台电脑的未知接口）
+  // `/api/` 是保留前缀：未知路径（含非法的电脑段、错误的方法、编码或大写的首段、多余的前导斜杠、另一台电脑的未知接口）
   // 返回 4xx，响应体不是 HTML 壳，安全头照带。
   for (const [path, method] of [
     ["/api/not-a-route", "POST"],
@@ -142,6 +142,10 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
     ["/%61pi/not-a-route", "POST"],
     ["/%61pi/terminals", "POST"],
     ["/API/not-a-route", "GET"],
+    // 首段前多一个斜杠（`//api/…`）仍是接口路径，不拿 SPA 壳；写成绝对地址，免得被当成协议相对地址换了主机。
+    [`${workbench}/api/terminals`, "GET"],
+    [`${workbench}/api/terminals`, "POST"],
+    [`${workbench}/api/not-a-route`, "GET"],
   ] as const) {
     const reply = await probe(page, path, method);
     expect(reply.status, `${method} ${path}`).toBeGreaterThanOrEqual(400);
