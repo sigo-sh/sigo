@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +18,22 @@ const outside = readFileSync(
   fileURLToPath(new URL("../../apps/web/package.json", import.meta.url)),
   "utf8",
 );
+
+/** 这个进程自己在监听的 TCP 端口（lsof 一行一个 `n<地址>`）；没有时为空数组。 */
+function listeningTcp(pid: number) {
+  const result = spawnSync(
+    "lsof",
+    ["-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN", "-nP", "-Fn"],
+    {
+      encoding: "utf8",
+    },
+  );
+  if (result.error) throw result.error;
+  // lsof 什么都没找到时退出码是 1、没有输出；其余非零退出是真的出错。
+  if (result.status !== 0 && (result.status !== 1 || result.stdout.trim()))
+    throw new Error(`lsof 失败：${result.stderr}`);
+  return result.stdout.split("\n").filter((line) => line.startsWith("n"));
+}
 
 let root: string | undefined;
 let app: ElectronApplication | undefined;
@@ -86,6 +103,26 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   expect(await home?.headerValue("content-security-policy")).toBe(csp);
   expect(await home?.headerValue("x-content-type-options")).toBe("nosniff");
   await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
+
+  // 主进程不监听任何本机 TCP 端口：工作台 API 在协议 handler 里直接返回，没有 127.0.0.1 私有监听（ADR-0011）。
+  // 托管的 Companion 跑在单独的 utility process 里，不在主进程的 pid 下。
+  // Playwright 启动 Electron 时带 `--inspect=0 --remote-debugging-port=0`：这两个调试端口属于测试夹具，从结果里排除；
+  // 端口号从 Node inspector 的地址和 Chromium 写的 DevToolsActivePort 读出，其余监听一律算失败。
+  const main = await app.evaluate(({ app: electronApp }) => {
+    const inspector = process.getBuiltinModule("node:inspector").url() ?? "";
+    const devtools = process
+      .getBuiltinModule("node:fs")
+      .readFileSync(`${electronApp.getPath("userData")}/DevToolsActivePort`, "utf8");
+    return {
+      pid: process.pid,
+      harness: [new URL(inspector).port, devtools.split("\n")[0] ?? ""],
+    };
+  });
+  expect(main.harness.every((port) => /^\d+$/.test(port))).toBe(true);
+  const listening = listeningTcp(main.pid).filter(
+    (line) => !main.harness.some((port) => line.endsWith(`:${port}`)),
+  );
+  expect(listening).toEqual([]);
 
   // 静态资源由协议 handler 直接读文件：JS 类型正确，不再带私有监听（sirv）加的 ETag。
   const script = await page.evaluate(
