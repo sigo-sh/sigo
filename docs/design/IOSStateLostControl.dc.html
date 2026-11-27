@@ -30,7 +30,7 @@ a{color:var(--tint)}a:hover{opacity:.8}
       <span style="width: 92px; flex: none"></span>
     </div>
     <div style="display: flex; justify-content: center; padding: 4px 0 10px">
-      <span style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; background: var(--key); font-size: 12px; font-weight: 500; color: var(--fg2)">只读 · 电脑尺寸 148×52</span>
+      <span style="height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; background: var(--key); font-size: 12px; font-weight: 500; color: var(--fg2)">按电脑尺寸 148×52</span>
     </div>
   </div>
 
@@ -39,8 +39,8 @@ a{color:var(--tint)}a:hover{opacity:.8}
       <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="3" width="11" height="7.5" rx="1.2"></rect><path d="M1 13h14"></path></svg>
     </span>
     <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
-      <span style="font-size: 15px; font-weight: 600">MacBook Pro 接管了这个终端</span>
-      <span style="font-size: 13px; line-height: 18px; color: var(--fg2)">刚才 · 你的输入不会再送达。没发出去的内容留在输入框里。</span>
+      <span style="font-size: 15px; font-weight: 600">MacBook Pro 刚在这个终端输入</span>
+      <span style="font-size: 13px; line-height: 18px; color: var(--fg2)">画面现在按电脑尺寸排版。没发出去的内容留在输入框里，发送即切回这台 iPhone。</span>
     </span>
   </div>
 
@@ -59,10 +59,7 @@ a{color:var(--tint)}a:hover{opacity:.8}
     <div style="min-height: 50px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 16px; border-radius: 25px; border: 0.5px solid var(--glass-edge); background: var(--glass); box-shadow: inset 0 1px 0 var(--glass-hi); box-sizing: border-box">
       <label for="reply" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">未发送的回复</label>
       <input id="reply" type="text" value="晚上我在 Pixel 上补测，截图贴到票里" style="flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 17px; outline: none">
-    </div>
-    <div style="display: flex; gap: 8px">
-      <button type="button" style="flex: 1; height: 50px; border: 0; border-radius: 999px; background: var(--key); color: var(--fg); font: inherit; font-size: 17px; font-weight: 600">继续只读</button>
-      <button type="button" style="flex: 1.3; height: 50px; border: 0; border-radius: 999px; background: var(--tint); color: var(--tint-fg); font: inherit; font-size: 17px; font-weight: 600">接回来并发送</button>
+      <button type="button" aria-label="发送" style="width: 38px; height: 38px; flex: none; border: 0; border-radius: 999px; background: var(--tint); color: var(--tint-fg); display: grid; place-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
     </div>
   </div>
 </div>

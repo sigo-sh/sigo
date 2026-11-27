@@ -109,8 +109,7 @@ class Component extends DCLogic {
       ])},
       { label: '输入', hasFoot: false, foot: '', rows: seps([
         icon('keys', '#5E5CE6', '按键栏', '3 页 · 18 键'),
-        icon('mic', '#FF3B30', '听写', 'Apple 本机'),
-        sw('swap', '#0A84FF', '接管前确认', '关闭时，输入即接管', false)
+        icon('mic', '#FF3B30', '听写', 'Apple 本机')
       ])}
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', groups };

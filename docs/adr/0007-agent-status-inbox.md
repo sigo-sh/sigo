@@ -16,7 +16,7 @@ status: accepted
 - **Inbox 标记归环境**：已读、稍后提醒、静音存在 Companion 的 `notifications.sqlite`。已读按请求身份记，同一终端进入新 `turn` 自动变回未读；静音按终端记，终端结束后删除。所有受信设备看到同一份标记。
 - **快速回复走两个端点**：`inbox/preview` 用 `terminal.read`（只读可见屏）返回末尾若干行；`inbox/reply` 先按请求身份核对仍为 `current`，再以这台设备的身份接管并发送。可发的按键固定为 `1`–`9`、`enter`、`esc`，文本按粘贴加回车发送。核对和发送之间有竞态窗口，core 提供条件发送之前，接受这个窗口并在回执里返回发送后的最新状态。
 - **处理者只记 Sigo 自己看得到的**：`TerminalControl` 记录哪台受信设备在何时经 Sigo 接管和输入（每个终端保留最近一次，随终端结束删除）。桌面工作台接管时经宿主通道告诉同机 Companion。过期页能对上记录时显示「已答复 · 设备名 · 时间」，对不上时只写「已在别处处理」。`hc attach` 等 Sigo 之外的输入无法归属。
-- **控制权被接走**：控制事件 `owner: "other"` 增加接手设备的显示名（同机桌面显示为电脑名）。草稿已经由客户端保留，按设计稿加「继续只读」和「接回来并发送」。
+- **控制权被接走**：控制事件 `owner: "other"` 增加接手设备的显示名（同机桌面显示为电脑名）。接管是隐式的（ADR-0004），客户端只在窗格标题栏提示「<设备名> 刚输入过」，不给「继续只读 / 接回来」按钮；草稿留在输入框，再次发送即取回输入权。
 - **接力**：桌面向同机 Companion 报告最后聚焦的终端，并用 Electron `powerMonitor` 的锁屏和空闲状态标记「已离开」。离开后 2 小时内，Inbox 流带上接力条目。Web 和命令行宿主不报告，因此没有接力。
 - **iOS 锁屏通知**：推送带 `mutableContent` 和 `categoryId`，密封内容扩为 `deliveryId`、标题、问题文本和末尾若干行，加密后整体不超过 4 KB。Notification Service Extension 解密后改写标题和正文，扩展用自写的 config plugin 加入。锁屏显示问题原文和末尾几行，是否显示交给系统的「预览」设置，Sigo 不另设开关。按键和文本动作设 `isAuthenticationRequired`，未解锁不送达。动作送达后照样走 `inbox/reply` 的核对，过期就打开过期页。
 - **Android 锁屏通知**：expo-notifications 在 Android 上会忽略 `isAuthenticationRequired`。我们给它打补丁，在 API 31 及以上调用 `Notification.Action.Builder#setAuthenticationRequired(true)`，让 Android 和 iOS 一样解锁才送达，同时把这个补丁提给 Expo 上游。API 31 以下的设备，按键和文本动作改为 `opensAppToForeground`，进入 App 后在快速回复页确认，这一点记为设计偏差。「已读」「稍后提醒」两个动作在任何版本上都直接执行。
