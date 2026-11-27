@@ -137,6 +137,19 @@ function preferredGrid(viewport: HTMLElement, terminal: Terminal): TerminalGrid 
   };
 }
 
+/**
+ * 打开终端前焦点在别处（⌘J 落在侧栏条目上等）时还回去。Ghostty 的 open 会当场聚焦自己，
+ * 再用 setTimeout 补聚焦一次；当场还一次，等它补完再还一次（期间焦点被用户移走就不动）。
+ */
+function returnFocusAfterOpen(focused: HTMLElement, terminal: HTMLElement) {
+  focused.focus({ preventScroll: true });
+  setTimeout(() => {
+    const active = document.activeElement;
+    if (focused.isConnected && active && terminal.contains(active))
+      focused.focus({ preventScroll: true });
+  }, 0);
+}
+
 export function TerminalObserver({
   reference,
   title,
@@ -432,7 +445,7 @@ export function TerminalObserver({
               selectionInput.blur();
             }
             if (focused instanceof HTMLElement && focused !== document.body)
-              focused.focus({ preventScroll: true });
+              returnFocusAfterOpen(focused, element);
           }
         } else {
           if (!terminal) throw new Error("Missing initial terminal size.");

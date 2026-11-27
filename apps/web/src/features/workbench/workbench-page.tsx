@@ -1,7 +1,7 @@
 import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useMatch, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import {
   Alert,
@@ -21,8 +21,9 @@ import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
 import { NewDeviceNotices } from "../devices/device-views.tsx";
 import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
 import { browserDeviceLabel } from "../environment/device-label.ts";
+import { environmentKey } from "../environment/environment-api.ts";
 import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
-import { useEnvironment } from "../environment/use-environment.ts";
+import { useEnvironmentActions, useEnvironmentQuery } from "../environment/use-environment.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
@@ -73,13 +74,17 @@ function useSelectedSpace(
   return space;
 }
 
-function App({ search }: { search: WorkbenchSearch }) {
-  const { shell, environmentId, local } = useWorkbench();
+/**
+ * 工作台外框：侧栏、键位和侧栏收起状态。换电脑（Inbox、⌘K、⌘J、前进后退）时外框不重新挂载，
+ * 侧栏的段落折叠、Inbox 焦点和各电脑的 Inbox 流都保留；只有主区按电脑换 key（各电脑的连接状态互不串）。
+ * 环境查询按环境身份缓存，外框读到的目录与主区是同一份。
+ */
+function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
+  const { shell, client, local } = useWorkbench();
   const desktop = shell === "desktop";
   const navigate = useNavigate();
   const settings = useSettingsLink("general");
-  const { environment, authorize, logout } = useEnvironment("terminals");
-  const { confirm, revoke, approve, deny } = useDeviceActions();
+  const environment = useEnvironmentQuery("terminals");
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
   // 侧栏收起和设置由统一键位层分发；⌘, 只有桌面接（Web 留给浏览器）。
   useShortcut("toggle-sidebar", toggleSidebar);
@@ -88,15 +93,90 @@ function App({ search }: { search: WorkbenchSearch }) {
   });
   // ⌘⇧T 接回被别处接管的终端（DeskStatePanes「接回来」）；只有桌面接，Web 上留给浏览器。
   useShortcut("reclaim-control", reclaimTakenTerminal);
-  // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载：选中的空间在 search 里，
-  // 单个终端是嵌套的终端路由（`/terminals/$coreId/$terminalId`），由下面的 Outlet 渲染。
-  const terminalMatch = useMatch({ from: TERMINAL_ROUTE, shouldThrow: false });
-  const terminalPage = terminalMatch !== undefined;
-  const current = terminalMatch ? terminalFromParams(terminalMatch.params) : undefined;
+  const current = useCurrentTerminal();
+  // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
+  const data = environment.data;
+  const directory = data?.kind === "directory" ? data.directory : undefined;
   const requestedSpace =
-    !terminalPage && search.space && search.core
+    !current.page && search.space && search.core
       ? { coreId: search.core, spaceId: search.space }
       : undefined;
+  const selectedSpace = useSelectedSpace(requestedSpace, directory);
+  const isTrusted = data?.kind === "directory" || data?.kind === "devices";
+  // 受信设备在工作台各页都能看到「新设备已连接」；桌面直接连本机 core，不经 Access。
+  const newDevices = useNewDevices(isTrusted && !desktop);
+  // 桌面的新设备与批准请求在设置页「账号与设备」处理，账号入口上带待处理数。
+  const deviceNotices = useDeviceNoticeCount();
+  // 底栏入口与角标：桌面路径和 Web 路径各用自己的设置页；设备通知数两边来源不同。
+  const webNoticeCount = newDevices.data
+    ? newDevices.data.approvals.length + newDevices.data.devices.length
+    : 0;
+  const coreLost = local && environment.isError;
+  // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
+  // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
+  const sidebar = (directory || desktop) && (
+    <WorkbenchSidebar
+      directory={directory}
+      current={current.reference}
+      selectedSpace={selectedSpace}
+      chrome={{ noticeCount: desktop ? deviceNotices : webNoticeCount, addPhone: desktop }}
+      onCollapse={toggleSidebar}
+    />
+  );
+  // 侧栏收起后，展开按钮放在标签栏最左侧。
+  const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
+  // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
+  return (
+    <div
+      className={sidebar ? "workbench-shell" : "contents"}
+      data-sidebar={sidebar ? (sidebarCollapsed ? "collapsed" : "expanded") : undefined}
+      data-core={sidebar && coreLost ? "lost" : undefined}
+    >
+      {sidebar}
+      <ComputerMain
+        key={environmentKey(client.target)}
+        environment={environment}
+        sidebar={Boolean(sidebar)}
+        selectedSpace={selectedSpace}
+        newDevices={newDevices}
+        leading={leading}
+      />
+    </div>
+  );
+}
+
+/** 当前打开的终端（嵌套的终端路由）；不在终端页时 page 为 false。 */
+function useCurrentTerminal() {
+  const terminalMatch = useMatch({ from: TERMINAL_ROUTE, shouldThrow: false });
+  return {
+    page: terminalMatch !== undefined,
+    reference: terminalMatch ? terminalFromParams(terminalMatch.params) : undefined,
+  };
+}
+
+/** 一台电脑的主区：连接、授权、失联与重连状态都属于这台电脑，换电脑时随 key 重新挂载。 */
+function ComputerMain({
+  environment,
+  sidebar: hasSidebar,
+  selectedSpace,
+  newDevices,
+  leading,
+}: {
+  environment: ReturnType<typeof useEnvironmentQuery>;
+  /** 外框是否画了侧栏：有侧栏时主区按 Main 画板分成标签栏、窗格区和状态栏。 */
+  sidebar: boolean;
+  selectedSpace: { coreId: string; spaceId: string } | undefined;
+  newDevices: ReturnType<typeof useNewDevices>;
+  /** 标签栏最左侧（侧栏收起时的展开按钮）。 */
+  leading: ReactNode;
+}) {
+  const { shell, environmentId, local } = useWorkbench();
+  const desktop = shell === "desktop";
+  const { authorize, logout } = useEnvironmentActions("terminals");
+  const { confirm, revoke, approve, deny } = useDeviceActions();
+  // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载：选中的空间在 search 里，
+  // 单个终端是嵌套的终端路由（`/terminals/$coreId/$terminalId`），由下面的 Outlet 渲染。
+  const { page: terminalPage, reference: current } = useCurrentTerminal();
   // 单个终端页的在场投影（SIGO-115）：标签栏右侧写「iPhone 正在查看」。
   const [pageViewers, setPageViewers] = useState<readonly ControlHolder[]>([]);
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
@@ -116,49 +196,20 @@ function App({ search }: { search: WorkbenchSearch }) {
       ? environment.data
       : undefined;
   const coreLost = localCore && environment.isError;
-  const selectedSpace = useSelectedSpace(
-    requestedSpace,
-    result?.kind === "directory" ? result.directory : undefined,
-  );
   // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;
   const reconnect = useCoreReconnect(environment);
   const recoveries = reconnect.snapshot.recoveries + computer.recoveries;
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
-  // 受信设备在工作台各页都能看到「新设备已连接」；桌面直接连本机 core，不经 Access。
-  const newDevices = useNewDevices(isTrusted && !desktop);
-  // 桌面的新设备与批准请求在设置页「账号与设备」处理，账号入口上带待处理数。
-  const deviceNotices = useDeviceNoticeCount();
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
   let errorText = "";
   if (authorize.isError) errorText = refusal ? REFUSALS[refusal] : "连接失败，确认电脑在线后重试。";
   if (logout.isError) errorText = "退出没有成功，请重试。";
-  // 底栏入口与角标：桌面路径和 Web 路径各用自己的设置页；设备通知数两边来源不同。
-  const webNoticeCount = newDevices.data
-    ? newDevices.data.approvals.length + newDevices.data.devices.length
-    : 0;
-  const chrome = {
-    noticeCount: desktop ? deviceNotices : webNoticeCount,
-    addPhone: desktop,
-  };
-  // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
-  // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
-  const sidebar = (result?.kind === "directory" || desktop) && (
-    <WorkbenchSidebar
-      directory={result?.kind === "directory" ? result.directory : undefined}
-      current={current}
-      selectedSpace={selectedSpace}
-      chrome={chrome}
-      onCollapse={toggleSidebar}
-    />
-  );
-  // 侧栏收起后，展开按钮放在标签栏最左侧。
-  const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
 
   const workspacePage = result?.kind === "directory" && !terminalPage;
   const content = (
-    <main className={sidebar ? "workbench" : undefined}>
+    <main className={hasSidebar ? "workbench" : undefined}>
       {environment.isPending && (
         <div role="status" className="flex items-center gap-3">
           <Skeleton className="h-4 w-48" />
@@ -290,59 +341,50 @@ function App({ search }: { search: WorkbenchSearch }) {
   );
   // Main 画板四块：侧栏 ｜ 标签栏 / 窗格区 / 状态栏。各块内容归线 F（侧栏）和线 G（标签栏、窗格区、状态栏）。
   // 目录页的标签栏和窗格区由 Workspace 给出（选中的标签、焦点窗格在那一层）；终端页只有一个终端。
-  if (sidebar)
-    return (
-      <CoreLinkContext
-        value={{
-          lost: coreLost || computer.lost,
-          recoveries,
-          computer:
-            computer.lost && result?.kind === "directory"
-              ? {
-                  name: listedName || result.directory.name || "这台电脑",
-                  since: computer.since,
-                  retrying: environment.isFetching,
-                  retry: () => void environment.refetch(),
-                }
-              : undefined,
-        }}
-      >
-        <div
-          className="workbench-shell"
-          data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
-          data-core={coreLost ? "lost" : undefined}
-        >
-          {sidebar}
-          {workspacePage ? (
-            <Workspace
-              key={result.directory.environmentId}
-              directory={result.directory}
-              selectedSpace={selectedSpace}
-              refreshTerminals={environment.refetch}
-              leading={leading}
-              notices={notices}
-            />
-          ) : (
-            <>
-              <section className="workbench-tabs" aria-label="标签栏">
-                {leading}
-                <div className="workbench-tabs-fill" />
-                {current && <ViewerPresence names={viewerNames([pageViewers], desktop)} />}
-              </section>
-              <div className="workbench-panes">{notices}</div>
-              <WorkbenchStatusBar
-                directory={result?.kind === "directory" ? result.directory : undefined}
-              />
-              {/* 终端页没有窗格区：⌘T 与 ⌘K「新建终端」由这里打开新建终端弹窗。 */}
-              {result?.kind === "directory" && current && (
-                <StandaloneNewTerminal directory={result.directory} reference={current} />
-              )}
-            </>
+  if (!hasSidebar) return content;
+  return (
+    <CoreLinkContext
+      value={{
+        lost: coreLost || computer.lost,
+        recoveries,
+        computer:
+          computer.lost && result?.kind === "directory"
+            ? {
+                name: listedName || result.directory.name || "这台电脑",
+                since: computer.since,
+                retrying: environment.isFetching,
+                retry: () => void environment.refetch(),
+              }
+            : undefined,
+      }}
+    >
+      {workspacePage ? (
+        <Workspace
+          directory={result.directory}
+          selectedSpace={selectedSpace}
+          refreshTerminals={environment.refetch}
+          leading={leading}
+          notices={notices}
+        />
+      ) : (
+        <>
+          <section className="workbench-tabs" aria-label="标签栏">
+            {leading}
+            <div className="workbench-tabs-fill" />
+            {current && <ViewerPresence names={viewerNames([pageViewers], desktop)} />}
+          </section>
+          <div className="workbench-panes">{notices}</div>
+          <WorkbenchStatusBar
+            directory={result?.kind === "directory" ? result.directory : undefined}
+          />
+          {/* 终端页没有窗格区：⌘T 与 ⌘K「新建终端」由这里打开新建终端弹窗。 */}
+          {result?.kind === "directory" && current && (
+            <StandaloneNewTerminal directory={result.directory} reference={current} />
           )}
-        </div>
-      </CoreLinkContext>
-    );
-  return content;
+        </>
+      )}
+    </CoreLinkContext>
+  );
 }
 
 /** 桌面入口：首次启动先走引导（DeskCoreMissing），走完后直接进工作台。读不到引导状态时不拦着。 */
@@ -350,7 +392,7 @@ function DesktopEntry({ search }: { search: WorkbenchSearch }) {
   const onboarding = useOnboarding();
   if (onboarding.isPending) return null;
   if (onboarding.data?.pending) return <DesktopWelcome />;
-  return <App search={search} />;
+  return <WorkbenchFrame search={search} />;
 }
 
 /**
@@ -360,5 +402,5 @@ function DesktopEntry({ search }: { search: WorkbenchSearch }) {
 export function WorkbenchPage({ search }: { search: WorkbenchSearch }) {
   const { shell } = useWorkbench();
   if (shell === "desktop") return <DesktopEntry search={search} />;
-  return <App search={search} />;
+  return <WorkbenchFrame search={search} />;
 }

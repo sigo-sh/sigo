@@ -728,6 +728,37 @@ test.describe("桌面汇总账号下的电脑", () => {
       timeout: 20_000,
     });
 
+    // SIGO-118 A2：跨电脑跳转只换主区，侧栏不重新挂载。先收起 Spaces 段，按 ⌘J 跳到另一台电脑上等你处理的终端：
+    // 焦点留在侧栏那一行，Spaces 段仍收起；再收起 Inbox 段、后退回本机，Inbox 段仍收起。
+    await spaces.getByRole("button", { name: /^Spaces/ }).click();
+    await expect(spaces).toHaveAttribute("data-state", "closed");
+    const remoteTerminal = (url: URL) =>
+      /^\/computers\/[0-9a-f-]{36}\/terminals\//.test(url.pathname) &&
+      !url.pathname.startsWith(`${localPath}/`);
+    // ⌘J 按 Inbox 顺序走，本机的 alpha-agent 可能排在前面：最多按两次。
+    for (let presses = 0; presses < 2 && !remoteTerminal(new URL(window.url())); presses += 1) {
+      await nativeKey(app, "J", ["meta"]);
+      await expect(window).toHaveURL(/\/terminals\//, { timeout: 20_000 });
+    }
+    await expect(window).toHaveURL(remoteTerminal, { timeout: 20_000 });
+    await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 30_000 });
+    const focused = window.locator(":focus");
+    await expect(focused).toHaveAttribute("data-slot", "inbox-row");
+    await expect(focused).toContainText("beta-agent");
+    await expect(spaces).toHaveAttribute("data-state", "closed");
+    await inbox.getByRole("button", { name: /^Inbox/ }).click();
+    await expect(inbox).toHaveAttribute("data-state", "closed");
+    await window.goBack();
+    await expect(window).toHaveURL((url) => !remoteTerminal(url), { timeout: 20_000 });
+    await expect(inbox).toHaveAttribute("data-state", "closed");
+    await inbox.getByRole("button", { name: /^Inbox/ }).click();
+    await spaces.getByRole("button", { name: /^Spaces/ }).click();
+    await expect(spaces).toHaveAttribute("data-state", "open");
+    await window.goto(new URL(localPath, window.url()).href);
+    await expect(spaces.locator('[data-slot="computer-spaces"]')).toHaveCount(2, {
+      timeout: 30_000,
+    });
+
     // 打开远端的 Space：主区换到那台电脑（经主进程和中继查看），窗格里是 beta-agent 的终端。
     await spaceRow(group(spaces, 1), "beta").click();
     await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });

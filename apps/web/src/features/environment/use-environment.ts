@@ -110,14 +110,22 @@ type EnvironmentState =
  */
 const signedOut = new Set<string>();
 
-export function useEnvironment(view: "terminals" | "devices") {
-  const client = useQueryClient();
+function useEnvironmentKey(view: "terminals" | "devices") {
+  const { client: computer } = useWorkbench();
+  return ["environment", view, environmentKey(computer.target)];
+}
+
+/**
+ * 读这台电脑的环境状态（目录、等待批准、被拒或已退出）。只读查询按环境身份缓存，换电脑不必重新挂载；
+ * 工作台外框用它决定侧栏，主区和设置页再配上 `useEnvironmentActions`。
+ */
+export function useEnvironmentQuery(view: "terminals" | "devices") {
   const { client: computer, local } = useWorkbench();
   const bridge = useDesktopBridge();
   const identity = environmentKey(computer.target);
   const desktop = computer.target.shell === "desktop";
-  const queryKey = ["environment", view, identity];
-  const environment = useQuery({
+  const queryKey = useEnvironmentKey(view);
+  return useQuery({
     queryKey,
     retry: false,
     // 参数显式标注：否则 data 的类型要从 queryFn 推断，与本回调循环引用。
@@ -148,6 +156,14 @@ export function useEnvironment(view: "terminals" | "devices") {
       return readRemoteEnvironment(computer, view, signal);
     },
   });
+}
+
+/** 「重新连接」与「退出这台电脑」：操作状态属于发起它的页面，换电脑时随页面一起重置。 */
+export function useEnvironmentActions(view: "terminals" | "devices") {
+  const client = useQueryClient();
+  const { client: computer } = useWorkbench();
+  const identity = environmentKey(computer.target);
+  const queryKey = useEnvironmentKey(view);
   const authorize = useMutation({
     mutationFn: async () => {
       signedOut.delete(identity);
@@ -168,5 +184,9 @@ export function useEnvironment(view: "terminals" | "devices") {
       authorize.reset();
     },
   });
-  return { environment, authorize, logout };
+  return { authorize, logout };
+}
+
+export function useEnvironment(view: "terminals" | "devices") {
+  return { environment: useEnvironmentQuery(view), ...useEnvironmentActions(view) };
 }
