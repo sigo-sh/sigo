@@ -376,16 +376,19 @@ async function start() {
             computer.environmentId,
             computer.path,
             body,
-            current.lifetime.signal,
+            // 渲染进程放弃请求或窗口关闭都中止转发。Electron 45 实测不中止 request.signal，而是取消回复的流体
+            // （回复已返回或稍后才返回都会取消），流体 cancel 关掉中继隧道；request.signal 留着按 Fetch 语义兜底。
+            AbortSignal.any([request.signal, current.lifetime.signal]),
           ),
         );
       return protect(
         await localApi(computer ? computer.path : url.pathname, body, request, current),
       );
     } catch (error: unknown) {
-      // 窗口已关闭时转发被中止，不算故障；其余异常记日志，渲染进程只拿到状态码。
-      if (!current.lifetime.signal.aborted) console.error(error);
-      return refuse(current.lifetime.signal.aborted ? 503 : 500);
+      // 窗口已关闭或渲染进程已放弃时转发被中止，不算故障；其余异常记日志，渲染进程只拿到状态码。
+      const abandoned = current.lifetime.signal.aborted || request.signal.aborted;
+      if (!abandoned) console.error(error);
+      return refuse(abandoned ? 503 : 500);
     }
   });
 
