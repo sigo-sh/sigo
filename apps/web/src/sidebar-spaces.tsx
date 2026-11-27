@@ -1,15 +1,17 @@
 import type { InboxEntry } from "@sigo/terminals/contract";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { GitBranch, Plus } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { computerSpaces } from "./computer-spaces.ts";
-import type { Computer, ComputerLinks, ComputerStatus } from "./computers.ts";
+import type { Computer, ComputerStatus } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
 import { desktopWorkbench } from "./desktop-workbench.ts";
+import { useComputerClient } from "./features/workbench/workbench-context.ts";
+import { spaceLink } from "./features/workbench/workbench-links.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { Button, SpaceTile, StatusDot, statusLabel } from "./ui/index.ts";
-import { spaceHref } from "./workbench-route.ts";
 import { spaceWorktrees } from "./worktree-rows.ts";
 
 // 侧栏 Spaces 段的一个电脑分组（Main 画板）：组头是在线点、电脑名和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
@@ -27,13 +29,11 @@ const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label
 
 export function ComputerSpaces({
   computer,
-  links,
   selected,
   selectsFirst,
   entries,
 }: {
   computer: Computer;
-  links: ComputerLinks;
   selected: Selection | undefined;
   /** 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space，侧栏也把它标为选中。 */
   selectsFirst: boolean;
@@ -42,8 +42,10 @@ export function ComputerSpaces({
 }) {
   const { environmentId, directory, status } = computer;
   const cores = directory?.cores ?? [];
+  const client = useComputerClient(environmentId);
+  const navigate = useNavigate();
   const layouts = useQueries({
-    queries: cores.map(({ coreId }) => layoutQuery(environmentId, coreId)),
+    queries: cores.map(({ coreId }) => layoutQuery(client, coreId)),
   });
   const [creating, setCreating] = useState(false);
   const queryClient = useQueryClient();
@@ -132,7 +134,7 @@ export function ComputerSpaces({
             <button
               type="button"
               aria-pressed={current}
-              onClick={() => links.open(environmentId, spaceHref(space.coreId, space.spaceId))}
+              onClick={() => void navigate(spaceLink(environmentId, space.coreId, space.spaceId))}
               data-slot="space-row"
               className="flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-foreground hover:bg-hover aria-pressed:bg-selected"
             >
@@ -207,7 +209,6 @@ export function ComputerSpaces({
           initialCore={shown?.coreId ?? cores[0]?.coreId}
           suggestedName={`Space ${spaces.length + 1}`}
           onClose={() => setCreating(false)}
-          open={(path) => links.open(environmentId, path)}
         />
       )}
     </section>

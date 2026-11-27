@@ -4,6 +4,8 @@ import { HTTPError } from "ky";
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { computerSpaces } from "./computer-spaces.ts";
+import { computerClient } from "./environment-api.ts";
+import { useWorkbench } from "./features/workbench/workbench-context.ts";
 import { keepCloseFocus } from "./focus-return.ts";
 import { layoutQuery, useLayout } from "./layout-api.ts";
 import {
@@ -103,11 +105,14 @@ export function NewTerminalDialog({
   onClose: () => void;
 }) {
   const ids = { command: useId(), name: useId(), where: useId() };
+  const workbench = useWorkbench();
   const places = computers.flatMap((computer) =>
     computer.cores.map(({ coreId }) => ({ environmentId: computer.environmentId, coreId })),
   );
   const layouts = useQueries({
-    queries: places.map(({ environmentId, coreId }) => layoutQuery(environmentId, coreId)),
+    queries: places.map(({ environmentId, coreId }) =>
+      layoutQuery(computerClient(workbench.client, environmentId), coreId),
+    ),
   });
   // 布局查询按电脑、再按 core 平铺；逐台切回各自的 core 段。
   const targets: TerminalTarget[] = [];
@@ -130,8 +135,9 @@ export function NewTerminalDialog({
   const where: PlacementChoice = splittable ? placement : "tab";
   // 每次打开弹窗用一个 id：同一次的重试不会开出第二个终端（环境按 id 去重）。
   const [id] = useState(() => crypto.randomUUID());
+  const layoutComputer = target?.environmentId ?? computers[0]?.environmentId;
   const { layout, edit } = useLayout(
-    target?.environmentId ?? computers[0]?.environmentId ?? "",
+    layoutComputer ? computerClient(workbench.client, layoutComputer) : undefined,
     target?.coreId ?? "",
   );
   const checked = presetOf(command);

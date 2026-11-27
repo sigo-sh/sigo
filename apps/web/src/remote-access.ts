@@ -5,14 +5,13 @@ import { z } from "zod";
 
 import { devicePublicKey } from "./device-key.ts";
 import { browserDeviceLabel } from "./device-label.ts";
-import { api, connection, proveDevice } from "./environment-api.ts";
+import { proveDevice, type EnvironmentClient } from "./environment-api.ts";
 import {
   AccountSessionExpired,
   GrantRefused,
   requestBootstrapGrant,
 } from "./features/account/account-api.ts";
-import type { RemoteEnvironment } from "./relay-route.ts";
-import { EnvironmentNotInAccountError } from "./remote-connection.ts";
+import { EnvironmentNotInAccountError, type RemoteEnvironment } from "./remote-connection.ts";
 
 // 远程环境的接入（ADR-0002 代签流程）：已受信的设备凭自己的密钥直接换 AccessSession；
 // 新设备先请中继为本设备公钥代签一次性 BootstrapGrant，再在端到端加密隧道里连同持钥证明交给环境兑换。
@@ -85,20 +84,23 @@ async function sha256(bytes: Uint8Array) {
 }
 
 /** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态。 */
-export async function readApprovalStatus(signal?: AbortSignal) {
-  const reply = await api.post("/api/approval", { ...(signal && { signal }) }).json();
+export async function readApprovalStatus(client: EnvironmentClient, signal?: AbortSignal) {
+  const reply = await client.api.post("/api/approval", { ...(signal && { signal }) }).json();
   return approvalStatusSchema.parse(reply);
 }
 
 /** 接入远程环境；需要批准时返回本设备的核对码，否则接入完成返回 undefined。 */
 export async function joinRemoteEnvironment(
-  remote: RemoteEnvironment,
+  client: EnvironmentClient,
   key: CryptoKeyPair,
   signal?: AbortSignal,
 ): Promise<WaitingApproval | undefined> {
+  const { target: remote, connection } = client;
+  if (remote.shell !== "browser" || !connection)
+    throw new Error("Missing remote environment connection.");
   try {
-    await api.post("/api/connect", {
-      json: await proveDevice("connect", key, signal),
+    await client.api.post("/api/connect", {
+      json: await proveDevice(client, "connect", key, signal),
       ...(signal && { signal }),
     });
     clearWaitingApproval(remote);
@@ -107,10 +109,9 @@ export async function joinRemoteEnvironment(
     if (!(error instanceof HTTPError) || error.response.status !== 401) throw error;
   }
   // 隧道已按账号给出的环境公钥锁定 pin，这时才生成随机数并交承诺，再取 grant 挑战。
-  if (!connection) throw new Error("Missing remote environment connection.");
   const pin = await connection.pin();
   const handshake = await commitGrant(await devicePublicKey(key), sha256);
-  const proof = await proveDevice("grant", key, signal, handshake.commitment);
+  const proof = await proveDevice(client, "grant", key, signal, handshake.commitment);
   let grant: string;
   try {
     grant = await requestBootstrapGrant(remote.service, remote.environmentId, proof.key, signal);
@@ -121,7 +122,7 @@ export async function joinRemoteEnvironment(
     throw error;
   }
   try {
-    const response = await api.post("/api/grant", {
+    const response = await client.api.post("/api/grant", {
       json: { ...proof, grant, nonce: handshake.nonce, device: browserDeviceLabel() },
       ...(signal && { signal }),
     });

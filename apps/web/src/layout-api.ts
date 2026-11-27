@@ -9,7 +9,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { HTTPError } from "ky";
 import { z } from "zod";
 
-import { computerApi, workbenchProof } from "./environment-api.ts";
+import { workbenchProof, type EnvironmentClient } from "./environment-api.ts";
 
 /**
  * 布局读取的回复：布局快照，加上环境算出的各 Space 仓库投影（按 Space id 索引，ADR-0009）。
@@ -24,15 +24,16 @@ export type LayoutView = z.infer<typeof layoutViewSchema>;
  * 一台电脑上一个 core 的布局查询；侧栏按电脑汇总多个 core、多台电脑时用 useQueries 共用同一份缓存。
  * 还没选出电脑或 core（弹窗没有落点）时不请求，免得每 3 秒拿空 coreId 打一次环境。
  */
-export function layoutQuery(environmentId: string, coreId: string) {
+export function layoutQuery(client: EnvironmentClient | undefined, coreId: string) {
   return queryOptions({
-    queryKey: ["layout", environmentId, coreId],
-    enabled: Boolean(environmentId && coreId),
+    queryKey: ["layout", client?.target.environmentId ?? "", coreId],
+    enabled: Boolean(client && coreId),
     retry: false,
     refetchInterval: 3000,
     queryFn: async ({ signal }) => {
-      const proof = await workbenchProof("layout-read", signal);
-      const reply = await computerApi(environmentId)
+      if (!client) throw new Error("Missing computer.");
+      const proof = await workbenchProof(client, "layout-read", signal);
+      const reply = await client.api
         .post("/api/layout", {
           json: { ...proof, coreId },
           signal,
@@ -43,9 +44,10 @@ export function layoutQuery(environmentId: string, coreId: string) {
   });
 }
 
-export function useLayout(environmentId: string, coreId: string) {
+/** 一台电脑上一个 core 的布局与编辑；还没选出电脑（`computer` 为 undefined）或 core 时不请求。 */
+export function useLayout(computer: EnvironmentClient | undefined, coreId: string) {
   const client = useQueryClient();
-  const query = layoutQuery(environmentId, coreId);
+  const query = layoutQuery(computer, coreId);
   const { queryKey } = query;
   const layout = useQuery(query);
 
@@ -62,9 +64,10 @@ export function useLayout(environmentId: string, coreId: string) {
     mutationFn: async ({ intent, version }: { intent: LayoutIntent; version: number }) => {
       let expected = version;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const proof = await workbenchProof("layout-edit");
+        if (!computer) throw new Error("Missing computer.");
+        const proof = await workbenchProof(computer, "layout-edit");
         try {
-          const reply = await computerApi(environmentId)
+          const reply = await computer.api
             .post("/api/layout/edit", {
               json: { ...proof, coreId, version: expected, intent },
             })

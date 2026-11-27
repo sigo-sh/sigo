@@ -119,7 +119,7 @@ test.beforeAll(async ({ browser }) => {
     accountToken: await accountToken(owner),
   };
   const href = new URL(site.entry);
-  href.searchParams.set("remote", environment.id);
+  href.pathname = `/computers/${environment.id}`;
   remoteHref = href.href;
 
   // 第一台受信设备：用账号打开电脑，经 grant 接入。

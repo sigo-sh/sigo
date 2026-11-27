@@ -1,5 +1,6 @@
-import { terminalHref, type InboxEntry } from "@sigo/terminals/contract";
+import type { InboxEntry } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { Plus, Settings as SettingsIcon, Smartphone, SquareTerminal } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 
@@ -16,9 +17,12 @@ import {
   type PaletteTerminal,
 } from "./command-palette.ts";
 import { computerSpaces } from "./computer-spaces.ts";
-import type { Computer, ComputerLinks } from "./computers.ts";
+import type { Computer } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
 import { AddPhoneDialog } from "./desktop-add-phone.tsx";
+import { computerClient } from "./environment-api.ts";
+import { useWorkbench } from "./features/workbench/workbench-context.ts";
+import { spaceLink, terminalLink } from "./features/workbench/workbench-links.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { useSplitBeside } from "./pane-requests.ts";
 import {
@@ -45,7 +49,6 @@ import {
   StatusDot,
 } from "./ui/index.ts";
 import { useDesktopAccount, stopAddPhone } from "./use-desktop.ts";
-import { spaceHref } from "./workbench-route.ts";
 
 // ⌘K 命令面板（Main 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
 // 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
@@ -101,7 +104,6 @@ export function CommandPalette({
   computers,
   scope,
   filtered,
-  links,
   entries,
   spaceNames = EMPTY_SPACE_NAMES,
   settingsHref,
@@ -116,7 +118,6 @@ export function CommandPalette({
   scope: string;
   /** 侧栏筛选到了一台电脑：新建 Space 落在那台，否则落本机。 */
   filtered: boolean;
-  links: ComputerLinks;
   /** 可见电脑合起来的 Inbox 条目（与侧栏同一份）。 */
   entries: readonly InboxEntry[];
   /** 终端 → Space 名（F4）；与侧栏 Inbox 共用同一份映射。 */
@@ -148,6 +149,8 @@ export function CommandPalette({
   const [creatingSpace, setCreatingSpace] = useState(false);
   const [addingPhone, setAddingPhone] = useState(false);
   const account = useDesktopAccount().data;
+  const workbench = useWorkbench();
+  const navigate = useNavigate();
   const shown = computers.flatMap(({ directory, name }) =>
     directory ? [{ directory, name }] : [],
   );
@@ -156,7 +159,9 @@ export function CommandPalette({
     directory.cores.map(({ coreId }) => ({ environmentId: directory.environmentId, coreId })),
   );
   const layouts = useQueries({
-    queries: cores.map(({ environmentId, coreId }) => layoutQuery(environmentId, coreId)),
+    queries: cores.map(({ environmentId, coreId }) =>
+      layoutQuery(computerClient(workbench.client, environmentId), coreId),
+    ),
   });
   const layoutOf = new Map(
     cores.map(({ environmentId, coreId }, index) => [
@@ -237,12 +242,12 @@ export function CommandPalette({
 
   function chooseTerminal(row: PaletteTerminal) {
     close();
-    links.open(row.reference.environmentId, terminalHref(row.reference));
+    void navigate(terminalLink(row.reference));
   }
 
   function chooseSpace(row: PaletteSpace) {
     close();
-    links.open(row.environmentId, spaceHref(row.coreId, row.spaceId));
+    void navigate(spaceLink(row.environmentId, row.coreId, row.spaceId));
   }
 
   function chooseAction(row: PaletteAction) {
@@ -385,7 +390,6 @@ export function CommandPalette({
           suggestedName={spaceHome.suggestedName}
           onClose={() => setCreatingSpace(false)}
           onReturnFocus={onDismiss}
-          open={(path) => links.open(spaceHome.directory.environmentId, path)}
         />
       )}
       <AddPhoneDialog

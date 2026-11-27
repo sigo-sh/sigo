@@ -1,6 +1,7 @@
 import type { AccountProvider } from "@sigo/accounts/contract";
 import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { DesktopSignIn, linkText } from "./desktop-account.tsx";
 import { DesktopAppearance } from "./desktop-appearance.tsx";
@@ -13,7 +14,8 @@ import {
   type DesktopEnvironments,
 } from "./desktop-workbench.ts";
 import { officialService } from "./features/account/service-choice.ts";
-import { environmentHref } from "./relay-route.ts";
+import { useWorkbench } from "./features/workbench/workbench-context.ts";
+import { settingsLink, workbenchLink } from "./features/workbench/workbench-links.ts";
 import { Alert, AlertDescription, Button, cn, Skeleton } from "./ui/index.ts";
 import { useDesktopAccount, useDesktopEnvironments, useDesktopSignOut } from "./use-desktop.ts";
 import { WebSettingsAccount } from "./web-settings-account.tsx";
@@ -270,7 +272,8 @@ export function SettingsShell({
   service?: URL;
 }) {
   const pages = platform === "desktop" ? DESKTOP_PAGES : WEB_PAGES;
-  const href = (path: string) => (platform === "desktop" ? path : environmentHref(path));
+  // 设置页挂在这台电脑的工作台下（过渡：SIGO-124 改成 `/settings/$section`）。
+  const { environmentId } = useWorkbench();
   return (
     <div className="flex min-h-dvh flex-wrap text-body">
       {/* 窗口没有系统标题栏时，顶部 44px 留作拖动区（样式只在 macOS 桌面生效）。 */}
@@ -280,20 +283,20 @@ export function SettingsShell({
         data-platform={platform}
         className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-hair bg-sidebar px-2 pt-13 pb-2"
       >
-        <a
-          href={href("/")}
+        <Link
+          {...workbenchLink(environmentId)}
           className="mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-hover"
         >
           <span className="flex items-center gap-2 text-muted-foreground">
             <BackIcon />
             {platform === "desktop" ? "返回工作台" : "全部终端"}
           </span>
-        </a>
+        </Link>
         <nav aria-label="设置" className="flex flex-col gap-px">
           {pages.map((item) => (
-            <a
+            <Link
               key={item.page}
-              href={href(`/?view=${item.page}`)}
+              {...settingsLink(environmentId, item.page)}
               {...(item.page === page && { "aria-current": "page" as const })}
               className={cn(
                 "flex h-7.5 items-center rounded-control px-2.5",
@@ -307,7 +310,7 @@ export function SettingsShell({
               >
                 {item.label}
               </span>
-            </a>
+            </Link>
           ))}
         </nav>
       </aside>

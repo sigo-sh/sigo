@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as DeviceRouteImport } from "./routes/device";
 import { Route as LoginRouteImport } from "./routes/login";
+import { Route as ComputersEnvironmentIdRouteImport } from "./routes/computers.$environmentId";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -28,35 +29,44 @@ const LoginRoute = LoginRouteImport.update({
   path: "/login",
   getParentRoute: () => rootRouteImport,
 } as any);
+const ComputersEnvironmentIdRoute = ComputersEnvironmentIdRouteImport.update({
+  id: "/computers/$environmentId",
+  path: "/computers/$environmentId",
+  getParentRoute: () => rootRouteImport,
+} as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/device": typeof DeviceRoute;
   "/login": typeof LoginRoute;
+  "/computers/$environmentId": typeof ComputersEnvironmentIdRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/device": typeof DeviceRoute;
   "/login": typeof LoginRoute;
+  "/computers/$environmentId": typeof ComputersEnvironmentIdRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
   "/device": typeof DeviceRoute;
   "/login": typeof LoginRoute;
+  "/computers/$environmentId": typeof ComputersEnvironmentIdRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: "/" | "/device" | "/login";
+  fullPaths: "/" | "/device" | "/login" | "/computers/$environmentId";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/" | "/device" | "/login";
-  id: "__root__" | "/" | "/device" | "/login";
+  to: "/" | "/device" | "/login" | "/computers/$environmentId";
+  id: "__root__" | "/" | "/device" | "/login" | "/computers/$environmentId";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   DeviceRoute: typeof DeviceRoute;
   LoginRoute: typeof LoginRoute;
+  ComputersEnvironmentIdRoute: typeof ComputersEnvironmentIdRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -82,6 +92,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof LoginRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/computers/$environmentId": {
+      id: "/computers/$environmentId";
+      path: "/computers/$environmentId";
+      fullPath: "/computers/$environmentId";
+      preLoaderRoute: typeof ComputersEnvironmentIdRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
   }
 }
 
@@ -89,6 +106,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DeviceRoute: DeviceRoute,
   LoginRoute: LoginRoute,
+  ComputersEnvironmentIdRoute: ComputersEnvironmentIdRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

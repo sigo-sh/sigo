@@ -4,7 +4,7 @@ import type {
   TerminalGrid,
   TerminalReference,
 } from "@sigo/terminals/contract";
-import { terminalHref } from "@sigo/terminals/contract";
+import { Link } from "@tanstack/react-router";
 import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
@@ -12,8 +12,9 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } fr
 import { readAppearance, resolvedTheme, useAppearance, useResolvedTheme } from "./appearance.ts";
 import { useCoreLink } from "./core-link.ts";
 import { useDesktopFocus } from "./desktop-focus.ts";
-import { desktopWorkbench } from "./desktop-workbench.ts";
 import { takeTerminalControl, terminalEvents } from "./environment-api.ts";
+import { useComputerClient } from "./features/workbench/workbench-context.ts";
+import { workbenchLink } from "./features/workbench/workbench-links.ts";
 import {
   ControlPill,
   PaneGrid,
@@ -24,7 +25,6 @@ import {
 import { registerReclaim } from "./pane-reclaim.ts";
 import { settlePaneFocus, usePaneFocusRequest } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
-import { environmentHref, remoteEnvironment } from "./relay-route.ts";
 import {
   currentTerminalPalette,
   ghosttyTheme,
@@ -161,6 +161,7 @@ export function TerminalObserver({
   onViewers?: (viewers: readonly ControlHolder[]) => void;
 }) {
   const { environmentId, coreId, address } = reference;
+  const client = useComputerClient(environmentId);
   const headingId = useId();
   const scrollKey = viewportKey && `${viewportKey}:scroll`;
   const historyKey = viewportKey && `${viewportKey}:history`;
@@ -232,7 +233,7 @@ export function TerminalObserver({
     setOperationError("");
     const grid = preferredGrid(element, viewer.terminal);
     try {
-      const receipt = await takeTerminalControl(viewer.control, grid, viewer.signal);
+      const receipt = await takeTerminalControl(viewer.client, viewer.control, grid, viewer.signal);
       if (viewer.signal.aborted) return;
       viewer.receipt = receipt;
       viewer.targetGrid = grid;
@@ -308,6 +309,7 @@ export function TerminalObserver({
     const controller = new AbortController();
     const { signal } = controller;
     const viewer: ViewerConnection = {
+      client,
       signal,
       tail: Promise.resolve(),
       queued: 0,
@@ -348,7 +350,11 @@ export function TerminalObserver({
       const emulator = await terminalEmulator();
       if (signal.aborted) return;
       let painted = false;
-      for await (const event of terminalEvents({ environmentId, coreId, address }, signal)) {
+      for await (const event of terminalEvents(
+        client,
+        { environmentId, coreId, address },
+        signal,
+      )) {
         if (signal.aborted) break;
         const terminal = viewer.terminal;
         if (event.kind === "control") {
@@ -457,7 +463,7 @@ export function TerminalObserver({
       viewer.terminal?.dispose();
       element.replaceChildren();
     };
-  }, [environmentId, coreId, address, attempt, onConnectionEnd, scrollKey, historyKey]);
+  }, [client, environmentId, coreId, address, attempt, onConnectionEnd, scrollKey, historyKey]);
 
   // 环境在重读（终端流断开后经中继重新接入）时，点「重新连接终端」先排队，读完再连：
   // 否则这次连接还带着已失效的会话，第一次必然打不开（SIGO-97 B12）。
@@ -548,15 +554,8 @@ export function TerminalObserver({
     >
       {!viewportKey && (
         <>
-          <a href={environmentHref("/")}>全部终端</a>
+          <Link {...workbenchLink(environmentId)}>全部终端</Link>
           <h1 id={headingId}>{title}</h1>
-          {!desktopWorkbench && !remoteEnvironment && (
-            <a
-              href={`sigo://observe?link=${encodeURIComponent(new URL(terminalHref(reference), window.location.origin).href)}`}
-            >
-              在 Sigo 手机端打开
-            </a>
-          )}
           <div className="core flex items-center gap-2">
             <code>{address}</code>
             {coreName && (

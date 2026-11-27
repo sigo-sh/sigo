@@ -11,11 +11,10 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
-import { computerApi } from "./environment-api.ts";
-import type { InboxState } from "./inbox-api.ts";
-import { desktopComputer, desktopComputerHref, environmentHref } from "./relay-route.ts";
+import { environmentClient } from "./environment-api.ts";
+import type { InboxState } from "./features/inbox/inbox-api.ts";
+import { useWorkbench } from "./features/workbench/workbench-context.ts";
 import { useDesktopAccount, useDesktopEnvironments } from "./use-desktop.ts";
-import { navigate } from "./workbench-route.ts";
 
 // 侧栏按电脑汇总（路线文档「电脑与 core」、SIGO-112）：登录账号后桌面列出账号下所有电脑，
 // 本机直连，其他电脑经主进程和中继读目录、布局（含仓库投影）和 Inbox；未登录时只有本机，不显示筛选。
@@ -61,8 +60,8 @@ export class ComputerUnavailable extends Error {
 
 async function readComputerDirectory(environmentId: string, signal: AbortSignal) {
   try {
-    const reply = await computerApi(environmentId)
-      .post("/api/terminals", { json: {}, signal })
+    const reply = await environmentClient({ shell: "desktop", environmentId })
+      .api.post("/api/terminals", { json: {}, signal })
       .json();
     return terminalDirectorySchema.parse(reply);
   } catch (error) {
@@ -113,13 +112,16 @@ export function useComputers(current: TerminalDirectory | undefined): {
   /** 已登录账号：显示「全部电脑」筛选。 */
   signedIn: boolean;
 } {
+  const { shell, local: currentIsLocal, environmentId, localEnvironmentId } = useWorkbench();
+  // 桌面主区正在看的另一台电脑；主区是本机（或在 Web 上）时为 undefined。
+  const desktopComputer = shell === "desktop" && !currentIsLocal ? environmentId : undefined;
   const signedIn = useDesktopAccount().data?.kind === "signed_in";
   const listed = useDesktopEnvironments(signedIn).data?.environments ?? [];
   const remotes = signedIn ? listed.filter(({ self }) => !self) : [];
   const local = useQuery({
     queryKey: ["computer-directory", "local"],
     queryFn: discoverLocal,
-    enabled: Boolean(desktopWorkbench && desktopComputer),
+    enabled: Boolean(desktopComputer),
     retry: false,
     refetchInterval: LOCAL_DIRECTORY_POLL_MS,
   });
@@ -131,7 +133,7 @@ export function useComputers(current: TerminalDirectory | undefined): {
       refetchInterval: REMOTE_DIRECTORY_POLL_MS,
     })),
   });
-  if (!desktopWorkbench)
+  if (shell === "browser")
     return {
       signedIn: false,
       computers: current
@@ -153,7 +155,7 @@ export function useComputers(current: TerminalDirectory | undefined): {
   const computers: Computer[] = [];
   if (localDirectory || !desktopComputer)
     computers.push({
-      environmentId: localDirectory?.environmentId ?? self?.id ?? "local",
+      environmentId: localDirectory?.environmentId ?? localEnvironmentId ?? self?.id ?? "",
       name: localDirectory?.name || "这台电脑",
       local: true,
       current: !desktopComputer,
@@ -230,33 +232,4 @@ export function mergeInboxes(
       }
     : undefined;
   return { inbox, disconnected: current >= 0 && Boolean(states[current]?.disconnected) };
-}
-
-/** 侧栏、Inbox 和 ⌘K 里打开某台电脑上的页面。 */
-export interface ComputerLinks {
-  href(environmentId: string, path: string): string;
-  open(environmentId: string, path: string): void;
-}
-
-/**
- * 桌面上本机的页面不带参数，其他电脑带 `computer`；换到另一台电脑时整页重新载入（主区的接口跟着换），
- * 同一台电脑内只改地址栏。Web 只有一台电脑。
- */
-export function computerLinks(computers: readonly Computer[]): ComputerLinks {
-  function target(environmentId: string) {
-    return computers.find((computer) => computer.environmentId === environmentId);
-  }
-  function href(environmentId: string, path: string) {
-    if (!desktopWorkbench) return environmentHref(path);
-    const computer = target(environmentId);
-    return desktopComputerHref(computer && !computer.local ? environmentId : undefined, path);
-  }
-  return {
-    href,
-    open(environmentId, path) {
-      const computer = target(environmentId);
-      if (!desktopWorkbench || !computer || computer.current) navigate(href(environmentId, path));
-      else window.location.assign(href(environmentId, path));
-    },
-  };
 }

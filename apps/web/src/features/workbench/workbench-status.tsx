@@ -1,11 +1,11 @@
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { Eye } from "lucide-react";
 
-import { useComputers } from "./computers.ts";
-import { useCoreLink } from "./core-link.ts";
-import { shortcutHint } from "./shortcuts.ts";
-import { StatusDot } from "./ui/index.ts";
-import { onlineLabel, viewersLabel } from "./viewer-presence.ts";
+import { useComputers } from "../../computers.ts";
+import { useCoreLink } from "../../core-link.ts";
+import { shortcutHint } from "../../shortcuts.ts";
+import { StatusDot } from "../../ui/index.ts";
+import { onlineLabel, viewersLabel } from "../../viewer-presence.ts";
 
 // G7（SIGO-115）：Main 画板底部状态栏和标签栏右侧的在场胶囊。
 

@@ -5,8 +5,8 @@ import { HTTPError } from "ky";
 
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { getOrCreateDeviceKey } from "./device-key.ts";
-import { api, connection, proveDevice } from "./environment-api.ts";
-import { desktopComputer, remoteEnvironment } from "./relay-route.ts";
+import { environmentKey, proveDevice, type EnvironmentClient } from "./environment-api.ts";
+import { useWorkbench } from "./features/workbench/workbench-context.ts";
 import {
   clearWaitingApproval,
   joinRemoteEnvironment,
@@ -24,17 +24,18 @@ const DESKTOP_DIRECTORY_POLL_MS = 5_000;
 const REMOTE_DIRECTORY_POLL_MS = 10_000;
 
 async function readEnvironment(
+  client: EnvironmentClient,
   view: "terminals" | "devices",
   key: CryptoKeyPair,
   signal: AbortSignal,
 ) {
   if (view === "devices") {
-    const proof = await proveDevice("devices", key, signal);
-    const reply = await api.post("/api/devices", { json: proof, signal }).json();
+    const proof = await proveDevice(client, "devices", key, signal);
+    const reply = await client.api.post("/api/devices", { json: proof, signal }).json();
     return { kind: "devices", devices: trustedDevicesSchema.parse(reply) } as const;
   }
-  const proof = await proveDevice("directory", key, signal);
-  const reply = await api.post("/api/terminals", { json: proof, signal }).json();
+  const proof = await proveDevice(client, "directory", key, signal);
+  const reply = await client.api.post("/api/terminals", { json: proof, signal }).json();
   return { kind: "directory", directory: terminalDirectorySchema.parse(reply) } as const;
 }
 
@@ -42,9 +43,9 @@ function isUnauthorized(error: unknown) {
   return error instanceof HTTPError && error.response.status === 401;
 }
 
-async function waitingForApproval(waiting: WaitingApproval) {
-  if (!connection) throw new Error("Missing remote environment connection.");
-  const { name } = await connection.environment();
+async function waitingForApproval(client: EnvironmentClient, waiting: WaitingApproval) {
+  if (!client.connection) throw new Error("Missing remote environment connection.");
+  const { name } = await client.connection.environment();
   return { kind: "approval", waiting, environmentName: name } as const;
 }
 
@@ -53,37 +54,41 @@ async function waitingForApproval(waiting: WaitingApproval) {
  * 用户点开电脑就看到终端。环境要求批准时显示核对码并轮询，
  * 批准后自动打开；过期后重新请求换一个新码；被拒绝后停在「已拒绝」。
  */
-async function readRemoteEnvironment(view: "terminals" | "devices", signal: AbortSignal) {
-  const remote = remoteEnvironment;
-  if (!remote) throw new Error("Missing remote environment.");
-  const key = await getOrCreateDeviceKey();
+async function readRemoteEnvironment(
+  client: EnvironmentClient,
+  view: "terminals" | "devices",
+  signal: AbortSignal,
+) {
+  const remote = client.target;
+  if (remote.shell !== "browser") throw new Error("Missing remote environment.");
+  const key = await getOrCreateDeviceKey(client.keyScope);
   try {
-    return await readEnvironment(view, key, signal);
+    return await readEnvironment(client, view, key, signal);
   } catch (error) {
     if (!isUnauthorized(error)) throw error;
   }
   const waiting = loadWaitingApproval(remote);
   if (waiting) {
-    const status = await readApprovalStatus(signal);
+    const status = await readApprovalStatus(client, signal);
     if (status.state === "approved") {
       clearWaitingApproval(remote);
-      return readEnvironment(view, key, signal);
+      return readEnvironment(client, view, key, signal);
     }
     if (status.state === "pending")
-      return waitingForApproval({ ...waiting, expiresAt: status.expiresAt });
+      return waitingForApproval(client, { ...waiting, expiresAt: status.expiresAt });
     if (status.state === "denied") return { kind: "refused", reason: "approval_denied" } as const;
     clearWaitingApproval(remote);
   }
   let joined: WaitingApproval | undefined;
   try {
-    joined = await joinRemoteEnvironment(remote, key, signal);
+    joined = await joinRemoteEnvironment(client, key, signal);
   } catch (error) {
     const reason = remoteRefusal(error);
     if (reason) return { kind: "refused", reason } as const;
     throw error;
   }
-  if (joined) return waitingForApproval(joined);
-  return readEnvironment(view, key, signal);
+  if (joined) return waitingForApproval(client, joined);
+  return readEnvironment(client, view, key, signal);
 }
 
 /**
@@ -100,14 +105,17 @@ type EnvironmentState =
   | { readonly kind: "disconnected" };
 
 /**
- * 本页用户点了退出：在点「重新连接」之前不自动接入。否则退出时断开的终端流会触发重新读取，
+ * 本页用户点了退出的电脑（按环境身份）：在点「重新连接」之前不自动接入。否则退出时断开的终端流会触发重新读取，
  * 悄悄再连一次，并和「重新连接」的那次互相顶掉会话。
  */
-let signedOut = false;
+const signedOut = new Set<string>();
 
 export function useEnvironment(view: "terminals" | "devices") {
   const client = useQueryClient();
-  const queryKey = ["environment", view];
+  const { client: computer, local } = useWorkbench();
+  const identity = environmentKey(computer.target);
+  const desktop = computer.target.shell === "desktop";
+  const queryKey = ["environment", view, identity];
   const environment = useQuery({
     queryKey,
     retry: false,
@@ -117,42 +125,41 @@ export function useEnvironment(view: "terminals" | "devices") {
     }: {
       state: { data?: { kind: string } | undefined; status: string };
     }) => {
-      if (desktopWorkbench && desktopComputer) return REMOTE_DIRECTORY_POLL_MS;
-      if (desktopWorkbench) return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
+      if (desktop && !local) return REMOTE_DIRECTORY_POLL_MS;
+      if (desktop) return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
       return state.data?.kind === "approval" ? APPROVAL_POLL_MS : false;
     },
     queryFn: async ({ signal }): Promise<EnvironmentState> => {
       // 桌面主区看账号下另一台电脑：主进程补持钥证明并经中继读那台电脑的目录。
-      if (desktopWorkbench && desktopComputer)
+      if (desktop && !local)
         return {
           kind: "directory",
           directory: terminalDirectorySchema.parse(
-            await api.post("/api/terminals", { json: {}, signal }).json(),
+            await computer.api.post("/api/terminals", { json: {}, signal }).json(),
           ),
         } as const;
-      if (desktopWorkbench)
+      if (desktop && desktopWorkbench)
         return {
           kind: "directory",
           directory: terminalDirectorySchema.parse(await desktopWorkbench.discover()),
         } as const;
-      if (signedOut) return { kind: "disconnected" } as const;
-      return readRemoteEnvironment(view, signal);
+      if (signedOut.has(identity)) return { kind: "disconnected" } as const;
+      return readRemoteEnvironment(computer, view, signal);
     },
   });
   const authorize = useMutation({
     mutationFn: async () => {
-      if (!remoteEnvironment) throw new Error("Missing remote environment.");
-      signedOut = false;
-      await joinRemoteEnvironment(remoteEnvironment, await getOrCreateDeviceKey());
+      signedOut.delete(identity);
+      await joinRemoteEnvironment(computer, await getOrCreateDeviceKey(computer.keyScope));
     },
     onSuccess: () => client.invalidateQueries({ queryKey }),
   });
   const logout = useMutation({
     mutationFn: async () => {
       // 等待批准时「取消」也走这里：环境撤回请求。
-      signedOut = true;
-      await api.post("/api/logout");
-      if (remoteEnvironment) clearWaitingApproval(remoteEnvironment);
+      signedOut.add(identity);
+      await computer.api.post("/api/logout");
+      if (computer.target.shell === "browser") clearWaitingApproval(computer.target);
     },
     onSuccess: async () => {
       await client.cancelQueries({ queryKey });

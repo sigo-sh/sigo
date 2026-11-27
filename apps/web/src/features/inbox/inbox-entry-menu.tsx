@@ -1,20 +1,26 @@
 import type { InboxEntry, InboxMarkAction } from "@sigo/terminals/contract";
 import { BellOff, Check, Clock, Ellipsis } from "lucide-react";
 
-import { markInbox } from "./inbox-api.ts";
+import type { EnvironmentClient } from "../../environment-api.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "./ui/index.ts";
+} from "../../ui/index.ts";
+import { markInbox } from "./inbox-api.ts";
 
 // 侧栏 Inbox 条目菜单（IOSQuickReply 画板的长按菜单在 Web / 桌面上的对应）：标记已读、1 小时后提醒、
 // 静音这个终端。标记存在环境上，结果经 Inbox 流回来，所有受信设备一致。
 
 /** 记一次标记；失败时交给 `onError` 提示，不在本地先改样式。 */
-export function applyMark(entry: InboxEntry, action: InboxMarkAction, onError: () => void) {
-  void markInbox(entry, action).catch(onError);
+export function applyMark(
+  client: EnvironmentClient,
+  entry: InboxEntry,
+  action: InboxMarkAction,
+  onError: () => void,
+) {
+  void markInbox(client, entry, action).catch(onError);
 }
 
 export function InboxEntryMenu({

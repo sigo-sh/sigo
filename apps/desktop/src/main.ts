@@ -555,6 +555,8 @@ async function start() {
       webPreferences: {
         session: desktopSession,
         preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
+        // 本机环境 id：工作台按真实 id 打开本机（`/computers/$environmentId`），不设 `local` 特例段。
+        additionalArguments: [`--sigo-environment=${environmentId}`],
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,

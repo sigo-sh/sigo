@@ -1,10 +1,10 @@
 import { PanelLeft, Search, Settings } from "lucide-react";
 import { useState } from "react";
 
-import { AddPhoneFooterButton } from "./desktop-add-phone.tsx";
-import { AccountIcon } from "./features/account/account-chrome.tsx";
-import { shortcutHint } from "./shortcuts.ts";
-import { cn, Kbd } from "./ui/index.ts";
+import { AddPhoneFooterButton } from "../../desktop-add-phone.tsx";
+import { shortcutHint } from "../../shortcuts.ts";
+import { cn, Kbd } from "../../ui/index.ts";
+import { AccountIcon } from "../account/account-chrome.tsx";
 
 // 侧栏框架（Main 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。
 // 桌面和 Web 共用；红绿灯由系统画在侧栏顶行，Web 没有，「添加手机」也只由桌面壳传进来。

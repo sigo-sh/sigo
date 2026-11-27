@@ -150,10 +150,10 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     );
     expect(forged.status).toBe(403);
 
-    // 另一个没登录账号的浏览器打开同一地址看不到终端。
+    // 另一个没登录账号的浏览器打开同一地址看不到终端：环境工作台是受保护路由，先去登录页。
     const anonymous = await other.newPage();
     await anonymous.goto(linked.remoteHref);
-    await expect(anonymous.getByRole("heading", { name: "连不上这台电脑" })).toBeVisible();
+    await expect(anonymous.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
     await expect(anonymous.getByRole("link", { name: terminal.name, exact: true })).toHaveCount(0);
 
     // 退出后会话失效；重新连接凭设备钥直接接入，不再申请 grant。

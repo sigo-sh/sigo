@@ -1,7 +1,16 @@
 // Electron sandbox 的 preload 只支持 CommonJS 导入；`import x = require()` 不可擦除，改用类型化 require。
 const electron: typeof import("electron") = require("electron");
 
+// 本机环境 id 由主进程经 additionalArguments 传入：工作台用它打开本机的 `/computers/$environmentId`，
+// 和账号下其他电脑用同一种地址结构（ADR-0011）。渲染端仍按外部输入校验。
+const ENVIRONMENT_ARGUMENT = "--sigo-environment=";
+const environmentId =
+  process.argv
+    .find((argument) => argument.startsWith(ENVIRONMENT_ARGUMENT))
+    ?.slice(ENVIRONMENT_ARGUMENT.length) ?? "";
+
 electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
+  environmentId,
   // macOS 窗口没有系统标题栏（hiddenInset），工作台自己留出红绿灯和拖动区。
   titleBar: process.platform === "darwin" ? "inset" : "native",
   // 统一键位层：主进程截获登记过的快捷键（含菜单点选）后发来 id，渲染进程按登记表校验再分发。

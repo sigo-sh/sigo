@@ -36,7 +36,7 @@ export interface LinkedEnvironment {
   env: NodeJS.ProcessEnv;
   companion: ReturnType<typeof runCompanion>;
   target: EnvironmentTarget;
-  /** Web 上经中继打开这台电脑的地址（`?service=…&remote=…`）。 */
+  /** Web 上经中继打开这台电脑的地址（`/computers/<环境 id>?service=…`）。 */
   remoteHref: string;
   /** 让页面以账号所有者登录（打开 remoteHref 前调用）。 */
   signIn(page: Page): Promise<void>;
@@ -118,8 +118,9 @@ export async function startLinkedEnvironment(
       pin: environment.publicKey,
       accountToken: await readAccountToken(site, owner),
     };
+    // 这台电脑的环境工作台：`/computers/<环境 id>?service=…`（ADR-0011）。
     const remote = new URL(site.entry);
-    remote.searchParams.set("remote", environment.id);
+    remote.pathname = `/computers/${environment.id}`;
 
     return {
       site,

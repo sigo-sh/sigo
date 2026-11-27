@@ -6,11 +6,13 @@ import {
 } from "@sigo/terminals/contract";
 import { HTTPError } from "ky";
 
-import { sendTerminalCommand } from "./environment-api.ts";
+import { sendTerminalCommand, type EnvironmentClient } from "./environment-api.ts";
 
 export type CommandResult = "accepted" | "unsent" | "unknown";
 
 export interface ViewerCommands {
+  /** 终端所在电脑的环境接口。 */
+  client: EnvironmentClient;
   signal: AbortSignal;
   control?: TerminalControlEvent;
   receipt?: ControlReceipt;
@@ -35,7 +37,7 @@ export function enqueueCommand(viewer: ViewerCommands, command: TerminalCommand)
   const result = viewer.tail.then(async (): Promise<CommandResult> => {
     if (!canWrite(viewer) || viewer.control?.generation !== control.generation) return "unsent";
     try {
-      await sendTerminalCommand({ ...control, ...receipt }, command, viewer.signal);
+      await sendTerminalCommand(viewer.client, { ...control, ...receipt }, command, viewer.signal);
       return "accepted";
     } catch (error) {
       if (error instanceof HTTPError) {

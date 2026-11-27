@@ -4,7 +4,8 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { createAppRouter } from "./router.tsx";
+import type { DesktopWorkbench } from "./desktop-workbench.ts";
+import { createAppRouter, type RouterContext } from "./router.tsx";
 
 // 路由工厂：注入假的 router context（壳、预置会话的 QueryClient），用 memory history 导航，不起浏览器。
 // 只断言外部可观察的结果：最终地址、search 与页面上的可访问名称。
@@ -172,5 +173,70 @@ describe("认证守卫", () => {
     const router = renderAt(deviceHref("ABC-12"), seededClient(ADA));
     expect(await screen.findByRole("heading", { name: "短码已失效" })).toBeVisible();
     expect(router.state.location.search).toEqual({ service: SERVICE });
+  });
+});
+
+/** 只跑守卫和 search 校验、不渲染页面（工作台页面会连电脑）：返回跟完重定向后的地址和校验后的 search。 */
+async function loadAt(path: string, context: RouterContext) {
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const router = createAppRouter(context, history);
+  await router.load();
+  return { ...router.state.location, validated: router.state.matches.at(-1)?.search };
+}
+
+const LOCAL = "6f1c2b0a-5d3e-4f7a-9b8c-1d2e3f4a5b6c";
+const OTHER = "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
+
+function desktopContext(localEnvironmentId: string | undefined = LOCAL): RouterContext {
+  // 守卫只读 router context 里校验过的本机环境 id，不调用 bridge。
+  const desktop = { environmentId: localEnvironmentId } as unknown as DesktopWorkbench;
+  return { shell: "desktop", desktop, localEnvironmentId, queryClient: new QueryClient() };
+}
+
+describe("环境工作台路由", () => {
+  test("桌面打开根路径进本机自己的环境工作台，不设 local 特例段", async () => {
+    const location = await loadAt("/", desktopContext());
+    expect(location.pathname).toBe(`/computers/${LOCAL}`);
+  });
+
+  test("桌面另一台电脑与本机是同一种地址结构", async () => {
+    const location = await loadAt(`/computers/${OTHER}?core=c1&space=s1`, desktopContext());
+    expect(location.pathname).toBe(`/computers/${OTHER}`);
+    expect(location.search).toEqual({ core: "c1", space: "s1" });
+  });
+
+  test("非法的环境 id 回到根路径（桌面再到本机）", async () => {
+    const location = await loadAt("/computers/not-a-computer", desktopContext());
+    expect(location.pathname).toBe(`/computers/${LOCAL}`);
+  });
+
+  test("search 里全数字的 id 按字符串保留，非法的设置页名丢掉", async () => {
+    const location = await loadAt(
+      `/computers/${LOCAL}?core=42&space=7&view=nope`,
+      desktopContext(),
+    );
+    expect(location.validated).toEqual({ core: "42", space: "7" });
+  });
+
+  test("浏览器未登录打开环境工作台，去登录页并带上原地址", async () => {
+    const path = `/computers/${OTHER}?${new URLSearchParams({ service: SERVICE, core: "c1", space: "s1" })}`;
+    const location = await loadAt(path, { shell: "browser", queryClient: seededClient(null) });
+    expect(location.pathname).toBe("/login");
+    const back = new URL(String(location.search.redirect), "http://web.test");
+    expect(back.pathname).toBe(`/computers/${OTHER}`);
+    expect(Object.fromEntries(back.searchParams)).toEqual({
+      service: SERVICE,
+      core: "c1",
+      space: "s1",
+    });
+  });
+
+  test("浏览器打开非法的环境 id 回「我的电脑」，服务保留", async () => {
+    const location = await loadAt(
+      `/computers/not-a-computer?service=${encodeURIComponent(SERVICE)}`,
+      { shell: "browser", queryClient: seededClient(ADA) },
+    );
+    expect(location.pathname).toBe("/");
+    expect(location.search).toEqual({ service: SERVICE });
   });
 });

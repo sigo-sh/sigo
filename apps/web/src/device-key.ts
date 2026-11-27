@@ -1,7 +1,5 @@
 import { proofMessage, type DeviceProof, type ProofPurpose } from "@sigo/access/contract";
 
-import { deviceKeyScope } from "./relay-route.ts";
-
 function openDeviceDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("sigo-device", 1);
@@ -11,27 +9,28 @@ function openDeviceDatabase(): Promise<IDBDatabase> {
   });
 }
 
-function readDeviceKey(database: IDBDatabase): Promise<CryptoKeyPair | undefined> {
+function readDeviceKey(database: IDBDatabase, scope: string): Promise<CryptoKeyPair | undefined> {
   return new Promise((resolve, reject) => {
-    const request = database.transaction("keys").objectStore("keys").get(deviceKeyScope());
+    const request = database.transaction("keys").objectStore("keys").get(scope);
     request.onsuccess = () => resolve(request.result);
     request.addEventListener("error", () => reject(request.error));
   });
 }
 
-export async function loadDeviceKey(): Promise<CryptoKeyPair | undefined> {
+/** 设备钥按 `scope`（服务与环境，见 EnvironmentClient.keyScope）分开存。 */
+export async function loadDeviceKey(scope: string): Promise<CryptoKeyPair | undefined> {
   const database = await openDeviceDatabase();
   try {
-    return await readDeviceKey(database);
+    return await readDeviceKey(database, scope);
   } finally {
     database.close();
   }
 }
 
-export async function getOrCreateDeviceKey(): Promise<CryptoKeyPair> {
+export async function getOrCreateDeviceKey(scope: string): Promise<CryptoKeyPair> {
   const database = await openDeviceDatabase();
   try {
-    const existing = await readDeviceKey(database);
+    const existing = await readDeviceKey(database, scope);
     if (existing) return existing;
 
     const generated = await crypto.subtle.generateKey(
@@ -43,11 +42,11 @@ export async function getOrCreateDeviceKey(): Promise<CryptoKeyPair> {
       // 生成密钥期间另一标签页也可能完成创建。在读写事务中选定同一把密钥。
       const transaction = database.transaction("keys", "readwrite");
       const store = transaction.objectStore("keys");
-      const request = store.get(deviceKeyScope());
+      const request = store.get(scope);
       let key = generated;
       request.onsuccess = () => {
         if (request.result) key = request.result;
-        else store.add(generated, deviceKeyScope());
+        else store.add(generated, scope);
       };
       transaction.oncomplete = () => resolve(key);
       transaction.addEventListener("abort", () => reject(transaction.error));

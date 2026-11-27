@@ -1,22 +1,20 @@
 import type { ControlHolder, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
-import { readTerminalLink } from "@sigo/terminals/contract";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
-import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
-import { DesktopCoreLost, DesktopCoreLostFooter } from "./desktop-core-lost.tsx";
-import { useDeviceNoticeCount } from "./desktop-devices.tsx";
-import { SettingsShell } from "./desktop-settings.tsx";
-import { DesktopWelcome } from "./desktop-welcome.tsx";
-import { desktopWorkbench } from "./desktop-workbench.ts";
-import { browserDeviceLabel } from "./device-label.ts";
-import { NewDeviceNotices } from "./device-views.tsx";
-import { reclaimTakenTerminal } from "./pane-reclaim.ts";
-import { desktopComputer, environmentHref, remoteEnvironment } from "./relay-route.ts";
-import { remoteRefusal, type RemoteRefusal } from "./remote-access.ts";
-import { useShortcut } from "./shortcuts.ts";
-import { StandaloneNewTerminal } from "./standalone-new-terminal.tsx";
-import { TerminalObserver } from "./terminal-observer.tsx";
+import { ApprovalRequests, WaitingForApproval } from "../../approval-views.tsx";
+import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "../../core-link.ts";
+import { DesktopCoreLost, DesktopCoreLostFooter } from "../../desktop-core-lost.tsx";
+import { useDeviceNoticeCount } from "../../desktop-devices.tsx";
+import { SettingsShell } from "../../desktop-settings.tsx";
+import { DesktopWelcome } from "../../desktop-welcome.tsx";
+import { browserDeviceLabel } from "../../device-label.ts";
+import { NewDeviceNotices } from "../../device-views.tsx";
+import { reclaimTakenTerminal } from "../../pane-reclaim.ts";
+import { remoteRefusal, type RemoteRefusal } from "../../remote-access.ts";
+import { useShortcut } from "../../shortcuts.ts";
+import { StandaloneNewTerminal } from "../../standalone-new-terminal.tsx";
+import { TerminalObserver } from "../../terminal-observer.tsx";
 import {
   Alert,
   AlertDescription,
@@ -26,33 +24,31 @@ import {
   CardHeader,
   CardTitle,
   Skeleton,
-} from "./ui/index.ts";
-import { useDesktopEnvironments, useOnboarding } from "./use-desktop.ts";
-import { useDeviceActions, useNewDevices } from "./use-devices.ts";
-import { useEnvironment } from "./use-environment.ts";
-import { viewerNames } from "./viewer-presence.ts";
+} from "../../ui/index.ts";
+import { useDesktopEnvironments, useOnboarding } from "../../use-desktop.ts";
+import { useDeviceActions, useNewDevices } from "../../use-devices.ts";
+import { useEnvironment } from "../../use-environment.ts";
+import { viewerNames } from "../../viewer-presence.ts";
+import { Workspace } from "../../workspace-layout.tsx";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
-import { readSpaceSelection, useLocationSearch } from "./workbench-route.ts";
+import { useWorkbench } from "./workbench-context.ts";
+import {
+  readWorkbenchView,
+  settingsLink,
+  workbenchLink,
+  type SettingsView,
+  type WorkbenchSearch,
+} from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
-import { Workspace } from "./workspace-layout.tsx";
 
 // 桌面设置页：「通用」「外观」「账号与设备」；Web 设置壳只开「外观」和「账号与设备」（底栏齿轮）。
-const settingsView = new URLSearchParams(window.location.search).get("view");
-const desktopSettings =
-  desktopWorkbench &&
-  (settingsView === "account" || settingsView === "general" || settingsView === "appearance")
-    ? settingsView
-    : undefined;
-// Web 旧的 `?view=devices` 设备页并进「账号与设备」，保留链接可用。
-const webSettings =
-  !desktopWorkbench &&
-  remoteEnvironment &&
-  (settingsView === "account" || settingsView === "appearance" || settingsView === "devices")
-    ? settingsView === "devices"
-      ? "account"
-      : settingsView
-    : undefined;
+// Web 旧的 `devices` 设备页并进「账号与设备」。过渡：SIGO-124 改成 `/settings/$section` 后删除。
+function settingsPage(shell: "desktop" | "browser", view: SettingsView | undefined) {
+  if (shell === "desktop") return view === "devices" ? undefined : view;
+  if (view === "devices") return "account";
+  return view === "general" ? undefined : view;
+}
 
 function OpenTerminal({
   directory,
@@ -89,22 +85,26 @@ const REFUSALS: Record<RemoteRefusal, string> = {
   approval_denied: "电脑上拒绝了这个浏览器的访问请求。不是你本人操作时，检查账号是否被盗用。",
 };
 
-function App() {
+function App({ search }: { search: WorkbenchSearch }) {
+  const { shell, environmentId, local } = useWorkbench();
+  const desktop = shell === "desktop";
+  const navigate = useNavigate();
+  const router = useRouter();
   const { environment, authorize, logout } = useEnvironment("terminals");
   const { confirm, revoke, approve, deny } = useDeviceActions();
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
   // 侧栏收起和设置由统一键位层分发；⌘, 只有桌面接（Web 留给浏览器）。
   useShortcut("toggle-sidebar", toggleSidebar);
   useShortcut("settings", () => {
-    if (desktopWorkbench) window.location.assign("/?view=general");
+    if (desktop) void navigate(settingsLink(environmentId, "general"));
   });
   // ⌘⇧T 接回被别处接管的终端（DeskStatePanes「接回来」）；只有桌面接，Web 上留给浏览器。
   useShortcut("reclaim-control", reclaimTakenTerminal);
-  // 工作台内导航（Inbox、⌘J、侧栏 Space）只改地址栏，目标终端随地址变化。
-  const search = useLocationSearch();
-  const target = readTerminalLink(search);
-  const selectedSpace = target.kind === "directory" ? readSpaceSelection(search) : undefined;
-  const terminalKey = target.kind === "terminal" ? JSON.stringify(target.reference) : "";
+  // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载；目标终端和空间随 search 变化。
+  const target = readWorkbenchView(environmentId, search);
+  const selectedSpace = target.kind === "directory" ? target.space : undefined;
+  const current = target.kind === "terminal" ? target.reference : undefined;
+  const terminalKey = current ? JSON.stringify(current) : "";
   // 单个终端页的在场投影（SIGO-115）：标签栏右侧写「iPhone 正在查看」。
   const [pageViewers, setPageViewers] = useState<readonly ControlHolder[]>([]);
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
@@ -112,26 +112,27 @@ function App() {
   // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
   // 桌面主区看账号下另一台电脑（SIGO-112）时同样处理：那台电脑失联不是本机 core 断开。
   const terminalPage = target.kind === "terminal";
-  const remoteComputer =
-    (!desktopWorkbench && Boolean(remoteEnvironment)) || Boolean(desktopComputer);
+  const remoteComputer = !local;
   const computer = useComputerLoss(
     remoteComputer && environment.isError && environment.data?.kind === "directory",
     environment.errorUpdatedAt,
   );
-  const localCore = Boolean(desktopWorkbench) && !desktopComputer;
+  const localCore = local;
+  // 桌面主区看账号下另一台电脑（SIGO-112）。
+  const desktopComputer = desktop && !local;
   const result =
     !environment.isError || terminalPage || localCore || computer.lost
       ? environment.data
       : undefined;
   const coreLost = localCore && environment.isError;
   // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
-  const listed = useDesktopEnvironments(Boolean(desktopComputer)).data?.environments;
-  const listedName = listed?.find(({ id }) => id === desktopComputer)?.name;
+  const listed = useDesktopEnvironments(desktopComputer).data?.environments;
+  const listedName = listed?.find(({ id }) => id === environmentId)?.name;
   const reconnect = useCoreReconnect(environment);
   const recoveries = reconnect.snapshot.recoveries + computer.recoveries;
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   // 受信设备在工作台各页都能看到「新设备已连接」；桌面直接连本机 core，不经 Access。
-  const newDevices = useNewDevices(isTrusted && !desktopWorkbench);
+  const newDevices = useNewDevices(isTrusted && !desktop);
   // 桌面的新设备与批准请求在设置页「账号与设备」处理，账号入口上带待处理数。
   const deviceNotices = useDeviceNoticeCount();
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
@@ -143,23 +144,24 @@ function App() {
     ? newDevices.data.approvals.length + newDevices.data.devices.length
     : 0;
   const chrome = {
-    accountHref: desktopWorkbench ? "/?view=account" : environmentHref("/?view=account"),
-    settingsHref: desktopWorkbench ? "/?view=general" : environmentHref("/?view=appearance"),
-    noticeCount: desktopWorkbench ? deviceNotices : webNoticeCount,
-    addPhone: Boolean(desktopWorkbench),
+    accountHref: router.buildLocation(settingsLink(environmentId, "account")).href,
+    settingsHref: router.buildLocation(
+      settingsLink(environmentId, desktop ? "general" : "appearance"),
+    ).href,
+    noticeCount: desktop ? deviceNotices : webNoticeCount,
+    addPhone: desktop,
   };
   // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
   // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
-  const sidebar = target.kind !== "invalid" &&
-    (result?.kind === "directory" || desktopWorkbench) && (
-      <WorkbenchSidebar
-        directory={result?.kind === "directory" ? result.directory : undefined}
-        current={target.reference}
-        selectedSpace={selectedSpace}
-        chrome={chrome}
-        onCollapse={toggleSidebar}
-      />
-    );
+  const sidebar = target.kind !== "invalid" && (result?.kind === "directory" || desktop) && (
+    <WorkbenchSidebar
+      directory={result?.kind === "directory" ? result.directory : undefined}
+      current={current}
+      selectedSpace={selectedSpace}
+      chrome={chrome}
+      onCollapse={toggleSidebar}
+    />
+  );
   // 侧栏收起后，展开按钮放在标签栏最左侧。
   const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
 
@@ -169,9 +171,7 @@ function App() {
       {environment.isPending && (
         <div role="status" className="flex items-center gap-3">
           <Skeleton className="h-4 w-48" />
-          <span className="sr-only">
-            {desktopWorkbench ? "正在查找本机 core…" : "正在核对这个浏览器…"}
-          </span>
+          <span className="sr-only">{desktop ? "正在查找本机 core…" : "正在核对这个浏览器…"}</span>
         </div>
       )}
       {errorText && (
@@ -179,7 +179,7 @@ function App() {
           <AlertDescription>{errorText}</AlertDescription>
         </Alert>
       )}
-      {(!desktopWorkbench || desktopComputer) && environment.isError && !result && (
+      {!localCore && environment.isError && !result && (
         <Card asChild>
           <section aria-labelledby="unavailable-heading">
             <CardHeader>
@@ -239,7 +239,7 @@ function App() {
           <section>
             <CardHeader>
               <CardTitle>
-                <a href={environmentHref("/")}>全部终端</a>
+                <Link {...workbenchLink(environmentId)}>全部终端</Link>
                 <h1>终端不可用</h1>
               </CardTitle>
             </CardHeader>
@@ -251,17 +251,17 @@ function App() {
           </section>
         </Card>
       )}
-      {result?.kind === "directory" && target.kind === "terminal" && (
+      {result?.kind === "directory" && current && (
         <OpenTerminal
           // 本机 core 断开后恢复：换 key 重新挂载，重新连上终端流。
           key={`${terminalKey}:${recoveries}`}
           directory={result.directory}
-          reference={target.reference}
+          reference={current}
           onConnectionEnd={environment.refetch}
           onViewers={setPageViewers}
         />
       )}
-      {remoteEnvironment && (result?.kind === "disconnected" || result?.kind === "refused") && (
+      {!desktop && (result?.kind === "disconnected" || result?.kind === "refused") && (
         <Card asChild>
           <section aria-labelledby="remote-heading">
             <CardHeader>
@@ -350,17 +350,15 @@ function App() {
               <section className="workbench-tabs" aria-label="标签栏">
                 {leading}
                 <div className="workbench-tabs-fill" />
-                {target.kind === "terminal" && (
-                  <ViewerPresence names={viewerNames([pageViewers], Boolean(desktopWorkbench))} />
-                )}
+                {current && <ViewerPresence names={viewerNames([pageViewers], desktop)} />}
               </section>
               <div className="workbench-panes">{notices}</div>
               <WorkbenchStatusBar
                 directory={result?.kind === "directory" ? result.directory : undefined}
               />
               {/* 终端页没有窗格区：⌘T 与 ⌘K「新建终端」由这里打开新建终端弹窗。 */}
-              {result?.kind === "directory" && target.kind === "terminal" && (
-                <StandaloneNewTerminal directory={result.directory} reference={target.reference} />
+              {result?.kind === "directory" && current && (
+                <StandaloneNewTerminal directory={result.directory} reference={current} />
               )}
             </>
           )}
@@ -371,19 +369,26 @@ function App() {
 }
 
 /** 桌面入口：首次启动先走引导（DeskCoreMissing），走完后直接进工作台。读不到引导状态时不拦着。 */
-function DesktopEntry() {
+function DesktopEntry({ search }: { search: WorkbenchSearch }) {
   const onboarding = useOnboarding();
   if (onboarding.isPending) return null;
   if (onboarding.data?.pending) return <DesktopWelcome />;
-  return <App />;
+  return <App search={search} />;
 }
 
-/** `/` 路由在桌面壳和旧的 `?remote=` 环境页时的页面：按壳和地址里的参数选出设置页、桌面工作台或远程环境（SIGO-123/124 迁成独立路由）。 */
-export function SigoApp() {
-  if (desktopSettings) return <SettingsShell page={desktopSettings} platform="desktop" />;
-  if (webSettings && remoteEnvironment)
-    return <SettingsShell page={webSettings} platform="web" service={remoteEnvironment.service} />;
-  if (desktopWorkbench) return <DesktopEntry />;
-  if (remoteEnvironment) return <App />;
-  return null;
+/**
+ * `/computers/$environmentId` 的页面：设置页（过渡，见 settingsPage）、桌面工作台（先过首次引导）或经中继打开的电脑。
+ * 工作台身份由外层的 WorkbenchContext 给出。
+ */
+export function WorkbenchPage({ search }: { search: WorkbenchSearch }) {
+  const { shell, service } = useWorkbench();
+  const settings = settingsPage(shell, search.view);
+  if (settings)
+    return shell === "desktop" ? (
+      <SettingsShell page={settings} platform="desktop" />
+    ) : (
+      <SettingsShell page={settings} platform="web" {...(service && { service })} />
+    );
+  if (shell === "desktop") return <DesktopEntry search={search} />;
+  return <App search={search} />;
 }

@@ -110,9 +110,22 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   await expect
     .poll(() => page.evaluate(() => document.querySelector("#root")?.textContent?.trim() ?? ""))
     .not.toBe("");
-  // 同一份壳回到根路径照常是工作台。
+  // 同一份壳回到根路径照常是工作台：根路径转到本机自己的环境工作台 `/computers/<本机环境 id>`。
   await page.goto(workbench);
+  await expect(page).toHaveURL(/\/computers\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
+  // 环境工作台这条深层路径：直接打开和重新载入都拿到 SPA 壳，显示的是同一台电脑的工作台本身（侧栏、Spaces 段），
+  // 地址不变，不被送回根路径。
+  const computer = page.url();
+  const opened = await page.goto(computer);
+  expect(opened?.status()).toBe(200);
+  expect(await opened?.headerValue("content-security-policy")).toBe(csp);
+  await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
+  const again = await page.reload();
+  expect(again?.status()).toBe(200);
+  expect(page.url()).toBe(computer);
+  await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-slot="sidebar-spaces"]')).toBeVisible();
   expect(failures).toEqual([]);
 
   // `/api/` 是保留前缀：未知路径（含非法的电脑段、错误的方法、编码或大写的首段、另一台电脑的未知接口）

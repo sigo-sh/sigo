@@ -18,6 +18,8 @@ export type DesktopDeviceAction =
   | { action: "policy"; policy: AccessPolicy };
 
 export interface DesktopWorkbench {
+  /** 本机的环境 id（主进程经 preload 给出，未校验）；工作台按它打开本机的 `/computers/$environmentId`。 */
+  environmentId: unknown;
   /** `inset`：macOS 窗口没有系统标题栏，红绿灯压在页面左上角，页面要留位置并给出拖动区。 */
   titleBar: "inset" | "native";
   /** 主进程截获的快捷键 id（未校验）；返回取消订阅。 */

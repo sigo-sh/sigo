@@ -2,15 +2,19 @@ import type { RepositoryProjection } from "@sigo/environment/contract";
 import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
 import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
-import { computerLinks, useComputers } from "./computers.ts";
+import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { desktopWorkbench } from "./desktop-workbench.ts";
 import { rerunTerminal } from "./environment-api.ts";
+import { useComputerInbox } from "./features/inbox/inbox-api.ts";
+import { useComputerClient } from "./features/workbench/workbench-context.ts";
+import { spaceLink } from "./features/workbench/workbench-links.ts";
+import { ViewerPresence, WorkbenchStatusBar } from "./features/workbench/workbench-status.tsx";
 import { captureFocus, returnFocus } from "./focus-return.ts";
-import { useComputerInbox } from "./inbox-api.ts";
 import { useLayout } from "./layout-api.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
@@ -19,14 +23,11 @@ import { PaneAttentionBar, PaneExitBar, PaneHeading } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
 import { pendingPaneFocus, requestPaneFocus, useProvideSplitBeside } from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
-import { environmentHref } from "./relay-route.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { Alert, AlertDescription, Button, PaneFrame } from "./ui/index.ts";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
-import { navigate, spaceHref } from "./workbench-route.ts";
-import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
@@ -129,8 +130,13 @@ function CoreWorkspace({
   notices: ReactNode;
 }) {
   const { environmentId } = directory;
-  const { layout, edit, refresh: refreshLayout } = useLayout(environmentId, core.coreId);
-  // 新建终端可以落在账号下其他在线电脑上（F6b）；建好后跟侧栏一样经 computerLinks 换到那台电脑。
+  const navigate = useNavigate();
+  const {
+    layout,
+    edit,
+    refresh: refreshLayout,
+  } = useLayout(useComputerClient(environmentId), core.coreId);
+  // 新建终端可以落在账号下其他在线电脑上（F6b）；建好后经 router 换到那台电脑的工作台。
   const { computers } = useComputers(directory);
   const { inbox } = useComputerInbox(environmentId);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
@@ -272,7 +278,7 @@ function CoreWorkspace({
     // 新窗格的终端挂上后拿到 DOM 焦点（换了 Space、core 或电脑也一样）。
     requestPaneFocus(paneId);
     if (computer !== environmentId) {
-      computerLinks(computers).open(computer, spaceHref(coreId, target));
+      void navigate(spaceLink(computer, coreId, target));
       return;
     }
     refreshTerminals();
@@ -282,7 +288,7 @@ function CoreWorkspace({
       expand(undefined);
     }
     if (coreId !== core.coreId || target !== space?.id)
-      navigate(environmentHref(spaceHref(coreId, target)));
+      void navigate(spaceLink(environmentId, coreId, target));
   }
 
   function close(paneId: string) {
@@ -543,8 +549,9 @@ function WorkspacePane({
   const exited = entry?.state === "finished" && !!address;
   const coreLink = useCoreLink();
   const lost = Boolean(coreLink.computer);
+  const client = useComputerClient(reference.environmentId);
   const rerun = useMutation({
-    mutationFn: () => rerunTerminal(reference),
+    mutationFn: () => rerunTerminal(client, reference),
     // 新终端由环境写进布局：重读布局后窗格换成新终端（换 key 重新挂载），目录也跟着刷新。
     onSuccess: () => {
       refreshLayout();

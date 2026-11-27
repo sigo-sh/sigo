@@ -145,17 +145,20 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
 
     const pathA = new URL((await linkA.getAttribute("href")) ?? "", origin);
     const pathB = new URL((await linkB.getAttribute("href")) ?? "", origin);
-    expect(pathA.searchParams.get("environment")).toBeTruthy();
-    expect(pathA.searchParams.get("environment")).toBe(pathB.searchParams.get("environment"));
+    // 终端链接指向所在电脑的工作台 `/computers/<环境 id>`（ADR-0011）。
+    const environmentId = /^\/computers\/([^/]+)$/.exec(pathA.pathname)?.[1];
+    expect(environmentId).toBeTruthy();
+    expect(pathB.pathname).toBe(pathA.pathname);
     expect(pathA.searchParams.get("core")).not.toBe(pathB.searchParams.get("core"));
     expect(pathA.searchParams.get("terminal")).toBe("t7");
     expect(pathB.searchParams.get("terminal")).toBe("t7");
 
-    // 没登录账号的浏览器打开深链看不到终端；隧道里没有会话的观察请求被拒。
+    // 没登录账号的浏览器打开深链看不到终端：环境工作台是受保护路由，先去登录页；隧道里没有会话的观察请求被拒。
     const anonymous = await browser.newPage();
     try {
       await anonymous.goto(pathB.href);
-      await expect(anonymous.getByRole("heading", { name: "连不上这台电脑" })).toBeVisible();
+      await expect(anonymous.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+      expect(new URL(anonymous.url()).pathname).toBe("/login");
       await expect(anonymous.locator("canvas")).toHaveCount(0);
       expect((await environmentRequest(target, "/api/observe", {}, null)).status).toBe(401);
     } finally {
@@ -180,7 +183,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
         key: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "A".repeat(43) },
         signature: "A".repeat(86),
         reference: {
-          environmentId: pathB.searchParams.get("environment"),
+          environmentId,
           coreId: pathB.searchParams.get("core"),
           address: "t7",
         },
@@ -213,8 +216,13 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
       console.log("真实探针刷新前后 PID 与 PTY 尺寸", before.pid, before.grid, after.grid);
     }
 
+    // 环境 id 是路径段：不合法时回「我的电脑」，不当成失效的终端链接。
+    const badComputer = new URL(pathB);
+    badComputer.pathname = "/computers/missing-environment";
+    await page.goto(badComputer.href);
+    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
     for (const [field, value] of [
-      ["environment", "missing-environment"],
       ["core", "missing-core"],
       ["terminal", "t99"],
     ] as const) {
@@ -936,7 +944,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       .toBe(true);
     const environmentId = (await environments())[0]?.id ?? "";
     const remoteHref = new URL(site.entry);
-    remoteHref.searchParams.set("remote", environmentId);
+    remoteHref.pathname = `/computers/${environmentId}`;
 
     const direct = await other.newPage();
     const directScreen = await captureScreen(direct);

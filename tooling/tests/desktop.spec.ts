@@ -81,6 +81,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     ).toEqual({
       require: "undefined",
       bridge: [
+        // 本机环境 id（preload 经 additionalArguments 拿到）：工作台按它打开 `/computers/<本机环境 id>`。
+        "environmentId",
         "titleBar",
         "onShortcut",
         "discover",

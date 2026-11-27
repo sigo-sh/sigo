@@ -1,8 +1,7 @@
 import { requestThroughRelay } from "@sigo/relay/client";
 import type { TunnelRequest } from "@sigo/relay/contract";
 
-import type { RemoteEnvironment } from "./relay-route.ts";
-import type { RemoteConnection } from "./remote-connection.ts";
+import type { RemoteConnection, RemoteEnvironment } from "./remote-connection.ts";
 
 /**
  * 远程环境的 fetch：每个 `/api/*` 请求经中继开一条端到端加密隧道（@sigo/relay/client）。

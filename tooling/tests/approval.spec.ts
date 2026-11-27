@@ -135,7 +135,7 @@ test.beforeAll(async ({ browser }) => {
     accountToken: await accountToken(owner),
   };
   const href = new URL(site.entry);
-  href.searchParams.set("remote", environment.id);
+  href.pathname = `/computers/${environment.id}`;
   remoteHref = href.href;
 
   // 开关默认关闭：第一台设备（受信 Web）直接经 grant 接入。

@@ -2,6 +2,8 @@ import { spaceOfTerminal, type LayoutSnapshot } from "@sigo/layout/contract";
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 
+import { computerClient } from "./environment-api.ts";
+import { useWorkbench } from "./features/workbench/workbench-context.ts";
 import { layoutQuery } from "./layout-api.ts";
 
 // 终端 → Space 映射（路线文档 F4）：一个终端地址只在一个 core 内唯一，
@@ -40,8 +42,11 @@ export function useTerminalSpaceNames(directories: readonly TerminalDirectory[])
   const cores = directories.flatMap(({ environmentId, cores }) =>
     cores.map((core) => ({ environmentId, core })),
   );
+  const current = useWorkbench().client;
   const layouts = useQueries({
-    queries: cores.map(({ environmentId, core }) => layoutQuery(environmentId, core.coreId)),
+    queries: cores.map(({ environmentId, core }) =>
+      layoutQuery(computerClient(current, environmentId), core.coreId),
+    ),
   });
   return terminalSpaceNames(
     cores.map(({ core }) => core),

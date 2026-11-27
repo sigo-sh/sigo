@@ -1,11 +1,12 @@
 import type { AccountEnvironments } from "@sigo/relay/contract";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
-import { remoteEnvironmentHref } from "../../relay-route.ts";
 import { Alert, AlertDescription, cn } from "../../ui/index.ts";
 import { AccountHeader, LaptopIcon } from "../account/account-chrome.tsx";
 import { DeleteAccountSection } from "../account/account-deletion.tsx";
 import { accountEnvironmentsQuery } from "../account/account-session.ts";
+import { workbenchLink } from "../workbench/workbench-links.ts";
 
 // 「我的电脑」（路由 `/`）：WebEnvironments 画板。列表由路由 loader 预取，读不到时走路由的加载态与错误态；
 // 之后每 10 秒刷新一次，后台刷新失败时保留上一次的列表。在线、延迟和上次在线来自中继：Companion 用环境密钥接入
@@ -41,15 +42,7 @@ function describe(environment: Environment, now: number) {
   };
 }
 
-function EnvironmentRow({
-  service,
-  environment,
-  now,
-}: {
-  service: URL;
-  environment: Environment;
-  now: number;
-}) {
+function EnvironmentRow({ environment, now }: { environment: Environment; now: number }) {
   const { status, meta } = describe(environment, now);
   const content = (
     <>
@@ -84,15 +77,15 @@ function EnvironmentRow({
       )}
     >
       {environment.online ? (
-        <a
-          href={remoteEnvironmentHref(service, environment.id)}
+        <Link
+          {...workbenchLink(environment.id)}
           className={cn(row, "text-foreground no-underline hover:bg-fill")}
         >
           {content}
           <span className="w-22.5 flex-none text-right text-body-sm text-muted-foreground">
             打开 →
           </span>
-        </a>
+        </Link>
       ) : (
         <div className={row}>{content}</div>
       )}
@@ -130,7 +123,6 @@ function EnvironmentList({ service }: { service: URL }) {
           {list.map((environment) => (
             <EnvironmentRow
               key={environment.id}
-              service={service}
               environment={environment}
               now={environments.dataUpdatedAt}
             />

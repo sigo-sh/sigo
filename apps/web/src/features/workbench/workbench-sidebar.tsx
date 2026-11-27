@@ -1,21 +1,20 @@
 import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import { useRef, useState } from "react";
 
-import { CommandPalette } from "./command-palette.tsx";
-import { ComputerFilter } from "./computer-filter.tsx";
+import { CommandPalette } from "../../command-palette.tsx";
+import { ComputerFilter } from "../../computer-filter.tsx";
 import {
-  computerLinks,
   mergeInboxes,
   useComputerFilter,
   useComputers,
   visibleComputers,
-} from "./computers.ts";
-import { useInboxes } from "./inbox-api.ts";
-import { InboxBadge, InboxPanel } from "./inbox-sidebar.tsx";
-import { useShortcut } from "./shortcuts.ts";
-import { ComputerSpaces } from "./sidebar-spaces.tsx";
-import { useTerminalSpaceNames } from "./terminal-spaces.ts";
-import { SplitSidebar } from "./ui/index.ts";
+} from "../../computers.ts";
+import { useShortcut } from "../../shortcuts.ts";
+import { ComputerSpaces } from "../../sidebar-spaces.tsx";
+import { useTerminalSpaceNames } from "../../terminal-spaces.ts";
+import { SplitSidebar } from "../../ui/index.ts";
+import { useInboxes } from "../inbox/inbox-api.ts";
+import { InboxBadge, InboxPanel } from "../inbox/inbox-sidebar.tsx";
 import {
   SidebarCollapseButton,
   SidebarSearchButton,
@@ -52,7 +51,6 @@ export function WorkbenchSidebar({
   const { computers, signedIn } = useComputers(directory);
   const { filter, setFilter } = useComputerFilter();
   const visible = visibleComputers(computers, signedIn ? filter : "all");
-  const links = computerLinks(computers);
   const inboxes = useInboxes(visible.map(({ environmentId }) => environmentId));
   const inbox = mergeInboxes(visible, inboxes);
   // Inbox 行副标题用「终端 → Space」映射，布局与 Spaces 段共用同一份查询。
@@ -106,7 +104,6 @@ export function WorkbenchSidebar({
               state={inbox}
               current={current}
               spaceNames={spaceNames}
-              links={links}
               onReveal={() => setInboxOpen(true)}
             />
           ),
@@ -123,7 +120,6 @@ export function WorkbenchSidebar({
               <ComputerSpaces
                 key={computer.environmentId}
                 computer={computer}
-                links={links}
                 selected={computer.current ? selectedSpace : undefined}
                 selectsFirst={computer.current && !current && !selectedSpace}
                 entries={inbox.inbox?.entries ?? []}
@@ -141,7 +137,6 @@ export function WorkbenchSidebar({
         computers={visible}
         scope={scope}
         filtered={visible.length !== computers.length}
-        links={links}
         entries={inbox.inbox?.entries ?? []}
         spaceNames={spaceNames}
         settingsHref={chrome.settingsHref}

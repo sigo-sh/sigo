@@ -8,15 +8,21 @@ import {
 } from "@sigo/terminals/contract";
 import { useSyncExternalStore } from "react";
 
-import { computerApi, workbenchProof } from "./environment-api.ts";
+import {
+  computerClient,
+  environmentKey,
+  workbenchProof,
+  type EnvironmentClient,
+} from "../../environment-api.ts";
+import { useWorkbench } from "../workbench/workbench-context.ts";
 
 /** 流断开后重新订阅的间隔。 */
 const RESUBSCRIBE_MS = 3000;
 
 /** 订阅一台电脑的 Inbox 流（NDJSON）：Web 经中继带设备证明，桌面经主进程（本机直连，其他电脑经中继）。 */
-async function* inboxEvents(environmentId: string, signal: AbortSignal) {
-  const proof = await workbenchProof("inbox", signal);
-  const response = await computerApi(environmentId).post("/api/inbox/stream", {
+async function* inboxEvents(client: EnvironmentClient, signal: AbortSignal) {
+  const proof = await workbenchProof(client, "inbox", signal);
+  const response = await client.api.post("/api/inbox/stream", {
     json: proof,
     signal,
   });
@@ -51,7 +57,7 @@ function pause(ms: number, signal: AbortSignal) {
 
 /** 一直跟着 Inbox 流：流结束或失败（core 断开、会话失效）后稍等再从新快照开始。 */
 async function followInbox(
-  environmentId: string,
+  client: EnvironmentClient,
   signal: AbortSignal,
   update: (inbox: TerminalInbox) => void,
   fail: () => void,
@@ -59,7 +65,7 @@ async function followInbox(
   while (!signal.aborted) {
     let inbox: TerminalInbox | undefined;
     try {
-      for await (const event of inboxEvents(environmentId, signal)) {
+      for await (const event of inboxEvents(client, signal)) {
         inbox = applyInboxEvent(inbox, event);
         update(inbox);
       }
@@ -93,11 +99,12 @@ interface InboxStore {
 
 const stores = new Map<string, InboxStore>();
 
-function inboxStore(environmentId: string): InboxStore {
-  let store = stores.get(environmentId);
+function inboxStore(client: EnvironmentClient): InboxStore {
+  const key = environmentKey(client.target);
+  let store = stores.get(key);
   if (!store) {
     store = { state: EMPTY_INBOX, listeners: new Set(), controller: undefined, release: undefined };
-    stores.set(environmentId, store);
+    stores.set(key, store);
   }
   return store;
 }
@@ -107,8 +114,8 @@ function setInboxState(store: InboxStore, next: (current: InboxState) => InboxSt
   for (const listener of store.listeners) listener();
 }
 
-function subscribeInbox(environmentId: string, listener: () => void) {
-  const store = inboxStore(environmentId);
+function subscribeInbox(client: EnvironmentClient, listener: () => void) {
+  const store = inboxStore(client);
   store.listeners.add(listener);
   clearTimeout(store.release);
   store.release = undefined;
@@ -116,7 +123,7 @@ function subscribeInbox(environmentId: string, listener: () => void) {
     const controller = new AbortController();
     store.controller = controller;
     void followInbox(
-      environmentId,
+      client,
       controller.signal,
       (inbox) => {
         if (!controller.signal.aborted)
@@ -144,9 +151,11 @@ function subscribeInbox(environmentId: string, listener: () => void) {
 
 /** 一台电脑的 Inbox；还不知道是哪台电脑时为空。 */
 export function useComputerInbox(environmentId: string | undefined): InboxState {
+  const current = useWorkbench().client;
+  const client = environmentId ? computerClient(current, environmentId) : undefined;
   return useSyncExternalStore(
-    (listener) => (environmentId ? subscribeInbox(environmentId, listener) : () => undefined),
-    () => (environmentId ? inboxStore(environmentId).state : EMPTY_INBOX),
+    (listener) => (client ? subscribeInbox(client, listener) : () => undefined),
+    () => (client ? inboxStore(client).state : EMPTY_INBOX),
   );
 }
 
@@ -154,9 +163,9 @@ export function useComputerInbox(environmentId: string | undefined): InboxState 
 // 按电脑组合分开缓存：侧栏和 ⌘K 可能同时订阅不同的组合。
 const snapshots = new Map<string, readonly InboxState[]>();
 
-function inboxSnapshot(environmentIds: readonly string[]): readonly InboxState[] {
-  const key = environmentIds.join("\n");
-  const states = environmentIds.map((environmentId) => inboxStore(environmentId).state);
+function inboxSnapshot(clients: readonly EnvironmentClient[]): readonly InboxState[] {
+  const key = clients.map(({ target }) => environmentKey(target)).join("\n");
+  const states = clients.map((client) => inboxStore(client).state);
   const last = snapshots.get(key);
   if (last && last.every((state, index) => state === states[index])) return last;
   snapshots.set(key, states);
@@ -165,14 +174,16 @@ function inboxSnapshot(environmentIds: readonly string[]): readonly InboxState[]
 
 /** 侧栏按电脑汇总：各台电脑的 Inbox，顺序与传入的环境 id 一致。 */
 export function useInboxes(environmentIds: readonly string[]): readonly InboxState[] {
+  const current = useWorkbench().client;
+  const clients = environmentIds.map((environmentId) => computerClient(current, environmentId));
   return useSyncExternalStore(
     (listener) => {
-      const stops = environmentIds.map((environmentId) => subscribeInbox(environmentId, listener));
+      const stops = clients.map((client) => subscribeInbox(client, listener));
       return () => {
         for (const stop of stops) stop();
       };
     },
-    () => inboxSnapshot(environmentIds),
+    () => inboxSnapshot(clients),
   );
 }
 
@@ -180,9 +191,15 @@ export function useInboxes(environmentIds: readonly string[]): readonly InboxSta
  * 记一次 Inbox 标记（已读、1 小时后提醒、静音、取消静音）。标记存在环境上，结果经 Inbox 流回来，
  * 所有受信设备一致；这里不在本地先改，失败时由调用方提示。
  */
-export async function markInbox(entry: InboxEntry, action: InboxMarkAction, signal?: AbortSignal) {
-  const proof = await workbenchProof("inbox", signal);
-  await computerApi(entry.reference.environmentId).post("/api/inbox/mark", {
+export async function markInbox(
+  current: EnvironmentClient,
+  entry: InboxEntry,
+  action: InboxMarkAction,
+  signal?: AbortSignal,
+) {
+  const client = computerClient(current, entry.reference.environmentId);
+  const proof = await workbenchProof(client, "inbox", signal);
+  await client.api.post("/api/inbox/mark", {
     json: { ...proof, mark: { action, entry: inboxEntryIdentity(entry) } },
     ...(signal && { signal }),
   });
