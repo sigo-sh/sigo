@@ -2,4 +2,8 @@
 interface ImportMetaEnv {
   /** 官方服务的 origin；设置后登录页显示「服务器 · 官方」并提供「切回官方」。 */
   readonly VITE_SIGO_OFFICIAL_SERVICE?: string;
+  /** `pnpm dev` 开发服务器设置（SIGO-161）：实例名（worktree 名）、分支和本机环境 id；只在开发模式读。 */
+  readonly VITE_SIGO_DEV_INSTANCE?: string;
+  readonly VITE_SIGO_DEV_BRANCH?: string;
+  readonly VITE_SIGO_DEV_LOCAL_ENVIRONMENT?: string;
 }

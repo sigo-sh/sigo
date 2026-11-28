@@ -1,0 +1,144 @@
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { connect } from "node:net";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import { promisify } from "node:util";
+
+import { repositoryRoot } from "./workspace-sources.ts";
+
+// 开发用 core（SIGO-161）。三种来源：
+// - 共享开发 core（默认）：固定会话名 `sigo-dev`，socket 与状态都在 `~/.sigo-dev`（`SIGO_DEV_HOME` 可改）下，
+//   与日常 core 隔离。第一个 `pnpm dev` 起它，之后的实例直接连；它不属于任何 worktree，只有 `pnpm dev:core stop` 停。
+// - `--isolated`：本实例经 `tooling/accept/isolated-core.sh` 起一次性隔离 core（与验收同一种隔离），退出时删掉。
+// - `--core <socket>`：显式连指定 core，开发入口不起也不停它。
+
+const run = promisify(execFile);
+
+/** 共享开发 core 的会话名。 */
+export const DEV_CORE_SESSION = "sigo-dev";
+
+/** 开发入口的共享目录：共享开发 core 与实例登记。 */
+export interface DevHome {
+  root: string;
+  /** 共享开发 core 的 socket。 */
+  socket: string;
+  /** 运行中实例的登记目录。 */
+  instances: string;
+}
+
+export function devHome(env: NodeJS.ProcessEnv = process.env): DevHome {
+  const configured = env["SIGO_DEV_HOME"];
+  if (configured && !isAbsolute(configured)) throw new Error("SIGO_DEV_HOME 必须是绝对路径。");
+  const root = configured || join(env["HOME"] || homedir(), ".sigo-dev");
+  return {
+    root,
+    socket: join(root, "herdr-core", `${DEV_CORE_SESSION}.sock`),
+    instances: join(root, "instances"),
+  };
+}
+
+/**
+ * 从外层终端（herdr 终端、日常 shell）继承、会把 hc 或 Companion 引到别处的变量。
+ * 开发入口起的进程一律先清掉，再显式指定要连的 core。
+ */
+const INHERITED_CORE_VARIABLES = [
+  "HC_SOCKET",
+  "HC_SESSION",
+  "HC_TERMINAL_SOCKET",
+  "HC_TERMINAL_ID",
+  "HC_SCOPE",
+  "SIGO_CORE_SOCKETS",
+  "SIGO_RELAY_ORIGIN",
+  "SIGO_WEB_ORIGIN",
+  "SIGO_STATE_DIR",
+] as const;
+
+export function scrubCoreEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const scrubbed = { ...env };
+  for (const name of INHERITED_CORE_VARIABLES) delete scrubbed[name];
+  return scrubbed;
+}
+
+/**
+ * 对共享开发 core 执行 hc 用的环境：显式 socket 与会话名，core 的状态与运行目录放在开发目录下。
+ * HOME 和 hc 配置沿用用户自己的，开发 core 里的 shell 与日常一样好用。
+ */
+export function sharedCoreEnvironment(
+  home: DevHome,
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  return {
+    ...scrubCoreEnvironment(env),
+    HC_SESSION: DEV_CORE_SESSION,
+    HC_SOCKET: home.socket,
+    XDG_RUNTIME_DIR: home.root,
+    XDG_STATE_HOME: home.root,
+  };
+}
+
+/** socket 上此刻有没有 core 在听。只连一下，不发命令：`hc server status` 会顺手把 core 拉起来。 */
+export function coreListening(socket: string): Promise<boolean> {
+  if (!existsSync(socket)) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const probe = connect(socket);
+    probe.once("connect", () => {
+      probe.destroy();
+      resolve(true);
+    });
+    probe.once("error", () => resolve(false));
+  });
+}
+
+/** 共享开发 core 没在跑就起它；返回这次是不是新起的。 */
+export async function ensureSharedCore(home: DevHome): Promise<boolean> {
+  if (await coreListening(home.socket)) return false;
+  mkdirSync(join(home.root, "herdr-core"), { recursive: true, mode: 0o700 });
+  // hc 自己脱离进程组常驻：本实例 Ctrl+C 不会带走它。
+  await run("hc", ["server", "start", "--json"], { env: sharedCoreEnvironment(home) });
+  if (!(await coreListening(home.socket)))
+    throw new Error(`共享开发 core 没有起来：${home.socket}`);
+  return true;
+}
+
+/** 停止共享开发 core；没在跑时返回 false。 */
+export async function stopSharedCore(home: DevHome): Promise<boolean> {
+  if (!(await coreListening(home.socket))) return false;
+  await run("hc", ["server", "stop", "--json"], { env: sharedCoreEnvironment(home) });
+  return true;
+}
+
+/** 共享开发 core 的进程与版本（只在已经在跑时查，不会顺手拉起）。 */
+export async function sharedCoreStatus(
+  home: DevHome,
+): Promise<{ pid: number; version: string } | undefined> {
+  if (!(await coreListening(home.socket))) return undefined;
+  const { stdout } = await run("hc", ["server", "status", "--json"], {
+    env: sharedCoreEnvironment(home),
+  });
+  const status: unknown = JSON.parse(stdout);
+  if (typeof status !== "object" || status === null) return undefined;
+  const { pid, version } = status as { pid?: unknown; version?: unknown };
+  return typeof pid === "number" && typeof version === "string" ? { pid, version } : undefined;
+}
+
+const ISOLATED_CORE_SCRIPT = join(repositoryRoot, "tooling/accept/isolated-core.sh");
+
+/** `--isolated`：起一次性隔离 core，返回它的 ROOT（退出时交给 `stopIsolatedCore`）与 socket。 */
+export async function startIsolatedCore(): Promise<{ root: string; socket: string }> {
+  const { stdout } = await run("bash", [ISOLATED_CORE_SCRIPT, "up"], {
+    cwd: repositoryRoot,
+    env: scrubCoreEnvironment(process.env),
+  });
+  const root = stdout.trim();
+  const socket = /^export HC_SOCKET="(.+)"$/m.exec(readFileSync(join(root, "env.sh"), "utf8"))?.[1];
+  if (!socket) throw new Error(`隔离 core 的 env.sh 里没有 HC_SOCKET：${root}`);
+  return { root, socket };
+}
+
+export async function stopIsolatedCore(root: string): Promise<void> {
+  await run("bash", [ISOLATED_CORE_SCRIPT, "down", root], {
+    cwd: repositoryRoot,
+    env: scrubCoreEnvironment(process.env),
+  });
+}
