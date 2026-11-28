@@ -187,13 +187,14 @@ accounts 的表由 better-auth 经 `drizzleAdapter` 读写，模型名到表的�
 
 本机主人的凭据（[ADR-0014](../adr/0014-one-environment-service-per-computer.md)，SIGO-160）。JSON：
 
-| 字段     | 语义                                                                                          |
-| -------- | --------------------------------------------------------------------------------------------- |
-| `secret` | 32 字节随机数（base64url，43 字符），签本机一次性 token 的 HMAC 密钥；每次 Companion 启动轮换 |
-| `origin` | 本机工作台地址 `http://127.0.0.1:<端口>`，`sigo open` 据此拼地址                              |
+| 字段     | 语义                                                                                                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `secret` | 32 字节随机数（base64url，43 字符），签本机一次性 token 与本机主人会话的 HMAC 密钥；每次 Companion 启动轮换（`pnpm dev` 在 Companion 自动重启间沿用本次运行的同一份，SIGO-161） |
+| `origin` | 本机工作台地址 `http://127.0.0.1:<端口>`，`sigo open` 据此拼地址                                                                                                                |
 
 - 是凭据：能读它的人就能以本机主人身份打开本机工作台（全部权限）。文件 0600，所在状态目录 0700。
-- 一次性 token（`<到期毫秒>.<随机数>.<HMAC>`，5 分钟内有效、只兑换一次）不落盘；兑换后的本机主人会话只在 Companion 内存里，重启即全部失效。
+- 一次性 token（`<到期毫秒>.<随机数>.<HMAC>`，5 分钟内有效、只兑换一次）不落盘；兑换后的本机主人会话值是 `<随机数>.<HMAC>`（同一 secret 签名），只写在浏览器 cookie 里，Companion 不存；secret 一换（重启）全部失效。
+- `pnpm dev`（SIGO-161）的状态目录在 worktree 的 `.scratch/dev/state`（已 gitignore），共享开发 core 的 socket、core 状态和实例登记（`instances/<pid>.json`，进程退出时删，残留的在 `pnpm dev:core status` 时清）在 `~/.sigo-dev`（`SIGO_DEV_HOME` 可改）。
 - 读取：`readLocalCredential(stateDirectory)`（`@sigo/access/server`），`sigo open` 和同机其他进程用它配 `issueLocalOwnerToken` 现签 token。
 - 删除时机：`stop()` 关闭存储时删掉自己写的那份；进程崩溃时留下的旧文件由下一次启动覆盖，`sigo open` 先查单实例锁持有者，没有持有者时不用它。
 
