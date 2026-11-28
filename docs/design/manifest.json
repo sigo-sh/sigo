@@ -116,7 +116,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/desk-shell.tsx#DeskShell"
       },
-      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "partial",
       "deviations": [
         {
@@ -360,7 +360,7 @@
       "target": {
         "component": "apps/web/src/features/settings/settings-shell.tsx#DeskSettingsNav"
       },
-      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "implemented",
       "deviations": [
         {
@@ -386,7 +386,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
-      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#桌面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致 @desktop",
+      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
       "status": "partial",
       "deviations": []
     },
@@ -401,7 +401,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
-      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#Web：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
+      "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
       "status": "partial",
       "deviations": []
     },
@@ -443,7 +443,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/workspace-layout.tsx#Workspace"
       },
-      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "partial",
       "deviations": []
     },
@@ -661,7 +661,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
-      "fixture": "e2e:tooling/tests/command-palette.spec.ts#Web：⌘K 命令面板搜终端、Space 并执行动作",
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#浏览器：⌘K 命令面板搜终端、Space 并执行动作",
       "status": "implemented",
       "deviations": []
     },
@@ -672,7 +672,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
-      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#桌面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行 @desktop",
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行；同名分支被拒",
       "status": "implemented",
       "deviations": []
     },
@@ -683,7 +683,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
-      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#Web：同一个弹窗经中继新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行",
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行；同名分支被拒",
       "status": "implemented",
       "deviations": []
     },
@@ -745,7 +745,7 @@
       "target": {
         "component": "apps/web/src/features/settings/desktop-appearance.tsx#DesktopAppearance"
       },
-      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
+      "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "implemented",
       "deviations": [
         {
@@ -794,7 +794,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/pane-chrome.tsx#PaneExitBar"
       },
-      "fixture": "e2e:tooling/tests/pane-states.spec.ts#桌面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程 @desktop",
+      "fixture": "e2e:tooling/tests/pane-states.spec.ts#本机页面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程",
       "status": "partial",
       "deviations": [
         {
@@ -828,7 +828,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/pane-chrome.tsx#PaneLostBar"
       },
-      "fixture": "e2e:tooling/tests/pane-states.spec.ts#Web：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程",
+      "fixture": "e2e:tooling/tests/pane-states.spec.ts#本机页面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程",
       "status": "partial",
       "deviations": [
         {
