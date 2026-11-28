@@ -36,6 +36,8 @@ test.afterEach(async () => {
 /** 只应答 hello 与空目录的 core 夹具；本用例不涉及终端。 */
 async function startCore(socketPath: string) {
   const server = createServer((socket) => {
+    // Companion 先断开（停止、超时）时写回复会 EPIPE：夹具只关掉这条连接，不让错误冒成用例失败。
+    socket.on("error", () => socket.destroy());
     let pending = "";
     socket.setEncoding("utf8");
     socket.on("data", (chunk: string) => {
