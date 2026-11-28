@@ -1,0 +1,20 @@
+---
+status: proposed
+---
+
+# Web 终端视图用 Ghostty 部件组装，输入层由 Sigo 自有
+
+ADR-0004 定了 Ghostty VT 是共同内核、视图持有正在组合的文字。Web 和桌面原先直接用 ghostty-web 0.4.0 的整包 `Terminal`：它把挂载容器设成 contenteditable，`focus()` 聚焦容器，隐藏 textarea 固定在左上角，组合期间不随光标移动，结果中文输入法的候选框和拼音掉到 pane 左下角。我们改为在 `packages/terminal-view` 里用 ghostty-web 公开导出的部件（`Ghostty`、`GhosttyTerminal`、`CanvasRenderer`、`KeyEncoder` 等）自己组装终端视图，不再使用整包 `Terminal`；输入层自己写：唯一焦点是跟随光标格的隐藏 textarea，预编辑串画在光标处，确认时同步提交一次。做法参考 xterm.js 的 `CompositionHelper` 和 Ovis（libghostty + 改写自 xterm.js 的输入层，MIT）。
+
+## 考虑过的方案
+
+- **在 `terminal-observer.tsx` 外壳里补**：要和整包 `Terminal` 的焦点模型长期争夺，预编辑串也没法画进它的渲染流程。
+- **pnpm patch 或 fork ghostty-web**：只能补在打包后的 dist 上，每次升级都要重做；需要的部件它本来就公开导出了，fork 只多一份同步负担。
+- **换成 xterm.js**：Web 和移动端（原生 libghostty）的终端引擎会分家；xterm.js 自身也有一串输入法问题，Ovis 正是只借它的输入逻辑、引擎换成 Ghostty。
+- **EditContext**：Safari 和 Firefox 还不支持，CodeMirror 和 Monaco 的 EditContext 路径都出过输入法回归。输入层接口留出位置，等跨浏览器稳定后再加这个后端。
+
+## 后果
+
+- 输入法、粘贴、按键编码、输入即接管的入口都归 Sigo 维护，ghostty-web 升级时只需核对这些部件的 API。
+- 渲染器暂时复用 `CanvasRenderer`。要不要像 Ovis 那样自己编译 wasm、自己写渲染器，看性能基线的数据再定。
+- 移动端仍走 Expo + `expo-libghostty` 原生输入（`UITextInput`），遵守同一套输入约定：候选框贴光标格、预编辑串画在光标处、确认时只提交一次。Web 的输入层代码不复用到移动端。
