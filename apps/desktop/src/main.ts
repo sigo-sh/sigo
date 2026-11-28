@@ -162,13 +162,13 @@ async function start() {
       onStateChange: () => {
         window?.view.webContents.send(companionChannels.changed);
         void refreshTray();
-        // Companion 重启后不记得桌面的离开状态：按最近一次重新报告（窗口自己补报焦点）。
-        if (companion.state.state === "running" && presence) reportPresence(presence);
+        // Companion 重启或换了宿主后不记得桌面的离开状态：按最近一次重新报告（窗口自己补报焦点）。
+        if (companion.serving && presence) reportPresence(presence);
       },
     },
   );
   // 一台电脑一个环境服务（ADR-0014）：工作台窗口与主进程都是 Companion 的本机主人客户端，主进程不持有环境状态。
-  // 命令行的 Companion 挡住托管时，同一个状态目录上它在服务，照样经本机凭据连它。
+  // 命令行的 Companion 先在运行时，同一个状态目录上它在服务，桌面照样经本机凭据连它（external）。
   const companionClient = new CompanionClient({
     stateDirectory,
     whenServing: (signal) => companion.whenServing(signal),
@@ -327,7 +327,7 @@ async function start() {
     return result;
   });
 
-  // Companion 托管状态：「账号与设备」页显示，被命令行 Companion 挡住时写明持有者。
+  // Companion 托管状态：「账号与设备」页显示，由命令行运行时写明持有者。
   ipcMain.handle(companionChannels.state, (event) => {
     assertWorkbench(event);
     return companion.state;

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
@@ -7,29 +7,33 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runCompanionToExit, runLogin, runStatus } from "./companion-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
+import { startCore } from "./core-fixture.ts";
+import { launchDesktop, trayStatus } from "./desktop-fixture.ts";
 
-// SIGO-67：同一个状态目录只运行一个 Companion，桌面识别「已在命令行运行」。
-// - 命令行先起：桌面不再起第二个 Companion，「账号与设备」页写明持有者；Web「我的电脑」一直在线。
-//   停掉命令行后，桌面在重试间隔内恢复托管，Web 仍在线。
+// SIGO-164：一台电脑一个环境服务（ADR-0014），命令行与桌面两种启动方式共存。
+// - 命令行先起：桌面不起第二个 Companion，作为客户端经本机凭据连上命令行的那个，工作台照常查看与输入；
+//   托盘和「账号与设备」页写「Companion 由命令行运行」；Web「我的电脑」一直在线（只有一条中继连接，不互相踢）。
+//   停掉命令行后桌面接手托管，窗格自动重连回原终端，输入照常落到探针，Web 仍在线。
 // - 桌面先起：命令行报错退出，`sigo status` 显示持有者是桌面 App。
-// 守的回归：两个 Companion 共用环境身份、在中继上互相踢下线；桌面被挡住后要能自己恢复。
 
 let site: AccountSite | undefined;
 let root: string | undefined;
 let app: ElectronApplication | undefined;
 let cli: ReturnType<typeof runCompanion> | undefined;
 let login: ReturnType<typeof runLogin> | undefined;
+let core: Awaited<ReturnType<typeof startCore>> | undefined;
 
 test.afterEach(async () => {
   login?.stop();
   await cli?.stop();
   await app?.close();
+  await core?.stop();
   await site?.dispose();
   if (root) rmSync(root, { recursive: true, force: true });
   login = undefined;
   cli = undefined;
   app = undefined;
+  core = undefined;
   site = undefined;
   root = undefined;
 });
@@ -44,7 +48,7 @@ function companionPids(electron: ElectronApplication) {
   );
 }
 
-/** 与桌面夹具同一套隔离目录：命令行 Companion 和桌面读同一个状态目录。 */
+/** 与桌面夹具同一套隔离目录：命令行 Companion 和桌面读同一个状态目录、扫描同一个 core 目录。 */
 function cliEnv(root: string, service?: URL): NodeJS.ProcessEnv {
   return {
     PATH: process.env.PATH,
@@ -67,12 +71,54 @@ async function expectOnline(page: Page) {
   await expect(row).toContainText(/在线 · \d+ ms/, { timeout: 20_000 });
 }
 
-test("命令行 Companion 先运行：桌面显示「已在命令行运行」不起第二个，命令行退出后桌面接管 @desktop", async ({
+function hex(text: string) {
+  return Buffer.from(text).toString("hex");
+}
+
+/** 桌面窗口经协议读目录，拼出探针终端页的路径（本机环境 id + core id）。 */
+async function probePath(window: Page) {
+  let path: string | undefined;
+  await expect(async () => {
+    const directory = (await window.evaluate(async () => {
+      const response = await fetch("/api/terminals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      return response.json();
+    })) as { environmentId: string; cores: { coreId: string; terminals: { address: string }[] }[] };
+    const found = directory.cores.find(({ terminals }) =>
+      terminals.some(({ address }) => address === "t7"),
+    );
+    expect(found).toBeDefined();
+    path = `/computers/${directory.environmentId}/terminals/${found!.coreId}/t7`;
+  }).toPass({ timeout: 20_000 });
+  return path!;
+}
+
+/** 在当前终端页点进画面后输入，直到探针读到这段字节（首次输入即接管；断开重连期间重试）。 */
+async function typeUntilProbed(window: Page, text: string) {
+  await expect
+    .poll(
+      async () => {
+        await window.getByRole("region", { name: "终端画面" }).press("Enter");
+        await window.keyboard.type(text);
+        return (await core!.probe()).keys;
+      },
+      { timeout: 30_000, intervals: [1_000] },
+    )
+    .toContain(hex(text));
+}
+
+test("命令行 Companion 先运行：桌面直接连上它照常查看与输入，命令行退出后桌面接手托管并重连 @desktop", async ({
   page,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   root = mkdtempSync("/tmp/hbdb-");
+  // 探针终端放在桌面与命令行都会扫描的 `$XDG_RUNTIME_DIR/herdr-core/` 下。
+  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
+  core = await startCore(join(root, "core"), "cli-probe", join(root, "herdr-core", "default.sock"));
   const github = fakeGitHub();
   site = await startAccountSite({ github });
   const env = cliEnv(root, site.service.origin);
@@ -90,15 +136,26 @@ test("命令行 Companion 先运行：桌面显示「已在命令行运行」不
   await page.getByRole("link", { name: "查看我的电脑" }).click();
   await expectOnline(page);
 
-  // 起桌面（同一个状态目录）：「账号与设备」页写明命令行 Companion 和它的进程号。
+  // 起桌面（同一个状态目录）：工作台经命令行的 Companion 打开探针终端，输入落到探针。
   app = await launchDesktop(root, site.service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
+  const path = await probePath(window);
+  await window.evaluate((target) => {
+    history.pushState(null, "", target);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, path);
+  await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
+  await typeUntilProbed(window, "A");
+
+  // 托盘与「账号与设备」页写明 Companion 由命令行运行，带它的进程号。
+  await expect.poll(() => trayStatus(app!)).toBe("Companion 由命令行运行");
+  await window.evaluate(() => Reflect.set(globalThis, "sigoCliMarker", true));
   await window.getByRole("link", { name: "账号与设备" }).click();
   const hosting = window.getByRole("region", { name: "Companion" });
-  await expect(hosting).toContainText("Companion 已在命令行运行");
+  await expect(hosting).toContainText("Companion 由命令行运行");
   await expect(hosting).toContainText(`进程 ${cli.pid}`);
 
-  // 只有命令行这一个 Companion：桌面不留托管进程，锁仍归命令行；Web 每次刷新都在线，不来回跳。
+  // 全程只有命令行这一个 Companion：桌面不留托管进程，锁仍归命令行；Web 每次刷新都在线，不来回跳。
   for (let sample = 0; sample < 3; sample++) {
     expect(await companionPids(app)).toEqual([]);
     expect(runStatus(env).output).toContain(`Companion 正在运行：命令行（进程 ${cli.pid}，`);
@@ -106,17 +163,22 @@ test("命令行 Companion 先运行：桌面显示「已在命令行运行」不
     await expectOnline(page);
     await page.waitForTimeout(1_000);
   }
-  await expect(hosting).toContainText("Companion 已在命令行运行");
 
-  // 停掉命令行：桌面在重试间隔内恢复托管，锁归桌面，Web 仍在线。
+  // 回到终端页，停掉命令行：桌面接手托管，锁归桌面，窗格自动重连，输入照常落到探针，页面不重载。
+  await window.goBack();
+  await expect(window.getByRole("region", { name: "终端画面" })).toBeVisible();
   await cli.stop();
   cli = undefined;
-  await expect(hosting).toContainText("Companion 正在运行", { timeout: 25_000 });
+  await expect.poll(() => companionPids(app!), { timeout: 15_000 }).toHaveLength(1);
   const [desktopCompanion] = await companionPids(app);
-  expect(desktopCompanion).toBeDefined();
-  expect(runStatus(env).output).toContain(
-    `Companion 正在运行：桌面 App（进程 ${desktopCompanion}，`,
-  );
+  await expect
+    .poll(() => runStatus(env).output, { timeout: 15_000 })
+    .toContain(`Companion 正在运行：桌面 App（进程 ${desktopCompanion}，`);
+  await typeUntilProbed(window, "B");
+  expect(await window.evaluate(() => Reflect.get(globalThis, "sigoCliMarker"))).toBe(true);
+  expect(new URL(window.url()).pathname).toBe(path);
+  await expect(window.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+  await expect.poll(() => trayStatus(app!), { timeout: 15_000 }).not.toBe("Companion 由命令行运行");
   await expect(async () => {
     await page.reload();
     await expectOnline(page);

@@ -24,19 +24,20 @@ export type CompanionHolder = z.infer<typeof companionHolderSchema>;
 
 /**
  * 桌面对 Companion 的托管状态。`restarting` 包括启动中和意外退出后等待退避重启；
- * `blocked_by_cli` 表示状态目录已被另一个 Companion 持有（通常是命令行的 sigo），桌面低频重试。
+ * `external` 表示状态目录上已有另一个 Companion 在服务（通常是命令行的 sigo）：桌面作为客户端经本机凭据连它，
+ * 不负责它的生命周期，它退出后桌面接手托管。
  */
 export const companionHostStateSchema: z.ZodDiscriminatedUnion<
   [
     z.ZodObject<{
       state: z.ZodEnum<{ running: "running"; restarting: "restarting"; stopped: "stopped" }>;
     }>,
-    z.ZodObject<{ state: z.ZodLiteral<"blocked_by_cli">; holder: typeof companionHolderSchema }>,
+    z.ZodObject<{ state: z.ZodLiteral<"external">; holder: typeof companionHolderSchema }>,
   ],
   "state"
 > = z.discriminatedUnion("state", [
   z.object({ state: z.enum(["running", "restarting", "stopped"]) }),
-  z.object({ state: z.literal("blocked_by_cli"), holder: companionHolderSchema }),
+  z.object({ state: z.literal("external"), holder: companionHolderSchema }),
 ]);
 export type CompanionHostState = z.infer<typeof companionHostStateSchema>;
 
@@ -51,7 +52,7 @@ export function describeCompanionHolder({ host, pid, startedAt }: CompanionHolde
   const place = host === "desktop" ? "桌面 App" : "命令行";
   const since = new Date(startedAt).toLocaleString("zh-CN", { hour12: false });
   return {
-    headline: `Companion 已在${place}运行`,
+    headline: `Companion 由${place}运行`,
     detail: `${place}（进程 ${pid}，${since} 起）`,
   };
 }

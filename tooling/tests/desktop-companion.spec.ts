@@ -143,7 +143,7 @@ test("桌面登录后这台电脑出现在 Web「我的电脑」，关窗后仍�
   await expect(row).toContainText("离线", { timeout: 20_000 });
 });
 
-test("命令行 Companion 先运行时托盘显示「已在命令行运行」，未登录时从托盘退出不确认 @desktop", async () => {
+test("命令行 Companion 先运行时托盘显示「由命令行运行」，未登录时从托盘退出不确认 @desktop", async () => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
   test.setTimeout(90_000);
   root = mkdtempSync("/tmp/hbdc-");
@@ -164,13 +164,13 @@ test("命令行 Companion 先运行时托盘显示「已在命令行运行」，
   await cli.origin;
 
   app = await launchDesktop(root, site.service.origin);
-  await expect.poll(() => trayStatus(app!)).toBe("Companion 已在命令行运行");
+  await expect.poll(() => trayStatus(app!)).toBe("Companion 由命令行运行");
   expect(await companionPids(app)).toEqual([]);
 
-  // 命令行退出后桌面在重试间隔内接管，没登录账号，托盘显示「未登录」。
+  // 命令行退出后桌面接手托管，没登录账号，托盘显示「未登录」。
   await cli.stop();
   cli = undefined;
-  await expect.poll(() => trayStatus(app!), { timeout: 25_000 }).toBe("未登录");
+  await expect.poll(() => trayStatus(app!), { timeout: 15_000 }).toBe("未登录");
 
   // 不在线：退出不弹确认，直接退出（显式让替身点「取消」，弹了就退不出去）。
   await answerQuitDialog(app, "cancel");
