@@ -429,9 +429,10 @@ class View implements TerminalView {
       getScrollbackLength: () => terminal.getScrollbackLength(),
       getScrollbackLine: (offset: number) => terminal.getScrollbackLine(offset),
     };
-    const force = this.#forceFull;
+    const scrollbar = this.#pointer.scrollbarFrame();
+    const force = this.#forceFull || scrollbar.repaint;
     this.#forceFull = false;
-    this.#renderer.render(terminal, force, this.#offset, scrollback, this.#offset > 0 ? 1 : 0);
+    this.#renderer.render(terminal, force, this.#offset, scrollback, scrollbar.opacity);
     this.#placeCaret();
     // 光标闪烁要持续重画；不闪时只在有变化时画。
     if (this.#appearance.cursorBlink) this.#scheduleRender();

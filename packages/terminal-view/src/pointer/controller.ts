@@ -16,6 +16,8 @@ import { HyperlinkTracker, linkAt } from "./links.ts";
 import type { Link } from "./links.ts";
 import { encodeMouse, mouseModes } from "./mouse-report.ts";
 import type { MouseReport } from "./mouse-report.ts";
+import { offsetForDrag, offsetForTrackClick, onThumb, scrollbarGeometry } from "./scrollbar.ts";
+import type { ScrollbarGeometry } from "./scrollbar.ts";
 import { Selection } from "./selection.ts";
 
 export interface PointerHost {
@@ -45,7 +47,13 @@ type Drag =
       readonly hadSelection: boolean;
       moved: boolean;
     }
-  | { readonly kind: "report"; readonly button: number };
+  | { readonly kind: "report"; readonly button: number }
+  | {
+      readonly kind: "scrollbar";
+      readonly geometry: ScrollbarGeometry;
+      readonly startY: number;
+      readonly startOffset: number;
+    };
 
 // 滚轮换成上报时，一次滚动最多报几下（与全屏程序里换方向键的上限一致）。
 const MAX_WHEEL_REPORTS = 5;
@@ -57,6 +65,8 @@ export class PointerController {
   readonly #links = new HyperlinkTracker();
   #drag: Drag | null = null;
   #hovered: Link | null = null;
+  #pointerInside = false;
+  #scrollbarShown = false;
 
   constructor(host: PointerHost) {
     this.#host = host;
@@ -76,6 +86,7 @@ export class PointerController {
     host.canvas.addEventListener("mousedown", this.#onMouseDown);
     host.canvas.addEventListener("mousemove", this.#onHover);
     host.root.addEventListener("contextmenu", this.#onContextMenu);
+    host.root.addEventListener("mouseenter", this.#onEnter);
     host.root.addEventListener("mouseleave", this.#onLeave);
     host.input.addEventListener("copy", this.#onCopy);
   }
@@ -109,6 +120,21 @@ export class PointerController {
     return true;
   }
 
+  /**
+   * 每帧问一次滚动条：有回看历史、不在全屏程序里，且指针在视图上、正在回看或正在拖动时显示。
+   * 从显示变成隐藏时，竖条盖住的格子要整帧重画（`repaint`）。
+   */
+  scrollbarFrame(): { opacity: number; repaint: boolean } {
+    const terminal = this.#host.terminal();
+    const shown =
+      terminal.getScrollbackLength() > 0 &&
+      !terminal.isAlternateScreen() &&
+      (this.#pointerInside || this.#host.offset() > 0 || this.#drag?.kind === "scrollbar");
+    const repaint = this.#scrollbarShown && !shown;
+    this.#scrollbarShown = shown;
+    return { opacity: shown ? 1 : 0, repaint };
+  }
+
   /** 写入终端输出；顺带记下 OSC 8 链接的位置。 */
   write(data: Uint8Array | string): void {
     this.#links.write(this.#host.terminal(), data);
@@ -132,6 +158,7 @@ export class PointerController {
     this.#host.canvas.removeEventListener("mousedown", this.#onMouseDown);
     this.#host.canvas.removeEventListener("mousemove", this.#onHover);
     this.#host.root.removeEventListener("contextmenu", this.#onContextMenu);
+    this.#host.root.removeEventListener("mouseenter", this.#onEnter);
     this.#host.root.removeEventListener("mouseleave", this.#onLeave);
     this.#host.input.removeEventListener("copy", this.#onCopy);
   }
@@ -169,7 +196,33 @@ export class PointerController {
     if (data !== null) this.#host.emitMouse(data);
   }
 
+  #scrollbarAt(event: MouseEvent): ScrollbarGeometry | null {
+    if (!this.#scrollbarShown) return null;
+    const rect = this.#host.canvas.getBoundingClientRect();
+    const geometry = scrollbarGeometry(
+      rect.width,
+      rect.height,
+      this.#host.rows(),
+      this.#host.terminal().getScrollbackLength(),
+      this.#host.offset(),
+    );
+    return event.clientX - rect.left >= geometry.hitLeft ? geometry : null;
+  }
+
   #onMouseDown = (event: MouseEvent) => {
+    const scrollbar = event.button === 0 ? this.#scrollbarAt(event) : null;
+    if (scrollbar) {
+      event.preventDefault();
+      const y = event.clientY - this.#host.canvas.getBoundingClientRect().top;
+      if (!onThumb(scrollbar, y)) this.#host.setOffset(offsetForTrackClick(scrollbar, y));
+      this.#startDrag({
+        kind: "scrollbar",
+        geometry: scrollbar,
+        startY: event.clientY,
+        startOffset: this.#host.offset(),
+      });
+      return;
+    }
     if (!event.shiftKey && event.button <= 2 && this.#reporting()) {
       // 程序接管鼠标：不做本地选区；默认行为由视图根元素拦下，焦点照常落到输入框。
       event.preventDefault();
@@ -226,8 +279,15 @@ export class PointerController {
     this.#setHovered(linkAt(this.#host.terminal(), this.#links, this.#pointAt(event)));
   };
 
+  #onEnter = () => {
+    this.#pointerInside = true;
+    this.#host.requestRender();
+  };
+
   #onLeave = () => {
+    this.#pointerInside = false;
     this.#setHovered(null);
+    this.#host.requestRender();
   };
 
   #setHovered(link: Link | null) {
@@ -265,6 +325,12 @@ export class PointerController {
       this.#report(event, "move", drag.button);
       return;
     }
+    if (drag.kind === "scrollbar") {
+      this.#host.setOffset(
+        offsetForDrag(drag.geometry, drag.startOffset, event.clientY - drag.startY),
+      );
+      return;
+    }
     drag.moved = true;
     this.#selection.extendTo(this.#pointAt(event));
     this.#host.requestRender();
@@ -276,6 +342,10 @@ export class PointerController {
     this.#endDrag();
     if (drag.kind === "report") {
       this.#report(event, "release", drag.button);
+      return;
+    }
+    if (drag.kind === "scrollbar") {
+      this.#host.requestRender();
       return;
     }
     if (!drag.moved) {
